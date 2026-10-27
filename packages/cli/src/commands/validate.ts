@@ -19,12 +19,12 @@ export async function validateCommand(options: Options): Promise<number> {
     // --target checks the extensions against a build target, as pack does.
     const target = options.values.get("target");
     const buildTarget: BuildTarget | undefined = target === undefined ? undefined
-      : target === "web" ? {kind: "web"} : target === "android" ? {kind: "android"}
+      : target === "web" ? {kind: "web"} : target === "android" ? {kind: "android"} : target === "ios" ? {kind: "ios"}
         : {kind: "desktop", platforms: parsePlatformList([options.values.get("platform") ?? "host"])};
     const extensions = buildTarget === undefined ? [] : await projectExtensions(loaded.root);
     const targetFindings = buildTarget === undefined ? [] : [...platformFindings(extensions, buildTarget),
       ...(buildTarget.kind === "web" ? [] : (await resolveNativeUserFiles(loaded.root, extensions,
-        buildTarget.kind === "android" ? ["android-arm64"] : buildTarget.platforms)).findings)];
+        buildTarget.kind === "android" ? ["android-arm64"] : buildTarget.kind === "ios" ? [] : buildTarget.platforms)).findings)];
     printDiagnostics([...result.diagnostics, ...targetFindings]);
     if (!result.valid || targetFindings.some((item) => item.severity === "error")) return 1;
     const includedFiles = new Set(Object.values(loaded.includedResources).flat());

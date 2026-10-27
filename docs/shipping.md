@@ -6,6 +6,7 @@ importing an existing game, and the Android build.
 
 - [Building a distribution](#building-a-distribution)
 - [Packing for other platforms](#packing-for-other-platforms)
+- [Signing your game](#signing-your-game)
 - [Keeping players' saves](#keeping-players-saves)
 - [Comparing and patching distributions](#comparing-and-patching-distributions)
 - [Signed PDX content overlays](#signed-pdx-content-overlays)
@@ -17,6 +18,7 @@ importing an existing game, and the Android build.
 - [Importing stories from other formats](#importing-stories-from-other-formats)
 - [Resolving assets while importing Story](#resolving-assets-while-importing-story)
 - [Android (experimental)](#android-experimental)
+- [iOS (experimental)](#ios-experimental)
 - [Verifying a runtime bundle release](#verifying-a-runtime-bundle-release)
 - [Web export](web-export.md)
 
@@ -383,8 +385,9 @@ archive to finish before showing progress.
 ## Packing for other platforms
 
 `pack` lays out a distribution for the computer it runs on unless `--platform`
-names others. Any computer packs for any of `win32-x64`, `linux-x64`,
-`darwin-x64` (Intel Macs) and `darwin-arm64` (Apple silicon):
+names others. Any computer packs for any of `win32-x64`, `win32-arm64`
+(Windows on Arm), `linux-x64`, `linux-arm64`, `darwin-x64` (Intel Macs) and
+`darwin-arm64` (Apple silicon):
 
 ```bash
 prismatix add platform darwin-arm64 linux-x64     # once per project and CLI version
@@ -461,7 +464,7 @@ pre-releases of the same line.
 | Windows: icon, version information, manifest, `Engine/` | yes | yes | yes |
 | macOS `.app`: Info.plist, `.icns`, signature | yes, signed with rcodesign | yes, signed with rcodesign | yes, `codesign` |
 | Linux `lib/`, `.desktop`, icons, mode 755 | yes (in the archive) | yes | yes |
-| Custom effect shaders | SPIR-V, DXIL, MSL | SPIR-V, DXIL, MSL | SPIR-V, MSL |
+| Custom effect shaders | SPIR-V, DXIL, MSL | SPIR-V, DXIL, MSL (arm64 Linux: DXIL with an external dxc) | SPIR-V, MSL; DXIL for Windows builds with an external dxc |
 
 The Packager writes the Windows executable's resources itself, without
 Windows' resource API, so a Windows build is the same from every host. It
@@ -475,11 +478,19 @@ any bundled library, and elsewhere it reports a library that would need it.
 
 Custom effects are compiled for every backend a platform's Player can use:
 SPIR-V (Vulkan, Linux and Windows), DXIL (Direct3D 12, the Windows fallback)
-and MSL (Metal). The DirectX Shader Compiler does not exist for macOS, so a Mac
-cannot pack a Windows build of a project with custom effects: that pack fails
-with PXPKG1511, and the Windows build is packed on Windows or Linux (a CI
-runner, for example). Projects without custom effects pack for Windows on a
-Mac.
+and MSL (Metal). The Windows and x64 Linux Packagers have the DirectX Shader
+Compiler built in. Microsoft publishes no build of it for macOS or arm64
+Linux, so those Packagers compile DXIL for Windows builds with an external
+`dxc`: `PRISMATIX_DXC` names it, else the Vulkan SDK's (`$VULKAN_SDK/bin/dxc`;
+LunarG's macOS SDK includes it), else `dxc` on `PATH`. The Packager turns the
+effect's SPIR-V into HLSL (shader model 6.0) and runs `dxc -T ps_6_0 -E main`,
+the steps of the built-in compiler, and refuses DXIL that `dxc` could not
+sign (it needs its validator library, `libdxil.dylib` or `libdxil.so`,
+beside it). Without a `dxc` such a pack fails with PXPKG1511; pack the
+Windows build on Windows or x64 Linux instead, or install `dxc`.
+`prismatix doctor` reports the `dxc` it would use for projects with custom
+effects. `PRISMATIX_DXC` also replaces the built-in compiler on Windows and
+Linux. Projects without custom effects need none of this.
 
 ### Signing macOS apps from any computer
 
@@ -524,8 +535,139 @@ What players see when they open a downloaded `.app`:
 
 `scripts/check-desktop-layout.mjs --cross <platform>=<runtime>` is how CI packs
 the Starter sample for Windows and Apple silicon from Linux and for Linux from
-Windows, and checks each archive with that platform's rules. Only a Mac can
-show Gatekeeper's verdict and run the `.app`; only Windows can run the `.exe`.
+Windows, and checks each archive with that platform's rules. CI then launches
+those cross-packed games on their own systems
+(`scripts/cross-pack-launch.mjs`): the Windows `.zip` packed on Linux is
+unpacked and played on Windows, the Apple silicon `.app` packed on Linux on
+macOS, and the Linux `.tar.gz` packed on Windows on Linux, each with the
+target's QA Player standing in for its Player, until the title screen is
+idle.
+
+The arm64 platforms (`win32-arm64`, `linux-arm64`) take JavaScript
+extensions that run on the same system's x64 platform; native extensions
+cannot provide arm64 desktop libraries yet (PXCLIEXT1104). The Linux runtimes
+are built for glibc (Ubuntu 24.04); musl distributions such as Alpine have no
+runtime yet.
+
+## Signing your game
+
+Unsigned games are blocked or warned about: Windows SmartScreen shows "Windows
+protected your PC" for an unsigned `.exe`, and macOS Gatekeeper refuses an app
+that is not signed with a Developer ID and notarized. The engine's own
+binaries are signed by its release, but `pack` rewrites the Player's
+resources for every game (its name, icon and version information), which
+removes that signature from the executable: sign your game with your own
+certificate. `pack` and `release` do it when `distribution.signing` says how:
+
+```json
+"distribution": {
+  "signing": {
+    "windows": {"timestampUrl": "http://timestamp.digicert.com"},
+    "macos": {"identity": "Developer ID Application: Hikari Works (ABCDE12345)", "teamId": "ABCDE12345"}
+  }
+}
+```
+
+`distribution.signing` holds only tool names, identities and public settings.
+Certificates, passwords and API keys come from environment variables (CI
+secrets), never from `prismatix.json`: a key whose name looks like a secret
+(`password`, `pfx`, `p12`, `token`...) is refused there. `--no-sign` packs an
+unsigned build for testing, and `run --dev`, `pack --check` and the packages
+the Android and web exports convert are never signed. `prismatix doctor`
+checks the tools and variables a signed pack needs. A pack that is asked to
+sign and cannot (no certificate, no tool) fails before building
+(PXCLI1290, PXCLI1291) instead of shipping an unsigned game.
+
+### Windows (Authenticode)
+
+`pack` signs the game's executable and every `.dll` that has no signature of
+its own (the engine's runtime libraries keep the signature of the engine
+release) with SHA-256 and an RFC 3161 timestamp, so the signature stays valid
+after the certificate expires. Any computer can sign a Windows build:
+
+| Host | Tool | Certificate |
+| --- | --- | --- |
+| Windows | `signtool` (Windows SDK, found automatically, or `PRISMATIX_SIGNTOOL`) | a `.pfx`, or `certificateSha1` naming one in the Windows certificate store (hardware tokens, EV certificates) |
+| Linux, macOS (and Windows without the SDK) | [osslsigncode](https://github.com/mtrojnar/osslsigncode) (`apt install osslsigncode`, `brew install osslsigncode`, or `PRISMATIX_OSSLSIGNCODE`) | a `.pfx` |
+| Windows | Azure Trusted Signing (`"tool": "azure-trusted-signing"`) | none on disk: Microsoft signs with your certificate profile |
+
+| Variable | Value |
+| --- | --- |
+| `PRISMATIX_WINDOWS_PFX` | the code signing certificate and private key as a `.pfx` file |
+| `PRISMATIX_WINDOWS_PFX_BASE64` | the same file, base64-encoded (convenient as a CI secret); used when `PRISMATIX_WINDOWS_PFX` is not set |
+| `PRISMATIX_WINDOWS_PFX_PASSWORD` | its password: passed to osslsigncode in a private file; signtool only takes it on its command line |
+| `PRISMATIX_WINDOWS_CERT_SHA1` | instead of a PFX, the thumbprint of a certificate in the store (signtool) |
+| `PRISMATIX_WINDOWS_TIMESTAMP_URL` | overrides `timestampUrl` |
+| `PRISMATIX_AZURE_SIGNING_DLIB` | Azure Trusted Signing: `Azure.CodeSigning.Dlib.dll` from the `Microsoft.Trusted.Signing.Client` NuGet package |
+
+`distribution.signing.windows` takes `tool` (`signtool`, `osslsigncode` or
+`azure-trusted-signing`; by default signtool on Windows and osslsigncode
+elsewhere), `timestampUrl` (default `http://timestamp.digicert.com`, or
+`"none"` for an offline test build), `certificateSha1`, `description` (the
+name Windows' consent prompt shows; default the product name),
+`descriptionUrl`, and for Azure Trusted Signing `azure`:
+
+```json
+"windows": {"tool": "azure-trusted-signing",
+  "azure": {"endpoint": "https://weu.codesigning.azure.net", "account": "hikari", "certificateProfile": "public-trust"}}
+```
+
+Azure signs in with `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+`AZURE_CLIENT_SECRET`, a managed identity or `az login` (Microsoft's
+`DefaultAzureCredential`). A certificate in the environment signs a Windows
+build even without `distribution.signing.windows`, so a CI that signs every
+project only sets the variables.
+
+Native extension libraries (`Plugins/`) are not re-signed: the package
+manifest pins their bytes, so sign them before building. Check a signed game
+with `signtool verify /pa /v Hikari.exe` on Windows or `osslsigncode verify
+-in Hikari.exe` elsewhere. SmartScreen reputation builds up per certificate;
+a new standard certificate still shows a warning to the first players, an EV
+certificate or Azure Trusted Signing much less.
+
+### macOS (Developer ID and notarization)
+
+On a Mac, `distribution.signing.macos.identity` (or
+`PRISMATIX_MACOS_IDENTITY`) names a Developer ID Application identity in the
+keychain. `pack` signs each library in `Contents/Frameworks`, then the `.app`,
+with `codesign --options runtime --timestamp` (the hardened runtime, which
+notarization requires), checks it with `codesign --verify --strict`, then
+notarizes it with `xcrun notarytool submit --wait` and staples the ticket with
+`xcrun stapler`. Notarization needs one of:
+
+| Variable | Value |
+| --- | --- |
+| `PRISMATIX_NOTARY_KEYCHAIN_PROFILE` | a profile saved once with `xcrun notarytool store-credentials` |
+| `PRISMATIX_NOTARY_API_KEY`, `PRISMATIX_NOTARY_API_KEY_ID`, `PRISMATIX_NOTARY_API_ISSUER` | an App Store Connect API key: the `AuthKey_<id>.p8` file, its key ID and the issuer ID |
+
+Without them the app is signed but not notarized, and `pack` warns.
+`"notarize": false` skips notarization. `entitlements` names a project
+plist; the Player needs none (QuickJS and FFmpeg run without JIT), but a game
+whose native extensions are signed by someone else needs
+`com.apple.security.cs.disable-library-validation`. `codesign` and the
+keychain exist only on a Mac: packing a macOS build elsewhere with an
+`identity` fails (PXCLI1291). To sign from Linux or Windows, use rcodesign and
+a `.p12` instead ([Signing macOS apps from any computer](#signing-macos-apps-from-any-computer));
+`PRISMATIX_MACOS_P12` takes precedence over `identity` on every host.
+
+In GitHub Actions, import the certificate into a temporary keychain on the
+macOS runner before `pack`:
+
+```yaml
+- name: Import the Developer ID certificate
+  env:
+    P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
+    P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+  run: |
+    keychain="$RUNNER_TEMP/signing.keychain-db"
+    security create-keychain -p "" "$keychain"
+    security set-keychain-settings -lut 3600 "$keychain"
+    security unlock-keychain -p "" "$keychain"
+    echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/id.p12"
+    security import "$RUNNER_TEMP/id.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+    security set-key-partition-list -S apple-tool:,apple: -k "" "$keychain"
+    security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+```
 
 ## Keeping players' saves
 
@@ -1537,6 +1679,60 @@ Runtime scripts read the same thing as `ctx.platform` (`{os, mobile}`).
 7. With self-voicing on, each dialogue line is spoken.
 
 Record what broke and how you fixed it here.
+
+## iOS (experimental)
+
+`pack --target ios` turns a game into an iOS app on a Mac with Xcode. It is
+experimental: CI builds the iOS Player for the simulator and plays the
+Starter sample to its title screen there, but nothing has run on a device or
+gone through App Store review.
+
+```bash
+cmake --preset ios-arm64 && cmake --build --preset ios-arm64     # once per engine version; ios-simulator-arm64 for the simulator
+prismatix pack my-game --target ios --ios-player out/build/ios-arm64/ios/shipped
+```
+
+The presets build the Player and the QA Player as app bundles (iOS 15 or
+later, arm64, Metal through SDL_GPU, every library linked statically) into
+`out/build/<preset>/ios/shipped` and `.../ios/qa`, beside a
+`prismatix-player.json` that `pack` checks. `pack` packs the game, copies it
+into a copy of the Player's bundle (the Player finds `Package/` in its bundle
+as it does beside a desktop executable), writes the game's `Info.plist`,
+compiles a black launch screen (`ibtool`) and an app icon made from the
+project's own PNG (`sips`, `actool`), and writes `dist/<id>-ios/<name>.app`;
+a device build also gets `<name>.ipa`. `distribution.ios` sets it up:
+
+```json
+"distribution": {
+  "ios": {"bundleIdentifier": "jp.hikari-works.hikari", "displayName": "Hikari", "orientation": "landscape",
+          "minimumOsVersion": "16.0", "icon": "Assets/Branding/icon-1024.png", "multitasking": false},
+  "signing": {"ios": {"identity": "Apple Distribution: Hikari Works (ABCDE12345)", "teamId": "ABCDE12345",
+                      "provisioningProfile": "signing/Hikari_AppStore.mobileprovision"}}
+}
+```
+
+- `bundleIdentifier` defaults to `distribution.macos.bundleIdentifier`, then
+  `com.example.<id>`; `orientation` to landscape for a game wider than tall;
+  `icon` to `distribution.icon` when that is a PNG (use 1024x1024, opaque).
+- The app is full screen with the status bar hidden (`multitasking: true`
+  allows iPad split view), declares no network exceptions to App Transport
+  Security, and requires arm64 and Metal.
+- Signing: a simulator build is signed ad hoc. A device build is signed with
+  `identity` (or `PRISMATIX_IOS_IDENTITY`) and the provisioning profile
+  (`provisioningProfile` or `PRISMATIX_IOS_PROVISIONING_PROFILE`), whose
+  entitlements it claims unless `entitlements` names a plist; the identity's
+  certificate must be in the keychain (see the keychain import under
+  [Signing your game](#signing-your-game)). Without an identity the `.ipa` is
+  unsigned, for a distribution tool to sign. `--no-sign` skips it.
+- Native extensions cannot be packed for iOS (PXCLIEXT1101); JavaScript
+  extensions run.
+
+What is not verified yet: running on a device, App Store submission and
+review (export compliance for the archive encryption, privacy manifests),
+iPad layouts, touch-only play of every stock screen, background audio and
+the lifecycle (save on backgrounding) on a real device, and the LGPL
+obligations of linking FFmpeg statically into an App Store app (users must
+be able to relink; consider dynamic FFmpeg frameworks before shipping).
 
 ## Verifying a runtime bundle release
 

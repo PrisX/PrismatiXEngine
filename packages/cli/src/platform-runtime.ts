@@ -26,7 +26,8 @@ export const desktopPlatforms: readonly DesktopPlatform[] = nativePlatforms;
 export const hostPlatform = `${process.platform}-${process.arch}`;
 
 export const platformLabels: Readonly<Record<DesktopPlatform, string>> = {
-  "win32-x64": "Windows x64", "linux-x64": "Linux x64", "darwin-x64": "macOS Intel", "darwin-arm64": "macOS Apple silicon",
+  "win32-x64": "Windows x64", "win32-arm64": "Windows on Arm", "linux-x64": "Linux x64", "linux-arm64": "Linux arm64",
+  "darwin-x64": "macOS Intel", "darwin-arm64": "macOS Apple silicon",
 };
 
 export function isDesktopPlatform(value: string): value is DesktopPlatform {

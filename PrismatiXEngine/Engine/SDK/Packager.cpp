@@ -12,6 +12,15 @@
 #if PRISMATIX_OFFLINE_SHADER_COMPILER
 #include <SDL3_shadercross/SDL_shadercross.h>
 #endif
+// SDL_shadercross links the DirectX Shader Compiler on Windows and x64 Linux.
+// Elsewhere (macOS, arm64 Linux) DXIL for Windows comes from an external dxc.
+#ifndef PRISMATIX_PACKAGER_LINKED_DXC
+#if defined(__APPLE__)
+#define PRISMATIX_PACKAGER_LINKED_DXC 0
+#else
+#define PRISMATIX_PACKAGER_LINKED_DXC 1
+#endif
+#endif
 #include <SDL3_ttf/SDL_ttf.h>
 #include <zstd.h>
 
@@ -1479,6 +1488,137 @@ std::optional<std::array<float, 4>> EffectDefault(
     return result;
 }
 
+#if PRISMATIX_OFFLINE_SHADER_COMPILER
+// The DirectX Shader Compiler executable the Packager runs to make DXIL when
+// SDL_shadercross has none linked in (macOS, arm64 Linux), or when
+// PRISMATIX_DXC names one explicitly: PRISMATIX_DXC, the Vulkan SDK's
+// (VULKAN_SDK/bin), then PATH.
+std::optional<std::filesystem::path> ExternalDxc(const bool search) {
+    std::error_code error;
+    const auto file = [&](const std::filesystem::path& path) {
+        return !path.empty() && std::filesystem::is_regular_file(path, error);
+    };
+    if (const char* explicitPath = SDL_getenv("PRISMATIX_DXC"); explicitPath && *explicitPath) {
+        const auto path = px::PathFromUtf8(explicitPath);
+        return file(path) ? std::optional(path) : std::nullopt;
+    }
+    if (!search) return std::nullopt;
+#ifdef _WIN32
+    constexpr char separator = ';';
+    const std::string name = "dxc.exe";
+#else
+    constexpr char separator = ':';
+    const std::string name = "dxc";
+#endif
+    if (const char* sdk = SDL_getenv("VULKAN_SDK"); sdk && *sdk) {
+        const auto path = px::PathFromUtf8(sdk) / "bin" / name;
+        if (file(path)) return path;
+    }
+    if (const char* paths = SDL_getenv("PATH"); paths) {
+        std::string_view rest(paths);
+        while (!rest.empty()) {
+            const auto end = rest.find(separator);
+            const auto directory = rest.substr(0, end);
+            if (!directory.empty()) {
+                const auto path = px::PathFromUtf8(std::string(directory)) / name;
+                if (file(path)) return path;
+            }
+            if (end == std::string_view::npos) break;
+            rest.remove_prefix(end + 1);
+        }
+    }
+    return std::nullopt;
+}
+
+// Compiles a fragment shader's SPIR-V to DXIL the way SDL_shadercross does
+// with its linked DXC (HLSL shader model 6.0 from SPIRV-Cross, then
+// `dxc -T ps_6_0 -E main`), with an external dxc. Rejects unsigned DXIL:
+// Direct3D 12 loads only DXIL the validator signed.
+std::optional<Bytes> CompileDxilWithExternalDxc(const std::filesystem::path& dxc,
+                                                const SDL_ShaderCross_SPIRV_Info& spirvInfo,
+                                                std::string& failure) {
+    void* translated = SDL_ShaderCross_TranspileHLSLFromSPIRV(&spirvInfo);
+    if (!translated) {
+        failure = std::string("SPIR-V to HLSL failed: ") + SDL_GetError();
+        return std::nullopt;
+    }
+    const std::string hlsl(static_cast<const char*>(translated));
+    SDL_free(translated);
+    static std::atomic<unsigned> sequence{0};
+    std::error_code error;
+    const auto scratch = std::filesystem::temp_directory_path(error) /
+                         ("prismatix-dxc-" + std::to_string(SDL_GetCurrentThreadID()) + "-" +
+                          std::to_string(sequence.fetch_add(1)) + "-" +
+                          std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    if (error || !std::filesystem::create_directories(scratch, error) || error) {
+        failure = "cannot create a temporary folder for dxc";
+        return std::nullopt;
+    }
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+        }
+    } cleanup{scratch};
+    const auto source = scratch / "effect.hlsl";
+    const auto output = scratch / "effect.dxil";
+    {
+        std::ofstream stream(source, std::ios::binary);
+        stream.write(hlsl.data(), static_cast<std::streamsize>(hlsl.size()));
+        if (!stream) {
+            failure = "cannot write the HLSL for dxc";
+            return std::nullopt;
+        }
+    }
+    const std::string dxcPath = px::PathToUtf8(dxc);
+    const std::string sourcePath = px::PathToUtf8(source);
+    const std::string outputPath = px::PathToUtf8(output);
+    const char* arguments[] = {dxcPath.c_str(), "-T", "ps_6_0", "-E", "main", "-Fo", outputPath.c_str(),
+                               sourcePath.c_str(), nullptr};
+    const SDL_PropertiesID properties = SDL_CreateProperties();
+    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, arguments);
+    SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+    SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+    SDL_Process* process = SDL_CreateProcessWithProperties(properties);
+    SDL_DestroyProperties(properties);
+    if (!process) {
+        failure = "cannot run " + dxcPath + ": " + SDL_GetError();
+        return std::nullopt;
+    }
+    std::size_t outputSize = 0;
+    int exitCode = -1;
+    void* printed = SDL_ReadProcess(process, &outputSize, &exitCode);
+    const std::string messages = printed ? std::string(static_cast<const char*>(printed), outputSize) : std::string{};
+    SDL_free(printed);
+    SDL_DestroyProcess(process);
+    if (exitCode != 0) {
+        failure = dxcPath + " exited with " + std::to_string(exitCode) + ": " + messages.substr(0, 2048);
+        return std::nullopt;
+    }
+    const auto size = std::filesystem::file_size(output, error);
+    if (error || size < 32 || size > 4 * 1024 * 1024) {
+        failure = dxcPath + " wrote no bounded DXIL";
+        return std::nullopt;
+    }
+    Bytes dxil(static_cast<std::size_t>(size));
+    std::ifstream input(output, std::ios::binary);
+    input.read(reinterpret_cast<char*>(dxil.data()), static_cast<std::streamsize>(dxil.size()));
+    if (!input || std::memcmp(dxil.data(), "DXBC", 4) != 0) {
+        failure = dxcPath + " wrote something other than a DXIL container";
+        return std::nullopt;
+    }
+    // The container's digest stays zero when dxc ran without its validator.
+    if (std::all_of(dxil.begin() + 4, dxil.begin() + 20, [](const std::uint8_t byte) { return byte == 0; })) {
+        failure = dxcPath + " wrote unsigned DXIL, which Direct3D 12 refuses: it needs the DXIL validator "
+                  "(dxil.dll, libdxil.so or libdxil.dylib) beside it";
+        return std::nullopt;
+    }
+    return dxil;
+}
+#endif
+
 struct CompiledEffects {
     std::vector<detail::PackageCustomEffect> manifests;
     std::vector<ArchiveEntry> artifacts;
@@ -1513,13 +1653,20 @@ CompiledEffects CompileCustomEffects(const std::vector<ArchiveEntry>& entries,
                       "Custom effects require graphicsTier gpu-effects");
         return result;
     }
-#ifdef __APPLE__
-    // Windows Players fall back to Direct3D 12, which needs DXIL; the DirectX
-    // Shader Compiler does not exist for macOS.
-    if (!effects->empty() && target == branding::LayoutPlatform::Windows) {
+    // Windows Players fall back to Direct3D 12, which needs DXIL. A Packager
+    // without a linked DirectX Shader Compiler (macOS, arm64 Linux) runs an
+    // external dxc for Windows distributions; PRISMATIX_DXC also replaces the
+    // linked one.
+#if PRISMATIX_OFFLINE_SHADER_COMPILER
+    const bool windowsTarget = target == branding::LayoutPlatform::Windows;
+    const std::optional<std::filesystem::path> externalDxc =
+        effects->empty() ? std::nullopt : ExternalDxc(!PRISMATIX_PACKAGER_LINKED_DXC && windowsTarget);
+    const bool compileDxil = PRISMATIX_PACKAGER_LINKED_DXC || (windowsTarget && externalDxc.has_value());
+    if (!effects->empty() && windowsTarget && !compileDxil) {
         AddDiagnostic(result.diagnostics, "PXPKG1511",
-                      "Custom effects for Windows need DXIL shaders, which the macOS Packager cannot compile; "
-                      "pack the Windows distribution on Windows or Linux");
+                      "Custom effects for Windows need DXIL shaders, and this Packager has no DirectX Shader "
+                      "Compiler: install dxc (the Vulkan SDK includes it) and name it in PRISMATIX_DXC or put "
+                      "it on PATH, or pack the Windows distribution on Windows or x64 Linux");
         return result;
     }
 #else
@@ -1731,24 +1878,36 @@ CompiledEffects CompileCustomEffects(const std::vector<ArchiveEntry>& entries,
                 .uri = asset, .data = std::move(data), .size = size});
         };
         appendArtifact("spirv", "spv", spirv, spirvSize);
-#ifdef __APPLE__
-        appendArtifact("msl", "msl", msl, mslSize);
-#else
-        std::size_t dxilSize = 0;
-        void* dxil = SDL_ShaderCross_CompileDXILFromSPIRV(&spirvInfo, &dxilSize);
-        if (!dxil || dxilSize == 0 || dxilSize > 4 * 1024 * 1024) {
-            AddDiagnostic(result.diagnostics, "PXPKG1510",
-                          "Custom effect did not compile to the release DXIL format: " +
-                              shaderPath + " (" + SDL_GetError() + ")");
-            if (dxil) SDL_free(dxil);
-            SDL_free(msl);
-            SDL_free(spirv);
-            continue;
-        }
-        appendArtifact("dxil", "dxil", dxil, dxilSize);
-        appendArtifact("msl", "msl", msl, mslSize);
-        SDL_free(dxil);
+        if (compileDxil && externalDxc) {
+            std::string failure;
+            const auto dxil = CompileDxilWithExternalDxc(*externalDxc, spirvInfo, failure);
+            if (!dxil) {
+                AddDiagnostic(result.diagnostics, "PXPKG1510",
+                              "Custom effect did not compile to the release DXIL format: " + shaderPath + " (" +
+                                  failure + ")");
+                SDL_free(msl);
+                SDL_free(spirv);
+                continue;
+            }
+            appendArtifact("dxil", "dxil", dxil->data(), dxil->size());
+        } else if (compileDxil) {
+#if PRISMATIX_PACKAGER_LINKED_DXC
+            std::size_t dxilSize = 0;
+            void* dxil = SDL_ShaderCross_CompileDXILFromSPIRV(&spirvInfo, &dxilSize);
+            if (!dxil || dxilSize == 0 || dxilSize > 4 * 1024 * 1024) {
+                AddDiagnostic(result.diagnostics, "PXPKG1510",
+                              "Custom effect did not compile to the release DXIL format: " +
+                                  shaderPath + " (" + SDL_GetError() + ")");
+                if (dxil) SDL_free(dxil);
+                SDL_free(msl);
+                SDL_free(spirv);
+                continue;
+            }
+            appendArtifact("dxil", "dxil", dxil, dxilSize);
+            SDL_free(dxil);
 #endif
+        }
+        appendArtifact("msl", "msl", msl, mslSize);
         SDL_free(msl);
         SDL_free(spirv);
 #else
@@ -3110,7 +3269,7 @@ PackageRequestParseResult ParsePackageRequest(const std::string_view text) {
     if (const auto target = root.find("targetPlatform"); target != root.end()) {
         if (!target->is_string() || !branding::TargetLayoutPlatform(target->get<std::string>()))
             AddDiagnostic(result.diagnostics, "PXPKG1277",
-                          "targetPlatform must be win32-x64, linux-x64, darwin-x64 or darwin-arm64");
+                          "targetPlatform must be win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64 or darwin-arm64");
         else
             result.request.targetPlatform = target->get<std::string>();
     }

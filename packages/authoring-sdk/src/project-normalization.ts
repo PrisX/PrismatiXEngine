@@ -85,8 +85,76 @@ export interface ProjectDistribution {
   readonly layout?: "flat" | "bundled";
   readonly engineFolder?: string;
   readonly macos?: ProjectMacDistribution;
+  readonly ios?: ProjectIosDistribution;
   readonly android?: ProjectAndroidDistribution;
   readonly transcode?: ProjectTranscode;
+  readonly signing?: ProjectSigning;
+}
+
+/**
+ * `prismatix pack --target ios` settings (experimental). `bundleIdentifier`
+ * defaults to the macOS one, else com.example.<project id>. `orientation`
+ * defaults to the project's aspect ratio (landscape when wider than tall).
+ * `icon` is a project-relative square PNG (1024 px recommended), by default
+ * `distribution.icon` when that is a PNG.
+ */
+export interface ProjectIosDistribution {
+  readonly bundleIdentifier?: string;
+  readonly displayName?: string;
+  readonly orientation?: "landscape" | "portrait" | "all";
+  /** Lowest iOS version, "15.0" or later (the Player's deployment target). */
+  readonly minimumOsVersion?: string;
+  readonly icon?: string;
+  /** Allows iPad multitasking (split view); off keeps the game full screen. */
+  readonly multitasking?: boolean;
+}
+
+/**
+ * Code signing for `pack` and `release` (docs/shipping.md, Signing your
+ * game). It names tools, identities and public settings only: certificates,
+ * passwords and API keys always come from environment variables
+ * (PRISMATIX_WINDOWS_PFX and the others), never from prismatix.json.
+ */
+export interface ProjectSigning {
+  readonly windows?: ProjectWindowsSigning;
+  readonly macos?: ProjectAppleSigning;
+  readonly ios?: ProjectIosSigning;
+}
+
+/** Authenticode signing of the Windows executable and unsigned libraries. */
+export interface ProjectWindowsSigning {
+  /** signtool (Windows), osslsigncode (any host) or Azure Trusted Signing (signtool with Microsoft's dlib). */
+  readonly tool?: "signtool" | "osslsigncode" | "azure-trusted-signing";
+  /** RFC 3161 timestamp server; "none" only for offline test builds. */
+  readonly timestampUrl?: string;
+  /** signtool: the SHA-1 thumbprint of a certificate in the Windows certificate store instead of a PFX. */
+  readonly certificateSha1?: string;
+  /** Shown by Windows' consent prompt (signtool /d); default: the product name. */
+  readonly description?: string;
+  /** signtool /du, osslsigncode -i. */
+  readonly descriptionUrl?: string;
+  readonly azure?: {readonly endpoint: string; readonly account: string; readonly certificateProfile: string};
+}
+
+/** macOS Developer ID signing with codesign on a Mac, and notarization with notarytool. */
+export interface ProjectAppleSigning {
+  /** A codesign identity in the keychain, such as "Developer ID Application: Name (TEAMID)". */
+  readonly identity?: string;
+  readonly teamId?: string;
+  /** Project-relative entitlements plist; default: none beyond the hardened runtime. */
+  readonly entitlements?: string;
+  /** Notarize and staple after signing (default true when notary credentials are set). */
+  readonly notarize?: boolean;
+}
+
+/** iOS signing (experimental): needs a Mac with Xcode. */
+export interface ProjectIosSigning {
+  /** "Apple Distribution: Name (TEAMID)" or "Apple Development: ...". */
+  readonly identity?: string;
+  readonly teamId?: string;
+  /** Project-relative .mobileprovision; PRISMATIX_IOS_PROVISIONING_PROFILE overrides it. */
+  readonly provisioningProfile?: string;
+  readonly entitlements?: string;
 }
 
 /** macOS `.app` settings. `bundleIdentifier` defaults to com.example.<project id>. */
@@ -140,7 +208,7 @@ export function projectDistributionError(value: unknown): string | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return "distribution must be an object";
   const {executableName, icon, output, compression, archiveShards, linkMedia, android, transcode,
-    productName, companyName, copyright, version, layout, engineFolder, macos,
+    productName, companyName, copyright, version, layout, engineFolder, macos, ios, signing,
     ...rest} = value as Record<string, unknown>;
   const extra = Object.keys(rest);
   if (extra.length > 0) return `distribution does not support ${extra.join(", ")}`;
@@ -188,7 +256,134 @@ export function projectDistributionError(value: unknown): string | undefined {
     const error = transcodeError(transcode);
     if (error !== undefined) return error;
   }
+  if (ios !== undefined) {
+    const error = iosDistributionError(ios);
+    if (error !== undefined) return error;
+  }
+  if (signing !== undefined) {
+    const error = signingError(signing);
+    if (error !== undefined) return error;
+  }
   return android === undefined ? undefined : androidDistributionError(android);
+}
+
+const bundleIdentifierPattern = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+const teamIdPattern = /^[A-Z0-9]{10}$/;
+const projectPathWith = (value: unknown, extensions: RegExp): boolean =>
+  typeof value === "string" && isSafeResourcePath(value) && !value.includes(":") && extensions.test(value);
+
+function iosDistributionError(value: unknown): string | undefined {
+  if (!plainObject(value)) return "distribution.ios must be an object";
+  const {bundleIdentifier, displayName, orientation, minimumOsVersion, icon, multitasking, ...rest} = value;
+  const extra = Object.keys(rest);
+  if (extra.length > 0) return `distribution.ios does not support ${extra.join(", ")}`;
+  if (bundleIdentifier !== undefined && (typeof bundleIdentifier !== "string" ||
+      bundleIdentifier.length > 155 || !bundleIdentifierPattern.test(bundleIdentifier)))
+    return "distribution.ios.bundleIdentifier must be reverse-DNS, like com.example.game";
+  if (displayName !== undefined && !plainText(displayName, 64))
+    return "distribution.ios.displayName must be a single line of at most 64 bytes";
+  if (orientation !== undefined && !["landscape", "portrait", "all"].includes(orientation as string))
+    return "distribution.ios.orientation must be landscape, portrait or all";
+  if (minimumOsVersion !== undefined && (typeof minimumOsVersion !== "string" ||
+      !/^(?:1[5-9]|[2-9][0-9])\.[0-9]{1,2}$/.test(minimumOsVersion)))
+    return "distribution.ios.minimumOsVersion must be an iOS version of 15.0 or later, like \"16.0\"";
+  if (icon !== undefined && !projectPathWith(icon, /\.png$/i))
+    return "distribution.ios.icon must be a safe project-relative .png path";
+  if (multitasking !== undefined && typeof multitasking !== "boolean")
+    return "distribution.ios.multitasking must be true or false";
+  return undefined;
+}
+
+// Names only a secret would have. distribution.signing reads certificates,
+// passwords and keys from environment variables and refuses them here.
+const secretKey = /pass|secret|token|private|pfx|p12|pkcs|api.?key|credential/i;
+const secretsRefused = (where: string, keys: readonly string[]): string | undefined => {
+  const secrets = keys.filter((key) => secretKey.test(key));
+  return secrets.length === 0 ? undefined :
+    `${where} must not contain ${secrets.join(", ")}: certificates, passwords and keys come from ` +
+    "environment variables (docs/shipping.md, Signing your game), never from prismatix.json";
+};
+const httpUrl = (value: unknown, secureOnly = false): boolean => {
+  if (typeof value !== "string" || value.length > 2048 || /[\u0000- ]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || (!secureOnly && url.protocol === "http:");
+  } catch { return false; }
+};
+
+function windowsSigningError(windows: unknown): string | undefined {
+  if (!plainObject(windows)) return "distribution.signing.windows must be an object";
+  const {tool, timestampUrl, certificateSha1, description, descriptionUrl, azure, ...rest} = windows;
+  const refused = secretsRefused("distribution.signing.windows", Object.keys(rest));
+  if (refused !== undefined) return refused;
+  const extra = Object.keys(rest);
+  if (extra.length > 0) return `distribution.signing.windows does not support ${extra.join(", ")}`;
+  if (tool !== undefined && !["signtool", "osslsigncode", "azure-trusted-signing"].includes(tool as string))
+    return "distribution.signing.windows.tool must be signtool, osslsigncode or azure-trusted-signing";
+  if (timestampUrl !== undefined && timestampUrl !== "none" && !httpUrl(timestampUrl))
+    return "distribution.signing.windows.timestampUrl must be the http(s) URL of an RFC 3161 timestamp server, or \"none\"";
+  if (certificateSha1 !== undefined && (typeof certificateSha1 !== "string" || !/^[0-9A-Fa-f]{40}$/.test(certificateSha1)))
+    return "distribution.signing.windows.certificateSha1 must be a certificate's 40-digit SHA-1 thumbprint";
+  if (certificateSha1 !== undefined && tool !== undefined && tool !== "signtool")
+    return "distribution.signing.windows.certificateSha1 names a certificate in the Windows certificate store, " +
+      "which only signtool reads";
+  if (description !== undefined && !plainText(description, 256))
+    return "distribution.signing.windows.description must be a single line of at most 256 bytes";
+  if (descriptionUrl !== undefined && !httpUrl(descriptionUrl))
+    return "distribution.signing.windows.descriptionUrl must be an http(s) URL";
+  if ((tool === "azure-trusted-signing") !== (azure !== undefined))
+    return tool === "azure-trusted-signing"
+      ? "distribution.signing.windows.azure (endpoint, account, certificateProfile) is required with azure-trusted-signing"
+      : "distribution.signing.windows.azure applies only to the tool azure-trusted-signing";
+  if (azure === undefined) return undefined;
+  if (!plainObject(azure)) return "distribution.signing.windows.azure must be an object";
+  const {endpoint, account, certificateProfile, ...azureRest} = azure;
+  const azureRefused = secretsRefused("distribution.signing.windows.azure", Object.keys(azureRest));
+  if (azureRefused !== undefined) return azureRefused;
+  const azureExtra = Object.keys(azureRest);
+  if (azureExtra.length > 0) return `distribution.signing.windows.azure does not support ${azureExtra.join(", ")}`;
+  if (!httpUrl(endpoint, true))
+    return "distribution.signing.windows.azure.endpoint must be the https endpoint of the Trusted Signing account's region";
+  for (const [name, text] of Object.entries({account, certificateProfile}))
+    if (typeof text !== "string" || !/^[A-Za-z0-9][A-Za-z0-9-]{1,63}$/.test(text))
+      return `distribution.signing.windows.azure.${name} must be a Trusted Signing ` +
+        `${name === "account" ? "account" : "certificate profile"} name`;
+  return undefined;
+}
+
+function appleSigningError(platform: "macos" | "ios", block: unknown): string | undefined {
+  const where = `distribution.signing.${platform}`;
+  if (!plainObject(block)) return `${where} must be an object`;
+  const {identity, teamId, entitlements, notarize, provisioningProfile, ...rest} = block;
+  const refused = secretsRefused(where, Object.keys(rest));
+  if (refused !== undefined) return refused;
+  const extra = Object.keys(rest);
+  if (platform === "macos" && provisioningProfile !== undefined) extra.push("provisioningProfile");
+  if (platform === "ios" && notarize !== undefined) extra.push("notarize");
+  if (extra.length > 0) return `${where} does not support ${extra.join(", ")}`;
+  if (identity !== undefined && (!plainText(identity, 256) || identity === "-"))
+    return `${where}.identity must name a codesign identity, like "${platform === "macos"
+      ? "Developer ID Application" : "Apple Distribution"}: Your Name (TEAMID)"`;
+  if (teamId !== undefined && (typeof teamId !== "string" || !teamIdPattern.test(teamId)))
+    return `${where}.teamId must be a 10-character Apple team ID`;
+  if (entitlements !== undefined && !projectPathWith(entitlements, /\.(?:plist|entitlements)$/i))
+    return `${where}.entitlements must be a safe project-relative .plist or .entitlements path`;
+  if (notarize !== undefined && typeof notarize !== "boolean") return `${where}.notarize must be true or false`;
+  if (provisioningProfile !== undefined && !projectPathWith(provisioningProfile, /\.(?:mobileprovision)$/i))
+    return `${where}.provisioningProfile must be a safe project-relative .mobileprovision path`;
+  return undefined;
+}
+
+function signingError(value: unknown): string | undefined {
+  if (!plainObject(value)) return "distribution.signing must be an object";
+  const {windows, macos, ios, ...rest} = value;
+  const refused = secretsRefused("distribution.signing", Object.keys(rest));
+  if (refused !== undefined) return refused;
+  const extra = Object.keys(rest);
+  if (extra.length > 0) return `distribution.signing does not support ${extra.join(", ")}`;
+  return (windows === undefined ? undefined : windowsSigningError(windows)) ??
+    (macos === undefined ? undefined : appleSigningError("macos", macos)) ??
+    (ios === undefined ? undefined : appleSigningError("ios", ios));
 }
 
 const plainObject = (value: unknown): value is Record<string, unknown> =>

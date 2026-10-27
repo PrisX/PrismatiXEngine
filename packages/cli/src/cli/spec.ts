@@ -117,7 +117,7 @@ export const groupTitles: Readonly<Record<CommandGroup, string>> = {
   advanced: "Advanced", help: "Help & setup",
 };
 
-export const desktopPlatformNames = ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"] as const;
+export const desktopPlatformNames = ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"] as const;
 export const importFormatNames = ["artemis", "screenplay"] as const;
 export const webRendererNames = ["webgl2", "webgpu"] as const;
 export const builtinRouteNames = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video"] as const;
@@ -183,6 +183,8 @@ const distributionOptions: readonly OptionSpec[] = [
     description: "The last shipped distribution, to keep its saves loading and reuse unchanged archives"},
   {name: "ignore-disk-space", kind: "flag", description: "Pack even when the output drive looks too full"},
   {name: "no-transcode", kind: "flag", description: "Pack the original media, ignoring distribution.transcode"},
+  {name: "no-sign", kind: "flag",
+    description: "Skip distribution.signing and signing certificates in the environment (an unsigned test build)"},
   uiRegistry, runtime, packager, player,
 ];
 
@@ -203,11 +205,12 @@ const artifactRule: Rule = {kind: "conflicts", options: ["artifact", "ui-registr
   message: "--ui-registry requires a fresh build; it cannot be combined with --artifact"};
 
 const targetOption: OptionSpec = {name: "target", kind: "string", short: "t", placeholder: "<target>",
-  choices: ["desktop", "android", "web"], default: "desktop", invalid: "--target must be desktop, android or web",
+  choices: ["desktop", "android", "ios", "web"], default: "desktop", invalid: "--target must be desktop, android, ios or web",
   description: "What to build for"};
 
 const web: Condition = {option: "target", equals: "web"};
 const android: Condition = {option: "target", equals: "android"};
+const ios: Condition = {option: "target", equals: "ios"};
 
 // ---------------------------------------------------------------------------
 // Extension subcommands (positional counts include the subcommand).
@@ -411,7 +414,7 @@ export const commands: readonly CommandSpec[] = [
     ],
     rules: [
       {kind: "check", test: ({positional, flags}) => positional[0] === "platform" && positional.length === 1 && !flags.has("check")
-        ? "Use prismatix add platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all> [--from <tarball|dir>], " +
+        ? `Use prismatix add platform <${desktopPlatformNames.join("|")}|all> [--from <tarball|dir>], ` +
           "or prismatix add platform --check to list what is installed" : undefined},
       {kind: "check", test: ({positional}) => positional[0] === "platform" && positional.length > 1
         ? checkPlatformList(positional.slice(1)).error : undefined},
@@ -622,6 +625,7 @@ export const commands: readonly CommandSpec[] = [
       "What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in",
       ".prismatix-release/lineage.json (commit it so later releases keep loading players' saves).",
       "Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.",
+      "distribution.signing signs it (Windows Authenticode, macOS Developer ID and notarization); --no-sign skips that.",
     ],
     examples: [["prismatix release", ""], ["prismatix release my-game -o \"release/First Light\"", ""]],
     args: [{name: "project", kind: "dir", optional: true}],
@@ -635,8 +639,9 @@ export const commands: readonly CommandSpec[] = [
     usage: [
       "prismatix pack [project] [--artifact <dir>] [--output <dir>]",
       "prismatix pack [project] --artifact <dir> --check [--verify-media]",
-      "prismatix pack [project] --platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all>[,...] [--archive]",
+      "prismatix pack [project] --platform <platform|all>[,...] [--archive]",
       "prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]",
+      "prismatix pack [project] --target ios --ios-player <ios/shipped dir>",
       "prismatix pack [project] --target web [--web-renderer webgl2|webgpu]",
     ],
     description: [
@@ -646,8 +651,13 @@ export const commands: readonly CommandSpec[] = [
       "<name>-<platform>.zip (.tar.gz for Linux) beside each folder; a macOS or Linux pack made on Windows",
       "always gets one, since only the archive keeps the executable bit. macOS .apps are signed ad hoc",
       "(codesign on a Mac, rcodesign elsewhere) or with PRISMATIX_MACOS_P12 by Developer ID.",
+      "distribution.signing signs your game: Windows with signtool or osslsigncode (any host) and the",
+      "certificate in PRISMATIX_WINDOWS_PFX, macOS with your codesign identity and notarytool on a Mac.",
+      "Secrets only ever come from the environment; --no-sign skips signing for a test build.",
       "--target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs",
       "JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.",
+      "--target ios (experimental, on a Mac with Xcode) makes <name>.app from the prebuilt iOS Player",
+      "(--ios-player), and <name>.ipa for devices, signed with distribution.signing.ios when set.",
       "--target web exports the WASM Player (webgl2 by default, or webgpu) with the project's",
       "@prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.",
       "",
@@ -662,7 +672,7 @@ export const commands: readonly CommandSpec[] = [
     options: [
       targetOption,
       {name: "platform", kind: "string", placeholder: "<list>", repeatable: true,
-        description: "Desktop platforms to pack for (win32-x64, linux-x64, darwin-x64, darwin-arm64, all)"},
+        description: `Desktop platforms to pack for (${desktopPlatformNames.join(", ")}, all)`},
       {name: "archive", kind: "flag", description: "Also write a .zip (.tar.gz for Linux) of each platform folder"},
       {name: "check", kind: "flag", description: "Validate the artifact as packing would, without writing"},
       {name: "verify-media", kind: "flag", description: "With --check: also decode every image and sound"},
@@ -671,6 +681,7 @@ export const commands: readonly CommandSpec[] = [
       {name: "gradle", kind: "path", placeholder: "<file>", description: "Android: the Gradle executable"},
       {name: "android-sdk", kind: "dir", placeholder: "<dir>", env: "ANDROID_HOME", description: "Android: the Android SDK"},
       {name: "debug", kind: "flag", description: "Android: a debug APK even when a release keystore is set"},
+      {name: "ios-player", kind: "dir", placeholder: "<dir>", description: "iOS: the prebuilt Player (out/build/<preset>/ios/shipped)"},
       {name: "web-player", kind: "dir", placeholder: "<dir>", description: "Web: a WASM Player folder to use"},
       {name: "web-renderer", kind: "string", placeholder: "<renderer>", choices: webRendererNames, default: "webgl2",
         invalid: "--web-renderer must be webgl2 or webgpu", description: "Web: the renderer"},
@@ -685,10 +696,12 @@ export const commands: readonly CommandSpec[] = [
       ...["android-player", "gradle", "android-sdk", "debug"].map((option): Rule =>
         ({kind: "requires", option, requires: android, message: `--${option} requires --target android`})),
       {kind: "conflicts", options: ["check", "target"], when: android, message: "--check cannot be combined with --target android"},
+      {kind: "requires", option: "ios-player", requires: ios, message: "--ios-player requires --target ios"},
+      {kind: "conflicts", options: ["check", "target"], when: ios, message: "--check cannot be combined with --target ios"},
       {kind: "conflicts", options: ["previous-package", "target"], when: android,
         message: "--previous-package cannot be combined with --target android"},
       ...["platform", "archive"].map((option): Rule => ({kind: "requires", option,
-        requires: {not: {option: "target", equals: ["web", "android"]}},
+        requires: {not: {option: "target", equals: ["web", "android", "ios"]}},
         message: "--platform and --archive apply to desktop packs (--target desktop)"})),
       {kind: "check", test: ({values}) => {
         const platforms = values.get("platform");

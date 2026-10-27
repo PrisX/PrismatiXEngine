@@ -112,7 +112,8 @@ function(prismatix_configure_target target)
     endif()
 endfunction()
 
-if(APPLE)
+# Homebrew serves macOS builds only; an iOS build must never find its libraries.
+if(APPLE AND NOT IOS)
     set(_PRISMATIX_HOMEBREW_PREFIXES)
 
     if(DEFINED ENV{HOMEBREW_PREFIX} AND EXISTS "$ENV{HOMEBREW_PREFIX}")
@@ -186,9 +187,9 @@ else()
         endif()
     endif()
     find_package(SDL3_mixer CONFIG REQUIRED)
-    if(NOT ANDROID)
-        # The offline shader compiler library is host-only. Android builds
-        # still run the host shadercross executable for built-in shaders.
+    if(NOT ANDROID AND NOT IOS)
+        # The offline shader compiler library is host-only. Android and iOS
+        # builds still run the host shadercross executable for built-in shaders.
         find_package(SDL3_shadercross CONFIG REQUIRED)
         # Encoders for distribution.transcode (Packager only). SDL_image and
         # SDL_mixer already depend on these; without them the Packager reports

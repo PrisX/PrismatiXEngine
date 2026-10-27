@@ -54,14 +54,30 @@ Others you will use:
 | `eject ui <route>` | Copies a built-in screen (title, hud, save, settings...) into the project as TSX |
 | `import artemis <extracted> [project]` | Converts an Artemis game; game-specific tables go in `artemis-import.json` |
 | `pack --target android` | Builds an APK and AAB with the Android Player (experimental, see the shipping guide) |
+| `pack --target ios` | Builds an iOS app and `.ipa` with the iOS Player on a Mac (experimental) |
 | `pack --target web [--web-renderer webgl2\|webgpu]` | Exports the full WASM Player (experimental), chunked content, MP4 movies and browser persistence |
 | `ids --sync` | Reviews save identities after adding or removing Story lines |
 | `create-patch`, `create-overlay` | Signed single-file updates for a shipped game |
 | `test` | Runs `tests/journeys/*.ts` against a QA pack (see below) |
 
+Where games run:
+
+| Platform | Status |
+| --- | --- |
+| Windows x64, Linux x64 (glibc), macOS Intel and Apple silicon | Supported; built, tested and clean-install accepted for every release |
+| Windows on Arm (arm64), Linux arm64 (glibc) | Built, tested and accepted natively on GitHub's Arm64 runners (after 0.1.0) |
+| Web (WebGL2, WebGPU) | Experimental ([Web export](docs/web-export.md)) |
+| Android | Experimental |
+| iOS | Experimental: built and booted in the iOS Simulator by CI; not run on devices |
+| musl Linux, consoles | Not supported |
+
+`pack` signs games with your certificates when `distribution.signing` says how
+(Windows Authenticode from any computer, macOS Developer ID and notarization
+on a Mac); see [Signing your game](docs/shipping.md#signing-your-game).
+
 `pnpm dlx @prismatix/cli create my-game` works without a global install. npm
 also works (`npm install -g @prismatix/cli`, `prismatix create --package-manager npm`).
-The [0.1.0 release notes](docs/releases/0.1.0.md) list the verified platforms and
+The [0.1.0 release notes](docs/releases/0.1.0.md) (and the [unreleased notes](docs/releases/unreleased.md)) list the verified platforms and
 known limitations, and the [delivery contract](docs/releases/delivery-contract.md)
 the supported targets.
 

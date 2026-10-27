@@ -30,8 +30,14 @@ if(NOT DEFINED PRISMATIX_TARGET_TRIPLE OR PRISMATIX_TARGET_TRIPLE STREQUAL "")
         set(PRISMATIX_TARGET_TRIPLE "aarch64-linux-android")
     elseif(ANDROID)
         set(PRISMATIX_TARGET_TRIPLE "${CMAKE_ANDROID_ARCH_ABI}-linux-android")
+    elseif(MSVC AND MSVC_CXX_ARCHITECTURE_ID STREQUAL "ARM64")
+        set(PRISMATIX_TARGET_TRIPLE "aarch64-pc-windows-msvc")
     elseif(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(PRISMATIX_TARGET_TRIPLE "x86_64-pc-windows-msvc")
+    elseif(IOS AND CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+        set(PRISMATIX_TARGET_TRIPLE "arm64-apple-ios-simulator")
+    elseif(IOS)
+        set(PRISMATIX_TARGET_TRIPLE "arm64-apple-ios")
     elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
         set(PRISMATIX_TARGET_TRIPLE "aarch64-apple-darwin")
     elseif(APPLE)
@@ -103,6 +109,21 @@ target_link_libraries(PrismatiXRuntimeContracts PUBLIC
     nlohmann_json::nlohmann_json
 )
 
+# Whether the shadercross the build runs (and the Packager links) has the
+# DirectX Shader Compiler. Microsoft publishes it for Windows and x64 Linux
+# only; SDL_shadercross's package config records it (SDLSHADERCROSS_DXC,
+# vcpkg/overlay-ports/sdl3-shadercross). Without it the built-in shaders
+# carry no DXIL (only Windows Players use it), and the Packager makes DXIL
+# for Windows distributions with an external dxc (PRISMATIX_DXC).
+if(DEFINED SDLSHADERCROSS_DXC)
+    set(PRISMATIX_SHADERCROSS_DXIL ${SDLSHADERCROSS_DXC})
+elseif(CMAKE_HOST_APPLE OR (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND
+       CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$"))
+    set(PRISMATIX_SHADERCROSS_DXIL OFF)
+else()
+    set(PRISMATIX_SHADERCROSS_DXIL ON)
+endif()
+
 if(NOT EMSCRIPTEN)
 add_library(PrismatiXSDK STATIC
     Engine/SDK/Packager.cpp
@@ -122,9 +143,9 @@ target_link_libraries(PrismatiXSDK PUBLIC
     SDL3::SDL3
     SDL3_ttf::SDL3_ttf
 )
-if(ANDROID)
+if(ANDROID OR IOS)
     # Packaging (and so custom-effect shader compilation) runs on the host.
-    # The Android Player links PrismatiXSDK only for package verification.
+    # The Android and iOS Players link PrismatiXSDK only for package verification.
     target_compile_definitions(PrismatiXSDK PRIVATE
         PRISMATIX_OFFLINE_SHADER_COMPILER=0)
 else()
@@ -132,6 +153,12 @@ else()
         SDL3_shadercross::SDL3_shadercross)
     target_compile_definitions(PrismatiXSDK PRIVATE
         PRISMATIX_OFFLINE_SHADER_COMPILER=1)
+    # Public so the packaging tests expect the same shader formats.
+    if(PRISMATIX_SHADERCROSS_DXIL)
+        target_compile_definitions(PrismatiXSDK PUBLIC PRISMATIX_PACKAGER_LINKED_DXC=1)
+    else()
+        target_compile_definitions(PrismatiXSDK PUBLIC PRISMATIX_PACKAGER_LINKED_DXC=0)
+    endif()
 endif()
 if(TARGET MbedTLS::mbedcrypto)
     target_link_libraries(PrismatiXSDK PUBLIC MbedTLS::mbedcrypto)
@@ -145,7 +172,7 @@ add_library(PrismatiXPackagerSDK INTERFACE)
 add_library(PrismatiX::PackagerSDK ALIAS PrismatiXPackagerSDK)
 set_target_properties(PrismatiXPackagerSDK PROPERTIES EXPORT_NAME PackagerSDK)
 target_link_libraries(PrismatiXPackagerSDK INTERFACE PrismatiXSDK)
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT IOS)
     target_link_libraries(PrismatiXPackagerSDK INTERFACE
         SDL3_shadercross::SDL3_shadercross)
 endif()
@@ -239,7 +266,7 @@ if(NOT EMSCRIPTEN)
         set(dxil "${PRISMATIX_BUILTIN_SHADER_DIR}/${stem}.frag.dxil")
         set(msl "${PRISMATIX_BUILTIN_SHADER_DIR}/${stem}.frag.msl")
         set(generated "${PRISMATIX_BUILTIN_SHADER_DIR}/BuiltIn${name}Shaders.generated.cpp")
-        if(APPLE)
+        if(APPLE OR NOT PRISMATIX_SHADERCROSS_DXIL)
             add_custom_command(
                 OUTPUT "${spirv}" "${msl}"
                 COMMAND "${CMAKE_COMMAND}" -E make_directory "${PRISMATIX_BUILTIN_SHADER_DIR}"
@@ -359,7 +386,7 @@ if(NOT EMSCRIPTEN)
         Engine/Progression/Persist.cpp
         Engine/Progression/SaveSystem.cpp
     )
-    if(APPLE)
+    if(APPLE AND NOT IOS)
         list(APPEND PRISMATIX_NATIVE_PLATFORM_SOURCES
             Engine/Accessibility/PlatformSemanticAdapterMac.mm)
     elseif(UNIX AND NOT ANDROID)
@@ -388,6 +415,9 @@ if(NOT EMSCRIPTEN)
     if(WIN32)
         target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
             uiautomationcore oleaut32 ole32)
+    elseif(IOS)
+        target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
+            "-framework UIKit" "-framework Foundation")
     elseif(APPLE)
         target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
             "-framework AppKit" "-framework Foundation")
@@ -524,6 +554,12 @@ function(prismatix_add_player target qa_hooks)
 endfunction()
 prismatix_add_player(PrismatiXPlayer 0)
 prismatix_add_player(PrismatiXPlayerQA 1)
+if(IOS)
+    # The Players as iOS app bundles (experimental; docs/shipping.md, iOS).
+    include("${CMAKE_SOURCE_DIR}/cmake/PrismatiXIOS.cmake")
+    prismatix_ios_player_bundle(PrismatiXPlayer shipped)
+    prismatix_ios_player_bundle(PrismatiXPlayerQA qa)
+endif()
 if(ANDROID)
     # The native extension fixture the desktop tests load, built for a
     # device run (docs/native-extensions.md (Android)); only on request.
@@ -537,9 +573,9 @@ if(ANDROID)
             "${CMAKE_BINARY_DIR}/android/fixtures/${CMAKE_ANDROID_ARCH_ABI}")
 endif()
 
-# Everything below is desktop tooling and its install layout. An Android
-# build produces only the Player libraries; packaging stays on the host.
-if(NOT ANDROID)
+# Everything below is desktop tooling and its install layout. An Android or
+# iOS build produces only the Players; packaging stays on the host.
+if(NOT ANDROID AND NOT IOS)
 # distribution.transcode: PNG to WebP, Ogg Vorbis/WAV to Ogg Opus or Vorbis.
 add_library(PrismatiXMediaTranscoder STATIC Applications/Packager/MediaTranscoder.cpp)
 target_include_directories(PrismatiXMediaTranscoder PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -670,18 +706,19 @@ if(UNIX)
     else()
         set(_PRISMATIX_RUNTIME_RPATH "$ORIGIN")
     endif()
-    set_target_properties(PrismatiXPackager PrismatiXPreviewHost PrismatiXPlayer
+    set_target_properties(PrismatiXPackager PrismatiXPreviewHost PrismatiXPlayer PrismatiXPlayerQA
         PROPERTIES INSTALL_RPATH "${_PRISMATIX_RUNTIME_RPATH}")
     # A packed game keeps its libraries in <Name>.app/Contents/Frameworks
     # (macOS) or lib/ (Linux); the installed runtime keeps them beside the
     # Player. DT_RPATH rather than DT_RUNPATH, so libraries in lib/ also find
     # each other through the executable's search path.
     if(APPLE)
-        set_property(TARGET PrismatiXPlayer APPEND PROPERTY INSTALL_RPATH
+        set_property(TARGET PrismatiXPlayer PrismatiXPlayerQA APPEND PROPERTY INSTALL_RPATH
             "@executable_path/../Frameworks")
     else()
-        set_property(TARGET PrismatiXPlayer APPEND PROPERTY INSTALL_RPATH "$ORIGIN/lib")
+        set_property(TARGET PrismatiXPlayer PrismatiXPlayerQA APPEND PROPERTY INSTALL_RPATH "$ORIGIN/lib")
         target_link_options(PrismatiXPlayer PRIVATE "LINKER:--disable-new-dtags")
+        target_link_options(PrismatiXPlayerQA PRIVATE "LINKER:--disable-new-dtags")
     endif()
     install(TARGETS PrismatiXPackager PrismatiXPreviewHost PrismatiXPlayer
         RUNTIME_DEPENDENCY_SET PrismatiXRuntimeDependencies
@@ -707,6 +744,13 @@ else()
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXRuntime
     )
 endif()
+# The QA Player, laid out like the shipped one, only through the PrismatiXQA
+# component and never with a plain `cmake --install`: CI packs it as another
+# platform's Player to launch cross-packed games on their own systems
+# (.github/workflows/ci.yml, cross-pack-launch). Games never ship it.
+install(TARGETS PrismatiXPlayerQA
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXQA EXCLUDE_FROM_ALL
+)
 install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/install/runtime-manifest.json"
     "${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
@@ -767,7 +811,7 @@ if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
         FILES_MATCHING PATTERN "*.dll"
     )
 endif()
-endif()  # NOT ANDROID
+endif()  # NOT ANDROID AND NOT IOS
 endif()
 
 if(PRISMATIX_BUILD_WASM_PREVIEW)
@@ -920,7 +964,7 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
     message(STATUS "PrismatiX Web Player: renderer=${PRISMATIX_WEB_RENDERER} SDL=${PRISMATIX_WEB_SDL_COMMIT}")
 endif()
 
-if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
+if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # Contract and integration tests use assert() as their executable test
     # primitive. Keep those checks active in Release/RelWithDebInfo quality
     # gates; otherwise NDEBUG removes both validation and assertion operands.
@@ -1378,7 +1422,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
     set(PRISMATIX_TEST_EFFECT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/test-effects")
     set(PRISMATIX_TEST_EFFECT_SOURCE
         "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/Effects/raw-rotate.frag.hlsl")
-    if(APPLE)
+    if(APPLE OR NOT PRISMATIX_SHADERCROSS_DXIL)
         add_custom_command(
             OUTPUT "${PRISMATIX_TEST_EFFECT_DIR}/raw-rotate.spv" "${PRISMATIX_TEST_EFFECT_DIR}/raw-rotate.msl"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${PRISMATIX_TEST_EFFECT_DIR}"

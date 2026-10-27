@@ -211,13 +211,17 @@ export async function sealNativeManifest(root: string, manifestPath: string, man
 export type BuildTarget =
   | {readonly kind: "web"}
   | {readonly kind: "android"}
-  | {readonly kind: "desktop"; readonly platforms: readonly NativeExtensionPlatform[]};
+  | {readonly kind: "ios"}
+  | {readonly kind: "desktop"; readonly platforms: readonly string[]};
 
 /**
  * Extensions that cannot run on the build's target: a native extension on
  * the Web (PXCLIEXT1101), an extension whose `platforms` leave the target
  * out (PXCLIEXT1103), a native library missing for a desktop platform or
- * Android (PXCLIEXT1104). Android is the platform android-arm64.
+ * Android (PXCLIEXT1104). Android is the platform android-arm64. Extension
+ * manifests cannot name linux-arm64 or win32-arm64 yet: a JavaScript-only
+ * extension runs there when it runs on the same system's x64 platform, and
+ * a native extension has no library for them (PXCLIEXT1104).
  */
 export function platformFindings(extensions: readonly {readonly manifestPath: string; readonly manifest: ExtensionManifest;
   readonly available?: readonly NativeExtensionPlatform[]}[], target: BuildTarget): AuthoringDiagnostic[] {
@@ -232,7 +236,23 @@ export function platformFindings(extensions: readonly {readonly manifestPath: st
         findings.push(error("PXCLIEXT1103", `${manifest.id} does not list "web" in its platforms`, manifestPath));
       continue;
     }
+    // iOS (experimental) loads no extension libraries; manifests cannot name
+    // iOS yet, so a JavaScript-only extension runs there.
+    if (target.kind === "ios") {
+      if (manifest.native !== undefined)
+        findings.push(error("PXCLIEXT1101", `${manifest.id} loads native libraries, which the iOS Player cannot`, manifestPath,
+          "Remove it from the project's extensions for the iOS build."));
+      continue;
+    }
     for (const platform of target.kind === "android" ? ["android-arm64" as const] : target.platforms) {
+      if (!isNativeExtensionPlatform(platform)) {
+        if (manifest.native !== undefined)
+          findings.push(error("PXCLIEXT1104", `${manifest.id} loads native libraries, which extensions cannot provide for ${platform} yet`,
+            manifestPath, "Leave it out of this platform's build, or pack the platforms it has libraries for."));
+        else if (!(platforms as readonly string[]).includes(platform.replace(/-arm64$/u, "-x64")))
+          findings.push(error("PXCLIEXT1103", `${manifest.id} does not run on ${platform} (its platforms: ${platforms.join(", ")})`, manifestPath));
+        continue;
+      }
       if (!platforms.includes(platform)) {
         findings.push(error("PXCLIEXT1103", `${manifest.id} does not run on ${platform} (its platforms: ${platforms.join(", ")})`, manifestPath));
         continue;

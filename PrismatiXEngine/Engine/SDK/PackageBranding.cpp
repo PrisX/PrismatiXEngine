@@ -1330,8 +1330,8 @@ LayoutPlatform HostLayoutPlatform() {
 }
 
 std::optional<LayoutPlatform> TargetLayoutPlatform(const std::string_view target) {
-    if (target == "win32-x64") return LayoutPlatform::Windows;
-    if (target == "linux-x64") return LayoutPlatform::Linux;
+    if (target == "win32-x64" || target == "win32-arm64") return LayoutPlatform::Windows;
+    if (target == "linux-x64" || target == "linux-arm64") return LayoutPlatform::Linux;
     if (target == "darwin-x64" || target == "darwin-arm64") return LayoutPlatform::MacOS;
     return std::nullopt;
 }
@@ -1340,13 +1340,17 @@ std::optional<std::string> ExecutableTargetMismatch(const Bytes& executable, con
     const std::string wanted(target);
     if (executable.size() >= 2 && executable[0] == 'M' && executable[1] == 'Z') {
         const auto architecture = PeArchitecture(executable);
-        if (target == "win32-x64" && architecture == "amd64") return std::nullopt;
+        if ((target == "win32-x64" && architecture == "amd64") || (target == "win32-arm64" && architecture == "arm64"))
+            return std::nullopt;
         return "the Player is a Windows " + architecture.value_or("unknown") + " executable, not a " + wanted + " one";
     }
     if (executable.size() >= 20 && U32BE(executable, 0) == 0x7F454C46) {  // ELF
-        const bool x64 = executable[4] == 2 && executable[5] == 1 && U16(executable, 18) == 0x3E;
-        if (target == "linux-x64" && x64) return std::nullopt;
-        return std::string("the Player is a Linux ") + (x64 ? "x64" : "non-x64") + " executable, not a " + wanted + " one";
+        const bool wide = executable[4] == 2 && executable[5] == 1;
+        const bool x64 = wide && U16(executable, 18) == 0x3E;
+        const bool arm64 = wide && U16(executable, 18) == 0xB7;  // EM_AARCH64
+        if ((target == "linux-x64" && x64) || (target == "linux-arm64" && arm64)) return std::nullopt;
+        return std::string("the Player is a Linux ") + (x64 ? "x64" : arm64 ? "arm64" : "executable of another architecture") +
+               (x64 || arm64 ? " executable" : "") + ", not a " + wanted + " one";
     }
     if (executable.size() >= 8) {
         const std::uint32_t magicBE = U32BE(executable, 0);

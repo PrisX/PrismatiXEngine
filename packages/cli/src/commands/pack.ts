@@ -15,11 +15,12 @@ import {resolveProjectPath} from "../cli/project-path.js";
 import {hostPlatform, parsePlatformList} from "../platform-runtime.js";
 import {object, readJson} from "../project/common.js";
 import {JsxAuthoringFailure} from "../project/jsx.js";
-import {PackagerFailure} from "../project/native.js";
+import {PackagerFailure, runProcess} from "../project/native.js";
 import {
   archivePackedDistribution, checkExtensionTargets, checkNativeUserFiles, packPlatforms, packProject,
 } from "../project/pack.js";
 import {exportWeb, locateWebPlayer, resolveWebPlayer, WebPlayerMissing, type WebRenderer} from "../web-export.js";
+import {exportIos, IosExportError, iosSettings, iosSigning, resolveIosPlayer} from "../ios-export.js";
 
 // pack --target android: a desktop-format package under <output>/build/package,
 // then the Gradle template turns it and the prebuilt Android Player into an
@@ -111,8 +112,76 @@ export async function androidPackCommand(options: Options): Promise<number> {
   }
 }
 
+/** The human summary line of a Windows build's Authenticode signing. */
+export function windowsSignatureLine(signature: {tool: string; files: number; timestamped: boolean} | undefined): string {
+  return signature === undefined ? "" : `  Windows signature: ${signature.files} file(s) signed with ${signature.tool}` +
+    `${signature.timestamped ? ", timestamped" : ", not timestamped"}\n`;
+}
+
+// pack --target ios (experimental): a desktop-format package under
+// <output>/build/package, then the prebuilt iOS Player's bundle becomes the
+// game's .app (and .ipa for devices) with Xcode's tools.
+export async function iosPackCommand(options: Options): Promise<number> {
+  try {
+    const location = await resolveProjectPath(options.positional[0]);
+    await checkExtensionTargets(location.root, {kind: "ios"});
+    if (process.platform !== "darwin")
+      throw new IosExportError("pack --target ios needs a Mac with Xcode (ibtool, actool, codesign)",
+        "Run it on a Mac (macos-latest in CI); the iOS Player is built there too (the ios-arm64 preset)");
+    const raw = location.manifestExists ? object(await readJson(location.projectPath)) : undefined;
+    if (raw?.distribution !== undefined) {
+      const error = projectDistributionError(raw.distribution);
+      if (error !== undefined)
+        throw new PackagerFailure([diagnostic("PXCLI1221", error, location.projectPath)]);
+    }
+    const distribution = raw?.distribution as ProjectDistribution | undefined;
+    const playerOption = options.values.get("ios-player");
+    if (playerOption === undefined)
+      throw new IosExportError("--target ios needs --ios-player <dir>",
+        "Build the ios-arm64 (devices) or ios-simulator-arm64 preset and pass its out/build/<preset>/ios/shipped folder");
+    const player = await resolveIosPlayer(playerOption);
+    const earlyId = typeof raw?.id === "string" ? raw.id : basename(location.root);
+    const output = resolve(options.values.get("output") ?? join(location.root, "dist", `${earlyId}-ios`));
+    const packOptions: Options = {values: new Map(options.values), flags: new Set(options.flags),
+      positional: [...options.positional]};
+    for (const name of ["target", "ios-player"]) packOptions.values.delete(name);
+    packOptions.values.set("output", join(output, "build", "package"));
+    const packed = await packProject(packOptions, {intermediate: true});
+    const manifest = object(await readJson(join(packed.output, "Package", "manifest.json")));
+    const resolution = object(manifest?.resolution);
+    if (typeof manifest?.gameId !== "string" || typeof manifest.title !== "string" ||
+        typeof resolution?.width !== "number" || typeof resolution.height !== "number")
+      throw new IosExportError(`Unexpected package manifest in ${packed.output}`);
+    const settings = iosSettings({id: manifest.gameId, name: distribution?.productName ?? manifest.title,
+      width: resolution.width, height: resolution.height, root: location.root,
+      ...(typeof (distribution?.version ?? raw?.version) === "string" ? {version: (distribution?.version ?? raw?.version) as string} : {}),
+      ...(distribution?.macos?.bundleIdentifier === undefined ? {} : {macBundleIdentifier: distribution.macos.bundleIdentifier}),
+      ...(distribution?.icon === undefined ? {} : {icon: distribution.icon})}, distribution?.ios, player);
+    const signing = options.flags.has("no-sign") ? {} : iosSigning(distribution?.signing?.ios, location.root);
+    const result = await exportIos({distribution: packed.output, playerExecutable: basename(packed.player), player, settings,
+      signing, output, appName: (distribution?.executableName ?? manifest.gameId).replace(/[^A-Za-z0-9 ._-]/gu, "-"),
+      onProgress: (message) => progress({severity: "information", code: "PXCLI1255", message})},
+    (command, args) => runProcess(command, args));
+    for (const warning of result.warnings)
+      progress({severity: "warning", code: "PXCLI1256", message: `Warning: ${warning}`});
+    writeStdout(machineOutput() ? `${JSON.stringify({packed: true, target: "ios", ...result})}\n` : [
+      `iOS ${result.sdk === "iphonesimulator" ? "Simulator" : "device"} build ready (experimental): ${result.app}`,
+      ...(result.ipa === undefined ? [] : [`  IPA: ${result.ipa}`]),
+      `  ${result.bundleIdentifier}, ${settings.shortVersion}, ${result.resources} resource files, signature: ${result.signature}`,
+      ""].join("\n"));
+    return 0;
+  } catch (error) {
+    printDiagnostics(error instanceof PackagerFailure || error instanceof JsxAuthoringFailure
+      ? error.diagnostics : error instanceof IosExportError
+        ? [diagnostic("PXCLI1254", error.message, options.positional[0], error.hint)]
+        : [diagnostic("PXCLI1254", "iOS pack failed", options.positional[0], String(error))]);
+    return 1;
+  }
+}
+
 export async function packCommand(options: Options): Promise<number> {
   if (options.values.get("target") === "android") return androidPackCommand(options);
+  if (options.values.get("target") === "ios") return iosPackCommand(options);
   if (options.values.get("target") === "web") return webPackCommand(options);
   try {
     const platformOption = options.values.get("platform");
@@ -127,7 +196,8 @@ export async function packCommand(options: Options): Promise<number> {
           : `Packaged playable game for ${result.platform}: ${result.output}\n` +
             (result.archive === undefined ? "" : `  archive: ${result.archive}\n`) +
             (result.signature === undefined ? "" : `  macOS signature: ${result.signature}` +
-              `${result.notarized === true ? " (notarized)" : ""}\n`)).join(""));
+              `${result.notarized === true ? " (notarized)" : ""}\n`) +
+            windowsSignatureLine(result.windowsSignature)).join(""));
       return 0;
     }
     const location = await resolveProjectPath(options.positional[0]).catch(() => undefined);
@@ -146,7 +216,8 @@ export async function packCommand(options: Options): Promise<number> {
     : result.validatedOnly
       ? `Package preflight passed; no distribution was written ` +
         `(${result.deferredMediaCount} media hashes deferred).\n`
-      : `Packaged playable game: ${result.output}\n${archive === undefined ? "" : `  archive: ${archive}\n`}`);
+      : `Packaged playable game: ${result.output}\n${archive === undefined ? "" : `  archive: ${archive}\n`}` +
+        windowsSignatureLine(result.windowsSignature));
     return 0;
   }
   catch (error) {

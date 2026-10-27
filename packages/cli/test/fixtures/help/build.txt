@@ -25,6 +25,7 @@ Options
       --previous-package <dir>  The last shipped distribution, to keep its saves loading and reuse unchanged archives
       --ignore-disk-space       Pack even when the output drive looks too full
       --no-transcode            Pack the original media, ignoring distribution.transcode
+      --no-sign                 Skip distribution.signing and signing certificates in the environment (an unsigned test build)
       --player <file>           Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER)
 
 Developer options

@@ -174,6 +174,110 @@ async function androidCheck(project: Record<string, unknown> | undefined): Promi
     });
 }
 
+/**
+ * Code signing (distribution.signing, or certificates in the environment):
+ * the tools a pack would run and the secrets it would read, without
+ * touching the certificates themselves. Skipped when nothing asks for it.
+ */
+export async function signingChecks(project: Record<string, unknown> | undefined,
+  environment: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Promise<DoctorCheck[]> {
+  const signing = (project?.distribution as Record<string, unknown> | undefined)?.signing as Record<string, unknown> | undefined;
+  const set = (name: string) => environment[name] !== undefined && environment[name] !== "";
+  const checks: DoctorCheck[] = [];
+  const {findOsslsigncode, findSigntool, osslsigncodeInstallHint, signtoolInstallHint, windowsSigningRequested} =
+    await import("../windows-signing.js");
+  const windows = signing?.windows as {tool?: string; certificateSha1?: string} | undefined;
+  if (windowsSigningRequested(windows as never, environment)) {
+    const problems: string[] = [];
+    const data: Record<string, unknown> = {};
+    const tool = windows?.tool ?? (platform === "win32" ? "signtool" : "osslsigncode");
+    try {
+      const found = tool === "osslsigncode" ? await findOsslsigncode(environment, platform)
+        : platform === "win32" ? await findSigntool(environment, platform) : undefined;
+      if (found === undefined) problems.push(tool === "osslsigncode" ? `osslsigncode not found: ${osslsigncodeInstallHint}`
+        : platform === "win32" ? `signtool not found: ${signtoolInstallHint}` : `${tool} runs only on Windows`);
+      else data.tool = found;
+    } catch (error) { problems.push(message(error)); }
+    if (tool === "azure-trusted-signing") {
+      if (!set("PRISMATIX_AZURE_SIGNING_DLIB")) problems.push("PRISMATIX_AZURE_SIGNING_DLIB (Azure.CodeSigning.Dlib.dll) is not set");
+    } else if (set("PRISMATIX_WINDOWS_PFX")) {
+      if (!await regularFile(environment.PRISMATIX_WINDOWS_PFX!)) problems.push(`PRISMATIX_WINDOWS_PFX names ${environment.PRISMATIX_WINDOWS_PFX}, which is not a file`);
+      if (!set("PRISMATIX_WINDOWS_PFX_PASSWORD")) problems.push("PRISMATIX_WINDOWS_PFX_PASSWORD is not set (only a password-less PFX works without it)");
+    } else if (!set("PRISMATIX_WINDOWS_PFX_BASE64") && windows?.certificateSha1 === undefined && !set("PRISMATIX_WINDOWS_CERT_SHA1")) {
+      problems.push("no certificate: set PRISMATIX_WINDOWS_PFX (or PRISMATIX_WINDOWS_PFX_BASE64) and PRISMATIX_WINDOWS_PFX_PASSWORD");
+    }
+    checks.push(check("signing.windows", "Windows signing", problems.length === 0 ? "ok" : "fail",
+      problems.length === 0 ? `${tool}${data.tool === undefined ? "" : ` (${String(data.tool)})`}` : problems.join("; "), {
+        data, ...(problems.length === 0 ? {} : {fix: "docs/shipping.md, Signing your game; `pack --no-sign` builds without signing"}),
+      }));
+  }
+  const macos = signing?.macos as {identity?: string; notarize?: boolean} | undefined;
+  const identity = set("PRISMATIX_MACOS_IDENTITY") ? environment.PRISMATIX_MACOS_IDENTITY : macos?.identity;
+  if (identity !== undefined && !set("PRISMATIX_MACOS_P12")) {
+    if (platform !== "darwin") {
+      checks.push(check("signing.macos", "macOS signing", "warn",
+        "codesign identity signing needs a Mac; macOS builds packed here fail until it runs on one", {
+          fix: "Pack macOS builds on a Mac, or sign from any computer with rcodesign (PRISMATIX_MACOS_P12 and PRISMATIX_MACOS_P12_PASSWORD)"}));
+    } else {
+      const identities = await probeAll("security", ["find-identity", "-v", "-p", "codesigning"]);
+      const notarytool = await probe("xcrun", ["--find", "notarytool"]);
+      const problems: string[] = [];
+      if (identities === undefined || !identities.includes(identity)) problems.push(`identity "${identity}" is not in the keychain`);
+      if (macos?.notarize !== false) {
+        if (notarytool === undefined) problems.push("xcrun notarytool not found (install Xcode or its Command Line Tools)");
+        if (!set("PRISMATIX_NOTARY_KEYCHAIN_PROFILE") && !set("PRISMATIX_NOTARY_API_KEY"))
+          problems.push("no notary credentials (PRISMATIX_NOTARY_KEYCHAIN_PROFILE, or PRISMATIX_NOTARY_API_KEY with _ID and _ISSUER)");
+      }
+      checks.push(check("signing.macos", "macOS signing", problems.length === 0 ? "ok" : "warn",
+        problems.length === 0 ? `${identity}${macos?.notarize === false ? "" : ", notarytool"}` : problems.join("; "), {
+          ...(problems.length === 0 ? {} : {fix: "docs/shipping.md, Signing your game"})}));
+    }
+  } else if (set("PRISMATIX_MACOS_P12")) {
+    const {findRcodesign} = await import("../macos-signing.js");
+    const rcodesign = await findRcodesign(environment, platform).catch(() => undefined);
+    checks.push(check("signing.macos", "macOS signing", rcodesign === undefined ? "fail" : "ok",
+      rcodesign === undefined ? "PRISMATIX_MACOS_P12 is set but rcodesign was not found" : `Developer ID with rcodesign (${rcodesign})`,
+      rcodesign === undefined ? {fix: "cargo install apple-codesign, or put rcodesign on PATH or in PRISMATIX_RCODESIGN"} : {}));
+  }
+  const ios = signing?.ios as {identity?: string} | undefined;
+  if (ios !== undefined)
+    checks.push(platform !== "darwin"
+      ? check("signing.ios", "iOS signing", "warn", "iOS builds are signed on a Mac with Xcode; none is here")
+      : check("signing.ios", "iOS signing", await probe("xcrun", ["--find", "codesign"]) === undefined ? "warn" : "ok",
+        ios.identity ?? "identity from PRISMATIX_IOS_IDENTITY"));
+  return checks;
+}
+
+/**
+ * The DirectX Shader Compiler a Packager without a linked one (macOS, arm64
+ * Linux) runs to compile custom effects for Windows: PRISMATIX_DXC, the
+ * Vulkan SDK's, or PATH. Only checked for projects with custom effects.
+ */
+export async function dxcCheck(project: Record<string, unknown> | undefined,
+  environment: NodeJS.ProcessEnv = process.env, host = `${process.platform}-${process.arch}`): Promise<DoctorCheck | undefined> {
+  const effects = project?.effects;
+  if (!Array.isArray(effects) || effects.length === 0 || !["darwin-x64", "darwin-arm64", "linux-arm64"].includes(host))
+    return undefined;
+  const name = "dxc";
+  const candidates = [environment.PRISMATIX_DXC,
+    environment.VULKAN_SDK === undefined ? undefined : join(environment.VULKAN_SDK, "bin", name),
+    ...(environment.PATH ?? "").split(":").filter(Boolean).map((directory) => join(directory, name))]
+    .filter((path): path is string => path !== undefined && path !== "");
+  for (const candidate of candidates)
+    if (await regularFile(candidate))
+      return check("dxc", "DXIL compiler", "ok", `${candidate} (custom effects for Windows builds)`, {data: {path: candidate}});
+  return check("dxc", "DXIL compiler", "warn", "no dxc: packing this project for Windows here fails (PXPKG1511)", {
+    fix: "Install dxc (the Vulkan SDK includes it) and set PRISMATIX_DXC, or pack Windows builds on Windows or x64 Linux"});
+}
+
+/** Runs a short command for its whole output; undefined when it is missing or fails. */
+function probeAll(command: string, args: readonly string[], timeout = 8000): Promise<string | undefined> {
+  return new Promise((accept) => {
+    execFile(command, [...args], {timeout, windowsHide: true, encoding: "utf8"},
+      (error, stdout) => accept(error === null ? stdout : undefined));
+  });
+}
+
 async function diskCheck(output: string): Promise<DoctorCheck> {
   const {availableBytesForOutput, formatDiskBytes} = await import("../disk-space.js");
   const available = await availableBytesForOutput(output);
@@ -326,7 +430,10 @@ export async function doctorChecks(options: Options): Promise<{root: string | un
   const checks: DoctorCheck[] = [nodeCheck(), await packageManagerCheck(root), await cliCheck(root)];
   checks.push(...await runtimeChecks(root ?? currentDirectory(), options));
   if (root !== undefined) checks.push(await webPlayerCheck(root));
-  checks.push(await androidCheck(project), gpuCheck(), await diskCheck(output));
+  checks.push(await androidCheck(project), ...await signingChecks(project));
+  const dxc = await dxcCheck(project);
+  if (dxc !== undefined) checks.push(dxc);
+  checks.push(gpuCheck(), await diskCheck(output));
   checks.push(...await pathChecks(root));
   checks.push(...projectProblem);
   if (root !== undefined)

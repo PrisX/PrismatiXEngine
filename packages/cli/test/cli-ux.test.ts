@@ -78,7 +78,7 @@ test("the old error messages are kept for every refused combination", () => {
   refused("pack", ["--target", "web", "--platform", "linux-x64"], /^--platform and --archive apply to desktop packs/u);
   refused("pack", ["--platform", "all", "--previous-package", "p"], /^--previous-package names one distribution/u);
   refused("pack", ["--platform", "amiga", "--previous-package", "p"], /^Unknown platform "amiga"/u);
-  refused("pack", ["--target", "ios"], /^--target must be desktop, android or web$/u);
+  refused("pack", ["--target", "tvos"], /^--target must be desktop, android, ios or web$/u);
   refused("validate", ["--platform", "linux-x64"], /^validate --platform requires --target desktop$/u);
   refused("plan-patch", ["old"], /^plan-patch uses named paths, not a positional project path$/u);
   refused("eject", ["ui"], /^Use prismatix eject ui <route\|all>$/u);

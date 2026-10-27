@@ -85,6 +85,30 @@
             }
         },
         {
+            "name": "windows-arm64-base",
+            "hidden": true,
+            "inherits": "windows-base",
+            "architecture": {
+                "value": "arm64",
+                "strategy": "external"
+            },
+            "environment": {
+                "PATH": "$penv{PATH}",
+                "INCLUDE": "$penv{INCLUDE}",
+                "LIB": "$penv{LIB}",
+                "LIBPATH": "$penv{LIBPATH}"
+            },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "cl.exe",
+                "CMAKE_CXX_COMPILER": "cl.exe",
+                "CMAKE_LINKER": "link.exe",
+                "CMAKE_AR": "lib.exe",
+                "CMAKE_RC_COMPILER": "rc.exe",
+                "CMAKE_MT": "mt.exe",
+                "VCPKG_TARGET_TRIPLET": "arm64-windows"
+            }
+        },
+        {
             "name": "x64-debug",
             "displayName": "x64 Debug",
             "inherits": "windows-x64-base",
@@ -125,6 +149,15 @@
             }
         },
         {
+            "name": "arm64-release",
+            "displayName": "Windows on Arm Release",
+            "description": "Native build on Windows on Arm (an Arm64 developer shell, or GitHub's windows-11-arm runner). The Packager links SDL_shadercross for its own architecture, so an x64 host cannot cross-build it.",
+            "inherits": "windows-arm64-base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
             "name": "macos-debug",
             "displayName": "macOS Debug",
             "inherits": "macos-base",
@@ -159,6 +192,48 @@
                 "ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES": "ON",
                 "BUILD_TESTING": "OFF",
                 "PRISMATIX_SHADERCROSS_EXECUTABLE": "${sourceDir}/out/build/${presetName}/vcpkg_installed/x64-windows/tools/sdl3-shadercross/shadercross.exe"
+            }
+        },
+        {
+            "name": "ios-base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_NAME": "iOS",
+                "CMAKE_OSX_ARCHITECTURES": "arm64",
+                "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+                "VCPKG_HOST_TRIPLET": "arm64-osx",
+                "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/vcpkg/triplets",
+                "BUILD_TESTING": "OFF",
+                "PRISMATIX_SHADERCROSS_EXECUTABLE": "${sourceDir}/out/build/${presetName}/vcpkg_installed/arm64-osx/tools/sdl3-shadercross/shadercross"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            }
+        },
+        {
+            "name": "ios-arm64",
+            "displayName": "iOS arm64 Player (experimental, see docs/shipping.md (iOS))",
+            "description": "Cross-compiles the Player and QA Player as iOS app bundles for devices on an Apple silicon Mac with Xcode. Needs VCPKG_ROOT. Builds in CI; not yet run on a device.",
+            "inherits": "ios-base",
+            "cacheVariables": {
+                "CMAKE_OSX_SYSROOT": "iphoneos",
+                "VCPKG_TARGET_TRIPLET": "arm64-ios-prismatix"
+            }
+        },
+        {
+            "name": "ios-simulator-arm64",
+            "displayName": "iOS Simulator arm64 Player (experimental)",
+            "description": "The Players for the iOS Simulator on Apple silicon; CI builds this and boots the Starter sample in the simulator.",
+            "inherits": "ios-base",
+            "cacheVariables": {
+                "CMAKE_OSX_SYSROOT": "iphonesimulator",
+                "VCPKG_TARGET_TRIPLET": "arm64-ios-simulator-prismatix"
             }
         },
         {
@@ -220,6 +295,11 @@
             "inheritConfigureEnvironment": true
         },
         {
+            "name": "arm64-release",
+            "configurePreset": "arm64-release",
+            "inheritConfigureEnvironment": true
+        },
+        {
             "name": "macos-debug",
             "configurePreset": "macos-debug",
             "inheritConfigureEnvironment": true
@@ -233,6 +313,16 @@
             "name": "android-arm64",
             "configurePreset": "android-arm64",
             "targets": ["PrismatiXPlayer"]
+        },
+        {
+            "name": "ios-arm64",
+            "configurePreset": "ios-arm64",
+            "targets": ["PrismatiXPlayer", "PrismatiXPlayerQA"]
+        },
+        {
+            "name": "ios-simulator-arm64",
+            "configurePreset": "ios-simulator-arm64",
+            "targets": ["PrismatiXPlayer", "PrismatiXPlayerQA"]
         },
         {
             "name": "wasm-player",

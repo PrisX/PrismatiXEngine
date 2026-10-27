@@ -178,6 +178,51 @@ test("distribution carries version information, a PNG icon, the layout and the m
   }
 });
 
+test("distribution.signing names tools and identities but refuses secrets", () => {
+  const signing = {
+    windows: {tool: "signtool", timestampUrl: "http://timestamp.digicert.com", description: "光之軌跡",
+      descriptionUrl: "https://hikari.example"},
+    macos: {identity: "Developer ID Application: Hikari Works (ABCDE12345)", teamId: "ABCDE12345",
+      entitlements: "signing/game.entitlements", notarize: true},
+    ios: {identity: "Apple Distribution: Hikari Works (ABCDE12345)", teamId: "ABCDE12345",
+      provisioningProfile: "signing/Hikari.mobileprovision"},
+  };
+  const ios = {bundleIdentifier: "jp.hikari-works.game", displayName: "Hikari", orientation: "landscape",
+    minimumOsVersion: "16.0", icon: "Assets/Branding/icon.png", multitasking: false};
+  const normalized = normalizeProject({project: {name: "Brand", distribution: {signing, ios}},
+    sourceFiles: {"Story/main.pxstory": "こんにちは。\n"}});
+  assert.equal(normalized.valid, true, JSON.stringify(normalized.diagnostics));
+  assert.deepEqual(normalized.value?.distribution?.signing, signing);
+  for (const valid of [{windows: {tool: "osslsigncode", timestampUrl: "none"}},
+    {windows: {certificateSha1: "0123456789abcdef0123456789ABCDEF01234567"}},
+    {windows: {tool: "azure-trusted-signing", azure: {endpoint: "https://weu.codesigning.azure.net",
+      account: "hikari-signing", certificateProfile: "public-trust"}}}]) {
+    const result = normalizeProject({project: {name: "Brand", distribution: {signing: valid}}});
+    assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  }
+  const message = (signingValue: unknown) => normalizeProject({project: {name: "Brand",
+    distribution: {signing: signingValue}}}).diagnostics.map(({message: text}) => text).join("\n");
+  assert.match(message({windows: {pfxPassword: "hunter2"}}), /must not contain pfxPassword: .*environment variables/u);
+  assert.match(message({windows: {pfx: "cert.pfx"}}), /must not contain pfx/u);
+  assert.match(message({macos: {p12: "id.p12"}}), /must not contain p12/u);
+  assert.match(message({apiKey: "x"}), /must not contain apiKey/u);
+  for (const invalid of [{windows: {tool: "jsign"}}, {windows: {timestampUrl: "ftp://x"}},
+    {windows: {certificateSha1: "abc"}}, {windows: {tool: "osslsigncode", certificateSha1: "0".repeat(40)}},
+    {windows: {tool: "azure-trusted-signing"}}, {windows: {azure: {endpoint: "https://x", account: "a1", certificateProfile: "p1"}}},
+    {windows: {tool: "azure-trusted-signing", azure: {endpoint: "http://insecure", account: "a1", certificateProfile: "p1"}}},
+    {macos: {identity: "-"}}, {macos: {teamId: "short"}}, {macos: {entitlements: "../x.plist"}},
+    {macos: {provisioningProfile: "a.mobileprovision"}}, {ios: {notarize: true}}, {ios: {provisioningProfile: "x.txt"}},
+    {android: {}}, "sign"]) {
+    const result = normalizeProject({project: {name: "Brand", distribution: {signing: invalid}}});
+    assert.deepEqual(result.diagnostics.map(({code}) => code), ["PXBUILD1065"], JSON.stringify(invalid));
+  }
+  for (const invalid of [{bundleIdentifier: "game"}, {orientation: "sideways"}, {minimumOsVersion: "12.0"},
+    {icon: "icon.ico"}, {multitasking: "yes"}, {displayName: ""}, {launchImage: "x.png"}]) {
+    const result = normalizeProject({project: {name: "Brand", distribution: {ios: invalid}}});
+    assert.deepEqual(result.diagnostics.map(({code}) => code), ["PXBUILD1065"], JSON.stringify(invalid));
+  }
+});
+
 test("distribution.android validates identity, icon and password-free keystore settings", () => {
   const android = {applicationId: "com.example.hikari", versionCode: 7, versionName: "1.2.0",
     label: "Hikari's Day", icon: "Assets/Branding/icon.png",

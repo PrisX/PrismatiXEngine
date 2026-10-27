@@ -8,7 +8,7 @@ import {basename, dirname, extname, isAbsolute, join, relative, sep} from "node:
 import {
   type AuthoringDiagnostic, type ExtensionManifest, type NativeExtensionPlatform, nativeExtensionPlatforms,
   nativePlatformFiles, type ProjectDistribution, projectDistributionError, type ProjectDocument,
-  validateDocument,
+  type ProjectSigning, isNativeExtensionPlatform, validateDocument,
 } from "@prismatix/authoring-sdk";
 import {diagnostic, progress} from "../cli/diagnostics.js";
 import {writeStderr, resolvePath as resolve} from "../cli/io.js";
@@ -21,7 +21,11 @@ import {
 } from "../distribution-layout.js";
 import {type BuildTarget, platformFindings, resolveNativeUserFiles, stageNativePlugins} from "../extension-native.js";
 import {projectExtensions} from "../extension-scaffold.js";
-import {signMacAppBundle} from "../macos-signing.js";
+import {macSigningCredentials, macSigningIdentity, signMacAppBundle, signMacAppWithIdentity} from "../macos-signing.js";
+import {
+  resolveWindowsSigning, signWindowsFiles, type WindowsSigningPlan, WindowsSigningError, windowsFilesToSign,
+  windowsSigningRequested, peSigned,
+} from "../windows-signing.js";
 import {outputOwnershipMarker, publishDirectory, type PublishedInput, publishedInputs} from "../output-safety.js";
 import {
   packageContentKey, packageRetentionKey, refreshRuntimePackageIfMatching, retainPackageIfMatching,
@@ -55,6 +59,10 @@ export interface PackageBranding {
   readonly layout?: "flat" | "bundled";
   readonly engineFolder?: string;
   readonly bundleIdentifier?: string;
+  /** distribution.signing: tools and identities only; secrets come from the environment. */
+  readonly signing?: ProjectSigning;
+  /** The project folder, which signing paths (entitlements) are relative to. */
+  readonly projectRoot?: string;
 }
 
 // `distribution` in prismatix.json names the shipped executable, its icon,
@@ -76,6 +84,7 @@ export async function packageBranding(projectArgument: string | undefined): Prom
     version: distribution.version, layout: distribution.layout,
     engineFolder: distribution.layout === "flat" ? undefined : distribution.engineFolder,
     bundleIdentifier: distribution.macos?.bundleIdentifier,
+    signing: distribution.signing, projectRoot: distribution.signing === undefined ? undefined : location.root,
   }).filter(([, value]) => value !== undefined));
   if (distribution.icon === undefined) return fields;
   const icon = projectFile(location.root, distribution.icon);
@@ -118,6 +127,43 @@ export async function applyDistributionDefaults(options: Options): Promise<void>
     if (value !== undefined && !options.values.has(name)) options.values.set(name, value);
 }
 
+/**
+ * The code signing a pack does for `targetOs`: none for development packs,
+ * the packages Android and the web convert, `--check` and `--no-sign`. A
+ * Windows plan is resolved here, so a missing certificate or tool fails
+ * before anything is built; a codesign identity off a Mac fails here too.
+ */
+export async function signingSetup(options: Options, branding: PackageBranding, targetOs: string, settings: {
+  readonly development?: boolean; readonly intermediate?: boolean;
+} = {}): Promise<{windows?: WindowsSigningPlan; macIdentity?: string}> {
+  if (options.flags.has("no-sign") || options.flags.has("check") || settings.development === true ||
+      settings.intermediate === true) return {};
+  const signing = branding.signing;
+  const manifest = branding.projectRoot === undefined ? options.positional[0] : join(branding.projectRoot, "prismatix.json");
+  if (targetOs === "win32" && windowsSigningRequested(signing?.windows)) {
+    try {
+      return {windows: await resolveWindowsSigning(signing?.windows,
+        branding.productName === undefined ? {} : {description: branding.productName})};
+    } catch (error) {
+      if (error instanceof WindowsSigningError)
+        throw new PackagerFailure([diagnostic("PXCLI1290", `Cannot sign the Windows build: ${error.message}`, manifest, error.hint)]);
+      throw error;
+    }
+  }
+  if (targetOs === "darwin") {
+    const identity = macSigningIdentity(signing?.macos);
+    if (identity === undefined || macSigningCredentials().p12 !== undefined) return {};
+    if (process.platform !== "darwin")
+      throw new PackagerFailure([diagnostic("PXCLI1291",
+        "Cannot sign the macOS build: distribution.signing.macos.identity signs with codesign and your keychain, which only a Mac has",
+        manifest, "Pack the macOS build on a Mac (macos-latest in CI), or sign it from any computer with rcodesign: " +
+          "PRISMATIX_MACOS_P12 and PRISMATIX_MACOS_P12_PASSWORD (docs/shipping.md, Signing macOS apps from any computer). " +
+          "`--no-sign` packs it ad hoc for testing.")]);
+    return {macIdentity: identity};
+  }
+  return {};
+}
+
 /** A compiled artifact `pack --platform` builds once and packs for every platform. */
 export interface PrebuiltArtifact {
   readonly root: string;
@@ -153,8 +199,25 @@ export async function packProject(options: Options, settings: {
 } = {}): Promise<{output: string; player: string;
   validatedOnly?: boolean; deferredMediaCount?: number; retained?: boolean;
   /** The distribution's name: its executable name, else the game id. */
-  name: string; platform?: DesktopPlatform; signature?: "developer-id" | "adhoc" | "none"; notarized?: boolean}> {
+  name: string; platform?: DesktopPlatform; signature?: "developer-id" | "adhoc" | "none"; notarized?: boolean;
+  /** Windows: the files Authenticode-signed with distribution.signing.windows. */
+  windowsSignature?: {tool: "signtool" | "osslsigncode"; files: number; timestamped: boolean}}> {
   await applyDistributionDefaults(options);
+  // Branding and signing are distribution choices read before building, so
+  // a broken distribution block or a missing certificate fails at once.
+  const branding = await packageBranding(options.positional[0]);
+  const signingTargetOs = settings.platform === undefined ? process.platform : platformOs(settings.platform);
+  const signingPlan = await signingSetup(options, branding, signingTargetOs, settings);
+  try {
+    return await packProjectSigned(options, settings, branding, signingPlan);
+  } finally {
+    await signingPlan.windows?.dispose();
+  }
+}
+
+async function packProjectSigned(options: Options, settings: Parameters<typeof packProject>[1] & object,
+  branding: PackageBranding, signingPlan: {windows?: WindowsSigningPlan; macIdentity?: string}):
+  ReturnType<typeof packProject> {
   let packager: string;
   let player: string;
   const foreign = settings.platform !== undefined && settings.platform !== hostPlatform;
@@ -297,13 +360,13 @@ export async function packProject(options: Options, settings: {
           message: `Recorded this release's save lineage in ${join(root, releaseLineageFile)}; ` +
             "commit it so later packs keep accepting these saves."});
     };
-    const branding = await packageBranding(options.positional[0]);
     const packagedPlayer = branding.executableName === undefined ? basename(player)
       : branding.executableName + extname(player);
     const distributionName = branding.executableName ?? project.id;
     const platformField = settings.platform === undefined ? {} : {platform: settings.platform};
     let signature: "developer-id" | "adhoc" | "none" | undefined;
     let notarized = false;
+    let windowsSignature: {tool: "signtool" | "osslsigncode"; files: number; timestamped: boolean} | undefined;
     // Shipped distributions use the platform's layout (a macOS .app, Linux
     // lib/ + .desktop) and the author's Windows layout; run --dev and the
     // packages Android and Web convert stay flat.
@@ -557,6 +620,9 @@ export async function packProject(options: Options, settings: {
         const findings = platformFindings(native, platform === "android-arm64" ? {kind: "android"}
           : {kind: "desktop", platforms: [platform]});
         if (findings.length > 0) throw new PackagerFailure(findings);
+        // platformFindings already refuses native extensions on the arm64 desktop platforms.
+        if (!isNativeExtensionPlatform(platform))
+          throw new PackagerFailure([diagnostic("PXCLIEXT1104", `Native extensions cannot be packed for ${platform} yet`, root)]);
         const supplied = await resolveNativeUserFiles(root, native, [platform]);
         if (supplied.findings.length > 0) throw new PackagerFailure(supplied.findings);
         const copied = await stageNativePlugins(root, native, platform, await distributionDataRoot(staging), supplied.files);
@@ -589,9 +655,15 @@ export async function packProject(options: Options, settings: {
         }
       }
       const playerSignature = machOCodeSignature(await readFile(join(staging, packagedPlayerPath)));
-      const outcome = await signMacAppBundle(join(staging, app), run, {macHost: process.platform === "darwin",
-        label: join(output, app), playerSigned: playerSignature?.state === "valid",
-        onProgress: (message) => progress({severity: "information", code: "PXCLI1226", message})});
+      const onProgress = (message: string) => progress({severity: "information", code: "PXCLI1226", message});
+      const entitlements = branding.signing?.macos?.entitlements;
+      const outcome = signingPlan.macIdentity !== undefined && process.platform === "darwin"
+        ? await signMacAppWithIdentity(join(staging, app), run, {identity: signingPlan.macIdentity,
+          ...(entitlements === undefined ? {} : {entitlements: projectFile(branding.projectRoot ?? root, entitlements)}),
+          ...(branding.signing?.macos?.notarize === undefined ? {} : {notarize: branding.signing.macos.notarize}),
+          label: join(output, app), onProgress})
+        : await signMacAppBundle(join(staging, app), run, {macHost: process.platform === "darwin",
+          label: join(output, app), playerSigned: playerSignature?.state === "valid", onProgress});
       if (outcome !== undefined) {
         signature = outcome.signature;
         notarized = outcome.notarized;
@@ -601,6 +673,21 @@ export async function packProject(options: Options, settings: {
             machOCodeSignature(await readFile(join(staging, packagedPlayerPath)))?.state !== "valid")
           throw new Error(`${join(output, packagedPlayerPath)} has no valid signature after signing`);
       }
+    }
+    // Authenticode: the executable and every library that has no signature
+    // of its own, after the Packager branded the executable.
+    if (signingPlan.windows !== undefined) {
+      const plan = signingPlan.windows;
+      const {sign, skipped} = await windowsFilesToSign(staging);
+      await signWindowsFiles(plan, sign, (command, args) => runProcess(command, args),
+        (message) => progress({severity: "information", code: "PXCLI1292", message}));
+      for (const file of sign)
+        if (peSigned(await readFile(file)) !== true)
+          throw new Error(`${join(output, relative(staging, file))} carries no signature after signing`);
+      if (sign.length > 0) windowsSignature = {tool: plan.tool, files: sign.length, timestamped: plan.timestampUrl !== undefined};
+      progress({severity: "information", code: "PXCLI1292", message: `Signed ${sign.length} file(s) with ${plan.tool}` +
+        (skipped.length === 0 ? "" : `; ${skipped.length} librar${skipped.length === 1 ? "y keeps its" : "ies keep their"} own signature`) +
+        (plan.timestampUrl === undefined ? "; not timestamped, so the signature ends with the certificate" : "")});
     }
     if (!scriptTool) {
       // Archives the Packager reused keep their identity only when the old
@@ -622,7 +709,8 @@ export async function packProject(options: Options, settings: {
     if (looseKey !== undefined) await writeFile(looseKeyPath, looseKey, "utf8");
     await recordLineage();
     return {output, player: join(output, packagedPlayerPath), name: distributionName, ...platformField,
-      ...(signature === undefined ? {} : {signature}), ...(notarized ? {notarized} : {})};
+      ...(signature === undefined ? {} : {signature}), ...(notarized ? {notarized} : {}),
+      ...(windowsSignature === undefined ? {} : {windowsSignature})};
   } finally {
     await rm(temp, {recursive: true, force: true});
   }
@@ -708,6 +796,10 @@ export async function packPlatforms(options: Options, platforms: readonly Deskto
   }
   if (missing.length > 0) throw new PackagerFailure(missing);
   await checkNativeUserFiles(location.root, platforms);
+  // Every platform's signing setup is checked before the one build.
+  const branding = await packageBranding(options.positional[0]);
+  for (const os of new Set(platforms.map(platformOs)))
+    await (await signingSetup(options, branding, os)).windows?.dispose();
   let temporary: string | undefined;
   try {
     let prebuilt: PrebuiltArtifact | undefined;

@@ -519,10 +519,19 @@ int main(int argc, char** argv) {
                          branding::TargetLayoutPlatform("linux-x64") == LayoutPlatform::Linux &&
                          branding::TargetLayoutPlatform("darwin-arm64") == LayoutPlatform::MacOS &&
                          branding::TargetLayoutPlatform("darwin-x64") == LayoutPlatform::MacOS &&
-                         !branding::TargetLayoutPlatform("linux-arm64") && !branding::TargetLayoutPlatform("win32"),
-                     "the four desktop platforms");
+                         branding::TargetLayoutPlatform("linux-arm64") == LayoutPlatform::Linux &&
+                         branding::TargetLayoutPlatform("win32-arm64") == LayoutPlatform::Windows &&
+                         !branding::TargetLayoutPlatform("linux-riscv64") && !branding::TargetLayoutPlatform("win32"),
+                     "the six desktop platforms");
         const Bytes pe = SyntheticPe();
         suite.Expect(!branding::ExecutableTargetMismatch(pe, "win32-x64"), "an x64 PE is a win32-x64 Player");
+        suite.Expect(branding::ExecutableTargetMismatch(pe, "win32-arm64").value_or("").find("amd64") != std::string::npos,
+                     "an x64 PE is not a win32-arm64 Player");
+        Bytes armPe = SyntheticPe();
+        Put16(armPe, 0x84, 0xAA64);  // IMAGE_FILE_MACHINE_ARM64
+        suite.Expect(!branding::ExecutableTargetMismatch(armPe, "win32-arm64") &&
+                         branding::ExecutableTargetMismatch(armPe, "win32-x64"),
+                     "an arm64 PE is only a win32-arm64 Player");
         suite.Expect(branding::ExecutableTargetMismatch(pe, "linux-x64").value_or("").find("Windows") != std::string::npos,
                      "a PE is not a Linux Player");
         Bytes elf(64, 0);
@@ -534,8 +543,13 @@ int main(int argc, char** argv) {
         elf[5] = 1;
         Put16(elf, 18, 0x3E);
         suite.Expect(!branding::ExecutableTargetMismatch(elf, "linux-x64") &&
-                         branding::ExecutableTargetMismatch(elf, "darwin-arm64"),
+                         branding::ExecutableTargetMismatch(elf, "darwin-arm64") &&
+                         branding::ExecutableTargetMismatch(elf, "linux-arm64"),
                      "an x86-64 ELF is only a linux-x64 Player");
+        Put16(elf, 18, 0xB7);
+        suite.Expect(!branding::ExecutableTargetMismatch(elf, "linux-arm64") &&
+                         branding::ExecutableTargetMismatch(elf, "linux-x64").value_or("").find("arm64") != std::string::npos,
+                     "an AArch64 ELF is only a linux-arm64 Player");
         Bytes macho(32, 0);
         Put32(macho, 0, 0xFEEDFACF);
         Put32(macho, 4, 0x0100000C);

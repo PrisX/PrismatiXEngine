@@ -2,7 +2,8 @@
 
 A release is one version shared by `@prismatix/cli`, `@prismatix/authoring-sdk`,
 `@prismatix/runtime`, the native runtime packages
-`@prismatix/native-win32-x64`, `@prismatix/native-linux-x64`,
+`@prismatix/native-win32-x64`, `@prismatix/native-win32-arm64`,
+`@prismatix/native-linux-x64`, `@prismatix/native-linux-arm64`,
 `@prismatix/native-darwin-x64` and `@prismatix/native-darwin-arm64`, the Web
 Player package `@prismatix/web-player`, and a GitHub Release. Authors install
 only `@prismatix/cli`: it lists the native packages as exact-version
@@ -28,12 +29,15 @@ which does all of it. Nothing is published from a developer machine.
    `"sample-only"`, pass for their exact bytes only.
 2. **javascript**: `pnpm run check` (contracts, every TypeScript package test,
    the mock clean-install journey, docs examples).
-3. **native**, on Windows x64, Linux x64, macOS x64 and macOS arm64: the same
+3. **native**, on Windows x64 and arm64 (`windows-11-arm`), Linux x64 and
+   arm64 (`ubuntu-24.04-arm`), macOS x64 and macOS arm64: the same
    build, CTest suite and runtime-bundle steps as the quality gate
    (`.github/actions/*`) in a Release build; on Linux and macOS the installed
    binaries are stripped (`assemble-release.mjs strip-runtime`; the symbols go
    to a `-debug-symbols.tar.gz` archive), then the clean-install author
-   journey with pnpm and with npm, then the runtime archive.
+   journey with pnpm and with npm, then the runtime archive. Between the
+   strip and the journey the binaries are code-signed when the repository
+   has signing credentials ([Code signing](#code-signing)).
    **web-player**, on Linux: both Web Player renderers (WebGL2, WebGPU) with
    the pinned Emscripten (`.github/actions/web-player-build`,
    `scripts/build-wasm-player.mjs --no-host-tools`).
@@ -44,7 +48,7 @@ which does all of it. Nothing is published from a developer machine.
    package's manifest, tools and `os`/`cpu`, the CLI's optional dependencies
    and that it carries no runtime, the Web Player's version and hashes), prints
    each tarball's packed and unpacked size and writes `SHA256SUMS`.
-5. **acceptance**, on all four platforms: a clean global install of the CLI
+5. **acceptance**, on all six platforms: a clean global install of the CLI
    from those exact tarballs (pnpm, then npm), which must bring this
    platform's native package and no other, create, dev, build and a packaged
    Player launch; `pack --target web` must fail with the install command, then
@@ -96,7 +100,58 @@ Do these once, before the first tag.
    authentication and disallow tokens". Later releases publish through OIDC
    with no stored secret. A package added to the release later (a new
    platform, say) has no trusted publisher yet either: its first publish needs
-   `NPM_TOKEN` again, then the same Trusted Publisher setup.
+   `NPM_TOKEN` again, then the same Trusted Publisher setup. The arm64
+   packages `@prismatix/native-win32-arm64` and `@prismatix/native-linux-arm64`
+   are such packages for the first release that carries them.
+
+## Code signing
+
+The release signs the native runtime binaries when the repository has the
+credentials below; without them every step still runs, a notice says the
+runtime is unsigned, and it ships unsigned (as 0.1.0 did). The
+`runtime-bundle` action runs `scripts/sign-runtime.mjs` after stripping and
+before the clean-install journey, so the journey and the archive use the
+signed binaries. A packed game's executable never keeps the engine's
+signature (the Packager rewrites its resources); game makers sign their games
+with `distribution.signing` (docs/shipping.md, Signing your game). Libraries
+keep the engine's signature.
+
+**Windows** (Authenticode: SHA-256, RFC 3161 timestamp from DigiCert or
+Microsoft; `signtool verify /pa` checks every file). Either a certificate:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `WINDOWS_SIGNING_PFX_BASE64` | secret | the OV/EV code signing certificate with its private key, `.pfx`, base64 (`base64 -w0 cert.pfx`) |
+| `WINDOWS_SIGNING_PFX_PASSWORD` | secret | its password |
+
+or Azure Trusted Signing (an account with a certificate profile, and an app
+registration with the "Trusted Signing Certificate Profile Signer" role):
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `AZURE_SIGNING_ENDPOINT` | variable | the account's regional endpoint, such as `https://weu.codesigning.azure.net` |
+| `AZURE_SIGNING_ACCOUNT` | variable | the Trusted Signing account name |
+| `AZURE_SIGNING_PROFILE` | variable | the certificate profile name |
+| `AZURE_SIGNING_CLIENT_VERSION` | variable | optional: the `Microsoft.Trusted.Signing.Client` NuGet version (default 1.0.86) |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | secrets | the app registration |
+
+**macOS** (Developer ID, hardened runtime, secure timestamp, notarized; the
+Player, QA Player and Preview Host get
+`scripts/signing/macos-runtime.entitlements`, which allows an author's own
+native extensions to load while developing):
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `MACOS_SIGNING_P12_BASE64` | secret | the "Developer ID Application" certificate and key exported as `.p12`, base64 |
+| `MACOS_SIGNING_P12_PASSWORD` | secret | its password |
+| `MACOS_SIGNING_IDENTITY` | variable | `Developer ID Application: <Name> (<TEAMID>)` |
+| `APPLE_NOTARY_KEY_P8_BASE64` | secret | an App Store Connect API key (`AuthKey_<id>.p8`, Developer role), base64 |
+| `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID` | variables | that key's ID and the issuer ID |
+
+Bare binaries cannot be stapled; Gatekeeper looks their notarization ticket
+up online. Linux binaries are not code-signed; `SHA256SUMS` and npm provenance
+identify them. Keep the secrets in an environment limited to `v*` tags if
+other workflows should not read them.
 
 ## Each release
 

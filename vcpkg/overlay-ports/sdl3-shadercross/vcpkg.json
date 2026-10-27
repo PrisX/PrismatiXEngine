@@ -9,11 +9,11 @@
     {
       "name": "directx-dxc",
       "version>=": "2026-02-20",
-      "platform": "!osx"
+      "platform": "!osx & !(linux & arm64)"
     },
     {
       "name": "glslang",
-      "platform": "osx"
+      "platform": "osx | (linux & arm64)"
     },
     {
       "name": "sdl3",
