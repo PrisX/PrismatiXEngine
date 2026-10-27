@@ -13,6 +13,7 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Compositor2D.h"
 #include "Engine/Graphics/TextEffects.h"
+#include "Engine/Graphics/TextTextureCache.h"
 #include "Engine/Text/TextLayout.h"
 
 struct SDL_Renderer;
@@ -303,6 +304,16 @@ public:
     [[nodiscard]] TextSamplingMode TextSampling() const { return m_textSamplingMode; }
 
     void ClearTextCache();
+    // Rasterized text is kept, least recently drawn first out, within this
+    // many texture bytes (DefaultTextCacheBudgetBytes until set).
+    void SetTextCacheBudget(std::size_t bytes);
+    [[nodiscard]] std::size_t TextCacheBytes() const { return m_textCache.Bytes(); }
+    [[nodiscard]] std::size_t TextCacheEntries() const { return m_textCache.Size(); }
+    // Text rasterized since the renderer was created; a typewriter line
+    // rasterizes once, not once per revealed character.
+    [[nodiscard]] std::uint64_t TextRasterCount() const { return m_textRasters; }
+    // 64 MiB on desktop, 32 MiB on Android and iOS.
+    [[nodiscard]] static std::size_t DefaultTextCacheBudgetBytes();
 
     [[nodiscard]] bool BeginStageLayer() { return m_compositor.BeginStage(); }
     void EndStageLayer(const StagePostEffects& effects) {
@@ -489,7 +500,11 @@ private:
     int m_effectiveTextSupersample = 2;
     float m_displayPixelsPerLogical = 1.0f;
     bool m_clarityCompensation = false;
-    std::unordered_map<std::string, CachedText> m_textCache;
+    TextTextureCache<CachedText> m_textCache;
+    // Counts BeginFrame calls; text drawn in the current frame stays cached.
+    std::uint64_t m_frameIndex = 1;
+    std::uint64_t m_textRasters = 0;
+    std::uint64_t m_frameTextRasters = 0;
     std::unordered_map<std::string, float> m_opticalOffsets;
     std::vector<Rect> m_clipStack;
     std::vector<TransformState> m_transformStack{{}};

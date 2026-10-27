@@ -26,7 +26,6 @@ constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA32;
 #else
 constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA8888;
 #endif
-constexpr std::size_t kTextCacheLimit = 600;
 
 SDL_Texture* NativeTexture(const TextureHandle texture) {
     return static_cast<SDL_Texture*>(
@@ -105,10 +104,6 @@ SDL_FColor LerpColor(SDL_FColor a, SDL_FColor b, float t) {
             a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
 }
 
-std::string MakeKey(const std::string& text, const std::string& font, int size, Color c, int outline, int wrap, int ss, int alignment, const std::string& locale) {
-    return text + "\x01" + font + "\x01" + std::to_string(size) + "\x01" + std::to_string(c.r) + "," + std::to_string(c.g) + "," + std::to_string(c.b) + "," + std::to_string(c.a) + "\x01" + std::to_string(outline) + "\x01" + std::to_string(wrap) + "\x01" +
-           std::to_string(ss)+"\x01"+std::to_string(alignment)+"\x01"+locale;
-}
 }  // namespace
 
 bool Renderer2D::RenderGeometry(SDL_Texture* texture, const SDL_Vertex* vertices,
@@ -122,7 +117,11 @@ bool Renderer2D::RenderGeometry(SDL_Texture* texture, const SDL_Vertex* vertices
 Renderer2D::Renderer2D(SDL_Renderer* renderer, AssetCache& assets,
                        const bool gpuEffects)
     : m_renderer(renderer), m_assets(assets), m_textLayout(assets),
-      m_compositor(renderer, gpuEffects) {
+      m_compositor(renderer, gpuEffects),
+      m_textCache(DefaultTextCacheBudgetBytes(), [](CachedText& entry) {
+          if (entry.texture) SDL_DestroyTexture(entry.texture);
+          entry.texture = nullptr;
+      }) {
     for (const char* operation : {"none", "fade", "crossfade", "slide-left",
                                   "slide-right", "rule"}) {
         ScreenEffectDefinition definition;
@@ -446,6 +445,8 @@ bool Renderer2D::BeginFrame(const Color clearColor) {
                            clearColor.a);
     SDL_RenderClear(m_renderer);
     m_frameRecording = true;
+    ++m_frameIndex;
+    m_frameTextRasters = 0;
     return true;
 }
 
@@ -463,6 +464,12 @@ void Renderer2D::EndFrame() {
                              static_cast<float>(m_logicalH)};
     SDL_RenderTexture(m_renderer, m_presentedTarget, nullptr, &viewport);
     m_framePreviousTarget = nullptr;
+    auto& profiler = diag::FrameProfiler::Instance();
+    if (profiler.Enabled()) {
+        profiler.Counter("textCacheKiB", static_cast<double>(m_textCache.Bytes() / 1024u));
+        profiler.Counter("textCacheEntries", static_cast<double>(m_textCache.Size()));
+        profiler.Counter("textRasters", static_cast<double>(m_frameTextRasters));
+    }
 }
 
 bool Renderer2D::BeginPresentationHold() {
@@ -1508,19 +1515,23 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
 const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, const std::string& fontPath, int size, Color color, int outline, int wrap, HorizontalAlignment alignment, const text::TextOrientation orientation, const TextRaster raster) {
     const int ss = m_effectiveTextSupersample;
     const bool baked = raster.grow > 0.0f || raster.blur > 0.0f;
-    std::string key = MakeKey(text, fontPath, size, color, outline, wrap, ss,static_cast<int>(alignment),m_textLayout.Locale()) +
-                      (orientation == text::TextOrientation::Vertical
-                           ? "|vertical"
-                           : "|horizontal");
-    if (baked) {
-        key += "|fx";
-        key += std::to_string(std::lround(raster.grow * 100.0f));
-        key += ',';
-        key += std::to_string(std::lround(raster.blur * 100.0f));
-    }
-    if (auto it = m_textCache.find(key); it != m_textCache.end()) {
-        return &it->second;
-    }
+    // The locale is not part of the key: changing it clears the cache.
+    const TextCacheKey key{
+        .text = text,
+        .font = fontPath,
+        .size = size,
+        .color = (static_cast<std::uint32_t>(color.r) << 24) |
+                 (static_cast<std::uint32_t>(color.g) << 16) |
+                 (static_cast<std::uint32_t>(color.b) << 8) | color.a,
+        .outline = outline,
+        .wrap = wrap,
+        .supersample = ss,
+        .alignment = static_cast<int>(alignment),
+        .orientation = orientation == text::TextOrientation::Vertical ? 1 : 0,
+        .grow = baked ? static_cast<int>(std::lround(raster.grow * 100.0f)) : 0,
+        .blur = baked ? static_cast<int>(std::lround(raster.blur * 100.0f)) : 0,
+    };
+    if (const CachedText* cached = m_textCache.Find(key, m_frameIndex)) return cached;
     // "\r\n" and "\r" break lines like "\n"; tabs draw as spaces and other
     // control characters are left out instead of drawing missing-glyph boxes.
     // A trailing line break starts no visible line.
@@ -1528,11 +1539,6 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
     while (!drawable.empty() && drawable.back() == '\n') drawable.pop_back();
     if (drawable.empty()) return nullptr;
 
-    // Backlogs and long sessions can otherwise grow the cache without bound.
-    if (m_textCache.size() >= kTextCacheLimit) {
-        diag::FrameProfiler::Instance().Note("text-cache-clear");
-        ClearTextCache();
-    }
     diag::FrameProfiler::Instance().Note("text-raster");
 
     TTF_Font* font = m_assets.Font(fontPath, size * ss, outline * ss);
@@ -1573,10 +1579,12 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
 #else
     entry.texture=SDL_CreateTextureFromSurface(m_renderer,surface);
 #endif
+    const std::size_t bytes=static_cast<std::size_t>(surface->w)*static_cast<std::size_t>(surface->h)*4u;
     entry.w=surface->w/ss;entry.h=surface->h/ss;SDL_DestroySurface(surface);if(!entry.texture){WarnTextOnce("texture upload failed",SDL_GetError());return nullptr;}SDL_SetTextureBlendMode(entry.texture,SDL_BLENDMODE_BLEND);SDL_SetTextureScaleMode(entry.texture,SDL_SCALEMODE_LINEAR);
 
-    auto [it, _] = m_textCache.emplace(key, entry);
-    return &it->second;
+    ++m_textRasters;
+    ++m_frameTextRasters;
+    return m_textCache.Insert(key, entry, bytes, m_frameIndex);
 }
 
 void Renderer2D::DrawText(const std::string& text, float x, float y, const std::string& fontPath, int size, Color color, std::uint8_t alpha, int wrap) {
@@ -1749,10 +1757,15 @@ void Renderer2D::SetTextLocale(
 void Renderer2D::ClearTextCache() {
     m_textLayout.ClearCache();
     m_opticalOffsets.clear();
-    for (auto& [key, entry] : m_textCache) {
-        if (entry.texture) SDL_DestroyTexture(entry.texture);
-    }
-    m_textCache.clear();
+    m_textCache.Clear();
+}
+
+void Renderer2D::SetTextCacheBudget(const std::size_t bytes) {
+    m_textCache.SetBudget(bytes, m_frameIndex);
+}
+
+std::size_t Renderer2D::DefaultTextCacheBudgetBytes() {
+    return (AssetCache::MobileTextureBudget() ? 32u : 64u) * 1024u * 1024u;
 }
 
 void Renderer2D::SetTextSupersample(int factor) {

@@ -1450,6 +1450,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
         Tests/Unit/Core/JobSystemTests.cpp
         PrismatiX.Unit.Core.JobSystem "unit;core;jobs;threads" PrismatiXRuntime)
     prismatix_add_simple_test(
+        PrismatiXTextTextureCacheTests
+        Tests/Unit/Graphics/TextTextureCacheTests.cpp
+        PrismatiX.Unit.Graphics.TextTextureCache "unit;graphics;text" PrismatiXRuntime)
+    prismatix_add_simple_test(
         PrismatiXPlayerBootSplashIntegrationTests
         Tests/Integration/PlayerBootSplashIntegrationTests.cpp
         PrismatiX.Integration.Player.BootSplash "integration;runtime;splash"
