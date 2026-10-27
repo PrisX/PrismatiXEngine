@@ -1668,11 +1668,19 @@ public:
             m_releaseInjectedPointer = false;
         }
         if (m_pendingPointerClick) {
-            m_lastInjectedPointer = *m_pendingPointerClick;
-            m_runtime.GetInput().InjectFrame(m_lastInjectedPointer.x,
-                                             m_lastInjectedPointer.y, true);
-            m_pendingPointerClick.reset();
-            m_releaseInjectedPointer = true;
+            const px::Vec2 point = *m_pendingPointerClick;
+            // A control is pressed only under a pointer it already hovers:
+            // move there for one frame first, as a real mouse does.
+            const bool hovering = m_pointerHovered &&
+                                  m_lastInjectedPointer.x == point.x &&
+                                  m_lastInjectedPointer.y == point.y;
+            m_lastInjectedPointer = point;
+            m_runtime.GetInput().InjectFrame(point.x, point.y, hovering);
+            m_pointerHovered = !hovering;
+            if (hovering) {
+                m_pendingPointerClick.reset();
+                m_releaseInjectedPointer = true;
+            }
         }
         const float delta = m_runtime.GetClock().DeltaSeconds();
         if (m_scriptHost) {
@@ -3078,6 +3086,7 @@ private:
     std::optional<px::Vec2> m_pendingPointerClick;
     px::Vec2 m_lastInjectedPointer{};
     bool m_releaseInjectedPointer = false;
+    bool m_pointerHovered = false;
 };
 
 WasmPreview* Instance(const std::uintptr_t handle) {
