@@ -6,6 +6,7 @@ importing an existing game, and the Android build.
 
 - [Building a distribution](#building-a-distribution)
 - [Packing for other platforms](#packing-for-other-platforms)
+- [Signing your game](#signing-your-game)
 - [Keeping players' saves](#keeping-players-saves)
 - [Comparing and patching distributions](#comparing-and-patching-distributions)
 - [Signed PDX content overlays](#signed-pdx-content-overlays)
@@ -507,6 +508,126 @@ What players see when they open a downloaded `.app`:
 the Starter sample for Windows and Apple silicon from Linux and for Linux from
 Windows, and checks each archive with that platform's rules. Only a Mac can
 show Gatekeeper's verdict and run the `.app`; only Windows can run the `.exe`.
+
+## Signing your game
+
+Unsigned games are blocked or warned about: Windows SmartScreen shows "Windows
+protected your PC" for an unsigned `.exe`, and macOS Gatekeeper refuses an app
+that is not signed with a Developer ID and notarized. The engine's own
+binaries are signed by its release, but `pack` rewrites the Player's
+resources for every game (its name, icon and version information), which
+removes that signature from the executable: sign your game with your own
+certificate. `pack` and `release` do it when `distribution.signing` says how:
+
+```json
+"distribution": {
+  "signing": {
+    "windows": {"timestampUrl": "http://timestamp.digicert.com"},
+    "macos": {"identity": "Developer ID Application: Hikari Works (ABCDE12345)", "teamId": "ABCDE12345"}
+  }
+}
+```
+
+`distribution.signing` holds only tool names, identities and public settings.
+Certificates, passwords and API keys come from environment variables (CI
+secrets), never from `prismatix.json`: a key whose name looks like a secret
+(`password`, `pfx`, `p12`, `token`...) is refused there. `--no-sign` packs an
+unsigned build for testing, and `run --dev`, `pack --check` and the packages
+the Android and web exports convert are never signed. `prismatix doctor`
+checks the tools and variables a signed pack needs. A pack that is asked to
+sign and cannot (no certificate, no tool) fails before building
+(PXCLI1290, PXCLI1291) instead of shipping an unsigned game.
+
+### Windows (Authenticode)
+
+`pack` signs the game's executable and every `.dll` that has no signature of
+its own (the engine's runtime libraries keep the signature of the engine
+release) with SHA-256 and an RFC 3161 timestamp, so the signature stays valid
+after the certificate expires. Any computer can sign a Windows build:
+
+| Host | Tool | Certificate |
+| --- | --- | --- |
+| Windows | `signtool` (Windows SDK, found automatically, or `PRISMATIX_SIGNTOOL`) | a `.pfx`, or `certificateSha1` naming one in the Windows certificate store (hardware tokens, EV certificates) |
+| Linux, macOS (and Windows without the SDK) | [osslsigncode](https://github.com/mtrojnar/osslsigncode) (`apt install osslsigncode`, `brew install osslsigncode`, or `PRISMATIX_OSSLSIGNCODE`) | a `.pfx` |
+| Windows | Azure Trusted Signing (`"tool": "azure-trusted-signing"`) | none on disk: Microsoft signs with your certificate profile |
+
+| Variable | Value |
+| --- | --- |
+| `PRISMATIX_WINDOWS_PFX` | the code signing certificate and private key as a `.pfx` file |
+| `PRISMATIX_WINDOWS_PFX_BASE64` | the same file, base64-encoded (convenient as a CI secret); used when `PRISMATIX_WINDOWS_PFX` is not set |
+| `PRISMATIX_WINDOWS_PFX_PASSWORD` | its password: passed to osslsigncode in a private file; signtool only takes it on its command line |
+| `PRISMATIX_WINDOWS_CERT_SHA1` | instead of a PFX, the thumbprint of a certificate in the store (signtool) |
+| `PRISMATIX_WINDOWS_TIMESTAMP_URL` | overrides `timestampUrl` |
+| `PRISMATIX_AZURE_SIGNING_DLIB` | Azure Trusted Signing: `Azure.CodeSigning.Dlib.dll` from the `Microsoft.Trusted.Signing.Client` NuGet package |
+
+`distribution.signing.windows` takes `tool` (`signtool`, `osslsigncode` or
+`azure-trusted-signing`; by default signtool on Windows and osslsigncode
+elsewhere), `timestampUrl` (default `http://timestamp.digicert.com`, or
+`"none"` for an offline test build), `certificateSha1`, `description` (the
+name Windows' consent prompt shows; default the product name),
+`descriptionUrl`, and for Azure Trusted Signing `azure`:
+
+```json
+"windows": {"tool": "azure-trusted-signing",
+  "azure": {"endpoint": "https://weu.codesigning.azure.net", "account": "hikari", "certificateProfile": "public-trust"}}
+```
+
+Azure signs in with `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+`AZURE_CLIENT_SECRET`, a managed identity or `az login` (Microsoft's
+`DefaultAzureCredential`). A certificate in the environment signs a Windows
+build even without `distribution.signing.windows`, so a CI that signs every
+project only sets the variables.
+
+Native extension libraries (`Plugins/`) are not re-signed: the package
+manifest pins their bytes, so sign them before building. Check a signed game
+with `signtool verify /pa /v Hikari.exe` on Windows or `osslsigncode verify
+-in Hikari.exe` elsewhere. SmartScreen reputation builds up per certificate;
+a new standard certificate still shows a warning to the first players, an EV
+certificate or Azure Trusted Signing much less.
+
+### macOS (Developer ID and notarization)
+
+On a Mac, `distribution.signing.macos.identity` (or
+`PRISMATIX_MACOS_IDENTITY`) names a Developer ID Application identity in the
+keychain. `pack` signs each library in `Contents/Frameworks`, then the `.app`,
+with `codesign --options runtime --timestamp` (the hardened runtime, which
+notarization requires), checks it with `codesign --verify --strict`, then
+notarizes it with `xcrun notarytool submit --wait` and staples the ticket with
+`xcrun stapler`. Notarization needs one of:
+
+| Variable | Value |
+| --- | --- |
+| `PRISMATIX_NOTARY_KEYCHAIN_PROFILE` | a profile saved once with `xcrun notarytool store-credentials` |
+| `PRISMATIX_NOTARY_API_KEY`, `PRISMATIX_NOTARY_API_KEY_ID`, `PRISMATIX_NOTARY_API_ISSUER` | an App Store Connect API key: the `AuthKey_<id>.p8` file, its key ID and the issuer ID |
+
+Without them the app is signed but not notarized, and `pack` warns.
+`"notarize": false` skips notarization. `entitlements` names a project
+plist; the Player needs none (QuickJS and FFmpeg run without JIT), but a game
+whose native extensions are signed by someone else needs
+`com.apple.security.cs.disable-library-validation`. `codesign` and the
+keychain exist only on a Mac: packing a macOS build elsewhere with an
+`identity` fails (PXCLI1291). To sign from Linux or Windows, use rcodesign and
+a `.p12` instead ([Signing macOS apps from any computer](#signing-macos-apps-from-any-computer));
+`PRISMATIX_MACOS_P12` takes precedence over `identity` on every host.
+
+In GitHub Actions, import the certificate into a temporary keychain on the
+macOS runner before `pack`:
+
+```yaml
+- name: Import the Developer ID certificate
+  env:
+    P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
+    P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+  run: |
+    keychain="$RUNNER_TEMP/signing.keychain-db"
+    security create-keychain -p "" "$keychain"
+    security set-keychain-settings -lut 3600 "$keychain"
+    security unlock-keychain -p "" "$keychain"
+    echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/id.p12"
+    security import "$RUNNER_TEMP/id.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+    security set-key-partition-list -S apple-tool:,apple: -k "" "$keychain"
+    security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+```
 
 ## Keeping players' saves
 

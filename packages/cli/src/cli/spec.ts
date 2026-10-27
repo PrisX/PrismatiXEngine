@@ -183,6 +183,8 @@ const distributionOptions: readonly OptionSpec[] = [
     description: "The last shipped distribution, to keep its saves loading and reuse unchanged archives"},
   {name: "ignore-disk-space", kind: "flag", description: "Pack even when the output drive looks too full"},
   {name: "no-transcode", kind: "flag", description: "Pack the original media, ignoring distribution.transcode"},
+  {name: "no-sign", kind: "flag",
+    description: "Skip distribution.signing and signing certificates in the environment (an unsigned test build)"},
   uiRegistry, runtime, packager, player,
 ];
 
@@ -622,6 +624,7 @@ export const commands: readonly CommandSpec[] = [
       "What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in",
       ".prismatix-release/lineage.json (commit it so later releases keep loading players' saves).",
       "Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.",
+      "distribution.signing signs it (Windows Authenticode, macOS Developer ID and notarization); --no-sign skips that.",
     ],
     examples: [["prismatix release", ""], ["prismatix release my-game -o \"release/First Light\"", ""]],
     args: [{name: "project", kind: "dir", optional: true}],
@@ -646,6 +649,9 @@ export const commands: readonly CommandSpec[] = [
       "<name>-<platform>.zip (.tar.gz for Linux) beside each folder; a macOS or Linux pack made on Windows",
       "always gets one, since only the archive keeps the executable bit. macOS .apps are signed ad hoc",
       "(codesign on a Mac, rcodesign elsewhere) or with PRISMATIX_MACOS_P12 by Developer ID.",
+      "distribution.signing signs your game: Windows with signtool or osslsigncode (any host) and the",
+      "certificate in PRISMATIX_WINDOWS_PFX, macOS with your codesign identity and notarytool on a Mac.",
+      "Secrets only ever come from the environment; --no-sign skips signing for a test build.",
       "--target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs",
       "JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.",
       "--target web exports the WASM Player (webgl2 by default, or webgpu) with the project's",

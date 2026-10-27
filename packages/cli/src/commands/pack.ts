@@ -111,6 +111,12 @@ export async function androidPackCommand(options: Options): Promise<number> {
   }
 }
 
+/** The human summary line of a Windows build's Authenticode signing. */
+export function windowsSignatureLine(signature: {tool: string; files: number; timestamped: boolean} | undefined): string {
+  return signature === undefined ? "" : `  Windows signature: ${signature.files} file(s) signed with ${signature.tool}` +
+    `${signature.timestamped ? ", timestamped" : ", not timestamped"}\n`;
+}
+
 export async function packCommand(options: Options): Promise<number> {
   if (options.values.get("target") === "android") return androidPackCommand(options);
   if (options.values.get("target") === "web") return webPackCommand(options);
@@ -127,7 +133,8 @@ export async function packCommand(options: Options): Promise<number> {
           : `Packaged playable game for ${result.platform}: ${result.output}\n` +
             (result.archive === undefined ? "" : `  archive: ${result.archive}\n`) +
             (result.signature === undefined ? "" : `  macOS signature: ${result.signature}` +
-              `${result.notarized === true ? " (notarized)" : ""}\n`)).join(""));
+              `${result.notarized === true ? " (notarized)" : ""}\n`) +
+            windowsSignatureLine(result.windowsSignature)).join(""));
       return 0;
     }
     const location = await resolveProjectPath(options.positional[0]).catch(() => undefined);
@@ -146,7 +153,8 @@ export async function packCommand(options: Options): Promise<number> {
     : result.validatedOnly
       ? `Package preflight passed; no distribution was written ` +
         `(${result.deferredMediaCount} media hashes deferred).\n`
-      : `Packaged playable game: ${result.output}\n${archive === undefined ? "" : `  archive: ${archive}\n`}`);
+      : `Packaged playable game: ${result.output}\n${archive === undefined ? "" : `  archive: ${archive}\n`}` +
+        windowsSignatureLine(result.windowsSignature));
     return 0;
   }
   catch (error) {

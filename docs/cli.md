@@ -362,6 +362,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
 | `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
 
 Developer options:
@@ -432,6 +433,7 @@ Stop needs only to end this process.
 | `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
 | `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
 
 Developer options:
@@ -554,6 +556,7 @@ prismatix release [project] [options]
 What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in
 .prismatix-release/lineage.json (commit it so later releases keep loading players' saves).
 Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.
+distribution.signing signs it (Windows Authenticode, macOS Developer ID and notarization); --no-sign skips that.
 ```
 
 | Option | Description |
@@ -566,6 +569,7 @@ Defaults for --output, --compression and --archive-shards come from prismatix.js
 | `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
 | `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
 
 Developer options:
@@ -602,6 +606,9 @@ Another platform's runtime comes from `prismatix add platform <platform>`. --arc
 <name>-<platform>.zip (.tar.gz for Linux) beside each folder; a macOS or Linux pack made on Windows
 always gets one, since only the archive keeps the executable bit. macOS .apps are signed ad hoc
 (codesign on a Mac, rcodesign elsewhere) or with PRISMATIX_MACOS_P12 by Developer ID.
+distribution.signing signs your game: Windows with signtool or osslsigncode (any host) and the
+certificate in PRISMATIX_WINDOWS_PFX, macOS with your codesign identity and notarytool on a Mac.
+Secrets only ever come from the environment; --no-sign skips signing for a test build.
 --target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs
 JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.
 --target web exports the WASM Player (webgl2 by default, or webgpu) with the project's
@@ -629,6 +636,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
 | `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
 | `--android-player <dir>` | Android: the prebuilt arm64-v8a Player (needs --target android) |
 | `--gradle <file>` | Android: the Gradle executable (needs --target android) |

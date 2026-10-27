@@ -11,7 +11,7 @@
 // it also notarizes and staples the ticket. rcodesign is never downloaded:
 // PRISMATIX_RCODESIGN names it, else it is looked up on PATH.
 
-import {access, chmod, constants, mkdtemp, rm, writeFile} from "node:fs/promises";
+import {access, chmod, constants, mkdtemp, readdir, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {delimiter, join} from "node:path";
 
@@ -128,4 +128,125 @@ export async function signMacAppBundle(app: string, run: Run, options: {
   if (notarized.code !== 0)
     throw new Error(`rcodesign notary-submit ${label} failed: ${(notarized.stderr || notarized.stdout).trim()}`);
   return {signature: "developer-id", notarized: true, tool: "rcodesign", warnings: []};
+}
+
+// Signing on a Mac with a codesign identity from the keychain
+// (distribution.signing.macos.identity, or PRISMATIX_MACOS_IDENTITY), and
+// notarizing with notarytool. Credentials for notarytool come from the
+// environment: a keychain profile (`xcrun notarytool store-credentials`) in
+// PRISMATIX_NOTARY_KEYCHAIN_PROFILE, or an App Store Connect API key in
+// PRISMATIX_NOTARY_API_KEY (the AuthKey_<id>.p8 path),
+// PRISMATIX_NOTARY_API_KEY_ID and PRISMATIX_NOTARY_API_ISSUER.
+
+/** distribution.signing.macos as the authoring SDK validated it. */
+export interface AppleSigningSettings {
+  readonly identity?: string;
+  readonly teamId?: string;
+  readonly entitlements?: string;
+  readonly notarize?: boolean;
+}
+
+/** The codesign identity a macOS pack uses: PRISMATIX_MACOS_IDENTITY, else distribution.signing.macos.identity. */
+export function macSigningIdentity(settings: AppleSigningSettings | undefined,
+  environment: NodeJS.ProcessEnv = process.env): string | undefined {
+  const fromEnvironment = environment.PRISMATIX_MACOS_IDENTITY;
+  return fromEnvironment !== undefined && fromEnvironment !== "" ? fromEnvironment : settings?.identity;
+}
+
+/** notarytool's credential arguments from the environment, or undefined when none are set. */
+export function notarytoolCredentials(environment: NodeJS.ProcessEnv = process.env): string[] | undefined {
+  const value = (name: string) => environment[name] === undefined || environment[name] === "" ? undefined : environment[name];
+  const profile = value("PRISMATIX_NOTARY_KEYCHAIN_PROFILE");
+  if (profile !== undefined) return ["--keychain-profile", profile];
+  const key = value("PRISMATIX_NOTARY_API_KEY");
+  const keyId = value("PRISMATIX_NOTARY_API_KEY_ID");
+  const issuer = value("PRISMATIX_NOTARY_API_ISSUER");
+  if (key === undefined && keyId === undefined && issuer === undefined) return undefined;
+  if (key === undefined || keyId === undefined || issuer === undefined)
+    throw new Error("Notarizing with an App Store Connect API key needs PRISMATIX_NOTARY_API_KEY (the .p8 file), " +
+      "PRISMATIX_NOTARY_API_KEY_ID and PRISMATIX_NOTARY_API_ISSUER together");
+  return ["--key", key, "--key-id", keyId, "--issuer", issuer];
+}
+
+/** The codesign invocations that sign a bundle's libraries, then the bundle, with the hardened runtime. */
+export function codesignCommands(app: string, libraries: readonly string[], identity: string,
+  entitlements?: string): string[][] {
+  const base = ["--force", "--timestamp", "--options", "runtime", "--sign", identity];
+  return [
+    ...libraries.map((library) => ["codesign", ...base, library]),
+    ["codesign", ...base, ...(entitlements === undefined ? [] : ["--entitlements", entitlements]), app],
+    ["codesign", "--verify", "--strict", "--verbose=2", app],
+  ];
+}
+
+/** notarytool's verdict from `submit --output-format json`. */
+export function notarytoolVerdict(output: string): {id?: string; status?: string} {
+  const line = output.split(/\r?\n/u).reverse().find((text) => text.trim().startsWith("{"));
+  try {
+    const parsed = JSON.parse(line ?? "{}") as {id?: unknown; status?: unknown};
+    return {...(typeof parsed.id === "string" ? {id: parsed.id} : {}),
+      ...(typeof parsed.status === "string" ? {status: parsed.status} : {})};
+  } catch { return {}; }
+}
+
+/**
+ * Signs `app` on a Mac with `identity` and the hardened runtime (each
+ * Contents/Frameworks library first), then notarizes it with notarytool and
+ * staples the ticket when credentials are set and `notarize` is not false.
+ * Native extension libraries in Contents/Resources/Plugins keep the
+ * signature they were built with: the package manifest pins their bytes.
+ */
+export async function signMacAppWithIdentity(app: string, run: Run, options: {
+  readonly identity: string;
+  readonly entitlements?: string;
+  readonly notarize?: boolean;
+  readonly environment?: NodeJS.ProcessEnv;
+  readonly label?: string;
+  readonly onProgress?: (message: string) => void;
+}): Promise<MacSigningOutcome> {
+  const label = options.label ?? app;
+  const environment = options.environment ?? process.env;
+  const frameworks = join(app, "Contents", "Frameworks");
+  const libraries = (await readdir(frameworks).catch(() => [] as string[]))
+    .filter((name) => name.toLowerCase().endsWith(".dylib")).sort().map((name) => join(frameworks, name));
+  options.onProgress?.(`Signing ${label} as ${options.identity} (hardened runtime)`);
+  for (const [command, ...args] of codesignCommands(app, libraries, options.identity, options.entitlements)) {
+    const result = await run(command!, args);
+    if (result.code !== 0)
+      throw new Error(`codesign ${args.includes("--verify") ? "--verify" : ""} ${args.at(-1)} failed: ` +
+        `${(result.stderr || result.stdout).trim()}`.replace(/ {2}/gu, " "));
+  }
+  const warnings: string[] = [];
+  const plugins = await readdir(join(app, "Contents", "Resources", "Plugins")).catch(() => [] as string[]);
+  if (plugins.length > 0 && options.entitlements === undefined)
+    warnings.push(`${label} carries native extensions, which the hardened runtime loads only when they are signed by your ` +
+      "team: sign their libraries with your identity before building, or allow other signers with an entitlements file " +
+      "(distribution.signing.macos.entitlements) that sets com.apple.security.cs.disable-library-validation");
+  if (options.notarize === false) return {signature: "developer-id", notarized: false, tool: "codesign", warnings};
+  const credentials = notarytoolCredentials(environment);
+  if (credentials === undefined)
+    return {signature: "developer-id", notarized: false, tool: "codesign", warnings: [...warnings,
+      `${label} is signed but not notarized: set PRISMATIX_NOTARY_KEYCHAIN_PROFILE (xcrun notarytool store-credentials) ` +
+      "or PRISMATIX_NOTARY_API_KEY, PRISMATIX_NOTARY_API_KEY_ID and PRISMATIX_NOTARY_API_ISSUER, or players see a warning " +
+      "the first time they open it"]};
+  const scratch = await mkdtemp(join(tmpdir(), "prismatix-notary-"));
+  try {
+    const archive = join(scratch, "submission.zip");
+    const zipped = await run("ditto", ["-c", "-k", "--keepParent", app, archive]);
+    if (zipped.code !== 0) throw new Error(`ditto could not archive ${label}: ${zipped.stderr.trim()}`);
+    options.onProgress?.(`Notarizing ${label} with Apple (this waits for Apple's answer, usually a few minutes)`);
+    const submitted = await run("xcrun", ["notarytool", "submit", archive, ...credentials, "--wait", "--output-format", "json"]);
+    const verdict = notarytoolVerdict(submitted.stdout);
+    if (submitted.code !== 0 || verdict.status !== "Accepted") {
+      const log = verdict.id === undefined ? undefined
+        : await run("xcrun", ["notarytool", "log", verdict.id, ...credentials]).catch(() => undefined);
+      throw new Error(`Apple did not notarize ${label} (${verdict.status ?? `notarytool exited with ${submitted.code}`}): ` +
+        `${(submitted.stderr || submitted.stdout).trim()}${log === undefined ? "" : `\n${log.stdout.trim()}`}`);
+    }
+    const stapled = await run("xcrun", ["stapler", "staple", app]);
+    if (stapled.code !== 0) throw new Error(`stapler could not staple ${label}: ${(stapled.stderr || stapled.stdout).trim()}`);
+  } finally {
+    await rm(scratch, {recursive: true, force: true});
+  }
+  return {signature: "developer-id", notarized: true, tool: "codesign", warnings};
 }

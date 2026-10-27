@@ -15,6 +15,18 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Code signing for game makers: `distribution.signing` in `prismatix.json`
+  makes `pack` and `release` sign the game. Windows builds get Authenticode
+  signatures (SHA-256, RFC 3161 timestamp) on the executable and unsigned
+  libraries with signtool, Azure Trusted Signing, or osslsigncode on any
+  host, so Linux and macOS CI can sign Windows builds; macOS builds are
+  signed on a Mac with a Developer ID identity and the hardened runtime,
+  notarized with notarytool and stapled. Certificates, passwords and API
+  keys come only from environment variables (`PRISMATIX_WINDOWS_PFX`,
+  `PRISMATIX_WINDOWS_PFX_PASSWORD`, `PRISMATIX_NOTARY_*`, ...); the project
+  file refuses anything that looks like a secret. `--no-sign` builds an
+  unsigned test build, and `doctor` checks the signing tools and variables.
+
 - `prismatix --version` (also `-v` and `version`, `--json`) shows the
   CLI, the authoring SDK and the native runtime it would use.
 - Did-you-mean for mistyped commands, subcommands and options
