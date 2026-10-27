@@ -796,13 +796,16 @@ if(PRISMATIX_BUILD_WASM_PREVIEW)
         "-sEXPORT_ES6=1"
         "-sEXPORT_NAME=createPrismatiXPreview"
         "-sALLOW_MEMORY_GROWTH=1"
+        # As the Web Player: font, layout and UI code recurse deeper than
+        # Emscripten's default 64 KiB stack.
+        "-sSTACK_SIZE=1048576"
         "-sENVIRONMENT=web,worker,node"
         "-sFILESYSTEM=1"
         "-sNO_EXIT_RUNTIME=0"
         "$<$<CONFIG:Release>:-O3>"
         "$<$<CONFIG:Release>:-gsource-map>"
-        "-sEXPORTED_RUNTIME_METHODS=['cwrap','UTF8ToString','FS']"
-        "-sEXPORTED_FUNCTIONS=['_malloc','_free','_px_preview_create','_px_preview_apply','_px_preview_patch','_px_preview_control','_px_preview_resize','_px_preview_tick','_px_preview_drain_events','_px_preview_test_conformance','_px_preview_destroy']"
+        "-sEXPORTED_RUNTIME_METHODS=['cwrap','UTF8ToString','FS','HEAPU8','HEAPU32']"
+        "-sEXPORTED_FUNCTIONS=['_malloc','_free','_px_preview_create','_px_preview_apply','_px_preview_patch','_px_preview_control','_px_preview_resize','_px_preview_tick','_px_preview_frame','_px_preview_drain_events','_px_preview_test_conformance','_px_preview_destroy']"
         "SHELL:--embed-file \"${PROJECT_SOURCE_DIR}/Resources/Fonts/NotoSansTC-Bold.ttf@/project/Resources/Fonts/NotoSansTC-Bold.ttf\""
         "--source-map-base" "./"
     )
@@ -811,6 +814,16 @@ if(PRISMATIX_BUILD_WASM_PREVIEW)
             "${CMAKE_CURRENT_BINARY_DIR}/preview-contract.json"
             "$<TARGET_FILE_DIR:PrismatiXPreviewWasm>/preview-contract.json"
         VERBATIM)
+    if(BUILD_TESTING AND CMAKE_CROSSCOMPILING_EMULATOR)
+        # The built module itself, in Node (emcmake's emulator): protocol,
+        # Unicode parity and the memory surface the Studio draws with.
+        add_test(NAME PrismatiX.Preview.WasmModule
+                 COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR}
+                         "${PROJECT_SOURCE_DIR}/scripts/test-wasm-preview.mjs"
+                         "$<TARGET_FILE:PrismatiXPreviewWasm>")
+        set_tests_properties(PrismatiX.Preview.WasmModule
+                             PROPERTIES LABELS "preview;wasm;contract;memory")
+    endif()
 endif()
 
 if(PRISMATIX_BUILD_WASM_PLAYER)

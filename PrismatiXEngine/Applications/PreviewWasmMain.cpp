@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -25,6 +26,9 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <SDL3/SDL_pixels.h>
+#include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_video.h>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -156,17 +160,23 @@ public:
                                    false);
         if (options.is_discarded() || !options.is_object()) options = Json::object();
         px::RuntimeConfig config;
+        // "memory" draws each frame into an RGBA buffer the host reads with
+        // px_preview_frame (SDL's dummy video and audio drivers and its
+        // software renderer), so the module never touches the DOM and can
+        // run in a Web Worker. "canvas" (the default) draws into a page
+        // canvas with WebGL and plays audio.
+        m_memorySurface = options.value("surface", std::string("canvas")) == "memory";
         const std::string canvasSelector =
             options.value("canvasSelector", std::string("#canvas"));
-        const bool validCanvasSelector =
-            canvasSelector.size() >= 2 && canvasSelector.size() <= 129 &&
-            canvasSelector.front() == '#' &&
-            std::isalpha(static_cast<unsigned char>(canvasSelector[1])) &&
-            std::all_of(canvasSelector.begin() + 2, canvasSelector.end(),
-                        [](const unsigned char value) {
-                            return std::isalnum(value) || value == '_' ||
-                                   value == '-';
-                        });
+        const bool validCanvasSelector = m_memorySurface ||
+            (canvasSelector.size() >= 2 && canvasSelector.size() <= 129 &&
+             canvasSelector.front() == '#' &&
+             std::isalpha(static_cast<unsigned char>(canvasSelector[1])) &&
+             std::all_of(canvasSelector.begin() + 2, canvasSelector.end(),
+                         [](const unsigned char value) {
+                             return std::isalnum(value) || value == '_' ||
+                                    value == '-';
+                         }));
         if (!validCanvasSelector) {
             m_protocol.Emit(
                 "crashed",
@@ -177,10 +187,16 @@ public:
             return;
         }
 #if defined(__EMSCRIPTEN__)
-        SDL_SetHint(SDL_HINT_EMSCRIPTEN_CANVAS_SELECTOR,
-                    canvasSelector.c_str());
-        SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT,
-                    canvasSelector.c_str());
+        if (m_memorySurface) {
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+            SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+            SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+        } else {
+            SDL_SetHint(SDL_HINT_EMSCRIPTEN_CANVAS_SELECTOR,
+                        canvasSelector.c_str());
+            SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT,
+                        canvasSelector.c_str());
+        }
 #endif
         config.title = "PrismatiX Studio Preview";
         config.width = std::max(1, options.value("width", 1280));
@@ -581,6 +597,8 @@ public:
             return 0;
         }
         m_session->VM().SetGameCatalog(catalog);
+        const ProjectPresentation presentation =
+            LoadProjectPresentation(*projectManifest, request.documentId);
         if (!InstallRuntimeFiles(request.runtimeFilesJson)) return 0;
         std::optional<px::preview::LocalizationPreviewTable>
             localizationTable;
@@ -639,6 +657,20 @@ public:
                     const auto found = entries.find(sourceId);
                     return found == entries.end() ? fallback
                                                   : found->second.text;
+                });
+        } else if (!presentation.locale.empty()) {
+            // Like the Player and the native Preview: the project's default
+            // locale, its strings and its font chain.
+            m_previewSettings.language = presentation.locale;
+            m_previewSettings.languages = {presentation.locale};
+            m_runtime.Renderer().SetTextLocale(presentation.locale,
+                                               presentation.fonts);
+            m_session->VM().SetCharacterLocale(presentation.locale);
+            m_session->VM().SetTextFilter(
+                [strings = presentation.strings](const std::string& id,
+                                                 const std::string& fallback) {
+                    const auto found = strings.find(id);
+                    return found == strings.end() ? fallback : found->second;
                 });
         } else {
             m_session->VM().SetTextFilter({});
@@ -1636,11 +1668,19 @@ public:
             m_releaseInjectedPointer = false;
         }
         if (m_pendingPointerClick) {
-            m_lastInjectedPointer = *m_pendingPointerClick;
-            m_runtime.GetInput().InjectFrame(m_lastInjectedPointer.x,
-                                             m_lastInjectedPointer.y, true);
-            m_pendingPointerClick.reset();
-            m_releaseInjectedPointer = true;
+            const px::Vec2 point = *m_pendingPointerClick;
+            // A control is pressed only under a pointer it already hovers:
+            // move there for one frame first, as a real mouse does.
+            const bool hovering = m_pointerHovered &&
+                                  m_lastInjectedPointer.x == point.x &&
+                                  m_lastInjectedPointer.y == point.y;
+            m_lastInjectedPointer = point;
+            m_runtime.GetInput().InjectFrame(point.x, point.y, hovering);
+            m_pointerHovered = !hovering;
+            if (hovering) {
+                m_pendingPointerClick.reset();
+                m_releaseInjectedPointer = true;
+            }
         }
         const float delta = m_runtime.GetClock().DeltaSeconds();
         if (m_scriptHost) {
@@ -1741,10 +1781,16 @@ public:
             m_scriptHost->RenderRetained(
                 px::script::RenderPhase::AfterUI);
         m_runtime.EndFrame();
+        if (m_memorySurface) CaptureFrame();
         EmitFocus(false);
         (void)m_previewSession->Events();
         return 1;
     }
+
+    // The last frame a memory surface drew: {serial, width, height, RGBA
+    // pixels address in wasm32 memory} as four 32-bit words, valid until the
+    // next tick.
+    const std::uint32_t* Frame() const { return m_frameHeader.data(); }
 
     const char* DrainEvents() {
         m_drained = m_protocol.DrainEvents();
@@ -1753,6 +1799,101 @@ public:
 
 private:
     static constexpr std::size_t kRuntimeSnapshotItemLimit = 128;
+
+    struct ProjectPresentation {
+        std::string locale;
+        std::vector<std::string> fonts;
+        std::unordered_map<std::string, std::string> strings;
+    };
+
+    // What the native Preview and the Player take from the compiled project
+    // besides the story: the canvas built-in screens lay out on, the
+    // authored UI routes (uiEntryPoints) and the default locale's strings and
+    // font chain. A part that cannot be read is reported and left out.
+    ProjectPresentation LoadProjectPresentation(
+        const std::string& projectManifest, const std::string& documentId) {
+        ProjectPresentation presentation;
+        const Json project = Json::parse(projectManifest, nullptr, false);
+        if (!project.is_object()) return presentation;
+        Json problems = Json::array();
+        const auto problem = [&](std::string code, std::string message,
+                                 std::string path) {
+            problems.push_back({{"severity", "warning"},
+                                {"code", std::move(code)},
+                                {"category", "Preview.Project"},
+                                {"message", std::move(message)},
+                                {"source", {{"documentId", documentId},
+                                            {"path", std::move(path)}}}});
+        };
+        if (const auto resolution = project.find("resolution");
+            resolution != project.end() && resolution->is_object()) {
+            const int width = resolution->value("width", 0);
+            const int height = resolution->value("height", 0);
+            if (width > 0 && height > 0) m_hud.SetBuiltinCanvas(width, height);
+        }
+        if (const auto entries = project.find("uiEntryPoints");
+            entries != project.end() && entries->is_object()) {
+            for (auto entry = entries->begin(); entry != entries->end(); ++entry) {
+                if (!entry.value().is_string()) continue;
+                const std::string path = entry.value().get<std::string>();
+                const auto scene = m_runtime.VFS().ReadText(path);
+                if (!scene || !m_hud.RegisterRouteTemplate(entry.key(), *scene, path))
+                    problem("PXWASM-UI-ROUTE-004",
+                            "Authored UI route could not be loaded: " + path, path);
+            }
+        }
+        const std::string locale = project.value("defaultLocale", std::string{});
+        if (!locale.empty()) {
+            const std::string path = "Content/Localization/" + locale + ".json";
+            const auto text = m_runtime.VFS().ReadText(path);
+            const Json document = text ? Json::parse(*text, nullptr, false) : Json{};
+            if (document.is_object() &&
+                document.value("format", std::string{}) == "PrismatiXLocale" &&
+                document.value("locale", std::string{}) == locale) {
+                presentation.locale = locale;
+                if (const auto strings = document.find("strings");
+                    strings != document.end() && strings->is_object())
+                    for (auto item = strings->begin(); item != strings->end(); ++item)
+                        if (item.value().is_string())
+                            presentation.strings.emplace(item.key(), item.value().get<std::string>());
+                if (const auto chain = document.find("fontChain");
+                    chain != document.end() && chain->is_array())
+                    for (const auto& font : *chain)
+                        if (font.is_string() && m_runtime.VFS().Exists(font.get<std::string>()))
+                            presentation.fonts.push_back(font.get<std::string>());
+            } else {
+                problem("PXWASM-LOCALE-001",
+                        "The project's default locale is missing or invalid: " + path, path);
+            }
+        }
+        if (!problems.empty())
+            m_protocol.Emit("diagnostics",
+                            Json{{"diagnostics", std::move(problems)}}.dump());
+        return presentation;
+    }
+
+    // Copies the software renderer's window surface (what SDL presented)
+    // into m_frame as RGBA bytes.
+    void CaptureFrame() {
+        SDL_Window* window = m_runtime.GetWindow().Handle();
+        SDL_Surface* surface = window ? SDL_GetWindowSurface(window) : nullptr;
+        if (!surface || surface->w <= 0 || surface->h <= 0) return;
+        const std::size_t pitch = static_cast<std::size_t>(surface->w) * 4;
+        m_frame.resize(pitch * static_cast<std::size_t>(surface->h));
+        if (!SDL_ConvertPixels(surface->w, surface->h, surface->format,
+                               surface->pixels, surface->pitch,
+                               SDL_PIXELFORMAT_RGBA32, m_frame.data(),
+                               static_cast<int>(pitch)))
+            return;
+        // The window surface is XRGB: its unused byte is not opacity.
+        for (std::size_t alpha = 3; alpha < m_frame.size(); alpha += 4)
+            m_frame[alpha] = 0xff;
+        m_frameHeader = {m_frameHeader[0] + 1,
+                         static_cast<std::uint32_t>(surface->w),
+                         static_cast<std::uint32_t>(surface->h),
+                         static_cast<std::uint32_t>(
+                             reinterpret_cast<std::uintptr_t>(m_frame.data()))};
+    }
 
     struct ScriptCheckpoint {
         px::script::PendingCommandsState commands;
@@ -2931,6 +3072,9 @@ private:
     std::set<std::string> m_registeredRoutes;
     px::ui::SettingsPresentation m_previewSettings;
     bool m_runtimeFilesInstalled = false;
+    bool m_memorySurface = false;
+    std::vector<std::uint8_t> m_frame;
+    std::array<std::uint32_t, 4> m_frameHeader{};
     bool m_ready = false;
     bool m_paused = false;
     bool m_stopped = false;
@@ -2942,6 +3086,7 @@ private:
     std::optional<px::Vec2> m_pendingPointerClick;
     px::Vec2 m_lastInjectedPointer{};
     bool m_releaseInjectedPointer = false;
+    bool m_pointerHovered = false;
 };
 
 WasmPreview* Instance(const std::uintptr_t handle) {
@@ -2985,6 +3130,11 @@ EMSCRIPTEN_KEEPALIVE int px_preview_resize(const std::uintptr_t handle,
 EMSCRIPTEN_KEEPALIVE int px_preview_tick(const std::uintptr_t handle,
                                         const double nowMs) {
     return Instance(handle) ? Instance(handle)->Tick(nowMs) : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE const std::uint32_t* px_preview_frame(
+    const std::uintptr_t handle) {
+    return Instance(handle) ? Instance(handle)->Frame() : nullptr;
 }
 
 EMSCRIPTEN_KEEPALIVE const char* px_preview_drain_events(

@@ -7,7 +7,8 @@ migrations, galleries and replay with the native Player. Browser file, video,
 rendering, persistence and accessibility adapters belong to the separate
 `PRISMATIX_WEB_PLAYER` composition; Windows, Linux, macOS and Android keep
 their own implementations and their own SDL (3.4.10). Studio's `wasm-preview`
-is a separate target and cannot be selected as a shipping Player.
+is a separate target and cannot be selected as a shipping Player
+([studio-preview.md](studio-preview.md)).
 
 Web export is **experimental** in 0.1.0, with either renderer. Test the export
 in the browsers you intend to support before you publish it.

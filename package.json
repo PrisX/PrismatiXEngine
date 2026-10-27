@@ -19,6 +19,7 @@
     "phase1:acceptance:mock": "node scripts/phase1-clean-install.mjs --mock",
     "phase1:acceptance": "node scripts/phase1-clean-install.mjs",
     "test:preview-ui": "node scripts/preview-ui-regression.mjs",
+    "build:wasm-preview": "node scripts/build-wasm-preview.mjs",
     "test:phase1:mock": "pnpm run build && pnpm run phase1:acceptance:mock",
     "test:phase1": "pnpm run build && pnpm run phase1:acceptance",
     "test": "pnpm run build && pnpm --filter @prismatix/authoring-sdk run test && pnpm run vscode:test && pnpm run runtime:test && pnpm run cli:test && pnpm run test:package && pnpm run phase1:acceptance:mock && pnpm run docs:test && pnpm run samples:check",
