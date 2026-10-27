@@ -501,6 +501,9 @@ The packages always carry the same version and pin each other exactly.
   (`progress::SelectPersistenceKeys`). docs/shipping.md ("What save
   encryption protects") states what save encryption does and does not
   protect against.
+- A `step` ease (UI animation clips, timelines, visual states) reaches its
+  end value at the end of its segment, as CSS `steps(1, jump-end)`; it
+  returned 0 even there. All three now share `support::EaseStep`.
 
 ## [0.1.0] - 2026-10-21
 

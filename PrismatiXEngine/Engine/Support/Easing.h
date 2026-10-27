@@ -13,6 +13,11 @@ constexpr float kPi = 3.14159265358979323846f;
 
 inline float Linear(float t) { return t; }
 
+// A step key holds the previous value for the whole segment and lands on its
+// own value at the key's time: CSS steps(1, jump-end). It must still reach 1
+// at t == 1, or a step key could never show its end value.
+inline float EaseStep(float t) { return t >= 1.0f ? 1.0f : 0.0f; }
+
 inline float EaseInQuad(float t) { return t * t; }
 
 inline float EaseOutQuad(float t) { return t * (2.0f - t); }

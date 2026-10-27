@@ -27,7 +27,7 @@ float EaseValue(float value, Ease ease) {
         case Ease::EaseIn: return support::EaseInQuad(value);
         case Ease::EaseOut: return support::EaseOutQuad(value);
         case Ease::EaseInOut: return support::EaseInOutQuad(value);
-        case Ease::Step: return 0.0f;
+        case Ease::Step: return support::EaseStep(value);
         default: return value;
     }
 }

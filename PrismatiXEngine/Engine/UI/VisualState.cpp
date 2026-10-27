@@ -33,7 +33,7 @@ bool SameProperty(const VisualStatePropertyValue& left,
 float EaseValue(float value, const VisualStateEase ease) {
     value = std::clamp(value, 0.0f, 1.0f);
     switch (ease) {
-        case VisualStateEase::Step: return value >= 1.0f ? 1.0f : 0.0f;
+        case VisualStateEase::Step: return support::EaseStep(value);
         case VisualStateEase::EaseIn: return support::EaseInQuad(value);
         case VisualStateEase::EaseOut: return support::EaseOutQuad(value);
         case VisualStateEase::EaseInOut: return support::EaseInOutQuad(value);
