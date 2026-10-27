@@ -1046,11 +1046,12 @@ The trace is Chrome trace-event JSON. Each frame is a `frame` slice with
 its phases (`events`, `script`, `logic`, `stage`, `uiUpdate`, `uiRender`,
 `present`) inside it and a `wait` slice before it for the time the loop
 slept (frame cap or idle, see Frame rate and power), notes are instant
-events, and counters
-(`textCacheKiB`, `textCacheEntries`, `textRasters`) are tracks. The file is
+events, and counters (`textCacheKiB`, `textCacheEntries`, `textRasters`)
+are tracks. The file is
 written while the game runs and completed when it closes; a trace cut short
-by a crash still opens. It grows by roughly 1 MB a minute, so trace a
-session, not a whole play-through.
+by a crash still opens. It grows by about 2 MB a minute while every frame
+draws (much less on a still screen), so trace a session, not a whole
+play-through.
 
 ## Testing with journeys
 
