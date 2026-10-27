@@ -3,6 +3,7 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/Crypto.h"
+#include "Engine/IO/FileIdentity.h"
 #include "Engine/IO/OverlaySignature.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/Native/NativePluginHost.h"
@@ -10,6 +11,7 @@
 #include "Engine/Progression/GlobalProfile.h"
 #include "Engine/Script/JavaScriptHost.h"
 #include "Engine/Script/ScriptFrameScheduler.h"
+#include "Engine/Support/Utf8Path.h"
 #include "Engine/Script/ScriptRawGraphics.h"
 #include "Engine/UI/Actions/ActionCatalog.h"
 #include "Engine/UI/Actions/ActionDispatcher.h"
@@ -1845,9 +1847,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
                          "PXJS7902:The native service 'test.explain' failed: no light in the scene",
                      "respond_error carries the library's message to the script");
         const auto where = VariableText(variables, "native.where");
-        std::error_code same;
-        suite.Expect(std::filesystem::equivalent(std::filesystem::path(reinterpret_cast<const char8_t*>(where.c_str())),
-                                                 temp.path / "Plugins" / "native-demo", same),
+        suite.Expect(px::io::SameFile(px::PathFromUtf8(where), temp.path / "Plugins" / "native-demo").value_or(false),
                      "plugin_directory names the folder holding the library");
     }
     {
@@ -1880,9 +1880,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
             suite.Expect(VariableText(variables, "native.echo") == "3,2,1",
                          "the library copied out of the package answers");
             const auto where = VariableText(variables, "native.where");
-            std::error_code same;
-            suite.Expect(std::filesystem::equivalent(std::filesystem::path(reinterpret_cast<const char8_t*>(where.c_str())),
-                                                     copies / "native-demo", same),
+            suite.Expect(px::io::SameFile(px::PathFromUtf8(where), copies / "native-demo").value_or(false),
                          "plugin_directory names the folder the files were copied to");
         }
         std::ifstream original(library, std::ios::binary);

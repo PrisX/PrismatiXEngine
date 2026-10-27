@@ -27,6 +27,7 @@
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/Archive.h"
 #include "Engine/IO/Crypto.h"
+#include "Engine/IO/FileIdentity.h"
 #include "Engine/IO/OverlaySignature.h"
 #include "Engine/IO/PackageVerifier.h"
 #include "Engine/Progression/GameSettings.h"
@@ -94,6 +95,23 @@ std::string Read(const std::filesystem::path& path) {
     std::ostringstream text;
     text << input.rdbuf();
     return text.str();
+}
+
+// Whether `directory`'s volume can hard-link files: exFAT and FAT32 cannot,
+// and there the Packager rewrites an unchanged shard from its entry cache
+// instead of linking the previous archive.
+bool HardLinksSupported(const std::filesystem::path& directory) {
+    const auto probe = directory / ".hard-link-probe";
+    const auto link = directory / ".hard-link-probe-link";
+    std::error_code error;
+    std::filesystem::remove(link, error);
+    Write(probe, "probe");
+    error.clear();
+    std::filesystem::create_hard_link(probe, link, error);
+    const bool supported = !error;
+    std::filesystem::remove(link, error);
+    std::filesystem::remove(probe, error);
+    return supported;
 }
 
 px::sdk::PackageInput Input(const std::filesystem::path& root, const std::string& uri) {
@@ -1871,9 +1889,13 @@ int main() {
             events, [](const auto& event) {
                 return event.phase == "archive-shard-reuse";
             });
-        suite.Expect(wholeReuse != events.end() &&
-                         wholeReuse->current == fingerprints.size(),
-                     "unchanged shards reuse whole archive files");
+        if (HardLinksSupported(shardedOutput))
+            suite.Expect(wholeReuse != events.end() &&
+                             wholeReuse->current == fingerprints.size(),
+                         "unchanged shards reuse whole archive files");
+        else
+            suite.Expect(wholeReuse == events.end() || wholeReuse->current == 0,
+                         "without hard links unchanged shards are rewritten, not reused");
         for (const auto& [file, fingerprint] : fingerprints)
             suite.Expect(px::sdk::ComputePackageFingerprint(shardedOutput / file) ==
                              fingerprint,
@@ -1896,9 +1918,9 @@ int main() {
             });
         suite.Expect(stagedWholeReuse != events.end() &&
                          stagedWholeReuse->current == 0 &&
-                         !std::filesystem::equivalent(
+                         px::io::SameFile(
                              shardedOutput / fingerprints.front().first,
-                             staged.outputDir / fingerprints.front().first),
+                             staged.outputDir / fingerprints.front().first) == false,
                      "unretired external cache source is never hard-linked");
         Write(shardedOutput / "Package/archive-shards.json", "{broken");
         events.clear();

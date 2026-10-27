@@ -379,6 +379,12 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Overlays on FAT32 and exFAT drives (USB sticks, game drives):
+  `create-overlay` from an artifact refused every changed file as "Planned
+  source escapes the artifact", and the check that keeps the output out of
+  the base distribution and artifact always passed there. Both compared
+  folders with a file-identity query those file systems do not answer;
+  they now fall back to the volume serial and file index.
 - The CLI reads `--json` from its parsed options, so a `--json` after `--`
   is a positional value instead of switching the whole command to NDJSON.
 - New projects ignore `.prismatix-studio/` (PrismatiX Studio's trash and
