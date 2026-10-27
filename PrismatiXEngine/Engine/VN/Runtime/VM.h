@@ -368,6 +368,20 @@ private:
     Step ExecuteAnimate(const Command& cmd, const Operands& ops);
     Step ExecuteVideo(const Command& cmd, const Operands& ops);
     void HandleSay(const Command& cmd, const Operands& ops, bool recordPlayback = true);
+    // A dialogue line ready for the Dialogue; a seek keeps only the last.
+    struct PendingLine {
+        std::string speaker;
+        std::string text;
+        int speed = 0;
+        Color textColor;
+        Color outlineColor;
+        std::string voice;
+        std::string effect;
+        std::string character;
+        std::string face;
+    };
+    void PresentLine(const PendingLine& line);
+    void PresentPendingLine();
     void CollectChoices();
     // Moves the pc past the consecutive choice block starting at it.
     void SkipChoiceBlock();
@@ -429,6 +443,7 @@ private:
     int m_stepBudget = 0;
     std::optional<VMState> m_debugResumeState;
     std::optional<int> m_seekTargetPc;
+    std::optional<PendingLine> m_pendingLine;
     bool m_seeking = false;
     bool m_fastForward = false;
     bool m_passWaits = false;

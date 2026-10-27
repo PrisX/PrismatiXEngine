@@ -288,6 +288,7 @@ ProgramSeekStatus VM::ReplayCompiledProgramAt(
     for (int budget = 0; budget < budgetLimit; ++budget) {
         if (m_state == VMState::Paused && m_pc == operationIndex) {
             m_seekTargetPc.reset();
+            PresentPendingLine();
             DebugStep();
             result = m_safetyRejected ? ProgramSeekStatus::UnsafeOperation
                                       : ProgramSeekStatus::Applied;
@@ -340,6 +341,7 @@ ProgramSeekStatus VM::ReplayCompiledProgramAt(
 
     m_breakpoints = std::move(retainedBreakpoints);
     m_seekTargetPc.reset();
+    PresentPendingLine();
     m_seeking = false;
     m_stepping = false;
     m_stepBudget = 0;
@@ -1243,9 +1245,17 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
     const int speed = ops.Has(K::speed) ? ops.Int(K::speed, m_textSpeed) : m_textSpeed;
 
     const Operand* effect = ops.Arg(K::effect);
-    m_dialogue.SetText(speaker, text, speed, m_textColor, m_outlineColor, voice,
-                       effect ? ops.Text(effect) : m_textEffect);
-    m_dialogue.SetFace(character, ops.Text(K::face));
+    PendingLine line{speaker, text, speed, m_textColor, m_outlineColor, voice,
+                     effect ? ops.Text(effect) : m_textEffect, character, ops.Text(K::face)};
+    // Lines a seek passes are never shown: only the last one before the
+    // target is. Laying out every passed line (one string per glyph) was most
+    // of the time a seek through a long scene took.
+    if (m_seeking && m_seekTargetPc) {
+        m_pendingLine = std::move(line);
+    } else {
+        m_pendingLine.reset();
+        PresentLine(line);
+    }
     if (recordPlayback && !m_skipBacklogOnce) {
         // Use the dialogue's cleaned text: inline tags like {w=300} are stripped.
         m_backlog.Push(speaker, m_dialogue.State().fullText, voice, false,
@@ -1256,6 +1266,19 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
         if (m_fastForward) m_audio.StopVoice();
         else m_audio.PlayVoice(Resolve(m_config.voiceDir, voice));
     }
+}
+
+void VM::PresentLine(const PendingLine& line) {
+    m_dialogue.SetText(line.speaker, line.text, line.speed, line.textColor, line.outlineColor,
+                       line.voice, line.effect);
+    m_dialogue.SetFace(line.character, line.face);
+}
+
+void VM::PresentPendingLine() {
+    if (!m_pendingLine) return;
+    const PendingLine line = std::move(*m_pendingLine);
+    m_pendingLine.reset();
+    PresentLine(line);
 }
 
 Status VM::PresentScriptSay(const Command& command) {

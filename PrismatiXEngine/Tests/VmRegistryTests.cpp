@@ -324,6 +324,31 @@ void TestStateConsistency(px::test::Suite& suite, const std::filesystem::path& r
                                  fingerprint(through.session(), false),
                              "seek past a seekSafe command equals executing through it",
                              Describe(descriptor, index));
+                const auto& shown = seek.session().Dialogue().State();
+                const auto& read = through.session().Dialogue().State();
+                suite.Expect(shown.fullText == read.fullText && shown.speaker == read.speaker &&
+                                 shown.faceCharacter == read.faceCharacter,
+                             "a seek shows the line executing through shows",
+                             Describe(descriptor, index));
+
+                // Seeking to a command that is not a line shows the last line
+                // the seek passed.
+                SampleRun label(root);
+                (void)label.session().StartPreparedRuntimeIr(program, "Runtime/sample.pxir");
+                const std::string before = label.session().Dialogue().State().fullText;
+                suite.Require(label.session().VM().ReplayCompiledProgramAt(target - 1, choices) ==
+                                  px::vn::ProgramSeekStatus::Applied,
+                              "seek to the label is applied", Describe(descriptor, index));
+                const std::string expected = descriptor.opcode == CommandOpcode::Say ||
+                                                     (descriptor.opcode == CommandOpcode::Text &&
+                                                      program->instructions[1].sayLike)
+                                                 ? program->code[1].Get("value")
+                                                 : before;
+                suite.Expect(label.session().Dialogue().State().fullText == expected,
+                             "a seek to a command shows the last line before it",
+                             Describe(descriptor, index) + ": '" +
+                                 label.session().Dialogue().State().fullText + "' instead of '" +
+                                 expected + "'");
             }
         }
     });
