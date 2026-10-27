@@ -1595,14 +1595,17 @@ void Renderer2D::DrawText(const std::string& text, float x, float y, const std::
 }
 
 // (x, y) is where the glyphs' own box starts; the texture's margin lies
-// around it. Without slant or gradient this is one Blit. Otherwise each line
-// is a strip of quads: slanted about its baseline, with the gradient's stops
-// as extra rows (vertical) or columns (horizontal) of vertex colours.
+// around it. Without slant, gradient or reveal this is one Blit. Otherwise
+// each line is a strip of quads: slanted about its baseline, with the
+// gradient's stops as extra rows (vertical) or columns (horizontal) of vertex
+// colours, and cut to what a typewriter has revealed. Cutting the geometry
+// rather than clipping keeps a revealed edge on the italic slant.
 void Renderer2D::DrawTextQuad(const CachedText& text, const float x, const float y,
-                              const std::uint8_t alpha, const TextQuadStyle& style) {
+                              const std::uint8_t alpha, const TextQuadStyle& style,
+                              const TextReveal* reveal) {
     const float pad = static_cast<float>(text.pad);
     const float width = static_cast<float>(text.w), height = static_cast<float>(text.h);
-    if (style.slant == 0.0f && !style.gradient) {
+    if (!reveal && style.slant == 0.0f && !style.gradient) {
         Blit(text.texture, {x - pad, y - pad, width, height}, alpha);
         return;
     }
@@ -1612,6 +1615,9 @@ void Renderer2D::DrawTextQuad(const CachedText& text, const float x, const float
     const float skip = style.lineSkip > 0.0f ? style.lineSkip : std::max(1.0f, innerHeight);
     const float lineHeight = style.lineHeight > 0.0f ? style.lineHeight : skip;
     const int lines = std::max(1, static_cast<int>(std::lround((innerHeight - lineHeight) / skip)) + 1);
+    // A reveal past the last line found here shows everything.
+    const bool cut = reveal && reveal->line < lines;
+    const int drawnLines = cut ? reveal->line + 1 : lines;
     const auto colorAt = [&](const float localX, const float localY, const int line) {
         if (!style.gradient) return Color{255, 255, 255, alpha};
         float t = 0.0f;
@@ -1631,41 +1637,147 @@ void Renderer2D::DrawTextQuad(const CachedText& text, const float x, const float
         color.a = static_cast<std::uint8_t>((static_cast<int>(color.a) * alpha + 127) / 255);
         return color;
     };
-    std::vector<float> columns{-pad, width - pad};
+    std::vector<float> stops;
     if (style.gradient && style.horizontal && style.right > style.left)
-        for (const float stop : {style.left - x, style.right - x})
-            if (stop > -pad && stop < width - pad) columns.push_back(stop);
-    std::sort(columns.begin(), columns.end());
+        stops = {style.left - x, style.right - x};
+    const std::pair<float, float> whole{-pad, width - pad};
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;
-    for (int line = 0; line < lines; ++line) {
+    std::vector<float> columns;
+    std::vector<float> rows;
+    for (int line = 0; line < drawnLines; ++line) {
         const float top = static_cast<float>(line) * skip;
         const float stripTop = line == 0 ? -pad : top;
         const float stripBottom = line == lines - 1 ? height - pad : top + skip;
-        std::vector<float> rows{stripTop, stripBottom};
+        rows.assign({stripTop, stripBottom});
         if (style.gradient && !style.horizontal)
             for (const float stop : {top, top + lineHeight})
                 if (stop > stripTop && stop < stripBottom) rows.push_back(stop);
         std::sort(rows.begin(), rows.end());
         const float baseline = top + style.ascent;
-        const int first = static_cast<int>(vertices.size());
-        for (const float row : rows)
-            for (const float column : columns) {
-                const Vec2 point = TransformPoint({x + column + (baseline - row) * style.slant, y + row});
-                vertices.push_back({{point.x, point.y},
-                                    ToFColor(TransformColor(colorAt(column, row, line))),
-                                    {(column + pad) / width, (row + pad) / height}});
-            }
-        const int across = static_cast<int>(columns.size());
-        for (std::size_t row = 0; row + 1 < rows.size(); ++row)
-            for (int column = 0; column + 1 < across; ++column) {
-                const int a = first + static_cast<int>(row) * across + column;
-                const int b = a + 1, c = a + across + 1, d = a + across;
-                indices.insert(indices.end(), {a, b, c, a, c, d});
-            }
+        const bool partial = cut && line == reveal->line;
+        const auto* spans = partial ? reveal->spans.data() : &whole;
+        const std::size_t spanCount = partial ? reveal->spans.size() : 1;
+        for (std::size_t span = 0; span < spanCount; ++span) {
+            const float from = std::max(-pad, spans[span].first);
+            const float to = std::min(width - pad, spans[span].second);
+            if (to <= from) continue;
+            columns.assign({from, to});
+            for (const float stop : stops)
+                if (stop > from && stop < to) columns.push_back(stop);
+            std::sort(columns.begin(), columns.end());
+            const int first = static_cast<int>(vertices.size());
+            for (const float row : rows)
+                for (const float column : columns) {
+                    const Vec2 point = TransformPoint({x + column + (baseline - row) * style.slant, y + row});
+                    vertices.push_back({{point.x, point.y},
+                                        ToFColor(TransformColor(colorAt(column, row, line))),
+                                        {(column + pad) / width, (row + pad) / height}});
+                }
+            const int across = static_cast<int>(columns.size());
+            for (std::size_t row = 0; row + 1 < rows.size(); ++row)
+                for (int column = 0; column + 1 < across; ++column) {
+                    const int a = first + static_cast<int>(row) * across + column;
+                    const int b = a + 1, c = a + across + 1, d = a + across;
+                    indices.insert(indices.end(), {a, b, c, a, c, d});
+                }
+        }
     }
+    if (indices.empty()) return;
     RenderGeometry(text.texture, vertices.data(), static_cast<int>(vertices.size()),
                    indices.data(), static_cast<int>(indices.size()));
+}
+
+void Renderer2D::SetTextLineMetrics(const std::string& fontPath, const int size,
+                                    TextQuadStyle& style) {
+    const int ss = m_effectiveTextSupersample;
+    if (TTF_Font* font = m_assets.Font(fontPath, size * ss, 0)) {
+        style.ascent = static_cast<float>(TTF_GetFontAscent(font)) / static_cast<float>(ss);
+        style.lineHeight = static_cast<float>(TTF_GetFontHeight(font)) / static_cast<float>(ss);
+        style.lineSkip = static_cast<float>(TTF_GetFontLineSkip(font)) / static_cast<float>(ss);
+    }
+}
+
+bool Renderer2D::RevealOf(const std::string& text, const std::size_t revealBytes,
+                          const std::string& fontPath, const int size, const int wrapWidth,
+                          const HorizontalAlignment alignment, const CachedText& texture,
+                          TextReveal& reveal) {
+    // SDL_ttf breaks a width-wrapped text itself; where is not known here.
+    if (wrapWidth > 0) return false;
+    std::string full = text::MakeDrawable(text);
+    while (!full.empty() && full.back() == '\n') full.pop_back();
+    std::string shown = text::MakeDrawable(std::string_view(text).substr(0, revealBytes));
+    // Trailing blanks draw nothing; a reflowed full line drops the spaces a
+    // line break replaces, which the prefix may still end with.
+    while (!shown.empty() && (shown.back() == '\n' || shown.back() == ' ' || shown.back() == '\t'))
+        shown.pop_back();
+    if (full.compare(0, shown.size(), shown) != 0) return false;
+    reveal = {};
+    if (shown.empty()) return true;
+    const std::size_t lastBreak = shown.rfind('\n');
+    const std::size_t lineStart = lastBreak == std::string::npos ? 0 : lastBreak + 1;
+    reveal.line = static_cast<int>(std::count(shown.begin(), shown.end(), '\n'));
+    const std::size_t visible = shown.size() - lineStart;
+    std::size_t lineEnd = full.find('\n', lineStart);
+    if (lineEnd == std::string::npos) lineEnd = full.size();
+    std::string_view line = std::string_view(full).substr(lineStart, lineEnd - lineStart);
+    // SDL_ttf aligns each line on its width without trailing blanks.
+    while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) line.remove_suffix(1);
+    // Measured at the raster size, so positions match the texture's pixels.
+    const int ss = m_effectiveTextSupersample;
+    const float scale = 1.0f / static_cast<float>(ss);
+    const text::TextLayout layout = m_textLayout.Layout(line, fontPath, size * ss, 0);
+    const float pad = static_cast<float>(texture.pad);
+    const float inner = static_cast<float>(texture.w) - pad * 2.0f;
+    const float lineWidth = layout.Size().x * scale;
+    const float offset = alignment == HorizontalAlignment::Center ? std::max(0.0f, (inner - lineWidth) * 0.5f)
+                       : alignment == HorizontalAlignment::Right ? std::max(0.0f, inner - lineWidth)
+                       : 0.0f;
+    struct Cell {
+        float left;
+        float right;
+        bool shown;
+    };
+    std::vector<Cell> cells;
+    cells.reserve(layout.Clusters().size());
+    for (const auto& cluster : layout.Clusters()) {
+        if (cluster.line != 0) continue;
+        cells.push_back({offset + cluster.bounds.x * scale,
+                         offset + (cluster.bounds.x + cluster.bounds.w) * scale,
+                         cluster.byteStart < visible});
+    }
+    // Clusters in visual order: a right-to-left run reveals from its right.
+    std::sort(cells.begin(), cells.end(),
+              [](const Cell& a, const Cell& b) { return a.left < b.left; });
+    // Each maximal run of revealed clusters becomes one span. Its edges lie
+    // between the last revealed and the first hidden glyph, or reach the
+    // texture's margin where nothing hidden follows, so outlines and shadows
+    // of the revealed glyphs are kept whole.
+    const float far = static_cast<float>(texture.w);
+    const auto between = [](const float a, const float b) { return (a + b) * 0.5f; };
+    for (std::size_t index = 0; index < cells.size();) {
+        if (!cells[index].shown) {
+            ++index;
+            continue;
+        }
+        std::size_t last = index;
+        float right = cells[index].right;
+        while (last + 1 < cells.size() && cells[last + 1].shown)
+            right = std::max(right, cells[++last].right);
+        // Ink boxes leave a gap between glyphs: the edge goes to the hidden
+        // glyph's ink, or halfway where the boxes overlap.
+        const float left = index == 0 ? -far
+            : cells[index - 1].right <= cells[index].left ? cells[index - 1].right
+            : between(cells[index - 1].right, cells[index].left);
+        const float end = last + 1 == cells.size() ? far
+            : right <= cells[last + 1].left ? cells[last + 1].left
+            : between(right, cells[last + 1].left);
+        reveal.spans.emplace_back(left, end);
+        index = last + 1;
+    }
+    // A line the layout could not split into clusters shows whole once begun.
+    if (cells.empty()) reveal.spans.emplace_back(-far, far);
+    return true;
 }
 
 void Renderer2D::DrawTextOutline(const std::string& text, float x, float y, const std::string& fontPath, int size, Color textColor, Color outlineColor, int outlineSize, std::uint8_t alpha, bool shadow, int wrap) {
@@ -1843,22 +1955,39 @@ void Renderer2D::DrawTextInRect(const std::string& text, const Rect& bounds,
                                 bool wrap, std::uint8_t alpha,
                                 int outlineSize, Color outlineColor, bool newlinesOnly,
                                 const std::string_view opticalReference,
-                                const TextEffects& effects) {
+                                const TextEffects& effects, const std::size_t revealBytes) {
     const int wrapWidth=newlinesOnly?-1:wrap?std::max(1,static_cast<int>(std::floor(bounds.w))):0;
     // Centred text is centred on its letters (see OpticalCenterOffset); Top
     // and Bottom keep the line box flush with the edge.
     const float optical=vertical==VerticalAlignment::Center
         ?OpticalCenterOffset(opticalReference.empty()?std::string_view(text):opticalReference,fontPath,size):0.0f;
     const CachedText* t=AcquireText(text,fontPath,size,color,0,wrapWidth,horizontal);if(!t)return;
+    // A typewriter shows the start of the text. The whole text is laid out
+    // and rasterized once and only its revealed part drawn: re-rasterizing
+    // the growing prefix cost a full paragraph raster and upload for every
+    // character, and centred or bottom-aligned lines moved as they grew.
+    TextReveal reveal;
+    const TextReveal* revealed=nullptr;
+    if(revealBytes<text.size()){
+        if(!RevealOf(text,revealBytes,fontPath,size,wrapWidth,horizontal,*t,reveal)){
+            DrawTextInRect(text.substr(0,revealBytes),bounds,fontPath,size,color,horizontal,vertical,wrap,
+                           alpha,outlineSize,outlineColor,newlinesOnly,opticalReference,effects);
+            return;
+        }
+        if(reveal.line==0&&reveal.spans.empty())return;
+        revealed=&reveal;
+    }
     float x=bounds.x,y=bounds.y;
     if(horizontal==HorizontalAlignment::Center)x+=(bounds.w-t->w)*.5f;else if(horizontal==HorizontalAlignment::Right)x+=bounds.w-t->w;
     if(vertical==VerticalAlignment::Center)y+=(bounds.h-t->h)*.5f+optical;else if(vertical==VerticalAlignment::Bottom)y+=bounds.h-t->h;
     const int edge=std::clamp(outlineSize,0,12);
     if(effects.Any()){
         DrawTextEffects(text,{x,y,static_cast<float>(t->w),static_cast<float>(t->h)},bounds,fontPath,size,color,
-                        wrapWidth,horizontal,alpha,edge,outlineColor,optical,effects);
+                        wrapWidth,horizontal,alpha,edge,outlineColor,optical,effects,revealed);
         return;
     }
+    TextQuadStyle plain;
+    if(revealed)SetTextLineMetrics(fontPath,size,plain);
     const float bleed=static_cast<float>(edge);
     // The optical shift may move the line box past a tight rectangle's edge;
     // the clip follows it so nothing that showed before is cut.
@@ -1874,15 +2003,12 @@ void Renderer2D::DrawTextInRect(const std::string& text, const Rect& bounds,
             for(int dy=-edge;dy<=edge;++dy)
                 for(int dx=-edge;dx<=edge;++dx){
                     if((dx==0&&dy==0)||dx*dx+dy*dy>edge*edge)continue;
-                    Blit(outline->texture,{x+static_cast<float>(dx),y+static_cast<float>(dy),
-                        static_cast<float>(outline->w),static_cast<float>(outline->h)},alpha);
+                    DrawTextQuad(*outline,x+static_cast<float>(dx),y+static_cast<float>(dy),alpha,plain,revealed);
                 }
         }
     }
-    // Acquiring the edge can evict the text cache. Reacquire the fill after
-    // drawing the edge rather than retaining a potentially invalid pointer.
     if(const CachedText* fill=AcquireText(text,fontPath,size,color,0,wrapWidth,horizontal))
-        Blit(fill->texture,{x,y,static_cast<float>(fill->w),static_cast<float>(fill->h)},alpha);
+        DrawTextQuad(*fill,x,y,alpha,plain,revealed);
     PopClip();
 }
 
@@ -1895,7 +2021,8 @@ void Renderer2D::DrawTextEffects(const std::string& text, const Rect& glyphs, co
                                  const std::string& fontPath, const int size, const Color color,
                                  const int wrapWidth, const HorizontalAlignment horizontal,
                                  const std::uint8_t alpha, const int edge, const Color outlineColor,
-                                 const float optical, const TextEffects& effects) {
+                                 const float optical, const TextEffects& effects,
+                                 const TextReveal* reveal) {
     constexpr float kRadiansPerDegree = 3.14159265358979323846f / 180.0f;
     const auto finite = [](const float value, const float low, const float high) {
         return std::isfinite(value) ? std::clamp(value, low, high) : 0.0f;
@@ -1907,15 +2034,10 @@ void Renderer2D::DrawTextEffects(const std::string& text, const Rect& glyphs, co
     const bool shadow = effects.shadowColor.a > 0;
     TextQuadStyle slanted;
     slanted.slant = std::tan(finite(effects.italic, -20.0f, 20.0f) * kRadiansPerDegree);
-    // Line metrics place each line's baseline (slant) and box (gradient).
-    if (slanted.slant != 0.0f || (effects.gradient && !effects.gradientHorizontal)) {
-        const int ss = m_effectiveTextSupersample;
-        if (TTF_Font* font = m_assets.Font(fontPath, size * ss, 0)) {
-            slanted.ascent = static_cast<float>(TTF_GetFontAscent(font)) / static_cast<float>(ss);
-            slanted.lineHeight = static_cast<float>(TTF_GetFontHeight(font)) / static_cast<float>(ss);
-            slanted.lineSkip = static_cast<float>(TTF_GetFontLineSkip(font)) / static_cast<float>(ss);
-        }
-    }
+    // Line metrics place each line's baseline (slant), box (gradient) and
+    // the lines a reveal cuts.
+    if (slanted.slant != 0.0f || (effects.gradient && !effects.gradientHorizontal) || reveal)
+        SetTextLineMetrics(fontPath, size, slanted);
     TextQuadStyle filled = slanted;
     if (effects.gradient) {
         filled.gradient = true;
@@ -1944,17 +2066,17 @@ void Renderer2D::DrawTextEffects(const std::string& text, const Rect& glyphs, co
         if (const CachedText* cast = AcquireText(text, fontPath, size, effects.shadowColor, 0, wrapWidth,
                                                  horizontal, text::TextOrientation::Horizontal,
                                                  TextRaster{static_cast<float>(edge) + grow, blur}))
-            DrawTextQuad(*cast, glyphs.x + shadowX, glyphs.y + shadowY, alpha, slanted);
+            DrawTextQuad(*cast, glyphs.x + shadowX, glyphs.y + shadowY, alpha, slanted, reveal);
     if (edge > 0)
         if (const CachedText* outline = AcquireText(text, fontPath, size, outlineColor, 0, wrapWidth,
                                                     horizontal, text::TextOrientation::Horizontal,
                                                     TextRaster{static_cast<float>(edge) + grow, 0.0f}))
-            DrawTextQuad(*outline, glyphs.x, glyphs.y, alpha, slanted);
+            DrawTextQuad(*outline, glyphs.x, glyphs.y, alpha, slanted, reveal);
     if (const CachedText* fill = AcquireText(text, fontPath, size,
                                              effects.gradient ? Color{255, 255, 255, 255} : color,
                                              0, wrapWidth, horizontal,
                                              text::TextOrientation::Horizontal, TextRaster{grow, 0.0f}))
-        DrawTextQuad(*fill, glyphs.x, glyphs.y, alpha, filled);
+        DrawTextQuad(*fill, glyphs.x, glyphs.y, alpha, filled, reveal);
     PopClip();
 }
 

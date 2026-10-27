@@ -267,7 +267,8 @@ public:
                         VerticalAlignment vertical, bool wrap, std::uint8_t alpha = 255,
                         int outlineSize = 0, Color outlineColor = {0, 0, 0, 255},
                         bool newlinesOnly = false, std::string_view opticalReference = {},
-                        const TextEffects& effects = {});
+                        const TextEffects& effects = {},
+                        std::size_t revealBytes = std::string::npos);
     // How far a vertically centred line of `text` moves (logical pixels,
     // negative is up) so that the ink of a reference letter, rather than the
     // font's ascent-plus-descent line box, sits on the middle: the ideograph
@@ -465,13 +466,30 @@ private:
                                   Color color, int outline, int wrap,
                                   HorizontalAlignment alignment,
                                   text::TextOrientation orientation, TextRaster raster);
+    // What a typewriter shows of a text texture laid out whole: every line
+    // above `line`, and the horizontal spans (glyph box coordinates, logical
+    // pixels) of `line` itself. Nothing below it.
+    struct TextReveal {
+        int line = 0;
+        std::vector<std::pair<float, float>> spans;
+    };
+    // The reveal of the first `revealBytes` bytes of `text` drawn as
+    // `texture`; false when SDL_ttf chose the line breaks (wrapWidth > 0) or
+    // the prefix does not draw as the start of the whole text.
+    [[nodiscard]] bool RevealOf(const std::string& text, std::size_t revealBytes,
+                                const std::string& fontPath, int size, int wrapWidth,
+                                HorizontalAlignment alignment, const CachedText& texture,
+                                TextReveal& reveal);
+    // Line metrics (logical pixels) that DrawTextQuad needs to find lines.
+    void SetTextLineMetrics(const std::string& fontPath, int size, TextQuadStyle& style);
     void DrawTextQuad(const CachedText& text, float x, float y, std::uint8_t alpha,
-                      const TextQuadStyle& style);
+                      const TextQuadStyle& style, const TextReveal* reveal = nullptr);
     // DrawTextInRect with effects; `glyphs` is where the plain text goes.
     void DrawTextEffects(const std::string& text, const Rect& glyphs, const Rect& bounds,
                          const std::string& fontPath, int size, Color color, int wrapWidth,
                          HorizontalAlignment horizontal, std::uint8_t alpha, int edge,
-                         Color outlineColor, float optical, const TextEffects& effects);
+                         Color outlineColor, float optical, const TextEffects& effects,
+                         const TextReveal* reveal);
     void Blit(SDL_Texture* texture, const Rect& dst, std::uint8_t alpha);
     void BlitRegion(SDL_Texture* texture, const Rect& sourcePixels, const Rect& dst,
                     std::uint8_t alpha);

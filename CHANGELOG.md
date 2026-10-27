@@ -299,6 +299,15 @@ The packages always carry the same version and pin each other exactly.
   PrismatiX Studio's new projects do. `scripts/check-sample-provenance.mjs`
   accepts the owner's `sample-only` pictures, for their exact bytes only.
 
+- The typewriter lays out and rasterizes a dialogue line once and reveals it
+  in place, instead of rasterizing and uploading the growing prefix for every
+  character (a long paragraph cost a full raster per character). Centred,
+  right-aligned and bottom- or centre-anchored text now sits where it ends
+  from the first character, and the start of a styled line is laid out as the
+  styled line it becomes. Byte-bounded text cache: rasterized text is evicted
+  least recently drawn first within 64 MiB (32 MiB on mobile) instead of
+  being dropped wholesale at 600 entries.
+
 ### Fixed
 
 - Large projects: publication checks resolve their protected inputs in
