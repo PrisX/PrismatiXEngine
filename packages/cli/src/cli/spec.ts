@@ -117,7 +117,7 @@ export const groupTitles: Readonly<Record<CommandGroup, string>> = {
   advanced: "Advanced", help: "Help & setup",
 };
 
-export const desktopPlatformNames = ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"] as const;
+export const desktopPlatformNames = ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"] as const;
 export const importFormatNames = ["artemis", "screenplay"] as const;
 export const webRendererNames = ["webgl2", "webgpu"] as const;
 export const builtinRouteNames = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video"] as const;
@@ -413,7 +413,7 @@ export const commands: readonly CommandSpec[] = [
     ],
     rules: [
       {kind: "check", test: ({positional, flags}) => positional[0] === "platform" && positional.length === 1 && !flags.has("check")
-        ? "Use prismatix add platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all> [--from <tarball|dir>], " +
+        ? `Use prismatix add platform <${desktopPlatformNames.join("|")}|all> [--from <tarball|dir>], ` +
           "or prismatix add platform --check to list what is installed" : undefined},
       {kind: "check", test: ({positional}) => positional[0] === "platform" && positional.length > 1
         ? checkPlatformList(positional.slice(1)).error : undefined},
@@ -638,7 +638,7 @@ export const commands: readonly CommandSpec[] = [
     usage: [
       "prismatix pack [project] [--artifact <dir>] [--output <dir>]",
       "prismatix pack [project] --artifact <dir> --check [--verify-media]",
-      "prismatix pack [project] --platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all>[,...] [--archive]",
+      "prismatix pack [project] --platform <platform|all>[,...] [--archive]",
       "prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]",
       "prismatix pack [project] --target web [--web-renderer webgl2|webgpu]",
     ],
@@ -668,7 +668,7 @@ export const commands: readonly CommandSpec[] = [
     options: [
       targetOption,
       {name: "platform", kind: "string", placeholder: "<list>", repeatable: true,
-        description: "Desktop platforms to pack for (win32-x64, linux-x64, darwin-x64, darwin-arm64, all)"},
+        description: `Desktop platforms to pack for (${desktopPlatformNames.join(", ")}, all)`},
       {name: "archive", kind: "flag", description: "Also write a .zip (.tar.gz for Linux) of each platform folder"},
       {name: "check", kind: "flag", description: "Validate the artifact as packing would, without writing"},
       {name: "verify-media", kind: "flag", description: "With --check: also decode every image and sound"},

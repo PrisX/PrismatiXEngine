@@ -75,7 +75,7 @@ const RUNTIME_LINE_PATTERN = RUNTIME_LINE.replaceAll(".", String.raw`\.`);
 const RUNTIME_RELEASE = new RegExp(String.raw`^${RUNTIME_LINE_PATTERN}\.(0|[1-9]\d*)(?:\+[0-9A-Za-z.-]+)?$`);
 const RUNTIME_PRERELEASE = new RegExp(String.raw`^${RUNTIME_LINE_PATTERN}\.(0|[1-9]\d*)-[0-9A-Za-z.-]+(?:\+[0-9A-Za-z.-]+)?$`);
 const targetTriples: Readonly<Record<string, string>> = {
-  "win32-x64": "x86_64-pc-windows-msvc", "linux-x64": "x86_64-unknown-linux-gnu",
+  "win32-x64": "x86_64-pc-windows-msvc", "win32-arm64": "aarch64-pc-windows-msvc", "linux-x64": "x86_64-unknown-linux-gnu",
   "linux-arm64": "aarch64-unknown-linux-gnu", "darwin-x64": "x86_64-apple-darwin",
   "darwin-arm64": "aarch64-apple-darwin",
 };
@@ -185,7 +185,7 @@ async function isSourceCheckout(): Promise<boolean> {
 /** This CLI package's root directory. */
 export const cliPackageRoot = packageRoot;
 /** The platforms a release publishes a native package for (Node's `${platform}-${arch}`). */
-export const nativePlatforms = ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"] as const;
+export const nativePlatforms = ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"] as const;
 const hostPlatform = `${process.platform}-${process.arch}`;
 /**
  * The native runtime of this machine comes from its own npm package,

@@ -13,8 +13,10 @@ import {dirname, join, resolve} from "node:path";
 import test from "node:test";
 import {inflateRawSync} from "node:zlib";
 
+import type {ExtensionManifest} from "@prismatix/authoring-sdk";
 import {archiveTree, extractTarGz, safeArchivePath, writeTarGz, writeZip, type ArchiveEntry} from "../src/archive.js";
 import {archiveDistribution} from "../src/distribution-archive.js";
+import {platformFindings} from "../src/extension-native.js";
 import {machOCodeSignature, machOForeignDependencies, machOSlices} from "../src/distribution-layout.js";
 import {findRcodesign, signMacAppBundle} from "../src/macos-signing.js";
 import {addPlatformRuntime, hostPlatform, integrityMatches, locatePlatformRuntime, parsePlatformList,
@@ -114,9 +116,25 @@ function readZip(bytes: Buffer): Map<string, {mode: number; data: Buffer}> {
 
 test("--platform values are platforms, comma lists, all or host, without repeats", () => {
   assert.deepEqual(parsePlatformList(["linux-x64,darwin-arm64", "linux-x64"]), ["linux-x64", "darwin-arm64"]);
-  assert.deepEqual(parsePlatformList(["all"]), ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"]);
-  assert.throws(() => parsePlatformList(["linux-arm64"]), /Unknown platform "linux-arm64"/u);
+  assert.deepEqual(parsePlatformList(["all"]),
+    ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"]);
+  assert.deepEqual(parsePlatformList(["linux-arm64,win32-arm64"]), ["linux-arm64", "win32-arm64"]);
+  assert.throws(() => parsePlatformList(["linux-riscv64"]), /Unknown platform "linux-riscv64"/u);
+  assert.throws(() => parsePlatformList(["linux-x64-musl"]), /Unknown platform "linux-x64-musl"/u);
   assert.throws(() => parsePlatformList([""]), /--platform needs a platform/u);
+});
+
+test("arm64 desktop builds take JavaScript extensions and refuse native ones", () => {
+  const extension = (manifest: Record<string, unknown>) => ({manifestPath: "Extensions/x/extension.json",
+    manifest: {id: "x", ...manifest} as unknown as ExtensionManifest});
+  const target = {kind: "desktop", platforms: ["linux-arm64", "win32-arm64"]} as const;
+  assert.deepEqual(platformFindings([extension({})], target), [], "no platforms: runs everywhere");
+  assert.deepEqual(platformFindings([extension({platforms: ["linux-x64", "win32-x64"]})], target), [],
+    "a JavaScript extension runs on arm64 where it runs on the same system's x64");
+  assert.deepEqual(platformFindings([extension({platforms: ["linux-x64"]})], target).map((item) => item.code), ["PXCLIEXT1103"]);
+  const native = platformFindings([extension({native: {abi: 1, services: [], libraries: {"linux-x64": {path: "x.so"}}}})], target);
+  assert.deepEqual(native.map((item) => item.code), ["PXCLIEXT1104", "PXCLIEXT1104"]);
+  assert.match(native[0]!.message, /cannot provide for linux-arm64 yet/u);
 });
 
 test("archives keep Unix modes, links and long names; extraction refuses unsafe paths", async () => {

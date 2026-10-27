@@ -40,7 +40,9 @@ export const publicPackages = [
  */
 export const releasePlatforms = [
   {id: "win32-x64", label: "Windows x64", os: "win32", cpu: "x64", triple: "x86_64-pc-windows-msvc", executableSuffix: ".exe"},
+  {id: "win32-arm64", label: "Windows on Arm", os: "win32", cpu: "arm64", triple: "aarch64-pc-windows-msvc", executableSuffix: ".exe"},
   {id: "linux-x64", label: "Linux x64 (glibc)", os: "linux", cpu: "x64", libc: "glibc", triple: "x86_64-unknown-linux-gnu", executableSuffix: ""},
+  {id: "linux-arm64", label: "Linux arm64 (glibc)", os: "linux", cpu: "arm64", libc: "glibc", triple: "aarch64-unknown-linux-gnu", executableSuffix: ""},
   {id: "darwin-x64", label: "macOS Intel", os: "darwin", cpu: "x64", triple: "x86_64-apple-darwin", executableSuffix: ""},
   {id: "darwin-arm64", label: "macOS Apple silicon", os: "darwin", cpu: "arm64", triple: "aarch64-apple-darwin", executableSuffix: ""},
 ];

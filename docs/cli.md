@@ -594,7 +594,7 @@ Package a game for desktop platforms, Android or the web.
 ```text
 prismatix pack [project] [--artifact <dir>] [--output <dir>]
 prismatix pack [project] --artifact <dir> --check [--verify-media]
-prismatix pack [project] --platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all>[,...] [--archive]
+prismatix pack [project] --platform <platform|all>[,...] [--archive]
 prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]
 prismatix pack [project] --target web [--web-renderer webgl2|webgpu]
 ```
@@ -623,7 +623,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | Option | Description |
 | --- | --- |
 | `-t, --target <target>` | What to build for (desktop\|android\|web; default desktop) |
-| `--platform <list>` | Desktop platforms to pack for (win32-x64, linux-x64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web\|android) |
+| `--platform <list>` | Desktop platforms to pack for (win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web\|android) |
 | `--archive` | Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web\|android) |
 | `--check` | Validate the artifact as packing would, without writing (not with --previous-package) |
 | `--verify-media` | With --check: also decode every image and sound (needs --check) |
