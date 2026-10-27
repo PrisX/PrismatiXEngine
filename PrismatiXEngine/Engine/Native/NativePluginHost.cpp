@@ -9,6 +9,10 @@
 #include <optional>
 #include <string>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #if !defined(__EMSCRIPTEN__)
 #define PRISMATIX_NATIVE_PLUGINS 1
 #include "Engine/IO/Crypto.h"
@@ -46,6 +50,9 @@ std::string_view CurrentPlatform() {
 #elif defined(__ANDROID__) && defined(__aarch64__)
     return "android-arm64";
 #elif defined(__ANDROID__)
+    return {};
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    // iOS loads no extension libraries (the CLI refuses them for iOS).
     return {};
 #elif defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
     return "win32-x64";

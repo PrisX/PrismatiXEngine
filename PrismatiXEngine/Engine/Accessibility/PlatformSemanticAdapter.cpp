@@ -4,6 +4,10 @@
 
 #include <SDL3/SDL.h>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -1080,11 +1084,12 @@ std::string_view PlatformAccessibilityBackend() { return "Windows UI Automation"
 
 }  // namespace px::accessibility
 
-#elif !defined(PRISMATIX_WEB_PLAYER) && !defined(__APPLE__) && (!defined(__linux__) || defined(__ANDROID__))
+#elif !defined(PRISMATIX_WEB_PLAYER) && (!defined(__APPLE__) || TARGET_OS_IPHONE) && \
+    (!defined(__linux__) || defined(__ANDROID__))
 
 namespace px::accessibility {
 namespace {
-// Android and other targets without a bridge yet: the Player still boots,
+// Android, iOS and other targets without a bridge yet: the Player still boots,
 // and the UI skips building snapshots nobody reads.
 class NoPlatformSemanticAdapter final : public SemanticAdapter {
 public:

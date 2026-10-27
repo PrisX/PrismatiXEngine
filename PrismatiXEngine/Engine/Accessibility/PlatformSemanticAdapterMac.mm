@@ -1,6 +1,10 @@
 #include "Engine/Accessibility/PlatformSemanticAdapter.h"
 
 #if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
+#if defined(__APPLE__) && !TARGET_OS_IPHONE
 
 #include "Engine/Support/Logger.h"
 

@@ -34,6 +34,10 @@ if(NOT DEFINED PRISMATIX_TARGET_TRIPLE OR PRISMATIX_TARGET_TRIPLE STREQUAL "")
         set(PRISMATIX_TARGET_TRIPLE "aarch64-pc-windows-msvc")
     elseif(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(PRISMATIX_TARGET_TRIPLE "x86_64-pc-windows-msvc")
+    elseif(IOS AND CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+        set(PRISMATIX_TARGET_TRIPLE "arm64-apple-ios-simulator")
+    elseif(IOS)
+        set(PRISMATIX_TARGET_TRIPLE "arm64-apple-ios")
     elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
         set(PRISMATIX_TARGET_TRIPLE "aarch64-apple-darwin")
     elseif(APPLE)
@@ -135,9 +139,9 @@ target_link_libraries(PrismatiXSDK PUBLIC
     SDL3::SDL3
     SDL3_ttf::SDL3_ttf
 )
-if(ANDROID)
+if(ANDROID OR IOS)
     # Packaging (and so custom-effect shader compilation) runs on the host.
-    # The Android Player links PrismatiXSDK only for package verification.
+    # The Android and iOS Players link PrismatiXSDK only for package verification.
     target_compile_definitions(PrismatiXSDK PRIVATE
         PRISMATIX_OFFLINE_SHADER_COMPILER=0)
 else()
@@ -164,7 +168,7 @@ add_library(PrismatiXPackagerSDK INTERFACE)
 add_library(PrismatiX::PackagerSDK ALIAS PrismatiXPackagerSDK)
 set_target_properties(PrismatiXPackagerSDK PROPERTIES EXPORT_NAME PackagerSDK)
 target_link_libraries(PrismatiXPackagerSDK INTERFACE PrismatiXSDK)
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT IOS)
     target_link_libraries(PrismatiXPackagerSDK INTERFACE
         SDL3_shadercross::SDL3_shadercross)
 endif()
@@ -378,7 +382,7 @@ if(NOT EMSCRIPTEN)
         Engine/Progression/Persist.cpp
         Engine/Progression/SaveSystem.cpp
     )
-    if(APPLE)
+    if(APPLE AND NOT IOS)
         list(APPEND PRISMATIX_NATIVE_PLATFORM_SOURCES
             Engine/Accessibility/PlatformSemanticAdapterMac.mm)
     elseif(UNIX AND NOT ANDROID)
@@ -407,6 +411,9 @@ if(NOT EMSCRIPTEN)
     if(WIN32)
         target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
             uiautomationcore oleaut32 ole32)
+    elseif(IOS)
+        target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
+            "-framework UIKit" "-framework Foundation")
     elseif(APPLE)
         target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
             "-framework AppKit" "-framework Foundation")
@@ -533,6 +540,12 @@ function(prismatix_add_player target qa_hooks)
 endfunction()
 prismatix_add_player(PrismatiXPlayer 0)
 prismatix_add_player(PrismatiXPlayerQA 1)
+if(IOS)
+    # The Players as iOS app bundles (experimental; docs/shipping.md, iOS).
+    include("${CMAKE_SOURCE_DIR}/cmake/PrismatiXIOS.cmake")
+    prismatix_ios_player_bundle(PrismatiXPlayer shipped)
+    prismatix_ios_player_bundle(PrismatiXPlayerQA qa)
+endif()
 if(ANDROID)
     # The native extension fixture the desktop tests load, built for a
     # device run (docs/native-extensions.md (Android)); only on request.
@@ -546,9 +559,9 @@ if(ANDROID)
             "${CMAKE_BINARY_DIR}/android/fixtures/${CMAKE_ANDROID_ARCH_ABI}")
 endif()
 
-# Everything below is desktop tooling and its install layout. An Android
-# build produces only the Player libraries; packaging stays on the host.
-if(NOT ANDROID)
+# Everything below is desktop tooling and its install layout. An Android or
+# iOS build produces only the Players; packaging stays on the host.
+if(NOT ANDROID AND NOT IOS)
 # distribution.transcode: PNG to WebP, Ogg Vorbis/WAV to Ogg Opus or Vorbis.
 add_library(PrismatiXMediaTranscoder STATIC Applications/Packager/MediaTranscoder.cpp)
 target_include_directories(PrismatiXMediaTranscoder PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -784,7 +797,7 @@ if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
         FILES_MATCHING PATTERN "*.dll"
     )
 endif()
-endif()  # NOT ANDROID
+endif()  # NOT ANDROID AND NOT IOS
 endif()
 
 if(PRISMATIX_BUILD_WASM_PREVIEW)
@@ -914,7 +927,7 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
     message(STATUS "PrismatiX Web Player: renderer=${PRISMATIX_WEB_RENDERER} SDL=${PRISMATIX_WEB_SDL_COMMIT}")
 endif()
 
-if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
+if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # Contract and integration tests use assert() as their executable test
     # primitive. Keep those checks active in Release/RelWithDebInfo quality
     # gates; otherwise NDEBUG removes both validation and assertion operands.
