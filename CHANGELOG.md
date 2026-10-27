@@ -15,6 +15,16 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- `@prismatix/authoring-sdk/story-syntax`: a lossless, browser-safe Story
+  syntax for editors. `parseStoryCst` reads a `.pxstory` into the blocks an
+  editor shows (labels, dialogue, speaker blocks, prose, commands with their
+  arguments as written, choice blocks, macro and credits bodies, comments,
+  blank lines) and `printStoryCst` writes it back byte for byte, keeping the
+  BOM and each line's own ending. `reparseStoryCst` re-parses only the lines
+  around an edit and always equals a full parse; `withStoryBlockChanges`,
+  `readStoryParam` and `writeStoryParam` edit one block or argument and keep
+  the author's spelling; `storySpeakerScopes` says whose line each prose
+  block is.
 - Play without packing media: `run --dev` and `run --at` leave pictures,
   sound, video and other non-document resources in the project folder and
   the Player reads them from there (`PRISMATIX_CONTENT_FALLBACK`, searched

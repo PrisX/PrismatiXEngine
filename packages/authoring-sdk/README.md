@@ -176,6 +176,43 @@ rejects added/removed operations, shape changes, unrelated edits, and stale
 maps. This avoids hand-merging IDs while preserving save anchors across
 repeated Story commands. It is not a general reorder override.
 
+## Story syntax for editors
+
+`@prismatix/authoring-sdk/story-syntax` reads a `.pxstory` the way an editor
+shows it and writes it back byte for byte. It is browser-safe (no Node.js
+imports), so it can run in a webview; the same names are exported from the
+package root. `parseStory` reads its nodes from these blocks, so an editor and
+the compiler cannot disagree about what a line is.
+
+```ts
+import {parseStoryCst, printStoryCst, readStoryParam, reparseStoryCst, storySpeakerScopes,
+  withStoryBlockChanges, writeStoryParam} from "@prismatix/authoring-sdk/story-syntax";
+
+const document = parseStoryCst(source);
+printStoryCst(document) === source; // always: BOM, each line's ending, spacing, quoting
+const show = document.blocks.find((block) => block.kind === "command" && block.name === "show");
+const layout = {name: "show", params: [{name: "character", positional: 0},
+  {name: "expression", positional: 1}, {name: "position", positional: 2}]};
+const moved = withStoryBlockChanges(show, {args: writeStoryParam(show, "position", "right", layout)});
+const text = printStoryCst({...document, blocks: document.blocks.map((block) => (block === show ? moved : block))});
+const next = reparseStoryCst({text: source, document}, text); // re-parses only the lines around the edit
+```
+
+Blocks are `blank`, `comment`, `label`, `speaker` (`@alias` and the prose
+under it), `dialogue` (`@alias[options] text`), `narration`, `command` (also
+`[if]`/`[elseif]`, whose argument is the expression as written), `choice`,
+and `macro`/`credits` with their raw body. Each keeps its source lines, so a
+re-rendered block changes no other line; `readStoryParam` and
+`writeStoryParam` change one argument and keep the others' spelling and order.
+`storySpeakerScopes` says whose line each prose block is: after `@alias` the
+speaker goes on to the next blank line, past `[id]` lines, commands, comments
+and labels. Invalid lines stay editable: a `@` line that names no speaker is
+narration text, a command that does not parse is a `command` block, and a
+`[macro]` or `[credits]` header that does not parse opens no block, exactly as
+`parseStory` recovers. `reparseStoryCst` always returns what a full parse
+would. `storySyntaxSdkVersion` and `storySyntaxRevision` let an editor that
+bundles this module compare it with a project's SDK.
+
 ## Player presentation crossfades
 
 Set Player presentation effects in the project `settings` (seconds, from 0 to
