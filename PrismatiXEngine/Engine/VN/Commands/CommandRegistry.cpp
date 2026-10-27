@@ -14,11 +14,14 @@ namespace {
 
 diag::Diagnostic SchemaError(std::string code, std::string message, const std::string& path,
                              int line = 0, std::string property = {}, const Uuid& nodeId = {}) {
-    diag::Diagnostic diagnostic{.severity=diag::Severity::Error,.code=std::move(code),
-                                .category="VN.CommandSchema",.message=std::move(message)};
-    diagnostic.source.path=path;diagnostic.source.line=line;
-    diagnostic.source.property=std::move(property);
-    if(!nodeId.Empty())diagnostic.source.nodeId=nodeId.ToString();
+    diag::Diagnostic diagnostic{.severity = diag::Severity::Error,
+                                .code = std::move(code),
+                                .category = "VN.CommandSchema",
+                                .message = std::move(message)};
+    diagnostic.source.path = path;
+    diagnostic.source.line = line;
+    diagnostic.source.property = std::move(property);
+    if (!nodeId.Empty()) diagnostic.source.nodeId = nodeId.ToString();
     return diagnostic;
 }
 
@@ -30,18 +33,25 @@ bool StringMatchesType(std::string_view value, const CommandParameterDescriptor&
                 parameter.type == VariantType::Null);
     }
     if (!parameter.options.empty()) {
-        bool found=false;for(const auto& option:parameter.options)if(option==value){found=true;break;}
+        bool found = false;
+        for (const auto& option : parameter.options)
+            if (option == value) {
+                found = true;
+                break;
+            }
         if(!found)return false;
     }
     if (parameter.type == VariantType::Integer) {
-        std::int64_t parsed=0;const auto result=std::from_chars(value.data(),value.data()+value.size(),parsed);
+        std::int64_t parsed = 0;
+        const auto result = std::from_chars(value.data(), value.data() + value.size(), parsed);
         if(result.ec!=std::errc{}||result.ptr!=value.data()+value.size())return false;
-        const double numeric=static_cast<double>(parsed);
+        const double numeric = static_cast<double>(parsed);
         return (!parameter.minimum||numeric>=*parameter.minimum)&&
                (!parameter.maximum||numeric<=*parameter.maximum);
     }
     if (parameter.type == VariantType::Number) {
-        double parsed=0;if(!ParseFiniteDouble(value,parsed))return false;
+        double parsed = 0;
+        if (!ParseFiniteDouble(value, parsed)) return false;
         return (!parameter.minimum||parsed>=*parameter.minimum)&&
                (!parameter.maximum||parsed<=*parameter.maximum);
     }
@@ -114,30 +124,41 @@ bool EditorWidgetMatchesType(const CommandEditorWidget widget,
     return false;
 }
 
-CommandParameterDescriptor Param(std::string name, VariantType type, bool required=false,
-                                 Variant fallback={}, CommandEditorWidget widget=CommandEditorWidget::Default,
-                                 std::vector<std::string> options={}) {
-    CommandParameterDescriptor value;value.name=std::move(name);value.label=value.name;
-    value.type=type;value.required=required;value.defaultValue=std::move(fallback);
-    value.hasDefault=value.defaultValue.Type()!=VariantType::Null;
-    value.widget=widget;value.options=std::move(options);return value;
+CommandParameterDescriptor Param(std::string name, VariantType type, bool required = false,
+                                 Variant fallback = {},
+                                 CommandEditorWidget widget = CommandEditorWidget::Default,
+                                 std::vector<std::string> options = {}) {
+    CommandParameterDescriptor value;
+    value.name = std::move(name);
+    value.label = value.name;
+    value.type = type;
+    value.required = required;
+    value.defaultValue = std::move(fallback);
+    value.hasDefault = value.defaultValue.Type() != VariantType::Null;
+    value.widget = widget;
+    value.options = std::move(options);
+    return value;
 }
 
-CommandDescriptor Descriptor(std::string id, CommandOpcode opcode, CommandHost host,
-                             std::string category,
-                             std::vector<CommandParameterDescriptor> parameters={},
-                             CommandWaitPolicy wait=CommandWaitPolicy::Immediate,
-                             RollbackPolicy rollback=RollbackPolicy::Reversible,
-                             bool additional=true) {
-    CommandDescriptor value;value.id=std::move(id);value.displayName=value.id;
-    value.category=std::move(category);value.parameters=std::move(parameters);
-    value.waitPolicy=wait;value.rollbackPolicy=rollback;
-    value.previewSafe=rollback!=RollbackPolicy::Boundary;
-    value.deterministic=true;
-    value.seekSafe=rollback==RollbackPolicy::Reversible&&wait!=CommandWaitPolicy::Async;
-    value.rollbackSafe=rollback==RollbackPolicy::Reversible;
-    value.allowAdditionalParameters=additional;
-    value.opcode=opcode;value.host=host;return value;
+CommandDescriptor Descriptor(std::string id, CommandOpcode opcode, CommandHost host, std::string category,
+                             std::vector<CommandParameterDescriptor> parameters = {},
+                             CommandWaitPolicy wait = CommandWaitPolicy::Immediate,
+                             RollbackPolicy rollback = RollbackPolicy::Reversible, bool additional = true) {
+    CommandDescriptor value;
+    value.id = std::move(id);
+    value.displayName = value.id;
+    value.category = std::move(category);
+    value.parameters = std::move(parameters);
+    value.waitPolicy = wait;
+    value.rollbackPolicy = rollback;
+    value.previewSafe = rollback != RollbackPolicy::Boundary;
+    value.deterministic = true;
+    value.seekSafe = rollback == RollbackPolicy::Reversible && wait != CommandWaitPolicy::Async;
+    value.rollbackSafe = rollback == RollbackPolicy::Reversible;
+    value.allowAdditionalParameters = additional;
+    value.opcode = opcode;
+    value.host = host;
+    return value;
 }
 
 // One sample invocation: string arguments, then typed ones.
@@ -154,7 +175,9 @@ CommandDescriptor With(CommandDescriptor descriptor, std::vector<CommandSample> 
     return descriptor;
 }
 
-Variant Str(const char* value) { return Variant(std::string(value)); }
+Variant Str(const char* value) {
+    return Variant(std::string(value));
+}
 
 // The engine's built-in commands: schema, safety, the layer that runs each
 // and the opcode the VM dispatches on. The editor schema, Program validation
@@ -167,150 +190,317 @@ std::vector<CommandDescriptor> MakeBuiltins() {
     constexpr const char* kImage = "Content/Images/sample.png";
     constexpr const char* kAudio = "Content/Audio/sample.ogg";
     std::vector<CommandDescriptor> builtins;
-    const auto add=[&](CommandDescriptor descriptor){builtins.push_back(std::move(descriptor));};
-    const auto textParams=[] { return std::vector<CommandParameterDescriptor>{
-        Param("textId",VariantType::String,true),Param("speaker",VariantType::String),Param("value",VariantType::String,false,{},CommandEditorWidget::Multiline),
-        Param("voice",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource),
-        Param("speed",VariantType::Integer),Param("color",VariantType::String),
-        Param("outline",VariantType::String),Param("effect",VariantType::String)};};
-    add(With(Descriptor("say",Say,H::Vm,"Dialogue",textParams(),W::Input),
-             {Sample({{"speaker","Aoi"},{"char","aoi"},{"value","Hello."},{"textId","t1"},{"color","255,200,180"},{"speed","40"}}),
-              Sample({{"speaker",""},{"value","Narration."},{"textId","t2"}})}));
-    add(With(Descriptor("text",Text,H::Vm,"Dialogue",textParams(),W::Input),
-             {Sample({{"textId","t3"},{"speaker","Aoi"},{"value","Hi."}}),
-              Sample({{"textId","t4"},{"speaker","Aoi"},{"color","10,20,30"},{"outline","1,2,3,4"},{"speed","35"},{"effect","wave"}})}));
-    add(With(Descriptor("name",Name,H::Vm,"Dialogue",{Param("speaker",VariantType::String)}),
-             {Sample({{"speaker","Aoi"}})}));
-    add(With(Descriptor("speaker",Speaker,H::Vm,"Dialogue",{Param("name",VariantType::String)}),
-             {Sample({{"name","Rin"}})}));
-    add(With(Descriptor("chapter",Chapter,H::Vm,"Flow",{Param("title",VariantType::String,true)},W::Immediate,R::Reversible,false),
-             {Sample({{"title","Chapter Two"}})}));
-    add(With(Descriptor("choice",Choice,H::Vm,"Flow",{Param("textId",VariantType::String,true),Param("text",VariantType::String,true,{},CommandEditorWidget::Multiline),Param("target",VariantType::String,false,{},CommandEditorWidget::Target)},W::Input,R::Reversible,true),
-             {Sample({{"textId","c1"},{"text","Go"},{"target","@sample-end"}})}));
-    add(With(Descriptor("label",Label,H::Vm,"Flow",{
-        Param("name",VariantType::String,true,{},CommandEditorWidget::Target),
-        Param("alias",VariantType::String)},
-        W::Immediate,R::Reversible,false),
-             {Sample({{"name","@sample-label"},{"alias","sample"}})}));
-    add(With(Descriptor("jump",Jump,H::Vm,"Flow",{Param("target",VariantType::String,false,{},CommandEditorWidget::Target)},W::Immediate,R::Reversible,true),
-             {Sample({{"target","@sample-end"}})}));
-    add(With(Descriptor("call",Call,H::Vm,"Flow",{Param("target",VariantType::String,false,{},CommandEditorWidget::Target)},W::Immediate,R::Reversible,true),
-             {Sample({{"target","@sample-end"}})}));
-    add(With(Descriptor("return",Return,H::Vm,"Flow",{},W::Immediate,R::Reversible,false),{Sample({})}));
-    add(With(Descriptor("branch",Branch,H::Vm,"Logic",{Param("expression",VariantType::Object,true,{},CommandEditorWidget::Expression),Param("trueTarget",VariantType::String,false,{},CommandEditorWidget::Target),Param("falseTarget",VariantType::String,false,{},CommandEditorWidget::Target)},W::Immediate,R::Reversible,false),
-             {Sample({{"trueTarget","@sample-end"},{"falseTarget","@sample-end"}},
-                     {{"expression",ExpressionToValue(Expression::Literal(Variant(true)))}})}));
-    add(With(Descriptor("var",Var,H::Vm,"Logic",{Param("name",VariantType::String,true),Param("value",VariantType::Null),Param("add",VariantType::Number),Param("scope",VariantType::String,false,Variant("session"),CommandEditorWidget::Default,{"session","profile"})},W::Immediate,R::Reversible,false),
-             {Sample({{"name","affection"}},{{"add",Variant(std::int64_t{2})}}),
-              Sample({{"name","route"}},{{"value",Str("aoi")},{"scope",Str("session")}})}));
-    add(With(Descriptor("bg",Bg,H::Vm,"Stage",{Param("file",VariantType::ResourceRef,true,{},CommandEditorWidget::Resource),Param("rule",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource),Param("time",VariantType::Integer),Param("vague",VariantType::Integer),Param("transition",VariantType::Bool),Param("x",VariantType::Number),Param("y",VariantType::Number),Param("zoom",VariantType::Number),Param("rotate",VariantType::Number),Param("anchor",VariantType::String),Param("ease",VariantType::String),Param("from_x",VariantType::Number),Param("from_y",VariantType::Number),Param("from_zoom",VariantType::Number)}),
-             {Sample({{"file",kImage},{"time","0"}}),
-              Sample({{"file",kImage},{"x","-12"},{"zoom","1.25"},{"anchor","640,360"},{"time","400"},{"ease","outCubic"},{"from_zoom","1.0"}})}));
-    add(With(Descriptor("layer",Layer,H::Vm,"Stage",{Param("name",VariantType::String,true),Param("file",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource),Param("x",VariantType::Number),Param("y",VariantType::Number),Param("scale",VariantType::Number),Param("zoom",VariantType::Number),Param("rotate",VariantType::Number),Param("anchor",VariantType::String),Param("alpha",VariantType::Integer),Param("z",VariantType::Integer),Param("time",VariantType::Integer),Param("ease",VariantType::String),Param("from_x",VariantType::Number),Param("from_y",VariantType::Number),Param("from_zoom",VariantType::Number),Param("from_alpha",VariantType::Integer)}),
-             {Sample({{"name","sign"},{"file",kImage},{"x","100"},{"y","40"},{"alpha","200"},{"z","2"},{"time","0"}}),
-              Sample({{"name","sign"},{"file",kImage},{"zoom","1.5"},{"anchor","10,20"},{"time","300"},{"from_x","50"},{"from_alpha","0"}})}));
-    add(With(Descriptor("layer_clear",LayerClear,H::Vm,"Stage",{Param("name",VariantType::String,true),Param("time",VariantType::Integer)}),
-             {Sample({{"name","sign"},{"time","0"}}),Sample({{"name","all"}})}));
-    add(With(Descriptor("char",Char,H::Vm,"Stage",{Param("id",VariantType::String,true,{},CommandEditorWidget::Character),Param("file",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource),Param("expression",VariantType::String),Param("pos",VariantType::Integer),Param("x",VariantType::Number),Param("y",VariantType::Number),Param("scale",VariantType::Number),Param("defaultScale",VariantType::Number),Param("defaultY",VariantType::Number),Param("transition",VariantType::Bool),Param("transitionMode",VariantType::String,false,{},CommandEditorWidget::Default,{"auto"})}),
-             {Sample({{"id","aoi"},{"file",kImage},{"pos","1"},{"x","24"},{"scale","1.1"},{"transition","false"}}),
-              Sample({{"id","aoi"},{"file",kImage},{"transitionMode","auto"}})}));
-    add(With(Descriptor("char_clear",CharClear,H::Vm,"Stage",{Param("id",VariantType::String,true,{},CommandEditorWidget::Character),Param("transition",VariantType::Bool)}),
-             {Sample({{"id","aoi"},{"transition","false"}})}));
-    add(With(Descriptor("char_clear_all",CharClearAll,H::Vm,"Stage",{Param("transition",VariantType::Bool)}),
-             {Sample({{"transition","false"}})}));
-    const auto moveParams = std::vector<CommandParameterDescriptor>{Param("id",VariantType::String,true,{},CommandEditorWidget::Character),Param("pos",VariantType::Integer),Param("x",VariantType::Number),Param("y",VariantType::Number),Param("scale",VariantType::Number),Param("duration",VariantType::Integer),Param("ease",VariantType::String),Param("wait",VariantType::Bool)};
-    add(With(Descriptor("char_move",CharMove,H::Vm,"Stage",moveParams,W::Async),
-             {Sample({{"id","aoi"},{"pos","3"},{"x","8"},{"duration","0"}})}));
-    add(With(Descriptor("move",Move,H::Vm,"Stage",moveParams,W::Async),
-             {Sample({{"id","aoi"},{"x","40"},{"duration","200"},{"wait","true"}})}));
-    const auto animParams = std::vector<CommandParameterDescriptor>{Param("target",VariantType::String,true),Param("x",VariantType::Number),Param("y",VariantType::Number),Param("scale",VariantType::Number),Param("alpha",VariantType::Number),Param("duration",VariantType::Integer),Param("ease",VariantType::String),Param("wait",VariantType::Bool)};
-    add(With(Descriptor("anim",Anim,H::Vm,"Animation",animParams,W::Async),
-             {Sample({{"target","aoi"},{"x","10"},{"alpha","128"},{"duration","0"}})}));
-    add(With(Descriptor("tween",Tween,H::Vm,"Animation",animParams,W::Async),
-             {Sample({{"target","$camera"},{"scale","1.2"},{"duration","300"},{"wait","true"}})}));
-    add(With(Descriptor("camera",Camera,H::Vm,"Animation",{Param("x",VariantType::Number),Param("y",VariantType::Number),Param("zoom",VariantType::Number),Param("duration",VariantType::Integer),Param("ease",VariantType::String),Param("wait",VariantType::Bool)},W::Async),
-             {Sample({{"x","20"},{"zoom","1.2"},{"duration","0"}}),
-              Sample({{"y","-10"},{"duration","400"},{"wait","true"}})}));
-    add(With(Descriptor("shake",Shake,H::Vm,"Animation",{Param("ms",VariantType::Integer),Param("amp",VariantType::Number),Param("target",VariantType::String,false,Variant("stage"),CommandEditorWidget::Default,{"stage","window"}),Param("dir",VariantType::String,false,{},CommandEditorWidget::Default,{"h","v","r"}),Param("count",VariantType::Integer)}),
-             {Sample({{"ms","300"},{"amp","6"}}),Sample({{"ms","300"},{"amp","6"},{"dir","h"},{"count","4"}}),
-              Sample({{"ms","300"},{"target","window"}})}));
-    add(With(Descriptor("actor_action",ActorAction,H::Vm,"Stage",{Param("id",VariantType::String,true),Param("preset",VariantType::String,true),Param("size",VariantType::Number),Param("time",VariantType::Integer),Param("loop",VariantType::Integer),Param("ease",VariantType::String),Param("target",VariantType::String)}),
-             {Sample({{"id","aoi"},{"preset","jump"},{"time","200"}}),
-              Sample({{"id","$window"},{"preset","shake"}})}));
-    add(With(Descriptor("quake",Quake,H::Vm,"Animation",{Param("time",VariantType::Integer),Param("power",VariantType::Number)}),
-             {Sample({{"time","300"},{"power","4"}})}));
-    add(With(Descriptor("wait",Wait,H::Vm,"Flow",{Param("ms",VariantType::Integer,true)},W::Timer),
-             {Sample({{"ms","250"}})}));
-    add(With(Descriptor("bgm",Bgm,H::Vm,"Audio",{
-        Param("file",VariantType::ResourceRef,true,{},CommandEditorWidget::Resource),
-        Param("intro",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource),
-        Param("fade",VariantType::Integer),Param("loop",VariantType::Bool),
-        Param("volume",VariantType::Number)}),
-             {Sample({{"file",kAudio},{"fade","0"},{"volume","80"}})}));
-    add(With(Descriptor("ambience",Ambience,H::Session,"Audio",{
-        Param("file",VariantType::ResourceRef,true,{},CommandEditorWidget::Resource),
-        Param("fade",VariantType::Integer),Param("loop",VariantType::Bool),
-        Param("volume",VariantType::Number)}),
-             {Sample({{"file",kAudio}})}));
-    add(With(Descriptor("se",Se,H::Vm,"Audio",{
-        Param("file",VariantType::ResourceRef,true,{},CommandEditorWidget::Resource),
-        Param("volume",VariantType::Number),Param("channel",VariantType::Integer),
-        Param("loop",VariantType::Bool),Param("fade",VariantType::Integer)}),
-             {Sample({{"file",kAudio},{"volume","50"}}),Sample({{"file",kAudio},{"channel","2"},{"loop","true"}})}));
-    add(With(Descriptor("voice",Voice,H::Vm,"Audio",{
-        Param("file",VariantType::ResourceRef,true,{},CommandEditorWidget::Resource),
-        Param("volume",VariantType::Number)}),
-             {Sample({{"file",kAudio}})}));
-    add(With(Descriptor("stopbgm",StopBgm,H::Vm,"Audio",{Param("fade",VariantType::Integer)}),{Sample({{"fade","0"}})}));
-    add(With(Descriptor("stopambience",StopAmbience,H::Session,"Audio",{Param("fade",VariantType::Integer)}),{Sample({})}));
-    add(With(Descriptor("stopse",StopSe,H::Vm,"Audio",{Param("fade",VariantType::Integer),Param("channel",VariantType::Integer)}),
-             {Sample({}),Sample({{"channel","2"},{"fade","100"}})}));
-    add(With(Descriptor("stopvoice",StopVoice,H::Vm,"Audio"),{Sample({})}));
-    const auto videoParams = std::vector<CommandParameterDescriptor>{Param("file",VariantType::ResourceRef,true,{},CommandEditorWidget::Resource),Param("skippable",VariantType::Bool)};
-    add(With(Descriptor("video",Video,H::Vm,"Video",videoParams,W::Async,R::Boundary),
-             {Sample({{"file","Content/Video/sample.mp4"},{"skippable","true"}})}));
-    add(With(Descriptor("movie",Movie,H::Vm,"Video",videoParams,W::Async,R::Boundary),
-             {Sample({{"file","Content/Video/sample.mp4"}})}));
-    add(With(Descriptor("route",Route,H::Session,"UI",{Param("route",VariantType::String,true),Param("operation",VariantType::String,false,Variant("replace"),CommandEditorWidget::Default, {"push","replace","modal","back"})},W::Immediate,R::Reversible,false),
-             {Sample({{"route","save"},{"operation","push"}})}));
-    add(With(Descriptor("auto_mode",AutoMode,H::Player,"UI",{Param("mode",VariantType::String,true,{},CommandEditorWidget::Default,{"on","off"}),Param("speed",VariantType::Integer),Param("wait",VariantType::Integer),Param("lock",VariantType::Bool)}),
-             {Sample({{"mode","off"}})}));
-    add(With(Descriptor("skip_control",SkipControl,H::Player,"UI",{Param("op",VariantType::String,true,{},CommandEditorWidget::Default,{"stop","disable","enable"})}),
-             {Sample({{"op","stop"}})}));
-    add(With(Descriptor("text_input",TextInput,H::Player,"UI",{Param("variable",VariantType::String,true),Param("prompt",VariantType::String),Param("default",VariantType::String),Param("maxLength",VariantType::Integer)},W::Input,R::Boundary),
-             {Sample({{"variable","name"},{"maxLength","16"}})}));
-    add(With(Descriptor("hud_visibility",HudVisibility,H::Player,"UI",{Param("visible",VariantType::Bool,true),Param("time",VariantType::Integer)}),
-             {Sample({{"visible","false"},{"time","200"}})}));
-    add(With(Descriptor("screen_transition",ScreenTransition,H::Session,"Stage",{Param("time",VariantType::Integer),Param("rule",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource),Param("vague",VariantType::Integer),Param("wait",VariantType::Bool),Param("effect",VariantType::String),Param("params",VariantType::String)},W::Async),
-             {Sample({{"time","0"}})}));
-    add(With(Descriptor("animation",Animation,H::Session,"Animation",{Param("clip",VariantType::ResourceRef,true,{},CommandEditorWidget::Preset),Param("await",VariantType::Bool),Param("speed",VariantType::Number)},W::Async),
-             {Sample({{"clip","Content/Animations/sample.pxanim"}})}));
-    add(With(Descriptor("screen_effect",ScreenEffect,H::Session,"Animation",{Param("preset",VariantType::String,true,{},CommandEditorWidget::Preset),Param("duration",VariantType::Integer),Param("await",VariantType::Bool),Param("params",VariantType::String)},W::Async),
-             {Sample({{"preset","tone"},{"mode","sepia"}})}));
-    add(With(Descriptor("cg",Cg,H::Vm,"Stage",{Param("id",VariantType::String),Param("image",VariantType::ResourceRef,true,{},CommandEditorWidget::Resource)}),
-             {Sample({{"id","cg-1"},{"image",kImage},{"transition","false"}})}));
-    add(With(Descriptor("unlock",Unlock,H::Vm,"Progression",{Param("kind",VariantType::String),Param("id",VariantType::String,true)},W::Immediate,R::Boundary),
-             {Sample({{"kind","scene"},{"id","ending"}})}));
-    add(With(Descriptor("speed",Speed,H::Vm,"Dialogue",{Param("value",VariantType::Integer,true)}),
-             {Sample({{"value","60"}})}));
-    add(With(Descriptor("nvl",Nvl,H::Player,"Dialogue"),{Sample({})}));
-    add(With(Descriptor("adv",Adv,H::Player,"Dialogue"),{Sample({})}));
-    add(With(Descriptor("er",Er,H::Player,"Dialogue"),{Sample({})}));
-    add(With(Descriptor("nvl_clear",NvlClear,H::Player,"Dialogue"),{Sample({})}));
+    const auto add = [&](CommandDescriptor descriptor) { builtins.push_back(std::move(descriptor)); };
+    const auto textParams = [] {
+        return std::vector<CommandParameterDescriptor>{
+            Param("textId", VariantType::String, true),
+            Param("speaker", VariantType::String),
+            Param("value", VariantType::String, false, {}, CommandEditorWidget::Multiline),
+            Param("voice", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+            Param("speed", VariantType::Integer),
+            Param("color", VariantType::String),
+            Param("outline", VariantType::String),
+            Param("effect", VariantType::String)};
+    };
+    add(With(Descriptor("say", Say, H::Vm, "Dialogue", textParams(), W::Input),
+             {Sample({{"speaker", "Aoi"},
+                      {"char", "aoi"},
+                      {"value", "Hello."},
+                      {"textId", "t1"},
+                      {"color", "255,200,180"},
+                      {"speed", "40"}}),
+              Sample({{"speaker", ""}, {"value", "Narration."}, {"textId", "t2"}})}));
+    add(With(Descriptor("text", Text, H::Vm, "Dialogue", textParams(), W::Input),
+             {Sample({{"textId", "t3"}, {"speaker", "Aoi"}, {"value", "Hi."}}),
+              Sample({{"textId", "t4"},
+                      {"speaker", "Aoi"},
+                      {"color", "10,20,30"},
+                      {"outline", "1,2,3,4"},
+                      {"speed", "35"},
+                      {"effect", "wave"}})}));
+    add(With(Descriptor("name", Name, H::Vm, "Dialogue", {Param("speaker", VariantType::String)}),
+             {Sample({{"speaker", "Aoi"}})}));
+    add(With(Descriptor("speaker", Speaker, H::Vm, "Dialogue", {Param("name", VariantType::String)}),
+             {Sample({{"name", "Rin"}})}));
+    add(With(Descriptor("chapter", Chapter, H::Vm, "Flow", {Param("title", VariantType::String, true)},
+                        W::Immediate, R::Reversible, false),
+             {Sample({{"title", "Chapter Two"}})}));
+    add(With(Descriptor("choice", Choice, H::Vm, "Flow",
+                        {Param("textId", VariantType::String, true),
+                         Param("text", VariantType::String, true, {}, CommandEditorWidget::Multiline),
+                         Param("target", VariantType::String, false, {}, CommandEditorWidget::Target)},
+                        W::Input, R::Reversible, true),
+             {Sample({{"textId", "c1"}, {"text", "Go"}, {"target", "@sample-end"}})}));
+    add(With(Descriptor("label", Label, H::Vm, "Flow",
+                        {Param("name", VariantType::String, true, {}, CommandEditorWidget::Target),
+                         Param("alias", VariantType::String)},
+                        W::Immediate, R::Reversible, false),
+             {Sample({{"name", "@sample-label"}, {"alias", "sample"}})}));
+    add(With(Descriptor("jump", Jump, H::Vm, "Flow",
+                        {Param("target", VariantType::String, false, {}, CommandEditorWidget::Target)},
+                        W::Immediate, R::Reversible, true),
+             {Sample({{"target", "@sample-end"}})}));
+    add(With(Descriptor("call", Call, H::Vm, "Flow",
+                        {Param("target", VariantType::String, false, {}, CommandEditorWidget::Target)},
+                        W::Immediate, R::Reversible, true),
+             {Sample({{"target", "@sample-end"}})}));
+    add(With(Descriptor("return", Return, H::Vm, "Flow", {}, W::Immediate, R::Reversible, false),
+             {Sample({})}));
+    add(With(Descriptor("branch", Branch, H::Vm, "Logic",
+                        {Param("expression", VariantType::Object, true, {}, CommandEditorWidget::Expression),
+                         Param("trueTarget", VariantType::String, false, {}, CommandEditorWidget::Target),
+                         Param("falseTarget", VariantType::String, false, {}, CommandEditorWidget::Target)},
+                        W::Immediate, R::Reversible, false),
+             {Sample({{"trueTarget", "@sample-end"}, {"falseTarget", "@sample-end"}},
+                     {{"expression", ExpressionToValue(Expression::Literal(Variant(true)))}})}));
+    add(With(Descriptor("var", Var, H::Vm, "Logic",
+                        {Param("name", VariantType::String, true), Param("value", VariantType::Null),
+                         Param("add", VariantType::Number),
+                         Param("scope", VariantType::String, false, Variant("session"),
+                               CommandEditorWidget::Default, {"session", "profile"})},
+                        W::Immediate, R::Reversible, false),
+             {Sample({{"name", "affection"}}, {{"add", Variant(std::int64_t{2})}}),
+              Sample({{"name", "route"}}, {{"value", Str("aoi")}, {"scope", Str("session")}})}));
+    add(With(Descriptor("bg", Bg, H::Vm, "Stage",
+                        {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
+                         Param("rule", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("time", VariantType::Integer), Param("vague", VariantType::Integer),
+                         Param("transition", VariantType::Bool), Param("x", VariantType::Number),
+                         Param("y", VariantType::Number), Param("zoom", VariantType::Number),
+                         Param("rotate", VariantType::Number), Param("anchor", VariantType::String),
+                         Param("ease", VariantType::String), Param("from_x", VariantType::Number),
+                         Param("from_y", VariantType::Number), Param("from_zoom", VariantType::Number)}),
+             {Sample({{"file", kImage}, {"time", "0"}}), Sample({{"file", kImage},
+                                                                 {"x", "-12"},
+                                                                 {"zoom", "1.25"},
+                                                                 {"anchor", "640,360"},
+                                                                 {"time", "400"},
+                                                                 {"ease", "outCubic"},
+                                                                 {"from_zoom", "1.0"}})}));
+    add(With(Descriptor("layer", Layer, H::Vm, "Stage",
+                        {Param("name", VariantType::String, true),
+                         Param("file", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("x", VariantType::Number), Param("y", VariantType::Number),
+                         Param("scale", VariantType::Number), Param("zoom", VariantType::Number),
+                         Param("rotate", VariantType::Number), Param("anchor", VariantType::String),
+                         Param("alpha", VariantType::Integer), Param("z", VariantType::Integer),
+                         Param("time", VariantType::Integer), Param("ease", VariantType::String),
+                         Param("from_x", VariantType::Number), Param("from_y", VariantType::Number),
+                         Param("from_zoom", VariantType::Number), Param("from_alpha", VariantType::Integer)}),
+             {Sample({{"name", "sign"},
+                      {"file", kImage},
+                      {"x", "100"},
+                      {"y", "40"},
+                      {"alpha", "200"},
+                      {"z", "2"},
+                      {"time", "0"}}),
+              Sample({{"name", "sign"},
+                      {"file", kImage},
+                      {"zoom", "1.5"},
+                      {"anchor", "10,20"},
+                      {"time", "300"},
+                      {"from_x", "50"},
+                      {"from_alpha", "0"}})}));
+    add(With(Descriptor("layer_clear", LayerClear, H::Vm, "Stage",
+                        {Param("name", VariantType::String, true), Param("time", VariantType::Integer)}),
+             {Sample({{"name", "sign"}, {"time", "0"}}), Sample({{"name", "all"}})}));
+    add(With(Descriptor("char", Char, H::Vm, "Stage",
+                        {Param("id", VariantType::String, true, {}, CommandEditorWidget::Character),
+                         Param("file", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("expression", VariantType::String), Param("pos", VariantType::Integer),
+                         Param("x", VariantType::Number), Param("y", VariantType::Number),
+                         Param("scale", VariantType::Number), Param("defaultScale", VariantType::Number),
+                         Param("defaultY", VariantType::Number), Param("transition", VariantType::Bool),
+                         Param("transitionMode", VariantType::String, false, {}, CommandEditorWidget::Default,
+                               {"auto"})}),
+             {Sample({{"id", "aoi"},
+                      {"file", kImage},
+                      {"pos", "1"},
+                      {"x", "24"},
+                      {"scale", "1.1"},
+                      {"transition", "false"}}),
+              Sample({{"id", "aoi"}, {"file", kImage}, {"transitionMode", "auto"}})}));
+    add(With(Descriptor("char_clear", CharClear, H::Vm, "Stage",
+                        {Param("id", VariantType::String, true, {}, CommandEditorWidget::Character),
+                         Param("transition", VariantType::Bool)}),
+             {Sample({{"id", "aoi"}, {"transition", "false"}})}));
+    add(With(Descriptor("char_clear_all", CharClearAll, H::Vm, "Stage",
+                        {Param("transition", VariantType::Bool)}),
+             {Sample({{"transition", "false"}})}));
+    const auto moveParams = std::vector<CommandParameterDescriptor>{Param("id", VariantType::String, true, {},
+                                                                          CommandEditorWidget::Character),
+                                                                    Param("pos", VariantType::Integer),
+                                                                    Param("x", VariantType::Number),
+                                                                    Param("y", VariantType::Number),
+                                                                    Param("scale", VariantType::Number),
+                                                                    Param("duration", VariantType::Integer),
+                                                                    Param("ease", VariantType::String),
+                                                                    Param("wait", VariantType::Bool)};
+    add(With(Descriptor("char_move", CharMove, H::Vm, "Stage", moveParams, W::Async),
+             {Sample({{"id", "aoi"}, {"pos", "3"}, {"x", "8"}, {"duration", "0"}})}));
+    add(With(Descriptor("move", Move, H::Vm, "Stage", moveParams, W::Async),
+             {Sample({{"id", "aoi"}, {"x", "40"}, {"duration", "200"}, {"wait", "true"}})}));
+    const auto animParams =
+        std::vector<CommandParameterDescriptor>{Param("target", VariantType::String, true),
+                                                Param("x", VariantType::Number),
+                                                Param("y", VariantType::Number),
+                                                Param("scale", VariantType::Number),
+                                                Param("alpha", VariantType::Number),
+                                                Param("duration", VariantType::Integer),
+                                                Param("ease", VariantType::String),
+                                                Param("wait", VariantType::Bool)};
+    add(With(Descriptor("anim", Anim, H::Vm, "Animation", animParams, W::Async),
+             {Sample({{"target", "aoi"}, {"x", "10"}, {"alpha", "128"}, {"duration", "0"}})}));
+    add(With(Descriptor("tween", Tween, H::Vm, "Animation", animParams, W::Async),
+             {Sample({{"target", "$camera"}, {"scale", "1.2"}, {"duration", "300"}, {"wait", "true"}})}));
+    add(With(Descriptor("camera", Camera, H::Vm, "Animation",
+                        {Param("x", VariantType::Number), Param("y", VariantType::Number),
+                         Param("zoom", VariantType::Number), Param("duration", VariantType::Integer),
+                         Param("ease", VariantType::String), Param("wait", VariantType::Bool)},
+                        W::Async),
+             {Sample({{"x", "20"}, {"zoom", "1.2"}, {"duration", "0"}}),
+              Sample({{"y", "-10"}, {"duration", "400"}, {"wait", "true"}})}));
+    add(With(Descriptor(
+                 "shake", Shake, H::Vm, "Animation",
+                 {Param("ms", VariantType::Integer), Param("amp", VariantType::Number),
+                  Param("target", VariantType::String, false, Variant("stage"), CommandEditorWidget::Default,
+                        {"stage", "window"}),
+                  Param("dir", VariantType::String, false, {}, CommandEditorWidget::Default, {"h", "v", "r"}),
+                  Param("count", VariantType::Integer)}),
+             {Sample({{"ms", "300"}, {"amp", "6"}}),
+              Sample({{"ms", "300"}, {"amp", "6"}, {"dir", "h"}, {"count", "4"}}),
+              Sample({{"ms", "300"}, {"target", "window"}})}));
+    add(With(Descriptor("actor_action", ActorAction, H::Vm, "Stage",
+                        {Param("id", VariantType::String, true), Param("preset", VariantType::String, true),
+                         Param("size", VariantType::Number), Param("time", VariantType::Integer),
+                         Param("loop", VariantType::Integer), Param("ease", VariantType::String),
+                         Param("target", VariantType::String)}),
+             {Sample({{"id", "aoi"}, {"preset", "jump"}, {"time", "200"}}),
+              Sample({{"id", "$window"}, {"preset", "shake"}})}));
+    add(With(Descriptor("quake", Quake, H::Vm, "Animation",
+                        {Param("time", VariantType::Integer), Param("power", VariantType::Number)}),
+             {Sample({{"time", "300"}, {"power", "4"}})}));
+    add(With(Descriptor("wait", Wait, H::Vm, "Flow", {Param("ms", VariantType::Integer, true)}, W::Timer),
+             {Sample({{"ms", "250"}})}));
+    add(With(Descriptor("bgm", Bgm, H::Vm, "Audio",
+                        {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
+                         Param("intro", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("fade", VariantType::Integer), Param("loop", VariantType::Bool),
+                         Param("volume", VariantType::Number)}),
+             {Sample({{"file", kAudio}, {"fade", "0"}, {"volume", "80"}})}));
+    add(With(Descriptor("ambience", Ambience, H::Session, "Audio",
+                        {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
+                         Param("fade", VariantType::Integer), Param("loop", VariantType::Bool),
+                         Param("volume", VariantType::Number)}),
+             {Sample({{"file", kAudio}})}));
+    add(With(Descriptor("se", Se, H::Vm, "Audio",
+                        {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
+                         Param("volume", VariantType::Number), Param("channel", VariantType::Integer),
+                         Param("loop", VariantType::Bool), Param("fade", VariantType::Integer)}),
+             {Sample({{"file", kAudio}, {"volume", "50"}}),
+              Sample({{"file", kAudio}, {"channel", "2"}, {"loop", "true"}})}));
+    add(With(Descriptor("voice", Voice, H::Vm, "Audio",
+                        {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
+                         Param("volume", VariantType::Number)}),
+             {Sample({{"file", kAudio}})}));
+    add(With(Descriptor("stopbgm", StopBgm, H::Vm, "Audio", {Param("fade", VariantType::Integer)}),
+             {Sample({{"fade", "0"}})}));
+    add(With(Descriptor("stopambience", StopAmbience, H::Session, "Audio",
+                        {Param("fade", VariantType::Integer)}),
+             {Sample({})}));
+    add(With(Descriptor("stopse", StopSe, H::Vm, "Audio",
+                        {Param("fade", VariantType::Integer), Param("channel", VariantType::Integer)}),
+             {Sample({}), Sample({{"channel", "2"}, {"fade", "100"}})}));
+    add(With(Descriptor("stopvoice", StopVoice, H::Vm, "Audio"), {Sample({})}));
+    const auto videoParams = std::vector<CommandParameterDescriptor>{
+        Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
+        Param("skippable", VariantType::Bool)};
+    add(With(Descriptor("video", Video, H::Vm, "Video", videoParams, W::Async, R::Boundary),
+             {Sample({{"file", "Content/Video/sample.mp4"}, {"skippable", "true"}})}));
+    add(With(Descriptor("movie", Movie, H::Vm, "Video", videoParams, W::Async, R::Boundary),
+             {Sample({{"file", "Content/Video/sample.mp4"}})}));
+    add(With(Descriptor("route", Route, H::Session, "UI",
+                        {Param("route", VariantType::String, true),
+                         Param("operation", VariantType::String, false, Variant("replace"),
+                               CommandEditorWidget::Default, {"push", "replace", "modal", "back"})},
+                        W::Immediate, R::Reversible, false),
+             {Sample({{"route", "save"}, {"operation", "push"}})}));
+    add(With(
+        Descriptor("auto_mode", AutoMode, H::Player, "UI",
+                   {Param("mode", VariantType::String, true, {}, CommandEditorWidget::Default, {"on", "off"}),
+                    Param("speed", VariantType::Integer), Param("wait", VariantType::Integer),
+                    Param("lock", VariantType::Bool)}),
+        {Sample({{"mode", "off"}})}));
+    add(With(Descriptor("skip_control", SkipControl, H::Player, "UI",
+                        {Param("op", VariantType::String, true, {}, CommandEditorWidget::Default,
+                               {"stop", "disable", "enable"})}),
+             {Sample({{"op", "stop"}})}));
+    add(With(Descriptor("text_input", TextInput, H::Player, "UI",
+                        {Param("variable", VariantType::String, true), Param("prompt", VariantType::String),
+                         Param("default", VariantType::String), Param("maxLength", VariantType::Integer)},
+                        W::Input, R::Boundary),
+             {Sample({{"variable", "name"}, {"maxLength", "16"}})}));
+    add(With(Descriptor("hud_visibility", HudVisibility, H::Player, "UI",
+                        {Param("visible", VariantType::Bool, true), Param("time", VariantType::Integer)}),
+             {Sample({{"visible", "false"}, {"time", "200"}})}));
+    add(With(Descriptor("screen_transition", ScreenTransition, H::Session, "Stage",
+                        {Param("time", VariantType::Integer),
+                         Param("rule", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("vague", VariantType::Integer), Param("wait", VariantType::Bool),
+                         Param("effect", VariantType::String), Param("params", VariantType::String)},
+                        W::Async),
+             {Sample({{"time", "0"}})}));
+    add(With(Descriptor("animation", Animation, H::Session, "Animation",
+                        {Param("clip", VariantType::ResourceRef, true, {}, CommandEditorWidget::Preset),
+                         Param("await", VariantType::Bool), Param("speed", VariantType::Number)},
+                        W::Async),
+             {Sample({{"clip", "Content/Animations/sample.pxanim"}})}));
+    add(With(Descriptor("screen_effect", ScreenEffect, H::Session, "Animation",
+                        {Param("preset", VariantType::String, true, {}, CommandEditorWidget::Preset),
+                         Param("duration", VariantType::Integer), Param("await", VariantType::Bool),
+                         Param("params", VariantType::String)},
+                        W::Async),
+             {Sample({{"preset", "tone"}, {"mode", "sepia"}})}));
+    add(With(Descriptor("cg", Cg, H::Vm, "Stage",
+                        {Param("id", VariantType::String),
+                         Param("image", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource)}),
+             {Sample({{"id", "cg-1"}, {"image", kImage}, {"transition", "false"}})}));
+    add(With(Descriptor("unlock", Unlock, H::Vm, "Progression",
+                        {Param("kind", VariantType::String), Param("id", VariantType::String, true)},
+                        W::Immediate, R::Boundary),
+             {Sample({{"kind", "scene"}, {"id", "ending"}})}));
+    add(With(Descriptor("speed", Speed, H::Vm, "Dialogue", {Param("value", VariantType::Integer, true)}),
+             {Sample({{"value", "60"}})}));
+    add(With(Descriptor("nvl", Nvl, H::Player, "Dialogue"), {Sample({})}));
+    add(With(Descriptor("adv", Adv, H::Player, "Dialogue"), {Sample({})}));
+    add(With(Descriptor("er", Er, H::Player, "Dialogue"), {Sample({})}));
+    add(With(Descriptor("nvl_clear", NvlClear, H::Player, "Dialogue"), {Sample({})}));
     // Commands the Runtime IR adapter has always produced and the VM and
     // session executed, but the registry did not describe: Story [credits],
     // [face] and [motion]. Their parameters are what the adapter writes; none
     // is required, so every story that compiled before still compiles.
-    add(With(Descriptor("credits",Credits,H::Vm,"Flow",{Param("items",VariantType::Array),Param("ms",VariantType::Integer),Param("skippable",VariantType::Bool),Param("size",VariantType::Integer),Param("color",VariantType::String),Param("font",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource)},W::Timer),
-             {Sample({{"ms","1000"},{"size","24"},{"color","255,255,255,255"}},
-                     {{"items",Variant(VariantArray{Variant(VariantObject{{"text",Str("Staff")},{"heading",Variant(true)}}),
-                                                    Variant(VariantObject{{"text",Str("Aoi")}})})}})}));
-    add(With(Descriptor("char_face",CharFace,H::Vm,"Stage",{Param("id",VariantType::String,false,{},CommandEditorWidget::Character),Param("transition",VariantType::String),Param("faces",VariantType::Array)}),
-             {Sample({{"id","aoi"},{"transition","false"}},
-                     {{"faces",Variant(VariantArray{Variant(VariantObject{{"base",Str("aoi-body")},{"file",Str(kImage)}})})}})}));
-    add(With(Descriptor("stage_motion",StageMotion,H::Session,"Animation",{Param("path",VariantType::ResourceRef,false,{},CommandEditorWidget::Resource),Param("await",VariantType::Bool),Param("speed",VariantType::Number)},W::Async),
-             {Sample({{"path","Content/Motion/sample.pxmotion"}})}));
-    add(With(Descriptor("stage_motion_stop",StageMotionStop,H::Session,"Animation"),{Sample({})}));
+    add(With(Descriptor("credits", Credits, H::Vm, "Flow",
+                        {Param("items", VariantType::Array), Param("ms", VariantType::Integer),
+                         Param("skippable", VariantType::Bool), Param("size", VariantType::Integer),
+                         Param("color", VariantType::String),
+                         Param("font", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource)},
+                        W::Timer),
+             {Sample({{"ms", "1000"}, {"size", "24"}, {"color", "255,255,255,255"}},
+                     {{"items", Variant(VariantArray{Variant(VariantObject{{"text", Str("Staff")},
+                                                                           {"heading", Variant(true)}}),
+                                                     Variant(VariantObject{{"text", Str("Aoi")}})})}})}));
+    add(With(Descriptor("char_face", CharFace, H::Vm, "Stage",
+                        {Param("id", VariantType::String, false, {}, CommandEditorWidget::Character),
+                         Param("transition", VariantType::String), Param("faces", VariantType::Array)}),
+             {Sample({{"id", "aoi"}, {"transition", "false"}},
+                     {{"faces", Variant(VariantArray{Variant(
+                                    VariantObject{{"base", Str("aoi-body")}, {"file", Str(kImage)}})})}})}));
+    add(With(Descriptor("stage_motion", StageMotion, H::Session, "Animation",
+                        {Param("path", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("await", VariantType::Bool), Param("speed", VariantType::Number)},
+                        W::Async),
+             {Sample({{"path", "Content/Motion/sample.pxmotion"}})}));
+    add(With(Descriptor("stage_motion_stop", StageMotionStop, H::Session, "Animation"), {Sample({})}));
     return builtins;
 }
 
@@ -325,28 +515,48 @@ struct BuiltinTable {
 Status CommandRegistry::NormalizeAndValidateDescriptor(CommandDescriptor& descriptor) {
     if(descriptor.id.empty())return Status::Fail(SchemaError("PXSCHEMA7001","Command id cannot be empty",{}));
     std::unordered_set<std::string> names;
-    for(const auto& parameter:descriptor.parameters){
+    for (const auto& parameter : descriptor.parameters) {
         if(parameter.name.empty()||!names.insert(parameter.name).second)
-            return Status::Fail(SchemaError("PXSCHEMA7003","Invalid or duplicate parameter in command "+descriptor.id,{},0,parameter.name));
+            return Status::Fail(SchemaError("PXSCHEMA7003",
+                                            "Invalid or duplicate parameter in command " + descriptor.id, {},
+                                            0, parameter.name));
         if((parameter.minimum||parameter.maximum)&&parameter.type!=VariantType::Integer&&parameter.type!=VariantType::Number)
-            return Status::Fail(SchemaError("PXSCHEMA7011","Numeric range requires an integer or number parameter in command "+descriptor.id,{},0,parameter.name));
+            return Status::Fail(SchemaError(
+                "PXSCHEMA7011",
+                "Numeric range requires an integer or number parameter in command " + descriptor.id, {}, 0,
+                parameter.name));
         if((parameter.minimum&&!std::isfinite(*parameter.minimum))||
            (parameter.maximum&&!std::isfinite(*parameter.maximum)))
-            return Status::Fail(SchemaError("PXSCHEMA7015","Numeric range must use finite bounds in command "+descriptor.id,{},0,parameter.name));
+            return Status::Fail(SchemaError(
+                "PXSCHEMA7015", "Numeric range must use finite bounds in command " + descriptor.id, {}, 0,
+                parameter.name));
         if(parameter.minimum&&parameter.maximum&&*parameter.minimum>*parameter.maximum)
-            return Status::Fail(SchemaError("PXSCHEMA7012","Parameter minimum exceeds maximum in command "+descriptor.id,{},0,parameter.name));
+            return Status::Fail(SchemaError("PXSCHEMA7012",
+                                            "Parameter minimum exceeds maximum in command " + descriptor.id,
+                                            {}, 0, parameter.name));
         if(!parameter.options.empty()&&parameter.type!=VariantType::String)
-            return Status::Fail(SchemaError("PXSCHEMA7013","Parameter options require string type in command "+descriptor.id,{},0,parameter.name));
+            return Status::Fail(SchemaError(
+                "PXSCHEMA7013", "Parameter options require string type in command " + descriptor.id, {}, 0,
+                parameter.name));
         std::unordered_set<std::string> options;
         for(const auto& option:parameter.options)if(option.empty()||!options.insert(option).second)
-            return Status::Fail(SchemaError("PXSCHEMA7016","Parameter options must be non-empty and unique in command "+descriptor.id,{},0,parameter.name));
+                return Status::Fail(
+                    SchemaError("PXSCHEMA7016",
+                                "Parameter options must be non-empty and unique in command " + descriptor.id,
+                                {}, 0, parameter.name));
         if(!parameter.resourceType.empty()&&parameter.type!=VariantType::ResourceRef)
-            return Status::Fail(SchemaError("PXSCHEMA7017","Resource filter requires a resource parameter in command "+descriptor.id,{},0,parameter.name));
-        if(!EditorWidgetMatchesType(parameter.widget,parameter.type,!parameter.options.empty()))
-            return Status::Fail(SchemaError("PXSCHEMA7018","Editor hint does not match parameter type in command "+descriptor.id,{},0,parameter.name));
-        if(parameter.hasDefault&&(!VariantMatchesType(parameter.defaultValue,parameter.type)||
-                                  !VariantMatchesConstraints(parameter.defaultValue,parameter)))
-            return Status::Fail(SchemaError("PXSCHEMA7014","Parameter default does not satisfy its schema in command "+descriptor.id,{},0,parameter.name));
+            return Status::Fail(SchemaError(
+                "PXSCHEMA7017", "Resource filter requires a resource parameter in command " + descriptor.id,
+                {}, 0, parameter.name));
+        if (!EditorWidgetMatchesType(parameter.widget, parameter.type, !parameter.options.empty()))
+            return Status::Fail(SchemaError(
+                "PXSCHEMA7018", "Editor hint does not match parameter type in command " + descriptor.id, {},
+                0, parameter.name));
+        if (parameter.hasDefault && (!VariantMatchesType(parameter.defaultValue, parameter.type) ||
+                                     !VariantMatchesConstraints(parameter.defaultValue, parameter)))
+            return Status::Fail(SchemaError(
+                "PXSCHEMA7014", "Parameter default does not satisfy its schema in command " + descriptor.id,
+                {}, 0, parameter.name));
     }
     return Status::Ok();
 }
@@ -398,8 +608,10 @@ Status CommandRegistry::Register(CommandDescriptor descriptor) {
     descriptor.host = CommandHost::Extension;
     const Status valid = NormalizeAndValidateDescriptor(descriptor);
     if (!valid) return valid;
-    if(Find(descriptor.id))return Status::Fail(SchemaError("PXSCHEMA7002","Duplicate command id: "+descriptor.id,{}));
-    m_byId[descriptor.id]=m_descriptors.size();m_descriptors.push_back(std::move(descriptor));
+    if (Find(descriptor.id))
+        return Status::Fail(SchemaError("PXSCHEMA7002", "Duplicate command id: " + descriptor.id, {}));
+    m_byId[descriptor.id] = m_descriptors.size();
+    m_descriptors.push_back(std::move(descriptor));
     ++m_generation;
     return Status::Ok();
 }
@@ -450,7 +662,8 @@ void CommandRegistry::Reindex() {
 
 const CommandDescriptor* CommandRegistry::Find(std::string_view id) const {
     if (const auto* builtin = FindBuiltin(id)) return builtin;
-    const auto found=m_byId.find(id);return found==m_byId.end()?nullptr:&m_descriptors[found->second];
+    const auto found = m_byId.find(id);
+    return found == m_byId.end() ? nullptr : &m_descriptors[found->second];
 }
 
 std::vector<const CommandDescriptor*> CommandRegistry::Descriptors() const {
@@ -462,57 +675,110 @@ std::vector<const CommandDescriptor*> CommandRegistry::Descriptors() const {
     return all;
 }
 
-Status CommandRegistry::Validate(const Command& command,const std::string& sourcePath) const {
-    const auto* descriptor=Find(command.type);
-    if(!descriptor)return Status::Fail(SchemaError("PXSCHEMA7004","Unknown command: "+command.type,sourcePath,command.line));
+Status CommandRegistry::Validate(const Command& command, const std::string& sourcePath) const {
+    const auto* descriptor = Find(command.type);
+    if (!descriptor)
+        return Status::Fail(
+            SchemaError("PXSCHEMA7004", "Unknown command: " + command.type, sourcePath, command.line));
     Status status;
     std::unordered_set<std::string> accepted;
-    for(const auto& parameter:descriptor->parameters){
+    for (const auto& parameter : descriptor->parameters) {
         accepted.insert(parameter.name);
-        const std::string* value=command.Find(parameter.name);
-        const Variant* typed=command.FindTyped(parameter.name);
-        if(!value&&!typed){if(parameter.required)status.Add(SchemaError("PXSCHEMA7005","Missing required parameter '"+parameter.name+"' for "+command.type,sourcePath,command.line,parameter.name));continue;}
-        if(typed&&(!VariantMatchesType(*typed,parameter.type)||!VariantMatchesConstraints(*typed,parameter)))status.Add(SchemaError("PXSCHEMA7008","Wrong typed value for "+command.type+"."+parameter.name,sourcePath,command.line,parameter.name));
-        else if(value&&!StringMatchesType(*value,parameter))status.Add(SchemaError("PXSCHEMA7006","Invalid value for "+command.type+"."+parameter.name,sourcePath,command.line,parameter.name));
+        const std::string* value = command.Find(parameter.name);
+        const Variant* typed = command.FindTyped(parameter.name);
+        if (!value && !typed) {
+            if (parameter.required)
+                status.Add(SchemaError(
+                    "PXSCHEMA7005", "Missing required parameter '" + parameter.name + "' for " + command.type,
+                    sourcePath, command.line, parameter.name));
+            continue;
+        }
+        if (typed &&
+            (!VariantMatchesType(*typed, parameter.type) || !VariantMatchesConstraints(*typed, parameter)))
+            status.Add(SchemaError("PXSCHEMA7008",
+                                   "Wrong typed value for " + command.type + "." + parameter.name, sourcePath,
+                                   command.line, parameter.name));
+        else if (value && !StringMatchesType(*value, parameter))
+            status.Add(SchemaError("PXSCHEMA7006", "Invalid value for " + command.type + "." + parameter.name,
+                                   sourcePath, command.line, parameter.name));
     }
     if(!descriptor->allowAdditionalParameters)for(const auto& arg:command.args)if(!accepted.contains(arg.key))
-        status.Add(SchemaError("PXSCHEMA7007","Unknown parameter '"+arg.key+"' for "+command.type,sourcePath,command.line,arg.key));
-    if(!descriptor->allowAdditionalParameters)for(const auto& [name,_]:command.typedArgs)if(!accepted.contains(name))
-        status.Add(SchemaError("PXSCHEMA7007","Unknown typed parameter '"+name+"' for "+command.type,sourcePath,command.line,name));
+                status.Add(SchemaError("PXSCHEMA7007",
+                                       "Unknown parameter '" + arg.key + "' for " + command.type, sourcePath,
+                                       command.line, arg.key));
+    if (!descriptor->allowAdditionalParameters)
+        for (const auto& [name, _] : command.typedArgs)
+            if (!accepted.contains(name))
+                status.Add(SchemaError("PXSCHEMA7007",
+                                       "Unknown typed parameter '" + name + "' for " + command.type,
+                                       sourcePath, command.line, name));
     if((command.type=="choice"||command.type=="jump"||command.type=="call")&&
        !command.Has("target")&&
        !(command.FindTyped("targetScenario")&&command.FindTyped("targetEntry")))
-        status.Add(SchemaError("PXSCHEMA7005","Command requires an explicit target",sourcePath,command.line,"target"));
+        status.Add(SchemaError("PXSCHEMA7005", "Command requires an explicit target", sourcePath,
+                               command.line, "target"));
     return status;
 }
 
-Status CommandRegistry::ValidateParameters(std::string_view commandId,const VariantObject& parameters,
-                                           const std::string& sourcePath,const Uuid& nodeId) const {
-    const auto* descriptor=Find(commandId);
-    if(!descriptor)return Status::Fail(SchemaError("PXSCHEMA7004","Unknown command: "+std::string(commandId),sourcePath,0,{},nodeId));
-    Status status;std::unordered_set<std::string> accepted;
-    for(const auto& parameter:descriptor->parameters){
+Status CommandRegistry::ValidateParameters(std::string_view commandId, const VariantObject& parameters,
+                                           const std::string& sourcePath, const Uuid& nodeId) const {
+    const auto* descriptor = Find(commandId);
+    if (!descriptor)
+        return Status::Fail(SchemaError("PXSCHEMA7004", "Unknown command: " + std::string(commandId),
+                                        sourcePath, 0, {}, nodeId));
+    Status status;
+    std::unordered_set<std::string> accepted;
+    for (const auto& parameter : descriptor->parameters) {
         accepted.insert(parameter.name);
-        auto found=parameters.find(parameter.name);
-        if(found==parameters.end()){if(parameter.required)status.Add(SchemaError("PXSCHEMA7005","Missing required parameter '"+parameter.name+"' for "+std::string(commandId),sourcePath,0,parameter.name,nodeId));continue;}
-        if(!VariantMatchesType(found->second,parameter.type)||!VariantMatchesConstraints(found->second,parameter))status.Add(SchemaError("PXSCHEMA7008","Wrong typed value for "+std::string(commandId)+"."+parameter.name,sourcePath,0,parameter.name,nodeId));
+        auto found = parameters.find(parameter.name);
+        if (found == parameters.end()) {
+            if (parameter.required)
+                status.Add(SchemaError("PXSCHEMA7005",
+                                       "Missing required parameter '" + parameter.name + "' for " +
+                                           std::string(commandId),
+                                       sourcePath, 0, parameter.name, nodeId));
+            continue;
+        }
+        if (!VariantMatchesType(found->second, parameter.type) ||
+            !VariantMatchesConstraints(found->second, parameter))
+            status.Add(SchemaError("PXSCHEMA7008",
+                                   "Wrong typed value for " + std::string(commandId) + "." + parameter.name,
+                                   sourcePath, 0, parameter.name, nodeId));
         else if(parameter.required && parameter.type==VariantType::String && found->second.TryGet<std::string>()->empty())
-            status.Add(SchemaError("PXSCHEMA7009","Required string is empty for "+std::string(commandId)+"."+parameter.name,sourcePath,0,parameter.name,nodeId));
+            status.Add(
+                SchemaError("PXSCHEMA7009",
+                            "Required string is empty for " + std::string(commandId) + "." + parameter.name,
+                            sourcePath, 0, parameter.name, nodeId));
         else if(parameter.required && parameter.type==VariantType::ResourceRef && found->second.TryGet<ResourceRefValue>()->id.Empty())
-            status.Add(SchemaError("PXSCHEMA7010","Required resource is not selected for "+std::string(commandId)+"."+parameter.name,sourcePath,0,parameter.name,nodeId));
+            status.Add(SchemaError("PXSCHEMA7010",
+                                   "Required resource is not selected for " + std::string(commandId) + "." +
+                                       parameter.name,
+                                   sourcePath, 0, parameter.name, nodeId));
     }
-    if(!descriptor->allowAdditionalParameters)for(const auto& [name,_]:parameters)if(!accepted.contains(name))status.Add(SchemaError("PXSCHEMA7007","Unknown parameter '"+name+"' for "+std::string(commandId),sourcePath,0,name,nodeId));
-    if(commandId=="branch"){
-        const auto expression=parameters.find("expression");
-        if(expression!=parameters.end()&&expression->second.Type()==VariantType::Object){
-            const auto parsed=ExpressionFromValue(expression->second,sourcePath);
-            if(!parsed)for(auto diagnostic:parsed.Diagnostics()){diagnostic.source.nodeId=nodeId.ToString();diagnostic.source.property="expression";status.Add(std::move(diagnostic));}
+    if (!descriptor->allowAdditionalParameters)
+        for (const auto& [name, _] : parameters)
+            if (!accepted.contains(name))
+                status.Add(SchemaError("PXSCHEMA7007",
+                                       "Unknown parameter '" + name + "' for " + std::string(commandId),
+                                       sourcePath, 0, name, nodeId));
+    if (commandId == "branch") {
+        const auto expression = parameters.find("expression");
+        if (expression != parameters.end() && expression->second.Type() == VariantType::Object) {
+            const auto parsed = ExpressionFromValue(expression->second, sourcePath);
+            if (!parsed)
+                for (auto diagnostic : parsed.Diagnostics()) {
+                    diagnostic.source.nodeId = nodeId.ToString();
+                    diagnostic.source.property = "expression";
+                    status.Add(std::move(diagnostic));
+                }
         }
     }
-    if(commandId=="jump"||commandId=="call"){
-        const bool local=parameters.contains("target");
-        const bool story=parameters.contains("targetScenario")&&parameters.contains("targetEntry");
-        if(!local&&!story)status.Add(SchemaError("PXSCHEMA7005","Node requires a local or Story Map target",sourcePath,0,"target",nodeId));
+    if (commandId == "jump" || commandId == "call") {
+        const bool local = parameters.contains("target");
+        const bool story = parameters.contains("targetScenario") && parameters.contains("targetEntry");
+        if (!local && !story)
+            status.Add(SchemaError("PXSCHEMA7005", "Node requires a local or Story Map target", sourcePath, 0,
+                                   "target", nodeId));
     }
     return status;
 }
@@ -521,7 +787,13 @@ Status CommandRegistry::ValidateDescriptor(CommandDescriptor descriptor) {
     return NormalizeAndValidateDescriptor(descriptor);
 }
 
-CommandRegistry& CommandRegistry::Global(){static CommandRegistry registry;return registry;}
-const CommandRegistry& CommandRegistry::Builtins(){static const CommandRegistry registry;return registry;}
+CommandRegistry& CommandRegistry::Global() {
+    static CommandRegistry registry;
+    return registry;
+}
+const CommandRegistry& CommandRegistry::Builtins() {
+    static const CommandRegistry registry;
+    return registry;
+}
 
 }  // namespace px::vn

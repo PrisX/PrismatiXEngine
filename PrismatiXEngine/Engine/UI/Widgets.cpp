@@ -56,7 +56,9 @@ std::vector<text::TextRun> RunsOver(const std::vector<text::TextRun>& runs,
 
 std::size_t RunAt(const std::vector<text::TextRun>& runs, const std::size_t byte) {
     const auto found = std::upper_bound(runs.begin(), runs.end(), byte,
-        [](const std::size_t value, const text::TextRun& run) { return value < run.byteStart; });
+                                        [](const std::size_t value, const text::TextRun& run) {
+                                            return value < run.byteStart;
+                                        });
     return found == runs.begin() ? 0 : static_cast<std::size_t>(found - runs.begin() - 1);
 }
 
@@ -64,13 +66,40 @@ void DrawBox(graphics::Renderer2D& renderer, Rect area, const StyleBox& box) {
     renderer.DrawRoundedRect(area, box.cornerRadius, box.background);
     if (box.borderWidth <= 0.0f) return;
     if (box.cornerRadius > 0.5f) renderer.DrawRoundedBorder(area, box.borderWidth, box.cornerRadius, box.border);
-    else renderer.DrawBorder(area,box.borderWidth,box.cornerRadius,box.border);
+    else
+        renderer.DrawBorder(area, box.borderWidth, box.cornerRadius, box.border);
 }
 
-graphics::HorizontalAlignment Horizontal(HorizontalTextAlignment value){switch(value){case HorizontalTextAlignment::Center:return graphics::HorizontalAlignment::Center;case HorizontalTextAlignment::Right:return graphics::HorizontalAlignment::Right;default:return graphics::HorizontalAlignment::Left;}}
-graphics::VerticalAlignment Vertical(VerticalTextAlignment value){switch(value){case VerticalTextAlignment::Center:return graphics::VerticalAlignment::Center;case VerticalTextAlignment::Bottom:return graphics::VerticalAlignment::Bottom;default:return graphics::VerticalAlignment::Top;}}
-std::size_t PreviousGrapheme(std::string_view value,std::size_t cursor){const auto boundaries=text::GraphemeBoundaries(value);const auto found=std::lower_bound(boundaries.begin(),boundaries.end(),cursor);return found==boundaries.begin()?0:*(found-1);}
-std::size_t NextGrapheme(std::string_view value,std::size_t cursor){const auto boundaries=text::GraphemeBoundaries(value);const auto found=std::upper_bound(boundaries.begin(),boundaries.end(),cursor);return found==boundaries.end()?value.size():*found;}
+graphics::HorizontalAlignment Horizontal(HorizontalTextAlignment value) {
+    switch (value) {
+        case HorizontalTextAlignment::Center:
+            return graphics::HorizontalAlignment::Center;
+        case HorizontalTextAlignment::Right:
+            return graphics::HorizontalAlignment::Right;
+        default:
+            return graphics::HorizontalAlignment::Left;
+    }
+}
+graphics::VerticalAlignment Vertical(VerticalTextAlignment value) {
+    switch (value) {
+        case VerticalTextAlignment::Center:
+            return graphics::VerticalAlignment::Center;
+        case VerticalTextAlignment::Bottom:
+            return graphics::VerticalAlignment::Bottom;
+        default:
+            return graphics::VerticalAlignment::Top;
+    }
+}
+std::size_t PreviousGrapheme(std::string_view value, std::size_t cursor) {
+    const auto boundaries = text::GraphemeBoundaries(value);
+    const auto found = std::lower_bound(boundaries.begin(), boundaries.end(), cursor);
+    return found == boundaries.begin() ? 0 : *(found - 1);
+}
+std::size_t NextGrapheme(std::string_view value, std::size_t cursor) {
+    const auto boundaries = text::GraphemeBoundaries(value);
+    const auto found = std::upper_bound(boundaries.begin(), boundaries.end(), cursor);
+    return found == boundaries.end() ? value.size() : *found;
+}
 std::size_t SnapGrapheme(std::string_view value, std::size_t cursor) {
     cursor = std::min(cursor, value.size());
     const auto boundaries = text::GraphemeBoundaries(value);
@@ -112,14 +141,27 @@ void DrawSelection(graphics::Renderer2D& renderer,
                           {70, 120, 210, 125});
     }
 }
-graphics::ContentScaleMode ToScaleMode(TextureScaleMode value){switch(value){case TextureScaleMode::Fit:return graphics::ContentScaleMode::Fit;case TextureScaleMode::Fill:return graphics::ContentScaleMode::Fill;case TextureScaleMode::Original:return graphics::ContentScaleMode::Original;default:return graphics::ContentScaleMode::Stretch;}}
+graphics::ContentScaleMode ToScaleMode(TextureScaleMode value) {
+    switch (value) {
+        case TextureScaleMode::Fit:
+            return graphics::ContentScaleMode::Fit;
+        case TextureScaleMode::Fill:
+            return graphics::ContentScaleMode::Fill;
+        case TextureScaleMode::Original:
+            return graphics::ContentScaleMode::Original;
+        default:
+            return graphics::ContentScaleMode::Stretch;
+    }
+}
 }
 
 Vec2 Panel::MeasureOverride(Vec2 available) {
     return Control::MeasureOverride(available);
 }
 
-void Panel::ArrangeOverride(Rect finalRect) { Control::ArrangeOverride(finalRect); }
+void Panel::ArrangeOverride(Rect finalRect) {
+    Control::ArrangeOverride(finalRect);
+}
 
 void Panel::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     // An authored box decoration replaces the theme's panel box.
@@ -253,9 +295,9 @@ void Label::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
         const std::string& shown = reflow ? WholeReflowedText(renderer, font, size, width, whole) : whole;
         const std::size_t reveal = !typing ? std::string::npos
             : reflow ? ReflowedText(renderer, font, size, width, m_text).size() : m_text.size();
-        renderer.DrawTextInRect(shown,LayoutRect(),font,size,color,
-                                Horizontal(m_horizontalAlignment),Vertical(m_verticalAlignment),m_wrap,
-                                255,m_outlineSize,m_outlineColor,reflow,{},effects,reveal);
+        renderer.DrawTextInRect(shown, LayoutRect(), font, size, color, Horizontal(m_horizontalAlignment),
+                                Vertical(m_verticalAlignment), m_wrap, 255, m_outlineSize, m_outlineColor,
+                                reflow, {}, effects, reveal);
         return;
     }
     // Tracked text: lay each UTF-8 character out on its own so the gap between
@@ -496,7 +538,8 @@ void Button::HandleEvent(UIEvent& event) {
         }
     }
     if (event.type == UIEventType::Click || event.type == UIEventType::Activate) {
-        Activate(); event.handled = true;
+        Activate();
+        event.handled = true;
     }
 }
 
@@ -649,19 +692,22 @@ void Button::DrawTextContent(graphics::Renderer2D& renderer,
     const auto& style = theme.Resolve(*this);
     const int fontSize = m_fontSize > 0 ? m_fontSize : style.fontSize;
     const Rect textArea = CaptionArea();
-    Color color=Enabled()?(m_hasTextColor?m_textColor:style.text):style.textDisabled;
+    Color color = Enabled() ? (m_hasTextColor ? m_textColor : style.text) : style.textDisabled;
     if(Hovered()&&Enabled()&&GetBoxDecoration()&&GetBoxDecoration()->hoverText)color=*GetBoxDecoration()->hoverText;
-    renderer.DrawTextInRect(m_text,textArea,m_fontPath.empty()?style.font:m_fontPath,fontSize,color,
-                            Horizontal(m_horizontalAlignment),Vertical(m_verticalAlignment),false);
+    renderer.DrawTextInRect(m_text, textArea, m_fontPath.empty() ? style.font : m_fontPath, fontSize, color,
+                            Horizontal(m_horizontalAlignment), Vertical(m_verticalAlignment), false);
 }
 
-Vec2 IconButton::MeasureOverride(Vec2) { return {44.0f, 44.0f}; }
+Vec2 IconButton::MeasureOverride(Vec2) {
+    return {44.0f, 44.0f};
+}
 void IconButton::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
-    const auto& style=theme.Resolve(*this);
-    Color color=Enabled()?style.text:style.textDisabled;
-    if(Hovered()&&Enabled())color=style.focused.border;
-    renderer.DrawTextInRect(Text(),LayoutRect(),style.font,style.fontSize,color,
-                            graphics::HorizontalAlignment::Center,graphics::VerticalAlignment::Center,false);
+    const auto& style = theme.Resolve(*this);
+    Color color = Enabled() ? style.text : style.textDisabled;
+    if (Hovered() && Enabled()) color = style.focused.border;
+    renderer.DrawTextInRect(Text(), LayoutRect(), style.font, style.fontSize, color,
+                            graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center,
+                            false);
 }
 
 void TextureButton::DrawSelf(graphics::Renderer2D& renderer,
@@ -691,7 +737,9 @@ void TextureButton::CollectImageDependencies(std::vector<std::string>& paths) co
         if (!path->empty()) paths.push_back(*path);
 }
 
-void TextureRect::SetOpacity(float value) { m_opacity = std::clamp(value, 0.0f, 1.0f); }
+void TextureRect::SetOpacity(float value) {
+    m_opacity = std::clamp(value, 0.0f, 1.0f);
+}
 Status TextureRect::SetPath(std::string value) {
     std::optional<sdk::LayeredPortrait> portrait;
     if (value.ends_with(".pxportrait") && m_loader) {
@@ -816,8 +864,9 @@ void TextureRect::DrawSelf(graphics::Renderer2D& renderer, const Theme&) {
             renderer.PopClip();
             return;
         }
-        renderer.DrawImageInRect(m_displayPath,LayoutRect(),ToScaleMode(m_scaleMode),
-            Horizontal(m_horizontalAlignment),Vertical(m_verticalAlignment),static_cast<std::uint8_t>(m_opacity*255.0f));
+        renderer.DrawImageInRect(m_displayPath, LayoutRect(), ToScaleMode(m_scaleMode),
+                                 Horizontal(m_horizontalAlignment), Vertical(m_verticalAlignment),
+                                 static_cast<std::uint8_t>(m_opacity * 255.0f));
     }
 }
 
@@ -996,32 +1045,92 @@ void SpriteText::DrawSelf(graphics::Renderer2D& renderer, const Theme&) {
 }
 
 void ProgressBar::SetRange(double minimum, double maximum) {
-    m_minimum = minimum; m_maximum = std::max(minimum, maximum); SetValue(m_value);
+    m_minimum = minimum;
+    m_maximum = std::max(minimum, maximum);
+    SetValue(m_value);
 }
-void ProgressBar::SetValue(double value) { m_value = std::clamp(value, m_minimum, m_maximum); }
-Vec2 ProgressBar::MeasureOverride(Vec2) { return {160.0f, 18.0f}; }
+void ProgressBar::SetValue(double value) {
+    m_value = std::clamp(value, m_minimum, m_maximum);
+}
+Vec2 ProgressBar::MeasureOverride(Vec2) {
+    return {160.0f, 18.0f};
+}
 void ProgressBar::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     const auto& style = theme.Resolve(*this);
     renderer.DrawRoundedRect(LayoutRect(), LayoutRect().h * 0.5f, style.normal.background);
     const double range = m_maximum - m_minimum;
     const float ratio = range > 0.0 ? static_cast<float>((m_value - m_minimum) / range) : 0.0f;
-    Rect fill = LayoutRect(); fill.w *= ratio;
+    Rect fill = LayoutRect();
+    fill.w *= ratio;
     renderer.DrawRoundedRect(fill, LayoutRect().h * 0.5f, style.focused.border);
 }
 
-void ColorRect::DrawSelf(graphics::Renderer2D& renderer,const Theme&){if(GetBoxDecoration())return;renderer.DrawRect(LayoutRect(),m_color);}
+void ColorRect::DrawSelf(graphics::Renderer2D& renderer, const Theme&) {
+    if (GetBoxDecoration()) return;
+    renderer.DrawRect(LayoutRect(), m_color);
+}
 
-void CheckBox::HandleEvent(UIEvent& event){
-    if(event.type==UIEventType::Click||event.type==UIEventType::Activate){m_checked=!m_checked;SetVisualChecked(m_checked);EmitSignal("toggled",{{"value",m_checked}});if(m_toggled)m_toggled(m_checked);Activate();event.handled=true;return;}
+void CheckBox::HandleEvent(UIEvent& event) {
+    if (event.type == UIEventType::Click || event.type == UIEventType::Activate) {
+        m_checked = !m_checked;
+        SetVisualChecked(m_checked);
+        EmitSignal("toggled", {{"value", m_checked}});
+        if (m_toggled) m_toggled(m_checked);
+        Activate();
+        event.handled = true;
+        return;
+    }
     Button::HandleEvent(event);
 }
-void CheckBox::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){Button::DrawSelf(renderer,theme);const Rect r=LayoutRect();const float size=std::min(22.0f,r.h-10);renderer.DrawRoundedRect({r.x+8,r.y+(r.h-size)*.5f,size,size},3,{20,23,30,255});if(m_checked)renderer.DrawRoundedRect({r.x+12,r.y+(r.h-size)*.5f+4,size-8,size-8},2,theme.Resolve(*this).focused.border);}
+void CheckBox::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    Button::DrawSelf(renderer, theme);
+    const Rect r = LayoutRect();
+    const float size = std::min(22.0f, r.h - 10);
+    renderer.DrawRoundedRect({r.x + 8, r.y + (r.h - size) * .5f, size, size}, 3, {20, 23, 30, 255});
+    if (m_checked)
+        renderer.DrawRoundedRect({r.x + 12, r.y + (r.h - size) * .5f + 4, size - 8, size - 8}, 2,
+                                 theme.Resolve(*this).focused.border);
+}
 
-void Slider::SetRange(double minimum,double maximum,double step){m_min=minimum;m_max=std::max(minimum,maximum);m_step=std::max(0.0,step);SetValue(m_value);}
-void Slider::SetValueSilently(double value){value=std::clamp(value,m_min,m_max);if(m_step>0)value=m_min+std::round((value-m_min)/m_step)*m_step;m_value=value;}
-void Slider::SetValue(double value){const double previous=m_value;SetValueSilently(value);if(m_value==previous)return;EmitSignal("valueChanged",{{"value",m_value}});if(m_changed)m_changed(m_value);}
-void Slider::SetFromPosition(float x){const Rect r=LayoutRect();const float knob=std::min(std::max(1.0f,m_knobSize),std::max(r.w,r.h));const float travel=r.w-knob;const double ratio=travel>0?std::clamp((x-r.x-knob*.5f)/travel,0.0f,1.0f):0;SetValue(m_min+(m_max-m_min)*ratio);}
-void Slider::HandleEvent(UIEvent& event){if(event.type==UIEventType::PointerDown||(event.type==UIEventType::PointerMove&&Pressed())){SetFromPosition(event.position.x);event.handled=true;}else if(event.type==UIEventType::KeyDown){if(event.key==SDL_SCANCODE_LEFT)SetValue(m_value-(m_step>0?m_step:(m_max-m_min)/100));else if(event.key==SDL_SCANCODE_RIGHT)SetValue(m_value+(m_step>0?m_step:(m_max-m_min)/100));else return;event.handled=true;}}
+void Slider::SetRange(double minimum, double maximum, double step) {
+    m_min = minimum;
+    m_max = std::max(minimum, maximum);
+    m_step = std::max(0.0, step);
+    SetValue(m_value);
+}
+void Slider::SetValueSilently(double value) {
+    value = std::clamp(value, m_min, m_max);
+    if (m_step > 0) value = m_min + std::round((value - m_min) / m_step) * m_step;
+    m_value = value;
+}
+void Slider::SetValue(double value) {
+    const double previous = m_value;
+    SetValueSilently(value);
+    if (m_value == previous) return;
+    EmitSignal("valueChanged", {{"value", m_value}});
+    if (m_changed) m_changed(m_value);
+}
+void Slider::SetFromPosition(float x) {
+    const Rect r = LayoutRect();
+    const float knob = std::min(std::max(1.0f, m_knobSize), std::max(r.w, r.h));
+    const float travel = r.w - knob;
+    const double ratio = travel > 0 ? std::clamp((x - r.x - knob * .5f) / travel, 0.0f, 1.0f) : 0;
+    SetValue(m_min + (m_max - m_min) * ratio);
+}
+void Slider::HandleEvent(UIEvent& event) {
+    if (event.type == UIEventType::PointerDown || (event.type == UIEventType::PointerMove && Pressed())) {
+        SetFromPosition(event.position.x);
+        event.handled = true;
+    } else if (event.type == UIEventType::KeyDown) {
+        if (event.key == SDL_SCANCODE_LEFT)
+            SetValue(m_value - (m_step > 0 ? m_step : (m_max - m_min) / 100));
+        else if (event.key == SDL_SCANCODE_RIGHT)
+            SetValue(m_value + (m_step > 0 ? m_step : (m_max - m_min) / 100));
+        else
+            return;
+        event.handled = true;
+    }
+}
 bool Slider::PerformAccessibilityAction(const std::string_view action,
                                         const std::string_view value) {
     if (!Enabled() || !IsVisibleInTree()) return false;
@@ -1034,11 +1143,15 @@ bool Slider::PerformAccessibilityAction(const std::string_view action,
             const double parsed = std::stod(std::string(value), &consumed);
             if (consumed != value.size() || !std::isfinite(parsed)) return false;
             SetValue(parsed);
-        } catch (...) { return false; }
+        } catch (...) {
+            return false;
+        }
     } else return Control::PerformAccessibilityAction(action, value);
     return true;
 }
-Vec2 Slider::MeasureOverride(Vec2){return{180,26};}
+Vec2 Slider::MeasureOverride(Vec2) {
+    return {180, 26};
+}
 void Slider::CollectImageDependencies(std::vector<std::string>& paths) const {
     for (const auto* path : {&m_railPath, &m_railHoverPath,
                              &m_railPressedPath, &m_knobPath, &m_knobHoverPath,
@@ -1046,53 +1159,61 @@ void Slider::CollectImageDependencies(std::vector<std::string>& paths) const {
         if (!path->empty()) paths.push_back(*path);
 }
 
-void Slider::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){
-    const auto& style=theme.Resolve(*this);const Rect r=LayoutRect();
-    const float ratio=m_max>m_min?static_cast<float>((m_value-m_min)/(m_max-m_min)):0;
-    const float railHeight=std::min(r.h,m_railHeight);
-    const Rect rail{r.x,r.y+(r.h-railHeight)*.5f,r.w,railHeight};
+void Slider::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    const auto& style = theme.Resolve(*this);
+    const Rect r = LayoutRect();
+    const float ratio = m_max > m_min ? static_cast<float>((m_value - m_min) / (m_max - m_min)) : 0;
+    const float railHeight = std::min(r.h, m_railHeight);
+    const Rect rail{r.x, r.y + (r.h - railHeight) * .5f, r.w, railHeight};
     const auto drawRail = [&](const std::string& path) {
-        renderer.DrawImageInRect(path,rail,graphics::ContentScaleMode::Stretch,
-            graphics::HorizontalAlignment::Center,
-            graphics::VerticalAlignment::Center,255);
+        renderer.DrawImageInRect(path, rail, graphics::ContentScaleMode::Stretch,
+                                 graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center,
+                                 255);
     };
     if(m_fillRailToValue) {
         if(!m_railPath.empty()) drawRail(m_railPath);
-        const std::string* fillPath=&m_railPressedPath;
+        const std::string* fillPath = &m_railPressedPath;
         if(!Pressed()&&(Hovered()||FocusVisible())&&!m_railHoverPath.empty())
-            fillPath=&m_railHoverPath;
-        if(fillPath->empty()) fillPath=&m_railPath;
+            fillPath = &m_railHoverPath;
+        if (fillPath->empty()) fillPath = &m_railPath;
         if(!fillPath->empty()&&ratio>0) {
-            renderer.PushClip({rail.x,rail.y,rail.w*ratio,rail.h});
+            renderer.PushClip({rail.x, rail.y, rail.w * ratio, rail.h});
             drawRail(*fillPath);
             renderer.PopClip();
         }
     } else if(!m_railPath.empty()||!m_railHoverPath.empty()||!m_railPressedPath.empty()) {
-        const std::string* railPath=&m_railPath;
-        if(Pressed()&&!m_railPressedPath.empty())railPath=&m_railPressedPath;
-        else if((Hovered()||FocusVisible())&&!m_railHoverPath.empty())railPath=&m_railHoverPath;
+        const std::string* railPath = &m_railPath;
+        if (Pressed() && !m_railPressedPath.empty())
+            railPath = &m_railPressedPath;
+        else if ((Hovered() || FocusVisible()) && !m_railHoverPath.empty())
+            railPath = &m_railHoverPath;
         if(!railPath->empty()) drawRail(*railPath);
     } else {
-        renderer.DrawRoundedRect(rail,railHeight*.5f,style.normal.background);
-        Rect fill=rail;fill.w*=ratio;
-        renderer.DrawRoundedRect(fill,railHeight*.5f,style.focused.border);
+        renderer.DrawRoundedRect(rail, railHeight * .5f, style.normal.background);
+        Rect fill = rail;
+        fill.w *= ratio;
+        renderer.DrawRoundedRect(fill, railHeight * .5f, style.focused.border);
     }
-    const float knobSize=std::min(std::max(1.0f,m_knobSize),std::max(r.w,r.h));
-    const Rect knob{r.x+(r.w-knobSize)*ratio,r.y+(r.h-knobSize)*.5f,
-                    knobSize,knobSize};
-    const std::string* knobPath=&m_knobPath;
-    if(Pressed()&&!m_knobPressedPath.empty())knobPath=&m_knobPressedPath;
-    else if((Hovered()||FocusVisible())&&!m_knobHoverPath.empty())knobPath=&m_knobHoverPath;
+    const float knobSize = std::min(std::max(1.0f, m_knobSize), std::max(r.w, r.h));
+    const Rect knob{r.x + (r.w - knobSize) * ratio, r.y + (r.h - knobSize) * .5f, knobSize, knobSize};
+    const std::string* knobPath = &m_knobPath;
+    if (Pressed() && !m_knobPressedPath.empty())
+        knobPath = &m_knobPressedPath;
+    else if ((Hovered() || FocusVisible()) && !m_knobHoverPath.empty())
+        knobPath = &m_knobHoverPath;
     if(!knobPath->empty())
-        renderer.DrawImageInRect(*knobPath,knob,graphics::ContentScaleMode::Stretch,
-            graphics::HorizontalAlignment::Center,
-            graphics::VerticalAlignment::Center,255);
-    else renderer.DrawRoundedRect(knob,knobSize*.5f,style.text);
+        renderer.DrawImageInRect(*knobPath, knob, graphics::ContentScaleMode::Stretch,
+                                 graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center,
+                                 255);
+    else
+        renderer.DrawRoundedRect(knob, knobSize * .5f, style.text);
 }
 
-LineEdit::LineEdit(std::string text,std::string name)
-    : Control(std::move(name)), m_text(std::move(text)),
-      m_cursor(m_text.size()), m_selectionAnchor(m_cursor) {
+LineEdit::LineEdit(std::string text, std::string name)
+    : Control(std::move(name)),
+      m_text(std::move(text)),
+      m_cursor(m_text.size()),
+      m_selectionAnchor(m_cursor) {
     SetFocusMode(FocusMode::All);
 }
 void LineEdit::SetSelectionBytes(const std::size_t start,
@@ -1126,8 +1247,7 @@ void LineEdit::InsertText(const std::string_view value) {
     (void)DeleteSelection();
     std::string inserted(value);
     // One line: a pasted line break ends the text.
-    if (const auto end = inserted.find_first_of("\r\n"); end != std::string::npos)
-        inserted.resize(end);
+    if (const auto end = inserted.find_first_of("\r\n"); end != std::string::npos) inserted.resize(end);
     if (m_maxLength > 0) {
         // Grapheme clusters, so a combined emoji or a decomposed kana counts once.
         // Boundaries list 0 and the end, so N clusters have N + 1 entries.
@@ -1308,57 +1428,84 @@ bool LineEdit::PerformAccessibilityAction(const std::string_view action,
     }
     return Control::PerformAccessibilityAction(action, value);
 }
-Vec2 LineEdit::MeasureOverride(Vec2){return{220,44};}
-void LineEdit::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme) {
-    const auto& style=theme.Resolve(*this);
-    m_themeFontSize=style.fontSize;
-    const Rect area=LayoutRect();
+Vec2 LineEdit::MeasureOverride(Vec2) {
+    return {220, 44};
+}
+void LineEdit::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    const auto& style = theme.Resolve(*this);
+    m_themeFontSize = style.fontSize;
+    const Rect area = LayoutRect();
     // An authored box (corner radius, border...) has been drawn by Control;
     // focus then shows as a ring in the focus colour over it.
-    const auto& box=GetBoxDecoration();
-    if(!box)DrawBox(renderer,area,StateBox(*this,style));
-    const int size=EffectiveFontSize();
-    const Color textColor=m_textColor.value_or(style.text);
-    const bool placeholder=m_text.empty();
-    Color hint=m_textColor?textColor:style.textDisabled;
-    if(m_textColor)hint.a=static_cast<std::uint8_t>(static_cast<float>(hint.a)*0.42f);
-    const auto layout=renderer.LayoutText(m_text,style.font,size);
-    const auto hintLayout=renderer.LayoutText(placeholder?m_placeholder:std::string(),style.font,size);
+    const auto& box = GetBoxDecoration();
+    if (!box) DrawBox(renderer, area, StateBox(*this, style));
+    const int size = EffectiveFontSize();
+    const Color textColor = m_textColor.value_or(style.text);
+    const bool placeholder = m_text.empty();
+    Color hint = m_textColor ? textColor : style.textDisabled;
+    if (m_textColor) hint.a = static_cast<std::uint8_t>(static_cast<float>(hint.a) * 0.42f);
+    const auto layout = renderer.LayoutText(m_text, style.font, size);
+    const auto hintLayout =
+        renderer.LayoutText(placeholder ? m_placeholder : std::string(), style.font, size);
     // Side padding grows with the field, so a scaled-up field keeps its proportions.
-    const float padding=std::clamp(area.h*0.32f,6.0f,40.0f);
-    const float lineHeight=std::max({layout.Size().y,hintLayout.Size().y,static_cast<float>(size)*1.25f});
-    const float inner=std::max(1.0f,area.w-padding*2.0f);
-    m_caret=layout.CaretPosition(m_cursor);
+    const float padding = std::clamp(area.h * 0.32f, 6.0f, 40.0f);
+    const float lineHeight =
+        std::max({layout.Size().y, hintLayout.Size().y, static_cast<float>(size) * 1.25f});
+    const float inner = std::max(1.0f, area.w - padding * 2.0f);
+    m_caret = layout.CaretPosition(m_cursor);
     // Scroll so the caret stays inside, never past the text's end.
-    if(m_caret.x-m_scroll>inner)m_scroll=m_caret.x-inner;
-    if(m_caret.x-m_scroll<0.0f)m_scroll=m_caret.x;
-    m_scroll=std::clamp(m_scroll,0.0f,std::max(0.0f,layout.Size().x-inner+1.0f));
-    m_lineHeight=lineHeight;
+    if (m_caret.x - m_scroll > inner) m_scroll = m_caret.x - inner;
+    if (m_caret.x - m_scroll < 0.0f) m_scroll = m_caret.x;
+    m_scroll = std::clamp(m_scroll, 0.0f, std::max(0.0f, layout.Size().x - inner + 1.0f));
+    m_lineHeight = lineHeight;
     // Centred on the letters, as centred labels and buttons are; the caret
     // and selection follow the text. The hint and the typed text share the
     // reference, so the line does not move when typing starts.
-    const float optical=renderer.OpticalCenterOffset(m_placeholder+m_text,style.font,size);
-    m_textOffset={padding-m_scroll,std::round((area.h-lineHeight)*0.5f+optical)};
-    const Vec2 origin{area.x+m_textOffset.x,area.y+m_textOffset.y};
-    renderer.PushClip({area.x+padding*0.5f,area.y,std::max(0.0f,area.w-padding),area.h});
-    if(placeholder)renderer.DrawTextLayout(hintLayout,{area.x+padding,origin.y},style.font,size,hint);
+    const float optical = renderer.OpticalCenterOffset(m_placeholder + m_text, style.font, size);
+    m_textOffset = {padding - m_scroll, std::round((area.h - lineHeight) * 0.5f + optical)};
+    const Vec2 origin{area.x + m_textOffset.x, area.y + m_textOffset.y};
+    renderer.PushClip({area.x + padding * 0.5f, area.y, std::max(0.0f, area.w - padding), area.h});
+    if (placeholder)
+        renderer.DrawTextLayout(hintLayout, {area.x + padding, origin.y}, style.font, size, hint);
     else{
-        DrawSelection(renderer,layout,origin,SelectionStartByteOffset(),SelectionEndByteOffset());
-        renderer.DrawTextLayout(layout,origin,style.font,size,textColor);
+        DrawSelection(renderer, layout, origin, SelectionStartByteOffset(), SelectionEndByteOffset());
+        renderer.DrawTextLayout(layout, origin, style.font, size, textColor);
     }
     // A blinking caret in the text colour, as tall as the line.
     if(Focused()&&m_caretClock<0.6f)
-        renderer.DrawRect({std::round(origin.x+m_caret.x),origin.y,
-                           std::max(1.0f,std::round(static_cast<float>(size)/14.0f)),lineHeight},textColor);
+        renderer.DrawRect({std::round(origin.x + m_caret.x), origin.y,
+                           std::max(1.0f, std::round(static_cast<float>(size) / 14.0f)), lineHeight},
+                          textColor);
     renderer.PopClip();
-    if(box&&Focused()){
-        const Color ring=m_focusColor.value_or(style.focused.border);
-        renderer.DrawRoundedBorder(area,std::max(1.0f,box->borderWidth),box->radius,ring);
+    if (box && Focused()) {
+        const Color ring = m_focusColor.value_or(style.focused.border);
+        renderer.DrawRoundedBorder(area, std::max(1.0f, box->borderWidth), box->radius, ring);
     }
 }
 
-RichTextLabel::RichTextLabel(std::string markup,std::string name):Label({},std::move(name)){SetWrap(true);SetMarkup(std::move(markup));}
-void RichTextLabel::SetMarkup(std::string markup){if(m_markup==markup&&Text()==m_markupPlain)return;auto parsed=text::ParseRubyMarkup(markup);m_markupPlain=parsed.plain;if(m_markup==markup&&Text()==parsed.plain)return;m_markup=std::move(markup);m_ruby.clear();for(const auto& ruby:parsed.ruby)m_ruby.push_back({ruby.prefix,ruby.base,ruby.reading});if(m_runs.size()!=parsed.runs.size()||!std::equal(m_runs.begin(),m_runs.end(),parsed.runs.begin(),[](const text::TextRun& a,const text::TextRun& b){return a.byteStart==b.byteStart&&a.byteLength==b.byteLength&&a.style==b.style;}))InvalidateLayout();m_runs=std::move(parsed.runs);SetText(std::move(parsed.plain));}
+RichTextLabel::RichTextLabel(std::string markup, std::string name) : Label({}, std::move(name)) {
+    SetWrap(true);
+    SetMarkup(std::move(markup));
+}
+void RichTextLabel::SetMarkup(std::string markup) {
+    if (m_markup == markup && Text() == m_markupPlain) return;
+    auto parsed = text::ParseRubyMarkup(markup);
+    m_markupPlain = parsed.plain;
+    if (m_markup == markup && Text() == parsed.plain) return;
+    m_markup = std::move(markup);
+    m_ruby.clear();
+    for (const auto& ruby : parsed.ruby)
+        m_ruby.push_back({ruby.prefix, ruby.base, ruby.reading});
+    if (m_runs.size() != parsed.runs.size() ||
+        !std::equal(m_runs.begin(), m_runs.end(), parsed.runs.begin(),
+                    [](const text::TextRun& a, const text::TextRun& b) {
+                        return a.byteStart == b.byteStart && a.byteLength == b.byteLength &&
+                               a.style == b.style;
+                    }))
+        InvalidateLayout();
+    m_runs = std::move(parsed.runs);
+    SetText(std::move(parsed.plain));
+}
 AccessibilitySemantics RichTextLabel::DescribeAccessibility() const {
     auto semantics = Label::DescribeAccessibility();
     const int wrap = m_vertical
@@ -1377,7 +1524,21 @@ AccessibilitySemantics RichTextLabel::DescribeAccessibility() const {
             (LayoutRect().w - semantics.text->layout.Size().x) * 0.5f;
     return semantics;
 }
-Vec2 RichTextLabel::MeasureOverride(const Vec2 available){if(UsesRunLayout()){const int wrap=Wrap()&&available.x>0.0f?std::max(1,static_cast<int>(std::floor(available.x))):0;if(const auto layout=MeasureTextRuns(Text(),FontRuns(RunsOver(m_runs,Text().size()),FontPath(),FontSize()),wrap))return layout->Size();}if(!m_vertical)return Label::MeasureOverride(available);const int height=available.y>0.0f?std::max(1,static_cast<int>(std::floor(available.y))):0;if(const auto layout=MeasureTextLayout(Text(),FontSize(),height,text::TextOrientation::Vertical,m_verticalRows))return layout->Size();return Label::MeasureOverride(available);}
+Vec2 RichTextLabel::MeasureOverride(const Vec2 available) {
+    if (UsesRunLayout()) {
+        const int wrap =
+            Wrap() && available.x > 0.0f ? std::max(1, static_cast<int>(std::floor(available.x))) : 0;
+        if (const auto layout = MeasureTextRuns(
+                Text(), FontRuns(RunsOver(m_runs, Text().size()), FontPath(), FontSize()), wrap))
+            return layout->Size();
+    }
+    if (!m_vertical) return Label::MeasureOverride(available);
+    const int height = available.y > 0.0f ? std::max(1, static_cast<int>(std::floor(available.y))) : 0;
+    if (const auto layout =
+            MeasureTextLayout(Text(), FontSize(), height, text::TextOrientation::Vertical, m_verticalRows))
+        return layout->Size();
+    return Label::MeasureOverride(available);
+}
 void RichTextLabel::SetLayoutReferenceMarkup(const std::string_view markup) {
     if (markup == m_referenceMarkup && LayoutReference() == m_referencePlain) return;
     auto parsed = text::ParseRubyMarkup(markup);
@@ -1542,7 +1703,10 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
         const Vec2 reading = renderer.MeasureText(ruby.reading, runs[run].fontPath, rubySize);
         int line = 0;
         for (const auto& cluster : clusters)
-            if (cluster.byteStart == ruby.prefix.size()) { line = cluster.line; break; }
+            if (cluster.byteStart == ruby.prefix.size()) {
+                line = cluster.line;
+                break;
+            }
         renderer.DrawTextInRect(ruby.reading,
             {origin.x + shiftOf(line) + base.x + base.w * 0.5f - reading.x * 0.5f,
              origin.y + base.y - static_cast<float>(rubySize), reading.x + 2.0f,
@@ -1557,12 +1721,22 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
 void NinePatchRect::CollectImageDependencies(std::vector<std::string>& paths) const {
     if (!m_path.empty()) paths.push_back(m_path);
 }
-void NinePatchRect::DrawSelf(graphics::Renderer2D& renderer,const Theme&){if(!m_path.empty())renderer.DrawNinePatch(m_path,LayoutRect(),m_margins,m_drawCenter,255,m_patchScale);}
+void NinePatchRect::DrawSelf(graphics::Renderer2D& renderer, const Theme&) {
+    if (!m_path.empty())
+        renderer.DrawNinePatch(m_path, LayoutRect(), m_margins, m_drawCenter, 255, m_patchScale);
+}
 
-TextEdit::TextEdit(std::string text,std::string name)
-    :Control(std::move(name)),m_text(std::move(text)),m_cursor(m_text.size()),
-     m_selectionAnchor(m_cursor){SetFocusMode(FocusMode::All);}
-void TextEdit::Changed(){InvalidateLayout();EmitSignal("textChanged",{{"text",m_text}});}
+TextEdit::TextEdit(std::string text, std::string name)
+    : Control(std::move(name)),
+      m_text(std::move(text)),
+      m_cursor(m_text.size()),
+      m_selectionAnchor(m_cursor) {
+    SetFocusMode(FocusMode::All);
+}
+void TextEdit::Changed() {
+    InvalidateLayout();
+    EmitSignal("textChanged", {{"text", m_text}});
+}
 void TextEdit::SetSelectionBytes(const std::size_t start,
                                  const std::size_t end) {
     m_selectionAnchor = SnapGrapheme(m_text, start);
@@ -1608,66 +1782,90 @@ void TextEdit::HandleEvent(UIEvent& event) {
     if (event.type == UIEventType::TextInput) {
         if (m_readOnly) return;
         (void)DeleteSelection();
-        m_text.insert(m_cursor,event.text);
+        m_text.insert(m_cursor, event.text);
         m_cursor+=event.text.size();
-        m_selectionAnchor=m_cursor;
-        Changed();event.handled=true;return;
+        m_selectionAnchor = m_cursor;
+        Changed();
+        event.handled = true;
+        return;
     }
-    if(event.type==UIEventType::Activate){
+    if (event.type == UIEventType::Activate) {
         if (m_readOnly) return;
         (void)DeleteSelection();
-        m_text.insert(m_cursor,"\n");++m_cursor;m_selectionAnchor=m_cursor;
-        Changed();event.handled=true;return;
+        m_text.insert(m_cursor, "\n");
+        ++m_cursor;
+        m_selectionAnchor = m_cursor;
+        Changed();
+        event.handled = true;
+        return;
     }
     if(event.type!=UIEventType::KeyDown)return;
-    bool changed=false;
-    if(event.control&&event.key==SDL_SCANCODE_A){SetSelectionBytes(0,m_text.size());}
-    else if(event.key==SDL_SCANCODE_BACKSPACE&&!m_readOnly){
-        changed=DeleteSelection();
-        if(!changed&&m_cursor>0){const auto previous=PreviousGrapheme(m_text,m_cursor);m_text.erase(previous,m_cursor-previous);m_cursor=m_selectionAnchor=previous;changed=true;}
-    }
-    else if(event.key==SDL_SCANCODE_DELETE&&!m_readOnly){
-        changed=DeleteSelection();
-        if(!changed&&m_cursor<m_text.size()){const auto next=NextGrapheme(m_text,m_cursor);m_text.erase(m_cursor,next-m_cursor);m_selectionAnchor=m_cursor;changed=true;}
-    }
-    else if(event.key==SDL_SCANCODE_LEFT){
-        if(!event.shift&&SelectionStartByteOffset()!=SelectionEndByteOffset())MoveCaret(SelectionStartByteOffset(),false);
-        else MoveCaret(PreviousGrapheme(m_text,m_cursor),event.shift);
-    }
-    else if(event.key==SDL_SCANCODE_RIGHT){
-        if(!event.shift&&SelectionStartByteOffset()!=SelectionEndByteOffset())MoveCaret(SelectionEndByteOffset(),false);
-        else MoveCaret(NextGrapheme(m_text,m_cursor),event.shift);
-    }
-    else if(event.key==SDL_SCANCODE_UP||event.key==SDL_SCANCODE_DOWN){
-        const int wrap=std::max(1,static_cast<int>(LayoutRect().w-20.0f));
-        if(const auto layout=MeasureTextLayout(m_text,0,wrap)){
-            Vec2 position=layout->CaretPosition(m_cursor);
-            const float step=std::max(1.0f,layout->Size().y/
-                static_cast<float>(std::max(1,layout->Clusters().empty()?1:
-                    1+std::ranges::max_element(layout->Clusters(),{},&text::TextClusterLayout::line)->line)));
-            position.y+=event.key==SDL_SCANCODE_UP?-step:step;
-            MoveCaret(layout->ByteOffsetAt(position),event.shift);
+    bool changed = false;
+    if (event.control && event.key == SDL_SCANCODE_A) {
+        SetSelectionBytes(0, m_text.size());
+    } else if (event.key == SDL_SCANCODE_BACKSPACE && !m_readOnly) {
+        changed = DeleteSelection();
+        if (!changed && m_cursor > 0) {
+            const auto previous = PreviousGrapheme(m_text, m_cursor);
+            m_text.erase(previous, m_cursor - previous);
+            m_cursor = m_selectionAnchor = previous;
+            changed = true;
         }
-    }
-    else if(event.key==SDL_SCANCODE_HOME)MoveCaret(0,event.shift);
-    else if(event.key==SDL_SCANCODE_END)MoveCaret(m_text.size(),event.shift);
+    } else if (event.key == SDL_SCANCODE_DELETE && !m_readOnly) {
+        changed = DeleteSelection();
+        if (!changed && m_cursor < m_text.size()) {
+            const auto next = NextGrapheme(m_text, m_cursor);
+            m_text.erase(m_cursor, next - m_cursor);
+            m_selectionAnchor = m_cursor;
+            changed = true;
+        }
+    } else if (event.key == SDL_SCANCODE_LEFT) {
+        if (!event.shift && SelectionStartByteOffset() != SelectionEndByteOffset())
+            MoveCaret(SelectionStartByteOffset(), false);
+        else
+            MoveCaret(PreviousGrapheme(m_text, m_cursor), event.shift);
+    } else if (event.key == SDL_SCANCODE_RIGHT) {
+        if (!event.shift && SelectionStartByteOffset() != SelectionEndByteOffset())
+            MoveCaret(SelectionEndByteOffset(), false);
+        else
+            MoveCaret(NextGrapheme(m_text, m_cursor), event.shift);
+    } else if (event.key == SDL_SCANCODE_UP || event.key == SDL_SCANCODE_DOWN) {
+        const int wrap = std::max(1, static_cast<int>(LayoutRect().w - 20.0f));
+        if (const auto layout = MeasureTextLayout(m_text, 0, wrap)) {
+            Vec2 position = layout->CaretPosition(m_cursor);
+            const float step =
+                std::max(1.0f, layout->Size().y /
+                                   static_cast<float>(std::max(
+                                       1, layout->Clusters().empty()
+                                              ? 1
+                                              : 1 + std::ranges::max_element(layout->Clusters(), {},
+                                                                             &text::TextClusterLayout::line)
+                                                        ->line)));
+            position.y+=event.key==SDL_SCANCODE_UP?-step:step;
+            MoveCaret(layout->ByteOffsetAt(position), event.shift);
+        }
+    } else if (event.key == SDL_SCANCODE_HOME)
+        MoveCaret(0, event.shift);
+    else if (event.key == SDL_SCANCODE_END)
+        MoveCaret(m_text.size(), event.shift);
     else return;
-    if(changed)Changed();event.handled=true;
+    if (changed) Changed();
+    event.handled = true;
 }
 AccessibilitySemantics TextEdit::DescribeAccessibility() const {
-    auto semantics=Control::DescribeAccessibility();
-    const int wrap=std::max(1,static_cast<int>(LayoutRect().w-20.0f));
-    text::TextLayout layout=MeasureTextLayout(m_text,0,wrap)
-        .value_or(text::TextLayout(m_text,"und",{},{}));
-    semantics.readOnly=m_readOnly;
-    semantics.text=AccessibilityTextSemantics{
-        .layout=std::move(layout),
-        .origin={10.0f,8.0f},
-        .caretByteOffset=m_cursor,
-        .selectionStartByteOffset=SelectionStartByteOffset(),
-        .selectionEndByteOffset=SelectionEndByteOffset(),
-        .editable=!m_readOnly,
-        .multiline=true,
+    auto semantics = Control::DescribeAccessibility();
+    const int wrap = std::max(1, static_cast<int>(LayoutRect().w - 20.0f));
+    text::TextLayout layout =
+        MeasureTextLayout(m_text, 0, wrap).value_or(text::TextLayout(m_text, "und", {}, {}));
+    semantics.readOnly = m_readOnly;
+    semantics.text = AccessibilityTextSemantics{
+        .layout = std::move(layout),
+        .origin = {10.0f, 8.0f},
+        .caretByteOffset = m_cursor,
+        .selectionStartByteOffset = SelectionStartByteOffset(),
+        .selectionEndByteOffset = SelectionEndByteOffset(),
+        .editable = !m_readOnly,
+        .multiline = true,
     };
     semantics.actions.emplace_back("setCaret");
     semantics.actions.emplace_back("setSelection");
@@ -1676,93 +1874,339 @@ AccessibilitySemantics TextEdit::DescribeAccessibility() const {
 bool TextEdit::PerformAccessibilityAction(const std::string_view action,
                                           const std::string_view value) {
     if(!Enabled()||!IsVisibleInTree())return false;
-    if(action=="setValue"){
+    if (action == "setValue") {
         if(m_readOnly)return false;
-        SetText(std::string(value));Changed();return true;
+        SetText(std::string(value));
+        Changed();
+        return true;
     }
-    if(action=="setCaret"){
-        std::size_t offset=0;
-        if(!ParseByteOffset(value,offset)||offset>m_text.size())return false;
-        MoveCaret(offset,false);return true;
+    if (action == "setCaret") {
+        std::size_t offset = 0;
+        if (!ParseByteOffset(value, offset) || offset > m_text.size()) return false;
+        MoveCaret(offset, false);
+        return true;
     }
-    if(action=="setSelection"){
-        std::size_t start=0,end=0;
-        if(!ParseByteRange(value,start,end)||start>m_text.size()||end>m_text.size())return false;
-        SetSelectionBytes(start,end);return true;
+    if (action == "setSelection") {
+        std::size_t start = 0, end = 0;
+        if (!ParseByteRange(value, start, end) || start > m_text.size() || end > m_text.size()) return false;
+        SetSelectionBytes(start, end);
+        return true;
     }
-    if(action=="copyText"){
-        std::size_t start=0,end=0;
-        if(!ParseByteRange(value,start,end)||start>end||end>m_text.size())return false;
-        return SDL_SetClipboardText(m_text.substr(start,end-start).c_str());
+    if (action == "copyText") {
+        std::size_t start = 0, end = 0;
+        if (!ParseByteRange(value, start, end) || start > end || end > m_text.size()) return false;
+        return SDL_SetClipboardText(m_text.substr(start, end - start).c_str());
     }
-    if(action=="pasteText"){
+    if (action == "pasteText") {
         if(m_readOnly)return false;
-        std::size_t offset=0;
-        if(!ParseByteOffset(value,offset)||offset>m_text.size())return false;
-        char* clipboard=SDL_GetClipboardText();
+        std::size_t offset = 0;
+        if (!ParseByteOffset(value, offset) || offset > m_text.size()) return false;
+        char* clipboard = SDL_GetClipboardText();
         if(!clipboard)return false;
-        const std::string inserted(clipboard);SDL_free(clipboard);
-        m_text.insert(offset,inserted);m_cursor=m_selectionAnchor=offset+inserted.size();
-        Changed();return true;
+        const std::string inserted(clipboard);
+        SDL_free(clipboard);
+        m_text.insert(offset, inserted);
+        m_cursor = m_selectionAnchor = offset + inserted.size();
+        Changed();
+        return true;
     }
-    return Control::PerformAccessibilityAction(action,value);
+    return Control::PerformAccessibilityAction(action, value);
 }
-Vec2 TextEdit::MeasureOverride(Vec2 available){return{std::min(360.0f,std::max(180.0f,available.x)),std::min(180.0f,std::max(88.0f,available.y))};}
-void TextEdit::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){
-    const auto& style=theme.Resolve(*this);DrawBox(renderer,LayoutRect(),StateBox(*this,style));
-    Rect content=LayoutRect();content.x+=10;content.y+=8;content.w=std::max(0.0f,content.w-20);content.h=std::max(0.0f,content.h-16);
-    const bool placeholder=m_text.empty();const std::string& shown=placeholder?m_placeholder:m_text;
-    const auto layout=renderer.LayoutText(shown,style.font,style.fontSize,
-        std::max(1,static_cast<int>(content.w)));
+Vec2 TextEdit::MeasureOverride(Vec2 available) {
+    return {std::min(360.0f, std::max(180.0f, available.x)), std::min(180.0f, std::max(88.0f, available.y))};
+}
+void TextEdit::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    const auto& style = theme.Resolve(*this);
+    DrawBox(renderer, LayoutRect(), StateBox(*this, style));
+    Rect content = LayoutRect();
+    content.x += 10;
+    content.y += 8;
+    content.w = std::max(0.0f, content.w - 20);
+    content.h = std::max(0.0f, content.h - 16);
+    const bool placeholder = m_text.empty();
+    const std::string& shown = placeholder ? m_placeholder : m_text;
+    const auto layout =
+        renderer.LayoutText(shown, style.font, style.fontSize, std::max(1, static_cast<int>(content.w)));
     renderer.PushClip(content);
-    if(!placeholder)DrawSelection(renderer,layout,{content.x,content.y},SelectionStartByteOffset(),SelectionEndByteOffset());
-    renderer.DrawTextLayout(layout,{content.x,content.y},style.font,style.fontSize,
-        placeholder?style.textDisabled:style.text);
-    if(Focused()){
-        const Vec2 caret=placeholder?Vec2{}:layout.CaretPosition(m_cursor);
-        renderer.DrawRect({content.x+caret.x,content.y+caret.y,1,
-                           static_cast<float>(style.fontSize+4)},style.focused.border);
+    if (!placeholder)
+        DrawSelection(renderer, layout, {content.x, content.y}, SelectionStartByteOffset(),
+                      SelectionEndByteOffset());
+    renderer.DrawTextLayout(layout, {content.x, content.y}, style.font, style.fontSize,
+                            placeholder ? style.textDisabled : style.text);
+    if (Focused()) {
+        const Vec2 caret = placeholder ? Vec2{} : layout.CaretPosition(m_cursor);
+        renderer.DrawRect({content.x + caret.x, content.y + caret.y, 1,
+                           static_cast<float>(style.fontSize + 4)},
+                          style.focused.border);
     }
     renderer.PopClip();
 }
 
-OptionButton::OptionButton(std::string name):Button({},std::move(name)){}
-void OptionButton::SetOptions(std::vector<std::string> options){m_options=std::move(options);if(m_options.empty())m_selected=-1;else m_selected=std::clamp(m_selected<0?0:m_selected,0,static_cast<int>(m_options.size()-1));SetText(m_selected>=0?m_options[static_cast<std::size_t>(m_selected)]:std::string{});}
-void OptionButton::SetSelected(const int value){if(m_options.empty()){m_selected=-1;SetText({});return;}m_selected=std::clamp(value,0,static_cast<int>(m_options.size()-1));SetText(m_options[static_cast<std::size_t>(m_selected)]);}
-void OptionButton::SelectFromUser(const int value){const int before=m_selected;SetSelected(value);if(m_selected!=before)EmitSignal("itemSelected",{{"index",static_cast<std::int64_t>(m_selected)},{"text",Text()}});}
-void OptionButton::HandleEvent(UIEvent& event){if(event.type==UIEventType::Click||event.type==UIEventType::Activate){if(!m_options.empty())SelectFromUser((m_selected+1)%static_cast<int>(m_options.size()));Activate();event.handled=true;return;}Button::HandleEvent(event);}
-void OptionButton::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){Button::DrawSelf(renderer,theme);const auto& style=theme.Resolve(*this);Rect arrow=LayoutRect();arrow.x=arrow.x+arrow.w-30;arrow.w=22;renderer.DrawTextInRect("▼",arrow,style.font,std::max(8,style.fontSize*2/3),style.text,graphics::HorizontalAlignment::Center,graphics::VerticalAlignment::Center,false);}
+OptionButton::OptionButton(std::string name) : Button({}, std::move(name)) {
+}
+void OptionButton::SetOptions(std::vector<std::string> options) {
+    m_options = std::move(options);
+    if (m_options.empty())
+        m_selected = -1;
+    else
+        m_selected = std::clamp(m_selected < 0 ? 0 : m_selected, 0, static_cast<int>(m_options.size() - 1));
+    SetText(m_selected >= 0 ? m_options[static_cast<std::size_t>(m_selected)] : std::string{});
+}
+void OptionButton::SetSelected(const int value) {
+    if (m_options.empty()) {
+        m_selected = -1;
+        SetText({});
+        return;
+    }
+    m_selected = std::clamp(value, 0, static_cast<int>(m_options.size() - 1));
+    SetText(m_options[static_cast<std::size_t>(m_selected)]);
+}
+void OptionButton::SelectFromUser(const int value) {
+    const int before = m_selected;
+    SetSelected(value);
+    if (m_selected != before)
+        EmitSignal("itemSelected", {{"index", static_cast<std::int64_t>(m_selected)}, {"text", Text()}});
+}
+void OptionButton::HandleEvent(UIEvent& event) {
+    if (event.type == UIEventType::Click || event.type == UIEventType::Activate) {
+        if (!m_options.empty()) SelectFromUser((m_selected + 1) % static_cast<int>(m_options.size()));
+        Activate();
+        event.handled = true;
+        return;
+    }
+    Button::HandleEvent(event);
+}
+void OptionButton::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    Button::DrawSelf(renderer, theme);
+    const auto& style = theme.Resolve(*this);
+    Rect arrow = LayoutRect();
+    arrow.x = arrow.x + arrow.w - 30;
+    arrow.w = 22;
+    renderer.DrawTextInRect("▼", arrow, style.font, std::max(8, style.fontSize * 2 / 3), style.text,
+                            graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center,
+                            false);
+}
 
-SpinBox::SpinBox(std::string name):Control(std::move(name)){SetFocusMode(FocusMode::All);}
-void SpinBox::SetRange(const double minimum,const double maximum,const double step){m_minimum=minimum;m_maximum=std::max(minimum,maximum);m_step=std::max(0.000001,step);SetValue(m_value);}
-void SpinBox::SetValue(double value){value=std::clamp(value,m_minimum,m_maximum);value=m_minimum+std::round((value-m_minimum)/m_step)*m_step;m_value=std::clamp(value,m_minimum,m_maximum);}
-void SpinBox::ChangeFromUser(const double value){const double before=m_value;SetValue(value);if(m_value!=before)EmitSignal("valueChanged",{{"value",m_value}});}
-void SpinBox::HandleEvent(UIEvent& event){if(event.type==UIEventType::Click){const Rect area=LayoutRect();ChangeFromUser(m_value+(event.position.y<area.y+area.h*.5f?m_step:-m_step));event.handled=true;}
-    else if(event.type==UIEventType::KeyDown){if(event.key==SDL_SCANCODE_UP)ChangeFromUser(m_value+m_step);else if(event.key==SDL_SCANCODE_DOWN)ChangeFromUser(m_value-m_step);else return;event.handled=true;}}
-Vec2 SpinBox::MeasureOverride(Vec2){return{140,44};}
-void SpinBox::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){const auto& style=theme.Resolve(*this);DrawBox(renderer,LayoutRect(),StateBox(*this,style));std::ostringstream text;text<<std::setprecision(8)<<m_value;Rect valueArea=LayoutRect();valueArea.x+=10;valueArea.w=std::max(0.0f,valueArea.w-42);renderer.DrawTextInRect(text.str(),valueArea,style.font,style.fontSize,style.text,graphics::HorizontalAlignment::Left,graphics::VerticalAlignment::Center,false);Rect arrows=LayoutRect();arrows.x=arrows.x+arrows.w-30;arrows.w=26;renderer.DrawTextInRect("▲\n▼",arrows,style.font,std::max(10,style.fontSize/2),style.text,graphics::HorizontalAlignment::Center,graphics::VerticalAlignment::Center,true);}
+SpinBox::SpinBox(std::string name) : Control(std::move(name)) {
+    SetFocusMode(FocusMode::All);
+}
+void SpinBox::SetRange(const double minimum, const double maximum, const double step) {
+    m_minimum = minimum;
+    m_maximum = std::max(minimum, maximum);
+    m_step = std::max(0.000001, step);
+    SetValue(m_value);
+}
+void SpinBox::SetValue(double value) {
+    value = std::clamp(value, m_minimum, m_maximum);
+    value = m_minimum + std::round((value - m_minimum) / m_step) * m_step;
+    m_value = std::clamp(value, m_minimum, m_maximum);
+}
+void SpinBox::ChangeFromUser(const double value) {
+    const double before = m_value;
+    SetValue(value);
+    if (m_value != before) EmitSignal("valueChanged", {{"value", m_value}});
+}
+void SpinBox::HandleEvent(UIEvent& event) {
+    if (event.type == UIEventType::Click) {
+        const Rect area = LayoutRect();
+        ChangeFromUser(m_value + (event.position.y < area.y + area.h * .5f ? m_step : -m_step));
+        event.handled = true;
+    } else if (event.type == UIEventType::KeyDown) {
+        if (event.key == SDL_SCANCODE_UP)
+            ChangeFromUser(m_value + m_step);
+        else if (event.key == SDL_SCANCODE_DOWN)
+            ChangeFromUser(m_value - m_step);
+        else
+            return;
+        event.handled = true;
+    }
+}
+Vec2 SpinBox::MeasureOverride(Vec2) {
+    return {140, 44};
+}
+void SpinBox::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    const auto& style = theme.Resolve(*this);
+    DrawBox(renderer, LayoutRect(), StateBox(*this, style));
+    std::ostringstream text;
+    text << std::setprecision(8) << m_value;
+    Rect valueArea = LayoutRect();
+    valueArea.x += 10;
+    valueArea.w = std::max(0.0f, valueArea.w - 42);
+    renderer.DrawTextInRect(text.str(), valueArea, style.font, style.fontSize, style.text,
+                            graphics::HorizontalAlignment::Left, graphics::VerticalAlignment::Center, false);
+    Rect arrows = LayoutRect();
+    arrows.x = arrows.x + arrows.w - 30;
+    arrows.w = 26;
+    renderer.DrawTextInRect("▲\n▼", arrows, style.font, std::max(10, style.fontSize / 2), style.text,
+                            graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center, true);
+}
 
-void RadioButton::ClearGroup(){if(m_group.empty())return;scene::Node* root=this;while(root->Parent())root=root->Parent();std::vector<scene::Node*> stack{root};while(!stack.empty()){scene::Node* node=stack.back();stack.pop_back();if(auto* radio=dynamic_cast<RadioButton*>(node);radio&&radio!=this&&radio->Group()==m_group&&radio->Checked()){radio->SetChecked(false);radio->EmitSignal("toggled",{{"value",false}});}for(const auto& child:node->Children())stack.push_back(child.get());}}
-void RadioButton::HandleEvent(UIEvent& event){if(event.type==UIEventType::Click||event.type==UIEventType::Activate){if(!Checked()){ClearGroup();SetChecked(true);EmitSignal("toggled",{{"value",true}});}Activate();event.handled=true;return;}CheckBox::HandleEvent(event);}
-void RadioButton::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){Button::DrawSelf(renderer,theme);const Rect area=LayoutRect();const float size=std::min(22.0f,area.h-10);renderer.DrawRoundedRect({area.x+8,area.y+(area.h-size)*.5f,size,size},size*.5f,{20,23,30,255});if(Checked())renderer.DrawRoundedRect({area.x+13,area.y+(area.h-size)*.5f+5,size-10,size-10},(size-10)*.5f,theme.Resolve(*this).focused.border);}
+void RadioButton::ClearGroup() {
+    if (m_group.empty()) return;
+    scene::Node* root = this;
+    while (root->Parent())
+        root = root->Parent();
+    std::vector<scene::Node*> stack{root};
+    while (!stack.empty()) {
+        scene::Node* node = stack.back();
+        stack.pop_back();
+        if (auto* radio = dynamic_cast<RadioButton*>(node);
+            radio && radio != this && radio->Group() == m_group && radio->Checked()) {
+            radio->SetChecked(false);
+            radio->EmitSignal("toggled", {{"value", false}});
+        }
+        for (const auto& child : node->Children())
+            stack.push_back(child.get());
+    }
+}
+void RadioButton::HandleEvent(UIEvent& event) {
+    if (event.type == UIEventType::Click || event.type == UIEventType::Activate) {
+        if (!Checked()) {
+            ClearGroup();
+            SetChecked(true);
+            EmitSignal("toggled", {{"value", true}});
+        }
+        Activate();
+        event.handled = true;
+        return;
+    }
+    CheckBox::HandleEvent(event);
+}
+void RadioButton::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    Button::DrawSelf(renderer, theme);
+    const Rect area = LayoutRect();
+    const float size = std::min(22.0f, area.h - 10);
+    renderer.DrawRoundedRect({area.x + 8, area.y + (area.h - size) * .5f, size, size}, size * .5f,
+                             {20, 23, 30, 255});
+    if (Checked())
+        renderer.DrawRoundedRect({area.x + 13, area.y + (area.h - size) * .5f + 5, size - 10, size - 10},
+                                 (size - 10) * .5f, theme.Resolve(*this).focused.border);
+}
 
-Vec2 Separator::MeasureOverride(Vec2){return m_orientation==SeparatorOrientation::Horizontal?Vec2{80,8}:Vec2{8,80};}
-void Separator::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){Rect line=LayoutRect();if(m_orientation==SeparatorOrientation::Horizontal){line.y+=line.h*.5f;line.h=1;}else{line.x+=line.w*.5f;line.w=1;}renderer.DrawRect(line,theme.Resolve(*this).normal.border);}
+Vec2 Separator::MeasureOverride(Vec2) {
+    return m_orientation == SeparatorOrientation::Horizontal ? Vec2{80, 8} : Vec2{8, 80};
+}
+void Separator::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    Rect line = LayoutRect();
+    if (m_orientation == SeparatorOrientation::Horizontal) {
+        line.y += line.h * .5f;
+        line.h = 1;
+    } else {
+        line.x += line.w * .5f;
+        line.w = 1;
+    }
+    renderer.DrawRect(line, theme.Resolve(*this).normal.border);
+}
 
-void ScrollBar::SetFromPosition(const Vec2 position){const Rect area=LayoutRect();const double ratio=m_vertical?(area.h>0?std::clamp((position.y-area.y)/area.h,0.0f,1.0f):0.0):(area.w>0?std::clamp((position.x-area.x)/area.w,0.0f,1.0f):0.0);SetValue(Minimum()+(Maximum()-Minimum())*ratio);}
-void ScrollBar::HandleEvent(UIEvent& event){if(event.type==UIEventType::PointerDown||(event.type==UIEventType::PointerMove&&Pressed())){SetFromPosition(event.position);event.handled=true;return;}if(event.type==UIEventType::Scroll){SetValue(Value()-event.wheel*(Step()>0?Step():(Maximum()-Minimum())*.05));event.handled=true;return;}Slider::HandleEvent(event);}
-Vec2 ScrollBar::MeasureOverride(Vec2){return m_vertical?Vec2{18,140}:Vec2{140,18};}
-void ScrollBar::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){const auto& style=theme.Resolve(*this);const Rect area=LayoutRect();renderer.DrawRoundedRect(area,std::min(area.w,area.h)*.5f,style.normal.background);const double range=Maximum()-Minimum();const float position=range>0?static_cast<float>((Value()-Minimum())/range):0;const float page=static_cast<float>(std::clamp(m_page,0.05,1.0));Rect thumb=area;if(m_vertical){thumb.h=std::max(area.w,area.h*page);thumb.y=area.y+(area.h-thumb.h)*position;}else{thumb.w=std::max(area.h,area.w*page);thumb.x=area.x+(area.w-thumb.w)*position;}renderer.DrawRoundedRect(thumb,std::min(thumb.w,thumb.h)*.5f,style.focused.border);}
+void ScrollBar::SetFromPosition(const Vec2 position) {
+    const Rect area = LayoutRect();
+    const double ratio = m_vertical
+                             ? (area.h > 0 ? std::clamp((position.y - area.y) / area.h, 0.0f, 1.0f) : 0.0)
+                             : (area.w > 0 ? std::clamp((position.x - area.x) / area.w, 0.0f, 1.0f) : 0.0);
+    SetValue(Minimum() + (Maximum() - Minimum()) * ratio);
+}
+void ScrollBar::HandleEvent(UIEvent& event) {
+    if (event.type == UIEventType::PointerDown || (event.type == UIEventType::PointerMove && Pressed())) {
+        SetFromPosition(event.position);
+        event.handled = true;
+        return;
+    }
+    if (event.type == UIEventType::Scroll) {
+        SetValue(Value() - event.wheel * (Step() > 0 ? Step() : (Maximum() - Minimum()) * .05));
+        event.handled = true;
+        return;
+    }
+    Slider::HandleEvent(event);
+}
+Vec2 ScrollBar::MeasureOverride(Vec2) {
+    return m_vertical ? Vec2{18, 140} : Vec2{140, 18};
+}
+void ScrollBar::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    const auto& style = theme.Resolve(*this);
+    const Rect area = LayoutRect();
+    renderer.DrawRoundedRect(area, std::min(area.w, area.h) * .5f, style.normal.background);
+    const double range = Maximum() - Minimum();
+    const float position = range > 0 ? static_cast<float>((Value() - Minimum()) / range) : 0;
+    const float page = static_cast<float>(std::clamp(m_page, 0.05, 1.0));
+    Rect thumb = area;
+    if (m_vertical) {
+        thumb.h = std::max(area.w, area.h * page);
+        thumb.y = area.y + (area.h - thumb.h) * position;
+    } else {
+        thumb.w = std::max(area.h, area.w * page);
+        thumb.x = area.x + (area.w - thumb.w) * position;
+    }
+    renderer.DrawRoundedRect(thumb, std::min(thumb.w, thumb.h) * .5f, style.focused.border);
+}
 
-void VideoRect::SetPath(std::string value){if(m_path==value)return;const bool resume=m_playing||m_autoplay;if(m_playback.close)m_playback.close();m_playing=false;m_path=std::move(value);if(resume)SetPlaying(true);}
+void VideoRect::SetPath(std::string value) {
+    if (m_path == value) return;
+    const bool resume = m_playing || m_autoplay;
+    if (m_playback.close) m_playback.close();
+    m_playing = false;
+    m_path = std::move(value);
+    if (resume) SetPlaying(true);
+}
 void VideoRect::CollectImageDependencies(std::vector<std::string>& paths) const {
     if (!m_poster.empty()) paths.push_back(m_poster);
 }
-void VideoRect::SetAutoplay(const bool value){m_autoplay=value;if(value&&!m_playing)SetPlaying(true);}
-void VideoRect::SetPlayback(Playback playback){if(m_playback.close)m_playback.close();m_playback=std::move(playback);const bool start=m_playing||m_autoplay;m_playing=false;if(start)SetPlaying(true);}
-void VideoRect::SetPlaying(const bool value){if(!value){if(!m_playing)return;if(m_playback.close)m_playback.close();m_playing=false;EmitSignal("playbackStopped");return;}if(m_playing&&(!m_playback.playing||m_playback.playing()))return;const bool opened=!m_path.empty()&&m_playback.open&&m_playback.open(m_path);m_playing=opened;if(opened)EmitSignal("playbackStarted");}
-void VideoRect::Update(const float deltaSeconds){Control::Update(deltaSeconds);if(!m_playing)return;if(m_playback.update)m_playback.update(deltaSeconds);if(m_playback.playing&&m_playback.playing())return;if(m_loop&&m_playback.open&&m_playback.open(m_path))return;m_playing=false;EmitSignal("playbackStopped");}
-Vec2 VideoRect::MeasureOverride(Vec2){return{320,180};}
-void VideoRect::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme){if(m_playing&&m_playback.texture){const graphics::TextureHandle texture=m_playback.texture();const Vec2 size=m_playback.size?m_playback.size():Vec2{};if(texture&&size.x>0&&size.y>0){const Rect area=LayoutRect();const float scale=std::min(area.w/size.x,area.h/size.y);const Rect target{area.x+(area.w-size.x*scale)*.5f,area.y+(area.h-size.y*scale)*.5f,size.x*scale,size.y*scale};renderer.DrawTexture(texture,target);return;}}if(!m_poster.empty()){renderer.DrawImageInRect(m_poster,LayoutRect(),graphics::ContentScaleMode::Fit);return;}renderer.DrawRect(LayoutRect(),{8,10,14,255});renderer.DrawTextInRect(m_path.empty()?"Video":"Video · "+m_path,LayoutRect(),theme.Resolve(*this).font,16,{150,158,174,255},graphics::HorizontalAlignment::Center,graphics::VerticalAlignment::Center,true);}
+void VideoRect::SetAutoplay(const bool value) {
+    m_autoplay = value;
+    if (value && !m_playing) SetPlaying(true);
+}
+void VideoRect::SetPlayback(Playback playback) {
+    if (m_playback.close) m_playback.close();
+    m_playback = std::move(playback);
+    const bool start = m_playing || m_autoplay;
+    m_playing = false;
+    if (start) SetPlaying(true);
+}
+void VideoRect::SetPlaying(const bool value) {
+    if (!value) {
+        if (!m_playing) return;
+        if (m_playback.close) m_playback.close();
+        m_playing = false;
+        EmitSignal("playbackStopped");
+        return;
+    }
+    if (m_playing && (!m_playback.playing || m_playback.playing())) return;
+    const bool opened = !m_path.empty() && m_playback.open && m_playback.open(m_path);
+    m_playing = opened;
+    if (opened) EmitSignal("playbackStarted");
+}
+void VideoRect::Update(const float deltaSeconds) {
+    Control::Update(deltaSeconds);
+    if (!m_playing) return;
+    if (m_playback.update) m_playback.update(deltaSeconds);
+    if (m_playback.playing && m_playback.playing()) return;
+    if (m_loop && m_playback.open && m_playback.open(m_path)) return;
+    m_playing = false;
+    EmitSignal("playbackStopped");
+}
+Vec2 VideoRect::MeasureOverride(Vec2) {
+    return {320, 180};
+}
+void VideoRect::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    if (m_playing && m_playback.texture) {
+        const graphics::TextureHandle texture = m_playback.texture();
+        const Vec2 size = m_playback.size ? m_playback.size() : Vec2{};
+        if (texture && size.x > 0 && size.y > 0) {
+            const Rect area = LayoutRect();
+            const float scale = std::min(area.w / size.x, area.h / size.y);
+            const Rect target{area.x + (area.w - size.x * scale) * .5f,
+                              area.y + (area.h - size.y * scale) * .5f, size.x * scale, size.y * scale};
+            renderer.DrawTexture(texture, target);
+            return;
+        }
+    }
+    if (!m_poster.empty()) {
+        renderer.DrawImageInRect(m_poster, LayoutRect(), graphics::ContentScaleMode::Fit);
+        return;
+    }
+    renderer.DrawRect(LayoutRect(), {8, 10, 14, 255});
+    renderer.DrawTextInRect(m_path.empty() ? "Video" : "Video · " + m_path, LayoutRect(),
+                            theme.Resolve(*this).font, 16, {150, 158, 174, 255},
+                            graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center, true);
+}
 
 }  // namespace px::ui
