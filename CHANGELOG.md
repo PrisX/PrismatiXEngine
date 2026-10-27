@@ -412,6 +412,14 @@ The packages always carry the same version and pin each other exactly.
   styled line it becomes. Byte-bounded text cache: rasterized text is evicted
   least recently drawn first within 64 MiB (32 MiB on mobile) instead of
   being dropped wholesale at 600 entries.
+- An outlined label draws its edge from one cached texture: the glyphs
+  stamped at every offset within the outline width are composited once when
+  the text is rasterized, instead of drawn as up to 440 quads every frame
+  (width 12). The result matches the old edge to 1/255; at width 12 a label
+  costs 2 quads instead of 441 (0.23 ms to 0.03 ms of CPU a frame on a test
+  machine) and rasterizing it the first time about 5 ms more. A fading
+  outlined label now fades its edge with it instead of overlapping stamps
+  staying more opaque.
 
 ### Fixed
 

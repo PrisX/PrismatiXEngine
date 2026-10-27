@@ -957,6 +957,83 @@ int main() {
                 }
             }
         }
+        // An outlined label draws its edge from one baked texture. It must
+        // look like the edge it replaced: the unoutlined glyphs stamped at
+        // every offset within the width (up to 440 quads at width 12).
+        {
+            const std::string fontPath = "Fonts/NotoSansTC-Bold.ttf";
+            const std::string text = "Outline 描邊 Ag";
+            const px::Rect bounds{40, 60, 560, 240};
+            const px::Color fill{250, 250, 250, 255}, edgeColor{200, 30, 30, 255};
+            const auto read = [&] {
+                SDL_Surface* surface = SDL_RenderReadPixels(device.Renderer(), nullptr);
+                SDL_Surface* converted =
+                    surface ? SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32) : nullptr;
+                if (surface) SDL_DestroySurface(surface);
+                return converted;
+            };
+            const auto drawBaked = [&](const int edge) {
+                renderer.DrawTextInRect(text, bounds, fontPath, 40, fill,
+                                        px::graphics::HorizontalAlignment::Left,
+                                        px::graphics::VerticalAlignment::Top, false, 255, edge, edgeColor);
+            };
+            const auto drawStamped = [&](const int edge) {
+                for (int dy = -edge; dy <= edge; ++dy)
+                    for (int dx = -edge; dx <= edge; ++dx) {
+                        if ((dx == 0 && dy == 0) || dx * dx + dy * dy > edge * edge) continue;
+                        renderer.DrawTextInRect(
+                            text, {bounds.x + dx, bounds.y + dy, bounds.w, bounds.h}, fontPath, 40,
+                            edgeColor, px::graphics::HorizontalAlignment::Left,
+                            px::graphics::VerticalAlignment::Top, false, 255);
+                    }
+                renderer.DrawTextInRect(text, bounds, fontPath, 40, fill,
+                                        px::graphics::HorizontalAlignment::Left,
+                                        px::graphics::VerticalAlignment::Top, false, 255);
+            };
+            for (const int edge : {1, 4, 12}) {
+                const std::uint64_t rastersBefore = renderer.TextRasterCount();
+                ClearFrame(device.Renderer());
+                drawBaked(edge);
+                SaveVisualArtifact(device.Renderer(), "text-outline-" + std::to_string(edge));
+                SDL_Surface* baked = read();
+                const std::uint64_t rasters = renderer.TextRasterCount() - rastersBefore;
+                ClearFrame(device.Renderer());
+                drawStamped(edge);
+                SDL_Surface* stamped = read();
+                long long ink = 0, total = 0;
+                int worst = 0;
+                if (baked && stamped && baked->w == stamped->w && baked->h == stamped->h) {
+                    for (int y = 0; y < baked->h; ++y) {
+                        const auto* a = static_cast<const std::uint8_t*>(baked->pixels) + y * baked->pitch;
+                        const auto* b = static_cast<const std::uint8_t*>(stamped->pixels) + y * stamped->pitch;
+                        for (int x = 0; x < baked->w * 4; x += 4) {
+                            int delta = 0;
+                            for (int channel = 0; channel < 3; ++channel)
+                                delta = std::max(delta, std::abs(a[x + channel] - b[x + channel]));
+                            const bool background = b[x] < 32 && b[x + 1] < 32 && b[x + 2] < 40;
+                            ink += !background;
+                            total += delta;
+                            worst = std::max(worst, delta);
+                        }
+                    }
+                }
+                const long long pixels = baked ? static_cast<long long>(baked->w) * baked->h : 1;
+                const double mean = static_cast<double>(total) / static_cast<double>(pixels);
+                std::cout << "text outline " << edge << ": ink " << ink << ", mean |delta| " << mean
+                          << ", worst " << worst << ", rasters " << rasters << '\n';
+                // Baking composites the same stamps once instead of every
+                // frame: only rounding may differ. The edge is one texture
+                // (at most it and the fill are rasterized).
+                if (!baked || !stamped || ink < 1000 || worst > 4 || mean > 0.05 || rasters > 2) {
+                    std::cerr << "FAIL: baked text outline " << edge
+                              << " differs from the stamped outline (mean " << mean << ", worst "
+                              << worst << " over " << ink << " ink pixels, rasters " << rasters << ")\n";
+                    result = 1;
+                }
+                if (baked) SDL_DestroySurface(baked);
+                if (stamped) SDL_DestroySurface(stamped);
+            }
+        }
         // Typewriter: a label showing the start of its layout reference draws
         // the whole line, rasterized once, and reveals glyphs in place. No
         // revealed pixel may land where the finished line has none (a line
