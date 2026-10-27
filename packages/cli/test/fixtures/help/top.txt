@@ -45,6 +45,7 @@ Advanced
   inspect-save    Decode a player's save file for support
 
 Help & setup
+  doctor          Check Node, the native runtime, disk, paths and the project; for bug reports
   completion      Print a shell completion script
   version         Show the CLI version and the engine and runtime versions it finds
   help            Show help for a command

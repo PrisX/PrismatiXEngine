@@ -874,6 +874,22 @@ export const commands: readonly CommandSpec[] = [
     ],
   },
   {
+    name: "doctor", group: "help", project: "none",
+    summary: "Check Node, the native runtime, disk, paths and the project; for bug reports",
+    usage: ["prismatix doctor [project] [--json] [--offline]"],
+    description: [
+      "Each check reports ok, warn or fail with a fix. --json prints one JSON object to attach to a bug",
+      "report. The exit code is 1 when a check fails.",
+    ],
+    examples: [["prismatix doctor", ""], ["prismatix doctor my-game --json > doctor.json", "for a bug report"]],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      {name: "offline", kind: "flag", description: "Skip the network checks"},
+      {name: "no-validate", kind: "flag", description: "Skip the project validation"},
+      runtime, packager, player, previewHost,
+    ],
+  },
+  {
     name: "completion", group: "help", project: "none",
     summary: "Print a shell completion script",
     usage: ["prismatix completion <bash|zsh|fish|powershell>"],

@@ -40,6 +40,7 @@ const implementations: Readonly<Record<string, () => Promise<Command>>> = {
   extension: async () => (await import("../commands/extension.js")).extensionCliCommand,
   augment: async () => (await import("../commands/augment.js")).augmentCommand,
   "inspect-save": async () => (await import("../commands/inspect-save.js")).inspectSaveCommand,
+  doctor: async () => (await import("../commands/doctor.js")).doctorCommand,
   completion: async () => (await import("../commands/completion.js")).completionCommand,
 };
 
