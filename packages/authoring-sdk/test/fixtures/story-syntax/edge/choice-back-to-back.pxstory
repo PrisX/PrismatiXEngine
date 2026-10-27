@@ -1,0 +1,6 @@
+[choice]
+- A -> a
+[endchoice]
+[choice]
+- B -> b
+[endchoice]

@@ -1,0 +1,10 @@
+[macro weird]
+
+   
+; comment
+*label_inside
+[choice]
+- a -> b
+[endchoice]
+text with trailing backslash\
+[endmacro]

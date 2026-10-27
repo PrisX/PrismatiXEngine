@@ -1,0 +1,9 @@
+	*start
+	[bg classroom]
+		@mira
+		One.
+		Two.
+	; tabbed comment
+	[choice]
+		- A -> a
+	[endchoice]

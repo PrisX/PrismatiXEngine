@@ -1,0 +1,5 @@
+[choice]
+; only comments follow
+
+- late option -> a
+[endchoice]

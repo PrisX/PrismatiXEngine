@@ -1,0 +1,5 @@
+[choice]
+- "unterminated -> d
+- "" -> e
+- ok -> a
+[endchoice]

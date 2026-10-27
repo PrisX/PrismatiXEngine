@@ -1,0 +1,6 @@
+@"Old Man" Quoted name.
+@"Old Man"「Quoted then bracket」
+@"a\"b" Escaped quote.
+@"" Empty name.
+@"Two  Spaces"[face=sad] With options.
+@"unicode 名前" text

@@ -1,0 +1,19 @@
+[var score=0 type=int]
+[if score > 5]
+@mira High.
+[elseif score > 2]
+@mira Medium.
+[elseif score == 2 && flag]
+@mira Exactly two.
+[else]
+@mira Low.
+[endif]
+[if name == "a = b"]
+Quoted equals inside the expression.
+[endif]
+[if (a || b) && !c]
+Parentheses and operators.
+[endif]
+[if x>=1]
+Tight operator.
+[endif]

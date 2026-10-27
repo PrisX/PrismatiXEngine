@@ -1,0 +1,7 @@
+[choice]
+- Always -> a
+- Only when rich -> b if coins >= 10
+- Other scene -> scene=day2
+- Other scene label -> target=start scene=day2 if flag && !done
+- 条件付き -> c if 好感度 > 3
+[endchoice]

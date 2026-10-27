@@ -1,0 +1,10 @@
+@mira[face=smile] options then text
+@mira「quote corner」
+@mira『white corner』
+@mira（fullwidth paren）
+@mira(ascii paren)
+@mira“curly quote”
+@mira plain text
+@mira   spaced text
+@mira	tab text
+@mira　ideographic space text

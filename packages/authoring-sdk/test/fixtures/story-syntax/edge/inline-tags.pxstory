@@ -1,0 +1,15 @@
+[b]Bold start[/b] then plain.
+[i]Italic[/i]
+[br]Line break first.
+Middle [b]bold[/b] and [i]italic[/i] and [br] break.
+[font=Serif]Font[/font] face.
+[size=40]Large[/size]
+[color=#ff8800]Orange[/color]
+[ruby=かんじ]漢字[/ruby] with ruby.
+[w 0.5]Wait half a second.
+[w 1s]Wait with unit.
+[speed 2]Fast[/speed] then slow.
+[nowait]No wait[/nowait]
+[/nowait]Closing first.
+@mira [b]Bold dialogue[/b] [w 0.3] and more.
+@mira [speed 0.5]Slow[/speed] words.

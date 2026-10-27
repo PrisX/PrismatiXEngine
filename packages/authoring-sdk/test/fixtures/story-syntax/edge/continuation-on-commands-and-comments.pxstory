@@ -1,0 +1,6 @@
+[wait 1s]\
+This is narration, the command did not continue.
+; comment\
+Not part of the comment.
+*label\
+After label.

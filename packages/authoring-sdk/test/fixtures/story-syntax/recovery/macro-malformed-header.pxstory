@@ -1,0 +1,3 @@
+[macro pair']
+Narration after a macro header that does not parse.
+[wait 1s]

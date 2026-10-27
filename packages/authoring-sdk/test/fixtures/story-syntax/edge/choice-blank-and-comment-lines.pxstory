@@ -1,0 +1,9 @@
+[choice]
+; a comment before the first option
+- One -> a
+
+- Two -> b
+   
+; another comment
+- Three -> c
+[endchoice]

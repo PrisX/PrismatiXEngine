@@ -1,0 +1,17 @@
+; A small scene used to compare line endings.
+*start
+[bg classroom duration=1s]
+[show mira smile left]
+@mira Good morning!
+The bell rings somewhere far away.
+
+@mira
+Did you finish it?
+I stayed up all night.
+
+[choice]
+- Yes -> done
+- Not yet -> later
+[endchoice]
+*done
+[end]

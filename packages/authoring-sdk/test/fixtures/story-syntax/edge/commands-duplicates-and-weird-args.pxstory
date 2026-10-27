@@ -1,0 +1,8 @@
+[show mira mira mira]
+[show x=1 x=2]
+[bg a=b=c]
+[set a==b]
+[show "quoted name"]
+[show 名前 笑顔 左]
+[show a=""]
+[show a='']

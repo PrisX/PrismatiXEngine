@@ -1,0 +1,7 @@
+[set score=10]
+[set name="Mira"]
+[add score amount=5]
+[add name=score amount=-1]
+[input name=player prompt="Your name?"]
+[var coins=0 scope=global]
+[var seen=false type=bool]

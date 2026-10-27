@@ -1,0 +1,5 @@
+[choice]
+- A -> a
+- B -> b
+*a
+Still inside the choice block.

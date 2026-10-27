@@ -1,0 +1,8 @@
+[id start]
+*start
+@"雪"
+[id greeting]
+你好。
+[choice.wait]
+[id end]
+[end]

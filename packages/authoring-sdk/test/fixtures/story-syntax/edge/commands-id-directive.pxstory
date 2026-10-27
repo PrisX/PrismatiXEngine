@@ -1,0 +1,7 @@
+; @prismatix-ids
+[id intro]
+*start
+[id line_1]
+@mira Hello.
+[id line_2]
+[end]

@@ -1,0 +1,10 @@
+[choice]
+- Left -> left
+- Right -> right
+[endchoice]
+*left
+Left.
+[end]
+*right
+Right.
+[end]
