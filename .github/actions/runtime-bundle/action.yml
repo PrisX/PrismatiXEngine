@@ -25,6 +25,57 @@ inputs:
       When set, strip the bundle and write prismatix-native-runtime-<version>-<platform>-<arch>.tar.gz
       and its -debug-symbols.tar.gz (Linux, macOS) here.
     default: ""
+  sign:
+    description: >-
+      "true" to code-sign the bundle after stripping (scripts/sign-runtime.mjs):
+      Authenticode on Windows, Developer ID and notarization on macOS. Without
+      the credentials below it reports a notice and the bundle stays unsigned.
+    default: "false"
+  windows-pfx-base64:
+    description: Windows code signing certificate (.pfx), base64. Pass a secret.
+    default: ""
+  windows-pfx-password:
+    description: Its password. Pass a secret.
+    default: ""
+  azure-signing-endpoint:
+    description: Azure Trusted Signing endpoint (instead of a PFX).
+    default: ""
+  azure-signing-account:
+    description: Azure Trusted Signing account name.
+    default: ""
+  azure-signing-profile:
+    description: Azure Trusted Signing certificate profile name.
+    default: ""
+  azure-signing-dlib:
+    description: Path of Azure.CodeSigning.Dlib.dll (the calling job installs Microsoft.Trusted.Signing.Client).
+    default: ""
+  azure-tenant-id:
+    description: Azure Trusted Signing sign-in (DefaultAzureCredential), tenant.
+    default: ""
+  azure-client-id:
+    description: Azure Trusted Signing sign-in, app registration client ID.
+    default: ""
+  azure-client-secret:
+    description: Azure Trusted Signing sign-in, client secret. Pass a secret.
+    default: ""
+  macos-p12-base64:
+    description: Developer ID Application certificate and key (.p12), base64. Pass a secret.
+    default: ""
+  macos-p12-password:
+    description: Its password. Pass a secret.
+    default: ""
+  macos-identity:
+    description: 'The codesign identity, such as "Developer ID Application: Name (TEAMID)".'
+    default: ""
+  notary-key-p8-base64:
+    description: App Store Connect API key (AuthKey_<id>.p8), base64, for notarytool. Pass a secret.
+    default: ""
+  notary-key-id:
+    description: The API key's ID.
+    default: ""
+  notary-issuer-id:
+    description: The API key's issuer ID.
+    default: ""
 
 runs:
   using: composite
@@ -38,6 +89,28 @@ runs:
       if: inputs.archive-dir != '' && runner.os != 'Windows'
       shell: bash
       run: node scripts/assemble-release.mjs strip-runtime --runtime "${{ inputs.prefix }}" --symbols "${{ inputs.archive-dir }}"
+    # After stripping (which would break a signature) and before the journey,
+    # so the journey runs the signed binaries.
+    - name: Code-sign the runtime binaries (when signing credentials are configured)
+      if: inputs.sign == 'true'
+      shell: bash
+      env:
+        PX_WINDOWS_PFX_BASE64: ${{ inputs.windows-pfx-base64 }}
+        PX_WINDOWS_PFX_PASSWORD: ${{ inputs.windows-pfx-password }}
+        PX_AZURE_SIGNING_ENDPOINT: ${{ inputs.azure-signing-endpoint }}
+        PX_AZURE_SIGNING_ACCOUNT: ${{ inputs.azure-signing-account }}
+        PX_AZURE_SIGNING_PROFILE: ${{ inputs.azure-signing-profile }}
+        PX_AZURE_SIGNING_DLIB: ${{ inputs.azure-signing-dlib }}
+        AZURE_TENANT_ID: ${{ inputs.azure-tenant-id }}
+        AZURE_CLIENT_ID: ${{ inputs.azure-client-id }}
+        AZURE_CLIENT_SECRET: ${{ inputs.azure-client-secret }}
+        PX_MACOS_P12_BASE64: ${{ inputs.macos-p12-base64 }}
+        PX_MACOS_P12_PASSWORD: ${{ inputs.macos-p12-password }}
+        PX_MACOS_IDENTITY: ${{ inputs.macos-identity }}
+        PX_NOTARY_KEY_P8_BASE64: ${{ inputs.notary-key-p8-base64 }}
+        PX_NOTARY_KEY_ID: ${{ inputs.notary-key-id }}
+        PX_NOTARY_ISSUER_ID: ${{ inputs.notary-issuer-id }}
+      run: node scripts/sign-runtime.mjs --runtime "${{ inputs.prefix }}"
     - name: Clean-install author journey (pnpm, then npm)
       shell: bash
       env:
