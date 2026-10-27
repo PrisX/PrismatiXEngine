@@ -1,0 +1,2710 @@
+{
+  "commands": [
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "say",
+      "parameters": [
+        {
+          "name": "textId",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "speaker",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "value",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "voice",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "speed",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "outline",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "effect",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "text",
+      "parameters": [
+        {
+          "name": "textId",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "speaker",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "value",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "voice",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "speed",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "outline",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "effect",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "name",
+      "parameters": [
+        {
+          "name": "speaker",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "speaker",
+      "parameters": [
+        {
+          "name": "name",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": false,
+      "host": "vm",
+      "id": "chapter",
+      "parameters": [
+        {
+          "name": "title",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "choice",
+      "parameters": [
+        {
+          "name": "textId",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "target",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": false,
+      "host": "vm",
+      "id": "label",
+      "parameters": [
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "alias",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "jump",
+      "parameters": [
+        {
+          "name": "target",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "call",
+      "parameters": [
+        {
+          "name": "target",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": false,
+      "host": "vm",
+      "id": "return",
+      "parameters": [],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": false,
+      "host": "vm",
+      "id": "branch",
+      "parameters": [
+        {
+          "name": "expression",
+          "required": true,
+          "type": "object"
+        },
+        {
+          "name": "trueTarget",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "falseTarget",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": false,
+      "host": "vm",
+      "id": "var",
+      "parameters": [
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "value",
+          "required": false,
+          "type": "any"
+        },
+        {
+          "name": "add",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "scope",
+          "options": [
+            "session",
+            "profile"
+          ],
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "bg",
+      "parameters": [
+        {
+          "name": "file",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "rule",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "time",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "vague",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "transition",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "zoom",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "rotate",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "anchor",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "from_x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "from_y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "from_zoom",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "layer",
+      "parameters": [
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "zoom",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "rotate",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "anchor",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "alpha",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "z",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "time",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "from_x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "from_y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "from_zoom",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "from_alpha",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "layer_clear",
+      "parameters": [
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "time",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "char",
+      "parameters": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "expression",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "pos",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "defaultScale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "defaultY",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "transition",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "transitionMode",
+          "options": [
+            "auto"
+          ],
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "char_clear",
+      "parameters": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "transition",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "char_clear_all",
+      "parameters": [
+        {
+          "name": "transition",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "char_move",
+      "parameters": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "pos",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "move",
+      "parameters": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "pos",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "anim",
+      "parameters": [
+        {
+          "name": "target",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "alpha",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "tween",
+      "parameters": [
+        {
+          "name": "target",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "alpha",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "camera",
+      "parameters": [
+        {
+          "name": "x",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "y",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "zoom",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "shake",
+      "parameters": [
+        {
+          "name": "ms",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "amp",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "target",
+          "options": [
+            "stage",
+            "window"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "dir",
+          "options": [
+            "h",
+            "v",
+            "r"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "count",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "actor_action",
+      "parameters": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "preset",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "size",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "time",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "loop",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "target",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "quake",
+      "parameters": [
+        {
+          "name": "time",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "power",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "wait",
+      "parameters": [
+        {
+          "name": "ms",
+          "required": true,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "bgm",
+      "parameters": [
+        {
+          "name": "file",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "intro",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "loop",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "volume",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "session",
+      "id": "ambience",
+      "parameters": [
+        {
+          "name": "file",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "loop",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "volume",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "se",
+      "parameters": [
+        {
+          "name": "file",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "volume",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "channel",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "loop",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "voice",
+      "parameters": [
+        {
+          "name": "file",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "volume",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "stopbgm",
+      "parameters": [
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "session",
+      "id": "stopambience",
+      "parameters": [
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "stopse",
+      "parameters": [
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "channel",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "stopvoice",
+      "parameters": [],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "video",
+      "parameters": [
+        {
+          "name": "file",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "skippable",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": false,
+      "rollbackSafe": false,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "movie",
+      "parameters": [
+        {
+          "name": "file",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "skippable",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": false,
+      "rollbackSafe": false,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": false,
+      "host": "session",
+      "id": "route",
+      "parameters": [
+        {
+          "name": "route",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "operation",
+          "options": [
+            "push",
+            "replace",
+            "modal",
+            "back"
+          ],
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "auto_mode",
+      "parameters": [
+        {
+          "name": "mode",
+          "options": [
+            "on",
+            "off"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "speed",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "lock",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "skip_control",
+      "parameters": [
+        {
+          "name": "op",
+          "options": [
+            "stop",
+            "disable",
+            "enable"
+          ],
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "text_input",
+      "parameters": [
+        {
+          "name": "variable",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "prompt",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "default",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "maxLength",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": false,
+      "rollbackSafe": false,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "hud_visibility",
+      "parameters": [
+        {
+          "name": "visible",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "name": "time",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "session",
+      "id": "screen_transition",
+      "parameters": [
+        {
+          "name": "time",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "rule",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "vague",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "effect",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "params",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "session",
+      "id": "animation",
+      "parameters": [
+        {
+          "name": "clip",
+          "required": true,
+          "type": "resource"
+        },
+        {
+          "name": "await",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "speed",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "session",
+      "id": "screen_effect",
+      "parameters": [
+        {
+          "name": "preset",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "await",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "params",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "cg",
+      "parameters": [
+        {
+          "name": "id",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "image",
+          "required": true,
+          "type": "resource"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "unlock",
+      "parameters": [
+        {
+          "name": "kind",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "previewSafe": false,
+      "rollbackSafe": false,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "speed",
+      "parameters": [
+        {
+          "name": "value",
+          "required": true,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "nvl",
+      "parameters": [],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "adv",
+      "parameters": [],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "er",
+      "parameters": [],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
+      "id": "nvl_clear",
+      "parameters": [],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "credits",
+      "parameters": [
+        {
+          "name": "items",
+          "required": false,
+          "type": "array"
+        },
+        {
+          "name": "ms",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "skippable",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "size",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "font",
+          "required": false,
+          "type": "resource"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "char_face",
+      "parameters": [
+        {
+          "name": "id",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "transition",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "faces",
+          "required": false,
+          "type": "array"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "session",
+      "id": "stage_motion",
+      "parameters": [
+        {
+          "name": "path",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "await",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "speed",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "session",
+      "id": "stage_motion_stop",
+      "parameters": [],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    }
+  ],
+  "format": "PrismatiXNativeCommandRegistry",
+  "generatedBy": "PrismatiXVmRegistryTests --write-manifest",
+  "revision": 1,
+  "runtimeIr": [
+    {
+      "arguments": {
+        "title": {
+          "conversion": "copy",
+          "native": "title"
+        }
+      },
+      "command": "chapter",
+      "kind": "scene"
+    },
+    {
+      "arguments": {
+        "target": {
+          "conversion": "transform",
+          "native": "target"
+        }
+      },
+      "command": "call",
+      "kind": "callFragment"
+    },
+    {
+      "arguments": {
+        "target": {
+          "conversion": "transform",
+          "native": "name"
+        }
+      },
+      "command": "label",
+      "kind": "fragment"
+    },
+    {
+      "arguments": {},
+      "command": "return",
+      "kind": "return"
+    },
+    {
+      "arguments": {},
+      "command": "jump",
+      "kind": "endStory"
+    },
+    {
+      "arguments": {
+        "character": {
+          "conversion": "copy",
+          "native": "char"
+        },
+        "color": {
+          "conversion": "copy",
+          "native": "color"
+        },
+        "effect": {
+          "conversion": "copy",
+          "native": "effect"
+        },
+        "face": {
+          "conversion": "copy",
+          "native": "face"
+        },
+        "outline": {
+          "conversion": "copy",
+          "native": "outline"
+        },
+        "speaker": {
+          "conversion": "copy",
+          "native": "speaker"
+        },
+        "speed": {
+          "conversion": "copy",
+          "native": "speed"
+        },
+        "text": {
+          "conversion": "copy",
+          "native": "value"
+        },
+        "voice": {
+          "conversion": "copy",
+          "native": "voice"
+        }
+      },
+      "command": "say",
+      "kind": "dialogue"
+    },
+    {
+      "arguments": {
+        "character": {
+          "conversion": "copy",
+          "native": "char"
+        },
+        "color": {
+          "conversion": "copy",
+          "native": "color"
+        },
+        "effect": {
+          "conversion": "copy",
+          "native": "effect"
+        },
+        "face": {
+          "conversion": "copy",
+          "native": "face"
+        },
+        "outline": {
+          "conversion": "copy",
+          "native": "outline"
+        },
+        "speed": {
+          "conversion": "copy",
+          "native": "speed"
+        },
+        "text": {
+          "conversion": "copy",
+          "native": "value"
+        },
+        "voice": {
+          "conversion": "copy",
+          "native": "voice"
+        }
+      },
+      "command": "say",
+      "kind": "narration"
+    },
+    {
+      "arguments": {
+        "condition": {
+          "conversion": "transform",
+          "native": "condition"
+        },
+        "target": {
+          "conversion": "transform",
+          "native": "target"
+        },
+        "text": {
+          "conversion": "copy",
+          "native": "text"
+        }
+      },
+      "command": "choice",
+      "kind": "choiceOption"
+    },
+    {
+      "arguments": {
+        "anchor": {
+          "conversion": "copy",
+          "native": "anchor"
+        },
+        "asset": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "time"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "fromX": {
+          "conversion": "copy",
+          "native": "from_x"
+        },
+        "fromY": {
+          "conversion": "copy",
+          "native": "from_y"
+        },
+        "fromZoom": {
+          "conversion": "copy",
+          "native": "from_zoom"
+        },
+        "rotate": {
+          "conversion": "copy",
+          "native": "rotate"
+        },
+        "rule": {
+          "conversion": "copy",
+          "native": "rule"
+        },
+        "transition": {
+          "conversion": "copy",
+          "native": "transition"
+        },
+        "vague": {
+          "conversion": "copy",
+          "native": "vague"
+        },
+        "x": {
+          "conversion": "copy",
+          "native": "x"
+        },
+        "y": {
+          "conversion": "copy",
+          "native": "y"
+        },
+        "zoom": {
+          "conversion": "copy",
+          "native": "zoom"
+        }
+      },
+      "command": "bg",
+      "kind": "background"
+    },
+    {
+      "arguments": {
+        "alpha": {
+          "conversion": "copy",
+          "native": "alpha"
+        },
+        "anchor": {
+          "conversion": "copy",
+          "native": "anchor"
+        },
+        "asset": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "time"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "fromAlpha": {
+          "conversion": "copy",
+          "native": "from_alpha"
+        },
+        "fromX": {
+          "conversion": "copy",
+          "native": "from_x"
+        },
+        "fromY": {
+          "conversion": "copy",
+          "native": "from_y"
+        },
+        "fromZoom": {
+          "conversion": "copy",
+          "native": "from_zoom"
+        },
+        "name": {
+          "conversion": "copy",
+          "native": "name"
+        },
+        "rotate": {
+          "conversion": "copy",
+          "native": "rotate"
+        },
+        "x": {
+          "conversion": "copy",
+          "native": "x"
+        },
+        "y": {
+          "conversion": "copy",
+          "native": "y"
+        },
+        "z": {
+          "conversion": "copy",
+          "native": "z"
+        },
+        "zoom": {
+          "conversion": "copy",
+          "native": "zoom"
+        }
+      },
+      "command": "layer",
+      "kind": "image"
+    },
+    {
+      "arguments": {
+        "duration": {
+          "conversion": "duration",
+          "native": "time"
+        },
+        "name": {
+          "conversion": "copy",
+          "native": "name"
+        }
+      },
+      "command": "layer_clear",
+      "kind": "hideImage"
+    },
+    {
+      "arguments": {
+        "duration": {
+          "conversion": "duration",
+          "native": "time"
+        },
+        "effect": {
+          "conversion": "copy",
+          "native": "effect"
+        },
+        "params": {
+          "conversion": "copy",
+          "native": "params"
+        },
+        "rule": {
+          "conversion": "copy",
+          "native": "rule"
+        },
+        "vague": {
+          "conversion": "copy",
+          "native": "vague"
+        },
+        "wait": {
+          "conversion": "copy",
+          "native": "wait"
+        }
+      },
+      "command": "screen_transition",
+      "kind": "transition"
+    },
+    {
+      "arguments": {
+        "character": {
+          "conversion": "copy",
+          "native": "id"
+        },
+        "faces": {
+          "conversion": "transform",
+          "native": "faces"
+        },
+        "transition": {
+          "conversion": "copy",
+          "native": "transition"
+        }
+      },
+      "command": "char_face",
+      "kind": "showCharacter",
+      "when": {
+        "faces": "*"
+      }
+    },
+    {
+      "arguments": {
+        "character": {
+          "conversion": "copy",
+          "native": "id"
+        },
+        "defaultScale": {
+          "conversion": "copy",
+          "native": "defaultScale"
+        },
+        "defaultY": {
+          "conversion": "copy",
+          "native": "defaultY"
+        },
+        "expression": {
+          "conversion": "copy",
+          "native": "expression"
+        },
+        "position": {
+          "conversion": "copy",
+          "native": "pos"
+        },
+        "rotate": {
+          "conversion": "copy",
+          "native": "rotate"
+        },
+        "scale": {
+          "conversion": "copy",
+          "native": "scale"
+        },
+        "sprite": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "transition": {
+          "conversion": "copy",
+          "native": "transition"
+        },
+        "x": {
+          "conversion": "copy",
+          "native": "x"
+        },
+        "y": {
+          "conversion": "copy",
+          "native": "y"
+        }
+      },
+      "command": "char",
+      "kind": "showCharacter"
+    },
+    {
+      "arguments": {
+        "character": {
+          "conversion": "copy",
+          "native": "id"
+        },
+        "transition": {
+          "conversion": "copy",
+          "native": "transition"
+        }
+      },
+      "command": "char_clear",
+      "kind": "hideCharacter"
+    },
+    {
+      "arguments": {
+        "transition": {
+          "conversion": "copy",
+          "native": "transition"
+        }
+      },
+      "command": "char_clear_all",
+      "kind": "hideCharacters"
+    },
+    {
+      "arguments": {
+        "asset": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        },
+        "volume": {
+          "conversion": "copy",
+          "native": "volume"
+        }
+      },
+      "command": "voice",
+      "kind": "voice"
+    },
+    {
+      "arguments": {
+        "asset": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        },
+        "intro": {
+          "conversion": "copy",
+          "native": "intro"
+        },
+        "loop": {
+          "conversion": "copy",
+          "native": "loop"
+        },
+        "volume": {
+          "conversion": "copy",
+          "native": "volume"
+        }
+      },
+      "command": "bgm",
+      "kind": "bgm"
+    },
+    {
+      "arguments": {
+        "asset": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "channel": {
+          "conversion": "copy",
+          "native": "channel"
+        },
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        },
+        "loop": {
+          "conversion": "copy",
+          "native": "loop"
+        },
+        "volume": {
+          "conversion": "copy",
+          "native": "volume"
+        }
+      },
+      "command": "se",
+      "kind": "soundEffect"
+    },
+    {
+      "arguments": {
+        "asset": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        },
+        "loop": {
+          "conversion": "copy",
+          "native": "loop"
+        },
+        "volume": {
+          "conversion": "copy",
+          "native": "volume"
+        }
+      },
+      "command": "ambience",
+      "kind": "ambience"
+    },
+    {
+      "arguments": {
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        }
+      },
+      "command": "stopbgm",
+      "kind": "stopBgm"
+    },
+    {
+      "arguments": {
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        }
+      },
+      "command": "stopambience",
+      "kind": "stopAmbience"
+    },
+    {
+      "arguments": {
+        "asset": {
+          "conversion": "copy",
+          "native": "file"
+        },
+        "skippable": {
+          "conversion": "copy",
+          "native": "skippable"
+        }
+      },
+      "command": "video",
+      "kind": "video"
+    },
+    {
+      "arguments": {
+        "add": {
+          "conversion": "transform",
+          "native": "add"
+        },
+        "name": {
+          "conversion": "copy",
+          "native": "name"
+        },
+        "scope": {
+          "conversion": "transform",
+          "native": "scope"
+        }
+      },
+      "command": "var",
+      "kind": "setVariable",
+      "when": {
+        "add": "*"
+      }
+    },
+    {
+      "arguments": {
+        "name": {
+          "conversion": "copy",
+          "native": "name"
+        },
+        "scope": {
+          "conversion": "transform",
+          "native": "scope"
+        },
+        "type": null,
+        "value": {
+          "conversion": "transform",
+          "native": "value"
+        }
+      },
+      "command": "var",
+      "kind": "setVariable"
+    },
+    {
+      "arguments": {
+        "expression": {
+          "conversion": "transform",
+          "native": "expression"
+        }
+      },
+      "command": "branch",
+      "kind": "condition"
+    },
+    {
+      "arguments": {},
+      "command": "jump",
+      "kind": "else"
+    },
+    {
+      "arguments": {},
+      "command": null,
+      "kind": "endCondition"
+    },
+    {
+      "arguments": {
+        "target": {
+          "conversion": "transform",
+          "native": "name"
+        }
+      },
+      "command": "label",
+      "kind": "label"
+    },
+    {
+      "arguments": {
+        "target": {
+          "conversion": "transform",
+          "native": "target"
+        }
+      },
+      "command": "jump",
+      "kind": "jump"
+    },
+    {
+      "arguments": {
+        "duration": {
+          "conversion": "duration",
+          "native": "ms"
+        }
+      },
+      "command": "wait",
+      "kind": "wait"
+    },
+    {
+      "arguments": {
+        "await": {
+          "conversion": "copy",
+          "native": "await"
+        },
+        "mode": null,
+        "speed": {
+          "conversion": "copy",
+          "native": "speed"
+        },
+        "timeline": {
+          "conversion": "copy",
+          "native": "path"
+        }
+      },
+      "command": "stage_motion",
+      "kind": "timeline",
+      "when": {
+        "mode": "stage-motion"
+      }
+    },
+    {
+      "arguments": {
+        "mode": null
+      },
+      "command": "stage_motion_stop",
+      "kind": "timeline",
+      "when": {
+        "mode": "stage-motion-stop"
+      }
+    },
+    {
+      "arguments": {
+        "color": {
+          "conversion": "copy",
+          "native": "color"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "ms"
+        },
+        "font": {
+          "conversion": "copy",
+          "native": "font"
+        },
+        "items": {
+          "conversion": "transform",
+          "native": "items"
+        },
+        "mode": null,
+        "size": {
+          "conversion": "copy",
+          "native": "size"
+        },
+        "skippable": {
+          "conversion": "copy",
+          "native": "skippable"
+        }
+      },
+      "command": "credits",
+      "kind": "timeline",
+      "when": {
+        "mode": "credits"
+      }
+    },
+    {
+      "arguments": {
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "mode": null,
+        "position": {
+          "conversion": "copy",
+          "native": "pos"
+        },
+        "rotate": {
+          "conversion": "copy",
+          "native": "rotate"
+        },
+        "scale": {
+          "conversion": "copy",
+          "native": "scale"
+        },
+        "target": {
+          "conversion": "copy",
+          "native": "id"
+        },
+        "wait": {
+          "conversion": "copy",
+          "native": "wait"
+        },
+        "x": {
+          "conversion": "copy",
+          "native": "x"
+        },
+        "y": {
+          "conversion": "copy",
+          "native": "y"
+        }
+      },
+      "command": "char_move",
+      "kind": "timeline",
+      "when": {
+        "mode": "move"
+      }
+    },
+    {
+      "arguments": {
+        "alpha": {
+          "conversion": "copy",
+          "native": "alpha"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "mode": null,
+        "scale": {
+          "conversion": "copy",
+          "native": "scale"
+        },
+        "target": {
+          "conversion": "copy",
+          "native": "target"
+        },
+        "wait": {
+          "conversion": "copy",
+          "native": "wait"
+        },
+        "x": {
+          "conversion": "copy",
+          "native": "x"
+        },
+        "y": {
+          "conversion": "copy",
+          "native": "y"
+        }
+      },
+      "command": "anim",
+      "kind": "timeline",
+      "when": {
+        "mode": "animate"
+      }
+    },
+    {
+      "arguments": {
+        "await": {
+          "conversion": "copy",
+          "native": "await"
+        },
+        "mode": null,
+        "speed": {
+          "conversion": "copy",
+          "native": "speed"
+        },
+        "timeline": {
+          "conversion": "copy",
+          "native": "clip"
+        }
+      },
+      "command": "animation",
+      "kind": "timeline"
+    },
+    {
+      "arguments": {
+        "alpha": {
+          "conversion": "copy",
+          "native": "alpha"
+        },
+        "color": {
+          "conversion": "copy",
+          "native": "color"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "loop": {
+          "conversion": "copy",
+          "native": "loop"
+        },
+        "mode": {
+          "conversion": "copy",
+          "native": "mode"
+        },
+        "params": {
+          "conversion": "copy",
+          "native": "params"
+        },
+        "value": {
+          "conversion": "copy",
+          "native": "preset"
+        }
+      },
+      "command": "screen_effect",
+      "kind": "effect"
+    },
+    {
+      "arguments": {
+        "amplitude": {
+          "conversion": "copy",
+          "native": "amp"
+        },
+        "count": {
+          "conversion": "copy",
+          "native": "count"
+        },
+        "dir": {
+          "conversion": "copy",
+          "native": "dir"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "ms"
+        },
+        "target": {
+          "conversion": "copy",
+          "native": "target"
+        }
+      },
+      "command": "shake",
+      "kind": "shake"
+    },
+    {
+      "arguments": {
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "image": {
+          "conversion": "copy",
+          "native": "id"
+        },
+        "loop": {
+          "conversion": "copy",
+          "native": "loop"
+        },
+        "preset": {
+          "conversion": "copy",
+          "native": "preset"
+        },
+        "size": {
+          "conversion": "copy",
+          "native": "size"
+        },
+        "time": {
+          "conversion": "duration",
+          "native": "time"
+        }
+      },
+      "command": "actor_action",
+      "kind": "actorAction",
+      "when": {
+        "image": "*"
+      }
+    },
+    {
+      "arguments": {
+        "character": {
+          "conversion": "copy",
+          "native": "id"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "loop": {
+          "conversion": "copy",
+          "native": "loop"
+        },
+        "preset": {
+          "conversion": "copy",
+          "native": "preset"
+        },
+        "size": {
+          "conversion": "copy",
+          "native": "size"
+        },
+        "time": {
+          "conversion": "duration",
+          "native": "time"
+        }
+      },
+      "command": "actor_action",
+      "kind": "actorAction"
+    },
+    {
+      "arguments": {
+        "channel": {
+          "conversion": "copy",
+          "native": "channel"
+        },
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        }
+      },
+      "command": "stopse",
+      "kind": "stopSoundEffect"
+    },
+    {
+      "arguments": {
+        "lock": {
+          "conversion": "copy",
+          "native": "lock"
+        },
+        "mode": {
+          "conversion": "copy",
+          "native": "mode"
+        },
+        "speed": {
+          "conversion": "copy",
+          "native": "speed"
+        },
+        "wait": {
+          "conversion": "duration",
+          "native": "wait"
+        }
+      },
+      "command": "auto_mode",
+      "kind": "autoMode"
+    },
+    {
+      "arguments": {
+        "op": {
+          "conversion": "copy",
+          "native": "op"
+        }
+      },
+      "command": "skip_control",
+      "kind": "skipControl"
+    },
+    {
+      "arguments": {
+        "mode": null
+      },
+      "command": "nvl",
+      "kind": "textMode",
+      "when": {
+        "mode": "nvl"
+      }
+    },
+    {
+      "arguments": {
+        "mode": null
+      },
+      "command": "adv",
+      "kind": "textMode",
+      "when": {
+        "mode": "adv"
+      }
+    },
+    {
+      "arguments": {
+        "mode": null
+      },
+      "command": "nvl_clear",
+      "kind": "textMode",
+      "when": {
+        "mode": "clear"
+      }
+    },
+    {
+      "arguments": {},
+      "command": "stopvoice",
+      "kind": "stopVoice"
+    },
+    {
+      "arguments": {
+        "default": {
+          "conversion": "copy",
+          "native": "default"
+        },
+        "maxLength": {
+          "conversion": "copy",
+          "native": "maxLength"
+        },
+        "operation": null,
+        "prompt": {
+          "conversion": "copy",
+          "native": "prompt"
+        },
+        "route": null,
+        "scope": {
+          "conversion": "copy",
+          "native": "scope"
+        },
+        "variable": {
+          "conversion": "copy",
+          "native": "variable"
+        }
+      },
+      "command": "text_input",
+      "kind": "ui",
+      "when": {
+        "operation": "input"
+      }
+    },
+    {
+      "arguments": {
+        "operation": {
+          "conversion": "copy",
+          "native": "operation"
+        },
+        "route": {
+          "conversion": "copy",
+          "native": "route"
+        }
+      },
+      "command": "route",
+      "kind": "ui"
+    },
+    {
+      "arguments": {
+        "time": {
+          "conversion": "duration",
+          "native": "time"
+        },
+        "visible": {
+          "conversion": "copy",
+          "native": "visible"
+        }
+      },
+      "command": "hud_visibility",
+      "kind": "hudVisibility"
+    },
+    {
+      "arguments": {
+        "id": {
+          "conversion": "copy",
+          "native": "id"
+        },
+        "kind": {
+          "conversion": "copy",
+          "native": "kind"
+        }
+      },
+      "command": "unlock",
+      "kind": "unlock"
+    },
+    {
+      "arguments": {
+        "value": {
+          "conversion": "copy",
+          "native": "preset"
+        }
+      },
+      "command": "screen_effect",
+      "kind": "camera",
+      "when": {
+        "value": "*"
+      }
+    },
+    {
+      "arguments": {
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "wait": {
+          "conversion": "copy",
+          "native": "wait"
+        },
+        "x": {
+          "conversion": "copy",
+          "native": "x"
+        },
+        "y": {
+          "conversion": "copy",
+          "native": "y"
+        },
+        "zoom": {
+          "conversion": "copy",
+          "native": "zoom"
+        }
+      },
+      "command": "camera",
+      "kind": "camera"
+    },
+    {
+      "arguments": {
+        "type": null,
+        "value": null
+      },
+      "command": null,
+      "kind": "customNode"
+    }
+  ]
+}

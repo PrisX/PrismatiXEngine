@@ -1257,6 +1257,14 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
         Tests/Integration/SaveLoadIntegrationTests.cpp
         PrismatiX.Integration.Runtime.SaveLoad "integration;runtime;save" PrismatiXRuntime)
     prismatix_add_simple_test(
+        PrismatiXVmRegistryTests
+        Tests/VmRegistryTests.cpp
+        PrismatiX.Integration.Runtime.VmRegistry
+        "integration;runtime;vm;save;rollback;seek;contract" PrismatiXRuntime)
+    target_compile_definitions(PrismatiXVmRegistryTests PRIVATE
+        PRISMATIX_ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        PRISMATIX_REPOSITORY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
+    prismatix_add_simple_test(
         PrismatiXDialogueScenarioIntegrationTests
         Tests/Integration/DialogueScenarioIntegrationTests.cpp
         PrismatiX.Integration.Runtime.DialogueScenario

@@ -1,2 +1,4 @@
 # Contract fixtures are byte-level cross-language golden inputs and outputs.
 /Contracts/fixtures/** text eol=lf
+# Save fixtures are byte-exact files the engine wrote; never convert them.
+/PrismatiXEngine/Tests/Fixtures/Saves/** binary
