@@ -128,6 +128,12 @@ RuntimeIrParseResult ParseRuntimeIr(const std::string_view text) {
     result.document.operations.reserve(operations->size());
     for (std::size_t index = 0; index < operations->size(); ++index) {
         Json& item = (*operations)[index];
+        // Each operation's DOM is released once it is read, so the parsed
+        // document replaces the JSON tree instead of coexisting with it.
+        struct ReleaseItem {
+            Json& item;
+            ~ReleaseItem() { item = nullptr; }
+        } release{item};
         if (!item.is_object()) {
             AddDiagnostic(result, "PXSDKIR1010", "Runtime operation must be an object", index);
             continue;
