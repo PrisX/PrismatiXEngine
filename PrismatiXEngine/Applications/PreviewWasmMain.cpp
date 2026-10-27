@@ -597,6 +597,8 @@ public:
             return 0;
         }
         m_session->VM().SetGameCatalog(catalog);
+        const ProjectPresentation presentation =
+            LoadProjectPresentation(*projectManifest, request.documentId);
         if (!InstallRuntimeFiles(request.runtimeFilesJson)) return 0;
         std::optional<px::preview::LocalizationPreviewTable>
             localizationTable;
@@ -655,6 +657,20 @@ public:
                     const auto found = entries.find(sourceId);
                     return found == entries.end() ? fallback
                                                   : found->second.text;
+                });
+        } else if (!presentation.locale.empty()) {
+            // Like the Player and the native Preview: the project's default
+            // locale, its strings and its font chain.
+            m_previewSettings.language = presentation.locale;
+            m_previewSettings.languages = {presentation.locale};
+            m_runtime.Renderer().SetTextLocale(presentation.locale,
+                                               presentation.fonts);
+            m_session->VM().SetCharacterLocale(presentation.locale);
+            m_session->VM().SetTextFilter(
+                [strings = presentation.strings](const std::string& id,
+                                                 const std::string& fallback) {
+                    const auto found = strings.find(id);
+                    return found == strings.end() ? fallback : found->second;
                 });
         } else {
             m_session->VM().SetTextFilter({});
@@ -1775,6 +1791,78 @@ public:
 
 private:
     static constexpr std::size_t kRuntimeSnapshotItemLimit = 128;
+
+    struct ProjectPresentation {
+        std::string locale;
+        std::vector<std::string> fonts;
+        std::unordered_map<std::string, std::string> strings;
+    };
+
+    // What the native Preview and the Player take from the compiled project
+    // besides the story: the canvas built-in screens lay out on, the
+    // authored UI routes (uiEntryPoints) and the default locale's strings and
+    // font chain. A part that cannot be read is reported and left out.
+    ProjectPresentation LoadProjectPresentation(
+        const std::string& projectManifest, const std::string& documentId) {
+        ProjectPresentation presentation;
+        const Json project = Json::parse(projectManifest, nullptr, false);
+        if (!project.is_object()) return presentation;
+        Json problems = Json::array();
+        const auto problem = [&](std::string code, std::string message,
+                                 std::string path) {
+            problems.push_back({{"severity", "warning"},
+                                {"code", std::move(code)},
+                                {"category", "Preview.Project"},
+                                {"message", std::move(message)},
+                                {"source", {{"documentId", documentId},
+                                            {"path", std::move(path)}}}});
+        };
+        if (const auto resolution = project.find("resolution");
+            resolution != project.end() && resolution->is_object()) {
+            const int width = resolution->value("width", 0);
+            const int height = resolution->value("height", 0);
+            if (width > 0 && height > 0) m_hud.SetBuiltinCanvas(width, height);
+        }
+        if (const auto entries = project.find("uiEntryPoints");
+            entries != project.end() && entries->is_object()) {
+            for (auto entry = entries->begin(); entry != entries->end(); ++entry) {
+                if (!entry.value().is_string()) continue;
+                const std::string path = entry.value().get<std::string>();
+                const auto scene = m_runtime.VFS().ReadText(path);
+                if (!scene || !m_hud.RegisterRouteTemplate(entry.key(), *scene, path))
+                    problem("PXWASM-UI-ROUTE-004",
+                            "Authored UI route could not be loaded: " + path, path);
+            }
+        }
+        const std::string locale = project.value("defaultLocale", std::string{});
+        if (!locale.empty()) {
+            const std::string path = "Content/Localization/" + locale + ".json";
+            const auto text = m_runtime.VFS().ReadText(path);
+            const Json document = text ? Json::parse(*text, nullptr, false) : Json{};
+            if (document.is_object() &&
+                document.value("format", std::string{}) == "PrismatiXLocale" &&
+                document.value("locale", std::string{}) == locale) {
+                presentation.locale = locale;
+                if (const auto strings = document.find("strings");
+                    strings != document.end() && strings->is_object())
+                    for (auto item = strings->begin(); item != strings->end(); ++item)
+                        if (item.value().is_string())
+                            presentation.strings.emplace(item.key(), item.value().get<std::string>());
+                if (const auto chain = document.find("fontChain");
+                    chain != document.end() && chain->is_array())
+                    for (const auto& font : *chain)
+                        if (font.is_string() && m_runtime.VFS().Exists(font.get<std::string>()))
+                            presentation.fonts.push_back(font.get<std::string>());
+            } else {
+                problem("PXWASM-LOCALE-001",
+                        "The project's default locale is missing or invalid: " + path, path);
+            }
+        }
+        if (!problems.empty())
+            m_protocol.Emit("diagnostics",
+                            Json{{"diagnostics", std::move(problems)}}.dump());
+        return presentation;
+    }
 
     // Copies the software renderer's window surface (what SDL presented)
     // into m_frame as RGBA bytes.
