@@ -385,9 +385,20 @@ test("signtool signs a real executable with a throwaway certificate (Windows)", 
       {signed: true, digestMatches: true, certificateMatches: true});
     // Windows' own check: the hash matches; only the throwaway root is untrusted.
     const thumbprint = new X509Certificate(await readFile(certificate)).fingerprint.replaceAll(":", "");
-    const query = (path: string) => spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-      `$s = Get-AuthenticodeSignature -LiteralPath '${path.replaceAll("'", "''")}'; "$($s.Status)|$($s.SignerCertificate.Thumbprint)"`],
-    {encoding: "utf8"}).stdout.trim();
+    // PowerShell can print nothing when a busy machine (the full parallel
+    // suite) starves its start-up; ask again before concluding anything.
+    const query = (path: string) => {
+      let last = "";
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+          `$s = Get-AuthenticodeSignature -LiteralPath '${path.replaceAll("'", "''")}'; "$($s.Status)|$($s.SignerCertificate.Thumbprint)"`],
+        {encoding: "utf8", timeout: 60_000});
+        last = `${result.stdout ?? ""}`.trim();
+        if (/^[A-Za-z]+\|/u.test(last)) return last;
+        last = `${last} ${result.stderr ?? ""} ${result.error ?? ""}`.trim();
+      }
+      throw new Error(`Get-AuthenticodeSignature gave no answer: ${last}`);
+    };
     const [status, signer] = query(executable).split("|");
     assert.ok(!["NotSigned", "HashMismatch", "Incompatible"].includes(status!), `Get-AuthenticodeSignature: ${status}`);
     assert.equal(signer, thumbprint);
