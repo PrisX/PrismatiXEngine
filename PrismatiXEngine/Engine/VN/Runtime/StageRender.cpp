@@ -540,14 +540,29 @@ void Stage::RenderCredits() {
     }
 }
 
-void Stage::RenderScreenEffects(){int width=0,height=0;m_renderer.GetLogicalSize(width,height);
-    if(m_flash.total>0.0f){
+void Stage::RenderScreenEffects() {
+    int width = 0, height = 0;
+    m_renderer.GetLogicalSize(width, height);
+    if (m_flash.total > 0.0f) {
         // Triangle wave: 0 -> peak over one half, peak -> 0 over the next.
-        const float phase=std::fmod(m_flash.elapsed,m_flash.halfSeconds*2.0f)/m_flash.halfSeconds;
-        const float level=phase<1.0f?phase:2.0f-phase;
-        Color wash=m_flash.color;
-        wash.a=static_cast<std::uint8_t>(std::clamp(level*m_flash.peak,0.0f,1.0f)*255.0f);
-        if(wash.a>0)m_renderer.DrawRect({0,0,static_cast<float>(width),static_cast<float>(height)},wash);
-    }const auto effect=[this](const char* name){const auto found=m_screenEffects.find(name);return found==m_screenEffects.end()?0.0f:found->second;};const float fade=effect("fade"),flash=effect("flash");if(fade>0)m_renderer.DrawRect({0,0,static_cast<float>(width),static_cast<float>(height)},{0,0,0,static_cast<std::uint8_t>(fade*255)});if(flash>0)m_renderer.DrawRect({0,0,static_cast<float>(width),static_cast<float>(height)},{255,255,255,static_cast<std::uint8_t>(flash*230)});}
+        const float phase = std::fmod(m_flash.elapsed, m_flash.halfSeconds * 2.0f) / m_flash.halfSeconds;
+        const float level = phase < 1.0f ? phase : 2.0f - phase;
+        Color wash = m_flash.color;
+        wash.a = static_cast<std::uint8_t>(std::clamp(level * m_flash.peak, 0.0f, 1.0f) * 255.0f);
+        if (wash.a > 0)
+            m_renderer.DrawRect({0, 0, static_cast<float>(width), static_cast<float>(height)}, wash);
+    }
+    const auto effect = [this](const char* name) {
+        const auto found = m_screenEffects.find(name);
+        return found == m_screenEffects.end() ? 0.0f : found->second;
+    };
+    const float fade = effect("fade"), flash = effect("flash");
+    if (fade > 0)
+        m_renderer.DrawRect({0, 0, static_cast<float>(width), static_cast<float>(height)},
+                            {0, 0, 0, static_cast<std::uint8_t>(fade * 255)});
+    if (flash > 0)
+        m_renderer.DrawRect({0, 0, static_cast<float>(width), static_cast<float>(height)},
+                            {255, 255, 255, static_cast<std::uint8_t>(flash * 230)});
+}
 
 }  // namespace px::vn
