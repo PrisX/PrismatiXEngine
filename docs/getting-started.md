@@ -34,7 +34,10 @@ template, resolution, story language and package manager instead. `prismatix`
 on its own opens a menu: inside a project it offers preview, checks, builds,
 tests and adding characters or scenes; elsewhere it offers to create a game.
 Prompts appear only in a terminal; scripts, CI and `--json` never wait for
-input, and options you pass are not asked again.
+input, and options you pass are not asked again. `prismatix --help` lists every
+command by task, and `prismatix completion bash` (or `zsh`, `fish`,
+`powershell`) prints a script that completes commands, options and paths; the
+[command line reference](cli.md) has every option.
 
 `create` installs the project's tools with the package manager that ran it
 (`pnpm dlx`, `npx`), else with pnpm when it is installed, else npm, or with the
@@ -186,6 +189,12 @@ prismatix build my-game --output "release/First Light"
 prismatix build my-game --artifact-only --output my-game/.prismatix/artifact
 ```
 
+To try the real game rather than the Preview, `prismatix play --dev` (the same
+as `run --dev`) builds quickly into `my-game/.prismatix/run` and starts the
+Player; that build is for your computer only. In short: `dev` while writing,
+`play --dev` to try the real Player, `build` for a folder to hand to a friend,
+`pack` for other platforms, Android or the web, and `release` for what you ship.
+
 For a release, `release` validates, builds, packs and verifies everything in
 one step:
 
@@ -198,6 +207,11 @@ players' saves. Settings, smaller media, updates, patches and automated play
 tests are in the [shipping reference](shipping.md).
 
 ## When something goes wrong
+
+`prismatix doctor` checks Node.js, your package manager, the CLI the project
+pins, the native Player, Packager and PreviewHost, disk space, Windows path
+lengths and the project itself, and says how to fix what it finds. Attach
+`prismatix doctor --json` to a bug report.
 
 The terminal shows readable diagnostics by default. Pass `--json` for stable NDJSON codes, paths and source spans on stderr; preserve stderr for editor integrations. `PXSTORY1199` identifies an unknown Story command. Unknown options and invalid typed values fail. `dev --once` tests initial apply/play and shutdown, not an interactive editing session.
 

@@ -9,7 +9,7 @@
 import {createHash, randomUUID} from "node:crypto";
 import {existsSync} from "node:fs";
 import {mkdir, readdir, readFile, rename, rm, writeFile} from "node:fs/promises";
-import {basename, isAbsolute, join, relative, resolve, sep} from "node:path";
+import {basename, isAbsolute, join, relative, sep} from "node:path";
 
 import {
   bundledExtensionManifest,
@@ -38,6 +38,7 @@ import {
 import {buildTypeScriptExtensions, bundleStudioEntry, engineCapability, rawCapability} from "./extension-build.js";
 import {directoryOf, findExtension, projectExtensions, readObject, type LocatedExtension} from "./extension-scaffold.js";
 import {nativePackFiles, readSigningKey, sealNativeManifest, SIGNING_KEY_ENVIRONMENT} from "./extension-native.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export interface NativePackResult {
   readonly platform: NativeExtensionPlatform;

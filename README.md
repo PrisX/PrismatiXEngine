@@ -33,10 +33,24 @@ prismatix validate my-game
 prismatix release my-game                     # validate, build, pack and verify in one step
 ```
 
-Each command explains itself with `prismatix <command> --help`. Others you will use:
+Each command explains itself with `prismatix <command> --help` (or `prismatix help <command>`);
+`prismatix --help` lists them by task, and the [command line reference](docs/cli.md) has every
+option. Which one makes what:
+
+| Command | Produces |
+| --- | --- |
+| `dev` | A Preview window that reloads on save; nothing to ship |
+| `run --dev` (or `play --dev`) | The real Player from `.prismatix/run`, fast, for this computer only |
+| `build` | A game folder in `dist/<id>` (`--artifact-only`: just the compiled game) |
+| `pack` | Packages for other desktop platforms, Android or the web |
+| `release` | validate + build + pack + verify, recording save lineage: what you ship |
+
+Others you will use:
 
 | Command | What it does |
 | --- | --- |
+| `doctor [project]` | Checks Node, the native runtime, disk space, path lengths and the project; `--json` for bug reports |
+| `completion <bash|zsh|fish|powershell>` | Prints a shell completion script |
 | `eject ui <route>` | Copies a built-in screen (title, hud, save, settings...) into the project as TSX |
 | `import artemis <extracted> [project]` | Converts an Artemis game; game-specific tables go in `artemis-import.json` |
 | `pack --target android` | Builds an APK and AAB with the Android Player (experimental, see the shipping guide) |

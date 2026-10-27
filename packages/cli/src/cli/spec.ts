@@ -1,0 +1,968 @@
+// The one declaration of the command line: every command, subcommand, option
+// and constraint. Parsing and validation (parse.ts), help (help.ts), shell
+// completions (completion.ts) and docs/cli.md are generated from it. This
+// module is data only and imports nothing heavy: `prismatix --help` and
+// `--version` load it without the authoring SDK.
+
+export type OptionKind =
+  /** Takes no value. */
+  | "flag"
+  /** A free value. */
+  | "string"
+  /** A whole number; `range` bounds it. */
+  | "integer"
+  /** A file or folder; completed as a path and resolved against the working directory. */
+  | "path"
+  /** A folder; completed as a directory. */
+  | "dir";
+
+export interface OptionSpec {
+  readonly name: string;
+  readonly kind: OptionKind;
+  /** One-letter alias (`-o`). */
+  readonly short?: string;
+  /** What the value is, for help (`<dir>`). */
+  readonly placeholder?: string;
+  readonly description: string;
+  readonly default?: string;
+  /** Values to offer in help and completion; enforced only together with `invalid`. */
+  readonly choices?: readonly string[];
+  /**
+   * The error when the value is not one of `choices` or not an integer in
+   * `range`. Without it the command checks the value itself.
+   */
+  readonly invalid?: string;
+  /** Inclusive bounds of an integer option. */
+  readonly range?: readonly [number, number];
+  /** May be given more than once; the values join with commas. */
+  readonly repeatable?: boolean;
+  /** An environment variable that supplies the same setting. */
+  readonly env?: string;
+  /** A developer diagnostic, listed apart from the options authors use. */
+  readonly developer?: boolean;
+}
+
+/** A condition on the parsed command line. A string is "this option was given". */
+export type Condition =
+  | string
+  | {readonly option: string; readonly equals: string | readonly string[]}
+  | {readonly subcommand: readonly string[]}
+  | {readonly not: Condition}
+  | {readonly any: readonly Condition[]};
+
+/**
+ * A combination the command refuses, with the message that explains it.
+ * `conflicts`: the two options cannot be given together. `requires`: the
+ * option only applies when the condition holds (also "applies when").
+ * `check`: a test the table cannot express; it returns the message or undefined.
+ */
+export type Rule =
+  | {readonly kind: "conflicts"; readonly options: readonly [string, string]; readonly when?: Condition; readonly message: string}
+  | {readonly kind: "requires"; readonly option: string; readonly requires: Condition; readonly message: string}
+  | {readonly kind: "check"; readonly test: (line: ParsedLine) => string | undefined};
+
+export interface ParsedLine {
+  readonly values: ReadonlyMap<string, string>;
+  readonly flags: ReadonlySet<string>;
+  readonly positional: readonly string[];
+}
+
+export interface ArgSpec {
+  readonly name: string;
+  readonly kind: "path" | "dir" | "string";
+  readonly optional?: boolean;
+  /** Takes the rest of the positional arguments. */
+  readonly variadic?: boolean;
+  readonly choices?: readonly string[];
+}
+
+export interface SubcommandSpec {
+  readonly name: string;
+  readonly summary: string;
+  readonly args: readonly ArgSpec[];
+  /** Positional counts accepted, including the subcommand itself; default from `args`. */
+  readonly counts?: readonly number[];
+}
+
+export type CommandGroup = "start" | "check" | "ship" | "extensions" | "advanced" | "help";
+
+/** How the global CLI finds the project whose pinned CLI should run a command. */
+export type ProjectLocation =
+  | "positional" | "import" | "ui" | "option" | "extension" | "none";
+
+export interface CommandSpec {
+  readonly name: string;
+  readonly aliases?: readonly string[];
+  readonly group: CommandGroup;
+  /** One line for the command list. */
+  readonly summary: string;
+  readonly usage: readonly string[];
+  /** Paragraphs of `<command> --help`, one string per line. */
+  readonly description?: readonly string[];
+  readonly examples?: readonly (readonly [command: string, note: string])[];
+  readonly args?: readonly ArgSpec[];
+  readonly subcommands?: readonly SubcommandSpec[];
+  /** The error for a wrong subcommand or argument count. */
+  readonly usageError?: string;
+  /** Paths are given as options (--base, --target), never as a positional project. */
+  readonly namedPathsOnly?: boolean;
+  readonly options: readonly OptionSpec[];
+  readonly rules?: readonly Rule[];
+  readonly project: ProjectLocation;
+  readonly seeAlso?: readonly string[];
+}
+
+export const groupTitles: Readonly<Record<CommandGroup, string>> = {
+  start: "Start", check: "Check & build", ship: "Ship", extensions: "Extensions",
+  advanced: "Advanced", help: "Help & setup",
+};
+
+export const desktopPlatformNames = ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"] as const;
+export const importFormatNames = ["artemis", "screenplay"] as const;
+export const webRendererNames = ["webgl2", "webgpu"] as const;
+export const builtinRouteNames = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video"] as const;
+export const completionShells = ["bash", "zsh", "fish", "powershell"] as const;
+
+/**
+ * The checks of platform-runtime's parsePlatformList, with its messages,
+ * without loading that module: the error, or how many platforms are named.
+ */
+export function checkPlatformList(values: readonly string[]): {readonly error?: string; readonly count: number} {
+  const host = `${process.platform}-${process.arch}`;
+  const named = new Set<string>();
+  for (const value of values.flatMap((item) => item.split(","))) {
+    const name = value.trim();
+    if (name === "") continue;
+    for (const platform of name === "all" ? desktopPlatformNames : name === "host" ? [host] : [name]) {
+      if (!(desktopPlatformNames as readonly string[]).includes(platform))
+        return {count: 0, error: name === "host"
+          ? `This computer (${host}) is not a platform PrismatiX packs for`
+          : `Unknown platform ${JSON.stringify(name)}; use ${desktopPlatformNames.join(", ")} or all`};
+      named.add(platform);
+    }
+  }
+  return named.size === 0 ? {count: 0, error: `--platform needs a platform: ${desktopPlatformNames.join(", ")} or all`}
+    : {count: named.size};
+}
+
+// ---------------------------------------------------------------------------
+// Options shared by several commands.
+
+const project = (description = "The project folder (default: the current folder)"): OptionSpec =>
+  ({name: "project", kind: "dir", short: "p", placeholder: "<dir>", description});
+
+const runtime: OptionSpec = {name: "runtime", kind: "dir", placeholder: "<dir>", developer: true, env: "PRISMATIX_RUNTIME_DIR",
+  description: "Engine build or install folder to take the Player, Packager and PreviewHost from"};
+const packager: OptionSpec = {name: "packager", kind: "path", placeholder: "<file>", developer: true, env: "PRISMATIX_PACKAGER",
+  description: "PrismatiXPackager executable to use"};
+const player: OptionSpec = {name: "player", kind: "path", placeholder: "<file>", env: "PRISMATIX_PLAYER",
+  description: "Player executable to pack (PrismatiXPlayerQA for `prismatix test`)"};
+const previewHost: OptionSpec = {name: "preview-host", kind: "path", placeholder: "<file>", developer: true,
+  env: "PRISMATIX_PREVIEW_HOST", description: "PrismatiXPreviewHost executable to use"};
+const uiRegistry: OptionSpec = {name: "ui-registry", kind: "path", placeholder: "<file>", developer: true,
+  description: "PrismatiXUiTypeRegistry.json to check screens against"};
+
+const output = (description: string, placeholder = "<dir>"): OptionSpec =>
+  ({name: "output", kind: "path", short: "o", placeholder, description});
+
+/** What build, pack, run and release share: where to write and how to pack. */
+const distributionOptions: readonly OptionSpec[] = [
+  output("Where to write the game", "<dir>"),
+  {name: "artifact", kind: "dir", placeholder: "<dir>",
+    description: "Pack this compiled artifact (from build --artifact-only) instead of compiling"},
+  {name: "compression", kind: "string", placeholder: "<level>", choices: ["none", "fast", "balanced", "maximum"],
+    default: "balanced", invalid: "--compression must be none, fast, balanced, or maximum",
+    description: "Archive compression (default from prismatix.json distribution)"},
+  {name: "archive-shards", kind: "integer", placeholder: "<n>", range: [1, 64],
+    invalid: "--archive-shards must be an integer from 1 to 64",
+    description: "Split the game into this many PDX archives"},
+  {name: "encrypt", kind: "flag", description: "Encrypt the PDX archives"},
+  {name: "publisher-key", kind: "path", placeholder: "<file>",
+    description: "Public overlay key (overlay-keygen) that later signed overlays must match"},
+  {name: "previous-package", kind: "dir", placeholder: "<dir>",
+    description: "The last shipped distribution, to keep its saves loading and reuse unchanged archives"},
+  {name: "ignore-disk-space", kind: "flag", description: "Pack even when the output drive looks too full"},
+  {name: "no-transcode", kind: "flag", description: "Pack the original media, ignoring distribution.transcode"},
+  uiRegistry, runtime, packager, player,
+];
+
+/** build's checks, in the order the CLI has always reported them. */
+const artifactOnlyRules: readonly Rule[] = [
+  {kind: "conflicts", options: ["artifact-only", "distribution"], message: "--artifact-only and --distribution cannot be combined"},
+  {kind: "conflicts", options: ["artifact-only", "artifact"], message: "--artifact-only and --artifact cannot be combined"},
+  {kind: "conflicts", options: ["artifact-only", "archive-shards"], message: "--archive-shards requires a distribution build"},
+  {kind: "conflicts", options: ["artifact-only", "publisher-key"], message: "--publisher-key requires a distribution build"},
+  {kind: "conflicts", options: ["artifact-only", "previous-package"], message: "--previous-package requires a distribution build"},
+];
+/** pack --check's checks. */
+const packCheckRules: readonly Rule[] = [
+  {kind: "conflicts", options: ["check", "previous-package"], message: "--previous-package cannot be used with pack --check"},
+  {kind: "requires", option: "verify-media", requires: "check", message: "--verify-media requires pack --check"},
+];
+const artifactRule: Rule = {kind: "conflicts", options: ["artifact", "ui-registry"],
+  message: "--ui-registry requires a fresh build; it cannot be combined with --artifact"};
+
+const targetOption: OptionSpec = {name: "target", kind: "string", short: "t", placeholder: "<target>",
+  choices: ["desktop", "android", "web"], default: "desktop", invalid: "--target must be desktop, android or web",
+  description: "What to build for"};
+
+const web: Condition = {option: "target", equals: "web"};
+const android: Condition = {option: "target", equals: "android"};
+
+// ---------------------------------------------------------------------------
+// Extension subcommands (positional counts include the subcommand).
+
+export const sharingArity: Readonly<Record<string, readonly number[]>> = {
+  pack: [1, 2], add: [2], remove: [2], update: [1, 2], outdated: [1], verify: [1], inspect: [2], search: [1, 2],
+  info: [2], publish: [1, 2], yank: [2], registry: [1, 2], keygen: [2],
+};
+export const sharingSubcommands = new Set(Object.keys(sharingArity));
+/** Extension subcommands that also work outside a project. */
+export const projectlessSubcommands = new Set(["search", "info", "publish", "yank", "inspect", "keygen"]);
+
+export const extensionHelp = [
+  "Create and maintain runtime extensions: Story commands and UI Actions written in TypeScript or JavaScript.",
+  "prismatix extension create <id> [--lang ts|js] [--side game|studio|both] [--command <id,...>] [--action <id,...>]",
+  "    [--dir <folder>] [--project <dir>] [--no-register]",
+  "prismatix extension add-command <extension> <id> [--await] [--project <dir>]",
+  "prismatix extension add-action <extension> <id> [--project <dir>]",
+  "prismatix extension types [extension] [--project <dir>]",
+  "prismatix extension build [extension] [--project <dir>]",
+  "prismatix extension list [--project <dir>]",
+  "",
+  "create writes <dir>/<id>.pxextension and its entry script (default dir Content/Extensions/<id>) and",
+  "registers the manifest in the project's `extensions`; it never overwrites a file. TypeScript (the",
+  "default) also writes tsconfig.json and prismatix-extension.d.ts, which types each handler's arguments",
+  "from the manifest. Builds bundle main.ts with its imports (\"@prismatix/runtime\", relative files,",
+  "pure-JavaScript npm packages) into main.js and report TypeScript errors as PXCLIEXT2001 warnings.",
+  "A command or Action id without a dot gets the extension's namespace (`--command greet` in `my-fx`",
+  "declares myFx.greet). <extension> is an extension id or its manifest path. add-command/add-action",
+  "declare one more id and append a handler stub to the entry; types rewrites prismatix-extension.d.ts",
+  "after a hand edit of the manifest. --json prints {created, updated, manifest, entry, extension}.",
+  "--side studio creates a Studio-only extension and --side both adds a Studio side (a module PrismatiX Studio",
+  "loads in a sandboxed frame; docs/studio-extensions.md). build bundles each Studio side's TypeScript source",
+  "into its studio.entry; games never include it.",
+];
+
+export const sharingHelp = [
+  "",
+  "Sharing (docs/extensions-sharing.md):",
+  "prismatix extension pack [extension] [--owner <owner>] [--output <dir>] [--include-source] [--signing-key <key.pem>]",
+  "prismatix extension add <owner/name[@range] | ./file.pxext | https://.../file.pxext | npm:<package>[@range]>",
+  "    [--yes] [--sha256 <hex>] [--registry <url>] [--allow-native] [--platform <list|all|host>]",
+  "prismatix extension remove <owner/name>",
+  "prismatix extension update [owner/name] [--to <range> | --reinstall] [--yes] [--platform <list>] [--allow-native]",
+  "prismatix extension outdated | verify",
+  "prismatix extension inspect <source> [--platform <list>]",
+  "prismatix extension search [query] [--capability <name>] [--platform <platform>] [--page <n>]",
+  "prismatix extension keygen <key.pem>              (a P-256 key that signs native libraries)",
+  "prismatix extension info <owner/name>",
+  "prismatix extension publish [file.pxext | extension] [--owner <owner>]   (token: PRISMATIX_REGISTRY_TOKEN)",
+  "prismatix extension yank <owner/name@version> [--undo] [--reason <text>]",
+  "prismatix extension registry [<url> | default | none]",
+  "",
+  "pack writes dist/extensions/<owner>-<name>-<version>.pxext from the extension's folder and its pxext.json",
+  "(--owner creates pxext.json). add checks the package's SHA-256, form and engine range, shows what it may",
+  "do and installs it into Extensions/<owner>/<name>/, registered and recorded in prismatix-extensions.lock;",
+  "nothing in a package runs at install time. The registry is --registry, PRISMATIX_EXTENSION_REGISTRY or",
+  "the project's settings[\"extensions.registry\"], else https://illyasviel.dev (\"none\" turns registries off).",
+  "An extension with native libraries (docs/native-extensions.md) installs only with --allow-native, which",
+  "accepts code that runs outside the sandbox; --platform picks the native packs to fetch (this computer's",
+  "by default; android-arm64 for an Android build). pack signs its libraries with --signing-key or",
+  "PRISMATIX_EXTENSION_SIGNING_KEY.",
+];
+
+export const testHelp = [
+  "Run journey scripts against a packaged QA Player through its QA IPC test interface.",
+  "prismatix test [journey...] [--project <dir>] [--package <distribution> | --player <exe>]",
+  "    [--output <dir>] [--timeout <ms>] [--data-root <dir>] [--working-directory <dir>] [--keep-data]",
+  "",
+  "Journeys are tests/journeys/*.ts|.js|.mjs of the project (all of them when none is named), or",
+  "paths. Each exports `default async function (px, context)`; px is the PrismatixTestClient that",
+  "`import type {PrismatixTestClient} from \"@prismatix/cli/test\"` describes:",
+  "  await px.click(\"Start\"); await px.waitFor({route: \"hud\", idle: true});",
+  "  await px.jump(\"01_scene:label\"); await px.choose(0); await px.screenshot(\"choice.png\");",
+  "The Player must be PrismatiXPlayerQA: pack with --player <build>/PrismatiXPlayerQA.exe. By default",
+  "the package is dist/<project id>. Every journey starts a fresh Player with its own user data",
+  "(kept on failure or with --keep-data). Screenshots with relative paths go to",
+  "<output>/<journey> (default .prismatix/test-results). A journey fails when it throws, exceeds its",
+  "time limit or the Player exits uncleanly; the report then shows the tail of the Player log. The",
+  "limit is --timeout when given, else the journey's own `export const timeoutMs = 600_000`, else",
+  "180000 ms. The exit code is 1 when any journey failed. A game that cannot start fails with the",
+  "Player's own report (PXPLAYER5031, also `bootFailure` in --json), extension lines at their .ts source.",
+  "Protocol: newline-delimited JSON {id, op, ...} -> {id, ok, result|error} on 127.0.0.1; operations",
+  "state, controls, click, action, key, tap, input, bindings, uiData, variable, jump, advance,",
+  "advanceUntil, choose, waitFor, screenshot, save, load, setting, route, resource, log, batch, quit.",
+];
+
+// ---------------------------------------------------------------------------
+// The commands, in the order of the command list.
+
+const transcodeNote = [
+  "With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or",
+  "Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).",
+  "  \"transcode\": {\"images\": {\"format\": \"webp\", \"quality\": 90}, \"audio\": {\"format\": \"opus\", \"bitrate\": 96},",
+  "                \"exclude\": [\"Assets/UI/**\"]}   quality 1-100 or \"lossless\"; --no-transcode packs originals",
+];
+
+export const commands: readonly CommandSpec[] = [
+  {
+    name: "create", group: "start", project: "none",
+    summary: "Create a new project with a starter story, title screen and pinned tools",
+    usage: ["prismatix create [folder] [options]"],
+    description: [
+      "In a terminal, without a folder, create asks for the title, folder, template, resolution, language",
+      "and package manager. Options you pass are not asked again; scripts, CI and --json never prompt.",
+      "The project's tools install with the package manager that ran the CLI, else pnpm when it is",
+      "installed, else npm, or the one --package-manager names.",
+    ],
+    examples: [
+      ["prismatix create", "asks for everything"],
+      ["prismatix create my-game --template adv", "also editable HUD, Save, Load, Settings and Backlog TSX"],
+      ["prismatix create my-game --name \"My Game\" --locale zh-TW --width 1920 --height 1080", ""],
+      ["prismatix create my-game --empty", "no sample character, backgrounds or story"],
+    ],
+    args: [{name: "folder", kind: "dir", optional: true}],
+    options: [
+      {name: "name", kind: "string", placeholder: "<title>", description: "The game's title"},
+      {name: "id", kind: "string", placeholder: "<id>", description: "Project id (default: from the folder name)"},
+      {name: "locale", kind: "string", placeholder: "<tag>", default: "zh-TW", description: "Story locale tag; it does not translate the template"},
+      {name: "width", kind: "integer", placeholder: "<px>", default: "1280", range: [1, 16384],
+        invalid: "--width must be an integer from 1 to 16384", description: "Screen width"},
+      {name: "height", kind: "integer", placeholder: "<px>", default: "720", range: [1, 16384],
+        invalid: "--height must be an integer from 1 to 16384", description: "Screen height"},
+      {name: "template", kind: "string", placeholder: "<name>", choices: ["minimal", "adv"], default: "minimal",
+        invalid: "--template must be minimal or adv", description: "adv also copies the stock screens as editable TSX"},
+      {name: "empty", kind: "flag", description: "Start without the sample story, character and backgrounds"},
+      {name: "package-manager", kind: "string", placeholder: "<pm>", choices: ["pnpm", "npm"],
+        invalid: "--package-manager must be npm or pnpm", description: "Install the project's tools with pnpm or npm"},
+      runtime,
+    ],
+    seeAlso: ["dev", "add"],
+  },
+  {
+    name: "dev", group: "start", project: "positional",
+    summary: "Live Preview that rebuilds and replays the story after every save",
+    usage: ["prismatix dev [project] [options]"],
+    description: [
+      "Watches the project and replays it in the Preview window after every successful edit. A syntax error",
+      "keeps the last good version playing and shows the error. Nothing is packaged; Save and Load slots last",
+      "until the next rebuild. Press Ctrl+C to stop.",
+      "--json: stderr carries NDJSON records (event diagnostic, progress, dev.rebuild start/done,",
+      "dev.preview start/exit, dev.watching); stdout carries the PreviewHost protocol.",
+    ],
+    examples: [
+      ["prismatix dev", "the project in this folder"],
+      ["prismatix dev my-game --at chapter2:120", "start at a line; also a label or Story/zh-TW/chapter2.pxstory:120"],
+      ["prismatix dev --route settings", "show that registered screen instead of the title"],
+    ],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      {name: "at", kind: "string", placeholder: "<scene:line>", description: "Start at a scene, line or label and stay there across edits"},
+      {name: "route", kind: "string", placeholder: "<route>", description: "Show this registered UI screen instead of the title"},
+      {name: "debounce", kind: "integer", placeholder: "<ms>", default: "150", range: [50, 10_000],
+        invalid: "--debounce must be an integer from 50 to 10000", description: "Wait this long after a save before rebuilding"},
+      {name: "once", kind: "flag", description: "Build, show once and exit (checks apply/play and shutdown)"},
+      {name: "smoke", kind: "flag", description: "Same as --once"},
+      uiRegistry, runtime, previewHost,
+    ],
+    seeAlso: ["run", "validate"],
+  },
+  {
+    name: "add", group: "start", project: "option",
+    summary: "Add a character, a scene, another platform's runtime or the Web Player",
+    usage: [
+      "prismatix add character <alias> [--from <folder>] [--name <display name>]",
+      "prismatix add scene <id> [--chapter <chapter-id>] [--title <title>]",
+      "prismatix add platform <platform...|all> [--from <tarball|dir>]",
+      "prismatix add platform --check",
+      "prismatix add web-player [--check]",
+    ],
+    description: [
+      "character: normal.png (or default/neutral) becomes the default expression; without --from the",
+      "character has no sprite. scene: writes the scene for every locale and lists it in the story index.",
+      "platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's",
+      "version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;",
+      "--from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the",
+      "project can pack for. web-player: adds @prismatix/web-player at exactly this CLI's version with the",
+      "project's package manager, for pack --target web; --check only reports whether it is there.",
+    ],
+    examples: [
+      ["prismatix add character hero --from art/hero", ""],
+      ["prismatix add scene chapter2 --chapter chapter-1 --title \"After school\"", ""],
+      ["prismatix add platform linux-x64", "then pack --platform linux-x64"],
+    ],
+    subcommands: [
+      {name: "character", summary: "Register a character from a folder of expression images", args: [{name: "alias", kind: "string"}]},
+      {name: "scene", summary: "Add a scene to every locale and the story index", args: [{name: "id", kind: "string"}]},
+      {name: "platform", summary: "Install another desktop platform's runtime for pack --platform",
+        args: [{name: "platform", kind: "string", variadic: true, optional: true, choices: [...desktopPlatformNames, "all"]}]},
+      {name: "web-player", summary: "Add @prismatix/web-player for pack --target web", args: []},
+    ],
+    usageError: "Use prismatix add character <alias> [--from <folder>], prismatix add scene <id>, " +
+      "prismatix add web-player [--check] or prismatix add platform <platform>",
+    options: [
+      project(),
+      {name: "from", kind: "path", placeholder: "<path>", description: "character: folder of expression images; platform: package tarball or runtime"},
+      {name: "name", kind: "string", placeholder: "<name>", description: "character: display name"},
+      {name: "chapter", kind: "string", placeholder: "<chapter-id>", description: "scene: chapter of the story index to list it in"},
+      {name: "title", kind: "string", placeholder: "<title>", description: "scene: its title"},
+      {name: "check", kind: "flag", description: "platform, web-player: only report what is installed"},
+    ],
+    rules: [
+      {kind: "check", test: ({positional, flags}) => positional[0] === "platform" && positional.length === 1 && !flags.has("check")
+        ? "Use prismatix add platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all> [--from <tarball|dir>], " +
+          "or prismatix add platform --check to list what is installed" : undefined},
+      {kind: "check", test: ({positional}) => positional[0] === "platform" && positional.length > 1
+        ? checkPlatformList(positional.slice(1)).error : undefined},
+      {kind: "check", test: ({positional, values}) => positional[0] === "platform" && values.has("from") && positional.length !== 2
+        ? "--from installs exactly one platform" : undefined},
+      {kind: "requires", option: "check", requires: {subcommand: ["web-player", "platform"]},
+        message: "--check only applies to add web-player and add platform"},
+    ],
+    seeAlso: ["eject", "import"],
+  },
+  {
+    name: "eject", group: "start", project: "option",
+    summary: "Copy a built-in Player screen into the project as editable TSX",
+    usage: ["prismatix eject ui <title|hud|backlog|save|load|gallery|settings|video|all> [--force]"],
+    description: [
+      "Writes Content/UI/<Route>.tsx, scaled to the project's resolution, and registers it in uiEntryPoints.",
+      "It lowers to exactly the built-in screen, so you restyle from a working screen.",
+    ],
+    examples: [["prismatix eject ui hud", ""], ["prismatix eject ui all --force", "overwrite earlier copies"]],
+    subcommands: [{name: "ui", summary: "Copy a stock screen as TSX",
+      args: [{name: "route", kind: "string", choices: [...builtinRouteNames, "all"]}]}],
+    usageError: "Use prismatix eject ui <route|all>",
+    options: [project(), {name: "force", kind: "flag", short: "f", description: "Overwrite a screen ejected before"}, runtime],
+  },
+  {
+    name: "import", group: "start", project: "import",
+    summary: "Convert another engine's game or a writers' Markdown draft into Story",
+    usage: [
+      "prismatix import artemis <extracted-game> [project] [--config <file>] [--long-forms]",
+      "prismatix import screenplay <draft.md | https://...> [project] [--config <file>]",
+    ],
+    description: [
+      "artemis: <extracted-game> holds script/*.ast and system/table/list_windows.tbl. The project's",
+      "assets.original folder (default Assets/Original) must already mirror the game's image/, sound/ and",
+      "movie files. Game-specific tables come from <project>/artemis-import.json; stock tags need none.",
+      "Writes Story/<locale>/*.pxstory with .pxids.json sidecars, the story index, Characters/, layered",
+      "portraits, the game catalog, prismatix.json characters/storyAssets and a conversion report.",
+      "Re-running keeps earlier save IDs when only command spellings changed; --long-forms spells every",
+      "argument by name, as the first importers did.",
+      "",
+      "screenplay: a heading per scene, a speaker tag before what someone says, ~~cut passages~~ dropped.",
+      "Names map to character aliases and staging is inserted before the line whose text it names; both",
+      "come from <project>/screenplay-import.json. Each scene ends with [jump scene=next]. Re-import after",
+      "the writers edit the draft: a save on an unchanged line keeps resuming.",
+    ],
+    subcommands: [
+      {name: "artemis", summary: "Convert an extracted Artemis game",
+        args: [{name: "extracted-game", kind: "dir"}, {name: "project", kind: "dir", optional: true}]},
+      {name: "screenplay", summary: "Turn a writers' Markdown draft into scenes",
+        args: [{name: "draft", kind: "path"}, {name: "project", kind: "dir", optional: true}]},
+    ],
+    usageError: "Use prismatix import <format> <source> [project]; quote paths containing spaces",
+    options: [
+      {name: "config", kind: "path", placeholder: "<file>", description: "Import settings (default <project>/<format>-import.json)"},
+      {name: "long-forms", kind: "flag", description: "artemis: spell every command argument by name"},
+    ],
+  },
+  {
+    name: "validate", group: "check", project: "positional",
+    summary: "Check Story, UI, catalog and resources without writing anything",
+    usage: ["prismatix validate [project] [options]"],
+    description: [
+      "Prints {valid, engineVersion, project, resourceFiles, ...} on stdout when the project is valid;",
+      "diagnostics go to stderr. --target also checks the extensions against a build target, as pack does.",
+    ],
+    examples: [["prismatix validate", ""], ["prismatix validate my-game --target android", ""]],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      targetOption,
+      {name: "platform", kind: "string", placeholder: "<list>", repeatable: true,
+        description: "With --target desktop: the desktop platforms to check native extensions for"},
+      uiRegistry, runtime,
+    ],
+    rules: [{kind: "requires", option: "platform", requires: {option: "target", equals: "desktop"},
+      message: "validate --platform requires --target desktop"}],
+    seeAlso: ["dev", "build"],
+  },
+  {
+    name: "build", group: "check", project: "positional",
+    summary: "Build a playable game folder for this computer (or only the compiled artifact)",
+    usage: ["prismatix build [project] [options]", "prismatix build [project] --artifact-only [--output <dir>]"],
+    description: [
+      "Writes a desktop distribution (Player, game content and its libraries) in dist/<project id>; players",
+      "need neither Node.js nor the SDK. --artifact-only writes just the compiled game (default",
+      ".prismatix/build) for a later pack --artifact.",
+      "",
+      ...transcodeNote,
+    ],
+    examples: [
+      ["prismatix build", ""],
+      ["prismatix build my-game --output \"release/First Light\"", ""],
+      ["prismatix build --artifact-only -o .prismatix/artifact", ""],
+    ],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      {name: "artifact-only", kind: "flag", description: "Write only the compiled game, not a distribution"},
+      {name: "distribution", kind: "flag", description: "Write a distribution (the default)"},
+      ...distributionOptions,
+    ],
+    rules: [...artifactOnlyRules, artifactRule],
+    seeAlso: ["run", "pack", "release"],
+  },
+  {
+    name: "run", aliases: ["play"], group: "check", project: "positional",
+    summary: "Build the game and start the real Player (--dev: fast, for this computer)",
+    usage: [
+      "prismatix run [project] [options]",
+      "prismatix run [project] --dev [--json]                 an editor's Play button",
+      "prismatix run [project] --at <scene|scene:line|scene:label|Story/file.pxstory:line> [--json]",
+    ],
+    description: [
+      "Without --dev, run builds a full distribution in dist/<project id> (as build does) and starts it.",
+      "",
+      "--dev compiles into <project>/.prismatix/run-artifact and starts the Player from <project>/.prismatix/run",
+      "without packing: that folder holds only the Player and its manifest (Packager looseContent), and the",
+      "Player reads the compiled game from the artifact and every image, sound and font from the project",
+      "folder (PRISMATIX_CONTENT_FALLBACK). The Packager does not validate again what the build just compiled.",
+      "When nothing changed since the last run the previous one is kept and the game starts at once. An --output",
+      "inside <project>/.prismatix implies --dev. Dev packages are for this machine only: they never record",
+      "release lineage and do not run on their own. They share the game's saves. --pack-media packs everything",
+      "into archives instead, as a distribution does (without compression unless --compression says so).",
+      "When no file the last --dev build read has changed (sizes and times, and the folders it looked into),",
+      "the build is skipped and the game starts from the existing artifact. --prepare builds without starting",
+      "the game, so an editor can bring Play up to date after a save and the next run starts at once.",
+      "--at opens the real game at a Story position (implies --dev): the Player skips its splashes and title",
+      "and replays the story there at once, choosing the options that lead there, so background, characters,",
+      "music and variables are what playing there shows. A scene reached only from a screen (a chapter menu)",
+      "is replayed from its own first line; when nothing reaches the line, PXCLI1315 says why and the scene",
+      "plays from its first line.",
+      "The game closes when this command exits or is killed (PRISMATIX_EXIT_WITH_PROCESS), so an editor's",
+      "Stop needs only to end this process.",
+      "--json: stderr is NDJSON: event diagnostic, progress, run.build start/done (output, retained,",
+      "    durationMs), run.player start (pid, qa)/exit (pid, exitCode) and run.at (reached, line, branchPath).",
+    ],
+    examples: [
+      ["prismatix play --dev", "build quickly and play on this computer"],
+      ["prismatix run --at chapter2:after_school", "open the real game at a label"],
+      ["prismatix run", "build the full distribution and play it"],
+    ],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      {name: "dev", kind: "flag", description: "Fast build for this computer in .prismatix/run; media stays in the project"},
+      {name: "at", kind: "string", placeholder: "<scene:line>", description: "Open the game at a Story position (implies --dev)"},
+      {name: "pack-media", kind: "flag", description: "With --dev: pack media into archives as a distribution does"},
+      {name: "prepare", kind: "flag", description: "With --dev: build without starting the game"},
+      ...distributionOptions,
+    ],
+    rules: [artifactRule],
+    seeAlso: ["dev", "build"],
+  },
+  {
+    name: "test", group: "check", project: "none",
+    summary: "Run journey scripts against a packaged QA Player",
+    usage: ["prismatix test [journey...] [options]"],
+    description: testHelp.slice(3),
+    examples: [["prismatix test", "every tests/journeys/* script"], ["prismatix test tests/journeys/choice.ts --keep-data", ""]],
+    args: [{name: "journey", kind: "path", optional: true, variadic: true}],
+    options: [
+      project(),
+      {name: "package", kind: "dir", placeholder: "<dir>", description: "The QA distribution (default dist/<project id>)"},
+      {...player, description: "PrismatiXPlayerQA executable to run instead of a package"},
+      output("Where screenshots go (default .prismatix/test-results)"),
+      {name: "timeout", kind: "integer", placeholder: "<ms>", description: "Time limit per journey (default 180000)"},
+      {name: "data-root", kind: "dir", placeholder: "<dir>", description: "Share one user-data folder between journeys"},
+      {name: "working-directory", kind: "dir", placeholder: "<dir>", description: "The Player's working folder"},
+      {name: "keep-data", kind: "flag", description: "Keep each journey's user data"},
+    ],
+  },
+  {
+    name: "ids", group: "check", project: "positional",
+    summary: "Write or check the stable save identities of Story lines",
+    usage: ["prismatix ids [project] [--check | --write]", "prismatix ids [project] --sync [--write] [--accept-removals]"],
+    description: [
+      "Every executable Story line has a stable ID so saves keep loading across releases. --sync reviews",
+      "the external .pxids.json maps after adding or removing lines (a dry run unless --write).",
+    ],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      {name: "check", kind: "flag", description: "Fail when identities are missing or stale"},
+      {name: "write", kind: "flag", description: "Write the identities"},
+      {name: "sync", kind: "flag", description: "Update external identity maps after editing lines"},
+      {name: "accept-removals", kind: "flag", description: "With --sync --write: accept removed lines"},
+      {name: "external", kind: "flag", description: "Keep identities in .pxids.json maps beside the Story"},
+      {name: "inline", kind: "flag", description: "Keep identities as [id] lines in the Story"},
+      {name: "document-id", kind: "string", placeholder: "<id>", description: "Document id the identities belong to"},
+      {name: "prefix", kind: "string", placeholder: "<prefix>", description: "Prefix of new identities (default auto)"},
+      {name: "backup", kind: "path", placeholder: "<dir>", description: "Where to keep the replaced files"},
+    ],
+  },
+  {
+    name: "ui", group: "check", project: "ui",
+    summary: "Compile one TSX screen or component the way build does, for editors",
+    usage: ["prismatix ui compile <file.tsx> --json [--project <dir>] [--kind scene|component]"],
+    description: [
+      "Prints {valid, path, kind, document, nodes: [{index, id, name, span, identity}], diagnostics, dependencies}:",
+      "the canonical UI document, each node's JSX element span (start and end), how its id was derived, and diagnostics.",
+    ],
+    subcommands: [{name: "compile", summary: "Compile a TSX file", args: [{name: "file", kind: "path"}]}],
+    usageError: "Use prismatix ui compile <file.tsx> [--project <dir>]; quote paths containing spaces",
+    options: [project("The project (default: the nearest folder above the file with prismatix.json)"),
+      {name: "kind", kind: "string", placeholder: "<kind>", choices: ["scene", "component"], description: "What the file defines"}],
+  },
+  {
+    name: "release", group: "ship", project: "positional",
+    summary: "Validate, build, pack and verify a release in one step",
+    usage: ["prismatix release [project] [options]"],
+    description: [
+      "What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in",
+      ".prismatix-release/lineage.json (commit it so later releases keep loading players' saves).",
+      "Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.",
+    ],
+    examples: [["prismatix release", ""], ["prismatix release my-game -o \"release/First Light\"", ""]],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: distributionOptions.filter((option) => option.name !== "artifact"),
+    rules: [],
+    seeAlso: ["pack", "create-patch", "create-overlay"],
+  },
+  {
+    name: "pack", group: "ship", project: "positional",
+    summary: "Package a game for desktop platforms, Android or the web",
+    usage: [
+      "prismatix pack [project] [--artifact <dir>] [--output <dir>]",
+      "prismatix pack [project] --artifact <dir> --check [--verify-media]",
+      "prismatix pack [project] --platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all>[,...] [--archive]",
+      "prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]",
+      "prismatix pack [project] --target web [--web-renderer webgl2|webgpu]",
+    ],
+    description: [
+      "Without --artifact, pack builds first. --platform packs for other desktop platforms too: it compiles",
+      "once, then writes <output>/<platform> (default dist/<platform>) for each; --platform may repeat.",
+      "Another platform's runtime comes from `prismatix add platform <platform>`. --archive also writes",
+      "<name>-<platform>.zip (.tar.gz for Linux) beside each folder; a macOS or Linux pack made on Windows",
+      "always gets one, since only the archive keeps the executable bit. macOS .apps are signed ad hoc",
+      "(codesign on a Mac, rcodesign elsewhere) or with PRISMATIX_MACOS_P12 by Developer ID.",
+      "--target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs",
+      "JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.",
+      "--target web exports the WASM Player (webgl2 by default, or webgpu) with the project's",
+      "@prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.",
+      "",
+      ...transcodeNote,
+    ],
+    examples: [
+      ["prismatix pack --platform all --archive", "every desktop platform, zipped"],
+      ["prismatix pack --artifact .prismatix/artifact --check", "validate without writing a distribution"],
+      ["prismatix pack -t web", "browser version (docs/web-export.md)"],
+    ],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      targetOption,
+      {name: "platform", kind: "string", placeholder: "<list>", repeatable: true,
+        description: "Desktop platforms to pack for (win32-x64, linux-x64, darwin-x64, darwin-arm64, all)"},
+      {name: "archive", kind: "flag", description: "Also write a .zip (.tar.gz for Linux) of each platform folder"},
+      {name: "check", kind: "flag", description: "Validate the artifact as packing would, without writing"},
+      {name: "verify-media", kind: "flag", description: "With --check: also decode every image and sound"},
+      ...distributionOptions,
+      {name: "android-player", kind: "dir", placeholder: "<dir>", description: "Android: the prebuilt arm64-v8a Player"},
+      {name: "gradle", kind: "path", placeholder: "<file>", description: "Android: the Gradle executable"},
+      {name: "android-sdk", kind: "dir", placeholder: "<dir>", env: "ANDROID_HOME", description: "Android: the Android SDK"},
+      {name: "debug", kind: "flag", description: "Android: a debug APK even when a release keystore is set"},
+      {name: "web-player", kind: "dir", placeholder: "<dir>", description: "Web: a WASM Player folder to use"},
+      {name: "web-renderer", kind: "string", placeholder: "<renderer>", choices: webRendererNames, default: "webgl2",
+        invalid: "--web-renderer must be webgl2 or webgpu", description: "Web: the renderer"},
+      {name: "web-package", kind: "dir", placeholder: "<dir>", description: "Web: export this desktop distribution instead of packing one"},
+      {name: "ffmpeg", kind: "path", placeholder: "<file>", description: "Web: ffmpeg for movie conversion"},
+    ],
+    rules: [
+      ...packCheckRules,
+      ...["web-player", "web-renderer", "web-package", "ffmpeg"].map((option): Rule =>
+        ({kind: "requires", option, requires: web, message: `--${option} requires --target web`})),
+      {kind: "conflicts", options: ["check", "target"], when: web, message: "--check cannot be combined with --target web"},
+      ...["android-player", "gradle", "android-sdk", "debug"].map((option): Rule =>
+        ({kind: "requires", option, requires: android, message: `--${option} requires --target android`})),
+      {kind: "conflicts", options: ["check", "target"], when: android, message: "--check cannot be combined with --target android"},
+      {kind: "conflicts", options: ["previous-package", "target"], when: android,
+        message: "--previous-package cannot be combined with --target android"},
+      ...["platform", "archive"].map((option): Rule => ({kind: "requires", option,
+        requires: {not: {option: "target", equals: ["web", "android"]}},
+        message: "--platform and --archive apply to desktop packs (--target desktop)"})),
+      {kind: "check", test: ({values}) => {
+        const platforms = values.get("platform");
+        if (platforms === undefined || !values.has("previous-package")) return undefined;
+        const checked = checkPlatformList([platforms]);
+        return checked.error ?? (checked.count > 1
+          ? "--previous-package names one distribution; pack one platform at a time with it" : undefined);
+      }},
+      artifactRule,
+    ],
+    seeAlso: ["build", "release", "add"],
+  },
+  {
+    name: "verify-package", group: "ship", project: "none",
+    summary: "Verify every archive and resource hash of a distribution",
+    usage: ["prismatix verify-package <distribution>"],
+    args: [{name: "distribution", kind: "dir"}],
+    options: [runtime, packager],
+  },
+  {
+    name: "plan-patch", group: "ship", project: "none", namedPathsOnly: true,
+    summary: "Compare two distributions and report what a patch would carry",
+    usage: ["prismatix plan-patch --base <old> --target <new> [--verify-contents]"],
+    options: [
+      {name: "base", kind: "dir", placeholder: "<dir>", description: "The shipped distribution"},
+      {name: "target", kind: "dir", placeholder: "<dir>", description: "The new distribution"},
+      {name: "verify-contents", kind: "flag", description: "Verify both distributions' archives first"},
+      runtime, packager,
+    ],
+  },
+  {
+    name: "create-patch", group: "ship", project: "none", namedPathsOnly: true,
+    summary: "Create an update bundle between two distributions",
+    usage: ["prismatix create-patch --base <old> --target <new> --output <bundle>"],
+    options: [
+      {name: "base", kind: "dir", placeholder: "<dir>", description: "The shipped distribution"},
+      {name: "target", kind: "dir", placeholder: "<dir>", description: "The new distribution"},
+      output("Where to write the bundle", "<bundle>"),
+      runtime, packager,
+    ],
+  },
+  {
+    name: "apply-patch", group: "ship", project: "none", namedPathsOnly: true,
+    summary: "Apply an update bundle to a distribution",
+    usage: ["prismatix apply-patch --base <old> --patch <bundle> (--output <dir> | --in-place)"],
+    options: [
+      {name: "base", kind: "dir", placeholder: "<dir>", description: "The installed distribution"},
+      {name: "patch", kind: "path", placeholder: "<bundle>", description: "The bundle from create-patch"},
+      output("Where to write the patched distribution"),
+      {name: "in-place", kind: "flag", description: "Patch --base itself"},
+      runtime, packager,
+    ],
+  },
+  {
+    name: "create-overlay", group: "ship", project: "none", namedPathsOnly: true,
+    summary: "Create a signed patch.pdx overlay for an installed distribution",
+    usage: [
+      "prismatix create-overlay --base <distribution> --artifact <artifact> --output <patch.pdx> [--signing-key <key>]",
+      "prismatix create-overlay --base <distribution> --target <distribution> --output <patch.pdx>",
+      "prismatix create-overlay --base <distribution> --artifact <artifact> --check",
+      "prismatix create-overlay --base <distribution> --updates-dir <signed updates> --artifact <artifact> --output <patch2.pdx> --signing-key <key>",
+    ],
+    description: ["--check verifies and counts the changes without writing a PDX."],
+    options: [
+      {name: "base", kind: "dir", placeholder: "<dir>", description: "The installed distribution"},
+      {name: "target", kind: "dir", placeholder: "<dir>", description: "A newer distribution to diff against"},
+      {name: "artifact", kind: "dir", placeholder: "<dir>", description: "A newer compiled artifact (no target distribution needed)"},
+      {name: "updates-dir", kind: "dir", placeholder: "<dir>", description: "Earlier signed overlays to chain after"},
+      output("Where to write the overlay", "<patch.pdx>"),
+      {name: "signing-key", kind: "path", placeholder: "<file>", description: "Private overlay key (overlay-keygen)"},
+      {name: "optional-id", kind: "string", placeholder: "<id>", description: "Make this an optional overlay with this id"},
+      {name: "check", kind: "flag", description: "With --artifact: count the changes without writing"},
+      runtime, packager, player,
+    ],
+  },
+  {
+    name: "verify-overlay", group: "ship", project: "none", namedPathsOnly: true,
+    summary: "Verify an overlay against its base distribution",
+    usage: ["prismatix verify-overlay --base <distribution> --patch <patch.pdx> [--require-signature]"],
+    options: [
+      {name: "base", kind: "dir", placeholder: "<dir>", description: "The installed distribution"},
+      {name: "patch", kind: "path", placeholder: "<patch.pdx>", description: "The overlay"},
+      {name: "updates-dir", kind: "dir", placeholder: "<dir>", description: "Earlier overlays it chains after"},
+      {name: "require-signature", kind: "flag", description: "Fail on an unsigned overlay"},
+      runtime, packager,
+    ],
+  },
+  {
+    name: "overlay-keygen", group: "ship", project: "none", namedPathsOnly: true,
+    summary: "Create an overlay signing key pair",
+    usage: ["prismatix overlay-keygen --private <file> --public <file>"],
+    options: [
+      {name: "private", kind: "path", placeholder: "<file>", description: "Where to write the private key (keep it secret)"},
+      {name: "public", kind: "path", placeholder: "<file>", description: "Where to write the public key (for --publisher-key)"},
+      runtime, packager,
+    ],
+  },
+  {
+    name: "extension", group: "extensions", project: "extension",
+    summary: "Create, build, pack, share and install runtime extensions",
+    usage: extensionHelp.slice(1, 8).filter((line) => line.startsWith("prismatix")),
+    description: [...extensionHelp.slice(9), ...sharingHelp.filter((line) => !line.startsWith("prismatix") && !line.startsWith("    ["))],
+    examples: [
+      ["prismatix extension create my-fx --command greet", ""],
+      ["prismatix extension add owner/name", "install a shared extension"],
+      ["prismatix extension pack my-fx --owner me", ""],
+    ],
+    subcommands: [
+      {name: "create", summary: "Create an extension", args: [{name: "id", kind: "string"}], counts: [2]},
+      {name: "add-command", summary: "Declare one more Story command", args: [{name: "extension", kind: "string"}, {name: "id", kind: "string"}], counts: [3]},
+      {name: "add-action", summary: "Declare one more UI Action", args: [{name: "extension", kind: "string"}, {name: "id", kind: "string"}], counts: [3]},
+      {name: "types", summary: "Rewrite prismatix-extension.d.ts", args: [{name: "extension", kind: "string", optional: true}], counts: [1, 2]},
+      {name: "build", summary: "Bundle Studio sides", args: [{name: "extension", kind: "string", optional: true}], counts: [1, 2]},
+      {name: "list", summary: "List the project's extensions", args: [], counts: [1]},
+      {name: "pack", summary: "Pack an extension as a .pxext", args: [{name: "extension", kind: "string", optional: true}], counts: sharingArity.pack!},
+      {name: "add", summary: "Install a shared extension", args: [{name: "source", kind: "path"}], counts: sharingArity.add!},
+      {name: "remove", summary: "Remove an installed extension", args: [{name: "id", kind: "string"}], counts: sharingArity.remove!},
+      {name: "update", summary: "Update installed extensions", args: [{name: "id", kind: "string", optional: true}], counts: sharingArity.update!},
+      {name: "outdated", summary: "List extensions with newer versions", args: [], counts: sharingArity.outdated!},
+      {name: "verify", summary: "Verify installed extensions against the lock", args: [], counts: sharingArity.verify!},
+      {name: "inspect", summary: "Show what a package contains and may do", args: [{name: "source", kind: "path"}], counts: sharingArity.inspect!},
+      {name: "search", summary: "Search the registry", args: [{name: "query", kind: "string", optional: true}], counts: sharingArity.search!},
+      {name: "info", summary: "Show a registry package", args: [{name: "id", kind: "string"}], counts: sharingArity.info!},
+      {name: "publish", summary: "Publish a package to the registry", args: [{name: "file", kind: "path", optional: true}], counts: sharingArity.publish!},
+      {name: "yank", summary: "Yank a published version", args: [{name: "id@version", kind: "string"}], counts: sharingArity.yank!},
+      {name: "registry", summary: "Show or set the project's registry", args: [{name: "url", kind: "string", optional: true}], counts: sharingArity.registry!},
+      {name: "keygen", summary: "Create a key that signs native libraries", args: [{name: "key.pem", kind: "path"}], counts: sharingArity.keygen!},
+    ],
+    usageError: "Use prismatix extension create <id> | add-command <extension> <id> | " +
+      "add-action <extension> <id> | types [extension] | build [extension] | list | pack [extension] | add <source> | remove <id> | " +
+      "update [id] | outdated | verify | inspect <source> | search [query] | info <id> | publish [file] | " +
+      "yank <id@version> | registry [url]; see prismatix extension --help",
+    options: [
+      project(),
+      {name: "lang", kind: "string", placeholder: "<ts|js>", choices: ["ts", "js"], description: "create: TypeScript (default) or JavaScript"},
+      {name: "side", kind: "string", placeholder: "<side>", choices: ["game", "studio", "both"], description: "create: game, studio or both"},
+      {name: "command", kind: "string", placeholder: "<id,...>", description: "create: Story commands to declare"},
+      {name: "action", kind: "string", placeholder: "<id,...>", description: "create: UI Actions to declare"},
+      {name: "dir", kind: "path", placeholder: "<folder>", description: "create: folder (default Content/Extensions/<id>)"},
+      {name: "no-register", kind: "flag", description: "create: do not add it to the project's extensions"},
+      {name: "await", kind: "flag", description: "add-command: the command waits for its handler"},
+      {name: "owner", kind: "string", placeholder: "<owner>", description: "pack, publish: the package owner"},
+      output("pack: where to write the .pxext"),
+      {name: "include-source", kind: "flag", description: "pack: include TypeScript sources"},
+      {name: "signing-key", kind: "path", placeholder: "<key.pem>", env: "PRISMATIX_EXTENSION_SIGNING_KEY",
+        description: "pack: key that signs native libraries"},
+      {name: "registry", kind: "string", placeholder: "<url>", env: "PRISMATIX_EXTENSION_REGISTRY", description: "The extension registry"},
+      {name: "sha256", kind: "string", placeholder: "<hex>", description: "add: the expected package hash"},
+      {name: "yes", kind: "flag", short: "y", description: "add, update: install without asking"},
+      {name: "allow-native", kind: "flag", description: "add, update: accept native libraries (run outside the sandbox)"},
+      {name: "platform", kind: "string", placeholder: "<list>", description: "add, update, inspect, search: native platforms"},
+      {name: "to", kind: "string", placeholder: "<range>", description: "update: the version range to move to"},
+      {name: "reinstall", kind: "flag", description: "update: reinstall the locked version"},
+      {name: "capability", kind: "string", placeholder: "<name>", description: "search: only packages with this capability"},
+      {name: "page", kind: "string", placeholder: "<n>", description: "search: result page"},
+      {name: "undo", kind: "flag", description: "yank: restore the version"},
+      {name: "reason", kind: "string", placeholder: "<text>", description: "yank: why"},
+    ],
+    seeAlso: ["validate"],
+  },
+  {
+    name: "augment", group: "advanced", project: "positional",
+    summary: "Add declared files to a built artifact without editing ownership by hand",
+    usage: ["prismatix augment [project] --artifact <dir> --manifest <augmentation.json>"],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      {name: "artifact", kind: "dir", placeholder: "<dir>", description: "The compiled artifact to add to"},
+      {name: "manifest", kind: "path", placeholder: "<file>", description: "The augmentation manifest"},
+    ],
+  },
+  {
+    name: "inspect-save", group: "advanced", project: "none",
+    summary: "Decode a player's save file for support",
+    usage: [
+      "prismatix inspect-save <save> [--package <distribution folder | its Package folder | Package/manifest.json>]",
+      "prismatix inspect-save <save> --secret <legacy persistence secret>",
+    ],
+    args: [{name: "save", kind: "path"}],
+    options: [
+      {name: "package", kind: "path", placeholder: "<dir>", description: "The distribution the save belongs to"},
+      {name: "secret", kind: "string", placeholder: "<secret>", description: "A legacy persistence secret"},
+      runtime, player,
+    ],
+  },
+  {
+    name: "doctor", group: "help", project: "none",
+    summary: "Check Node, the native runtime, disk, paths and the project; for bug reports",
+    usage: ["prismatix doctor [project] [--json] [--offline]"],
+    description: [
+      "Each check reports ok, warn or fail with a fix. --json prints one JSON object to attach to a bug",
+      "report. The exit code is 1 when a check fails.",
+    ],
+    examples: [["prismatix doctor", ""], ["prismatix doctor my-game --json > doctor.json", "for a bug report"]],
+    args: [{name: "project", kind: "dir", optional: true}],
+    options: [
+      {name: "offline", kind: "flag", description: "Skip the network checks"},
+      {name: "no-validate", kind: "flag", description: "Skip the project validation"},
+      runtime, packager, player, previewHost,
+    ],
+  },
+  {
+    name: "completion", group: "help", project: "none",
+    summary: "Print a shell completion script",
+    usage: ["prismatix completion <bash|zsh|fish|powershell>"],
+    description: [
+      "bash:        prismatix completion bash > ~/.local/share/bash-completion/completions/prismatix",
+      "zsh:         prismatix completion zsh > \"${fpath[1]}/_prismatix\"",
+      "fish:        prismatix completion fish > ~/.config/fish/completions/prismatix.fish",
+      "PowerShell:  prismatix completion powershell | Out-String | Invoke-Expression   (add it to $PROFILE)",
+    ],
+    subcommands: completionShells.map((shell) => ({name: shell, summary: `${shell} completion script`, args: []})),
+    usageError: "Use prismatix completion <bash|zsh|fish|powershell>",
+    options: [],
+  },
+  {
+    name: "version", group: "help", project: "none",
+    summary: "Show the CLI version and the engine and runtime versions it finds",
+    usage: ["prismatix version [--json]", "prismatix --version", "prismatix -v"],
+    options: [],
+  },
+  {
+    name: "help", group: "help", project: "none",
+    summary: "Show help for a command",
+    usage: ["prismatix help [command]"],
+    args: [{name: "command", kind: "string", optional: true}],
+    options: [],
+  },
+];
+
+/** The options every command accepts. */
+export const globalOptions: readonly OptionSpec[] = [
+  {name: "help", kind: "flag", short: "h", description: "Show this help"},
+  {name: "json", kind: "flag", description: "Machine-readable output: results on stdout, NDJSON records on stderr"},
+];
+
+/** The commands `prismatix --help` lists first. */
+export const mostUsed: readonly (readonly [string, string])[] = [
+  ["create my-game", "Create a project (asks for the rest in a terminal)"],
+  ["dev", "Live Preview; edits show up as you save"],
+  ["validate", "Check the whole project"],
+  ["play --dev", "Play the real game on this computer (run --dev)"],
+  ["release", "Build, pack and verify what you ship"],
+];
+
+/** What dev, run, build, pack and release each produce, for help and docs. */
+export const whichCommand: readonly (readonly [string, string])[] = [
+  ["dev", "Preview window that reloads on save; writes nothing to ship"],
+  ["run --dev", "The real Player from .prismatix/run, fast, for this computer only"],
+  ["run", "Builds the full game in dist/<id>, then plays it"],
+  ["build", "The game folder in dist/<id> (--artifact-only: just the compiled game)"],
+  ["pack", "Packages for other platforms, Android or the web; also from an artifact"],
+  ["release", "validate + build + pack + verify, and records save lineage: what you ship"],
+];
+
+/** Exit codes, for help and docs. */
+export const exitCodes: readonly (readonly [number, string])[] = [
+  [0, "Success"],
+  [1, "The command failed (diagnostics, a failed build or check)"],
+  [2, "Invalid command line (unknown command or option, missing or bad value)"],
+  [130, "Cancelled or interrupted (Ctrl+C)"],
+];
+
+const byName = new Map<string, CommandSpec>();
+for (const command of commands) {
+  byName.set(command.name, command);
+  for (const alias of command.aliases ?? []) byName.set(alias, command);
+}
+
+/** The command a name or alias refers to. */
+export function findCommand(name: string): CommandSpec | undefined {
+  return byName.get(name);
+}
+
+/** Every option a command accepts, its own first, then the global ones. */
+export function commandOptions(command: CommandSpec): readonly OptionSpec[] {
+  return [...command.options, ...globalOptions];
+}

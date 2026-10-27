@@ -5,7 +5,7 @@
 
 import {existsSync} from "node:fs";
 import {readFile, writeFile} from "node:fs/promises";
-import {dirname, join, resolve} from "node:path";
+import {dirname, join} from "node:path";
 
 import {
   ENGINE_VERSION,
@@ -50,46 +50,10 @@ import {
 import {projectManifest} from "./extension-scaffold.js";
 import * as tui from "./tui.js";
 import {parseNativePlatformList, SIGNING_KEY_ENVIRONMENT, writeSigningKey} from "./extension-native.js";
+import {currentDirectory, resolvePath as resolve, writeStderr} from "./cli/io.js";
 
-export const sharingSubcommands = new Set(["pack", "add", "remove", "update", "outdated", "verify", "inspect", "search",
-  "info", "publish", "yank", "registry", "keygen"]);
-
-/** Subcommands that also work outside a project. */
-export const projectlessSubcommands = new Set(["search", "info", "publish", "yank", "inspect", "keygen"]);
-
-/** Allowed positional counts (including the subcommand). */
-export const sharingArity: Readonly<Record<string, readonly number[]>> = {
-  pack: [1, 2], add: [2], remove: [2], update: [1, 2], outdated: [1], verify: [1], inspect: [2], search: [1, 2],
-  info: [2], publish: [1, 2], yank: [2], registry: [1, 2], keygen: [2],
-};
-
-export const sharingHelp = [
-  "",
-  "Sharing (docs/extensions-sharing.md):",
-  "prismatix extension pack [extension] [--owner <owner>] [--output <dir>] [--include-source] [--signing-key <key.pem>]",
-  "prismatix extension add <owner/name[@range] | ./file.pxext | https://.../file.pxext | npm:<package>[@range]>",
-  "    [--yes] [--sha256 <hex>] [--registry <url>] [--allow-native] [--platform <list|all|host>]",
-  "prismatix extension remove <owner/name>",
-  "prismatix extension update [owner/name] [--to <range> | --reinstall] [--yes] [--platform <list>] [--allow-native]",
-  "prismatix extension outdated | verify",
-  "prismatix extension inspect <source> [--platform <list>]",
-  "prismatix extension search [query] [--capability <name>] [--platform <platform>] [--page <n>]",
-  "prismatix extension keygen <key.pem>              (a P-256 key that signs native libraries)",
-  "prismatix extension info <owner/name>",
-  "prismatix extension publish [file.pxext | extension] [--owner <owner>]   (token: PRISMATIX_REGISTRY_TOKEN)",
-  "prismatix extension yank <owner/name@version> [--undo] [--reason <text>]",
-  "prismatix extension registry [<url> | default | none]",
-  "",
-  "pack writes dist/extensions/<owner>-<name>-<version>.pxext from the extension's folder and its pxext.json",
-  "(--owner creates pxext.json). add checks the package's SHA-256, form and engine range, shows what it may",
-  "do and installs it into Extensions/<owner>/<name>/, registered and recorded in prismatix-extensions.lock;",
-  "nothing in a package runs at install time. The registry is --registry, PRISMATIX_EXTENSION_REGISTRY or",
-  `the project's settings["${REGISTRY_SETTING}"], else ${DEFAULT_REGISTRY} ("none" turns registries off).`,
-  "An extension with native libraries (docs/native-extensions.md) installs only with --allow-native, which",
-  "accepts code that runs outside the sandbox; --platform picks the native packs to fetch (this computer's",
-  "by default; android-arm64 for an Android build). pack signs its libraries with --signing-key or",
-  "PRISMATIX_EXTENSION_SIGNING_KEY.",
-];
+// The subcommands, their arity and help live in the command specification.
+export {projectlessSubcommands, sharingArity, sharingHelp, sharingSubcommands} from "./cli/spec.js";
 
 interface CommandOptions {
   readonly values: ReadonlyMap<string, string>;
@@ -113,7 +77,7 @@ function installOptions(options: CommandOptions, progress: (message: string) => 
     onProgress: progress,
     // Without a terminal (scripts, CI, --json, Studio) only --yes installs.
     ...(tui.canPrompt() ? {confirm: async (summary: string) => {
-      process.stderr.write(`${summary}\n`);
+      writeStderr(`${summary}\n`);
       const answer = await tui.confirm({message: "Install it?", initialValue: false});
       return answer === true;
     }} : {}),
@@ -174,7 +138,7 @@ export async function extensionSharingCommand(root: string | undefined, options:
   }
 
   if (subcommand === "inspect") {
-    const fetched = await fetchExtensionPackage(root ?? process.cwd(), first!, installOptions(options, progress));
+    const fetched = await fetchExtensionPackage(root ?? currentDirectory(), first!, installOptions(options, progress));
     const summary = root === undefined ? undefined : await summarizePackage(root, fetched);
     const manifest = fetched.contents.manifest!;
     const studio = studioSummary(manifest);

@@ -1,0 +1,93 @@
+// `prismatix add character | scene | platform | web-player`.
+import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
+import {machineOutput, writeStderr, writeStdout} from "../cli/io.js";
+import type {Options} from "../cli/parse.js";
+import {resolveProjectPath} from "../cli/project-path.js";
+import {cliVersion} from "../interactive.js";
+import {
+  addPlatformRuntime, hostPlatform, parsePlatformList, platformLabels, platformRuntimeStatus,
+} from "../platform-runtime.js";
+import {discoverRuntimeTool} from "../runtime-discovery.js";
+import {addCharacter, addScene} from "../scaffold.js";
+import {addProjectDependency} from "../starter.js";
+import {locateWebPlayer, webPlayerInstall, WebPlayerMissing, webPlayerPackageName} from "../web-export.js";
+
+/**
+ * `add web-player`: adds @prismatix/web-player at exactly this CLI's version
+ * to the project with its package manager, unless a matching one is already
+ * found; with --check it only reports what `pack --target web` would use.
+ */
+export async function addWebPlayerCommand(root: string, check: boolean): Promise<number> {
+  const find = () => locateWebPlayer(root).catch((error: unknown) => {
+    if (error instanceof WebPlayerMissing) return undefined;
+    throw error;
+  });
+  const install = await webPlayerInstall(root);
+  let found = await find();
+  const adding = found === undefined && !check;
+  if (adding) {
+    if (!machineOutput()) writeStderr(`Adding ${webPlayerPackageName}@${cliVersion} with ${install.manager}…\n`);
+    await addProjectDependency(root, install.manager, install.args, machineOutput());
+    found = await find();
+    if (found === undefined) throw new Error(`${install.command} finished but ${webPlayerPackageName}@${cliVersion} is still not found`);
+  }
+  const report = {installed: found !== undefined, required: cliVersion, install: install.command,
+    ...(found === undefined ? {} : {version: found.version, source: found.source, directory: found.directory})};
+  writeStdout(machineOutput() ? `${JSON.stringify({added: adding ? "web-player" : null, webPlayer: report})}\n`
+    : found === undefined ? `The Web Player is not installed; add it with \`${install.command}\` or \`prismatix add web-player\`.\n`
+    : `${adding ? "Added" : "Found"} the Web Player ${found.version} (${found.source}): ${found.directory}\n`);
+  return 0;
+}
+
+/**
+ * `add platform <platform...>`: installs other platforms' runtimes into the
+ * project for `pack --platform`; with --check (or for the host) it only
+ * reports which platforms the project can pack for.
+ */
+export async function addPlatformsCommand(root: string, options: Options): Promise<number> {
+  const requested = options.positional.length > 1 ? parsePlatformList(options.positional.slice(1)) : [];
+  const added = [];
+  if (!options.flags.has("check")) {
+    for (const platform of requested) {
+      if (platform === hostPlatform) continue;
+      if (!machineOutput()) writeStderr(`Adding the ${platformLabels[platform]} runtime (${platform})…\n`);
+      const from = options.values.get("from");
+      added.push(await addPlatformRuntime(root, platform, {...(from === undefined ? {} : {from}),
+        onProgress: (message) => progress({severity: "information", code: "PXCLI1274", platform, message})}));
+    }
+  }
+  const status = await platformRuntimeStatus(root, async () => {
+    const found = await discoverRuntimeTool("player");
+    return {source: found.source, path: found.path};
+  });
+  const shown = requested.length === 0 ? status : status.filter(item => requested.includes(item.platform));
+  writeStdout(machineOutput() ? `${JSON.stringify({added: added.map(item => item.platform), platforms: status})}\n`
+    : shown.map(item => `${item.installed ? "installed" : "missing  "}  ${item.platform.padEnd(13)}${item.label}` +
+      `${item.host ? " (this computer)" : ""}${item.installed ? `  ${item.source ?? ""}` : `  add it: ${item.install}`}` +
+      `${item.problem === undefined ? "" : `\n             ${item.problem}`}\n`).join(""));
+  return requested.length > 0 && shown.some(item => !item.installed) && !options.flags.has("check") ? 1 : 0;
+}
+
+export async function addCommand(options: Options): Promise<number> {
+  try {
+    const location = await resolveProjectPath(options.values.get("project"));
+    if (options.positional[0] === "platform") return await addPlatformsCommand(location.root, options);
+    if (options.positional[0] === "web-player") return await addWebPlayerCommand(location.root, options.flags.has("check"));
+    const [kind, name] = options.positional as [string, string];
+    const result = kind === "character"
+      ? await addCharacter(location.root, name, {
+        ...(options.values.has("from") ? {from: options.values.get("from")!} : {}),
+        ...(options.values.has("name") ? {name: options.values.get("name")!} : {})})
+      : await addScene(location.root, name, {
+        ...(options.values.has("chapter") ? {chapter: options.values.get("chapter")!} : {}),
+        ...(options.values.has("title") ? {title: options.values.get("title")!} : {})});
+    writeStdout(machineOutput() ? `${JSON.stringify({added: kind, name, ...result})}\n`
+      : [...result.created.map((path) => `Created ${path}`),
+        ...result.updated.map((path) => `Updated ${path}`), ""].join("\n"));
+    return 0;
+  } catch (error) {
+    printDiagnostics([diagnostic(options.positional[0] === "platform" ? "PXCLI1275" : "PXCLI1240", "add failed",
+      options.values.get("project"), String(error))]);
+    return 1;
+  }
+}

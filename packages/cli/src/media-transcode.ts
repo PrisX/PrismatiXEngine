@@ -6,6 +6,7 @@ import {extname, join} from "node:path";
 import type {ProjectTranscode} from "@prismatix/authoring-sdk";
 
 import {fingerprintFile} from "./output-safety.js";
+import {onStop} from "./cli/io.js";
 
 // distribution.transcode: smaller encodings of a project's PNG and Ogg/WAV
 // media for distribution builds. The Packager encodes (`--transcode`); this
@@ -157,17 +158,13 @@ function runTool(tool: string, args: readonly string[],
       for (const line of lines) if (line.trim().length > 0) onLine(line);
     });
     child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-65536); });
-    const interrupt = (): void => { child.kill(); };
-    process.once("SIGINT", interrupt);
-    process.once("SIGTERM", interrupt);
+    const releaseStop = onStop(() => { child.kill(); });
     child.on("error", (error) => {
-      process.removeListener("SIGINT", interrupt);
-      process.removeListener("SIGTERM", interrupt);
+      releaseStop();
       reject(error);
     });
     child.on("close", (code) => {
-      process.removeListener("SIGINT", interrupt);
-      process.removeListener("SIGTERM", interrupt);
+      releaseStop();
       if (pending.trim().length > 0) onLine(pending);
       accept({code: code ?? 1, stderr});
     });

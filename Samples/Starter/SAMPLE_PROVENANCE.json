@@ -5,7 +5,7 @@
   "files": [
     {
       "path": ".gitignore",
-      "sha256": "07b7c7af2d0b97c9298c8636079b024c9eb44d02d4b0d8be73e450b20f6043e3",
+      "sha256": "43e673c757143a890aaaaf11c233501accf5aa128a05b1f3c56520589dc7cefe",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },

@@ -1,0 +1,192 @@
+// `prismatix pack`: desktop platforms, Android (Gradle) and the web.
+import {mkdtemp, rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {basename, join} from "node:path";
+import {type ProjectDistribution, projectDistributionError} from "@prismatix/authoring-sdk";
+import {
+  AndroidExportError, androidSettings, checkAndroidInputs, checkKeystoreEnvironment, claimAndroidOutput,
+  collectAndroidOutputs, findAndroidSdk, findGradle, resolveAndroidPlayer, runGradle, stageGradleProject,
+  templateSdlVersion,
+} from "../android-export.js";
+import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
+import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
+import type {Options} from "../cli/parse.js";
+import {resolveProjectPath} from "../cli/project-path.js";
+import {hostPlatform, parsePlatformList} from "../platform-runtime.js";
+import {object, readJson} from "../project/common.js";
+import {JsxAuthoringFailure} from "../project/jsx.js";
+import {PackagerFailure} from "../project/native.js";
+import {
+  archivePackedDistribution, checkExtensionTargets, checkNativeUserFiles, packPlatforms, packProject,
+} from "../project/pack.js";
+import {exportWeb, locateWebPlayer, resolveWebPlayer, WebPlayerMissing, type WebRenderer} from "../web-export.js";
+
+// pack --target android: a desktop-format package under <output>/build/package,
+// then the Gradle template turns it and the prebuilt Android Player into an
+// APK (and an AAB when a release keystore is configured).
+export async function androidPackCommand(options: Options): Promise<number> {
+  try {
+    const location = await resolveProjectPath(options.positional[0]);
+    await checkExtensionTargets(location.root, {kind: "android"});
+    await checkNativeUserFiles(location.root, ["android-arm64"]);
+    const raw = location.manifestExists ? object(await readJson(location.projectPath)) : undefined;
+    if (raw?.distribution !== undefined) {
+      const error = projectDistributionError(raw.distribution);
+      if (error !== undefined)
+        throw new PackagerFailure([diagnostic("PXCLI1221", error, location.projectPath)]);
+    }
+    const androidConfig = (raw?.distribution as ProjectDistribution | undefined)?.android;
+    const release = androidConfig?.keystore !== undefined && !options.flags.has("debug");
+    const authoredVersion = typeof raw?.version === "string" ? raw.version : undefined;
+    const facts = (id: string, name: string, width: number, height: number) => ({
+      root: location.root, id, name, width, height,
+      ...(authoredVersion === undefined ? {} : {version: authoredVersion})});
+    // Check everything that does not need the packed game before packing it.
+    const early = androidSettings(facts("", "", 16, 9), androidConfig, release);
+    await checkAndroidInputs(early);
+    checkKeystoreEnvironment(early);
+    const playerOption = options.values.get("android-player");
+    if (playerOption === undefined)
+      throw new AndroidExportError("--target android needs --android-player <dir>",
+        "Build the android-arm64 preset and pass its android/shipped/arm64-v8a folder");
+    const player = await resolveAndroidPlayer(playerOption);
+    const javaSdl = await templateSdlVersion();
+    if (player.sdlVersion !== undefined && javaSdl !== undefined && player.sdlVersion !== javaSdl)
+      throw new AndroidExportError(`The Android Player uses SDL ${player.sdlVersion}, but the ` +
+        `template's Java glue is SDL ${javaSdl}`, "Use a CLI and Player from the same engine release");
+    const gradle = await findGradle(options.values.get("gradle"));
+    const androidSdk = await findAndroidSdk(options.values.get("android-sdk"));
+    const earlyId = typeof raw?.id === "string" ? raw.id : basename(location.root);
+    const output = resolve(options.values.get("output") ?? join(location.root, "dist", `${earlyId}-android`));
+    await claimAndroidOutput(output, [location.root]);
+    if (!release)
+      progress({severity: "warning", code: "PXCLI1251", message: androidConfig?.keystore === undefined
+        ? "Warning: no distribution.android.keystore; building a debug-signed APK for testing only"
+        : "Building a debug-signed APK (--debug)"});
+
+    const packageDirectory = join(output, "build", "package");
+    const packOptions: Options = {values: new Map(options.values), flags: new Set(options.flags),
+      positional: [...options.positional]};
+    for (const name of ["target", "android-player", "gradle", "android-sdk"]) packOptions.values.delete(name);
+    packOptions.flags.delete("debug");
+    packOptions.values.set("output", packageDirectory);
+    const packed = await packProject(packOptions, {intermediate: true, nativePlatform: "android-arm64"});
+    const manifest = object(await readJson(join(packed.output, "Package", "manifest.json")));
+    const resolution = object(manifest?.resolution);
+    if (typeof manifest?.gameId !== "string" || typeof manifest.title !== "string" ||
+        typeof resolution?.width !== "number" || typeof resolution.height !== "number")
+      throw new AndroidExportError(`Unexpected package manifest in ${packed.output}`);
+    const settings = androidSettings(facts(manifest.gameId, manifest.title,
+      resolution.width, resolution.height), androidConfig, release);
+    const project = join(output, "build", "gradle");
+    progress({severity: "information", code: "PXCLI1252",
+      message: `Staging the Android project in ${project}`});
+    const staged = await stageGradleProject({project, settings, player,
+      distribution: packed.output, playerExecutable: basename(packed.player), androidSdk});
+    const tasks = release ? ["assembleRelease", "bundleRelease"] : ["assembleDebug"];
+    progress({severity: "information", code: "PXCLI1253",
+      message: `Running Gradle ${tasks.join(" ")} (${gradle})`});
+    const built = await runGradle(gradle, project, tasks);
+    if (built.code !== 0)
+      throw new AndroidExportError(`Gradle exited with code ${built.code}`,
+        built.tail.split(/\r?\n/u).filter((line) => line.trim().length > 0).slice(-12).join("\n"));
+    const outputs = await collectAndroidOutputs(project, output, manifest.gameId, release);
+    const summary = {packed: true, target: "android", buildType: release ? "release" : "debug",
+      apk: outputs.apk, ...(outputs.aab === undefined ? {} : {aab: outputs.aab}),
+      applicationId: settings.applicationId, versionCode: settings.versionCode,
+      versionName: settings.versionName, libraries: player.libraries, assets: staged.assets};
+    writeStdout(machineOutput() ? `${JSON.stringify(summary)}\n` : [
+      `Android ${summary.buildType} build ready: ${outputs.apk}`,
+      ...(outputs.aab === undefined ? [] : [`  App bundle: ${outputs.aab}`]),
+      `  ${settings.applicationId} ${settings.versionName} (${settings.versionCode}), ` +
+        `${player.libraries.length} native libraries, ${staged.assets} asset files`,
+      ""].join("\n"));
+    return 0;
+  } catch (error) {
+    printDiagnostics(error instanceof PackagerFailure || error instanceof JsxAuthoringFailure
+      ? error.diagnostics : error instanceof AndroidExportError
+        ? [diagnostic("PXCLI1250", error.message, options.positional[0], error.hint)]
+        : [diagnostic("PXCLI1250", "Android pack failed", options.positional[0], String(error))]);
+    return 1;
+  }
+}
+
+export async function packCommand(options: Options): Promise<number> {
+  if (options.values.get("target") === "android") return androidPackCommand(options);
+  if (options.values.get("target") === "web") return webPackCommand(options);
+  try {
+    const platformOption = options.values.get("platform");
+    if (platformOption !== undefined) {
+      const results = await packPlatforms(options, parsePlatformList([platformOption]));
+      const checked = results.every(result => result.validatedOnly === true);
+      writeStdout(machineOutput()
+        ? `${JSON.stringify(checked ? {validated: true, packed: false, platforms: results}
+          : {packed: true, platforms: results})}\n`
+        : results.map(result => result.validatedOnly === true
+          ? `Package preflight passed for ${result.platform}; no distribution was written.\n`
+          : `Packaged playable game for ${result.platform}: ${result.output}\n` +
+            (result.archive === undefined ? "" : `  archive: ${result.archive}\n`) +
+            (result.signature === undefined ? "" : `  macOS signature: ${result.signature}` +
+              `${result.notarized === true ? " (notarized)" : ""}\n`)).join(""));
+      return 0;
+    }
+    const location = await resolveProjectPath(options.positional[0]).catch(() => undefined);
+    if (location !== undefined) await checkNativeUserFiles(location.root, [hostPlatform]);
+    const result = await packProject(options);
+    let archive: string | undefined;
+    if (result.validatedOnly !== true && options.flags.has("archive")) {
+      const platforms = parsePlatformList(["host"]);
+      archive = (await archivePackedDistribution(result.output, result.name, platforms[0]!)).path;
+    }
+    writeStdout(machineOutput()
+    ? `${JSON.stringify(result.validatedOnly
+      ? {validated: true, packed: false,
+        deferredMediaCount: result.deferredMediaCount}
+      : {packed: true, ...result, ...(archive === undefined ? {} : {archive})})}\n`
+    : result.validatedOnly
+      ? `Package preflight passed; no distribution was written ` +
+        `(${result.deferredMediaCount} media hashes deferred).\n`
+      : `Packaged playable game: ${result.output}\n${archive === undefined ? "" : `  archive: ${archive}\n`}`);
+    return 0;
+  }
+  catch (error) {
+    printDiagnostics(error instanceof PackagerFailure || error instanceof JsxAuthoringFailure ? error.diagnostics :
+      [diagnostic("PXCLI1201", "Pack failed", options.positional[0], String(error))]);
+    return 1;
+  }
+}
+
+export async function webPackCommand(options: Options): Promise<number> {
+  let temporary: string | undefined;
+  try {
+    const location = await resolveProjectPath(options.positional[0]);
+    await checkExtensionTargets(location.root, {kind: "web"});
+    // Both renderers are experimental; WebGL2 runs in more browsers.
+    const renderer = (options.values.get("web-renderer") ?? "webgl2") as WebRenderer;
+    const playerDirectory = (await resolveWebPlayer(options.values.get("web-player") ??
+      (await locateWebPlayer(location.root)).directory, renderer)).root;
+    const output = resolve(options.values.get("output") ?? join(location.root, "dist", "web"));
+    let distribution = options.values.get("web-package");
+    if (!distribution) {
+      temporary = await mkdtemp(join(tmpdir(), "prismatix-web-"));
+      const values = new Map(options.values);
+      for (const name of ["target", "web-player", "web-renderer", "web-package", "ffmpeg"]) values.delete(name);
+      values.set("output", join(temporary, "package"));
+      distribution = (await packProject({values, flags: new Set(options.flags), positional: [...options.positional]},
+        {intermediate: true})).output;
+    }
+    const result = await exportWeb({projectRoot: location.root, distribution,
+      playerDirectory, renderer, output,
+      ...(options.values.has("ffmpeg") ? {ffmpeg: options.values.get("ffmpeg")!} : {}),
+      onProgress: message => progress({severity: "information", code: "PXCLI1261", message})});
+    writeStdout(machineOutput() ? `${JSON.stringify({packed: true, ...result})}\n`
+      : `Web game exported (${result.renderer}, experimental): ${result.output}\n  ${result.files} resource files, ${result.videos} videos\n`);
+    return 0;
+  } catch (error) {
+    printDiagnostics(error instanceof PackagerFailure || error instanceof JsxAuthoringFailure ? error.diagnostics :
+      error instanceof WebPlayerMissing ? [diagnostic("PXCLI1262", "The Web Player is not installed", options.positional[0],
+        error.message)] :
+      [diagnostic("PXCLI1260", "Web export failed", options.positional[0], String(error))]);
+    return 1;
+  } finally { if (temporary) await rm(temporary, {recursive: true, force: true}); }
+}

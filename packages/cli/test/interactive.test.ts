@@ -78,7 +78,8 @@ test("outside a project the menu offers create and help", async () => {
     const screen = finalScreen(run.stderr);
     assert.equal(run.code, 0, screen);
     assert.match(screen, /This folder is not a PrismatiX project\./u);
-    assert.match(screen, /Usage: prismatix/u);
+    // The full help goes to stdout, as `prismatix --help` prints it.
+    assert.match(run.stdout, /Most used/u);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
@@ -88,5 +89,6 @@ test("without a terminal the CLI never prompts", async () => {
   const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
   const run = spawnSync(process.execPath, [cli], {encoding: "utf8", input: ""});
   assert.equal(run.status, 0);
-  assert.match(run.stderr, /^Usage: prismatix/u);
+  assert.match(run.stdout, /^PrismatiX .*\n\nUsage/u);
+  assert.equal(run.stderr, "");
 });

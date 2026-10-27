@@ -2,7 +2,8 @@ import {createHash, randomUUID} from "node:crypto";
 import {createReadStream} from "node:fs";
 import filesystem from "node:fs/promises";
 import {lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from "node:fs/promises";
-import {basename, dirname, isAbsolute, join, relative, resolve} from "node:path";
+import {basename, dirname, isAbsolute, join, relative} from "node:path";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export const outputOwnershipMarker = ".prismatix-output.json";
 export const maxOutputMarkerBytes = 16 * 1024 * 1024;

@@ -15,7 +15,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {createWriteStream, existsSync} from "node:fs";
 import {lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
+import {dirname, isAbsolute, join, relative, sep} from "node:path";
 import {Readable} from "node:stream";
 import {pipeline} from "node:stream/promises";
 
@@ -54,6 +54,7 @@ import {hostPlatform, integrityMatches, registryUrl} from "./platform-runtime.js
 import {checkedUrl, RegistryClient, requireRegistry, type Located} from "./extension-registry.js";
 import {projectExtensions, projectManifest, registerText, type LocatedExtension} from "./extension-scaffold.js";
 import type {RegistryVersion} from "@prismatix/authoring-sdk";
+import {resolvePath as resolve} from "./cli/io.js";
 
 // Sources --------------------------------------------------------------------
 

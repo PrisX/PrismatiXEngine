@@ -12,7 +12,7 @@ import {createHash} from "node:crypto";
 import {existsSync, readFileSync} from "node:fs";
 import {mkdir, readFile, rename, writeFile} from "node:fs/promises";
 import {builtinModules} from "node:module";
-import {dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
+import {dirname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 
 import type {Message, Plugin} from "esbuild";
@@ -29,6 +29,7 @@ import {
   type ExtensionManifest,
   type SourceSpan,
 } from "@prismatix/authoring-sdk";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export interface ExtensionBundle {
   /** JavaScript entry relative to the manifest. */

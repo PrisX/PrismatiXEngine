@@ -3,13 +3,14 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {copyFile, mkdir, open, readFile, readdir, stat, writeFile} from "node:fs/promises";
 import {createRequire} from "node:module";
-import {basename, delimiter, dirname, extname, join, relative, resolve} from "node:path";
+import {basename, delimiter, dirname, extname, join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
 import {fingerprintFile, publishDirectory} from "./output-safety.js";
 import {readWebShaderArtifact} from "./web-pdx.js";
 import {checkoutRoot} from "./runtime-discovery.js";
 import {convertWebShader, sdlGpuWgsl} from "./web-shader.js";
 import {distributionDataRoot} from "./distribution-layout.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export const webTemplateRoot = fileURLToPath(new URL("../../templates/web", import.meta.url));
 const chunkSize = 1024 * 1024;

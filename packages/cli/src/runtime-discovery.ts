@@ -1,8 +1,9 @@
 import {access, readFile, realpath, stat} from "node:fs/promises";
 import {constants, readFileSync, statSync} from "node:fs";
 import {createRequire} from "node:module";
-import {basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve} from "node:path";
+import {basename, delimiter, dirname, extname, isAbsolute, join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export type RuntimeTool = "previewHost" | "packager" | "player";
 export interface RuntimeDiscoveryOptions {

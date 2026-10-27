@@ -3,6 +3,7 @@
 // It has no dependencies, so `create` keeps working from an offline cache.
 // Everything renders to stderr; stdout stays free for command results.
 import {emitKeypressEvents} from "node:readline";
+import {invocation} from "./cli/io.js";
 
 export const CANCEL: unique symbol = Symbol("prismatix.cancel");
 export type Cancel = typeof CANCEL;
@@ -13,7 +14,8 @@ const input = process.stdin;
 
 /** Prompts need a keyboard and a screen; scripts, CI and --json never prompt. */
 export function canPrompt(): boolean {
-  return Boolean(input.isTTY && output.isTTY) && !process.argv.includes("--json") &&
+  const current = invocation();
+  return current.interactive && !current.json && Boolean(input.isTTY && output.isTTY) &&
     (process.env.CI === undefined || process.env.CI === "" || process.env.CI === "false");
 }
 

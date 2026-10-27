@@ -15,6 +15,30 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- `prismatix --version` (also `-v` and `version`, `--json`) shows the
+  CLI, the authoring SDK and the native runtime it would use.
+- Did-you-mean for mistyped commands, subcommands and options
+  (`prismatix validte` suggests `prismatix validate`), `prismatix help
+  <command>`, short options (`-h`, `-o`, `-p`, `-t`, `-y`, `-f`) and
+  `prismatix play` as another name for `run`. Exit codes are documented:
+  0 success, 1 failed, 2 invalid command line, 130 cancelled.
+- `prismatix doctor [project] [--json] [--offline]`: Node.js, package
+  managers, which CLI runs (global or the project's pin), the Player,
+  Packager and PreviewHost and the other platforms' runtimes, the Web
+  Player, the Android tools when configured, disk space, Windows
+  `LongPathsEnabled` and project path length, a quick validation and the
+  extension registry, each with ok/warn/fail and a fix.
+- `prismatix completion <bash|zsh|fish|powershell>` prints a completion
+  script for commands, subcommands, options, choice values and paths.
+- `@prismatix/cli/api`: `runCommand(args, {cwd, onOutput, onRecord,
+  signal})` runs a CLI command inside a long-lived process and returns its
+  exit code and NDJSON records, without exiting the process or sharing
+  state between calls; `locateProjectCli` finds a project's pinned CLI.
+- `docs/cli.md`, the command line reference, generated from the CLI's
+  specification (`pnpm --filter @prismatix/cli run docs`; a test fails
+  when it is stale).
+- `@prismatix/authoring-sdk/build-freshness` exports the workspace build
+  check on its own, so the CLI checks itself without loading the SDK.
 - Play without packing media: `run --dev` and `run --at` leave pictures,
   sound, video and other non-document resources in the project folder and
   the Player reads them from there (`PRISMATIX_CONTENT_FALLBACK`, searched
@@ -243,6 +267,28 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- The CLI is declared once (`packages/cli/src/cli/spec.ts`): every
+  command, subcommand, option (type, description, default, choices, short
+  alias, environment variable) and constraint. Parsing, validation, help,
+  shell completions and `docs/cli.md` are generated from it; the old
+  conflict checks became declared rules with the same messages.
+  `prismatix --help` groups the commands by task with a "Most used" list
+  and explains what `dev`, `run`, `run --dev`, `build`, `pack` and
+  `release` each produce; `<command> --help` lists every option with its
+  description, choices, default and constraints, then examples. Help is
+  printed on stdout, in colour only on a terminal (`NO_COLOR`,
+  `FORCE_COLOR`).
+- `cli.ts` is split into `src/cli/` (spec, parse, help, completion,
+  delegation) and one module per command under `src/commands/` and
+  `src/project/`, each imported only when its command runs. `prismatix
+  --help` and `--version` start in about 100 ms instead of about 300 ms
+  (Node.js alone takes 60 ms), and the global CLI decides to hand a command
+  to the project's pinned CLI before loading the SDK, so that handoff no
+  longer pays the full startup twice (a small project's `validate` through
+  the global CLI: about 520 ms instead of 750 ms).
+  The handoff passes long option names, which every CLI version reads.
+- `eject` hands over to the pinned CLI of the project `--project` names
+  (it used the current folder).
 - `run --at` no longer packs or drives `PrismatiXPlayerQA`: it starts the
   shipped Player from the `run --dev` pack (`.prismatix/run-qa`, and `run`'s
   `--player-qa` and `PXCLI1314`, are gone).
@@ -296,6 +342,10 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- The CLI reads `--json` from its parsed options, so a `--json` after `--`
+  is a positional value instead of switching the whole command to NDJSON.
+- New projects ignore `.prismatix-studio/` (PrismatiX Studio's trash and
+  temporary files) in their `.gitignore`, as does `Samples/Starter`.
 - Large projects: publication checks resolve their protected inputs in
   batches instead of one at a time (a 46,000-file project spent about 40 s
   per Play there), and a development run's artifact trusts an unchanged

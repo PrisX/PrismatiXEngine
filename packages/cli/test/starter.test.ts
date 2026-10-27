@@ -76,7 +76,10 @@ test("starter prepares a compilable branch story and preserves binary font/image
       [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});
     assert.equal(expanded.status, 0, expanded.stdout + expanded.stderr);
     assert.ok(await readFile(join(target, "package-lock.json"), "utf8"));
-    assert.match(await readFile(join(target, ".gitignore"), "utf8"), /node_modules\//u);
+    const ignored = await readFile(join(target, ".gitignore"), "utf8");
+    assert.match(ignored, /node_modules\//u);
+    // PrismatiX Studio keeps deleted assets and temporary files there.
+    assert.match(ignored, /^\.prismatix-studio\/$/mu);
     assert.deepEqual(await readdir(root), ["繁中 story"]);
   } finally { await rm(root, {recursive: true, force: true}); }
 });

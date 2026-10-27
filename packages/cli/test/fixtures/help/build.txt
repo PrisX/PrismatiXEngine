@@ -1,0 +1,44 @@
+prismatix build: Build a playable game folder for this computer (or only the compiled artifact)
+
+Usage
+  prismatix build [project] [options]
+  prismatix build [project] --artifact-only [--output <dir>]
+
+  Writes a desktop distribution (Player, game content and its libraries) in dist/<project id>; players
+  need neither Node.js nor the SDK. --artifact-only writes just the compiled game (default
+  .prismatix/build) for a later pack --artifact.
+
+  With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
+  Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
+    "transcode": {"images": {"format": "webp", "quality": 90}, "audio": {"format": "opus", "bitrate": 96},
+                  "exclude": ["Assets/UI/**"]}   quality 1-100 or "lossless"; --no-transcode packs originals
+
+Options
+      --artifact-only           Write only the compiled game, not a distribution (not with --distribution; not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package)
+      --distribution            Write a distribution (the default)
+  -o, --output <dir>            Where to write the game
+      --artifact <dir>          Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry)
+      --compression <level>     Archive compression (default from prismatix.json distribution) (none|fast|balanced|maximum; default balanced)
+      --archive-shards <n>      Split the game into this many PDX archives
+      --encrypt                 Encrypt the PDX archives
+      --publisher-key <file>    Public overlay key (overlay-keygen) that later signed overlays must match
+      --previous-package <dir>  The last shipped distribution, to keep its saves loading and reuse unchanged archives
+      --ignore-disk-space       Pack even when the output drive looks too full
+      --no-transcode            Pack the original media, ignoring distribution.transcode
+      --player <file>           Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER)
+
+Developer options
+      --ui-registry <file>      PrismatiXUiTypeRegistry.json to check screens against
+      --runtime <dir>           Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR)
+      --packager <file>         PrismatiXPackager executable to use (env PRISMATIX_PACKAGER)
+
+Global options
+  -h, --help                    Show this help
+      --json                    Machine-readable output: results on stdout, NDJSON records on stderr
+
+Examples
+  prismatix build
+  prismatix build my-game --output "release/First Light"
+  prismatix build --artifact-only -o .prismatix/artifact
+
+See also  prismatix run, prismatix pack, prismatix release

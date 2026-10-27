@@ -13,12 +13,13 @@ import {createHash} from "node:crypto";
 import {createReadStream, createWriteStream} from "node:fs";
 import {copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile} from "node:fs/promises";
 import {createRequire} from "node:module";
-import {dirname, join, relative, resolve, sep} from "node:path";
+import {dirname, join, relative, sep} from "node:path";
 import {Readable} from "node:stream";
 import {pipeline} from "node:stream/promises";
 
 import {extractTarGz, type ArchiveEntry} from "./archive.js";
 import {checkRuntimeManifest, checkoutRoot, cliRuntimeVersion, nativePlatforms} from "./runtime-discovery.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export type DesktopPlatform = typeof nativePlatforms[number];
 export const desktopPlatforms: readonly DesktopPlatform[] = nativePlatforms;

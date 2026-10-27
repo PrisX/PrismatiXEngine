@@ -5,10 +5,11 @@
 
 import {spawn} from "node:child_process";
 import {copyFile, cp, link, lstat, mkdir, open, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
-import {basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep} from "node:path";
+import {basename, delimiter, dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 
 import type {ProjectAndroidDistribution} from "@prismatix/authoring-sdk";
+import {writeStderr, resolvePath as resolve} from "./cli/io.js";
 
 export const androidTemplateRoot = fileURLToPath(new URL("../../templates/android", import.meta.url));
 
@@ -388,7 +389,7 @@ export function runGradle(gradle: string, project: string, tasks: readonly strin
       windowsHide: true, windowsVerbatimArguments: verbatim});
     let tail = "";
     const forward = (chunk: Buffer) => {
-      process.stderr.write(chunk);
+      writeStderr(chunk);
       tail = (tail + chunk.toString("utf8")).slice(-8192);
     };
     child.stdout.on("data", forward);

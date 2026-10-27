@@ -1,5 +1,6 @@
 import {statfs} from "node:fs/promises";
-import {dirname, resolve} from "node:path";
+import {dirname} from "node:path";
+import {resolvePath as resolve} from "./cli/io.js";
 
 const mib = 1024n * 1024n;
 const gib = 1024n * mib;

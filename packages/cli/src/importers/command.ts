@@ -5,6 +5,7 @@ import {ArtemisConfigError} from "./artemis/config.js";
 import {ArtemisSyntaxError} from "./artemis/ast.js";
 import {ImportFailure} from "./publish.js";
 import {importScreenplay} from "./screenplay.js";
+import {writeStderr, writeStdout} from "../cli/io.js";
 
 /**
  * `prismatix import <format> <source> [project]`. Each format adapter decodes
@@ -63,11 +64,11 @@ function diagnostic(code: string, message: string, path?: string, details?: stri
 
 function print(json: boolean, values: readonly AuthoringDiagnostic[]): void {
   for (const value of values) {
-    if (json) process.stderr.write(`${JSON.stringify(value)}\n`);
+    if (json) writeStderr(`${JSON.stringify(value)}\n`);
     else {
       const at = value.span ? `${value.span.path}:${value.span.start.line}:${value.span.start.column}` : value.path;
-      process.stderr.write(`${value.severity} ${value.code}${at ? ` (${at})` : ""}: ${value.message}\n`);
-      if (value.details) process.stderr.write(`  ${value.details}\n`);
+      writeStderr(`${value.severity} ${value.code}${at ? ` (${at})` : ""}: ${value.message}\n`);
+      if (value.details) writeStderr(`  ${value.details}\n`);
     }
   }
 }
@@ -82,9 +83,9 @@ export async function importCommand(options: ImportCommandOptions): Promise<numb
     return 2;
   }
   try {
-    const log = (message: string) => { if (!json) process.stderr.write(`${message}\n`); };
+    const log = (message: string) => { if (!json) writeStderr(`${message}\n`); };
     const result = await importer.run(source, project, options, log);
-    process.stdout.write(json ? `${JSON.stringify({imported: format, ...result.summary})}\n`
+    writeStdout(json ? `${JSON.stringify({imported: format, ...result.summary})}\n`
       : `${result.lines.join("\n")}\n`);
     return 0;
   } catch (error) {

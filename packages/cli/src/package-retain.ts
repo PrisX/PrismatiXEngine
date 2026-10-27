@@ -1,10 +1,11 @@
 import {createHash} from "node:crypto";
 import {copyFile, link, lstat, mkdir, readdir, readFile, writeFile} from "node:fs/promises";
-import {basename, dirname, extname, join, relative, resolve} from "node:path";
+import {basename, dirname, extname, join, relative} from "node:path";
 import {fingerprintFile, maxOutputMarkerBytes, outputOwnershipMarker,
   publishDirectory, publishedInputs, retainPublishedDirectoryIfMatching, verifiedPublishedInputs,
   type PublicationOptions, type PublishedInput} from "./output-safety.js";
 import {distributionDataRoot} from "./distribution-layout.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export const packageProvenanceUri = "Package/cli-package-provenance.json";
 const provenanceFormat = "PrismatiXPackageRetention/1";

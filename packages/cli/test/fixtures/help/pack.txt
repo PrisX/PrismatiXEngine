@@ -1,0 +1,65 @@
+prismatix pack: Package a game for desktop platforms, Android or the web
+
+Usage
+  prismatix pack [project] [--artifact <dir>] [--output <dir>]
+  prismatix pack [project] --artifact <dir> --check [--verify-media]
+  prismatix pack [project] --platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all>[,...] [--archive]
+  prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]
+  prismatix pack [project] --target web [--web-renderer webgl2|webgpu]
+
+  Without --artifact, pack builds first. --platform packs for other desktop platforms too: it compiles
+  once, then writes <output>/<platform> (default dist/<platform>) for each; --platform may repeat.
+  Another platform's runtime comes from `prismatix add platform <platform>`. --archive also writes
+  <name>-<platform>.zip (.tar.gz for Linux) beside each folder; a macOS or Linux pack made on Windows
+  always gets one, since only the archive keeps the executable bit. macOS .apps are signed ad hoc
+  (codesign on a Mac, rcodesign elsewhere) or with PRISMATIX_MACOS_P12 by Developer ID.
+  --target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs
+  JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.
+  --target web exports the WASM Player (webgl2 by default, or webgpu) with the project's
+  @prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.
+
+  With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
+  Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
+    "transcode": {"images": {"format": "webp", "quality": 90}, "audio": {"format": "opus", "bitrate": 96},
+                  "exclude": ["Assets/UI/**"]}   quality 1-100 or "lossless"; --no-transcode packs originals
+
+Options
+  -t, --target <target>          What to build for (desktop|android|web; default desktop)
+      --platform <list>          Desktop platforms to pack for (win32-x64, linux-x64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web|android)
+      --archive                  Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web|android)
+      --check                    Validate the artifact as packing would, without writing (not with --previous-package)
+      --verify-media             With --check: also decode every image and sound (needs --check)
+  -o, --output <dir>             Where to write the game
+      --artifact <dir>           Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry)
+      --compression <level>      Archive compression (default from prismatix.json distribution) (none|fast|balanced|maximum; default balanced)
+      --archive-shards <n>       Split the game into this many PDX archives
+      --encrypt                  Encrypt the PDX archives
+      --publisher-key <file>     Public overlay key (overlay-keygen) that later signed overlays must match
+      --previous-package <dir>   The last shipped distribution, to keep its saves loading and reuse unchanged archives
+      --ignore-disk-space        Pack even when the output drive looks too full
+      --no-transcode             Pack the original media, ignoring distribution.transcode
+      --player <file>            Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER)
+      --android-player <dir>     Android: the prebuilt arm64-v8a Player (needs --target android)
+      --gradle <file>            Android: the Gradle executable (needs --target android)
+      --android-sdk <dir>        Android: the Android SDK (env ANDROID_HOME; needs --target android)
+      --debug                    Android: a debug APK even when a release keystore is set (needs --target android)
+      --web-player <dir>         Web: a WASM Player folder to use (needs --target web)
+      --web-renderer <renderer>  Web: the renderer (webgl2|webgpu; default webgl2; needs --target web)
+      --web-package <dir>        Web: export this desktop distribution instead of packing one (needs --target web)
+      --ffmpeg <file>            Web: ffmpeg for movie conversion (needs --target web)
+
+Developer options
+      --ui-registry <file>       PrismatiXUiTypeRegistry.json to check screens against
+      --runtime <dir>            Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR)
+      --packager <file>          PrismatiXPackager executable to use (env PRISMATIX_PACKAGER)
+
+Global options
+  -h, --help                     Show this help
+      --json                     Machine-readable output: results on stdout, NDJSON records on stderr
+
+Examples
+  prismatix pack --platform all --archive                every desktop platform, zipped
+  prismatix pack --artifact .prismatix/artifact --check  validate without writing a distribution
+  prismatix pack -t web                                  browser version (docs/web-export.md)
+
+See also  prismatix build, prismatix release, prismatix add

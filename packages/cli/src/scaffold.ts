@@ -1,5 +1,6 @@
 import {mkdir, readdir, readFile, writeFile} from "node:fs/promises";
-import {basename, extname, join, relative, resolve, sep} from "node:path";
+import {basename, extname, join, relative, sep} from "node:path";
+import {resolvePath as resolve} from "./cli/io.js";
 
 /**
  * `prismatix add character|scene`: the files an author would otherwise

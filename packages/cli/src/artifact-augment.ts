@@ -1,8 +1,9 @@
 import {constants} from "node:fs";
 import {copyFile, link, lstat, mkdir, readFile, readdir, realpath, rm, writeFile} from "node:fs/promises";
-import {dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
+import {dirname, isAbsolute, join, relative, sep} from "node:path";
 
 import {outputOwnershipMarker, publishDirectory, type PublicationProgress} from "./output-safety.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export const augmentationOwnershipPath = ".prismatix-augmentations.json";
 

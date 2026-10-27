@@ -1,0 +1,79 @@
+// docs/cli.md, generated from the command specification so the reference
+// never drifts from what the CLI accepts. `pnpm --filter @prismatix/cli run
+// docs` rewrites it; a test fails when it is stale.
+import {optionDescription, optionSignature} from "./help.js";
+import {
+  commands, exitCodes, globalOptions, groupTitles, whichCommand,
+  type CommandGroup, type CommandSpec, type OptionSpec,
+} from "./spec.js";
+
+const cell = (text: string): string => text.replaceAll("|", "\\|");
+const anchor = (command: CommandSpec): string => `#prismatix-${command.name}`;
+
+function optionTable(options: readonly OptionSpec[], command: CommandSpec): string[] {
+  return ["| Option | Description |", "| --- | --- |",
+    ...options.map((option) => `| \`${cell(optionSignature(option).trim())}\` | ${cell(optionDescription(option, command.rules ?? []))} |`)];
+}
+
+function commandSection(command: CommandSpec): string[] {
+  const lines = [`### prismatix ${command.name}`, "", `${command.summary}.`];
+  if (command.aliases?.length) lines.push("", `Also available as ${command.aliases.map((alias) => `\`prismatix ${alias}\``).join(", ")}.`);
+  lines.push("", "```text", ...command.usage, "```");
+  if (command.description?.length) {
+    lines.push("", "```text", ...command.description, "```");
+  }
+  if (command.subcommands?.length) {
+    lines.push("", "| Subcommand | What it does |", "| --- | --- |",
+      ...command.subcommands.map((sub) => `| \`${sub.name}${sub.args.map((arg) =>
+        ` ${arg.optional ? "[" : "<"}${arg.name}${arg.variadic ? "..." : ""}${arg.optional ? "]" : ">"}`).join("")}\` | ${cell(sub.summary)} |`));
+  }
+  const authored = command.options.filter((option) => !option.developer);
+  const developer = command.options.filter((option) => option.developer);
+  if (authored.length > 0) lines.push("", ...optionTable(authored, command));
+  if (developer.length > 0) lines.push("", "Developer options:", "", ...optionTable(developer, command));
+  if (command.examples?.length) {
+    lines.push("", "```bash", ...command.examples.map(([example, note]) => note === "" ? example : `${example}   # ${note}`), "```");
+  }
+  if (command.seeAlso?.length)
+    lines.push("", `See also: ${command.seeAlso.map((name) => {
+      const target = commands.find((item) => item.name === name);
+      return target === undefined ? `\`${name}\`` : `[${name}](${anchor(target)})`;
+    }).join(", ")}.`);
+  return lines;
+}
+
+/** The whole reference page. */
+export function cliReference(): string {
+  const groups = Object.keys(groupTitles) as CommandGroup[];
+  const lines = [
+    "# Command line reference",
+    "",
+    "<!-- Generated from packages/cli/src/cli/spec.ts by `pnpm --filter @prismatix/cli run docs`; do not edit by hand. -->",
+    "",
+    "`prismatix <command> --help` (or `prismatix help <command>`) prints the same information in the terminal.",
+    "[Getting started](getting-started.md) walks through the usual commands in order.",
+    "",
+    "## Commands",
+    "",
+  ];
+  for (const group of groups) {
+    lines.push(`**${groupTitles[group]}**`, "", "| Command | What it does |", "| --- | --- |");
+    for (const command of commands.filter((item) => item.group === group))
+      lines.push(`| [\`${[command.name, ...command.aliases ?? []].join("`, `")}\`](${anchor(command)}) | ${cell(command.summary)} |`);
+    lines.push("");
+  }
+  lines.push("## Which command makes what?", "", "| Command | Produces |", "| --- | --- |",
+    ...whichCommand.map(([name, text]) => `| \`${name}\` | ${cell(text)} |`), "",
+    "Use `dev` while writing, `run --dev` (or `play --dev`) to try the real Player, `build` for a folder to hand to",
+    "a friend, `pack` for other platforms, Android or the web, and `release` for what you ship.", "",
+    "## Global options", "", ...optionTable(globalOptions, commands[0]!), "",
+    "`--json` is read only before `--`: after `--`, every argument is a positional value.",
+    "Short options take their value as the next argument (`-o dist`) or after `=` (`-o=dist`).", "",
+    "## Exit codes", "", "| Code | Meaning |", "| --- | --- |",
+    ...exitCodes.map(([code, meaning]) => `| ${code} | ${cell(meaning)} |`), "",
+    "## Colour", "",
+    "Help and doctor use colour only on a terminal. `NO_COLOR=1` turns it off and `FORCE_COLOR=1` turns it on.", "",
+    "## Command reference", "");
+  for (const command of commands) lines.push(...commandSection(command), "");
+  return `${lines.join("\n").trimEnd()}\n`;
+}

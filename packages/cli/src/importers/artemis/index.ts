@@ -1,5 +1,5 @@
 import {readdir, readFile, rmdir, stat, unlink} from "node:fs/promises";
-import {join, relative, resolve, sep} from "node:path";
+import {join, relative, sep} from "node:path";
 
 import {createStoryAssetIndex, type StoryAssetRoots} from "@prismatix/authoring-sdk";
 
@@ -8,6 +8,7 @@ import {StoryForms} from "../story-forms.js";
 import {field, isTable, numbered, readArtemisTables} from "./ast.js";
 import {artemisImportConfigFile, loadArtemisImportConfig, type ArtemisImportConfig} from "./config.js";
 import {ArtemisConverter, joinProjectPath, ProjectFiles, type ArtemisSystemDefaults} from "./converter.js";
+import {resolvePath as resolve} from "../../cli/io.js";
 
 export interface ArtemisImportOptions {
   /** The extracted game: `script/*.ast` and `system/table/list_windows.tbl`. */
