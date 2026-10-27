@@ -1,0 +1,1013 @@
+# Command line reference
+
+<!-- Generated from packages/cli/src/cli/spec.ts by `pnpm --filter @prismatix/cli run docs`; do not edit by hand. -->
+
+`prismatix <command> --help` (or `prismatix help <command>`) prints the same information in the terminal.
+[Getting started](getting-started.md) walks through the usual commands in order.
+
+## Commands
+
+**Start**
+
+| Command | What it does |
+| --- | --- |
+| [`create`](#prismatix-create) | Create a new project with a starter story, title screen and pinned tools |
+| [`dev`](#prismatix-dev) | Live Preview that rebuilds and replays the story after every save |
+| [`add`](#prismatix-add) | Add a character, a scene, another platform's runtime or the Web Player |
+| [`eject`](#prismatix-eject) | Copy a built-in Player screen into the project as editable TSX |
+| [`import`](#prismatix-import) | Convert another engine's game or a writers' Markdown draft into Story |
+
+**Check & build**
+
+| Command | What it does |
+| --- | --- |
+| [`validate`](#prismatix-validate) | Check Story, UI, catalog and resources without writing anything |
+| [`build`](#prismatix-build) | Build a playable game folder for this computer (or only the compiled artifact) |
+| [`run`, `play`](#prismatix-run) | Build the game and start the real Player (--dev: fast, for this computer) |
+| [`test`](#prismatix-test) | Run journey scripts against a packaged QA Player |
+| [`ids`](#prismatix-ids) | Write or check the stable save identities of Story lines |
+| [`ui`](#prismatix-ui) | Compile one TSX screen or component the way build does, for editors |
+
+**Ship**
+
+| Command | What it does |
+| --- | --- |
+| [`release`](#prismatix-release) | Validate, build, pack and verify a release in one step |
+| [`pack`](#prismatix-pack) | Package a game for desktop platforms, Android or the web |
+| [`verify-package`](#prismatix-verify-package) | Verify every archive and resource hash of a distribution |
+| [`plan-patch`](#prismatix-plan-patch) | Compare two distributions and report what a patch would carry |
+| [`create-patch`](#prismatix-create-patch) | Create an update bundle between two distributions |
+| [`apply-patch`](#prismatix-apply-patch) | Apply an update bundle to a distribution |
+| [`create-overlay`](#prismatix-create-overlay) | Create a signed patch.pdx overlay for an installed distribution |
+| [`verify-overlay`](#prismatix-verify-overlay) | Verify an overlay against its base distribution |
+| [`overlay-keygen`](#prismatix-overlay-keygen) | Create an overlay signing key pair |
+
+**Extensions**
+
+| Command | What it does |
+| --- | --- |
+| [`extension`](#prismatix-extension) | Create, build, pack, share and install runtime extensions |
+
+**Advanced**
+
+| Command | What it does |
+| --- | --- |
+| [`augment`](#prismatix-augment) | Add declared files to a built artifact without editing ownership by hand |
+| [`inspect-save`](#prismatix-inspect-save) | Decode a player's save file for support |
+
+**Help & setup**
+
+| Command | What it does |
+| --- | --- |
+| [`doctor`](#prismatix-doctor) | Check Node, the native runtime, disk, paths and the project; for bug reports |
+| [`completion`](#prismatix-completion) | Print a shell completion script |
+| [`version`](#prismatix-version) | Show the CLI version and the engine and runtime versions it finds |
+| [`help`](#prismatix-help) | Show help for a command |
+
+## Which command makes what?
+
+| Command | Produces |
+| --- | --- |
+| `dev` | Preview window that reloads on save; writes nothing to ship |
+| `run --dev` | The real Player from .prismatix/run, fast, for this computer only |
+| `run` | Builds the full game in dist/<id>, then plays it |
+| `build` | The game folder in dist/<id> (--artifact-only: just the compiled game) |
+| `pack` | Packages for other platforms, Android or the web; also from an artifact |
+| `release` | validate + build + pack + verify, and records save lineage: what you ship |
+
+Use `dev` while writing, `run --dev` (or `play --dev`) to try the real Player, `build` for a folder to hand to
+a friend, `pack` for other platforms, Android or the web, and `release` for what you ship.
+
+## Global options
+
+| Option | Description |
+| --- | --- |
+| `-h, --help` | Show this help |
+| `--json` | Machine-readable output: results on stdout, NDJSON records on stderr |
+
+`--json` is read only before `--`: after `--`, every argument is a positional value.
+Short options take their value as the next argument (`-o dist`) or after `=` (`-o=dist`).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | The command failed (diagnostics, a failed build or check) |
+| 2 | Invalid command line (unknown command or option, missing or bad value) |
+| 130 | Cancelled or interrupted (Ctrl+C) |
+
+## Colour
+
+Help and doctor use colour only on a terminal. `NO_COLOR=1` turns it off and `FORCE_COLOR=1` turns it on.
+
+## Command reference
+
+### prismatix create
+
+Create a new project with a starter story, title screen and pinned tools.
+
+```text
+prismatix create [folder] [options]
+```
+
+```text
+In a terminal, without a folder, create asks for the title, folder, template, resolution, language
+and package manager. Options you pass are not asked again; scripts, CI and --json never prompt.
+The project's tools install with the package manager that ran the CLI, else pnpm when it is
+installed, else npm, or the one --package-manager names.
+```
+
+| Option | Description |
+| --- | --- |
+| `--name <title>` | The game's title |
+| `--id <id>` | Project id (default: from the folder name) |
+| `--locale <tag>` | Story locale tag; it does not translate the template (default zh-TW) |
+| `--width <px>` | Screen width (default 1280) |
+| `--height <px>` | Screen height (default 720) |
+| `--template <name>` | adv also copies the stock screens as editable TSX (minimal\|adv; default minimal) |
+| `--empty` | Start without the sample story, character and backgrounds |
+| `--package-manager <pm>` | Install the project's tools with pnpm or npm (pnpm\|npm) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+
+```bash
+prismatix create   # asks for everything
+prismatix create my-game --template adv   # also editable HUD, Save, Load, Settings and Backlog TSX
+prismatix create my-game --name "My Game" --locale zh-TW --width 1920 --height 1080
+prismatix create my-game --empty   # no sample character, backgrounds or story
+```
+
+See also: [dev](#prismatix-dev), [add](#prismatix-add).
+
+### prismatix dev
+
+Live Preview that rebuilds and replays the story after every save.
+
+```text
+prismatix dev [project] [options]
+```
+
+```text
+Watches the project and replays it in the Preview window after every successful edit. A syntax error
+keeps the last good version playing and shows the error. Nothing is packaged; Save and Load slots last
+until the next rebuild. Press Ctrl+C to stop.
+--json: stderr carries NDJSON records (event diagnostic, progress, dev.rebuild start/done,
+dev.preview start/exit, dev.watching); stdout carries the PreviewHost protocol.
+```
+
+| Option | Description |
+| --- | --- |
+| `--at <scene:line>` | Start at a scene, line or label and stay there across edits |
+| `--route <route>` | Show this registered UI screen instead of the title |
+| `--debounce <ms>` | Wait this long after a save before rebuilding (default 150) |
+| `--once` | Build, show once and exit (checks apply/play and shutdown) |
+| `--smoke` | Same as --once |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--ui-registry <file>` | PrismatiXUiTypeRegistry.json to check screens against |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--preview-host <file>` | PrismatiXPreviewHost executable to use (env PRISMATIX_PREVIEW_HOST) |
+
+```bash
+prismatix dev   # the project in this folder
+prismatix dev my-game --at chapter2:120   # start at a line; also a label or Story/zh-TW/chapter2.pxstory:120
+prismatix dev --route settings   # show that registered screen instead of the title
+```
+
+See also: [run](#prismatix-run), [validate](#prismatix-validate).
+
+### prismatix add
+
+Add a character, a scene, another platform's runtime or the Web Player.
+
+```text
+prismatix add character <alias> [--from <folder>] [--name <display name>]
+prismatix add scene <id> [--chapter <chapter-id>] [--title <title>]
+prismatix add platform <platform...|all> [--from <tarball|dir>]
+prismatix add platform --check
+prismatix add web-player [--check]
+```
+
+```text
+character: normal.png (or default/neutral) becomes the default expression; without --from the
+character has no sprite. scene: writes the scene for every locale and lists it in the story index.
+platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
+version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;
+--from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the
+project can pack for. web-player: adds @prismatix/web-player at exactly this CLI's version with the
+project's package manager, for pack --target web; --check only reports whether it is there.
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `character <alias>` | Register a character from a folder of expression images |
+| `scene <id>` | Add a scene to every locale and the story index |
+| `platform [platform...]` | Install another desktop platform's runtime for pack --platform |
+| `web-player` | Add @prismatix/web-player for pack --target web |
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `--from <path>` | character: folder of expression images; platform: package tarball or runtime |
+| `--name <name>` | character: display name |
+| `--chapter <chapter-id>` | scene: chapter of the story index to list it in |
+| `--title <title>` | scene: its title |
+| `--check` | platform, web-player: only report what is installed (needs web-player or platform) |
+
+```bash
+prismatix add character hero --from art/hero
+prismatix add scene chapter2 --chapter chapter-1 --title "After school"
+prismatix add platform linux-x64   # then pack --platform linux-x64
+```
+
+See also: [eject](#prismatix-eject), [import](#prismatix-import).
+
+### prismatix eject
+
+Copy a built-in Player screen into the project as editable TSX.
+
+```text
+prismatix eject ui <title|hud|backlog|save|load|gallery|settings|video|all> [--force]
+```
+
+```text
+Writes Content/UI/<Route>.tsx, scaled to the project's resolution, and registers it in uiEntryPoints.
+It lowers to exactly the built-in screen, so you restyle from a working screen.
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `ui <route>` | Copy a stock screen as TSX |
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `-f, --force` | Overwrite a screen ejected before |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+
+```bash
+prismatix eject ui hud
+prismatix eject ui all --force   # overwrite earlier copies
+```
+
+### prismatix import
+
+Convert another engine's game or a writers' Markdown draft into Story.
+
+```text
+prismatix import artemis <extracted-game> [project] [--config <file>] [--long-forms]
+prismatix import screenplay <draft.md | https://...> [project] [--config <file>]
+```
+
+```text
+artemis: <extracted-game> holds script/*.ast and system/table/list_windows.tbl. The project's
+assets.original folder (default Assets/Original) must already mirror the game's image/, sound/ and
+movie files. Game-specific tables come from <project>/artemis-import.json; stock tags need none.
+Writes Story/<locale>/*.pxstory with .pxids.json sidecars, the story index, Characters/, layered
+portraits, the game catalog, prismatix.json characters/storyAssets and a conversion report.
+Re-running keeps earlier save IDs when only command spellings changed; --long-forms spells every
+argument by name, as the first importers did.
+
+screenplay: a heading per scene, a speaker tag before what someone says, ~~cut passages~~ dropped.
+Names map to character aliases and staging is inserted before the line whose text it names; both
+come from <project>/screenplay-import.json. Each scene ends with [jump scene=next]. Re-import after
+the writers edit the draft: a save on an unchanged line keeps resuming.
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `artemis <extracted-game> [project]` | Convert an extracted Artemis game |
+| `screenplay <draft> [project]` | Turn a writers' Markdown draft into scenes |
+
+| Option | Description |
+| --- | --- |
+| `--config <file>` | Import settings (default <project>/<format>-import.json) |
+| `--long-forms` | artemis: spell every command argument by name |
+
+### prismatix validate
+
+Check Story, UI, catalog and resources without writing anything.
+
+```text
+prismatix validate [project] [options]
+```
+
+```text
+Prints {valid, engineVersion, project, resourceFiles, ...} on stdout when the project is valid;
+diagnostics go to stderr. --target also checks the extensions against a build target, as pack does.
+```
+
+| Option | Description |
+| --- | --- |
+| `-t, --target <target>` | What to build for (desktop\|android\|web; default desktop) |
+| `--platform <list>` | With --target desktop: the desktop platforms to check native extensions for (repeatable; needs --target desktop) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--ui-registry <file>` | PrismatiXUiTypeRegistry.json to check screens against |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+
+```bash
+prismatix validate
+prismatix validate my-game --target android
+```
+
+See also: [dev](#prismatix-dev), [build](#prismatix-build).
+
+### prismatix build
+
+Build a playable game folder for this computer (or only the compiled artifact).
+
+```text
+prismatix build [project] [options]
+prismatix build [project] --artifact-only [--output <dir>]
+```
+
+```text
+Writes a desktop distribution (Player, game content and its libraries) in dist/<project id>; players
+need neither Node.js nor the SDK. --artifact-only writes just the compiled game (default
+.prismatix/build) for a later pack --artifact.
+
+With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
+Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
+  "transcode": {"images": {"format": "webp", "quality": 90}, "audio": {"format": "opus", "bitrate": 96},
+                "exclude": ["Assets/UI/**"]}   quality 1-100 or "lossless"; --no-transcode packs originals
+```
+
+| Option | Description |
+| --- | --- |
+| `--artifact-only` | Write only the compiled game, not a distribution (not with --distribution; not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package) |
+| `--distribution` | Write a distribution (the default) |
+| `-o, --output <dir>` | Where to write the game |
+| `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
+| `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
+| `--archive-shards <n>` | Split the game into this many PDX archives |
+| `--encrypt` | Encrypt the PDX archives |
+| `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
+| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
+| `--ignore-disk-space` | Pack even when the output drive looks too full |
+| `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--ui-registry <file>` | PrismatiXUiTypeRegistry.json to check screens against |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+```bash
+prismatix build
+prismatix build my-game --output "release/First Light"
+prismatix build --artifact-only -o .prismatix/artifact
+```
+
+See also: [run](#prismatix-run), [pack](#prismatix-pack), [release](#prismatix-release).
+
+### prismatix run
+
+Build the game and start the real Player (--dev: fast, for this computer).
+
+Also available as `prismatix play`.
+
+```text
+prismatix run [project] [options]
+prismatix run [project] --dev [--json]                 an editor's Play button
+prismatix run [project] --at <scene|scene:line|scene:label|Story/file.pxstory:line> [--json]
+```
+
+```text
+Without --dev, run builds a full distribution in dist/<project id> (as build does) and starts it.
+
+--dev compiles into <project>/.prismatix/run-artifact and starts the Player from <project>/.prismatix/run
+without packing: that folder holds only the Player and its manifest (Packager looseContent), and the
+Player reads the compiled game from the artifact and every image, sound and font from the project
+folder (PRISMATIX_CONTENT_FALLBACK). The Packager does not validate again what the build just compiled.
+When nothing changed since the last run the previous one is kept and the game starts at once. An --output
+inside <project>/.prismatix implies --dev. Dev packages are for this machine only: they never record
+release lineage and do not run on their own. They share the game's saves. --pack-media packs everything
+into archives instead, as a distribution does (without compression unless --compression says so).
+When no file the last --dev build read has changed (sizes and times, and the folders it looked into),
+the build is skipped and the game starts from the existing artifact. --prepare builds without starting
+the game, so an editor can bring Play up to date after a save and the next run starts at once.
+--at opens the real game at a Story position (implies --dev): the Player skips its splashes and title
+and replays the story there at once, choosing the options that lead there, so background, characters,
+music and variables are what playing there shows. A scene reached only from a screen (a chapter menu)
+is replayed from its own first line; when nothing reaches the line, PXCLI1315 says why and the scene
+plays from its first line.
+The game closes when this command exits or is killed (PRISMATIX_EXIT_WITH_PROCESS), so an editor's
+Stop needs only to end this process.
+--json: stderr is NDJSON: event diagnostic, progress, run.build start/done (output, retained,
+    durationMs), run.player start (pid, qa)/exit (pid, exitCode) and run.at (reached, line, branchPath).
+```
+
+| Option | Description |
+| --- | --- |
+| `--dev` | Fast build for this computer in .prismatix/run; media stays in the project |
+| `--at <scene:line>` | Open the game at a Story position (implies --dev) |
+| `--pack-media` | With --dev: pack media into archives as a distribution does |
+| `--prepare` | With --dev: build without starting the game |
+| `-o, --output <dir>` | Where to write the game |
+| `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
+| `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
+| `--archive-shards <n>` | Split the game into this many PDX archives |
+| `--encrypt` | Encrypt the PDX archives |
+| `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
+| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
+| `--ignore-disk-space` | Pack even when the output drive looks too full |
+| `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--ui-registry <file>` | PrismatiXUiTypeRegistry.json to check screens against |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+```bash
+prismatix play --dev   # build quickly and play on this computer
+prismatix run --at chapter2:after_school   # open the real game at a label
+prismatix run   # build the full distribution and play it
+```
+
+See also: [dev](#prismatix-dev), [build](#prismatix-build).
+
+### prismatix test
+
+Run journey scripts against a packaged QA Player.
+
+```text
+prismatix test [journey...] [options]
+```
+
+```text
+
+Journeys are tests/journeys/*.ts|.js|.mjs of the project (all of them when none is named), or
+paths. Each exports `default async function (px, context)`; px is the PrismatixTestClient that
+`import type {PrismatixTestClient} from "@prismatix/cli/test"` describes:
+  await px.click("Start"); await px.waitFor({route: "hud", idle: true});
+  await px.jump("01_scene:label"); await px.choose(0); await px.screenshot("choice.png");
+The Player must be PrismatiXPlayerQA: pack with --player <build>/PrismatiXPlayerQA.exe. By default
+the package is dist/<project id>. Every journey starts a fresh Player with its own user data
+(kept on failure or with --keep-data). Screenshots with relative paths go to
+<output>/<journey> (default .prismatix/test-results). A journey fails when it throws, exceeds its
+time limit or the Player exits uncleanly; the report then shows the tail of the Player log. The
+limit is --timeout when given, else the journey's own `export const timeoutMs = 600_000`, else
+180000 ms. The exit code is 1 when any journey failed. A game that cannot start fails with the
+Player's own report (PXPLAYER5031, also `bootFailure` in --json), extension lines at their .ts source.
+Protocol: newline-delimited JSON {id, op, ...} -> {id, ok, result|error} on 127.0.0.1; operations
+state, controls, click, action, key, tap, input, bindings, uiData, variable, jump, advance,
+advanceUntil, choose, waitFor, screenshot, save, load, setting, route, resource, log, batch, quit.
+```
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `--package <dir>` | The QA distribution (default dist/<project id>) |
+| `--player <file>` | PrismatiXPlayerQA executable to run instead of a package (env PRISMATIX_PLAYER) |
+| `-o, --output <dir>` | Where screenshots go (default .prismatix/test-results) |
+| `--timeout <ms>` | Time limit per journey (default 180000) |
+| `--data-root <dir>` | Share one user-data folder between journeys |
+| `--working-directory <dir>` | The Player's working folder |
+| `--keep-data` | Keep each journey's user data |
+
+```bash
+prismatix test   # every tests/journeys/* script
+prismatix test tests/journeys/choice.ts --keep-data
+```
+
+### prismatix ids
+
+Write or check the stable save identities of Story lines.
+
+```text
+prismatix ids [project] [--check | --write]
+prismatix ids [project] --sync [--write] [--accept-removals]
+```
+
+```text
+Every executable Story line has a stable ID so saves keep loading across releases. --sync reviews
+the external .pxids.json maps after adding or removing lines (a dry run unless --write).
+```
+
+| Option | Description |
+| --- | --- |
+| `--check` | Fail when identities are missing or stale |
+| `--write` | Write the identities |
+| `--sync` | Update external identity maps after editing lines |
+| `--accept-removals` | With --sync --write: accept removed lines |
+| `--external` | Keep identities in .pxids.json maps beside the Story |
+| `--inline` | Keep identities as [id] lines in the Story |
+| `--document-id <id>` | Document id the identities belong to |
+| `--prefix <prefix>` | Prefix of new identities (default auto) |
+| `--backup <dir>` | Where to keep the replaced files |
+
+### prismatix ui
+
+Compile one TSX screen or component the way build does, for editors.
+
+```text
+prismatix ui compile <file.tsx> --json [--project <dir>] [--kind scene|component]
+```
+
+```text
+Prints {valid, path, kind, document, nodes: [{index, id, name, span, identity}], diagnostics, dependencies}:
+the canonical UI document, each node's JSX element span (start and end), how its id was derived, and diagnostics.
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `compile <file>` | Compile a TSX file |
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project (default: the nearest folder above the file with prismatix.json) |
+| `--kind <kind>` | What the file defines (scene\|component) |
+
+### prismatix release
+
+Validate, build, pack and verify a release in one step.
+
+```text
+prismatix release [project] [options]
+```
+
+```text
+What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in
+.prismatix-release/lineage.json (commit it so later releases keep loading players' saves).
+Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.
+```
+
+| Option | Description |
+| --- | --- |
+| `-o, --output <dir>` | Where to write the game |
+| `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
+| `--archive-shards <n>` | Split the game into this many PDX archives |
+| `--encrypt` | Encrypt the PDX archives |
+| `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
+| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
+| `--ignore-disk-space` | Pack even when the output drive looks too full |
+| `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--ui-registry <file>` | PrismatiXUiTypeRegistry.json to check screens against |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+```bash
+prismatix release
+prismatix release my-game -o "release/First Light"
+```
+
+See also: [pack](#prismatix-pack), [create-patch](#prismatix-create-patch), [create-overlay](#prismatix-create-overlay).
+
+### prismatix pack
+
+Package a game for desktop platforms, Android or the web.
+
+```text
+prismatix pack [project] [--artifact <dir>] [--output <dir>]
+prismatix pack [project] --artifact <dir> --check [--verify-media]
+prismatix pack [project] --platform <win32-x64|linux-x64|darwin-x64|darwin-arm64|all>[,...] [--archive]
+prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]
+prismatix pack [project] --target web [--web-renderer webgl2|webgpu]
+```
+
+```text
+Without --artifact, pack builds first. --platform packs for other desktop platforms too: it compiles
+once, then writes <output>/<platform> (default dist/<platform>) for each; --platform may repeat.
+Another platform's runtime comes from `prismatix add platform <platform>`. --archive also writes
+<name>-<platform>.zip (.tar.gz for Linux) beside each folder; a macOS or Linux pack made on Windows
+always gets one, since only the archive keeps the executable bit. macOS .apps are signed ad hoc
+(codesign on a Mac, rcodesign elsewhere) or with PRISMATIX_MACOS_P12 by Developer ID.
+--target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs
+JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.
+--target web exports the WASM Player (webgl2 by default, or webgpu) with the project's
+@prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.
+
+With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
+Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
+  "transcode": {"images": {"format": "webp", "quality": 90}, "audio": {"format": "opus", "bitrate": 96},
+                "exclude": ["Assets/UI/**"]}   quality 1-100 or "lossless"; --no-transcode packs originals
+```
+
+| Option | Description |
+| --- | --- |
+| `-t, --target <target>` | What to build for (desktop\|android\|web; default desktop) |
+| `--platform <list>` | Desktop platforms to pack for (win32-x64, linux-x64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web\|android) |
+| `--archive` | Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web\|android) |
+| `--check` | Validate the artifact as packing would, without writing (not with --previous-package) |
+| `--verify-media` | With --check: also decode every image and sound (needs --check) |
+| `-o, --output <dir>` | Where to write the game |
+| `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
+| `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
+| `--archive-shards <n>` | Split the game into this many PDX archives |
+| `--encrypt` | Encrypt the PDX archives |
+| `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
+| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
+| `--ignore-disk-space` | Pack even when the output drive looks too full |
+| `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+| `--android-player <dir>` | Android: the prebuilt arm64-v8a Player (needs --target android) |
+| `--gradle <file>` | Android: the Gradle executable (needs --target android) |
+| `--android-sdk <dir>` | Android: the Android SDK (env ANDROID_HOME; needs --target android) |
+| `--debug` | Android: a debug APK even when a release keystore is set (needs --target android) |
+| `--web-player <dir>` | Web: a WASM Player folder to use (needs --target web) |
+| `--web-renderer <renderer>` | Web: the renderer (webgl2\|webgpu; default webgl2; needs --target web) |
+| `--web-package <dir>` | Web: export this desktop distribution instead of packing one (needs --target web) |
+| `--ffmpeg <file>` | Web: ffmpeg for movie conversion (needs --target web) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--ui-registry <file>` | PrismatiXUiTypeRegistry.json to check screens against |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+```bash
+prismatix pack --platform all --archive   # every desktop platform, zipped
+prismatix pack --artifact .prismatix/artifact --check   # validate without writing a distribution
+prismatix pack -t web   # browser version (docs/web-export.md)
+```
+
+See also: [build](#prismatix-build), [release](#prismatix-release), [add](#prismatix-add).
+
+### prismatix verify-package
+
+Verify every archive and resource hash of a distribution.
+
+```text
+prismatix verify-package <distribution>
+```
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+### prismatix plan-patch
+
+Compare two distributions and report what a patch would carry.
+
+```text
+prismatix plan-patch --base <old> --target <new> [--verify-contents]
+```
+
+| Option | Description |
+| --- | --- |
+| `--base <dir>` | The shipped distribution |
+| `--target <dir>` | The new distribution |
+| `--verify-contents` | Verify both distributions' archives first |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+### prismatix create-patch
+
+Create an update bundle between two distributions.
+
+```text
+prismatix create-patch --base <old> --target <new> --output <bundle>
+```
+
+| Option | Description |
+| --- | --- |
+| `--base <dir>` | The shipped distribution |
+| `--target <dir>` | The new distribution |
+| `-o, --output <bundle>` | Where to write the bundle |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+### prismatix apply-patch
+
+Apply an update bundle to a distribution.
+
+```text
+prismatix apply-patch --base <old> --patch <bundle> (--output <dir> | --in-place)
+```
+
+| Option | Description |
+| --- | --- |
+| `--base <dir>` | The installed distribution |
+| `--patch <bundle>` | The bundle from create-patch |
+| `-o, --output <dir>` | Where to write the patched distribution |
+| `--in-place` | Patch --base itself |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+### prismatix create-overlay
+
+Create a signed patch.pdx overlay for an installed distribution.
+
+```text
+prismatix create-overlay --base <distribution> --artifact <artifact> --output <patch.pdx> [--signing-key <key>]
+prismatix create-overlay --base <distribution> --target <distribution> --output <patch.pdx>
+prismatix create-overlay --base <distribution> --artifact <artifact> --check
+prismatix create-overlay --base <distribution> --updates-dir <signed updates> --artifact <artifact> --output <patch2.pdx> --signing-key <key>
+```
+
+```text
+--check verifies and counts the changes without writing a PDX.
+```
+
+| Option | Description |
+| --- | --- |
+| `--base <dir>` | The installed distribution |
+| `--target <dir>` | A newer distribution to diff against |
+| `--artifact <dir>` | A newer compiled artifact (no target distribution needed) |
+| `--updates-dir <dir>` | Earlier signed overlays to chain after |
+| `-o, --output <patch.pdx>` | Where to write the overlay |
+| `--signing-key <file>` | Private overlay key (overlay-keygen) |
+| `--optional-id <id>` | Make this an optional overlay with this id |
+| `--check` | With --artifact: count the changes without writing |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+### prismatix verify-overlay
+
+Verify an overlay against its base distribution.
+
+```text
+prismatix verify-overlay --base <distribution> --patch <patch.pdx> [--require-signature]
+```
+
+| Option | Description |
+| --- | --- |
+| `--base <dir>` | The installed distribution |
+| `--patch <patch.pdx>` | The overlay |
+| `--updates-dir <dir>` | Earlier overlays it chains after |
+| `--require-signature` | Fail on an unsigned overlay |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+### prismatix overlay-keygen
+
+Create an overlay signing key pair.
+
+```text
+prismatix overlay-keygen --private <file> --public <file>
+```
+
+| Option | Description |
+| --- | --- |
+| `--private <file>` | Where to write the private key (keep it secret) |
+| `--public <file>` | Where to write the public key (for --publisher-key) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+### prismatix extension
+
+Create, build, pack, share and install runtime extensions.
+
+```text
+prismatix extension create <id> [--lang ts|js] [--side game|studio|both] [--command <id,...>] [--action <id,...>]
+prismatix extension add-command <extension> <id> [--await] [--project <dir>]
+prismatix extension add-action <extension> <id> [--project <dir>]
+prismatix extension types [extension] [--project <dir>]
+prismatix extension build [extension] [--project <dir>]
+prismatix extension list [--project <dir>]
+```
+
+```text
+create writes <dir>/<id>.pxextension and its entry script (default dir Content/Extensions/<id>) and
+registers the manifest in the project's `extensions`; it never overwrites a file. TypeScript (the
+default) also writes tsconfig.json and prismatix-extension.d.ts, which types each handler's arguments
+from the manifest. Builds bundle main.ts with its imports ("@prismatix/runtime", relative files,
+pure-JavaScript npm packages) into main.js and report TypeScript errors as PXCLIEXT2001 warnings.
+A command or Action id without a dot gets the extension's namespace (`--command greet` in `my-fx`
+declares myFx.greet). <extension> is an extension id or its manifest path. add-command/add-action
+declare one more id and append a handler stub to the entry; types rewrites prismatix-extension.d.ts
+after a hand edit of the manifest. --json prints {created, updated, manifest, entry, extension}.
+--side studio creates a Studio-only extension and --side both adds a Studio side (a module PrismatiX Studio
+loads in a sandboxed frame; docs/studio-extensions.md). build bundles each Studio side's TypeScript source
+into its studio.entry; games never include it.
+
+Sharing (docs/extensions-sharing.md):
+
+pack writes dist/extensions/<owner>-<name>-<version>.pxext from the extension's folder and its pxext.json
+(--owner creates pxext.json). add checks the package's SHA-256, form and engine range, shows what it may
+do and installs it into Extensions/<owner>/<name>/, registered and recorded in prismatix-extensions.lock;
+nothing in a package runs at install time. The registry is --registry, PRISMATIX_EXTENSION_REGISTRY or
+the project's settings["extensions.registry"], else https://illyasviel.dev ("none" turns registries off).
+An extension with native libraries (docs/native-extensions.md) installs only with --allow-native, which
+accepts code that runs outside the sandbox; --platform picks the native packs to fetch (this computer's
+by default; android-arm64 for an Android build). pack signs its libraries with --signing-key or
+PRISMATIX_EXTENSION_SIGNING_KEY.
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `create <id>` | Create an extension |
+| `add-command <extension> <id>` | Declare one more Story command |
+| `add-action <extension> <id>` | Declare one more UI Action |
+| `types [extension]` | Rewrite prismatix-extension.d.ts |
+| `build [extension]` | Bundle Studio sides |
+| `list` | List the project's extensions |
+| `pack [extension]` | Pack an extension as a .pxext |
+| `add <source>` | Install a shared extension |
+| `remove <id>` | Remove an installed extension |
+| `update [id]` | Update installed extensions |
+| `outdated` | List extensions with newer versions |
+| `verify` | Verify installed extensions against the lock |
+| `inspect <source>` | Show what a package contains and may do |
+| `search [query]` | Search the registry |
+| `info <id>` | Show a registry package |
+| `publish [file]` | Publish a package to the registry |
+| `yank <id@version>` | Yank a published version |
+| `registry [url]` | Show or set the project's registry |
+| `keygen <key.pem>` | Create a key that signs native libraries |
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `--lang <ts\|js>` | create: TypeScript (default) or JavaScript (ts\|js) |
+| `--side <side>` | create: game, studio or both (game\|studio\|both) |
+| `--command <id,...>` | create: Story commands to declare |
+| `--action <id,...>` | create: UI Actions to declare |
+| `--dir <folder>` | create: folder (default Content/Extensions/<id>) |
+| `--no-register` | create: do not add it to the project's extensions |
+| `--await` | add-command: the command waits for its handler |
+| `--owner <owner>` | pack, publish: the package owner |
+| `-o, --output <dir>` | pack: where to write the .pxext |
+| `--include-source` | pack: include TypeScript sources |
+| `--signing-key <key.pem>` | pack: key that signs native libraries (env PRISMATIX_EXTENSION_SIGNING_KEY) |
+| `--registry <url>` | The extension registry (env PRISMATIX_EXTENSION_REGISTRY) |
+| `--sha256 <hex>` | add: the expected package hash |
+| `-y, --yes` | add, update: install without asking |
+| `--allow-native` | add, update: accept native libraries (run outside the sandbox) |
+| `--platform <list>` | add, update, inspect, search: native platforms |
+| `--to <range>` | update: the version range to move to |
+| `--reinstall` | update: reinstall the locked version |
+| `--capability <name>` | search: only packages with this capability |
+| `--page <n>` | search: result page |
+| `--undo` | yank: restore the version |
+| `--reason <text>` | yank: why |
+
+```bash
+prismatix extension create my-fx --command greet
+prismatix extension add owner/name   # install a shared extension
+prismatix extension pack my-fx --owner me
+```
+
+See also: [validate](#prismatix-validate).
+
+### prismatix augment
+
+Add declared files to a built artifact without editing ownership by hand.
+
+```text
+prismatix augment [project] --artifact <dir> --manifest <augmentation.json>
+```
+
+| Option | Description |
+| --- | --- |
+| `--artifact <dir>` | The compiled artifact to add to |
+| `--manifest <file>` | The augmentation manifest |
+
+### prismatix inspect-save
+
+Decode a player's save file for support.
+
+```text
+prismatix inspect-save <save> [--package <distribution folder | its Package folder | Package/manifest.json>]
+prismatix inspect-save <save> --secret <legacy persistence secret>
+```
+
+| Option | Description |
+| --- | --- |
+| `--package <dir>` | The distribution the save belongs to |
+| `--secret <secret>` | A legacy persistence secret |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+
+### prismatix doctor
+
+Check Node, the native runtime, disk, paths and the project; for bug reports.
+
+```text
+prismatix doctor [project] [--json] [--offline]
+```
+
+```text
+Each check reports ok, warn or fail with a fix. --json prints one JSON object to attach to a bug
+report. The exit code is 1 when a check fails.
+```
+
+| Option | Description |
+| --- | --- |
+| `--offline` | Skip the network checks |
+| `--no-validate` | Skip the project validation |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+| `--preview-host <file>` | PrismatiXPreviewHost executable to use (env PRISMATIX_PREVIEW_HOST) |
+
+```bash
+prismatix doctor
+prismatix doctor my-game --json > doctor.json   # for a bug report
+```
+
+### prismatix completion
+
+Print a shell completion script.
+
+```text
+prismatix completion <bash|zsh|fish|powershell>
+```
+
+```text
+bash:        prismatix completion bash > ~/.local/share/bash-completion/completions/prismatix
+zsh:         prismatix completion zsh > "${fpath[1]}/_prismatix"
+fish:        prismatix completion fish > ~/.config/fish/completions/prismatix.fish
+PowerShell:  prismatix completion powershell | Out-String | Invoke-Expression   (add it to $PROFILE)
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `bash` | bash completion script |
+| `zsh` | zsh completion script |
+| `fish` | fish completion script |
+| `powershell` | powershell completion script |
+
+### prismatix version
+
+Show the CLI version and the engine and runtime versions it finds.
+
+```text
+prismatix version [--json]
+prismatix --version
+prismatix -v
+```
+
+### prismatix help
+
+Show help for a command.
+
+```text
+prismatix help [command]
+```

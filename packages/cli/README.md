@@ -30,11 +30,14 @@ lockfile with your source and upgrade deliberately.
 
 | Command | What it does |
 | --- | --- |
+| `doctor [project]` | Checks Node, the native runtime, disk, path lengths and the project; `--json` for bug reports |
+| `completion <shell>` | Prints a bash, zsh, fish or PowerShell completion script |
 | `create [folder]` | A new project with a starter story, title screen and pinned tools (asks in a terminal) |
 | `dev [project]` | Live Preview that replays after every saved edit; `--at chapter2:120` starts at a line or label |
 | `validate [project]` | Checks Story, UI, characters, resources and extensions |
 | `build [project]` | A desktop distribution including the Player |
 | `pack [project]` | Packs content with the Player; `--platform` packs for other desktop platforms; `--target web` and `--target android` (experimental) |
+| `run [project]` (`play`) | Builds and starts the real Player; `--dev` builds fast into `.prismatix/run` for this computer |
 | `release [project]` | Validate, build, pack and verify in one step |
 | `add character`, `add scene` | Adds project content |
 | `add platform <platform>` | Adds another desktop platform's runtime (this CLI's exact version, integrity-checked) for `pack --platform`; `--check` lists them |
@@ -48,8 +51,36 @@ lockfile with your source and upgrade deliberately.
 | `create-patch`, `create-overlay` | Signed single-file updates for a shipped game |
 | `test` | Runs `tests/journeys/*.ts` against a QA pack |
 
-`prismatix <command> --help` explains each command. `--json` prints stable NDJSON
-diagnostics for editors and CI.
+`prismatix --help` lists the commands by task and `prismatix <command> --help`
+explains one, with its options and examples; the full reference is
+[docs/cli.md](https://github.com/PrisX/PrismatiXEngine/blob/master/docs/cli.md).
+`--json` prints stable NDJSON diagnostics for editors and CI. Exit codes: 0
+success, 1 the command failed, 2 invalid command line, 130 cancelled.
+
+## Running commands from a program
+
+An editor that runs many commands can keep one Node process (a worker) and
+call the CLI in it instead of starting `prismatix` each time:
+
+```ts
+import {runCommand} from "@prismatix/cli/api";
+
+const result = await runCommand(["validate", "--json"], {
+  cwd: projectFolder,
+  onRecord: (record, stream) => console.log(stream, record), // each NDJSON line as it arrives
+  signal: abortController.signal,                           // abort = Ctrl+C (dev and run stop their game)
+});
+result.exitCode; // 0, 1, 2 or 130, as the binary would exit
+result.records;  // every JSON line with its stream
+```
+
+Each call has its own output, `--json` setting, working directory and stop
+signal; nothing one call sets reaches the next, calls can overlap, and the API
+never exits the process or prompts. It runs this package's code: to build a
+project with the CLI it pins, `locateProjectCli(folder)` returns that CLI's
+`api` URL to `import()` (absent for CLIs older than the API). Players,
+Preview hosts and package managers the commands start are child processes as
+usual.
 
 ## Native runtimes
 

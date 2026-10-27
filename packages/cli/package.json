@@ -47,7 +47,8 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node ../authoring-sdk/dist/src/build-freshness.js --stamp .",
-    "test": "node --test dist/test/*.test.js"
+    "test": "node --test dist/test/*.test.js",
+    "docs": "node scripts/generate-cli-docs.mjs"
   },
   "dependencies": {
     "@prismatix/authoring-sdk": "0.1.0",
