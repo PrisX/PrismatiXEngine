@@ -420,6 +420,8 @@ The packages always carry the same version and pin each other exactly.
   machine) and rasterizing it the first time about 5 ms more. A fading
   outlined label now fades its edge with it instead of overlapping stamps
   staying more opaque.
+- Text layouts share their result: a cached layout lookup no longer copies
+  the text and every glyph cluster (about 500 ns to 300 ns for a paragraph).
 
 ### Fixed
 
