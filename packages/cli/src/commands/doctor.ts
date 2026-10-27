@@ -235,6 +235,15 @@ async function pathChecks(root: string | undefined): Promise<DoctorCheck[]> {
   return checks;
 }
 
+/** The Packager a pack would use; the native UI and key registries sit beside it. */
+async function nativePackager(options: Options): Promise<string | undefined> {
+  try {
+    const {discoverRuntimeTool} = await import("../runtime-discovery.js");
+    const {runtimeOptions} = await import("../project/native.js");
+    return (await discoverRuntimeTool("packager", runtimeOptions(options))).path;
+  } catch { return undefined; }
+}
+
 async function validationCheck(root: string, options: Options): Promise<DoctorCheck> {
   try {
     const {loadProject, compileLoaded} = await import("../project/load.js");
@@ -242,8 +251,7 @@ async function validationCheck(root: string, options: Options): Promise<DoctorCh
     const loaded = await loadProject(root);
     // Check screens and keys against the native registries, as pack does: beside --runtime or the Packager.
     const runtime = options.values.get("runtime");
-    const packager = runtime !== undefined ? undefined : await import("../runtime-discovery.js").then(async (module) =>
-      (await module.discoverRuntimeTool("packager", (await import("../project/native.js")).runtimeOptions(options))).path, () => undefined);
+    const packager = runtime !== undefined ? undefined : await nativePackager(options);
     const result = await compileLoaded(loaded, undefined, undefined, runtime, packager);
     const errors = result.diagnostics.filter((item) => item.severity === "error");
     const warnings = result.diagnostics.filter((item) => item.severity === "warning");
