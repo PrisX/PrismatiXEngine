@@ -797,7 +797,7 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route){
     }else{
         return GalgameFailure("PXUI2805","Registered UI template has no document");
     }
-    if(screen==Screen::HUD){m_speaker=FindNamed<Label>(m_context.Root(),"Speaker");m_dialogue=FindNamed<Label>(m_context.Root(),"Dialogue");m_nvlText=FindNamed<Label>(m_context.Root(),"NVLText");m_choices=FindNamed<VBoxContainer>(m_context.Root(),"Choices");m_presentedChoices.clear();m_mode=FindNamed<Label>(m_context.Root(),"ModeState");m_noticePanel=FindNamed<EdgeRevealContainer>(m_context.Root(),"NoticePanel");m_chapterNotice=FindNamed<Label>(m_context.Root(),"ChapterNotice");m_musicNotice=FindNamed<Label>(m_context.Root(),"MusicNotice");m_messageWindow=FindNamed<Control>(m_context.Root(),"MessageWindow");m_choiceList=FindNamed<Control>(m_context.Root(),"ChoiceList");m_lastChapterTitle.clear();m_lastMusicTitle.clear();m_activeDialogueEffect.clear();m_dialogueEffectFinished=false;m_dialogueDimmed=false;if(m_dialogue){m_dialogueBaseFontSize=m_dialogue->FontSize()>0?m_dialogue->FontSize():30;m_dialogueBaseColor=m_dialogue->GetColor();}if(m_speaker){m_speakerHasBaseColor=m_speaker->HasColor();m_speakerBaseColor=m_speaker->GetColor();m_speakerBaseLook={m_speaker->FontPath(),m_speaker->OutlineSize(),m_speaker->OutlineColor(),m_speaker->TextShadowColor(),m_speaker->TextShadowOffset(),m_speaker->TextShadowBlur(),m_speaker->TextGradientFrom(),m_speaker->TextGradientTo(),m_speaker->TextGradientHorizontal(),m_speaker->FauxBold(),m_speaker->FauxItalic()};}m_speakerStyle.reset();}
+    if(screen==Screen::HUD){m_speaker=FindNamed<Label>(m_context.Root(),"Speaker");m_dialogue=FindNamed<Label>(m_context.Root(),"Dialogue");m_dialogueReferenceMarkup.clear();m_nvlText=FindNamed<Label>(m_context.Root(),"NVLText");m_choices=FindNamed<VBoxContainer>(m_context.Root(),"Choices");m_presentedChoices.clear();m_mode=FindNamed<Label>(m_context.Root(),"ModeState");m_noticePanel=FindNamed<EdgeRevealContainer>(m_context.Root(),"NoticePanel");m_chapterNotice=FindNamed<Label>(m_context.Root(),"ChapterNotice");m_musicNotice=FindNamed<Label>(m_context.Root(),"MusicNotice");m_messageWindow=FindNamed<Control>(m_context.Root(),"MessageWindow");m_choiceList=FindNamed<Control>(m_context.Root(),"ChoiceList");m_lastChapterTitle.clear();m_lastMusicTitle.clear();m_activeDialogueEffect.clear();m_dialogueEffectFinished=false;m_dialogueDimmed=false;if(m_dialogue){m_dialogueBaseFontSize=m_dialogue->FontSize()>0?m_dialogue->FontSize():30;m_dialogueBaseColor=m_dialogue->GetColor();}if(m_speaker){m_speakerHasBaseColor=m_speaker->HasColor();m_speakerBaseColor=m_speaker->GetColor();m_speakerBaseLook={m_speaker->FontPath(),m_speaker->OutlineSize(),m_speaker->OutlineColor(),m_speaker->TextShadowColor(),m_speaker->TextShadowOffset(),m_speaker->TextShadowBlur(),m_speaker->TextGradientFrom(),m_speaker->TextGradientTo(),m_speaker->TextGradientHorizontal(),m_speaker->FauxBold(),m_speaker->FauxItalic()};}m_speakerStyle.reset();}
     return Status::Ok();
 }
 
@@ -1096,8 +1096,10 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
         SetPresentationText(m_dialogue, p.text);
         if (auto* rich = dynamic_cast<RichTextLabel*>(m_dialogue))
             rich->SetLayoutReferenceMarkup(p.fullText);
-        else
+        else if (p.fullText != m_dialogueReferenceMarkup) {
+            m_dialogueReferenceMarkup = p.fullText;
             m_dialogue->SetLayoutReference(text::ParseRubyMarkup(p.fullText).plain);
+        }
         const int requested = static_cast<int>(std::lround(
             m_dialogueBaseFontSize * std::clamp(p.textScale, .75f, 2.0f)));
         const Rect bounds = m_dialogue->LayoutRect();

@@ -551,6 +551,17 @@ private:
     std::uint64_t m_frameChanges = 0;
     std::uint64_t m_rawUploads = 0;
     std::unordered_map<std::string, float> m_opticalOffsets;
+    // The last offset asked for: every centred label asks each frame, and
+    // building the map key allocated each time.
+    struct LastOptical {
+        std::string font;
+        int size = 0;
+        int supersample = 0;
+        bool ideographic = false;
+        float offset = 0.0f;
+        bool valid = false;
+    };
+    LastOptical m_lastOptical;
     std::vector<Rect> m_clipStack;
     std::vector<TransformState> m_transformStack{{}};
     struct CompositionState {

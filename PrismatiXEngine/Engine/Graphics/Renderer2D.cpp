@@ -1911,6 +1911,7 @@ void Renderer2D::SetTextLocale(
 void Renderer2D::ClearTextCache() {
     m_textLayout.ClearCache();
     m_opticalOffsets.clear();
+    m_lastOptical.valid = false;
     m_textCache.Clear();
 }
 
@@ -1958,6 +1959,13 @@ float Renderer2D::OpticalCenterOffset(const std::string_view text, const std::st
     if (size <= 0) return 0.0f;
     const bool ideographic = HasIdeographicText(text);
     const int ss = m_effectiveTextSupersample;
+    if (m_lastOptical.valid && m_lastOptical.size == size && m_lastOptical.supersample == ss &&
+        m_lastOptical.ideographic == ideographic && m_lastOptical.font == fontPath)
+        return m_lastOptical.offset;
+    const auto remember = [&](const float offset) {
+        m_lastOptical = {fontPath, size, ss, ideographic, offset, true};
+        return offset;
+    };
     std::string key = fontPath;
     key += '|';
     key += std::to_string(size);
@@ -1965,7 +1973,7 @@ float Renderer2D::OpticalCenterOffset(const std::string_view text, const std::st
     key += std::to_string(ss);
     key += ideographic ? "|i" : "|c";
     if (const auto found = m_opticalOffsets.find(key); found != m_opticalOffsets.end())
-        return found->second;
+        return remember(found->second);
     float offset = 0.0f;
     // The font the text is rasterised with (fallbacks included), at the same
     // supersampled size, so the metrics are those of the drawn pixels.
@@ -1988,7 +1996,7 @@ float Renderer2D::OpticalCenterOffset(const std::string_view text, const std::st
         }
     }
     m_opticalOffsets.emplace(std::move(key), offset);
-    return offset;
+    return remember(offset);
 }
 
 void Renderer2D::DrawTextInRect(const std::string& text, const Rect& bounds,

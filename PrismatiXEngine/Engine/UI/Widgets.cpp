@@ -1358,7 +1358,7 @@ void LineEdit::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme) {
 }
 
 RichTextLabel::RichTextLabel(std::string markup,std::string name):Label({},std::move(name)){SetWrap(true);SetMarkup(std::move(markup));}
-void RichTextLabel::SetMarkup(std::string markup){auto parsed=text::ParseRubyMarkup(markup);if(m_markup==markup&&Text()==parsed.plain)return;m_markup=std::move(markup);m_ruby.clear();for(const auto& ruby:parsed.ruby)m_ruby.push_back({ruby.prefix,ruby.base,ruby.reading});if(m_runs.size()!=parsed.runs.size()||!std::equal(m_runs.begin(),m_runs.end(),parsed.runs.begin(),[](const text::TextRun& a,const text::TextRun& b){return a.byteStart==b.byteStart&&a.byteLength==b.byteLength&&a.style==b.style;}))InvalidateLayout();m_runs=std::move(parsed.runs);SetText(std::move(parsed.plain));}
+void RichTextLabel::SetMarkup(std::string markup){if(m_markup==markup&&Text()==m_markupPlain)return;auto parsed=text::ParseRubyMarkup(markup);m_markupPlain=parsed.plain;if(m_markup==markup&&Text()==parsed.plain)return;m_markup=std::move(markup);m_ruby.clear();for(const auto& ruby:parsed.ruby)m_ruby.push_back({ruby.prefix,ruby.base,ruby.reading});if(m_runs.size()!=parsed.runs.size()||!std::equal(m_runs.begin(),m_runs.end(),parsed.runs.begin(),[](const text::TextRun& a,const text::TextRun& b){return a.byteStart==b.byteStart&&a.byteLength==b.byteLength&&a.style==b.style;}))InvalidateLayout();m_runs=std::move(parsed.runs);SetText(std::move(parsed.plain));}
 AccessibilitySemantics RichTextLabel::DescribeAccessibility() const {
     auto semantics = Label::DescribeAccessibility();
     const int wrap = m_vertical
@@ -1379,8 +1379,11 @@ AccessibilitySemantics RichTextLabel::DescribeAccessibility() const {
 }
 Vec2 RichTextLabel::MeasureOverride(const Vec2 available){if(UsesRunLayout()){const int wrap=Wrap()&&available.x>0.0f?std::max(1,static_cast<int>(std::floor(available.x))):0;if(const auto layout=MeasureTextRuns(Text(),FontRuns(RunsOver(m_runs,Text().size()),FontPath(),FontSize()),wrap))return layout->Size();}if(!m_vertical)return Label::MeasureOverride(available);const int height=available.y>0.0f?std::max(1,static_cast<int>(std::floor(available.y))):0;if(const auto layout=MeasureTextLayout(Text(),FontSize(),height,text::TextOrientation::Vertical,m_verticalRows))return layout->Size();return Label::MeasureOverride(available);}
 void RichTextLabel::SetLayoutReferenceMarkup(const std::string_view markup) {
+    if (markup == m_referenceMarkup && LayoutReference() == m_referencePlain) return;
     auto parsed = text::ParseRubyMarkup(markup);
     m_referenceRuns = std::move(parsed.runs);
+    m_referenceMarkup = markup;
+    m_referencePlain = parsed.plain;
     SetLayoutReference(std::move(parsed.plain));
 }
 

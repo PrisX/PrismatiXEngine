@@ -101,7 +101,9 @@ public:
     // The whole line while a typewriter shows a prefix of it: wrapping is
     // decided on the whole line, so characters never jump to the next line
     // as they appear.
-    void SetLayoutReference(std::string value) { m_layoutReference = std::move(value); }
+    void SetLayoutReference(std::string value) {
+        if (m_layoutReference != value) m_layoutReference = std::move(value);
+    }
 
 protected:
     [[nodiscard]] const std::string& LayoutReference() const { return m_layoutReference; }
@@ -650,6 +652,12 @@ private:
     [[nodiscard]] bool UsesRunLayout() const { return !m_vertical && (!m_runs.empty() || !m_ruby.empty()); }
     void DrawStyled(graphics::Renderer2D& renderer, const Theme& theme, int baseSize);
     std::string m_markup;
+    // The plain text m_markup parsed to, and the reference markup last set
+    // with what it parsed to: the HUD sets both every frame, and parsing
+    // unchanged markup each time was wasted work.
+    std::string m_markupPlain;
+    std::string m_referenceMarkup;
+    std::string m_referencePlain;
     struct RubyDraw{std::string prefix,base,reading;};
     std::vector<RubyDraw> m_ruby;
     // Inline [font]/[size]/[color]/[b]/[i] runs over Text(); empty when unstyled.
