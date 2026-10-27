@@ -10,6 +10,19 @@ Preview cannot substitute for it. See [Web export](../web-export.md) for build,
 hosting and browser acceptance limits. Native Android remains experimental;
 console targets are not supported by this release.
 
+After 0.1.0 (unreleased): Windows arm64 and Linux arm64 (glibc) runtimes are
+built, tested and clean-install accepted natively on GitHub's Arm64 runners
+and published as `@prismatix/native-win32-arm64` and
+`@prismatix/native-linux-arm64`; they have not been exercised on desktop
+machines. musl Linux has no runtime. iOS is experimental: the
+`ios-simulator-arm64` Player is built and the Starter sample reaches its
+title screen in the iOS Simulator in CI; device runs, App Store submission,
+iPad layouts, lifecycle saves on a device and the LGPL terms of statically
+linked FFmpeg are unverified. Release binaries are code-signed (Authenticode
+on Windows, Developer ID with notarization on macOS) when the release has
+its signing credentials; a game's executable is signed by its maker with
+`distribution.signing`, since packing rewrites it.
+
 ## Compatibility
 
 - This candidate pins CLI, authoring SDK, the native runtime packages and the
@@ -67,7 +80,10 @@ inventory next to the Player under `Notices/`.
    or changed file and on any licence still pending; the project owner's
    AI-generated pictures for samples pass as `sample-only`, for their exact
    bytes only.
-7. For a Web release, verify shipping runtime hashes and notices, real-browser
+7. Launch games cross-packed on another system on their own system (CI's
+   cross-pack-launch jobs: Windows and Apple silicon packed on Linux, Linux
+   packed on Windows) until the title screen is idle.
+8. For a Web release, verify shipping runtime hashes and notices, real-browser
    canvas/media/effect behavior, persistent saves and migration, complete offline
    playback and accepted updates. Record tested browsers/devices explicitly.
 

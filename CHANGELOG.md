@@ -26,6 +26,29 @@ The packages always carry the same version and pin each other exactly.
   `PRISMATIX_WINDOWS_PFX_PASSWORD`, `PRISMATIX_NOTARY_*`, ...); the project
   file refuses anything that looks like a secret. `--no-sign` builds an
   unsigned test build, and `doctor` checks the signing tools and variables.
+- The release workflow signs the native runtime when it has the
+  credentials: Authenticode on Windows (a PFX or Azure Trusted Signing),
+  Developer ID with the hardened runtime and notarization on macOS
+  (RELEASING.md, Code signing). Without them the runtime stays unsigned.
+- Windows on Arm and Linux arm64 native runtimes,
+  `@prismatix/native-win32-arm64` and `@prismatix/native-linux-arm64`,
+  built and tested natively on GitHub's Arm64 runners; `pack --platform`
+  and `add platform` take `win32-arm64` and `linux-arm64`, and
+  `--platform all` includes them. Native extensions have no arm64 desktop
+  libraries yet.
+- `pack --target ios` (experimental, on a Mac with Xcode): the iOS Player
+  from the `ios-arm64` or `ios-simulator-arm64` preset becomes the game's
+  `.app` and, for devices, `.ipa`, with its Info.plist from
+  `distribution.ios`, a launch screen, an app icon made from the project's
+  PNG and signing from `distribution.signing.ios`. CI boots the Starter
+  sample to its title screen in the iOS Simulator; devices are untested.
+- A Mac (and arm64 Linux) packs Windows builds of projects with custom
+  effects when a `dxc` is installed (`PRISMATIX_DXC`, the Vulkan SDK's, or
+  `PATH`): the Packager compiles their DXIL with it. `PRISMATIX_DXC` also
+  replaces the built-in compiler elsewhere.
+- CI launches cross-packed games on their own systems (Windows and Apple
+  silicon packed on Linux, Linux packed on Windows) until the title screen
+  is idle.
 
 - `prismatix --version` (also `-v` and `version`, `--json`) shows the
   CLI, the authoring SDK and the native runtime it would use.

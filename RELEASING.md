@@ -2,7 +2,8 @@
 
 A release is one version shared by `@prismatix/cli`, `@prismatix/authoring-sdk`,
 `@prismatix/runtime`, the native runtime packages
-`@prismatix/native-win32-x64`, `@prismatix/native-linux-x64`,
+`@prismatix/native-win32-x64`, `@prismatix/native-win32-arm64`,
+`@prismatix/native-linux-x64`, `@prismatix/native-linux-arm64`,
 `@prismatix/native-darwin-x64` and `@prismatix/native-darwin-arm64`, the Web
 Player package `@prismatix/web-player`, and a GitHub Release. Authors install
 only `@prismatix/cli`: it lists the native packages as exact-version
@@ -28,12 +29,15 @@ which does all of it. Nothing is published from a developer machine.
    `"sample-only"`, pass for their exact bytes only.
 2. **javascript**: `pnpm run check` (contracts, every TypeScript package test,
    the mock clean-install journey, docs examples).
-3. **native**, on Windows x64, Linux x64, macOS x64 and macOS arm64: the same
+3. **native**, on Windows x64 and arm64 (`windows-11-arm`), Linux x64 and
+   arm64 (`ubuntu-24.04-arm`), macOS x64 and macOS arm64: the same
    build, CTest suite and runtime-bundle steps as the quality gate
    (`.github/actions/*`) in a Release build; on Linux and macOS the installed
    binaries are stripped (`assemble-release.mjs strip-runtime`; the symbols go
    to a `-debug-symbols.tar.gz` archive), then the clean-install author
-   journey with pnpm and with npm, then the runtime archive.
+   journey with pnpm and with npm, then the runtime archive. Between the
+   strip and the journey the binaries are code-signed when the repository
+   has signing credentials ([Code signing](#code-signing)).
    **web-player**, on Linux: both Web Player renderers (WebGL2, WebGPU) with
    the pinned Emscripten (`.github/actions/web-player-build`,
    `scripts/build-wasm-player.mjs --no-host-tools`).
@@ -44,7 +48,7 @@ which does all of it. Nothing is published from a developer machine.
    package's manifest, tools and `os`/`cpu`, the CLI's optional dependencies
    and that it carries no runtime, the Web Player's version and hashes), prints
    each tarball's packed and unpacked size and writes `SHA256SUMS`.
-5. **acceptance**, on all four platforms: a clean global install of the CLI
+5. **acceptance**, on all six platforms: a clean global install of the CLI
    from those exact tarballs (pnpm, then npm), which must bring this
    platform's native package and no other, create, dev, build and a packaged
    Player launch; `pack --target web` must fail with the install command, then
@@ -96,7 +100,9 @@ Do these once, before the first tag.
    authentication and disallow tokens". Later releases publish through OIDC
    with no stored secret. A package added to the release later (a new
    platform, say) has no trusted publisher yet either: its first publish needs
-   `NPM_TOKEN` again, then the same Trusted Publisher setup.
+   `NPM_TOKEN` again, then the same Trusted Publisher setup. The arm64
+   packages `@prismatix/native-win32-arm64` and `@prismatix/native-linux-arm64`
+   are such packages for the first release that carries them.
 
 ## Code signing
 
