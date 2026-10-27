@@ -63,12 +63,14 @@ struct ValidationReport {
 [[nodiscard]] Result<ScenarioLayoutDocument> ParseScenarioLayout(
     std::string_view text, const std::string& sourcePath = {});
 [[nodiscard]] std::string WriteScenarioLayout(const ScenarioLayoutDocument& document);
+// Without a registry, the compatibility CommandRegistry::Global(): the
+// built-ins plus extensions of hosts that do not own a registry.
 [[nodiscard]] ValidationReport ValidateScenario(
     const ScenarioDocument& document,
-    const CommandRegistry& registry = CommandRegistry::Builtins(),
+    const CommandRegistry& registry = CommandRegistry::Global(),
     const std::string& sourcePath = {});
 
 [[nodiscard]] Program CompileScenario(const ScenarioDocument& document,
-                                      const CommandRegistry& registry = CommandRegistry::Builtins());
+                                      const CommandRegistry& registry = CommandRegistry::Global());
 
 }  // namespace px::vn::scenario

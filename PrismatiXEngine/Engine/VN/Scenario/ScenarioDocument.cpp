@@ -263,7 +263,7 @@ Program CompileScenario(const ScenarioDocument& document, const CommandRegistry&
             commands.push_back(std::move(jump));
         }
     }
-    Program program = CompileProgram(std::move(commands));
+    Program program = CompileProgram(std::move(commands), registry);
     program.documentId = document.id.ToString();
     const ValidationReport validation = ValidateScenario(document, registry);
     for (const auto& diagnostic : validation.diagnostics) {

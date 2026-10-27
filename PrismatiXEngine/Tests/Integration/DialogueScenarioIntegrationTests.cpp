@@ -478,18 +478,25 @@ void TestEveryCommandDescriptorContract() {
     px::vn::VariableStore variables;
     px::vn::Backlog backlog;
     px::vn::VM vm(vfs, audio, stage, dialogue, variables, backlog);
-    const std::set<std::string> hostCommands{
-        "ambience", "stopambience", "route", "animation", "screen_effect",
-        "screen_transition", "hud_visibility", "auto_mode", "skip_control", "text_input",
-        "nvl", "adv", "er", "nvl_clear",
-    };
+    // The registry says which built-ins a Session or Player executes; those
+    // must reach the host, every other built-in must run in the VM.
+    std::set<std::string> hostCommands;
+    for (const auto* descriptor : px::vn::CommandRegistry::Builtins().Descriptors())
+        if (descriptor->host == px::vn::CommandHost::Session ||
+            descriptor->host == px::vn::CommandHost::Player)
+            hostCommands.insert(descriptor->id);
+    for (const char* id : {"ambience", "stopambience", "route", "animation", "screen_effect",
+                           "screen_transition", "hud_visibility", "auto_mode", "skip_control",
+                           "text_input", "nvl", "adv", "er", "nvl_clear"})
+        Check(hostCommands.contains(id), "a host-executed built-in moved into the VM");
     std::vector<std::string> delegated;
     vm.SetCommandHook([&](const px::vn::Command& command) {
         delegated.push_back(command.type);
         return hostCommands.contains(command.type);
     });
 
-    for (const auto& descriptor : px::vn::CommandRegistry::Builtins().Descriptors()) {
+    for (const auto* builtin : px::vn::CommandRegistry::Builtins().Descriptors()) {
+        const auto& descriptor = *builtin;
         px::vn::scenario::ScenarioDocument document;
         document.id = px::Uuid::Random();
         document.name = descriptor.id;

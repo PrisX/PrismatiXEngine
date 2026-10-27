@@ -18,6 +18,7 @@ express:
 - [Packaging, installing and the registry](#packaging-installing-and-the-registry)
 - [Build targets](#build-targets)
 - [Error codes](#error-codes)
+- [Engine commands in a C++ host](#engine-commands-in-a-c-host)
 
 ## Layer 1: raw drawing
 
@@ -505,3 +506,36 @@ Registry API v1 additions (`Contracts/extension-registry.schema.json`):
 | PXCLIEXT1106 | a user-supplied file (`userFiles`) was not found for the platform being packed |
 | PXCLIEXT1107 | a user-supplied file is not in its `sha256s` allow list |
 | PXCLIEXT2006 | a platform's library is not built, so the package leaves it out |
+
+## Engine commands in a C++ host
+
+A host that embeds the runtime (`RuntimeSession`) sees Story commands
+through `vn::CommandRegistry`:
+
+- The engine's built-in commands are one immutable table shared by every
+  registry (`CommandRegistry::BuiltinDescriptors()`). Each descriptor has
+  the command's parameters, its `opcode`, the layer that runs it (`host`:
+  the VM, the session, or the Player application), its safety flags
+  (`previewSafe`, `seekSafe`, `rollbackSafe`, `deterministic`) and sample
+  invocations. Program loading resolves a command's opcode once; the VM
+  switches on it.
+- A registry instance holds extension commands: `Register`, or
+  `ReplaceSource(sourceId, descriptors)` / `RemoveSource(sourceId)` to load
+  and unload one extension's commands together. A built-in id can never be
+  registered, replaced or removed, and an extension cannot claim an opcode.
+- Each `RuntimeSession` owns a registry (`Commands()`), or uses the one in
+  `RuntimeSession::Services::commands`. Give the same registry to the script
+  host (`ScriptServices::commands = session.SharedCommands()`) so extension
+  manifests register where the session compiles and runs them. A host that
+  passes none uses the process-wide `CommandRegistry::Global()`.
+- An extension descriptor may carry an `executor`; the VM calls it with
+  `CommandExecutionContext::runtimeSession` set to the session. Returning
+  `Suspended` holds the Story until the host calls
+  `VM().NotifyExternalDone()`. Without an executor the command goes to the
+  session's extension command handler, as JavaScript extension commands do.
+
+Changing a built-in command (a parameter, its safety flags, the Runtime IR
+mapping) means regenerating the table the authoring SDK checks its Story
+schema against: run `PrismatiXVmRegistryTests --write-manifest`, which
+writes `packages/authoring-sdk/test/fixtures/native-command-registry.json`.
+`PrismatiX.Integration.Runtime.VmRegistry` fails while it is stale.

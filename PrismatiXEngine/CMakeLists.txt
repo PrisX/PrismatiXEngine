@@ -1257,6 +1257,14 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
         Tests/Integration/SaveLoadIntegrationTests.cpp
         PrismatiX.Integration.Runtime.SaveLoad "integration;runtime;save" PrismatiXRuntime)
     prismatix_add_simple_test(
+        PrismatiXVmRegistryTests
+        Tests/VmRegistryTests.cpp
+        PrismatiX.Integration.Runtime.VmRegistry
+        "integration;runtime;vm;save;rollback;seek;contract" PrismatiXRuntime)
+    target_compile_definitions(PrismatiXVmRegistryTests PRIVATE
+        PRISMATIX_ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        PRISMATIX_REPOSITORY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
+    prismatix_add_simple_test(
         PrismatiXDialogueScenarioIntegrationTests
         Tests/Integration/DialogueScenarioIntegrationTests.cpp
         PrismatiX.Integration.Runtime.DialogueScenario
@@ -1463,6 +1471,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
             "performance;preview;runtime;budget" PrismatiXRuntimeCore)
         set_tests_properties(PrismatiX.Performance.PreviewBudgets
                              PROPERTIES TIMEOUT 60)
+        # Prints VM instructions/second, 100k-line load time and memory and
+        # seek time; see the file header for why it has no budgets.
+        prismatix_add_simple_test(
+            PrismatiXVmDispatchBenchmark
+            Tests/VmDispatchBenchmark.cpp
+            PrismatiX.Performance.VmDispatch
+            "performance;vm;runtime" PrismatiXRuntime)
+        set_tests_properties(PrismatiX.Performance.VmDispatch
+                             PROPERTIES TIMEOUT 300)
     endif()
 
     add_executable(PrismatiXSoakTests Tests/SoakTests.cpp)

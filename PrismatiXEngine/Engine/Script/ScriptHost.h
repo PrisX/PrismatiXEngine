@@ -26,6 +26,9 @@ class Renderer2D;
 namespace px::io {
 class VFS;
 }
+namespace px::vn {
+class CommandRegistry;
+}
 namespace px::progress {
 class GlobalProfile;
 }
@@ -102,6 +105,11 @@ struct ScriptServices {
     vn::VariableStore* variables = nullptr;
     ui::UIRouter* routes = nullptr;
     animation::TimelinePlayer* timeline = nullptr;
+    // Where extension manifests register their commands: the RuntimeSession's
+    // registry (RuntimeSession::SharedCommands), so the commands are known
+    // where that session compiles and runs them. Empty uses the
+    // compatibility vn::CommandRegistry::Global().
+    std::shared_ptr<vn::CommandRegistry> commands;
     // Canonical RuntimeSession-owned loader. Keeping asset traversal outside
     // the language host makes .pxanim and nested .pxtimeline resolution,
     // validation, and ResourceId identity identical in Player and Preview.
