@@ -15,6 +15,13 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- The Studio's WASM Preview draws without a page: `px_preview_create` takes
+  `"surface": "memory"` (SDL's dummy drivers and software renderer, so it runs
+  in a Web Worker) and `px_preview_frame` returns each frame's RGBA pixels.
+  `preview-contract.json` names the `engineVersion` and the `surfaces`, and
+  `pnpm run build:wasm-preview` builds and checks the module
+  ([studio-preview.md](docs/studio-preview.md)).
+
 - `prismatix --version` (also `-v` and `version`, `--json`) shows the
   CLI, the authoring SDK and the native runtime it would use.
 - Did-you-mean for mistyped commands, subcommands and options
@@ -402,6 +409,12 @@ The packages always carry the same version and pin each other exactly.
   being dropped wholesale at 600 entries.
 
 ### Fixed
+
+- The WASM Preview applies the compiled project's authored UI routes, its
+  resolution for built-in screens and its default locale's strings and font
+  chain, as the native Preview does, and no longer runs out of stack on large
+  inputs (1 MiB stack, as the Web Player). A pointer click in the WASM Preview
+  hovers for a frame before it presses, so buttons and choices take it.
 
 - The CLI reads `--json` from its parsed options, so a `--json` after `--`
   is a positional value instead of switching the whole command to NDJSON.
