@@ -92,6 +92,9 @@ private:
 
     bool Init(int argc, char* argv[]);
     void MainLoop();
+    // What advances with time although the screen may not change, for the
+    // frame pacer (Runtime::SetFrameActivityProvider).
+    [[nodiscard]] Runtime::FrameActivity FrameActivity();
     void WatchOwnerProcess();
     void Shutdown();
     // Releases the script host, splash, video, session and runtime in
@@ -515,6 +518,8 @@ private:
     std::atomic<bool> m_ownerProcessExited{false};
     std::unique_ptr<platform::ProcessExitWatch> m_ownerProcessWatch;
     std::unique_ptr<QaSession> m_qa;
+    // player.framePacing (docs/shipping.md, Frame rate and power).
+    platform::FramePacingSettings m_framePacing;
     accessibility::SpeechService m_speech;
     std::shared_ptr<accessibility::SemanticAdapter> m_accessibilityAdapter;
 };

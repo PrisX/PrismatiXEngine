@@ -4189,12 +4189,49 @@ void PlayerApp::WatchOwnerProcess() {
         return;
     }
     m_ownerProcessWatch = platform::ProcessExitWatch::Start(
-        platform::ProcessAliveProbe(pid), [this] { m_ownerProcessExited = true; });
+        platform::ProcessAliveProbe(pid), [this] {
+            m_ownerProcessExited = true;
+            platform::WakeFrameLoop();
+        });
     if (!m_ownerProcessWatch)
         PX_LOG_WARN("Cannot watch owner process {}; the game will not close with it", pid);
 }
 
+Runtime::FrameActivity PlayerApp::FrameActivity() {
+    Runtime::FrameActivity activity;
+    const auto& input = m_runtime.GetInput();
+    bool busy = m_appState == AppState::BootSplash || m_gameStartTransitionActive ||
+                m_routePreloadBatch != 0 || m_pendingSaveScreen || m_storyStartBoot ||
+                !m_storyStartRequest.empty() || m_saveWrite.valid() || !m_pendingVideo.empty() ||
+                m_scriptVideoHandle != 0 || m_previewStart != 0 ||
+                (m_video && m_video->State() == video::PlaybackState::Playing) ||
+                (m_scriptHost && (m_scriptHost->HasPendingAction() || m_scriptHost->HasPendingCommand()));
+    if (m_session && m_appState == AppState::Game) {
+        const auto state = m_session->VM().State();
+        // Typing, timed waits, auto and skip run on the clock between
+        // frames that may draw the same.
+        busy = busy || m_autoMode || m_skipMode ||
+               input.KeyDown(SDL_SCANCODE_LCTRL) || input.KeyDown(SDL_SCANCODE_RCTRL) ||
+               state == vn::VMState::Running || state == vn::VMState::WaitingTimer ||
+               state == vn::VMState::WaitingVideo || state == vn::VMState::WaitingExternal ||
+               !m_session->Dialogue().Finished();
+    }
+#if PRISMATIX_QA_HOOKS
+    busy = busy || (m_qa && (m_qa->pending || !m_qa->queue.empty()));
+#endif
+    activity.busy = busy;
+    // The pointer hides after a quiet spell (player.cursorHideDelayMs).
+    if (m_cursorHideDelayMs > 0 && !m_cursorHidden) {
+        const std::uint64_t due = m_cursorActiveAt + static_cast<std::uint64_t>(m_cursorHideDelayMs);
+        const std::uint64_t now = m_runtime.GetClock().NowMs();
+        activity.wakeAtNs = SDL_GetTicksNS() + (due > now ? due - now : 0) * 1'000'000ull;
+    }
+    return activity;
+}
+
 void PlayerApp::MainLoop() {
+    m_runtime.SetFramePacing(m_framePacing);
+    m_runtime.SetFrameActivityProvider([this] { return FrameActivity(); });
     while (!m_quitRequested) {
         if (m_ownerProcessExited) {
             PX_LOG_INFO("The process that started this game exited; closing");

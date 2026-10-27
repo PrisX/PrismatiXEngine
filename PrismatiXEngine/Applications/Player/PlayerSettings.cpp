@@ -302,6 +302,24 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
             PX_LOG_INFO("Player texture budget {} MiB ({})", value, platform);
         }
     }
+    // player.framePacing: the frame cap, background caps and idle sleep
+    // (docs/shipping.md, Frame rate and power).
+    if (const auto pacing = settings->find("player.framePacing");
+        pacing != settings->end() && pacing->is_object()) {
+        const auto integer = [&](const char* key, int& value, const int low, const int high) {
+            if (const auto item = pacing->find(key); item != pacing->end() && item->is_number_integer())
+                value = std::clamp(item->get<int>(), low, high);
+        };
+        const auto flag = [&](const char* key, bool& value) {
+            if (const auto item = pacing->find(key); item != pacing->end() && item->is_boolean())
+                value = item->get<bool>();
+        };
+        flag("vsync", m_framePacing.vsync);
+        flag("idleSleep", m_framePacing.idleSleep);
+        integer("maxFps", m_framePacing.maxFps, 0, 1000);
+        integer("unfocusedFps", m_framePacing.unfocusedFps, 0, 1000);
+        integer("minimizedFps", m_framePacing.minimizedFps, 0, 1000);
+    }
     if (const auto dock = settings->find("player.dockArea");
         dock != settings->end() && dock->is_object()) {
         m_dockArea = {dock->value("x", 0.0f), dock->value("y", 0.0f),

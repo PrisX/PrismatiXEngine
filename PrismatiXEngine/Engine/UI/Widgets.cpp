@@ -168,34 +168,54 @@ int Label::FontSizeToFit(std::string_view content, int requested,
 }
 
 std::string Label::ReflowedText(graphics::Renderer2D& renderer, const std::string& font,
-                                const int size, const float width) const {
-    if (m_text.empty() || width <= 0.0f) return m_text;
-    const bool prefix = m_layoutReference.size() > m_text.size() &&
-                        m_layoutReference.compare(0, m_text.size(), m_text) == 0;
-    const std::string& source = prefix ? m_layoutReference : m_text;
-    std::string key = source;
-    key += '\x01'; key += font; key += '\x01'; key += std::to_string(size);
-    key += '\x01'; key += std::to_string(static_cast<int>(width));
-    if (key != m_reflowKey) {
-        m_reflowKey = std::move(key);
+                                const int size, const float width, const std::string& text) const {
+    if (text.empty() || width <= 0.0f) return text;
+    const bool prefix = m_layoutReference.size() > text.size() &&
+                        m_layoutReference.compare(0, text.size(), text) == 0;
+    const std::string& source = prefix ? m_layoutReference : text;
+    // Compared field by field: building a key string cost an allocation per
+    // wrapped label per frame.
+    const int pixels = static_cast<int>(width);
+    if (source != m_reflowSource || font != m_reflowFont || size != m_reflowSize ||
+        pixels != m_reflowWidth) {
+        m_reflowSource = source;
+        m_reflowFont = font;
+        m_reflowSize = size;
+        m_reflowWidth = pixels;
+        ++m_reflowGeneration;
         m_reflowBreaks = text::WrapBreaks(source, width, [&](const std::string_view line) {
             return renderer.MeasureText(std::string(line), font, size).x;
         });
     }
-    if (m_reflowBreaks.empty()) return m_text;
+    if (m_reflowBreaks.empty()) return text;
     std::string shown;
-    shown.reserve(m_text.size() + m_reflowBreaks.size());
+    shown.reserve(text.size() + m_reflowBreaks.size());
     std::size_t from = 0;
     for (const std::size_t at : m_reflowBreaks) {
-        if (at >= m_text.size()) break;
-        shown.append(m_text, from, at - from);
+        if (at >= text.size()) break;
+        shown.append(text, from, at - from);
         // A break replaces the space it falls on (Latin text).
         while (!shown.empty() && shown.back() == ' ') shown.pop_back();
         shown += '\n';
         from = at;
     }
-    shown.append(m_text, from, std::string::npos);
+    shown.append(text, from, std::string::npos);
     return shown;
+}
+
+const std::string& Label::WholeReflowedText(graphics::Renderer2D& renderer, const std::string& font,
+                                            const int size, const float width,
+                                            const std::string& whole) const {
+    // The breaks are found on the whole text itself, so they are current when
+    // their inputs match; then the text built from them is too.
+    if (!whole.empty() && width > 0.0f && m_reflowedGeneration == m_reflowGeneration &&
+        whole == m_reflowSource && whole == m_reflowedFor && font == m_reflowFont &&
+        size == m_reflowSize && static_cast<int>(width) == m_reflowWidth)
+        return m_reflowed;
+    m_reflowed = ReflowedText(renderer, font, size, width, whole);
+    m_reflowedFor = whole;
+    m_reflowedGeneration = m_reflowGeneration;
+    return m_reflowed;
 }
 
 graphics::TextEffects Label::TextEffects(const int fontSize) const {
@@ -223,12 +243,19 @@ void Label::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
         // Reflowed text carries its own line breaks; SDL_ttf must not wrap it
         // again with its slightly different measurements.
         const bool reflow = m_wrap;
-        const std::string shown = reflow
-            ? ReflowedText(renderer, font, size, LayoutRect().w - 2.0f * static_cast<float>(m_outlineSize))
-            : m_text;
+        const float width = LayoutRect().w - 2.0f * static_cast<float>(m_outlineSize);
+        // While a typewriter shows the start of the layout reference, the
+        // whole reference is drawn and only the shown part revealed: the
+        // line is rasterized once and never moves as it grows.
+        const bool typing = m_layoutReference.size() > m_text.size() &&
+                            m_layoutReference.compare(0, m_text.size(), m_text) == 0;
+        const std::string& whole = typing ? m_layoutReference : m_text;
+        const std::string& shown = reflow ? WholeReflowedText(renderer, font, size, width, whole) : whole;
+        const std::size_t reveal = !typing ? std::string::npos
+            : reflow ? ReflowedText(renderer, font, size, width, m_text).size() : m_text.size();
         renderer.DrawTextInRect(shown,LayoutRect(),font,size,color,
                                 Horizontal(m_horizontalAlignment),Vertical(m_verticalAlignment),m_wrap,
-                                255,m_outlineSize,m_outlineColor,reflow,{},effects);
+                                255,m_outlineSize,m_outlineColor,reflow,{},effects,reveal);
         return;
     }
     // Tracked text: lay each UTF-8 character out on its own so the gap between
@@ -1331,7 +1358,7 @@ void LineEdit::DrawSelf(graphics::Renderer2D& renderer,const Theme& theme) {
 }
 
 RichTextLabel::RichTextLabel(std::string markup,std::string name):Label({},std::move(name)){SetWrap(true);SetMarkup(std::move(markup));}
-void RichTextLabel::SetMarkup(std::string markup){auto parsed=text::ParseRubyMarkup(markup);if(m_markup==markup&&Text()==parsed.plain)return;m_markup=std::move(markup);m_ruby.clear();for(const auto& ruby:parsed.ruby)m_ruby.push_back({ruby.prefix,ruby.base,ruby.reading});if(m_runs.size()!=parsed.runs.size()||!std::equal(m_runs.begin(),m_runs.end(),parsed.runs.begin(),[](const text::TextRun& a,const text::TextRun& b){return a.byteStart==b.byteStart&&a.byteLength==b.byteLength&&a.style==b.style;}))InvalidateLayout();m_runs=std::move(parsed.runs);SetText(std::move(parsed.plain));}
+void RichTextLabel::SetMarkup(std::string markup){if(m_markup==markup&&Text()==m_markupPlain)return;auto parsed=text::ParseRubyMarkup(markup);m_markupPlain=parsed.plain;if(m_markup==markup&&Text()==parsed.plain)return;m_markup=std::move(markup);m_ruby.clear();for(const auto& ruby:parsed.ruby)m_ruby.push_back({ruby.prefix,ruby.base,ruby.reading});if(m_runs.size()!=parsed.runs.size()||!std::equal(m_runs.begin(),m_runs.end(),parsed.runs.begin(),[](const text::TextRun& a,const text::TextRun& b){return a.byteStart==b.byteStart&&a.byteLength==b.byteLength&&a.style==b.style;}))InvalidateLayout();m_runs=std::move(parsed.runs);SetText(std::move(parsed.plain));}
 AccessibilitySemantics RichTextLabel::DescribeAccessibility() const {
     auto semantics = Label::DescribeAccessibility();
     const int wrap = m_vertical
@@ -1352,8 +1379,11 @@ AccessibilitySemantics RichTextLabel::DescribeAccessibility() const {
 }
 Vec2 RichTextLabel::MeasureOverride(const Vec2 available){if(UsesRunLayout()){const int wrap=Wrap()&&available.x>0.0f?std::max(1,static_cast<int>(std::floor(available.x))):0;if(const auto layout=MeasureTextRuns(Text(),FontRuns(RunsOver(m_runs,Text().size()),FontPath(),FontSize()),wrap))return layout->Size();}if(!m_vertical)return Label::MeasureOverride(available);const int height=available.y>0.0f?std::max(1,static_cast<int>(std::floor(available.y))):0;if(const auto layout=MeasureTextLayout(Text(),FontSize(),height,text::TextOrientation::Vertical,m_verticalRows))return layout->Size();return Label::MeasureOverride(available);}
 void RichTextLabel::SetLayoutReferenceMarkup(const std::string_view markup) {
+    if (markup == m_referenceMarkup && LayoutReference() == m_referencePlain) return;
     auto parsed = text::ParseRubyMarkup(markup);
     m_referenceRuns = std::move(parsed.runs);
+    m_referenceMarkup = markup;
+    m_referencePlain = parsed.plain;
     SetLayoutReference(std::move(parsed.plain));
 }
 
@@ -1362,7 +1392,13 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
     const auto& style = theme.Resolve(*this);
     const int baseSize = FontSize() > 0 ? FontSize() : style.fontSize;
     const std::string& font = FontPath().empty() ? style.font : FontPath();
-    if (UsesRunLayout()) {
+    // A typewriter still in the plain start of a styled line lays it out as
+    // the styled line it becomes, so nothing moves when the styles begin.
+    const std::string& reference = LayoutReference();
+    const bool typingStyled = !m_vertical && !m_referenceRuns.empty() &&
+                              reference.size() > Text().size() &&
+                              reference.compare(0, Text().size(), Text()) == 0;
+    if (UsesRunLayout() || typingStyled) {
         DrawStyled(renderer, theme, baseSize);
         return;
     }
@@ -1467,15 +1503,22 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
             continue;
         }
         const std::size_t run = RunAt(styleRuns, clusters[first].byteStart);
+        // The whole run on this line is drawn, with only its shown part
+        // revealed: the piece is rasterized once, not once per character.
         std::size_t last = first;
         while (last + 1 < clusters.size() && clusters[last + 1].line == clusters[first].line &&
-               clusters[last + 1].byteStart < visible.size() &&
                RunAt(styleRuns, clusters[last + 1].byteStart) == run)
             ++last;
         const auto& head = clusters[first];
         const std::size_t end = clusters[last].byteStart + clusters[last].byteLength;
         std::string piece = laid.substr(head.byteStart, end - head.byteStart);
         std::erase(piece, '\n');
+        std::size_t reveal = std::string::npos;
+        if (end > visible.size()) {
+            std::string shown = laid.substr(head.byteStart, visible.size() - head.byteStart);
+            std::erase(shown, '\n');
+            reveal = shown.size();
+        }
         if (!piece.empty() && run < runs.size()) {
             const float width = clusters[last].bounds.x + clusters[last].bounds.w - head.bounds.x;
             renderer.DrawTextInRect(piece,
@@ -1483,7 +1526,7 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
                  width + static_cast<float>(runs[run].size), head.bounds.h},
                 runs[run].fontPath, runs[run].size, styleRuns[run].style.color.value_or(baseColor),
                 graphics::HorizontalAlignment::Left, graphics::VerticalAlignment::Top, false,
-                255, OutlineSize(), OutlineColor(), false, {}, runEffects(run));
+                255, OutlineSize(), OutlineColor(), false, {}, runEffects(run), reveal);
         }
         first = last + 1;
     }

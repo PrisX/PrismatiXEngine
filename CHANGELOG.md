@@ -279,6 +279,21 @@ The packages always carry the same version and pin each other exactly.
   file and line, using the build's source maps like `prismatix test`; with
   `--json` each is a `run.extension` record with a `span`.
 
+- Player profile traces: `--profile-trace <file>` or `PRISMATIX_PROFILE_TRACE`
+  writes every frame, its phases, notes and counters as Chrome trace-event
+  JSON for Perfetto or `chrome://tracing` (docs/shipping.md, Profiling the
+  Player). `PRISMATIX_PERF` summaries now include the text cache.
+
+- Frame pacing: the Player sleeps while the screen is still (two identical
+  frames, no input, nothing typing, waiting on a timer, transitioning or
+  loading) until input or the next due event (a voice line ending, a music
+  intro reaching its loop), caps frames without vsync at the display rate and
+  in the background at 30 (unfocused) or 10 (minimized) fps.
+  `player.framePacing` (`vsync`, `maxFps`, `unfocusedFps`, `minimizedFps`,
+  `idleSleep`) changes it and `PRISMATIX_CONTINUOUS_RENDER=1` turns the
+  sleeping off for a run (docs/shipping.md, Frame rate and power). An idle
+  Starter title or dialogue line went from 5-11% of a core to under 1%.
+
 ### Changed
 
 - The CLI is declared once (`packages/cli/src/cli/spec.ts`): every
@@ -376,6 +391,15 @@ The packages always carry the same version and pin each other exactly.
 - `Samples/Starter` now has the same two characters on its street, as
   PrismatiX Studio's new projects do. `scripts/check-sample-provenance.mjs`
   accepts the owner's `sample-only` pictures, for their exact bytes only.
+
+- The typewriter lays out and rasterizes a dialogue line once and reveals it
+  in place, instead of rasterizing and uploading the growing prefix for every
+  character (a long paragraph cost a full raster per character). Centred,
+  right-aligned and bottom- or centre-anchored text now sits where it ends
+  from the first character, and the start of a styled line is laid out as the
+  styled line it becomes. Byte-bounded text cache: rasterized text is evicted
+  least recently drawn first within 64 MiB (32 MiB on mobile) instead of
+  being dropped wholesale at 600 entries.
 
 ### Fixed
 

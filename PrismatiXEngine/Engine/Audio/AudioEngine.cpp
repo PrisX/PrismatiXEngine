@@ -898,6 +898,24 @@ void AudioEngine::Update() {
         Finish(handle, PlaybackStatus::Completed);
 }
 
+std::optional<std::uint64_t> AudioEngine::NextEventDelayMs() const {
+    if (!m_initialized) return std::nullopt;
+    std::optional<std::uint64_t> soonest;
+    const auto consider = [&soonest](MIX_Track* track) {
+        if (!track || !MIX_TrackPlaying(track) || MIX_TrackPaused(track)) return;
+        // Negative for a loop or a stream of unknown length: no end to wait for.
+        const Sint64 frames = MIX_GetTrackRemaining(track);
+        if (frames < 0) return;
+        const Sint64 ms = MIX_TrackFramesToMS(track, frames);
+        if (ms < 0) return;
+        const auto delay = static_cast<std::uint64_t>(ms);
+        soonest = soonest ? std::min(*soonest, delay) : delay;
+    };
+    for (const auto& [track, handle] : m_trackPlaybacks) consider(track);
+    consider(m_voiceTrack);
+    return soonest;
+}
+
 AudioEngine::RuntimeState AudioEngine::CaptureState() const {
     const auto trackState = [](MIX_Track* track, const std::string& path,
                                const bool loop, const AudioHandle handle,

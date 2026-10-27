@@ -384,6 +384,9 @@ private:
         Rect bounds{};
         int size = 0;
     } m_dialogueFit;
+    // The full line last given to a plain dialogue label as its layout
+    // reference; parsing it again every frame was wasted work.
+    std::string m_dialogueReferenceMarkup;
     Label* m_nvlText = nullptr;
     VBoxContainer* m_choices = nullptr;
     std::vector<std::string> m_presentedChoices;

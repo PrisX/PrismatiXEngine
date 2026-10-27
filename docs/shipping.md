@@ -992,6 +992,67 @@ outside the distribution before repacking. New packages no longer create them
 by default. `PrismatiXPlayer --inspect-save <path> --package <Package/manifest.json>`
 continues to accept an explicit save path.
 
+## Frame rate and power
+
+A visual novel shows a still screen most of the time, so the Player does
+not draw it over and over. After two frames that drew exactly the same
+thing with no input, it sleeps until an event arrives (mouse, keyboard,
+touch, gamepad, window) or something is due: the end of a voice line or of
+a sound awaited by a script, a music intro handing over to its loop, the
+pointer hiding. Typing text, timed waits, auto and skip mode, transitions,
+videos, loading and pending script commands keep it drawing every frame.
+Whatever the game did not report is noticed within 100 ms (250 ms once the
+screen has been still for a second). On the Starter's title and on a line
+waiting for a click this takes the Player from 5-11% of a core at the
+display's refresh rate to under 1%.
+
+The project setting `player.framePacing` adjusts it:
+
+```json
+"player.framePacing": {"vsync": true, "maxFps": 0, "unfocusedFps": 30,
+                       "minimizedFps": 10, "idleSleep": true}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `vsync` | `true` | Wait for the display's refresh to present. |
+| `maxFps` | `0` | Frames per second at most (0-1000). `0`: vsync paces the Player, or without vsync the display's refresh rate (60 when unknown). |
+| `unfocusedFps` | `30` | Cap while the window has no keyboard focus; `0` keeps the foreground cap. |
+| `minimizedFps` | `10` | Cap while the window is minimized, hidden or covered; `0` keeps the foreground cap. |
+| `idleSleep` | `true` | Sleep while nothing on screen changes. |
+
+`PRISMATIX_CONTINUOUS_RENDER=1` draws every frame for a run (the caps still
+apply): if something only moves with it set, the game is not reporting
+that it animates. The Web Player ignores all of this; the browser paces it
+with `requestAnimationFrame` and throttles hidden tabs itself.
+
+## Profiling the Player
+
+`PRISMATIX_PERF=1` makes the Player log one line per second (frames,
+average and worst frame time per phase, text cache size) and every frame
+whose work takes 25 ms or more; a number instead of `1` sets that hitch
+threshold in milliseconds. A hitch line lists notes such as `text-raster`,
+`sync-texture:<path>` or `save-slot` for what the frame did.
+
+For a timeline, write a trace and open it in [Perfetto](https://ui.perfetto.dev)
+or `chrome://tracing`:
+
+```sh
+PrismatiXPlayer --profile-trace trace.json
+PRISMATIX_PROFILE_TRACE=trace.json PrismatiXPlayer   # same, e.g. from prismatix run
+```
+
+The trace is Chrome trace-event JSON. Each frame is a `frame` slice with
+its phases (`events`, `script`, `logic`, `stage`, `uiUpdate`, `uiRender`,
+`present`) inside it and a `wait` slice before it for the time the loop
+slept (frame cap or idle, see Frame rate and power), notes are instant
+events, and counters (`textCacheKiB`, `textCacheEntries`, `textRasters`)
+are tracks. The file is
+written while the game runs and completed when it closes; a trace cut short
+by a crash still opens. It grows by about 2 MB a minute while every frame
+draws (much less on a still screen), so trace a session, not a whole
+play-through.
+
 ## Testing with journeys
 
 `prismatix test` plays a packaged game with scripts and fails when one

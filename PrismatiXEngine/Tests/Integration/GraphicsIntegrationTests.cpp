@@ -20,6 +20,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -32,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -953,6 +955,162 @@ int main() {
                     std::cerr << "FAIL: outlined typewriter text wrapped separately from fill\n";
                     result = 1;
                 }
+            }
+        }
+        // Typewriter: a label showing the start of its layout reference draws
+        // the whole line, rasterized once, and reveals glyphs in place. No
+        // revealed pixel may land where the finished line has none (a line
+        // break that changed, or a centred line that moved as it grew), and
+        // revealing a line already drawn whole rasterizes nothing.
+        {
+            const std::string fontPath = "Fonts/NotoSansTC-Bold.ttf";
+            const std::string line =
+                "The quick brown fox 跳過了懶惰的狗，然後 jumps over the lazy dog again and again.";
+            struct Case {
+                const char* name;
+                px::ui::HorizontalTextAlignment horizontal;
+                px::ui::VerticalTextAlignment vertical;
+                int outline;
+                bool effects;
+            };
+            const Case cases[] = {
+                {"left-top", px::ui::HorizontalTextAlignment::Left,
+                 px::ui::VerticalTextAlignment::Top, 0, false},
+                {"center-bottom-outline", px::ui::HorizontalTextAlignment::Center,
+                 px::ui::VerticalTextAlignment::Bottom, 2, false},
+                {"right-center-effects", px::ui::HorizontalTextAlignment::Right,
+                 px::ui::VerticalTextAlignment::Center, 2, true},
+            };
+            const auto isBackground = [](const Pixel& p) {
+                return std::abs(p.r - 7) <= 24 && std::abs(p.g - 11) <= 24 && std::abs(p.b - 19) <= 24;
+            };
+            const auto readAll = [&]() {
+                SDL_Surface* surface = SDL_RenderReadPixels(device.Renderer(), nullptr);
+                SDL_Surface* converted = surface ? SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32) : nullptr;
+                if (surface) SDL_DestroySurface(surface);
+                return converted;
+            };
+            const auto pixelAt = [](SDL_Surface* surface, const int x, const int y) {
+                const auto* row = static_cast<const std::uint8_t*>(surface->pixels) + y * surface->pitch + x * 4;
+                return Pixel{row[0], row[1], row[2], row[3]};
+            };
+            std::vector<std::size_t> cuts;
+            for (std::size_t index = 0; index < line.size(); ++index)
+                if ((static_cast<unsigned char>(line[index]) & 0xC0u) != 0x80u) cuts.push_back(index);
+            for (const auto& testCase : cases) {
+                const auto draw = [&](px::ui::Label& label, const std::string& text) {
+                    label.SetText(text);
+                    label.SetFontPath(fontPath);
+                    label.SetFontSize(28);
+                    label.SetWrap(true);
+                    label.SetColor({250, 250, 250, 255});
+                    label.SetOutlineSize(testCase.outline);
+                    label.SetOutlineColor({200, 30, 30, 255});
+                    label.SetHorizontalAlignment(testCase.horizontal);
+                    label.SetVerticalAlignment(testCase.vertical);
+                    if (testCase.effects) {
+                        label.SetTextShadowColor({0, 0, 0, 200});
+                        label.SetTextShadowOffset({3.0f, 3.0f});
+                        label.SetFauxItalic(12.0f);
+                        label.SetFauxBold(1.0f);
+                        label.SetTextGradientFrom({255, 220, 120, 255});
+                        label.SetTextGradientTo({120, 200, 255, 255});
+                    }
+                    label.SetLayoutReference(line);
+                    label.Arrange({40, 40, 360, 280});
+                    ClearFrame(device.Renderer());
+                    label.Draw(renderer, px::ui::Theme{});
+                };
+                px::ui::Label label;
+                draw(label, line);
+                SDL_Surface* finished = readAll();
+                px::ui::Label unreferenced;
+                unreferenced.SetText(line);
+                draw(unreferenced, line);
+                SDL_Surface* plain = readAll();
+                const bool sameFinish = finished && plain &&
+                    SurfaceHash(finished) == SurfaceHash(plain);
+                const std::uint64_t rastersBefore = renderer.TextRasterCount();
+                int misplaced = 0;
+                int shrank = 0;
+                int previousInk = 0;
+                for (std::size_t step = 0; step < cuts.size(); step += 2) {
+                    draw(label, line.substr(0, cuts[step]));
+                    SDL_Surface* partial = readAll();
+                    if (!partial || !finished) break;
+                    int ink = 0;
+                    for (int y = 0; y < partial->h; ++y)
+                        for (int x = 0; x < partial->w; ++x) {
+                            const Pixel shown = pixelAt(partial, x, y);
+                            if (isBackground(shown)) continue;
+                            ++ink;
+                            if (isBackground(pixelAt(finished, x, y))) ++misplaced;
+                        }
+                    // Revealing only adds ink (a little slack for a glyph
+                    // edge that a neighbour's antialiasing covers).
+                    if (ink + 8 < previousInk) ++shrank;
+                    previousInk = ink;
+                    SDL_DestroySurface(partial);
+                }
+                const std::uint64_t rasters = renderer.TextRasterCount() - rastersBefore;
+                if (!sameFinish || misplaced > 0 || shrank > 0 || rasters != 0) {
+                    std::cerr << "FAIL: typewriter reveal " << testCase.name
+                              << " (finished like full text " << sameFinish
+                              << ", misplaced pixels " << misplaced << ", shrinking steps " << shrank
+                              << ", rasters while revealing " << rasters << ")\n";
+                    result = 1;
+                }
+                if (finished) SDL_DestroySurface(finished);
+                if (plain) SDL_DestroySurface(plain);
+            }
+            // Inline styles and ruby: each run on a line is rasterized whole
+            // once and revealed in place too.
+            {
+                const std::string before = "前文";
+                const std::string colored = "彩色的文字一直延伸到下一行去";
+                const std::string after = "後面還有很多很多字要顯示出來。";
+                const std::string full = before + "[color=#ff8040]" + colored + "[/color]" + after;
+                const auto markupFor = [&](const std::size_t plainBytes) {
+                    if (plainBytes <= before.size()) return before.substr(0, plainBytes);
+                    const std::size_t inColor = std::min(colored.size(), plainBytes - before.size());
+                    std::string markup = before + "[color=#ff8040]" + colored.substr(0, inColor) + "[/color]";
+                    if (plainBytes > before.size() + colored.size())
+                        markup += after.substr(0, plainBytes - before.size() - colored.size());
+                    return markup;
+                };
+                const std::string plainText = before + colored + after;
+                const auto draw = [&](const std::string& markup) {
+                    px::ui::RichTextLabel rich;
+                    rich.SetMarkup(markup);
+                    rich.SetLayoutReferenceMarkup(full);
+                    rich.SetFontPath(fontPath);
+                    rich.SetFontSize(28);
+                    rich.SetColor({250, 250, 250, 255});
+                    rich.Arrange({40, 40, 300, 280});
+                    ClearFrame(device.Renderer());
+                    rich.Draw(renderer, px::ui::Theme{});
+                    return readAll();
+                };
+                SDL_Surface* finished = draw(full);
+                const std::uint64_t rastersBefore = renderer.TextRasterCount();
+                int misplaced = 0;
+                for (std::size_t index = 3; index < plainText.size(); index += 3) {
+                    SDL_Surface* partial = draw(markupFor(index));
+                    if (!partial || !finished) break;
+                    for (int y = 0; y < partial->h; ++y)
+                        for (int x = 0; x < partial->w; ++x)
+                            if (!isBackground(pixelAt(partial, x, y)) &&
+                                isBackground(pixelAt(finished, x, y)))
+                                ++misplaced;
+                    SDL_DestroySurface(partial);
+                }
+                const std::uint64_t rasters = renderer.TextRasterCount() - rastersBefore;
+                if (!finished || misplaced > 0 || rasters != 0) {
+                    std::cerr << "FAIL: styled typewriter reveal (misplaced pixels " << misplaced
+                              << ", rasters while revealing " << rasters << ")\n";
+                    result = 1;
+                }
+                if (finished) SDL_DestroySurface(finished);
             }
         }
         // Text effects: shadow (and its blur), gradient fill, faux bold and

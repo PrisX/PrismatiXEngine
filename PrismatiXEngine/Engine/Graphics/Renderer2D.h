@@ -13,6 +13,7 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Compositor2D.h"
 #include "Engine/Graphics/TextEffects.h"
+#include "Engine/Graphics/TextTextureCache.h"
 #include "Engine/Text/TextLayout.h"
 
 struct SDL_Renderer;
@@ -150,6 +151,14 @@ public:
     // outgoing snapshot when a transition starts mid-frame.
     [[nodiscard]] bool BeginFrame(Color clearColor);
     void EndFrame();
+    // Equal for two frames that drew the same thing: every draw's geometry
+    // and texture, clip, mask, effect parameter, screen effect step and
+    // newly rasterized text folds into it. The frame pacer lets the Player
+    // sleep while it stays the same.
+    [[nodiscard]] std::uint64_t FrameDigest() const { return m_lastFrameDigest; }
+    // Something drew into this frame behind the renderer's back (a video
+    // decoder's own texture upload): the frame counts as changed.
+    void MarkFrameChanged() { MixDigest(++m_frameChanges); }
     // Snapshot the last presented frame while an incoming screen's images
     // preload. Unlike a paused transition, this preserves an authored "none"
     // transition: releasing the hold reveals the incoming frame immediately.
@@ -266,7 +275,8 @@ public:
                         VerticalAlignment vertical, bool wrap, std::uint8_t alpha = 255,
                         int outlineSize = 0, Color outlineColor = {0, 0, 0, 255},
                         bool newlinesOnly = false, std::string_view opticalReference = {},
-                        const TextEffects& effects = {});
+                        const TextEffects& effects = {},
+                        std::size_t revealBytes = std::string::npos);
     // How far a vertically centred line of `text` moves (logical pixels,
     // negative is up) so that the ink of a reference letter, rather than the
     // font's ascent-plus-descent line box, sits on the middle: the ideograph
@@ -303,9 +313,24 @@ public:
     [[nodiscard]] TextSamplingMode TextSampling() const { return m_textSamplingMode; }
 
     void ClearTextCache();
+    // Rasterized text is kept, least recently drawn first out, within this
+    // many texture bytes (DefaultTextCacheBudgetBytes until set).
+    void SetTextCacheBudget(std::size_t bytes);
+    [[nodiscard]] std::size_t TextCacheBytes() const { return m_textCache.Bytes(); }
+    [[nodiscard]] std::size_t TextCacheEntries() const { return m_textCache.Size(); }
+    // Text rasterized since the renderer was created; a typewriter line
+    // rasterizes once, not once per revealed character.
+    [[nodiscard]] std::uint64_t TextRasterCount() const { return m_textRasters; }
+    // 64 MiB on desktop, 32 MiB on Android and iOS.
+    [[nodiscard]] static std::size_t DefaultTextCacheBudgetBytes();
 
     [[nodiscard]] bool BeginStageLayer() { return m_compositor.BeginStage(); }
     void EndStageLayer(const StagePostEffects& effects) {
+        const float values[]{effects.blur, effects.vignette, effects.colorGrade, effects.grayscale,
+                             effects.randomSeed, effects.customProgress};
+        MixDigest(values, sizeof values);
+        MixDigest(std::hash<std::string>{}(effects.customEffect));
+        MixDigest(effects.customParameters.data(), sizeof effects.customParameters);
         m_compositor.EndStage(effects);
     }
     [[nodiscard]] bool SupportsStagePostEffects() const {
@@ -345,6 +370,11 @@ public:
         std::string_view id, float progress, float randomSeed,
         const std::array<std::array<float, 4>, 8>& parameters,
         const Rect& viewport) {
+        MixDigest(std::hash<std::string_view>{}(id));
+        MixDigest(&progress, sizeof progress);
+        MixDigest(&randomSeed, sizeof randomSeed);
+        MixDigest(parameters.data(), sizeof parameters);
+        MixDigest(&viewport, sizeof viewport);
         return m_compositor.BeginNodeEffect(
             id, progress, randomSeed, parameters,
             {viewport.x, viewport.y, viewport.w, viewport.h});
@@ -406,6 +436,11 @@ public:
     }
 
 private:
+    void MixDigest(std::uint64_t value) {
+        m_frameDigest = (m_frameDigest ^ value) * 0x100000001b3ull;
+        m_frameDigest ^= m_frameDigest >> 29;
+    }
+    void MixDigest(const void* data, std::size_t bytes);
     bool RenderGeometry(SDL_Texture* texture, const SDL_Vertex* vertices,
                          int count, const int* indices, int indexCount);
     struct TransformState {
@@ -454,13 +489,30 @@ private:
                                   Color color, int outline, int wrap,
                                   HorizontalAlignment alignment,
                                   text::TextOrientation orientation, TextRaster raster);
+    // What a typewriter shows of a text texture laid out whole: every line
+    // above `line`, and the horizontal spans (glyph box coordinates, logical
+    // pixels) of `line` itself. Nothing below it.
+    struct TextReveal {
+        int line = 0;
+        std::vector<std::pair<float, float>> spans;
+    };
+    // The reveal of the first `revealBytes` bytes of `text` drawn as
+    // `texture`; false when SDL_ttf chose the line breaks (wrapWidth > 0) or
+    // the prefix does not draw as the start of the whole text.
+    [[nodiscard]] bool RevealOf(const std::string& text, std::size_t revealBytes,
+                                const std::string& fontPath, int size, int wrapWidth,
+                                HorizontalAlignment alignment, const CachedText& texture,
+                                TextReveal& reveal);
+    // Line metrics (logical pixels) that DrawTextQuad needs to find lines.
+    void SetTextLineMetrics(const std::string& fontPath, int size, TextQuadStyle& style);
     void DrawTextQuad(const CachedText& text, float x, float y, std::uint8_t alpha,
-                      const TextQuadStyle& style);
+                      const TextQuadStyle& style, const TextReveal* reveal = nullptr);
     // DrawTextInRect with effects; `glyphs` is where the plain text goes.
     void DrawTextEffects(const std::string& text, const Rect& glyphs, const Rect& bounds,
                          const std::string& fontPath, int size, Color color, int wrapWidth,
                          HorizontalAlignment horizontal, std::uint8_t alpha, int edge,
-                         Color outlineColor, float optical, const TextEffects& effects);
+                         Color outlineColor, float optical, const TextEffects& effects,
+                         const TextReveal* reveal);
     void Blit(SDL_Texture* texture, const Rect& dst, std::uint8_t alpha);
     void BlitRegion(SDL_Texture* texture, const Rect& sourcePixels, const Rect& dst,
                     std::uint8_t alpha);
@@ -489,8 +541,27 @@ private:
     int m_effectiveTextSupersample = 2;
     float m_displayPixelsPerLogical = 1.0f;
     bool m_clarityCompensation = false;
-    std::unordered_map<std::string, CachedText> m_textCache;
+    TextTextureCache<CachedText> m_textCache;
+    // Counts BeginFrame calls; text drawn in the current frame stays cached.
+    std::uint64_t m_frameIndex = 1;
+    std::uint64_t m_textRasters = 0;
+    std::uint64_t m_frameTextRasters = 0;
+    std::uint64_t m_frameDigest = 0;
+    std::uint64_t m_lastFrameDigest = 0;
+    std::uint64_t m_frameChanges = 0;
+    std::uint64_t m_rawUploads = 0;
     std::unordered_map<std::string, float> m_opticalOffsets;
+    // The last offset asked for: every centred label asks each frame, and
+    // building the map key allocated each time.
+    struct LastOptical {
+        std::string font;
+        int size = 0;
+        int supersample = 0;
+        bool ideographic = false;
+        float offset = 0.0f;
+        bool valid = false;
+    };
+    LastOptical m_lastOptical;
     std::vector<Rect> m_clipStack;
     std::vector<TransformState> m_transformStack{{}};
     struct CompositionState {

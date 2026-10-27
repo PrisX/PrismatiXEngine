@@ -101,23 +101,39 @@ public:
     // The whole line while a typewriter shows a prefix of it: wrapping is
     // decided on the whole line, so characters never jump to the next line
     // as they appear.
-    void SetLayoutReference(std::string value) { m_layoutReference = std::move(value); }
+    void SetLayoutReference(std::string value) {
+        if (m_layoutReference != value) m_layoutReference = std::move(value);
+    }
 
 protected:
     [[nodiscard]] const std::string& LayoutReference() const { return m_layoutReference; }
     Vec2 MeasureOverride(Vec2 available) override;
     void DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) override;
-    // Wrapped text with line breaks at UAX #14 opportunities and 禁則.
+    // `text` with line breaks at UAX #14 opportunities and 禁則, found on the
+    // layout reference while `text` is the start of it.
     [[nodiscard]] std::string ReflowedText(graphics::Renderer2D& renderer, const std::string& font,
-                                           int size, float width) const;
+                                           int size, float width, const std::string& text) const;
 
 private:
     static float Finite(float value, float low, float high) {
         return std::isfinite(value) ? std::clamp(value, low, high) : 0.0f;
     }
+    // Reflowed text built for the full text, so a label that does not change
+    // builds it once instead of every frame.
+    [[nodiscard]] const std::string& WholeReflowedText(graphics::Renderer2D& renderer,
+                                                       const std::string& font, int size,
+                                                       float width, const std::string& whole) const;
     std::string m_layoutReference;
-    mutable std::string m_reflowKey;
+    // The breaks are for this source, font, size and width.
+    mutable std::string m_reflowSource;
+    mutable std::string m_reflowFont;
+    mutable int m_reflowSize = 0;
+    mutable int m_reflowWidth = -1;
     mutable std::vector<std::size_t> m_reflowBreaks;
+    mutable std::uint64_t m_reflowGeneration = 0;
+    mutable std::string m_reflowedFor;
+    mutable std::string m_reflowed;
+    mutable std::uint64_t m_reflowedGeneration = 0;
     std::string m_text;
     bool m_wrap = false;
     int m_fontSize = 0;
@@ -636,6 +652,12 @@ private:
     [[nodiscard]] bool UsesRunLayout() const { return !m_vertical && (!m_runs.empty() || !m_ruby.empty()); }
     void DrawStyled(graphics::Renderer2D& renderer, const Theme& theme, int baseSize);
     std::string m_markup;
+    // The plain text m_markup parsed to, and the reference markup last set
+    // with what it parsed to: the HUD sets both every frame, and parsing
+    // unchanged markup each time was wasted work.
+    std::string m_markupPlain;
+    std::string m_referenceMarkup;
+    std::string m_referencePlain;
     struct RubyDraw{std::string prefix,base,reading;};
     std::vector<RubyDraw> m_ruby;
     // Inline [font]/[size]/[color]/[b]/[i] runs over Text(); empty when unstyled.

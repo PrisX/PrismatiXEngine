@@ -181,6 +181,11 @@ public:
     void StopBGM(int fadeMs = 0);
     // Per-frame upkeep (intro -> loop handoff). Cheap.
     void Update();
+    // Milliseconds until the next playback Update would notice ending (a
+    // voice line, a sound awaited by handle, a music intro handing over to
+    // its loop); nothing when only loops or nothing play. A Player that
+    // sleeps while the screen is still wakes for it.
+    [[nodiscard]] std::optional<std::uint64_t> NextEventDelayMs() const;
 
     void PlaySE(const std::string& path, float gain = 1.0f);
     // Plays on a numbered channel (Artemis `se id=`): the channel's current

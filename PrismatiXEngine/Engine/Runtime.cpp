@@ -4,6 +4,8 @@
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
+#include <limits>
+#include <string_view>
 #include <utility>
 
 #if !defined(PRISMATIX_PREVIEW_WASM)
@@ -166,6 +168,7 @@ bool Runtime::Init(const RuntimeConfig& config) {
         },
     });
 
+    m_wakeEvent = platform::FrameLoopWakeEvent();
     m_initialized = true;
     m_running = true;
     PX_LOG_INFO("Runtime initialized.");
@@ -194,11 +197,86 @@ void Runtime::Shutdown() {
     PX_LOG_INFO("Runtime shut down.");
 }
 
+void Runtime::SetFramePacing(const platform::FramePacingSettings& settings) {
+    m_pacer.Configure(settings);
+    m_window.SetVSync(settings.vsync);
+    const char* continuous = SDL_getenv("PRISMATIX_CONTINUOUS_RENDER");
+    m_pacer.SetContinuous(continuous && *continuous && std::string_view(continuous) != "0");
+    m_pacer.Reset();
+    m_nextFrame = {};
+#if defined(PRISMATIX_WEB_PLAYER) || defined(__EMSCRIPTEN__)
+    // The Web Player yields to requestAnimationFrame each frame, and the
+    // browser throttles hidden tabs; blocking here would hold up the page.
+    m_pacing = false;
+#else
+    m_pacing = true;
+#endif
+    PX_LOG_INFO("Frame pacing vsync={} maxFps={} unfocusedFps={} minimizedFps={} idleSleep={} continuous={}",
+                settings.vsync, settings.maxFps, settings.unfocusedFps, settings.minimizedFps,
+                settings.idleSleep, m_pacer.Continuous());
+}
+
+void Runtime::WaitForNextFrame() {
+    const platform::FrameWait wait = std::exchange(m_nextFrame, {});
+    if (!m_pacing || wait.untilNs == 0) return;
+    const std::uint64_t start = SDL_GetTicksNS();
+    if (wait.untilNs <= start) return;
+    if (wait.idle) {
+        // Nothing on screen changes: block until input or until something
+        // is due. An event already queued ends the wait at once.
+        for (;;) {
+            const std::uint64_t now = SDL_GetTicksNS();
+            if (now >= wait.untilNs) break;
+            const std::uint64_t ms = (wait.untilNs - now + 999'999) / 1'000'000;
+            if (SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(std::min<std::uint64_t>(
+                                                  ms, std::numeric_limits<Sint32>::max()))))
+                break;
+        }
+        diag::FrameProfiler::Instance().CountIdleFrame();
+    } else {
+        // The frame cap sleeps through events: they are handled next frame,
+        // as they would be after a vsync wait.
+        SDL_DelayPrecise(wait.untilNs - start);
+    }
+    m_waitStartNs = start;
+    m_waitNs = SDL_GetTicksNS() - start;
+}
+
+void Runtime::PlanNextFrame() {
+    if (!m_pacing || !m_renderer) return;
+    const std::uint64_t now = SDL_GetTicksNS();
+    const FrameActivity activity = m_frameActivity ? m_frameActivity() : FrameActivity{};
+    platform::FrameReport report;
+    report.frameStartNs = m_frameStartNs;
+    report.nowNs = now;
+    report.digest = m_renderer->FrameDigest();
+    report.events = m_frameEvents;
+    // Loading admits uploads each BeginFrame, and a screen effect or a
+    // held presentation is composited outside the hashed draws.
+    report.busy = activity.busy || (m_assets && m_assets->HasPendingWork()) ||
+                  m_renderer->ActiveScreenEffect().has_value() ||
+                  m_renderer->PresentationHoldActive() || m_lifecycle.Suspended();
+    report.wakeAtNs = activity.wakeAtNs;
+    if (m_audio)
+        if (const auto delay = m_audio->NextEventDelayMs()) {
+            const std::uint64_t at = now + *delay * 1'000'000ull;
+            report.wakeAtNs = report.wakeAtNs ? std::min(*report.wakeAtNs, at) : at;
+        }
+    report.presence = m_window.Presence();
+    const auto& settings = m_pacer.Settings();
+    if (!settings.vsync && settings.maxFps <= 0) report.displayHz = m_window.RefreshRate();
+    m_nextFrame = m_pacer.Next(report);
+}
+
 bool Runtime::BeginFrame() {
     if (!m_running) {
         return false;
     }
+    m_waitNs = 0;
+    WaitForNextFrame();
+    m_frameStartNs = SDL_GetTicksNS();
     diag::FrameProfiler::Instance().BeginFrame();
+    if (m_waitNs > 0) diag::FrameProfiler::Instance().AddSpan(diag::FramePhase::Wait, m_waitStartNs, m_waitNs);
     const diag::ScopedFramePhase profiled(diag::FramePhase::Events);
     m_input.NewFrame();
 #if defined(PRISMATIX_WEB_PLAYER)
@@ -207,7 +285,11 @@ bool Runtime::BeginFrame() {
 #endif
     SDL_Event event;
     bool resized = false;
-    while (SDL_PollEvent(&event)) HandleEvent(event, resized);
+    m_frameEvents = false;
+    while (SDL_PollEvent(&event)) {
+        m_frameEvents = true;
+        HandleEvent(event, resized);
+    }
     // Nothing may be drawn while the app is in the background: the surface
     // can be gone. Android's SDL glue already blocks inside the pump while
     // paused; this also covers platforms that keep pumping.
@@ -228,6 +310,7 @@ bool Runtime::BeginFrame() {
         // spent suspended is not frame time.
         resized = true;
         m_clock.Restart();
+        m_pacer.Reset();
     }
     if (resized && m_renderer) m_renderer->UpdateTextDensity();
     if (m_input.QuitRequested() || m_lifecycle.TerminateRequested()) {
@@ -269,6 +352,8 @@ bool Runtime::LifecycleEventWatch(void* userdata, SDL_Event* event) {
 }
 
 void Runtime::HandleEvent(SDL_Event& event, bool& resized) {
+    // Only ends an idle sleep (platform::WakeFrameLoop).
+    if (m_wakeEvent != 0 && event.type == m_wakeEvent) return;
     switch (event.type) {
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         resized = true;
@@ -303,6 +388,7 @@ void Runtime::EndFrame() {
         m_window.Present();
     }
     diag::FrameProfiler::Instance().EndFrame();
+    PlanNextFrame();
 }
 
 }  // namespace px
