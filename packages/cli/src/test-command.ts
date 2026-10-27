@@ -23,28 +23,7 @@ export interface TestCommandOptions {
   readonly positional: readonly string[];
 }
 
-export const testHelp = [
-  "Run journey scripts against a packaged QA Player through its QA IPC test interface.",
-  "prismatix test [journey...] [--project <dir>] [--package <distribution> | --player <exe>]",
-  "    [--output <dir>] [--timeout <ms>] [--data-root <dir>] [--working-directory <dir>] [--keep-data]",
-  "",
-  "Journeys are tests/journeys/*.ts|.js|.mjs of the project (all of them when none is named), or",
-  "paths. Each exports `default async function (px, context)`; px is the PrismatixTestClient that",
-  "`import type {PrismatixTestClient} from \"@prismatix/cli/test\"` describes:",
-  "  await px.click(\"Start\"); await px.waitFor({route: \"hud\", idle: true});",
-  "  await px.jump(\"01_scene:label\"); await px.choose(0); await px.screenshot(\"choice.png\");",
-  "The Player must be PrismatiXPlayerQA: pack with --player <build>/PrismatiXPlayerQA.exe. By default",
-  "the package is dist/<project id>. Every journey starts a fresh Player with its own user data",
-  "(kept on failure or with --keep-data). Screenshots with relative paths go to",
-  "<output>/<journey> (default .prismatix/test-results). A journey fails when it throws, exceeds its",
-  "time limit or the Player exits uncleanly; the report then shows the tail of the Player log. The",
-  "limit is --timeout when given, else the journey's own `export const timeoutMs = 600_000`, else",
-  "180000 ms. The exit code is 1 when any journey failed. A game that cannot start fails with the",
-  "Player's own report (PXPLAYER5031, also `bootFailure` in --json), extension lines at their .ts source.",
-  "Protocol: newline-delimited JSON {id, op, ...} -> {id, ok, result|error} on 127.0.0.1; operations",
-  "state, controls, click, action, key, tap, input, bindings, uiData, variable, jump, advance,",
-  "advanceUntil, choose, waitFor, screenshot, save, load, setting, route, resource, log, batch, quit.",
-];
+export {testHelp} from "./cli/spec.js";
 
 const journeyExtensions = [".ts", ".mts", ".js", ".mjs"];
 const defaultJourneyTimeoutMs = 180_000;

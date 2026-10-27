@@ -1,0 +1,41 @@
+prismatix add: Add a character, a scene, another platform's runtime or the Web Player
+
+Usage
+  prismatix add character <alias> [--from <folder>] [--name <display name>]
+  prismatix add scene <id> [--chapter <chapter-id>] [--title <title>]
+  prismatix add platform <platform...|all> [--from <tarball|dir>]
+  prismatix add platform --check
+  prismatix add web-player [--check]
+
+  character: normal.png (or default/neutral) becomes the default expression; without --from the
+  character has no sprite. scene: writes the scene for every locale and lists it in the story index.
+  platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
+  version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;
+  --from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the
+  project can pack for. web-player: adds @prismatix/web-player at exactly this CLI's version with the
+  project's package manager, for pack --target web; --check only reports whether it is there.
+
+Subcommands
+  character <alias>       Register a character from a folder of expression images
+  scene <id>              Add a scene to every locale and the story index
+  platform [platform...]  Install another desktop platform's runtime for pack --platform
+  web-player              Add @prismatix/web-player for pack --target web
+
+Options
+  -p, --project <dir>         The project folder (default: the current folder)
+      --from <path>           character: folder of expression images; platform: package tarball or runtime
+      --name <name>           character: display name
+      --chapter <chapter-id>  scene: chapter of the story index to list it in
+      --title <title>         scene: its title
+      --check                 platform, web-player: only report what is installed (needs web-player or platform)
+
+Global options
+  -h, --help                  Show this help
+      --json                  Machine-readable output: results on stdout, NDJSON records on stderr
+
+Examples
+  prismatix add character hero --from art/hero
+  prismatix add scene chapter2 --chapter chapter-1 --title "After school"
+  prismatix add platform linux-x64                                         then pack --platform linux-x64
+
+See also  prismatix eject, prismatix import

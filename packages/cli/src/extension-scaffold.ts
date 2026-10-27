@@ -27,29 +27,7 @@ import {
 import {bundleStudioEntry, studioEntrySource} from "./extension-build.js";
 import {resolvePath as resolve} from "./cli/io.js";
 
-export const extensionHelp = [
-  "Create and maintain runtime extensions: Story commands and UI Actions written in TypeScript or JavaScript.",
-  "prismatix extension create <id> [--lang ts|js] [--side game|studio|both] [--command <id,...>] [--action <id,...>]",
-  "    [--dir <folder>] [--project <dir>] [--no-register]",
-  "prismatix extension add-command <extension> <id> [--await] [--project <dir>]",
-  "prismatix extension add-action <extension> <id> [--project <dir>]",
-  "prismatix extension types [extension] [--project <dir>]",
-  "prismatix extension build [extension] [--project <dir>]",
-  "prismatix extension list [--project <dir>]",
-  "",
-  "create writes <dir>/<id>.pxextension and its entry script (default dir Content/Extensions/<id>) and",
-  "registers the manifest in the project's `extensions`; it never overwrites a file. TypeScript (the",
-  "default) also writes tsconfig.json and prismatix-extension.d.ts, which types each handler's arguments",
-  "from the manifest. Builds bundle main.ts with its imports (\"@prismatix/runtime\", relative files,",
-  "pure-JavaScript npm packages) into main.js and report TypeScript errors as PXCLIEXT2001 warnings.",
-  "A command or Action id without a dot gets the extension's namespace (`--command greet` in `my-fx`",
-  "declares myFx.greet). <extension> is an extension id or its manifest path. add-command/add-action",
-  "declare one more id and append a handler stub to the entry; types rewrites prismatix-extension.d.ts",
-  "after a hand edit of the manifest. --json prints {created, updated, manifest, entry, extension}.",
-  "--side studio creates a Studio-only extension and --side both adds a Studio side (a module PrismatiX Studio",
-  "loads in a sandboxed frame; docs/studio-extensions.md). build bundles each Studio side's TypeScript source",
-  "into its studio.entry; games never include it.",
-];
+export {extensionHelp} from "./cli/spec.js";
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const safety = {previewSafe: true, deterministic: true, seekSafe: true, rollbackSafe: true} as const;

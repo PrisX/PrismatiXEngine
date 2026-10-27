@@ -1,0 +1,333 @@
+// `prismatix ids`: writes, checks and syncs the stable save identities of Story lines.
+import {createHash, randomUUID} from "node:crypto";
+import {constants} from "node:fs";
+import {copyFile, mkdir, rename, rm, writeFile} from "node:fs/promises";
+import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
+import {
+  applyStoryIdentityMap, assignStableSourceIds, type AuthoringDiagnostic, externalizeStoryIds, parseStory,
+  serializeStoryIdentityMap, stableSourceIdReport, storyRequiresIdentityMap, synchronizeStoryIdentityMap,
+} from "@prismatix/authoring-sdk";
+import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
+import {writeStdout, resolvePath as resolve} from "../cli/io.js";
+import type {Options} from "../cli/parse.js";
+import {regularFile} from "../cli/project-path.js";
+import {object, projectFile, readBoundedText} from "../project/common.js";
+import {loadProject} from "../project/load.js";
+import {starterProjectId} from "./create.js";
+
+export interface StoryIdentitySource {
+  readonly absolutePath: string;
+  readonly virtualPath: string;
+  readonly source: string;
+}
+
+export async function identitySources(argument?: string): Promise<{
+  readonly root: string; readonly documentId: string; readonly sources: readonly StoryIdentitySource[];
+}> {
+  if (argument !== undefined && argument.toLowerCase().endsWith(".pxstory")) {
+    const absolutePath = resolve(argument);
+    return {root: dirname(absolutePath), documentId: "main", sources: [{
+      absolutePath, virtualPath: basename(absolutePath), source: await readBoundedText(absolutePath),
+    }]};
+  }
+  const loaded = await loadProject(argument);
+  const raw = object(loaded.project) ?? {};
+  const name = typeof raw.name === "string" ? raw.name : "PrismatiX Game";
+  const documentId = typeof raw.id === "string" ? raw.id : starterProjectId(name);
+  // Shared macro files (storyMacros) emit no operations of their own; each
+  // expansion is identified at its call site, so they need no identity map.
+  const macroFiles = new Set((Array.isArray(raw.storyMacros) ? raw.storyMacros : [])
+    .filter((path): path is string => typeof path === "string"));
+  const sources = Object.entries(loaded.sourceFiles)
+    .filter(([path]) => path.toLowerCase().endsWith(".pxstory") && !macroFiles.has(path))
+    .map(([virtualPath, source]) => ({absolutePath: projectFile(loaded.root, virtualPath),
+      virtualPath, source}));
+  if (sources.length === 0) throw new Error("Project dependency graph contains no Story source files");
+  return {root: loaded.root, documentId, sources};
+}
+
+export async function replaceTextWithBackup(path: string, text: string): Promise<void> {
+  const temporary = `${path}.prismatix-new-${process.pid}`;
+  const previous = `${path}.prismatix-old-${process.pid}`;
+  await writeFile(temporary, text, "utf8");
+  await rename(path, previous);
+  try {
+    await rename(temporary, path);
+    await rm(previous, {force: true});
+  } catch (error) {
+    try { await rename(previous, path); } catch { /* The external backup remains recoverable. */ }
+    await rm(temporary, {force: true});
+    throw error;
+  }
+}
+
+export async function syncExternalIdsCommand(collection: Awaited<ReturnType<typeof identitySources>>,
+  options: Options): Promise<number> {
+  if (options.values.has("prefix"))
+    throw new Error("--prefix applies to inline ids, not external identity maps");
+  const digest = (source: string) => createHash("sha256").update(source).digest("hex");
+  const plans: Array<{value: StoryIdentitySource; mapPath: string; beforeHash: string;
+    updatedText?: string; preserved: number; added: number; removed: readonly string[];
+    addedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["addedOperations"];
+    removedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["removedOperations"]}> = [];
+  const diagnostics: AuthoringDiagnostic[] = [];
+  for (const value of collection.sources) {
+    const mapPath = `${value.absolutePath}.pxids.json`;
+    if (!await regularFile(mapPath)) {
+      diagnostics.push(diagnostic("PXSTORY1411",
+        "Story identity sidecar is missing; use ids --write for a new Story",
+        `${value.virtualPath}.pxids.json`));
+      continue;
+    }
+    let source: string;
+    let map: unknown;
+    try {
+      source = await readBoundedText(mapPath);
+      map = JSON.parse(source) as unknown;
+    } catch (error) {
+      diagnostics.push(diagnostic("PXSTORY1403", "Story identity sidecar could not be read",
+        `${value.virtualPath}.pxids.json`, String(error)));
+      continue;
+    }
+    const synced = synchronizeStoryIdentityMap(value.source, map,
+      {path: value.virtualPath, mapPath: `${value.virtualPath}.pxids.json`});
+    if (!synced.valid || synced.map === undefined) {
+      diagnostics.push(...synced.diagnostics);
+      continue;
+    }
+    const changed = JSON.stringify(synced.map) !== JSON.stringify(map);
+    plans.push({value, mapPath, beforeHash: digest(source),
+      ...(changed ? {updatedText: serializeStoryIdentityMap(synced.map)} : {}),
+      preserved: synced.preserved, added: synced.added, removed: synced.removed,
+      addedOperations: synced.addedOperations, removedOperations: synced.removedOperations});
+  }
+  printDiagnostics(diagnostics);
+  if (diagnostics.some((item) => item.severity === "error")) {
+    writeStdout(`${JSON.stringify({sync: true, dryRun: !options.flags.has("write"),
+      changed: 0, diagnostics}, null, 2)}\n`);
+    return 1;
+  }
+  const changes = plans.filter((plan) => plan.updatedText !== undefined);
+  const write = options.flags.has("write");
+  const removedOperations = plans.flatMap((plan) => plan.removedOperations.map((operation) =>
+    ({path: plan.value.virtualPath, ...operation})));
+  if (write && removedOperations.length > 0 && !options.flags.has("accept-removals")) {
+    const refusal = diagnostic("PXSTORY1418",
+      "Story identity sync removed saved operation anchors; review old saves and migration before writing the sidecar",
+      removedOperations[0]!.path,
+      "Preview with ids --sync; after reviewing the listed removals, rerun with --sync --write --accept-removals.");
+    printDiagnostics([refusal]);
+    writeStdout(`${JSON.stringify({sync: true, dryRun: true,
+      changed: changes.length, removedOperations,
+      diagnostics: [refusal]}, null, 2)}\n`);
+    return 1;
+  }
+  let backup: string | undefined;
+  if (write && changes.length > 0) {
+    // Preflight the entire batch before modifying any source. A second check
+    // immediately before replacement protects against ordinary concurrent edits.
+    for (const plan of changes) {
+      if (await readBoundedText(plan.value.absolutePath) !== plan.value.source ||
+          digest(await readBoundedText(plan.mapPath)) !== plan.beforeHash)
+        throw new Error(`Story or identity map changed during sync: ${plan.value.virtualPath}`);
+    }
+    backup = resolve(options.values.get("backup") ?? join(collection.root, ".prismatix",
+      `identity-backup-${new Date().toISOString().replaceAll(":", "-")}-${randomUUID().slice(0, 8)}`));
+    for (const plan of changes) {
+      const relativePath = relative(collection.root, plan.mapPath);
+      if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
+        throw new Error(`Story identity map is outside the project backup root: ${plan.mapPath}`);
+      const backupPath = join(backup, relativePath);
+      await mkdir(dirname(backupPath), {recursive: true});
+      await copyFile(plan.mapPath, backupPath, constants.COPYFILE_EXCL);
+    }
+    for (const plan of changes) {
+      if (await readBoundedText(plan.value.absolutePath) !== plan.value.source ||
+          digest(await readBoundedText(plan.mapPath)) !== plan.beforeHash)
+        throw new Error(`Story or identity map changed during sync: ${plan.value.virtualPath}`);
+      await replaceTextWithBackup(plan.mapPath, plan.updatedText!);
+    }
+  }
+  const result = {sync: true, dryRun: !write, scanned: plans.length,
+    changed: changes.length,
+    preserved: plans.reduce((sum, plan) => sum + plan.preserved, 0),
+    added: plans.reduce((sum, plan) => sum + plan.added, 0),
+    removed: plans.flatMap((plan) => plan.removed.map((identity) =>
+      ({path: plan.value.virtualPath, identity}))),
+    addedOperations: plans.flatMap((plan) => plan.addedOperations.map((operation) =>
+      ({path: plan.value.virtualPath, ...operation}))),
+    removedOperations,
+    ...(backup === undefined ? {} : {backup}),
+    reports: changes.map((plan) => ({path: plan.value.virtualPath,
+      preserved: plan.preserved, added: plan.added, removed: plan.removed,
+      addedOperations: plan.addedOperations,
+      removedOperations: plan.removedOperations})),
+  };
+  writeStdout(`${JSON.stringify(result, null, 2)}\n`);
+  return options.flags.has("check") && !write && changes.length > 0 ? 1 : 0;
+}
+
+export async function externalIdsCommand(collection: Awaited<ReturnType<typeof identitySources>>,
+  options: Options): Promise<number> {
+  const documentId = options.values.get("document-id") ?? collection.documentId;
+  if (options.values.has("prefix"))
+    throw new Error("--prefix applies to inline generated ids; external maps preserve existing source ids");
+  const summarize = (report: ReturnType<typeof stableSourceIdReport>) => ({
+    path: report.path, total: report.total, anchored: report.anchored,
+    fallback: report.fallback, valid: report.valid,
+  });
+  const plans: Array<{value: StoryIdentitySource; mapPath: string; previousMap: boolean;
+    assigned: number; before: ReturnType<typeof summarize>; after: ReturnType<typeof summarize>}> = [];
+  const diagnostics: AuthoringDiagnostic[] = [];
+  let invalid = false;
+  // Process one source at a time: commercial imports can have hundreds of
+  // thousands of operations, and retaining every parsed node/map is wasteful.
+  for (const value of collection.sources) {
+    const mapPath = `${value.absolutePath}.pxids.json`;
+    const previousMap = await regularFile(mapPath);
+    if (previousMap) {
+      const map = JSON.parse(await readBoundedText(mapPath)) as unknown;
+      const applied = applyStoryIdentityMap(parseStory(value.source, value.virtualPath), map,
+        `${value.virtualPath}.pxids.json`);
+      const report = stableSourceIdReport(applied, {documentId});
+      diagnostics.push(...report.diagnostics);
+      if (!report.valid) invalid = true;
+      plans.push({value, mapPath, previousMap, assigned: 0,
+        before: summarize(report), after: summarize(report)});
+      continue;
+    }
+    const before = stableSourceIdReport(value.source, {path: value.virtualPath, documentId});
+    const converted = externalizeStoryIds(value.source,
+      {path: value.virtualPath, documentId});
+    const after = converted.map === undefined || converted.source === undefined
+      ? before : stableSourceIdReport(applyStoryIdentityMap(
+        parseStory(converted.source, value.virtualPath), converted.map), {documentId});
+    diagnostics.push(...converted.diagnostics, ...after.diagnostics);
+    if (!converted.valid || !after.valid) invalid = true;
+    plans.push({value, mapPath, previousMap, assigned: converted.assigned,
+      before: summarize(before), after: summarize(after)});
+  }
+  printDiagnostics(diagnostics);
+  if (invalid) {
+    writeStdout(`${JSON.stringify({external: true, dryRun: !options.flags.has("write"),
+      assigned: 0, diagnostics}, null, 2)}\n`);
+    return 1;
+  }
+  const write = options.flags.has("write");
+  let backup: string | undefined;
+  if (write && plans.some((plan) => !plan.previousMap)) {
+    backup = resolve(options.values.get("backup") ?? join(collection.root, ".prismatix",
+      `identity-backup-${new Date().toISOString().replaceAll(":", "-")}`));
+    for (const plan of plans) {
+      if (plan.previousMap) continue;
+      if (await readBoundedText(plan.value.absolutePath) !== plan.value.source)
+        throw new Error(`Story source changed during identity map preparation: ${plan.value.absolutePath}`);
+      const relativePath = relative(collection.root, plan.value.absolutePath);
+      if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
+        throw new Error(`Story source is outside the project backup root: ${plan.value.absolutePath}`);
+      const backupPath = join(backup, relativePath);
+      await mkdir(dirname(backupPath), {recursive: true});
+      await copyFile(plan.value.absolutePath, backupPath);
+    }
+    for (const plan of plans) {
+      if (plan.previousMap) continue;
+      const converted = externalizeStoryIds(plan.value.source,
+        {path: plan.value.virtualPath, documentId});
+      if (!converted.valid || converted.map === undefined || converted.source === undefined)
+        throw new Error(`Story identity map changed during preparation: ${plan.value.virtualPath}`);
+      await writeFile(plan.mapPath, serializeStoryIdentityMap(converted.map), {encoding: "utf8", flag: "wx"});
+      try {
+        if (converted.source !== plan.value.source)
+          await replaceTextWithBackup(plan.value.absolutePath, converted.source);
+      } catch (error) {
+        // Only remove the sidecar created by this invocation. The original
+        // source and independent backup remain recoverable.
+        await rm(plan.mapPath, {force: true});
+        throw error;
+      }
+    }
+  }
+  const reports = plans.map((plan) => write ? plan.after : plan.before);
+  const result = {external: true, dryRun: !write,
+    assigned: plans.reduce((sum, plan) => sum + plan.assigned, 0),
+    total: reports.reduce((sum, report) => sum + report.total, 0),
+    anchored: reports.reduce((sum, report) => sum + report.anchored, 0),
+    fallback: reports.reduce((sum, report) => sum + report.fallback, 0),
+    ...(backup === undefined ? {} : {backup}), reports};
+  writeStdout(`${JSON.stringify(result, null, 2)}\n`);
+  return options.flags.has("check") && result.fallback > 0 ? 1 : 0;
+}
+
+export async function idsCommand(options: Options): Promise<number> {
+  try {
+    if (options.flags.has("inline") && options.flags.has("external"))
+      throw new Error("--inline and --external are mutually exclusive");
+    if (options.flags.has("inline") && options.flags.has("sync"))
+      throw new Error("--sync updates external identity maps; omit --inline");
+    if (options.flags.has("accept-removals") &&
+        (!options.flags.has("sync") || !options.flags.has("write")))
+      throw new Error("--accept-removals requires ids --sync --write");
+    const collection = await identitySources(options.positional[0]);
+    if (options.flags.has("sync")) return syncExternalIdsCommand(collection, options);
+    const mapsExist = (await Promise.all(collection.sources.map((value) =>
+      regularFile(`${value.absolutePath}.pxids.json`)))).some(Boolean);
+    if (options.flags.has("inline") && mapsExist)
+      throw new Error("This project has external Story identity maps; omit --inline");
+    if (options.flags.has("inline") && collection.sources.some((value) =>
+      storyRequiresIdentityMap(value.source)))
+      throw new Error("A Story requires a missing external identity map; restore its sidecar before changing identity mode");
+    if (!options.flags.has("inline")) {
+      return externalIdsCommand(collection, options);
+    }
+    const documentId = options.values.get("document-id") ?? collection.documentId;
+    const prefix = options.values.get("prefix") ?? "auto";
+    const assignments = collection.sources.map((value) => ({value,
+      assignment: assignStableSourceIds(value.source,
+        {path: value.virtualPath, documentId, prefix})}));
+    const diagnostics = assignments.flatMap(({assignment}) => assignment.diagnostics);
+    printDiagnostics(diagnostics);
+    if (assignments.some(({assignment}) => !assignment.valid || assignment.source === undefined)) {
+      writeStdout(`${JSON.stringify({dryRun: !options.flags.has("write"), assigned: 0,
+        diagnostics, reports: assignments.map(({assignment}) => assignment.report)}, null, 2)}\n`);
+      return 1;
+    }
+    const write = options.flags.has("write");
+    let backup: string | undefined;
+    if (write && assignments.some(({assignment}) => assignment.assigned > 0)) {
+      backup = resolve(options.values.get("backup") ?? join(collection.root, ".prismatix",
+        `identity-backup-${new Date().toISOString().replaceAll(":", "-")}`));
+      for (const {value, assignment} of assignments) {
+        if (assignment.assigned === 0) continue;
+        const relativePath = relative(collection.root, value.absolutePath);
+        if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
+          throw new Error(`Story source is outside the project backup root: ${value.absolutePath}`);
+        const backupPath = join(backup, relativePath);
+        await mkdir(dirname(backupPath), {recursive: true});
+        await copyFile(value.absolutePath, backupPath);
+      }
+      for (const {value, assignment} of assignments) {
+        if (assignment.assigned > 0) await replaceTextWithBackup(value.absolutePath, assignment.source!);
+      }
+    }
+    const reports = write
+      ? assignments.map(({value}) => stableSourceIdReport(
+          assignments.find((entry) => entry.value.absolutePath === value.absolutePath)!.assignment.source!,
+          {path: value.virtualPath, documentId}))
+      : assignments.map(({value}) => stableSourceIdReport(value.source,
+          {path: value.virtualPath, documentId}));
+    const result = {
+      dryRun: !write,
+      assigned: assignments.reduce((sum, value) => sum + value.assignment.assigned, 0),
+      total: reports.reduce((sum, value) => sum + value.total, 0),
+      anchored: reports.reduce((sum, value) => sum + value.anchored, 0),
+      fallback: reports.reduce((sum, value) => sum + value.fallback, 0),
+      ...(backup === undefined ? {} : {backup}), reports,
+    };
+    writeStdout(`${JSON.stringify(result, null, 2)}\n`);
+    return options.flags.has("check") && result.fallback > 0 ? 1 : 0;
+  } catch (error) {
+    printDiagnostics([diagnostic("PXCLI1701", "Stable Story identity operation failed",
+      options.positional[0], String(error))]);
+    return 1;
+  }
+}

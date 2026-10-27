@@ -1,0 +1,55 @@
+// `prismatix validate`: checks the whole project without writing anything.
+import {ENGINE_VERSION} from "@prismatix/authoring-sdk";
+import {diagnostic, printDiagnostics, storyProgressReporter} from "../cli/diagnostics.js";
+import {invocation, writeStdout} from "../cli/io.js";
+import type {Options} from "../cli/parse.js";
+import {type BuildTarget, platformFindings, resolveNativeUserFiles} from "../extension-native.js";
+import {projectExtensions} from "../extension-scaffold.js";
+import {parsePlatformList} from "../platform-runtime.js";
+import {object} from "../project/common.js";
+import {JsxAuthoringFailure} from "../project/jsx.js";
+import {compileLoaded, loadProject} from "../project/load.js";
+
+export async function validateCommand(options: Options): Promise<number> {
+  try {
+    invocation().nativeSigningMode = "check";
+    const loaded = await loadProject(options.positional[0]);
+    const result = await compileLoaded(loaded, undefined, options.values.get("ui-registry"),
+      options.values.get("runtime"), undefined, storyProgressReporter());
+    // --target checks the extensions against a build target, as pack does.
+    const target = options.values.get("target");
+    const buildTarget: BuildTarget | undefined = target === undefined ? undefined
+      : target === "web" ? {kind: "web"} : target === "android" ? {kind: "android"}
+        : {kind: "desktop", platforms: parsePlatformList([options.values.get("platform") ?? "host"])};
+    const extensions = buildTarget === undefined ? [] : await projectExtensions(loaded.root);
+    const targetFindings = buildTarget === undefined ? [] : [...platformFindings(extensions, buildTarget),
+      ...(buildTarget.kind === "web" ? [] : (await resolveNativeUserFiles(loaded.root, extensions,
+        buildTarget.kind === "android" ? ["android-arm64"] : buildTarget.platforms)).findings)];
+    printDiagnostics([...result.diagnostics, ...targetFindings]);
+    if (!result.valid || targetFindings.some((item) => item.severity === "error")) return 1;
+    const includedFiles = new Set(Object.values(loaded.includedResources).flat());
+    const projectAssets = result.artifact!.project.assets;
+    const catalogIncludeOverlap = (Array.isArray(projectAssets) ? projectAssets : []).filter((asset) => {
+      const source = object(asset)?.source;
+      return typeof source === "string" && includedFiles.has(source);
+    }).length;
+    writeStdout(`${JSON.stringify({valid: true, engineVersion: ENGINE_VERSION,
+      project: loaded.projectPath, resourceFiles: result.artifact!.dependencies.length,
+      includeRoots: Object.keys(loaded.includedResources).length,
+      includedFiles: Object.values(loaded.includedResources).reduce((sum, files) => sum + files.length, 0),
+      catalogIncludeOverlap})}\n`);
+    return 0;
+  } catch (error) {
+    if (error instanceof JsxAuthoringFailure) {
+      printDiagnostics(error.diagnostics);
+      return 1;
+    }
+    printDiagnostics([diagnostic(
+      "PXCLI1001",
+      "Project could not be loaded",
+      options.positional[0],
+      error instanceof Error ? (error.stack ?? String(error)) : String(error),
+    )]);
+    return 1;
+  }
+}
