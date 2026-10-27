@@ -2,11 +2,13 @@
 
 #include "Engine/Core/Types.h"
 #include "Engine/Core/Result.h"
+#include "Engine/VN/Commands/CommandRegistry.h"
 #include "Engine/VN/GameCatalog.h"
 #include "Engine/VN/Runtime/Program.h"
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <set>
@@ -131,7 +133,22 @@ public:
         m_config.defaultTextSpeed = ms;
         m_textSpeed = ms;
     }
+    // Session and Player built-ins, and extension commands without an
+    // executor, are handed to this hook (the RuntimeSession). It returns
+    // whether it handled the command.
     void SetCommandHook(std::function<bool(const Command&)> hook) { m_commandHook = std::move(hook); }
+    // Where extension command descriptors (and their executors) are found.
+    // The RuntimeSession passes its own registry; a VM on its own uses the
+    // compatibility CommandRegistry::Global().
+    void SetCommandRegistry(const CommandRegistry* registry) {
+        m_registry = registry ? registry : &CommandRegistry::Global();
+        m_extensionDescriptors.clear();
+    }
+    [[nodiscard]] const CommandRegistry& Commands() const { return *m_registry; }
+    // Passed to extension executors.
+    void SetCommandExecutionContext(CommandExecutionContext context) {
+        m_executionContext = context;
+    }
     void SetExecutionSafetyHook(
         std::function<bool(const Command&, bool seeking)> hook) {
         m_executionSafetyHook = std::move(hook);
@@ -207,6 +224,10 @@ public:
     bool LoadScript(const std::string& scriptPath);
     bool LoadScenarioText(std::string_view text, const std::string& scriptPath);
     bool LoadCompiledProgram(Program program, const std::string& scriptPath);
+    // Shares an immutable compiled program instead of copying it; a program
+    // that is not linked yet is linked into a private copy.
+    bool LoadCompiledProgram(std::shared_ptr<const Program> program,
+                             const std::string& scriptPath);
     // Starts the already-loaded program directly at an authored label.  This
     // is the bounded runtime primitive used by scene replay and flowchart
     // jump UIs; presentation cleanup remains the host's responsibility.
@@ -255,35 +276,39 @@ public:
     // Rollback restores audio outside the VM; keep the bookkeeping in sync.
     void OverrideCurrentBgm(const std::string& path) { m_currentBgm = path; }
     [[nodiscard]] const std::string& CurrentScript() const { return m_scriptPath; }
-    [[nodiscard]] const Program& CurrentProgram() const { return m_program; }
+    [[nodiscard]] const Program& CurrentProgram() const { return *m_program; }
+    // The running program, for a caller that keeps it (save identities).
+    [[nodiscard]] const std::shared_ptr<const Program>& SharedProgram() const {
+        return m_program;
+    }
     [[nodiscard]] int ProgramCounter() const { return m_pc; }
     [[nodiscard]] int CurrentSourceLine() const {
-        if (m_program.code.empty()) return 0;
+        if (m_program->code.empty()) return 0;
         int index = m_pc;
         if (m_state == VMState::WaitingClick && index > 0) --index;
-        if (index < 0 || index >= static_cast<int>(m_program.code.size())) return 0;
-        return m_program.code[static_cast<std::size_t>(index)].line;
+        if (index < 0 || index >= static_cast<int>(m_program->code.size())) return 0;
+        return m_program->code[static_cast<std::size_t>(index)].line;
     }
     [[nodiscard]] std::string CurrentSourceId() const {
-        if (m_program.code.empty()) return {};
+        if (m_program->code.empty()) return {};
         int index = m_pc;
         if ((m_state == VMState::WaitingClick || m_state == VMState::WaitingTimer ||
              m_state == VMState::WaitingVideo || m_state == VMState::WaitingExternal) &&
             index > 0) --index;
-        if (index < 0 || index >= static_cast<int>(m_program.code.size())) return {};
-        return m_program.code[static_cast<std::size_t>(index)].sourceId;
+        if (index < 0 || index >= static_cast<int>(m_program->code.size())) return {};
+        return m_program->code[static_cast<std::size_t>(index)].sourceId;
     }
     [[nodiscard]] std::string CurrentOperationId() const {
-        if (m_program.code.empty()) return {};
+        if (m_program->code.empty()) return {};
         int index = m_pc;
         if ((m_state == VMState::WaitingClick || m_state == VMState::WaitingTimer ||
              m_state == VMState::WaitingVideo || m_state == VMState::WaitingExternal) &&
             index > 0) --index;
-        if (index < 0 || index >= static_cast<int>(m_program.code.size())) return {};
-        return m_program.code[static_cast<std::size_t>(index)].operationId;
+        if (index < 0 || index >= static_cast<int>(m_program->code.size())) return {};
+        return m_program->code[static_cast<std::size_t>(index)].operationId;
     }
     [[nodiscard]] const std::string& CurrentDocumentId() const {
-        return m_program.documentId;
+        return m_program->documentId;
     }
     // pc to store in a save: while waiting for a click it backs up onto the say
     // command so loading the save re-displays the line being read.
@@ -296,6 +321,9 @@ public:
     bool RestoreState(const VMRuntimeState& state, std::uint64_t nowMs = 0);
     bool RestoreCompiledState(const VMRuntimeState& state, Program program,
                               std::uint64_t nowMs = 0);
+    bool RestoreCompiledState(const VMRuntimeState& state,
+                              std::shared_ptr<const Program> program,
+                              std::uint64_t nowMs = 0);
     [[nodiscard]] bool SafetyRejected() const { return m_safetyRejected; }
     void ClearSafetyRejection() { m_safetyRejected = false; }
     [[nodiscard]] bool Seeking() const { return m_seeking; }
@@ -306,21 +334,54 @@ public:
     [[nodiscard]] VMRunResult LastRunResult() const { return m_lastRunResult; }
 
 private:
+    // What an executed instruction asks of the run loop.
+    enum class Step : std::uint8_t {
+        Next,      // advance the pc; stop if the command started a wait
+        Continue,  // the command moved the pc itself
+        Await,     // stop: the VM waits for input, a timer or the host
+        Finish,    // stop: the story ended
+    };
+
     bool LoadProgram(const std::string& scriptPath);
+    // Makes `program` the running program, linking it first if needed.
+    void InstallProgram(Program program);
+    void InstallProgram(std::shared_ptr<const Program> program);
     VMRunResult Run();
-    void ExecuteSimple(const Command& cmd);
-    void HandleSay(const Command& cmd, bool recordPlayback = true);
+    Step Execute(const Command& cmd, const Operands& ops);
+    Step Delegate(const Command& cmd);
+    Step ExecuteExtension(const Command& cmd);
+    Step StartTimer(std::uint64_t milliseconds);
+    void ExecuteTextHeader(const Operands& ops);
+    void ExecuteBackground(const Operands& ops);
+    void ExecuteLayer(const Operands& ops);
+    void ExecuteLayerClear(const Operands& ops);
+    void ExecuteCharacter(const Command& cmd, const Operands& ops);
+    void ExecuteCharacterFace(const Command& cmd, const Operands& ops);
+    void ExecuteBgm(const Operands& ops);
+    void ExecuteSe(const Operands& ops);
+    void ExecuteVar(const Command& cmd, const Operands& ops);
+    Step ExecuteShake(const Command& cmd, const Operands& ops);
+    Step ExecuteActorAction(const Command& cmd, const Operands& ops);
+    Step ExecuteCredits(const Operands& ops);
+    Step ExecuteCamera(const Command& cmd, const Operands& ops);
+    Step ExecuteMove(const Command& cmd, const Operands& ops);
+    Step ExecuteAnimate(const Command& cmd, const Operands& ops);
+    Step ExecuteVideo(const Command& cmd, const Operands& ops);
+    void HandleSay(const Command& cmd, const Operands& ops, bool recordPlayback = true);
     void CollectChoices();
     // Moves the pc past the consecutive choice block starting at it.
     void SkipChoiceBlock();
-    bool EvaluateCondition(const Command& cmd) const;
+    bool EvaluateCondition(const Command& cmd, const Operands& ops) const;
+    bool EvaluateCompiled(const Expression& expression, const Command& cmd) const;
     bool EvaluateExpression(const Variant& encoded, const Command& cmd) const;
     void ApplyDiagnosticSource(diag::Diagnostic& diagnostic,
                                const Command& command) const;
     // Jumps to a label in the current program or loads another script.
     // Returns false (leaving the pc untouched) when the target is empty or
     // cannot be resolved; callers decide how to advance.
-    bool JumpToTarget(const std::string& target);
+    // Takes the target by value: loading another script replaces the program
+    // the caller's argument may live in.
+    bool JumpToTarget(std::string target);
 
     io::VFS& m_vfs;
     audio::AudioEngine& m_audio;
@@ -342,7 +403,14 @@ private:
         return m_textFilter ? m_textFilter(textId,text) : text;
     }
 
-    Program m_program;
+    // Never null; an empty program until one is loaded.
+    std::shared_ptr<const Program> m_program;
+    const CommandRegistry* m_registry = &CommandRegistry::Global();
+    CommandExecutionContext m_executionContext{};
+    // Extension descriptors resolved per instruction index, dropped when the
+    // program or the registry generation changes.
+    std::unordered_map<int, const CommandDescriptor*> m_extensionDescriptors;
+    std::uint64_t m_extensionGeneration = 0;
     std::string m_scriptPath;
     int m_pc = 0;
     VMState m_state = VMState::Idle;
