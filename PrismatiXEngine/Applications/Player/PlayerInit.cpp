@@ -181,88 +181,101 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_session->Variables().SetProfileWriteHandler(
         [this](const std::string_view name, const vn::Value& value) {
             m_profile.SetVariable(std::string(name), value.Clone());
-            if (const Status updated = m_ui.UpdateUiData(
-                    "profileFlags." + std::string(name),
-                    Variant(ProfileFlagEnabled(&value))); !updated)
+            if (const Status updated = m_ui.UpdateUiData("profileFlags." + std::string(name),
+                                                         Variant(ProfileFlagEnabled(&value)));
+                !updated)
                 for (const auto& diagnostic : updated.Diagnostics())
                     diag::Emit(diagnostic);
             RefreshTitleProgressUi();
         });
     m_ui.SetBehaviorVariableAccess(
-        [this](const std::string_view name)->std::optional<Variant>{
-            const auto* value=m_session->Variables().GetValue(name);
-            return value?std::optional<Variant>(value->Clone()):std::nullopt;
+        [this](const std::string_view name) -> std::optional<Variant> {
+            const auto* value = m_session->Variables().GetValue(name);
+            return value ? std::optional<Variant>(value->Clone()) : std::nullopt;
         },
-        [this](const std::string_view name,const Variant& value){
-            m_session->Variables().SetValue(std::string(name),value.Clone(),
-                                            vn::VariableScope::Session);
+        [this](const std::string_view name, const Variant& value) {
+            m_session->Variables().SetValue(std::string(name), value.Clone(), vn::VariableScope::Session);
             return Status::Ok();
         });
     m_ui.SetExternalAnimationServices(
-        [this](const std::string_view path){return m_session->PlayAnimationAsset(std::string(path));},
-        [this](const std::uint64_t handle){return m_session->Timeline().Playing(handle);});
-    m_ui.SetMotionAudioSink([this](const sdk::MotionAudioMarker& marker){
-        PlayMotionMarker(marker);
-    });
+        [this](const std::string_view path) { return m_session->PlayAnimationAsset(std::string(path)); },
+        [this](const std::uint64_t handle) { return m_session->Timeline().Playing(handle); });
+    m_ui.SetMotionAudioSink([this](const sdk::MotionAudioMarker& marker) { PlayMotionMarker(marker); });
     m_ui.SetInputBindingService(&m_runtime.GetInput(), [this] {
         (void)SaveSettingsIfWritable();
     });
-    m_ui.SetControlRuntimeConfigurator([this](ui::Control& control){
-        if(auto* rectangle=dynamic_cast<ui::VideoRect*>(&control)){
-            auto player=std::make_shared<video::VideoPlayer>(m_runtime.Renderer().Handle(),m_runtime.VFS());
-            rectangle->SetPlayback({[player](const std::string_view path){return player->Open(std::string(path));},[player]{player->Close();},[player](const float delta){player->Update(delta);},[player]{return player->Playing();},[player]{return player->Texture();},[player]{return Vec2{static_cast<float>(player->Width()),static_cast<float>(player->Height())};}});
+    m_ui.SetControlRuntimeConfigurator([this](ui::Control& control) {
+        if (auto* rectangle = dynamic_cast<ui::VideoRect*>(&control)) {
+            auto player =
+                std::make_shared<video::VideoPlayer>(m_runtime.Renderer().Handle(), m_runtime.VFS());
+            rectangle->SetPlayback(
+                {[player](const std::string_view path) { return player->Open(std::string(path)); },
+                 [player] { player->Close(); }, [player](const float delta) { player->Update(delta); },
+                 [player] { return player->Playing(); }, [player] { return player->Texture(); },
+                 [player] {
+                     return Vec2{static_cast<float>(player->Width()), static_cast<float>(player->Height())};
+                 }});
         }
         // Any control may sound as it appears or starts to hide. The handler
         // lives on the control, so it goes with it; a tree configured again
         // keeps the one it has.
         if(!control.ShowSound().Empty()&&!control.HasSignalHandlers("showSound"))
-            (void)control.ConnectSignal("showSound",[this,&control](const ui::Control::SignalArguments&){PlayUiControlSound(control,true);});
+            (void)control.ConnectSignal("showSound", [this, &control](const ui::Control::SignalArguments&) {
+                PlayUiControlSound(control, true);
+            });
         if(!control.HideSound().Empty()&&!control.HasSignalHandlers("hideSound"))
-            (void)control.ConnectSignal("hideSound",[this,&control](const ui::Control::SignalArguments&){PlayUiControlSound(control,false);});
-        if(dynamic_cast<ui::Button*>(&control)){
-            const std::string hover=control.HoverSoundPath().empty()
-                ? m_defaultUiHoverSound : control.HoverSoundPath();
+            (void)control.ConnectSignal("hideSound", [this, &control](const ui::Control::SignalArguments&) {
+                PlayUiControlSound(control, false);
+            });
+        if (dynamic_cast<ui::Button*>(&control)) {
+            const std::string hover =
+                control.HoverSoundPath().empty() ? m_defaultUiHoverSound : control.HoverSoundPath();
             // Back/"no" controls default to the cancel sound when the
             // project provides one; an authored activateSoundPath wins.
-            const std::string& actionId=static_cast<ui::Button&>(control).ActivationActionId();
-            const bool cancels=actionId=="overlay.close"||actionId=="route.back"||
-                actionId.ends_with(".cancel");
-            const std::string activate=!control.ActivateSoundPath().empty()
-                ? control.ActivateSoundPath()
-                : cancels&&!m_defaultUiCancelSound.empty()
-                    ? m_defaultUiCancelSound : m_defaultUiActivateSound;
-            if(!hover.empty()) (void)control.ConnectSignal("pointerEntered",[this,hover](const ui::Control::SignalArguments&){m_runtime.Audio().PlaySE(hover);});
-            if(!activate.empty()) (void)control.ConnectSignal("activated",[this,activate](const ui::Control::SignalArguments&){m_runtime.Audio().PlaySE(activate);});
+            const std::string& actionId = static_cast<ui::Button&>(control).ActivationActionId();
+            const bool cancels =
+                actionId == "overlay.close" || actionId == "route.back" || actionId.ends_with(".cancel");
+            const std::string activate = !control.ActivateSoundPath().empty() ? control.ActivateSoundPath()
+                                         : cancels && !m_defaultUiCancelSound.empty()
+                                             ? m_defaultUiCancelSound
+                                             : m_defaultUiActivateSound;
+            if (!hover.empty())
+                (void)control.ConnectSignal("pointerEntered",
+                                            [this, hover](const ui::Control::SignalArguments&) {
+                                                m_runtime.Audio().PlaySE(hover);
+                                            });
+            if (!activate.empty())
+                (void)control.ConnectSignal("activated",
+                                            [this, activate](const ui::Control::SignalArguments&) {
+                                                m_runtime.Audio().PlaySE(activate);
+                                            });
         }
     });
     m_session->SetUIStateHandler(
         [this] { return m_ui.CaptureRuntimeState(); },
         [this](const ui::UIRuntimeState& state) { return m_ui.RestoreRuntimeState(state); },
         [this](const ui::UIRuntimeState& state) { return m_ui.ValidateRuntimeState(state); });
-    if (const auto projectText=m_runtime.VFS().ReadText("project.pxproject")) {
-        const auto project=nlohmann::json::parse(*projectText,nullptr,false);
-        if(!project.is_discarded()&&project.is_object()&&
-           project.contains("assets")&&project["assets"].is_array()){
-            for(const auto& asset:project["assets"]){
+    if (const auto projectText = m_runtime.VFS().ReadText("project.pxproject")) {
+        const auto project = nlohmann::json::parse(*projectText, nullptr, false);
+        if (!project.is_discarded() && project.is_object() && project.contains("assets") &&
+            project["assets"].is_array()) {
+            for (const auto& asset : project["assets"]) {
                 if(!asset.is_object()||!asset.contains("id")||
                    !asset["id"].is_string()||!asset.contains("source")||
                    !asset["source"].is_string())continue;
-                const std::string source=asset["source"].get<std::string>();
+                const std::string source = asset["source"].get<std::string>();
                 if(m_runtime.VFS().Exists(source))
-                    m_uiAssets.emplace(
-                        asset["id"].get<std::string>(),source);
+                    m_uiAssets.emplace(asset["id"].get<std::string>(), source);
             }
         }
-        if(!project.is_discarded()&&project.is_object()&&
-           project.contains("uiComponents")&&
-           project["uiComponents"].is_array()){
-            for(const auto& component:project["uiComponents"]){
+        if (!project.is_discarded() && project.is_object() && project.contains("uiComponents") &&
+            project["uiComponents"].is_array()) {
+            for (const auto& component : project["uiComponents"]) {
                 if(!component.is_object()||!component.contains("id")||
                    !component["id"].is_string()||
                    !component.contains("source")||
                    !component["source"].is_string())continue;
-                const auto source=SafeVfsRelativePath(
-                    component["source"].get<std::string>());
+                const auto source = SafeVfsRelativePath(component["source"].get<std::string>());
                 if(source&&m_runtime.VFS().Exists(*source))
                     m_uiComponents.emplace(
                         component["id"].get<std::string>(),*source);
@@ -275,20 +288,17 @@ bool PlayerApp::Init(int argc, char* argv[]) {
                 return false;
         }
     }
-    m_ui.SetUiAssetResolver(
-        [this](const std::string_view assetId)->std::optional<std::string>{
-            const auto found=m_uiAssets.find(std::string(assetId));
-            return found==m_uiAssets.end()
-                       ?std::nullopt
-                       :std::optional<std::string>{found->second};
-        });
+    m_ui.SetUiAssetResolver([this](const std::string_view assetId) -> std::optional<std::string> {
+        const auto found = m_uiAssets.find(std::string(assetId));
+        return found == m_uiAssets.end() ? std::nullopt : std::optional<std::string>{found->second};
+    });
     m_ui.SetUiComponentLoader(
         [this](const std::string_view componentId)
             ->std::optional<ui::UiComponentSource>{
             const auto found=
                 m_uiComponents.find(std::string(componentId));
             if(found==m_uiComponents.end())return std::nullopt;
-            const auto source=m_runtime.VFS().ReadText(found->second);
+            const auto source = m_runtime.VFS().ReadText(found->second);
             return source
                        ?std::optional<ui::UiComponentSource>{
                             ui::UiComponentSource{found->second,*source}}
@@ -297,7 +307,14 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_ui.SetUiMotionLoader([this](const std::string_view path) {
         return m_runtime.VFS().ReadText(std::string(path));
     });
-    if(m_boot.routeScenes.empty()||!m_boot.routeScenes.contains(m_boot.startRoute)){diag::Diagnostic diagnostic{.severity=diag::Severity::Fatal,.code="PXPLAYER5004",.category="Player.Boot",.message="Route table or startRoute is invalid"};diag::Emit(diagnostic);return false;}
+    if (m_boot.routeScenes.empty() || !m_boot.routeScenes.contains(m_boot.startRoute)) {
+        diag::Diagnostic diagnostic{.severity = diag::Severity::Fatal,
+                                    .code = "PXPLAYER5004",
+                                    .category = "Player.Boot",
+                                    .message = "Route table or startRoute is invalid"};
+        diag::Emit(diagnostic);
+        return false;
+    }
     std::set<std::string> runtimeRoutes;
     for (const auto& [route, _] : m_boot.routeScenes)
         runtimeRoutes.insert(route);
@@ -305,9 +322,12 @@ bool PlayerApp::Init(int argc, char* argv[]) {
          {"title", "hud", "backlog", "save", "load", "gallery",
           "settings", "video"})
         runtimeRoutes.emplace(route);
-    for(const auto& route:runtimeRoutes){
-        const Status registered=m_session->Routes().Register(route,[route](){return Result<std::unique_ptr<ui::Control>>::Success(std::make_unique<ui::Control>(std::string("Route:")+route));});
-        if(!registered){
+    for (const auto& route : runtimeRoutes) {
+        const Status registered = m_session->Routes().Register(route, [route]() {
+            return Result<std::unique_ptr<ui::Control>>::Success(
+                std::make_unique<ui::Control>(std::string("Route:") + route));
+        });
+        if (!registered) {
             for(const auto& diagnostic:registered.Diagnostics())diag::Emit(diagnostic);
             return false;
         }
@@ -496,17 +516,15 @@ bool PlayerApp::Init(int argc, char* argv[]) {
                         return std::nullopt;
                     return static_cast<int>(*exact);
                 }
-                if (const auto* number = value.TryGet<double>(); number &&
-                    std::isfinite(*number) && std::floor(*number) == *number &&
+                if (const auto* number = value.TryGet<double>();
+                    number && std::isfinite(*number) && std::floor(*number) == *number &&
                     *number >= (std::numeric_limits<int>::min)() &&
                     *number <= (std::numeric_limits<int>::max)())
                     return static_cast<int>(*number);
                 return std::nullopt;
             };
             const auto number = [&value]() -> std::optional<double> {
-                if (const auto* exact = value.TryGet<double>(); exact &&
-                    std::isfinite(*exact))
-                    return *exact;
+                if (const auto* exact = value.TryGet<double>(); exact && std::isfinite(*exact)) return *exact;
                 if (const auto* exact = value.TryGet<std::int64_t>())
                     return static_cast<double>(*exact);
                 return std::nullopt;
@@ -638,8 +656,7 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_session->SetDialogueAdvanceHandler([this](vn::Dialogue& dialogue) {
         return m_scriptHost && m_scriptHost->AdvanceDialogueWait(dialogue);
     });
-    script::BindTimelineMarkerEvents(
-        m_session->Timeline(), [this] { return m_scriptHost.get(); });
+    script::BindTimelineMarkerEvents(m_session->Timeline(), [this] { return m_scriptHost.get(); });
     PX_LOG_DEBUG("Player boot: script host constructed backend={}", m_scriptHost->BackendId());
     (void)m_ui.Actions().RegisterProvider(m_scriptHost->CreateActionProvider());
     PX_LOG_DEBUG("Player boot: script Action provider registered");
@@ -734,8 +751,8 @@ bool PlayerApp::Init(int argc, char* argv[]) {
                     invocation.arguments.emplace(name, value.Clone());
                 }
             } else {
-                for (auto argument = payload["arguments"].begin();
-                     argument != payload["arguments"].end(); ++argument) {
+                for (auto argument = payload["arguments"].begin(); argument != payload["arguments"].end();
+                     ++argument) {
                     auto value = JsonVariant(argument.value());
                     if (!value) return false;
                     invocation.arguments.emplace(argument.key(), std::move(*value));
@@ -751,7 +768,7 @@ bool PlayerApp::Init(int argc, char* argv[]) {
             if (m_scriptHost->HasPendingAction()) m_session->VM().WaitExternal();
             return true;
         }
-        const bool handled=m_scriptHost->InvokeCommand(cmd);
+        const bool handled = m_scriptHost->InvokeCommand(cmd);
         if(handled&&(m_scriptHost->HasPendingCommand()||m_scriptHost->HasPendingAction()))
             m_session->VM().WaitExternal();
         return handled;
@@ -789,14 +806,12 @@ bool PlayerApp::Init(int argc, char* argv[]) {
             if (!m_profile.UnlockCG(id)) return;
         } else if (kind == "scene") {
             if (!m_profile.UnlockScene(id)) return;
-            if (const Status updated = m_ui.UpdateUiData(
-                    "sceneUnlocked." + id, Variant(true)); !updated)
+            if (const Status updated = m_ui.UpdateUiData("sceneUnlocked." + id, Variant(true)); !updated)
                 for (const auto& diagnostic : updated.Diagnostics())
                     diag::Emit(diagnostic);
         } else if (kind == "music") {
             if (!m_profile.UnlockMusic(id)) return;
-            if (const Status updated = m_ui.UpdateUiData(
-                    "musicUnlocked." + id, Variant(true)); !updated)
+            if (const Status updated = m_ui.UpdateUiData("musicUnlocked." + id, Variant(true)); !updated)
                 for (const auto& diagnostic : updated.Diagnostics())
                     diag::Emit(diagnostic);
         } else return;
@@ -840,17 +855,34 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         };
     m_session->SetAnimationTargetHandler(
         animation::TargetKind::UI,
-        [this](const auto& binding,const Variant& value){return m_ui.ApplyAnimationProperty(binding,value);},
+        [this](const auto& binding, const Variant& value) {
+            return m_ui.ApplyAnimationProperty(binding, value);
+        },
         validateUiAnimation);
     m_session->SetAnimationTargetHandler(
         animation::TargetKind::Text,
-        [this](const auto& binding,const Variant& value){return m_ui.ApplyAnimationProperty(binding,value);},
+        [this](const auto& binding, const Variant& value) {
+            return m_ui.ApplyAnimationProperty(binding, value);
+        },
         validateUiAnimation);
     m_ui.SetBuiltinCanvas(m_boot.config.logicalWidth, m_boot.config.logicalHeight);
     PX_LOG_DEBUG("Player boot: registering typed UI templates");
-    const auto registerTemplate=[this](const std::string& route,const std::string& path){
-        auto text=m_runtime.VFS().ReadText(path);if(!text){diag::Diagnostic d{.severity=diag::Severity::Error,.code="PXPLAYER5003",.category="Player.UI",.message="Required UI template is missing: "+path};d.source.path=path;diag::Emit(d);return false;}
-        const Status status=m_ui.RegisterRouteTemplate(route,*text,path);if(!status)for(const auto& diagnostic:status.Diagnostics())diag::Emit(diagnostic);return status.IsOk();
+    const auto registerTemplate = [this](const std::string& route, const std::string& path) {
+        auto text = m_runtime.VFS().ReadText(path);
+        if (!text) {
+            diag::Diagnostic d{.severity = diag::Severity::Error,
+                               .code = "PXPLAYER5003",
+                               .category = "Player.UI",
+                               .message = "Required UI template is missing: " + path};
+            d.source.path = path;
+            diag::Emit(d);
+            return false;
+        }
+        const Status status = m_ui.RegisterRouteTemplate(route, *text, path);
+        if (!status)
+            for (const auto& diagnostic : status.Diagnostics())
+                diag::Emit(diagnostic);
+        return status.IsOk();
     };
     for (const auto& [route, path] : m_boot.routeScenes)
         if (!registerTemplate(route, path)) return false;
@@ -868,11 +900,11 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_accessibilityAdapter = accessibility::CreatePlatformSemanticAdapter(
         m_runtime.GetWindow().Handle());
     if (!m_accessibilityAdapter) {
-        diag::Emit(diag::Diagnostic{
-            .severity=diag::Severity::Fatal,.code="PXACCESS9001",
-            .category="Accessibility.Platform",
-            .message=std::string(accessibility::PlatformAccessibilityBackend()) +
-                     " could not attach to the Player window"});
+        diag::Emit(diag::Diagnostic{.severity = diag::Severity::Fatal,
+                                    .code = "PXACCESS9001",
+                                    .category = "Accessibility.Platform",
+                                    .message = std::string(accessibility::PlatformAccessibilityBackend()) +
+                                               " could not attach to the Player window"});
         return false;
     }
     m_ui.SetAccessibilityAdapter(m_accessibilityAdapter);
@@ -880,9 +912,12 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     const auto projectManifest =
         m_runtime.VFS().ReadText("project.pxproject");
     if (!projectManifest) {
-        diag::Diagnostic diagnostic{.severity=diag::Severity::Fatal,.code="PXPLAYER5001",.category="Player.Boot",
-                                    .message="Required project manifest is missing: project.pxproject"};
-        diag::Emit(diagnostic); return false;
+        diag::Diagnostic diagnostic{.severity = diag::Severity::Fatal,
+                                    .code = "PXPLAYER5001",
+                                    .category = "Player.Boot",
+                                    .message = "Required project manifest is missing: project.pxproject"};
+        diag::Emit(diagnostic);
+        return false;
     }
     bool characterResourcesDeclared = false;
     const Status characterResources = m_catalog.LoadCharacterResources(
@@ -941,28 +976,32 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     }
     for (const auto& path : m_musicTracks) {
         const std::string id = px::PathStemUtf8(path);
-        if (const Status defined = m_ui.DefineUiData(
-                "musicUnlocked." + id, Variant(m_profile.MusicUnlocked(id))); !defined) {
+        if (const Status defined =
+                m_ui.DefineUiData("musicUnlocked." + id, Variant(m_profile.MusicUnlocked(id)));
+            !defined) {
             for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
             return false;
         }
     }
     for (int number = 1; number <= 24; ++number) {
         const std::string id = std::format("scene{:02}", number);
-        if (const Status defined = m_ui.DefineUiData(
-                "sceneUnlocked." + id, Variant(m_profile.SceneUnlocked(id))); !defined) {
+        if (const Status defined =
+                m_ui.DefineUiData("sceneUnlocked." + id, Variant(m_profile.SceneUnlocked(id)));
+            !defined) {
             for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
             return false;
         }
     }
     for (int page = 1; page <= 4; ++page) {
-        if (const Status defined = m_ui.DefineUiData(
-                "replay.page" + std::to_string(page), Variant(page == 1)); !defined) {
+        if (const Status defined =
+                m_ui.DefineUiData("replay.page" + std::to_string(page), Variant(page == 1));
+            !defined) {
             for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
             return false;
         }
-        if (const Status defined = m_ui.DefineUiData(
-                "settings.page" + std::to_string(page), Variant(page == 1)); !defined) {
+        if (const Status defined =
+                m_ui.DefineUiData("settings.page" + std::to_string(page), Variant(page == 1));
+            !defined) {
             for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
             return false;
         }
@@ -978,8 +1017,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     ApplyAllOptions();
     PublishMuteData();
     for (int page = 1; page <= m_savePages; ++page) {
-        if (const Status defined = m_ui.DefineUiData(
-                "saveLoad.page" + std::to_string(page), Variant(page == 1)); !defined) {
+        if (const Status defined =
+                m_ui.DefineUiData("saveLoad.page" + std::to_string(page), Variant(page == 1));
+            !defined) {
             for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
             return false;
         }
@@ -1061,63 +1101,87 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_script = argc > 1 ? argv[1]
                         : (m_script.empty() ? m_boot.startScript : m_script);
     if (m_runtimePreloadPath != m_script) BeginRuntimeIrPreload();
-    m_splash=std::make_unique<ui::startup::SplashSequencePlayer>(
-        ui::startup::SplashSequencePlayer::Services{
-            .loadScene=[this](const ResourceRefValue& reference)->Result<sdk::UiDocument>{
-                const auto text=m_runtime.VFS().ReadText(reference.lastKnownPath);
-                if(!text){diag::Diagnostic diagnostic{.severity=diag::Severity::Error,.code="PXBOOT1201",.category="Player.Splash",.message="Splash scene is missing",.details=reference.lastKnownPath};diagnostic.source.path=reference.lastKnownPath;return Result<sdk::UiDocument>::Failure(std::move(diagnostic));}
-                const auto parsed=sdk::ParseUi(*text);
+    m_splash =
+        std::make_unique<ui::startup::SplashSequencePlayer>(ui::startup::SplashSequencePlayer::Services{
+            .loadScene = [this](const ResourceRefValue& reference) -> Result<sdk::UiDocument> {
+                const auto text = m_runtime.VFS().ReadText(reference.lastKnownPath);
+                if (!text) {
+                    diag::Diagnostic diagnostic{.severity = diag::Severity::Error,
+                                                .code = "PXBOOT1201",
+                                                .category = "Player.Splash",
+                                                .message = "Splash scene is missing",
+                                                .details = reference.lastKnownPath};
+                    diagnostic.source.path = reference.lastKnownPath;
+                    return Result<sdk::UiDocument>::Failure(std::move(diagnostic));
+                }
+                const auto parsed = sdk::ParseUi(*text);
                 if(parsed.Valid())return Result<sdk::UiDocument>::Success(parsed.document);
                 std::vector<diag::Diagnostic> diagnostics;
-                for(const auto& error:parsed.diagnostics){diag::Diagnostic diagnostic{.severity=diag::Severity::Error,.code=error.code,.category="Player.Splash",.message=error.message};diagnostic.source.path=reference.lastKnownPath;diagnostics.push_back(std::move(diagnostic));}
+                for (const auto& error : parsed.diagnostics) {
+                    diag::Diagnostic diagnostic{.severity = diag::Severity::Error,
+                                                .code = error.code,
+                                                .category = "Player.Splash",
+                                                .message = error.message};
+                    diagnostic.source.path = reference.lastKnownPath;
+                    diagnostics.push_back(std::move(diagnostic));
+                }
                 return Result<sdk::UiDocument>::Failure(std::move(diagnostics));
             },
-            .resolveAsset=[this](const std::string_view assetId)->std::optional<std::string>{
-                const auto found=m_uiAssets.find(std::string(assetId));
-                return found==m_uiAssets.end()?std::nullopt:std::optional<std::string>{found->second};
+            .resolveAsset = [this](const std::string_view assetId) -> std::optional<std::string> {
+                const auto found = m_uiAssets.find(std::string(assetId));
+                return found == m_uiAssets.end() ? std::nullopt : std::optional<std::string>{found->second};
             },
-            .loadComponent=[this](const std::string_view componentId)->std::optional<ui::UiComponentSource>{
-                const auto found=m_uiComponents.find(std::string(componentId));
+            .loadComponent =
+                [this](const std::string_view componentId) -> std::optional<ui::UiComponentSource> {
+                const auto found = m_uiComponents.find(std::string(componentId));
                 if(found==m_uiComponents.end())return std::nullopt;
-                const auto source=m_runtime.VFS().ReadText(found->second);
-                return source?std::optional<ui::UiComponentSource>{ui::UiComponentSource{found->second,*source}}:std::nullopt;
+                const auto source = m_runtime.VFS().ReadText(found->second);
+                return source ? std::optional<ui::UiComponentSource>{ui::UiComponentSource{found->second,
+                                                                                           *source}}
+                              : std::nullopt;
             },
-            .loadMotion=[this](const std::string_view path){
-                return m_runtime.VFS().ReadText(std::string(path));
-            },
-            .preloadVisuals=[this](const std::vector<std::string>& paths)->std::function<bool()>{
+            .loadMotion =
+                [this](const std::string_view path) { return m_runtime.VFS().ReadText(std::string(path)); },
+            .preloadVisuals = [this](const std::vector<std::string>& paths) -> std::function<bool()> {
                 std::vector<graphics::AssetPreloadRequest> requests;
                 requests.reserve(paths.size());
                 for(const auto& path:paths)
-                    requests.push_back({path,graphics::AssetPreloadPriority::Critical});
-                const auto batch=m_runtime.Assets().BeginTexturePreload(std::move(requests));
-                return [this,batch]{
-                    const auto progress=m_runtime.Assets().TexturePreloadProgress(batch);
+                    requests.push_back({path, graphics::AssetPreloadPriority::Critical});
+                const auto batch = m_runtime.Assets().BeginTexturePreload(std::move(requests));
+                return [this, batch] {
+                    const auto progress = m_runtime.Assets().TexturePreloadProgress(batch);
                     return !progress.valid||progress.Finished();
                 };
             },
-            .completionVisualsReady=[this]{return TitleVisualsReady();},
-            .playAudio=[this](const ResourceRefValue& reference){
-                if(!m_runtime.VFS().Exists(reference.lastKnownPath)){diag::Diagnostic diagnostic{.severity=diag::Severity::Warning,.code="PXBOOT1202",.category="Player.Splash",.message="Splash audio is missing; visual playback will continue",.details=reference.lastKnownPath};diagnostic.source.path=reference.lastKnownPath;return Status::Fail(std::move(diagnostic));}
-                if (reference.lastKnownPath.starts_with("Assets/Audio/Voice/"))
-                    m_runtime.Audio().PlayVoice(reference.lastKnownPath);
-                else
-                    m_runtime.Audio().PlaySE(reference.lastKnownPath);
-                PX_LOG_INFO("Player splash audio started path={}",
-                            reference.lastKnownPath);
-                return Status::Ok();
-            },
-            .playMotionMarker=[this](const sdk::MotionAudioMarker& marker){
-                PlayMotionMarker(marker);
-            },
-            .diagnostics=[](const diag::Diagnostic& diagnostic){diag::Emit(diagnostic);}});
+            .completionVisualsReady = [this] { return TitleVisualsReady(); },
+            .playAudio =
+                [this](const ResourceRefValue& reference) {
+                    if (!m_runtime.VFS().Exists(reference.lastKnownPath)) {
+                        diag::Diagnostic diagnostic{
+                            .severity = diag::Severity::Warning,
+                            .code = "PXBOOT1202",
+                            .category = "Player.Splash",
+                            .message = "Splash audio is missing; visual playback will continue",
+                            .details = reference.lastKnownPath};
+                        diagnostic.source.path = reference.lastKnownPath;
+                        return Status::Fail(std::move(diagnostic));
+                    }
+                    if (reference.lastKnownPath.starts_with("Assets/Audio/Voice/"))
+                        m_runtime.Audio().PlayVoice(reference.lastKnownPath);
+                    else
+                        m_runtime.Audio().PlaySE(reference.lastKnownPath);
+                    PX_LOG_INFO("Player splash audio started path={}", reference.lastKnownPath);
+                    return Status::Ok();
+                },
+            .playMotionMarker = [this](const sdk::MotionAudioMarker& marker) { PlayMotionMarker(marker); },
+            .diagnostics = [](const diag::Diagnostic& diagnostic) { diag::Emit(diagnostic); }});
     m_splash->Context().SetTextRenderer(&m_runtime.Renderer());
     m_splash->Context().SetDiagnosticOverlayEnabled(false);
-    m_splash->SetCompletionCallback([this]{FinishBootPresentation();});
-    m_appState=AppState::BootSplash;
+    m_splash->SetCompletionCallback([this] { FinishBootPresentation(); });
+    m_appState = AppState::BootSplash;
     // A start at a Story position shows no splash.
-    if(!m_storyStartBoot){
-        const Status splashStarted=m_splash->Start(m_boot.splashes,m_settings.reducedMotion);
+    if (!m_storyStartBoot) {
+        const Status splashStarted = m_splash->Start(m_boot.splashes, m_settings.reducedMotion);
         if(!splashStarted)return false;
     }
     StartQaIpc();
