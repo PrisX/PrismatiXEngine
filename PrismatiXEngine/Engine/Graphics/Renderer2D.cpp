@@ -64,7 +64,9 @@ SDL_BlendMode PremultipliedBlendMode() {
         SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
 }
 
-SDL_FColor ToFColor(Color c, float alphaScale = 1.0f) { return SDL_FColor{ c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, (c.a / 255.0f) * alphaScale }; }
+SDL_FColor ToFColor(Color c, float alphaScale = 1.0f) {
+    return SDL_FColor{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, (c.a / 255.0f) * alphaScale};
+}
 
 void AppendArc(std::vector<SDL_Vertex>& out, float cx, float cy, float radius, float a0, float a1, SDL_FColor color, int segments) {
     for (int i = 0; i <= segments; ++i) {
@@ -200,7 +202,16 @@ void Renderer2D::GetLogicalSize(int& width, int& height) const {
 }
 
 void Renderer2D::DrawRect(const Rect& rect, Color color) {
-    color=TransformColor(color);const auto p0=TransformPoint({rect.x,rect.y}),p1=TransformPoint({rect.x+rect.w,rect.y}),p2=TransformPoint({rect.x+rect.w,rect.y+rect.h}),p3=TransformPoint({rect.x,rect.y+rect.h});const SDL_FColor fc=ToFColor(color);SDL_Vertex vertices[4]{{{p0.x,p0.y},fc,{}},{{p1.x,p1.y},fc,{}},{{p2.x,p2.y},fc,{}},{{p3.x,p3.y},fc,{}}};constexpr int indices[6]{0,1,2,0,2,3};SDL_SetRenderDrawBlendMode(m_renderer,SDL_BLENDMODE_BLEND);RenderGeometry(nullptr,vertices,4,indices,6);
+    color = TransformColor(color);
+    const auto p0 = TransformPoint({rect.x, rect.y}), p1 = TransformPoint({rect.x + rect.w, rect.y}),
+               p2 = TransformPoint({rect.x + rect.w, rect.y + rect.h}),
+               p3 = TransformPoint({rect.x, rect.y + rect.h});
+    const SDL_FColor fc = ToFColor(color);
+    SDL_Vertex vertices[4]{
+        {{p0.x, p0.y}, fc, {}}, {{p1.x, p1.y}, fc, {}}, {{p2.x, p2.y}, fc, {}}, {{p3.x, p3.y}, fc, {}}};
+    constexpr int indices[6]{0, 1, 2, 0, 2, 3};
+    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+    RenderGeometry(nullptr, vertices, 4, indices, 6);
 }
 
 void Renderer2D::DrawRoundedRect(const Rect& rect, float radius, Color color) {
@@ -240,7 +251,10 @@ void Renderer2D::DrawRoundedRect(const Rect& rect, float radius, Color color) {
         fan.push_back(ring[(i + 1) % ring.size()]);
     }
 
-    for(auto& vertex:fan){const auto transformed=TransformPoint({vertex.position.x,vertex.position.y});vertex.position={transformed.x,transformed.y};}
+    for (auto& vertex : fan) {
+        const auto transformed = TransformPoint({vertex.position.x, vertex.position.y});
+        vertex.position = {transformed.x, transformed.y};
+    }
     SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
     RenderGeometry(nullptr, fan.data(), static_cast<int>(fan.size()), nullptr, 0);
 }
@@ -316,8 +330,12 @@ void Renderer2D::DrawRoundedBorder(const Rect& rect, float width, float radius,
     };
     for (std::size_t i = 0; i < outer.size(); ++i) {
         const std::size_t j = (i + 1) % outer.size();
-        strip.push_back(vertex(outer[i])); strip.push_back(vertex(outer[j])); strip.push_back(vertex(inner[i]));
-        strip.push_back(vertex(inner[i])); strip.push_back(vertex(outer[j])); strip.push_back(vertex(inner[j]));
+        strip.push_back(vertex(outer[i]));
+        strip.push_back(vertex(outer[j]));
+        strip.push_back(vertex(inner[i]));
+        strip.push_back(vertex(inner[i]));
+        strip.push_back(vertex(outer[j]));
+        strip.push_back(vertex(inner[j]));
     }
     SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
     RenderGeometry(nullptr, strip.data(), static_cast<int>(strip.size()), nullptr, 0);
@@ -325,7 +343,10 @@ void Renderer2D::DrawRoundedBorder(const Rect& rect, float width, float radius,
 
 void Renderer2D::DrawSoftShadow(const Rect& rect, float radius, float blur, Color color) {
     if (rect.w <= 0.0f || rect.h <= 0.0f || color.a == 0) return;
-    if (blur <= 0.5f) { DrawRoundedRect(rect, radius, color); return; }
+    if (blur <= 0.5f) {
+        DrawRoundedRect(rect, radius, color);
+        return;
+    }
     // Stacked translucent rounded rectangles, widest and faintest first: a
     // cheap blur that needs no offscreen pass and works on every tier.
     const int layers = std::clamp(static_cast<int>(blur / 2.0f), 3, 12);
@@ -775,8 +796,7 @@ void Renderer2D::FinishScreenEffect(const ScreenEffectStatus status) {
             m_nextScreenEffectHandle > kTerminalHistoryLimit
                 ? m_nextScreenEffectHandle - kTerminalHistoryLimit
                 : 0;
-        std::erase_if(m_screenEffectStates,
-                      [floor](const auto& entry) { return entry.first < floor; });
+        std::erase_if(m_screenEffectStates, [floor](const auto& entry) { return entry.first < floor; });
     }
 }
 
@@ -902,10 +922,53 @@ void Renderer2D::RenderScreenEffect(const ScreenEffectDefinition& definition,
     SDL_RenderTexture(m_renderer, m_frameTarget, nullptr, &viewport);
 }
 
-Vec2 Renderer2D::TransformPoint(const Vec2 point) const {const auto& t=m_transformStack.back();return {t.a*point.x+t.c*point.y+t.tx+m_camX,t.b*point.x+t.d*point.y+t.ty+m_camY};}
-Color Renderer2D::TransformColor(const Color color) const {const auto tint=m_transformStack.back().modulate;return {static_cast<std::uint8_t>((static_cast<unsigned>(color.r)*tint.r)/255),static_cast<std::uint8_t>((static_cast<unsigned>(color.g)*tint.g)/255),static_cast<std::uint8_t>((static_cast<unsigned>(color.b)*tint.b)/255),static_cast<std::uint8_t>((static_cast<unsigned>(color.a)*tint.a)/255)};}
-Rect Renderer2D::TransformBounds(const Rect rect) const {const std::array<Vec2,4> points{TransformPoint({rect.x,rect.y}),TransformPoint({rect.x+rect.w,rect.y}),TransformPoint({rect.x+rect.w,rect.y+rect.h}),TransformPoint({rect.x,rect.y+rect.h})};float left=points[0].x,right=left,top=points[0].y,bottom=top;for(const auto point:points){left=std::min(left,point.x);right=std::max(right,point.x);top=std::min(top,point.y);bottom=std::max(bottom,point.y);}return {left,top,right-left,bottom-top};}
-void Renderer2D::PushTransform(const Vec2 pivot,const Vec2 scale,const float rotationDegrees,const Color modulate){const float radians=rotationDegrees*3.14159265358979323846f/180.0f,cs=std::cos(radians),sn=std::sin(radians);TransformState local{cs*scale.x,sn*scale.x,-sn*scale.y,cs*scale.y,0,0,modulate};local.tx=pivot.x-(local.a*pivot.x+local.c*pivot.y);local.ty=pivot.y-(local.b*pivot.x+local.d*pivot.y);const auto& parent=m_transformStack.back();TransformState combined;combined.a=parent.a*local.a+parent.c*local.b;combined.b=parent.b*local.a+parent.d*local.b;combined.c=parent.a*local.c+parent.c*local.d;combined.d=parent.b*local.c+parent.d*local.d;combined.tx=parent.a*local.tx+parent.c*local.ty+parent.tx;combined.ty=parent.b*local.tx+parent.d*local.ty+parent.ty;combined.modulate={static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.r)*modulate.r)/255),static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.g)*modulate.g)/255),static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.b)*modulate.b)/255),static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.a)*modulate.a)/255)};m_transformStack.push_back(combined);}
+Vec2 Renderer2D::TransformPoint(const Vec2 point) const {
+    const auto& t = m_transformStack.back();
+    return {t.a * point.x + t.c * point.y + t.tx + m_camX, t.b * point.x + t.d * point.y + t.ty + m_camY};
+}
+Color Renderer2D::TransformColor(const Color color) const {
+    const auto tint = m_transformStack.back().modulate;
+    return {static_cast<std::uint8_t>((static_cast<unsigned>(color.r) * tint.r) / 255),
+            static_cast<std::uint8_t>((static_cast<unsigned>(color.g) * tint.g) / 255),
+            static_cast<std::uint8_t>((static_cast<unsigned>(color.b) * tint.b) / 255),
+            static_cast<std::uint8_t>((static_cast<unsigned>(color.a) * tint.a) / 255)};
+}
+Rect Renderer2D::TransformBounds(const Rect rect) const {
+    const std::array<Vec2, 4> points{TransformPoint({rect.x, rect.y}),
+                                     TransformPoint({rect.x + rect.w, rect.y}),
+                                     TransformPoint({rect.x + rect.w, rect.y + rect.h}),
+                                     TransformPoint({rect.x, rect.y + rect.h})};
+    float left = points[0].x, right = left, top = points[0].y, bottom = top;
+    for (const auto point : points) {
+        left = std::min(left, point.x);
+        right = std::max(right, point.x);
+        top = std::min(top, point.y);
+        bottom = std::max(bottom, point.y);
+    }
+    return {left, top, right - left, bottom - top};
+}
+void Renderer2D::PushTransform(const Vec2 pivot, const Vec2 scale, const float rotationDegrees,
+                               const Color modulate) {
+    const float radians = rotationDegrees * 3.14159265358979323846f / 180.0f, cs = std::cos(radians),
+                sn = std::sin(radians);
+    TransformState local{cs * scale.x, sn * scale.x, -sn * scale.y, cs * scale.y, 0, 0, modulate};
+    local.tx = pivot.x - (local.a * pivot.x + local.c * pivot.y);
+    local.ty = pivot.y - (local.b * pivot.x + local.d * pivot.y);
+    const auto& parent = m_transformStack.back();
+    TransformState combined;
+    combined.a = parent.a * local.a + parent.c * local.b;
+    combined.b = parent.b * local.a + parent.d * local.b;
+    combined.c = parent.a * local.c + parent.c * local.d;
+    combined.d = parent.b * local.c + parent.d * local.d;
+    combined.tx = parent.a * local.tx + parent.c * local.ty + parent.tx;
+    combined.ty = parent.b * local.tx + parent.d * local.ty + parent.ty;
+    combined.modulate = {
+        static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.r) * modulate.r) / 255),
+        static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.g) * modulate.g) / 255),
+        static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.b) * modulate.b) / 255),
+        static_cast<std::uint8_t>((static_cast<unsigned>(parent.modulate.a) * modulate.a) / 255)};
+    m_transformStack.push_back(combined);
+}
 
 bool Renderer2D::BeginRuleMask(const std::string& rulePath,
                                const float threshold, const float vague) {
@@ -951,7 +1014,9 @@ void Renderer2D::PushAffineTransform(const AffineTransform2D& transform,
             (static_cast<unsigned>(parent.modulate.a) * modulate.a) / 255)};
     m_transformStack.push_back(combined);
 }
-void Renderer2D::PopTransform(){if(m_transformStack.size()>1)m_transformStack.pop_back();}
+void Renderer2D::PopTransform() {
+    if (m_transformStack.size() > 1) m_transformStack.pop_back();
+}
 
 void Renderer2D::SetPreviewContext(float displayPixelsPerLogical, bool clarityCompensation) {
     m_displayPixelsPerLogical = std::max(0.01f, displayPixelsPerLogical);
@@ -965,11 +1030,14 @@ void Renderer2D::DrawBorder(const Rect& rect, float width, float, Color color) {
     const auto align = [&](float value) {
         return m_clarityCompensation ? std::round(value / pixel) * pixel : value;
     };
-    const float left=align(rect.x),top=align(rect.y),right=align(rect.x+rect.w),bottom=align(rect.y+rect.h);
-    DrawRect({left,top,std::max(0.0f,right-left),stroke},color);
-    DrawRect({left,std::max(top,bottom-stroke),std::max(0.0f,right-left),stroke},color);
-    DrawRect({left,top+stroke,stroke,std::max(0.0f,bottom-top-stroke*2)},color);
-    DrawRect({std::max(left,right-stroke),top+stroke,stroke,std::max(0.0f,bottom-top-stroke*2)},color);
+    const float left = align(rect.x), top = align(rect.y), right = align(rect.x + rect.w),
+                bottom = align(rect.y + rect.h);
+    DrawRect({left, top, std::max(0.0f, right - left), stroke}, color);
+    DrawRect({left, std::max(top, bottom - stroke), std::max(0.0f, right - left), stroke}, color);
+    DrawRect({left, top + stroke, stroke, std::max(0.0f, bottom - top - stroke * 2)}, color);
+    DrawRect({std::max(left, right - stroke), top + stroke, stroke,
+              std::max(0.0f, bottom - top - stroke * 2)},
+             color);
 }
 
 namespace {
@@ -1028,18 +1096,56 @@ void Renderer2D::Blit(SDL_Texture* texture, const Rect& dst, std::uint8_t alpha)
     if (!texture) {
         return;
     }
-    const auto p0=TransformPoint({dst.x,dst.y}),p1=TransformPoint({dst.x+dst.w,dst.y}),p2=TransformPoint({dst.x+dst.w,dst.y+dst.h}),p3=TransformPoint({dst.x,dst.y+dst.h});const Color color=TransformColor({255,255,255,alpha});const SDL_FColor fc=ToFColor(color);SDL_Vertex vertices[4]{{{p0.x,p0.y},fc,{0,0}},{{p1.x,p1.y},fc,{1,0}},{{p2.x,p2.y},fc,{1,1}},{{p3.x,p3.y},fc,{0,1}}};constexpr int indices[6]{0,1,2,0,2,3};RenderGeometry(texture,vertices,4,indices,6);
+    const auto p0 = TransformPoint({dst.x, dst.y}), p1 = TransformPoint({dst.x + dst.w, dst.y}),
+               p2 = TransformPoint({dst.x + dst.w, dst.y + dst.h}),
+               p3 = TransformPoint({dst.x, dst.y + dst.h});
+    const Color color = TransformColor({255, 255, 255, alpha});
+    const SDL_FColor fc = ToFColor(color);
+    SDL_Vertex vertices[4]{{{p0.x, p0.y}, fc, {0, 0}},
+                           {{p1.x, p1.y}, fc, {1, 0}},
+                           {{p2.x, p2.y}, fc, {1, 1}},
+                           {{p3.x, p3.y}, fc, {0, 1}}};
+    constexpr int indices[6]{0, 1, 2, 0, 2, 3};
+    RenderGeometry(texture, vertices, 4, indices, 6);
 }
 
-void Renderer2D::BlitRegion(SDL_Texture* texture,const Rect& sourcePixels,const Rect& dst,const std::uint8_t alpha){
-    const auto finiteRect=[](const Rect& value){return std::isfinite(value.x)&&std::isfinite(value.y)&&std::isfinite(value.w)&&std::isfinite(value.h);};
-    if(!texture||!finiteRect(dst)||!finiteRect(sourcePixels)||dst.w<=0||dst.h<=0||sourcePixels.w<=0||sourcePixels.h<=0)return;float nativeWidth=0,nativeHeight=0;if(!SDL_GetTextureSize(texture,&nativeWidth,&nativeHeight)||nativeWidth<=0||nativeHeight<=0)return;
-    const float sourceLeft=std::clamp(sourcePixels.x,0.0f,nativeWidth),sourceTop=std::clamp(sourcePixels.y,0.0f,nativeHeight),sourceRight=std::clamp(sourcePixels.x+sourcePixels.w,0.0f,nativeWidth),sourceBottom=std::clamp(sourcePixels.y+sourcePixels.h,0.0f,nativeHeight);if(sourceRight<=sourceLeft||sourceBottom<=sourceTop)return;
-    const float xFraction=(sourceLeft-sourcePixels.x)/sourcePixels.w,yFraction=(sourceTop-sourcePixels.y)/sourcePixels.h,rightFraction=(sourceRight-sourcePixels.x)/sourcePixels.w,bottomFraction=(sourceBottom-sourcePixels.y)/sourcePixels.h;
-    const Rect clippedDestination{dst.x+dst.w*xFraction,dst.y+dst.h*yFraction,dst.w*(rightFraction-xFraction),dst.h*(bottomFraction-yFraction)};
-    const float u0=sourceLeft/nativeWidth,v0=sourceTop/nativeHeight,u1=sourceRight/nativeWidth,v1=sourceBottom/nativeHeight;
-    const auto p0=TransformPoint({clippedDestination.x,clippedDestination.y}),p1=TransformPoint({clippedDestination.x+clippedDestination.w,clippedDestination.y}),p2=TransformPoint({clippedDestination.x+clippedDestination.w,clippedDestination.y+clippedDestination.h}),p3=TransformPoint({clippedDestination.x,clippedDestination.y+clippedDestination.h});const SDL_FColor color=ToFColor(TransformColor({255,255,255,alpha}));
-    SDL_Vertex vertices[4]{{{p0.x,p0.y},color,{u0,v0}},{{p1.x,p1.y},color,{u1,v0}},{{p2.x,p2.y},color,{u1,v1}},{{p3.x,p3.y},color,{u0,v1}}};constexpr int indices[6]{0,1,2,0,2,3};RenderGeometry(texture,vertices,4,indices,6);
+void Renderer2D::BlitRegion(SDL_Texture* texture, const Rect& sourcePixels, const Rect& dst,
+                            const std::uint8_t alpha) {
+    const auto finiteRect = [](const Rect& value) {
+        return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.w) &&
+               std::isfinite(value.h);
+    };
+    if (!texture || !finiteRect(dst) || !finiteRect(sourcePixels) || dst.w <= 0 || dst.h <= 0 ||
+        sourcePixels.w <= 0 || sourcePixels.h <= 0)
+        return;
+    float nativeWidth = 0, nativeHeight = 0;
+    if (!SDL_GetTextureSize(texture, &nativeWidth, &nativeHeight) || nativeWidth <= 0 || nativeHeight <= 0)
+        return;
+    const float sourceLeft = std::clamp(sourcePixels.x, 0.0f, nativeWidth),
+                sourceTop = std::clamp(sourcePixels.y, 0.0f, nativeHeight),
+                sourceRight = std::clamp(sourcePixels.x + sourcePixels.w, 0.0f, nativeWidth),
+                sourceBottom = std::clamp(sourcePixels.y + sourcePixels.h, 0.0f, nativeHeight);
+    if (sourceRight <= sourceLeft || sourceBottom <= sourceTop) return;
+    const float xFraction = (sourceLeft - sourcePixels.x) / sourcePixels.w,
+                yFraction = (sourceTop - sourcePixels.y) / sourcePixels.h,
+                rightFraction = (sourceRight - sourcePixels.x) / sourcePixels.w,
+                bottomFraction = (sourceBottom - sourcePixels.y) / sourcePixels.h;
+    const Rect clippedDestination{dst.x + dst.w * xFraction, dst.y + dst.h * yFraction,
+                                  dst.w * (rightFraction - xFraction), dst.h * (bottomFraction - yFraction)};
+    const float u0 = sourceLeft / nativeWidth, v0 = sourceTop / nativeHeight, u1 = sourceRight / nativeWidth,
+                v1 = sourceBottom / nativeHeight;
+    const auto p0 = TransformPoint({clippedDestination.x, clippedDestination.y}),
+               p1 = TransformPoint({clippedDestination.x + clippedDestination.w, clippedDestination.y}),
+               p2 = TransformPoint({clippedDestination.x + clippedDestination.w,
+                                    clippedDestination.y + clippedDestination.h}),
+               p3 = TransformPoint({clippedDestination.x, clippedDestination.y + clippedDestination.h});
+    const SDL_FColor color = ToFColor(TransformColor({255, 255, 255, alpha}));
+    SDL_Vertex vertices[4]{{{p0.x, p0.y}, color, {u0, v0}},
+                           {{p1.x, p1.y}, color, {u1, v0}},
+                           {{p2.x, p2.y}, color, {u1, v1}},
+                           {{p3.x, p3.y}, color, {u0, v1}}};
+    constexpr int indices[6]{0, 1, 2, 0, 2, 3};
+    RenderGeometry(texture, vertices, 4, indices, 6);
 }
 
 void Renderer2D::DrawImage(const std::string& path, const Rect& dst,
@@ -1066,39 +1172,75 @@ void Renderer2D::DrawImageBlended(const std::string& path, const Rect& dst,
 void Renderer2D::DrawImageInRect(const std::string& path, const Rect& bounds,
                                  ContentScaleMode mode, HorizontalAlignment horizontal,
                                  VerticalAlignment vertical, std::uint8_t alpha) {
-    const TextureHandle handle=m_assets.Texture(path);SDL_Texture* texture=NativeTexture(handle);if(!texture||bounds.w<=0||bounds.h<=0)return;
-    int tw=0,th=0;AssetCache::TextureSize(handle,tw,th);if(tw<=0||th<=0)return;
-    if(mode==ContentScaleMode::Stretch){Blit(texture,bounds,alpha);return;}
-    float scale=1.0f;
-    if(mode==ContentScaleMode::Fit)scale=std::min(bounds.w/static_cast<float>(tw),bounds.h/static_cast<float>(th));
-    else if(mode==ContentScaleMode::Fill)scale=std::max(bounds.w/static_cast<float>(tw),bounds.h/static_cast<float>(th));
-    const float w=tw*scale,h=th*scale;float x=bounds.x,y=bounds.y;
-    if(horizontal==HorizontalAlignment::Center)x+=(bounds.w-w)*.5f;else if(horizontal==HorizontalAlignment::Right)x+=bounds.w-w;
-    if(vertical==VerticalAlignment::Center)y+=(bounds.h-h)*.5f;else if(vertical==VerticalAlignment::Bottom)y+=bounds.h-h;
-    PushClip(bounds);Blit(texture,{x,y,w,h},alpha);PopClip();
+    const TextureHandle handle = m_assets.Texture(path);
+    SDL_Texture* texture = NativeTexture(handle);
+    if (!texture || bounds.w <= 0 || bounds.h <= 0) return;
+    int tw = 0, th = 0;
+    AssetCache::TextureSize(handle, tw, th);
+    if (tw <= 0 || th <= 0) return;
+    if (mode == ContentScaleMode::Stretch) {
+        Blit(texture, bounds, alpha);
+        return;
+    }
+    float scale = 1.0f;
+    if (mode == ContentScaleMode::Fit)
+        scale = std::min(bounds.w / static_cast<float>(tw), bounds.h / static_cast<float>(th));
+    else if (mode == ContentScaleMode::Fill)
+        scale = std::max(bounds.w / static_cast<float>(tw), bounds.h / static_cast<float>(th));
+    const float w = tw * scale, h = th * scale;
+    float x = bounds.x, y = bounds.y;
+    if (horizontal == HorizontalAlignment::Center)
+        x += (bounds.w - w) * .5f;
+    else if (horizontal == HorizontalAlignment::Right)
+        x += bounds.w - w;
+    if (vertical == VerticalAlignment::Center)
+        y += (bounds.h - h) * .5f;
+    else if (vertical == VerticalAlignment::Bottom)
+        y += bounds.h - h;
+    PushClip(bounds);
+    Blit(texture, {x, y, w, h}, alpha);
+    PopClip();
 }
 
-void Renderer2D::DrawNinePatch(const std::string& path,const Rect& bounds,Rect margins,const bool drawCenter,const std::uint8_t alpha,const float marginScale){
-    const TextureHandle handle=m_assets.Texture(path);SDL_Texture* texture=NativeTexture(handle);if(!texture||bounds.w<=0||bounds.h<=0)return;int width=0,height=0;AssetCache::TextureSize(handle,width,height);if(width<=0||height<=0)return;
-    float left=std::clamp(margins.x,0.0f,static_cast<float>(width)),top=std::clamp(margins.y,0.0f,static_cast<float>(height));
-    float right=std::clamp(margins.w,0.0f,static_cast<float>(width)-left),bottom=std::clamp(margins.h,0.0f,static_cast<float>(height)-top);
-    const float scale=std::isfinite(marginScale)&&marginScale>0.0f?marginScale:1.0f;
-    const float destinationLeft=std::min(left*scale,bounds.w*.5f),destinationRight=std::min(right*scale,bounds.w-destinationLeft);
-    const float destinationTop=std::min(top*scale,bounds.h*.5f),destinationBottom=std::min(bottom*scale,bounds.h-destinationTop);
-    const float sourceX[4]{0,left,static_cast<float>(width)-right,static_cast<float>(width)};
-    const float sourceY[4]{0,top,static_cast<float>(height)-bottom,static_cast<float>(height)};
-    const float destinationX[4]{bounds.x,bounds.x+destinationLeft,bounds.x+bounds.w-destinationRight,bounds.x+bounds.w};
-    const float destinationY[4]{bounds.y,bounds.y+destinationTop,bounds.y+bounds.h-destinationBottom,bounds.y+bounds.h};
+void Renderer2D::DrawNinePatch(const std::string& path, const Rect& bounds, Rect margins,
+                               const bool drawCenter, const std::uint8_t alpha, const float marginScale) {
+    const TextureHandle handle = m_assets.Texture(path);
+    SDL_Texture* texture = NativeTexture(handle);
+    if (!texture || bounds.w <= 0 || bounds.h <= 0) return;
+    int width = 0, height = 0;
+    AssetCache::TextureSize(handle, width, height);
+    if (width <= 0 || height <= 0) return;
+    float left = std::clamp(margins.x, 0.0f, static_cast<float>(width)),
+          top = std::clamp(margins.y, 0.0f, static_cast<float>(height));
+    float right = std::clamp(margins.w, 0.0f, static_cast<float>(width) - left),
+          bottom = std::clamp(margins.h, 0.0f, static_cast<float>(height) - top);
+    const float scale = std::isfinite(marginScale) && marginScale > 0.0f ? marginScale : 1.0f;
+    const float destinationLeft = std::min(left * scale, bounds.w * .5f),
+                destinationRight = std::min(right * scale, bounds.w - destinationLeft);
+    const float destinationTop = std::min(top * scale, bounds.h * .5f),
+                destinationBottom = std::min(bottom * scale, bounds.h - destinationTop);
+    const float sourceX[4]{0, left, static_cast<float>(width) - right, static_cast<float>(width)};
+    const float sourceY[4]{0, top, static_cast<float>(height) - bottom, static_cast<float>(height)};
+    const float destinationX[4]{bounds.x, bounds.x + destinationLeft, bounds.x + bounds.w - destinationRight,
+                                bounds.x + bounds.w};
+    const float destinationY[4]{bounds.y, bounds.y + destinationTop, bounds.y + bounds.h - destinationBottom,
+                                bounds.y + bounds.h};
     // The stretched middle row and column sample half a texel inside their
     // own pixels, so filtering does not bleed the border into them.
-    const auto inset=[](float from,float to){return to-from>1.0f?std::pair{from+.5f,to-.5f}:std::pair{from,to};};
-    for(int y=0;y<3;++y)for(int x=0;x<3;++x){
-        if(!drawCenter&&x==1&&y==1)continue;
-        auto [x0,x1]=x==1?inset(sourceX[1],sourceX[2]):std::pair{sourceX[x],sourceX[x+1]};
-        auto [y0,y1]=y==1?inset(sourceY[1],sourceY[2]):std::pair{sourceY[y],sourceY[y+1]};
-        if(x1-x0<=0.0f||y1-y0<=0.0f)continue;
-        BlitRegion(texture,{x0,y0,x1-x0,y1-y0},{destinationX[x],destinationY[y],destinationX[x+1]-destinationX[x],destinationY[y+1]-destinationY[y]},alpha);
-    }
+    const auto inset = [](float from, float to) {
+        return to - from > 1.0f ? std::pair{from + .5f, to - .5f} : std::pair{from, to};
+    };
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x) {
+            if (!drawCenter && x == 1 && y == 1) continue;
+            auto [x0, x1] = x == 1 ? inset(sourceX[1], sourceX[2]) : std::pair{sourceX[x], sourceX[x + 1]};
+            auto [y0, y1] = y == 1 ? inset(sourceY[1], sourceY[2]) : std::pair{sourceY[y], sourceY[y + 1]};
+            if (x1 - x0 <= 0.0f || y1 - y0 <= 0.0f) continue;
+            BlitRegion(texture, {x0, y0, x1 - x0, y1 - y0},
+                       {destinationX[x], destinationY[y], destinationX[x + 1] - destinationX[x],
+                        destinationY[y + 1] - destinationY[y]},
+                       alpha);
+        }
 }
 
 void Renderer2D::DrawTexture(const TextureHandle texture, const Rect& dst,
@@ -1364,7 +1506,8 @@ void Renderer2D::DrawSpriteBatch(
     }
 }
 
-Rect Renderer2D::DrawImageAuto(const std::string& path, DisplayMode mode, std::uint8_t alpha, int offsetX, int offsetY, float scale, Shadow shadow) {
+Rect Renderer2D::DrawImageAuto(const std::string& path, DisplayMode mode, std::uint8_t alpha, int offsetX,
+                               int offsetY, float scale, Shadow shadow) {
     const TextureHandle handle = m_assets.Texture(path);
     SDL_Texture* tex = NativeTexture(handle);
     if (!tex) {
@@ -1501,7 +1644,10 @@ SDL_Surface* BakeTextSurface(SDL_Surface* source, const float grow, const float 
         std::vector<float> distance(coverage.size(), kFar);
         for (std::size_t index = 0; index < coverage.size(); ++index)
             if (coverage[index] >= 0.5f) distance[index] = 0.0f;
-        struct Step { int dx, dy; float cost; };
+        struct Step {
+            int dx, dy;
+            float cost;
+        };
         static constexpr Step kBefore[] = {{-1, 0, 1.0f}, {-1, -1, 1.4f}, {0, -1, 1.0f},
                                            {1, -1, 1.4f}, {-2, -1, 2.2f}, {-1, -2, 2.2f},
                                            {1, -2, 2.2f}, {2, -1, 2.2f}};
@@ -1549,11 +1695,18 @@ SDL_Surface* BakeTextSurface(SDL_Surface* source, const float grow, const float 
 }
 }  // namespace
 
-const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, const std::string& fontPath, int size, Color color, int outline, int wrap, HorizontalAlignment alignment, const text::TextOrientation orientation) {
+const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, const std::string& fontPath,
+                                                      int size, Color color, int outline, int wrap,
+                                                      HorizontalAlignment alignment,
+                                                      const text::TextOrientation orientation) {
     return AcquireText(text, fontPath, size, color, outline, wrap, alignment, orientation, TextRaster{});
 }
 
-const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, const std::string& fontPath, int size, Color color, int outline, int wrap, HorizontalAlignment alignment, const text::TextOrientation orientation, const TextRaster raster) {
+const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, const std::string& fontPath,
+                                                      int size, Color color, int outline, int wrap,
+                                                      HorizontalAlignment alignment,
+                                                      const text::TextOrientation orientation,
+                                                      const TextRaster raster) {
     const int ss = m_effectiveTextSupersample;
     const bool baked = raster.grow > 0.0f || raster.blur > 0.0f;
     // The locale is not part of the key: changing it clears the cache.
@@ -1592,16 +1745,24 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
         (void)TTF_SetFontDirection(font, TTF_DIRECTION_TTB);
 
     // Baked text is drawn white and recoloured with its processed coverage.
-    const SDL_Color col=baked?SDL_Color{255,255,255,255}:SDL_Color{color.r,color.g,color.b,color.a};
-    const auto wrapAlignment=alignment==HorizontalAlignment::Center?TTF_HORIZONTAL_ALIGN_CENTER:alignment==HorizontalAlignment::Right?TTF_HORIZONTAL_ALIGN_RIGHT:TTF_HORIZONTAL_ALIGN_LEFT;
-    TTF_SetFontWrapAlignment(font,wrapAlignment);
+    const SDL_Color col =
+        baked ? SDL_Color{255, 255, 255, 255} : SDL_Color{color.r, color.g, color.b, color.a};
+    const auto wrapAlignment = alignment == HorizontalAlignment::Center  ? TTF_HORIZONTAL_ALIGN_CENTER
+                               : alignment == HorizontalAlignment::Right ? TTF_HORIZONTAL_ALIGN_RIGHT
+                                                                         : TTF_HORIZONTAL_ALIGN_LEFT;
+    TTF_SetFontWrapAlignment(font, wrapAlignment);
     // wrap < 0: the text is already broken into lines; break only at newlines.
     // Unwrapped text with a newline also breaks there: TTF_RenderText_Blended
     // would draw the newline as a glyph.
     const bool lines = wrap != 0 || drawable.find('\n') != std::string::npos;
-    SDL_Surface* surface=lines?TTF_RenderText_Blended_Wrapped(font,drawable.c_str(),drawable.size(),col,wrap>0?wrap*ss:0):TTF_RenderText_Blended(font,drawable.c_str(),drawable.size(),col);
-    TTF_SetFontWrapAlignment(font,TTF_HORIZONTAL_ALIGN_LEFT);
-    if(!surface){WarnTextOnce("rasterizing failed",SDL_GetError());return nullptr;}
+    SDL_Surface* surface = lines ? TTF_RenderText_Blended_Wrapped(font, drawable.c_str(), drawable.size(),
+                                                                  col, wrap > 0 ? wrap * ss : 0)
+                                 : TTF_RenderText_Blended(font, drawable.c_str(), drawable.size(), col);
+    TTF_SetFontWrapAlignment(font, TTF_HORIZONTAL_ALIGN_LEFT);
+    if (!surface) {
+        WarnTextOnce("rasterizing failed", SDL_GetError());
+        return nullptr;
+    }
     CachedText entry;
     if (baked) {
         // The margin is whole logical pixels so the glyphs keep their grid.
@@ -1612,16 +1773,28 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
         entry.pad = (reach + ss - 1) / ss;
         SDL_Surface* processed = BakeTextSurface(surface, grow, blur, entry.pad * ss, color);
         SDL_DestroySurface(surface);
-        if (!processed) { WarnTextOnce("effect baking failed", SDL_GetError()); return nullptr; }
+        if (!processed) {
+            WarnTextOnce("effect baking failed", SDL_GetError());
+            return nullptr;
+        }
         surface = processed;
     }
 #if defined(PRISMATIX_WEB_GL_EFFECTS)
-    entry.texture=CreateWebTextureFromSurface(m_renderer,surface);
+    entry.texture = CreateWebTextureFromSurface(m_renderer, surface);
 #else
-    entry.texture=SDL_CreateTextureFromSurface(m_renderer,surface);
+    entry.texture = SDL_CreateTextureFromSurface(m_renderer, surface);
 #endif
-    const std::size_t bytes=static_cast<std::size_t>(surface->w)*static_cast<std::size_t>(surface->h)*4u;
-    entry.w=surface->w/ss;entry.h=surface->h/ss;SDL_DestroySurface(surface);if(!entry.texture){WarnTextOnce("texture upload failed",SDL_GetError());return nullptr;}SDL_SetTextureBlendMode(entry.texture,SDL_BLENDMODE_BLEND);SDL_SetTextureScaleMode(entry.texture,SDL_SCALEMODE_LINEAR);
+    const std::size_t bytes =
+        static_cast<std::size_t>(surface->w) * static_cast<std::size_t>(surface->h) * 4u;
+    entry.w = surface->w / ss;
+    entry.h = surface->h / ss;
+    SDL_DestroySurface(surface);
+    if (!entry.texture) {
+        WarnTextOnce("texture upload failed", SDL_GetError());
+        return nullptr;
+    }
+    SDL_SetTextureBlendMode(entry.texture, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(entry.texture, SDL_SCALEMODE_LINEAR);
 
     ++m_textRasters;
     ++m_frameTextRasters;
@@ -1629,10 +1802,11 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
     return m_textCache.Insert(key, entry, bytes, m_frameIndex);
 }
 
-void Renderer2D::DrawText(const std::string& text, float x, float y, const std::string& fontPath, int size, Color color, std::uint8_t alpha, int wrap) {
+void Renderer2D::DrawText(const std::string& text, float x, float y, const std::string& fontPath, int size,
+                          Color color, std::uint8_t alpha, int wrap) {
     const CachedText* t = AcquireText(text, fontPath, size, color, 0, wrap);
     if (t) {
-        Blit(t->texture,{x,y,static_cast<float>(t->w),static_cast<float>(t->h)},alpha);
+        Blit(t->texture, {x, y, static_cast<float>(t->w), static_cast<float>(t->h)}, alpha);
     }
 }
 
@@ -1789,8 +1963,7 @@ bool Renderer2D::RevealOf(const std::string& text, const std::size_t revealBytes
                          cluster.byteStart < visible});
     }
     // Clusters in visual order: a right-to-left run reveals from its right.
-    std::sort(cells.begin(), cells.end(),
-              [](const Cell& a, const Cell& b) { return a.left < b.left; });
+    std::sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return a.left < b.left; });
     // Each maximal run of revealed clusters becomes one span. Its edges lie
     // between the last revealed and the first hidden glyph, or reach the
     // texture's margin where nothing hidden follows, so outlines and shadows
@@ -1822,27 +1995,29 @@ bool Renderer2D::RevealOf(const std::string& text, const std::size_t revealBytes
     return true;
 }
 
-void Renderer2D::DrawTextOutline(const std::string& text, float x, float y, const std::string& fontPath, int size, Color textColor, Color outlineColor, int outlineSize, std::uint8_t alpha, bool shadow, int wrap) {
+void Renderer2D::DrawTextOutline(const std::string& text, float x, float y, const std::string& fontPath,
+                                 int size, Color textColor, Color outlineColor, int outlineSize,
+                                 std::uint8_t alpha, bool shadow, int wrap) {
     if (shadow) {
         const Color black{ 0, 0, 0, 255 };
         const CachedText* s = AcquireText(text, fontPath, size, black, 0, wrap);
         if (s) {
             const auto sa = static_cast<std::uint8_t>(alpha * 0.35f);
-            Blit(s->texture,{x+3,y+3,static_cast<float>(s->w),static_cast<float>(s->h)},sa);
+            Blit(s->texture, {x + 3, y + 3, static_cast<float>(s->w), static_cast<float>(s->h)}, sa);
         }
     }
 
     if (outlineSize > 0) {
         const CachedText* o = AcquireText(text, fontPath, size, outlineColor, outlineSize, wrap);
         if (o) {
-            Blit(o->texture,{x,y,static_cast<float>(o->w),static_cast<float>(o->h)},alpha);
+            Blit(o->texture, {x, y, static_cast<float>(o->w), static_cast<float>(o->h)}, alpha);
         }
     }
 
     const CachedText* f = AcquireText(text, fontPath, size, textColor, 0, wrap);
     if (f) {
         const float ox = static_cast<float>(outlineSize);
-        Blit(f->texture,{x+ox,y+ox,static_cast<float>(f->w),static_cast<float>(f->h)},alpha);
+        Blit(f->texture, {x + ox, y + ox, static_cast<float>(f->w), static_cast<float>(f->h)}, alpha);
     }
 }
 
@@ -1925,7 +2100,8 @@ std::size_t Renderer2D::DefaultTextCacheBudgetBytes() {
 
 void Renderer2D::SetTextSupersample(int factor) {
     factor = std::clamp(factor, 1, 4);
-    m_textSamplingMode=TextSamplingMode::Fixed;m_fixedTextSupersample=factor;
+    m_textSamplingMode = TextSamplingMode::Fixed;
+    m_fixedTextSupersample = factor;
     if (factor == m_effectiveTextSupersample) {
         return;
     }
@@ -1940,7 +2116,10 @@ namespace {
 bool HasIdeographicText(const std::string_view text) {
     for (std::size_t index = 0; index < text.size();) {
         const auto lead = static_cast<unsigned char>(text[index]);
-        if (lead < 0x80) { ++index; continue; }
+        if (lead < 0x80) {
+            ++index;
+            continue;
+        }
         const std::size_t length = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
         if (index + length > text.size()) break;
         std::uint32_t code = length == 4 ? lead & 0x07u : length == 3 ? lead & 0x0Fu : lead & 0x1Fu;
@@ -2006,59 +2185,71 @@ void Renderer2D::DrawTextInRect(const std::string& text, const Rect& bounds,
                                 int outlineSize, Color outlineColor, bool newlinesOnly,
                                 const std::string_view opticalReference,
                                 const TextEffects& effects, const std::size_t revealBytes) {
-    const int wrapWidth=newlinesOnly?-1:wrap?std::max(1,static_cast<int>(std::floor(bounds.w))):0;
+    const int wrapWidth = newlinesOnly ? -1 : wrap ? std::max(1, static_cast<int>(std::floor(bounds.w))) : 0;
     // Centred text is centred on its letters (see OpticalCenterOffset); Top
     // and Bottom keep the line box flush with the edge.
-    const float optical=vertical==VerticalAlignment::Center
-        ?OpticalCenterOffset(opticalReference.empty()?std::string_view(text):opticalReference,fontPath,size):0.0f;
-    const CachedText* t=AcquireText(text,fontPath,size,color,0,wrapWidth,horizontal);if(!t)return;
+    const float optical =
+        vertical == VerticalAlignment::Center
+            ? OpticalCenterOffset(opticalReference.empty() ? std::string_view(text) : opticalReference,
+                                  fontPath, size)
+            : 0.0f;
+    const CachedText* t = AcquireText(text, fontPath, size, color, 0, wrapWidth, horizontal);
+    if (!t) return;
     // A typewriter shows the start of the text. The whole text is laid out
     // and rasterized once and only its revealed part drawn: re-rasterizing
     // the growing prefix cost a full paragraph raster and upload for every
     // character, and centred or bottom-aligned lines moved as they grew.
     TextReveal reveal;
-    const TextReveal* revealed=nullptr;
-    if(revealBytes<text.size()){
-        if(!RevealOf(text,revealBytes,fontPath,size,wrapWidth,horizontal,*t,reveal)){
-            DrawTextInRect(text.substr(0,revealBytes),bounds,fontPath,size,color,horizontal,vertical,wrap,
-                           alpha,outlineSize,outlineColor,newlinesOnly,opticalReference,effects);
+    const TextReveal* revealed = nullptr;
+    if (revealBytes < text.size()) {
+        if (!RevealOf(text, revealBytes, fontPath, size, wrapWidth, horizontal, *t, reveal)) {
+            DrawTextInRect(text.substr(0, revealBytes), bounds, fontPath, size, color, horizontal, vertical,
+                           wrap, alpha, outlineSize, outlineColor, newlinesOnly, opticalReference, effects);
             return;
         }
         if(reveal.line==0&&reveal.spans.empty())return;
-        revealed=&reveal;
+        revealed = &reveal;
     }
-    float x=bounds.x,y=bounds.y;
-    if(horizontal==HorizontalAlignment::Center)x+=(bounds.w-t->w)*.5f;else if(horizontal==HorizontalAlignment::Right)x+=bounds.w-t->w;
-    if(vertical==VerticalAlignment::Center)y+=(bounds.h-t->h)*.5f+optical;else if(vertical==VerticalAlignment::Bottom)y+=bounds.h-t->h;
-    const int edge=std::clamp(outlineSize,0,12);
-    if(effects.Any()){
-        DrawTextEffects(text,{x,y,static_cast<float>(t->w),static_cast<float>(t->h)},bounds,fontPath,size,color,
-                        wrapWidth,horizontal,alpha,edge,outlineColor,optical,effects,revealed);
+    float x = bounds.x, y = bounds.y;
+    if (horizontal == HorizontalAlignment::Center)
+        x += (bounds.w - t->w) * .5f;
+    else if (horizontal == HorizontalAlignment::Right)
+        x += bounds.w - t->w;
+    if (vertical == VerticalAlignment::Center)
+        y += (bounds.h - t->h) * .5f + optical;
+    else if (vertical == VerticalAlignment::Bottom)
+        y += bounds.h - t->h;
+    const int edge = std::clamp(outlineSize, 0, 12);
+    if (effects.Any()) {
+        DrawTextEffects(text, {x, y, static_cast<float>(t->w), static_cast<float>(t->h)}, bounds, fontPath,
+                        size, color, wrapWidth, horizontal, alpha, edge, outlineColor, optical, effects,
+                        revealed);
         return;
     }
     TextQuadStyle plain;
-    if(revealed)SetTextLineMetrics(fontPath,size,plain);
-    const float bleed=static_cast<float>(edge);
+    if (revealed) SetTextLineMetrics(fontPath, size, plain);
+    const float bleed = static_cast<float>(edge);
     // The optical shift may move the line box past a tight rectangle's edge;
     // the clip follows it so nothing that showed before is cut.
-    const float above=bleed+std::max(0.0f,-optical),below=bleed+std::max(0.0f,optical);
-    PushClip({bounds.x-bleed,bounds.y-above,bounds.w+bleed*2.0f,bounds.h+above+below});
-    if(edge>0){
+    const float above = bleed + std::max(0.0f, -optical), below = bleed + std::max(0.0f, optical);
+    PushClip({bounds.x - bleed, bounds.y - above, bounds.w + bleed * 2.0f, bounds.h + above + below});
+    if (edge > 0) {
         // SDL_ttf wraps outlined glyphs using their enlarged metrics. During
         // typewriter reveal this can move the edge to the next line before the
         // fill, making the shadow appear to jump. Use the identical unoutlined
         // glyph layout for both passes and build the edge with small offsets.
-        const CachedText* outline=AcquireText(text,fontPath,size,outlineColor,0,wrapWidth,horizontal);
-        if(outline){
-            for(int dy=-edge;dy<=edge;++dy)
-                for(int dx=-edge;dx<=edge;++dx){
+        const CachedText* outline = AcquireText(text, fontPath, size, outlineColor, 0, wrapWidth, horizontal);
+        if (outline) {
+            for (int dy = -edge; dy <= edge; ++dy)
+                for (int dx = -edge; dx <= edge; ++dx) {
                     if((dx==0&&dy==0)||dx*dx+dy*dy>edge*edge)continue;
-                    DrawTextQuad(*outline,x+static_cast<float>(dx),y+static_cast<float>(dy),alpha,plain,revealed);
+                    DrawTextQuad(*outline, x + static_cast<float>(dx), y + static_cast<float>(dy), alpha,
+                                 plain, revealed);
                 }
         }
     }
-    if(const CachedText* fill=AcquireText(text,fontPath,size,color,0,wrapWidth,horizontal))
-        DrawTextQuad(*fill,x,y,alpha,plain,revealed);
+    if (const CachedText* fill = AcquireText(text, fontPath, size, color, 0, wrapWidth, horizontal))
+        DrawTextQuad(*fill, x, y, alpha, plain, revealed);
     PopClip();
 }
 
@@ -2130,7 +2321,11 @@ void Renderer2D::DrawTextEffects(const std::string& text, const Rect& glyphs, co
     PopClip();
 }
 
-void Renderer2D::SetTextSupersampleAuto(){if(m_textSamplingMode==TextSamplingMode::Auto)return;m_textSamplingMode=TextSamplingMode::Auto;SetLogicalSize(m_logicalW,m_logicalH);}
+void Renderer2D::SetTextSupersampleAuto() {
+    if (m_textSamplingMode == TextSamplingMode::Auto) return;
+    m_textSamplingMode = TextSamplingMode::Auto;
+    SetLogicalSize(m_logicalW, m_logicalH);
+}
 
 // Raw extension drawing ------------------------------------------------------
 
