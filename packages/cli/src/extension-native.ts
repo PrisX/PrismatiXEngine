@@ -211,6 +211,7 @@ export async function sealNativeManifest(root: string, manifestPath: string, man
 export type BuildTarget =
   | {readonly kind: "web"}
   | {readonly kind: "android"}
+  | {readonly kind: "ios"}
   | {readonly kind: "desktop"; readonly platforms: readonly string[]};
 
 /**
@@ -233,6 +234,14 @@ export function platformFindings(extensions: readonly {readonly manifestPath: st
           "Remove it from the project's extensions for the Web build, or give its services a Web implementation in another extension."));
       else if (!platforms.includes("web"))
         findings.push(error("PXCLIEXT1103", `${manifest.id} does not list "web" in its platforms`, manifestPath));
+      continue;
+    }
+    // iOS (experimental) loads no extension libraries; manifests cannot name
+    // iOS yet, so a JavaScript-only extension runs there.
+    if (target.kind === "ios") {
+      if (manifest.native !== undefined)
+        findings.push(error("PXCLIEXT1101", `${manifest.id} loads native libraries, which the iOS Player cannot`, manifestPath,
+          "Remove it from the project's extensions for the iOS build."));
       continue;
     }
     for (const platform of target.kind === "android" ? ["android-arm64" as const] : target.platforms) {

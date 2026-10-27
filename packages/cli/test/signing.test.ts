@@ -12,7 +12,7 @@ import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import test from "node:test";
 
-import {signingChecks} from "../src/commands/doctor.js";
+import {dxcCheck, signingChecks} from "../src/commands/doctor.js";
 import {codesignCommands, notarytoolCredentials, notarytoolVerdict, signMacAppWithIdentity} from "../src/macos-signing.js";
 import {PackagerFailure} from "../src/project/native.js";
 import {signingSetup} from "../src/project/pack.js";
@@ -319,6 +319,16 @@ test("doctor checks the signing tools and secrets a pack would use", async () =>
   const ready = await signingChecks({distribution: {signing: {windows: {}}}},
     {PRISMATIX_OSSLSIGNCODE: tool, PRISMATIX_WINDOWS_PFX: pfx, PRISMATIX_WINDOWS_PFX_PASSWORD: "x"}, "linux");
   assert.deepEqual(ready.map((item) => [item.id, item.status]), [["signing.windows", "ok"]]);
+});
+
+test("doctor looks for dxc only where the Packager has none linked and the project has effects", async () => {
+  const project = {effects: [{id: "glow", source: "Effects/glow.pxeffect"}]};
+  assert.equal(await dxcCheck(project, {}, "win32-x64"), undefined);
+  assert.equal(await dxcCheck({}, {}, "darwin-arm64"), undefined);
+  assert.equal((await dxcCheck(project, {PATH: ""}, "darwin-arm64"))?.status, "warn");
+  const root = await mkdtemp(join(tmpdir(), "prismatix-doctor-dxc-"));
+  await write(join(root, "dxc"), "");
+  assert.equal((await dxcCheck(project, {PRISMATIX_DXC: join(root, "dxc")}, "linux-arm64"))?.status, "ok");
 });
 
 /** openssl on PATH (Git for Windows and most CI images have it), or undefined. */

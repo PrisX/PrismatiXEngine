@@ -205,11 +205,12 @@ const artifactRule: Rule = {kind: "conflicts", options: ["artifact", "ui-registr
   message: "--ui-registry requires a fresh build; it cannot be combined with --artifact"};
 
 const targetOption: OptionSpec = {name: "target", kind: "string", short: "t", placeholder: "<target>",
-  choices: ["desktop", "android", "web"], default: "desktop", invalid: "--target must be desktop, android or web",
+  choices: ["desktop", "android", "ios", "web"], default: "desktop", invalid: "--target must be desktop, android, ios or web",
   description: "What to build for"};
 
 const web: Condition = {option: "target", equals: "web"};
 const android: Condition = {option: "target", equals: "android"};
+const ios: Condition = {option: "target", equals: "ios"};
 
 // ---------------------------------------------------------------------------
 // Extension subcommands (positional counts include the subcommand).
@@ -640,6 +641,7 @@ export const commands: readonly CommandSpec[] = [
       "prismatix pack [project] --artifact <dir> --check [--verify-media]",
       "prismatix pack [project] --platform <platform|all>[,...] [--archive]",
       "prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]",
+      "prismatix pack [project] --target ios --ios-player <ios/shipped dir>",
       "prismatix pack [project] --target web [--web-renderer webgl2|webgpu]",
     ],
     description: [
@@ -654,6 +656,8 @@ export const commands: readonly CommandSpec[] = [
       "Secrets only ever come from the environment; --no-sign skips signing for a test build.",
       "--target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs",
       "JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.",
+      "--target ios (experimental, on a Mac with Xcode) makes <name>.app from the prebuilt iOS Player",
+      "(--ios-player), and <name>.ipa for devices, signed with distribution.signing.ios when set.",
       "--target web exports the WASM Player (webgl2 by default, or webgpu) with the project's",
       "@prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.",
       "",
@@ -677,6 +681,7 @@ export const commands: readonly CommandSpec[] = [
       {name: "gradle", kind: "path", placeholder: "<file>", description: "Android: the Gradle executable"},
       {name: "android-sdk", kind: "dir", placeholder: "<dir>", env: "ANDROID_HOME", description: "Android: the Android SDK"},
       {name: "debug", kind: "flag", description: "Android: a debug APK even when a release keystore is set"},
+      {name: "ios-player", kind: "dir", placeholder: "<dir>", description: "iOS: the prebuilt Player (out/build/<preset>/ios/shipped)"},
       {name: "web-player", kind: "dir", placeholder: "<dir>", description: "Web: a WASM Player folder to use"},
       {name: "web-renderer", kind: "string", placeholder: "<renderer>", choices: webRendererNames, default: "webgl2",
         invalid: "--web-renderer must be webgl2 or webgpu", description: "Web: the renderer"},
@@ -691,10 +696,12 @@ export const commands: readonly CommandSpec[] = [
       ...["android-player", "gradle", "android-sdk", "debug"].map((option): Rule =>
         ({kind: "requires", option, requires: android, message: `--${option} requires --target android`})),
       {kind: "conflicts", options: ["check", "target"], when: android, message: "--check cannot be combined with --target android"},
+      {kind: "requires", option: "ios-player", requires: ios, message: "--ios-player requires --target ios"},
+      {kind: "conflicts", options: ["check", "target"], when: ios, message: "--check cannot be combined with --target ios"},
       {kind: "conflicts", options: ["previous-package", "target"], when: android,
         message: "--previous-package cannot be combined with --target android"},
       ...["platform", "archive"].map((option): Rule => ({kind: "requires", option,
-        requires: {not: {option: "target", equals: ["web", "android"]}},
+        requires: {not: {option: "target", equals: ["web", "android", "ios"]}},
         message: "--platform and --archive apply to desktop packs (--target desktop)"})),
       {kind: "check", test: ({values}) => {
         const platforms = values.get("platform");

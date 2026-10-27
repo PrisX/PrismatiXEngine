@@ -241,6 +241,28 @@ export async function signingChecks(project: Record<string, unknown> | undefined
   return checks;
 }
 
+/**
+ * The DirectX Shader Compiler a Packager without a linked one (macOS, arm64
+ * Linux) runs to compile custom effects for Windows: PRISMATIX_DXC, the
+ * Vulkan SDK's, or PATH. Only checked for projects with custom effects.
+ */
+export async function dxcCheck(project: Record<string, unknown> | undefined,
+  environment: NodeJS.ProcessEnv = process.env, host = `${process.platform}-${process.arch}`): Promise<DoctorCheck | undefined> {
+  const effects = project?.effects;
+  if (!Array.isArray(effects) || effects.length === 0 || !["darwin-x64", "darwin-arm64", "linux-arm64"].includes(host))
+    return undefined;
+  const name = "dxc";
+  const candidates = [environment.PRISMATIX_DXC,
+    environment.VULKAN_SDK === undefined ? undefined : join(environment.VULKAN_SDK, "bin", name),
+    ...(environment.PATH ?? "").split(":").filter(Boolean).map((directory) => join(directory, name))]
+    .filter((path): path is string => path !== undefined && path !== "");
+  for (const candidate of candidates)
+    if (await regularFile(candidate))
+      return check("dxc", "DXIL compiler", "ok", `${candidate} (custom effects for Windows builds)`, {data: {path: candidate}});
+  return check("dxc", "DXIL compiler", "warn", "no dxc: packing this project for Windows here fails (PXPKG1511)", {
+    fix: "Install dxc (the Vulkan SDK includes it) and set PRISMATIX_DXC, or pack Windows builds on Windows or x64 Linux"});
+}
+
 /** Runs a short command for its whole output; undefined when it is missing or fails. */
 function probeAll(command: string, args: readonly string[], timeout = 8000): Promise<string | undefined> {
   return new Promise((accept) => {
@@ -393,7 +415,10 @@ export async function doctorChecks(options: Options): Promise<{root: string | un
   const checks: DoctorCheck[] = [nodeCheck(), await packageManagerCheck(root), await cliCheck(root)];
   checks.push(...await runtimeChecks(root ?? currentDirectory(), options));
   if (root !== undefined) checks.push(await webPlayerCheck(root));
-  checks.push(await androidCheck(project), ...await signingChecks(project), gpuCheck(), await diskCheck(output));
+  checks.push(await androidCheck(project), ...await signingChecks(project));
+  const dxc = await dxcCheck(project);
+  if (dxc !== undefined) checks.push(dxc);
+  checks.push(gpuCheck(), await diskCheck(output));
   checks.push(...await pathChecks(root));
   checks.push(...projectProblem);
   if (root !== undefined)

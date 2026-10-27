@@ -312,7 +312,7 @@ diagnostics go to stderr. --target also checks the extensions against a build ta
 
 | Option | Description |
 | --- | --- |
-| `-t, --target <target>` | What to build for (desktop\|android\|web; default desktop) |
+| `-t, --target <target>` | What to build for (desktop\|android\|ios\|web; default desktop) |
 | `--platform <list>` | With --target desktop: the desktop platforms to check native extensions for (repeatable; needs --target desktop) |
 
 Developer options:
@@ -596,6 +596,7 @@ prismatix pack [project] [--artifact <dir>] [--output <dir>]
 prismatix pack [project] --artifact <dir> --check [--verify-media]
 prismatix pack [project] --platform <platform|all>[,...] [--archive]
 prismatix pack [project] --target android --android-player <arm64-v8a dir> [--debug]
+prismatix pack [project] --target ios --ios-player <ios/shipped dir>
 prismatix pack [project] --target web [--web-renderer webgl2|webgpu]
 ```
 
@@ -611,6 +612,8 @@ certificate in PRISMATIX_WINDOWS_PFX, macOS with your codesign identity and nota
 Secrets only ever come from the environment; --no-sign skips signing for a test build.
 --target android writes an APK, plus an AAB when distribution.android.keystore is set; it needs
 JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HOME). Experimental.
+--target ios (experimental, on a Mac with Xcode) makes <name>.app from the prebuilt iOS Player
+(--ios-player), and <name>.ipa for devices, signed with distribution.signing.ios when set.
 --target web exports the WASM Player (webgl2 by default, or webgpu) with the project's
 @prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.
 
@@ -622,9 +625,9 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 
 | Option | Description |
 | --- | --- |
-| `-t, --target <target>` | What to build for (desktop\|android\|web; default desktop) |
-| `--platform <list>` | Desktop platforms to pack for (win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web\|android) |
-| `--archive` | Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web\|android) |
+| `-t, --target <target>` | What to build for (desktop\|android\|ios\|web; default desktop) |
+| `--platform <list>` | Desktop platforms to pack for (win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web\|android\|ios) |
+| `--archive` | Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web\|android\|ios) |
 | `--check` | Validate the artifact as packing would, without writing (not with --previous-package) |
 | `--verify-media` | With --check: also decode every image and sound (needs --check) |
 | `-o, --output <dir>` | Where to write the game |
@@ -642,6 +645,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `--gradle <file>` | Android: the Gradle executable (needs --target android) |
 | `--android-sdk <dir>` | Android: the Android SDK (env ANDROID_HOME; needs --target android) |
 | `--debug` | Android: a debug APK even when a release keystore is set (needs --target android) |
+| `--ios-player <dir>` | iOS: the prebuilt Player (out/build/<preset>/ios/shipped) (needs --target ios) |
 | `--web-player <dir>` | Web: a WASM Player folder to use (needs --target web) |
 | `--web-renderer <renderer>` | Web: the renderer (webgl2\|webgpu; default webgl2; needs --target web) |
 | `--web-package <dir>` | Web: export this desktop distribution instead of packing one (needs --target web) |
