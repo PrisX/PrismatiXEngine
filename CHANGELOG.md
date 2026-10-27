@@ -379,6 +379,15 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Windows long paths: the Player, PreviewHost, Packager and the other
+  executables declare `longPathAware` in their application manifest (kept
+  when a game is branded), so a project whose files lie more than 260
+  characters deep is validated, previewed, played and packed, and a game
+  installed in a deep folder reads its data. Windows needs
+  `LongPathsEnabled` on for this. `prismatix doctor` no longer fails such
+  a project when it is on; it checks that the project folder leaves room to
+  start the Player and PreviewHost inside it, which Windows never does past
+  260 characters. `PrismatiX.Windows.LongPaths` covers it.
 - Overlays on FAT32 and exFAT drives (USB sticks, game drives):
   `create-overlay` from an artifact refused every changed file as "Planned
   source escapes the artifact", and the check that keeps the output out of

@@ -211,7 +211,9 @@ tests are in the [shipping reference](shipping.md).
 `prismatix doctor` checks Node.js, your package manager, the CLI the project
 pins, the native Player, Packager and PreviewHost, disk space, Windows path
 lengths and the project itself, and says how to fix what it finds. Attach
-`prismatix doctor --json` to a bug report.
+`prismatix doctor --json` to a bug report. On Windows, turn on
+`LongPathsEnabled` if a project's files lie more than 260 characters deep
+(see [deep folders on Windows](shipping.md#deep-folders-on-windows)).
 
 The terminal shows readable diagnostics by default. Pass `--json` for stable NDJSON codes, paths and source spans on stderr; preserve stderr for editor integrations. `PXSTORY1199` identifies an unknown Story command. Unknown options and invalid typed values fail. `dev --once` tests initial apply/play and shutdown, not an interactive editing session.
 

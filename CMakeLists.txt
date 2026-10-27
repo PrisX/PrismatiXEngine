@@ -101,6 +101,15 @@ function(prismatix_configure_target target)
         target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(${target} PRIVATE -fsanitize=address,undefined)
     endif()
+    # Every Windows executable opts in to long paths, so a project or an
+    # installed game more than 260 characters deep opens (the tests too, as
+    # they open the same files in-process). The linker merges this manifest
+    # with its own.
+    get_target_property(_prismatix_target_type ${target} TYPE)
+    if(WIN32 AND MSVC AND _prismatix_target_type STREQUAL "EXECUTABLE")
+        target_sources(${target} PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PrismatiXEngine/Applications/PrismatiX.manifest")
+    endif()
 endfunction()
 
 if(APPLE)

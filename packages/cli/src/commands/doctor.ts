@@ -33,8 +33,15 @@ function packageManagerVersion(name: "pnpm" | "npm"): Promise<string | undefined
 
 /** Node's engines field for this CLI. */
 const minimumNode = [22, 15, 0] as const;
-/** Windows MAX_PATH; the Player is not long-path aware yet. */
+/** Windows MAX_PATH: the longest path without LongPathsEnabled, and always for starting a program. */
 const maxPath = 260;
+/**
+ * How far below the project folder Play and Preview start programs: the
+ * Player and its libraries in .prismatix/run, PreviewHost in a
+ * .prismatix/dev/<revision> folder. Windows starts no program, and gives
+ * none a working folder, past MAX_PATH even with long paths on.
+ */
+const startDepth = 60;
 
 function check(id: string, title: string, status: CheckStatus, summary: string,
   extra: {fix?: string | undefined; data?: Record<string, unknown> | undefined} = {}): DoctorCheck {
@@ -179,7 +186,7 @@ async function diskCheck(output: string): Promise<DoctorCheck> {
   });
 }
 
-/** Whether Windows allows paths over 260 characters (it does not make the Player long-path aware). */
+/** Whether Windows lets long-path-aware programs (Node, the Player, PreviewHost, Packager) pass 260 characters. */
 async function longPathsEnabled(): Promise<boolean | undefined> {
   const text = await new Promise<string | undefined>((accept) => {
     execFile("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem", "/v", "LongPathsEnabled"],
@@ -215,21 +222,29 @@ async function pathChecks(root: string | undefined): Promise<DoctorCheck[]> {
   if (process.platform !== "win32") return [];
   const checks: DoctorCheck[] = [];
   const enabled = await longPathsEnabled();
-  checks.push(check("windows.long-paths", "Windows long paths", enabled === false ? "warn" : enabled ? "ok" : "warn",
+  checks.push(check("windows.long-paths", "Windows long paths", enabled ? "ok" : "warn",
     enabled === undefined ? "LongPathsEnabled could not be read" : `LongPathsEnabled is ${enabled ? "on" : "off"}`, {
       data: {longPathsEnabled: enabled ?? null},
       ...(enabled ? {} : {fix: "Turn on LongPathsEnabled (Group Policy or HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem) " +
-        "so pnpm and git handle deep folders; keep game paths short regardless, since the Player is not long-path aware"}),
+        `so the Player, Preview, pnpm and git open files more than ${maxPath} characters deep`}),
     }));
   if (root !== undefined) {
     const longest = await longestPath(root);
     const length = longest?.length ?? root.length;
-    const status: CheckStatus = length >= maxPath ? "fail" : length >= maxPath - 30 ? "warn" : "ok";
+    // With long paths on, files may lie at any depth; Play and Preview still
+    // start programs inside the project, which must stay below MAX_PATH.
+    const limited = enabled ? root.length + startDepth : length;
+    const status: CheckStatus = limited >= maxPath ? "fail" : limited >= maxPath - 30 ? "warn" : "ok";
+    const shorter = `Move the project to a shorter folder (such as C:\\games\\${root.split(/[\\/]/u).at(-1)})`;
     checks.push(check("windows.path-length", "Project path length", status,
       longest === undefined ? `${root.length} characters` : `longest ${length} characters: ${relative(root, longest.path)}`, {
-        data: {root, rootLength: root.length, longest: longest?.path ?? null, longestLength: length, limit: maxPath},
-        ...(status === "ok" ? {} : {fix: `Move the project to a shorter folder (such as C:\\games\\${root.split(/[\\/]/u).at(-1)}): ` +
-          `the Player cannot open files whose full path reaches ${maxPath} characters`}),
+        data: {root, rootLength: root.length, longest: longest?.path ?? null, longestLength: length, limit: maxPath,
+          longPathsEnabled: enabled ?? null},
+        ...(status === "ok" ? {} : {fix: enabled
+          ? `${shorter}: Play and Preview start programs up to ${startDepth} characters inside it, and Windows ` +
+            `starts none from ${maxPath} characters deep`
+          : `${shorter}, or turn on LongPathsEnabled: without it no file whose full path reaches ${maxPath} ` +
+            "characters can be opened"}),
       }));
   }
   return checks;
