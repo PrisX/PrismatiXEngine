@@ -1,5 +1,7 @@
 #include "Applications/Player/PlayerApp.h"
 
+#include "Engine/Diagnostics/FrameProfiler.h"
+
 #include "Engine/IO/FileSource.h"
 #include "Engine/Support/Logger.h"
 #include "Engine/Progression/Persist.h"
@@ -257,6 +259,24 @@ int main(int argc, char* argv[]) {
     });
     const bool consoleRequested = console != arguments.end();
     if (consoleRequested) arguments.erase(console);
+    // `--profile-trace <file>` writes a Chrome/Perfetto trace of every frame
+    // (docs/shipping.md, Profiling). The path is made absolute now: a
+    // packaged Player changes into its package directory below.
+    std::string profileTrace;
+    const auto trace = std::ranges::find_if(arguments, [](const char* argument) {
+        return argument != nullptr && std::string_view(argument) == "--profile-trace";
+    });
+    if (trace != arguments.end()) {
+        if (trace + 1 != arguments.end() && *(trace + 1) != nullptr) {
+            std::error_code ignored;
+            profileTrace = px::PathToUtf8(
+                std::filesystem::absolute(px::PathFromUtf8(*(trace + 1)), ignored));
+            arguments.erase(trace, trace + 2);
+        } else {
+            std::fprintf(stderr, "--profile-trace needs a file name\n");
+            arguments.erase(trace);
+        }
+    }
     argc = static_cast<int>(arguments.size());
     arguments.push_back(nullptr);
     argv = arguments.data();
@@ -300,6 +320,7 @@ int main(int argc, char* argv[]) {
         }
     }
     if (!Logger::Initialize("PrismatiXPlayer", logDirectory)) return 1;
+    if (!profileTrace.empty()) (void)px::diag::FrameProfiler::Instance().StartTrace(profileTrace);
     int result = 1;
     {
         // The Player is destroyed inside the logger's lifetime: after a
@@ -309,6 +330,7 @@ int main(int argc, char* argv[]) {
         app.SetBootFailureDialog(BootFailureDialogWanted());
         result = app.Run(argc, argv);
     }
+    px::diag::FrameProfiler::Instance().FinishTrace();
     Logger::Shutdown();
     return result;
 }

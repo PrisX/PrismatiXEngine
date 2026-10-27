@@ -241,6 +241,11 @@ The packages always carry the same version and pin each other exactly.
   file and line, using the build's source maps like `prismatix test`; with
   `--json` each is a `run.extension` record with a `span`.
 
+- Player profile traces: `--profile-trace <file>` or `PRISMATIX_PROFILE_TRACE`
+  writes every frame, its phases, notes and counters as Chrome trace-event
+  JSON for Perfetto or `chrome://tracing` (docs/shipping.md, Profiling the
+  Player). `PRISMATIX_PERF` summaries now include the text cache.
+
 ### Changed
 
 - `run --at` no longer packs or drives `PrismatiXPlayerQA`: it starts the

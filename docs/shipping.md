@@ -992,6 +992,30 @@ outside the distribution before repacking. New packages no longer create them
 by default. `PrismatiXPlayer --inspect-save <path> --package <Package/manifest.json>`
 continues to accept an explicit save path.
 
+## Profiling the Player
+
+`PRISMATIX_PERF=1` makes the Player log one line per second (frames,
+average and worst frame time per phase, text cache size) and every frame
+whose work takes 25 ms or more; a number instead of `1` sets that hitch
+threshold in milliseconds. A hitch line lists notes such as `text-raster`,
+`sync-texture:<path>` or `save-slot` for what the frame did.
+
+For a timeline, write a trace and open it in [Perfetto](https://ui.perfetto.dev)
+or `chrome://tracing`:
+
+```sh
+PrismatiXPlayer --profile-trace trace.json
+PRISMATIX_PROFILE_TRACE=trace.json PrismatiXPlayer   # same, e.g. from prismatix run
+```
+
+The trace is Chrome trace-event JSON. Each frame is a `frame` slice with
+its phases (`events`, `script`, `logic`, `stage`, `uiUpdate`, `uiRender`,
+`present`) inside it, notes are instant events, and counters
+(`textCacheKiB`, `textCacheEntries`, `textRasters`) are tracks. The file is
+written while the game runs and completed when it closes; a trace cut short
+by a crash still opens. It grows by roughly 1 MB a minute, so trace a
+session, not a whole play-through.
+
 ## Testing with journeys
 
 `prismatix test` plays a packaged game with scripts and fails when one
