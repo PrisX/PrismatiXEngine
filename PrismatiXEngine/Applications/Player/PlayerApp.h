@@ -91,6 +91,31 @@ private:
                                bool allowOptionalPack = true);
 
     bool Init(int argc, char* argv[]);
+    // Init's steps, in the order Init runs them; each relies on the ones
+    // before it. A false return has emitted the diagnostic that names why.
+    bool PrepareUserData();              // per-user folder, legacy portable saves
+    bool StartRuntime();                 // window, renderer, audio; retries without updates
+    void InstallLifecyclePersistHandler();
+    bool ConfigurePersistence();         // keys, profile, settings, save slots
+    void ApplyStartupSettings();         // volumes and window mode from settings
+    void ConnectSessionAndUi();          // RuntimeSession and the UI's runtime services
+    bool LoadProjectUiSources();         // UI assets, components, player settings
+    bool RegisterRuntimeRoutes();
+    bool LoadStartupLocale();
+    void ConfigureScriptHostServices();  // video player, engine services, native plugins
+    void ConfigureScriptSaveServices();
+    void ConfigureScriptStoryServices();  // dialogue, choices, backlog, settings queries
+    void ConfigureScriptSettingUpdates();
+    void ConfigureScriptVideoServices();
+    bool StartScriptHost();              // script host, extensions, engine.ready
+    // Story commands the Player handles itself before extensions see them.
+    bool HandleHostCommand(const vn::Command& cmd);
+    void ConnectProgressionHooks();      // unlocks, read state, choices, video
+    bool ConnectGameUi();                // UI actions, templates, title preload, accessibility
+    bool LoadGameCatalog();              // characters and the canonical game catalog
+    bool DefineUiDataModel();
+    bool RegisterCatalogInput();
+    bool StartBootPresentation(int argc, char* argv[]);  // splash, or the Story start
     void MainLoop();
     // What advances with time although the screen may not change, for the
     // frame pacer (Runtime::SetFrameActivityProvider).
