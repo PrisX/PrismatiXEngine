@@ -84,7 +84,11 @@ add_library(PrismatiXRuntimeContracts STATIC
     Engine/SDK/RuntimeIr.cpp
     Engine/SDK/SourceMap.cpp
     Engine/SDK/Ui.cpp
+    Engine/SDK/UiComponent.cpp
     Engine/SDK/UiJson.cpp
+    Engine/SDK/UiParseAnimation.cpp
+    Engine/SDK/UiParseBehavior.cpp
+    Engine/SDK/UiParseCommon.cpp
 )
 add_library(PrismatiX::RuntimeContracts ALIAS PrismatiXRuntimeContracts)
 set_target_properties(PrismatiXRuntimeContracts PROPERTIES
