@@ -253,8 +253,10 @@ PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
             .severity = diag::Severity::Fatal,
             .code = "PXPLAYER5032",
             .category = "Player.Boot",
-            .message = "This is a development Play package without its content; start it with prismatix run --dev (or Play in the Studio)",
-            .details = "A looseContent package reads the compiled game and its media from the folders listed in PRISMATIX_CONTENT_FALLBACK. Use prismatix pack for a package that runs on its own."});
+            .message =
+                "This is a development Play package without its content; start it with prismatix run --dev (or Play in the Studio)",
+            .details =
+                "A looseContent package reads the compiled game and its media from the folders listed in PRISMATIX_CONTENT_FALLBACK. Use prismatix pack for a package that runs on its own."});
         return boot;
     }
     boot.valid = true;
