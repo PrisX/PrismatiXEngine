@@ -359,7 +359,7 @@ private:
     void ExecuteCharacterFace(const Command& cmd, const Operands& ops);
     void ExecuteBgm(const Operands& ops);
     void ExecuteSe(const Operands& ops);
-    void ExecuteVar(const Command& cmd, const Operands& ops);
+    void ExecuteVar(const Operands& ops);
     Step ExecuteShake(const Command& cmd, const Operands& ops);
     Step ExecuteActorAction(const Command& cmd, const Operands& ops);
     Step ExecuteCredits(const Operands& ops);

@@ -697,7 +697,7 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
                 m_audio.PlayVoice(Resolve(m_config.voiceDir, ops.Text({K::file, K::value})));
             return Step::Next;
         case CommandOpcode::Var:
-            ExecuteVar(cmd, ops);
+            ExecuteVar(ops);
             return Step::Next;
         case CommandOpcode::Chapter:
             m_chapter = ops.Text({K::title, K::value});
@@ -1123,7 +1123,7 @@ void VM::ExecuteSe(const Operands& ops) {
         m_audio.PlaySE(file, CueGain(ops));
 }
 
-void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
+void VM::ExecuteVar(const Operands& ops) {
     const std::string& name = ops.Text(K::name);
     const Operand* scopeOperand = ops.Find(K::scope);
     const VariableScope scope = scopeOperand && scopeOperand->Is(operand::kProfile)
@@ -1134,7 +1134,6 @@ void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
     } else if (const Variant* value = ops.ValueOf(K::value)) {
         m_vars.SetValue(name, value->Clone(), scope);
     }
-    (void)cmd;
 }
 
 VM::Step VM::ExecuteShake(const Command& cmd, const Operands& ops) {
