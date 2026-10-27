@@ -199,6 +199,25 @@ macOS and Linux have their own conventions and ignore `layout`:
   executable on `PATH` and the `icons` tree under `~/.local/share/icons` or
   `/usr/share/icons`; the game itself runs from any folder without them.
 
+### Deep folders on Windows
+
+The Player, PreviewHost and Packager are long-path aware: a project whose
+files lie more than 260 characters deep is checked, previewed, played and
+packed, and an installed game reads data files past 260 characters. Windows
+honours this only while `LongPathsEnabled` is on (Group Policy *Enable Win32
+long paths*, or `LongPathsEnabled` = 1 under
+`HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`); `prismatix doctor`
+reports it. Without it every path stays limited to 260 characters.
+
+Windows never starts a program from deeper than that, whatever the setting.
+Play and Preview start the Player and PreviewHost up to about 60 characters
+inside the project folder (`.prismatix/run`, `.prismatix/dev/<revision>`), so
+keep the project folder itself under about 200 characters. A game in the
+default layout starts from a folder of up to 226 characters (the loader looks
+for `Engine/Engine.manifest` under language folders, so it needs more room
+than the executable's own path); a deeper installation fails to start with
+`STATUS_NAME_TOO_LONG` (0xC0000106).
+
 `run --dev` and the packages that the Android and Web exports convert always
 use the plain flat layout. Tools that take a distribution folder
 (`verify-package`, `plan-patch`, `create-overlay`, `inspect-save --package`,

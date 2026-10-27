@@ -2,6 +2,7 @@
 
 #include "Engine/IO/Archive.h"
 #include "Engine/IO/Crypto.h"
+#include "Engine/IO/FileIdentity.h"
 #include "Engine/IO/OverlaySignature.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/Package/PackageManifest.h"
@@ -415,8 +416,7 @@ std::optional<std::map<std::string, std::string>> StaticDistributionFiles(
 bool ExistingDirectoryIsWithin(const std::filesystem::path& child,
                                const std::filesystem::path& parent) {
     for (auto current = child; !current.empty();) {
-        std::error_code error;
-        if (std::filesystem::equivalent(current, parent, error) && !error)
+        if (SameFile(current, parent).value_or(false))
             return true;
         const auto next = current.parent_path();
         if (next == current) break;
@@ -1064,11 +1064,7 @@ PackageOverlayChain ResolveSignedPackageOverlayChain(
             return fail("Updates directory has too many or unreadable entries");
         if (iterator->path().extension() != ".pdx") continue;
         if (!excludedOverlayPath.empty()) {
-            std::error_code equivalentError;
-            if ((std::filesystem::equivalent(iterator->path(),
-                                             excludedOverlayPath,
-                                             equivalentError) &&
-                 !equivalentError) ||
+            if (SameFile(iterator->path(), excludedOverlayPath).value_or(false) ||
                 iterator->path().lexically_normal() ==
                     excludedOverlayPath.lexically_normal())
                 continue;

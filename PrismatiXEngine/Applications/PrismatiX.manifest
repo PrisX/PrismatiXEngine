@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Merged by the linker into every PrismatiX executable on Windows, beside the
+  linker's own execution level. longPathAware lets the Player, Preview Host
+  and Packager open files more than 260 characters deep: a project in a deep
+  folder, or a game installed in one. Windows honours it only while
+  LongPathsEnabled is on (Group Policy, or HKLM\SYSTEM\CurrentControlSet\
+  Control\FileSystem); without it paths stay limited to 260 characters.
+  The Packager adds its private-assembly dependency to this manifest when it
+  brands a game's executable, so this file must keep a closing </assembly>.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>
