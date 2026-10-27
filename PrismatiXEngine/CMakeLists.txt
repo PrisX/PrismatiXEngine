@@ -1463,6 +1463,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
             "performance;preview;runtime;budget" PrismatiXRuntimeCore)
         set_tests_properties(PrismatiX.Performance.PreviewBudgets
                              PROPERTIES TIMEOUT 60)
+        # Prints VM instructions/second, 100k-line load time and memory and
+        # seek time; see the file header for why it has no budgets.
+        prismatix_add_simple_test(
+            PrismatiXVmDispatchBenchmark
+            Tests/VmDispatchBenchmark.cpp
+            PrismatiX.Performance.VmDispatch
+            "performance;vm;runtime" PrismatiXRuntime)
+        set_tests_properties(PrismatiX.Performance.VmDispatch
+                             PROPERTIES TIMEOUT 300)
     endif()
 
     add_executable(PrismatiXSoakTests Tests/SoakTests.cpp)
