@@ -4,12 +4,13 @@
 // scenes. The draft stays the source of truth: re-import it after the
 // writers edit it, and the staging finds its lines again by text.
 import {readFile} from "node:fs/promises";
-import {isAbsolute, join, relative, resolve, sep} from "node:path";
+import {isAbsolute, join, relative, sep} from "node:path";
 
 import {canonicalJson, externalizeStoryIds, parseStory, serializeStoryIdentityMap,
   storyIdentityMapMarker, synchronizeStoryIdentityMap, validateDocument} from "@prismatix/authoring-sdk";
 
 import {ImportFailure, writeIfChanged} from "./publish.js";
+import {resolvePath as resolve} from "../cli/io.js";
 
 type Json = Record<string, unknown>;
 

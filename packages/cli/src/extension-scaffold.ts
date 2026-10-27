@@ -6,7 +6,7 @@
 
 import {existsSync} from "node:fs";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
-import {join, resolve, sep} from "node:path";
+import {join, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 
 import {
@@ -25,6 +25,7 @@ import {
 } from "@prismatix/authoring-sdk";
 
 import {bundleStudioEntry, studioEntrySource} from "./extension-build.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export const extensionHelp = [
   "Create and maintain runtime extensions: Story commands and UI Actions written in TypeScript or JavaScript.",

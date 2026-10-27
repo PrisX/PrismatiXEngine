@@ -9,7 +9,8 @@
 //   }
 
 import {connect, type Socket} from "node:net";
-import {isAbsolute, resolve} from "node:path";
+import {isAbsolute} from "node:path";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export type AppState = "bootSplash" | "title" | "starting" | "game";
 export type VmState = "idle" | "running" | "waitingClick" | "waitingChoice" | "waitingTimer" |

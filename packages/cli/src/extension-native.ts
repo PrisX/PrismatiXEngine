@@ -12,7 +12,7 @@
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, type KeyObject} from "node:crypto";
 import {existsSync} from "node:fs";
 import {chmod, copyFile, mkdir, readFile, rm, rmdir, stat, writeFile} from "node:fs/promises";
-import {delimiter, dirname, join, resolve} from "node:path";
+import {delimiter, dirname, join} from "node:path";
 
 import {
   isNativeExtensionPlatform,
@@ -28,6 +28,7 @@ import {
   type ExtensionPackageFile,
   type NativeExtensionPlatform,
 } from "@prismatix/authoring-sdk";
+import {resolvePath as resolve} from "./cli/io.js";
 
 /**
  * `extension add/update/inspect --platform`: native platforms (Android's

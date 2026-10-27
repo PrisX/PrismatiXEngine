@@ -3,10 +3,11 @@
 // chosen command, so every answer maps to an ordinary command line.
 import {readFileSync} from "node:fs";
 import {readdir, readFile, stat} from "node:fs/promises";
-import {basename, join, relative, resolve} from "node:path";
+import {basename, join, relative} from "node:path";
 import {builtinRoutes} from "./eject.js";
 import type {PackageManager} from "./starter.js";
 import {CANCEL, type Cancel, color, isCancel, log, select, text} from "./tui.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 export const cliVersion: string = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as
   {version: string}).version;

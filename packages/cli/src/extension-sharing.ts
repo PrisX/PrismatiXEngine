@@ -5,7 +5,7 @@
 
 import {existsSync} from "node:fs";
 import {readFile, writeFile} from "node:fs/promises";
-import {dirname, join, resolve} from "node:path";
+import {dirname, join} from "node:path";
 
 import {
   ENGINE_VERSION,
@@ -50,6 +50,7 @@ import {
 import {projectManifest} from "./extension-scaffold.js";
 import * as tui from "./tui.js";
 import {parseNativePlatformList, SIGNING_KEY_ENVIRONMENT, writeSigningKey} from "./extension-native.js";
+import {currentDirectory, resolvePath as resolve, writeStderr} from "./cli/io.js";
 
 export const sharingSubcommands = new Set(["pack", "add", "remove", "update", "outdated", "verify", "inspect", "search",
   "info", "publish", "yank", "registry", "keygen"]);
@@ -113,7 +114,7 @@ function installOptions(options: CommandOptions, progress: (message: string) => 
     onProgress: progress,
     // Without a terminal (scripts, CI, --json, Studio) only --yes installs.
     ...(tui.canPrompt() ? {confirm: async (summary: string) => {
-      process.stderr.write(`${summary}\n`);
+      writeStderr(`${summary}\n`);
       const answer = await tui.confirm({message: "Install it?", initialValue: false});
       return answer === true;
     }} : {}),
@@ -174,7 +175,7 @@ export async function extensionSharingCommand(root: string | undefined, options:
   }
 
   if (subcommand === "inspect") {
-    const fetched = await fetchExtensionPackage(root ?? process.cwd(), first!, installOptions(options, progress));
+    const fetched = await fetchExtensionPackage(root ?? currentDirectory(), first!, installOptions(options, progress));
     const summary = root === undefined ? undefined : await summarizePackage(root, fetched);
     const manifest = fetched.contents.manifest!;
     const studio = studioSummary(manifest);

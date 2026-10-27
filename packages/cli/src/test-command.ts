@@ -10,11 +10,12 @@
 import {spawn, type ChildProcess} from "node:child_process";
 import {mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {basename, dirname, extname, join, resolve} from "node:path";
+import {basename, dirname, extname, join} from "node:path";
 import {pathToFileURL} from "node:url";
 
 import {PlayerTestClient, type Journey, type JourneyContext} from "./qa-client.js";
 import {projectExtensionRemapper} from "./extension-build.js";
+import {writeStderr, writeStdout, resolvePath as resolve} from "./cli/io.js";
 
 export interface TestCommandOptions {
   readonly values: ReadonlyMap<string, string>;
@@ -258,7 +259,7 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
     connected = true;
     client = await PlayerTestClient.connect(port, outputDirectory);
     const context: JourneyContext = {name, file, projectRoot, outputDirectory, dataRoot,
-      note: (message) => { notes.push(message); process.stdout.write(`  ${name}: ${message}\n`); }};
+      note: (message) => { notes.push(message); writeStdout(`  ${name}: ${message}\n`); }};
     let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([
@@ -310,26 +311,26 @@ export async function testCommand(options: TestCommandOptions): Promise<number> 
     const journeys = await findJourneys(projectRoot, options.positional);
     const player = await resolvePlayer(options, projectRoot);
     const outputRoot = resolve(options.values.get("output") ?? join(projectRoot, ".prismatix", "test-results"));
-    if (!json) process.stdout.write(`Player ${player}\n`);
+    if (!json) writeStdout(`Player ${player}\n`);
     for (const file of journeys) {
-      if (!json) process.stdout.write(`RUN  ${basename(file)}\n`);
+      if (!json) writeStdout(`RUN  ${basename(file)}\n`);
       const result = await runJourney(file, player, options, projectRoot, outputRoot, timeoutMs);
       results = [...results, result];
       if (json) continue;
-      process.stdout.write(`${result.passed ? "PASS" : "FAIL"} ${result.name} (${result.seconds.toFixed(1)} s)\n`);
+      writeStdout(`${result.passed ? "PASS" : "FAIL"} ${result.name} (${result.seconds.toFixed(1)} s)\n`);
       if (!result.passed) {
-        process.stdout.write(`${result.error}\n`);
-        if (result.logTail !== undefined) process.stdout.write(`--- Player log tail: ${result.logTail}\n---\n`);
-        process.stdout.write(`User data kept in ${result.dataRoot}\n`);
+        writeStdout(`${result.error}\n`);
+        if (result.logTail !== undefined) writeStdout(`--- Player log tail: ${result.logTail}\n---\n`);
+        writeStdout(`User data kept in ${result.dataRoot}\n`);
       }
     }
   } catch (error) {
-    if (json) process.stdout.write(`${JSON.stringify({ok: false, error: String(error), journeys: results})}\n`);
-    else process.stderr.write(`prismatix test: ${error instanceof Error ? error.message : String(error)}\n`);
+    if (json) writeStdout(`${JSON.stringify({ok: false, error: String(error), journeys: results})}\n`);
+    else writeStderr(`prismatix test: ${error instanceof Error ? error.message : String(error)}\n`);
     return 2;
   }
   const failed = results.filter((result) => !result.passed).length;
-  if (json) process.stdout.write(`${JSON.stringify({ok: failed === 0, journeys: results})}\n`);
-  else process.stdout.write(`${results.length - failed} passed, ${failed} failed\n`);
+  if (json) writeStdout(`${JSON.stringify({ok: failed === 0, journeys: results})}\n`);
+  else writeStdout(`${results.length - failed} passed, ${failed} failed\n`);
   return failed === 0 ? 0 : 1;
 }

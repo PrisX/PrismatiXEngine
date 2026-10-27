@@ -1,10 +1,11 @@
 import {createHash} from "node:crypto";
 import {copyFile, link, lstat, mkdir, readFile, stat, writeFile} from "node:fs/promises";
-import {dirname, join, resolve} from "node:path";
+import {dirname, join} from "node:path";
 
 import {planPackagePatch} from "./package-diff.js";
 import {outputOwnershipMarker, publishDirectory, verifiedPublishedInputs,
   type PublicationProgress, type PublishedInput} from "./output-safety.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 const patchManifestPath = "Patch/manifest.json";
 const patchPayloadRoot = "Payload";

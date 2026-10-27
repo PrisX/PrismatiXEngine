@@ -1,6 +1,7 @@
 import {lstat, readFile} from "node:fs/promises";
-import {join, resolve} from "node:path";
+import {join} from "node:path";
 import {distributionDataRoot} from "./distribution-layout.js";
+import {resolvePath as resolve} from "./cli/io.js";
 
 type RecordValue = Record<string, unknown>;
 

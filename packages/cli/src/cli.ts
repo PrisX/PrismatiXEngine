@@ -11,6 +11,7 @@ import {basename, delimiter, dirname, extname, isAbsolute, join, relative, resol
 import {fileURLToPath, pathToFileURL} from "node:url";
 import type * as TS from "typescript-compiler";
 import {ts, typescriptIdentity} from "./typescript.js";
+import {processInvocation, runInvocation} from "./cli/io.js";
 
 import {
   checkoutRuntimeFile, discoverRuntimeTool, discoverRuntimeBundle, nativePackageFile, RuntimeDiscoveryFailure,
@@ -5141,7 +5142,7 @@ if (process.send !== undefined) {
   process.on("message", launcherMessage);
   if (!process.connected) launcherDisconnected();
 }
-process.exitCode = await main();
+process.exitCode = await runInvocation(processInvocation(machineOutput), main);
 process.removeListener("disconnect", launcherDisconnected);
 process.removeListener("message", launcherMessage);
 if (process.connected) process.disconnect?.();

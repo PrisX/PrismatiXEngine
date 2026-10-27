@@ -1,11 +1,12 @@
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, stat, symlink, unlink, writeFile} from "node:fs/promises";
-import {basename, dirname, extname, isAbsolute, join, resolve} from "node:path";
+import {basename, dirname, extname, isAbsolute, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {externalizeStoryIds, serializeStoryIdentityMap} from "@prismatix/authoring-sdk";
 import {hostPlatform} from "./platform-runtime.js";
 import {splashStudio, splashSource, splashStudioDocument, splashTsx} from "./splash.js";
+import {onStop, writeStderr, resolvePath as resolve} from "./cli/io.js";
 
 export interface StarterOptions {
   readonly name?: string;
@@ -142,11 +143,11 @@ async function runPackageManager(command: string[], args: string[], directory: s
     let cancelled = false;
     const cancel = () => { cancelled = true; child.kill(); };
     const timer = setTimeout(cancel, 180_000);
+    const releaseStop = onStop(cancel);
     const cleanup = () => {
       clearTimeout(timer);
-      process.removeListener("SIGINT", cancel); process.removeListener("SIGTERM", cancel);
+      releaseStop();
     };
-    process.once("SIGINT", cancel); process.once("SIGTERM", cancel);
     child.once("error", (error) => { cleanup(); reject(error); });
     child.once("close", (code, signal) => {
       cleanup();
@@ -176,7 +177,7 @@ const preparationFailure = (manager: PackageManager): string =>
 async function installDependencies(directory: string, options: StarterOptions,
   manager: PackageManager, command: string[]): Promise<void> {
   if (options.onInstall) options.onInstall(manager);
-  else process.stderr.write(`Preparing the project's pinned PrismatiX tools with ${manager}…\n`);
+  else writeStderr(`Preparing the project's pinned PrismatiX tools with ${manager}…\n`);
   const args = manager === "npm"
     ? ["install", "--ignore-scripts", "--no-audit", "--no-fund"]
     // A project created inside a pnpm workspace is still its own project.
@@ -411,7 +412,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
     // The project is complete once moved; a failed relink only needs `pnpm install`.
     if (manager === "pnpm" && options.install === undefined)
       await relinkDependencies(target, options, command).catch((error: unknown) => {
-        process.stderr.write(`Warning: ${error instanceof Error ? error.message : String(error)}
+        writeStderr(`Warning: ${error instanceof Error ? error.message : String(error)}
 `);
       });
     if (manager === "pnpm") await repairLocalLinks(target);

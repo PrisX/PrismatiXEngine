@@ -1,8 +1,9 @@
 import {spawn} from "node:child_process";
 import {stat} from "node:fs/promises";
-import {extname, join, resolve} from "node:path";
+import {extname, join} from "node:path";
 import {discoverRuntimeTool, type RuntimeDiscoveryOptions} from "./runtime-discovery.js";
 import {distributionDataRoot} from "./distribution-layout.js";
+import {onStop, resolvePath as resolve} from "./cli/io.js";
 
 export interface SaveInspectionOptions {
   readonly path: string;
@@ -66,11 +67,11 @@ export async function inspectSaveWithRuntime(options: SaveInspectionOptions): Pr
       escalation ??= setTimeout(() => child.kill("SIGKILL"), 1000);
     };
     const interrupt = (): void => stop(new Error("Save inspection was interrupted"));
-    process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
+    const releaseStop = onStop(interrupt);
     const timer = setTimeout(() => stop(new Error("Native save inspection timed out")), options.timeoutMs ?? 30_000);
     const cleanup = (): void => {
       clearTimeout(timer); if (escalation) clearTimeout(escalation);
-      process.removeListener("SIGINT", interrupt); process.removeListener("SIGTERM", interrupt);
+      releaseStop();
     };
     child.stdout.on("data", (chunk: Buffer) => {
       if (failure) return;
