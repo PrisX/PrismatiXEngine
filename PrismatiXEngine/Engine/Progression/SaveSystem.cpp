@@ -1507,15 +1507,21 @@ bool SaveSystem::Save(int slot, const SaveSnapshot& s) {
         if (existing.UsedFallback() && !BackupPersistenceFile(path))
             return false;
     }
+    const auto text = SerializeSaveEnvelope(s, path);
+    return text && SaveJsonText(path, *text, m_encrypt ? &m_key : nullptr);
+}
+
+std::optional<std::string> SerializeSaveEnvelope(const SaveSnapshot& s,
+                                                 const std::string_view diagnosticPath) {
     Json j;
     try {
     if (s.engineVersion.empty() || s.gameId.empty() ||
         s.packageFingerprint.empty() || s.contentVersion.empty() ||
         s.anchor.runtimeDocumentId.empty() || s.anchor.sourceId.empty() ||
         s.anchor.operationId.empty()) {
-        SaveLoadError(SlotPath(slot),
+        SaveLoadError(std::string(diagnosticPath),
                       "Save identity or stable execution anchor is missing");
-        return false;
+        return std::nullopt;
     }
     j["format"] = kSaveFormat;
     j["schemaRevision"] = kSaveSchemaRevision;
@@ -1563,10 +1569,11 @@ bool SaveSystem::Save(int slot, const SaveSnapshot& s) {
     if (!s.comment.empty()) state["comment"] = s.comment;
     j["state"] = std::move(state);
     j["integrityHash"] = crypto::Sha256Hex(j.dump());
-    return SaveJson(SlotPath(slot), j, m_encrypt ? &m_key : nullptr);
+    return j.dump();
     } catch (const std::exception& error) {
-        SaveLoadError(SlotPath(slot), "Save contains unsupported runtime state", error.what());
-        return false;
+        SaveLoadError(std::string(diagnosticPath), "Save contains unsupported runtime state",
+                      error.what());
+        return std::nullopt;
     }
 }
 

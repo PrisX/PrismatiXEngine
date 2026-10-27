@@ -17,16 +17,17 @@
 #include "Engine/SDK/RuntimeIr.h"
 #include "Engine/Session/RuntimeIrAdapter.h"
 #include "Engine/Session/RuntimeSession.h"
+#include "Engine/Support/Utf8Path.h"
 #include "Engine/VN/Commands/CommandRegistry.h"
 #include "Engine/VN/Expression/Expression.h"
 #include "Engine/VN/Runtime/Stage.h"
 #include "Tests/TestSupport/SaveCompatibilityFixture.h"
 #include "Tests/TestSupport/TestHarness.h"
 
+#include <SDL3/SDL_stdinc.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -68,15 +69,13 @@ void WriteSampleAssets(const std::filesystem::path& root) {
     WriteFile(root / "Content/Audio/sample.ogg", "");
 }
 
-// What a save keeps of a state, as the bytes SaveSystem writes: the
-// observable state the consistency checks compare.
+// What a save keeps of a state, as the envelope SaveSystem writes: the
+// observable state the consistency checks compare. Serialized in memory: the
+// suite takes thousands of fingerprints, and writing each through to disk
+// made its run time depend on the disk (6 s to over 60 s under load).
 class Fingerprinter {
 public:
-    Fingerprinter() : m_directory("vm-registry-fingerprint") {
-        m_saves.Configure(m_directory.path.string(), nullptr);
-    }
-
-    std::string operator()(px::RuntimeSession& session, const bool transient = true) {
+    std::string operator()(px::RuntimeSession& session, const bool transient = true) const {
         auto snapshot = savecompat::Snapshot(session);
         // Registered clips come from a hash map: their order is not state.
         std::sort(snapshot.animationClips.begin(), snapshot.animationClips.end(),
@@ -91,14 +90,8 @@ public:
             snapshot.dialogue = {};
             snapshot.vm.currentLineSeen = true;
         }
-        std::filesystem::remove(m_saves.SlotPath(1));
-        if (!m_saves.Save(1, snapshot)) return "<unsaveable>";
-        return ReadFile(m_saves.SlotPath(1));
+        return px::progress::SerializeSaveEnvelope(snapshot).value_or("<unsaveable>");
     }
-
-private:
-    px::test::TempDirectory m_directory;
-    px::progress::SaveSystem m_saves;
 };
 
 px::vn::Command SampleCommand(const CommandDescriptor& descriptor,
@@ -285,11 +278,11 @@ void TestStateConsistency(px::test::Suite& suite, const std::filesystem::path& r
                 const std::string again = fingerprint(restored.session());
                 suite.Expect(again == executed, "restore reproduces the observable state",
                              Describe(descriptor, index));
-                if (again != executed && std::getenv("PRISMATIX_VMREG_DUMP")) {
-                    WriteFile(std::filesystem::path(std::getenv("PRISMATIX_VMREG_DUMP")) /
-                                  (descriptor.id + "-executed.json"), executed);
-                    WriteFile(std::filesystem::path(std::getenv("PRISMATIX_VMREG_DUMP")) /
-                                  (descriptor.id + "-restored.json"), again);
+                const char* dump = SDL_getenv("PRISMATIX_VMREG_DUMP");
+                if (again != executed && dump && *dump) {
+                    const auto directory = px::PathFromUtf8(dump);
+                    WriteFile(directory / (descriptor.id + "-executed.json"), executed);
+                    WriteFile(directory / (descriptor.id + "-restored.json"), again);
                 }
             }
     });
@@ -809,9 +802,9 @@ Json Manifest() {
         // How the adapter carries each argument over, observed by compiling
         // the sample: "copy" (the same text), "duration" (500ms/1.5s become
         // milliseconds) or "transform" (typed, label-qualified, ...).
-        const auto commands = CompileOperation(mapping);
+        const auto compiled = CompileOperation(mapping);
         const px::vn::Command* command = nullptr;
-        for (const auto& candidate : commands)
+        for (const auto& candidate : compiled)
             if (candidate.sourceId == "src" && mapping.command && candidate.type == mapping.command)
                 command = &candidate;
         Json arguments = Json::object();

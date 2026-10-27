@@ -112,6 +112,13 @@ using SaveMigrationReadText =
 [[nodiscard]] std::optional<SaveSnapshot> ParseSaveEnvelope(
     std::string_view json, std::string_view sourcePath = "<memory-save>");
 
+// The JSON envelope SaveSystem::Save writes for a snapshot (before the
+// persistence-file magic and encryption), or nothing when the snapshot lacks
+// its identity or holds state a save cannot keep. Tests compare states by it
+// without touching the disk.
+[[nodiscard]] std::optional<std::string> SerializeSaveEnvelope(
+    const SaveSnapshot& snapshot, std::string_view diagnosticPath = "<memory-save>");
+
 // Finds one unambiguous ordered chain and applies it to an isolated copy.
 // Failure never mutates the source snapshot or the live RuntimeSession.
 [[nodiscard]] Result<SaveSnapshot> MigrateSaveSnapshot(
