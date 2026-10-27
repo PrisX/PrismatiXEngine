@@ -117,7 +117,12 @@ void PlayerApp::OpenScreen(const std::string& route) {
     if (target == "save" && m_ui.CurrentScreen() != ui::GalgameUI::Screen::Save)
         m_beforeSavePresentation = SavePresentationState{
             m_ui.CaptureRuntimeState(), m_session->Routes().CaptureState()};
-    const Status routed=m_session->Routes().ShowModal(target);if(!routed){for(const auto& diagnostic:routed.Diagnostics())diag::Emit(diagnostic);return;}
+    const Status routed = m_session->Routes().ShowModal(target);
+    if (!routed) {
+        for (const auto& diagnostic : routed.Diagnostics())
+            diag::Emit(diagnostic);
+        return;
+    }
 }
 
 void PlayerApp::BeginRouteVisualPreload(const std::string_view route) {
