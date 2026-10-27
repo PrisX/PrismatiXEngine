@@ -467,6 +467,24 @@ int main() {
         std::vector<int>(1025, 1);
     Check(!ParseSceneFixture(oversizedRuntimeValue.dump()).Valid(),
           "SDK must reject Runtime collections beyond the shared entry budget");
+    // The 1 MiB budget counts the bytes dump() writes, escapes included,
+    // without serializing the value: exactly 1 MiB passes, one byte more not.
+    const auto runtimeValueOfSize = [](const std::size_t extra) {
+        std::string text(1000, '\n');  // 2 bytes each once escaped
+        text += '\x01';                // 6 bytes: \u0001
+        text.append(1024 * 1024 - 4 - 2000 - 6 + extra, 'a');
+        auto scene = nlohmann::json::parse(ValidScene());
+        scene["nodes"][0]["runtimeProperties"] = {
+            {"lines", nlohmann::json::array({text})}};
+        return scene;
+    };
+    const auto atBudget = runtimeValueOfSize(0);
+    Check(atBudget["nodes"][0]["runtimeProperties"]["lines"].dump().size() ==
+                  1024 * 1024 &&
+              ParseSceneFixture(atBudget.dump()).Valid(),
+          "a Runtime collection of exactly the byte budget is accepted");
+    Check(!ParseSceneFixture(runtimeValueOfSize(1).dump()).Valid(),
+          "a Runtime collection one byte over the byte budget is rejected");
 
     auto constrainedScene = nlohmann::json::parse(ValidScene());
     constrainedScene["nodes"][1]["layout"]["anchorRight"] = 0.75;

@@ -13,28 +13,61 @@ namespace px::sdk::ui_parse {
 
 namespace {
 
+// The number of bytes value.dump() would write for this string, including its
+// quotes, counted without building it. Stops once `budget` is exceeded.
+std::size_t DumpedStringSize(const std::string& text, const std::size_t budget) {
+    std::size_t size = 2;
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (byte == '"' || byte == '\\' || byte == '\b' || byte == '\f' ||
+            byte == '\n' || byte == '\r' || byte == '\t')
+            size += 2;
+        else if (byte < 0x20)
+            size += 6;  // \u00XX
+        else
+            ++size;
+        if (size > budget) break;
+    }
+    return size;
+}
+
+// Checks the shape limits and that dump() would stay within `budget` bytes
+// in one walk, so an oversized value is refused without serializing it.
 bool IsJsonValueImpl(const Json& value, const std::size_t depth,
-                     std::size_t& nodes) {
+                     std::size_t& nodes, std::size_t& budget) {
     constexpr std::size_t kMaxDepth = 32;
     constexpr std::size_t kMaxNodes = 8192;
     constexpr std::size_t kMaxArrayEntries = 1024;
     constexpr std::size_t kMaxObjectEntries = 256;
     if (depth > kMaxDepth || ++nodes > kMaxNodes) return false;
-    if (value.is_null() || value.is_boolean() || value.is_string() ||
-        value.is_number_integer())
+    const auto spend = [&budget](const std::size_t size) {
+        if (size > budget) return false;
+        budget -= size;
         return true;
-    if (value.is_number_float()) return std::isfinite(value.get<double>());
+    };
+    if (value.is_string())
+        return spend(DumpedStringSize(value.get_ref<const std::string&>(), budget));
+    // A scalar's own text is a few bytes; dump() gives its exact length.
+    if (value.is_null() || value.is_boolean() || value.is_number_integer())
+        return spend(value.dump().size());
+    if (value.is_number_float())
+        return std::isfinite(value.get<double>()) && spend(value.dump().size());
     if (value.is_array()) {
         if (value.size() > kMaxArrayEntries) return false;
+        // Brackets and the commas between items.
+        if (!spend(value.empty() ? 2 : value.size() + 1)) return false;
         return std::ranges::all_of(value, [&](const Json& item) {
-            return IsJsonValueImpl(item, depth + 1, nodes);
+            return IsJsonValueImpl(item, depth + 1, nodes, budget);
         });
     }
     if (value.is_object()) {
         if (value.size() > kMaxObjectEntries) return false;
+        // Braces, the commas between entries and each entry's colon.
+        if (!spend(value.empty() ? 2 : 2 * value.size() + 1)) return false;
         return std::ranges::all_of(value.items(), [&](const auto& item) {
             return !item.key().empty() && item.key().size() <= 256 &&
-                   IsJsonValueImpl(item.value(), depth + 1, nodes);
+                   spend(DumpedStringSize(item.key(), budget)) &&
+                   IsJsonValueImpl(item.value(), depth + 1, nodes, budget);
         });
     }
     return false;
@@ -204,9 +237,9 @@ bool ParseValue(const Json& value, UiValue& output) {
 
 bool IsJsonValue(const Json& value) {
     constexpr std::size_t kMaxJsonBytes = 1024 * 1024;
-    if (value.dump().size() > kMaxJsonBytes) return false;
     std::size_t nodes = 0;
-    return IsJsonValueImpl(value, 0, nodes);
+    std::size_t budget = kMaxJsonBytes;
+    return IsJsonValueImpl(value, 0, nodes, budget);
 }
 
 bool ReadValueMap(const Json& value,
