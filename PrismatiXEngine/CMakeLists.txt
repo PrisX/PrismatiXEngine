@@ -1059,6 +1059,23 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.BootFailure PROPERTIES
             LABELS "native;e2e;player" TIMEOUT 300 PROCESSORS 2)
+        if(WIN32)
+            # A project more than 300 characters deep is validated, previewed,
+            # played and packed, and a game whose data passes 260 characters
+            # starts (scripts/test-windows-long-paths.mjs). Skipped (77) when
+            # Windows' LongPathsEnabled is off.
+            add_test(NAME PrismatiX.Windows.LongPaths
+                COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-windows-long-paths.mjs"
+                        --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                        --packager $<TARGET_FILE:PrismatiXPackager>
+                        --player $<TARGET_FILE:PrismatiXPlayer>
+                        --player-qa $<TARGET_FILE:PrismatiXPlayerQA>
+                        --preview-host $<TARGET_FILE:PrismatiXPreviewHost>)
+            set_tests_properties(PrismatiX.Windows.LongPaths PROPERTIES
+                LABELS "native;e2e;player;preview;packager;windows"
+                TIMEOUT 600 PROCESSORS 2 SKIP_RETURN_CODE 77)
+        endif()
     endif()
     add_test(
         NAME PrismatiX.Player.CatalogNativeAcceptance
