@@ -14,6 +14,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -106,8 +107,31 @@ SDL_FColor LerpColor(SDL_FColor a, SDL_FColor b, float t) {
 
 }  // namespace
 
+void Renderer2D::MixDigest(const void* data, const std::size_t bytes) {
+    // Eight bytes a step: a VN frame is a few thousand vertices, so this
+    // costs microseconds.
+    const auto* at = static_cast<const std::uint8_t*>(data);
+    std::size_t left = bytes;
+    while (left >= 8) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, at, 8);
+        MixDigest(word);
+        at += 8;
+        left -= 8;
+    }
+    if (left > 0) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, at, left);
+        MixDigest(word ^ (static_cast<std::uint64_t>(left) << 56));
+    }
+}
+
 bool Renderer2D::RenderGeometry(SDL_Texture* texture, const SDL_Vertex* vertices,
                                 const int count, const int* indices, const int indexCount) {
+    MixDigest(reinterpret_cast<std::uintptr_t>(texture));
+    if (vertices && count > 0) MixDigest(vertices, sizeof(SDL_Vertex) * static_cast<std::size_t>(count));
+    if (indices && indexCount > 0) MixDigest(indices, sizeof(int) * static_cast<std::size_t>(indexCount));
+    MixDigest((static_cast<std::uint64_t>(count) << 32) | static_cast<std::uint32_t>(indexCount));
 #if defined(PRISMATIX_WEB_GL_EFFECTS)
     if (m_compositor.DrawWebGeometry(texture, vertices, count, indices, indexCount)) return true;
 #endif
@@ -447,12 +471,22 @@ bool Renderer2D::BeginFrame(const Color clearColor) {
     m_frameRecording = true;
     ++m_frameIndex;
     m_frameTextRasters = 0;
+    m_frameDigest = 0xcbf29ce484222325ull;
+    MixDigest((static_cast<std::uint64_t>(clearColor.r) << 24) | (clearColor.g << 16) |
+              (clearColor.b << 8) | clearColor.a);
     return true;
 }
 
 void Renderer2D::EndFrame() {
     if (!m_frameRecording) return;
     m_frameRecording = false;
+    // A screen effect composites the frame outside the hashed draws.
+    if (m_activeScreenEffect) {
+        MixDigest(m_activeScreenEffect->handle);
+        MixDigest(&m_activeScreenEffect->elapsedSeconds, sizeof(float));
+    }
+    MixDigest(m_presentationHoldActive ? 1u : 0u);
+    m_lastFrameDigest = m_frameDigest;
     // Keep the composited result, not merely the incoming scene, as the
     // outgoing snapshot for a transition started while another is playing.
     SDL_SetRenderTarget(m_renderer, m_presentedTarget);
@@ -879,6 +913,9 @@ bool Renderer2D::BeginRuleMask(const std::string& rulePath,
         return false;
     const TextureHandle rule = m_assets.Texture(rulePath);
     auto* native = static_cast<SDL_Texture*>(rule.Native(TextureBackend::SdlRenderer));
+    MixDigest(reinterpret_cast<std::uintptr_t>(native));
+    MixDigest(&threshold, sizeof threshold);
+    MixDigest(&vague, sizeof vague);
     return native && m_compositor.BeginRuleMask(native, threshold, vague);
 }
 
@@ -972,12 +1009,14 @@ void Renderer2D::PushClip(const Rect& requested) {
         clip = {left, top, std::max(0.0f, right - left), std::max(0.0f, bottom - top)};
     }
     m_clipStack.push_back(clip);
+    MixDigest(&clip, sizeof clip);
     SetClipRect(m_renderer, clip);
 }
 
 void Renderer2D::PopClip() {
     if (m_clipStack.empty()) return;
     m_clipStack.pop_back();
+    MixDigest(0x9e3779b97f4a7c15ull);
     if (m_clipStack.empty()) {
         SDL_SetRenderClipRect(m_renderer, nullptr);
     } else {
@@ -1109,6 +1148,7 @@ void Renderer2D::BlitUntransformed(SDL_Texture* texture) {
 #else
     SDL_FRect destination{0.0f, 0.0f, static_cast<float>(m_logicalW),
                           static_cast<float>(m_logicalH)};
+    MixDigest(reinterpret_cast<std::uintptr_t>(texture));
     (void)SDL_RenderTexture(m_renderer, texture, nullptr, &destination);
 #endif
 }
@@ -1231,6 +1271,7 @@ bool Renderer2D::BeginAlphaMaskCoverage() {
 
 void Renderer2D::EndAlphaMask(const bool composite, const bool inverted) {
     if (!m_maskActive || !m_renderer) return;
+    MixDigest((composite ? 2u : 0u) | (inverted ? 1u : 0u) | 0x40u);
     bool ready = composite && m_maskCoverageActive &&
         SDL_SetTextureBlendMode(m_maskCoverageTarget,
             inverted ? InvertedCoverageBlendMode() : AlphaCoverageBlendMode()) &&
@@ -1584,6 +1625,7 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
 
     ++m_textRasters;
     ++m_frameTextRasters;
+    MixDigest(m_textRasters);
     return m_textCache.Insert(key, entry, bytes, m_frameIndex);
 }
 
@@ -2148,6 +2190,8 @@ bool Renderer2D::UpdateRawTexture(TextureResource& texture, const Rect& region,
         rect.x > texture.Handle().Width() - rect.w ||
         rect.y > texture.Handle().Height() - rect.h)
         return false;
+    // New pixels under the same texture: the frames that draw it change.
+    MixDigest(++m_rawUploads);
     return SDL_UpdateTexture(native, &rect, pixels, static_cast<int>(pitchBytes));
 }
 
@@ -2155,6 +2199,8 @@ bool Renderer2D::BeginRawTarget(const TextureHandle target,
                                 const std::optional<Color> clear) {
     auto* native = NativeTexture(target);
     if (!m_renderer || !native || m_rawTarget) return false;
+    MixDigest(reinterpret_cast<std::uintptr_t>(native));
+    if (clear) MixDigest(&*clear, sizeof(Color));
     SDL_Texture* previous = SDL_GetRenderTarget(m_renderer);
     if (!SDL_SetRenderTarget(m_renderer, native)) return false;
     // SDL keeps viewport and clip per target; the renderer's own transform,

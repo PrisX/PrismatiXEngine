@@ -8,11 +8,13 @@
 #include "Engine/IO/VFS.h"
 #include "Engine/Core/Clock.h"
 #include "Engine/Platform/AppLifecycle.h"
+#include "Engine/Platform/FramePacer.h"
 #include "Engine/Platform/Input.h"
 #include "Engine/Platform/Window.h"
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -66,6 +68,22 @@ public:
         m_composedFrame = std::move(callback);
     }
 
+    // Frame pacing (docs/shipping.md, Frame rate and power): a frame cap,
+    // background caps, and sleeping while the screen does not change. Off
+    // until a host turns it on; then BeginFrame waits as EndFrame decided.
+    // PRISMATIX_CONTINUOUS_RENDER=1 keeps drawing every frame (the caps
+    // still apply), for checking that something is not left frozen.
+    void SetFramePacing(const platform::FramePacingSettings& settings);
+    [[nodiscard]] const platform::FramePacer& Pacer() const { return m_pacer; }
+    // What the game knows advances with time; asked after every frame.
+    struct FrameActivity {
+        bool busy = false;
+        std::optional<std::uint64_t> wakeAtNs;  // SDL_GetTicksNS time
+    };
+    void SetFrameActivityProvider(std::function<FrameActivity()> provider) {
+        m_frameActivity = std::move(provider);
+    }
+
     [[nodiscard]] Window& GetWindow() { return m_window; }
     [[nodiscard]] Input& GetInput() { return m_input; }
     [[nodiscard]] Clock& GetClock() { return m_clock; }
@@ -88,6 +106,10 @@ public:
 private:
     static bool LifecycleEventWatch(void* userdata, SDL_Event* event);
     void HandleEvent(SDL_Event& event, bool& resized);
+    // Sleeps until the time the last EndFrame chose; an idle sleep ends at
+    // the first event.
+    void WaitForNextFrame();
+    void PlanNextFrame();
     // Logs and records why Init stopped.
     void RecordInitFailure(std::string reason);
 
@@ -102,6 +124,15 @@ private:
     std::unique_ptr<graphics::Renderer2D> m_renderer;
     std::unique_ptr<audio::AudioEngine> m_audio;
     std::function<void()> m_composedFrame;
+    platform::FramePacer m_pacer;
+    bool m_pacing = false;
+    std::function<FrameActivity()> m_frameActivity;
+    platform::FrameWait m_nextFrame;
+    std::uint64_t m_frameStartNs = 0;
+    std::uint64_t m_waitStartNs = 0;
+    std::uint64_t m_waitNs = 0;
+    bool m_frameEvents = false;
+    std::uint32_t m_wakeEvent = 0;
     platform::AppLifecycle m_lifecycle;
     bool m_lifecycleWatch = false;
     std::string m_initFailure;

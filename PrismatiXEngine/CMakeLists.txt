@@ -761,6 +761,7 @@ if(PRISMATIX_BUILD_WASM_PREVIEW)
         Applications/PreviewWasmMain.cpp
         Engine/Runtime.cpp
         Engine/Platform/AppLifecycle.cpp
+        Engine/Platform/FramePacer.cpp
         Engine/Platform/Input.cpp
         Engine/Platform/TouchGestures.cpp
         Engine/Platform/Window.cpp
@@ -1449,6 +1450,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
         PrismatiXJobSystemTests
         Tests/Unit/Core/JobSystemTests.cpp
         PrismatiX.Unit.Core.JobSystem "unit;core;jobs;threads" PrismatiXRuntime)
+    prismatix_add_simple_test(
+        PrismatiXFramePacerTests
+        Tests/Unit/Platform/FramePacerTests.cpp
+        PrismatiX.Unit.Platform.FramePacer "unit;platform;player;performance" PrismatiXRuntime)
     prismatix_add_simple_test(
         PrismatiXTextTextureCacheTests
         Tests/Unit/Graphics/TextTextureCacheTests.cpp

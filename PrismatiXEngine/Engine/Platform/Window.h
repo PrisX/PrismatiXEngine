@@ -5,6 +5,7 @@
 
 #include "Engine/Core/Types.h"
 #include "Engine/Graphics/GraphicsDevice.h"
+#include "Engine/Platform/FramePacer.h"
 
 struct SDL_Window;
 struct SDL_Renderer;
@@ -30,6 +31,12 @@ public:
     void GetSize(int& width, int& height) const;
     bool Resize(int width, int height);
     void SetVSync(bool enabled);
+    [[nodiscard]] bool VSync() const { return m_vsync; }
+    // The refresh rate of the display the window is on, in Hz; 0 unknown.
+    [[nodiscard]] int RefreshRate() const;
+    // Focused, unfocused, or not visible at all (minimized, hidden or
+    // covered), for the frame pacer's background caps.
+    [[nodiscard]] platform::WindowPresence Presence() const;
 
     void SetAspectRatio(float ratio);
 
@@ -40,6 +47,7 @@ public:
 
 private:
     SDL_Window* m_window = nullptr;
+    bool m_vsync = true;
     std::unique_ptr<graphics::GraphicsDevice> m_graphics;
 };
 

@@ -119,6 +119,12 @@ public:
     }
     // True while an asynchronous decode for `path` is queued or running.
     [[nodiscard]] bool TexturePending(const std::string& path) const;
+    // True while any decode or font read is queued or running: BeginFrame
+    // admits their uploads, so the frame loop must keep turning.
+    [[nodiscard]] bool HasPendingWork() const {
+        return !m_queuedTextures.empty() || !m_pendingTextures.empty() ||
+               !m_fontFileLoads.empty();
+    }
 
     // Call once per frame before any drawing: advances the LRU clock and evicts
     // textures that were not used recently (deferred so nothing in-flight on the

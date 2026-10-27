@@ -180,8 +180,12 @@ void QaIpcServer::Serve() {
                 buffer.erase(0, newline + 1);
                 if (!line.empty() && line.back() == '\r') line.pop_back();
                 if (line.empty()) continue;
-                const std::lock_guard lock(m_mutex);
-                m_requests.push_back({connection, std::move(line)});
+                {
+                    const std::lock_guard lock(m_mutex);
+                    m_requests.push_back({connection, std::move(line)});
+                }
+                // A Player sleeping on a still screen answers at once.
+                platform::WakeFrameLoop();
             }
             if (buffer.size() > kMaxRequestBytes) break;
         }

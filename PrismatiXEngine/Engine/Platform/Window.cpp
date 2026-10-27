@@ -84,7 +84,23 @@ void Window::SetVSync(bool enabled) {
     if (Renderer()) {
         SDL_SetRenderVSync(Renderer(), enabled ? 1 : 0);
     }
+    m_vsync = enabled;
 #endif
+}
+
+int Window::RefreshRate() const {
+    if (!m_window) return 0;
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(m_window));
+    return mode && mode->refresh_rate > 0.0f ? static_cast<int>(mode->refresh_rate + 0.5f) : 0;
+}
+
+platform::WindowPresence Window::Presence() const {
+    if (!m_window) return platform::WindowPresence::Hidden;
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(m_window);
+    if ((flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED)) != 0)
+        return platform::WindowPresence::Hidden;
+    return (flags & SDL_WINDOW_INPUT_FOCUS) != 0 ? platform::WindowPresence::Focused
+                                                 : platform::WindowPresence::Unfocused;
 }
 
 void Window::SetAspectRatio(float ratio) {

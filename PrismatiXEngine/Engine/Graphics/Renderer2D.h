@@ -151,6 +151,14 @@ public:
     // outgoing snapshot when a transition starts mid-frame.
     [[nodiscard]] bool BeginFrame(Color clearColor);
     void EndFrame();
+    // Equal for two frames that drew the same thing: every draw's geometry
+    // and texture, clip, mask, effect parameter, screen effect step and
+    // newly rasterized text folds into it. The frame pacer lets the Player
+    // sleep while it stays the same.
+    [[nodiscard]] std::uint64_t FrameDigest() const { return m_lastFrameDigest; }
+    // Something drew into this frame behind the renderer's back (a video
+    // decoder's own texture upload): the frame counts as changed.
+    void MarkFrameChanged() { MixDigest(++m_frameChanges); }
     // Snapshot the last presented frame while an incoming screen's images
     // preload. Unlike a paused transition, this preserves an authored "none"
     // transition: releasing the hold reveals the incoming frame immediately.
@@ -318,6 +326,11 @@ public:
 
     [[nodiscard]] bool BeginStageLayer() { return m_compositor.BeginStage(); }
     void EndStageLayer(const StagePostEffects& effects) {
+        const float values[]{effects.blur, effects.vignette, effects.colorGrade, effects.grayscale,
+                             effects.randomSeed, effects.customProgress};
+        MixDigest(values, sizeof values);
+        MixDigest(std::hash<std::string>{}(effects.customEffect));
+        MixDigest(effects.customParameters.data(), sizeof effects.customParameters);
         m_compositor.EndStage(effects);
     }
     [[nodiscard]] bool SupportsStagePostEffects() const {
@@ -357,6 +370,11 @@ public:
         std::string_view id, float progress, float randomSeed,
         const std::array<std::array<float, 4>, 8>& parameters,
         const Rect& viewport) {
+        MixDigest(std::hash<std::string_view>{}(id));
+        MixDigest(&progress, sizeof progress);
+        MixDigest(&randomSeed, sizeof randomSeed);
+        MixDigest(parameters.data(), sizeof parameters);
+        MixDigest(&viewport, sizeof viewport);
         return m_compositor.BeginNodeEffect(
             id, progress, randomSeed, parameters,
             {viewport.x, viewport.y, viewport.w, viewport.h});
@@ -418,6 +436,11 @@ public:
     }
 
 private:
+    void MixDigest(std::uint64_t value) {
+        m_frameDigest = (m_frameDigest ^ value) * 0x100000001b3ull;
+        m_frameDigest ^= m_frameDigest >> 29;
+    }
+    void MixDigest(const void* data, std::size_t bytes);
     bool RenderGeometry(SDL_Texture* texture, const SDL_Vertex* vertices,
                          int count, const int* indices, int indexCount);
     struct TransformState {
@@ -523,6 +546,10 @@ private:
     std::uint64_t m_frameIndex = 1;
     std::uint64_t m_textRasters = 0;
     std::uint64_t m_frameTextRasters = 0;
+    std::uint64_t m_frameDigest = 0;
+    std::uint64_t m_lastFrameDigest = 0;
+    std::uint64_t m_frameChanges = 0;
+    std::uint64_t m_rawUploads = 0;
     std::unordered_map<std::string, float> m_opticalOffsets;
     std::vector<Rect> m_clipStack;
     std::vector<TransformState> m_transformStack{{}};

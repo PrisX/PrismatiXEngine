@@ -246,6 +246,16 @@ The packages always carry the same version and pin each other exactly.
   JSON for Perfetto or `chrome://tracing` (docs/shipping.md, Profiling the
   Player). `PRISMATIX_PERF` summaries now include the text cache.
 
+- Frame pacing: the Player sleeps while the screen is still (two identical
+  frames, no input, nothing typing, waiting on a timer, transitioning or
+  loading) until input or the next due event (a voice line ending, a music
+  intro reaching its loop), caps frames without vsync at the display rate and
+  in the background at 30 (unfocused) or 10 (minimized) fps.
+  `player.framePacing` (`vsync`, `maxFps`, `unfocusedFps`, `minimizedFps`,
+  `idleSleep`) changes it and `PRISMATIX_CONTINUOUS_RENDER=1` turns the
+  sleeping off for a run (docs/shipping.md, Frame rate and power). An idle
+  Starter title or dialogue line went from 5-11% of a core to under 1%.
+
 ### Changed
 
 - `run --at` no longer packs or drives `PrismatiXPlayerQA`: it starts the
