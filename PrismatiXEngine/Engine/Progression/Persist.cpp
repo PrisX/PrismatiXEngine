@@ -5,6 +5,7 @@
 #include "Engine/IO/AtomicFile.h"
 #include "Engine/Diagnostics/Diagnostic.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -71,6 +72,27 @@ crypto::Key DeriveGameDataPersistenceKey(const std::string_view gameDataId) {
 
 crypto::Key DeriveLegacyPersistenceKey(const std::string_view legacySecret) {
     return crypto::DeriveKey(std::string(legacySecret) + "|px-save");
+}
+
+std::optional<PersistenceKeys> SelectPersistenceKeys(
+    const PersistenceIdentity& identity) {
+    PersistenceKeys keys;
+    if (identity.keyId == kGameDataPersistenceKeyId) {
+        if (identity.dataId.empty()) return std::nullopt;
+        keys.primary = DeriveGameDataPersistenceKey(identity.dataId);
+        for (const auto& secret : identity.legacyReaderSecrets) {
+            if (secret.empty()) continue;
+            const auto key = DeriveLegacyPersistenceKey(secret);
+            if (key != keys.primary &&
+                std::ranges::find(keys.fallbacks, key) == keys.fallbacks.end())
+                keys.fallbacks.push_back(key);
+        }
+        return keys;
+    }
+    if (!identity.keyId.empty() || identity.legacySecret.empty())
+        return std::nullopt;
+    keys.primary = DeriveLegacyPersistenceKey(identity.legacySecret);
+    return keys;
 }
 
 std::string Base64Encode(const std::vector<std::uint8_t>& data) {

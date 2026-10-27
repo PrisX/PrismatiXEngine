@@ -1149,6 +1149,75 @@ void TestPersistenceKeyUpgradeAndFailurePreservation() {
           "slot promotion backs up legacy bytes and writes the stable key");
 }
 
+void TestPersistenceKeySelection() {
+    using px::progress::PersistenceIdentity;
+    using px::progress::SelectPersistenceKeys;
+    const std::string fingerprint(64, 'a');
+    // A legacy manifest keys its files with its archive key or fingerprint.
+    const auto legacy = SelectPersistenceKeys({.legacySecret = fingerprint});
+    Check(legacy && legacy->primary == px::progress::DeriveLegacyPersistenceKey(fingerprint) &&
+              legacy->fallbacks.empty(),
+          "a legacy manifest selects the key of its own secret");
+    // No engine-wide default: a manifest without any key material gets none,
+    // and so do unknown key ids or a game-data key without its game ID.
+    Check(!SelectPersistenceKeys({}) &&
+              !SelectPersistenceKeys({.keyId = "game-data-v0", .dataId = "game"}) &&
+              !SelectPersistenceKeys({.keyId = std::string(px::progress::kGameDataPersistenceKeyId)}),
+          "an identity naming no usable key selects nothing");
+
+    const auto current = SelectPersistenceKeys(
+        {.keyId = std::string(px::progress::kGameDataPersistenceKeyId),
+         .dataId = "commercial-game",
+         .legacyReaderSecrets = {fingerprint, "", fingerprint, "archive-key"}});
+    Check(current &&
+              current->primary == px::progress::DeriveGameDataPersistenceKey("commercial-game") &&
+              current->fallbacks ==
+                  std::vector<px::crypto::Key>{
+                      px::progress::DeriveLegacyPersistenceKey(fingerprint),
+                      px::progress::DeriveLegacyPersistenceKey("archive-key")},
+          "a current manifest selects the game-data key and each legacy reader once");
+    const auto other = SelectPersistenceKeys(
+        {.keyId = std::string(px::progress::kGameDataPersistenceKeyId), .dataId = "other-game"});
+    Check(other && current && other->primary != current->primary,
+          "two games never share a persistence key");
+
+    // Migration end to end: a slot the legacy release wrote opens under the
+    // current keys, is backed up and comes back keyed by the game-data key,
+    // which another game's keys cannot open.
+    px::test::TempDirectory temp("persistence-key-selection");
+    px::progress::SaveSnapshot snapshot;
+    snapshot.gameId = "commercial-game";
+    snapshot.packageFingerprint = fingerprint;
+    snapshot.contentVersion = "1";
+    snapshot.saveVersion = 1;
+    snapshot.anchor = {"runtime-main", "line-1", "operation-1"};
+    snapshot.scriptPath = "Runtime/main.pxir";
+    snapshot.vm.scriptPath = snapshot.scriptPath;
+    snapshot.chapter = "chapter-1";
+    const auto saveDirectory = (temp.path / "Save").string();
+    px::progress::SaveSystem legacySaves;
+    legacySaves.Configure(saveDirectory, &legacy->primary);
+    Check(legacySaves.Save(2, snapshot), "legacy-release slot fixture is written");
+    const std::string legacyBytes = ReadBytes(legacySaves.SlotPath(2));
+    px::progress::SaveSystem currentSaves;
+    currentSaves.Configure(saveDirectory, &current->primary, current->fallbacks);
+    const auto migrated = currentSaves.Load(2);
+    Check(migrated && migrated->chapter == "chapter-1",
+          "the current release loads a slot written with a legacy key");
+    snapshot.chapter = "chapter-2";
+    Check(currentSaves.Save(2, snapshot) &&
+              ReadBytes(currentSaves.SlotPath(2) + ".legacy.bak") == legacyBytes,
+          "the legacy slot is backed up before it is rewritten");
+    px::progress::SaveSystem currentOnly;
+    currentOnly.Configure(saveDirectory, &current->primary);
+    const auto reloaded = currentOnly.Load(2);
+    Check(reloaded && reloaded->chapter == "chapter-2",
+          "the rewritten slot opens with the game-data key alone");
+    px::progress::SaveSystem otherGame;
+    otherGame.Configure(saveDirectory, &other->primary);
+    Check(!otherGame.Load(2), "another game's key cannot open the slot");
+}
+
 void TestPackagedUserDataMigration() {
     px::test::TempDirectory temp("packaged-user-data");
     const auto packageRoot = temp.path / "Package";
@@ -1323,6 +1392,7 @@ int main() {
     Run("Save_AwaitedWorkValidationIsShared", TestAwaitedWorkValidation);
     Run("Persistence_KeyUpgradeAndFailurePreservation",
         TestPersistenceKeyUpgradeAndFailurePreservation);
+    Run("Persistence_KeySelection", TestPersistenceKeySelection);
     Run("Persistence_PackagedUserDataMigration",
         TestPackagedUserDataMigration);
     Run("Save_SlotCommentCopyMoveDelete", TestSlotManagement);

@@ -492,6 +492,15 @@ The packages always carry the same version and pin each other exactly.
   says why in `PXPLAYER5007`. `prismatix test` reports such a journey as
   "The game could not start" with the Player's report (`bootFailure` in
   `--json`), extension lines at their `.ts` file and line.
+- Saves: the Player no longer has an engine-wide fallback persistence key
+  (`prismatix-demo-secret`). Every package names its own key (the game ID,
+  or for an older package its archive key or fingerprint), so the constant
+  was never used by a valid package; a manifest without one now stops with
+  `PXPLAYER5033` instead of sharing a key with every other game. The Player
+  and `--inspect-save` choose keys in one place
+  (`progress::SelectPersistenceKeys`). docs/shipping.md ("What save
+  encryption protects") states what save encryption does and does not
+  protect against.
 
 ## [0.1.0] - 2026-10-21
 

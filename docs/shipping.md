@@ -553,6 +553,29 @@ Story edits keep save identities through the `.pxids.json` sidecars; see
 
 For an update, retain the previous packaged game and isolated test saves. Increment the intended content/save versions, provide the project's explicit save-migration chain, test dialogue moves and changed resource names/variable schemas, then launch the new packaged Player against copies of those saves. Never experiment on real player saves.
 
+### What save encryption protects
+
+Saves, `config.dat` and `profile.dat` are encrypted with AES-256-GCM. The
+key comes from the game ID (`persistence.dataId`, key id `game-data-v1`); a
+package built before that contract uses its archive key or package
+fingerprint. All of these are in the game's own `Package/manifest.json`, and
+the Player has to open saves offline, so anyone who has the game can derive
+its key. What this gives you:
+
+- A damaged file, or one changed with a text or hex editor, fails to load
+  (`PXPERSIST6007`) and is never overwritten; the Player keeps the original.
+- One game's saves, settings and profile never open in another game: each
+  game has its own key, and a save also records its game ID (`PXSAVE6115`).
+- Upgrading keeps saves: a package lists the keys earlier releases wrote with
+  as read-only `legacyReaders`. A file one of them opens is copied to
+  `<file>.legacy.bak` and rewritten with the current key on its next save.
+
+What it does not give you: secrecy from the player, or protection against a
+player who reads this page or the engine source and writes a save by hand.
+No key a game can use offline could; a publisher signing key is not involved,
+since only its public half ships. Do not keep anything secret in Story
+variables, and check scores or unlocks that matter on a server.
+
 ## Comparing and patching distributions
 
 Each packaged distribution now includes `Package/content-index.json`, a

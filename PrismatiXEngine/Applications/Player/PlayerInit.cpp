@@ -33,8 +33,6 @@
 namespace px::player {
 
 namespace {
-const std::string kSaveKey = "prismatix-demo-secret";
-
 bool ProfileFlagEnabled(const Variant* value) {
     if (!value) return false;
     if (const auto* integer = value->TryGet<std::int64_t>()) return *integer == 1;
@@ -128,17 +126,24 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     // Current packages use stable game-data identity. Manifests produced before
     // that contract remain self-consistent and use their historical key, while
     // upgraded packages carry those old secrets as read-only fallback keys.
-    if (m_boot.persistenceKeyId == progress::kGameDataPersistenceKeyId) {
-        m_saveKey = progress::DeriveGameDataPersistenceKey(
-            m_boot.persistenceDataId);
-        for (const auto& secret : m_boot.legacyPersistenceSecrets)
-            m_saveFallbackKeys.push_back(
-                progress::DeriveLegacyPersistenceKey(secret));
-    } else {
-        m_saveKey = progress::DeriveLegacyPersistenceKey(
-            m_boot.saveSecret.empty() ? std::string(kSaveKey)
-                                      : m_boot.saveSecret);
+    // A manifest naming no key stops here rather than falling back to a key
+    // every PrismatiX game would share.
+    const auto persistenceKeys = progress::SelectPersistenceKeys(
+        {.keyId = m_boot.persistenceKeyId,
+         .dataId = m_boot.persistenceDataId,
+         .legacySecret = m_boot.saveSecret,
+         .legacyReaderSecrets = m_boot.legacyPersistenceSecrets});
+    if (!persistenceKeys) {
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Fatal,
+            .code = "PXPLAYER5033",
+            .category = "Player.Boot",
+            .message = "The package names no persistence key for saves and settings",
+            .details = "Package/manifest.json needs a persistence section or, for an older package, a package fingerprint; pack the game again"});
+        return false;
     }
+    m_saveKey = persistenceKeys->primary;
+    m_saveFallbackKeys = persistenceKeys->fallbacks;
     const auto profileLoad = progress::LoadGlobalProfileWithFallback(
         m_profile, PathToUtf8(m_saveDirectory / "profile.dat"),
         &m_saveKey, m_saveFallbackKeys);

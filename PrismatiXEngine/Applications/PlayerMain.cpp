@@ -116,14 +116,18 @@ int InspectSave(int argc, char* argv[]) {
             const std::string text{std::istreambuf_iterator<char>(input), {}};
             const auto package = px::sdk::detail::ParsePackageManifest(text);
             if (!package.Valid()) throw std::invalid_argument("Package manifest is invalid");
-            if (package.manifest.persistenceKeyId == px::progress::kGameDataPersistenceKeyId) {
-                key = px::progress::DeriveGameDataPersistenceKey(package.manifest.persistenceDataId);
-                for (const auto& reader : package.manifest.legacyPersistenceReaders)
-                    fallback.push_back(px::progress::DeriveLegacyPersistenceKey(reader.secret));
-            } else {
-                key = px::progress::DeriveLegacyPersistenceKey(package.manifest.archiveKey.empty()
-                    ? package.manifest.packageFingerprint : package.manifest.archiveKey);
-            }
+            px::progress::PersistenceIdentity identity{
+                .keyId = package.manifest.persistenceKeyId,
+                .dataId = package.manifest.persistenceDataId,
+                .legacySecret = package.manifest.archiveKey.empty()
+                    ? package.manifest.packageFingerprint : package.manifest.archiveKey};
+            if (!identity.keyId.empty()) identity.legacySecret.clear();
+            for (const auto& reader : package.manifest.legacyPersistenceReaders)
+                identity.legacyReaderSecrets.push_back(reader.secret);
+            auto keys = px::progress::SelectPersistenceKeys(identity);
+            if (!keys) throw std::invalid_argument("Package manifest names no persistence key");
+            key = keys->primary;
+            fallback = std::move(keys->fallbacks);
         } else if (secretProvided) key = px::progress::DeriveLegacyPersistenceKey(secret);
         const std::string saveArgument = argv[2];
         const std::filesystem::path savePath(std::u8string(saveArgument.begin(), saveArgument.end()));
