@@ -559,10 +559,10 @@ private:
             }
         }
         if (!known) {
+            // The session's registry: the built-ins and the extensions this
+            // Preview loaded.
             const vn::CommandDescriptor* descriptor =
-                vn::CommandRegistry::Builtins().Find(command.type);
-            if (!descriptor)
-                descriptor = vn::CommandRegistry::Global().Find(command.type);
+                m_runtime.Commands().Find(command.type);
             if (descriptor) {
                 safety = DescriptorSafety(*descriptor);
                 known = true;

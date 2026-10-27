@@ -36,6 +36,11 @@ public:
         audio::AudioEngine& audio;
         graphics::Renderer2D& renderer;
         graphics::AssetCache& assets;
+        // The extension command registry. Left empty, the session owns one
+        // (built-ins only); a host shares it with its script host
+        // (ScriptServices::commands) so extensions register where this
+        // session compiles and runs them.
+        std::shared_ptr<vn::CommandRegistry> commands{};
     };
 
     struct GameState {
@@ -124,6 +129,11 @@ public:
     Status CommitRestore(PreparedRestore prepared);
     Status RestoreState(const GameState& state, std::uint64_t nowMs = 0);
 
+    [[nodiscard]] vn::CommandRegistry& Commands() { return *m_commands; }
+    [[nodiscard]] const vn::CommandRegistry& Commands() const { return *m_commands; }
+    [[nodiscard]] const std::shared_ptr<vn::CommandRegistry>& SharedCommands() const {
+        return m_commands;
+    }
     [[nodiscard]] vn::VM& VM() { return m_vm; }
     [[nodiscard]] const vn::VM& VM() const { return m_vm; }
     [[nodiscard]] vn::Stage& Stage() { return m_stage; }
@@ -183,6 +193,7 @@ public:
 
 private:
     Services m_services;
+    std::shared_ptr<vn::CommandRegistry> m_commands;
     vn::Dialogue m_dialogue;
     vn::VariableStore m_variables;
     vn::Backlog m_backlog;

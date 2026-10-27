@@ -657,7 +657,7 @@ public:
                     (void)ui::ActionCatalog::Global().RemoveSource(
                         ui::ActionOrigin::ScriptExtension, source);
                 for (const auto& source : loadedCommandSources)
-                    (void)vn::CommandRegistry::Global().RemoveSource(source);
+                    (void)Commands().RemoveSource(source);
             }
             JS_FreeContext(context);
         }
@@ -665,6 +665,9 @@ public:
     }
 
     [[nodiscard]] bool Ready() const { return runtime && context; }
+    [[nodiscard]] vn::CommandRegistry& Commands() const {
+        return services.commands ? *services.commands : vn::CommandRegistry::Global();
+    }
 
     struct WaitToken {
         std::string kind;
@@ -5149,7 +5152,7 @@ bool JavaScriptHost::LoadExtensionManifestIntoCurrentRealm(
             m_impl->loadedActionSources.erase(stagedExtensionId);
         }
         if (stagedCommandSource && !stagedExtensionId.empty()) {
-            (void)vn::CommandRegistry::Global().RemoveSource(stagedExtensionId);
+            (void)m_impl->Commands().RemoveSource(stagedExtensionId);
             m_impl->loadedCommandSources.erase(stagedExtensionId);
         }
     };
@@ -5271,8 +5274,8 @@ bool JavaScriptHost::LoadExtensionManifestIntoCurrentRealm(
                         "command capability is undeclared or duplicated: " + name);
             }
             if (descriptor.id.empty() || !commandIds.insert(descriptor.id).second ||
-                (vn::CommandRegistry::Global().Find(descriptor.id) &&
-                 vn::CommandRegistry::Global().Find(descriptor.id)->sourceId != id))
+                (m_impl->Commands().Find(descriptor.id) &&
+                 m_impl->Commands().Find(descriptor.id)->sourceId != id))
                 throw std::invalid_argument("empty, duplicate, or conflicting command id: " + descriptor.id);
             for (const auto& encodedParameter :
                  encoded.value("parameters", nlohmann::json::array())) {
@@ -5458,7 +5461,7 @@ bool JavaScriptHost::LoadExtensionManifestIntoCurrentRealm(
         stagedActionSource = true;
         m_impl->loadedActionSources.insert(id);
         const Status commandStatus =
-            vn::CommandRegistry::Global().ReplaceSource(id, std::move(commands));
+            m_impl->Commands().ReplaceSource(id, std::move(commands));
         if (!commandStatus)
             throw std::invalid_argument("command registry rejected extension descriptors");
         stagedCommandSource = true;

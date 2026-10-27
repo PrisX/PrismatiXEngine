@@ -77,8 +77,12 @@ std::string ResourcePath(const vn::Command& command, std::string_view name) {
 
 RuntimeSession::RuntimeSession(Services services)
     : m_services(services),
+      m_commands(services.commands ? services.commands
+                                   : std::make_shared<vn::CommandRegistry>()),
       m_stage(services.renderer, services.assets),
       m_vm(services.vfs, services.audio, m_stage, m_dialogue, m_variables, m_backlog) {
+    m_vm.SetCommandRegistry(m_commands.get());
+    m_vm.SetCommandExecutionContext({.runtimeSession = this});
     m_routes.SetTransitionDriver({
         .play = [&renderer = services.renderer](const ui::RouteTransition& transition) {
             return renderer.PlayScreenEffect(transition.preset,
@@ -336,7 +340,13 @@ Result<resource::ResourceId> RuntimeSession::LoadAnimationAssetRecursive(
 }
 
 bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
-    if (command.type == "stage_motion") {
+    // Commands from a linked program carry their opcode; a host may still
+    // hand over one it built itself.
+    const vn::CommandOpcode opcode = command.opcode != vn::CommandOpcode::None
+                                         ? command.opcode
+                                         : vn::CommandRegistry::BuiltinOpcode(command.type);
+    using enum vn::CommandOpcode;
+    if (opcode == StageMotion) {
         const bool await = CommandBool(command, "await");
         const Status played = m_stage.PlayMotion(
             ResourcePath(command, "path"), CommandNumber(command, "speed", 1.0),
@@ -349,11 +359,11 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         }
         return true;
     }
-    if (command.type == "stage_motion_stop") {
+    if (opcode == StageMotionStop) {
         m_stage.StopMotion();
         return true;
     }
-    if (command.type == "ambience") {
+    if (opcode == Ambience) {
         const std::string path = ResourcePath(command, "file");
         if (!path.empty()) {
             m_services.audio.PlayAmbience(path, CommandBool(command, "loop", true),
@@ -362,11 +372,11 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         }
         return true;
     }
-    if (command.type == "stopambience") {
+    if (opcode == StopAmbience) {
         m_services.audio.StopAmbience(static_cast<int>(CommandNumber(command, "fade", 0.0)));
         return true;
     }
-    if (command.type == "route") {
+    if (opcode == Route) {
         const std::string route = command.Get("route");
         const std::string operation = command.Get("operation", "replace");
         Status status;
@@ -377,7 +387,7 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         if (!status) for (const auto& diagnostic : status.Diagnostics()) diag::Emit(diagnostic);
         return true;
     }
-    if (command.type == "animation") {
+    if (opcode == Animation) {
         const std::string path = ResourcePath(command, "clip");
         const bool await = CommandBool(command, "await");
         auto played=PlayAnimationAsset(path,await,static_cast<float>(CommandNumber(command,"speed",1.0)));
@@ -388,7 +398,7 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         }
         return true;
     }
-    if (command.type == "screen_transition") {
+    if (opcode == ScreenTransition) {
         // A whole-screen transition from the last presented frame. Commands
         // before it in the same step change the Stage without being shown,
         // which is the Artemis/KiriKiri "trans" model.
@@ -419,7 +429,7 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
                          });
         return true;
     }
-    if (command.type == "screen_effect" && command.Get("preset") == "tone") {
+    if (opcode == ScreenEffect && command.Get("preset") == "tone") {
         // Whole-screen tone: gray, sepia or none (Artemis colortone).
         const std::string mode = command.Get("mode", "none");
         m_stage.ClearScreenEffect("grayscale");
@@ -428,7 +438,7 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         else if (mode == "sepia") (void)m_stage.SetScreenEffect("color-grade", 1.0f);
         return true;
     }
-    if (command.type == "screen_effect" && command.Get("preset") == "flash" &&
+    if (opcode == ScreenEffect && command.Get("preset") == "flash" &&
         command.Has("color")) {
         // A coloured flash: `color` is RRGGBB, `alpha` the peak 0..1, `duration`
         // the whole rise-and-fall in milliseconds and `loop` the repeat count.
@@ -448,12 +458,12 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
                       static_cast<int>(CommandNumber(command, "loop", 1.0)));
         return true;
     }
-    if (command.type == "screen_effect" && command.Get("preset") == "none") {
+    if (opcode == ScreenEffect && command.Get("preset") == "none") {
         // [effect none]: the project Stage effect goes away.
         m_stage.ClearCustomEffect();
         return true;
     }
-    if (command.type == "screen_effect") {
+    if (opcode == ScreenEffect) {
         const std::string preset = command.Get("preset");
         if (m_services.renderer.HasCustomEffect(preset, "stage")) {
             // A project Stage effect starts from nothing with the authored
@@ -527,7 +537,9 @@ bool RuntimeSession::StartPreparedRuntimeIr(
     m_dialogue.Clear();
     m_backlog.Clear();
     if (resetVariables) m_variables.Reset(false);
-    if (!m_vm.LoadCompiledProgram(*program, sourcePath)) return false;
+    // A linked program is shared, not copied; an unlinked one (built by
+    // hand) runs as a linked copy while keeping the caller's identity.
+    if (!m_vm.LoadCompiledProgram(program, sourcePath)) return false;
     m_runtimeProgramIdentity = program;
     return true;
 }
@@ -567,7 +579,7 @@ bool RuntimeSession::StartRuntimeIrText(const std::string_view text,
     m_dialogue.Clear();
     m_backlog.Clear();
     if (resetVariables) m_variables.Reset(false);
-    if (!m_vm.LoadCompiledProgram(*identity, sourcePath)) return false;
+    if (!m_vm.LoadCompiledProgram(identity, sourcePath)) return false;
     m_runtimeProgramIdentity = identity;
     return true;
 }
@@ -578,8 +590,7 @@ vn::ProgramPatchStatus RuntimeSession::PatchRuntimeIrText(
     if (!program) return vn::ProgramPatchStatus::InvalidProgram;
     const auto result = m_vm.PatchCompiledProgram(std::move(*program), sourcePath);
     if (result == vn::ProgramPatchStatus::Applied) {
-        m_runtimeProgramIdentity =
-            std::make_shared<const vn::Program>(m_vm.CurrentProgram());
+        m_runtimeProgramIdentity = m_vm.SharedProgram();
     }
     return result;
 }
@@ -600,7 +611,7 @@ vn::ProgramSeekStatus RuntimeSession::SeekRuntimeIrOperation(
 std::optional<vn::Program> RuntimeSession::CompileRuntimeIrText(
     const std::string_view text, const std::string& sourcePath) {
     m_lastStartDiagnostics.clear();
-    const sdk::RuntimeIrParseResult parsed = sdk::ParseRuntimeIr(text);
+    sdk::RuntimeIrParseResult parsed = sdk::ParseRuntimeIr(text);
     if (!parsed.Valid()) {
         for (const auto& issue : parsed.diagnostics) {
             diag::Diagnostic diagnostic{
@@ -664,7 +675,9 @@ std::optional<vn::Program> RuntimeSession::CompileRuntimeIrText(
             return std::nullopt;
         }
     }
-    vn::Program program = CompileRuntimeIr(parsed.document);
+    // The parsed document is not needed again: the adapter moves its strings
+    // into the commands instead of copying a 100k-line story a second time.
+    vn::Program program = CompileRuntimeIr(std::move(parsed.document), *m_commands);
     if (!program.errors.empty()) {
         for (const auto& error : program.errors) {
             diag::Diagnostic diagnostic{
@@ -696,6 +709,9 @@ std::optional<vn::Program> RuntimeSession::CompileRuntimeIrText(
         }
         program = resolved.TakeValue();
     }
+    // Linked here, after the asset resolver rewrote arguments, so the VM
+    // can share the program as it is.
+    vn::LinkProgram(program);
     return program;
 }
 
@@ -750,48 +766,49 @@ void RuntimeSession::PreloadUpcomingVisuals() {
             visited[static_cast<std::size_t>(index)] = true;
             ++instructions;
             const auto& command = program.code[static_cast<std::size_t>(index)];
-            const std::string& type = command.type;
-            if (type == "bg" || type == "char" || type == "cg" || type == "layer") {
+            using enum vn::CommandOpcode;
+            const vn::CommandOpcode type = command.opcode;
+            if (type == Bg || type == Char || type == Cg || type == Layer) {
                 for (const char* field : {"file", "image", "rule"}) {
                     const Variant* value = command.FindTyped(field);
                     const auto* resource = value ? value->TryGet<ResourceRefValue>() : nullptr;
                     if (!resource || resource->lastKnownPath.empty()) continue;
                     ++images;
-                    if (type == "char" && std::string_view(field) == "file")
+                    if (type == Char && std::string_view(field) == "file")
                         m_stage.PreloadCharacter(resource->lastKnownPath);
                     else
                         m_services.assets.PreloadTexture(resource->lastKnownPath);
                 }
             } else if (!m_vm.FastForward() && audio < kAudioBudget &&
-                       (type == "voice" || type == "se" || type == "bgm" || type == "say")) {
+                       (type == Voice || type == Se || type == Bgm || type == Say)) {
                 // The same arguments the VM plays from.
-                const std::string file = type == "say"
+                const std::string file = type == Say
                     ? command.Get("voice") : command.Get("file", command.Get("value"));
                 if (!file.empty()) {
                     ++audio;
                     const auto& config = m_vm.Config();
                     m_services.audio.Prefetch(m_vm.Resolve(
-                        type == "se" ? config.seDir : type == "bgm" ? config.bgmDir
+                        type == Se ? config.seDir : type == Bgm ? config.bgmDir
                                                                     : config.voiceDir,
                         file));
                 }
             }
             const int resolved = index < static_cast<int>(program.branch.size())
                 ? program.branch[static_cast<std::size_t>(index)] : -1;
-            if (type == "jump") {
+            if (type == Jump) {
                 index = resolved >= 0 ? resolved : program.LabelIndex(command.Get("target"));
                 continue;
             }
-            if (type == "call") {
+            if (type == Call) {
                 enqueue(command.Get("target"));
                 if (resolved >= 0) pending.push_back(resolved);
-            } else if (type == "choice") {
+            } else if (type == Choice) {
                 enqueue(command.Get("target"));
-            } else if (type == "branch") {
+            } else if (type == Branch) {
                 enqueue(command.Get("trueTarget"));
                 enqueue(command.Get("falseTarget"));
                 break;
-            } else if (type == "return") {
+            } else if (type == Return) {
                 break;
             }
             ++index;
@@ -925,11 +942,12 @@ Result<RuntimeSession::PreparedRestore> RuntimeSession::PrepareRestore(
     vn::VM candidateVm(m_services.vfs, m_services.audio, candidateStage,
                        candidateDialogue, candidateVariables, candidateBacklog);
     candidateVm.SetConfig(m_vm.Config());
+    candidateVm.SetCommandRegistry(m_commands.get());
     bool vmValid = true;
     if (!state.vm.scriptPath.empty() || state.runtimeProgram) {
         vmValid = state.runtimeProgram
                       ? candidateVm.RestoreCompiledState(
-                            state.vm, *state.runtimeProgram, nowMs)
+                            state.vm, state.runtimeProgram, nowMs)
                       : candidateVm.RestoreState(state.vm, nowMs);
     }
     if (!vmValid)
@@ -1051,7 +1069,7 @@ Status RuntimeSession::ApplyState(const GameState& state,
     if (!state.vm.scriptPath.empty() || state.runtimeProgram) {
         vmRestored = !state.runtimeProgram
             ? m_vm.RestoreState(state.vm, nowMs)
-            : m_vm.RestoreCompiledState(state.vm, *state.runtimeProgram, nowMs);
+            : m_vm.RestoreCompiledState(state.vm, state.runtimeProgram, nowMs);
     }
     if (!vmRestored) {
         return RestoreFailure("Scenario execution state could not be restored",

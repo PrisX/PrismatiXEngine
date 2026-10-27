@@ -1130,6 +1130,7 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_scriptServices.variables = &m_session->Variables();
     m_scriptServices.routes = &m_session->Routes();
     m_scriptServices.timeline = &m_session->Timeline();
+    m_scriptServices.commands = m_session->SharedCommands();
     m_scriptServices.loadAnimationAsset = [this](const std::string& path) {
         auto loaded = m_session->LoadAnimationAsset(path);
         if (!loaded)
