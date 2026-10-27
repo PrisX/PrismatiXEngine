@@ -504,6 +504,9 @@ The packages always carry the same version and pin each other exactly.
 - A `step` ease (UI animation clips, timelines, visual states) reaches its
   end value at the end of its segment, as CSS `steps(1, jump-end)`; it
   returned 0 even there. All three now share `support::EaseStep`.
+- A style state override whose key is not a decimal state mask (`+8`,
+  `0x8`, `8abc`, out of range) is reported with `PXSTYLE3251` instead of
+  being dropped silently, or read as another mask.
 
 ## [0.1.0] - 2026-10-21
 
