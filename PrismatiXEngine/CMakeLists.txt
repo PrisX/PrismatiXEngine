@@ -444,7 +444,16 @@ if(NOT EMSCRIPTEN)
 function(prismatix_add_player target qa_hooks)
     set(_player_sources
         Applications/PlayerMain.cpp
-        Applications/Player/PlayerApp.cpp
+        Applications/Player/PlayerBoot.cpp
+        Applications/Player/PlayerInit.cpp
+        Applications/Player/PlayerLocale.cpp
+        Applications/Player/PlayerSaves.cpp
+        Applications/Player/PlayerStartup.cpp
+        Applications/Player/PlayerScreens.cpp
+        Applications/Player/PlayerViewModels.cpp
+        Applications/Player/PlayerOptions.cpp
+        Applications/Player/PlayerFrame.cpp
+        Applications/Player/PlayerMainLoop.cpp
         Applications/Player/QaIpc.cpp
         Applications/Player/PlayerSettings.cpp
         Applications/Player/PlayerActions.cpp
@@ -495,9 +504,10 @@ function(prismatix_add_player target qa_hooks)
     target_link_libraries(${target} PRIVATE PrismatiXRuntime)
     target_compile_definitions(${target} PRIVATE PRISMATIX_QA_HOOKS=${qa_hooks})
     if(MSVC)
-        # PlayerApp intentionally integrates the complete shipped-player surface in
-        # one translation unit. Async preload state can push debug builds beyond
-        # COFF's default section count, so use MSVC's extended object format.
+        # PlayerApp integrates the complete shipped-player surface and is built
+        # from several translation units (Applications/Player/Player*.cpp).
+        # Async preload state can push debug builds beyond COFF's default
+        # section count, so use MSVC's extended object format.
         target_compile_options(${target} PRIVATE /bigobj)
     endif()
     if(WIN32)
@@ -845,7 +855,16 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
     prismatix_configure_target(PrismatiXRuntimePlatformWeb)
     add_executable(PrismatiXPlayerWeb
         Applications/PlayerWasmMain.cpp
-        Applications/Player/PlayerApp.cpp
+        Applications/Player/PlayerBoot.cpp
+        Applications/Player/PlayerInit.cpp
+        Applications/Player/PlayerLocale.cpp
+        Applications/Player/PlayerSaves.cpp
+        Applications/Player/PlayerStartup.cpp
+        Applications/Player/PlayerScreens.cpp
+        Applications/Player/PlayerViewModels.cpp
+        Applications/Player/PlayerOptions.cpp
+        Applications/Player/PlayerFrame.cpp
+        Applications/Player/PlayerMainLoop.cpp
         Applications/Player/PlayerActions.cpp
         Applications/Player/PlayerSettings.cpp
         Applications/Player/QaIpc.cpp)

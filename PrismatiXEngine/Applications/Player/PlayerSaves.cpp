@@ -1,0 +1,553 @@
+#include "Applications/Player/PlayerAppInternal.h"
+
+#include "Engine/Platform/PlatformInfo.h"
+#include "Engine/Graphics/Screenshot.h"
+#include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/Diagnostics/FrameProfiler.h"
+#include "Engine/Native/NativePluginHost.h"
+#include "Engine/Progression/AwaitedWork.h"
+#include "Engine/Progression/GlobalProfileStore.h"
+#include "Engine/Support/Logger.h"
+#include "Engine/Support/Utf8Path.h"
+#include "Engine/UI/Widgets.h"
+
+#include <SDL3/SDL.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <iterator>
+#include <optional>
+#include <utility>
+
+namespace px::player {
+
+bool PlayerApp::SaveProfileIfWritable() {
+    diag::FrameProfiler::Instance().Note("profile-write");
+    if (!m_profileWritable) {
+        PX_LOG_ERROR(
+            "Profile write suppressed because the existing file failed to load");
+        return false;
+    }
+    if (m_profileWrite.valid()) m_profileTrusted = m_profileWrite.get() || m_profileTrusted;
+    const std::string path = PathToUtf8(m_saveDirectory / "profile.dat");
+    // The first write verifies that an existing file is ours before replacing
+    // it; afterwards this process owns the file and can overwrite directly.
+    const bool saved = m_profileTrusted
+        ? progress::SaveGlobalProfile(m_profile, path, &m_saveKey)
+        : progress::SaveGlobalProfilePreservingExisting(
+              m_profile, path, &m_saveKey, m_saveFallbackKeys);
+    if (saved) {
+        m_profileTrusted = true;
+        m_profileDirty = false;
+        m_profileUrgent = false;
+    }
+    return saved;
+}
+
+void PlayerApp::MarkProfileDirty(const bool urgent) {
+    if (!m_profileDirty) m_profileDirtySince = SDL_GetTicks();
+    m_profileDirty = true;
+    m_profileUrgent = m_profileUrgent || urgent;
+}
+
+void PlayerApp::FlushProfileIfDue() {
+    if (m_profileWrite.valid()) {
+        if (m_profileWrite.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready)
+            return;
+        if (m_profileWrite.get()) m_profileTrusted = true;
+        else MarkProfileDirty(false);  // retried on the normal schedule
+    }
+    if (!m_profileDirty || !m_profileWritable) return;
+    const std::uint64_t age = SDL_GetTicks() - m_profileDirtySince;
+    if (age < (m_profileUrgent ? 2'000u : 30'000u)) return;
+    if (!m_profileTrusted) {
+        // The first write checks that an existing file is ours. It runs on the
+        // persistence worker too: done inline it froze a frame for ~100 ms,
+        // often in the middle of a screen fade.
+        m_profileDirty = false;
+        m_profileUrgent = false;
+        m_profileWrite = m_persistenceWrites.Submit(
+            [profile = m_profile, path = PathToUtf8(m_saveDirectory / "profile.dat"),
+             key = m_saveKey, fallbacks = m_saveFallbackKeys] {
+                return progress::SaveGlobalProfilePreservingExisting(
+                    profile, path, &key, fallbacks);
+            });
+        return;
+    }
+    nlohmann::json encoded;
+    if (!m_profile.TryToJson(encoded)) return;
+    m_profileDirty = false;
+    m_profileUrgent = false;
+    m_profileWrite = m_persistenceWrites.Submit(
+        [path = PathToUtf8(m_saveDirectory / "profile.dat"),
+         text = encoded.dump(), key = m_saveKey] {
+            return progress::SaveJsonText(path, text, &key);
+        });
+}
+
+bool PlayerApp::SaveSettingsIfWritable() {
+    if (!m_settingsWritable) {
+        PX_LOG_ERROR(
+            "Settings write suppressed because the existing file failed to load");
+        return false;
+    }
+    if (m_settingsWrite.valid()) (void)m_settingsWrite.get();
+    return m_settings.SaveWithInputBindings(
+        PathToUtf8(m_saveDirectory / "config.dat"),
+        m_runtime.GetInput(), &m_saveKey, m_saveFallbackKeys);
+}
+
+void PlayerApp::SaveSettingsInBackground() {
+    if (!m_settingsWritable) return;
+    if (m_settingsWrite.valid()) (void)m_settingsWrite.get();
+    // Input bindings are captured here, on the thread that owns Input.
+    progress::GameSettings snapshot = m_settings;
+    snapshot.CaptureInputBindings(m_runtime.GetInput());
+    m_settingsWrite = m_persistenceWrites.Submit(
+        [snapshot = std::move(snapshot),
+         path = PathToUtf8(m_saveDirectory / "config.dat"), key = m_saveKey,
+         fallback = m_saveFallbackKeys] {
+            return snapshot.SavePreservingExisting(path, &key, fallback);
+        });
+}
+
+bool PlayerApp::ApplyFullscreenSetting(bool fullscreen) {
+    if (CurrentPlatform().mobile) fullscreen = true;
+    SDL_Window* window = m_runtime.GetWindow().Handle();
+    const bool actuallyFullscreen =
+        (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (m_settings.fullscreen == fullscreen && actuallyFullscreen == fullscreen)
+        return true;
+    if (!SDL_SetWindowFullscreen(window, fullscreen) || !SDL_SyncWindow(window)) {
+        PX_LOG_WARN("Player fullscreen change rejected: {}", SDL_GetError());
+        return false;
+    }
+    if (!fullscreen) {
+        // SDL restores the size from before entering fullscreen. The Player is
+        // initially created at the game's logical resolution, so that size can
+        // itself cover the entire monitor. Restore the saved windowed size.
+        if (!ShowWindowed(window, m_settings.windowWidth, m_settings.windowHeight)) {
+            PX_LOG_WARN("Player windowed size change rejected: {}", SDL_GetError());
+            return false;
+        }
+    }
+    if (((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) != fullscreen) {
+        PX_LOG_WARN("Player fullscreen change was not applied by the window manager");
+        return false;
+    }
+    m_settings.fullscreen = fullscreen;
+    (void)m_ui.UpdateUiData("settings.fullscreen", Variant(fullscreen));
+    (void)m_ui.UpdateUiData("settings.windowed", Variant(!fullscreen));
+    (void)SaveSettingsIfWritable();
+    int width = 0, height = 0;
+    SDL_GetWindowSize(window, &width, &height);
+    PX_LOG_INFO("Player display mode applied fullscreen={} size={}x{}",
+                fullscreen, width, height);
+    return true;
+}
+
+bool PlayerApp::LoadSlot(int slot) {
+    HarvestBackgroundSave(true);
+    auto snap = m_saves.Load(slot);
+    if (!snap) {
+        return false;
+    }
+    m_hudFadeSnap = true;
+    // A save taken at the end answers afterStoryEnd again once it is loaded.
+    m_storyEndHandled = false;
+    if (snap->gameId != m_boot.gameId) {
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Error,
+            .code = "PXSAVE6115",
+            .category = "Persistence.Save",
+            .message = "Save belongs to a different game"});
+        return false;
+    }
+    const bool sameContent = snap->contentVersion == m_boot.contentVersion &&
+                             snap->saveVersion == m_boot.saveVersion;
+    if (sameContent &&
+        snap->packageFingerprint != m_boot.packageFingerprint &&
+        std::ranges::find(m_boot.compatibleSaveFingerprints,
+                          snap->packageFingerprint) ==
+            m_boot.compatibleSaveFingerprints.end()) {
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Error,
+            .code = "PXSAVE6111",
+            .category = "Persistence.Save",
+            .message = "Package fingerprint changed without a content/save version migration",
+            .hint = "Pack releases with the project's .prismatix-release/lineage.json, or "
+                    "advance contentVersion/saveVersion with a save migration"});
+        return false;
+    }
+    if (!sameContent) {
+        auto migrated = progress::MigrateSaveSnapshot(
+            *snap,
+            {m_boot.gameId, m_boot.packageFingerprint, m_boot.contentVersion,
+             m_boot.saveVersion},
+            m_boot.saveMigrations,
+            [this](const std::string_view asset) {
+                return m_runtime.VFS().ReadText(std::string(asset));
+            });
+        if (!migrated) {
+            for (const auto& diagnostic : migrated.Diagnostics())
+                diag::Emit(diagnostic);
+            return false;
+        }
+        *snap = migrated.TakeValue();
+    }
+    const std::string activeLocaleScript =
+        LocaleRuntimeIrPath(m_settings.language);
+    const std::string candidateScript =
+        m_runtime.VFS().Exists(activeLocaleScript)
+            ? activeLocaleScript
+            : (snap->scriptPath.empty() ? m_script : snap->scriptPath);
+    const auto runtimeProgram = m_session->PrepareRuntimeIr(candidateScript);
+    if (!runtimeProgram ||
+        runtimeProgram->documentId != snap->anchor.runtimeDocumentId) {
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Error,
+            .code = "PXSAVE6112",
+            .category = "Persistence.Save",
+            .message = "Save execution document is unavailable"});
+        return false;
+    }
+    const auto anchor = std::find_if(
+        runtimeProgram->code.begin(), runtimeProgram->code.end(),
+        [&snap](const vn::Command& command) {
+            return command.sourceId == snap->anchor.sourceId &&
+                   command.operationId == snap->anchor.operationId;
+        });
+    if (anchor == runtimeProgram->code.end()) {
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Error,
+            .code = "PXSAVE6113",
+            .category = "Persistence.Save",
+            .message = "Save execution anchor no longer exists"});
+        return false;
+    }
+    const int anchorPc = static_cast<int>(
+        std::distance(runtimeProgram->code.begin(), anchor));
+    const bool resumesAfterAnchor =
+        snap->vm.state == vn::VMState::WaitingClick ||
+        snap->vm.state == vn::VMState::WaitingTimer ||
+        snap->vm.state == vn::VMState::WaitingVideo ||
+        snap->vm.state == vn::VMState::WaitingExternal;
+    snap->vm.pc = anchorPc + (resumesAfterAnchor ? 1 : 0);
+    snap->vm.scriptPath = candidateScript;
+    snap->pc = snap->vm.pc;
+    RuntimeSession::GameState state;
+    state.vm = snap->vm;
+    state.dialogue = snap->dialogue;
+    state.variables = snap->variables;
+    state.typedVariables = snap->typedVariables;
+    state.stage = snap->stage;
+    state.audio = snap->audio;
+    state.backlog = snap->backlog;
+    state.routes = snap->routes;
+    state.timelines = snap->timelines;
+    state.animationClips = snap->animationClips;
+    state.ui = snap->ui;
+    state.playtimeMs = snap->playtimeMs;
+    state.runtimeProgram = runtimeProgram;
+    if (!RelocalizeRuntimeState(state, runtimeProgram, candidateScript,
+                                m_langTable, m_session->Variables())) {
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Error,
+            .code = "PXSAVE6114",
+            .category = "Persistence.Save",
+            .message = "Save Story state cannot be mapped to the active locale",
+            .details = candidateScript});
+        return false;
+    }
+    if (!progress::HasConsistentAwaitState(*snap)) {
+        diag::Emit(diag::Diagnostic{.severity=diag::Severity::Error,.code="PXSAVE6110",
+                                    .category="Persistence.Save",
+                                    .message="Save has inconsistent script await state"});
+        return false;
+    }
+    const std::uint64_t restoreNow = m_runtime.GetClock().NowMs();
+    auto preparedRuntime = m_session->PrepareRestore(state, restoreNow);
+    if (!preparedRuntime) {
+        for (const auto& diagnostic : preparedRuntime.Diagnostics())
+            diag::Emit(diagnostic);
+        return false;
+    }
+    script::PendingCommandsState previousPending;
+    script::PendingActionsState previousActions;
+    script::ExtensionStates previousExtensionState;
+    const ui::UIRuntimeState previousUi = m_ui.CaptureRuntimeState();
+    const auto rollbackPresentation = [this, &previousPending, &previousActions,
+                                       &previousExtensionState, &previousUi] {
+        if (m_scriptHost) {
+            (void)m_scriptHost->RestoreCheckpoint(previousPending, previousActions,
+                                                  std::nullopt);
+            (void)m_scriptHost->RestoreExtensionState(previousExtensionState);
+        }
+        (void)m_ui.RestoreRuntimeState(previousUi);
+    };
+    if (m_scriptHost) {
+        previousPending = m_scriptHost->CapturePending();
+        previousActions = m_scriptHost->CapturePendingActions();
+        auto capturedExtensionState = m_scriptHost->CaptureExtensionState();
+        if (!capturedExtensionState) {
+            for (const auto& diagnostic : capturedExtensionState.Diagnostics())
+                diag::Emit(diagnostic);
+            return false;
+        }
+        previousExtensionState = capturedExtensionState.TakeValue();
+        const Status scriptStatus = m_scriptHost->RestoreCheckpoint(
+            snap->scriptPending, snap->scriptActions,
+            script::CancellationReason::Load);
+        if (!scriptStatus) {
+            rollbackPresentation();
+            return false;
+        }
+        const Status extensionStatus =
+            m_scriptHost->RestoreExtensionState(snap->extensionState);
+        if (!extensionStatus) {
+            rollbackPresentation();
+            return false;
+        }
+    }
+    if (!m_session->CommitRestore(preparedRuntime.TakeValue())) {
+        rollbackPresentation();
+        return false;
+    }
+    m_nvlMode = snap->nvlMode;
+    RuntimeSession::GameState nvlState = state;
+    nvlState.backlog = snap->nvlLines;
+    if (RelocalizeRuntimeState(nvlState, runtimeProgram, candidateScript,
+                               m_langTable, m_session->Variables()))
+        m_nvlLines = std::move(nvlState.backlog);
+    else
+        m_nvlLines = snap->nvlLines;
+    m_rollback.clear();
+    m_lastBacklogSequence = m_session->Backlog().LastSequence();
+    m_playtimeBaseMs = snap->playtimeMs;
+    m_playtimeStartedAtMs = m_runtime.GetClock().NowMs();
+    m_script = candidateScript;
+    m_appState = AppState::Game;
+    m_autoMode = m_skipMode = m_hudHidden = false;
+    m_textInput.reset();
+    (void)m_ui.UpdateUiData("input.visible", Variant(false));
+    m_skipDisabled = snap->skipDisabled;
+    SetStoryAuto(snap->storyAuto ? std::optional<StoryAuto>(StoryAuto{
+        snap->storyAutoSpeedMs, snap->storyAutoWaitMs, snap->storyAutoLocked}) : std::nullopt);
+    m_storyHudVisible = true;
+    if (m_ui.CurrentRoute() == "hud" || m_ui.CurrentRoute() == "game")
+        (void)m_ui.RefreshHUD(DialogueUI());
+    if (m_scriptHost) m_scriptHost->Emit("save.loaded", VariantObject{{"slot", std::to_string(slot)}});
+    PX_LOG_INFO("Loaded slot {}", slot);
+    return true;
+}
+
+std::optional<progress::SaveSnapshot> PlayerApp::MakeSnapshot(
+    bool includeBacklog) {
+    progress::SaveSnapshot snap;
+    const std::uint64_t now = m_runtime.GetClock().NowMs();
+    snap.playtimeMs = m_playtimeBaseMs +
+        (now >= m_playtimeStartedAtMs ? now - m_playtimeStartedAtMs : 0);
+    const RuntimeSession::GameState state =
+        m_session->CaptureState(snap.playtimeMs, includeBacklog);
+    snap.gameId = m_boot.gameId;
+    snap.packageFingerprint = m_boot.packageFingerprint;
+    snap.contentVersion = m_boot.contentVersion;
+    snap.saveVersion = m_boot.saveVersion;
+    snap.anchor = {m_session->VM().CurrentDocumentId(),
+                   m_session->VM().CurrentSourceId(),
+                   m_session->VM().CurrentOperationId()};
+    snap.runtimeProgram = state.runtimeProgram;
+    snap.scriptPath = state.vm.scriptPath;
+    snap.pc = m_session->VM().SavePoint();
+    snap.chapter = state.vm.chapter;
+    snap.bgmPath = state.vm.currentBgm;
+    snap.stage = state.stage;
+    snap.audio = state.audio;
+    snap.variables = state.variables;
+    snap.typedVariables = state.typedVariables;
+    snap.vm = state.vm;
+    snap.dialogue = state.dialogue;
+    snap.routes = state.routes;
+    snap.timelines = state.timelines;
+    snap.animationClips = state.animationClips;
+    snap.ui = state.ui;
+    // The save picker is a transient tool surface. Preserve the exact surface
+    // and route stack beneath it (including authored custom routes), rather
+    // than serializing its dynamically generated slot controls.
+    if (m_ui.CurrentScreen() == ui::GalgameUI::Screen::Save && m_beforeSavePresentation) {
+        snap.ui = m_beforeSavePresentation->ui;
+        snap.routes = m_beforeSavePresentation->routes;
+    }
+    if (m_scriptHost) {
+        snap.scriptPending = m_scriptHost->CapturePending();
+        snap.scriptActions = m_scriptHost->CapturePendingActions();
+        auto extensionState = m_scriptHost->CaptureExtensionState();
+        if (!extensionState) {
+            for (const auto& diagnostic : extensionState.Diagnostics())
+                diag::Emit(diagnostic);
+            return std::nullopt;
+        }
+        snap.extensionState = extensionState.TakeValue();
+    }
+    if (includeBacklog) snap.backlog = state.backlog;
+    snap.nvlMode = m_nvlMode;
+    snap.nvlLines = m_nvlLines;
+    snap.storyAuto = m_storyAuto.has_value();
+    if (m_storyAuto) {
+        snap.storyAutoSpeedMs = m_storyAuto->textSpeedMs;
+        snap.storyAutoWaitMs = m_storyAuto->waitMs;
+        snap.storyAutoLocked = m_storyAuto->locked;
+    }
+    snap.skipDisabled = m_skipDisabled;
+    snap.timestamp = static_cast<std::uint64_t>(std::time(nullptr));
+    return snap;
+}
+
+void PlayerApp::SaveSlotInBackground(const int slot) {
+    diag::FrameProfiler::Instance().Note("save-slot-async");
+    HarvestBackgroundSave(true);
+    auto captured = MakeSnapshot(/*includeBacklog=*/true);
+    if (!captured) return;
+    SDL_Surface* frame =
+        graphics::CaptureFrameSurface(m_runtime.Renderer().Handle());
+    m_saveWriteSlot = slot;
+    m_saveWrite = m_persistenceWrites.Submit(
+        [this, slot, frame, snap = std::move(*captured)]() mutable {
+            snap.thumbnailPng = graphics::EncodeThumbnailPng(frame, 256, 144);
+            return m_saves.Save(slot, snap);
+        });
+}
+
+void PlayerApp::HarvestBackgroundSave(const bool wait) {
+    if (!m_saveWrite.valid()) return;
+    if (!wait && m_saveWrite.wait_for(std::chrono::seconds(0)) !=
+                     std::future_status::ready)
+        return;
+    const int slot = m_saveWriteSlot;
+    if (!m_saveWrite.get()) {
+        diag::Emit({.severity = diag::Severity::Error, .code = "PXPLAYER6001",
+                    .category = "Player.Save",
+                    .message = "Could not save slot " + std::to_string(slot)});
+        return;
+    }
+    if (m_scriptHost) m_scriptHost->Emit("save.written", VariantObject{{"slot", std::to_string(slot)}});
+    PX_LOG_INFO("Saved slot {}", slot);
+}
+
+bool PlayerApp::SaveSlot(int slot, std::vector<std::uint8_t> thumbnail) {
+    diag::FrameProfiler::Instance().Note("save-slot");
+    HarvestBackgroundSave(true);
+    auto captured = MakeSnapshot(/*includeBacklog=*/true);
+    if (!captured) return false;
+    captured->thumbnailPng = std::move(thumbnail);
+    return WriteSaveSlot(slot, std::move(*captured));
+}
+
+bool PlayerApp::WriteSaveSlot(const int slot, progress::SaveSnapshot snap) {
+    HarvestBackgroundSave(true);
+    if (!m_saves.Save(slot, snap)) {
+        diag::Diagnostic d{.severity=diag::Severity::Error,.code="PXPLAYER6001",.category="Player.Save",
+                           .message="Could not save slot "+std::to_string(slot)};diag::Emit(d);return false;
+    }
+    if (m_scriptHost) m_scriptHost->Emit("save.written", VariantObject{{"slot", std::to_string(slot)}});
+    PX_LOG_INFO("Saved slot {} (thumb {} bytes)", slot, snap.thumbnailPng.size());
+    return true;
+}
+
+bool PlayerApp::ApplyRollback(const RollbackEntry& entry) {
+    const progress::SaveSnapshot& s = entry.snap;
+    RuntimeSession::GameState state;
+    state.vm = s.vm;
+    state.dialogue = s.dialogue;
+    state.variables = s.variables;
+    state.typedVariables = s.typedVariables;
+    state.stage = s.stage;
+    state.audio = s.audio;
+    state.routes = s.routes;
+    state.timelines = s.timelines;
+    state.animationClips = s.animationClips;
+    state.ui = s.ui;
+    state.runtimeProgram = s.runtimeProgram;
+    state.backlog = m_session->Backlog().Entries();
+    const auto rollbackLine = std::ranges::find_if(
+        state.backlog, [&entry](const vn::BacklogEntry& line) {
+            return line.sequence == entry.backlogSequence;
+        });
+    if (rollbackLine == state.backlog.end()) return false;
+    state.backlog.erase(std::next(rollbackLine), state.backlog.end());
+    auto preparedRuntime = m_session->PrepareRestore(
+        state, m_runtime.GetClock().NowMs());
+    if (!preparedRuntime) {
+        for (const auto& diagnostic : preparedRuntime.Diagnostics())
+            diag::Emit(diagnostic);
+        return false;
+    }
+    script::PendingCommandsState previousPending;
+    script::PendingActionsState previousActions;
+    script::ExtensionStates previousExtensionState;
+    const ui::UIRuntimeState previousUi = m_ui.CaptureRuntimeState();
+    const auto rollbackPresentation = [this, &previousPending, &previousActions,
+                                       &previousExtensionState, &previousUi] {
+        if (m_scriptHost) {
+            (void)m_scriptHost->RestoreCheckpoint(previousPending, previousActions,
+                                                  std::nullopt);
+            (void)m_scriptHost->RestoreExtensionState(previousExtensionState);
+        }
+        (void)m_ui.RestoreRuntimeState(previousUi);
+    };
+    if (m_scriptHost) {
+        previousPending = m_scriptHost->CapturePending();
+        previousActions = m_scriptHost->CapturePendingActions();
+        auto capturedExtensionState = m_scriptHost->CaptureExtensionState();
+        if (!capturedExtensionState) return false;
+        previousExtensionState = capturedExtensionState.TakeValue();
+        const Status scriptStatus = m_scriptHost->RestoreCheckpoint(
+            s.scriptPending, s.scriptActions,
+            script::CancellationReason::Rollback);
+        if (!scriptStatus) { rollbackPresentation(); return false; }
+        const Status extensionStatus =
+            m_scriptHost->RestoreExtensionState(s.extensionState);
+        if (!extensionStatus) { rollbackPresentation(); return false; }
+    }
+    if (!m_session->CommitRestore(preparedRuntime.TakeValue())) {
+        rollbackPresentation();
+        return false;
+    }
+    m_nvlMode = s.nvlMode;
+    m_nvlLines = s.nvlLines;
+    m_lastBacklogSequence = m_session->Backlog().LastSequence();
+    m_autoMode = m_skipMode = false;
+    m_skipDisabled = s.skipDisabled;
+    SetStoryAuto(s.storyAuto ? std::optional<StoryAuto>(StoryAuto{
+        s.storyAutoSpeedMs, s.storyAutoWaitMs, s.storyAutoLocked}) : std::nullopt);
+    if (m_ui.CurrentRoute() == "hud" || m_ui.CurrentRoute() == "game")
+        (void)m_ui.RefreshHUD(DialogueUI());
+    return true;
+}
+
+void PlayerApp::RollbackOneLine() {
+    if (m_rollback.size() < 2) {
+        return;  // back() is the line currently on screen
+    }
+    const RollbackEntry target = m_rollback[m_rollback.size() - 2];
+    if (ApplyRollback(target)) m_rollback.pop_back();
+}
+
+bool PlayerApp::RollbackToBacklogSequence(const std::uint64_t sequence) {
+    for (std::size_t i = m_rollback.size(); i > 0; --i) {
+        const RollbackEntry& entry = m_rollback[i - 1];
+        if (entry.backlogSequence == sequence) {
+            const RollbackEntry target = entry;
+            if (!ApplyRollback(target)) return false;
+            m_rollback.erase(m_rollback.begin() + static_cast<std::ptrdiff_t>(i),
+                             m_rollback.end());
+            return true;
+        }
+    }
+    return false;  // line is older than the rollback window
+}
+
+}  // namespace px::player

@@ -1,0 +1,237 @@
+#include "Applications/Player/PlayerAppInternal.h"
+
+#include "Applications/Player/PlayerSupport.h"
+
+#include "Engine/Support/Utf8Path.h"
+
+#include <ctime>
+
+namespace px::player {
+
+std::vector<ui::GalgameItem> PlayerApp::GalleryItems() {
+    std::vector<ui::GalgameItem> items;
+    for (const auto& cg : m_catalog.Gallery()) {
+        const bool unlocked = m_profile.CGUnlocked(cg.id);
+        const std::string thumb = cg.thumbnail.empty() ? cg.image : cg.thumbnail;
+        const std::string title = ProductText(
+            m_langTable, "gallery." + cg.id + ".title", cg.title);
+        items.push_back({cg.id,
+                         unlocked ? title
+                                  : ProductText(m_langTable,
+                                                "player.gallery.lockedTitle",
+                                                "？？？"),
+                         unlocked ? ProductText(m_langTable,
+                                                "player.gallery.unlocked",
+                                                "已解鎖")
+                                  : ProductText(m_langTable,
+                                                "player.gallery.locked",
+                                                "尚未解鎖"),
+                         unlocked ? thumb : "", !unlocked, "cg.view", cg.image});
+    }
+    return items;
+}
+
+std::vector<ui::GalgameItem> PlayerApp::SaveItems(bool saveMode) {
+    std::vector<ui::GalgameItem> items;
+    const auto slotItem = [&](int slot, const std::string& action) {
+        const progress::SlotInfo info = m_saves.Peek(slot);
+        std::string label;
+        std::string subtitle;
+        std::string image;
+        if (info.exists) {
+            label = info.chapter.empty()
+                        ? ProductText(m_langTable, "player.save.untitled",
+                                      "未命名章節")
+                        : info.chapter;
+            if (info.timestamp != 0) {
+                const std::time_t t = static_cast<std::time_t>(info.timestamp);
+                char buf[32];
+                std::tm localTime{};
+#ifdef _WIN32
+                const bool converted = localtime_s(&localTime, &t) == 0;
+#else
+                const bool converted = localtime_r(&t, &localTime) != nullptr;
+#endif
+                if (converted && std::strftime(buf, sizeof(buf), "  %m/%d %H:%M", &localTime)) {
+                    subtitle = buf;
+                }
+            }
+            if (!info.thumbnailPng.empty()) {
+                const std::string key = "mem://save/" + std::to_string(slot);
+                if (m_runtime.Assets().RegisterMemoryTexture(key, info.thumbnailPng.data(),
+                                                             info.thumbnailPng.size())) {
+                    image = key;
+                }
+            }
+        }
+        // While a copy or move waits for its target, every other slot can
+        // receive it, in either screen.
+        const bool picking = m_slotOperation && slot != kAutoSaveSlot;
+        items.push_back({"slot-" + std::to_string(slot), label, subtitle, image,
+                         !picking && ((saveMode && m_appState != AppState::Game) ||
+                                      (!saveMode && !info.exists)),
+                         action, std::to_string(slot), info.comment,
+                         m_slotOperation && m_slotOperation->slot == slot});
+    };
+
+    if (!saveMode && m_savePages == 1 && m_saveFirstSlot == 0) {
+        slotItem(kAutoSaveSlot, "load.slot");
+    }
+    for (int row = 0; row < m_saveSlotsPerPage; ++row) {
+        const int ordinal = m_saveSlotsPerPage == 8
+            ? (row % 2) * 4 + row / 2 : row;
+        const int slot = m_saveFirstSlot +
+            (m_saveLoadPage - 1) * m_saveSlotsPerPage + ordinal;
+        slotItem(slot, saveMode ? "save.slot" : "load.slot");
+    }
+    return items;
+}
+
+std::vector<ui::GalgameItem> PlayerApp::BacklogItems() {
+    std::vector<ui::GalgameItem> items;
+    const auto& entries = m_session->Backlog().Entries();
+    items.reserve(entries.size());
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const auto& entry = entries[i];
+        const std::string speaker = entry.isChoice
+                                        ? ProductText(m_langTable,
+                                                      "player.backlog.choice",
+                                                      "▶ 選擇")
+                                        : entry.speaker;
+        items.push_back({"backlog-" + std::to_string(entry.sequence), speaker.empty() ? entry.text : speaker + "　" + entry.text,
+                         entry.voice.empty()
+                             ? ""
+                             : ProductText(m_langTable,
+                                           "player.backlog.replayVoice",
+                                           "♪ 點擊重播語音"), "", false,
+                         entry.voice.empty() ? "backlog.rollback" : "backlog.voice",
+                         std::to_string(entry.sequence)});
+    }
+    return items;
+}
+
+std::vector<ui::BacklogEntryPresentation> PlayerApp::BacklogEntries() {
+    std::vector<ui::BacklogEntryPresentation> entries;
+    const auto& lines = m_session->Backlog().Entries();
+    entries.reserve(lines.size());
+    for (const auto& entry : lines)
+        entries.push_back({entry.sequence,
+                           entry.isChoice ? ProductText(m_langTable, "player.backlog.choice",
+                                                        "▶ 選擇")
+                                          : entry.speaker,
+                           entry.text, !entry.voice.empty(), entry.isChoice});
+    return entries;
+}
+
+ui::DialoguePresentation PlayerApp::DialogueUI() const {
+    ui::DialoguePresentation view;
+    const auto& dialogue = m_session->Dialogue().State();
+    view.speaker = dialogue.speaker;
+    view.text = dialogue.displayText;
+    view.fullText = dialogue.fullText;
+    // Imported KAG prose retains its literal speaker prefix so existing
+    // authored operation identities and saves remain stable. Present that
+    // prefix through the SDK HUD's distinct name field, including while the
+    // typewriter has only revealed part of the line.
+    constexpr std::string_view open = "【";
+    constexpr std::string_view close = "】";
+    if (view.speaker.empty() && dialogue.fullText.starts_with(open)) {
+        const auto end = dialogue.fullText.find(close, open.size());
+        if (end != std::string::npos) {
+            const auto prefixLength = end + close.size();
+            view.speaker = dialogue.fullText.substr(0, prefixLength);
+            view.text = dialogue.displayText.size() > prefixLength
+                ? dialogue.displayText.substr(prefixLength) : "";
+            view.fullText = dialogue.fullText.substr(prefixLength);
+        }
+    }
+    view.chapterTitle = m_session->VM().Chapter();
+    const std::string currentBgm=m_session->VM().CurrentBgm();
+    if(!currentBgm.empty()){
+        const std::string key="bgm."+px::PathStemUtf8(currentBgm);
+        if(const auto translated=m_langTable.find(key);translated!=m_langTable.end())
+            view.musicTitle=translated->second;
+        else
+            view.musicTitle=px::PathStemUtf8(currentBgm);
+    }
+    view.effect = m_session->Dialogue().State().effect;
+    view.effectProgress = m_session->Dialogue().State().effectProgress;
+    view.choices = m_choiceTexts;
+    view.nvlMode = m_nvlMode;
+    view.face = MessageFacePath();
+    if (!view.speaker.empty() && !dialogue.faceCharacter.empty())
+        if (const auto* character = m_catalog.FindCharacter(dialogue.faceCharacter))
+            px::ui::ApplyCharacterNameStyle(view, character->nameColor, character->nameStyle);
+    view.autoMode = m_autoMode;
+    view.skipMode = m_skipMode;
+    view.waiting = dialogue.finished && !dialogue.fullText.empty() &&
+                   m_choiceTexts.empty() && !m_skipMode;
+    view.textScale=m_settings.textScale;view.reducedMotion=m_settings.reducedMotion;
+    view.windowOpacity = m_messageWindowOpacity;
+    view.dimReadText = m_dimReadText && m_session->VM().CurrentLineSeen();
+    for (const auto& line : m_nvlLines) view.nvlLines.push_back(NvlLineText(line.speaker, line.text));
+    // The newest line types out like ADV text.
+    if (!view.nvlLines.empty() && m_session->Dialogue().State().fullText == m_nvlLines.back().text)
+        view.nvlLines.back() = NvlLineText(m_session->Dialogue().State().speaker,
+                                           m_session->Dialogue().State().displayText);
+    return view;
+}
+
+// The speaker's face follows the expression shown on stage, else the
+// character's default; a line's `face=` overrides both.
+std::string PlayerApp::MessageFacePath() const {
+    const auto& state = m_session->Dialogue().State();
+    if (m_messageFaceMode == 0 || state.faceCharacter.empty() || state.faceExpression == "none")
+        return {};
+    const auto& catalog = m_catalog;
+    const vn::CatalogCharacter* character = catalog.FindCharacter(state.faceCharacter);
+    if (!character) return {};
+    const auto onStage = m_session->Stage().CharacterImage(character->id);
+    if (m_messageFaceMode == 2 && onStage) return {};
+    const auto byId = [&](const std::string& id) -> const vn::CatalogCharacterExpression* {
+        for (const auto& expression : character->expressions)
+            if (expression.id == id) return &expression;
+        return nullptr;
+    };
+    const vn::CatalogCharacterExpression* expression =
+        state.faceExpression.empty() ? nullptr : byId(state.faceExpression);
+    if (!expression && state.faceExpression.empty() && onStage) {
+        for (const auto& candidate : character->expressions) {
+            const std::string& image = candidate.image.lastKnownPath;
+            if (!image.empty() && (*onStage == image || onStage->ends_with("/" + image))) {
+                expression = &candidate;
+                break;
+            }
+        }
+    }
+    if (!expression && state.faceExpression.empty()) expression = byId(character->defaultExpression);
+    return expression ? expression->facePath : std::string{};
+}
+
+ui::SettingsPresentation PlayerApp::SettingsUI() const {
+    ui::SettingsPresentation presentation;
+    presentation.master = m_settings.masterVolume;
+    presentation.bgm = m_settings.bgmVolume;
+    presentation.se = m_settings.seVolume;
+    presentation.voice = m_settings.voiceVolume;
+    presentation.voiceProfiles = m_settings.voiceProfileVolumes;
+    presentation.voiceProfileMuted = m_settings.voiceProfileMuted;
+    presentation.masterMuted = m_settings.masterMuted;
+    presentation.bgmMuted = m_settings.bgmMuted;
+    presentation.seMuted = m_settings.seMuted;
+    presentation.voiceMuted = m_settings.voiceMuted;
+    presentation.duckBgmOnVoice = m_settings.duckBgmOnVoice;
+    presentation.continueVoiceOnAdvance = m_settings.continueVoiceOnAdvance;
+    presentation.textSpeedMs = m_settings.textSpeedMs;
+    presentation.skipReadOnly = m_settings.skipReadOnly;
+    presentation.fullscreen = m_settings.fullscreen;
+    presentation.textScale = m_settings.textScale;
+    presentation.highContrast = m_settings.highContrast;
+    presentation.reducedMotion = m_settings.reducedMotion;
+    presentation.selfVoicing = m_settings.selfVoicing;
+    presentation.language = m_settings.language;
+    presentation.languages = m_supportedLocales;
+    return presentation;
+}
+
+}  // namespace px::player
