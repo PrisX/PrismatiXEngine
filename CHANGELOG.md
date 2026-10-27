@@ -15,6 +15,20 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- `PrismatiX.Integration.Runtime.VmRegistry`: every built-in command is
+  executed from the samples its descriptor declares and checked for schema
+  validity, the layer that runs it, execute/capture/restore, seek (for
+  `seekSafe` commands) and rollback (for `rollbackSafe` ones). Saves written
+  by the previous engine (`Tests/Fixtures/Saves/vm-registry-v0.1.0`) must
+  load and the same story must save to the same bytes. The authoring SDK's
+  `native-command-registry.test.ts` fails when a Story command emits Runtime
+  IR the engine does not map, an argument the adapter would drop, or a value
+  the native parameter rejects; `PrismatiXVmRegistryTests --write-manifest`
+  regenerates its fixture from the engine.
+- `PrismatiX.Performance.VmDispatch` (`PRISMATIX_PERFORMANCE_TESTS`): VM
+  instructions per second, load time and heap of a 100k-line story, and seek
+  time in a 10k-line scene.
+
 - Play without packing media: `run --dev` and `run --at` leave pictures,
   sound, video and other non-document resources in the project folder and
   the Player reads them from there (`PRISMATIX_CONTENT_FALLBACK`, searched
@@ -243,6 +257,29 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- The VM dispatches every built-in command through the command registry.
+  Built-ins are one shared, immutable table in `vn::CommandRegistry` with
+  each command's opcode, the layer that runs it (`vn::CommandHost`: VM,
+  Session or Player), its safety flags and sample invocations; Program
+  loading resolves the opcode and parses the operands once, so executing an
+  instruction compares no strings and parses no numbers. About 6x more VM
+  instructions per second (8.7 to 51 million on the benchmark loop).
+- Each `RuntimeSession` owns its extension command registry
+  (`Commands()`, or `Services::commands` to pass one), so two sessions in
+  one process no longer share extensions. `ScriptServices::commands` names
+  the registry a script host registers manifests into; the Player and both
+  Preview hosts pass the session's. Hosts that pass nothing keep
+  `vn::CommandRegistry::Global()`.
+- An extension command descriptor's `executor` now runs: the VM calls it
+  with the session as context (`Suspended` holds the Story until
+  `NotifyExternalDone`); without one the command still goes to the
+  session's extension handler.
+- Loading a 100k-line story: the VM shares the session's compiled program
+  instead of copying it (also on every restore), the Runtime IR adapter moves
+  argument strings out of the parsed document, and the parser releases each
+  operation's JSON once read. Session start 0.79 s to 0.52 s, heap kept
+  112 to 64 MiB, peak heap while loading 174 to 130 MiB.
+
 - `run --at` no longer packs or drives `PrismatiXPlayerQA`: it starts the
   shipped Player from the `run --dev` pack (`.prismatix/run-qa`, and `run`'s
   `--player-qa` and `PXCLI1314`, are gone).
@@ -295,6 +332,13 @@ The packages always carry the same version and pin each other exactly.
   accepts the owner's `sample-only` pictures, for their exact bytes only.
 
 ### Fixed
+
+- "Play from a line" in a long scene: a seek no longer lays out every
+  dialogue line it passes, only the one it stops on. Seeking to the end of a
+  10k-line scene took 330 ms; it takes 3 ms.
+- Preview rejected `[credits]`, `[face]` and `[motion]`/`[motion.stop]` as
+  having no safety contract (`PXPREVIEW1701`): the commands they compile to
+  were executed but not registered. They are built-in commands now.
 
 - Large projects: publication checks resolve their protected inputs in
   batches instead of one at a time (a 46,000-file project spent about 40 s
