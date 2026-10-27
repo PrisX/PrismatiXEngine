@@ -1,4 +1,5 @@
 node_modules/
 .prismatix/
+.prismatix-studio/
 dist/
 *.log
