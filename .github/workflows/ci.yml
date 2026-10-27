@@ -567,6 +567,85 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # iOS (experimental): the Players for the iOS Simulator on Apple silicon
+  # (the ios-simulator-arm64 preset: vcpkg's arm64-ios-simulator-prismatix
+  # triplet, Metal through SDL_GPU), Samples/Starter packed with
+  # `pack --target ios` and the QA Player, then booted in the simulator and
+  # played until its title screen is idle (scripts/ios-simulator-smoke.mjs).
+  # Nothing here runs on a device. Non-blocking until it has passed on
+  # GitHub's runners (docs/shipping.md, iOS).
+  ios-simulator:
+    name: iOS Simulator build and smoke boot (experimental)
+    needs: macos-apple-clang-sdk
+    runs-on: macos-15
+    continue-on-error: true
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-js
+      - name: Install macOS build tools
+        run: brew install autoconf automake libtool nasm pkg-config
+      - uses: lukka/get-cmake@80ed063af494e28dd56b85fb7a630f2f8f55ceed
+      - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2
+        with:
+          vcpkgDirectory: ${{ runner.temp }}/vcpkg
+      - name: Use a persistent vcpkg binary cache
+        run: |
+          dir="$GITHUB_WORKSPACE/out/ci/vcpkg-binary-cache"
+          mkdir -p "$dir"
+          {
+            echo "VCPKG_DEFAULT_BINARY_CACHE=$dir"
+            echo "VCPKG_BINARY_SOURCES=clear;files,$dir,readwrite"
+          } >> "$GITHUB_ENV"
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: out/ci/vcpkg-binary-cache
+          key: vcpkg-bin-ios-simulator-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg/**') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-bin-ios-simulator-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg/**') }}-
+            vcpkg-bin-ios-simulator-
+      - name: Configure and build the iOS Simulator Players
+        run: |
+          cmake --preset ios-simulator-arm64
+          cmake --build --preset ios-simulator-arm64 --parallel
+      - name: Save the vcpkg binary cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: out/ci/vcpkg-binary-cache
+          key: vcpkg-bin-ios-simulator-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'vcpkg/**') }}-${{ github.run_id }}
+      # The Mac's own runtime packs the game; the iOS Player plays it.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: PrismatiX-Runtime-macOS-arm64-${{ github.run_id }}
+          path: out/ci/runtime-archive
+      - name: Pack Samples/Starter for the simulator with the QA Player
+        run: |
+          mkdir -p out/ci/runtime-macos
+          tar -xzf out/ci/runtime-archive/runtime-macos-arm64.tar.gz -C out/ci/runtime-macos
+          node scripts/stage-starter-sample.mjs out/ci/ios-starter
+          node packages/cli/dist/src/cli.js pack out/ci/ios-starter --target ios \
+            --ios-player out/build/ios-simulator-arm64/ios/qa --runtime out/ci/runtime-macos \
+            --output out/ci/ios-starter/dist/ios
+      - name: Boot it in the iOS Simulator and play to the title screen
+        run: >-
+          node scripts/ios-simulator-smoke.mjs
+          --app out/ci/ios-starter/dist/ios/prismatix-starter.app
+          --bundle-id com.example.prismatix-starter
+          --out out/ci/ios-smoke
+      - name: Publish the simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-iOS-Simulator-${{ github.run_id }}
+          path: out/ci/ios-smoke
+          if-no-files-found: warn
+          retention-days: 14
+
   emscripten-preview:
     runs-on: ubuntu-latest
     timeout-minutes: 45
