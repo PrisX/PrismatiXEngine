@@ -517,8 +517,10 @@ UiParseResult ParseUi(const std::string_view text) {
                 node.runtimeType &&
                 (*node.runtimeType == "GridView" || *node.runtimeType == "ListView" || placed);
             if (!sourceValid) {
-                AddDiagnostic(result, "PXSDKUI1190",
-                              "UI itemSource requires GridView/ListView or PlacedItemsView with placement, array path and key field", index);
+                AddDiagnostic(
+                    result, "PXSDKUI1190",
+                    "UI itemSource requires GridView/ListView or PlacedItemsView with placement, array path and key field",
+                    index);
                 valid = false;
             } else node.itemSource = std::move(source);
         }
