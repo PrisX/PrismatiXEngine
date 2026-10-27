@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {writeFileSync} from "node:fs";
-import {chmod, link, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, utimes, writeFile} from "node:fs/promises";
+import {chmod, copyFile, link, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, utimes, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {spawn, spawnSync} from "node:child_process";
@@ -29,6 +29,28 @@ async function writeExecutable(path: string, value: string): Promise<void> {
   await write(path, value);
   await chmod(path, 0o755);
 }
+/**
+ * Places Node at `target` as a stand-in Player. A hard link saves copying it,
+ * but the temporary folder may lie on another volume than Node (EXDEV), or on
+ * one without hard links (EPERM on FAT), so those copy instead.
+ */
+async function standInPlayer(target: string): Promise<void> {
+  try { await link(process.execPath, target); }
+  catch (error) {
+    if (!["EXDEV", "EPERM", "EOPNOTSUPP", "ENOSYS"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    await copyFile(process.execPath, target);
+  }
+}
+/** The same fallback inside a mock Packager, which places the Player in its output. */
+const mockPlacePlayer = `
+      import {copyFile, link} from "node:fs/promises";
+      const placePlayer = async (source, target) => {
+        try { await link(source, target); }
+        catch (error) {
+          if (!["EXDEV", "EPERM", "EOPNOTSUPP", "ENOSYS"].includes(error.code ?? "")) throw error;
+          await copyFile(source, target);
+        }
+      };`;
 
 function run(args: readonly string[]) {
   return spawnSync(process.execPath, [resolve("dist/src/cli.js"), ...args, "--json"], {encoding: "utf8"});
@@ -2705,14 +2727,14 @@ test("run --dev packs into .prismatix/run and reports the game's lifecycle as ND
   try {
     // The "game" is a Node executable that exits at once (no script on stdin).
     const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
-    await link(process.execPath, player);
+    await standInPlayer(player);
     const mock = join(tools, "mock-packager.mjs");
-    await write(mock, `
-      import {link, readFile} from "node:fs/promises";
+    await write(mock, `${mockPlacePlayer}
+      import {readFile} from "node:fs/promises";
       import {basename, join} from "node:path";
       const request = JSON.parse(await readFile(process.argv.at(-1), "utf8"));
       if (request.compression !== "none") process.exit(43);
-      await link(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
+      await placePlayer(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
       process.stdout.write(JSON.stringify({protocolVersion: 1, event: "completed",
         requestId: request.requestId}) + "\\n");
     `);
@@ -2739,14 +2761,14 @@ test("run --dev skips a build nothing changed, rebuilds after an edit, and --pre
   const tools = await mkdtemp(join(tmpdir(), "prismatix-cli-run-unchanged-"));
   try {
     const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
-    await link(process.execPath, player);
+    await standInPlayer(player);
     const mock = join(tools, "mock-packager.mjs");
-    await write(mock, `
-      import {link, readFile} from "node:fs/promises";
+    await write(mock, `${mockPlacePlayer}
+      import {readFile} from "node:fs/promises";
       import {basename, join} from "node:path";
       const request = JSON.parse(await readFile(process.argv.at(-1), "utf8"));
       if (request.looseContent !== true) process.exit(44);
-      await link(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
+      await placePlayer(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
       process.stdout.write(JSON.stringify({protocolVersion: 1, event: "completed",
         requestId: request.requestId}) + "\\n");
     `);
@@ -2775,13 +2797,13 @@ test("run --at opens the dev pack at a Story position without building it again"
   const tools = await mkdtemp(join(tmpdir(), "prismatix-cli-run-at-"));
   try {
     const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
-    await link(process.execPath, player);
+    await standInPlayer(player);
     const mock = join(tools, "mock-packager.mjs");
-    await write(mock, `
-      import {link, readFile} from "node:fs/promises";
+    await write(mock, `${mockPlacePlayer}
+      import {readFile} from "node:fs/promises";
       import {basename, join} from "node:path";
       const request = JSON.parse(await readFile(process.argv.at(-1), "utf8"));
-      await link(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
+      await placePlayer(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
       process.stdout.write(JSON.stringify({protocolVersion: 1, event: "completed",
         requestId: request.requestId}) + "\\n");
     `);
