@@ -85,6 +85,30 @@
             }
         },
         {
+            "name": "windows-arm64-base",
+            "hidden": true,
+            "inherits": "windows-base",
+            "architecture": {
+                "value": "arm64",
+                "strategy": "external"
+            },
+            "environment": {
+                "PATH": "$penv{PATH}",
+                "INCLUDE": "$penv{INCLUDE}",
+                "LIB": "$penv{LIB}",
+                "LIBPATH": "$penv{LIBPATH}"
+            },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "cl.exe",
+                "CMAKE_CXX_COMPILER": "cl.exe",
+                "CMAKE_LINKER": "link.exe",
+                "CMAKE_AR": "lib.exe",
+                "CMAKE_RC_COMPILER": "rc.exe",
+                "CMAKE_MT": "mt.exe",
+                "VCPKG_TARGET_TRIPLET": "arm64-windows"
+            }
+        },
+        {
             "name": "x64-debug",
             "displayName": "x64 Debug",
             "inherits": "windows-x64-base",
@@ -120,6 +144,15 @@
             "name": "x86-release",
             "displayName": "x86 Release",
             "inherits": "x86-debug",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "arm64-release",
+            "displayName": "Windows on Arm Release",
+            "description": "Native build on Windows on Arm (an Arm64 developer shell, or GitHub's windows-11-arm runner). The Packager links SDL_shadercross for its own architecture, so an x64 host cannot cross-build it.",
+            "inherits": "windows-arm64-base",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"
             }
@@ -217,6 +250,11 @@
         {
             "name": "x86-release",
             "configurePreset": "x86-release",
+            "inheritConfigureEnvironment": true
+        },
+        {
+            "name": "arm64-release",
+            "configurePreset": "arm64-release",
             "inheritConfigureEnvironment": true
         },
         {

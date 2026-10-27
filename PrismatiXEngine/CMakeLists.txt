@@ -30,6 +30,8 @@ if(NOT DEFINED PRISMATIX_TARGET_TRIPLE OR PRISMATIX_TARGET_TRIPLE STREQUAL "")
         set(PRISMATIX_TARGET_TRIPLE "aarch64-linux-android")
     elseif(ANDROID)
         set(PRISMATIX_TARGET_TRIPLE "${CMAKE_ANDROID_ARCH_ABI}-linux-android")
+    elseif(MSVC AND MSVC_CXX_ARCHITECTURE_ID STREQUAL "ARM64")
+        set(PRISMATIX_TARGET_TRIPLE "aarch64-pc-windows-msvc")
     elseif(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(PRISMATIX_TARGET_TRIPLE "x86_64-pc-windows-msvc")
     elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
@@ -99,6 +101,21 @@ target_link_libraries(PrismatiXRuntimeContracts PUBLIC
     nlohmann_json::nlohmann_json
 )
 
+# Whether the shadercross the build runs (and the Packager links) has the
+# DirectX Shader Compiler. Microsoft publishes it for Windows and x64 Linux
+# only; SDL_shadercross's package config records it (SDLSHADERCROSS_DXC,
+# vcpkg/overlay-ports/sdl3-shadercross). Without it the built-in shaders
+# carry no DXIL (only Windows Players use it), and the Packager makes DXIL
+# for Windows distributions with an external dxc (PRISMATIX_DXC).
+if(DEFINED SDLSHADERCROSS_DXC)
+    set(PRISMATIX_SHADERCROSS_DXIL ${SDLSHADERCROSS_DXC})
+elseif(CMAKE_HOST_APPLE OR (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND
+       CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$"))
+    set(PRISMATIX_SHADERCROSS_DXIL OFF)
+else()
+    set(PRISMATIX_SHADERCROSS_DXIL ON)
+endif()
+
 if(NOT EMSCRIPTEN)
 add_library(PrismatiXSDK STATIC
     Engine/SDK/Packager.cpp
@@ -128,6 +145,12 @@ else()
         SDL3_shadercross::SDL3_shadercross)
     target_compile_definitions(PrismatiXSDK PRIVATE
         PRISMATIX_OFFLINE_SHADER_COMPILER=1)
+    # Public so the packaging tests expect the same shader formats.
+    if(PRISMATIX_SHADERCROSS_DXIL)
+        target_compile_definitions(PrismatiXSDK PUBLIC PRISMATIX_PACKAGER_LINKED_DXC=1)
+    else()
+        target_compile_definitions(PrismatiXSDK PUBLIC PRISMATIX_PACKAGER_LINKED_DXC=0)
+    endif()
 endif()
 if(TARGET MbedTLS::mbedcrypto)
     target_link_libraries(PrismatiXSDK PUBLIC MbedTLS::mbedcrypto)
@@ -235,7 +258,7 @@ if(NOT EMSCRIPTEN)
         set(dxil "${PRISMATIX_BUILTIN_SHADER_DIR}/${stem}.frag.dxil")
         set(msl "${PRISMATIX_BUILTIN_SHADER_DIR}/${stem}.frag.msl")
         set(generated "${PRISMATIX_BUILTIN_SHADER_DIR}/BuiltIn${name}Shaders.generated.cpp")
-        if(APPLE)
+        if(APPLE OR NOT PRISMATIX_SHADERCROSS_DXIL)
             add_custom_command(
                 OUTPUT "${spirv}" "${msl}"
                 COMMAND "${CMAKE_COMMAND}" -E make_directory "${PRISMATIX_BUILTIN_SHADER_DIR}"
@@ -656,18 +679,19 @@ if(UNIX)
     else()
         set(_PRISMATIX_RUNTIME_RPATH "$ORIGIN")
     endif()
-    set_target_properties(PrismatiXPackager PrismatiXPreviewHost PrismatiXPlayer
+    set_target_properties(PrismatiXPackager PrismatiXPreviewHost PrismatiXPlayer PrismatiXPlayerQA
         PROPERTIES INSTALL_RPATH "${_PRISMATIX_RUNTIME_RPATH}")
     # A packed game keeps its libraries in <Name>.app/Contents/Frameworks
     # (macOS) or lib/ (Linux); the installed runtime keeps them beside the
     # Player. DT_RPATH rather than DT_RUNPATH, so libraries in lib/ also find
     # each other through the executable's search path.
     if(APPLE)
-        set_property(TARGET PrismatiXPlayer APPEND PROPERTY INSTALL_RPATH
+        set_property(TARGET PrismatiXPlayer PrismatiXPlayerQA APPEND PROPERTY INSTALL_RPATH
             "@executable_path/../Frameworks")
     else()
-        set_property(TARGET PrismatiXPlayer APPEND PROPERTY INSTALL_RPATH "$ORIGIN/lib")
+        set_property(TARGET PrismatiXPlayer PrismatiXPlayerQA APPEND PROPERTY INSTALL_RPATH "$ORIGIN/lib")
         target_link_options(PrismatiXPlayer PRIVATE "LINKER:--disable-new-dtags")
+        target_link_options(PrismatiXPlayerQA PRIVATE "LINKER:--disable-new-dtags")
     endif()
     install(TARGETS PrismatiXPackager PrismatiXPreviewHost PrismatiXPlayer
         RUNTIME_DEPENDENCY_SET PrismatiXRuntimeDependencies
@@ -693,6 +717,13 @@ else()
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXRuntime
     )
 endif()
+# The QA Player, laid out like the shipped one, only through the PrismatiXQA
+# component and never with a plain `cmake --install`: CI packs it as another
+# platform's Player to launch cross-packed games on their own systems
+# (.github/workflows/ci.yml, cross-pack-launch). Games never ship it.
+install(TARGETS PrismatiXPlayerQA
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXQA EXCLUDE_FROM_ALL
+)
 install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/install/runtime-manifest.json"
     "${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
@@ -1324,7 +1355,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID)
     set(PRISMATIX_TEST_EFFECT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/test-effects")
     set(PRISMATIX_TEST_EFFECT_SOURCE
         "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/Effects/raw-rotate.frag.hlsl")
-    if(APPLE)
+    if(APPLE OR NOT PRISMATIX_SHADERCROSS_DXIL)
         add_custom_command(
             OUTPUT "${PRISMATIX_TEST_EFFECT_DIR}/raw-rotate.spv" "${PRISMATIX_TEST_EFFECT_DIR}/raw-rotate.msl"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${PRISMATIX_TEST_EFFECT_DIR}"

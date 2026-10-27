@@ -18,6 +18,13 @@ if(VCPKG_TARGET_IS_OSX)
     set(VCPKG_BUILD_TYPE release)
     set(SDLSHADERCROSS_DXC_OPTION "-DSDLSHADERCROSS_DXC=OFF")
     set(SDLSHADERCROSS_GLSLANG_OPTION "-DSDLSHADERCROSS_GLSLANG=ON")
+elseif(VCPKG_TARGET_IS_LINUX AND VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
+    # Microsoft publishes the DirectX Shader Compiler for Windows and x64
+    # Linux only (vcpkg's directx-dxc supports nothing else), so the arm64
+    # Linux Packager compiles HLSL with glslang, like macOS, and makes DXIL
+    # with an external dxc when one is installed (PRISMATIX_DXC).
+    set(SDLSHADERCROSS_DXC_OPTION "-DSDLSHADERCROSS_DXC=OFF")
+    set(SDLSHADERCROSS_GLSLANG_OPTION "-DSDLSHADERCROSS_GLSLANG=ON")
 else()
     set(SDLSHADERCROSS_DXC_OPTION "-DSDLSHADERCROSS_DXC=ON")
     set(SDLSHADERCROSS_GLSLANG_OPTION "-DSDLSHADERCROSS_GLSLANG=OFF")

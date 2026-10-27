@@ -43,6 +43,16 @@
 #include "Engine/SDK/RuntimeIr.h"
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/Support/Utf8Path.h"
+
+// PrismatiXSDK defines it (whether SDL_shadercross links the DirectX Shader
+// Compiler); the fallback matches Packager.cpp's.
+#ifndef PRISMATIX_PACKAGER_LINKED_DXC
+#if defined(__APPLE__)
+#define PRISMATIX_PACKAGER_LINKED_DXC 0
+#else
+#define PRISMATIX_PACKAGER_LINKED_DXC 1
+#endif
+#endif
 #include "Engine/UI/UiApplication.h"
 #include "Engine/UI/UIContext.h"
 #include "Engine/UI/Widgets.h"
@@ -3031,11 +3041,10 @@ int main() {
         suite.Require(effectIterator != manifest.manifest.customEffects.end(),
                       "stage custom effect remains in packaged metadata");
         const auto& effect = *effectIterator;
-#ifdef __APPLE__
-        constexpr std::size_t expectedArtifactCount = 2;
-#else
-        constexpr std::size_t expectedArtifactCount = 3;
-#endif
+        // DXIL comes from the linked DirectX Shader Compiler; a Packager
+        // without one (macOS, arm64 Linux) makes DXIL only for Windows.
+        constexpr bool expectDxil = PRISMATIX_PACKAGER_LINKED_DXC != 0;
+        const std::size_t expectedArtifactCount = expectDxil ? 3 : 2;
         suite.Expect(effect.id == "dream-tone" && effect.targetLayer == "stage" &&
                          effect.schemaRevision == 1 &&
                          effect.samplerCount == 1 &&
@@ -3051,15 +3060,14 @@ int main() {
         const bool commonArtifacts =
             archive.Contains("Shaders/dream-tone/fragment.spv") &&
             archive.Contains("Shaders/dream-tone/fragment.msl");
-#ifdef __APPLE__
-        suite.Expect(commonArtifacts &&
-                         !archive.Contains("Shaders/dream-tone/fragment.dxil"),
-                     "macOS package carries reflected SPIR-V and native MSL without a fake DXIL artifact");
-#else
-        suite.Expect(commonArtifacts &&
-                         archive.Contains("Shaders/dream-tone/fragment.dxil"),
-                     "all release shader formats are packaged on DXC-capable hosts");
-#endif
+        if (!expectDxil)
+            suite.Expect(commonArtifacts &&
+                             !archive.Contains("Shaders/dream-tone/fragment.dxil"),
+                         "a package for this host carries reflected SPIR-V and native MSL without a fake DXIL artifact");
+        else
+            suite.Expect(commonArtifacts &&
+                             archive.Contains("Shaders/dream-tone/fragment.dxil"),
+                         "all release shader formats are packaged on DXC-capable hosts");
         suite.Expect(!archive.Contains("Effects/dream-tone.frag.hlsl"),
                      "Player package does not contain injectable shader source");
 #ifdef _WIN32

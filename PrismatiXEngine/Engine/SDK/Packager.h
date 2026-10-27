@@ -92,8 +92,8 @@ struct PackageRequest {
     bool platformLayout = false;
     // macOS CFBundleIdentifier; derived from gameId when empty.
     std::string bundleIdentifier;
-    // The desktop platform the distribution is for (win32-x64, linux-x64,
-    // darwin-x64 or darwin-arm64): its layout, runtime libraries and shader
+    // The desktop platform the distribution is for (win32-x64, win32-arm64,
+    // linux-x64, linux-arm64, darwin-x64 or darwin-arm64): its layout, runtime libraries and shader
     // formats, with playerExecutable that platform's Player. Empty: the host.
     std::string targetPlatform;
     std::string title;

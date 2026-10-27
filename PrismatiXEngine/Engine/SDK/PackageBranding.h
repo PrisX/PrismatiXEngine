@@ -174,8 +174,8 @@ enum class LayoutPlatform { Windows, MacOS, Linux, Other };
 [[nodiscard]] LayoutPlatform HostLayoutPlatform();
 
 // The desktop platforms a distribution can be packed for, as Node names them
-// (`${process.platform}-${process.arch}`): win32-x64, linux-x64, darwin-x64
-// and darwin-arm64. nullopt for anything else.
+// (`${process.platform}-${process.arch}`): win32-x64, win32-arm64, linux-x64,
+// linux-arm64, darwin-x64 and darwin-arm64. nullopt for anything else.
 [[nodiscard]] std::optional<LayoutPlatform> TargetLayoutPlatform(std::string_view target);
 // Why `executable` cannot be the Player of `target` (a PE image of the wrong
 // machine, an ELF file for macOS, ...), or nullopt when it can.
