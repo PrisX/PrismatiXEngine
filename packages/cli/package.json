@@ -29,6 +29,10 @@
     "prismatix": "./dist/src/cli.js"
   },
   "exports": {
+    "./api": {
+      "types": "./dist/src/api.d.ts",
+      "default": "./dist/src/api.js"
+    },
     "./test": {
       "types": "./dist/src/qa-client.d.ts",
       "default": "./dist/src/qa-client.js"
