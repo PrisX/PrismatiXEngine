@@ -253,6 +253,8 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- `parseStory` reads its nodes from the Story syntax blocks, so the compiler
+  and editors share one grammar; its nodes and diagnostics are unchanged.
 - `run --at` no longer packs or drives `PrismatiXPlayerQA`: it starts the
   shipped Player from the `run --dev` pack (`.prismatix/run-qa`, and `run`'s
   `--player-qa` and `PXCLI1314`, are gone).

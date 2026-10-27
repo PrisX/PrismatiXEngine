@@ -5,6 +5,9 @@ import {buildStoryMacroLibrary, expandStoryMacros, type StoryMacroLibrary} from 
 import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression} from "./story-expression.js";
+import {isMalformedSpeakerLine, isStoryProseLine, parseStoryCst, readStoryChoiceOption, readStoryCommandHead,
+  readStoryProse, readStorySpeakerHead, storyCommandTakesNames, storyCstLines, storyInlineTextTagNames,
+  storyLineContinues, type StorySyntaxDocument, type StoryToken} from "./story-syntax-parse.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
 import type {
@@ -104,23 +107,24 @@ interface SourceLine {
   readonly byteOffset: number;
 }
 
-function sourceLines(text: string): SourceLine[] {
+/**
+ * The lines of a parsed Story as parseStory numbers them: offsets after a
+ * BOM, a `\r` that ends the file without a `\n` dropped, and an empty line
+ * after a final line break.
+ */
+function sourceLines(syntax: StorySyntaxDocument): SourceLine[] {
+  const {lines, ends} = storyCstLines(syntax);
   const result: SourceLine[] = [];
   let offset = 0;
   let byteOffset = 0;
-  let line = 1;
-  while (offset < text.length) {
-    const newline = text.indexOf("\n", offset);
-    const end = newline < 0 ? text.length : newline;
-    const raw = text.slice(offset, end).replace(/\r$/u, "");
-    result.push({text: raw, line, offset, byteOffset});
-    if (newline < 0) break;
-    byteOffset += Buffer.byteLength(text.slice(offset, newline + 1), "utf8");
-    offset = newline + 1;
-    line += 1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const ending = ends[index]!;
+    const text = lines[index]!;
+    result.push({text: ending === "" ? text.replace(/\r$/u, "") : text, line: index + 1, offset, byteOffset});
+    offset += text.length + ending.length;
+    byteOffset += Buffer.byteLength(text, "utf8") + ending.length;
   }
-  if (text.length === 0 || text.endsWith("\n"))
-    result.push({text: "", line, offset: text.length, byteOffset});
+  if (syntax.finalNewline) result.push({text: "", line: lines.length + 1, offset, byteOffset});
   return result;
 }
 
@@ -191,55 +195,6 @@ function unknownVariableSpan(node: StoryNode, message: string | undefined, from:
     from !== undefined && from.start.line === node.span.start.line ? from.start.column - 1 : 0, fallback);
 }
 
-interface Token {
-  readonly raw: string;
-  readonly start: number;
-  readonly end: number;
-}
-
-function tokenizeCommand(value: string): {tokens: Token[]; error?: string} {
-  const tokens: Token[] = [];
-  let index = 0;
-  while (index < value.length) {
-    while (index < value.length && /[ \t\r\n]/u.test(value[index]!)) index += 1;
-    if (index >= value.length) break;
-    const start = index;
-    let quote = "";
-    let escaped = false;
-    let squareDepth = 0;
-    let objectDepth = 0;
-    while (index < value.length) {
-      const character = value[index]!;
-      if (escaped) {
-        escaped = false;
-      } else if (character === "\\" && quote !== "") {
-        escaped = true;
-      } else if (quote !== "") {
-        if (character === quote) quote = "";
-      } else if (character === "\"" || character === "'") {
-        quote = character;
-      } else if (character === "[") {
-        squareDepth += 1;
-      } else if (character === "]") {
-        squareDepth -= 1;
-        if (squareDepth < 0) return {tokens, error: "Unbalanced structured command argument"};
-      } else if (character === "{") {
-        objectDepth += 1;
-      } else if (character === "}") {
-        objectDepth -= 1;
-        if (objectDepth < 0) return {tokens, error: "Unbalanced structured command argument"};
-      } else if (/[ \t\r\n]/u.test(character) && squareDepth === 0 && objectDepth === 0) {
-        break;
-      }
-      index += 1;
-    }
-    if (quote !== "") return {tokens, error: "Unterminated quoted command argument"};
-    if (squareDepth !== 0 || objectDepth !== 0) return {tokens, error: "Unbalanced structured command argument"};
-    tokens.push({raw: value.slice(start, index), start, end: index});
-  }
-  return {tokens};
-}
-
 interface DecodedValue {
   readonly value: JsonValue;
   readonly error?: string;
@@ -271,7 +226,7 @@ function decodeValue(raw: string): DecodedValue {
   return {value: raw};
 }
 
-function parseArguments(path: string, line: SourceLine, tokens: readonly Token[],
+function parseArguments(path: string, line: SourceLine, tokens: readonly StoryToken[],
   diagnostics: AuthoringDiagnostic[], argumentBaseColumn: number,
   namedArguments = true): StoryArgument[] {
   const seenNames = new Set<string>();
@@ -299,109 +254,24 @@ function parseArguments(path: string, line: SourceLine, tokens: readonly Token[]
   });
 }
 
-const speakerTerminators = new Set(["[", "「", "『", "（", "(", "“"]);
-
-function validLiteralSpeaker(value: string): boolean {
-  return value.trim().length > 0 && Buffer.byteLength(value, "utf8") <= 512 &&
-    !/[\u0000-\u001f\u007f]/u.test(value);
-}
-
-/** Length of a bracketed `[...]` group starting at `start`, quote-aware. */
-function bracketLength(value: string, start: number): number | undefined {
-  let depth = 0;
-  let quote = "";
-  let escaped = false;
-  for (let index = start; index < value.length; index += 1) {
-    const character = value[index]!;
-    if (escaped) escaped = false;
-    else if (character === "\\" && quote !== "") escaped = true;
-    else if (quote !== "") { if (character === quote) quote = ""; }
-    else if (character === "\"" || character === "'") quote = character;
-    else if (character === "[") depth += 1;
-    else if (character === "]" && --depth === 0) return index - start + 1;
-  }
-  return undefined;
-}
-
-/** Prose ending in one unescaped backslash continues on the next line. */
-function continues(text: string): boolean {
-  const trailing = /\\+$/u.exec(text)?.[0].length ?? 0;
-  return trailing % 2 === 1;
-}
-
-/** Inline dialogue text tags; no command or macro may take these names. */
-const inlineTextTagNames = ["b", "i", "br", "font", "size", "color", "ruby",
-  "w", "speed", "nowait"] as const;
-
-// Inline text tags no command shares a name with: a line opening with one is
-// prose (`[b]Loud[/b] she said.`), not a command.
-const leadingTextTag = /^\[(?:\/?[bi]|br|\/(?:font|size|color|ruby)|(?:font|size|color|ruby)=[^\]]*|w [^\]]*|speed [^\]]*|\/speed|\/?nowait)\]/u;
-
-function isProse(trimmed: string): boolean {
-  return !trimmed.startsWith(";") && !trimmed.startsWith("*") &&
-    (!trimmed.startsWith("[") || leadingTextTag.test(trimmed));
-}
-
-/** A bare `[choice]` opens a block when its first option line follows. */
-function startsChoiceBlock(lines: readonly SourceLine[], from: number): boolean {
-  for (let index = from; index < lines.length; index += 1) {
-    const text = lines[index]!.text.trim();
-    if (text.length === 0 || text.startsWith(";")) continue;
-    return text.startsWith("-");
-  }
-  return false;
-}
-
-/**
- * One block option: `- text -> label`, optionally `scene=id`, and
- * `if <expression>` after the target. Quote the text (`- "a -> b" -> x`) when
- * it contains `->`. The node is an ordinary `[choice]` command.
- */
-function parseChoiceOption(path: string, line: SourceLine,
+/** Builds a `[choice]` node from one block option line, or reports why it is not one. */
+function choiceOptionNode(path: string, line: SourceLine,
   diagnostics: AuthoringDiagnostic[]): StoryNode | undefined {
   const trimmed = line.text.trim();
   const column = line.text.indexOf(trimmed) + 1;
   const lineSpan = span(path, line, column, column + trimmed.length);
-  const invalid = (message: string): undefined => {
-    diagnostics.push(error("PXSTORY1240", message, lineSpan));
+  const option = readStoryChoiceOption(trimmed);
+  if ("error" in option) {
+    diagnostics.push(error("PXSTORY1240", option.error, lineSpan));
     return undefined;
-  };
-  if (!trimmed.startsWith("-"))
-    return invalid("A [choice] block holds `- text -> label` lines");
-  const body = trimmed.slice(1).trimStart();
-  const bodyColumn = column + trimmed.length - body.length;
-  let label: string | undefined;
-  let afterLabel: number;
-  if (body.startsWith("\"")) {
-    let end = 1;
-    while (end < body.length && body[end] !== "\"") end += body[end] === "\\" ? 2 : 1;
-    try { label = JSON.parse(body.slice(0, end + 1)) as string; } catch { label = undefined; }
-    afterLabel = end + 1;
-    if (label === undefined || !body.slice(afterLabel).trimStart().startsWith("->"))
-      return invalid("A quoted choice text must be followed by -> label");
-    afterLabel = body.indexOf("->", afterLabel);
-  } else {
-    afterLabel = body.indexOf("->");
-    if (afterLabel < 0) return invalid("A choice option needs -> and a label: `- text -> label`");
-    label = body.slice(0, afterLabel).trim();
   }
-  if (label.length === 0) return invalid("A choice option needs text before ->");
-  let rest = body.slice(afterLabel + 2);
-  let restColumn = bodyColumn + afterLabel + 2;
-  const leading = rest.length - rest.trimStart().length;
-  rest = rest.trimStart();
-  restColumn += leading;
-  // `if` starts the condition, which runs to the end of the line.
-  const condition = /(?:^|\s)if\s+(\S.*)$/u.exec(rest);
-  const flow = condition === undefined || condition === null ? rest
-    : rest.slice(0, condition.index).trimEnd();
-  const tokenized = tokenizeCommand(flow);
-  if (tokenized.error !== undefined) return invalid(tokenized.error);
-  const flowArguments = parseArguments(path, line, tokenized.tokens, diagnostics, restColumn);
-  const textSpan = span(path, line, bodyColumn, bodyColumn + Math.max(1, afterLabel));
-  const expression = condition?.[1]?.trim();
+  const bodyColumn = column + option.bodyStart;
+  const restColumn = column + option.restStart;
+  const flowArguments = parseArguments(path, line, option.targetTokens, diagnostics, restColumn);
+  const textSpan = span(path, line, bodyColumn, bodyColumn + Math.max(1, option.arrow));
+  const expression = option.condition;
   const expressionColumn = expression === undefined ? 0
-    : restColumn + rest.lastIndexOf(expression);
+    : restColumn + option.rest.lastIndexOf(expression);
   return {
     id: `story-${stableId(`${path}:${line.offset}:${trimmed}`)}`,
     kind: "command",
@@ -409,7 +279,7 @@ function parseChoiceOption(path: string, line: SourceLine,
     raw: line.text,
     name: "choice",
     arguments: [
-      {name: "text", raw: label, value: label, span: textSpan},
+      {name: "text", raw: option.text, value: option.text, span: textSpan},
       ...flowArguments,
       ...(expression === undefined ? [] : [{name: "if", raw: expression, value: expression,
         span: span(path, line, expressionColumn, expressionColumn + expression.length)}]),
@@ -417,6 +287,22 @@ function parseChoiceOption(path: string, line: SourceLine,
   };
 }
 
+interface ActiveSpeaker {
+  readonly name: string;
+  readonly literal: boolean;
+  readonly display: boolean;
+}
+
+function speakerFields(speaker: ActiveSpeaker) {
+  return {name: speaker.name, ...(speaker.literal ? {literalSpeaker: true} : {}),
+    ...(speaker.display ? {displaySpeaker: true} : {})};
+}
+
+/**
+ * Reads a Story into nodes and diagnostics. The source is first parsed into
+ * its syntax blocks (story-syntax-parse.ts), the ones editors show, so there
+ * is one grammar; this reads each block's meaning.
+ */
 export function parseStory(text: string, path = "Story/untitled.pxstory"): StoryDocument {
   const diagnostics: AuthoringDiagnostic[] = [];
   const nodes: StoryNode[] = [];
@@ -424,212 +310,186 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     diagnostics.push(error("PXSTORY1001", "Story exceeds the 16 MiB limit"));
     return {path, nodes, diagnostics};
   }
-  if (text.startsWith("﻿")) {
-    diagnostics.push(error("PXSTORY1002", "Story must be UTF-8 without a BOM"));
-    text = text.slice(1);
-  }
+  if (text.startsWith("﻿")) diagnostics.push(error("PXSTORY1002", "Story must be UTF-8 without a BOM"));
 
-  let activeSpeaker: {readonly name: string; readonly literal: boolean;
-    readonly display: boolean} | undefined;
-  const lines = sourceLines(text);
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const line = lines[lineIndex]!;
+  const syntax = parseStoryCst(text);
+  const lines = sourceLines(syntax);
+  const texts = lines.map((line) => line.text);
+  let activeSpeaker: ActiveSpeaker | undefined;
+
+  /**
+   * The line at `index`; prose ending in `\` takes the next non-blank lines
+   * too, so one displayed line may span several source lines.
+   */
+  const logical = (index: number) => {
+    const line = lines[index]!;
     let trimmed = line.text.trim();
-    if (trimmed.length === 0) {
-      activeSpeaker = undefined;
-      continue;
-    }
     const startColumn = line.text.indexOf(trimmed) + 1;
     let lineSpan = span(path, line, startColumn, startColumn + trimmed.length);
     let raw = line.text;
-    // One displayed line may span several source lines: `text\` joins the
-    // next non-blank line with a newline, so long prose stays readable.
     let prose = trimmed;
-    if (isProse(trimmed) && continues(trimmed)) {
-      const parts = [trimmed.slice(0, -1).trimEnd()];
-      let last = line;
-      while (continues(last.text.trim()) && lineIndex + 1 < lines.length &&
-             lines[lineIndex + 1]!.text.trim().length > 0) {
-        lineIndex += 1;
-        last = lines[lineIndex]!;
-        const next = last.text.trim();
-        parts.push(continues(next) ? next.slice(0, -1).trimEnd() : next);
-        raw += `\n${last.text}`;
-      }
-      prose = parts.join("\n");
+    let end = index;
+    if (isStoryProseLine(trimmed) && storyLineContinues(trimmed)) {
+      const read = readStoryProse(texts, index);
+      end = read.end;
+      prose = read.text;
+      raw = texts.slice(index, end + 1).join("\n");
       trimmed = raw.trim();
-      const lastText = last.text.trimEnd();
+      const lastText = lines[end]!.text.trimEnd();
       lineSpan = {path, start: lineSpan.start,
-        end: span(path, last, lastText.length + 1, lastText.length + 1).end};
+        end: span(path, lines[end]!, lastText.length + 1, lastText.length + 1).end};
     }
     // Deterministic fallback for unannotated source. Published save/seen
     // identity can be pinned independently of path, offset, and prose with
     // an [id ...] directive immediately before an observable operation.
     const id = `story-${stableId(`${path}:${line.offset}:${trimmed}`)}`;
-    if (trimmed.startsWith(";")) {
-      nodes.push({id, kind: "comment", span: lineSpan, raw, text: trimmed.slice(1).trim()});
-      continue;
+    return {line, trimmed, prose, raw, startColumn, lineSpan, id, end};
+  };
+
+  /** Prose: the active speaker's line, or narration. Returns the last line it took. */
+  const proseNode = (index: number): number => {
+    const at = logical(index);
+    nodes.push({
+      id: at.id,
+      kind: activeSpeaker === undefined ? "narration" : "dialogue",
+      span: at.lineSpan,
+      raw: at.raw,
+      text: at.prose,
+      ...(activeSpeaker === undefined ? {} : speakerFields(activeSpeaker)),
+    });
+    return at.end;
+  };
+
+  /**
+   * `@alias` starts a speaker block; `@alias text` speaks exactly one line.
+   * Quoted and non-identifier names (`@"A B"`, `@湊`) are display names
+   * rather than character aliases.
+   */
+  const speakerNode = (index: number): void => {
+    const at = logical(index);
+    const head = readStorySpeakerHead(at.prose);
+    if (head.error !== undefined || head.name === undefined) {
+      if (head.error !== undefined) diagnostics.push(error(head.error.code, head.error.message, at.lineSpan));
+      activeSpeaker = undefined;
+      return;
     }
-    if (trimmed.startsWith("*")) {
-      const name = trimmed.slice(1).trim();
-      if (!identifierPattern.test(name)) diagnostics.push(error("PXSTORY1010", "Label must be a stable identifier", lineSpan));
-      nodes.push({id, kind: "label", span: lineSpan, raw, name});
-      continue;
+    const options = head.optionTokens === undefined ? undefined
+      : parseArguments(path, at.line, head.optionTokens, diagnostics, at.startColumn + head.optionsAt! + 2);
+    const speaker = {name: head.name, literal: head.literal, display: head.display};
+    if (head.rest.length === 0) {
+      if (options !== undefined) diagnostics.push(error("PXSTORY1018",
+        "Speaker options apply to one line; write its text after them", at.lineSpan));
+      activeSpeaker = speaker;
+      nodes.push({id: at.id, kind: "speaker", span: at.lineSpan, raw: at.raw, ...speakerFields(speaker)});
+    } else {
+      activeSpeaker = undefined;
+      nodes.push({id: at.id, kind: "dialogue", span: at.lineSpan, raw: at.raw, text: head.rest,
+        ...speakerFields(speaker), ...(options === undefined ? {} : {options})});
     }
-    if (trimmed.startsWith("@")) {
-      // `@alias` starts a speaker block; `@alias text` speaks exactly one
-      // line. Quoted and non-identifier names (`@"A B"`, `@湊`) are
-      // display names rather than character aliases.
-      const body = prose.slice(1);
-      let cursor = body.length - body.trimStart().length;
-      let name: string | undefined;
-      let literal = false;
-      let display = false;
-      if (body[cursor] === "\"") {
-        let end = cursor + 1;
-        while (end < body.length && body[end] !== "\"") end += body[end] === "\\" ? 2 : 1;
-        let parsed: unknown;
-        try { parsed = JSON.parse(body.slice(cursor, end + 1)) as unknown; }
-        catch { parsed = undefined; }
-        if (typeof parsed === "string" && validLiteralSpeaker(parsed)) name = parsed;
-        literal = true;
-        cursor = end + 1;
-      } else {
-        const begin = cursor;
-        while (cursor < body.length && !/\s/u.test(body[cursor]!) &&
-               !speakerTerminators.has(body[cursor]!)) cursor += 1;
-        const authored = body.slice(begin, cursor);
-        literal = !identifierPattern.test(authored);
-        display = literal;
-        if (authored.length > 0 && (!literal || validLiteralSpeaker(authored))) name = authored;
-      }
-      if (name === undefined) {
-        diagnostics.push(error(literal ? "PXSTORY1015" : "PXSTORY1011", literal
-          ? "Literal speaker must be a non-empty name of at most 512 UTF-8 bytes"
-          : "Speaker must be a character alias or display name", lineSpan));
+  };
+
+  /** A command line's name and arguments, or undefined after reporting why it is not one. */
+  const commandHead = (index: number) => {
+    const at = logical(index);
+    const head = readStoryCommandHead(at.trimmed);
+    if (head.error !== undefined) {
+      diagnostics.push(error(head.error.code, head.error.message, at.lineSpan));
+      return undefined;
+    }
+    const [command, ...argumentTokens] = head.tokens;
+    const parsedArguments = parseArguments(path, at.line, argumentTokens, diagnostics,
+      at.startColumn + head.textStart, storyCommandTakesNames(command!.raw));
+    return {at, name: command!.raw, parsedArguments};
+  };
+
+  let index = 0;
+  for (const block of syntax.blocks) {
+    const start = index;
+    index += block.lines.length;
+    switch (block.kind) {
+      case "blank":
         activeSpeaker = undefined;
-        continue;
+        break;
+      case "comment": {
+        const at = logical(start);
+        nodes.push({id: at.id, kind: "comment", span: at.lineSpan, raw: at.raw, text: at.trimmed.slice(1).trim()});
+        break;
       }
-      let options: StoryArgument[] | undefined;
-      if (body[cursor] === "[") {
-        const length = bracketLength(body, cursor);
-        const tokenized = length === undefined ? undefined
-          : tokenizeCommand(body.slice(cursor + 1, cursor + length - 1));
-        if (length === undefined || tokenized === undefined || tokenized.error !== undefined) {
-          diagnostics.push(error("PXSTORY1013",
-            tokenized?.error ?? "Speaker options are missing a closing bracket", lineSpan));
-          activeSpeaker = undefined;
-          continue;
+      case "label": {
+        const at = logical(start);
+        const name = at.trimmed.slice(1).trim();
+        if (!identifierPattern.test(name)) diagnostics.push(error("PXSTORY1010", "Label must be a stable identifier", at.lineSpan));
+        nodes.push({id: at.id, kind: "label", span: at.lineSpan, raw: at.raw, name});
+        break;
+      }
+      case "narration":
+        if (isMalformedSpeakerLine(block)) speakerNode(start);
+        else proseNode(start);
+        break;
+      case "dialogue":
+        speakerNode(start);
+        break;
+      case "speaker":
+        speakerNode(start);
+        for (let line = start + 1; line < index; line += 1) line = proseNode(line);
+        break;
+      case "command": {
+        const command = commandHead(start);
+        if (command === undefined) break;
+        if (command.name === "endchoice") {
+          diagnostics.push(error("PXSTORY1241", "[endchoice] closes no [choice] block", command.at.lineSpan));
+          break;
         }
-        options = parseArguments(path, line, tokenized.tokens, diagnostics,
-          startColumn + cursor + 2);
-        cursor += length;
+        if (command.name === "endcredits") {
+          diagnostics.push(error("PXSTORY1270", "[endcredits] closes no [credits] block", command.at.lineSpan));
+          break;
+        }
+        nodes.push({id: command.at.id, kind: "command", span: command.at.lineSpan, raw: command.at.raw,
+          name: command.name, arguments: command.parsedArguments});
+        break;
       }
-      const spoken = body.slice(cursor).trim();
-      const speakerFields = {name, ...(literal ? {literalSpeaker: true} : {}),
-        ...(display ? {displaySpeaker: true} : {})};
-      if (spoken.length === 0) {
-        if (options !== undefined) diagnostics.push(error("PXSTORY1018",
-          "Speaker options apply to one line; write its text after them", lineSpan));
-        activeSpeaker = {name, literal, display};
-        nodes.push({id, kind: "speaker", span: lineSpan, raw, ...speakerFields});
-      } else {
-        activeSpeaker = undefined;
-        nodes.push({id, kind: "dialogue", span: lineSpan, raw, text: spoken,
-          ...speakerFields, ...(options === undefined ? {} : {options})});
-      }
-      continue;
-    }
-    if (trimmed.startsWith("[") && !isProse(trimmed)) {
-      if (!trimmed.endsWith("]")) {
-        diagnostics.push(error("PXSTORY1012", "Command is missing a closing bracket", lineSpan));
-        continue;
-      }
-      const inside = trimmed.slice(1, -1);
-      const leadingWhitespace = inside.length - inside.trimStart().length;
-      const commandText = inside.trim();
-      const tokenized = tokenizeCommand(commandText);
-      if (tokenized.error !== undefined || tokenized.tokens.length === 0) {
-        diagnostics.push(error("PXSTORY1013", tokenized.error ?? "Command name is required", lineSpan));
-        continue;
-      }
-      const [command, ...argumentTokens] = tokenized.tokens;
-      const parsedArguments = parseArguments(path, line, argumentTokens, diagnostics,
-        startColumn + 1 + leadingWhitespace, command!.raw !== "if" && command!.raw !== "elseif");
-      if (command!.raw === "choice" && argumentTokens.length === 0 &&
-          startsChoiceBlock(lines, lineIndex + 1)) {
+      case "choice": {
         // [choice] / `- text -> label` lines / [endchoice]: each option is an
         // ordinary [choice text=... goto=...] node with its own identity.
-        let end = lineIndex + 1;
+        const command = commandHead(start)!;
+        const closed = block.lines.at(-1)!.trim() === "[endchoice]";
         let options = 0;
-        for (; end < lines.length; end += 1) {
-          const optionLine = lines[end]!;
-          const optionText = optionLine.text.trim();
-          if (optionText === "[endchoice]") break;
+        for (let line = start + 1; line < (closed ? index - 1 : lines.length); line += 1) {
+          const optionText = texts[line]!.trim();
           if (optionText.length === 0 || optionText.startsWith(";")) continue;
-          const option = parseChoiceOption(path, optionLine, diagnostics);
+          const option = choiceOptionNode(path, lines[line]!, diagnostics);
           if (option !== undefined) {
             nodes.push(option);
             options += 1;
           }
         }
-        if (end >= lines.length)
-          diagnostics.push(error("PXSTORY1241", "[choice] block is missing its [endchoice]", lineSpan));
+        if (!closed)
+          diagnostics.push(error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan));
         else if (options === 0)
-          diagnostics.push(error("PXSTORY1242", "[choice] block has no options", lineSpan));
+          diagnostics.push(error("PXSTORY1242", "[choice] block has no options", command.at.lineSpan));
         activeSpeaker = undefined;
-        lineIndex = end;
-        continue;
+        break;
       }
-      if (command!.raw === "endchoice") {
-        diagnostics.push(error("PXSTORY1241", "[endchoice] closes no [choice] block", lineSpan));
-        continue;
-      }
-      if (command!.raw === "endcredits") {
-        diagnostics.push(error("PXSTORY1270", "[endcredits] closes no [credits] block", lineSpan));
-        continue;
-      }
-      if (command!.raw === "macro" || command!.raw === "credits") {
+      case "macro":
+      case "credits": {
         // A macro body stays source text; each call parses it after
         // substitution. A credits body is the roll, one item per line.
-        const name = command!.raw;
+        const command = commandHead(start)!;
+        const name = block.kind;
         const close = `[end${name}]`;
-        let end = lineIndex + 1;
-        while (end < lines.length && lines[end]!.text.trim() !== close) end += 1;
-        if (end >= lines.length)
+        const end = block.closed ? index - 1 : lines.length;
+        if (!block.closed)
           diagnostics.push(error(name === "macro" ? "PXSTORY1190" : "PXSTORY1270",
-            `${name} is missing its ${close}`, lineSpan));
-        const body = lines.slice(lineIndex + 1, end).map((bodyLine) => bodyLine.text).join("\n");
+            `${name} is missing its ${close}`, command.at.lineSpan));
+        const body = texts.slice(start + 1, end).join("\n");
         const last = lines[Math.min(end, lines.length - 1)]!;
-        nodes.push({id, kind: "command", raw, name, arguments: parsedArguments, text: body,
-          span: {path, start: lineSpan.start,
+        nodes.push({id: command.at.id, kind: "command", raw: command.at.raw, name, arguments: command.parsedArguments,
+          text: body, span: {path, start: command.at.lineSpan.start,
             end: span(path, last, last.text.length + 1, last.text.length + 1).end}});
         activeSpeaker = undefined;
-        lineIndex = end;
-        continue;
+        break;
       }
-      nodes.push({
-        id,
-        kind: "command",
-        span: lineSpan,
-        raw,
-        name: command!.raw,
-        arguments: parsedArguments,
-      });
-      continue;
     }
-    nodes.push({
-      id,
-      kind: activeSpeaker === undefined ? "narration" : "dialogue",
-      span: lineSpan,
-      raw,
-      text: prose,
-      ...(activeSpeaker === undefined ? {} : {
-        name: activeSpeaker.name,
-        ...(activeSpeaker.literal ? {literalSpeaker: true} : {}),
-        ...(activeSpeaker.display ? {displaySpeaker: true} : {}),
-      }),
-    });
   }
   return {path, nodes, diagnostics};
 }
@@ -767,7 +627,7 @@ function normalizeExtensionArguments(node: StoryNode, descriptor: ExtensionComma
  * with one is prose, not a call. */
 function reservedMacroNames(extensions: readonly ExtensionManifest[] | undefined): Set<string> {
   return new Set([...builtinStoryCommands, ...Object.keys(builtinNamedArguments),
-    ...inlineTextTagNames,
+    ...storyInlineTextTagNames,
     ...(extensions ?? []).flatMap((extension) => (extension.commands ?? []).map((command) => command.id))]);
 }
 
