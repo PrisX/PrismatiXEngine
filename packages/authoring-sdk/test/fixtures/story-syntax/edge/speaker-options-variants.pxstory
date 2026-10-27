@@ -1,0 +1,6 @@
+@mira[face=smile] a
+@mira[face="big smile" size=2] b
+@mira[ face=smile ] c
+@mira[] d
+@mira[face='x y'] e
+@mira[a=[1,2] b={"k":1}] f

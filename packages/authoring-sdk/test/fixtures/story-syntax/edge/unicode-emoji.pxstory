@@ -1,0 +1,10 @@
+*start
+@mira Hello 😀 world 🎉
+@🙂 Emoji speaker
+Flags 🇯🇵🇹🇼 and family 👨‍👩‍👧‍👦 and skin 👍🏽
+; emoji comment 🌸
+[set mood="😀"]
+[choice]
+- 👍 -> yes
+- 👎 -> no
+[endchoice]

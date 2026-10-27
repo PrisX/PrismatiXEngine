@@ -1,0 +1,5 @@
+@mira 「gap before bracket」
+@mira「no gap」
+@mira  (two gap)
+@mira[x=1] 「after options」
+@mira[x=1]「after options tight」

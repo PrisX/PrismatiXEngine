@@ -1,0 +1,5 @@
+[choice]
+- "arrow -> inside" -> a
+- "quoted" -> b
+- "with \"escapes\"" -> c if x == 1
+[endchoice]

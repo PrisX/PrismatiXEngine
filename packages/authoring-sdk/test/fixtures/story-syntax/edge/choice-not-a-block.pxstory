@@ -1,0 +1,4 @@
+[choice]
+Not followed by an option.
+[choice text=Hello goto=a]
+[choice.wait]

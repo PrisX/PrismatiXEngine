@@ -1,0 +1,4 @@
+[choice]
+- A -> a
+  [endchoice]  
+[end]

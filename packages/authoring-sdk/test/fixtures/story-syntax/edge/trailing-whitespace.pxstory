@@ -1,0 +1,7 @@
+*start  
+[end]	
+Narration with trailing spaces   
+@mira hello 	 
+@mira  
+  Spoken line with spaces.  
+; comment 	

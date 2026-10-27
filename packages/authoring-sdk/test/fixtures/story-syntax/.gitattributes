@@ -1,0 +1,2 @@
+# Exact bytes matter here (CRLF, BOM, no final newline): git must not normalise them.
+* -text

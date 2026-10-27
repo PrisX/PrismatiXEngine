@@ -1,0 +1,6 @@
+[macro scream who line volume=150%]
+@{who} [speed 2]{line}[/speed]
+[se shout volume={volume}]
+[endmacro]
+[scream mira "Wait!"]
+[scream kei "Stop!" volume=100%]

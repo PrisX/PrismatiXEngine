@@ -53,6 +53,16 @@ The packages always carry the same version and pin each other exactly.
   instructions per second, load time and heap of a 100k-line story, and seek
   time in a 10k-line scene.
 
+- `@prismatix/authoring-sdk/story-syntax`: a lossless, browser-safe Story
+  syntax for editors. `parseStoryCst` reads a `.pxstory` into the blocks an
+  editor shows (labels, dialogue, speaker blocks, prose, commands with their
+  arguments as written, choice blocks, macro and credits bodies, comments,
+  blank lines) and `printStoryCst` writes it back byte for byte, keeping the
+  BOM and each line's own ending. `reparseStoryCst` re-parses only the lines
+  around an edit and always equals a full parse; `withStoryBlockChanges`,
+  `readStoryParam` and `writeStoryParam` edit one block or argument and keep
+  the author's spelling; `storySpeakerScopes` says whose line each prose
+  block is.
 - Play without packing media: `run --dev` and `run --at` leave pictures,
   sound, video and other non-document resources in the project folder and
   the Player reads them from there (`PRISMATIX_CONTENT_FALLBACK`, searched
@@ -341,6 +351,8 @@ The packages always carry the same version and pin each other exactly.
   operation's JSON once read. Session start 0.79 s to 0.52 s, heap kept
   112 to 64 MiB, peak heap while loading 174 to 130 MiB.
 
+- `parseStory` reads its nodes from the Story syntax blocks, so the compiler
+  and editors share one grammar; its nodes and diagnostics are unchanged.
 - `run --at` no longer packs or drives `PrismatiXPlayerQA`: it starts the
   shipped Player from the `run --dev` pack (`.prismatix/run-qa`, and `run`'s
   `--player-qa` and `PXCLI1314`, are gone).

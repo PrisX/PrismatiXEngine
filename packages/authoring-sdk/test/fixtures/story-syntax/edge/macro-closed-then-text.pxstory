@@ -1,0 +1,6 @@
+[macro m]
+body
+[endmacro]
+After.
+[macro m2]
+[endmacro]

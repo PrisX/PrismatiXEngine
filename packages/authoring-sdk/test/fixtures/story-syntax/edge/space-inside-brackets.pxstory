@@ -1,0 +1,4 @@
+[ end ]
+[  wait   1s  ]
+[show    mira    smile    left]
+[ set   score = 5 ]

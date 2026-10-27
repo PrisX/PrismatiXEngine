@@ -1,0 +1,11 @@
+; plain
+;no space
+;;double
+;    wide gap
+  ; indented
+;
+; [end] inside a comment
+; @mira not a speaker
+; *not_a_label
+;trailing backslash \
+; 日本語のコメント

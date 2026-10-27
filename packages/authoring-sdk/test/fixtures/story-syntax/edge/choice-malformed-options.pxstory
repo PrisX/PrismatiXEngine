@@ -1,0 +1,8 @@
+[choice]
+- no arrow here
+-> missing text
+- text ->
+- text -> a b c
+not an option line
+- ok -> a
+[endchoice]

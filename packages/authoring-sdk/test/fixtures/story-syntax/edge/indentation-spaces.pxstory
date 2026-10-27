@@ -1,0 +1,9 @@
+  *start
+  [show mira smile left]
+    @mira Hello there.
+    Indented narration.
+  ; indented comment
+  [choice]
+    - A -> a
+    - B -> b
+  [endchoice]

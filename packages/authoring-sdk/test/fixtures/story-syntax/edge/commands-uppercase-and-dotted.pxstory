@@ -1,0 +1,6 @@
+[Image.Hide name=a]
+[bgm.stop]
+[se.stop channel=2]
+[voice.stop]
+[nvl.clear]
+[ambience.stop fade=1s]
