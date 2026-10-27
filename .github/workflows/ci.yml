@@ -95,6 +95,22 @@ jobs:
           path: out/ci/runtime-linux.tar.gz
           if-no-files-found: error
           retention-days: 3
+      # cross-pack-launch packs a game with it on Windows and plays it here.
+      - name: Archive a Linux QA runtime (PrismatiXPlayerQA as its Player) for cross-pack-launch
+        if: matrix.sanitizers == 'OFF'
+        run: |
+          cmake --install out/ci/sdk-clang --prefix out/ci/qa-linux --component PrismatiXQA
+          cp -R out/ci/runtime-linux out/ci/runtime-linux-qa
+          cp out/ci/qa-linux/bin/PrismatiXPlayerQA out/ci/runtime-linux-qa/bin/PrismatiXPlayer
+          tar -czf out/ci/runtime-linux-qa.tar.gz -C out/ci/runtime-linux-qa .
+      - name: Publish the Linux QA runtime for cross-pack-launch
+        if: matrix.sanitizers == 'OFF'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-QA-Runtime-Linux-${{ github.run_id }}
+          path: out/ci/runtime-linux-qa.tar.gz
+          if-no-files-found: error
+          retention-days: 3
       - name: Publish Linux GPU visual matrix
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -217,6 +233,20 @@ jobs:
           path: out/ci/runtime-windows.tar.gz
           if-no-files-found: error
           retention-days: 3
+      - name: Archive a Windows QA runtime (PrismatiXPlayerQA as its Player) for cross-pack-launch
+        shell: bash
+        run: |
+          cmake --install out/ci/sdk-msvc --prefix out/ci/qa-windows --component PrismatiXQA
+          cp -R out/ci/runtime-windows out/ci/runtime-windows-qa
+          cp out/ci/qa-windows/bin/PrismatiXPlayerQA.exe out/ci/runtime-windows-qa/bin/PrismatiXPlayer.exe
+          tar -czf out/ci/runtime-windows-qa.tar.gz -C out/ci/runtime-windows-qa .
+      - name: Publish the Windows QA runtime for cross-pack-launch
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-QA-Runtime-Windows-${{ github.run_id }}
+          path: out/ci/runtime-windows-qa.tar.gz
+          if-no-files-found: error
+          retention-days: 3
       - name: Native Preview UI gate
         shell: pwsh
         run: |
@@ -280,6 +310,21 @@ jobs:
           path: out/ci/runtime-macos-arm64.tar.gz
           if-no-files-found: error
           retention-days: 3
+      - name: Archive an Apple silicon QA runtime (PrismatiXPlayerQA as its Player) for cross-pack-launch
+        if: matrix.architecture == 'arm64'
+        run: |
+          cmake --install out/ci/sdk-apple-clang --prefix out/ci/qa-macos --component PrismatiXQA
+          cp -R out/ci/runtime-macos out/ci/runtime-macos-arm64-qa
+          cp out/ci/qa-macos/bin/PrismatiXPlayerQA out/ci/runtime-macos-arm64-qa/bin/PrismatiXPlayer
+          tar -czf out/ci/runtime-macos-arm64-qa.tar.gz -C out/ci/runtime-macos-arm64-qa .
+      - name: Publish the Apple silicon QA runtime for cross-pack-launch
+        if: matrix.architecture == 'arm64'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-QA-Runtime-macOS-arm64-${{ github.run_id }}
+          path: out/ci/runtime-macos-arm64-qa.tar.gz
+          if-no-files-found: error
+          retention-days: 3
       - name: Publish macOS GPU visual matrix
         if: always() && matrix.exclude-labels == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -287,6 +332,65 @@ jobs:
           name: PrismatiX-GPU-Visual-macOS-${{ matrix.architecture }}-${{ github.run_id }}
           path: out/ci/visual/macos
           if-no-files-found: error
+          retention-days: 14
+
+  # Linux arm64 and Windows on Arm, built natively on GitHub's Arm64 runners
+  # with the same build, test suite and runtime bundle (installed prefix plus
+  # the clean-install author journey) as the x64 jobs. The release workflow
+  # builds @prismatix/native-linux-arm64 and @prismatix/native-win32-arm64
+  # the same way.
+  native-arm64:
+    name: Native runtime (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            triplet: arm64-linux
+            c-compiler: clang
+            cxx-compiler: clang++
+          - platform: win32-arm64
+            runner: windows-11-arm
+            triplet: arm64-windows
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-js
+      - uses: ./.github/actions/native-build
+        with:
+          triplet: ${{ matrix.triplet }}
+          build-dir: out/ci/sdk-arm64
+          c-compiler: ${{ matrix.c-compiler }}
+          cxx-compiler: ${{ matrix.cxx-compiler }}
+          vcpkg-install-root: out/ci/vcpkg/arm64
+      - uses: ./.github/actions/native-tests
+        with:
+          build-dir: out/ci/sdk-arm64
+          visual-output-dir: out/ci/visual/${{ matrix.platform }}
+      - uses: ./.github/actions/runtime-bundle
+        with:
+          build-dir: out/ci/sdk-arm64
+          prefix: out/ci/runtime-${{ matrix.platform }}
+      - name: Archive the ${{ matrix.platform }} runtime
+        shell: bash
+        run: tar -czf "out/ci/runtime-${{ matrix.platform }}.tar.gz" -C "out/ci/runtime-${{ matrix.platform }}" .
+      - name: Publish the ${{ matrix.platform }} runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-Runtime-${{ matrix.platform }}-${{ github.run_id }}
+          path: out/ci/runtime-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+      - name: Publish the ${{ matrix.platform }} GPU visual matrix
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-GPU-Visual-${{ matrix.platform }}-${{ github.run_id }}
+          path: out/ci/visual/${{ matrix.platform }}
+          if-no-files-found: ignore
           retention-days: 14
 
   # Packing for other platforms (docs/shipping.md, Packing for other
@@ -353,6 +457,115 @@ jobs:
             --packager out/ci/runtime-windows/bin/PrismatiXPackager.exe \
             --player out/ci/runtime-windows/bin/PrismatiXPlayer.exe \
             --cross linux-x64=out/ci/runtime-archives/linux/runtime-linux.tar.gz
+
+  # Cross-packed games launched on their own systems (scripts/cross-pack-launch.mjs).
+  # Linux packs Samples/Starter for Windows and Apple silicon, Windows packs it
+  # for Linux, each with the target's QA runtime (PrismatiXPlayerQA standing in
+  # for the Player, so `prismatix test` can drive it). Each archive is then
+  # unpacked on its own system and played until the title screen is idle.
+  cross-pack-launch-pack:
+    name: Cross-pack for launch checks (from ${{ matrix.host }})
+    needs: [linux-clang-sanitizer, windows-msvc-sdk, macos-apple-clang-sdk]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: linux
+            runner: ubuntu-latest
+          - host: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: ./.github/actions/setup-js
+      - name: Install Linux libraries for the native Packager
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-dependencies.sh
+      # The host's runtime (its Packager) and the targets' QA runtimes.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: "PrismatiX-*Runtime-*-${{ github.run_id }}"
+          path: out/ci/runtime-archives
+          merge-multiple: true
+      - name: Pack Samples/Starter for the other systems with their QA runtimes
+        shell: bash
+        env:
+          PX_HOST: ${{ matrix.host }}
+        run: |
+          mkdir -p "out/ci/runtime-$PX_HOST"
+          tar -xzf "out/ci/runtime-archives/runtime-$PX_HOST.tar.gz" -C "out/ci/runtime-$PX_HOST"
+          suffix=""
+          if [[ "$PX_HOST" == "windows" ]]; then suffix=".exe"; fi
+          if [[ "$PX_HOST" == "linux" ]]; then
+            cross=(--cross win32-x64=out/ci/runtime-archives/runtime-windows-qa.tar.gz
+                   --cross darwin-arm64=out/ci/runtime-archives/runtime-macos-arm64-qa.tar.gz)
+          else
+            cross=(--cross linux-x64=out/ci/runtime-archives/runtime-linux-qa.tar.gz)
+          fi
+          node scripts/cross-pack-launch.mjs pack \
+            --packager "out/ci/runtime-$PX_HOST/bin/PrismatiXPackager$suffix" \
+            --player "out/ci/runtime-$PX_HOST/bin/PrismatiXPlayer$suffix" \
+            "${cross[@]}" --out out/ci/cross-launch
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-Cross-Packed-from-${{ matrix.host }}-${{ github.run_id }}
+          path: out/ci/cross-launch
+          if-no-files-found: error
+          retention-days: 3
+
+  cross-pack-launch:
+    name: Launch the ${{ matrix.platform }} game packed on ${{ matrix.packed-on }}
+    needs: cross-pack-launch-pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: win32-x64
+            runner: windows-latest
+            packed-on: linux
+            archive: StarterGame-win32-x64.zip
+          - platform: darwin-arm64
+            runner: macos-15
+            packed-on: linux
+            archive: StarterGame-darwin-arm64.zip
+          - platform: linux-x64
+            runner: ubuntu-latest
+            packed-on: windows
+            archive: StarterGame-linux-x64.tar.gz
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: ./.github/actions/setup-js
+      - name: Install Linux display and audio libraries for the Player
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-dependencies.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: PrismatiX-Cross-Packed-from-${{ matrix.packed-on }}-${{ github.run_id }}
+          path: out/ci/cross-launch
+      - name: Unpack ${{ matrix.archive }} and play it to the title screen
+        shell: bash
+        env:
+          PX_ARCHIVE: out/ci/cross-launch/${{ matrix.archive }}
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            display=(xvfb-run -a)
+            export SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11
+          elif [[ "$RUNNER_OS" == "Windows" ]]; then
+            export SDL_AUDIO_DRIVER=dummy
+          fi
+          "${display[@]}" node scripts/cross-pack-launch.mjs launch --archive "$PX_ARCHIVE" --work out/ci/cross-launch/run
+      - name: Publish the title screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-Cross-Launch-${{ matrix.platform }}-${{ github.run_id }}
+          path: out/ci/cross-launch/run/results
+          if-no-files-found: warn
+          retention-days: 14
 
   emscripten-preview:
     runs-on: ubuntu-latest

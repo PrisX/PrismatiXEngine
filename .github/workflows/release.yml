@@ -1,7 +1,8 @@
 name: Release
 
 # Pushing a tag vX.Y.Z (matching every package version) builds and tests the
-# native runtime on each release platform (stripped on Linux and macOS, with
+# native runtime on each release platform (Windows x64 and Arm64, Linux x64
+# and arm64, macOS Intel and Apple silicon; stripped on Linux and macOS, with
 # the symbols kept as a release asset) and the Web Player (both renderers, on
 # Linux), assembles the npm packages (@prismatix/native-<platform>-<arch> per
 # platform, @prismatix/web-player, @prismatix/authoring-sdk,
@@ -94,9 +95,21 @@ jobs:
             runner: windows-latest
             triplet: x64-windows
             project-name: "繁中 專案 測試"
+          # Windows on Arm, built natively on GitHub's Arm64 Windows runner.
+          - platform: win32-arm64
+            runner: windows-11-arm
+            triplet: arm64-windows
+            project-name: first-game
           - platform: linux-x64
             runner: ubuntu-latest
             triplet: x64-linux
+            c-compiler: clang
+            cxx-compiler: clang++
+            project-name: first-game
+          # Linux arm64 (glibc), built natively on GitHub's Arm64 Ubuntu runner.
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            triplet: arm64-linux
             c-compiler: clang
             cxx-compiler: clang++
             project-name: first-game
@@ -260,8 +273,12 @@ jobs:
         include:
           - platform: win32-x64
             runner: windows-latest
+          - platform: win32-arm64
+            runner: windows-11-arm
           - platform: linux-x64
             runner: ubuntu-latest
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
           - platform: darwin-x64
             runner: macos-15-intel
           - platform: darwin-arm64
