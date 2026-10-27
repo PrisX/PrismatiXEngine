@@ -17,13 +17,16 @@
 #include "Engine/VN/Runtime/VariableStore.h"
 #include "Engine/VN/Runtime/VM.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <malloc.h>
 #include <memory>
+#include <new>
 #include <string>
 #include <utility>
 
@@ -33,6 +36,52 @@
 #include <windows.h>
 #include <psapi.h>
 #endif
+
+// Live and peak heap bytes, counted by replacing the global allocation
+// functions: process memory counters also include heap the allocator keeps
+// after a free, which hides what a data structure actually holds.
+namespace {
+std::atomic<std::int64_t> gLiveHeap{0};
+std::atomic<std::int64_t> gPeakHeap{0};
+
+std::size_t BlockSize(void* block) {
+#ifdef _WIN32
+    return _msize(block);
+#else
+    return malloc_usable_size(block);
+#endif
+}
+
+void* CountedAllocate(const std::size_t size) {
+    void* block = std::malloc(size == 0 ? 1 : size);
+    if (!block) throw std::bad_alloc();
+    const std::int64_t live = gLiveHeap += static_cast<std::int64_t>(BlockSize(block));
+    std::int64_t peak = gPeakHeap.load(std::memory_order_relaxed);
+    while (live > peak && !gPeakHeap.compare_exchange_weak(peak, live)) {}
+    return block;
+}
+
+void CountedFree(void* block) noexcept {
+    if (!block) return;
+    gLiveHeap -= static_cast<std::int64_t>(BlockSize(block));
+    std::free(block);
+}
+}  // namespace
+
+void* operator new(std::size_t size) { return CountedAllocate(size); }
+void* operator new[](std::size_t size) { return CountedAllocate(size); }
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
+    try { return CountedAllocate(size); } catch (...) { return nullptr; }
+}
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+    try { return CountedAllocate(size); } catch (...) { return nullptr; }
+}
+void operator delete(void* block) noexcept { CountedFree(block); }
+void operator delete[](void* block) noexcept { CountedFree(block); }
+void operator delete(void* block, std::size_t) noexcept { CountedFree(block); }
+void operator delete[](void* block, std::size_t) noexcept { CountedFree(block); }
+void operator delete(void* block, const std::nothrow_t&) noexcept { CountedFree(block); }
+void operator delete[](void* block, const std::nothrow_t&) noexcept { CountedFree(block); }
 
 namespace {
 
@@ -207,8 +256,11 @@ int BenchmarkLoad(const std::size_t lines) {
 
     // The whole Player path: Runtime IR text to a started session.
     const MemorySample before = SampleMemory();
+    const std::int64_t heapBefore = gLiveHeap.load();
+    gPeakHeap.store(heapBefore);
     double sessionSeconds = 0.0;
     MemorySample loaded;
+    std::int64_t heapLoaded = 0;
     {
         px::RuntimeSession session({headless.vfs, headless.audio, headless.renderer,
                                     headless.assets});
@@ -219,11 +271,16 @@ int BenchmarkLoad(const std::size_t lines) {
         }
         sessionSeconds = Seconds(Clock::now() - start);
         loaded = SampleMemory();
+        heapLoaded = gLiveHeap.load();
     }
-    std::cout << "load.session_ms " << sessionSeconds * 1000.0 << '\n';
+    std::cout << "load.session_ms " << sessionSeconds * 1000.0 << '\n'
+              << "load.heap_retained_mib "
+              << Mebibytes(static_cast<std::uint64_t>(heapLoaded - heapBefore)) << '\n'
+              << "load.heap_peak_mib "
+              << Mebibytes(static_cast<std::uint64_t>(gPeakHeap.load() - heapBefore)) << '\n';
 #ifdef _WIN32
-    std::cout << "load.retained_mib " << Mebibytes(loaded.privateBytes - before.privateBytes) << '\n'
-              << "load.peak_mib " << Mebibytes(loaded.peakPrivateBytes - before.privateBytes) << '\n';
+    std::cout << "load.private_retained_mib " << Mebibytes(loaded.privateBytes - before.privateBytes) << '\n'
+              << "load.private_peak_mib " << Mebibytes(loaded.peakPrivateBytes - before.privateBytes) << '\n';
 #endif
     return 0;
 }
