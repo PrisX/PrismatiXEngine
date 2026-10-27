@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -25,6 +26,9 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <SDL3/SDL_pixels.h>
+#include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_video.h>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -156,17 +160,23 @@ public:
                                    false);
         if (options.is_discarded() || !options.is_object()) options = Json::object();
         px::RuntimeConfig config;
+        // "memory" draws each frame into an RGBA buffer the host reads with
+        // px_preview_frame (SDL's dummy video and audio drivers and its
+        // software renderer), so the module never touches the DOM and can
+        // run in a Web Worker. "canvas" (the default) draws into a page
+        // canvas with WebGL and plays audio.
+        m_memorySurface = options.value("surface", std::string("canvas")) == "memory";
         const std::string canvasSelector =
             options.value("canvasSelector", std::string("#canvas"));
-        const bool validCanvasSelector =
-            canvasSelector.size() >= 2 && canvasSelector.size() <= 129 &&
-            canvasSelector.front() == '#' &&
-            std::isalpha(static_cast<unsigned char>(canvasSelector[1])) &&
-            std::all_of(canvasSelector.begin() + 2, canvasSelector.end(),
-                        [](const unsigned char value) {
-                            return std::isalnum(value) || value == '_' ||
-                                   value == '-';
-                        });
+        const bool validCanvasSelector = m_memorySurface ||
+            (canvasSelector.size() >= 2 && canvasSelector.size() <= 129 &&
+             canvasSelector.front() == '#' &&
+             std::isalpha(static_cast<unsigned char>(canvasSelector[1])) &&
+             std::all_of(canvasSelector.begin() + 2, canvasSelector.end(),
+                         [](const unsigned char value) {
+                             return std::isalnum(value) || value == '_' ||
+                                    value == '-';
+                         }));
         if (!validCanvasSelector) {
             m_protocol.Emit(
                 "crashed",
@@ -177,10 +187,16 @@ public:
             return;
         }
 #if defined(__EMSCRIPTEN__)
-        SDL_SetHint(SDL_HINT_EMSCRIPTEN_CANVAS_SELECTOR,
-                    canvasSelector.c_str());
-        SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT,
-                    canvasSelector.c_str());
+        if (m_memorySurface) {
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+            SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+            SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+        } else {
+            SDL_SetHint(SDL_HINT_EMSCRIPTEN_CANVAS_SELECTOR,
+                        canvasSelector.c_str());
+            SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT,
+                        canvasSelector.c_str());
+        }
 #endif
         config.title = "PrismatiX Studio Preview";
         config.width = std::max(1, options.value("width", 1280));
@@ -1741,10 +1757,16 @@ public:
             m_scriptHost->RenderRetained(
                 px::script::RenderPhase::AfterUI);
         m_runtime.EndFrame();
+        if (m_memorySurface) CaptureFrame();
         EmitFocus(false);
         (void)m_previewSession->Events();
         return 1;
     }
+
+    // The last frame a memory surface drew: {serial, width, height, RGBA
+    // pixels address in wasm32 memory} as four 32-bit words, valid until the
+    // next tick.
+    const std::uint32_t* Frame() const { return m_frameHeader.data(); }
 
     const char* DrainEvents() {
         m_drained = m_protocol.DrainEvents();
@@ -1753,6 +1775,29 @@ public:
 
 private:
     static constexpr std::size_t kRuntimeSnapshotItemLimit = 128;
+
+    // Copies the software renderer's window surface (what SDL presented)
+    // into m_frame as RGBA bytes.
+    void CaptureFrame() {
+        SDL_Window* window = m_runtime.GetWindow().Handle();
+        SDL_Surface* surface = window ? SDL_GetWindowSurface(window) : nullptr;
+        if (!surface || surface->w <= 0 || surface->h <= 0) return;
+        const std::size_t pitch = static_cast<std::size_t>(surface->w) * 4;
+        m_frame.resize(pitch * static_cast<std::size_t>(surface->h));
+        if (!SDL_ConvertPixels(surface->w, surface->h, surface->format,
+                               surface->pixels, surface->pitch,
+                               SDL_PIXELFORMAT_RGBA32, m_frame.data(),
+                               static_cast<int>(pitch)))
+            return;
+        // The window surface is XRGB: its unused byte is not opacity.
+        for (std::size_t alpha = 3; alpha < m_frame.size(); alpha += 4)
+            m_frame[alpha] = 0xff;
+        m_frameHeader = {m_frameHeader[0] + 1,
+                         static_cast<std::uint32_t>(surface->w),
+                         static_cast<std::uint32_t>(surface->h),
+                         static_cast<std::uint32_t>(
+                             reinterpret_cast<std::uintptr_t>(m_frame.data()))};
+    }
 
     struct ScriptCheckpoint {
         px::script::PendingCommandsState commands;
@@ -2931,6 +2976,9 @@ private:
     std::set<std::string> m_registeredRoutes;
     px::ui::SettingsPresentation m_previewSettings;
     bool m_runtimeFilesInstalled = false;
+    bool m_memorySurface = false;
+    std::vector<std::uint8_t> m_frame;
+    std::array<std::uint32_t, 4> m_frameHeader{};
     bool m_ready = false;
     bool m_paused = false;
     bool m_stopped = false;
@@ -2985,6 +3033,11 @@ EMSCRIPTEN_KEEPALIVE int px_preview_resize(const std::uintptr_t handle,
 EMSCRIPTEN_KEEPALIVE int px_preview_tick(const std::uintptr_t handle,
                                         const double nowMs) {
     return Instance(handle) ? Instance(handle)->Tick(nowMs) : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE const std::uint32_t* px_preview_frame(
+    const std::uintptr_t handle) {
+    return Instance(handle) ? Instance(handle)->Frame() : nullptr;
 }
 
 EMSCRIPTEN_KEEPALIVE const char* px_preview_drain_events(

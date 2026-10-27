@@ -65,4 +65,32 @@ assert.equal(rejected.accepted, false);
 assert.ok(rejected.events.some((event) =>
   event.diagnostics?.some((diagnostic) => diagnostic.code === "PXWASM-PROTOCOL-003")));
 
-console.log("PrismatiX WASM Preview protocol and Unicode parity passed");
+// The memory surface draws without a page: Node has no DOM, canvas or Web
+// Audio, as a Web Worker has none. A frame is RGBA at the requested size.
+const createSession = module.cwrap("px_preview_create", "number", ["string"]);
+const resize = module.cwrap("px_preview_resize", "number", ["number", "number", "number", "number", "number"]);
+const tick = module.cwrap("px_preview_tick", "number", ["number", "number"]);
+const frame = module.cwrap("px_preview_frame", "number", ["number"]);
+const drain = module.cwrap("px_preview_drain_events", "string", ["number"]);
+const destroy = module.cwrap("px_preview_destroy", null, ["number"]);
+const handle = createSession(JSON.stringify({surface: "memory", width: 320, height: 180,
+  logicalWidth: 1280, logicalHeight: 720}));
+assert.ok(handle, "px_preview_create returned no handle");
+const startup = JSON.parse(drain(handle));
+assert.ok(!startup.some((event) => event.type === "crashed"), JSON.stringify(startup));
+assert.ok(startup.some((event) => event.type === "state" && event.status === "ready"));
+assert.equal(resize(handle, 160, 90, 2, 1), 1);
+assert.equal(tick(handle, 0), 1);
+const header = frame(handle) >>> 2;
+assert.ok(header, "px_preview_frame returned no frame");
+const [serial, width, height, pixels] = module.HEAPU32.subarray(header, header + 4);
+assert.equal(serial, 1);
+assert.equal(width, 320);
+assert.equal(height, 180);
+const rgba = module.HEAPU8.subarray(pixels, pixels + width * height * 4);
+assert.ok(rgba.every((value, index) => index % 4 !== 3 || value === 255), "frame pixels are opaque");
+assert.equal(tick(handle, 16), 1);
+assert.equal(module.HEAPU32[(frame(handle) >>> 2)], 2);
+destroy(handle);
+
+console.log("PrismatiX WASM Preview protocol, Unicode parity and memory surface passed");
