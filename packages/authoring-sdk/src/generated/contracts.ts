@@ -1731,7 +1731,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       "nativePlatform": {
         "enum": [
           "win32-x64",
+          "win32-arm64",
           "linux-x64",
+          "linux-arm64",
           "darwin-x64",
           "darwin-arm64",
           "android-arm64"
@@ -1917,7 +1919,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       "platform": {
         "enum": [
           "win32-x64",
+          "win32-arm64",
           "linux-x64",
+          "linux-arm64",
           "darwin-x64",
           "darwin-arm64",
           "android-arm64",
@@ -6421,7 +6425,7 @@ export const contractHashes: Readonly<Record<string, string>> = {
   "extension-lock.schema.json": "842ae4c71560b8913c76ae1e03def3c416760edf93d3c522ebad7a570b18415f",
   "extension-package.schema.json": "bd7baa339d7a1b89d9cbd7d1db82aaabd104776712a6f270948220e6ec806ff5",
   "extension-registry.schema.json": "8e046a9e49d28b7867df3dee4024f8b53780ae06b24a5f0420cafa705c4abe98",
-  "extension.schema.json": "685fda8cb75bd2f89659718d9faeb8e96a64fda2503ed9daf4c51662efaa0234",
+  "extension.schema.json": "654bc590cf8a27ac8973568043f6deeff51838947d7b7165da32d1c5f481f880",
   "game.schema.json": "a2614c48076fc5e7554934e446f37319c556adb9f13a28f24c8592813f0dfd23",
   "locale.schema.json": "391e4abe7616d74554af376e2ae3563961215b1631cdd04faf5034016aaff774",
   "motion.schema.json": "6cc663c16bc82c6d966609bb2410bb2873ae43a16d5da3611234bec041d54268",

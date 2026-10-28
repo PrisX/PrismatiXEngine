@@ -230,7 +230,8 @@ test("native extensions: signed packs, consent, lock hashes, platform resolution
 
 test("Android: android-arm64 native packs, --platform android-arm64, and the APK's Plugins assets", async () => {
   assert.deepEqual(parseNativePlatformList("android-arm64,win32-x64"), ["android-arm64", "win32-x64"]);
-  assert.deepEqual(parseNativePlatformList("all"), ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64", "android-arm64"]);
+  assert.deepEqual(parseNativePlatformList("all"),
+    ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "android-arm64"]);
   assert.deepEqual(parseNativePlatformList("host", "linux-x64"), ["linux-x64"]);
   assert.throws(() => parseNativePlatformList("android-x64"), /Unknown platform "android-x64"/u);
   assert.equal(isAndroidAsset("Plugins/glow/libglow.so", "Player.exe"), true, "native files ride in assets/");
@@ -323,6 +324,92 @@ test("Android: android-arm64 native packs, --platform android-arm64, and the APK
   assert.deepEqual(seen.jni, ["libmain.so"], "extension libraries are not in lib/arm64-v8a/");
   assert.deepEqual(seen.assets.filter((path) => path.startsWith("Plugins/")),
     ["Plugins/glow/libcore.so", "Plugins/glow/libglow.so", "Plugins/glow/libhelper.so"]);
+});
+
+test("arm64 desktops: win32-arm64 and linux-arm64 native packs, install, validate and Plugins staging", async () => {
+  assert.deepEqual(parseNativePlatformList("win32-arm64,linux-arm64,win32-arm64"), ["win32-arm64", "linux-arm64"]);
+  assert.deepEqual(parseNativePlatformList("host", "win32-arm64"), ["win32-arm64"]);
+  assert.deepEqual(parseNativePlatformList("host", "linux-arm64"), ["linux-arm64"]);
+  assert.throws(() => parseNativePlatformList("linux-arm32"), /Unknown platform "linux-arm32"/u);
+
+  const author = await project("arm64-author");
+  assert.equal((await run(["extension", "create", "glow", "--lang", "js", "--command", "shine", "--project", author])).status, 0);
+  await editManifest(author, "glow", (manifest) => ({...manifest, capabilities: [...manifest.capabilities ?? [], "native"],
+    platforms: ["win32-x64", "win32-arm64", "linux-arm64"],
+    native: {abi: 1, services: ["glow.fx"], libraries: {
+      "win32-x64": {path: "native/win32-x64/glow.dll"},
+      "win32-arm64": {path: "native/win32-arm64/glow.dll", files: [{path: "native/win32-arm64/helper.dll"}],
+        userFiles: [{name: "Core.dll", hint: "The Arm64 build from the vendor."}]},
+      "linux-arm64": {path: "native/linux-arm64/libglow.so"}}}}));
+  const glow = join(author, "Content/Extensions/glow");
+  await write(join(glow, "native/win32-x64/glow.dll"), "MZ x64 library");
+  await write(join(glow, "native/win32-arm64/glow.dll"), "MZ arm64 library");
+  await write(join(glow, "native/win32-arm64/helper.dll"), "MZ arm64 helper");
+  await write(join(glow, "native/linux-arm64/libglow.so"), "ELF arm64 library");
+  const keys = await mkdtemp(join(tmpdir(), "prismatix-native-keys-"));
+  const key = join(keys, "glow.pem");
+  assert.equal((await run(["extension", "keygen", key])).status, 0);
+  const packed = await run(["extension", "pack", "glow", "--owner", "owen", "--output", join(author, "out"), "--project", author,
+    "--signing-key", key, "--json"]);
+  assert.equal(packed.status, 0, packed.stderr);
+  const result = JSON.parse(packed.stdout) as {file: string; nativePacks: {platform: string; file: string}[]; warnings: {code: string}[]};
+  assert.deepEqual(result.nativePacks.map((item) => item.platform).sort(), ["linux-arm64", "win32-arm64", "win32-x64"]);
+  assert.ok(!result.warnings.some((item) => item.code === "PXCLIEXT2006"), "every declared library is built");
+  const main = await validateExtensionPackage(new Uint8Array(await readFile(result.file)));
+  assert.ok(main.valid, JSON.stringify(main.diagnostics));
+  assert.deepEqual(main.manifest!.platforms, ["win32-x64", "win32-arm64", "linux-arm64"]);
+  for (const platform of ["win32-arm64", "linux-arm64"] as const) {
+    const library = main.manifest!.native!.libraries[platform]!;
+    assert.match(library.signature ?? "", /^[0-9a-f]{128}$/u, `${platform} is signed`);
+    assert.match(library.sha256 ?? "", /^[0-9a-f]{64}$/u, `${platform} is pinned`);
+    const file = result.nativePacks.find((item) => item.platform === platform)!.file;
+    assert.equal(file, join(author, "out", nativePackFileName("owen/glow", "1.0.0", platform)));
+    const pack = await readExtensionNativePack(new Uint8Array(await readFile(file)), main.manifest!, platform);
+    assert.ok(pack.valid, JSON.stringify(pack.diagnostics));
+  }
+  assert.ok(!existsSync(join(author, "out", nativePackFileName("owen/glow", "1.0.0", "linux-x64"))), "no pack for a platform it lacks");
+
+  // Installing the arm64 packs only, as a project that builds for them would.
+  const user = await project("arm64-user");
+  const wrong = await run(["extension", "add", result.file, "--yes", "--allow-native", "--platform", "linux-x64", "--project", user, "--json"]);
+  assert.notEqual(wrong.status, 0);
+  assert.match(wrong.stderr, /no native library for linux-x64/u);
+  const added = await run(["extension", "add", result.file, "--yes", "--allow-native", "--platform", "win32-arm64,linux-arm64",
+    "--project", user, "--json"]);
+  assert.equal(added.status, 0, added.stderr);
+  assert.ok(existsSync(join(user, "Extensions/owen/glow/native/win32-arm64/helper.dll")));
+  assert.ok(existsSync(join(user, "Extensions/owen/glow/native/linux-arm64/libglow.so")));
+  assert.ok(!existsSync(join(user, "Extensions/owen/glow/native/win32-x64")), "x64 was not asked for");
+  const lock = JSON.parse(await readFile(join(user, "prismatix-extensions.lock"), "utf8")) as {
+    extensions: Record<string, {platforms?: Record<string, unknown>}>};
+  assert.deepEqual(Object.keys(lock.extensions["owen/glow"]!.platforms ?? {}).sort(), ["linux-arm64", "win32-arm64"]);
+  assert.equal((await run(["extension", "verify", "--project", user, "--json"])).status, 0);
+  await writeFile(join(user, "Extensions/owen/glow/native/linux-arm64/libglow.so"), "tampered");
+  assert.equal((await run(["extension", "verify", "--project", user, "--json"])).status, 1, "a changed arm64 library fails verify");
+  await writeFile(join(user, "Extensions/owen/glow/native/linux-arm64/libglow.so"), "ELF arm64 library");
+
+  // Builds for the arm64 platforms see the libraries; x64 Linux (not offered) does not.
+  const linux = await run(["validate", user, "--target", "desktop", "--platform", "linux-arm64"]);
+  assert.equal(linux.status, 0, linux.stderr);
+  const linuxX64 = await run(["validate", user, "--target", "desktop", "--platform", "linux-x64"]);
+  assert.equal(linuxX64.status, 1);
+  assert.match(linuxX64.stderr, /PXCLIEXT1103/u);
+  const unsupplied = await run(["validate", user, "--target", "desktop", "--platform", "win32-arm64"]);
+  assert.equal(unsupplied.status, 1);
+  assert.match(unsupplied.stderr, /PXCLIEXT1106[\s\S]*Core\.dll[\s\S]*The Arm64 build from the vendor\./u);
+  await write(join(user, "NativeUserFiles/win32-arm64/Core.dll"), "vendor arm64 runtime");
+  const supplied = await run(["validate", user, "--target", "desktop", "--platform", "win32-arm64,linux-arm64"]);
+  assert.equal(supplied.status, 0, supplied.stderr);
+
+  // Staging copies the platform's own files into Plugins/<id>/.
+  const extensions = [{manifestPath: "Extensions/owen/glow/glow.pxextension", manifest: main.manifest!}];
+  const files = (await resolveNativeUserFiles(user, extensions, ["win32-arm64"])).files;
+  const dataRoot = join(user, "out");
+  assert.deepEqual(await stageNativePlugins(user, extensions, "win32-arm64", dataRoot, files),
+    ["Plugins/glow/glow.dll", "Plugins/glow/helper.dll", "Plugins/glow/Core.dll"]);
+  assert.equal(await readFile(join(dataRoot, "Plugins/glow/glow.dll"), "utf8"), "MZ arm64 library");
+  assert.deepEqual(await stageNativePlugins(user, extensions, "linux-arm64", dataRoot), ["Plugins/glow/libglow.so"]);
+  assert.equal(await readFile(join(dataRoot, "Plugins/glow/libglow.so"), "utf8"), "ELF arm64 library");
 });
 
 test("user-supplied native files: lookup order, allow list, and Plugins staging that keeps files put there by hand", async () => {

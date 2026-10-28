@@ -13,7 +13,7 @@ import {dirname, join, resolve} from "node:path";
 import test from "node:test";
 import {inflateRawSync} from "node:zlib";
 
-import type {ExtensionManifest} from "@prismatix/authoring-sdk";
+import type {ExtensionManifest, NativeExtensionPlatform} from "@prismatix/authoring-sdk";
 import {archiveTree, extractTarGz, safeArchivePath, writeTarGz, writeZip, type ArchiveEntry} from "../src/archive.js";
 import {archiveDistribution} from "../src/distribution-archive.js";
 import {platformFindings} from "../src/extension-native.js";
@@ -124,17 +124,30 @@ test("--platform values are platforms, comma lists, all or host, without repeats
   assert.throws(() => parsePlatformList([""]), /--platform needs a platform/u);
 });
 
-test("arm64 desktop builds take JavaScript extensions and refuse native ones", () => {
-  const extension = (manifest: Record<string, unknown>) => ({manifestPath: "Extensions/x/extension.json",
-    manifest: {id: "x", ...manifest} as unknown as ExtensionManifest});
+test("arm64 desktop builds take JavaScript extensions, and native ones that have the arm64 library", () => {
+  const extension = (manifest: Record<string, unknown>, available?: NativeExtensionPlatform[]) => ({manifestPath: "Extensions/x/extension.json",
+    manifest: {id: "x", ...manifest} as unknown as ExtensionManifest, ...(available === undefined ? {} : {available})});
   const target = {kind: "desktop", platforms: ["linux-arm64", "win32-arm64"]} as const;
   assert.deepEqual(platformFindings([extension({})], target), [], "no platforms: runs everywhere");
   assert.deepEqual(platformFindings([extension({platforms: ["linux-x64", "win32-x64"]})], target), [],
     "a JavaScript extension runs on arm64 where it runs on the same system's x64");
+  assert.deepEqual(platformFindings([extension({platforms: ["linux-arm64", "win32-arm64"]})], target), [],
+    "a manifest can name the arm64 platforms");
   assert.deepEqual(platformFindings([extension({platforms: ["linux-x64"]})], target).map((item) => item.code), ["PXCLIEXT1103"]);
-  const native = platformFindings([extension({native: {abi: 1, services: [], libraries: {"linux-x64": {path: "x.so"}}}})], target);
-  assert.deepEqual(native.map((item) => item.code), ["PXCLIEXT1104", "PXCLIEXT1104"]);
-  assert.match(native[0]!.message, /cannot provide for linux-arm64 yet/u);
+  assert.deepEqual(platformFindings([extension({platforms: ["linux-arm64"]})], {kind: "desktop", platforms: ["linux-x64"]})
+    .map((item) => item.code), ["PXCLIEXT1103"], "arm64 alone does not cover x64");
+  // A native extension needs the arm64 library named: x64's does not stand in for it.
+  const libraries = (...platforms: string[]) => ({abi: 1, services: [],
+    libraries: Object.fromEntries(platforms.map((platform) => [platform, {path: `native/${platform}/x.so`}]))});
+  const x64Only = platformFindings([extension({native: libraries("linux-x64", "win32-x64")})], target);
+  assert.deepEqual(x64Only.map((item) => item.code), ["PXCLIEXT1103", "PXCLIEXT1103"]);
+  assert.match(x64Only[0]!.message, /does not run on linux-arm64/u);
+  const both = {native: libraries("linux-arm64", "win32-arm64")};
+  assert.deepEqual(platformFindings([extension(both, ["linux-arm64", "win32-arm64"])], target), [],
+    "arm64 libraries on disk satisfy the build");
+  const missing = platformFindings([extension(both, ["linux-arm64"])], target);
+  assert.deepEqual(missing.map((item) => item.code), ["PXCLIEXT1104"]);
+  assert.match(missing[0]!.message, /no win32-arm64 native library/u);
 });
 
 test("archives keep Unix modes, links and long names; extraction refuses unsafe paths", async () => {
