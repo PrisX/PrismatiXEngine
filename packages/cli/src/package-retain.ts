@@ -87,7 +87,7 @@ async function runtimeFiles(packager: string, player: string): Promise<string[] 
         !await visit(share)) return undefined;
   }
   const ordered = [...files].sort();
-  for (const path of ordered) if (!await regularFile(path)) return undefined;
+  if (!(await Promise.all(ordered.map(regularFile))).every(Boolean)) return undefined;
   return ordered;
 }
 
@@ -100,7 +100,7 @@ async function packagerFiles(packager: string): Promise<string[] | undefined> {
     files.push(join(dirname(resolve(packager)), entry.name));
   }
   files.sort();
-  for (const path of files) if (!await regularFile(path)) return undefined;
+  if (!(await Promise.all(files.map(regularFile))).every(Boolean)) return undefined;
   return files;
 }
 
@@ -171,15 +171,70 @@ export async function runtimeOutputsMatch(staging: string,
   return true;
 }
 
+/**
+ * Fingerprints of the runtime tools for development packs, remembered by file
+ * identity (volume, file id, size and modification time) like the output
+ * fingerprint cache: Play checks the Player, the Packager and their libraries
+ * (tens of MiB) on every start, and they only change with a rebuild of the
+ * engine. Kept in memory for the process (an editor's warm CLI) and in the
+ * project's .prismatix folder for the next one. Release packs always hash.
+ */
+const toolFingerprintFile = ".prismatix-tool-fingerprints.json";
+const toolFingerprintCaches = new Map<string, {known: Map<string, string>; dirty: boolean}>();
+
+async function toolFingerprints(sources: readonly string[], cacheDirectory: string | undefined):
+  Promise<Array<{path: string; fingerprint: string}>> {
+  const tools: Array<{path: string; fingerprint: string}> = [];
+  if (cacheDirectory === undefined) {
+    for (const path of sources) tools.push({path, fingerprint: await fingerprintFile(path)});
+    return tools;
+  }
+  const cachePath = join(cacheDirectory, toolFingerprintFile);
+  let cache = toolFingerprintCaches.get(cachePath);
+  if (cache === undefined) {
+    const known = new Map<string, string>();
+    try {
+      const parsed: unknown = JSON.parse(await readFile(cachePath, "utf8"));
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed))
+        for (const [identity, fingerprint] of Object.entries(parsed as Record<string, unknown>))
+          if (typeof fingerprint === "string" && fingerprintPattern.test(fingerprint)) known.set(identity, fingerprint);
+    } catch { /* A missing or damaged cache only costs a full hash. */ }
+    cache = {known, dirty: false};
+    toolFingerprintCaches.set(cachePath, cache);
+  }
+  const known = cache.known;
+  tools.push(...await Promise.all(sources.map(async (path) => {
+    const info = await lstat(path, {bigint: true});
+    // Without a stable file id an identity would survive a replacement.
+    if (info.ino === 0n) return {path, fingerprint: await fingerprintFile(path)};
+    const identity = `${resolve(path)}|${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}`;
+    let fingerprint = known.get(identity);
+    if (fingerprint === undefined) {
+      fingerprint = await fingerprintFile(path);
+      known.set(identity, fingerprint);
+      cache.dirty = true;
+    }
+    return {path, fingerprint};
+  })));
+  if (cache.dirty) {
+    cache.dirty = false;
+    // Only the tools of the last few engine builds.
+    const entries = [...cache.known].slice(-512);
+    try { await writeFile(cachePath, JSON.stringify(Object.fromEntries(entries))); }
+    catch { /* The cache is an optimization. */ }
+  }
+  return tools;
+}
+
 /** A retention key covers the complete native request semantics and all
  * binaries/adjacent runtime files that can change its output. It does not
- * prove source bytes; retainPackageIfMatching verifies those separately. */
+ * prove source bytes; retainPackageIfMatching verifies those separately.
+ * `toolCache`: a development pack's .prismatix folder (toolFingerprints). */
 export async function packageRetentionKey(packager: string, player: string,
-  artifactRoot: string, request: Readonly<Record<string, unknown>>): Promise<string | undefined> {
+  artifactRoot: string, request: Readonly<Record<string, unknown>>, toolCache?: string): Promise<string | undefined> {
   const sources = await runtimeFiles(packager, player);
   if (sources === undefined) return undefined;
-  const tools: Array<{path: string; fingerprint: string}> = [];
-  for (const path of sources) tools.push({path, fingerprint: await fingerprintFile(path)});
+  const tools = await toolFingerprints(sources, toolCache);
   const material = JSON.stringify({format: provenanceFormat,
     artifactRoot: resolve(artifactRoot), request, tools});
   return createHash("sha256").update(material).digest("hex");
@@ -188,11 +243,10 @@ export async function packageRetentionKey(packager: string, player: string,
 /** Content-producing inputs exclude Player binaries and release notices.
  * Artifact bytes are verified under the output lock before runtime refresh. */
 export async function packageContentKey(packager: string, artifactRoot: string,
-  request: Readonly<Record<string, unknown>>): Promise<string | undefined> {
+  request: Readonly<Record<string, unknown>>, toolCache?: string): Promise<string | undefined> {
   const sources = await packagerFiles(packager);
   if (sources === undefined) return undefined;
-  const tools: Array<{path: string; fingerprint: string}> = [];
-  for (const path of sources) tools.push({path, fingerprint: await fingerprintFile(path)});
+  const tools = await toolFingerprints(sources, toolCache);
   const {playerExecutable: _playerExecutable, ...contentRequest} = request;
   const material = JSON.stringify({format: contentFormat,
     artifactRoot: resolve(artifactRoot), request: contentRequest, tools});

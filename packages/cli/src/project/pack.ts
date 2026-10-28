@@ -446,10 +446,34 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
     // The icon's bytes, not only its path, decide whether a package is reusable.
     const keyedPlan = branding.iconSha256 === undefined ? requestPlan
       : {...requestPlan, iconSha256: branding.iconSha256};
+    // A development pack remembers the tools' fingerprints by file identity.
+    const toolCache = settings.development === true && pathWithin(join(root, ".prismatix"), output)
+      ? join(root, ".prismatix") : undefined;
+    // A loose package is the Player and its manifest. Story, UI and media
+    // edits do not change it: keep it while the request, the tools and the few
+    // inputs its manifest reads (the project document, the route scenes and
+    // effects) are the same.
+    const looseKeyPath = join(dirname(output), `.${basename(output)}.loose-key`);
+    const looseKey = settings.looseContent !== true || suppliedArtifact === undefined ? undefined
+      : await packageRetentionKey(packager, player, artifactRoot, {...keyedPlan, externalInputs: undefined,
+        inputs: inputs.filter((input) => input.uri === "project.pxproject" ||
+          requestPlan.routes.some((route) => route.scene === input.uri) ||
+          /\.(?:pxeffect|hlsl|wgsl|spv|dxil|msl|metallib)$/iu.test(input.uri))}, toolCache);
+    if (looseKey !== undefined) {
+      const kept = await readFile(looseKeyPath, "utf8").catch(() => undefined);
+      if (kept === looseKey && existsSync(join(output, "Package", "manifest.json")) &&
+          existsSync(join(output, outputOwnershipMarker))) {
+        progress({event: "progress", severity: "information", code: "PXCLI1215",
+          phase: "retain-package", current: inputs.length, total: inputs.length,
+          message: `Kept the development package: only its content changed: ${output}`});
+        return {output, player: join(output, packagedPlayer), retained: true, name: distributionName, ...platformField};
+      }
+      await rm(looseKeyPath, {force: true});
+    }
     const planKey = suppliedArtifact === undefined ? undefined :
-      await packageRetentionKey(packager, player, artifactRoot, keyedPlan);
+      await packageRetentionKey(packager, player, artifactRoot, keyedPlan, toolCache);
     const contentKey = planKey === undefined ? undefined :
-      await packageContentKey(packager, artifactRoot, keyedPlan);
+      await packageContentKey(packager, artifactRoot, keyedPlan, toolCache);
     // Refreshing the runtime in place copies the stock Player. The native
     // Packager renames and brands the Windows executable (version information
     // at least) and moves libraries for the platform layouts, so only a plain
@@ -478,27 +502,6 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
         message: `Checking distribution ${value.phase}: ${value.files} files, ` +
           `${(value.bytes / 1024 ** 2).toFixed(1)} MiB${value.done ? " (done)" : ""}`}),
     };
-    // A loose package is the Player and its manifest. Story, UI and media
-    // edits do not change it: keep it while the request, the tools and the few
-    // inputs its manifest reads (the project document, the route scenes and
-    // effects) are the same.
-    const looseKeyPath = join(dirname(output), `.${basename(output)}.loose-key`);
-    const looseKey = settings.looseContent !== true || suppliedArtifact === undefined ? undefined
-      : await packageRetentionKey(packager, player, artifactRoot, {...keyedPlan, externalInputs: undefined,
-        inputs: inputs.filter((input) => input.uri === "project.pxproject" ||
-          requestPlan.routes.some((route) => route.scene === input.uri) ||
-          /\.(?:pxeffect|hlsl|wgsl|spv|dxil|msl|metallib)$/iu.test(input.uri))});
-    if (looseKey !== undefined) {
-      const kept = await readFile(looseKeyPath, "utf8").catch(() => undefined);
-      if (kept === looseKey && existsSync(join(output, "Package", "manifest.json")) &&
-          existsSync(join(output, outputOwnershipMarker))) {
-        progress({event: "progress", severity: "information", code: "PXCLI1215",
-          phase: "retain-package", current: inputs.length, total: inputs.length,
-          message: `Kept the development package: only its content changed: ${output}`});
-        return {output, player: join(output, packagedPlayer), retained: true, name: distributionName, ...platformField};
-      }
-      await rm(looseKeyPath, {force: true});
-    }
     if (previousPackage === undefined && lineageCovered && planKey !== undefined &&
         await retainPackageIfMatching(
       publication, artifactRoot, inputs, planKey,
