@@ -1623,9 +1623,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     if(PRISMATIX_HEAVY_STRESS_TESTS)
         add_test(NAME PrismatiX.Stress.CommercialMegaVN.Heavy
                  COMMAND PrismatiXCommercialMegaVNTortureTests --heavy)
+        # Its 15,000-file fixture takes under a minute to write on an SSD but
+        # up to 15 minutes on a busy hard disk (TEMP); the pipeline budget
+        # inside the test excludes it, and this bound only catches a hang.
         set_tests_properties(PrismatiX.Stress.CommercialMegaVN.Heavy PROPERTIES
                              LABELS "stress;heavy;commercial;packager;runtime;save;rollback;locale;soak"
-                             TIMEOUT 600)
+                             TIMEOUT 1800)
     endif()
 
     add_test(NAME PrismatiX.Architecture.SDK
@@ -1661,7 +1664,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     endif()
     if(PRISMATIX_HEAVY_STRESS_TESTS)
         set_tests_properties(PrismatiX.Stress.CommercialMegaVN.Heavy
-                             PROPERTIES TIMEOUT 600)
+                             PROPERTIES TIMEOUT 1800)
     endif()
 
     add_custom_target(PrismatiXSDKTests DEPENDS
