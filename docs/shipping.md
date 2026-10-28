@@ -544,8 +544,10 @@ target's QA Player standing in for its Player, until the title screen is
 idle.
 
 The arm64 platforms (`win32-arm64`, `linux-arm64`) take JavaScript
-extensions that run on the same system's x64 platform; native extensions
-cannot provide arm64 desktop libraries yet (PXCLIEXT1104). The Linux runtimes
+extensions that run on the same system's x64 platform, and native extensions
+that ship a library for them: a manifest names `win32-arm64` or `linux-arm64`
+in `native.libraries` ([native-extensions.md](native-extensions.md)); one with
+only x64 libraries fails the arm64 pack with PXCLIEXT1103. The Linux runtimes
 are built for glibc (Ubuntu 24.04); musl distributions such as Alpine have no
 runtime yet.
 

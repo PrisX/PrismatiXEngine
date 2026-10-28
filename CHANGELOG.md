@@ -40,8 +40,22 @@ The packages always carry the same version and pin each other exactly.
   `@prismatix/native-win32-arm64` and `@prismatix/native-linux-arm64`,
   built and tested natively on GitHub's Arm64 runners; `pack --platform`
   and `add platform` take `win32-arm64` and `linux-arm64`, and
-  `--platform all` includes them. Native extensions have no arm64 desktop
-  libraries yet.
+  `--platform all` includes them.
+- Extensions can name the arm64 desktop platforms: `platforms` in an
+  extension manifest takes `win32-arm64` and `linux-arm64`, and
+  `native.libraries` takes a `.dll` for `win32-arm64` and a `.so` for
+  `linux-arm64`, packed, signed, installed and verified like every other
+  platform's (`extension pack` writes a native pack for each,
+  `extension add --platform win32-arm64,linux-arm64`, `all` includes them),
+  and the arm64 Players load them (`PXCLIEXT1104` no longer refuses native
+  extensions on arm64). A JavaScript extension whose `platforms` list only
+  `win32-x64` or `linux-x64` still runs on that system's arm64 platform; a
+  native one needs its arm64 library named. The extension contract keeps
+  `schemaRevision` 2: the two names only widen the `platform` and
+  `nativePlatform` values, and an older CLI or SDK rejects a manifest that
+  uses them as outside the contract, so such an extension sets
+  `requiredEngineVersion` to this release or later
+  ([native-extensions.md](docs/native-extensions.md)).
 - `pack --target ios` (experimental, on a Mac with Xcode): the iOS Player
   from the `ios-arm64` or `ios-simulator-arm64` preset becomes the game's
   `.app` and, for devices, `.ipa`, with its Info.plist from
