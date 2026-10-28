@@ -1,6 +1,9 @@
-import {Ajv2020, type ErrorObject, type ValidateFunction} from "ajv/dist/2020.js";
+import {createRequire} from "node:module";
+
+import type {Ajv2020, ErrorObject, ValidateFunction} from "ajv/dist/2020.js";
 
 import {canonicalJson} from "./canonical-json.js";
+import {contractAjvOptions} from "./contract-ajv-options.js";
 import {contractHashes, contractManifest, contractSchemas} from "./generated/contracts.js";
 import {extensionShapeDiagnostics, validateSemantics, validateUiPropertyUsage, type UiTypeRegistryMetadata} from "./semantic.js";
 import type {AuthoringDiagnostic, JsonValue, Result} from "./types.js";
@@ -13,8 +16,31 @@ export function contractDocumentByteLimit(contractId: string): number {
   if (contractId === "saveMigration") return maximumSaveMigrationBytes;
   return ["runtimeIr", "sourceMap"].includes(contractId) ? 64 * 1024 * 1024 : maximumDocumentBytes;
 }
-const ajv = new Ajv2020({allErrors: true, strict: true, allowUnionTypes: true});
-for (const schema of Object.values(contractSchemas)) ajv.addSchema(schema);
+// Each contract's validator is precompiled at build time
+// (contract-validators-build.ts) and loaded the first time it is used, so a
+// command that validates two documents pays for two small modules instead of
+// loading ajv and compiling every schema. ajv itself is loaded only for a
+// contract definition (validateContractDefinition) or a build without the
+// precompiled validators.
+const load = createRequire(import.meta.url);
+let compiler: Ajv2020 | undefined;
+function ajv(): Ajv2020 {
+  if (compiler === undefined) {
+    const {Ajv2020: Compiler} = load("ajv/dist/2020.js") as typeof import("ajv/dist/2020.js");
+    compiler = new Compiler(contractAjvOptions);
+    for (const schema of Object.values(contractSchemas)) compiler.addSchema(schema);
+  }
+  return compiler;
+}
+
+function precompiledValidator(contractId: string): ValidateFunction | undefined {
+  try {
+    return load(`./generated/validators/${contractId}.cjs`) as ValidateFunction;
+  } catch (error) {
+    if ((error as {code?: unknown}).code === "MODULE_NOT_FOUND") return undefined;
+    throw error;
+  }
+}
 
 interface ContractDescriptor {
   readonly id: string;
@@ -52,7 +78,7 @@ function validatorFor(contractId: string): ValidateFunction {
   if (!descriptor) throw new RangeError(`Unknown PrismatiX contract: ${contractId}`);
   const schema = contractSchemas[descriptor.schema];
   if (!schema) throw new Error(`Missing generated schema: ${descriptor.schema}`);
-  const validator = ajv.compile(schema);
+  const validator = precompiledValidator(contractId) ?? ajv().compile(schema);
   validators.set(contractId, validator);
   return validator;
 }
@@ -88,7 +114,7 @@ export function validateContractDefinition<T>(reference: string, value: unknown,
   const absolute = reference.startsWith("https://") ? reference : `https://prismatix.dev/contracts/${reference}`;
   let validator = validators.get(absolute);
   if (validator === undefined) {
-    validator = ajv.getSchema(absolute);
+    validator = ajv().getSchema(absolute);
     if (validator === undefined) throw new RangeError(`Unknown PrismatiX contract definition: ${reference}`);
     validators.set(absolute, validator);
   }

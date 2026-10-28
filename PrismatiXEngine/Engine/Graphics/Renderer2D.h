@@ -462,6 +462,9 @@ private:
     struct TextRaster {
         float grow = 0.0f;
         float blur = 0.0f;
+        // An outline this many logical pixels wide, baked as the union of
+        // the glyphs stamped at every offset within it (grow/blur unused).
+        int stamp = 0;
     };
     // How a cached text texture is mapped: slanted about each line's
     // baseline and/or filled with a gradient through its vertex colours.

@@ -453,6 +453,29 @@ The packages always carry the same version and pin each other exactly.
   styled line it becomes. Byte-bounded text cache: rasterized text is evicted
   least recently drawn first within 64 MiB (32 MiB on mobile) instead of
   being dropped wholesale at 600 entries.
+- An outlined label draws its edge from one cached texture: the glyphs
+  stamped at every offset within the outline width are composited once when
+  the text is rasterized, instead of drawn as up to 440 quads every frame
+  (width 12). The result matches the old edge to 1/255; at width 12 a label
+  costs 2 quads instead of 441 (0.23 ms to 0.03 ms of CPU a frame on a test
+  machine) and rasterizing it the first time about 5 ms more. A fading
+  outlined label now fades its edge with it instead of overlapping stamps
+  staying more opaque.
+- `parseStory` is faster than before it was rebuilt on the Story syntax:
+  on a 1 MB story about 150 ms instead of 206 ms (dialogue) and 198 ms
+  instead of 225 ms (commands and choices). It classifies blocks without
+  building what only editors use (ids, arguments, choice items, bodies) and
+  reuses each block's command or speaker head instead of reading the line
+  twice. Stable IDs hash about 40% faster on CJK text (20% on ASCII), with
+  the same values.
+- `prismatix validate` on a new project takes about 400 ms instead of
+  770 ms (on a loaded test machine): the authoring SDK's contract validators
+  are compiled with ajv when the SDK is built (`dist/src/generated/
+  validators/*.cjs`, 1.4 MB) and each is loaded the first time it is used,
+  instead of importing ajv and compiling the schemas at startup. They report
+  the same errors.
+- Text layouts share their result: a cached layout lookup no longer copies
+  the text and every glyph cluster (about 500 ns to 300 ns for a paragraph).
 
 ### Fixed
 
@@ -554,6 +577,21 @@ The packages always carry the same version and pin each other exactly.
   says why in `PXPLAYER5007`. `prismatix test` reports such a journey as
   "The game could not start" with the Player's report (`bootFailure` in
   `--json`), extension lines at their `.ts` file and line.
+- Saves: the Player no longer has an engine-wide fallback persistence key
+  (`prismatix-demo-secret`). Every package names its own key (the game ID,
+  or for an older package its archive key or fingerprint), so the constant
+  was never used by a valid package; a manifest without one now stops with
+  `PXPLAYER5033` instead of sharing a key with every other game. The Player
+  and `--inspect-save` choose keys in one place
+  (`progress::SelectPersistenceKeys`). docs/shipping.md ("What save
+  encryption protects") states what save encryption does and does not
+  protect against.
+- A `step` ease (UI animation clips, timelines, visual states) reaches its
+  end value at the end of its segment, as CSS `steps(1, jump-end)`; it
+  returned 0 even there. All three now share `support::EaseStep`.
+- A style state override whose key is not a decimal state mask (`+8`,
+  `0x8`, `8abc`, out of range) is reported with `PXSTYLE3251` instead of
+  being dropped silently, or read as another mask.
 
 ## [0.1.0] - 2026-10-21
 

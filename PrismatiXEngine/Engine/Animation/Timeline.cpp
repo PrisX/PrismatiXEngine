@@ -31,7 +31,7 @@ diag::Diagnostic TimelineError(std::string code, std::string message,
 float Ease(const Curve curve, const float value) {
     const float t=std::clamp(value,0.0f,1.0f);
     switch(curve){
-        case Curve::Step:return 0.0f;
+        case Curve::Step:return support::EaseStep(t);
         case Curve::Linear:return support::Linear(t);
         case Curve::EaseIn:return support::EaseInQuad(t);
         case Curve::EaseOut:return support::EaseOutQuad(t);

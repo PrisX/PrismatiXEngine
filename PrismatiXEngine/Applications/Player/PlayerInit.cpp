@@ -33,8 +33,6 @@
 namespace px::player {
 
 namespace {
-const std::string kSaveKey = "prismatix-demo-secret";
-
 bool ProfileFlagEnabled(const Variant* value) {
     if (!value) return false;
     if (const auto* integer = value->TryGet<std::int64_t>()) return *integer == 1;
@@ -55,6 +53,30 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         m_storyStartAwaitedSince = SDL_GetTicks();
         m_storyStartBoot = true;
     }
+    if (!PrepareUserData()) return false;
+    if (!StartRuntime()) return false;
+    InstallLifecyclePersistHandler();
+    if (!ConfigurePersistence()) return false;
+    ApplyStartupSettings();
+    ConnectSessionAndUi();
+    if (!LoadProjectUiSources()) return false;
+    if (!RegisterRuntimeRoutes()) return false;
+    if (!LoadStartupLocale()) return false;
+    ConfigureScriptHostServices();
+    ConfigureScriptSaveServices();
+    ConfigureScriptStoryServices();
+    ConfigureScriptSettingUpdates();
+    ConfigureScriptVideoServices();
+    if (!StartScriptHost()) return false;
+    ConnectProgressionHooks();
+    if (!ConnectGameUi()) return false;
+    if (!LoadGameCatalog()) return false;
+    if (!DefineUiDataModel()) return false;
+    if (!RegisterCatalogInput()) return false;
+    return StartBootPresentation(argc, argv);
+}
+
+bool PlayerApp::PrepareUserData() {
     if (m_boot.packaged) {
         const auto userData = progress::ResolvePackagedUserDataDirectory(
             m_boot.gameId);
@@ -74,6 +96,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         PX_LOG_INFO("Player user data directory={} legacySavesImported={}",
                     PathToUtf8(userData.Value()), imported.Value());
     }
+    return true;
+}
+
+bool PlayerApp::StartRuntime() {
     bool runtimeReady = m_runtime.Init(m_boot.config);
     if (!runtimeReady && m_boot.optionalPackApplied) {
         diag::Emit(diag::Diagnostic{
@@ -112,6 +138,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         PX_LOG_CRITICAL("Failed to initialize runtime.");
         return false;
     }
+    return true;
+}
+
+void PlayerApp::InstallLifecyclePersistHandler() {
     // Android/iOS may kill a backgrounded app without warning: the Runtime
     // calls this before pausing media. It reuses the autosave slot and the
     // normal settings/profile writers, and waits for them to finish.
@@ -124,21 +154,30 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         (void)SaveSettingsIfWritable();
         (void)SaveProfileIfWritable();
     });
+}
 
+bool PlayerApp::ConfigurePersistence() {
     // Current packages use stable game-data identity. Manifests produced before
     // that contract remain self-consistent and use their historical key, while
     // upgraded packages carry those old secrets as read-only fallback keys.
-    if (m_boot.persistenceKeyId == progress::kGameDataPersistenceKeyId) {
-        m_saveKey = progress::DeriveGameDataPersistenceKey(
-            m_boot.persistenceDataId);
-        for (const auto& secret : m_boot.legacyPersistenceSecrets)
-            m_saveFallbackKeys.push_back(
-                progress::DeriveLegacyPersistenceKey(secret));
-    } else {
-        m_saveKey = progress::DeriveLegacyPersistenceKey(
-            m_boot.saveSecret.empty() ? std::string(kSaveKey)
-                                      : m_boot.saveSecret);
+    // A manifest naming no key stops here rather than falling back to a key
+    // every PrismatiX game would share.
+    const auto persistenceKeys = progress::SelectPersistenceKeys(
+        {.keyId = m_boot.persistenceKeyId,
+         .dataId = m_boot.persistenceDataId,
+         .legacySecret = m_boot.saveSecret,
+         .legacyReaderSecrets = m_boot.legacyPersistenceSecrets});
+    if (!persistenceKeys) {
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Fatal,
+            .code = "PXPLAYER5033",
+            .category = "Player.Boot",
+            .message = "The package names no persistence key for saves and settings",
+            .details = "Package/manifest.json needs a persistence section or, for an older package, a package fingerprint; pack the game again"});
+        return false;
     }
+    m_saveKey = persistenceKeys->primary;
+    m_saveFallbackKeys = persistenceKeys->fallbacks;
     const auto profileLoad = progress::LoadGlobalProfileWithFallback(
         m_profile, PathToUtf8(m_saveDirectory / "profile.dat"),
         &m_saveKey, m_saveFallbackKeys);
@@ -151,6 +190,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_saves.Configure(PathToUtf8(m_saveDirectory), &m_saveKey,
                       m_saveFallbackKeys);
     PX_LOG_DEBUG("Player boot: persistence configured");
+    return true;
+}
+
+void PlayerApp::ApplyStartupSettings() {
     m_runtime.Audio().SetMainVolume(m_settings.masterMuted ? 0 : m_settings.masterVolume);
     m_runtime.Audio().SetBGMVolume(m_settings.bgmMuted ? 0 : m_settings.bgmVolume);
     m_runtime.Audio().SetSEVolume(m_settings.seMuted ? 0 : m_settings.seVolume);
@@ -174,7 +217,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
                           m_settings.windowHeight))
             PX_LOG_WARN("Player startup windowed size request failed: {}", SDL_GetError());
     }
+}
 
+void PlayerApp::ConnectSessionAndUi() {
     m_session = std::make_unique<RuntimeSession>(RuntimeSession::Services{
         m_runtime.VFS(), m_runtime.Audio(), m_runtime.Renderer(), m_runtime.Assets()});
     m_ui.SetTextRenderer(&m_runtime.Renderer());
@@ -255,6 +300,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         [this] { return m_ui.CaptureRuntimeState(); },
         [this](const ui::UIRuntimeState& state) { return m_ui.RestoreRuntimeState(state); },
         [this](const ui::UIRuntimeState& state) { return m_ui.ValidateRuntimeState(state); });
+}
+
+bool PlayerApp::LoadProjectUiSources() {
     if (const auto projectText = m_runtime.VFS().ReadText("project.pxproject")) {
         const auto project = nlohmann::json::parse(*projectText, nullptr, false);
         if (!project.is_discarded() && project.is_object() && project.contains("assets") &&
@@ -307,6 +355,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     m_ui.SetUiMotionLoader([this](const std::string_view path) {
         return m_runtime.VFS().ReadText(std::string(path));
     });
+    return true;
+}
+
+bool PlayerApp::RegisterRuntimeRoutes() {
     if (m_boot.routeScenes.empty() || !m_boot.routeScenes.contains(m_boot.startRoute)) {
         diag::Diagnostic diagnostic{.severity = diag::Severity::Fatal,
                                     .code = "PXPLAYER5004",
@@ -334,7 +386,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     }
     m_session->VM().SetDefaultTextSpeed(m_settings.textSpeedMs);
     PX_LOG_DEBUG("Player boot: VN runtime constructed");
+    return true;
+}
 
+bool PlayerApp::LoadStartupLocale() {
     // Canonical locale documents are the only translation authority.
     m_supportedLocales.clear();
     if (const auto projectText = m_runtime.VFS().ReadText("project.pxproject")) {
@@ -352,7 +407,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
                   m_settings.language) == m_supportedLocales.end())
         m_settings.language = m_defaultLocale;
     if (!LoadLocale(m_settings.language, false)) return false;
+    return true;
+}
 
+void PlayerApp::ConfigureScriptHostServices() {
     PX_LOG_DEBUG("Player boot: constructing video player");
     m_video = std::make_unique<video::VideoPlayer>(
         m_runtime.GetWindow().Renderer(), m_runtime.VFS());
@@ -388,6 +446,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
             return Result<std::string>::Failure(loaded.Diagnostics());
         return Result<std::string>::Success(loaded.Value().ToString());
     };
+}
+
+void PlayerApp::ConfigureScriptSaveServices() {
     m_scriptServices.requestSave = [this](const int slot) {
         if (m_appState != AppState::Game || slot < -1 || slot > 999)
             return false;
@@ -439,6 +500,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         }
         return Variant(std::move(values));
     };
+}
+
+void PlayerApp::ConfigureScriptStoryServices() {
     m_scriptServices.queryDialogue = [this] {
         return script::BuildDialogueModel(m_session->Dialogue());
     };
@@ -507,6 +571,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         [this](const std::uint64_t sequence) {
             return RollbackToBacklogSequence(sequence);
         };
+}
+
+void PlayerApp::ConfigureScriptSettingUpdates() {
     m_scriptServices.updateSetting =
         [this](const std::string_view name, const Variant& value) {
             const auto integer = [&value]() -> std::optional<int> {
@@ -596,6 +663,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
             }
             return changed && SaveSettingsIfWritable();
         };
+}
+
+void PlayerApp::ConfigureScriptVideoServices() {
     m_scriptServices.playVideo =
         [this](const std::string& path, const float volume,
                const bool skippable) -> std::uint64_t {
@@ -651,6 +721,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         const auto found = m_scriptVideoErrors.find(handle);
         return found == m_scriptVideoErrors.end() ? std::string{} : found->second;
     };
+}
+
+bool PlayerApp::StartScriptHost() {
     PX_LOG_DEBUG("Player boot: constructing script host");
     m_scriptHost = script::CreateScriptHost(m_scriptServices);
     m_session->SetDialogueAdvanceHandler([this](vn::Dialogue& dialogue) {
@@ -660,119 +733,8 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     PX_LOG_DEBUG("Player boot: script host constructed backend={}", m_scriptHost->BackendId());
     (void)m_ui.Actions().RegisterProvider(m_scriptHost->CreateActionProvider());
     PX_LOG_DEBUG("Player boot: script Action provider registered");
-    m_session->SetExtensionCommandHandler([this](const vn::Command& cmd) {
-        // NVL/ADV mode switches are app-level state, handled before extensions.
-        const std::string& t = cmd.type;
-        if (t == "hud_visibility") {
-            m_storyHudVisible = cmd.Get("visible") == "true";
-            m_hudFadeSeconds = cmd.Has("time")
-                ? std::clamp(std::atoi(cmd.Get("time").c_str()), 0, 10'000) / 1000.0f
-                : kHudFadeSeconds;
-            return true;
-        }
-        if (t == "actor_action" && cmd.Get("id") == "$window") {
-            vn::ActorActionRequest request;
-            request.preset = cmd.Get("preset");
-            request.size = static_cast<float>(std::atof(cmd.Get("size", "0").c_str()));
-            request.timeMs = std::atoi(cmd.Get("time", "0").c_str());
-            request.loop = std::atoi(cmd.Get("loop", "1").c_str());
-            request.ease = cmd.Get("ease");
-            m_windowAction = request.preset == "stop" ? std::nullopt
-                                                      : vn::ExpandActorAction(request);
-            m_windowActionStart = std::chrono::steady_clock::now();
-            return true;
-        }
-        if (t == "shake" && cmd.Get("target") == "window") {
-            // Mirrors the Stage shake curve on the HUD layer only.
-            m_windowShakeDuration = std::max(0, std::atoi(cmd.Get("ms", "400").c_str())) / 1000.0f;
-            m_windowShakeAmplitude = static_cast<float>(std::atof(cmd.Get("amp", "12").c_str()));
-            m_windowShakeStart = std::chrono::steady_clock::now();
-            m_windowQuake.reset();
-            if (const std::string dir = cmd.Get("dir"); !dir.empty()) {
-                const int count = std::clamp(std::atoi(cmd.Get("count", "10").c_str()), 1, 100);
-                m_windowQuake = vn::QuakeCurve{dir.front() == 'h' || dir.front() == 'v' ? dir.front() : 'r',
-                    m_windowShakeAmplitude, m_windowShakeDuration / (count + 0.5), count};
-            }
-            return true;
-        }
-        if (t == "text_input") {
-            BeginTextInput(cmd);
-            return true;
-        }
-        if (t == "auto_mode") {
-            if (cmd.Get("mode") == "off") SetStoryAuto(std::nullopt);
-            else {
-                const auto number = [&](const char* key, const int high) {
-                    return cmd.Has(key) ? std::clamp(std::atoi(cmd.Get(key).c_str()), 0, high) : -1;
-                };
-                SetStoryAuto(StoryAuto{number("speed", 1000), number("wait", 60'000),
-                                       cmd.Get("lock") == "true"});
-            }
-            return true;
-        }
-        if (t == "skip_control") {
-            const std::string op = cmd.Get("op");
-            if (op == "disable") m_skipDisabled = true;
-            else if (op == "enable") m_skipDisabled = false;
-            if (op != "enable") m_skipMode = false;
-            return true;
-        }
-        if (t == "nvl") {
-            m_nvlMode = true;
-            if (cmd.Has("clear")) m_nvlLines.clear();
-            return true;
-        }
-        if (t == "adv") {
-            m_nvlMode = false;
-            m_nvlLines.clear();
-            return true;
-        }
-        if (t == "er" || t == "nvl_clear") {
-            m_nvlLines.clear();
-            return true;
-        }
-        if (t == "action") {
-            const auto payload =
-                nlohmann::json::parse(cmd.Get("value"), nullptr, false);
-            if (payload.is_discarded() || !payload.is_object() ||
-                !payload.contains("id") || !payload["id"].is_string() ||
-                !payload.contains("arguments") ||
-                !payload["arguments"].is_object()) {
-                return false;
-            }
-            ui::ActionInvocation invocation;
-            invocation.action = payload["id"].get<std::string>();
-            invocation.context.sourceScene = m_script;
-            invocation.context.preview = false;
-            if (const auto* typed = cmd.FindTyped("arguments")) {
-                const auto* arguments = typed->AsObject();
-                if (!arguments) return false;
-                for (const auto& [name, value] : *arguments) {
-                    invocation.arguments.emplace(name, value.Clone());
-                }
-            } else {
-                for (auto argument = payload["arguments"].begin(); argument != payload["arguments"].end();
-                     ++argument) {
-                    auto value = JsonVariant(argument.value());
-                    if (!value) return false;
-                    invocation.arguments.emplace(argument.key(), std::move(*value));
-                }
-            }
-            const auto started = m_ui.Actions().Start(std::move(invocation));
-            if (!started) {
-                for (const auto& diagnostic : started.Diagnostics()) {
-                    diag::Emit(diagnostic);
-                }
-                return false;
-            }
-            if (m_scriptHost->HasPendingAction()) m_session->VM().WaitExternal();
-            return true;
-        }
-        const bool handled = m_scriptHost->InvokeCommand(cmd);
-        if(handled&&(m_scriptHost->HasPendingCommand()||m_scriptHost->HasPendingAction()))
-            m_session->VM().WaitExternal();
-        return handled;
-    });
+    m_session->SetExtensionCommandHandler(
+        [this](const vn::Command& cmd) { return HandleHostCommand(cmd); });
     m_session->SetRoutePresentationHandler(
         [this](std::string_view route, std::string_view operation) {
             PresentRoute(std::string(route), std::string(operation));
@@ -799,6 +761,124 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         return false;
     }
     PX_LOG_DEBUG("Player boot: engine.ready emitted");
+    return true;
+}
+
+bool PlayerApp::HandleHostCommand(const vn::Command& cmd) {
+    // NVL/ADV mode switches are app-level state, handled before extensions.
+    const std::string& t = cmd.type;
+    if (t == "hud_visibility") {
+        m_storyHudVisible = cmd.Get("visible") == "true";
+        m_hudFadeSeconds = cmd.Has("time")
+            ? std::clamp(std::atoi(cmd.Get("time").c_str()), 0, 10'000) / 1000.0f
+            : kHudFadeSeconds;
+        return true;
+    }
+    if (t == "actor_action" && cmd.Get("id") == "$window") {
+        vn::ActorActionRequest request;
+        request.preset = cmd.Get("preset");
+        request.size = static_cast<float>(std::atof(cmd.Get("size", "0").c_str()));
+        request.timeMs = std::atoi(cmd.Get("time", "0").c_str());
+        request.loop = std::atoi(cmd.Get("loop", "1").c_str());
+        request.ease = cmd.Get("ease");
+        m_windowAction = request.preset == "stop" ? std::nullopt
+                                                  : vn::ExpandActorAction(request);
+        m_windowActionStart = std::chrono::steady_clock::now();
+        return true;
+    }
+    if (t == "shake" && cmd.Get("target") == "window") {
+        // Mirrors the Stage shake curve on the HUD layer only.
+        m_windowShakeDuration = std::max(0, std::atoi(cmd.Get("ms", "400").c_str())) / 1000.0f;
+        m_windowShakeAmplitude = static_cast<float>(std::atof(cmd.Get("amp", "12").c_str()));
+        m_windowShakeStart = std::chrono::steady_clock::now();
+        m_windowQuake.reset();
+        if (const std::string dir = cmd.Get("dir"); !dir.empty()) {
+            const int count = std::clamp(std::atoi(cmd.Get("count", "10").c_str()), 1, 100);
+            m_windowQuake = vn::QuakeCurve{dir.front() == 'h' || dir.front() == 'v' ? dir.front() : 'r',
+                m_windowShakeAmplitude, m_windowShakeDuration / (count + 0.5), count};
+        }
+        return true;
+    }
+    if (t == "text_input") {
+        BeginTextInput(cmd);
+        return true;
+    }
+    if (t == "auto_mode") {
+        if (cmd.Get("mode") == "off") SetStoryAuto(std::nullopt);
+        else {
+            const auto number = [&](const char* key, const int high) {
+                return cmd.Has(key) ? std::clamp(std::atoi(cmd.Get(key).c_str()), 0, high) : -1;
+            };
+            SetStoryAuto(StoryAuto{number("speed", 1000), number("wait", 60'000),
+                                   cmd.Get("lock") == "true"});
+        }
+        return true;
+    }
+    if (t == "skip_control") {
+        const std::string op = cmd.Get("op");
+        if (op == "disable") m_skipDisabled = true;
+        else if (op == "enable") m_skipDisabled = false;
+        if (op != "enable") m_skipMode = false;
+        return true;
+    }
+    if (t == "nvl") {
+        m_nvlMode = true;
+        if (cmd.Has("clear")) m_nvlLines.clear();
+        return true;
+    }
+    if (t == "adv") {
+        m_nvlMode = false;
+        m_nvlLines.clear();
+        return true;
+    }
+    if (t == "er" || t == "nvl_clear") {
+        m_nvlLines.clear();
+        return true;
+    }
+    if (t == "action") {
+        const auto payload =
+            nlohmann::json::parse(cmd.Get("value"), nullptr, false);
+        if (payload.is_discarded() || !payload.is_object() ||
+            !payload.contains("id") || !payload["id"].is_string() ||
+            !payload.contains("arguments") ||
+            !payload["arguments"].is_object()) {
+            return false;
+        }
+        ui::ActionInvocation invocation;
+        invocation.action = payload["id"].get<std::string>();
+        invocation.context.sourceScene = m_script;
+        invocation.context.preview = false;
+        if (const auto* typed = cmd.FindTyped("arguments")) {
+            const auto* arguments = typed->AsObject();
+            if (!arguments) return false;
+            for (const auto& [name, value] : *arguments) {
+                invocation.arguments.emplace(name, value.Clone());
+            }
+        } else {
+            for (auto argument = payload["arguments"].begin(); argument != payload["arguments"].end();
+                 ++argument) {
+                auto value = JsonVariant(argument.value());
+                if (!value) return false;
+                invocation.arguments.emplace(argument.key(), std::move(*value));
+            }
+        }
+        const auto started = m_ui.Actions().Start(std::move(invocation));
+        if (!started) {
+            for (const auto& diagnostic : started.Diagnostics()) {
+                diag::Emit(diagnostic);
+            }
+            return false;
+        }
+        if (m_scriptHost->HasPendingAction()) m_session->VM().WaitExternal();
+        return true;
+    }
+    const bool handled = m_scriptHost->InvokeCommand(cmd);
+    if(handled&&(m_scriptHost->HasPendingCommand()||m_scriptHost->HasPendingAction()))
+        m_session->VM().WaitExternal();
+    return handled;
+}
+
+void PlayerApp::ConnectProgressionHooks() {
     m_session->VM().SetUnlockHook([this](const std::string& kind, const std::string& id) {
         // Scripts repeat unlocks whenever an event image is shown again; only
         // a new unlock touches the UI model or the profile file.
@@ -832,7 +912,9 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         m_pendingVideo = path;
         m_videoSkippable = skippable;
     });
+}
 
+bool PlayerApp::ConnectGameUi() {
     m_ui.SetActionSink([this](const ui::GalgameAction& action) { HandleUIAction(action); });
     m_ui.SetOptionSource([this](const std::string_view name)
                              -> std::optional<ui::GalgameUI::OptionRange> {
@@ -909,6 +991,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     }
     m_ui.SetAccessibilityAdapter(m_accessibilityAdapter);
     PX_LOG_DEBUG("Player boot: typed UI templates registered");
+    return true;
+}
+
+bool PlayerApp::LoadGameCatalog() {
     const auto projectManifest =
         m_runtime.VFS().ReadText("project.pxproject");
     if (!projectManifest) {
@@ -962,6 +1048,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         m_catalog.Variables().size(), m_catalog.InputBindings().size(),
         m_catalog.InputActions().size(),
         m_catalog.Gallery().size());
+    return true;
+}
+
+bool PlayerApp::DefineUiDataModel() {
     for (const auto& variable : m_catalog.Variables()) {
         if (variable.scope != vn::CatalogVariable::Scope::Profile) continue;
         const Variant* stored = m_profile.Variable(variable.name);
@@ -1025,6 +1115,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
         }
     }
     RefreshTitleProgressUi();
+    return true;
+}
+
+bool PlayerApp::RegisterCatalogInput() {
     for (const auto& binding : m_catalog.InputBindings()) {
         if (binding.command == "screen.open" && !binding.argument.empty()) {
             const auto sc = Input::KeyCode(binding.key);
@@ -1097,7 +1191,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
             m_uiActionTriggers[action.id] = {action.uiCommand, action.uiArgument};
     }
     m_session->VM().SetGameCatalog(m_catalog);
+    return true;
+}
 
+bool PlayerApp::StartBootPresentation(int argc, char* argv[]) {
     m_script = argc > 1 ? argv[1]
                         : (m_script.empty() ? m_boot.startScript : m_script);
     if (m_runtimePreloadPath != m_script) BeginRuntimeIrPreload();

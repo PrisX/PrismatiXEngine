@@ -20,6 +20,7 @@
 #include "Engine/Progression/SaveSystem.h"
 #include "Engine/Resources/AssetRegistry.h"
 #include "Engine/Session/RuntimeSession.h"
+#include "Engine/Support/Easing.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/Actions/ActionCatalog.h"
 #include "Engine/UI/Animation.h"
@@ -728,6 +729,32 @@ void TestEmbeddedUIAnimationParity() {
     Check(!px::ui::InstantiateLegacyUISceneForMigration(scene, nullptr, px::ui::FormatterRegistry{}), "malformed v5 Animation Libraries must fail strict scene loading");
 }
 
+void TestStepEaseReachesItsValue() {
+    // steps(1, jump-end): hold the previous value, land on the key's own.
+    Check(px::support::EaseStep(0.0f) == 0.0f && px::support::EaseStep(0.999f) == 0.0f &&
+              px::support::EaseStep(1.0f) == 1.0f,
+          "a step ease holds until the end of its segment and then reaches 1");
+    Check(px::ui::RegisterBuiltinUITypes(), "built-in UI types register for animation playback");
+    auto root = std::make_unique<px::ui::Control>("StepEase");
+    px::ui::AnimationClip clip;
+    clip.id = px::Uuid::Random();
+    clip.name = "Step";
+    clip.duration = 1.0f;
+    clip.tracks.push_back({.node = root->Id(), .property = "opacity",
+                           .keys = {{0.0f, 1.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear},
+                                    {0.5f, 0.25, px::ui::Ease::Step, px::ui::KeyInterpolation::Linear},
+                                    {1.0f, 0.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear}}});
+    px::ui::AnimationPlayer player(*root);
+    Check(player.Play(clip), "step clip starts");
+    const auto opacityAt = [&](const float time) {
+        return player.Seek(time) ? root->Opacity() : -1.0f;
+    };
+    Check(opacityAt(0.25f) == 1.0f && opacityAt(0.4999f) == 1.0f,
+          "a step key keeps the previous value before its time");
+    Check(opacityAt(0.5f) == 0.25f && std::abs(opacityAt(0.75f) - 0.125f) < 1e-6f,
+          "a step key shows its own value from its time on");
+}
+
 void TestUIAnimationStateMachine() {
     auto root = std::make_unique<px::ui::Control>("AnimationMachine");
     const px::Uuid target = root->Id();
@@ -805,6 +832,7 @@ int main() {
     Run("StageMotion_StoryPlaybackAndRestore", TestStageMotionStoryPlaybackAndRestore);
     Run("Animation_EmbeddedPreviewRuntimeParity", TestEmbeddedUIAnimationParity);
     Run("Animation_StateMachineCheckpoint", TestUIAnimationStateMachine);
+    Run("Animation_StepEaseReachesItsValue", TestStepEaseReachesItsValue);
     if (g_failures == 0) std::cout << "PASS: animation integration\n";
     return g_failures == 0 ? 0 : 1;
 }

@@ -1693,6 +1693,77 @@ SDL_Surface* BakeTextSurface(SDL_Surface* source, const float grow, const float 
     }
     return baked;
 }
+
+// The outline a label used to draw by stamping its unoutlined glyphs at every
+// whole logical-pixel offset (dx, dy) with 0 < dx*dx + dy*dy <= radius^2,
+// baked into one surface `pad` pixels larger on every side. Stamps of one
+// colour composite to 1 - prod(1 - coverage), so the union is
+// 1 - exp(sum(log(1 - coverage))): the sum over a disc of offsets is a
+// per-row run of strided prefix sums, (2 * radius + 1) reads a pixel instead
+// of up to 440 draws a frame. Offsets step `step` surface pixels (the text
+// supersample), as the stamps did.
+SDL_Surface* StampTextSurface(SDL_Surface* source, const int radius, const int step, const int pad,
+                              const Color color) {
+    SDL_Surface* converted = source->format == SDL_PIXELFORMAT_ARGB8888
+        ? source : SDL_ConvertSurface(source, SDL_PIXELFORMAT_ARGB8888);
+    if (!converted) return nullptr;
+    const int width = converted->w + pad * 2, height = converted->h + pad * 2;
+    const auto at = [width](const int x, const int y) {
+        return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+               static_cast<std::size_t>(x);
+    };
+    // log(1 - coverage); a fully covered pixel is clamped so the sum stays
+    // finite (its union rounds to full coverage either way).
+    std::vector<double> clear(static_cast<std::size_t>(width) * height, 0.0);
+    for (int y = 0; y < converted->h; ++y) {
+        const auto* row = reinterpret_cast<const std::uint32_t*>(
+            static_cast<const std::uint8_t*>(converted->pixels) + y * converted->pitch);
+        for (int x = 0; x < converted->w; ++x) {
+            const double coverage = std::min(static_cast<double>(row[x] >> 24) / 255.0, 1.0 - 1e-6);
+            clear[at(x + pad, y + pad)] = std::log1p(-coverage);
+        }
+    }
+    if (converted != source) SDL_DestroySurface(converted);
+    // prefix[x] = clear[x] + clear[x - step] + clear[x - 2 * step] + ...
+    std::vector<double> prefix(clear.size(), 0.0);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+            prefix[at(x, y)] = clear[at(x, y)] + (x >= step ? prefix[at(x - step, y)] : 0.0);
+    // Sum of clear[x + step * k, y] for |k| <= reach, within the row.
+    const auto run = [&](const int x, const int y, const int reach) {
+        int high = x + step * reach;
+        if (high >= width) high -= (high - (width - 1) + step - 1) / step * step;
+        const int low = x - step * (reach + 1);
+        return prefix[at(high, y)] - (low >= 0 ? prefix[at(low, y)] : 0.0);
+    };
+    std::vector<int> reaches;
+    for (int dy = -radius; dy <= radius; ++dy) {
+        int reach = 0;
+        while ((reach + 1) * (reach + 1) + dy * dy <= radius * radius) ++reach;
+        reaches.push_back(reach);
+    }
+    SDL_Surface* baked = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_ARGB8888);
+    if (!baked) return nullptr;
+    const std::uint32_t rgb = (static_cast<std::uint32_t>(color.r) << 16) |
+                              (static_cast<std::uint32_t>(color.g) << 8) | color.b;
+    for (int y = 0; y < height; ++y) {
+        auto* row = reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(baked->pixels) +
+                                                     y * baked->pitch);
+        for (int x = 0; x < width; ++x) {
+            // The glyphs' own position is not a stamp: the fill covers it.
+            double sum = -clear[at(x, y)];
+            for (int dy = -radius; dy <= radius; ++dy) {
+                const int sy = y - dy * step;
+                if (sy >= 0 && sy < height)
+                    sum += run(x, sy, reaches[static_cast<std::size_t>(dy + radius)]);
+            }
+            const double coverage = std::clamp(1.0 - std::exp(sum), 0.0, 1.0);
+            const auto alpha = static_cast<std::uint32_t>(std::lround(coverage * color.a));
+            row[x] = (alpha << 24) | rgb;
+        }
+    }
+    return baked;
+}
 }  // namespace
 
 const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, const std::string& fontPath,
@@ -1708,7 +1779,8 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
                                                       const text::TextOrientation orientation,
                                                       const TextRaster raster) {
     const int ss = m_effectiveTextSupersample;
-    const bool baked = raster.grow > 0.0f || raster.blur > 0.0f;
+    const int stamp = std::max(0, raster.stamp);
+    const bool baked = raster.grow > 0.0f || raster.blur > 0.0f || stamp > 0;
     // The locale is not part of the key: changing it clears the cache.
     const TextCacheKey key{
         .text = text,
@@ -1724,6 +1796,7 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
         .orientation = orientation == text::TextOrientation::Vertical ? 1 : 0,
         .grow = baked ? static_cast<int>(std::lround(raster.grow * 100.0f)) : 0,
         .blur = baked ? static_cast<int>(std::lround(raster.blur * 100.0f)) : 0,
+        .stamp = stamp,
     };
     if (const CachedText* cached = m_textCache.Find(key, m_frameIndex)) return cached;
     // "\r\n" and "\r" break lines like "\n"; tabs draw as spaces and other
@@ -1764,7 +1837,16 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
         return nullptr;
     }
     CachedText entry;
-    if (baked) {
+    if (stamp > 0) {
+        entry.pad = stamp;
+        SDL_Surface* processed = StampTextSurface(surface, stamp, ss, entry.pad * ss, color);
+        SDL_DestroySurface(surface);
+        if (!processed) {
+            WarnTextOnce("outline baking failed", SDL_GetError());
+            return nullptr;
+        }
+        surface = processed;
+    } else if (baked) {
         // The margin is whole logical pixels so the glyphs keep their grid.
         const float grow = raster.grow * static_cast<float>(ss);
         const float blur = raster.blur * static_cast<float>(ss);
@@ -2236,17 +2318,15 @@ void Renderer2D::DrawTextInRect(const std::string& text, const Rect& bounds,
     if (edge > 0) {
         // SDL_ttf wraps outlined glyphs using their enlarged metrics. During
         // typewriter reveal this can move the edge to the next line before the
-        // fill, making the shadow appear to jump. Use the identical unoutlined
-        // glyph layout for both passes and build the edge with small offsets.
-        const CachedText* outline = AcquireText(text, fontPath, size, outlineColor, 0, wrapWidth, horizontal);
-        if (outline) {
-            for (int dy = -edge; dy <= edge; ++dy)
-                for (int dx = -edge; dx <= edge; ++dx) {
-                    if((dx==0&&dy==0)||dx*dx+dy*dy>edge*edge)continue;
-                    DrawTextQuad(*outline, x + static_cast<float>(dx), y + static_cast<float>(dy), alpha,
-                                 plain, revealed);
-                }
-        }
+        // fill, making the shadow appear to jump. So the edge is the fill's
+        // own glyphs stamped at every offset within the width, baked once
+        // into the cached texture (StampTextSurface): drawing the stamps
+        // took up to 440 quads a label a frame at width 12, and a fading
+        // label's overlapping stamps came out more opaque than its alpha.
+        if (const CachedText* outline = AcquireText(text, fontPath, size, outlineColor, 0, wrapWidth,
+                                                    horizontal, text::TextOrientation::Horizontal,
+                                                    TextRaster{.stamp = edge}))
+            DrawTextQuad(*outline, x, y, alpha, plain, revealed);
     }
     if (const CachedText* fill = AcquireText(text, fontPath, size, color, 0, wrapWidth, horizontal))
         DrawTextQuad(*fill, x, y, alpha, plain, revealed);

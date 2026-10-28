@@ -27,6 +27,7 @@ struct TextCacheKey {
     int orientation = 0;
     int grow = 0;  // hundredths of a logical pixel
     int blur = 0;
+    int stamp = 0;  // outline width baked by stamping, logical pixels
 
     bool operator==(const TextCacheKey&) const = default;
 };
@@ -39,7 +40,7 @@ struct TextCacheKeyHash {
         };
         mix(std::hash<std::string_view>{}(key.font));
         for (const int value : {key.size, key.outline, key.wrap, key.supersample,
-                                key.alignment, key.orientation, key.grow, key.blur})
+                                key.alignment, key.orientation, key.grow, key.blur, key.stamp})
             mix(static_cast<std::size_t>(static_cast<unsigned>(value)));
         mix(key.color);
         return hash;

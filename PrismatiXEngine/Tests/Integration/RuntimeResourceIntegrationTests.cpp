@@ -8,6 +8,7 @@
 #include <string_view>
 #include <SDL3/SDL_scancode.h>
 
+#include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Animation/Timeline.h"
 #include "Engine/Core/TypeRegistry.h"
 #include "Engine/IO/Archive.h"
@@ -691,6 +692,30 @@ void TestDesignerImageAndTextProperties() {
     Check(valid, "designer image modes, editor-only lock metadata, and text alignment must load through typed UI scenes");
 }
 
+void TestStyleStateKeysParseStrictly() {
+    px::ui::StyleThemeData theme;
+    px::ui::StyleDefinition style;
+    style.id = px::Uuid::FromName("state-style");
+    style.displayName = "State";
+    const auto hover = px::ui::StateMask(px::ui::StyleState::Hover);
+    style.stateOverrides[hover]["opacity"] = px::ui::StyleValue::Literal(0.5);
+    Check(theme.UpsertStyle(style), "state style registers");
+    auto encoded = px::ui::WriteStyleTheme(theme);
+    auto& states = encoded.AsObject()->at("styles").AsArray()->front().AsObject()->at("states");
+    // Each of these std::stoul took or turned into some other mask.
+    for (const char* key : {"+8", " 8", "8abc", "0x8", "4294967296", "-1", ""})
+        states.AsObject()->emplace(key, px::VariantObject{{"opacity", 0.25}});
+    const std::size_t before = px::diag::Global().Snapshot().size();
+    const auto decoded = px::ui::ParseStyleTheme(encoded);
+    const auto diagnostics = px::diag::Global().Snapshot();
+    const auto ignored = std::count_if(diagnostics.begin() + static_cast<std::ptrdiff_t>(before), diagnostics.end(),
+                                       [](const px::diag::Diagnostic& d) { return d.code == "PXSTYLE3251"; });
+    const auto* loaded = decoded ? decoded.Value().FindStyle(style.id) : nullptr;
+    Check(loaded && loaded->stateOverrides.size() == 1 && loaded->stateOverrides.contains(hover),
+          "only the decimal state key loads; malformed keys add no override");
+    Check(ignored == 7, "each malformed style state key is reported");
+}
+
 void TestDesignerRewriteContracts() {
     px::ui::StyleThemeData theme;
     px::ui::TokenDefinition token{ .id = px::Uuid::FromName("accent"), .displayName = "Accent", .type = px::VariantType::Color, .value = px::ui::StyleValue::Literal(px::Color{ 10, 20, 30, 255 }) };
@@ -943,6 +968,7 @@ int main() {
     Run("UIFormat_TokensAndComponents", TestTypedFormatV4TokensAndComponents);
     Run("Designer_ImageAndTextRuntimeProperties", TestDesignerImageAndTextProperties);
     Run("Designer_CurrentRewriteBoundaries", TestDesignerRewriteContracts);
+    Run("Styles_StateKeysParseStrictly", TestStyleStateKeysParseStrictly);
     Run("Controls_MetadataTransformsAndVideo", TestExpandedControlMetadataAndTransforms);
     Run("TextEffects_PublicPresetsAreObservable", TestPublishedTextEffectsAreObservable);
     Run("UIEffects_PublicPresetsAreObservable", TestPublishedUiEffectsAreObservable);

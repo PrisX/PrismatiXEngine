@@ -4,6 +4,7 @@
 #include "Engine/Support/LRUCache.h"
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,6 +29,10 @@ struct TextClusterLayout {
 
 // Backend-neutral immutable output shared by drawing, caret/hit testing,
 // ruby placement, typewriter ranges, and accessibility adapters.
+//
+// Copies share one immutable result: the layout cache hands the same layout
+// to every measure, draw and hit test, and copying its text and clusters on
+// each lookup cost more than many of the lookups saved.
 class TextLayout final {
 public:
     TextLayout() = default;
@@ -35,22 +40,27 @@ public:
                std::vector<TextClusterLayout> clusters,
                TextOrientation orientation = TextOrientation::Horizontal);
 
-    [[nodiscard]] const std::string& Text() const { return m_text; }
-    [[nodiscard]] const std::string& Locale() const { return m_locale; }
-    [[nodiscard]] Vec2 Size() const { return m_size; }
-    [[nodiscard]] const std::vector<TextClusterLayout>& Clusters() const { return m_clusters; }
-    [[nodiscard]] TextOrientation Orientation() const { return m_orientation; }
+    [[nodiscard]] const std::string& Text() const { return Shared().text; }
+    [[nodiscard]] const std::string& Locale() const { return Shared().locale; }
+    [[nodiscard]] Vec2 Size() const { return Shared().size; }
+    [[nodiscard]] const std::vector<TextClusterLayout>& Clusters() const { return Shared().clusters; }
+    [[nodiscard]] TextOrientation Orientation() const { return Shared().orientation; }
     [[nodiscard]] std::size_t ByteOffsetAt(Vec2 point) const;
     [[nodiscard]] Vec2 CaretPosition(std::size_t byteOffset) const;
     [[nodiscard]] Rect BoundsForRange(std::size_t byteStart,
                                       std::size_t byteLength) const;
 
 private:
-    std::string m_text;
-    std::string m_locale;
-    Vec2 m_size{};
-    std::vector<TextClusterLayout> m_clusters;
-    TextOrientation m_orientation = TextOrientation::Horizontal;
+    struct Data {
+        std::string text;
+        std::string locale;
+        Vec2 size{};
+        std::vector<TextClusterLayout> clusters;
+        TextOrientation orientation = TextOrientation::Horizontal;
+    };
+    [[nodiscard]] const Data& Shared() const;
+
+    std::shared_ptr<const Data> m_data;
 };
 
 // A byte range of LayoutRuns text drawn with its own font and size.

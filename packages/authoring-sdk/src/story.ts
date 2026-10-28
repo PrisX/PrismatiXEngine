@@ -5,9 +5,10 @@ import {buildStoryMacroLibrary, expandStoryMacros, type StoryMacroLibrary} from 
 import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression} from "./story-expression.js";
-import {isMalformedSpeakerLine, isStoryProseLine, parseStoryCst, readStoryChoiceOption, readStoryCommandHead,
-  readStoryProse, readStorySpeakerHead, storyCommandTakesNames, storyCstLines, storyInlineTextTagNames,
-  storyLineContinues, type StorySyntaxDocument, type StoryToken} from "./story-syntax-parse.js";
+import {isMalformedSpeakerLine, isStoryProseLine, parseStoryBlockExtents, readStoryChoiceOption,
+  readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyCommandTakesNames, storyInlineTextTagNames,
+  storyLineContinues, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
+  type StoryToken} from "./story-syntax-parse.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
 import type {
@@ -105,6 +106,8 @@ interface SourceLine {
   /** Legacy UTF-16 index remains part of generated operation identities. */
   readonly offset: number;
   readonly byteOffset: number;
+  /** UTF-8 length of `text`: most spans start at its first column or end after its last. */
+  readonly bytes: number;
 }
 
 /**
@@ -112,25 +115,30 @@ interface SourceLine {
  * BOM, a `\r` that ends the file without a `\n` dropped, and an empty line
  * after a final line break.
  */
-function sourceLines(syntax: StorySyntaxDocument): SourceLine[] {
-  const {lines, ends} = storyCstLines(syntax);
+function sourceLines(syntax: {readonly lines: readonly string[]; readonly ends: readonly ("" | StoryLineEnding)[];
+  readonly finalNewline: boolean}): SourceLine[] {
+  const {lines, ends} = syntax;
   const result: SourceLine[] = [];
   let offset = 0;
   let byteOffset = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const ending = ends[index]!;
     const text = lines[index]!;
-    result.push({text: ending === "" ? text.replace(/\r$/u, "") : text, line: index + 1, offset, byteOffset});
+    const bytes = Buffer.byteLength(text, "utf8");
+    const shown = ending === "" ? text.replace(/\r$/u, "") : text;
+    result.push({text: shown, line: index + 1, offset, byteOffset,
+      bytes: shown === text ? bytes : Buffer.byteLength(shown, "utf8")});
     offset += text.length + ending.length;
-    byteOffset += Buffer.byteLength(text, "utf8") + ending.length;
+    byteOffset += bytes + ending.length;
   }
-  if (syntax.finalNewline) result.push({text: "", line: lines.length + 1, offset, byteOffset});
+  if (syntax.finalNewline) result.push({text: "", line: lines.length + 1, offset, byteOffset, bytes: 0});
   return result;
 }
 
 function span(path: string, line: SourceLine, startColumn: number, endColumn: number): SourceSpan {
   const byteAt = (column: number) => line.byteOffset +
-    Buffer.byteLength(line.text.slice(0, column - 1), "utf8");
+    (column === 1 ? 0 : column - 1 === line.text.length ? line.bytes
+      : Buffer.byteLength(line.text.slice(0, column - 1), "utf8"));
   return {
     path,
     start: {line: line.line, column: startColumn, offset: byteAt(startColumn)},
@@ -312,7 +320,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
   }
   if (text.startsWith("﻿")) diagnostics.push(error("PXSTORY1002", "Story must be UTF-8 without a BOM"));
 
-  const syntax = parseStoryCst(text);
+  const syntax = parseStoryBlockExtents(text);
   const lines = sourceLines(syntax);
   const texts = lines.map((line) => line.text);
   let activeSpeaker: ActiveSpeaker | undefined;
@@ -365,9 +373,9 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
    * Quoted and non-identifier names (`@"A B"`, `@湊`) are display names
    * rather than character aliases.
    */
-  const speakerNode = (index: number): void => {
+  const speakerNode = (index: number, read?: StorySpeakerHead): void => {
     const at = logical(index);
-    const head = readStorySpeakerHead(at.prose);
+    const head = read ?? readStorySpeakerHead(at.prose);
     if (head.error !== undefined || head.name === undefined) {
       if (head.error !== undefined) diagnostics.push(error(head.error.code, head.error.message, at.lineSpan));
       activeSpeaker = undefined;
@@ -389,9 +397,9 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
   };
 
   /** A command line's name and arguments, or undefined after reporting why it is not one. */
-  const commandHead = (index: number) => {
+  const commandHead = (index: number, read?: StoryCommandHead) => {
     const at = logical(index);
-    const head = readStoryCommandHead(at.trimmed);
+    const head = read ?? readStoryCommandHead(at.trimmed);
     if (head.error !== undefined) {
       diagnostics.push(error(head.error.code, head.error.message, at.lineSpan));
       return undefined;
@@ -402,8 +410,13 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     return {at, name: command!.raw, parsedArguments};
   };
 
+  // The heads the blocks were classified by: the same text read the same way.
+  const heads = syntax.heads;
   let index = 0;
-  for (const block of syntax.blocks) {
+  for (let blockIndex = 0; blockIndex < syntax.blocks.length; blockIndex += 1) {
+    const block = syntax.blocks[blockIndex]!;
+    const speakerHead = heads[blockIndex] as StorySpeakerHead | undefined;
+    const head = heads[blockIndex] as StoryCommandHead | undefined;
     const start = index;
     index += block.lines.length;
     switch (block.kind) {
@@ -423,18 +436,18 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
         break;
       }
       case "narration":
-        if (isMalformedSpeakerLine(block)) speakerNode(start);
+        if (isMalformedSpeakerLine(block)) speakerNode(start, speakerHead);
         else proseNode(start);
         break;
       case "dialogue":
-        speakerNode(start);
+        speakerNode(start, speakerHead);
         break;
       case "speaker":
-        speakerNode(start);
+        speakerNode(start, speakerHead);
         for (let line = start + 1; line < index; line += 1) line = proseNode(line);
         break;
       case "command": {
-        const command = commandHead(start);
+        const command = commandHead(start, head);
         if (command === undefined) break;
         if (command.name === "endchoice") {
           diagnostics.push(error("PXSTORY1241", "[endchoice] closes no [choice] block", command.at.lineSpan));
@@ -451,7 +464,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
       case "choice": {
         // [choice] / `- text -> label` lines / [endchoice]: each option is an
         // ordinary [choice text=... goto=...] node with its own identity.
-        const command = commandHead(start)!;
+        const command = commandHead(start, head)!;
         const closed = block.lines.at(-1)!.trim() === "[endchoice]";
         let options = 0;
         for (let line = start + 1; line < (closed ? index - 1 : lines.length); line += 1) {
@@ -474,7 +487,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
       case "credits": {
         // A macro body stays source text; each call parses it after
         // substitution. A credits body is the roll, one item per line.
-        const command = commandHead(start)!;
+        const command = commandHead(start, head)!;
         const name = block.kind;
         const close = `[end${name}]`;
         const end = block.closed ? index - 1 : lines.length;

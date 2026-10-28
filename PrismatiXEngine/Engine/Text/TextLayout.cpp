@@ -48,20 +48,25 @@ bool DirectionAtByte(const BidiResolution& resolution,
 TextLayout::TextLayout(std::string text, std::string locale, const Vec2 size,
                        std::vector<TextClusterLayout> clusters,
                        const TextOrientation orientation)
-    : m_text(std::move(text)), m_locale(std::move(locale)), m_size(size),
-      m_clusters(std::move(clusters)), m_orientation(orientation) {}
+    : m_data(std::make_shared<const Data>(Data{std::move(text), std::move(locale), size,
+                                               std::move(clusters), orientation})) {}
+
+const TextLayout::Data& TextLayout::Shared() const {
+    static const Data kEmpty;
+    return m_data ? *m_data : kEmpty;
+}
 
 std::size_t TextLayout::ByteOffsetAt(const Vec2 point) const {
-    if (m_clusters.empty()) return 0;
-    const TextClusterLayout* nearest = &m_clusters.front();
+    if (Shared().clusters.empty()) return 0;
+    const TextClusterLayout* nearest = &Shared().clusters.front();
     float nearestDistance = std::numeric_limits<float>::max();
-    for (const auto& cluster : m_clusters) {
+    for (const auto& cluster : Shared().clusters) {
         const float left = cluster.bounds.x;
         const float right = cluster.bounds.x + cluster.bounds.w;
         const float top = cluster.bounds.y;
         const float bottom = cluster.bounds.y + cluster.bounds.h;
         if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) {
-            const bool after = m_orientation == TextOrientation::Vertical
+            const bool after = Shared().orientation == TextOrientation::Vertical
                                    ? point.y >= top + cluster.bounds.h * 0.5f
                                    : point.x >= left + cluster.bounds.w * 0.5f;
             return after
@@ -76,7 +81,7 @@ std::size_t TextLayout::ByteOffsetAt(const Vec2 point) const {
             nearest = &cluster;
         }
     }
-    const bool after = m_orientation == TextOrientation::Vertical
+    const bool after = Shared().orientation == TextOrientation::Vertical
                            ? point.y >= nearest->bounds.y + nearest->bounds.h * 0.5f
                            : point.x >= nearest->bounds.x + nearest->bounds.w * 0.5f;
     return after
@@ -85,18 +90,18 @@ std::size_t TextLayout::ByteOffsetAt(const Vec2 point) const {
 }
 
 Vec2 TextLayout::CaretPosition(const std::size_t byteOffset) const {
-    if (m_clusters.empty()) return {};
-    for (const auto& cluster : m_clusters) {
+    if (Shared().clusters.empty()) return {};
+    for (const auto& cluster : Shared().clusters) {
         const std::size_t end = cluster.byteStart + cluster.byteLength;
         if (byteOffset <= cluster.byteStart) {
-            if (m_orientation == TextOrientation::Vertical)
+            if (Shared().orientation == TextOrientation::Vertical)
                 return {cluster.bounds.x, cluster.bounds.y};
             return {cluster.rightToLeft ? cluster.bounds.x + cluster.bounds.w
                                         : cluster.bounds.x,
                     cluster.bounds.y};
         }
         if (byteOffset <= end) {
-            if (m_orientation == TextOrientation::Vertical)
+            if (Shared().orientation == TextOrientation::Vertical)
                 return {cluster.bounds.x,
                         cluster.bounds.y + cluster.bounds.h};
             return {cluster.rightToLeft ? cluster.bounds.x
@@ -104,8 +109,8 @@ Vec2 TextLayout::CaretPosition(const std::size_t byteOffset) const {
                     cluster.bounds.y};
         }
     }
-    const auto& last = m_clusters.back();
-    if (m_orientation == TextOrientation::Vertical)
+    const auto& last = Shared().clusters.back();
+    if (Shared().orientation == TextOrientation::Vertical)
         return {last.bounds.x, last.bounds.y + last.bounds.h};
     return {last.rightToLeft ? last.bounds.x
                              : last.bounds.x + last.bounds.w,
@@ -117,7 +122,7 @@ Rect TextLayout::BoundsForRange(const std::size_t byteStart,
     const std::size_t end = byteStart + byteLength;
     bool found = false;
     float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
-    for (const auto& cluster : m_clusters) {
+    for (const auto& cluster : Shared().clusters) {
         const std::size_t clusterEnd = cluster.byteStart + cluster.byteLength;
         if (clusterEnd <= byteStart || cluster.byteStart >= end) continue;
         if (!found) {

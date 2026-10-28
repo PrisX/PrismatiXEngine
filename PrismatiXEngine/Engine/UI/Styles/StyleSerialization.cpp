@@ -2,6 +2,10 @@
 
 #include "Engine/Diagnostics/Diagnostic.h"
 
+#include <charconv>
+#include <optional>
+#include <string_view>
+
 namespace px::ui { namespace {
 diag::Diagnostic Error(std::string message) {
     return {.severity = diag::Severity::Error,
@@ -46,17 +50,37 @@ VariantObject WriteProperties(const StylePropertyMap& source) {
         if (!value.IsUnset()) result.emplace(name, WriteValue(value));
     return result;
 }
+// A state key is the decimal StyleStateMask WriteBlock writes, and nothing
+// else: std::stoul would also take "+3", " 3", "3abc" or "0x8" (as 0).
+std::optional<StyleStateMask> ParseStateMask(const std::string_view text) {
+    StyleStateMask mask = 0;
+    const auto* end = text.data() + text.size();
+    const auto [stop, error] = std::from_chars(text.data(), end, mask);
+    if (text.empty() || error != std::errc{} || stop != end) return std::nullopt;
+    return mask;
+}
 void ReadBlock(const VariantObject& source, StyleBlock& block) {
     if (const auto found = source.find("properties"); found != source.end())
         if (const auto* values = found->second.AsObject()) ReadProperties(*values, block.properties);
     if (const auto found = source.find("states"); found != source.end())
         if (const auto* states = found->second.AsObject())
-            for (const auto& [mask, value] : *states)
-                if (const auto* values = value.AsObject()) try {
-                        ReadProperties(*values,
-                                       block.stateOverrides[static_cast<StyleStateMask>(std::stoul(mask))]);
-                    } catch (const std::exception&) {
-                    }
+            for (const auto& [key, value] : *states) {
+                const auto* values = value.AsObject();
+                if (!values) continue;
+                const auto mask = ParseStateMask(key);
+                if (!mask) {
+                    // The rest of the theme still loads; only this override
+                    // is dropped, and the author is told which one.
+                    diag::Emit(diag::Diagnostic{
+                        .severity = diag::Severity::Warning,
+                        .code = "PXSTYLE3251",
+                        .category = "UI.Style.Serialization",
+                        .message = "Style state override \"" + key +
+                                   "\" is ignored: its key must be a decimal state mask"});
+                    continue;
+                }
+                ReadProperties(*values, block.stateOverrides[*mask]);
+            }
 }
 VariantObject WriteBlock(const StyleBlock& block) {
     VariantObject states;
