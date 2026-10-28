@@ -420,6 +420,13 @@ The packages always carry the same version and pin each other exactly.
   machine) and rasterizing it the first time about 5 ms more. A fading
   outlined label now fades its edge with it instead of overlapping stamps
   staying more opaque.
+- `parseStory` is faster than before it was rebuilt on the Story syntax:
+  on a 1 MB story about 150 ms instead of 206 ms (dialogue) and 198 ms
+  instead of 225 ms (commands and choices). It classifies blocks without
+  building what only editors use (ids, arguments, choice items, bodies) and
+  reuses each block's command or speaker head instead of reading the line
+  twice. Stable IDs hash about 40% faster on CJK text (20% on ASCII), with
+  the same values.
 - Text layouts share their result: a cached layout lookup no longer copies
   the text and every glyph cluster (about 500 ns to 300 ns for a paragraph).
 
