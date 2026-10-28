@@ -127,6 +127,11 @@ endif()
 if(NOT EMSCRIPTEN)
 add_library(PrismatiXSDK STATIC
     Engine/SDK/Packager.cpp
+    Engine/SDK/PackagerArchive.cpp
+    Engine/SDK/PackagerCommon.cpp
+    Engine/SDK/PackagerEffects.cpp
+    Engine/SDK/PackagerRequest.cpp
+    Engine/SDK/PackagerValidation.cpp
     Engine/SDK/PackageBranding.cpp
     Engine/SDK/UiTypeRegistry.cpp
 )
@@ -191,6 +196,7 @@ install(DIRECTORY Engine/SDK
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX/Engine
     COMPONENT PrismatiXSDK
     FILES_MATCHING PATTERN "*.h"
+    PATTERN "PackagerInternal.h" EXCLUDE
 )
 # The C ABI native extension libraries build against (docs/native-extensions.md).
 install(FILES Engine/Native/PxPluginAbi.h
