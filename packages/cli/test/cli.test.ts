@@ -2716,7 +2716,9 @@ test("pack --target android stages the Gradle template and collects the APK and 
     assert.match(refused.stderr, /not empty and was not created by prismatix/u);
 
     assert.equal(run(["pack", projectPath, "--debug"]).status, 2);
-    assert.equal(run(["pack", projectPath, "--target", "ios"]).status, 2);
+    assert.equal(run(["pack", projectPath, "--target", "console"]).status, 2);
+    // iOS is a target since the iOS Player; away from a Mac it fails as a command, not as a command line.
+    if (process.platform !== "darwin") assert.equal(run(["pack", projectPath, "--target", "ios"]).status, 1);
     assert.equal(run(["pack", projectPath, "--target", "android", "--check"]).status, 2);
   } finally { await rm(parent, {recursive: true, force: true}); }
 });
