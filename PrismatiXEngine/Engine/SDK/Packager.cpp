@@ -4193,6 +4193,21 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
             return Fail(request, eventSink, "PXPKG1310", "Runtime library could not be copied: " + px::PathToUtf8(library.filename()), true);
         }
     }
+    // The runtime this distribution was packed with, hashed before branding,
+    // the layout or signing change the shipped bytes; content-only overlays
+    // compare it with the Player that builds them (Package/runtime-identity.json).
+    detail::PackageRuntimeIdentity runtimeIdentity;
+    runtimeIdentity.player = {px::PathToUtf8(request.playerExecutable.filename()),
+                              ComputePackageFingerprint(stagedPlayer)};
+    runtimeIdentity.executable = px::PathToUtf8(branding::LaidOutPlayer(DistributionLayout(request)));
+    for (const auto& library : libraries)
+        runtimeIdentity.libraries.push_back({px::PathToUtf8(library.filename()),
+                                             ComputePackageFingerprint(staging / library.filename())});
+    std::ranges::sort(runtimeIdentity.libraries, {}, &detail::PackageRuntimeFile::file);
+    const std::string runtimeIdentityText = detail::SerializePackageRuntimeIdentity(runtimeIdentity);
+    if (detail::ParsePackageRuntimeIdentity(runtimeIdentityText) != std::optional{runtimeIdentity}) {
+        return Fail(request, eventSink, "PXPKG1306", "The Player and runtime libraries could not be identified");
+    }
 
     // Installed runtime bundles carry a versioned notice inventory. Keep the
     // Packager usable from a contributor build tree (where the share directory
@@ -4325,6 +4340,12 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
         if (!shardIndexOutput)
             return Fail(request, eventSink, "PXPKG1311",
                         "Package/archive-shards.json could not be written", true);
+        std::ofstream runtimeIdentityOutput(staging / std::string(detail::kRuntimeIdentityUri),
+                                            std::ios::binary | std::ios::trunc);
+        runtimeIdentityOutput << runtimeIdentityText;
+        if (!runtimeIdentityOutput)
+            return Fail(request, eventSink, "PXPKG1311",
+                        std::string(detail::kRuntimeIdentityUri) + " could not be written", true);
         std::ofstream contentIndexOutput(
             staging / "Package/content-index.json",
             std::ios::binary | std::ios::trunc);

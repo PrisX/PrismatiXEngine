@@ -1,5 +1,6 @@
 #include "Engine/Package/PackageManifest.h"
 #include "Engine/SDK/ContractVersions.h"
+#include "Engine/Support/Utf8Path.h"
 
 #include <algorithm>
 #include <array>
@@ -574,6 +575,96 @@ PackageManifestParseResult ParsePackageManifest(const std::string_view text) {
                           error.what());
     }
     return result;
+}
+
+namespace {
+
+bool RuntimeFileName(const std::string& name) {
+    return !name.empty() && name.size() <= 255 && name != "." &&
+           name != ".." &&
+           name.find_first_of("/\\:") == std::string::npos &&
+           std::ranges::none_of(name, [](const unsigned char byte) {
+               return byte < 0x20 || byte == 0x7f;
+           });
+}
+
+bool LowerSha256(const std::string& value) {
+    return value.size() == 64 &&
+           std::ranges::all_of(value, [](const char character) {
+               return (character >= '0' && character <= '9') ||
+                      (character >= 'a' && character <= 'f');
+           });
+}
+
+std::optional<PackageRuntimeFile> RuntimeFile(const Json& value) {
+    if (!value.is_object() || value.size() != 2) return std::nullopt;
+    const auto file = value.find("file");
+    const auto sha256 = value.find("sha256");
+    if (file == value.end() || !file->is_string() || sha256 == value.end() ||
+        !sha256->is_string())
+        return std::nullopt;
+    PackageRuntimeFile parsed{file->get<std::string>(),
+                              sha256->get<std::string>()};
+    if (!RuntimeFileName(parsed.file) || !LowerSha256(parsed.sha256))
+        return std::nullopt;
+    return parsed;
+}
+
+}  // namespace
+
+std::optional<PackageRuntimeIdentity> ParsePackageRuntimeIdentity(
+    const std::string_view json) {
+    if (json.empty() || json.size() > 256u * 1024u) return std::nullopt;
+    const Json root = Json::parse(json, nullptr, false);
+    if (!root.is_object() || root.size() != 5 ||
+        root.value("format", Json{}) != "PrismatiXRuntimeIdentity" ||
+        root.value("schemaRevision", Json{}) != 1)
+        return std::nullopt;
+    const auto player = root.find("player");
+    const auto executable = root.find("executable");
+    const auto libraries = root.find("libraries");
+    if (player == root.end() || executable == root.end() ||
+        !executable->is_string() || libraries == root.end() ||
+        !libraries->is_array() || libraries->size() > 4096)
+        return std::nullopt;
+    PackageRuntimeIdentity identity;
+    const auto parsedPlayer = RuntimeFile(*player);
+    if (!parsedPlayer) return std::nullopt;
+    identity.player = *parsedPlayer;
+    identity.executable = executable->get<std::string>();
+    const auto laidOut = px::PathFromUtf8(identity.executable);
+    if (identity.executable.empty() || identity.executable.size() > 1024 ||
+        identity.executable.find('\\') != std::string::npos ||
+        laidOut.is_absolute() || laidOut.has_root_name() ||
+        std::ranges::any_of(laidOut, [](const auto& part) {
+            return part == ".." || part == ".";
+        }))
+        return std::nullopt;
+    for (const auto& value : *libraries) {
+        auto library = RuntimeFile(value);
+        if (!library ||
+            (!identity.libraries.empty() &&
+             identity.libraries.back().file >= library->file))
+            return std::nullopt;
+        identity.libraries.push_back(std::move(*library));
+    }
+    return identity;
+}
+
+std::string SerializePackageRuntimeIdentity(
+    const PackageRuntimeIdentity& identity) {
+    Json libraries = Json::array();
+    for (const auto& library : identity.libraries)
+        libraries.push_back({{"file", library.file},
+                             {"sha256", library.sha256}});
+    return Json{{"format", "PrismatiXRuntimeIdentity"},
+                {"schemaRevision", 1},
+                {"player", {{"file", identity.player.file},
+                            {"sha256", identity.player.sha256}}},
+                {"executable", identity.executable},
+                {"libraries", std::move(libraries)}}
+               .dump(2) +
+           "\n";
 }
 
 }  // namespace px::sdk::detail

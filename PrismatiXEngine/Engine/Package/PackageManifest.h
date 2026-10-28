@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -101,5 +102,37 @@ struct PackageManifestParseResult {
     std::string_view json);
 [[nodiscard]] std::string SerializePackageManifest(
     const PackageManifest& manifest);
+
+// Package/runtime-identity.json: the Player and runtime libraries a
+// distribution was packed with, hashed as the Packager received them, before
+// branding, the platform layout or code signing changed the shipped bytes. A
+// content-only overlay compares this record instead of the shipped binaries,
+// which an engine folder, a branded executable or a signature makes differ
+// from the Player that built the overlay.
+inline constexpr std::string_view kRuntimeIdentityUri =
+    "Package/runtime-identity.json";
+
+struct PackageRuntimeFile {
+    std::string file;    // file name, without directories
+    std::string sha256;  // lowercase hex
+    friend bool operator==(const PackageRuntimeFile&,
+                           const PackageRuntimeFile&) = default;
+};
+
+struct PackageRuntimeIdentity {
+    PackageRuntimeFile player;
+    // Where the layout put the Player, relative to the distribution root
+    // ("Hikari.exe", "Hikari.app/Contents/MacOS/Hikari").
+    std::string executable;
+    std::vector<PackageRuntimeFile> libraries;  // sorted by file name
+    friend bool operator==(const PackageRuntimeIdentity&,
+                           const PackageRuntimeIdentity&) = default;
+};
+
+// nullopt for anything but a complete, canonical revision 1 record.
+[[nodiscard]] std::optional<PackageRuntimeIdentity> ParsePackageRuntimeIdentity(
+    std::string_view json);
+[[nodiscard]] std::string SerializePackageRuntimeIdentity(
+    const PackageRuntimeIdentity& identity);
 
 }  // namespace px::sdk::detail
