@@ -427,6 +427,12 @@ The packages always carry the same version and pin each other exactly.
   reuses each block's command or speaker head instead of reading the line
   twice. Stable IDs hash about 40% faster on CJK text (20% on ASCII), with
   the same values.
+- `prismatix validate` on a new project takes about 400 ms instead of
+  770 ms (on a loaded test machine): the authoring SDK's contract validators
+  are compiled with ajv when the SDK is built (`dist/src/generated/
+  validators/*.cjs`, 1.4 MB) and each is loaded the first time it is used,
+  instead of importing ajv and compiling the schemas at startup. They report
+  the same errors.
 - Text layouts share their result: a cached layout lookup no longer copies
   the text and every glyph cluster (about 500 ns to 300 ns for a paragraph).
 
