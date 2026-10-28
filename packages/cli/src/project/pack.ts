@@ -620,9 +620,9 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
         const findings = platformFindings(native, platform === "android-arm64" ? {kind: "android"}
           : {kind: "desktop", platforms: [platform]});
         if (findings.length > 0) throw new PackagerFailure(findings);
-        // platformFindings already refuses native extensions on the arm64 desktop platforms.
+        // Every desktop platform takes native libraries (the guard narrows the type).
         if (!isNativeExtensionPlatform(platform))
-          throw new PackagerFailure([diagnostic("PXCLIEXT1104", `Native extensions cannot be packed for ${platform} yet`, root)]);
+          throw new PackagerFailure([diagnostic("PXCLIEXT1104", `Native extensions cannot be packed for ${platform}`, root)]);
         const supplied = await resolveNativeUserFiles(root, native, [platform]);
         if (supplied.findings.length > 0) throw new PackagerFailure(supplied.findings);
         const copied = await stageNativePlugins(root, native, platform, await distributionDataRoot(staging), supplied.files);

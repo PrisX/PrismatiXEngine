@@ -58,7 +58,38 @@ test("native manifest checks: capability, ABI, platforms and what pack fills", (
     "the contract accepts an android-arm64 library");
   assert.deepEqual(manifestPlatforms(android("native/android-arm64/libglow.so")), ["android-arm64"]);
   assert.deepEqual(manifestPlatforms(manifest()), ["win32-x64"]);
-  assert.deepEqual(manifestPlatforms({}), ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64", "android-arm64", "web"]);
+  assert.deepEqual(manifestPlatforms({}),
+    ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "android-arm64", "web"]);
+});
+
+test("the manifest contract names the arm64 desktop platforms and takes their native libraries", () => {
+  const document = (value: ExtensionManifest) => validateDocument<ExtensionManifest>("extension", value, "glow.pxextension");
+  const javascript = {...manifest(), native: undefined, capabilities: ["runtime"]} as unknown as ExtensionManifest;
+  assert.ok(document({...javascript, platforms: ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64"]}).valid,
+    "a JavaScript extension names the arm64 desktop platforms");
+  assert.ok(document({...javascript, platforms: ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64",
+    "android-arm64", "web"]}).valid, "every platform fits in platforms");
+  assert.equal(document({...javascript, platforms: ["win32-arm32"]} as unknown as ExtensionManifest).valid, false);
+  const arm64 = (platform: "win32-arm64" | "linux-arm64", path: string, extra: Partial<ExtensionManifest> = {}) =>
+    manifest({native: {...manifest().native!, libraries: {[platform]: {path, sha256: sha("lib"),
+      files: [{path: `native/${platform}/helper${platform === "win32-arm64" ? ".dll" : ".so"}`}], userFiles: [{name: "licence.dat"}]}}}, ...extra});
+  const codes = (value: ExtensionManifest, packaged = false) =>
+    nativeManifestDiagnostics(value, "glow.pxextension", packaged).map((item) => item.code);
+  const windows = arm64("win32-arm64", "native/win32-arm64/glow.dll");
+  const linux = arm64("linux-arm64", "native/linux-arm64/libglow.so");
+  assert.ok(document(windows).valid, JSON.stringify(document(windows).diagnostics));
+  assert.ok(document(linux).valid, JSON.stringify(document(linux).diagnostics));
+  assert.deepEqual(codes(windows), [], "Windows on Arm loads native libraries");
+  assert.deepEqual(codes(linux), [], "Linux arm64 loads native libraries");
+  assert.ok(codes(arm64("win32-arm64", "native/win32-arm64/glow.so")).includes("PXEXTNAT1004"), "a Windows on Arm library is a .dll");
+  assert.ok(codes(arm64("linux-arm64", "native/linux-arm64/glow.dll")).includes("PXEXTNAT1004"), "a Linux arm64 library is a .so");
+  assert.ok(codes(arm64("linux-arm64", "native/linux-x64/libglow.so")).includes("PXEXTNAT1004"), "a library lives in its own platform's folder");
+  assert.deepEqual(manifestPlatforms(windows), ["win32-arm64"]);
+  assert.deepEqual(manifestPlatforms(linux), ["linux-arm64"]);
+  assert.deepEqual(codes(arm64("linux-arm64", "native/linux-arm64/libglow.so", {platforms: ["linux-arm64"]})), []);
+  assert.ok(codes(arm64("linux-arm64", "native/linux-arm64/libglow.so", {platforms: ["linux-x64"]})).includes("PXEXTNAT1003"),
+    "x64 in platforms does not stand in for a missing x64 library");
+  assert.ok(codes(windows, true).includes("PXEXTNAT1005"), "a package's arm64 library is signed too");
 });
 
 test("the signed descriptor binds id, version, platform, ABI, services and every file", async () => {

@@ -8,7 +8,7 @@ express:
 | Layer | Entry | Runs where | Capabilities | Platforms |
 |---|---|---|---|---|
 | 1. Raw drawing (experimental) | `@prismatix/runtime/raw` | the sandbox | `raw.mesh`, `raw.texture`, `raw.target` | every Player: desktop, WebGL2 and WebGPU Web Players, WASM Preview |
-| 2. Native services | `@prismatix/runtime/native` + a signed C library | the game process | `native` | Windows x64, Linux x64, macOS (x64, Apple silicon), Android arm64; not the Web |
+| 2. Native services | `@prismatix/runtime/native` + a signed C library | the game process | `native` | Windows (x64, Arm64), Linux (x64, arm64), macOS (x64, Apple silicon), Android arm64; not the Web |
 
 - [Layer 1: raw drawing](#layer-1-raw-drawing)
 - [Layer 2: native services](#layer-2-native-services)
@@ -209,11 +209,24 @@ service name differently without the script changing.
 ```
 
 `platforms` (optional) lists where an extension runs: `win32-x64`,
-`linux-x64`, `darwin-x64`, `darwin-arm64`, `android-arm64`, `web`. Without it
-a JavaScript extension runs everywhere and a native one runs where it has a
-library. `native.libraries` takes every platform but `web`; an
-`android-arm64` library is a `.so` like Linux's. Pack fills `publicKey` and
-each library's `sha256` and `signature`.
+`win32-arm64`, `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`,
+`android-arm64`, `web`. Without it a JavaScript extension runs everywhere and
+a native one runs where it has a library. `native.libraries` takes every
+platform but `web`: a `.dll` for `win32-x64` and `win32-arm64`, a `.dylib` for
+the `darwin` platforms and a `.so` for `linux-x64`, `linux-arm64` and
+`android-arm64`. Pack fills `publicKey` and each library's `sha256` and
+`signature`.
+
+Each platform needs its own library, built for that CPU: an x64 library does
+not stand in for `win32-arm64` or `linux-arm64`, and a native extension that
+lists only x64 platforms is refused for an arm64 build (`PXCLIEXT1103`). A
+JavaScript-only extension that predates the arm64 names, with `platforms`
+that list only `win32-x64` or `linux-x64`, still runs on the same system's
+arm64 platform; name `win32-arm64` and `linux-arm64` to say so explicitly.
+An extension that names an arm64 desktop platform is read only by an engine
+that knows it (an older CLI reports the value as outside the contract), so
+set its `requiredEngineVersion` to the first release that lists the arm64
+desktop platforms ([CHANGELOG](../CHANGELOG.md)).
 
 ```ts
 import {createPrismatiXNative} from "@prismatix/runtime/native";
@@ -432,6 +445,7 @@ prismatix extension inspect owen/steamfx                # shows the native warni
 prismatix extension add owen/steamfx --allow-native     # this computer's platform
 prismatix extension add owen/steamfx --allow-native --platform win32-x64,darwin-arm64
 prismatix extension add owen/steamfx --allow-native --platform android-arm64   # for an Android build
+prismatix extension add owen/steamfx --allow-native --platform win32-arm64,linux-arm64   # for arm64 desktop builds
 prismatix extension update owen/steamfx --platform linux-x64   # fetch another platform's pack
 ```
 
@@ -440,6 +454,7 @@ prismatix extension update owen/steamfx --platform linux-x64   # fetch another p
   signed by the key the lock accepted needs no new consent; a different key
   asks again.
 - `--platform` picks the native packs (default: this computer's;
+  `win32-arm64` or `linux-arm64` for an arm64 desktop build,
   `android-arm64` for an Android build, `all` for every platform). Each pack
   is checked against the hashes the main package's manifest pins before
   anything is written; it installs into `Extensions/<owner>/<name>/native/`.
@@ -456,7 +471,10 @@ Registry API v1 additions (`Contracts/extension-registry.schema.json`):
   results and extension documents.
 - `GET /v1/search?platform=<platform>` keeps extensions that run there;
   `GET /v1/extensions/{owner}/{name}/resolve?platform=` resolves the newest
-  version that runs there (`platform_unsupported` otherwise).
+  version that runs there (`platform_unsupported` otherwise). The match is
+  against the listed names: a listing of `win32-x64` alone does not offer the
+  extension for `win32-arm64` (the x64 stand-in applies when a project builds,
+  not to registry listings).
   `resolveExtensionVersion(versions, range, engine, platform)` is the rule.
 - A version document has `platformDownloads`: `{"<platform>": {download,
   sha256, size}}`; the client checks size and SHA-256 like the main download.

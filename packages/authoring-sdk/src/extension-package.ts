@@ -148,9 +148,9 @@ function comparePaths(left: string, right: string): number {
 // and the Player checks the same signature before it loads a library.
 
 export const extensionPlatforms: readonly ExtensionPlatform[] =
-  ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64", "android-arm64", "web"];
+  ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "android-arm64", "web"];
 export const nativeExtensionPlatforms: readonly NativeExtensionPlatform[] =
-  ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64", "android-arm64"];
+  ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "android-arm64"];
 /** The PxHostApi major ABI version this engine's Player provides (PX_PLUGIN_ABI_MAJOR). */
 export const NATIVE_PLUGIN_ABI = 1;
 /** The first line of every signed native descriptor. */
@@ -298,7 +298,7 @@ export function nativeManifestDiagnostics(manifest: ExtensionManifest, path: str
         diagnostics.push(error("PXEXTNAT1004", `The ${platform} user file ${userFile.name} is listed twice`, path, userFile.name));
       supplied.add(name);
     }
-    const expected = platform === "win32-x64" ? ".dll" : platform.startsWith("darwin") ? ".dylib" : ".so";
+    const expected = platform.startsWith("win32") ? ".dll" : platform.startsWith("darwin") ? ".dylib" : ".so";
     if (!library.path.endsWith(expected))
       diagnostics.push(error("PXEXTNAT1004", `The ${platform} library is a ${expected} file`, path, library.path));
     if (packaged && library.signature === undefined)
