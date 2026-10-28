@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promises";
+import {chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join, sep} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -289,6 +289,31 @@ test("native CLI builds and verifies a signed overlay directly from an artifact"
     assert.equal(planned.changedResources, created.changedResources);
     assert.equal(planned.changedRawBytes, created.changedRawBytes);
     assert.ok(Number(created.changedResources) > 0);
+    // A Windows game keeps its runtime and data in Engine/ beside a branded
+    // executable by default; the overlay compares the runtime it recorded.
+    if (process.platform === "win32")
+      assert.ok((await lstat(join(base, "Engine", "Package", "runtime-identity.json"))).isFile());
+    // The same update as a second complete distribution in that layout:
+    // a distribution-to-distribution overlay and a whole-file patch.
+    const target = join(root, "target");
+    run(["pack", starter.project, "--artifact", nextArtifact, "--output", target,
+      "--publisher-key", publicKey, "--previous-package", base,
+      "--packager", packager, "--player", player]);
+    const distributionPatch = join(root, "distribution-patch.pdx");
+    const fromDistributions = run(["create-overlay", "--base", base, "--target", target,
+      "--output", distributionPatch, "--signing-key", privateKey, "--packager", packager]);
+    assert.equal(fromDistributions.overlayCreated, true);
+    assert.equal(fromDistributions.changedResources, created.changedResources);
+    assert.equal(run(["verify-overlay", "--base", base, "--patch", distributionPatch,
+      "--require-signature", "--packager", packager]).overlayVerified, true);
+    const wholeFilePatch = join(root, "update-v1-v2");
+    assert.equal(run(["create-patch", "--base", base, "--target", target,
+      "--output", wholeFilePatch, "--packager", packager]).patchCreated, true);
+    const updated = join(root, "updated");
+    assert.equal(run(["apply-patch", "--base", base, "--patch", wholeFilePatch,
+      "--output", updated, "--packager", packager]).patchApplied, true);
+    const updatedCheck = run(["verify-package", updated, "--packager", packager]);
+    assert.ok(Number(updatedCheck.resources) > 0);
     const updates = join(root, "updates");
     await mkdir(updates);
     await copyFile(patch, join(updates, "patch.pdx"));

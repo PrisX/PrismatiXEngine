@@ -1140,6 +1140,16 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.BootFailure PROPERTIES
             LABELS "native;e2e;player" TIMEOUT 300 PROCESSORS 2)
+        # packages/cli's overlay tests with this build's Packager and Player:
+        # a signed overlay built straight from an artifact against a packed
+        # distribution in the platform's default layout, then a chained one.
+        # `pnpm test` skips the native test without these variables.
+        add_test(NAME PrismatiX.CLI.NativeOverlay
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/overlay-command.test.js")
+        set_tests_properties(PrismatiX.CLI.NativeOverlay PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>"
+            LABELS "native;e2e;packager;overlay;cli" TIMEOUT 600 PROCESSORS 2)
         if(WIN32)
             # A project more than 300 characters deep is validated, previewed,
             # played and packed, and a game whose data passes 260 characters
