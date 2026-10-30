@@ -392,6 +392,10 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- `.pxtimeline` is the one timeline format: it takes `"loop": true`, so it
+  says everything a `.pxanim` does, and `schemaRevision` is its only version.
+  `.pxanim` files keep playing; their `version` (always 4) may now be left
+  out.
 - The native PreviewHost and the WASM Preview share one runtime layer
   (`Engine/Preview/PreviewRuntime`): the script host and its services, the
   Preview session with script checkpoints, Story and script breakpoints,

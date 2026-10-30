@@ -277,7 +277,6 @@ export const contractSchemas: Readonly<Record<string, object>> = {
     "required": [
       "format",
       "schemaRevision",
-      "version",
       "id",
       "name",
       "duration",
@@ -5094,6 +5093,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       },
       "id": {
         "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+      },
+      "loop": {
+        "type": "boolean"
       },
       "markers": {
         "items": {

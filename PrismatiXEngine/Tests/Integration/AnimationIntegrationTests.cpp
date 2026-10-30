@@ -106,6 +106,13 @@ void TestUnifiedTimelineAndPresets() {
     auto unknownAnimation = nlohmann::json::parse(encoded);
     unknownAnimation["legacy"] = true;
     Check(!px::animation::ParseAnimationClip(unknownAnimation.dump(), "unknown-field.pxanim"), ".pxanim parsing must reject unknown fields instead of silently dropping them");
+    // schemaRevision is the version: a .pxanim may leave out version 4.
+    auto unversioned = nlohmann::json::parse(encoded);
+    unversioned.erase("version");
+    Check(static_cast<bool>(px::animation::ParseAnimationClip(unversioned.dump(), "unversioned.pxanim")),
+          ".pxanim without version parses");
+    unversioned["version"] = 3;
+    Check(!px::animation::ParseAnimationClip(unversioned.dump(), "version-3.pxanim"), ".pxanim with another version is refused");
     px::animation::AnimationClip child;
     child.id = px::Uuid::FromName("timeline-child");
     child.name = "Child";
@@ -479,6 +486,13 @@ void TestCanonicalTimelineRuntime() {
     Check(mixed && static_cast<bool>(mixed.Value().clip.Validate("zoom.pxtimeline")) &&
               mixed.Value().clip.tracks.front().keys.front().value.TryGet<double>() != nullptr,
           "a timeline track keyed with whole and fractional numbers must be one number track");
+    auto looping = timeline;
+    looping["loop"] = true;
+    const auto looped = px::animation::ParseTimeline(looping.dump(), "loop.pxtimeline");
+    Check(looped && looped.Value().clip.loop && parsed && !parsed.Value().clip.loop,
+          ".pxtimeline loops when it says so (default false), as a .pxanim can");
+    looping["loop"] = "yes";
+    Check(!px::animation::ParseTimeline(looping.dump(), "loop.pxtimeline"), ".pxtimeline loop must be a boolean");
     auto unknown = timeline;
     unknown["legacyTimeline"] = true;
     Check(!px::animation::ParseTimeline(unknown.dump(), "unknown.pxtimeline"),

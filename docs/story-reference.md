@@ -734,12 +734,17 @@ authoring errors instead of silently changing playback. A missing reference is a
 buttons use [Player actions](ui-reference.md#player-actions) instead.
 
 A registered `.pxtimeline` plays with its resource reference, and
-`[timeline Content/Motion/intro.pxanim await=true speed=1.25]` waits for it and
-sets its playback rate:
+`[timeline Content/Motion/intro.pxtimeline await=true speed=1.25]` waits for
+it and sets its playback rate:
 
 ```pxstory
 [timeline Animations/greeting.pxtimeline]
 ```
+
+`.pxtimeline` (`PrismatiXTimeline`, versioned by `schemaRevision`) is the
+timeline format; `"loop": true` repeats it. A `.pxanim` (`PrismatiXAnimation`,
+the same clip with UUID ids) from 0.1.0 still plays, and its `version` field
+may be left out; write new timelines as `.pxtimeline`.
 
 ## Variables and conditions
 
