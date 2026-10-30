@@ -1195,6 +1195,19 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set_tests_properties(PrismatiX.CLI.ExtensionRoundTrip PROPERTIES
             ENVIRONMENT "PRISMATIX_NATIVE_PREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>"
             LABELS "sdk;contract;extension;cli;preview" TIMEOUT 300)
+        # The shell examples of docs/getting-started.md, cli.md,
+        # extensions-sharing.md and shipping.md run against the CLI, with this
+        # build's Packager, Player and PreviewHost for the lines that need them
+        # (packages/cli/test/docs-examples.test.ts). Native tools run on SDL's
+        # dummy video driver and software renderer; the Player is only packed,
+        # never started.
+        add_test(NAME PrismatiX.Docs.Examples
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/docs-examples.test.js"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli")
+        set_tests_properties(PrismatiX.Docs.Examples PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>;PRISMATIX_NATIVE_PREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>"
+            LABELS "docs;cli;contract;packager" TIMEOUT 900 PROCESSORS 2)
         if(WIN32)
             # A project more than 300 characters deep is validated, previewed,
             # played and packed, and a game whose data passes 260 characters

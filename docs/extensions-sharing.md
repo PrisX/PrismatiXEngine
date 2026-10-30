@@ -93,6 +93,8 @@ There are three ways to share a package.
 **A registry.** With a registry that implements the
 [API below](#registry-http-api-v1):
 
+<!-- doc-test: exit 1 "prismatix extension publish dist/" — the line above already published glow 1.0.0, so the registry answers version_exists -->
+<!-- doc-test: exit 1 "prismatix extension yank owen/glow@1.0.1" — 1.0.1 stands for a later release; this walk-through publishes only 1.0.0 -->
 ```sh
 export PRISMATIX_EXTENSION_REGISTRY=https://registry.example.com
 export PRISMATIX_REGISTRY_TOKEN=...          # your publish token
@@ -127,6 +129,11 @@ without an argument it shows the one in use and where it came from
 
 ## Installing
 
+<!-- doc-test: cwd game — another project installs what my-game published -->
+<!-- doc-test: setup prismatix extension pack glow --owner owen --project my-game --output game -->
+<!-- doc-test: exit 1 "prismatix extension add owen/glow@^1.2" — only glow 1.0.0 is published in this walk-through -->
+<!-- doc-test: skip "prismatix extension add https:" — downloads from a web host; <hex> stands for the package's hash -->
+<!-- doc-test: skip "prismatix extension add npm:" — downloads from the npm registry -->
 ```sh
 prismatix extension add owen/glow                 # newest version for this engine
 prismatix extension add owen/glow@^1.2            # a SemVer range
@@ -157,6 +164,7 @@ range is that exact version (`owner/name@1.0.1`), which installs with a
 warning. Prereleases (`1.1.0-beta.1`) match only ranges that name a
 prerelease.
 
+<!-- doc-test: cwd game — the project that installed owen/glow above -->
 ```sh
 prismatix extension list                   # every extension, with source, version and lock status
 prismatix extension outdated               # current, wanted (locked range) and latest, for this engine
@@ -432,6 +440,7 @@ v1/extensions/<owner>/<name>/versions/<version>/index.json
 `@prismatix/authoring-sdk`, so an index repository's CI can run it (and
 publish the output to GitHub Pages):
 
+<!-- doc-test: skip — needs an index repository's entries/ folder; packages/cli/test/extension-registry.test.ts builds and serves a static index with this script -->
 ```sh
 node scripts/extension-index.mjs entries site
 ```

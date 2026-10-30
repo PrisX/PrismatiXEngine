@@ -15,6 +15,19 @@ function optionTable(options: readonly OptionSpec[], command: CommandSpec): stri
     ...options.map((option) => `| \`${cell(optionSignature(option).trim())}\` | ${cell(optionDescription(option, command.rules ?? []))} |`)];
 }
 
+/**
+ * The HTML comment (invisible on the page) that tells
+ * packages/cli/test/docs-examples.test.ts how to treat an example it cannot
+ * run as written; see CommandSpec.examples.
+ */
+function docTestAnnotation(example: string, docTest: string | undefined): string[] {
+  if (docTest === undefined) return [];
+  const match = /^(skip|exit \d+): (.+)$/u.exec(docTest);
+  if (match === null) throw new Error(`Example annotation "${docTest}" must be "skip: <why>" or "exit <n>: <why>"`);
+  const prefix = example.split("\"")[0]!.trim();
+  return [`<!-- doc-test: ${match[1]} "${prefix}" — ${match[2]} -->`];
+}
+
 function commandSection(command: CommandSpec): string[] {
   const lines = [`### prismatix ${command.name}`, "", `${command.summary}.`];
   if (command.aliases?.length) lines.push("", `Also available as ${command.aliases.map((alias) => `\`prismatix ${alias}\``).join(", ")}.`);
@@ -32,7 +45,8 @@ function commandSection(command: CommandSpec): string[] {
   if (authored.length > 0) lines.push("", ...optionTable(authored, command));
   if (developer.length > 0) lines.push("", "Developer options:", "", ...optionTable(developer, command));
   if (command.examples?.length) {
-    lines.push("", "```bash", ...command.examples.map(([example, note]) => note === "" ? example : `${example}   # ${note}`), "```");
+    lines.push("", ...command.examples.flatMap(([example, , docTest]) => docTestAnnotation(example, docTest)),
+      "```bash", ...command.examples.map(([example, note]) => note === "" ? example : `${example}   # ${note}`), "```");
   }
   if (command.seeAlso?.length)
     lines.push("", `See also: ${command.seeAlso.map((name) => {
