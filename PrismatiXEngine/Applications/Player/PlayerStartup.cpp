@@ -67,8 +67,8 @@ bool PlayerApp::TitleVisualsReady() {
 
 void PlayerApp::FinishBootPresentation() {
     if(m_appState!=AppState::BootSplash)return;
-    std::optional<StoryStart> storyStart;
-    if(!m_storyStartRequest.empty()){
+    std::optional<StoryStart> storyStart=std::exchange(m_devStart,std::nullopt);
+    if(!storyStart&&!m_storyStartRequest.empty()){
         storyStart=ReadStoryStart();
         if(!storyStart&&!m_storyStartRequest.empty())return;  // not written yet
     }
@@ -300,7 +300,15 @@ std::optional<PlayerApp::StoryStart> PlayerApp::ReadStoryStart() {
     }
     m_storyStartRequest.clear();
     std::ifstream file(px::PathFromUtf8(path), std::ios::binary);
-    const auto request = nlohmann::json::parse(file, nullptr, false);
+    auto start = ParseStoryStart(nlohmann::json::parse(file, nullptr, false));
+    if (!start) {
+        PX_LOG_WARN("PRISMATIX_START_AT is not a Story start request; the game starts at its title: {}", path);
+        return std::nullopt;
+    }
+    return start;
+}
+
+std::optional<PlayerApp::StoryStart> PlayerApp::ParseStoryStart(const nlohmann::json& request) {
     StoryStart start;
     if (request.is_object() && request.value("operation", nlohmann::json()).is_string() &&
         request.value("attempts", nlohmann::json()).is_array()) {
@@ -314,10 +322,7 @@ std::optional<PlayerApp::StoryStart> PlayerApp::ReadStoryStart() {
             start.attempts.push_back(std::move(parsed));
         }
     }
-    if (start.operation.empty() || start.attempts.empty()) {
-        PX_LOG_WARN("PRISMATIX_START_AT is not a Story start request; the game starts at its title: {}", path);
-        return std::nullopt;
-    }
+    if (start.operation.empty() || start.attempts.empty()) return std::nullopt;
     return start;
 }
 
@@ -328,6 +333,7 @@ std::optional<PlayerApp::StoryStart> PlayerApp::ReadStoryStart() {
 // first attempt that reaches the operation wins; when none does, the story
 // plays from the last attempt's start (its scene's first line).
 void PlayerApp::StartAtStoryPosition(const StoryStart& request) {
+    MarkBoot("startRequest");
     const auto started = std::chrono::steady_clock::now();
     auto& vm = m_session->VM();
     vm.SetFastForward(true);
@@ -400,23 +406,15 @@ void PlayerApp::StartAtStoryPosition(const StoryStart& request) {
     m_rollback.clear();
     m_lastBacklogSequence = m_session->Backlog().LastSequence();
     m_hudFadeSnap = true;
+    MarkBoot("storyPosition");
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - started).count();
     result["durationMs"] = elapsed;
     PX_LOG_INFO("Player started at a Story position operation={} reached={} durationMs={}",
                 request.operation, reached >= 0, elapsed);
-    if (!request.result.empty()) {
-        const auto path = px::PathFromUtf8(request.result);
-        auto partial = path;
-        partial += ".partial";
-        {
-            std::ofstream out(partial, std::ios::binary | std::ios::trunc);
-            out << result.dump();
-        }
-        std::error_code error;
-        std::filesystem::rename(partial, path, error);
-        if (error) PX_LOG_WARN("Story start outcome was not written: {}", error.message());
-    }
+    // Written once the first frame at the position is on screen
+    // (FinishBootTimeline), with the boot timeline.
+    m_storyStartOutcome.emplace(request.result, std::move(result));
 }
 
 void PlayerApp::GameStartTransitionFrame(const float dt,

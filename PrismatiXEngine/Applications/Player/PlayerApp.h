@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Applications/Player/DevSession.h"
 #include "Applications/Player/PlayerNavigation.h"
 #include "Applications/Player/QaIpc.h"
 #include "Engine/Progression/GameSettings.h"
@@ -41,6 +42,12 @@ namespace px::player {
 // saves, and session modes (auto / skip / backlog / hide-UI).
 class PlayerApp {
 public:
+    // `warmRuntime`: the window, graphics device and audio of the game this
+    // one replaces (a development session's reload, DevSession.h); the new
+    // game reads its package again and keeps them. `devSession` outlives
+    // every PlayerApp of the process.
+    explicit PlayerApp(std::unique_ptr<Runtime> warmRuntime = {},
+                       DevSession* devSession = nullptr);
     ~PlayerApp();
     // Returns 0 after a normal exit and 1 when the game could not start; a
     // failed boot logs PXPLAYER5031 with its cause and releases what it built.
@@ -50,6 +57,10 @@ public:
     // the log and must not be blocked by a modal dialog. The QA Player never
     // shows one.
     void SetBootFailureDialog(const bool enabled) { m_bootFailureDialog = enabled; }
+    // Run returned because the development session asked for a reload: the
+    // host makes a new PlayerApp with TakeRuntime().
+    [[nodiscard]] bool ReloadRequested() const { return m_reloadRequested; }
+    [[nodiscard]] std::unique_ptr<Runtime> TakeRuntime() { return std::move(m_ownedRuntime); }
 
 private:
     enum class AppState { BootSplash, Title, Game };
@@ -83,6 +94,8 @@ private:
         std::vector<std::string> extensions;
         std::string graphicsTier = "basic";
         bool packaged = false;
+        // A development Play package (`prismatix run --dev`, looseContent).
+        bool development = false;
         bool overlayApplied = false;
         bool optionalPackApplied = false;
         bool valid = false;
@@ -123,8 +136,9 @@ private:
     void WatchOwnerProcess();
     void Shutdown();
     // Releases the script host, splash, video, session and runtime in
-    // dependency order; safe after a boot that stopped at any step.
-    void ReleaseSubsystems();
+    // dependency order; safe after a boot that stopped at any step. A reload
+    // keeps the runtime.
+    void ReleaseSubsystems(bool keepRuntime = false);
     // Reports a boot that stopped (diagnostics emitted from firstDiagnostic
     // on name the cause) and tears it down.
     void FailBoot(std::size_t firstDiagnostic);
@@ -167,7 +181,41 @@ private:
         std::string result;  // where the outcome is written
     };
     [[nodiscard]] std::optional<StoryStart> ReadStoryStart();
+    [[nodiscard]] static std::optional<StoryStart> ParseStoryStart(const nlohmann::json& request);
     void StartAtStoryPosition(const StoryStart& request);
+    // Boot timeline: milliseconds since the process was created, per Init
+    // step and at the first frame that shows the game (the title, or the
+    // Story position of `run --at`). Logged once, and written with the
+    // Story start outcome so `prismatix run --json` reports it.
+    struct BootMark {
+        std::string step;
+        double ms = 0.0;
+    };
+    std::vector<BootMark> m_bootTimeline;
+    bool m_bootTimelineDone = false;
+    int m_bootContentFrames = 0;
+    // The Story start outcome (and the file it goes to; empty for a
+    // development session's reload, which answers with it), written once
+    // its first frame is presented.
+    std::optional<std::pair<std::string, nlohmann::json>> m_storyStartOutcome;
+    void MarkBoot(std::string_view step);
+    // Called at the start of each frame: after the first frame of the game
+    // was presented, logs the timeline and writes the pending outcome.
+    void FinishBootTimeline();
+
+    // Development session (DevSession.h): requests are answered at the start
+    // of a frame, like the QA IPC's.
+    void PumpDevSession();
+    void HandleDevRequest(DevSession::Request request);
+    // Why the package as it is now cannot be reloaded in this process;
+    // nullopt when it can.
+    [[nodiscard]] std::optional<std::string> DevReloadBlocker(const Boot& next) const;
+    void SetDevWindowVisible(bool visible);
+    // Hidden by the close button (PRISMATIX_DEV_SESSION_KEEP): the frame
+    // loop only waits for the session or the owner process.
+    void HiddenFrame();
+    // Ends this game for a reload: like Shutdown, but the runtime stays.
+    void ReleaseForReload();
     void GameStartTransitionFrame(float dt, std::uint64_t now);
     bool LoadSlot(int slot);
     bool SaveSlot(int slot, std::vector<std::uint8_t> thumbnail);
@@ -277,7 +325,15 @@ private:
     // without the UI (a save's thumbnail).
     void QaStageRendered();
 
-    Runtime m_runtime;
+    // The runtime is owned here until a reload hands it to the next game.
+    const bool m_runtimeAdopted;
+    std::unique_ptr<Runtime> m_ownedRuntime;
+    Runtime& m_runtime;
+    DevSession* const m_dev;
+    bool m_reloadRequested = false;
+    bool m_devHidden = false;
+    // A reload's Story start, in place of PRISMATIX_START_AT's file.
+    std::optional<StoryStart> m_devStart;
     Boot m_boot;
     std::filesystem::path m_saveDirectory = "Save";
     crypto::Key m_saveKey{};

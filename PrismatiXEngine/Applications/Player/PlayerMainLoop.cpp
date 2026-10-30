@@ -67,7 +67,8 @@ Runtime::FrameActivity PlayerApp::FrameActivity() {
     Runtime::FrameActivity activity;
     const auto& input = m_runtime.GetInput();
     bool busy = m_appState == AppState::BootSplash || m_gameStartTransitionActive ||
-                m_routePreloadBatch != 0 || m_pendingSaveScreen || m_storyStartBoot ||
+                m_routePreloadBatch != 0 || m_pendingSaveScreen ||
+                (m_storyStartBoot && m_appState == AppState::BootSplash) ||
                 !m_storyStartRequest.empty() || m_saveWrite.valid() || !m_pendingVideo.empty() ||
                 m_scriptVideoHandle != 0 || m_previewStart != 0 ||
                 (m_video && m_video->State() == video::PlaybackState::Playing) ||
@@ -104,11 +105,20 @@ void PlayerApp::MainLoop() {
             m_quitRequested = true;
             break;
         }
+        // Before the frame begins, so a reload leaves the last frame on
+        // screen until the next game draws its first.
+        PumpDevSession();
+        if (m_reloadRequested || m_quitRequested) break;
+        if (m_devHidden) {
+            HiddenFrame();
+            continue;
+        }
 #if defined(__EMSCRIPTEN__)
         // Yield between complete frames. Asyncify also lets remote PDX reads
         // await fetch without freezing input or the browser's loading screen.
         WaitWebFrame();
 #endif
+        FinishBootTimeline();
         if (!m_runtime.BeginFrame()) break;
         m_uiTransitionStartedThisFrame = false;
         UpdateRouteVisualPreload();

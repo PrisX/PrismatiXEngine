@@ -46,33 +46,46 @@ bool PlayerApp::Init(int argc, char* argv[]) {
     PX_LOG_WARN("PrismatiXPlayerQA serves PRISMATIX_QA_IPC test requests; "
                 "package games with PrismatiXPlayer");
 #endif
+    MarkBoot("main");
     m_boot = LoadBootConfig();
     if (!m_boot.valid) return false;
-    if (const char* request = SDL_getenv("PRISMATIX_START_AT"); request && *request) {
+    MarkBoot("package");
+    if (m_runtimeAdopted && m_dev && m_dev->reload) {
+        // A development session's reload: no splash, and the Story position
+        // (or the title) comes with the request.
+        m_storyStartBoot = true;
+        if (const auto start = m_dev->reload->body.find("start"); start != m_dev->reload->body.end())
+            m_devStart = ParseStoryStart(*start);
+    } else if (const char* request = SDL_getenv("PRISMATIX_START_AT"); request && *request) {
         m_storyStartRequest = request;
         m_storyStartAwaitedSince = SDL_GetTicks();
         m_storyStartBoot = true;
     }
     if (!PrepareUserData()) return false;
     if (!StartRuntime()) return false;
+    MarkBoot("runtime");
     InstallLifecyclePersistHandler();
     if (!ConfigurePersistence()) return false;
     ApplyStartupSettings();
     ConnectSessionAndUi();
+    MarkBoot("persistence");
     if (!LoadProjectUiSources()) return false;
     if (!RegisterRuntimeRoutes()) return false;
     if (!LoadStartupLocale()) return false;
+    MarkBoot("ui");
     ConfigureScriptHostServices();
     ConfigureScriptSaveServices();
     ConfigureScriptStoryServices();
     ConfigureScriptSettingUpdates();
     ConfigureScriptVideoServices();
     if (!StartScriptHost()) return false;
+    MarkBoot("scripts");
     ConnectProgressionHooks();
     if (!ConnectGameUi()) return false;
     if (!LoadGameCatalog()) return false;
     if (!DefineUiDataModel()) return false;
     if (!RegisterCatalogInput()) return false;
+    MarkBoot("catalog");
     return StartBootPresentation(argc, argv);
 }
 
@@ -100,6 +113,17 @@ bool PlayerApp::PrepareUserData() {
 }
 
 bool PlayerApp::StartRuntime() {
+    if (m_runtimeAdopted) {
+        // The window, graphics device and audio of the game this one replaces.
+        if (m_runtime.ReloadContent(m_boot.config)) return true;
+        diag::Emit(diag::Diagnostic{
+            .severity = diag::Severity::Fatal,
+            .code = "PXPLAYER5007",
+            .category = "Player.Boot",
+            .message = "The runtime could not start",
+            .details = m_runtime.InitFailure()});
+        return false;
+    }
     bool runtimeReady = m_runtime.Init(m_boot.config);
     if (!runtimeReady && m_boot.optionalPackApplied) {
         diag::Emit(diag::Diagnostic{
@@ -208,6 +232,8 @@ void PlayerApp::ApplyStartupSettings() {
     // A phone or tablet has no windowed mode; a desktop settings file or a
     // stale toggle must not leave the game in a window there.
     if (CurrentPlatform().mobile) m_settings.fullscreen = true;
+    // A reload keeps the window where and as large as the player left it.
+    if (m_runtimeAdopted) return;
     if (m_settings.fullscreen) {
         if (!SDL_SetWindowFullscreen(m_runtime.GetWindow().Handle(), true) ||
             !SDL_SyncWindow(m_runtime.GetWindow().Handle()))

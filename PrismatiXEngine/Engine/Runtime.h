@@ -59,6 +59,13 @@ public:
 
     bool Init(const RuntimeConfig& config);
     void Shutdown();
+    // Starts another game in the running window: the content folders and
+    // archives are mounted again and the asset cache, renderer, audio engine
+    // and input are made anew, while SDL, the window and its graphics device
+    // stay (a development session's reload). False when the new config
+    // needs a new window (another graphics tier), with InitFailure set; the
+    // runtime is then shut down or left without content.
+    bool ReloadContent(const RuntimeConfig& config);
 
     bool BeginFrame();
     void EndFrame();
@@ -112,6 +119,11 @@ private:
     void PlanNextFrame();
     // Logs and records why Init stopped.
     void RecordInitFailure(std::string reason);
+    // Init's steps after the window: touch mapping, then the content
+    // (mounts, assets, renderer, audio) ReloadContent makes again.
+    void InstallTouchMapper();
+    // `audioDevice`: the open device a reload keeps (AudioEngine::DetachDevice).
+    bool StartContent(MIX_Mixer* audioDevice = nullptr);
 
     RuntimeConfig m_config;
     Window m_window;

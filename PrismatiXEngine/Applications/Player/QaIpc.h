@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Applications/Player/LoopbackServer.h"
 #include "Applications/Player/QaHooks.h"
 
 #include <nlohmann/json.hpp>
@@ -76,36 +77,7 @@
 //   quit                        answer, then exit the Player
 namespace px::player {
 
-class QaIpcServer {
-public:
-    struct Request {
-        std::uint64_t connection = 0;
-        std::string line;
-    };
-
-    ~QaIpcServer();
-    // Binds a loopback endpoint ("127.0.0.1:0") and starts the socket thread.
-    static std::unique_ptr<QaIpcServer> Start(std::string_view endpoint,
-                                              std::string& error);
-    [[nodiscard]] std::uint16_t Port() const { return m_port; }
-    [[nodiscard]] std::vector<Request> TakeRequests();
-    // Sends one response line to a connection; ignored once it has closed.
-    void Send(std::uint64_t connection, const std::string& line);
-
-private:
-    QaIpcServer() = default;
-    void Serve();
-
-    std::intptr_t m_listener = -1;
-    std::intptr_t m_client = -1;
-    std::uint64_t m_connection = 0;
-    std::uint16_t m_port = 0;
-    std::atomic<bool> m_stopping{false};
-    std::mutex m_mutex;
-    std::mutex m_sendMutex;
-    std::deque<Request> m_requests;
-    std::thread m_thread;
-};
+using QaIpcServer = LoopbackLineServer;
 
 // Player-side state of the QA IPC: the server and the request that is
 // currently waiting for a later frame.

@@ -13,12 +13,96 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <format>
 #include <fstream>
 #include <filesystem>
 #include <optional>
+#include <tuple>
 #include <utility>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace px::player {
+
+double MillisecondsSinceProcessStart() {
+#ifdef _WIN32
+    FILETIME creation{}, exit{}, kernel{}, user{}, now{};
+    if (GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user)) {
+        GetSystemTimePreciseAsFileTime(&now);
+        const auto ticks = [](const FILETIME& time) {
+            return (static_cast<std::uint64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+        };
+        return static_cast<double>(ticks(now) - ticks(creation)) / 10'000.0;
+    }
+#endif
+    static const auto first = std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - first).count();
+}
+
+void PlayerApp::MarkBoot(const std::string_view step) {
+    if (m_bootTimelineDone) return;
+    m_bootTimeline.push_back({std::string(step), MillisecondsSinceProcessStart()});
+}
+
+void PlayerApp::FinishBootTimeline() {
+    if (m_bootTimelineDone || m_appState == AppState::BootSplash) return;
+    // The frame before this one was the first to show the game.
+    if (++m_bootContentFrames < 2) return;
+    MarkBoot("firstFrame");
+    m_bootTimelineDone = true;
+    // A reload counts from the request that asked for it.
+    const double base = m_dev && m_dev->reload ? m_dev->reloadRequestedMs : 0.0;
+    nlohmann::json timeline = nlohmann::json::array();
+    std::string line;
+    double previous = base;
+    for (const auto& mark : m_bootTimeline) {
+        const double ms = mark.ms - base;
+        timeline.push_back({{"step", mark.step}, {"ms", std::lround(ms * 10.0) / 10.0}});
+        line += std::format(" {}={:.0f}(+{:.0f})", mark.step, ms, mark.ms - previous);
+        previous = mark.ms;
+    }
+    PX_LOG_INFO("Player {} timeline ms since {}:{}", base > 0 ? "reload" : "boot",
+                base > 0 ? "the reload request" : "process start", line);
+    std::string path;
+    nlohmann::json result = {{"title", true}};
+    if (m_storyStartOutcome) {
+        std::tie(path, result) = std::move(*m_storyStartOutcome);
+        m_storyStartOutcome.reset();
+    }
+    result["timeline"] = std::move(timeline);
+    if (m_dev && m_dev->reload) {
+        m_dev->Reply(*m_dev->reload, std::move(result));
+        m_dev->reload.reset();
+        return;
+    }
+    if (path.empty()) return;
+    const auto target = px::PathFromUtf8(path);
+    auto partial = target;
+    partial += ".partial";
+    {
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        out << result.dump();
+    }
+    std::error_code error;
+    std::filesystem::rename(partial, target, error);
+    if (error) PX_LOG_WARN("Story start outcome was not written: {}", error.message());
+}
+
+PlayerApp::PlayerApp(std::unique_ptr<Runtime> warmRuntime, DevSession* devSession)
+    : m_runtimeAdopted(warmRuntime != nullptr),
+      m_ownedRuntime(warmRuntime ? std::move(warmRuntime) : std::make_unique<Runtime>()),
+      m_runtime(*m_ownedRuntime),
+      m_dev(devSession) {}
 
 PlayerApp::~PlayerApp() = default;
 
@@ -58,6 +142,7 @@ std::string Shortened(std::string text, const std::size_t limit) {
     return text + "...";
 }
 }  // namespace
+
 
 PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
                                          const bool allowOptionalPack) {
@@ -152,6 +237,7 @@ PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
     }
     const auto& package = effectivePackage;
     boot.packaged = true;
+    boot.development = package.looseContent;
     boot.config.title = package.title;
     boot.gameId = package.gameId;
     boot.packageFingerprint = package.packageFingerprint;
@@ -321,10 +407,24 @@ int PlayerApp::Run(int argc, char* argv[]) {
                                     .message = "Boot stopped on an unexpected error"});
     }
     if (!booted) {
+        // A reload that could not start the game answers with the cause; the
+        // Player then exits and the CLI starts a new one.
+        if (m_dev && m_dev->reload) {
+            std::string cause = "the Player log names the step that failed";
+            const auto diagnostics = diag::Global().Snapshot();
+            for (std::size_t index = firstBootDiagnostic; index < diagnostics.size(); ++index)
+                if (diagnostics[index].BlocksBuild()) cause = diag::Describe(diagnostics[index]);
+            m_dev->Fail(*m_dev->reload, "PXPLAYER5044", "The game could not start again: " + cause);
+            m_dev->reload.reset();
+        }
         FailBoot(firstBootDiagnostic);
         return 1;
     }
     MainLoop();
+    if (m_reloadRequested) {
+        ReleaseForReload();
+        return 0;
+    }
     Shutdown();
     return 0;
 }
@@ -345,7 +445,35 @@ void PlayerApp::Shutdown() {
     ReleaseSubsystems();
 }
 
-void PlayerApp::ReleaseSubsystems() {
+void PlayerApp::ReleaseForReload() {
+    if (m_routePreloadHold) m_runtime.Renderer().EndPresentationHold();
+    if (m_scriptHost) m_scriptHost->Emit("engine.shutdown");
+    // The next game keeps the window as it is now.
+    if (!m_settings.fullscreen) {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(m_runtime.GetWindow().Handle(), &w, &h);
+        if (w >= 320 && h >= 180) {
+            m_settings.windowWidth = w;
+            m_settings.windowHeight = h;
+        }
+    }
+    SaveSettingsIfWritable();
+    SaveProfileIfWritable();
+    if (m_sdlTextInputActive) SDL_StopTextInput(m_runtime.GetWindow().Handle());
+    SDL_ShowCursor();
+    // Nothing the runtime keeps may call back into this game.
+    m_runtime.SetFrameActivityProvider({});
+    m_runtime.SetLifecyclePersistHandler({});
+    m_runtime.OnNextComposedFrame({});
+    m_runtime.Audio().StopBGM(0);
+    m_runtime.Audio().StopVoice();
+    m_runtime.Audio().StopSE(0);
+    m_runtime.Audio().StopAmbience(0);
+
+    ReleaseSubsystems(/*keepRuntime=*/true);
+}
+
+void PlayerApp::ReleaseSubsystems(const bool keepRuntime) {
     // Subsystems referencing the runtime must go before Runtime::Shutdown.
     // Every step tolerates a boot that stopped part way.
     m_scriptHost.reset();
@@ -356,7 +484,7 @@ void PlayerApp::ReleaseSubsystems() {
     m_video.reset();
     if (m_runtimePreload.valid()) m_runtimePreload.wait();
     m_session.reset();
-    m_runtime.Shutdown();
+    if (!keepRuntime) m_runtime.Shutdown();
 }
 
 }  // namespace px::player
