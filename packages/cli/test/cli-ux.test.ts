@@ -58,7 +58,8 @@ test("options parse long, short and inline forms, and -- ends them", () => {
 });
 
 test("the old error messages are kept for every refused combination", () => {
-  refused("build", ["--artifact-only", "--distribution"], /^--artifact-only and --distribution cannot be combined$/u);
+  refused("build", ["--distribution"], /^--distribution was removed; build writes a distribution unless --artifact-only is given$/u);
+  refused("dev", ["--smoke"], /^--smoke was removed; use --once$/u);
   refused("build", ["--artifact-only", "--artifact", "a"], /^--artifact-only and --artifact cannot be combined$/u);
   refused("build", ["--artifact-only", "--archive-shards", "2"], /^--archive-shards requires a distribution build$/u);
   refused("build", ["--archive-shards", "65"], /^--archive-shards must be an integer from 1 to 64$/u);

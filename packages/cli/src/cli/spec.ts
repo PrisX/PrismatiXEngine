@@ -196,7 +196,6 @@ const distributionOptions: readonly OptionSpec[] = [
 
 /** build's checks, in the order the CLI has always reported them. */
 const artifactOnlyRules: readonly Rule[] = [
-  {kind: "conflicts", options: ["artifact-only", "distribution"], message: "--artifact-only and --distribution cannot be combined"},
   {kind: "conflicts", options: ["artifact-only", "artifact"], message: "--artifact-only and --artifact cannot be combined"},
   {kind: "conflicts", options: ["artifact-only", "archive-shards"], message: "--archive-shards requires a distribution build"},
   {kind: "conflicts", options: ["artifact-only", "publisher-key"], message: "--publisher-key requires a distribution build"},
@@ -374,9 +373,9 @@ export const commands: readonly CommandSpec[] = [
       {name: "debounce", kind: "integer", placeholder: "<ms>", default: "150", range: [50, 10_000],
         invalid: "--debounce must be an integer from 50 to 10000", description: "Wait this long after a save before rebuilding"},
       {name: "once", kind: "flag", description: "Build, show once and exit (checks apply/play and shutdown)"},
-      {name: "smoke", kind: "flag", description: "Same as --once"},
       uiRegistry, runtime, previewHost,
     ],
+    removed: [{name: "smoke", use: "use --once"}],
     seeAlso: ["run", "validate"],
   },
   {
@@ -522,9 +521,9 @@ export const commands: readonly CommandSpec[] = [
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
       {name: "artifact-only", kind: "flag", description: "Write only the compiled game, not a distribution"},
-      {name: "distribution", kind: "flag", description: "Write a distribution (the default)"},
       ...distributionOptions,
     ],
+    removed: [{name: "distribution", use: "build writes a distribution unless --artifact-only is given"}],
     rules: [...artifactOnlyRules, artifactRule],
     seeAlso: ["run", "pack", "release"],
   },

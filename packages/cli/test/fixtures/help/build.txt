@@ -14,8 +14,7 @@ Usage
                   "exclude": ["Assets/UI/**"]}   quality 1-100 or "lossless"; --no-transcode packs originals
 
 Options
-      --artifact-only           Write only the compiled game, not a distribution (not with --distribution; not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package)
-      --distribution            Write a distribution (the default)
+      --artifact-only           Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package)
   -o, --output <dir>            Where to write the game
       --artifact <dir>          Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry)
       --compression <level>     Archive compression (default from prismatix.json distribution) (none|fast|balanced|maximum; default balanced)

@@ -177,7 +177,6 @@ dev.preview start/exit, dev.watching); stdout carries the PreviewHost protocol.
 | `--route <route>` | Show this registered UI screen instead of the title |
 | `--debounce <ms>` | Wait this long after a save before rebuilding (default 150) |
 | `--once` | Build, show once and exit (checks apply/play and shutdown) |
-| `--smoke` | Same as --once |
 
 Developer options:
 
@@ -367,8 +366,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 
 | Option | Description |
 | --- | --- |
-| `--artifact-only` | Write only the compiled game, not a distribution (not with --distribution; not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package) |
-| `--distribution` | Write a distribution (the default) |
+| `--artifact-only` | Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |

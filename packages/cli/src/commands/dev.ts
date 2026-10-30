@@ -330,7 +330,7 @@ export async function devCommand(options: Options): Promise<number> {
     // and its media as they were then.
     let hostBuild: BuildResult | undefined;
     let hostMedia: ReadonlyMap<string, string> = new Map();
-    const once = options.flags.has("once") || options.flags.has("smoke");
+    const once = options.flags.has("once");
     const retire = async (obsolete: BuildResult): Promise<void> => {
       try {
         await retirePublishedDirectory({output: obsolete.output, projectRoot: location.root,

@@ -555,6 +555,9 @@ The packages always carry the same version and pin each other exactly.
 
 ### Removed
 
+- `prismatix dev --smoke` (use `--once`) and `prismatix build --distribution`
+  (a distribution is already the default). Each now fails with a message that
+  names what to use instead.
 - Code from before 0.1.0, which no released project uses: the packaged
   Player's one-time import of saves from a `Save` folder beside it (a `Save`
   entry in the folder the Player starts from that was not a folder stopped
