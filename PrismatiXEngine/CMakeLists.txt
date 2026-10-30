@@ -135,6 +135,8 @@ add_library(PrismatiXSDK STATIC
     Engine/SDK/PackagerRequest.cpp
     Engine/SDK/PackagerValidation.cpp
     Engine/SDK/PackageBranding.cpp
+    Engine/SDK/PackageBrandingLayout.cpp
+    Engine/SDK/PackageBrandingPe.cpp
     Engine/SDK/UiTypeRegistry.cpp
 )
 add_library(PrismatiX::SDK ALIAS PrismatiXSDK)
