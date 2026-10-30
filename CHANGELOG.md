@@ -15,6 +15,25 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Several optional packs at once: the Player mounts the base, then
+  `Package/updates/update.pdx`, then every enabled pack in ascending ID order;
+  a later layer wins a resource or manifest setting both change.
+  `PrismatiXPlayer --optional-pack <id> on|off` toggles one pack and
+  `optional-pack.txt` lists any number (a 0.1.0 file with one ID still reads).
+  A pack is built on the update (`create-overlay --optional-id <id> --update
+  <update.pdx>`) or on the released base; one built on the base keeps loading
+  after updates unless an update changes what it changes
+  ([shipping.md](docs/shipping.md#updates-and-optional-packs)).
+- A save whose line an update removed continues a little earlier instead of
+  being refused: at the label a choice read last led to, a label passed right
+  after the last line read that still exists, the nearest earlier label or
+  scene start, or the start of the story. A pending choice takes its targets
+  from the current Story, so renamed labels keep working, and images or sounds
+  the update removed are left out of the restored scene. The player sees a
+  short notice (`notice.text`, wording from the `player.saveResumedEarlier`
+  and `player.saveUpdated` locale strings) and the log records `PXSAVE6116`
+  ([shipping.md](docs/shipping.md#keeping-players-saves)).
+
 - Binary Runtime IR and source maps (format revision 2): `build` writes
   `Runtime/*.pxir` and `*.pxmap` as a versioned, length-prefixed format
   with one string table, so each text, speaker, asset id and argument name is
@@ -392,6 +411,24 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- Every release of a game loads the saves of every earlier release. The Player
+  refuses only a save of another game (`PXSAVE6115`) or of a save format
+  revision newer than it reads; `PXSAVE6111` (same version, unknown
+  fingerprint) and the refusal of a save with no migration path are gone. A
+  migration declared from the save's version still runs.
+- Updates are cumulative: build each against the released base and install it
+  as `Package/updates/update.pdx`, replacing the previous one. Another
+  non-optional overlay in that folder is left out with a warning.
+- Overlay signing is optional and off by default. A game packed with
+  `--publisher-key` still loads only overlays signed with it, and
+  `create-overlay` refuses to write an unsigned one for it; any other game
+  loads unsigned updates and packs. Optional packs no longer need a signature
+  of their own.
+- `.prismatix-release/lineage.json` records only the last release's
+  fingerprint and content/save version; it no longer decides which saves load.
+  `PXCLI1223` is an information hint that a version changed without a
+  migration, and `PXCLI1222` is gone.
+
 - The CLI checks only the ownership marker (`.prismatix-output.json`) of a
   folder it replaces, instead of hashing every file in it first: a marked
   artifact, distribution or Web export is rebuilt in a temporary folder and
@@ -573,6 +610,20 @@ The packages always carry the same version and pin each other exactly.
 
 ### Removed
 
+- `prismatix create-patch` and `apply-patch`, the whole-file update bundle:
+  both fail with "was removed; use create-overlay" in this release line.
+- Overlay update chains: `create-overlay --updates-dir` and
+  `verify-overlay --updates-dir` fail with "was removed" (an optional pack
+  names the update it sits on with `--update`).
+- `--previous-package` on `build`, `run`, `release` and `pack` (fails with
+  "was removed"): saves no longer need it, and packing into the previous
+  release's `--output` still reuses its unchanged archives.
+- `persistence.compatibleSaveFingerprints` and `legacyReaders` in the package
+  manifest (0.1.0 manifests that list them still parse), `saveLineage` in the
+  Packager request, and the `legacy-archive-v1` / `legacy-fingerprint-v1` save
+  key readers, which 0.1.0 never wrote. A package manifest now needs its
+  `persistence` section.
+
 - The installable CMake SDK, which no release published: the
   `PrismatiXSDK` install component (headers, `PrismatiXSDKConfig.cmake`,
   `PrismatiXSDKManifest.json`), `finalize-sdk-manifest.ps1`, the installed-SDK
@@ -597,6 +648,10 @@ The packages always carry the same version and pin each other exactly.
   `GameCatalog::LoadLegacy*`).
 
 ### Fixed
+
+- The release journey (`PrismatiX.SDK.ReleaseJourney`) read the packaged
+  Runtime IR as JSON and failed since the compiler writes the binary form.
+- `create-overlay --artifact` refused a base packed without a publisher key.
 
 - `prismatix add scene` works on a project fresh from `create`: the first
   scene added writes `Story/story.pxindex`, with the existing story as its
