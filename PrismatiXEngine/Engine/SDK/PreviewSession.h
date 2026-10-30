@@ -1,7 +1,10 @@
 #pragma once
 
+#include "Engine/SDK/RuntimeIr.h"
+
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -87,6 +90,11 @@ struct PreviewApplyRequest {
     std::uint64_t revision = 0;
     std::string runtimeIr;
     std::string sourcePath = "memory://preview/runtime-ir.json";
+    // runtimeIr already parsed by ParseRuntimeIr and accepted, or null. The
+    // session takes (moves) the document instead of parsing runtimeIr, which
+    // may then be empty: a large story is parsed once, and its text need not
+    // be kept while the program is built.
+    std::shared_ptr<RuntimeIrDocument> runtimeIrDocument;
 };
 
 struct PreviewApplyResult {

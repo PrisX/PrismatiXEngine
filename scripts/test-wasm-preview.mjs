@@ -91,6 +91,40 @@ const rgba = module.HEAPU8.subarray(pixels, pixels + width * height * 4);
 assert.ok(rgba.every((value, index) => index % 4 !== 3 || value === 255), "frame pixels are opaque");
 assert.equal(tick(handle, 16), 1);
 assert.equal(module.HEAPU32[(frame(handle) >>> 2)], 2);
+
+// The Runtime IR written straight into the module (px_preview_stage_runtime_ir)
+// instead of escaped into the envelope: the protocol takes it, once.
+const stage = module.cwrap("px_preview_stage_runtime_ir", "number", ["number", "number"]);
+const applyAt = module.cwrap("px_preview_apply", "number", ["number", "number"]);
+const sendApply = (value) => {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const pointer = module._malloc(bytes.length + 1);
+  module.HEAPU8.set(bytes, pointer);
+  module.HEAPU8[pointer + bytes.length] = 0;
+  try {
+    return applyAt(handle, pointer);
+  } finally {
+    module._free(pointer);
+  }
+};
+const codesOf = (events) => events.flatMap((event) => (event.diagnostics ?? []).map((diagnostic) => diagnostic.code));
+assert.equal(stage(handle, 0), 0);
+assert.equal(stage(handle, 64 * 1024 * 1024 + 1), 0);
+const runtimeIrBytes = new TextEncoder().encode(envelope.payload.runtimeIr);
+const staged = stage(handle, runtimeIrBytes.length);
+assert.ok(staged, "px_preview_stage_runtime_ir returned no buffer");
+module.HEAPU8.set(runtimeIrBytes, staged);
+const withoutRuntimeIr = structuredClone(envelope);
+delete withoutRuntimeIr.payload.runtimeIr;
+withoutRuntimeIr.requestId = "wasm-ci-staged";
+// This module has no project files: the apply stops after the protocol took the Runtime IR.
+assert.equal(sendApply(withoutRuntimeIr), 0);
+const stagedCodes = codesOf(JSON.parse(drain(handle)));
+assert.ok(!stagedCodes.includes("PXWASM-PROTOCOL-004"), JSON.stringify(stagedCodes));
+assert.ok(stagedCodes.includes("PXWASM-ASSET-002"), JSON.stringify(stagedCodes));
+// Used once: the next apply without one has no Runtime IR.
+assert.equal(sendApply(withoutRuntimeIr), 0);
+assert.ok(codesOf(JSON.parse(drain(handle))).includes("PXWASM-PROTOCOL-004"));
 destroy(handle);
 
-console.log("PrismatiX WASM Preview protocol, Unicode parity and memory surface passed");
+console.log("PrismatiX WASM Preview protocol, Unicode parity, memory surface and staged Runtime IR passed");

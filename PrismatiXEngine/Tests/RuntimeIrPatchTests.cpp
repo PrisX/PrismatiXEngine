@@ -118,6 +118,22 @@ int main() {
     assert(dialogue.State().fullText == "修改後");
     assert(vm.CurrentProgram().code.size() == 1);
 
+    // A shared program refused as a patch is left whole, to be started instead.
+    const auto shared = std::make_shared<const px::vn::Program>(DialogueProgram("共用", true));
+    assert(vm.PatchCompiledProgram(shared, path) ==
+           px::vn::ProgramPatchStatus::StructuralChange);
+    assert(shared->code.size() == 2);
+    assert(dialogue.State().fullText == "修改後");
+    assert(vm.LoadCompiledProgram(shared, path));
+    assert(dialogue.State().fullText == "共用");
+    const auto sharedText = std::make_shared<const px::vn::Program>(DialogueProgram("共用後", true));
+    assert(vm.PatchCompiledProgram(sharedText, path) ==
+           px::vn::ProgramPatchStatus::Applied);
+    assert(vm.CurrentSourceId() == "block-01");
+    assert(dialogue.State().fullText == "共用後");
+    assert(vm.PatchCompiledProgram(std::shared_ptr<const px::vn::Program>{}, path) ==
+           px::vn::ProgramPatchStatus::InvalidProgram);
+
     backlog.Clear();
     const auto seek = vm.LoadCompiledProgramAt(
         DialogueProgram("第一段", true), path, 1);

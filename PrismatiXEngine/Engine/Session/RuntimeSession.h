@@ -6,6 +6,7 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/VFS.h"
+#include "Engine/SDK/RuntimeIr.h"
 #include "Engine/SDK/SourceMap.h"
 #include "Engine/UI/UIRouter.h"
 #include "Engine/UI/UIRuntimeState.h"
@@ -108,6 +109,15 @@ public:
     }
     vn::ProgramPatchStatus PatchRuntimeIrText(std::string_view text,
                                               const std::string& sourcePath);
+    // The linked program of a Runtime IR document ParseRuntimeIr accepted,
+    // checked as StartRuntimeIrText checks it (its strings are moved, not
+    // copied); null when it is rejected, with LastStartDiagnostics saying why.
+    // One program serves a patch and, if that is refused, a start.
+    [[nodiscard]] std::shared_ptr<const vn::Program> PrepareRuntimeIrDocument(
+        sdk::RuntimeIrDocument document, const std::string& sourcePath);
+    // PatchRuntimeIrText with a prepared program, which is kept when refused.
+    vn::ProgramPatchStatus PatchPreparedRuntimeIr(
+        std::shared_ptr<const vn::Program> program, const std::string& sourcePath);
     vn::ProgramSeekStatus SeekRuntimeIrOperation(
         std::string_view text, const std::string& sourcePath,
         int operationIndex);
@@ -226,6 +236,8 @@ private:
     Status ApplyState(const GameState& state, std::uint64_t nowMs);
     std::optional<vn::Program> CompileRuntimeIrText(
         std::string_view text, const std::string& sourcePath);
+    std::optional<vn::Program> CompileRuntimeIrDocument(
+        sdk::RuntimeIrParseResult parsed, const std::string& sourcePath);
     Result<resource::ResourceId> LoadAnimationAssetRecursive(
         const std::string& path,
         std::optional<resource::ResourceId> expectedId,

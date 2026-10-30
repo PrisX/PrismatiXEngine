@@ -243,6 +243,11 @@ public:
         std::size_t* choicesConsumed = nullptr);
     ProgramPatchStatus PatchCompiledProgram(Program program,
                                             const std::string& scriptPath);
+    // As above with a shared, linked program (an unlinked one is linked into
+    // a private copy). A refused program is left as it is, so the caller can
+    // start it instead of building it again.
+    ProgramPatchStatus PatchCompiledProgram(std::shared_ptr<const Program> program,
+                                            const std::string& scriptPath);
     void Update(std::uint64_t nowMs, float dt);
     [[nodiscard]] VMRunResult RunSlice(std::size_t maxInstructions);
     void OnAdvance();
@@ -346,6 +351,11 @@ private:
     // Makes `program` the running program, linking it first if needed.
     void InstallProgram(Program program);
     void InstallProgram(std::shared_ptr<const Program> program);
+    // Why the program cannot be patched in where the story stands; none when it can.
+    [[nodiscard]] std::optional<ProgramPatchStatus> PatchRefusal(
+        const Program& program, const std::string& scriptPath) const;
+    // After a patch: shows the active line or the choices again from the new program.
+    void ResumePatchedProgram(int activeIndex);
     VMRunResult Run();
     Step Execute(const Command& cmd, const Operands& ops);
     Step Delegate(const Command& cmd);

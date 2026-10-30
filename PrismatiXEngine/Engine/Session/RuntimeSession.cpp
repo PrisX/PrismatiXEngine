@@ -608,10 +608,33 @@ vn::ProgramSeekStatus RuntimeSession::SeekRuntimeIrOperation(
         std::move(*program), sourcePath, operationIndex);
 }
 
+std::shared_ptr<const vn::Program> RuntimeSession::PrepareRuntimeIrDocument(
+    sdk::RuntimeIrDocument document, const std::string& sourcePath) {
+    sdk::RuntimeIrParseResult parsed;
+    parsed.document = std::move(document);
+    auto program = CompileRuntimeIrDocument(std::move(parsed), sourcePath);
+    return program ? std::make_shared<const vn::Program>(std::move(*program))
+                   : std::shared_ptr<const vn::Program>{};
+}
+
+vn::ProgramPatchStatus RuntimeSession::PatchPreparedRuntimeIr(
+    std::shared_ptr<const vn::Program> program, const std::string& sourcePath) {
+    if (!program) return vn::ProgramPatchStatus::InvalidProgram;
+    const auto result = m_vm.PatchCompiledProgram(std::move(program), sourcePath);
+    if (result == vn::ProgramPatchStatus::Applied) {
+        m_runtimeProgramIdentity = m_vm.SharedProgram();
+    }
+    return result;
+}
+
 std::optional<vn::Program> RuntimeSession::CompileRuntimeIrText(
     const std::string_view text, const std::string& sourcePath) {
+    return CompileRuntimeIrDocument(sdk::ParseRuntimeIr(text), sourcePath);
+}
+
+std::optional<vn::Program> RuntimeSession::CompileRuntimeIrDocument(
+    sdk::RuntimeIrParseResult parsed, const std::string& sourcePath) {
     m_lastStartDiagnostics.clear();
-    sdk::RuntimeIrParseResult parsed = sdk::ParseRuntimeIr(text);
     if (!parsed.Valid()) {
         for (const auto& issue : parsed.diagnostics) {
             diag::Diagnostic diagnostic{

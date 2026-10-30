@@ -909,6 +909,62 @@ int main() {
                      "patch revisions are monotonic and fail closed");
     });
 
+    suite.Run("ParsedDocumentApplyPatchAndReplayAfterTheEnd", [&] {
+        RuntimeFixture fixture;
+        auto preview = px::preview::CreatePreviewSession(fixture.runtime);
+        // The caller parsed the Runtime IR (the WASM Preview's protocol does):
+        // the session takes the document and keeps no copy of the text.
+        const auto parsedRequest = [](const std::string& text, const std::uint64_t revision) {
+            auto parsed = px::sdk::ParseRuntimeIr(text);
+            px::sdk::PreviewApplyRequest request{"parsed", revision, std::string{}};
+            request.runtimeIrDocument =
+                std::make_shared<px::sdk::RuntimeIrDocument>(std::move(parsed.document));
+            return request;
+        };
+        const auto applied = preview->Apply(parsedRequest(
+            Document("parsed", 1,
+                     Json::array({Operation("only", "narration", {{"text", "Only"}})})),
+            1));
+        suite.Require(applied.accepted && preview->State().operationCount == 1 &&
+                          fixture.runtime.Dialogue().State().fullText == "Only",
+                      "Apply takes an already parsed Runtime IR document");
+        // The first advance may only finish showing the line.
+        for (int step = 0; step < 4 && fixture.runtime.VM().State() != px::vn::VMState::Finished; ++step)
+            (void)preview->Advance();
+        suite.Require(fixture.runtime.VM().State() == px::vn::VMState::Finished,
+                      "the one-line story runs to its end");
+        suite.Expect(preview->Play().accepted &&
+                         fixture.runtime.VM().State() == px::vn::VMState::WaitingClick &&
+                         fixture.runtime.Dialogue().State().fullText == "Only",
+                     "Play after the end starts the applied program again");
+        const auto patched = preview->Patch(parsedRequest(
+            Document("parsed", 2,
+                     Json::array({Operation("only", "narration", {{"text", "Only+"}})})),
+            2));
+        suite.Expect(patched.accepted && patched.inPlace &&
+                         fixture.runtime.Dialogue().State().fullText == "Only+",
+                     "a parsed patch of Story text is swapped in where the story stands");
+        const auto structural = preview->Patch(parsedRequest(
+            Document("parsed", 3,
+                     Json::array({Operation("first", "narration", {{"text", "First"}}),
+                                  Operation("only", "narration", {{"text", "Only+"}})})),
+            3));
+        suite.Expect(structural.accepted && !structural.inPlace &&
+                         structural.status == px::sdk::PreviewSessionStatus::Restarted &&
+                         preview->State().operationCount == 2 &&
+                         fixture.runtime.Dialogue().State().fullText == "First",
+                     "a refused patch starts the program it built, without building it again");
+        const auto rejected = preview->Patch(parsedRequest(
+            Document("parsed", 4,
+                     Json::array({Operation("first", "narration", {{"text", "First"}}),
+                                  Operation("twice-1", "label", {{"target", "twice"}}),
+                                  Operation("twice-2", "label", {{"target", "twice"}})})),
+            4));
+        suite.Expect(!rejected.accepted && preview->State().operationCount == 2 &&
+                         preview->State().revision == 3,
+                     "a program that does not build leaves the applied one in place");
+    });
+
     suite.Run("BranchAwareStorySeekAndUnsafeReplay", [&] {
         RuntimeFixture fixture;
         auto preview = px::preview::CreatePreviewSession(fixture.runtime);

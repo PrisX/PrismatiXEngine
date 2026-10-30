@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
 
 namespace px {
@@ -376,6 +377,21 @@ vn::Command Label(std::string name, const int line, std::string sourceId = {},
     return command;
 }
 
+// Lets a consumed document's operation go once it is a command, keeping
+// what later operations read of it (its Story Block and kind): the program
+// then reuses the memory the document gives back instead of adding to it.
+template <typename Item>
+struct ReleaseOnceCompiled {
+    Item& operation;
+    ~ReleaseOnceCompiled() {
+        if constexpr (!std::is_const_v<Item>) {
+            std::string().swap(operation.text);
+            std::string().swap(operation.operationId);
+            std::remove_cvref_t<decltype(operation.arguments)>().swap(operation.arguments);
+        }
+    }
+};
+
 // One implementation for a borrowed document (copies its strings) and a
 // consumed one (moves them).
 template <typename Document>
@@ -390,6 +406,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
 
     for (std::size_t index = 0; index < document.operations.size(); ++index) {
         auto& operation = document.operations[index];
+        const ReleaseOnceCompiled<std::remove_reference_t<decltype(operation)>> release{operation};
         const int line = operation.sourceLine > 0
                              ? static_cast<int>(operation.sourceLine)
                              : static_cast<int>(index + 1);

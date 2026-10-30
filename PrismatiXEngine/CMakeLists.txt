@@ -891,6 +891,9 @@ if(PRISMATIX_BUILD_WASM_PREVIEW)
         "-sEXPORT_ES6=1"
         "-sEXPORT_NAME=createPrismatiXPreview"
         "-sALLOW_MEMORY_GROWTH=1"
+        # Wasm memory never shrinks: grow by 1% past what is asked, not the
+        # default 20% (50 MB of committed memory on a large story's heap).
+        "-sMEMORY_GROWTH_GEOMETRIC_STEP=0.01"
         # As the Web Player: font, layout and UI code recurse deeper than
         # Emscripten's default 64 KiB stack.
         "-sSTACK_SIZE=1048576"
@@ -900,7 +903,7 @@ if(PRISMATIX_BUILD_WASM_PREVIEW)
         "$<$<CONFIG:Release>:-O3>"
         "$<$<CONFIG:Release>:-gsource-map>"
         "-sEXPORTED_RUNTIME_METHODS=['cwrap','UTF8ToString','FS','HEAPU8','HEAPU32']"
-        "-sEXPORTED_FUNCTIONS=['_malloc','_free','_px_preview_create','_px_preview_apply','_px_preview_patch','_px_preview_control','_px_preview_resize','_px_preview_tick','_px_preview_frame','_px_preview_drain_events','_px_preview_test_conformance','_px_preview_destroy']"
+        "-sEXPORTED_FUNCTIONS=['_malloc','_free','_px_preview_create','_px_preview_apply','_px_preview_stage_runtime_ir','_px_preview_patch','_px_preview_control','_px_preview_resize','_px_preview_tick','_px_preview_frame','_px_preview_drain_events','_px_preview_test_conformance','_px_preview_destroy']"
         "SHELL:--embed-file \"${PROJECT_SOURCE_DIR}/Resources/Fonts/NotoSansTC-Bold.ttf@/project/Resources/Fonts/NotoSansTC-Bold.ttf\""
         "--source-map-base" "./"
     )
