@@ -1325,6 +1325,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.Integration.Runtime.SaveFormatCompatibility
         LABELS "integration;runtime;save;compatibility;contract"
         DEFINITIONS PRISMATIX_SAVE_COMPAT_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/SaveCompat")
+    # A save of one release loads on the next whatever the update changed in
+    # the Story: stable line IDs, else the nearest earlier label.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID CrossReleaseSave SOURCE Tests/Integration/CrossReleaseSaveTests.cpp
+        NAME PrismatiX.Integration.Runtime.CrossReleaseSave
+        LABELS "integration;runtime;save;compatibility")
     prismatix_add_simple_test(
         PrismatiXVmRegistryTests
         Tests/VmRegistryTests.cpp

@@ -7,6 +7,7 @@
 #include "Engine/Native/NativePluginHost.h"
 #include "Engine/Progression/AwaitedWork.h"
 #include "Engine/Progression/GlobalProfileStore.h"
+#include "Engine/Progression/SaveResume.h"
 #include "Engine/Support/Logger.h"
 #include "Engine/Support/Utf8Path.h"
 #include "Engine/UI/Widgets.h"
@@ -201,43 +202,29 @@ bool PlayerApp::LoadSlot(int slot) {
     const std::string activeLocaleScript =
         LocaleRuntimeIrPath(m_settings.language);
     const std::string candidateScript =
-        m_runtime.VFS().Exists(activeLocaleScript)
-            ? activeLocaleScript
-            : (snap->scriptPath.empty() ? m_script : snap->scriptPath);
+        m_runtime.VFS().Exists(activeLocaleScript) ? activeLocaleScript
+        : !snap->scriptPath.empty() && m_runtime.VFS().Exists(snap->scriptPath)
+            ? snap->scriptPath
+            : m_script;
     const auto runtimeProgram = m_session->PrepareRuntimeIr(candidateScript);
-    if (!runtimeProgram ||
-        runtimeProgram->documentId != snap->anchor.runtimeDocumentId) {
+    if (!runtimeProgram) {
         diag::Emit(diag::Diagnostic{
             .severity = diag::Severity::Error,
             .code = "PXSAVE6112",
             .category = "Persistence.Save",
-            .message = "Save execution document is unavailable"});
+            .message = "The game's Story could not be prepared for this save",
+            .details = candidateScript});
         return false;
     }
-    const auto anchor = std::find_if(
-        runtimeProgram->code.begin(), runtimeProgram->code.end(),
-        [&snap](const vn::Command& command) {
-            return command.sourceId == snap->anchor.sourceId &&
-                   command.operationId == snap->anchor.operationId;
+    // An update may have removed the saved line, its scene, or media the
+    // save shows. The save still loads: by stable line IDs where it can, at
+    // the nearest earlier label or scene start where it cannot.
+    const auto resume = progress::PlaceSaveInProgram(*runtimeProgram, *snap);
+    const std::size_t forgottenMedia = progress::ForgetMissingMedia(
+        *snap, [this](const std::string_view path) {
+            return m_runtime.VFS().Exists(path);
         });
-    if (anchor == runtimeProgram->code.end()) {
-        diag::Emit(diag::Diagnostic{
-            .severity = diag::Severity::Error,
-            .code = "PXSAVE6113",
-            .category = "Persistence.Save",
-            .message = "Save execution anchor no longer exists"});
-        return false;
-    }
-    const int anchorPc = static_cast<int>(
-        std::distance(runtimeProgram->code.begin(), anchor));
-    const bool resumesAfterAnchor =
-        snap->vm.state == vn::VMState::WaitingClick ||
-        snap->vm.state == vn::VMState::WaitingTimer ||
-        snap->vm.state == vn::VMState::WaitingVideo ||
-        snap->vm.state == vn::VMState::WaitingExternal;
-    snap->vm.pc = anchorPc + (resumesAfterAnchor ? 1 : 0);
     snap->vm.scriptPath = candidateScript;
-    snap->pc = snap->vm.pc;
     RuntimeSession::GameState state;
     state.vm = snap->vm;
     state.dialogue = snap->dialogue;
@@ -339,9 +326,42 @@ bool PlayerApp::LoadSlot(int slot) {
     m_storyHudVisible = true;
     if (m_ui.CurrentRoute() == "hud" || m_ui.CurrentRoute() == "game")
         (void)m_ui.RefreshHUD(DialogueUI());
+    if (resume.kind != progress::SaveResumeKind::Exact || forgottenMedia > 0)
+        ShowUpdatedSaveNotice(resume.kind, forgottenMedia);
     if (m_scriptHost) m_scriptHost->Emit("save.loaded", VariantObject{{"slot", std::to_string(slot)}});
     PX_LOG_INFO("Loaded slot {}", slot);
     return true;
+}
+
+void PlayerApp::ShowUpdatedSaveNotice(const progress::SaveResumeKind kind,
+                                      const std::size_t forgottenMedia) {
+    const char* where = "";
+    switch (kind) {
+        case progress::SaveResumeKind::Exact: where = "at the saved line"; break;
+        case progress::SaveResumeKind::Label: where = "at the nearest earlier label"; break;
+        case progress::SaveResumeKind::SceneStart: where = "at the start of the scene"; break;
+        case progress::SaveResumeKind::StoryStart: where = "at the start of the story"; break;
+    }
+    diag::Emit(diag::Diagnostic{
+        .severity = diag::Severity::Info,
+        .code = "PXSAVE6116",
+        .category = "Persistence.Save",
+        .message = std::string("The game changed since this save; it continues ") + where,
+        .details = forgottenMedia == 0
+                       ? std::string{}
+                       : std::to_string(forgottenMedia) +
+                             " image or sound reference(s) the game no longer has were left out"});
+    // A project can word the message for each of its languages.
+    const char* key = kind == progress::SaveResumeKind::Exact ? "player.saveUpdated"
+                                                               : "player.saveResumedEarlier";
+    std::string text;
+    if (const auto localized = m_langTable.find(key); localized != m_langTable.end())
+        text = localized->second;
+    else
+        text = kind == progress::SaveResumeKind::Exact
+                   ? "The game was updated since this save. Some of the scene may look different."
+                   : "The game was updated since this save. The story continues from a little earlier.";
+    m_ui.ShowNotice(text);
 }
 
 std::optional<progress::SaveSnapshot> PlayerApp::MakeSnapshot(

@@ -6,6 +6,7 @@
 #include "Engine/Progression/GameSettings.h"
 #include "Engine/Progression/GlobalProfile.h"
 #include "Engine/Progression/ProfileRules.h"
+#include "Engine/Progression/SaveResume.h"
 #include "Engine/Progression/SaveSystem.h"
 #include "Engine/SDK/Motion.h"
 #include "Engine/Script/ScriptHost.h"
@@ -218,6 +219,9 @@ private:
     void ReleaseForReload();
     void GameStartTransitionFrame(float dt, std::uint64_t now);
     bool LoadSlot(int slot);
+    // Tells the player, calmly, that a game update moved where a loaded save
+    // continues or what it shows.
+    void ShowUpdatedSaveNotice(progress::SaveResumeKind kind, std::size_t forgottenMedia);
     bool SaveSlot(int slot, std::vector<std::uint8_t> thumbnail);
     // Writes a snapshot taken earlier (SaveSlot takes it now).
     bool WriteSaveSlot(int slot, progress::SaveSnapshot snapshot);

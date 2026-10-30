@@ -121,11 +121,14 @@ bool RelocalizeRuntimeState(
         choice.text = LocalizedCommandText(*command, "text", translations,
                                            variables);
     }
+    // A line a game update removed (or turned into another kind of command)
+    // keeps the text the save recorded: the backlog is a record of what the
+    // player read.
     for (auto& entry : state.backlog) {
         if (entry.operationId.empty()) continue;  // pre-release development save
         const vn::Command* command = FindOperation(*candidate,
                                                    entry.operationId);
-        if (!command) return false;
+        if (!command) continue;
         if (entry.isChoice && command->type == "choice") {
             entry.text = LocalizedCommandText(*command, "text", translations,
                                               variables);
@@ -133,8 +136,6 @@ bool RelocalizeRuntimeState(
             entry.speaker = command->Get("speaker");
             entry.text = LocalizedCommandText(*command, "value", translations,
                                               variables);
-        } else {
-            return false;
         }
     }
 
