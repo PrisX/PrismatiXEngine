@@ -172,8 +172,10 @@ JSValue ScriptHost::Impl::StageOperation(
         std::int64_t alpha = 255, z = 0;
         if (count >= 3 && !JS_IsUndefined(values[2]) && !NumberArgument(count, values, 2, x)) return JS_ThrowTypeError(context, "layer x must be numeric");
         if (count >= 4 && !JS_IsUndefined(values[3]) && !NumberArgument(count, values, 3, y)) return JS_ThrowTypeError(context, "layer y must be numeric");
-        if (count >= 5 && !JS_IsUndefined(values[4]) && !NumberArgument(count, values, 4, scale)) return JS_ThrowTypeError(context, "layer scale must be numeric");
-        if (count >= 6 && !JS_IsUndefined(values[5]) && !IntegerArgument(count, values, 5, alpha)) return JS_ThrowTypeError(context, "layer alpha must be integer");
+        if (count >= 5 && !JS_IsUndefined(values[4]) && !NumberArgument(count, values, 4, scale))
+            return JS_ThrowTypeError(context, "layer scale must be numeric");
+        if (count >= 6 && !JS_IsUndefined(values[5]) && !IntegerArgument(count, values, 5, alpha))
+            return JS_ThrowTypeError(context, "layer alpha must be integer");
         if (count >= 7 && !JS_IsUndefined(values[6]) && !IntegerArgument(count, values, 6, z)) return JS_ThrowTypeError(context, "layer z must be integer");
         services.stage->SetLayer(first, second, static_cast<float>(x), static_cast<float>(y),
                                  static_cast<float>(scale),
@@ -513,8 +515,10 @@ JSValue ScriptHost::Impl::StageOperation(
     if (operation == "stage.shake") {
         std::int64_t milliseconds = 400;
         double amplitude = 12.0;
-        if (count >= 1 && !JS_IsUndefined(values[0]) && !IntegerArgument(count, values, 0, milliseconds)) return JS_ThrowTypeError(context, "shake duration must be integer");
-        if (count >= 2 && !JS_IsUndefined(values[1]) && !NumberArgument(count, values, 1, amplitude)) return JS_ThrowTypeError(context, "shake amplitude must be numeric");
+        if (count >= 1 && !JS_IsUndefined(values[0]) && !IntegerArgument(count, values, 0, milliseconds))
+            return JS_ThrowTypeError(context, "shake duration must be integer");
+        if (count >= 2 && !JS_IsUndefined(values[1]) && !NumberArgument(count, values, 1, amplitude))
+            return JS_ThrowTypeError(context, "shake amplitude must be numeric");
         services.stage->Shake(static_cast<int>(milliseconds), static_cast<float>(amplitude));
         return JS_UNDEFINED;
     }
@@ -763,8 +767,10 @@ JSValue ScriptHost::Impl::AnimationOperation(
         if (!id) return JS_ThrowTypeError(context, "animation ResourceId is invalid");
         bool await = false;
         double speed = 1.0;
-        if (count >= 2 && !JS_IsUndefined(values[1]) && !BoolArgument(count, values, 1, await)) return JS_ThrowTypeError(context, "animation await must be boolean");
-        if (count >= 3 && !JS_IsUndefined(values[2]) && !NumberArgument(count, values, 2, speed)) return JS_ThrowTypeError(context, "animation speed must be numeric");
+        if (count >= 2 && !JS_IsUndefined(values[1]) && !BoolArgument(count, values, 1, await))
+            return JS_ThrowTypeError(context, "animation await must be boolean");
+        if (count >= 3 && !JS_IsUndefined(values[2]) && !NumberArgument(count, values, 2, speed))
+            return JS_ThrowTypeError(context, "animation speed must be numeric");
         auto played = services.timeline->PlayChecked(
             *id, await, static_cast<float>(speed));
         if (!played)

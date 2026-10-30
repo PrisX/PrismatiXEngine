@@ -172,10 +172,18 @@ void MeasureConcurrentPng(px::test::Suite& suite) {
                 {"residentTextureBytes", assets.ResidentTextureBytes()}});
         }
     }
-    nlohmann::json report = {{"kind", "asset-preload-native-test-renderer"}, {"seed", 20260922},
+    nlohmann::json report = {
+        {"kind", "asset-preload-native-test-renderer"},
+        {"seed", 20260922},
         {"renderer", SDL_GetRendererName(renderer)},
-        {"frameAdmission", SDL_getenv("PRISMATIX_ASSET_BENCHMARK_UNBOUNDED") ? "unbounded-control-32" : "bounded-default-2"}, {"sourceBytes", sourceBytes}, {"files", files}, {"cases", cases},
-        {"limitations", {"Resident cold does not mean OS disk-cache cold", "Hidden SDL test renderer, not a full Player/GPU workload", "150ms controlled decode rendezvous excluded from frame samples"}}};
+        {"frameAdmission",
+         SDL_getenv("PRISMATIX_ASSET_BENCHMARK_UNBOUNDED") ? "unbounded-control-32" : "bounded-default-2"},
+        {"sourceBytes", sourceBytes},
+        {"files", files},
+        {"cases", cases},
+        {"limitations",
+         {"Resident cold does not mean OS disk-cache cold", "Hidden SDL test renderer, not a full Player/GPU workload",
+          "150ms controlled decode rendezvous excluded from frame samples"}}};
 #ifdef _WIN32
     PROCESS_MEMORY_COUNTERS counters{};
     if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))

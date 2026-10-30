@@ -366,7 +366,7 @@ int main() {
              << R"("gameId":"parse-contract-game",)"
              << R"("projectRoot":")" << root.generic_string() << R"(",)"
              << R"("outputDir":")" << output.generic_string() << R"(",)"
-              << R"("cacheSourceDir":")" << output.generic_string() << R"(",)"
+             << R"("cacheSourceDir":")" << output.generic_string() << R"(",)"
              << R"("playerExecutable":")" << request.playerExecutable.generic_string() << R"(",)"
              << R"("title":"Contract","width":1280,"height":720,)"
              << R"("startScript":"Content/Runtime/start.pxir",)"
@@ -377,7 +377,8 @@ int main() {
              << R"("routes":[{"id":"title","scene":"Content/UI/Title.pxui"}],)"
              << R"("contentVersion":"v1","saveVersion":1,"encryption":false,)"
              << R"("compression":"balanced","inputs":[)"
-             << R"({"uri":"Content/Runtime/start.pxir","fingerprint":")" << request.inputs[5].fingerprint << R"(","size":)" << request.inputs[5].size << R"(}],)"
+             << R"({"uri":"Content/Runtime/start.pxir","fingerprint":")" << request.inputs[5].fingerprint
+             << R"(","size":)" << request.inputs[5].size << R"(}],)"
              << R"("cancelFile":")" << request.cancelFile.generic_string() << R"("})";
         const auto parsed = px::sdk::ParsePackageRequest(json.str());
         suite.Expect(parsed.Valid(), "locked package request parses");
@@ -393,7 +394,10 @@ int main() {
         progress.total = 2;
         progress.message = "Reading input";
         const auto wire = px::sdk::SerializePackageEvent(progress);
-        suite.Expect(wire.find("\"event\":\"progress\"") != std::string::npos && wire.find("\"phase\":\"archive\"") != std::string::npos && wire.find("\"protocolVersion\":1") != std::string::npos, "progress event uses the locked line protocol", wire);
+        suite.Expect(wire.find("\"event\":\"progress\"") != std::string::npos &&
+                         wire.find("\"phase\":\"archive\"") != std::string::npos &&
+                         wire.find("\"protocolVersion\":1") != std::string::npos,
+                     "progress event uses the locked line protocol", wire);
 
         px::sdk::PackageDiagnostic first{"PXPKGTEST1001", "First failure", false};
         first.documentId = "ui-document";
@@ -590,7 +594,9 @@ int main() {
             suite.Expect(!std::filesystem::exists(output / px::PathFromUtf8(name)),
                          "a packed game ships no build-tool or test library: " + name);
         suite.Expect(!std::filesystem::exists(output / "previous-success.txt"), "successful promotion replaces the previous output");
-        suite.Expect(!events.empty() && events.back().kind == px::sdk::PackageEventKind::Completed && events.back().inputCount == request.inputs.size(), "completion event reports the promoted artifact");
+        suite.Expect(!events.empty() && events.back().kind == px::sdk::PackageEventKind::Completed &&
+                         events.back().inputCount == request.inputs.size(),
+                     "completion event reports the promoted artifact");
         const auto hasStructureProgress = [&](const std::uint64_t current) {
             return std::any_of(events.begin(), events.end(), [&](const auto& event) {
                 return event.kind == px::sdk::PackageEventKind::Progress &&
@@ -633,12 +639,15 @@ int main() {
         const auto* sceneReference = manifest.manifest.routes.size() == 1
                                          ? &manifest.manifest.routes.front()
                                          : nullptr;
-        suite.Expect(sceneReference && sceneReference->sceneId == "4ff53084-a967-4ff1-88e5-266d083987b4" && sceneReference->scene == "Content/UI/Title.pxui", "startRoute maps to the packaged UI document identity");
+        suite.Expect(sceneReference && sceneReference->sceneId == "4ff53084-a967-4ff1-88e5-266d083987b4" &&
+                         sceneReference->scene == "Content/UI/Title.pxui",
+                     "startRoute maps to the packaged UI document identity");
 
         px::io::Archive archive;
         const auto key = px::crypto::DeriveKey(manifest.manifest.archiveKey);
         suite.Require(archive.Open((output / "Content.pdx").string(), &key), "Player archive reader opens generated PDX5");
-        suite.Expect(archive.Contains(request.startScript) && archive.Contains("Content/UI/Title.pxui"), "compiled entrypoint and route scene are in the archive");
+        suite.Expect(archive.Contains(request.startScript) && archive.Contains("Content/UI/Title.pxui"),
+                     "compiled entrypoint and route scene are in the archive");
         const auto packagedEntryIr = archive.Read(request.startScript);
         suite.Require(packagedEntryIr.has_value(),
                       "Player can read the packaged narrative entry Runtime IR");
@@ -3200,7 +3209,9 @@ int main() {
         std::error_code cleanupError;
         std::filesystem::remove(cancelled.cancelFile, cleanupError);
         suite.Expect(result.exitCode == px::sdk::PackageExitCode::Cancelled, "cancel exits with the dedicated status");
-        suite.Expect(Read(cancelledOutput / "previous-success.txt") == "preserved" && !std::filesystem::exists(cancelledOutput / "Content.pdx"), "cancel leaves prior successful output untouched");
+        suite.Expect(Read(cancelledOutput / "previous-success.txt") == "preserved" &&
+                         !std::filesystem::exists(cancelledOutput / "Content.pdx"),
+                     "cancel leaves prior successful output untouched");
     });
 
     suite.Run("ValidationReportsProgressAndCanCancelBeforeStaging", [&] {
@@ -3277,7 +3288,9 @@ int main() {
                       "fixture includes a verified project document");
         projectInput->fingerprint = std::string(64, '0');
         const auto result = px::sdk::RunPackager(failed);
-        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() && result.diagnostics.front().code == "PXPKG1216", "fingerprint drift is a typed failure");
+        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() &&
+                         result.diagnostics.front().code == "PXPKG1216",
+                     "fingerprint drift is a typed failure");
         suite.Expect(Read(failedOutput / "previous-success.txt") == "preserved", "failure leaves prior successful output untouched");
     });
 
@@ -3350,7 +3363,9 @@ int main() {
             }
         });
         Write(scriptPath, original);
-        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() && result.diagnostics.front().code == "PXPKG1305", "same-size TOCTOU mutation is a retryable input-changed failure");
+        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() &&
+                         result.diagnostics.front().code == "PXPKG1305",
+                     "same-size TOCTOU mutation is a retryable input-changed failure");
         suite.Expect(Read(changedOutput / "previous-success.txt") == "preserved", "TOCTOU failure leaves prior successful output untouched");
     });
 
@@ -3358,7 +3373,9 @@ int main() {
         auto unsafe = FixtureRequest(root, fixture.path);
         unsafe.requestId = "unsafe-output-contract";
         const auto result = px::sdk::RunPackager(unsafe);
-        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() && result.diagnostics.front().code == "PXPKG1225", "output ancestor cannot replace the project or runtime tree");
+        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() &&
+                         result.diagnostics.front().code == "PXPKG1225",
+                     "output ancestor cannot replace the project or runtime tree");
     });
 
     suite.Run("MissingStartRouteMapping_IsRejected", [&] {
@@ -3366,7 +3383,9 @@ int main() {
         missingRoute.requestId = "missing-route-contract";
         missingRoute.routes.clear();
         const auto result = px::sdk::RunPackager(missingRoute);
-        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() && result.diagnostics.front().code == "PXPKG1222", "non-empty startRoute cannot produce an unbootable manifest");
+        suite.Expect(result.exitCode == px::sdk::PackageExitCode::Failed && !result.diagnostics.empty() &&
+                         result.diagnostics.front().code == "PXPKG1222",
+                     "non-empty startRoute cannot produce an unbootable manifest");
     });
 
     suite.Run("MalformedUiRoute_IsRejected", [&] {

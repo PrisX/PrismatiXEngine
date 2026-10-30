@@ -11,7 +11,7 @@
 namespace px::ui {
 namespace {
 
-diag::Diagnostic Error(std::string code, std::string message, const std::string& source = {},
+diag::Diagnostic BehaviorGraphError(std::string code, std::string message, const std::string& source = {},
                        const Uuid& node = {}, std::string property = {}) {
     diag::Diagnostic diagnostic{.severity = diag::Severity::Error,
                                 .code = std::move(code),
@@ -185,36 +185,36 @@ std::optional<BehaviorNodeKind> ParseBehaviorNodeKind(const std::string_view val
 }
 
 Status BehaviorGraph::Validate(const std::string& sourcePath) const {
-    if(version!=CurrentVersion)return Status::Fail(Error("PXUIBEH4001","Behavior Graph version must be 1",sourcePath));
+    if(version!=CurrentVersion)return Status::Fail(BehaviorGraphError("PXUIBEH4001","Behavior Graph version must be 1",sourcePath));
     std::unordered_set<Uuid, UuidHash> nodeIds, linkIds;
     for (const auto& node : nodes) {
         if(node.id.Empty()||!nodeIds.insert(node.id).second)
-            return Status::Fail(Error("PXUIBEH4002", "Behavior Graph has an empty or duplicate node UUID",
+            return Status::Fail(BehaviorGraphError("PXUIBEH4002", "Behavior Graph has an empty or duplicate node UUID",
                                       sourcePath, node.id));
     }
     std::unordered_map<Uuid, std::vector<Uuid>, UuidHash> flow;
     std::unordered_set<std::string> occupiedInputs;
     for (const auto& link : links) {
         if(link.id.Empty()||!linkIds.insert(link.id).second)
-            return Status::Fail(Error("PXUIBEH4003","Behavior Graph has an empty or duplicate link UUID",sourcePath));
+            return Status::Fail(BehaviorGraphError("PXUIBEH4003","Behavior Graph has an empty or duplicate link UUID",sourcePath));
         const auto* from = Find(link.fromNode);
         const auto* to = Find(link.toNode);
         if(!from||!to||link.fromPin.empty()||link.toPin.empty())
-            return Status::Fail(Error("PXUIBEH4004","Behavior Graph link endpoint is invalid",sourcePath));
+            return Status::Fail(BehaviorGraphError("PXUIBEH4004","Behavior Graph link endpoint is invalid",sourcePath));
         if(link.fromNode==link.toNode)
             return Status::Fail(
-                Error("PXUIBEH4005", "Behavior Graph self-links are forbidden", sourcePath, link.fromNode));
+                BehaviorGraphError("PXUIBEH4005", "Behavior Graph self-links are forbidden", sourcePath, link.fromNode));
         const auto fromType = PinType(*from, link.fromPin, false), toType = PinType(*to, link.toPin, true);
         if (!fromType || !toType)
-            return Status::Fail(Error("PXUIBEH4007", "Behavior link references a missing pin", sourcePath,
+            return Status::Fail(BehaviorGraphError("PXUIBEH4007", "Behavior link references a missing pin", sourcePath,
                                       fromType ? link.toNode : link.fromNode,
                                       fromType ? link.toPin : link.fromPin));
         if (!Compatible(*fromType, *toType))
-            return Status::Fail(Error("PXUIBEH4008", "Behavior link pin types are incompatible", sourcePath,
+            return Status::Fail(BehaviorGraphError("PXUIBEH4008", "Behavior link pin types are incompatible", sourcePath,
                                       link.toNode, link.toPin));
         const std::string inputKey = link.toNode.ToString() + "/" + link.toPin;
         if (!occupiedInputs.insert(inputKey).second)
-            return Status::Fail(Error("PXUIBEH4009", "Behavior input pin has more than one link", sourcePath,
+            return Status::Fail(BehaviorGraphError("PXUIBEH4009", "Behavior input pin has more than one link", sourcePath,
                                       link.toNode, link.toPin));
         if(*fromType==GraphPinType::Flow)flow[link.fromNode].push_back(link.toNode);
     }
@@ -231,7 +231,7 @@ Status BehaviorGraph::Validate(const std::string& sourcePath) const {
     };
     for(const auto& node:nodes)if(FlowNode(node.kind)&&cycle(node.id))
             return Status::Fail(
-                Error("PXUIBEH4006", "Behavior Graph flow cycles are forbidden", sourcePath, node.id));
+                BehaviorGraphError("PXUIBEH4006", "Behavior Graph flow cycles are forbidden", sourcePath, node.id));
     return Status::Ok();
 }
 
@@ -239,7 +239,7 @@ Result<BehaviorGraph> ParseBehaviorGraph(const Variant& value, const std::string
     const auto* object = value.AsObject();
     if (!object)
         return Result<BehaviorGraph>::Failure(
-            Error("PXUIBEH4010", "interactionGraph must be an Object", sourcePath));
+            BehaviorGraphError("PXUIBEH4010", "interactionGraph must be an Object", sourcePath));
     BehaviorGraph graph;
     const auto versionIt = object->find("version"), nodesIt = object->find("nodes"),
                linksIt = object->find("links");
@@ -248,20 +248,20 @@ Result<BehaviorGraph> ParseBehaviorGraph(const Variant& value, const std::string
     const auto* links = linksIt == object->end() ? nullptr : linksIt->second.AsArray();
     if (!version || !nodes || !links)
         return Result<BehaviorGraph>::Failure(
-            Error("PXUIBEH4011", "interactionGraph requires version, nodes, and links", sourcePath));
+            BehaviorGraphError("PXUIBEH4011", "interactionGraph requires version, nodes, and links", sourcePath));
     graph.version=*version;
     for (const auto& item : *nodes) {
         const auto* node = item.AsObject();
         if (!node)
             return Result<BehaviorGraph>::Failure(
-                Error("PXUIBEH4012", "Behavior node must be an Object", sourcePath));
+                BehaviorGraphError("PXUIBEH4012", "Behavior node must be an Object", sourcePath));
         const auto idIt = node->find("id"), kindIt = node->find("kind");
         const auto* id = idIt == node->end() ? nullptr : idIt->second.TryGet<Uuid>();
         const auto* kindName = kindIt == node->end() ? nullptr : kindIt->second.TryGet<std::string>();
         const auto kind = kindName ? ParseBehaviorNodeKind(*kindName) : std::nullopt;
         if (!id || !kind)
             return Result<BehaviorGraph>::Failure(
-                Error("PXUIBEH4013", "Behavior node id or kind is invalid", sourcePath));
+                BehaviorGraphError("PXUIBEH4013", "Behavior node id or kind is invalid", sourcePath));
         BehaviorNode parsed{.id = *id, .kind = *kind};
         if (const auto p = node->find("position"); p != node->end())
             if (const auto* position = p->second.TryGet<Vec2>()) parsed.position = *position;
@@ -269,7 +269,7 @@ Result<BehaviorGraph> ParseBehaviorGraph(const Variant& value, const std::string
             const auto* properties = p->second.AsObject();
             if (!properties)
                 return Result<BehaviorGraph>::Failure(
-                    Error("PXUIBEH4014", "Behavior node properties must be an Object", sourcePath, *id));
+                    BehaviorGraphError("PXUIBEH4014", "Behavior node properties must be an Object", sourcePath, *id));
             parsed.properties = *properties;
         }
         graph.nodes.push_back(std::move(parsed));
@@ -278,7 +278,7 @@ Result<BehaviorGraph> ParseBehaviorGraph(const Variant& value, const std::string
         const auto* link = item.AsObject();
         if (!link)
             return Result<BehaviorGraph>::Failure(
-                Error("PXUIBEH4015", "Behavior link must be an Object", sourcePath));
+                BehaviorGraphError("PXUIBEH4015", "Behavior link must be an Object", sourcePath));
         BehaviorLink parsed;
         const auto id = link->find("id"), from = link->find("fromNode"), fromPin = link->find("fromPin"),
                    to = link->find("toNode"), toPin = link->find("toPin");
@@ -289,7 +289,7 @@ Result<BehaviorGraph> ParseBehaviorGraph(const Variant& value, const std::string
         const auto* toPinValue = toPin == link->end() ? nullptr : toPin->second.TryGet<std::string>();
         if (!idValue || !fromValue || !fromPinValue || !toValue || !toPinValue)
             return Result<BehaviorGraph>::Failure(
-                Error("PXUIBEH4016", "Behavior link fields are invalid", sourcePath));
+                BehaviorGraphError("PXUIBEH4016", "Behavior link fields are invalid", sourcePath));
         parsed = {*idValue, *fromValue, *fromPinValue, *toValue, *toPinValue};
         graph.links.push_back(std::move(parsed));
     }
@@ -373,15 +373,15 @@ Result<Variant> BehaviorGraphRunner::Evaluate(const BehaviorFiberState& fiber, c
                                               std::size_t& budget) const {
     if (budget-- == 0)
         return Result<Variant>::Failure(
-            Error("PXUIBEH4020", "Behavior data evaluation budget exceeded", m_sourceScene, id));
+            BehaviorGraphError("PXUIBEH4020", "Behavior data evaluation budget exceeded", m_sourceScene, id));
     if (!visiting.insert(id).second)
         return Result<Variant>::Failure(
-            Error("PXUIBEH4021", "Behavior data dependency cycle detected", m_sourceScene, id));
+            BehaviorGraphError("PXUIBEH4021", "Behavior data dependency cycle detected", m_sourceScene, id));
     const auto* node = m_graph.Find(id);
     if (!node) {
         visiting.erase(id);
         return Result<Variant>::Failure(
-            Error("PXUIBEH4022", "Behavior data node is missing", m_sourceScene, id));
+            BehaviorGraphError("PXUIBEH4022", "Behavior data node is missing", m_sourceScene, id));
     }
     Result<Variant> result = Result<Variant>::Success(Variant{});
     if (node->kind == BehaviorNodeKind::Constant) {
@@ -409,7 +409,7 @@ Result<Variant> BehaviorGraphRunner::Evaluate(const BehaviorFiberState& fiber, c
                            : nullptr;
         if (!object || !descriptor || !descriptor->get)
             result = Result<Variant>::Failure(
-                Error("PXUIBEH4023", "Behavior property source is invalid", m_sourceScene, id));
+                BehaviorGraphError("PXUIBEH4023", "Behavior property source is invalid", m_sourceScene, id));
         else
             result = Result<Variant>::Success(descriptor->get(*object));
     } else if (node->kind == BehaviorNodeKind::Compare) {
@@ -476,7 +476,7 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
         const auto* node = m_graph.Find(fiber.current);
         if (!node)
             return Status::Fail(
-                Error("PXUIBEH4030", "Behavior flow node is missing", m_sourceScene, fiber.current));
+                BehaviorGraphError("PXUIBEH4030", "Behavior flow node is missing", m_sourceScene, fiber.current));
         std::unordered_set<Uuid, UuidHash> visiting;
         std::size_t dataBudget = 256;
         if (node->kind == BehaviorNodeKind::SignalEntry) {
@@ -517,7 +517,7 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
             const auto* action = actionValue ? actionValue->TryGet<std::string>() : nullptr;
             if (!action || !m_services.actions)
                 return Status::Fail(
-                    Error("PXUIBEH4031", "Behavior Action node is invalid", m_sourceScene, node->id));
+                    BehaviorGraphError("PXUIBEH4031", "Behavior Action node is invalid", m_sourceScene, node->id));
             VariantObject arguments;
             if (const auto* stored = Property(*node, "arguments"))
                 if (const auto* object = stored->AsObject()) arguments = *object;
@@ -550,7 +550,7 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
             auto value = Input(fiber, *node, "value", Property(*node, "value"), visiting, dataBudget);
             if (!name || !value || !m_services.writeVariable)
                 return Status::Fail(
-                    Error("PXUIBEH4032", "Set Variable node is invalid", m_sourceScene, node->id));
+                    BehaviorGraphError("PXUIBEH4032", "Set Variable node is invalid", m_sourceScene, node->id));
             const Status written = m_services.writeVariable(*name, value.Value());
             if (!written) return written;
             Advance(fiber);
@@ -569,7 +569,7 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
                     : nullptr;
             if (!value || !object || !descriptor || !descriptor->set)
                 return Status::Fail(
-                    Error("PXUIBEH4033", "Set Property node is invalid", m_sourceScene, node->id));
+                    BehaviorGraphError("PXUIBEH4033", "Set Property node is invalid", m_sourceScene, node->id));
             const Status set = descriptor->set(*object, value.Value());
             if (!set) return set;
             Advance(fiber);
@@ -580,7 +580,7 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
             const auto* name = nameValue ? nameValue->TryGet<std::string>() : nullptr;
             if (!name || !m_services.playAnimation)
                 return Status::Fail(
-                    Error("PXUIBEH4034", "Play Animation node is invalid", m_sourceScene, node->id));
+                    BehaviorGraphError("PXUIBEH4034", "Play Animation node is invalid", m_sourceScene, node->id));
             auto played = m_services.playAnimation(*name);
             if (!played) return Status::Fail(played.Diagnostics());
             const auto* wait = Property(*node, "wait");
@@ -597,7 +597,7 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
             auto value = Input(fiber, *node, "value", Property(*node, "value"), visiting, dataBudget);
             if (!name || !value || !m_services.setAnimationParameter)
                 return Status::Fail(
-                    Error("PXUIBEH4037", "Set Animation Parameter node is invalid", m_sourceScene, node->id));
+                    BehaviorGraphError("PXUIBEH4037", "Set Animation Parameter node is invalid", m_sourceScene, node->id));
             const Status set = m_services.setAnimationParameter(*name, value.Value());
             if (!set) return set;
             Advance(fiber);
@@ -610,7 +610,7 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
             if (const auto* stored = Property(*node, "duration")) Number(*stored, duration);
             if (!state || !m_services.travelAnimationState)
                 return Status::Fail(
-                    Error("PXUIBEH4038", "Travel Animation State node is invalid", m_sourceScene, node->id));
+                    BehaviorGraphError("PXUIBEH4038", "Travel Animation State node is invalid", m_sourceScene, node->id));
             const Status travelled =
                 m_services.travelAnimationState(*state, static_cast<float>(std::max(0.0, duration)));
             if (!travelled) return travelled;
@@ -618,10 +618,10 @@ Status BehaviorGraphRunner::Run(BehaviorFiberState& fiber, ActionContext context
             continue;
         }
         return Status::Fail(
-            Error("PXUIBEH4035", "Data-only node cannot appear in the flow", m_sourceScene, node->id));
+            BehaviorGraphError("PXUIBEH4035", "Data-only node cannot appear in the flow", m_sourceScene, node->id));
     }
     return fiber.current.Empty() ? Status::Ok()
-                                 : Status::Fail(Error("PXUIBEH4036", "Behavior execution budget exceeded",
+                                 : Status::Fail(BehaviorGraphError("PXUIBEH4036", "Behavior execution budget exceeded",
                                                       m_sourceScene, fiber.current));
 }
 
@@ -630,7 +630,7 @@ Result<BehaviorFiberId> BehaviorGraphRunner::Start(const Uuid& entry, VariantObj
     const auto* node = m_graph.Find(entry);
     if (!node || node->kind != BehaviorNodeKind::SignalEntry)
         return Result<BehaviorFiberId>::Failure(
-            Error("PXUIBEH4040", "Behavior entry is missing or has the wrong kind", m_sourceScene, entry));
+            BehaviorGraphError("PXUIBEH4040", "Behavior entry is missing or has the wrong kind", m_sourceScene, entry));
     const auto running = std::find_if(m_fibers.begin(), m_fibers.end(),
                                       [&](const BehaviorFiberState& fiber) { return fiber.entry == entry; });
     if (running != m_fibers.end() && reentry == ActionReentryPolicy::IgnoreWhileRunning)
@@ -677,7 +677,7 @@ void BehaviorGraphRunner::Update(const float deltaSeconds) {
             fiber.actionExecution = 0;
             if (state == ActionExecutionState::Failed || state == ActionExecutionState::Cancelled) {
                 Fail(Status::Fail(
-                    Error("PXUIBEH4041", "Awaited Action did not complete", m_sourceScene, fiber.current)));
+                    BehaviorGraphError("PXUIBEH4041", "Awaited Action did not complete", m_sourceScene, fiber.current)));
                 iterator = m_fibers.erase(iterator);
                 continue;
             }
@@ -717,7 +717,7 @@ Status BehaviorGraphRunner::ValidateState(
         if (!fiber.id || !ids.insert(fiber.id).second ||
             !m_graph.Find(fiber.entry) ||
             (!fiber.current.Empty() && !m_graph.Find(fiber.current)))
-            return Status::Fail(Error(
+            return Status::Fail(BehaviorGraphError(
                 "PXUIBEH4042", "Behavior checkpoint references a missing node",
                 m_sourceScene, fiber.current));
     return Status::Ok();

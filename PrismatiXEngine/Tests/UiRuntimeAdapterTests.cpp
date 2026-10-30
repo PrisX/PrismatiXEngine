@@ -121,14 +121,21 @@ std::string ComponentSource() {
 std::string ComplexComponentSource() {
     using Json = nlohmann::json;
     Json component = Json::parse(ComponentSource());
-    component["nodes"][0]["runtimeProperties"] = { { "stops", Json::array({ 0.25, 0.75 }) }, { "settings", { { "difficulty", "normal" }, { "flags", Json::array({ true }) } } } };
+    component["nodes"][0]["runtimeProperties"] = {
+        {"stops", Json::array({0.25, 0.75})}, {"settings", {{"difficulty", "normal"}, {"flags", Json::array({true})}}}};
     auto& properties = component["componentInterface"]["properties"];
-    properties.push_back(
-        { { "id", "stops" }, { "displayName", "Stops" }, { "nodeId", component["nodes"][0]["id"] }, { "property", "runtimeProperties.stops" }, { "valueType", "array" }, { "defaultValue", component["nodes"][0]["runtimeProperties"]["stops"] } }
-    );
-    properties.push_back(
-        { { "id", "settings" }, { "displayName", "Settings" }, { "nodeId", component["nodes"][0]["id"] }, { "property", "runtimeProperties.settings" }, { "valueType", "object" }, { "defaultValue", component["nodes"][0]["runtimeProperties"]["settings"] } }
-    );
+    properties.push_back({{"id", "stops"},
+                          {"displayName", "Stops"},
+                          {"nodeId", component["nodes"][0]["id"]},
+                          {"property", "runtimeProperties.stops"},
+                          {"valueType", "array"},
+                          {"defaultValue", component["nodes"][0]["runtimeProperties"]["stops"]}});
+    properties.push_back({{"id", "settings"},
+                          {"displayName", "Settings"},
+                          {"nodeId", component["nodes"][0]["id"]},
+                          {"property", "runtimeProperties.settings"},
+                          {"valueType", "object"},
+                          {"defaultValue", component["nodes"][0]["runtimeProperties"]["settings"]}});
     return component.dump();
 }
 
@@ -141,7 +148,8 @@ std::string ParameterizedComponentSource() {
     option["runtimeType"] = "OptionButton";
     option["runtimeProperties"] = { { "options", Json::array({ "Prologue", "Finale" }) } };
     component["componentInterface"]["signals"][0]["signal"] = "itemSelected";
-    component["componentInterface"]["signals"][0]["arguments"] = Json::array({ { { "id", "index" }, { "valueType", "integer" } }, { { "id", "text" }, { "valueType", "string" } } });
+    component["componentInterface"]["signals"][0]["arguments"] =
+        Json::array({{{"id", "index"}, {"valueType", "integer"}}, {{"id", "text"}, {"valueType", "string"}}});
     return component.dump();
 }
 
@@ -163,15 +171,17 @@ std::string ParameterizedComponentScene() {
     option["kind"] = "leaf";
     option["runtimeType"] = "OptionButton";
     option["runtimeProperties"] = { { "options", Json::array({ "Prologue", "Finale" }) } };
-    scene["nodes"][1]["componentInstance"]["publicSignals"]["accepted"] = { { "id", "choice.select" }, { "arguments", { { "index", 0 } } }, { "argumentBindings", { { "index", "index" } } } };
+    scene["nodes"][1]["componentInstance"]["publicSignals"]["accepted"] = {
+        {"id", "choice.select"}, {"arguments", {{"index", 0}}}, {"argumentBindings", {{"index", "index"}}}};
     return scene.dump();
 }
 
 std::string ComponentScene(const bool wrongSlotTarget = false, const bool wrongPropertyType = false) {
     const std::string slotParent = wrongSlotTarget ? "62626262-7272-4272-8272-626262626262" : "64646464-7474-4474-8474-646464646464";
     const std::string propertyValue = wrongPropertyType ? "42" : "\"Continue\"";
-    return CanonicalUiText(std::string{
-        R"({
+    return CanonicalUiText(
+        std::string{
+            R"({
       "format":"PrismatiXUIScene","schemaRevision":1,
       "id":"60606060-6060-4060-8060-606060606060","revision":7,
       "name":"ComponentScene","width":1280,"height":720,
@@ -187,9 +197,9 @@ std::string ComponentScene(const bool wrongSlotTarget = false, const bool wrongP
          "layout":{"mode":"free","x":100,"y":100,"width":420,"height":220,"anchorX":0,"anchorY":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},
          "content":{"text":"","assetId":null},"appearance":{"backgroundColor":"#202030","textColor":"#FFFFFF","opacity":1,"styleToken":null,"hoverBackgroundColor":null,"focusColor":null,"disabledOpacity":0.5},
          "interaction":{"onClick":null},"accessibility":{"label":"Card","role":"group"},
-         "componentInstance":{"componentId":"61616161-6161-4161-8161-616161616161","instanceRootId":"62626262-7272-4272-8272-626262626262","sourceNodeId":"62626262-6262-4262-8262-626262626262","sourcePath":["61616161-6161-4161-8161-616161616161","62626262-6262-4262-8262-626262626262"],"overrides":[],"publicProperties":{"caption":)"
-    } + propertyValue +
-           R"(},"publicSignals":{"accepted":{"id":"game.start","arguments":{}}}}},
+         "componentInstance":{"componentId":"61616161-6161-4161-8161-616161616161","instanceRootId":"62626262-7272-4272-8272-626262626262","sourceNodeId":"62626262-6262-4262-8262-626262626262","sourcePath":["61616161-6161-4161-8161-616161616161","62626262-6262-4262-8262-626262626262"],"overrides":[],"publicProperties":{"caption":)"} +
+        propertyValue +
+        R"(},"publicSignals":{"accepted":{"id":"game.start","arguments":{}}}}},
         {"id":"63636363-7373-4373-8373-636363636363","parentId":"62626262-7272-4272-8272-626262626262","order":0,
          "kind":"button","name":"Action","visible":true,"locked":false,
          "layout":{"mode":"free","x":20,"y":20,"width":180,"height":48,"anchorX":0,"anchorY":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},
@@ -203,10 +213,11 @@ std::string ComponentScene(const bool wrongSlotTarget = false, const bool wrongP
          "interaction":{"onClick":null},"accessibility":{"label":"Content","role":"group"},
          "componentInstance":{"componentId":"61616161-6161-4161-8161-616161616161","instanceRootId":"62626262-7272-4272-8272-626262626262","sourceNodeId":"64646464-6464-4464-8464-646464646464","sourcePath":["61616161-6161-4161-8161-616161616161","64646464-6464-4464-8464-646464646464"],"overrides":[]}},
         {"id":"65656565-7575-4575-8575-656565656565","parentId":")" +
-           slotParent + R"(","order":)" + (wrongSlotTarget ? "2" : "0") + R"(,
+        slotParent + R"(","order":)" + (wrongSlotTarget ? "2" : "0") + R"(,
          "kind":"label","name":"LocalSlotContent","visible":true,"locked":false,
          "layout":{"mode":")" +
-           (wrongSlotTarget ? "free" : "container") + R"(","x":0,"y":0,"width":120,"height":24,"anchorX":0,"anchorY":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},
+        (wrongSlotTarget ? "free" : "container") +
+        R"(","x":0,"y":0,"width":120,"height":24,"anchorX":0,"anchorY":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},
          "content":{"text":"Local","assetId":null},"appearance":{"backgroundColor":"#00000000","textColor":"#FFFFFF","opacity":1,"styleToken":null,"hoverBackgroundColor":null,"focusColor":null,"disabledOpacity":0.5},
          "interaction":{"onClick":null},"accessibility":{"label":"Local","role":"text"},
          "componentSlot":{"instanceRootId":"62626262-7272-4272-8272-626262626262","slotId":"content"}}
@@ -237,7 +248,11 @@ std::string NestedComponentSource() {
         const bool isNestedRoot = originalId == nested["rootId"].get<std::string>();
         sourceNode["id"] = sourceIds.at(originalId);
         sourceNode["parentId"] = isNestedRoot ? Json(outerRootId) : Json(sourceIds.at(sourceNode["parentId"].get<std::string>()));
-        sourceNode["componentInstance"] = { { "componentId", nested["id"] }, { "instanceRootId", nestedRootId }, { "sourceNodeId", originalId }, { "sourcePath", Json::array({ nested["id"], originalId }) }, { "overrides", Json::array() } };
+        sourceNode["componentInstance"] = {{"componentId", nested["id"]},
+                                           {"instanceRootId", nestedRootId},
+                                           {"sourceNodeId", originalId},
+                                           {"sourcePath", Json::array({nested["id"], originalId})},
+                                           {"overrides", Json::array()}};
         if (isNestedRoot) {
             sourceNode["componentInstance"]["publicProperties"] = { { "caption", "Nested continue" } };
             sourceNode["componentInstance"]["publicSignals"] = { { "accepted", { { "id", "game.start" }, { "arguments", Json::object() } } } };
@@ -289,7 +304,11 @@ std::string NestedComponentScene() {
         else {
             sourcePath.push_back(sourceId);
         }
-        sourceNode["componentInstance"] = { { "componentId", outerId }, { "instanceRootId", runtimeRootId }, { "sourceNodeId", sourceId }, { "sourcePath", std::move(sourcePath) }, { "overrides", Json::array() } };
+        sourceNode["componentInstance"] = {{"componentId", outerId},
+                                           {"instanceRootId", runtimeRootId},
+                                           {"sourceNodeId", sourceId},
+                                           {"sourcePath", std::move(sourcePath)},
+                                           {"overrides", Json::array()}};
         scene["nodes"].push_back(std::move(sourceNode));
     }
     return scene.dump();
@@ -326,7 +345,11 @@ std::string NestedComponentSlotScene() {
         else {
             sourcePath.push_back(sourceId);
         }
-        sourceNode["componentInstance"] = { { "componentId", outerComponentId }, { "instanceRootId", slotInstanceRootId }, { "sourceNodeId", sourceId }, { "sourcePath", std::move(sourcePath) }, { "overrides", Json::array() } };
+        sourceNode["componentInstance"] = {{"componentId", outerComponentId},
+                                           {"instanceRootId", slotInstanceRootId},
+                                           {"sourceNodeId", sourceId},
+                                           {"sourcePath", std::move(sourcePath)},
+                                           {"overrides", Json::array()}};
         if (isOuterRoot) {
             sourceNode["componentSlot"] = { { "instanceRootId", "62626262-7272-4272-8272-626262626262" }, { "slotId", "content" } };
         }
@@ -354,7 +377,11 @@ std::string DependencyComponent(const std::string& id, const std::optional<std::
         nestedRoot["parentId"] = sourceRootId;
         nestedRoot["order"] = 2;
         nestedRoot["name"] = "Dependency";
-        nestedRoot["componentInstance"] = { { "componentId", *nextId }, { "instanceRootId", nestedRootId }, { "sourceNodeId", sourceRootId }, { "sourcePath", Json::array({ *nextId, sourceRootId }) }, { "overrides", Json::array() } };
+        nestedRoot["componentInstance"] = {{"componentId", *nextId},
+                                           {"instanceRootId", nestedRootId},
+                                           {"sourceNodeId", sourceRootId},
+                                           {"sourcePath", Json::array({*nextId, sourceRootId})},
+                                           {"overrides", Json::array()}};
         component["nodes"].push_back(std::move(nestedRoot));
     }
     return component.dump();
@@ -1382,79 +1409,131 @@ int main() {
     optionScene["schemaRevision"] = 1;
     optionScene["theme"].push_back({ { "id", "opacity_soft" }, { "name", "Soft opacity" }, { "value", "0.35" } });
     optionScene["theme"].push_back({ { "id", "tint_soft" }, { "name", "Soft tint" }, { "value", "#336699" } });
+    optionScene["nodes"].push_back({{"id", "17171717-1717-4717-8717-171717171717"},
+                                    {"parentId", "22222222-2222-4222-8222-222222222222"},
+                                    {"order", 2},
+                                    {"kind", "leaf"},
+                                    {"runtimeType", "OptionButton"},
+                                    {"name", "Chapter"},
+                                    {"visible", true},
+                                    {"locked", false},
+                                    {"layout",
+                                     {{"mode", "free"},
+                                      {"x", 420},
+                                      {"y", 40},
+                                      {"width", 220},
+                                      {"height", 48},
+                                      {"anchorX", 0},
+                                      {"anchorY", 0},
+                                      {"pivotX", 0},
+                                      {"pivotY", 0},
+                                      {"margin", 0},
+                                      {"alignment", "start"},
+                                      {"sizeRule", "fixed"}}},
+                                    {"content", {{"text", ""}, {"assetId", nullptr}}},
+                                    {"appearance",
+                                     {{"backgroundColor", "#202030"},
+                                      {"textColor", "#FFFFFF"},
+                                      {"opacity", 1},
+                                      {"styleToken", nullptr},
+                                      {"hoverBackgroundColor", nullptr},
+                                      {"focusColor", nullptr},
+                                      {"disabledOpacity", 0.5}}},
+                                    {"interaction", {{"onClick", nullptr}}},
+                                    {"accessibility", {{"label", "Chapter"}, {"role", "combobox"}}},
+                                    {"runtimeProperties", {{"options", nlohmann::json::array({"Prologue", "Finale"})}}},
+                                    {"bindings", {{"text", {{"path", "dialogue.text"}}}}}});
     optionScene["nodes"].push_back(
-        { { "id", "17171717-1717-4717-8717-171717171717" },
-          { "parentId", "22222222-2222-4222-8222-222222222222" },
-          { "order", 2 },
-          { "kind", "leaf" },
-          { "runtimeType", "OptionButton" },
-          { "name", "Chapter" },
-          { "visible", true },
-          { "locked", false },
-          { "layout", { { "mode", "free" }, { "x", 420 }, { "y", 40 }, { "width", 220 }, { "height", 48 }, { "anchorX", 0 }, { "anchorY", 0 }, { "pivotX", 0 }, { "pivotY", 0 }, { "margin", 0 }, { "alignment", "start" }, { "sizeRule", "fixed" } } },
-          { "content", { { "text", "" }, { "assetId", nullptr } } },
-          { "appearance", { { "backgroundColor", "#202030" }, { "textColor", "#FFFFFF" }, { "opacity", 1 }, { "styleToken", nullptr }, { "hoverBackgroundColor", nullptr }, { "focusColor", nullptr }, { "disabledOpacity", 0.5 } } },
-          { "interaction", { { "onClick", nullptr } } },
-          { "accessibility", { { "label", "Chapter" }, { "role", "combobox" } } },
-          { "runtimeProperties", { { "options", nlohmann::json::array({ "Prologue", "Finale" }) } } },
-          { "bindings", { { "text", { { "path", "dialogue.text" } } } } } }
-    );
-    optionScene["nodes"].push_back(
-        { { "id", "18181818-1818-4818-8818-181818181818" },
-          { "parentId", "22222222-2222-4222-8222-222222222222" },
-          { "order", 3 },
-          { "kind", "image" },
-          { "runtimeType", "TextureRect" },
-          { "name", "TitleTexture" },
-          { "visible", true },
-          { "locked", false },
-          { "layout", { { "mode", "free" }, { "x", 680 }, { "y", 40 }, { "width", 240 }, { "height", 120 }, { "anchorX", 0 }, { "anchorY", 0 }, { "pivotX", 0 }, { "pivotY", 0 }, { "margin", 0 }, { "alignment", "start" }, { "sizeRule", "fixed" } } },
-          { "content", { { "text", "" }, { "assetId", nullptr } } },
-          { "appearance", { { "backgroundColor", "#202030" }, { "textColor", "#FFFFFF" }, { "opacity", 1 }, { "styleToken", nullptr }, { "hoverBackgroundColor", nullptr }, { "focusColor", nullptr }, { "disabledOpacity", 0.5 } } },
-          { "interaction", { { "onClick", nullptr } } },
-          { "accessibility", { { "label", "Title" }, { "role", "image" } } },
-          { "runtimeProperties",
-            { { "texture", { { "type", "resource" }, { "value", "66666666-6666-4666-8666-666666666666" } } },
-              { "styleToken", { { "type", "token" }, { "value", "accent" } } },
-              { "opacity", { { "type", "token" }, { "value", "opacity_soft" } } },
-              { "modulate", { { "type", "token" }, { "value", "tint_soft" } } } } } }
-    );
-    optionScene["behaviorGraph"]["nodes"].push_back(
-        { { "id", "21212121-2121-4212-8212-212121212121" }, { "kind", "signalEntry" }, { "position", { { "x", 80 }, { "y", 360 } } }, { "properties", nlohmann::json::object() }, { "arguments", nlohmann::json::object() } }
-    );
-    optionScene["behaviorGraph"]["nodes"].push_back(
-        { { "id", "23232323-2323-4232-8232-232323232323" }, { "kind", "delay" }, { "position", { { "x", 320 }, { "y", 360 } } }, { "properties", { { "seconds", 0 } } }, { "arguments", nlohmann::json::object() } }
-    );
-    optionScene["behaviorGraph"]["links"].push_back(
-        { { "id", "24242424-2424-4242-8242-242424242424" }, { "fromNodeId", "21212121-2121-4212-8212-212121212121" }, { "fromPin", "out" }, { "toNodeId", "23232323-2323-4232-8232-232323232323" }, { "toPin", "in" } }
-    );
-    optionScene["behaviorGraph"]["links"].push_back(
-        { { "id", "25252525-2525-4252-8252-252525252525" }, { "fromNodeId", "21212121-2121-4212-8212-212121212121" }, { "fromPin", "arg:index" }, { "toNodeId", "23232323-2323-4232-8232-232323232323" }, { "toPin", "seconds" } }
-    );
-    optionScene["behaviorTriggers"].push_back(
-        { { "id", "26262626-2626-4262-8262-262626262626" }, { "nodeId", "17171717-1717-4717-8717-171717171717" }, { "signal", "itemSelected" }, { "entryNodeId", "21212121-2121-4212-8212-212121212121" }, { "reentry", "restart" } }
-    );
+        {{"id", "18181818-1818-4818-8818-181818181818"},
+         {"parentId", "22222222-2222-4222-8222-222222222222"},
+         {"order", 3},
+         {"kind", "image"},
+         {"runtimeType", "TextureRect"},
+         {"name", "TitleTexture"},
+         {"visible", true},
+         {"locked", false},
+         {"layout",
+          {{"mode", "free"},
+           {"x", 680},
+           {"y", 40},
+           {"width", 240},
+           {"height", 120},
+           {"anchorX", 0},
+           {"anchorY", 0},
+           {"pivotX", 0},
+           {"pivotY", 0},
+           {"margin", 0},
+           {"alignment", "start"},
+           {"sizeRule", "fixed"}}},
+         {"content", {{"text", ""}, {"assetId", nullptr}}},
+         {"appearance",
+          {{"backgroundColor", "#202030"},
+           {"textColor", "#FFFFFF"},
+           {"opacity", 1},
+           {"styleToken", nullptr},
+           {"hoverBackgroundColor", nullptr},
+           {"focusColor", nullptr},
+           {"disabledOpacity", 0.5}}},
+         {"interaction", {{"onClick", nullptr}}},
+         {"accessibility", {{"label", "Title"}, {"role", "image"}}},
+         {"runtimeProperties",
+          {{"texture", {{"type", "resource"}, {"value", "66666666-6666-4666-8666-666666666666"}}},
+           {"styleToken", {{"type", "token"}, {"value", "accent"}}},
+           {"opacity", {{"type", "token"}, {"value", "opacity_soft"}}},
+           {"modulate", {{"type", "token"}, {"value", "tint_soft"}}}}}});
+    optionScene["behaviorGraph"]["nodes"].push_back({{"id", "21212121-2121-4212-8212-212121212121"},
+                                                     {"kind", "signalEntry"},
+                                                     {"position", {{"x", 80}, {"y", 360}}},
+                                                     {"properties", nlohmann::json::object()},
+                                                     {"arguments", nlohmann::json::object()}});
+    optionScene["behaviorGraph"]["nodes"].push_back({{"id", "23232323-2323-4232-8232-232323232323"},
+                                                     {"kind", "delay"},
+                                                     {"position", {{"x", 320}, {"y", 360}}},
+                                                     {"properties", {{"seconds", 0}}},
+                                                     {"arguments", nlohmann::json::object()}});
+    optionScene["behaviorGraph"]["links"].push_back({{"id", "24242424-2424-4242-8242-242424242424"},
+                                                     {"fromNodeId", "21212121-2121-4212-8212-212121212121"},
+                                                     {"fromPin", "out"},
+                                                     {"toNodeId", "23232323-2323-4232-8232-232323232323"},
+                                                     {"toPin", "in"}});
+    optionScene["behaviorGraph"]["links"].push_back({{"id", "25252525-2525-4252-8252-252525252525"},
+                                                     {"fromNodeId", "21212121-2121-4212-8212-212121212121"},
+                                                     {"fromPin", "arg:index"},
+                                                     {"toNodeId", "23232323-2323-4232-8232-232323232323"},
+                                                     {"toPin", "seconds"}});
+    optionScene["behaviorTriggers"].push_back({{"id", "26262626-2626-4262-8262-262626262626"},
+                                               {"nodeId", "17171717-1717-4717-8717-171717171717"},
+                                               {"signal", "itemSelected"},
+                                               {"entryNodeId", "21212121-2121-4212-8212-212121212121"},
+                                               {"reentry", "restart"}});
     optionScene = CanonicalUi(std::move(optionScene));
     const auto optionParsed = px::sdk::ParseUi(optionScene.dump());
     Check(optionParsed.Valid(), "dynamic OptionButton scene must satisfy the SDK contract");
     auto invalidBehaviorSignal = optionParsed.document;
     invalidBehaviorSignal.behaviorTriggers.back().signal = "missingSignal";
     const auto invalidBehaviorRuntime =
-        px::ui::BuildUiRuntimeTree(invalidBehaviorSignal, [](const std::string_view id) -> std::optional<std::string> { return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{ "Content/logo.png" } : std::nullopt; });
-    Check(
-        !invalidBehaviorRuntime.Valid() && std::ranges::any_of(invalidBehaviorRuntime.diagnostics, [](const px::ui::UiAdapterDiagnostic& diagnostic) { return diagnostic.code == "PXUISTUDIO2010"; }),
-        "dynamic Behavior signals must fail closed against the Runtime TypeRegistry"
-    );
+        px::ui::BuildUiRuntimeTree(invalidBehaviorSignal, [](const std::string_view id) -> std::optional<std::string> {
+            return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{"Content/logo.png"}
+                                                                : std::nullopt;
+        });
+    Check(!invalidBehaviorRuntime.Valid() && std::ranges::any_of(invalidBehaviorRuntime.diagnostics,
+                                                                 [](const px::ui::UiAdapterDiagnostic& diagnostic) {
+                                                                     return diagnostic.code == "PXUISTUDIO2010";
+                                                                 }),
+          "dynamic Behavior signals must fail closed against the Runtime TypeRegistry");
     px::ui::ObservableViewModel optionViewModel;
     px::ui::UIContext optionContext;
-    Check(static_cast<bool>(optionViewModel.Define("dialogue.text", px::Variant(std::string{ "Bound Chapter" }), true)), "binding test ViewModel must define dialogue.text");
+    Check(static_cast<bool>(optionViewModel.Define("dialogue.text", px::Variant(std::string{"Bound Chapter"}), true)),
+          "binding test ViewModel must define dialogue.text");
     px::ui::UiApplication optionApplication(optionContext);
     const auto optionApplied = optionApplication.ApplyDocument(
-        optionParsed.document,
-        { .sourcePath = "Content/UI/Option.pxui",
-          .resolveAsset = [](const std::string_view id) -> std::optional<std::string> { return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{ "Content/logo.png" } : std::nullopt; },
-          .viewModel = &optionViewModel }
-    );
+        optionParsed.document, {.sourcePath = "Content/UI/Option.pxui",
+                                .resolveAsset = [](const std::string_view id) -> std::optional<std::string> {
+                                    return id == "66666666-6666-4666-8666-666666666666"
+                                               ? std::optional<std::string>{"Content/logo.png"}
+                                               : std::nullopt;
+                                },
+                                .viewModel = &optionViewModel});
     const auto optionId = px::Uuid::Parse("17171717-1717-4717-8717-171717171717");
     auto* optionButton = optionApplied && optionId ? dynamic_cast<px::ui::OptionButton*>(optionContext.Root()->Find(*optionId)) : nullptr;
     const auto textureId = px::Uuid::Parse("18181818-1818-4818-8818-181818181818");
@@ -1465,11 +1544,12 @@ int main() {
         const auto* control = optionContext.Root()->Find(*optionId);
         std::cerr << "Option Runtime type: " << (control ? control->TypeName() : std::string_view{ "missing" }) << '\n';
     }
-    Check(
-        optionApplied && optionButton && optionButton->Options() == std::vector<std::string>{ "Prologue", "Finale" } && optionButton->Text() == "Bound Chapter" && optionApplied.Value().propertyBindingCount == 1,
-        "shared Preview/Player application must instantiate OptionButton and apply its typed binding"
-    );
-    Check(optionViewModel.Write("dialogue.text", px::Variant(std::string{ "Updated Chapter" })) && optionButton && optionButton->Text() == "Updated Chapter", "shared Runtime binding must retain its subscription and call the real text setter");
+    Check(optionApplied && optionButton && optionButton->Options() == std::vector<std::string>{"Prologue", "Finale"} &&
+              optionButton->Text() == "Bound Chapter" && optionApplied.Value().propertyBindingCount == 1,
+          "shared Preview/Player application must instantiate OptionButton and apply its typed binding");
+    Check(optionViewModel.Write("dialogue.text", px::Variant(std::string{"Updated Chapter"})) && optionButton &&
+              optionButton->Text() == "Updated Chapter",
+          "shared Runtime binding must retain its subscription and call the real text setter");
     auto indexedOptionScene = optionScene;
     for (auto& node : indexedOptionScene["nodes"])
         if (node["id"] == "17171717-1717-4717-8717-171717171717")
@@ -1516,24 +1596,26 @@ int main() {
               !indexedViewModel.Describe("saveLoad.slots[00].title") &&
               !indexedViewModel.Write("saveLoad.slots[0].title", px::Variant(false)),
           "invalid indexes and incompatible nested writes must fail closed");
-    Check(
-        referencedTexture && referencedTexture->Texture().id.ToString() == "66666666-6666-4666-8666-666666666666" && referencedTexture->Texture().lastKnownPath == "Content/logo.png" && referencedTexture->Path() == "Content/logo.png" &&
-            referencedTexture->StyleToken().name == "accent" && referencedTexture->Opacity() == 0.35f && referencedTexture->Modulate() == px::Color{ 0x33, 0x66, 0x99, 0xff },
-        "shared adapter must resolve ResourceRef and typed theme tokens through real setters"
-    );
+    Check(referencedTexture && referencedTexture->Texture().id.ToString() == "66666666-6666-4666-8666-666666666666" &&
+              referencedTexture->Texture().lastKnownPath == "Content/logo.png" &&
+              referencedTexture->Path() == "Content/logo.png" && referencedTexture->StyleToken().name == "accent" &&
+              referencedTexture->Opacity() == 0.35f &&
+              referencedTexture->Modulate() == px::Color{0x33, 0x66, 0x99, 0xff},
+          "shared adapter must resolve ResourceRef and typed theme tokens through real setters");
     px::ui::UIEvent optionSelection{ .type = px::ui::UIEventType::Activate };
     optionButton->HandleEvent(optionSelection);
     const auto optionBehavior = optionContext.CaptureBehaviorState();
     const auto optionEntryId = px::Uuid::Parse("21212121-2121-4212-8212-212121212121");
     const auto optionDelayId = px::Uuid::Parse("23232323-2323-4232-8232-232323232323");
-    const auto behaviorFiber = std::ranges::find_if(optionBehavior.fibers, [&](const px::ui::BehaviorFiberState& fiber) { return optionEntryId && fiber.entry == *optionEntryId; });
+    const auto behaviorFiber = std::ranges::find_if(
+        optionBehavior.fibers,
+        [&](const px::ui::BehaviorFiberState& fiber) { return optionEntryId && fiber.entry == *optionEntryId; });
     const auto indexArgument = behaviorFiber == optionBehavior.fibers.end() ? nullptr : behaviorFiber->signalArguments.at("index").TryGet<std::int64_t>();
     const auto textArgument = behaviorFiber == optionBehavior.fibers.end() ? nullptr : behaviorFiber->signalArguments.at("text").TryGet<std::string>();
-    Check(
-        optionEntryId && optionDelayId && behaviorFiber != optionBehavior.fibers.end() && behaviorFiber->current == *optionDelayId && behaviorFiber->delayRemaining == 1.0f && indexArgument && *indexArgument == 1 && textArgument &&
-            *textArgument == "Finale",
-        "OptionButton.itemSelected(index,text) must preserve live typed arguments in the Behavior entry context"
-    );
+    Check(optionEntryId && optionDelayId && behaviorFiber != optionBehavior.fibers.end() &&
+              behaviorFiber->current == *optionDelayId && behaviorFiber->delayRemaining == 1.0f && indexArgument &&
+              *indexArgument == 1 && textArgument && *textArgument == "Finale",
+          "OptionButton.itemSelected(index,text) must preserve live typed arguments in the Behavior entry context");
     auto complexDocument = parsed.document;
     auto appendConstant = [&](const std::string& id, px::sdk::UiValue value) {
         auto node = complexDocument.behaviorGraph.nodes.front();
@@ -1553,16 +1635,18 @@ int main() {
     Check(complexRuntime.Valid() && complexRuntime.behaviorGraph.has_value(), "semantic and recursive SDK values must adapt into Runtime Variants");
     const auto runtimeValueType = [&](const std::string_view id) {
         const auto parsedId = px::Uuid::Parse(id);
-        const auto found = std::ranges::find_if(complexRuntime.behaviorGraph->nodes, [&](const px::ui::BehaviorNode& node) { return parsedId && node.id == *parsedId; });
+        const auto found =
+            std::ranges::find_if(complexRuntime.behaviorGraph->nodes,
+                                 [&](const px::ui::BehaviorNode& node) { return parsedId && node.id == *parsedId; });
         Check(found != complexRuntime.behaviorGraph->nodes.end(), "complex Runtime value fixture node must exist");
         return found->properties.at("value").Type();
     };
-    Check(
-        runtimeValueType("13131313-1313-4313-8313-131313131313") == px::VariantType::Uuid && runtimeValueType("14141414-1414-4414-8414-141414141414") == px::VariantType::ResourceRef &&
-            runtimeValueType("15151515-1515-4515-8515-151515151515") == px::VariantType::TokenRef && runtimeValueType("16161616-1616-4616-8616-161616161616") == px::VariantType::Array &&
-            runtimeValueType("17171717-1717-4717-8717-171717171717") == px::VariantType::Object,
-        "Runtime adapter must preserve UUID, ResourceRef, TokenRef, Array and Object types"
-    );
+    Check(runtimeValueType("13131313-1313-4313-8313-131313131313") == px::VariantType::Uuid &&
+              runtimeValueType("14141414-1414-4414-8414-141414141414") == px::VariantType::ResourceRef &&
+              runtimeValueType("15151515-1515-4515-8515-151515151515") == px::VariantType::TokenRef &&
+              runtimeValueType("16161616-1616-4616-8616-161616161616") == px::VariantType::Array &&
+              runtimeValueType("17171717-1717-4717-8717-171717171717") == px::VariantType::Object,
+          "Runtime adapter must preserve UUID, ResourceRef, TokenRef, Array and Object types");
     Check(runtime.unresolvedAssetIds.empty(), "known asset must resolve");
     const auto buttonId = px::Uuid::Parse("33333333-3333-4333-8333-333333333333");
     const auto imageId = px::Uuid::Parse("55555555-5555-4555-8555-555555555555");
@@ -1617,7 +1701,9 @@ int main() {
     auto responsiveRuntime = px::ui::BuildUiRuntimeTree(responsiveParsed.document);
     Check(responsiveRuntime.Valid(), "edge constraints must build a Runtime tree");
     auto* responsiveButton = dynamic_cast<px::ui::Button*>(responsiveRuntime.root->Find(*buttonId));
-    Check(responsiveButton != nullptr && responsiveButton->Anchors() == px::Rect{ 0.25f, 0.25f, 0.75f, 0.75f } && responsiveButton->Offsets() == px::Rect{ 0, 0, 0, 0 }, "Studio constraints must translate to Runtime anchors and offsets");
+    Check(responsiveButton != nullptr && responsiveButton->Anchors() == px::Rect{0.25f, 0.25f, 0.75f, 0.75f} &&
+              responsiveButton->Offsets() == px::Rect{0, 0, 0, 0},
+          "Studio constraints must translate to Runtime anchors and offsets");
     (void)responsiveRuntime.root->Measure({ 1600, 900 });
     responsiveRuntime.root->Arrange({ 0, 0, 1600, 900 });
     Check(responsiveButton->LayoutRect() == px::Rect{ 400, 225, 800, 450 }, "Runtime edge constraints must stretch against a resized parent");
@@ -1629,8 +1715,12 @@ int main() {
     Check(px::ui::RegisterBuiltinUITypes().IsOk(), "Runtime UI property registry must be available");
     px::ui::UIContext context;
     Check(context.SetRoot(std::move(runtime.root)).IsOk(), "Runtime UIContext must install the Studio tree");
-    Check(runtime.animations.has_value() && context.SetAnimations(std::move(*runtime.animations), true).IsOk(), "Runtime UIContext must install the Studio animation library");
-    Check(context.ConfigureTriggers(std::move(runtime.behaviorTriggers), std::move(runtime.behaviorGraph), "fixture.pxui").IsOk(), "Runtime UIContext must install Studio Behavior triggers");
+    Check(runtime.animations.has_value() && context.SetAnimations(std::move(*runtime.animations), true).IsOk(),
+          "Runtime UIContext must install the Studio animation library");
+    Check(
+        context.ConfigureTriggers(std::move(runtime.behaviorTriggers), std::move(runtime.behaviorGraph), "fixture.pxui")
+            .IsOk(),
+        "Runtime UIContext must install Studio Behavior triggers");
     const auto idleStateId = px::Uuid::Parse("12121212-1212-4212-8212-121212121212");
     const auto delayNodeId = px::Uuid::Parse("89898989-8989-4989-8989-898989898989");
     Check(idleStateId && context.CaptureAnimationState().state == *idleStateId, "Runtime UIContext must expose the active authored Animation state");
@@ -1639,7 +1729,8 @@ int main() {
     button->Activate();
     Check(button->Opacity() == 0.25f, "Behavior trigger must execute through the real Runtime graph");
     const auto activeBehavior = context.CaptureBehaviorState();
-    Check(delayNodeId && activeBehavior.fibers.size() == 1 && activeBehavior.fibers.front().current == *delayNodeId, "Runtime UIContext must expose the active authored Behavior node");
+    Check(delayNodeId && activeBehavior.fibers.size() == 1 && activeBehavior.fibers.front().current == *delayNodeId,
+          "Runtime UIContext must expose the active authored Behavior node");
     const auto clipId = px::Uuid::Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
     Check(clipId.has_value() && context.PreviewAnimation(*clipId, 1.0f, false).IsOk(), "Runtime animation controller must preview the authored clip");
     Check(button->Opacity() == 0.4f, "Animation sampling must update the real Runtime property");
@@ -1659,11 +1750,16 @@ int main() {
         "headless Player-style command route must register"
     );
     px::ui::UiApplication application(applicationContext);
-    auto applied = application.ApplyText(scene, { .sourcePath = "Content/UI/Title.pxui", .resolveAsset = [](const std::string_view id) -> std::optional<std::string> {
-                                                     return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{ "Content/logo.png" } : std::nullopt;
-                                                 } });
+    auto applied = application.ApplyText(
+        scene, {.sourcePath = "Content/UI/Title.pxui",
+                .resolveAsset = [](const std::string_view id) -> std::optional<std::string> {
+                    return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{"Content/logo.png"}
+                                                                        : std::nullopt;
+                }});
     Check(static_cast<bool>(applied), "shared UI document application path must install the document");
-    Check(applied.Value().nodeCount == 3 && applied.Value().behaviorNodeCount == 3 && applied.Value().animationClipCount == 1, "shared application reports the installed Runtime responsibilities");
+    Check(applied.Value().nodeCount == 3 && applied.Value().behaviorNodeCount == 3 &&
+              applied.Value().animationClipCount == 1,
+          "shared application reports the installed Runtime responsibilities");
     auto* applicationButton = dynamic_cast<px::ui::Button*>(applicationContext.Root()->Find(*buttonId));
     Check(applicationButton != nullptr, "shared application exposes the same typed Runtime controls");
     applicationButton->Activate();
@@ -1950,14 +2046,18 @@ int main() {
     const auto patchedScene = px::sdk::ParseUi(patchedSceneJson.dump());
     Check(patchedScene.Valid(), "property patch fixture must remain a valid UI document document");
     auto* applicationRootBeforePatch = applicationContext.Root();
-    const auto propertyPatch = application.PatchDocumentProperties(patchedScene.document, { .sourcePath = "Content/UI/Title.pxui", .resolveAsset = [](const std::string_view id) -> std::optional<std::string> {
-                                                                                               return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{ "Content/logo.png" } : std::nullopt;
-                                                                                           } });
-    Check(
-        static_cast<bool>(propertyPatch) && applicationContext.Root() == applicationRootBeforePatch && applicationContext.Root()->Find(*buttonId) == applicationButton && applicationButton->Text() == "Patched title" &&
-            applicationButton->Offsets().x == 84.0f && applicationButton->Opacity() == 0.7f,
-        "shared property patch must preserve Runtime identity and update authored values"
-    );
+    const auto propertyPatch = application.PatchDocumentProperties(
+        patchedScene.document, {.sourcePath = "Content/UI/Title.pxui",
+                                .resolveAsset = [](const std::string_view id) -> std::optional<std::string> {
+                                    return id == "66666666-6666-4666-8666-666666666666"
+                                               ? std::optional<std::string>{"Content/logo.png"}
+                                               : std::nullopt;
+                                }});
+    Check(static_cast<bool>(propertyPatch) && applicationContext.Root() == applicationRootBeforePatch &&
+              applicationContext.Root()->Find(*buttonId) == applicationButton &&
+              applicationButton->Text() == "Patched title" && applicationButton->Offsets().x == 84.0f &&
+              applicationButton->Opacity() == 0.7f,
+          "shared property patch must preserve Runtime identity and update authored values");
 
     auto rejectedPatchJson = patchedSceneJson;
     rejectedPatchJson["revision"] = 11;
@@ -2035,8 +2135,12 @@ int main() {
     }
 
     px::ui::GalgameUI playerUi;
-    playerUi.SetUiAssetResolver([](const std::string_view id) -> std::optional<std::string> { return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{ "Content/logo.png" } : std::nullopt; });
-    Check(playerUi.RegisterTemplate(px::ui::GalgameUI::Screen::Title, scene, "Content/UI/Title.pxui").IsOk(), "Player UI entry accepts a packaged UI document template");
+    playerUi.SetUiAssetResolver([](const std::string_view id) -> std::optional<std::string> {
+        return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{"Content/logo.png"}
+                                                            : std::nullopt;
+    });
+    Check(playerUi.RegisterTemplate(px::ui::GalgameUI::Screen::Title, scene, "Content/UI/Title.pxui").IsOk(),
+          "Player UI entry accepts a packaged UI document template");
     const auto titleImages = playerUi.RouteImageDependencies("title");
     Check(titleImages && titleImages.Value() ==
               std::vector<std::string>{"Content/logo.png"},
@@ -2106,19 +2210,23 @@ int main() {
         if (id != "61616161-6161-4161-8161-616161616161") return std::nullopt;
         return px::ui::UiComponentSource{ "Content/UI/ActionCard.pxuicomponent", ComponentSource() };
     };
-    const auto componentApplied = componentApplication.ApplyDocument(componentScene.document, { .sourcePath = "Content/UI/ComponentScene.pxui", .loadComponent = componentLoader });
+    const auto componentApplied = componentApplication.ApplyDocument(
+        componentScene.document, {.sourcePath = "Content/UI/ComponentScene.pxui", .loadComponent = componentLoader});
     Check(static_cast<bool>(componentApplied), "shared application must resolve reusable component public APIs");
-    Check(componentApplied.Value().nodeCount == 5 && componentApplied.Value().actionBindingCount == 1, "component projection and public Action binding must reach Runtime");
+    Check(componentApplied.Value().nodeCount == 5 && componentApplied.Value().actionBindingCount == 1,
+          "component projection and public Action binding must reach Runtime");
     const auto complexComponentContract = px::sdk::ParseUiComponent(ComplexComponentSource());
     const auto complexComponentScene = px::sdk::ParseUi(ComplexComponentScene());
     Check(complexComponentContract.Valid() && complexComponentScene.Valid(), "complex component Runtime fixtures must satisfy SDK contracts");
     px::ui::UIContext complexComponentContext;
     px::ui::UiApplication complexComponentApplication(complexComponentContext);
-    const auto complexComponentApplied =
-        complexComponentApplication.ApplyDocument(complexComponentScene.document, { .sourcePath = "Content/UI/ComplexComponentScene.pxui", .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
-                                                                                       if (id != "61616161-6161-4161-8161-616161616161") return std::nullopt;
-                                                                                       return px::ui::UiComponentSource{ "Content/UI/ComplexActionCard.pxuicomponent", ComplexComponentSource() };
-                                                                                   } });
+    const auto complexComponentApplied = complexComponentApplication.ApplyDocument(
+        complexComponentScene.document,
+        {.sourcePath = "Content/UI/ComplexComponentScene.pxui",
+         .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
+             if (id != "61616161-6161-4161-8161-616161616161") return std::nullopt;
+             return px::ui::UiComponentSource{"Content/UI/ComplexActionCard.pxuicomponent", ComplexComponentSource()};
+         }});
     Check(
         !complexComponentApplied && HasDiagnostic(complexComponentApplied, "PXUISTUDIO2004") && !HasDiagnostic(complexComponentApplied, "PXUISTUDIO2116"),
         "complex component values must reach the real TypeRegistry boundary instead of an unsupported-value shortcut"
@@ -2127,8 +2235,10 @@ int main() {
     nonSlotDocument.nodes.back().componentSlot.reset();
     px::ui::UIContext nonSlotContext;
     px::ui::UiApplication nonSlotApplication(nonSlotContext);
-    const auto nonSlotApplied = nonSlotApplication.ApplyDocument(nonSlotDocument, { .sourcePath = "Content/UI/NonSlotStructure.pxui", .loadComponent = componentLoader });
-    Check(!nonSlotApplied && HasDiagnostic(nonSlotApplied, "PXUISTUDIO2127"), "programmatic Runtime application must reject non-slot local component structure");
+    const auto nonSlotApplied = nonSlotApplication.ApplyDocument(
+        nonSlotDocument, {.sourcePath = "Content/UI/NonSlotStructure.pxui", .loadComponent = componentLoader});
+    Check(!nonSlotApplied && HasDiagnostic(nonSlotApplied, "PXUISTUDIO2127"),
+          "programmatic Runtime application must reject non-slot local component structure");
     const auto componentButtonId = px::Uuid::Parse("63636363-7373-4373-8373-636363636363");
     const auto slotContentId = px::Uuid::Parse("65656565-7575-4575-8575-656565656565");
     Check(componentButtonId && slotContentId, "component Runtime fixture identities must be UUIDs");
@@ -2151,7 +2261,11 @@ int main() {
                     const auto* arguments = value.AsObject();
                     const auto found = arguments ? arguments->find("index") : px::VariantObject::const_iterator{};
                     const auto* index = arguments && found != arguments->end() ? found->second.TryGet<std::int64_t>() : nullptr;
-                    if (!index) return px::Status::Fail(px::diag::Diagnostic{ .severity = px::diag::Severity::Error, .code = "PXTEST-SIGNAL", .category = "Test", .message = "choice.select index is missing" });
+                    if (!index)
+                        return px::Status::Fail(px::diag::Diagnostic{.severity = px::diag::Severity::Error,
+                                                                     .code = "PXTEST-SIGNAL",
+                                                                     .category = "Test",
+                                                                     .message = "choice.select index is missing"});
                     selectedIndex = *index;
                     return px::Status::Ok();
                 }
@@ -2160,12 +2274,16 @@ int main() {
         "parameterized component Action route must register"
     );
     px::ui::UiApplication parameterizedApplication(parameterizedContext);
-    const auto parameterizedApplied =
-        parameterizedApplication.ApplyDocument(parameterizedScene.document, { .sourcePath = "Content/UI/ParameterizedComponentScene.pxui", .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
-                                                                                 if (id != "61616161-6161-4161-8161-616161616161") return std::nullopt;
-                                                                                 return px::ui::UiComponentSource{ "Content/UI/ParameterizedActionCard.pxuicomponent", ParameterizedComponentSource() };
-                                                                             } });
-    Check(static_cast<bool>(parameterizedApplied) && parameterizedApplied.Value().actionBindingCount == 1, "shared application must connect one non-Button parameterized signal");
+    const auto parameterizedApplied = parameterizedApplication.ApplyDocument(
+        parameterizedScene.document,
+        {.sourcePath = "Content/UI/ParameterizedComponentScene.pxui",
+         .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
+             if (id != "61616161-6161-4161-8161-616161616161") return std::nullopt;
+             return px::ui::UiComponentSource{"Content/UI/ParameterizedActionCard.pxuicomponent",
+                                              ParameterizedComponentSource()};
+         }});
+    Check(static_cast<bool>(parameterizedApplied) && parameterizedApplied.Value().actionBindingCount == 1,
+          "shared application must connect one non-Button parameterized signal");
     auto* parameterizedOption = dynamic_cast<px::ui::OptionButton*>(parameterizedContext.Root()->Find(*componentButtonId));
     Check(parameterizedOption != nullptr, "component projection must retain exact OptionButton Runtime identity");
     px::ui::UIEvent selection{ .type = px::ui::UIEventType::Activate };
@@ -2174,7 +2292,8 @@ int main() {
 
     const auto nestedSlotScene = px::sdk::ParseUi(NestedComponentSlotScene());
     if (!nestedSlotScene.Valid())
-        for (const auto& diagnostic : nestedSlotScene.diagnostics) std::cerr << diagnostic.code << "[" << diagnostic.nodeIndex << "]: " << diagnostic.message << '\n';
+        for (const auto& diagnostic : nestedSlotScene.diagnostics)
+            std::cerr << diagnostic.code << "[" << diagnostic.nodeIndex << "]: " << diagnostic.message << '\n';
     Check(nestedSlotScene.Valid(), "nested component roots may be projected as named slot content");
     px::ui::UIContext nestedSlotContext;
     px::ui::UiApplication nestedSlotApplication(nestedSlotContext);
@@ -2183,8 +2302,10 @@ int main() {
         if (id == "61616161-6161-4161-8161-616161616161") return px::ui::UiComponentSource{ "Content/UI/ActionCard.pxuicomponent", ComponentSource() };
         return std::nullopt;
     };
-    const auto nestedSlotApplied = nestedSlotApplication.ApplyDocument(nestedSlotScene.document, { .sourcePath = "Content/UI/NestedSlotScene.pxui", .loadComponent = nestedSlotLoader });
-    Check(static_cast<bool>(nestedSlotApplied) && nestedSlotApplied.Value().nodeCount == 9, "shared application must install a nested component root into slot content");
+    const auto nestedSlotApplied = nestedSlotApplication.ApplyDocument(
+        nestedSlotScene.document, {.sourcePath = "Content/UI/NestedSlotScene.pxui", .loadComponent = nestedSlotLoader});
+    Check(static_cast<bool>(nestedSlotApplied) && nestedSlotApplied.Value().nodeCount == 9,
+          "shared application must install a nested component root into slot content");
     const auto nestedSlotRootId = px::Uuid::Parse("76767676-7676-4767-8767-767676767676");
     Check(nestedSlotRootId && nestedSlotContext.Root()->Find(*nestedSlotRootId) != nullptr, "nested component slot root must retain its Runtime identity");
 
@@ -2192,36 +2313,52 @@ int main() {
     malformedSlotJson["nodes"][6]["componentSlot"] = { { "instanceRootId", "62626262-7272-4272-8272-626262626262" }, { "slotId", "content" } };
     px::ui::UIContext malformedSlotContext;
     px::ui::UiApplication malformedSlotApplication(malformedSlotContext);
-    const auto malformedSlot = malformedSlotApplication.ApplyText(malformedSlotJson.dump(), { .sourcePath = "Content/UI/MalformedNestedSlotScene.pxui", .loadComponent = nestedSlotLoader });
+    const auto malformedSlot = malformedSlotApplication.ApplyText(
+        malformedSlotJson.dump(),
+        {.sourcePath = "Content/UI/MalformedNestedSlotScene.pxui", .loadComponent = nestedSlotLoader});
     Check(!malformedSlot && HasDiagnostic(malformedSlot, "PXSDKUI1038"), "malformed non-root nested component slot placement must fail closed");
 
     px::ui::UIContext missingLoaderContext;
     px::ui::UiApplication missingLoaderApplication(missingLoaderContext);
-    Check(!missingLoaderApplication.ApplyDocument(componentScene.document, { .sourcePath = "missing-loader.pxui" }), "component instances must fail closed without a production loader");
+    Check(!missingLoaderApplication.ApplyDocument(componentScene.document, {.sourcePath = "missing-loader.pxui"}),
+          "component instances must fail closed without a production loader");
     const auto wrongType = px::sdk::ParseUi(ComponentScene(false, true));
     Check(wrongType.Valid(), "wrong-type fixture remains a valid wire document");
     px::ui::UIContext wrongTypeContext;
     px::ui::UiApplication wrongTypeApplication(wrongTypeContext);
-    Check(!wrongTypeApplication.ApplyDocument(wrongType.document, { .sourcePath = "wrong-type.pxui", .loadComponent = componentLoader }), "public property type mismatch must fail before Runtime installation");
+    Check(!wrongTypeApplication.ApplyDocument(wrongType.document,
+                                              {.sourcePath = "wrong-type.pxui", .loadComponent = componentLoader}),
+          "public property type mismatch must fail before Runtime installation");
     const auto wrongSlot = px::sdk::ParseUi(ComponentScene(true, false));
     Check(wrongSlot.Valid(), "wrong-slot fixture remains structurally valid");
     px::ui::UIContext wrongSlotContext;
     px::ui::UiApplication wrongSlotApplication(wrongSlotContext);
-    Check(!wrongSlotApplication.ApplyDocument(wrongSlot.document, { .sourcePath = "wrong-slot.pxui", .loadComponent = componentLoader }), "named slot content must fail when attached outside its declared target");
+    Check(!wrongSlotApplication.ApplyDocument(wrongSlot.document,
+                                              {.sourcePath = "wrong-slot.pxui", .loadComponent = componentLoader}),
+          "named slot content must fail when attached outside its declared target");
 
     const std::string recursiveComponent = DependencyComponent("61616161-6161-4161-8161-616161616161", "61616161-6161-4161-8161-616161616161");
     px::ui::UIContext recursiveContext;
     px::ui::UiApplication recursiveApplication(recursiveContext);
-    const auto recursiveApplied = recursiveApplication.ApplyDocument(componentScene.document, { .sourcePath = "recursive.pxui", .loadComponent = [&recursiveComponent](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
-                                                                                                   return id == "61616161-6161-4161-8161-616161616161"
-                                                                                                              ? std::optional<px::ui::UiComponentSource>{ px::ui::UiComponentSource{ "recursive.pxuicomponent", recursiveComponent } }
-                                                                                                              : std::nullopt;
-                                                                                               } });
+    const auto recursiveApplied = recursiveApplication.ApplyDocument(
+        componentScene.document,
+        {.sourcePath = "recursive.pxui",
+         .loadComponent = [&recursiveComponent](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
+             return id == "61616161-6161-4161-8161-616161616161"
+                        ? std::optional<px::ui::UiComponentSource>{px::ui::UiComponentSource{"recursive.pxuicomponent",
+                                                                                             recursiveComponent}}
+                        : std::nullopt;
+         }});
     Check(!recursiveApplied && HasDiagnostic(recursiveApplied, "PXUISTUDIO2113"), "recursive component dependency must fail with a cycle diagnostic");
 
     px::ui::GalgameUI componentPlayerUi;
     componentPlayerUi.SetUiComponentLoader(componentLoader);
-    Check(componentPlayerUi.RegisterTemplate(px::ui::GalgameUI::Screen::Title, ComponentScene(), "Content/UI/ComponentScene.pxui").IsOk() && componentPlayerUi.ShowTitle().IsOk(), "Player UI must use the shared reusable component resolver");
+    Check(
+        componentPlayerUi
+                .RegisterTemplate(px::ui::GalgameUI::Screen::Title, ComponentScene(), "Content/UI/ComponentScene.pxui")
+                .IsOk() &&
+            componentPlayerUi.ShowTitle().IsOk(),
+        "Player UI must use the shared reusable component resolver");
 
     const auto nestedSource = px::sdk::ParseUiComponent(NestedComponentSource());
     const auto nestedScene = px::sdk::ParseUi(NestedComponentScene());
@@ -2241,12 +2378,19 @@ int main() {
         "nested component Action route must register"
     );
     px::ui::UiApplication nestedApplication(nestedContext);
-    const auto nestedApplied = nestedApplication.ApplyDocument(nestedScene.document, { .sourcePath = "Content/UI/NestedComponentScene.pxui", .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
-                                                                                          if (id == "71717171-7171-4171-8171-717171717171") return px::ui::UiComponentSource{ "Content/UI/NestedShell.pxuicomponent", NestedComponentSource() };
-                                                                                          if (id == "61616161-6161-4161-8161-616161616161") return px::ui::UiComponentSource{ "Content/UI/ActionCard.pxuicomponent", ComponentSource() };
-                                                                                          return std::nullopt;
-                                                                                      } });
-    Check(static_cast<bool>(nestedApplied) && nestedApplied.Value().nodeCount == 5 && nestedApplied.Value().actionBindingCount == 1, "bounded nested component projection must install through the shared Runtime");
+    const auto nestedApplied = nestedApplication.ApplyDocument(
+        nestedScene.document,
+        {.sourcePath = "Content/UI/NestedComponentScene.pxui",
+         .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
+             if (id == "71717171-7171-4171-8171-717171717171")
+                 return px::ui::UiComponentSource{"Content/UI/NestedShell.pxuicomponent", NestedComponentSource()};
+             if (id == "61616161-6161-4161-8161-616161616161")
+                 return px::ui::UiComponentSource{"Content/UI/ActionCard.pxuicomponent", ComponentSource()};
+             return std::nullopt;
+         }});
+    Check(static_cast<bool>(nestedApplied) && nestedApplied.Value().nodeCount == 5 &&
+              nestedApplied.Value().actionBindingCount == 1,
+          "bounded nested component projection must install through the shared Runtime");
     const auto nestedButtonId = px::Uuid::Parse("84848484-8484-4484-8484-848484848484");
     Check(nestedButtonId.has_value(), "nested Runtime button identity must parse");
     auto* nestedButton = dynamic_cast<px::ui::Button*>(nestedContext.Root()->Find(*nestedButtonId));
@@ -2259,18 +2403,24 @@ int main() {
         if (id == "61616161-6161-4161-8161-616161616161") return px::ui::UiComponentSource{ "Content/UI/ActionCard.pxuicomponent", ComponentSource() };
         return std::nullopt;
     });
-    Check(
-        nestedPlayerUi.RegisterTemplate(px::ui::GalgameUI::Screen::Title, NestedComponentScene(), "Content/UI/NestedComponentScene.pxui").IsOk() && nestedPlayerUi.ShowTitle().IsOk(),
-        "Player must install nested components through the shared application semantics"
-    );
+    Check(nestedPlayerUi
+                  .RegisterTemplate(px::ui::GalgameUI::Screen::Title, NestedComponentScene(),
+                                    "Content/UI/NestedComponentScene.pxui")
+                  .IsOk() &&
+              nestedPlayerUi.ShowTitle().IsOk(),
+          "Player must install nested components through the shared application semantics");
 
     px::ui::UIContext missingNestedContext;
     px::ui::UiApplication missingNestedApplication(missingNestedContext);
-    const auto missingNested = missingNestedApplication.ApplyDocument(nestedScene.document, { .sourcePath = "missing-nested.pxui", .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
-                                                                                                 return id == "71717171-7171-4171-8171-717171717171"
-                                                                                                            ? std::optional<px::ui::UiComponentSource>{ px::ui::UiComponentSource{ "NestedShell.pxuicomponent", NestedComponentSource() } }
-                                                                                                            : std::nullopt;
-                                                                                             } });
+    const auto missingNested = missingNestedApplication.ApplyDocument(
+        nestedScene.document,
+        {.sourcePath = "missing-nested.pxui",
+         .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
+             return id == "71717171-7171-4171-8171-717171717171"
+                        ? std::optional<px::ui::UiComponentSource>{px::ui::UiComponentSource{
+                              "NestedShell.pxuicomponent", NestedComponentSource()}}
+                        : std::nullopt;
+         }});
     Check(!missingNested && HasDiagnostic(missingNested, "PXUISTUDIO2111"), "missing nested UUID source must produce an explicit diagnostic");
 
     nlohmann::json stalePathJson = nlohmann::json::parse(NestedComponentScene());
@@ -2279,37 +2429,52 @@ int main() {
     Check(stalePathScene.Valid(), "stale nested path fixture must remain a valid wire document");
     px::ui::UIContext stalePathContext;
     px::ui::UiApplication stalePathApplication(stalePathContext);
-    const auto stalePath = stalePathApplication.ApplyDocument(stalePathScene.document, { .sourcePath = "stale-nested-path.pxui", .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
-                                                                                            if (id == "71717171-7171-4171-8171-717171717171") return px::ui::UiComponentSource{ "NestedShell.pxuicomponent", NestedComponentSource() };
-                                                                                            if (id == "61616161-6161-4161-8161-616161616161") return px::ui::UiComponentSource{ "ActionCard.pxuicomponent", ComponentSource() };
-                                                                                            return std::nullopt;
-                                                                                        } });
+    const auto stalePath = stalePathApplication.ApplyDocument(
+        stalePathScene.document,
+        {.sourcePath = "stale-nested-path.pxui",
+         .loadComponent = [](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
+             if (id == "71717171-7171-4171-8171-717171717171")
+                 return px::ui::UiComponentSource{"NestedShell.pxuicomponent", NestedComponentSource()};
+             if (id == "61616161-6161-4161-8161-616161616161")
+                 return px::ui::UiComponentSource{"ActionCard.pxuicomponent", ComponentSource()};
+             return std::nullopt;
+         }});
     Check(!stalePath && HasDiagnostic(stalePath, "PXUISTUDIO2126"), "stale nested UUID sourcePath must fail before Runtime installation");
 
     std::vector<std::string> dependencyIds;
     for (std::size_t index = 0; index < 33; ++index) dependencyIds.push_back(BudgetComponentId(index));
     px::ui::UIContext depthContext;
     px::ui::UiApplication depthApplication(depthContext);
-    const auto depthExceeded = depthApplication.ApplyDocument(componentScene.document, { .sourcePath = "depth-budget.pxui", .loadComponent = [&dependencyIds](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
-                                                                                            const auto found = std::ranges::find(dependencyIds, id);
-                                                                                            if (found == dependencyIds.end()) return std::nullopt;
-                                                                                            const auto index = static_cast<std::size_t>(std::distance(dependencyIds.begin(), found));
-                                                                                            const std::optional<std::string> next = index + 1 < dependencyIds.size() ? std::optional<std::string>{ dependencyIds[index + 1] } : std::nullopt;
-                                                                                            return px::ui::UiComponentSource{ "depth-" + std::to_string(index) + ".pxuicomponent", DependencyComponent(dependencyIds[index], next) };
-                                                                                        } });
+    const auto depthExceeded = depthApplication.ApplyDocument(
+        componentScene.document,
+        {.sourcePath = "depth-budget.pxui",
+         .loadComponent = [&dependencyIds](const std::string_view id) -> std::optional<px::ui::UiComponentSource> {
+             const auto found = std::ranges::find(dependencyIds, id);
+             if (found == dependencyIds.end()) return std::nullopt;
+             const auto index = static_cast<std::size_t>(std::distance(dependencyIds.begin(), found));
+             const std::optional<std::string> next =
+                 index + 1 < dependencyIds.size() ? std::optional<std::string>{dependencyIds[index + 1]} : std::nullopt;
+             return px::ui::UiComponentSource{"depth-" + std::to_string(index) + ".pxuicomponent",
+                                              DependencyComponent(dependencyIds[index], next)};
+         }});
     Check(!depthExceeded && HasDiagnostic(depthExceeded, "PXUISTUDIO2122"), "nested component depth budget must fail closed");
 
     px::ui::UIContext byteContext;
     px::ui::UiApplication byteApplication(byteContext);
-    const auto byteExceeded = byteApplication.ApplyDocument(componentScene.document, { .sourcePath = "byte-budget.pxui", .loadComponent = [](const std::string_view) -> std::optional<px::ui::UiComponentSource> {
-                                                                                          return px::ui::UiComponentSource{ "oversized.pxuicomponent", std::string(8 * 1024 * 1024 + 1, ' ') };
-                                                                                      } });
+    const auto byteExceeded = byteApplication.ApplyDocument(
+        componentScene.document,
+        {.sourcePath = "byte-budget.pxui",
+         .loadComponent = [](const std::string_view) -> std::optional<px::ui::UiComponentSource> {
+             return px::ui::UiComponentSource{"oversized.pxuicomponent", std::string(8 * 1024 * 1024 + 1, ' ')};
+         }});
     Check(!byteExceeded && HasDiagnostic(byteExceeded, "PXUISTUDIO2125"), "component source byte budget must fail before JSON parsing");
 
     px::sdk::UiDocument nodeBudgetDocument;
     nodeBudgetDocument.nodes.resize(65'537);
     nodeBudgetDocument.nodes.front().componentInstance =
-        px::sdk::UiComponentInstance{ .componentId = "61616161-6161-4161-8161-616161616161", .instanceRootId = "62626262-7272-4272-8272-626262626262", .sourceNodeId = "62626262-6262-4262-8262-626262626262" };
+        px::sdk::UiComponentInstance{.componentId = "61616161-6161-4161-8161-616161616161",
+                                     .instanceRootId = "62626262-7272-4272-8272-626262626262",
+                                     .sourceNodeId = "62626262-6262-4262-8262-626262626262"};
     px::ui::UIContext nodeContext;
     px::ui::UiApplication nodeApplication(nodeContext);
     const auto nodeExceeded = nodeApplication.ApplyDocument(nodeBudgetDocument, { .sourcePath = "node-budget.pxui", .loadComponent = componentLoader });

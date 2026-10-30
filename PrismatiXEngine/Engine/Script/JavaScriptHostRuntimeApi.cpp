@@ -593,39 +593,78 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         if (operation == "renderer.drawImage") {
             if (!StringArgument(count, values, 0, first)) return JS_ThrowTypeError(context, "DrawImage requires a path");
             double x=0,y=0,width=0,height=0;std::int64_t alpha=255;
-            if (!NumberArgument(count, values, 1, x) || !NumberArgument(count, values, 2, y) || !NumberArgument(count, values, 3, width) || !NumberArgument(count, values, 4, height)) return JS_ThrowTypeError(context, "DrawImage requires numeric bounds");
-            if (count >= 6 && !JS_IsUndefined(values[5]) && !IntegerArgument(count, values, 5, alpha)) return JS_ThrowTypeError(context, "DrawImage alpha must be integer");
-            services.renderer->DrawImage(first, Rect{static_cast<float>(x),static_cast<float>(y),static_cast<float>(width),static_cast<float>(height)}, static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255)));
+            if (!NumberArgument(count, values, 1, x) || !NumberArgument(count, values, 2, y) ||
+                !NumberArgument(count, values, 3, width) || !NumberArgument(count, values, 4, height))
+                return JS_ThrowTypeError(context, "DrawImage requires numeric bounds");
+            if (count >= 6 && !JS_IsUndefined(values[5]) && !IntegerArgument(count, values, 5, alpha))
+                return JS_ThrowTypeError(context, "DrawImage alpha must be integer");
+            services.renderer->DrawImage(first,
+                                         Rect{static_cast<float>(x), static_cast<float>(y), static_cast<float>(width),
+                                              static_cast<float>(height)},
+                                         static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha, 0, 255)));
             return JS_UNDEFINED;
         }
         if (operation == "renderer.drawAuto") {
-            if (!StringArgument(count, values, 0, first) || !IntegerArgument(count, values, 1, integer)) return JS_ThrowTypeError(context, "DrawAuto requires a path and display mode");
-            std::int64_t alpha=255;if(count>=3&&!JS_IsUndefined(values[2])&&!IntegerArgument(count,values,2,alpha))return JS_ThrowTypeError(context,"DrawAuto alpha must be integer");
-            (void)services.renderer->DrawImageAuto(first, static_cast<graphics::DisplayMode>(integer), static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255)));
+            if (!StringArgument(count, values, 0, first) || !IntegerArgument(count, values, 1, integer))
+                return JS_ThrowTypeError(context, "DrawAuto requires a path and display mode");
+            std::int64_t alpha = 255;
+            if (count >= 3 && !JS_IsUndefined(values[2]) && !IntegerArgument(count, values, 2, alpha))
+                return JS_ThrowTypeError(context, "DrawAuto alpha must be integer");
+            (void)services.renderer->DrawImageAuto(first, static_cast<graphics::DisplayMode>(integer),
+                                                   static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha, 0, 255)));
             return JS_UNDEFINED;
         }
         if (operation == "renderer.drawRect" || operation == "renderer.drawRoundedRect") {
             double x=0,y=0,width=0,height=0,radius=0;int offset=4;
-            if(!NumberArgument(count,values,0,x)||!NumberArgument(count,values,1,y)||!NumberArgument(count,values,2,width)||!NumberArgument(count,values,3,height))return JS_ThrowTypeError(context,"rectangle bounds must be numeric");
-            if(operation=="renderer.drawRoundedRect"){if(!NumberArgument(count,values,4,radius))return JS_ThrowTypeError(context,"rounded radius must be numeric");offset=5;}
+            if (!NumberArgument(count, values, 0, x) || !NumberArgument(count, values, 1, y) ||
+                !NumberArgument(count, values, 2, width) || !NumberArgument(count, values, 3, height))
+                return JS_ThrowTypeError(context, "rectangle bounds must be numeric");
+            if (operation == "renderer.drawRoundedRect") {
+                if (!NumberArgument(count, values, 4, radius))
+                    return JS_ThrowTypeError(context, "rounded radius must be numeric");
+                offset = 5;
+            }
             std::int64_t red=0,green=0,blue=0,alpha=0;
-            if(!IntegerArgument(count,values,offset,red)||!IntegerArgument(count,values,offset+1,green)||!IntegerArgument(count,values,offset+2,blue)||!IntegerArgument(count,values,offset+3,alpha))return JS_ThrowTypeError(context,"rectangle color channels must be integers");
-            const Color color{static_cast<std::uint8_t>(std::clamp<std::int64_t>(red,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(green,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(blue,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255))};
+            if (!IntegerArgument(count, values, offset, red) || !IntegerArgument(count, values, offset + 1, green) ||
+                !IntegerArgument(count, values, offset + 2, blue) || !IntegerArgument(count, values, offset + 3, alpha))
+                return JS_ThrowTypeError(context, "rectangle color channels must be integers");
+            const Color color{static_cast<std::uint8_t>(std::clamp<std::int64_t>(red, 0, 255)),
+                              static_cast<std::uint8_t>(std::clamp<std::int64_t>(green, 0, 255)),
+                              static_cast<std::uint8_t>(std::clamp<std::int64_t>(blue, 0, 255)),
+                              static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha, 0, 255))};
             const Rect rect{static_cast<float>(x),static_cast<float>(y),static_cast<float>(width),static_cast<float>(height)};
-            if(operation=="renderer.drawRect")services.renderer->DrawRect(rect,color);else services.renderer->DrawRoundedRect(rect,static_cast<float>(radius),color);
+            if (operation == "renderer.drawRect")
+                services.renderer->DrawRect(rect, color);
+            else
+                services.renderer->DrawRoundedRect(rect, static_cast<float>(radius), color);
             return JS_UNDEFINED;
         }
         if (operation == "renderer.drawText") {
             if(!StringArgument(count,values,0,first))return JS_ThrowTypeError(context,"DrawText requires text");
             double x=0,y=0;std::string font;std::int64_t size=0,red=0,green=0,blue=0,alpha=255;
-            if(!NumberArgument(count,values,1,x)||!NumberArgument(count,values,2,y)||!StringArgument(count,values,3,font)||!IntegerArgument(count,values,4,size)||!IntegerArgument(count,values,5,red)||!IntegerArgument(count,values,6,green)||!IntegerArgument(count,values,7,blue))return JS_ThrowTypeError(context,"DrawText arguments are invalid");
+            if (!NumberArgument(count, values, 1, x) || !NumberArgument(count, values, 2, y) ||
+                !StringArgument(count, values, 3, font) || !IntegerArgument(count, values, 4, size) ||
+                !IntegerArgument(count, values, 5, red) || !IntegerArgument(count, values, 6, green) ||
+                !IntegerArgument(count, values, 7, blue))
+                return JS_ThrowTypeError(context, "DrawText arguments are invalid");
             if(count>=9&&!JS_IsUndefined(values[8])&&!IntegerArgument(count,values,8,alpha))return JS_ThrowTypeError(context,"DrawText alpha must be integer");
-            services.renderer->DrawText(first,static_cast<float>(x),static_cast<float>(y),font,static_cast<int>(size),Color{static_cast<std::uint8_t>(std::clamp<std::int64_t>(red,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(green,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(blue,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255))});
+            services.renderer->DrawText(first, static_cast<float>(x), static_cast<float>(y), font,
+                                        static_cast<int>(size),
+                                        Color{static_cast<std::uint8_t>(std::clamp<std::int64_t>(red, 0, 255)),
+                                              static_cast<std::uint8_t>(std::clamp<std::int64_t>(green, 0, 255)),
+                                              static_cast<std::uint8_t>(std::clamp<std::int64_t>(blue, 0, 255)),
+                                              static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha, 0, 255))});
             return JS_UNDEFINED;
         }
         if (operation == "renderer.measureText") {
-            if(!StringArgument(count,values,0,first)||!StringArgument(count,values,1,second)||!IntegerArgument(count,values,2,integer))return JS_ThrowTypeError(context,"MeasureText requires text, font, and size");
-            const Vec2 measured=services.renderer->MeasureText(first,second,static_cast<int>(integer));JSValue result=JS_NewObject(context);JS_SetPropertyStr(context,result,"w",JS_NewFloat64(context,measured.x));JS_SetPropertyStr(context,result,"h",JS_NewFloat64(context,measured.y));return result;
+            if (!StringArgument(count, values, 0, first) || !StringArgument(count, values, 1, second) ||
+                !IntegerArgument(count, values, 2, integer))
+                return JS_ThrowTypeError(context, "MeasureText requires text, font, and size");
+            const Vec2 measured = services.renderer->MeasureText(first, second, static_cast<int>(integer));
+            JSValue result = JS_NewObject(context);
+            JS_SetPropertyStr(context, result, "w", JS_NewFloat64(context, measured.x));
+            JS_SetPropertyStr(context, result, "h", JS_NewFloat64(context, measured.y));
+            return result;
         }
         return JS_ThrowRangeError(context, "unknown renderer operation");
     }

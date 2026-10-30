@@ -19,7 +19,7 @@ diag::Diagnostic RegistryError(std::string code, std::string message, std::strin
                             .details = std::move(details)};
 }
 
-StylePropertyDescriptor Property(std::string id, std::string name, std::string category,
+StylePropertyDescriptor StyleProperty(std::string id, std::string name, std::string category,
                                  VariantType type, StyleEditorHint hint, bool animatable,
                                  bool inherited = false) {
     return {.id = std::move(id),
@@ -92,65 +92,65 @@ std::vector<const StylePropertyDescriptor*> StylePropertyRegistry::Descriptors()
 Status StylePropertyRegistry::RegisterBuiltins() {
     if (!m_descriptors.empty()) return Status::Ok();
     std::vector<StylePropertyDescriptor> builtins;
-    builtins.push_back(Property("background.color", "Background", "Appearance",
+    builtins.push_back(StyleProperty("background.color", "Background", "Appearance",
                                 VariantType::Color, StyleEditorHint::Color, true));
-    builtins.push_back(Property("background.opacity", "Background Opacity", "Appearance",
+    builtins.push_back(StyleProperty("background.opacity", "Background Opacity", "Appearance",
                                 VariantType::Number, StyleEditorHint::Number, true));
-    builtins.push_back(Property("opacity", "Opacity", "Appearance", VariantType::Number,
+    builtins.push_back(StyleProperty("opacity", "Opacity", "Appearance", VariantType::Number,
                                 StyleEditorHint::Number, true, true));
-    builtins.push_back(Property("tint", "Tint", "Appearance", VariantType::Color,
+    builtins.push_back(StyleProperty("tint", "Tint", "Appearance", VariantType::Color,
                                 StyleEditorHint::Color, true, true));
-    builtins.push_back(Property("border.color", "Border Color", "Border", VariantType::Color,
+    builtins.push_back(StyleProperty("border.color", "Border Color", "Border", VariantType::Color,
                                 StyleEditorHint::Color, true));
-    builtins.push_back(Property("border.width", "Border Width", "Border", VariantType::Number,
+    builtins.push_back(StyleProperty("border.width", "Border Width", "Border", VariantType::Number,
                                 StyleEditorHint::Number, true));
-    builtins.push_back(Property("border.style", "Border Style", "Border", VariantType::String,
+    builtins.push_back(StyleProperty("border.style", "Border Style", "Border", VariantType::String,
                                 StyleEditorHint::Enum, false));
-    builtins.push_back(Property("radius.all", "Radius", "Radius", VariantType::Number,
+    builtins.push_back(StyleProperty("radius.all", "Radius", "Radius", VariantType::Number,
                                 StyleEditorHint::Number, true));
-    builtins.push_back(Property("radius.topLeft", "Top Left", "Radius", VariantType::Number,
+    builtins.push_back(StyleProperty("radius.topLeft", "Top Left", "Radius", VariantType::Number,
                                 StyleEditorHint::Number, true));
-    builtins.push_back(Property("radius.topRight", "Top Right", "Radius", VariantType::Number,
+    builtins.push_back(StyleProperty("radius.topRight", "Top Right", "Radius", VariantType::Number,
                                 StyleEditorHint::Number, true));
-    builtins.push_back(Property("radius.bottomLeft", "Bottom Left", "Radius",
+    builtins.push_back(StyleProperty("radius.bottomLeft", "Bottom Left", "Radius",
                                 VariantType::Number, StyleEditorHint::Number, true));
-    builtins.push_back(Property("radius.bottomRight", "Bottom Right", "Radius",
+    builtins.push_back(StyleProperty("radius.bottomRight", "Bottom Right", "Radius",
                                 VariantType::Number, StyleEditorHint::Number, true));
-    builtins.push_back(Property("padding", "Padding", "Layout", VariantType::Vec2,
+    builtins.push_back(StyleProperty("padding", "Padding", "Layout", VariantType::Vec2,
                                 StyleEditorHint::Default, true));
-    builtins.push_back(Property("spacing", "Spacing", "Layout", VariantType::Number,
+    builtins.push_back(StyleProperty("spacing", "Spacing", "Layout", VariantType::Number,
                                 StyleEditorHint::Number, true));
-    builtins.push_back(Property("typography.font", "Font", "Typography", VariantType::String,
+    builtins.push_back(StyleProperty("typography.font", "Font", "Typography", VariantType::String,
                                 StyleEditorHint::Font, false, true));
-    builtins.push_back(Property("typography.size", "Font Size", "Typography",
+    builtins.push_back(StyleProperty("typography.size", "Font Size", "Typography",
                                 VariantType::Integer, StyleEditorHint::Number, true, true));
-    builtins.push_back(Property("typography.weight", "Font Weight", "Typography",
+    builtins.push_back(StyleProperty("typography.weight", "Font Weight", "Typography",
                                 VariantType::Integer, StyleEditorHint::Number, true, true));
-    builtins.push_back(Property("typography.color", "Text Color", "Typography",
+    builtins.push_back(StyleProperty("typography.color", "Text Color", "Typography",
                                 VariantType::Color, StyleEditorHint::Color, true, true));
-    builtins.push_back(Property("typography.lineHeight", "Line Height", "Typography",
+    builtins.push_back(StyleProperty("typography.lineHeight", "Line Height", "Typography",
                                 VariantType::Number, StyleEditorHint::Number, true, true));
-    builtins.push_back(Property("typography.letterSpacing", "Letter Spacing", "Typography",
+    builtins.push_back(StyleProperty("typography.letterSpacing", "Letter Spacing", "Typography",
                                 VariantType::Number, StyleEditorHint::Number, true, true));
-    builtins.push_back(Property("typography.alignment", "Text Alignment", "Typography",
+    builtins.push_back(StyleProperty("typography.alignment", "Text Alignment", "Typography",
                                 VariantType::String, StyleEditorHint::Enum, false, true));
-    builtins.push_back(Property("shadow.list", "Shadows", "Effects", VariantType::Array,
+    builtins.push_back(StyleProperty("shadow.list", "Shadows", "Effects", VariantType::Array,
                                 StyleEditorHint::ShadowList, true));
-    builtins.push_back(Property("outline.color", "Outline Color", "Effects", VariantType::Color,
+    builtins.push_back(StyleProperty("outline.color", "Outline Color", "Effects", VariantType::Color,
                                 StyleEditorHint::Color, true));
-    builtins.push_back(Property("outline.width", "Outline Width", "Effects",
+    builtins.push_back(StyleProperty("outline.width", "Outline Width", "Effects",
                                 VariantType::Number, StyleEditorHint::Number, true));
-    builtins.push_back(Property("blur", "Blur", "Effects", VariantType::Number,
+    builtins.push_back(StyleProperty("blur", "Blur", "Effects", VariantType::Number,
                                 StyleEditorHint::Number, true));
-    builtins.push_back(Property("backdropBlur", "Backdrop Blur", "Effects",
+    builtins.push_back(StyleProperty("backdropBlur", "Backdrop Blur", "Effects",
                                 VariantType::Number, StyleEditorHint::Number, true));
-    builtins.push_back(Property("transform.scale", "Scale", "Transform", VariantType::Vec2,
+    builtins.push_back(StyleProperty("transform.scale", "Scale", "Transform", VariantType::Vec2,
                                 StyleEditorHint::Default, true));
-    builtins.push_back(Property("transform.rotation", "Rotation", "Transform",
+    builtins.push_back(StyleProperty("transform.rotation", "Rotation", "Transform",
                                 VariantType::Number, StyleEditorHint::Number, true));
-    builtins.push_back(Property("transition.duration", "Transition Duration", "Transition",
+    builtins.push_back(StyleProperty("transition.duration", "Transition Duration", "Transition",
                                 VariantType::Number, StyleEditorHint::Number, true));
-    builtins.push_back(Property("transition.easing", "Transition Easing", "Transition",
+    builtins.push_back(StyleProperty("transition.easing", "Transition Easing", "Transition",
                                 VariantType::String, StyleEditorHint::Easing, false));
     const auto runtimeSupported = RuntimeMappedStyleProperties();
     for (auto& descriptor : builtins)

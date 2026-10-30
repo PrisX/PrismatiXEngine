@@ -1,4 +1,5 @@
 #include "Engine/SDK/Motion.h"
+#include "Engine/SDK/ResourceRules.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,20 +35,11 @@ bool Identifier(std::string_view text) {
     return true;
 }
 
-bool SafePath(std::string_view text) {
-    if (text.empty() || text.size() > 4096 || text.front() == '/' ||
-        text.find(':') != text.npos || text.find('\\') != text.npos) return false;
+// A project-relative path (rules::IsSafeRelativeUri) without control characters.
+bool SafeMotionPath(std::string_view text) {
     for (const unsigned char character : text)
         if (character < 0x20) return false;
-    std::size_t begin = 0;
-    while (begin < text.size()) {
-        const auto end = text.find('/', begin);
-        const auto component = text.substr(begin, end == text.npos ? text.size() - begin : end - begin);
-        if (component.empty() || component == "." || component == "..") return false;
-        if (end == text.npos) break;
-        begin = end + 1;
-    }
-    return true;
+    return rules::IsSafeRelativeUri(text);
 }
 
 bool EndsWithIgnoreCase(std::string_view text, std::string_view suffix) {
@@ -79,7 +71,7 @@ std::optional<bool> Boolean(const Json& object, const char* key, bool fallback,
     return it->is_boolean() ? std::optional<bool>(it->get<bool>()) : std::nullopt;
 }
 
-std::optional<MotionProperty> Property(std::string_view name) {
+std::optional<MotionProperty> ParseMotionProperty(std::string_view name) {
     if (name == "x") return MotionProperty::X;
     if (name == "y") return MotionProperty::Y;
     if (name == "scaleX") return MotionProperty::ScaleX;
@@ -315,7 +307,7 @@ MotionParseResult ParseMotion(const std::string_view text, std::string sourcePat
         }
         if (!Identifier(layer.id) ||
             (layer.kind == MotionLayerKind::Image &&
-                (!SafePath(layer.image) ||
+                (!SafeMotionPath(layer.image) ||
                  EndsWithIgnoreCase(layer.image, ".pxmotion") ||
                  EndsWithIgnoreCase(layer.image, ".pxportrait"))) ||
             !layerIds.emplace(layer.id, clip.layers.size()).second)
@@ -452,7 +444,7 @@ MotionParseResult ParseMotion(const std::string_view text, std::string sourcePat
         const auto layerName = entry["layer"].get<std::string>();
         const auto propertyName = entry["property"].get<std::string>();
         const auto layer = layerIds.find(layerName);
-        const auto property = Property(propertyName);
+        const auto property = ParseMotionProperty(propertyName);
         if (layer == layerIds.end() || !property ||
             !targets.insert(layerName + "." + propertyName).second)
             return fail("PXMOTION1014", "Motion track target is unknown or duplicated");
@@ -547,7 +539,7 @@ MotionParseResult ParseMotion(const std::string_view text, std::string sourcePat
             const auto time = Number(entry, "time", 0, 0, *duration, true);
             const auto bus = entry["bus"].get<std::string>();
             if (!Identifier(marker.id) || !markerIds.insert(marker.id).second ||
-                !time || *time < previousTime || !SafePath(marker.audio) ||
+                !time || *time < previousTime || !SafeMotionPath(marker.audio) ||
                 EndsWithIgnoreCase(marker.audio, ".pxmotion") ||
                 EndsWithIgnoreCase(marker.audio, ".pxportrait") ||
                 (bus != "se" && bus != "voice"))

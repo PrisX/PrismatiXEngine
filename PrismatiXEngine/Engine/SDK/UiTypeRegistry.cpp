@@ -14,7 +14,7 @@
 namespace px::sdk {
 namespace {
 
-using Json = nlohmann::ordered_json;
+using OrderedJson = nlohmann::ordered_json;
 constexpr std::size_t kMaximumManifestBytes = 4 * 1024 * 1024;
 constexpr std::size_t kMaximumControls = 256;
 constexpr std::size_t kMaximumProperties = 512;
@@ -70,14 +70,14 @@ std::string Sha256(const std::string_view text) {
     return output.str();
 }
 
-Json PropertyJson(const UiTypeRegistryProperty& property) {
-    Json value{
+OrderedJson PropertyJson(const UiTypeRegistryProperty& property) {
+    OrderedJson value{
         {"id", property.id},
         {"displayName", property.displayName},
         {"description", property.description},
         {"category", property.category},
         {"valueType", property.valueType},
-        {"defaultValue", Json::parse(property.defaultValueJson)},
+        {"defaultValue", OrderedJson::parse(property.defaultValueJson)},
         {"writable", property.writable},
         {"bindable", property.bindable},
         {"animatable", property.animatable},
@@ -99,16 +99,16 @@ Json PropertyJson(const UiTypeRegistryProperty& property) {
     return value;
 }
 
-Json ManifestJson(const UiTypeRegistryManifest& manifest,
+OrderedJson ManifestJson(const UiTypeRegistryManifest& manifest,
                   const std::string_view contractHash) {
-    Json controls = Json::array();
+    OrderedJson controls = OrderedJson::array();
     for (const auto& control : manifest.controls) {
-        Json properties = Json::array();
+        OrderedJson properties = OrderedJson::array();
         for (const auto& property : control.properties)
             properties.push_back(PropertyJson(property));
-        Json signals = Json::array();
+        OrderedJson signals = OrderedJson::array();
         for (const auto& signal : control.signals) {
-            Json arguments = Json::array();
+            OrderedJson arguments = OrderedJson::array();
             for (const auto& argument : signal.arguments)
                 arguments.push_back(
                     {{"id", argument.id}, {"valueType", argument.valueType}});
@@ -148,7 +148,7 @@ void Diagnostic(UiTypeRegistryParseResult& result, std::string code,
     result.diagnostics.push_back({std::move(code), std::move(message)});
 }
 
-bool ExactKeys(const Json& value,
+bool ExactKeys(const OrderedJson& value,
                const std::unordered_set<std::string>& expected) {
     if (!value.is_object() || value.size() != expected.size()) return false;
     for (auto entry = value.cbegin(); entry != value.cend(); ++entry) {
@@ -157,7 +157,7 @@ bool ExactKeys(const Json& value,
     return true;
 }
 
-bool ReadString(const Json& object, const char* key,
+bool ReadString(const OrderedJson& object, const char* key,
                 std::string& output, const bool allowEmpty = false) {
     const auto found = object.find(key);
     if (found == object.end() || !found->is_string()) return false;
@@ -165,7 +165,7 @@ bool ReadString(const Json& object, const char* key,
     return ValidText(output, allowEmpty);
 }
 
-bool ReadStringArray(const Json& value,
+bool ReadStringArray(const OrderedJson& value,
                      std::vector<std::string>& output,
                      const std::size_t maximum) {
     if (!value.is_array() || value.size() > maximum) return false;
@@ -195,9 +195,9 @@ UiTypeRegistryParseResult ParseUiTypeRegistry(const std::string_view source) {
                    "UI TypeRegistry manifest exceeds its byte budget");
         return result;
     }
-    Json root;
+    OrderedJson root;
     try {
-        root = Json::parse(source);
+        root = OrderedJson::parse(source);
     } catch (const nlohmann::json::exception&) {
         Diagnostic(result, "PXSDKUITYPE1002",
                    "UI TypeRegistry manifest is not valid JSON");

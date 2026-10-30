@@ -341,8 +341,17 @@ int RunMain(int argc, char** argv) {
         std::string_view(argv[1]) == "--validate-request" &&
         (argc == 3 || std::string_view(argv[3]) == "--verify-media");
     if (!packageRequest && !validateOnly && !overlayFromRequest) {
-        Emit(FailedEvent({}, "PXPKG1001",
-                         "Usage: PrismatiXPackager --request <absolute-json-path> | --validate-request <absolute-json-path> [--verify-media] | --verify-package <absolute-distribution-path> | --generate-overlay-key <absolute-private-key-file> <absolute-public-key-file> | --create-overlay <absolute-base-distribution> <absolute-target-distribution> <absolute-output-pdx> [--signing-key <absolute-private-key-file>] [--optional-id <id>] | --create-overlay-from-request <absolute-json-path> <absolute-base-distribution> <absolute-output-pdx> [--signing-key <absolute-private-key-file>] [--optional-id <id> [--update <absolute-update-pdx>]] | --plan-overlay-from-request <absolute-json-path> <absolute-base-distribution> <absolute-unused-output-pdx> [the same options] | --verify-overlay <absolute-base-distribution> <absolute-overlay-pdx> [--require-signature] [--update <absolute-update-pdx>]"));
+        Emit(FailedEvent(
+            {}, "PXPKG1001",
+            "Usage: PrismatiXPackager --request <absolute-json-path> | --validate-request <absolute-json-path> "
+            "[--verify-media] | --verify-package <absolute-distribution-path> | --generate-overlay-key "
+            "<absolute-private-key-file> <absolute-public-key-file> | --create-overlay <absolute-base-distribution> "
+            "<absolute-target-distribution> <absolute-output-pdx> [--signing-key <absolute-private-key-file>] "
+            "[--optional-id <id>] | --create-overlay-from-request <absolute-json-path> <absolute-base-distribution> "
+            "<absolute-output-pdx> [--signing-key <absolute-private-key-file>] [--optional-id <id> [--update "
+            "<absolute-update-pdx>]] | --plan-overlay-from-request <absolute-json-path> <absolute-base-distribution> "
+            "<absolute-unused-output-pdx> [the same options] | --verify-overlay <absolute-base-distribution> "
+            "<absolute-overlay-pdx> [--require-signature] [--update <absolute-update-pdx>]"));
         return static_cast<int>(px::sdk::PackageExitCode::Failed);
     }
 

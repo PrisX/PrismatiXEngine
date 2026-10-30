@@ -1,4 +1,5 @@
 #include "Engine/Script/ScriptRawGraphics.h"
+#include "Engine/Script/ScriptVariantFields.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,18 +29,6 @@ bool ValidId(const std::string_view id) {
     return !id.empty() && id.size() <= 128;
 }
 
-const Variant* Property(const VariantObject& object, const std::string_view key) {
-    const auto found = object.find(std::string(key));
-    return found == object.end() ? nullptr : &found->second;
-}
-
-std::optional<double> Number(const Variant& value) {
-    if (const auto* number = value.TryGet<double>()) return *number;
-    if (const auto* integer = value.TryGet<std::int64_t>())
-        return static_cast<double>(*integer);
-    return std::nullopt;
-}
-
 std::optional<graphics::RawBlendMode> ParseBlend(const std::string_view value) {
     if (value == "normal") return graphics::RawBlendMode::Normal;
     if (value == "premultiplied") return graphics::RawBlendMode::Premultiplied;
@@ -50,7 +39,7 @@ std::optional<graphics::RawBlendMode> ParseBlend(const std::string_view value) {
 }
 
 std::optional<bool> ParseFilter(const VariantObject& object) {
-    const auto* filter = Property(object, "filter");
+    const auto* filter = VariantField(object, "filter");
     if (!filter || filter->Type() == VariantType::Null) return true;
     const auto* name = filter->TryGet<std::string>();
     if (!name || (*name != "linear" && *name != "nearest")) return std::nullopt;
@@ -65,9 +54,9 @@ std::optional<std::optional<Color>> ParseClear(const Variant& value) {
     std::uint8_t channels[4]{0, 0, 0, 255};
     const char* names[4]{"r", "g", "b", "a"};
     for (int index = 0; index < 4; ++index) {
-        const auto* channel = Property(*object, names[index]);
+        const auto* channel = VariantField(*object, names[index]);
         if (!channel) continue;
-        const auto number = Number(*channel);
+        const auto number = VariantNumber(*channel);
         if (!number || !std::isfinite(*number) || *number < 0.0 || *number > 255.0)
             return std::nullopt;
         channels[index] = static_cast<std::uint8_t>(std::lround(*number));
@@ -77,7 +66,7 @@ std::optional<std::optional<Color>> ParseClear(const Variant& value) {
 
 // A finite number a shader uniform (a float) can hold.
 std::optional<float> UniformNumber(const Variant& value) {
-    const auto number = Number(value);
+    const auto number = VariantNumber(value);
     if (!number || !std::isfinite(*number) ||
         std::abs(*number) > std::numeric_limits<float>::max())
         return std::nullopt;
@@ -177,7 +166,7 @@ ScriptRawGraphics::Outcome ScriptRawGraphics::ApplyMeshOptions(
             if (!phase) return TypeFailure("phase must be before-stage, after-stage, before-ui or after-ui");
             mesh.phase = *phase;
         } else if (key == "order") {
-            const auto order = Number(value);
+            const auto order = VariantNumber(value);
             if (!order || !std::isfinite(*order)) return TypeFailure("order must be a finite number");
             mesh.order = static_cast<std::int64_t>(*order);
         } else if (key == "visible") {
@@ -196,10 +185,10 @@ ScriptRawGraphics::Outcome ScriptRawGraphics::ApplyMeshOptions(
         } else if (key == "texture") {
             if (value.Type() == VariantType::Null) { mesh.texture = {}; continue; }
             const auto* source = value.AsObject();
-            const auto* kind = source ? Property(*source, "kind") : nullptr;
+            const auto* kind = source ? VariantField(*source, "kind") : nullptr;
             const auto* name = kind ? kind->TryGet<std::string>() : nullptr;
             if (!name) return TypeFailure("texture must be {kind: \"asset\" | \"texture\" | \"target\", ...}");
-            const auto* reference = Property(*source, *name == "asset" ? "path" : "id");
+            const auto* reference = VariantField(*source, *name == "asset" ? "path" : "id");
             const auto* text = reference ? reference->TryGet<std::string>() : nullptr;
             if (!text || text->empty()) return TypeFailure("texture source needs its path or id");
             if (*name == "asset") mesh.texture = {SourceKind::Asset, *text};
@@ -243,8 +232,8 @@ ScriptRawGraphics::Outcome ScriptRawGraphics::ApplyMeshOptions(
             float* fields[6]{&parsed.a, &parsed.b, &parsed.c, &parsed.d, &parsed.tx, &parsed.ty};
             const char* names[6]{"a", "b", "c", "d", "tx", "ty"};
             for (int index = 0; index < 6; ++index) {
-                const auto* field = Property(*transform, names[index]);
-                const auto number = field ? Number(*field) : std::nullopt;
+                const auto* field = VariantField(*transform, names[index]);
+                const auto number = field ? VariantNumber(*field) : std::nullopt;
                 if (!number || !std::isfinite(*number))
                     return TypeFailure("transform needs finite a, b, c, d, tx and ty");
                 *fields[index] = static_cast<float>(*number);
@@ -288,7 +277,7 @@ ScriptRawGraphics::Outcome ScriptRawGraphics::ParseEffect(
                 return TypeFailure("effect parameters are at most 8 named numbers or vectors of 1 to 4 finite numbers");
             parsed.parameters = std::move(*parameters);
         } else if (key == "progress") {
-            const auto progress = Number(field);
+            const auto progress = VariantNumber(field);
             if (!progress || !std::isfinite(*progress)) return TypeFailure("effect progress must be a finite number");
             parsed.progress = std::clamp(static_cast<float>(*progress), 0.0f, 1.0f);
         } else if (key == "seed") {
@@ -546,7 +535,7 @@ ScriptRawGraphics::Outcome ScriptRawGraphics::ApplyTargetOptions(
             if (!clear) return TypeFailure("clear must be {r, g, b, a} (0-255) or null");
             target.clear = *clear;
         } else if (key == "order") {
-            const auto order = Number(value);
+            const auto order = VariantNumber(value);
             if (!order || !std::isfinite(*order)) return TypeFailure("order must be a finite number");
             target.order = static_cast<std::int64_t>(*order);
         } else if (key == "filter") {

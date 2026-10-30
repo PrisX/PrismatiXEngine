@@ -358,7 +358,8 @@ ValidationResult Validate(const PackageRequest& request,
     if (!IsRequestId(request.gameId)) {
         AddDiagnostic(diagnostics, "PXPKG1226", "gameId is invalid");
     }
-    if (!request.projectRoot.is_absolute() || !request.outputDir.is_absolute() || !request.playerExecutable.is_absolute() || !request.cancelFile.is_absolute()) {
+    if (!request.projectRoot.is_absolute() || !request.outputDir.is_absolute() ||
+        !request.playerExecutable.is_absolute() || !request.cancelFile.is_absolute()) {
         AddDiagnostic(
             diagnostics,
             "PXPKG1202",
@@ -438,7 +439,8 @@ ValidationResult Validate(const PackageRequest& request,
             AddDiagnostic(diagnostics, "PXPKG1270",
                           "icon must be an absolute path to a readable .ico or .png file of at most 4 MiB", true);
     }
-    if (request.outputDir == request.outputDir.root_path() || request.outputDir.filename().empty() || request.outputDir != request.outputDir.lexically_normal()) {
+    if (request.outputDir == request.outputDir.root_path() || request.outputDir.filename().empty() ||
+        request.outputDir != request.outputDir.lexically_normal()) {
         AddDiagnostic(diagnostics, "PXPKG1210", "outputDir cannot be a filesystem root");
     }
     error.clear();
@@ -1269,10 +1271,12 @@ ValidationResult Validate(const PackageRequest& request,
     }
     std::set<std::string> routeIds;
     for (const auto& route : request.routes) {
-        if (route.id.empty() || route.id.size() > 128 || !std::all_of(route.id.begin(), route.id.end(), [](const unsigned char c) { return std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.'; })) {
+        if (route.id.empty() || route.id.size() > 128 ||
+            !std::all_of(route.id.begin(), route.id.end(), [](const unsigned char c) {
+                return std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.';
+            })) {
             AddDiagnostic(diagnostics, "PXPKG1218", "route id is invalid");
-        }
-        else if (!routeIds.insert(route.id).second) {
+        } else if (!routeIds.insert(route.id).second) {
             AddDiagnostic(diagnostics, "PXPKG1219", "route id is duplicated: " + route.id);
         }
         if (!IsSafeUri(route.scene) ||

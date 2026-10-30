@@ -36,7 +36,14 @@ StyleBlock ButtonDefaults() {
 
 void ApplyResolved(ControlStyle& style, const ResolvedStyle& resolved) {
     const auto color=[&](std::string_view id,Color& target){if(const auto* p=resolved.Find(id))if(const auto* v=p->value.TryGet<Color>())target=*v;};
-    const auto number=[&](std::string_view id,float& target){if(const auto* p=resolved.Find(id)){if(const auto* real=p->value.TryGet<double>())target=static_cast<float>(*real);else if(const auto* integer=p->value.TryGet<std::int64_t>())target=static_cast<float>(*integer);}};
+    const auto number = [&](std::string_view id, float& target) {
+        if (const auto* p = resolved.Find(id)) {
+            if (const auto* real = p->value.TryGet<double>())
+                target = static_cast<float>(*real);
+            else if (const auto* integer = p->value.TryGet<std::int64_t>())
+                target = static_cast<float>(*integer);
+        }
+    };
     color("background.color",style.normal.background);color("border.color",style.normal.border);
     color("typography.color",style.text);number("border.width",style.normal.borderWidth);
     number("radius.all",style.normal.cornerRadius);number("spacing",style.spacing);

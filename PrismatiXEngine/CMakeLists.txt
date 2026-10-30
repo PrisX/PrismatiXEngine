@@ -101,6 +101,7 @@ set_target_properties(PrismatiXRuntimeContracts PROPERTIES
     EXPORT_NAME RuntimeContracts)
 prismatix_configure_target(PrismatiXRuntimeContracts)
 prismatix_use_pch(PrismatiXRuntimeContracts PrismatiXPch)
+prismatix_unity_build(PrismatiXRuntimeContracts)
 target_include_directories(PrismatiXRuntimeContracts PUBLIC
     $<BUILD_INTERFACE:${PRISMATIX_GENERATED_INCLUDE_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
@@ -134,12 +135,15 @@ add_library(PrismatiXSDK STATIC
     Engine/SDK/PackagerRequest.cpp
     Engine/SDK/PackagerValidation.cpp
     Engine/SDK/PackageBranding.cpp
+    Engine/SDK/PackageBrandingLayout.cpp
+    Engine/SDK/PackageBrandingPe.cpp
     Engine/SDK/UiTypeRegistry.cpp
 )
 add_library(PrismatiX::SDK ALIAS PrismatiXSDK)
 set_target_properties(PrismatiXSDK PROPERTIES EXPORT_NAME SDK)
 prismatix_configure_target(PrismatiXSDK)
 prismatix_use_pch(PrismatiXSDK PrismatiXPch)
+prismatix_unity_build(PrismatiXSDK)
 target_include_directories(PrismatiXSDK PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX>
@@ -265,13 +269,18 @@ list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Accessibility/
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Accessibility/PlatformSemanticAdapterLinux\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Video/VideoPlayer\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/IO/")
-list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Progression/(GameSettings|GlobalProfileStore|Persist|SaveSystem)\\.cpp$")
+list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Progression/(GameSettings|GlobalProfileStore|Persist|SaveSystem|SaveStageJson)\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/UI/UITypeManifest\\.cpp$")
 
 add_library(PrismatiXRuntimeCore STATIC ${PRISMATIX_RUNTIME_CORE_SOURCES})
 add_library(PrismatiX::RuntimeCore ALIAS PrismatiXRuntimeCore)
 prismatix_configure_target(PrismatiXRuntimeCore)
 prismatix_use_pch(PrismatiXRuntimeCore PrismatiXPch)
+prismatix_unity_build(PrismatiXRuntimeCore)
+# Engine/Native/PxPluginAbi.h, the native extensions' C ABI, defines PX_LOG_*
+# constants under the names of Engine/Support/Logger.h's logging macros.
+set_source_files_properties(Engine/Native/NativePluginHost.cpp PROPERTIES
+    SKIP_UNITY_BUILD_INCLUSION ON)
 
 target_include_directories(PrismatiXRuntimeCore PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -323,6 +332,7 @@ if(NOT EMSCRIPTEN)
         Engine/Progression/GlobalProfileStore.cpp
         Engine/Progression/Persist.cpp
         Engine/Progression/SaveSystem.cpp
+        Engine/Progression/SaveStageJson.cpp
     )
     if(APPLE AND NOT IOS)
         list(APPEND PRISMATIX_NATIVE_PLATFORM_SOURCES
@@ -337,6 +347,7 @@ if(NOT EMSCRIPTEN)
         PrismatiXRuntimePlatformNative)
     prismatix_configure_target(PrismatiXRuntimePlatformNative)
     prismatix_use_pch(PrismatiXRuntimePlatformNative PrismatiXPch)
+    prismatix_unity_build(PrismatiXRuntimePlatformNative)
     target_include_directories(PrismatiXRuntimePlatformNative PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/Engine
@@ -499,10 +510,12 @@ function(prismatix_add_player target qa_hooks)
             endif()
             prismatix_configure_target(PrismatiXPlayerCommon)
             prismatix_use_pch(PrismatiXPlayerCommon PrismatiXPch)
+            prismatix_unity_build(PrismatiXPlayerCommon)
         endif()
         add_executable(${target} ${PRISMATIX_PLAYER_VARIANT_SOURCES})
         target_link_libraries(${target} PRIVATE PrismatiXPlayerCommon)
         prismatix_use_pch(${target} PrismatiXPch)
+        prismatix_unity_build(${target})
         if(WIN32 AND NOT qa_hooks)
             # A shipped game opens no console window: SDL_main provides
             # WinMain. PlayerMain.cpp attaches to a launching terminal's
@@ -567,21 +580,30 @@ else()
     target_compile_definitions(PrismatiXMediaTranscoder PRIVATE PRISMATIX_MEDIA_ENCODERS=0)
 endif()
 prismatix_configure_target(PrismatiXMediaTranscoder)
+prismatix_use_pch(PrismatiXMediaTranscoder PrismatiXPch)
 
 add_executable(PrismatiXPackager Applications/PackagerMain.cpp)
 target_link_libraries(PrismatiXPackager PRIVATE PrismatiXPackagerSDK PrismatiXRuntime
     PrismatiXMediaTranscoder)
 prismatix_configure_target(PrismatiXPackager)
+prismatix_use_pch(PrismatiXPackager PrismatiXPch)
 
-add_executable(PrismatiXPreviewHost Applications/PreviewHostMain.cpp)
+add_executable(PrismatiXPreviewHost
+    Applications/PreviewHostMain.cpp
+    Applications/PreviewHost/PreviewHost.cpp
+    Applications/PreviewHost/PreviewHostApply.cpp
+    Applications/PreviewHost/PreviewHostProject.cpp
+    Applications/PreviewHost/PreviewHostRequests.cpp)
 target_link_libraries(PrismatiXPreviewHost PRIVATE PrismatiXRuntime)
 prismatix_configure_target(PrismatiXPreviewHost)
+prismatix_use_pch(PrismatiXPreviewHost PrismatiXPch)
 if(WIN32)
     target_link_libraries(PrismatiXPreviewHost PRIVATE sapi)
 endif()
 add_executable(PrismatiXUiTypeManifest Applications/UiTypeManifestMain.cpp)
 target_link_libraries(PrismatiXUiTypeManifest PRIVATE PrismatiXRuntime)
 prismatix_configure_target(PrismatiXUiTypeManifest)
+prismatix_use_pch(PrismatiXUiTypeManifest PrismatiXPch)
 set(PRISMATIX_UI_TYPE_MANIFEST
     "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXUiTypeRegistry.json")
 add_custom_command(
@@ -620,6 +642,7 @@ install(DIRECTORY "${PRISMATIX_BUILTIN_UI_DIR}/"
 add_executable(PrismatiXInputKeyManifest Applications/InputKeyManifestMain.cpp)
 target_link_libraries(PrismatiXInputKeyManifest PRIVATE PrismatiXRuntime)
 prismatix_configure_target(PrismatiXInputKeyManifest)
+prismatix_use_pch(PrismatiXInputKeyManifest PrismatiXPch)
 set(PRISMATIX_INPUT_KEY_MANIFEST
     "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXInputKeyRegistry.json")
 add_custom_command(
@@ -647,6 +670,7 @@ install(FILES "${PRISMATIX_UI_TYPE_MANIFEST}"
 add_executable(PrismatiXSDKReference Applications/SDKReferenceMain.cpp)
 target_link_libraries(PrismatiXSDKReference PRIVATE PrismatiXSDK)
 prismatix_configure_target(PrismatiXSDKReference)
+prismatix_use_pch(PrismatiXSDKReference PrismatiXPch)
 set(PRISMATIX_SDK_REFERENCE
     "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKReference.md")
 add_custom_command(
@@ -777,9 +801,20 @@ endif()
 endif()  # NOT ANDROID AND NOT IOS
 endif()
 
+# The WASM Preview: its exports (PreviewWasmMain.cpp) and the preview session
+# behind them (Applications/PreviewWasm). The native compile test below builds
+# the same sources.
+set(PRISMATIX_PREVIEW_WASM_SOURCES
+    Applications/PreviewWasmMain.cpp
+    Applications/PreviewWasm/WasmPreview.cpp
+    Applications/PreviewWasm/WasmPreviewApply.cpp
+    Applications/PreviewWasm/WasmPreviewControl.cpp
+    Applications/PreviewWasm/WasmPreviewUi.cpp
+)
+
 if(PRISMATIX_BUILD_WASM_PREVIEW)
     add_executable(PrismatiXPreviewWasm
-        Applications/PreviewWasmMain.cpp
+        ${PRISMATIX_PREVIEW_WASM_SOURCES}
         Engine/Runtime.cpp
         Engine/Platform/AppLifecycle.cpp
         Engine/Platform/FramePacer.cpp
@@ -871,7 +906,8 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
         Engine/Progression/GameSettings.cpp
         Engine/Progression/GlobalProfileStore.cpp
         Engine/Progression/Persist.cpp
-        Engine/Progression/SaveSystem.cpp)
+        Engine/Progression/SaveSystem.cpp
+        Engine/Progression/SaveStageJson.cpp)
     target_compile_definitions(PrismatiXRuntimePlatformWeb PRIVATE PRISMATIX_WEB_PLAYER=1)
     target_include_directories(PrismatiXRuntimePlatformWeb PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/Engine)
@@ -983,7 +1019,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # syntax/link gate when Emscripten is not installed on the workstation.
     # The Emscripten target remains the authoritative binary gate.
     add_executable(PrismatiXPreviewWasmNativeCompileTests
-                   Applications/PreviewWasmMain.cpp)
+                   ${PRISMATIX_PREVIEW_WASM_SOURCES})
     target_link_libraries(PrismatiXPreviewWasmNativeCompileTests
                           PRIVATE PrismatiXRuntime)
     prismatix_configure_target(PrismatiXPreviewWasmNativeCompileTests)
@@ -1550,6 +1586,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     add_executable(PrismatiXRuntimeIrLoadBenchmark Tests/RuntimeIrLoadBenchmark.cpp)
     target_link_libraries(PrismatiXRuntimeIrLoadBenchmark PRIVATE PrismatiXRuntime)
     prismatix_configure_target(PrismatiXRuntimeIrLoadBenchmark)
+    prismatix_use_pch(PrismatiXRuntimeIrLoadBenchmark PrismatiXTestPch)
 
     add_executable(PrismatiXSoakTests Tests/SoakTests.cpp)
     target_link_libraries(PrismatiXSoakTests PRIVATE PrismatiXRuntime)
@@ -1586,6 +1623,18 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                              TIMEOUT 1800)
     endif()
 
+    # The stress programs and the load benchmark link the whole Runtime; a
+    # default build makes them only when their tests are on (the weekly job
+    # builds them by name), so an edit to the Runtime relinks three
+    # executables fewer. `cmake --build <dir> --target <name>` makes any of them.
+    if(NOT PRISMATIX_STRESS_TESTS AND NOT PRISMATIX_HEAVY_STRESS_TESTS)
+        set_target_properties(PrismatiXSoakTests PrismatiXCommercialMegaVNTortureTests
+                              PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
+    if(NOT PRISMATIX_PERFORMANCE_TESTS)
+        set_target_properties(PrismatiXRuntimeIrLoadBenchmark PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
+
     # Every test program of the suites is registered; write each suite's main
     # and give the suite executables the test precompiled header.
     foreach(_suite IN ITEMS PrismatiXUnitTests PrismatiXContractTests
@@ -1601,6 +1650,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/SDKArchitectureGate.cmake)
     set_tests_properties(PrismatiX.Architecture.SDK PROPERTIES
                          LABELS "architecture;sdk")
+    # Line length and file size budgets of the C++ sources
+    # (scripts/check-source-layout.mjs, scripts/source-layout-allowlist.json).
+    if(PRISMATIX_NODE_EXECUTABLE)
+        add_test(NAME PrismatiX.Architecture.SourceLayout
+                 COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                         "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-source-layout.mjs")
+        set_tests_properties(PrismatiX.Architecture.SourceLayout PROPERTIES
+                             LABELS "architecture")
+    endif()
 
     # A crashed assertion can open a native debug dialog on Windows and leave
     # the process alive forever. Every registered release-gate test therefore

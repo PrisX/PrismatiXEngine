@@ -12,12 +12,58 @@
 #endif
 
 namespace px::text { namespace {
-std::vector<std::string> Glyphs(std::string_view value){std::vector<std::string> result;for(std::size_t index=0;index<value.size();){const unsigned char lead=value[index];std::size_t count=lead<0x80?1:(lead&0xE0)==0xC0?2:(lead&0xF0)==0xE0?3:4;count=std::min(count,value.size()-index);result.emplace_back(value.substr(index,count));index+=count;}return result;}
+std::vector<std::string> Glyphs(std::string_view value) {
+    std::vector<std::string> result;
+    for (std::size_t index = 0; index < value.size();) {
+        const unsigned char lead = value[index];
+        std::size_t count = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
+        count = std::min(count, value.size() - index);
+        result.emplace_back(value.substr(index, count));
+        index += count;
+    }
+    return result;
+}
 bool In(std::string_view glyph,std::string_view set){return set.find(glyph)!=std::string_view::npos;}
 #if !defined(PRISMATIX_UNICODE_TEXT_LIBS)
 struct Scalar { char32_t value=0;std::size_t start=0,end=0; };
-std::vector<Scalar> Scalars(std::string_view text){std::vector<Scalar> result;for(std::size_t offset=0;offset<text.size();){const std::size_t start=offset;const unsigned char lead=text[offset++];char32_t value=0xfffd;std::size_t remaining=0;if(lead<0x80)value=lead;else if((lead&0xe0)==0xc0){value=lead&0x1f;remaining=1;}else if((lead&0xf0)==0xe0){value=lead&0x0f;remaining=2;}else if((lead&0xf8)==0xf0){value=lead&0x07;remaining=3;}for(std::size_t index=0;index<remaining&&offset<text.size();++index){const unsigned char next=text[offset];if((next&0xc0)!=0x80)break;value=(value<<6)|(next&0x3f);++offset;}result.push_back({value,start,offset});}return result;}
-bool ExtendsCluster(char32_t value){return (value>=0x0300&&value<=0x036f)||(value>=0x0483&&value<=0x0489)||(value>=0x0591&&value<=0x05bd)||(value>=0x0610&&value<=0x061a)||(value>=0x064b&&value<=0x065f)||(value>=0x0900&&value<=0x0903)||(value>=0x1ab0&&value<=0x1aff)||(value>=0x1dc0&&value<=0x1dff)||(value>=0x20d0&&value<=0x20ff)||(value>=0xfe00&&value<=0xfe0f)||(value>=0xfe20&&value<=0xfe2f)||(value>=0x1f3fb&&value<=0x1f3ff)||(value>=0xe0100&&value<=0xe01ef)||(value>=0xe0020&&value<=0xe007f);}
+std::vector<Scalar> Scalars(std::string_view text) {
+    std::vector<Scalar> result;
+    for (std::size_t offset = 0; offset < text.size();) {
+        const std::size_t start = offset;
+        const unsigned char lead = text[offset++];
+        char32_t value = 0xfffd;
+        std::size_t remaining = 0;
+        if (lead < 0x80)
+            value = lead;
+        else if ((lead & 0xe0) == 0xc0) {
+            value = lead & 0x1f;
+            remaining = 1;
+        } else if ((lead & 0xf0) == 0xe0) {
+            value = lead & 0x0f;
+            remaining = 2;
+        } else if ((lead & 0xf8) == 0xf0) {
+            value = lead & 0x07;
+            remaining = 3;
+        }
+        for (std::size_t index = 0; index < remaining && offset < text.size(); ++index) {
+            const unsigned char next = text[offset];
+            if ((next & 0xc0) != 0x80) break;
+            value = (value << 6) | (next & 0x3f);
+            ++offset;
+        }
+        result.push_back({value, start, offset});
+    }
+    return result;
+}
+bool ExtendsCluster(char32_t value) {
+    return (value >= 0x0300 && value <= 0x036f) || (value >= 0x0483 && value <= 0x0489) ||
+           (value >= 0x0591 && value <= 0x05bd) || (value >= 0x0610 && value <= 0x061a) ||
+           (value >= 0x064b && value <= 0x065f) || (value >= 0x0900 && value <= 0x0903) ||
+           (value >= 0x1ab0 && value <= 0x1aff) || (value >= 0x1dc0 && value <= 0x1dff) ||
+           (value >= 0x20d0 && value <= 0x20ff) || (value >= 0xfe00 && value <= 0xfe0f) ||
+           (value >= 0xfe20 && value <= 0xfe2f) || (value >= 0x1f3fb && value <= 0x1f3ff) ||
+           (value >= 0xe0100 && value <= 0xe01ef) || (value >= 0xe0020 && value <= 0xe007f);
+}
 bool RegionalIndicator(char32_t value){return value>=0x1f1e6&&value<=0x1f1ff;}
 #endif
 }
@@ -207,7 +253,21 @@ std::vector<std::size_t> GraphemeBoundaries(std::string_view text){
     if(result.back()!=text.size())result.push_back(text.size());
     return result;
 #else
-    const auto scalars=Scalars(text);std::vector<std::size_t> result{0};for(std::size_t index=1;index<scalars.size();++index){const char32_t previous=scalars[index-1].value,current=scalars[index].value;bool joins=ExtendsCluster(current)||current==0x200d||previous==0x200d||(previous==0x000d&&current==0x000a);if(RegionalIndicator(previous)&&RegionalIndicator(current)){std::size_t preceding=0;for(std::size_t scan=index;scan>0&&RegionalIndicator(scalars[scan-1].value);--scan)++preceding;joins=(preceding%2)==1;}if(!joins)result.push_back(scalars[index].start);}if(result.back()!=text.size())result.push_back(text.size());return result;
+    const auto scalars = Scalars(text);
+    std::vector<std::size_t> result{0};
+    for (std::size_t index = 1; index < scalars.size(); ++index) {
+        const char32_t previous = scalars[index - 1].value, current = scalars[index].value;
+        bool joins = ExtendsCluster(current) || current == 0x200d || previous == 0x200d ||
+                     (previous == 0x000d && current == 0x000a);
+        if (RegionalIndicator(previous) && RegionalIndicator(current)) {
+            std::size_t preceding = 0;
+            for (std::size_t scan = index; scan > 0 && RegionalIndicator(scalars[scan - 1].value); --scan) ++preceding;
+            joins = (preceding % 2) == 1;
+        }
+        if (!joins) result.push_back(scalars[index].start);
+    }
+    if (result.back() != text.size()) result.push_back(text.size());
+    return result;
 #endif
 }
 
@@ -385,5 +445,19 @@ std::string MakeDrawable(const std::string_view text) {
     return MapDrawableText(text).text;
 }
 
-std::vector<VerticalGlyph> LayoutVertical(std::string_view text,std::size_t rowsPerColumn){rowsPerColumn=std::max<std::size_t>(1,rowsPerColumn);std::vector<VerticalGlyph> result;int column=0,row=0;for(const auto& glyph:Glyphs(text)){if(glyph=="\n"||row>=static_cast<int>(rowsPerColumn)){++column;row=0;if(glyph=="\n")continue;}const bool rotate=glyph.size()==1&&glyph[0]>=0x21&&glyph[0]<=0x7e;result.push_back({glyph,column,row++,rotate});}return result;}
+std::vector<VerticalGlyph> LayoutVertical(std::string_view text, std::size_t rowsPerColumn) {
+    rowsPerColumn = std::max<std::size_t>(1, rowsPerColumn);
+    std::vector<VerticalGlyph> result;
+    int column = 0, row = 0;
+    for (const auto& glyph : Glyphs(text)) {
+        if (glyph == "\n" || row >= static_cast<int>(rowsPerColumn)) {
+            ++column;
+            row = 0;
+            if (glyph == "\n") continue;
+        }
+        const bool rotate = glyph.size() == 1 && glyph[0] >= 0x21 && glyph[0] <= 0x7e;
+        result.push_back({glyph, column, row++, rotate});
+    }
+    return result;
+}
 }  // namespace px::text

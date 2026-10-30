@@ -130,24 +130,25 @@ int main() {
     document.operations = {
         Operation("scene", "scene", {{"title", "雨夜"}}),
         Operation("set", "setVariable",
-                  {{"name", "affection"}, {"value", "3"},
-                   {"scope", "profile"}, {"type", "integer"}}),
+                  {{"name", "affection"}, {"value", "3"}, {"scope", "profile"}, {"type", "integer"}}),
         Operation(
             "if", "condition",
             {{"expression",
-              R"({"kind":"binary","op":"and","left":{"kind":"binary","op":"greater-equal","left":{"kind":"variable","name":"affection"},"right":{"kind":"literal","value":3}},"right":{"kind":"unary","op":"not","operand":{"kind":"binary","op":"less","left":{"kind":"variable","name":"affection"},"right":{"kind":"literal","value":3}}}})"}}),
-        Operation("say-true", "dialogue",
-                  {{"speaker", "雪"}, {"text", "你還記得。"}}, 47),
-        Operation("literal-speaker", "dialogue",
-                  {{"speaker", "村雨"}, {"character", ""},
-                   {"text", "早安，主人。"}}),
+              R"({"kind":"binary","op":"and","left":{"kind":"binary","op":"greater-equal",)"
+              R"("left":{"kind":"variable","name":"affection"},"right":{"kind":"literal","value":3}},)"
+              R"("right":{"kind":"unary","op":"not","operand":{"kind":"binary","op":"less",)"
+              R"("left":{"kind":"variable","name":"affection"},"right":{"kind":"literal","value":3}}}})"}}),
+        Operation("say-true", "dialogue", {{"speaker", "雪"}, {"text", "你還記得。"}}, 47),
+        Operation("literal-speaker", "dialogue", {{"speaker", "村雨"}, {"character", ""}, {"text", "早安，主人。"}}),
         Operation("else", "else"),
         Operation("say-false", "dialogue", {{"speaker", "雪"}, {"text", "你忘了。"}}),
         Operation("end", "endCondition"),
         Operation("voice", "voice", {{"asset", "yuki/001.ogg"}}),
-        Operation("typed-action", "customNode",
-                  {{"type", "action"},
-                   {"value", R"({"id":"demo.typed","arguments":{"amount":2,"asset":"asset:33333333-3333-4333-8333-333333333333"}})"}}),
+        Operation(
+            "typed-action", "customNode",
+            {{"type", "action"},
+             {"value",
+              R"({"id":"demo.typed","arguments":{"amount":2,"asset":"asset:33333333-3333-4333-8333-333333333333"}})"}}),
         Operation("wait", "wait", {{"duration", "0.4s"}}),
     };
 
@@ -281,19 +282,18 @@ int main() {
     typedCommandDocument.documentId = "typed-command";
     typedCommandDocument.committedRevision = 3;
     typedCommandDocument.operations = {
-        Operation(
-            "typed-command", "customNode",
-            {{"type", "game.setMood"},
-             {"value",
-              R"({"mood":"tense","strength":0.75})"}}),
+        Operation("typed-command", "customNode",
+                  {{"type", "game.setMood"}, {"value", R"({"mood":"tense","strength":0.75})"}}),
         Operation(
             "typed-command-composite", "customNode",
             {{"type", "game.setMood"},
              {"value",
-              R"({"strength":0.5,"asset":{"uuid":"11111111-1111-4111-8111-111111111111","kind":"uiImage","name":"Portrait"},"target":"22222222-2222-4222-8222-222222222222","offset":[12,-4],"bounds":[0,0,100,50],"tint":[255,128,64,255],"tags":["story","night"],"metadata":{"nested":{"keep":true}}})"}}),
+              R"({"strength":0.5,"asset":{"uuid":"11111111-1111-4111-8111-111111111111","kind":"uiImage",)"
+              R"("name":"Portrait"},"target":"22222222-2222-4222-8222-222222222222","offset":[12,-4],)"
+              R"("bounds":[0,0,100,50],"tint":[255,128,64,255],"tags":["story","night"],)"
+              R"("metadata":{"nested":{"keep":true}}})"}}),
         Operation("opaque-command", "customNode",
-                  {{"type", "removed.command"},
-                   {"value", R"({"future":{"keep":true}})"}}),
+                  {{"type", "removed.command"}, {"value", R"({"future":{"keep":true}})"}}),
     };
     const px::vn::Program typedCommandProgram = CompileRuntimeIrBothWays(typedCommandDocument);
     for (const auto& error : typedCommandProgram.errors) std::cerr << error << '\n';
@@ -1068,9 +1068,13 @@ int main() {
     constexpr std::string_view localizedCharacterId =
         "11111111-1111-4111-8111-111111111111";
     const auto localizedCatalogStatus = localizedCatalog.LoadCharacterResources(
-        R"({"format":"PrismatiXProject","schemaRevision":1,"assets":[],"characters":[{"id":"11111111-1111-4111-8111-111111111111","displayName":"凛","source":"Characters/rin.pxcharacter"}]})",
+        R"({"format":"PrismatiXProject","schemaRevision":1,"assets":[],)"
+        R"("characters":[{"id":"11111111-1111-4111-8111-111111111111","displayName":"凛",)"
+        R"("source":"Characters/rin.pxcharacter"}]})",
         [](std::string_view) -> std::optional<std::string> {
-            return R"({"format":"PrismatiXCharacter","schemaRevision":1,"id":"11111111-1111-4111-8111-111111111111","displayName":"凛","displayNames":{"ja-JP":"リン"},"expressions":[]})";
+            return R"({"format":"PrismatiXCharacter","schemaRevision":1,)"
+                   R"("id":"11111111-1111-4111-8111-111111111111","displayName":"凛",)"
+                   R"("displayNames":{"ja-JP":"リン"},"expressions":[]})";
         },
         [](std::string_view) { return false; }, charactersDeclared);
     assert(localizedCatalogStatus.IsOk());

@@ -178,9 +178,11 @@ and none of them changes what the code does.
 | --- | --- | --- |
 | `PRISMATIX_PRECOMPILED_HEADERS` | `AUTO` | Precompiles the standard library, nlohmann/json, spdlog and SDL3 headers (`cmake/pch/PrismatiXPch.h`) once for the libraries and once for the tests. `AUTO` is on, except with a compiler launcher (`CMAKE_CXX_COMPILER_LAUNCHER=ccache` or `sccache`, as CI uses: they cannot cache compiles that use a precompiled header, so CI keeps the cache and skips the header), and on Emscripten, Android and iOS. `ON` forces it. |
 | `PRISMATIX_FAST_LINK` | `ON` | Links with `lld-link` on Windows (CMake 3.29+, found next to Visual Studio's LLVM tools, in `Program Files\LLVM\bin` or on `PATH`; or set `PRISMATIX_LLD_LINK`), with mold or lld on Linux (a trial link must succeed), and otherwise with `/DEBUG:FASTLINK` in Debug and RelWithDebInfo builds. Shipping builds pass `OFF`, so their binaries and PDBs come from the toolchain's own linker. |
+| `PRISMATIX_UNITY_BUILD` | `AUTO` | Compiles the Runtime, SDK and Player libraries in unity batches of `PRISMATIX_UNITY_BATCH_SIZE` (8) source files, so each batch parses the headers its files share once. `AUTO` is on with MSVC (local and CI builds) and off with the other compilers; `ON` turns it on anywhere. A clean Windows build takes about a third less compile time; an edit to one source recompiles its batch, a few seconds. Release builds pass `OFF`. |
 
-A unity build (`CMAKE_UNITY_BUILD`) is not enabled: the sources define the same
-anonymous-namespace helpers in several files, so batching them fails to compile.
+A source that cannot share a batch (it defines macros another file uses, as
+`Engine/Native/NativePluginHost.cpp` does with the native extension ABI) is
+marked `SKIP_UNITY_BUILD_INCLUSION` in `PrismatiXEngine/CMakeLists.txt`.
 
 The roughly 40 test programs link into a few executables
 (`PrismatiXUnitTests`, `PrismatiXContractTests`, `PrismatiXSdkContractTests`,
@@ -208,6 +210,19 @@ export default async (px) => {
   await px.screenshot("after-choice.png");
 };
 ```
+
+### C++ source layout
+
+New and edited C++ follows `.clang-format` (120 columns); format the lines you
+change (`git clang-format`) rather than whole files. `node
+scripts/check-source-layout.mjs` (also the `PrismatiX.Architecture.SourceLayout`
+test and a CI step) fails on a line over 160 characters, not counting the text
+of raw string literals, and on a file over 1,500 lines unless
+`scripts/source-layout-allowlist.json` lists it; an entry there may only
+shrink. `.clang-tidy` is a small bugprone and performance profile for the files
+you touch (it needs a compile database: configure a build directory with
+`-DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DPRISMATIX_UNITY_BUILD=OFF
+-DPRISMATIX_PRECOMPILED_HEADERS=OFF`).
 
 ```text
 PrismatiXEngine/

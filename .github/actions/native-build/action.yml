@@ -18,7 +18,9 @@ description: >-
   Precompiled headers (PRISMATIX_PRECOMPILED_HEADERS=AUTO) switch themselves off
   when a compiler launcher is set: sccache never caches an MSVC compile that
   uses one and ccache needs extra settings for them, so a cached CI build keeps
-  the cache hits instead.
+  the cache hits instead. Unity batches (PRISMATIX_UNITY_BUILD=AUTO) stay on
+  with MSVC: sccache caches each batch, and the Windows job is what checks
+  that the batches compile.
 
   With cache-write "false" (the release workflow) the vcpkg cache is
   restore-only and ccache is not used at all: a release never writes a cache
@@ -256,8 +258,9 @@ runs:
           ccache --zero-stats
         fi
         # A build that writes no cache is the release build: it links with the
-        # toolchain's own linker, not a faster one (PRISMATIX_FAST_LINK).
-        if [[ "$PX_CCACHE" != "true" ]]; then compilers+=(-DPRISMATIX_FAST_LINK=OFF); fi
+        # toolchain's own linker, not a faster one (PRISMATIX_FAST_LINK), and
+        # compiles every source on its own (PRISMATIX_UNITY_BUILD).
+        if [[ "$PX_CCACHE" != "true" ]]; then compilers+=(-DPRISMATIX_FAST_LINK=OFF -DPRISMATIX_UNITY_BUILD=OFF); fi
         cmake -S . -B "${{ inputs.build-dir }}" -G Ninja \
           -DCMAKE_BUILD_TYPE="${{ inputs.build-type }}" \
           "${compilers[@]}" \
@@ -291,6 +294,11 @@ runs:
         # for local builds until a runner has verified it (PRISMATIX_FAST_LINK,
         # README, Building the engine). A release must not change linker.
         $compilers += "-DPRISMATIX_FAST_LINK=OFF"
+        # MSVC builds compile the runtime libraries in unity batches
+        # (PRISMATIX_UNITY_BUILD=AUTO), which is how CI checks that the
+        # batches compile; a release (no compiler cache) compiles every
+        # source on its own.
+        if ($env:PX_CCACHE -ne 'true') { $compilers += "-DPRISMATIX_UNITY_BUILD=OFF" }
         cmake -S . -B "${{ inputs.build-dir }}" -G Ninja `
           "-DCMAKE_BUILD_TYPE=${{ inputs.build-type }}" `
           @compilers `

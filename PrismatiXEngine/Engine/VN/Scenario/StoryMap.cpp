@@ -47,7 +47,8 @@ Status ConnectStoryTarget(ScenarioDocument& source,const StatementId& statement,
     if(port.empty()||target.scenario.Empty()||target.entry.Empty())return StoryError("PXSTORY7701","Story target is incomplete",statement);
     const auto node=std::find_if(source.nodes.begin(),source.nodes.end(),[&](const auto& value){return value.id==statement;});
     if(node==source.nodes.end())return StoryError("PXSTORY7702","Source statement does not exist",statement);
-    if(node->command!="choice"&&node->command!="jump"&&node->command!="call")return StoryError("PXSTORY7703","Only Choice, Jump, and Call nodes expose Story Map targets",statement);
+    if (node->command != "choice" && node->command != "jump" && node->command != "call")
+        return StoryError("PXSTORY7703", "Only Choice, Jump, and Call nodes expose Story Map targets", statement);
     node->parameters[Key(port,"Scenario")]=ResourceRefValue{target.scenario,target.lastKnownPath};
     node->parameters[Key(port,"Entry")]=target.entry;
     return Status::Ok();

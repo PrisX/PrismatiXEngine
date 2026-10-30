@@ -266,7 +266,8 @@ public:
     [[nodiscard]] std::uint64_t GeometryBatchItems() const {
         return m_geometryBatchItems;
     }
-    Rect DrawImageAuto(const std::string& path, DisplayMode mode, std::uint8_t alpha = 255, int offsetX = 0, int offsetY = 0, float scale = 1.0f, Shadow shadow = {});
+    Rect DrawImageAuto(const std::string& path, DisplayMode mode, std::uint8_t alpha = 255, int offsetX = 0,
+                       int offsetY = 0, float scale = 1.0f, Shadow shadow = {});
 
     void DrawText(const std::string& text, float x, float y, const std::string& fontPath, int size, Color color, std::uint8_t alpha = 255, int wrap = 0);
     // Centre puts the letters in the middle of `bounds`, not the line box:
@@ -290,7 +291,9 @@ public:
     // size and reference; cached.
     [[nodiscard]] float OpticalCenterOffset(std::string_view text, const std::string& fontPath,
                                             int size);
-    void DrawTextOutline(const std::string& text, float x, float y, const std::string& fontPath, int size, Color textColor, Color outlineColor, int outlineSize, std::uint8_t alpha = 255, bool shadow = false, int wrap = 0);
+    void DrawTextOutline(const std::string& text, float x, float y, const std::string& fontPath, int size,
+                         Color textColor, Color outlineColor, int outlineSize, std::uint8_t alpha = 255,
+                         bool shadow = false, int wrap = 0);
     [[nodiscard]] Vec2 MeasureText(const std::string& text, const std::string& fontPath, int size, int wrap = 0);
     [[nodiscard]] text::TextLayout LayoutText(
         const std::string& text, const std::string& fontPath, int size,

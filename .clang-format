@@ -1,27 +1,21 @@
+# The C++ style for new and edited code (clang-format 18 or later). Existing
+# files are not reformatted wholesale: format the lines you change
+# (`git clang-format`, or clang-format --lines). scripts/check-source-layout.mjs
+# fails on lines over 160 characters and files over 1,500 lines that are not
+# in its allow-list.
 BasedOnStyle: Google
-
 IndentWidth: 4
 TabWidth: 4
-AccessModifierOffset: -4
 UseTab: Never
-
-ColumnLimit: 256
-
+AccessModifierOffset: -4
+ColumnLimit: 120
 PointerAlignment: Left
-
-BreakBeforeBraces: Custom
-
-BraceWrapping:
-  BeforeElse: true
-
+DerivePointerAlignment: false
 IndentCaseLabels: true
-
-AllowShortIfStatementsOnASingleLine: true
-
-Cpp11BracedListStyle: false
-
-BinPackArguments: false
-BinPackParameters: false
-
-AllowAllArgumentsOnNextLine: true
-AlignAfterOpenBracket: BlockIndent
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: Inline
+Cpp11BracedListStyle: true
+# The order of includes is deliberate in places (<windows.h> after NOMINMAX).
+SortIncludes: Never
+IncludeBlocks: Preserve

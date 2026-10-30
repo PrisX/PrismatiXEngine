@@ -58,7 +58,10 @@ public:
         m_playExternalAnimation=std::move(play);m_externalAnimationPlaying=std::move(playing);
         m_behaviors.SetServices(BehaviorServices());
     }
-    void SetExternalUIAnimationClipResolver(UIAnimationController::ExternalClipResolver resolver){m_animationResolver=std::move(resolver);if(m_animationController)m_animationController->SetExternalClipResolver(m_animationResolver);}
+    void SetExternalUIAnimationClipResolver(UIAnimationController::ExternalClipResolver resolver) {
+        m_animationResolver = std::move(resolver);
+        if (m_animationController) m_animationController->SetExternalClipResolver(m_animationResolver);
+    }
     void SetControlRuntimeConfigurator(std::function<void(Control&)> configure);
     // Motion audio is a UI-context service, not a per-control host hook.
     // Existing and subsequently installed MotionRect controls use this sink.

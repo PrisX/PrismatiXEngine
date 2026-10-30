@@ -35,7 +35,12 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <Windows.h>
 #endif
 
@@ -869,7 +874,7 @@ static PreverifiedOverlayBase VerifyBaseForOverlay(
         result.error = "Base package changed during content verification";
         return result;
     }
-    result.archives = std::move(*after);
+    result.archives = *after;
     return result;
 }
 

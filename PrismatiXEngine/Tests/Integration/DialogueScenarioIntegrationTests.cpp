@@ -295,7 +295,9 @@ void TestCommandSchemaAndScenarioRoundTrip() {
     Check(static_cast<bool>(reparsed), "Scenario document should parse after serialization");
     if (reparsed) {
         Check(px::vn::scenario::WriteScenario(reparsed.Value()) == first, "Scenario serialization should be deterministic");
-        Check(reparsed.Value().nodes.size() == 2 && reparsed.Value().nodes[1].parameters.at("add").Type() == px::VariantType::Integer, "Scenario should preserve typed command parameters");
+        Check(reparsed.Value().nodes.size() == 2 &&
+                  reparsed.Value().nodes[1].parameters.at("add").Type() == px::VariantType::Integer,
+              "Scenario should preserve typed command parameters");
     }
     const auto program = px::vn::scenario::CompileScenario(scenario);
     Check(program.errors.empty(), "strict Scenario should compile directly to VM instructions");
@@ -313,7 +315,8 @@ void TestTypedExpressions() {
         return std::nullopt;
     };
     const auto evaluated = px::vn::EvaluateExpression(expression, variables);
-    Check(evaluated && evaluated.Value().TryGet<bool>() && *evaluated.Value().TryGet<bool>(), "typed expression should evaluate bool, number, and string operands");
+    Check(evaluated && evaluated.Value().TryGet<bool>() && *evaluated.Value().TryGet<bool>(),
+          "typed expression should evaluate bool, number, and string operands");
 
     const px::vn::Value encoded = px::vn::ExpressionToValue(expression);
     const auto decoded = px::vn::ExpressionFromValue(encoded);
@@ -325,7 +328,9 @@ void TestTypedExpressions() {
     px::vn::scenario::ScenarioNode condition;
     condition.id = px::Uuid::FromName("condition-node");
     condition.command = "branch";
-    condition.parameters["expression"] = px::vn::ExpressionToValue(px::vn::Expression::Binary(px::vn::ExpressionOperator::GreaterEqual, px::vn::Expression::Variable("affection"), px::vn::Expression::Literal(3)));
+    condition.parameters["expression"] = px::vn::ExpressionToValue(
+        px::vn::Expression::Binary(px::vn::ExpressionOperator::GreaterEqual, px::vn::Expression::Variable("affection"),
+                                   px::vn::Expression::Literal(3)));
     px::vn::scenario::ScenarioNode end{ px::Uuid::FromName("condition-end"), "chapter", { { "title", std::string("End") } } };
     expressionScenario.entry = condition.id;
     expressionScenario.nodes = { condition, end };
@@ -333,14 +338,20 @@ void TestTypedExpressions() {
     expressionScenario.edges.push_back({ px::Uuid::FromName("condition-false"), condition.id, "false", end.id, "in" });
     Check(px::vn::scenario::ValidateScenario(expressionScenario).Valid(), "typed condition should satisfy the strict shared command schema");
     const auto scenarioProgram = px::vn::scenario::CompileScenario(expressionScenario);
-    const auto typedIf = std::find_if(scenarioProgram.code.begin(), scenarioProgram.code.end(), [](const px::vn::Command& command) { return command.type == "branch"; });
-    Check(scenarioProgram.errors.empty() && typedIf != scenarioProgram.code.end() && typedIf->FindTyped("expression"), "Scenario IR should compile directly into VM code without a text projection round-trip");
+    const auto typedIf = std::find_if(scenarioProgram.code.begin(), scenarioProgram.code.end(),
+                                      [](const px::vn::Command& command) { return command.type == "branch"; });
+    Check(scenarioProgram.errors.empty() && typedIf != scenarioProgram.code.end() && typedIf->FindTyped("expression"),
+          "Scenario IR should compile directly into VM code without a text projection round-trip");
 
     px::vn::VariableStore store;
     store.SetValue("route", px::vn::Value("alice"));
     store.SetValue("flags", px::vn::Value(px::vn::ValueList{ true, "seen" }), px::vn::VariableScope::Profile);
-    const auto fromStore = store.Evaluate(px::vn::Expression::Binary(px::vn::ExpressionOperator::Equal, px::vn::Expression::Variable("route"), px::vn::Expression::Literal("alice")));
-    Check(fromStore && fromStore.Value().TryGet<bool>() && *fromStore.Value().TryGet<bool>() && store.ProfileKeys().contains("flags"), "variable store should retain typed list/map/string values with explicit scope");
+    const auto fromStore = store.Evaluate(px::vn::Expression::Binary(px::vn::ExpressionOperator::Equal,
+                                                                     px::vn::Expression::Variable("route"),
+                                                                     px::vn::Expression::Literal("alice")));
+    Check(fromStore && fromStore.Value().TryGet<bool>() && *fromStore.Value().TryGet<bool>() &&
+              store.ProfileKeys().contains("flags"),
+          "variable store should retain typed list/map/string values with explicit scope");
 }
 
 
@@ -354,15 +365,18 @@ void TestStoryMap() {
     source.entry = jump.id;
     source.nodes.push_back(jump);
     const px::vn::scenario::StoryTarget target{ px::Uuid::FromName("story-target"), px::Uuid::FromName("story-entry"), "Content/Scenario/target.pxscenario" };
-    Check(source.nodes.front().parameters.empty() && px::vn::scenario::ConnectStoryTarget(source, jump.id, "target", target), "Story Map connection should update the source Scenario explicitly");
+    Check(source.nodes.front().parameters.empty() &&
+              px::vn::scenario::ConnectStoryTarget(source, jump.id, "target", target),
+          "Story Map connection should update the source Scenario explicitly");
     const auto links = px::vn::scenario::DeriveStoryLinks(source);
     const auto program = px::vn::scenario::CompileScenario(source);
     const auto runtimeJump = std::find_if(program.code.begin(), program.code.end(), [](const px::vn::Command& command) { return command.type == "jump"; });
-    Check(
-        links.size() == 1 && links.front().target.scenario == target.scenario && runtimeJump != program.code.end() && runtimeJump->Get("target").starts_with("Content/Scenario/target.pxscenario#"),
-        "Story Map should be derived from ResourceId targets and compile to an entry route"
-    );
-    Check(px::vn::scenario::DisconnectStoryTarget(source, jump.id, "target") && px::vn::scenario::DeriveStoryLinks(source).empty(), "deleting a Story Map link should clear the explicit source target");
+    Check(links.size() == 1 && links.front().target.scenario == target.scenario && runtimeJump != program.code.end() &&
+              runtimeJump->Get("target").starts_with("Content/Scenario/target.pxscenario#"),
+          "Story Map should be derived from ResourceId targets and compile to an entry route");
+    Check(px::vn::scenario::DisconnectStoryTarget(source, jump.id, "target") &&
+              px::vn::scenario::DeriveStoryLinks(source).empty(),
+          "deleting a Story Map link should clear the explicit source target");
 }
 
 px::Variant ContractValue(const px::vn::CommandParameterDescriptor& parameter) {
@@ -381,7 +395,9 @@ px::Variant ContractValue(const px::vn::CommandParameterDescriptor& parameter) {
         case px::VariantType::ResourceRef:
             return px::ResourceRefValue{ px::Uuid::Random(), "Content/test.asset" };
         case px::VariantType::Object:
-            return parameter.widget == px::vn::CommandEditorWidget::Expression ? px::vn::ExpressionToValue(px::vn::Expression::Literal(true)) : px::VariantObject{};
+            return parameter.widget == px::vn::CommandEditorWidget::Expression
+                       ? px::vn::ExpressionToValue(px::vn::Expression::Literal(true))
+                       : px::VariantObject{};
         case px::VariantType::Array:
             return px::VariantArray{};
         case px::VariantType::Uuid:
@@ -540,16 +556,17 @@ void TestVisualGraphControlFlowContract() {
     ScenarioNode resultB{ px::Uuid::Random(), "chapter", { { "title", std::string("B result") } } };
     document.entry = first.id;
     document.nodes = { resultB, first, resultA, second };
-    document.edges = { { px::Uuid::Random(), first.id, "flow", second.id, "in" }, { px::Uuid::Random(), first.id, "choice", resultA.id, "in" }, { px::Uuid::Random(), second.id, "choice", resultB.id, "in" } };
+    document.edges = {{px::Uuid::Random(), first.id, "flow", second.id, "in"},
+                      {px::Uuid::Random(), first.id, "choice", resultA.id, "in"},
+                      {px::Uuid::Random(), second.id, "choice", resultB.id, "in"}};
     Check(ValidateScenario(document).Valid(), "linked visual Choice nodes should validate");
     const auto program = CompileScenario(document);
     std::vector<const px::vn::Command*> choices;
     for (const auto& command : program.code)
         if (command.type == "choice") choices.push_back(&command);
-    Check(
-        choices.size() == 2 && choices[0]->Get("text") == "A" && choices[1]->Get("text") == "B" && !choices[0]->Get("target").empty() && !choices[1]->Get("target").empty(),
-        "visual Choice flow order and branch targets must compile independently of storage order"
-    );
+    Check(choices.size() == 2 && choices[0]->Get("text") == "A" && choices[1]->Get("text") == "B" &&
+              !choices[0]->Get("target").empty() && !choices[1]->Get("target").empty(),
+          "visual Choice flow order and branch targets must compile independently of storage order");
 
     ScenarioDocument branchDocument;
     branchDocument.id = px::Uuid::Random();
@@ -560,7 +577,9 @@ void TestVisualGraphControlFlowContract() {
     branchDocument.edges = { { px::Uuid::Random(), branch.id, "true", resultA.id, "in" }, { px::Uuid::Random(), branch.id, "false", resultB.id, "in" } };
     const auto branchProgram = CompileScenario(branchDocument);
     const auto runtimeBranch = std::find_if(branchProgram.code.begin(), branchProgram.code.end(), [](const auto& command) { return command.type == "branch"; });
-    Check(ValidateScenario(branchDocument).Valid() && runtimeBranch != branchProgram.code.end() && !runtimeBranch->Get("trueTarget").empty() && !runtimeBranch->Get("falseTarget").empty(), "If True/False ports must compile to explicit runtime targets");
+    Check(ValidateScenario(branchDocument).Valid() && runtimeBranch != branchProgram.code.end() &&
+              !runtimeBranch->Get("trueTarget").empty() && !runtimeBranch->Get("falseTarget").empty(),
+          "If True/False ports must compile to explicit runtime targets");
 }
 
 

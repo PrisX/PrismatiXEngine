@@ -105,7 +105,7 @@ void VirtualizedView::Recycle(const std::string& key) {
             m_source->Unbind(key, *item);
     auto node = RemoveChild(it->second); m_realized.erase(it);
     if (node) if (auto* control = dynamic_cast<Control*>(node.get())) {
-        node.release(); m_pool.emplace_back(control);
+        (void)node.release(); m_pool.emplace_back(control);
     }
 }
 
@@ -195,7 +195,11 @@ Status VirtualizedView::Synchronize(Rect viewport) {
     return Status::Ok();
 }
 
-void VirtualizedView::ArrangeOverride(Rect finalRect) { const Status status=Synchronize(finalRect);if(!status)for(const auto& diagnostic:status.Diagnostics())diag::Emit(diagnostic); }
+void VirtualizedView::ArrangeOverride(Rect finalRect) {
+    const Status status = Synchronize(finalRect);
+    if (!status)
+        for (const auto& diagnostic : status.Diagnostics()) diag::Emit(diagnostic);
+}
 
 void VirtualizedView::HandleEvent(UIEvent& event) {
     if (!m_placedItems && event.type == UIEventType::Scroll) {
@@ -203,7 +207,12 @@ void VirtualizedView::HandleEvent(UIEvent& event) {
     }
 }
 
-void VirtualizedView::Draw(graphics::Renderer2D& renderer,const Theme& theme){if(GetVisibility()!=Visibility::Visible)return;renderer.PushClip(LayoutRect());Control::Draw(renderer,theme);renderer.PopClip();}
+void VirtualizedView::Draw(graphics::Renderer2D& renderer, const Theme& theme) {
+    if (GetVisibility() != Visibility::Visible) return;
+    renderer.PushClip(LayoutRect());
+    Control::Draw(renderer, theme);
+    renderer.PopClip();
+}
 
 std::optional<std::map<std::size_t, std::vector<double>>>
 ParseChoiceRows(const std::string_view rows) {

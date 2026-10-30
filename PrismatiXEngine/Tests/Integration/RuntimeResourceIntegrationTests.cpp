@@ -570,7 +570,10 @@ void TestStyleStateKeysParseStrictly() {
 
 void TestDesignerRewriteContracts() {
     px::ui::StyleThemeData theme;
-    px::ui::TokenDefinition token{ .id = px::Uuid::FromName("accent"), .displayName = "Accent", .type = px::VariantType::Color, .value = px::ui::StyleValue::Literal(px::Color{ 10, 20, 30, 255 }) };
+    px::ui::TokenDefinition token{.id = px::Uuid::FromName("accent"),
+                                  .displayName = "Accent",
+                                  .type = px::VariantType::Color,
+                                  .value = px::ui::StyleValue::Literal(px::Color{10, 20, 30, 255})};
     Check(theme.UpsertToken(token), "style token should register");
     px::ui::StyleDefinition style;
     style.id = px::Uuid::FromName("primary-style");
@@ -586,10 +589,12 @@ void TestDesignerRewriteContracts() {
     px::ui::StylePropertyRegistry properties;
     px::ui::StyleResolver resolver;
     const auto resolved = resolver.Resolve(theme, request, properties);
-    Check(resolved && resolved.Value().Find("background.color") && resolved.Value().Find("background.color")->tokenChain.size() == 1, "style resolver must preserve token source trace");
-    Check(
-        properties.RuntimeSupports("background.color", "Button") && properties.RuntimeSupports("padding", "Button") && !properties.RuntimeSupports("opacity", "Button"), "Style Inspector support must match the explicit renderer-backed property allowlist"
-    );
+    Check(resolved && resolved.Value().Find("background.color") &&
+              resolved.Value().Find("background.color")->tokenChain.size() == 1,
+          "style resolver must preserve token source trace");
+    Check(properties.RuntimeSupports("background.color", "Button") && properties.RuntimeSupports("padding", "Button") &&
+              !properties.RuntimeSupports("opacity", "Button"),
+          "Style Inspector support must match the explicit renderer-backed property allowlist");
     bool styleSupportExact = true;
     const auto mapped = px::ui::RuntimeMappedStyleProperties();
     for (const auto* descriptor : properties.Descriptors()) {
@@ -600,10 +605,9 @@ void TestDesignerRewriteContracts() {
     Check(px::ui::RegisterBuiltinUITypes(), "UI metadata contracts require registered builtin types");
     const auto* offsets = px::TypeRegistry::Global().FindProperty("Button", "offsets");
     const auto* text = px::TypeRegistry::Global().FindProperty("Button", "text");
-    Check(
-        offsets && offsets->ownership == px::PropertyOwnership::ParentLayout && px::HasImpact(offsets->impact, px::PropertyImpact::Layout) && text && text->bindable && text->animatable,
-        "Inspector layout ownership and edit capabilities must come from PropertyInfo metadata"
-    );
+    Check(offsets && offsets->ownership == px::PropertyOwnership::ParentLayout &&
+              px::HasImpact(offsets->impact, px::PropertyImpact::Layout) && text && text->bindable && text->animatable,
+          "Inspector layout ownership and edit capabilities must come from PropertyInfo metadata");
     px::ui::ActionInvocation action{ .action = "choice.select", .arguments = { { "index", std::int64_t{ 2 } } } };
     Check(static_cast<bool>(px::ui::ActionCatalog::Global().ValidateAndNormalize(action)), "typed action arguments must validate");
     action.arguments["index"] = std::string("bad");
@@ -619,13 +623,16 @@ void TestExpandedControlMetadataAndTransforms() {
         Check(type && type->designer && type->designer->paletteVisible, "new built-in controls must expose palette metadata");
         Check(static_cast<bool>(registry.Create(name)), "new built-in controls must be constructible from metadata");
     }
-    Check(registry.FindSignal("OptionButton", "itemSelected") && registry.FindSignal("SpinBox", "valueChanged") && registry.FindSignal("TextEdit", "textChanged"), "new control signals must expose named typed metadata");
+    Check(registry.FindSignal("OptionButton", "itemSelected") && registry.FindSignal("SpinBox", "valueChanged") &&
+              registry.FindSignal("TextEdit", "textChanged"),
+          "new control signals must expose named typed metadata");
     px::ui::Control transformed;
     transformed.Arrange({ 10, 10, 20, 10 });
     transformed.SetPivot({ .5f, .5f });
     transformed.SetScale({ 2, 2 });
     transformed.SetRotation(90);
-    Check(transformed.HitTest({ 20, 15 }) && transformed.HitTest({ 20, 30 }) && !transformed.HitTest({ 50, 50 }), "Control hit testing must match pivot, scale, and rotation");
+    Check(transformed.HitTest({20, 15}) && transformed.HitTest({20, 30}) && !transformed.HitTest({50, 50}),
+          "Control hit testing must match pivot, scale, and rotation");
     transformed.SetTranslation({100,25});
     Check(transformed.HitTest({120,40}) && !transformed.HitTest({20,15}),
           "Control hit testing must invert animated translation");

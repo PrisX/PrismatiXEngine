@@ -47,7 +47,7 @@ bool ExecutableOperationKind(const std::string_view kind) {
     return false;
 }
 
-bool KnownRootField(const std::string_view key) {
+bool KnownIrRootField(const std::string_view key) {
     return key == "format" || key == "schemaRevision" ||
            key == "documentId" || key == "committedRevision" ||
            key == "operations";
@@ -59,7 +59,7 @@ bool KnownOperationField(const std::string_view key) {
            key == "arguments";
 }
 
-void AddDiagnostic(RuntimeIrParseResult& result, std::string code,
+void AddIrDiagnostic(RuntimeIrParseResult& result, std::string code,
                    std::string message, const std::size_t operationIndex = 0) {
     result.diagnostics.push_back(
         {std::move(code), std::move(message), operationIndex});
@@ -623,29 +623,29 @@ std::string SerializeRuntimeIr(const RuntimeIrDocument& document) {
 RuntimeIrParseResult ParseRuntimeIr(const std::string_view text) {
     RuntimeIrParseResult result;
     if (text.size() > kMaxRuntimeIrBytes) {
-        AddDiagnostic(result, "PXSDKIR1007", "Runtime IR exceeds the size limit");
+        AddIrDiagnostic(result, "PXSDKIR1007", "Runtime IR exceeds the size limit");
         return result;
     }
     if (binary::LooksBinary(text)) return ParseBinaryRuntimeIr(text);
     RuntimeIrReader reader;
     const bool parsed = Json::sax_parse(text, &reader);
     if (!parsed || !reader.rootIsObject) {
-        AddDiagnostic(result, "PXSDKIR1001", "Runtime IR must be a JSON object");
+        AddIrDiagnostic(result, "PXSDKIR1001", "Runtime IR must be a JSON object");
         return result;
     }
     Json& root = reader.root;
     for (auto field = root.begin(); field != root.end(); ++field) {
-        if (!KnownRootField(field.key()))
-            AddDiagnostic(result, "PXSDKIR1008",
+        if (!KnownIrRootField(field.key()))
+            AddIrDiagnostic(result, "PXSDKIR1008",
                           "Unknown Runtime IR field: " + field.key());
     }
     if (root.value("format", std::string{}) != "PrismatiXRuntimeIR") {
-        AddDiagnostic(result, "PXSDKIR1002", "Runtime IR format is not PrismatiXRuntimeIR");
+        AddIrDiagnostic(result, "PXSDKIR1002", "Runtime IR format is not PrismatiXRuntimeIR");
     }
     const auto revision = root.find("schemaRevision");
     if (revision == root.end() || !revision->is_number_unsigned() ||
         revision->get<std::uint32_t>() != 1) {
-        AddDiagnostic(result, "PXSDKIR1003",
+        AddIrDiagnostic(result, "PXSDKIR1003",
                       revision != root.end() && revision->is_number_unsigned()
                           ? "Unsupported Runtime IR schema revision " +
                                 std::to_string(revision->get<std::uint64_t>()) +
@@ -653,21 +653,21 @@ RuntimeIrParseResult ParseRuntimeIr(const std::string_view text) {
                           : "Unsupported Runtime IR schema revision");
     }
     if (!ReadRequiredString(root, "documentId", result.document.documentId)) {
-        AddDiagnostic(result, "PXSDKIR1004", "Runtime IR documentId is required");
+        AddIrDiagnostic(result, "PXSDKIR1004", "Runtime IR documentId is required");
     }
     const auto committedRevision = root.find("committedRevision");
     if (committedRevision == root.end() || !committedRevision->is_number_unsigned()) {
-        AddDiagnostic(result, "PXSDKIR1005", "Runtime IR committedRevision is required");
+        AddIrDiagnostic(result, "PXSDKIR1005", "Runtime IR committedRevision is required");
     } else {
         result.document.committedRevision = committedRevision->get<std::uint64_t>();
     }
 
     if (!reader.sawOperations || !reader.operationsIsArray) {
-        AddDiagnostic(result, "PXSDKIR1006", "Runtime IR operations must be an array");
+        AddIrDiagnostic(result, "PXSDKIR1006", "Runtime IR operations must be an array");
         return result;
     }
     if (reader.tooManyOperations) {
-        AddDiagnostic(result, "PXSDKIR1009",
+        AddIrDiagnostic(result, "PXSDKIR1009",
                       "Runtime IR operation count exceeds the limit");
         return result;
     }

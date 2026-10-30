@@ -24,7 +24,7 @@ void Add(SourceMapParseResult& result, std::string code, std::string message,
         {std::move(code), std::move(message), mappingIndex});
 }
 
-bool KnownRootField(const std::string_view key) {
+bool KnownSourceMapRootField(const std::string_view key) {
     return key == "format" || key == "schemaRevision" ||
            key == "documentId" || key == "mappings";
 }
@@ -241,7 +241,7 @@ SourceMapParseResult ParseSourceMap(const std::string_view text) {
         return result;
     }
     for (auto field = root.begin(); field != root.end(); ++field) {
-        if (!KnownRootField(field.key())) {
+        if (!KnownSourceMapRootField(field.key())) {
             Add(result, "PXSDKMAP1108", "Unknown source map field: " + field.key());
         }
     }

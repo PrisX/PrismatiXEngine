@@ -1,4 +1,5 @@
 #include "Engine/SDK/GameCatalogResources.h"
+#include "Engine/SDK/ResourceRules.h"
 
 #include <algorithm>
 #include <cctype>
@@ -17,8 +18,6 @@ namespace {
 constexpr std::size_t kMaxCatalogBytes = 16 * 1024 * 1024;
 constexpr std::size_t kMaxEntries = 1'000'000;
 constexpr std::size_t kMaxTextBytes = 4096;
-constexpr std::size_t kMaxProjectManifestBytes = 16 * 1024 * 1024;
-constexpr std::size_t kMaxAssets = 1'000'000;
 
 using Json = nlohmann::json;
 
@@ -49,40 +48,14 @@ std::string Trim(const std::string_view value) {
     return std::string(value.substr(first, last - first + 1));
 }
 
-void Add(GameCatalogResourcesLoadResult& result, std::string code, std::string message, const std::string& path, const int line = 0, std::string nodeId = {}, std::string property = {}) {
-    result.diagnostics.push_back({ .code = std::move(code), .message = std::move(message), .path = path, .nodeId = std::move(nodeId), .property = std::move(property), .line = line });
-}
-
-bool IsUuid(const std::string_view value) {
-    if (value.size() != 36 || value[8] != '-' || value[13] != '-' || value[18] != '-' || value[23] != '-') {
-        return false;
-    }
-    for (std::size_t index = 0; index < value.size(); ++index) {
-        if (index == 8 || index == 13 || index == 18 || index == 23) continue;
-        if (std::isxdigit(static_cast<unsigned char>(value[index])) == 0) return false;
-    }
-    return true;
-}
-
-bool IsSafeUri(const std::string_view path) {
-    if (path.empty() || path.size() > kMaxTextBytes || path.front() == '/' ||
-        path.find('\\') != std::string_view::npos ||
-        path.find(':') != std::string_view::npos) {
-        return false;
-    }
-    std::size_t start = 0;
-    while (start < path.size()) {
-        const auto end = path.find('/', start);
-        const auto component = path.substr(
-            start, end == std::string_view::npos ? path.size() - start
-                                                  : end - start);
-        if (component.empty() || component == "." || component == "..") {
-            return false;
-        }
-        if (end == std::string_view::npos) break;
-        start = end + 1;
-    }
-    return true;
+void Add(GameCatalogResourcesLoadResult& result, std::string code, std::string message, const std::string& path,
+         const int line = 0, std::string nodeId = {}, std::string property = {}) {
+    result.diagnostics.push_back({.code = std::move(code),
+                                  .message = std::move(message),
+                                  .path = path,
+                                  .nodeId = std::move(nodeId),
+                                  .property = std::move(property),
+                                  .line = line});
 }
 
 std::string ParseQuoted(const std::string_view value, bool& valid) {
@@ -146,13 +119,14 @@ std::vector<std::string> SplitArguments(const std::string_view body) {
     return result;
 }
 
-const RawProperty* Property(const RawNode& node, const char* key) {
+const RawProperty* NodeProperty(const RawNode& node, const char* key) {
     const auto found = node.properties.find(key);
     return found == node.properties.end() ? nullptr : &found->second;
 }
 
-bool ReadString(GameCatalogResourcesLoadResult& result, const RawNode& node, const char* key, std::string& output, const std::string& path, const bool required) {
-    const auto* property = Property(node, key);
+bool ReadNodeString(GameCatalogResourcesLoadResult& result, const RawNode& node, const char* key, std::string& output,
+                    const std::string& path, const bool required) {
+    const auto* property = NodeProperty(node, key);
     if (!property) {
         if (required) {
             Add(result, "PXCAT1010", node.type + " requires a non-empty '" + key + "' string", path, node.line, node.id, key);
@@ -162,7 +136,10 @@ bool ReadString(GameCatalogResourcesLoadResult& result, const RawNode& node, con
     bool valid = false;
     auto value = ParseQuoted(property->value, valid);
     if (!valid || value.size() > kMaxTextBytes || (required && Trim(value).empty())) {
-        Add(result, required ? "PXCAT1010" : "PXCAT1011", std::string(node.type) + " '" + key + (required ? "' must be a non-empty bounded string" : "' must be a bounded string when present"), path, property->line, node.id, key);
+        Add(result, required ? "PXCAT1010" : "PXCAT1011",
+            std::string(node.type) + " '" + key +
+                (required ? "' must be a non-empty bounded string" : "' must be a bounded string when present"),
+            path, property->line, node.id, key);
         return false;
     }
     output = std::move(value);
@@ -170,11 +147,12 @@ bool ReadString(GameCatalogResourcesLoadResult& result, const RawNode& node, con
 }
 
 bool ReadInteger(GameCatalogResourcesLoadResult& result, const RawNode& node, const char* key, int& output, const std::string& path) {
-    const auto* property = Property(node, key);
+    const auto* property = NodeProperty(node, key);
     if (!property) return true;
     std::int64_t value = 0;
     const auto parsed = std::from_chars(property->value.data(), property->value.data() + property->value.size(), value);
-    if (parsed.ec != std::errc{} || parsed.ptr != property->value.data() + property->value.size() || value < (std::numeric_limits<int>::min)() || value > (std::numeric_limits<int>::max)()) {
+    if (parsed.ec != std::errc{} || parsed.ptr != property->value.data() + property->value.size() ||
+        value < (std::numeric_limits<int>::min)() || value > (std::numeric_limits<int>::max)()) {
         Add(result, "PXCAT1012", std::string(node.type) + " '" + key + "' must be a 32-bit integer when present", path, property->line, node.id, key);
         return false;
     }
@@ -183,7 +161,7 @@ bool ReadInteger(GameCatalogResourcesLoadResult& result, const RawNode& node, co
 }
 
 bool ReadBoolean(GameCatalogResourcesLoadResult& result, const RawNode& node, const char* key, bool& output, const std::string& path) {
-    const auto* property = Property(node, key);
+    const auto* property = NodeProperty(node, key);
     if (!property) return true;
     if (property->value == "true") {
         output = true;
@@ -202,7 +180,7 @@ bool ReadAssetReference(
     const char* key, GameCatalogAssetReference& output,
     const std::string& path, const bool required,
     const LegacyGalleryReferencePolicy policy) {
-    const auto* property = Property(node, key);
+    const auto* property = NodeProperty(node, key);
     if (!property) {
         if (required) {
             Add(result, "PXCAT1010",
@@ -227,8 +205,8 @@ bool ReadAssetReference(
             arguments.size() == 2
                 ? ParseQuoted(arguments[1], pathValid)
                 : std::string{};
-        if (arguments.size() != 2 || !idValid || !pathValid || !IsUuid(id) ||
-            (!hint.empty() && !IsSafeUri(hint))) {
+        if (arguments.size() != 2 || !idValid || !pathValid || !rules::IsUuidText(id) ||
+            (!hint.empty() && !rules::IsSafeRelativeUri(hint))) {
             Add(result, "PXCAT1018",
                 std::string(node.type) + " '" + key +
                     "' must be res(\"<uuid>\", \"<project-relative hint>\")",
@@ -241,7 +219,7 @@ bool ReadAssetReference(
 
     bool stringValid = false;
     std::string legacyPath = ParseQuoted(value, stringValid);
-    if (!stringValid || !IsSafeUri(legacyPath)) {
+    if (!stringValid || !rules::IsSafeRelativeUri(legacyPath)) {
         Add(result, "PXCAT1018",
             std::string(node.type) + " '" + key +
                 "' must be a ResourceRef",
@@ -278,7 +256,7 @@ std::optional<std::unordered_map<std::string, ProjectAsset>> ParseProjectAssets(
     GameCatalogResourcesLoadResult& result,
     const std::string_view projectManifest) {
     if (projectManifest.empty() ||
-        projectManifest.size() > kMaxProjectManifestBytes) {
+        projectManifest.size() > rules::kMaxProjectManifestBytes) {
         Add(result, "PXCAT1020",
             "Gallery ResourceRefs require a bounded project.pxproject manifest",
             "project.pxproject");
@@ -298,7 +276,7 @@ std::optional<std::unordered_map<std::string, ProjectAsset>> ParseProjectAssets(
     }
     const auto descriptors = manifest.find("assets");
     if (descriptors == manifest.end() || !descriptors->is_array() ||
-        descriptors->size() > kMaxAssets) {
+        descriptors->size() > rules::kMaxProjectAssets) {
         Add(result, "PXCAT1021",
             "project.pxproject assets must be an array within the contract limit",
             "project.pxproject");
@@ -316,9 +294,9 @@ std::optional<std::unordered_map<std::string, ProjectAsset>> ParseProjectAssets(
         const auto kind = descriptor.is_object() ? descriptor.find("kind")
                                                  : descriptor.end();
         if (!descriptor.is_object() || id == descriptor.end() ||
-            !id->is_string() || !IsUuid(id->get_ref<const std::string&>()) ||
+            !id->is_string() || !rules::IsUuidText(id->get_ref<const std::string&>()) ||
             source == descriptor.end() || !source->is_string() ||
-            !IsSafeUri(source->get_ref<const std::string&>()) ||
+            !rules::IsSafeRelativeUri(source->get_ref<const std::string&>()) ||
             kind == descriptor.end() || !kind->is_string() || kind->empty()) {
             Add(result, "PXCAT1022",
                 "project asset descriptors require UUID id, safe source, and kind",
@@ -404,7 +382,7 @@ GameCatalogResourcesLoadResult LoadGameCatalogResources(
             std::string type;
             std::string extra;
             header >> kind >> version >> id >> type;
-            if (kind != "@pxresource" || version != "4" || !IsUuid(id) || type != "GameCatalog" || (header >> extra)) {
+            if (kind != "@pxresource" || version != "4" || !rules::IsUuidText(id) || type != "GameCatalog" || (header >> extra)) {
                 Add(result, "PXCAT1001", "expected strict '@pxresource 4 <UUID> GameCatalog' header", path, line);
             }
             else {
@@ -433,7 +411,7 @@ GameCatalogResourcesLoadResult LoadGameCatalogResources(
             auto parent = ParseQuoted(parts[1], parentValid);
             auto name = ParseQuoted(parts[2], nameValid);
             auto type = ParseQuoted(parts[3], typeValid);
-            if (!idValid || !parentValid || !nameValid || !typeValid || !IsUuid(id) || (!parent.empty() && !IsUuid(parent))) {
+            if (!idValid || !parentValid || !nameValid || !typeValid || !rules::IsUuidText(id) || (!parent.empty() && !rules::IsUuidText(parent))) {
                 Add(result, "PXCAT1004", "node identity is invalid", path, line, id);
                 activeNode = nullptr;
                 continue;
@@ -441,7 +419,12 @@ GameCatalogResourcesLoadResult LoadGameCatalogResources(
             if (!nodeIds.insert(id).second) {
                 Add(result, "PXCAT1005", "duplicate node UUID: " + id, path, line, id);
             }
-            nodes.push_back({ .id = std::move(id), .parent = std::move(parent), .name = std::move(name), .type = std::move(type), .line = line, .properties = {} });
+            nodes.push_back({.id = std::move(id),
+                             .parent = std::move(parent),
+                             .name = std::move(name),
+                             .type = std::move(type),
+                             .line = line,
+                             .properties = {}});
             activeNode = &nodes.back();
             continue;
         }
@@ -490,16 +473,16 @@ GameCatalogResourcesLoadResult LoadGameCatalogResources(
         if (node.type == "InputBinding") {
             GameCatalogInputBinding value;
             value.nodeId = node.id;
-            const bool key = ReadString(result, node, "key", value.key, path, true);
-            const bool command = ReadString(result, node, "command", value.command, path, true);
-            const bool argument = ReadString(result, node, "argument", value.argument, path, false);
+            const bool key = ReadNodeString(result, node, "key", value.key, path, true);
+            const bool command = ReadNodeString(result, node, "command", value.command, path, true);
+            const bool argument = ReadNodeString(result, node, "argument", value.argument, path, false);
             if (key && command && argument) result.document.inputBindings.push_back(std::move(value));
             continue;
         }
         if (node.type == "Variable") {
             GameCatalogVariable value;
             value.nodeId = node.id;
-            const bool name = ReadString(result, node, "name", value.name, path, true);
+            const bool name = ReadNodeString(result, node, "name", value.name, path, true);
             const bool defaultValue = ReadInteger(result, node, "default", value.defaultValue, path);
             const bool persistent = ReadBoolean(result, node, "persistent", value.persistent, path);
             if (name && !variableNames.insert(value.name).second) {
@@ -518,15 +501,15 @@ GameCatalogResourcesLoadResult LoadGameCatalogResources(
         GameCatalogGalleryItem value;
         value.nodeId = node.id;
         value.sourceLine = node.line;
-        const bool id = ReadString(result, node, "id", value.id, path, true);
-        const bool title = ReadString(result, node, "title", value.title, path, false);
+        const bool id = ReadNodeString(result, node, "id", value.id, path, true);
+        const bool title = ReadNodeString(result, node, "title", value.title, path, false);
         const bool image = ReadAssetReference(
             result, node, "image", value.image, path, true, galleryPolicy);
         GameCatalogAssetReference thumbnailValue;
         const bool thumbnail = ReadAssetReference(
             result, node, "thumbnail", thumbnailValue, path, false,
             galleryPolicy);
-        if (Property(node, "thumbnail") && thumbnail) {
+        if (NodeProperty(node, "thumbnail") && thumbnail) {
             value.thumbnail = std::move(thumbnailValue);
         }
         if (id && !galleryIds.insert(value.id).second) {
@@ -640,8 +623,8 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
             }
             reference.assetId = source["id"].get<std::string>();
             reference.assetPath = source.value("path", std::string{});
-            if (!IsUuid(reference.assetId) ||
-                (!reference.assetPath.empty() && !IsSafeUri(reference.assetPath))) {
+            if (!rules::IsUuidText(reference.assetId) ||
+                (!reference.assetPath.empty() && !rules::IsSafeRelativeUri(reference.assetPath))) {
                 Add(result, "PXCAT1108", "Canonical gallery reference identity/path is invalid", path, 0, itemId, property);
                 return false;
             }

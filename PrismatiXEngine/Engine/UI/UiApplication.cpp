@@ -64,7 +64,10 @@ bool IsBoundedRuntimeJson(const Json& value, const std::size_t depth, std::size_
     }
     if (value.is_object()) {
         if (value.size() > kMaxObjectEntries) return false;
-        return std::ranges::all_of(value.items(), [&](const auto& item) { return !item.key().empty() && item.key().size() <= 256 && IsBoundedRuntimeJson(item.value(), depth + 1, nodes); });
+        return std::ranges::all_of(value.items(), [&](const auto& item) {
+            return !item.key().empty() && item.key().size() <= 256 &&
+                   IsBoundedRuntimeJson(item.value(), depth + 1, nodes);
+        });
     }
     return false;
 }
@@ -91,16 +94,20 @@ std::optional<sdk::UiValue> ComponentValue(const sdk::UiComponentValueType type,
         case sdk::UiComponentValueType::String:
             return value.is_string() ? std::optional<sdk::UiValue>{ value.get<std::string>() } : std::nullopt;
         case sdk::UiComponentValueType::Vec2:
-            if (value.is_object() && value.value("type", std::string{}) == "vec2" && value.contains("x") && value["x"].is_number() && value.contains("y") && value["y"].is_number())
+            if (value.is_object() && value.value("type", std::string{}) == "vec2" && value.contains("x") &&
+                value["x"].is_number() && value.contains("y") && value["y"].is_number())
                 return sdk::UiVec2Value{ value["x"].get<float>(), value["y"].get<float>() };
             return std::nullopt;
         case sdk::UiComponentValueType::Rect:
-            if (value.is_object() && value.value("type", std::string{}) == "rect" && value.contains("x") && value["x"].is_number() && value.contains("y") && value["y"].is_number() && value.contains("width") && value["width"].is_number() &&
-                value.contains("height") && value["height"].is_number())
+            if (value.is_object() && value.value("type", std::string{}) == "rect" && value.contains("x") &&
+                value["x"].is_number() && value.contains("y") && value["y"].is_number() && value.contains("width") &&
+                value["width"].is_number() && value.contains("height") && value["height"].is_number())
                 return sdk::UiRectValue{ value["x"].get<float>(), value["y"].get<float>(), value["width"].get<float>(), value["height"].get<float>() };
             return std::nullopt;
         case sdk::UiComponentValueType::Color:
-            if (value.is_object() && value.value("type", std::string{}) == "color" && value.contains("value") && value["value"].is_string()) return sdk::UiColorValue{ value["value"].get<std::string>() };
+            if (value.is_object() && value.value("type", std::string{}) == "color" && value.contains("value") &&
+                value["value"].is_string())
+                return sdk::UiColorValue{value["value"].get<std::string>()};
             return std::nullopt;
         case sdk::UiComponentValueType::Uuid:
             if (value.is_string()) {
@@ -270,20 +277,27 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
         if (const auto parent = sourceNodes.find(*node.parentId); parent != sourceNodes.end()) cursor = parent->second;
         std::unordered_set<std::string> visited;
         while (cursor && visited.insert(cursor->id).second) {
-            if (cursor->componentInstance) return Result<sdk::UiDocument>::Failure(ApplicationError("PXUISTUDIO2127", "UI document local component structure requires a declared named slot", scenePath, node.id));
+            if (cursor->componentInstance)
+                return Result<sdk::UiDocument>::Failure(ApplicationError(
+                    "PXUISTUDIO2127", "UI document local component structure requires a declared named slot", scenePath,
+                    node.id));
             if (cursor->componentSlot || !cursor->parentId) break;
             const auto parent = sourceNodes.find(*cursor->parentId);
             cursor = parent == sourceNodes.end() ? nullptr : parent->second;
         }
     }
-    if (!loader) return Result<sdk::UiDocument>::Failure(ApplicationError("PXUISTUDIO2110", "UI component instances require a production component loader", scenePath));
+    if (!loader)
+        return Result<sdk::UiDocument>::Failure(ApplicationError(
+            "PXUISTUDIO2110", "UI component instances require a production component loader", scenePath));
 
     constexpr std::size_t kMaxComponentDepth = 32;
     constexpr std::size_t kMaxComponentDocuments = 512;
     constexpr std::size_t kMaxComponentDocumentNodes = 4096;
     constexpr std::size_t kMaxComponentGraphNodes = 65'536;
     constexpr std::size_t kMaxComponentSourceBytes = 8 * 1024 * 1024;
-    if (document.nodes.size() > kMaxComponentGraphNodes) return Result<sdk::UiDocument>::Failure(ApplicationError("PXUISTUDIO2124", "UI component projection exceeds the 65536 node budget", scenePath));
+    if (document.nodes.size() > kMaxComponentGraphNodes)
+        return Result<sdk::UiDocument>::Failure(
+            ApplicationError("PXUISTUDIO2124", "UI component projection exceeds the 65536 node budget", scenePath));
 
     struct CachedComponent {
         sdk::UiComponentDocument document;
@@ -315,7 +329,9 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
             return nullptr;
         }
         if (sourceDocument->json.size() > kMaxComponentSourceBytes) {
-            diagnostics.push_back(ApplicationError("PXUISTUDIO2125", "UI component source exceeds the 8 MiB byte budget: " + componentId, sourceDocument->sourcePath));
+            diagnostics.push_back(ApplicationError("PXUISTUDIO2125",
+                                                   "UI component source exceeds the 8 MiB byte budget: " + componentId,
+                                                   sourceDocument->sourcePath));
             return nullptr;
         }
         const auto parsed = sdk::ParseUiComponent(sourceDocument->json);
@@ -325,7 +341,9 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
             return nullptr;
         }
         if (parsed.document.content.id != componentId) {
-            diagnostics.push_back(ApplicationError("PXUISTUDIO2112", "UI component source identity does not match request: " + componentId, sourceDocument->sourcePath));
+            diagnostics.push_back(ApplicationError(
+                "PXUISTUDIO2112", "UI component source identity does not match request: " + componentId,
+                sourceDocument->sourcePath));
             return nullptr;
         }
         if (parsed.document.content.nodes.size() > kMaxComponentDocumentNodes) {
@@ -357,7 +375,9 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
         }
         for (const auto& sourceNode : component.document.content.nodes) {
             if (!mapped.contains(sourceNode.id)) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2114", "UI component instance is missing source node: " + sourceNode.id, scenePath, runtimeRootId));
+                diagnostics.push_back(ApplicationError("PXUISTUDIO2114",
+                                                       "UI component instance is missing source node: " + sourceNode.id,
+                                                       scenePath, runtimeRootId));
                 complete = false;
             }
         }
@@ -369,19 +389,26 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
         return complete;
     };
 
-    const auto applyPublicApi = [&](const CachedComponent& component, const sdk::UiComponentInstance& instance, const RuntimeMapping& mapped, const std::string& runtimeRootId) {
+    const auto applyPublicApi = [&](const CachedComponent& component, const sdk::UiComponentInstance& instance,
+                                    const RuntimeMapping& mapped, const std::string& runtimeRootId) {
         std::unordered_map<std::string, const sdk::UiComponentProperty*> properties;
-        for (const auto& property : component.document.componentInterface.properties) properties.emplace(property.id, &property);
+        for (const auto& property : component.document.componentInterface.properties)
+            properties.emplace(property.id, &property);
         for (const auto& [propertyId, authored] : instance.publicProperties) {
             const auto property = properties.find(propertyId);
             if (property == properties.end()) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2115", "UI component instance references an undeclared public property: " + propertyId, scenePath, runtimeRootId));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2115", "UI component instance references an undeclared public property: " + propertyId,
+                    scenePath, runtimeRootId));
                 continue;
             }
             const auto value = ComponentValue(property->second->valueType, authored);
             const auto target = mapped.find(property->second->nodeId);
             if (!value || target == mapped.end() || !ApplyComponentProperty(*target->second, property->second->property, *value)) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2117", "UI document public property cannot be applied to its declared target: " + propertyId, scenePath, runtimeRootId, property->second->property));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2117",
+                    "UI document public property cannot be applied to its declared target: " + propertyId, scenePath,
+                    runtimeRootId, property->second->property));
             }
         }
 
@@ -390,7 +417,9 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
         for (const auto& [signalId, action] : instance.publicSignals) {
             const auto signal = signals.find(signalId);
             if (signal == signals.end()) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2118", "UI component instance references an undeclared public signal: " + signalId, scenePath, runtimeRootId));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2118", "UI component instance references an undeclared public signal: " + signalId,
+                    scenePath, runtimeRootId));
                 continue;
             }
             if (!action) continue;
@@ -399,7 +428,9 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
             for (const auto& argument : signal->second->arguments) arguments.insert(argument.id);
             const bool mappingValid = std::ranges::all_of(action->argumentBindings, [&](const auto& mapping) { return arguments.contains(mapping.second); });
             if (target == mapped.end() || !mappingValid) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2119", "UI document public signal target or argument mapping is invalid", scenePath, runtimeRootId));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2119", "UI document public signal target or argument mapping is invalid", scenePath,
+                    runtimeRootId));
                 continue;
             }
             target->second->resolvedSignalActions.push_back({ signal->second->signal, action->action, signal->second->arguments, action->argumentBindings });
@@ -411,18 +442,24 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
             if (!slotNode.componentSlot || slotNode.componentSlot->instanceRootId != runtimeRootId) continue;
             const auto slot = slots.find(slotNode.componentSlot->slotId);
             if (slot == slots.end()) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2120", "UI component instance references an undeclared slot: " + slotNode.componentSlot->slotId, scenePath, slotNode.id));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2120",
+                    "UI component instance references an undeclared slot: " + slotNode.componentSlot->slotId, scenePath,
+                    slotNode.id));
                 continue;
             }
             const auto target = mapped.find(slot->second->nodeId);
             if (target == mapped.end() || !slotNode.parentId || *slotNode.parentId != target->second->id) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2121", "UI document slot content is not projected to its declared target", scenePath, slotNode.id));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2121", "UI document slot content is not projected to its declared target", scenePath,
+                    slotNode.id));
             }
         }
     };
 
     std::function<void(const CachedComponent&, const sdk::UiComponentInstance&, const RuntimeMapping&, const std::string&, std::size_t)> applyInstance;
-    applyInstance = [&](const CachedComponent& component, const sdk::UiComponentInstance& instance, const RuntimeMapping& mapped, const std::string& runtimeRootId, const std::size_t depth) {
+    applyInstance = [&](const CachedComponent& component, const sdk::UiComponentInstance& instance,
+                        const RuntimeMapping& mapped, const std::string& runtimeRootId, const std::size_t depth) {
         if (depth > kMaxComponentDepth) {
             diagnostics.push_back(ApplicationError("PXUISTUDIO2122", "UI component application exceeds depth 32", scenePath, runtimeRootId));
             return;
@@ -431,17 +468,23 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
         applyPublicApi(component, instance, mapped, runtimeRootId);
 
         for (const auto& nestedRoot : component.document.content.nodes) {
-            if (!nestedRoot.componentInstance || nestedRoot.id != nestedRoot.componentInstance->instanceRootId) continue;
+            if (!nestedRoot.componentInstance || nestedRoot.id != nestedRoot.componentInstance->instanceRootId)
+                continue;
             const auto& nestedInstance = *nestedRoot.componentInstance;
             const CachedComponent* nested = load(nestedInstance.componentId, depth + 1);
             if (!nested) continue;
             RuntimeMapping nestedMapped;
             bool nestedPathsValid = true;
             for (const auto& sourceNode : component.document.content.nodes) {
-                if (!sourceNode.componentInstance || sourceNode.componentInstance->instanceRootId != nestedRoot.id || sourceNode.componentInstance->componentId != nestedInstance.componentId) continue;
+                if (!sourceNode.componentInstance || sourceNode.componentInstance->instanceRootId != nestedRoot.id ||
+                    sourceNode.componentInstance->componentId != nestedInstance.componentId)
+                    continue;
                 const auto runtimeNode = mapped.find(sourceNode.id);
                 if (runtimeNode == mapped.end()) continue;
-                const auto nestedSourceNode = std::ranges::find_if(nested->document.content.nodes, [&](const sdk::UiNode& candidate) { return candidate.id == sourceNode.componentInstance->sourceNodeId; });
+                const auto nestedSourceNode =
+                    std::ranges::find_if(nested->document.content.nodes, [&](const sdk::UiNode& candidate) {
+                        return candidate.id == sourceNode.componentInstance->sourceNodeId;
+                    });
                 std::vector<std::string> expected{ nestedInstance.componentId };
                 if (nestedSourceNode != nested->document.content.nodes.end() && nestedSourceNode->componentInstance) {
                     expected.push_back(nestedSourceNode->componentInstance->instanceRootId);
@@ -452,14 +495,19 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
                     expected.push_back(sourceNode.componentInstance->sourceNodeId);
                 }
                 if (sourceNode.componentInstance->sourcePath != expected) {
-                    diagnostics.push_back(ApplicationError("PXUISTUDIO2126", "Nested UI document sourcePath does not match its UUID-authoritative source projection", component.sourcePath, sourceNode.id));
+                    diagnostics.push_back(ApplicationError(
+                        "PXUISTUDIO2126",
+                        "Nested UI document sourcePath does not match its UUID-authoritative source projection",
+                        component.sourcePath, sourceNode.id));
                     nestedPathsValid = false;
                 }
                 nestedMapped.emplace(sourceNode.componentInstance->sourceNodeId, runtimeNode->second);
             }
             const auto nestedRuntimeRoot = mapped.find(nestedRoot.id);
             if (nestedRuntimeRoot == mapped.end()) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2114", "Nested UI component root is missing from the Runtime projection", scenePath, runtimeRootId));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2114", "Nested UI component root is missing from the Runtime projection", scenePath,
+                    runtimeRootId));
                 continue;
             }
             if (!nestedPathsValid) continue;
@@ -474,7 +522,9 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
         if (!component) continue;
         RuntimeMapping mapped;
         for (auto& candidate : document.nodes) {
-            if (candidate.componentInstance && candidate.componentInstance->instanceRootId == root.id && candidate.componentInstance->componentId == instance.componentId) mapped.emplace(candidate.componentInstance->sourceNodeId, &candidate);
+            if (candidate.componentInstance && candidate.componentInstance->instanceRootId == root.id &&
+                candidate.componentInstance->componentId == instance.componentId)
+                mapped.emplace(candidate.componentInstance->sourceNodeId, &candidate);
         }
         if (!completeProjection(*component, mapped, root.id)) continue;
         bool pathsValid = true;
@@ -491,7 +541,9 @@ Result<sdk::UiDocument> ResolveComponents(const sdk::UiDocument& source, const U
                 expected.push_back(sourceNode.id);
             }
             if (runtimeNode->second->componentInstance->sourcePath != expected) {
-                diagnostics.push_back(ApplicationError("PXUISTUDIO2126", "UI component sourcePath does not match the UUID-authoritative source projection", scenePath, runtimeNode->second->id));
+                diagnostics.push_back(ApplicationError(
+                    "PXUISTUDIO2126", "UI component sourcePath does not match the UUID-authoritative source projection",
+                    scenePath, runtimeNode->second->id));
                 pathsValid = false;
             }
         }
@@ -1077,7 +1129,9 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
     const std::string sourcePath = options.sourcePath;
     const bool previewSafeMode = options.previewSafeMode;
     auto observer = std::move(options.observeAction);
-    UiActionSink actionSink = [context, sourcePath, previewSafeMode, observer = std::move(observer)](const sdk::UiAction& action, const std::string_view signal, const std::string_view nodeId) {
+    UiActionSink actionSink =
+        [context, sourcePath, previewSafeMode, observer = std::move(observer)](
+            const sdk::UiAction& action, const std::string_view signal, const std::string_view nodeId) {
             ActionInvocation invocation;
             invocation.action = action.id;
             invocation.context.preview = previewSafeMode;
@@ -1125,19 +1179,27 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
     for (const auto& node : staticDocument.nodes) {
         if (node.bindings.empty()) continue;
         if (!options.viewModel) {
-            return Result<UiApplicationSummary>::Failure(ApplicationError("PXUISTUDIO2106", "UI document contains property bindings but no ViewModel was provided", sourcePath, node.id, "bindings"));
+            return Result<UiApplicationSummary>::Failure(ApplicationError(
+                "PXUISTUDIO2106", "UI document contains property bindings but no ViewModel was provided", sourcePath,
+                node.id, "bindings"));
         }
         const auto nodeId = Uuid::Parse(node.id);
         auto* target = nodeId ? dynamic_cast<Control*>(runtimeTree.root->Find(*nodeId)) : nullptr;
         if (!target) {
-            return Result<UiApplicationSummary>::Failure(ApplicationError("PXUISTUDIO2107", "UI document property binding target control is missing", sourcePath, node.id, "bindings"));
+            return Result<UiApplicationSummary>::Failure(
+                ApplicationError("PXUISTUDIO2107", "UI document property binding target control is missing", sourcePath,
+                                 node.id, "bindings"));
         }
         for (const auto& [targetName, descriptor] : node.bindings) {
             const auto* property = TypeRegistry::Global().FindProperty(std::string(target->TypeName()), targetName);
             if (!property || !property->set || !property->bindable) {
-                return Result<UiApplicationSummary>::Failure(ApplicationError("PXUISTUDIO2108", "UI document binding target is not a bindable Runtime property: " + targetName, sourcePath, node.id, "bindings." + targetName));
+                return Result<UiApplicationSummary>::Failure(ApplicationError(
+                    "PXUISTUDIO2108", "UI document binding target is not a bindable Runtime property: " + targetName,
+                    sourcePath, node.id, "bindings." + targetName));
             }
-            BindingTarget bindingTarget{ property->type, node.name + "." + targetName, [target, property](const Variant& value) { return property->set(*target, value); } };
+            BindingTarget bindingTarget{
+                property->type, node.name + "." + targetName,
+                [target, property](const Variant& value) { return property->set(*target, value); }};
             auto binding = Binding::Create(*options.viewModel, descriptor.path, std::move(bindingTarget), m_context.Formatters(), descriptor.formatter);
             if (!binding) return Result<UiApplicationSummary>::Failure(binding.Diagnostics());
             propertyBindings.push_back(std::move(binding.Value()));
@@ -1251,7 +1313,8 @@ Result<UiApplicationSummary> UiApplication::PatchDocumentProperties(const sdk::U
     }
     auto* installedRoot = m_context.Root();
     if (!installedRoot) {
-        return Result<UiApplicationSummary>::Failure(ApplicationError("PXUISTUDIO2130", "UI document property patch requires an installed Runtime root", options.sourcePath));
+        return Result<UiApplicationSummary>::Failure(ApplicationError(
+            "PXUISTUDIO2130", "UI document property patch requires an installed Runtime root", options.sourcePath));
     }
 
     auto resolved = ResolveComponents(document, options.loadComponent, options.sourcePath);
@@ -1264,7 +1327,9 @@ Result<UiApplicationSummary> UiApplication::PatchDocumentProperties(const sdk::U
         diagnostics.push_back(ApplicationError(source.code, source.message, options.sourcePath, source.nodeId));
     }
     for (const auto& assetId : candidate.unresolvedAssetIds) {
-        diagnostics.push_back(ApplicationError("PXUISTUDIO2004", "UI document image asset could not be resolved: " + assetId, options.sourcePath, {}, "assetId"));
+        diagnostics.push_back(ApplicationError("PXUISTUDIO2004",
+                                               "UI document image asset could not be resolved: " + assetId,
+                                               options.sourcePath, {}, "assetId"));
     }
     if (!candidate.root && diagnostics.empty()) {
         diagnostics.push_back(ApplicationError("PXUISTUDIO2131", "UI document property patch did not produce a candidate Runtime root", options.sourcePath));
@@ -1296,7 +1361,9 @@ Result<UiApplicationSummary> UiApplication::PatchDocumentProperties(const sdk::U
         auto* installed = nodeId ? dynamic_cast<Control*>(installedRoot->Find(*nodeId)) : nullptr;
         const auto* source = nodeId ? dynamic_cast<const Control*>(candidate.root->Find(*nodeId)) : nullptr;
         if (!installed || !source || installed->TypeName() != source->TypeName()) {
-            return Result<UiApplicationSummary>::Failure(ApplicationError("PXUISTUDIO2132", "UI document property patch topology does not match the installed Runtime tree", options.sourcePath, node.id));
+            return Result<UiApplicationSummary>::Failure(ApplicationError(
+                "PXUISTUDIO2132", "UI document property patch topology does not match the installed Runtime tree",
+                options.sourcePath, node.id));
         }
         metadataPatches.push_back({installed, installed->Name(), source->Name(),
                                    installed->StyleToken(), source->StyleToken()});
@@ -1339,7 +1406,9 @@ Result<UiApplicationSummary> UiApplication::PatchDocumentProperties(const sdk::U
                 metadata.target->SetName(metadata.oldName);
                 metadata.target->SetStyleToken(metadata.oldStyle);
             }
-            auto failure = ApplicationError("PXUISTUDIO2133", "UI document Runtime property patch failed transactionally: " + patch.property->name, options.sourcePath, patch.target->Id().ToString(), patch.property->name);
+            auto failure = ApplicationError(
+                "PXUISTUDIO2133", "UI document Runtime property patch failed transactionally: " + patch.property->name,
+                options.sourcePath, patch.target->Id().ToString(), patch.property->name);
             failure.details = status.Diagnostics().empty() ? std::string{} : status.Diagnostics().front().message;
             return Result<UiApplicationSummary>::Failure(std::move(failure));
         }

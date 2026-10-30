@@ -130,7 +130,28 @@ RuntimeSession::RuntimeSession(Services services)
                                         .details=target+"."+binding.property};
             return Status::Fail(std::move(diagnostic));
         }
-        if(binding.kind==animation::TargetKind::Audio){const auto number=[&]()->std::optional<double>{if(const auto* valueNumber=value.TryGet<double>())return *valueNumber;if(const auto* integer=value.TryGet<std::int64_t>())return static_cast<double>(*integer);return std::nullopt;}();if(!number)return RestoreFailure("Audio animation value must be numeric",binding.property);const int volume=static_cast<int>(std::clamp(*number<=1.0?*number*128.0:*number,0.0,128.0));if(binding.target=="main")m_services.audio.SetMainVolume(volume);else if(binding.target=="music")m_services.audio.SetBGMVolume(volume);else if(binding.target=="voice")m_services.audio.SetVoiceVolume(volume);else if(binding.target=="sfx")m_services.audio.SetSEVolume(volume);else if(binding.target=="ambience")m_services.audio.SetAmbienceVolume(volume);else return RestoreFailure("Unknown audio animation bus",binding.target);return Status::Ok();}
+        if (binding.kind == animation::TargetKind::Audio) {
+            const auto number = [&]() -> std::optional<double> {
+                if (const auto* valueNumber = value.TryGet<double>()) return *valueNumber;
+                if (const auto* integer = value.TryGet<std::int64_t>()) return static_cast<double>(*integer);
+                return std::nullopt;
+            }();
+            if (!number) return RestoreFailure("Audio animation value must be numeric", binding.property);
+            const int volume = static_cast<int>(std::clamp(*number <= 1.0 ? *number * 128.0 : *number, 0.0, 128.0));
+            if (binding.target == "main")
+                m_services.audio.SetMainVolume(volume);
+            else if (binding.target == "music")
+                m_services.audio.SetBGMVolume(volume);
+            else if (binding.target == "voice")
+                m_services.audio.SetVoiceVolume(volume);
+            else if (binding.target == "sfx")
+                m_services.audio.SetSEVolume(volume);
+            else if (binding.target == "ambience")
+                m_services.audio.SetAmbienceVolume(volume);
+            else
+                return RestoreFailure("Unknown audio animation bus", binding.target);
+            return Status::Ok();
+        }
         if(binding.kind==animation::TargetKind::Shader&&m_stage.ApplyAnimationProperty("$camera",binding.property,value))return Status::Ok();
         if(const auto found=m_animationHandlers.find(binding.kind);found!=m_animationHandlers.end())return found->second(binding,value);
         return RestoreFailure("Animation target has no runtime binding",binding.target+"."+binding.property);
@@ -248,12 +269,18 @@ Result<animation::PlaybackHandle> RuntimeSession::PlayAnimationAsset(
     std::vector<std::string> stack;
     auto loaded=LoadAnimationAssetRecursive(path,std::nullopt,stack);
     if(!loaded)return Result<animation::PlaybackHandle>::Failure(loaded.Diagnostics());
-    const auto handle=m_timeline.Play(loaded.Value(),await,speed);if(!handle)return Result<animation::PlaybackHandle>::Failure(RestoreFailure("Animation clip could not be played",path).Diagnostics());return Result<animation::PlaybackHandle>::Success(handle);
+    const auto handle = m_timeline.Play(loaded.Value(), await, speed);
+    if (!handle)
+        return Result<animation::PlaybackHandle>::Failure(
+            RestoreFailure("Animation clip could not be played", path).Diagnostics());
+    return Result<animation::PlaybackHandle>::Success(handle);
 }
 
 Result<animation::PlaybackHandle> RuntimeSession::PlayTimelineAsset(
     const std::string& path,const bool await,const float speed){
-    if(!path.ends_with(".pxtimeline"))return Result<animation::PlaybackHandle>::Failure(RestoreFailure("Timeline asset must use the .pxtimeline extension",path).Diagnostics());
+    if (!path.ends_with(".pxtimeline"))
+        return Result<animation::PlaybackHandle>::Failure(
+            RestoreFailure("Timeline asset must use the .pxtimeline extension", path).Diagnostics());
     return PlayAnimationAsset(path,await,speed);
 }
 

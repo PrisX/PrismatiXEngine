@@ -78,7 +78,8 @@ void TestUnifiedTimelineAndPresets() {
     clip.id = px::Uuid::FromName("timeline-test");
     clip.name = "Test";
     clip.duration = 1.0f;
-    clip.tracks.push_back({ { px::animation::TargetKind::Camera, "main", "zoom" }, { { 0.0f, 1.0, px::animation::Curve::Linear }, { 1.0f, 2.0, px::animation::Curve::EaseInOut } } });
+    clip.tracks.push_back({{px::animation::TargetKind::Camera, "main", "zoom"},
+                           {{0.0f, 1.0, px::animation::Curve::Linear}, {1.0f, 2.0, px::animation::Curve::EaseInOut}}});
     clip.markers.push_back({ 0.5f, "half", {} });
     px::animation::TimelinePlayer player;
     double applied = 0.0;
@@ -102,10 +103,14 @@ void TestUnifiedTimelineAndPresets() {
     Check(player.RestoreState(state) && player.Playing(handle), "timeline playback should restore its exact mid-animation state");
     const std::string encoded = px::animation::WriteAnimationClip(clip);
     auto decoded = px::animation::ParseAnimationClip(encoded, "memory.pxanim");
-    Check(decoded && decoded.Value().id == clip.id && decoded.Value().tracks.size() == 1 && encoded.find("\"schemaRevision\": 1") != std::string::npos && encoded.find("easeInOut") != std::string::npos, ".pxanim schema 2 version 4 should round-trip canonical typed keyframes exactly");
+    Check(decoded && decoded.Value().id == clip.id && decoded.Value().tracks.size() == 1 &&
+              encoded.find("\"schemaRevision\": 1") != std::string::npos &&
+              encoded.find("easeInOut") != std::string::npos,
+          ".pxanim schema 2 version 4 should round-trip canonical typed keyframes exactly");
     auto unknownAnimation = nlohmann::json::parse(encoded);
     unknownAnimation["legacy"] = true;
-    Check(!px::animation::ParseAnimationClip(unknownAnimation.dump(), "unknown-field.pxanim"), ".pxanim parsing must reject unknown fields instead of silently dropping them");
+    Check(!px::animation::ParseAnimationClip(unknownAnimation.dump(), "unknown-field.pxanim"),
+          ".pxanim parsing must reject unknown fields instead of silently dropping them");
     // schemaRevision is the version: a .pxanim may leave out version 4.
     auto unversioned = nlohmann::json::parse(encoded);
     unversioned.erase("version");
@@ -117,7 +122,8 @@ void TestUnifiedTimelineAndPresets() {
     child.id = px::Uuid::FromName("timeline-child");
     child.name = "Child";
     child.duration = 1.0f;
-    child.tracks.push_back({ { px::animation::TargetKind::UI, "panel", "alpha" }, { { 0.0f, 0.0, px::animation::Curve::Linear }, { 1.0f, 1.0, px::animation::Curve::Linear } } });
+    child.tracks.push_back({{px::animation::TargetKind::UI, "panel", "alpha"},
+                            {{0.0f, 0.0, px::animation::Curve::Linear}, {1.0f, 1.0, px::animation::Curve::Linear}}});
     px::animation::AnimationClip parent;
     parent.id = px::Uuid::FromName("timeline-parent");
     parent.name = "Parent";
@@ -715,7 +721,10 @@ void TestEmbeddedUIAnimationParity() {
     clip.id = px::Uuid::Random();
     clip.name = "Default";
     clip.duration = 1.0f;
-    clip.tracks.push_back({ .node = control.Id(), .property = "opacity", .keys = { { 0.0f, 1.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear }, { 1.0f, 0.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear } } });
+    clip.tracks.push_back({.node = control.Id(),
+                           .property = "opacity",
+                           .keys = {{0.0f, 1.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear},
+                                    {1.0f, 0.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear}}});
     px::ui::UIAnimationLibrary library;
     const px::Uuid clipId = clip.id, stateId = px::Uuid::Random();
     library.clips.push_back(std::move(clip));
@@ -771,7 +780,10 @@ void TestUIAnimationStateMachine() {
         clip.id = id;
         clip.name = std::move(name);
         clip.duration = 1.0f;
-        clip.tracks.push_back({ .node = target, .property = "opacity", .keys = { { 0.0f, opacity, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear }, { 1.0f, opacity, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear } } });
+        clip.tracks.push_back({.node = target,
+                               .property = "opacity",
+                               .keys = {{0.0f, opacity, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear},
+                                        {1.0f, opacity, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear}}});
         return clip;
     };
     px::ui::UIAnimationLibrary library;
@@ -780,13 +792,40 @@ void TestUIAnimationStateMachine() {
     library.clips.push_back(makeClip(pressedClipId, "Pressed", .25));
     const px::Uuid idle = px::Uuid::Random(), hover = px::Uuid::Random(), pressed = px::Uuid::Random();
     library.machine.entry = idle;
-    library.machine.states = { { idle, "Idle", idleClipId, { 0, 0 } }, { hover, "Hover", hoverClipId, { 200, 0 } }, { pressed, "Pressed", pressedClipId, { 400, 0 } } };
-    library.machine.parameters = { { "go", px::ui::AnimationParameterType::Trigger, false }, { "enabled", px::ui::AnimationParameterType::Bool, false }, { "speed", px::ui::AnimationParameterType::Number, 0.0 } };
+    library.machine.states = {{idle, "Idle", idleClipId, {0, 0}},
+                              {hover, "Hover", hoverClipId, {200, 0}},
+                              {pressed, "Pressed", pressedClipId, {400, 0}}};
+    library.machine.parameters = {{"go", px::ui::AnimationParameterType::Trigger, false},
+                                  {"enabled", px::ui::AnimationParameterType::Bool, false},
+                                  {"speed", px::ui::AnimationParameterType::Number, 0.0}};
     const px::Uuid toHover = px::Uuid::Random(), fallback = px::Uuid::Random(), anyPressed = px::Uuid::Random(), exitPressed = px::Uuid::Random();
-    library.machine.transitions = { { toHover, idle, hover, { { "go", px::ui::AnimationConditionOperator::Triggered, false }, { "speed", px::ui::AnimationConditionOperator::GreaterEqual, 2.0 } }, false, 1, .2f, 10 },
-                                    { fallback, idle, pressed, { { "go", px::ui::AnimationConditionOperator::Triggered, false }, { "speed", px::ui::AnimationConditionOperator::GreaterEqual, 2.0 } }, false, 1, 0, 1 },
-                                    { anyPressed, std::nullopt, pressed, { { "enabled", px::ui::AnimationConditionOperator::Equal, true } }, false, 1, 0, -100 },
-                                    { exitPressed, pressed, idle, {}, true, .5f, 0, 0 } };
+    library.machine.transitions = {{toHover,
+                                    idle,
+                                    hover,
+                                    {{"go", px::ui::AnimationConditionOperator::Triggered, false},
+                                     {"speed", px::ui::AnimationConditionOperator::GreaterEqual, 2.0}},
+                                    false,
+                                    1,
+                                    .2f,
+                                    10},
+                                   {fallback,
+                                    idle,
+                                    pressed,
+                                    {{"go", px::ui::AnimationConditionOperator::Triggered, false},
+                                     {"speed", px::ui::AnimationConditionOperator::GreaterEqual, 2.0}},
+                                    false,
+                                    1,
+                                    0,
+                                    1},
+                                   {anyPressed,
+                                    std::nullopt,
+                                    pressed,
+                                    {{"enabled", px::ui::AnimationConditionOperator::Equal, true}},
+                                    false,
+                                    1,
+                                    0,
+                                    -100},
+                                   {exitPressed, pressed, idle, {}, true, .5f, 0, 0}};
     const px::Variant encoded = px::ui::WriteUIAnimationLibrary(library);
     auto decoded = px::ui::ParseUIAnimationLibrary(encoded, "animation-machine-test");
     Check(static_cast<bool>(decoded), "Animation Library must save and load all State Machine data");
@@ -803,30 +842,43 @@ void TestUIAnimationStateMachine() {
     auto* missingTransitions = (*(*missingParameter.AsObject())["machine"].AsObject())["transitions"].AsArray();
     auto* conditions = (*missingTransitions->at(0).AsObject())["conditions"].AsArray();
     (*conditions->at(0).AsObject())["parameter"] = std::string("missing");
-    Check(!px::ui::ParseUIAnimationLibrary(missingParameter, "missing-parameter-test"), "Animation Library must reject Transition references to missing Parameters");
+    Check(!px::ui::ParseUIAnimationLibrary(missingParameter, "missing-parameter-test"),
+          "Animation Library must reject Transition references to missing Parameters");
     Check(controller.SetLibrary(decoded.TakeValue()), "Animation Controller must enter the required Entry state");
     Check(controller.SetTrigger("go"), "Trigger parameter should be set");
     Check(controller.Update(.01f), "unsatisfied Number condition should not transition");
     auto state = controller.CaptureState();
-    Check(state.state == idle && state.parameters.at("go").TryGet<bool>() && *state.parameters.at("go").TryGet<bool>(), "Trigger must remain armed until a transition succeeds");
+    Check(state.state == idle && state.parameters.at("go").TryGet<bool>() && *state.parameters.at("go").TryGet<bool>(),
+          "Trigger must remain armed until a transition succeeds");
     Check(controller.SetNumber("speed", 2.0) && controller.Update(0), "Number >= condition should select the high-priority transition");
     state = controller.CaptureState();
-    Check(state.state == hover && state.transition == toHover && state.parameters.at("go").TryGet<bool>() && !*state.parameters.at("go").TryGet<bool>(), "successful transition must consume Trigger and preserve transition identity");
+    Check(state.state == hover && state.transition == toHover && state.parameters.at("go").TryGet<bool>() &&
+              !*state.parameters.at("go").TryGet<bool>(),
+          "successful transition must consume Trigger and preserve transition identity");
     Check(controller.Update(.1f) && std::abs(root->Opacity() - .5f) < .06f, "Number properties must cross-fade over Transition Duration");
     Check(controller.Pause(), "Animation Controller should pause the shared player");
     const auto blendCheckpoint = controller.CaptureState();
-    Check(blendCheckpoint.paused && controller.Resume() && controller.Travel(pressed) && controller.RestoreState(blendCheckpoint), "paused active transition checkpoints should restore");
+    Check(blendCheckpoint.paused && controller.Resume() && controller.Travel(pressed) &&
+              controller.RestoreState(blendCheckpoint),
+          "paused active transition checkpoints should restore");
     state = controller.CaptureState();
-    Check(controller.Paused() && state.transition == toHover && std::abs(state.transitionProgress - .5f) < .01f && std::abs(state.position - .1f) < .01f, "pause state, transition progress, and Clip position must survive capture/restore");
+    Check(controller.Paused() && state.transition == toHover && std::abs(state.transitionProgress - .5f) < .01f &&
+              std::abs(state.position - .1f) < .01f,
+          "pause state, transition progress, and Clip position must survive capture/restore");
     Check(controller.Resume(), "restored Animation Controller should resume");
-    Check(controller.Travel(idle) && controller.SetTrigger("go") && controller.SetBool("enabled", true) && controller.Update(0), "Any State transition should run");
+    Check(controller.Travel(idle) && controller.SetTrigger("go") && controller.SetBool("enabled", true) &&
+              controller.Update(0),
+          "Any State transition should run");
     state = controller.CaptureState();
-    Check(state.state == pressed && state.transition == anyPressed && state.parameters.at("go").TryGet<bool>() && *state.parameters.at("go").TryGet<bool>(), "Any State must win before current-state Priority and consume only its own Trigger conditions");
+    Check(state.state == pressed && state.transition == anyPressed && state.parameters.at("go").TryGet<bool>() &&
+              *state.parameters.at("go").TryGet<bool>(),
+          "Any State must win before current-state Priority and consume only its own Trigger conditions");
     Check(controller.SetBool("enabled", false) && controller.Update(.4f), "Exit Time update should run");
     Check(controller.CaptureState().state == pressed, "transition must wait until normalized Exit Time");
     Check(controller.Update(.2f) && controller.CaptureState().state == idle, "transition must fire after Exit Time");
     const auto checkpoint = controller.CaptureState();
-    Check(controller.Travel("Hover") && controller.RestoreState(checkpoint) && controller.CaptureState().state == idle, "Animation Controller state and parameters must restore deterministically");
+    Check(controller.Travel("Hover") && controller.RestoreState(checkpoint) && controller.CaptureState().state == idle,
+          "Animation Controller state and parameters must restore deterministically");
 }
 
 }  // namespace

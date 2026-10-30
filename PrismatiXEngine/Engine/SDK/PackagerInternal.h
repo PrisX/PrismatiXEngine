@@ -230,9 +230,10 @@ CompiledEffects CompileCustomEffects(const std::vector<ArchiveEntry>& entries,
 
 bool Cancelled(const PackageRequest& request);
 
-void Emit(const PackageEventSink& sink, PackageEvent event);
+void Emit(const PackageEventSink& sink, const PackageEvent& event);
 
-void EmitProgress(const PackageRequest& request, const PackageEventSink& sink, std::string phase, const std::uint64_t current, const std::uint64_t total, std::string message);
+void EmitProgress(const PackageRequest& request, const PackageEventSink& sink, std::string phase,
+                  const std::uint64_t current, const std::uint64_t total, std::string message);
 
 ValidationResult Validate(const PackageRequest& request,
                           const PackageEventSink& eventSink,
