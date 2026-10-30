@@ -31,9 +31,7 @@ Ship
   pack            Package a game for desktop platforms, Android or the web
   verify-package  Verify every archive and resource hash of a distribution
   plan-patch      Compare two distributions and report what a patch would carry
-  create-patch    Create an update bundle between two distributions
-  apply-patch     Apply an update bundle to a distribution
-  create-overlay  Create a signed patch.pdx overlay for an installed distribution
+  create-overlay  Create an update.pdx or an optional pack for an installed distribution
   verify-overlay  Verify an overlay against its base distribution
   overlay-keygen  Create an overlay signing key pair
 
@@ -56,7 +54,7 @@ Which one makes what?
   run             Builds the full game in dist/<id>, then plays it
   build           The game folder in dist/<id> (--artifact-only: just the compiled game)
   pack            Packages for other platforms, Android or the web; also from an artifact
-  release         validate + build + pack + verify, and records save lineage: what you ship
+  release         validate + build + pack + verify, and records the release: what you ship
 
 Options  -h, --help   --json   -v, --version
 Exit codes  0 success · 1 the command failed · 2 invalid command line · 3 nothing to reload · 130 cancelled or interrupted

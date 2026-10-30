@@ -1,4 +1,3 @@
-#include "Engine/Resources/TypedDocument.h"
 #include "Engine/UI/Startup/SplashTypes.h"
 #include "Tests/TestSupport/TestHarness.h"
 
@@ -24,18 +23,8 @@ int main() {
         publisher.audioDelay = 1.0f;
         const std::vector authored{Entry("Engine", 2.0f), publisher,
                                    Entry("Studio", 1.5f)};
-        px::resource::TypedDocument manifest;
-        manifest.kind = px::resource::DocumentKind::Project;
-        manifest.id = px::Uuid::Random();
-        manifest.type = "PrismatiXProject";
-        manifest.properties["splashes"] = px::ui::startup::WriteSplashSequence(authored);
-
-        const auto parsedDocument = px::resource::ParseTypedDocument(
-            px::resource::WriteTypedDocument(manifest), "project.pxproject");
-        suite.Require(static_cast<bool>(parsedDocument),
-                      "typed project manifest containing splashes parses");
         const auto parsed = px::ui::startup::ParseSplashSequence(
-            parsedDocument.Value().properties.at("splashes"), "project.pxproject");
+            px::ui::startup::WriteSplashSequence(authored), "project.pxproject");
         suite.Require(static_cast<bool>(parsed), "typed splash array parses");
         suite.Expect(parsed.Value() == authored,
                      "array order and every ResourceRef identity survive round-trip");

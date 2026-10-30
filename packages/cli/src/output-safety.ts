@@ -22,8 +22,7 @@ export interface PublishedScanProgress {
 /** Progress callbacks run at most this often (and at each phase's start and end). */
 const progressIntervalMs = 100;
 export interface PublicationProgress {
-  readonly phase: "verify-existing" | "clone-existing" | "fingerprint-output" |
-    "verify-before-publish" | "verify-reuse-source";
+  readonly phase: "clone-existing" | "fingerprint-output" | "verify-reuse-source";
   readonly files: number;
   readonly bytes: number;
   readonly done: boolean;
@@ -35,9 +34,8 @@ export interface PublicationOptions {
   projectRoot: string;
   /** Author directories and every build/package input, including external dependencies. */
   protectedPaths: readonly string[];
-  /** Only for builders that never read the old output. The old output is still
-   * fully verified immediately before replacement; this skips an otherwise
-   * redundant pre-build hash pass over potentially multi-GiB artifacts. */
+  /** Only for builders that never read the old output: its ownership marker
+   * is checked just before replacement instead of also before the build. */
   readonly verifyExistingBeforeBuild?: boolean;
   /** Recheck external published revisions linked into staging before promotion. */
   readonly beforePromotion?: () => Promise<void>;
@@ -45,10 +43,6 @@ export interface PublicationOptions {
    * existing marker hashes may be reused only while both paths retain the
    * same file identity; the old output is still content-verified at promotion. */
   readonly linkedOutputFiles?: ReadonlyMap<string, PublishedInput>;
-  /** A development output the CLI keeps for itself (in <project>/.prismatix):
-   * before replacing it, only its ownership marker is checked, not every
-   * file's content again. Never for an output an author may edit. */
-  readonly trustExistingOutput?: boolean;
   readonly onProgress?: (value: PublicationProgress) => void;
 }
 
@@ -331,16 +325,22 @@ async function assertOwned(output: string, allowEmpty = true,
   }
 }
 
-/** An existing output carries a valid ownership marker (or does not exist). */
+/** An existing output carries a valid ownership marker (or does not exist,
+ * or is an empty directory). Its files are not hashed again: an output the
+ * CLI published is replaced whole, by renaming a complete staged copy over
+ * it, so the marker alone says whose it is. */
 async function assertMarked(output: string): Promise<void> {
-  try { await lstat(output); } catch (error) { if (missing(error)) return; throw error; }
+  let names: string[];
+  try { names = await readdir(output); } catch (error) { if (missing(error)) return; throw error; }
+  if (names.length === 0) return;
   const markerPath = join(output, outputOwnershipMarker);
   const info = await lstat(markerPath).catch(() => undefined);
   const marker: unknown = info?.isFile() && !info.isSymbolicLink() && info.size <= maxOutputMarkerBytes
     ? JSON.parse(await readFile(markerPath, "utf8")) : undefined;
   if (marker === null || typeof marker !== "object" || Array.isArray(marker) ||
       (marker as {format?: unknown}).format !== "PrismatiXOutput/1")
-    throw new Error(`Refusing to replace an unowned output directory: ${output}`);
+    throw new Error(`Refusing to replace an unowned output directory: ${output} (it has no ` +
+      `${outputOwnershipMarker}). Choose a new --output; the existing output was left untouched.`);
 }
 
 /** Read an existing artifact without rehashing multi-GiB media. The native
@@ -439,10 +439,10 @@ export async function verifiedPublishedInputs(output: string,
   return publishedInputs(output);
 }
 
-/** Keep an unchanged owned output without making a staging tree. The caller
- * must content-hash desired sources before this call, or use beforeRetain for
- * a final source check under the lock. Existing output bytes are always
- * checked against the complete ownership marker. */
+/** Keep an unchanged owned output without making a staging tree, when its
+ * ownership marker lists exactly the expected files. The caller must
+ * content-hash desired sources before this call, or use beforeRetain for a
+ * final source check under the lock. */
 export async function retainPublishedDirectoryIfMatching(options: PublicationOptions,
   expectedFiles: ReadonlyMap<string, string>,
   beforeRetain?: () => Promise<boolean>): Promise<boolean> {
@@ -486,7 +486,6 @@ export async function retainPublishedDirectoryIfMatching(options: PublicationOpt
     if (Object.keys(current).length !== Object.keys(expected).length ||
         Object.entries(expected).some(([uri, fingerprint]) => current[uri] !== fingerprint))
       return false;
-    await assertOwned(output, false, "verify-before-publish", options.onProgress);
     if (beforeRetain !== undefined && !await beforeRetain()) return false;
     return true;
   } finally { await rm(lock, {recursive: true}); }
@@ -598,8 +597,7 @@ export async function publishDirectory<T>(options: PublicationOptions, build: (s
   const lock = await acquireOutputLock(output);
   let staging: string | undefined;
   try {
-    if (options.verifyExistingBeforeBuild !== false)
-      await assertOwned(output, true, "verify-existing", options.onProgress);
+    if (options.verifyExistingBeforeBuild !== false) await assertMarked(output);
     staging = await mkdtemp(join(dirname(output), ".prismatix-stage-"));
     const value = await build(staging);
     // A callback must not impersonate the ownership marker or supply symbolic links.
@@ -638,13 +636,19 @@ export async function publishDirectory<T>(options: PublicationOptions, build: (s
     await writeFile(join(staging, outputOwnershipMarker), marker, {flag: "wx"});
     await options.beforePromotion?.();
     if (key(await validatePaths(options)) !== key(output)) throw new Error("Output path changed during publication");
-    if (options.trustExistingOutput === true) await assertMarked(output);
-    else await assertOwned(output, true, "verify-before-publish", options.onProgress);
+    await assertMarked(output);
     if (linkedOutput !== undefined)
-      for (const uri of linkedOutput.verified)
+      for (const uri of linkedOutput.verified) {
         if (!await assertLinkedIdentity(output, staging, uri,
           linkedOutput.files.get(uri)!.size))
           throw new Error(`Reused artifact file identity became unavailable: ${uri}`);
+        // A hard-linked file took its fingerprint from the old marker: check
+        // it was not edited meanwhile (a file whose identity is unchanged is
+        // not read again; see the fingerprint cache).
+        if (await cachedFingerprint(join(staging, ...uri.split("/")), dirname(output)) !==
+            linkedOutput.files.get(uri)!.fingerprint)
+          throw new Error(`Reused artifact file changed during publication: ${uri}`);
+      }
     const backup = join(dirname(output), `.prismatix-backup-${randomUUID()}`);
     let backedUp = false;
     try { await filesystem.rename(output, backup); backedUp = true; } catch (error) { if (!missing(error)) throw error; }

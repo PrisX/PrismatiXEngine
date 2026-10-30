@@ -265,6 +265,9 @@ GalgameUI::GalgameUI() {
         (void)m_viewModel.Define(
             std::string("saveLoad.confirm.") + property, Variant(false), true);
     (void)m_viewModel.Define("saveLoad.error.visible", Variant(false), true);
+    // A short Player message (ShowNotice), such as a save that continues at
+    // an earlier point after a game update.
+    (void)m_viewModel.Define("notice.text", Variant(std::string{}), true);
     (void)m_viewModel.Define("title.confirm.visible", Variant(false), true);
     // Story [input]: the HUD's TextInput panel and its prompt.
     (void)m_viewModel.Define("input.visible", Variant(false), true);
@@ -1146,6 +1149,16 @@ Status GalgameUI::ShowHUD(const DialoguePresentation& p) {
     const Status status = InstallTemplate(Screen::HUD);
     if (!status) return status;
     return RefreshHUD(p);
+}
+
+void GalgameUI::ShowNotice(const std::string& text) {
+    (void)m_viewModel.Write("notice.text", Variant(text));
+    // A HUD without its own binding shows it where chapter titles appear.
+    if (!m_noticePanel || !m_chapterNotice) return;
+    SetPresentationText(m_chapterNotice, text);
+    m_chapterNotice->SetVisibility(Visibility::Visible);
+    if (m_musicNotice) m_musicNotice->SetVisibility(Visibility::Collapsed);
+    m_noticePanel->RevealFor(6.0f);
 }
 
 Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {

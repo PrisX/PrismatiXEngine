@@ -127,15 +127,9 @@ int InspectSave(int argc, char* argv[]) {
             const std::string text{std::istreambuf_iterator<char>(input), {}};
             const auto package = px::sdk::detail::ParsePackageManifest(text);
             if (!package.Valid()) throw std::invalid_argument("Package manifest is invalid");
-            px::progress::PersistenceIdentity identity{
-                .keyId = package.manifest.persistenceKeyId,
-                .dataId = package.manifest.persistenceDataId,
-                .legacySecret = package.manifest.archiveKey.empty()
-                    ? package.manifest.packageFingerprint : package.manifest.archiveKey};
-            if (!identity.keyId.empty()) identity.legacySecret.clear();
-            for (const auto& reader : package.manifest.legacyPersistenceReaders)
-                identity.legacyReaderSecrets.push_back(reader.secret);
-            auto keys = px::progress::SelectPersistenceKeys(identity);
+            auto keys = px::progress::SelectPersistenceKeys(
+                {.keyId = package.manifest.persistenceKeyId,
+                 .dataId = package.manifest.persistenceDataId});
             if (!keys) throw std::invalid_argument("Package manifest names no persistence key");
             key = keys->primary;
             fallback = std::move(keys->fallbacks);
@@ -194,14 +188,8 @@ int SetOptionalPack(int argc, char* argv[]) {
         std::cerr << "Optional pack ID must be lowercase letters, digits, or hyphens\n";
         return 1;
     }
-    if (std::string_view(argv[3]) == "off") {
-        const auto current = px::progress::ReadEnabledOptionalPackId(
-            userData.Value());
-        if (current && current.Value() != id) return 0;
-    }
-    const auto written = px::progress::WriteEnabledOptionalPackId(
-        userData.Value(), std::string_view(argv[3]) == "on" ? id
-                                                              : std::string_view{});
+    const auto written = px::progress::SetOptionalPackEnabled(
+        userData.Value(), id, std::string_view(argv[3]) == "on");
     if (!written) {
         for (const auto& diagnostic : written.Diagnostics())
             std::cerr << diagnostic.code << ": " << diagnostic.message << '\n';

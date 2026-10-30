@@ -30,10 +30,7 @@
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Preview/PreviewProtocol.h"
-#include "Engine/Preview/PreviewSessionFactory.h"
-#include "Engine/Script/ScriptFrameScheduler.h"
-#include "Engine/Script/ScriptHost.h"
-#include "Engine/Script/VnModelSnapshots.h"
+#include "Engine/Preview/PreviewRuntime.h"
 #include "Engine/Preview/PerformancePreview.h"
 #include "Engine/Runtime.h"
 #include "Engine/SDK/RuntimeIr.h"
@@ -164,24 +161,9 @@ std::string StatusMessage(const px::Status& status, const std::string_view fallb
     return diagnostic.code + ": " + diagnostic.message;
 }
 
-const char* PreviewSeverityName(
-    const px::sdk::PreviewDiagnosticSeverity severity) {
-    switch (severity) {
-        case px::sdk::PreviewDiagnosticSeverity::Info:
-            return "info";
-        case px::sdk::PreviewDiagnosticSeverity::Warning:
-            return "warning";
-        case px::sdk::PreviewDiagnosticSeverity::Error:
-            return "error";
-        case px::sdk::PreviewDiagnosticSeverity::Fatal:
-            return "fatal";
-    }
-    return "error";
-}
-
 Json PreviewDiagnosticJson(
     const px::sdk::PreviewSessionDiagnostic& diagnostic) {
-    return {{"severity", PreviewSeverityName(diagnostic.severity)},
+    return {{"severity", px::preview::PreviewSeverityName(diagnostic.severity)},
             {"code", diagnostic.code},
             {"category", diagnostic.category},
             {"message", diagnostic.message},
@@ -299,30 +281,6 @@ Json UiDiagnostic(
              { "message", message },   { "details", details }, { "source", { { "resourceId", resourceId }, { "path", path }, { "nodeId", nodeId }, { "property", property }, { "line", line }, { "column", column } } } };
 }
 
-std::string_view VMStateName(const px::vn::VMState state) {
-    switch (state) {
-        case px::vn::VMState::Idle:
-            return "idle";
-        case px::vn::VMState::Running:
-            return "running";
-        case px::vn::VMState::WaitingClick:
-            return "waitingClick";
-        case px::vn::VMState::WaitingChoice:
-            return "waitingChoice";
-        case px::vn::VMState::WaitingTimer:
-            return "waitingTimer";
-        case px::vn::VMState::WaitingVideo:
-            return "waitingVideo";
-        case px::vn::VMState::WaitingExternal:
-            return "waitingExternal";
-        case px::vn::VMState::Paused:
-            return "paused";
-        case px::vn::VMState::Finished:
-            return "finished";
-    }
-    return "unknown";
-}
-
 bool IsWithin(const std::filesystem::path& root, const std::filesystem::path& candidate) {
     std::error_code error;
     const auto relative = std::filesystem::relative(candidate, root, error);
@@ -358,53 +316,6 @@ std::optional<std::pair<std::filesystem::path, std::string>> ReadProjectFile(con
     std::ostringstream content;
     content << input.rdbuf();
     return std::pair{ root, content.str() };
-}
-
-std::optional<px::Variant> JsonVariant(const Json& value, const int depth = 0) {
-    if (depth > 32) return std::nullopt;
-    if (value.is_null()) return px::Variant{};
-    if (value.is_boolean()) return px::Variant(value.get<bool>());
-    if (value.is_number_integer()) return px::Variant(value.get<std::int64_t>());
-    if (value.is_number()) return px::Variant(value.get<double>());
-    if (value.is_string()) return px::Variant(value.get<std::string>());
-    if (value.is_array()) {
-        px::VariantArray result;
-        for (const auto& item : value) {
-            auto converted = JsonVariant(item, depth + 1);
-            if (!converted) return std::nullopt;
-            result.push_back(std::move(*converted));
-        }
-        return px::Variant(std::move(result));
-    }
-    if (value.is_object()) {
-        px::VariantObject result;
-        for (auto item = value.begin(); item != value.end(); ++item) {
-            auto converted = JsonVariant(item.value(), depth + 1);
-            if (!converted) return std::nullopt;
-            result.emplace(item.key(), std::move(*converted));
-        }
-        return px::Variant(std::move(result));
-    }
-    return std::nullopt;
-}
-
-px::ui::DialoguePresentation DialogueView(const px::RuntimeSession& session, const std::vector<std::string>& choices,
-                                          const px::vn::GameCatalog* catalog = nullptr) {
-    const auto& dialogue = session.Dialogue().State();
-    px::ui::DialoguePresentation view;
-    view.speaker = dialogue.speaker;
-    view.text = dialogue.displayText;
-    view.chapterTitle = session.VM().Chapter();
-    view.musicTitle = session.VM().CurrentBgm();
-    view.choices = choices;
-    view.effect = dialogue.effect;
-    view.effectProgress = dialogue.effectProgress;
-    view.waiting = dialogue.finished && !dialogue.fullText.empty() && choices.empty();
-    // The speaker's nameColor and nameStyle, as the Player shows them.
-    if (catalog && !view.speaker.empty() && !dialogue.faceCharacter.empty())
-        if (const auto* character = catalog->FindCharacter(dialogue.faceCharacter))
-            px::ui::ApplyCharacterNameStyle(view, character->nameColor, character->nameStyle);
-    return view;
 }
 
 class PreviewHost final {
@@ -468,72 +379,13 @@ public:
             SDL_Delay(1);
         }
         px::diag::Global().SetListener({});
-        (void)m_uiPreview.Actions().UnregisterProvider("script");
-        m_scriptHost.reset();
-        m_previewSession.reset();
+        m_core.Stop();
         m_session.reset();
         m_runtime.reset();
         return 0;
     }
 
 private:
-    struct ScriptCheckpoint {
-        px::script::PendingCommandsState commands;
-        px::script::PendingActionsState actions;
-        px::script::ExtensionStates extensions;
-        std::vector<px::diag::Diagnostic> captureErrors;
-    };
-
-    std::optional<px::sdk::PreviewSafety> InspectOperationSafety(
-        const px::vn::Command& command) {
-        if (command.type != "action") return std::nullopt;
-        const Json payload = Json::parse(command.Get("value"), nullptr, false);
-        if (payload.is_discarded() || !payload.is_object() ||
-            !payload.contains("id") || !payload["id"].is_string())
-            return px::sdk::PreviewSafety{};
-        const auto* descriptor = m_uiPreview.Actions().Catalog().Find(
-            payload["id"].get<std::string>());
-        if (!descriptor) return px::sdk::PreviewSafety{};
-        return px::sdk::PreviewSafety{
-            descriptor->previewSafe, descriptor->deterministic,
-            descriptor->seekSafe, descriptor->rollbackSafe};
-    }
-
-    std::shared_ptr<const void> CaptureExternalCheckpoint() const {
-        if (!m_scriptHost) return {};
-        auto checkpoint = std::make_shared<ScriptCheckpoint>();
-        checkpoint->commands = m_scriptHost->CapturePending();
-        checkpoint->actions = m_scriptHost->CapturePendingActions();
-        auto extensions = m_scriptHost->CaptureExtensionState();
-        if (extensions) checkpoint->extensions = extensions.TakeValue();
-        else {
-            checkpoint->captureErrors = extensions.Diagnostics();
-            for (const auto& diagnostic : checkpoint->captureErrors)
-                px::diag::Emit(diagnostic);
-        }
-        return checkpoint;
-    }
-
-    px::Status RestoreExternalCheckpoint(
-        const std::shared_ptr<const void>& opaque) {
-        if (!opaque) {
-            if (m_scriptHost) m_scriptHost->CancelPending();
-            return px::Status::Ok();
-        }
-        if (!m_scriptHost)
-            return PreviewSessionFailure(
-                "PXPREVIEW-NATIVE-SCRIPT-001",
-                "JavaScript checkpoint cannot be restored without the script host.");
-        const auto checkpoint =
-            std::static_pointer_cast<const ScriptCheckpoint>(opaque);
-        if (!checkpoint->captureErrors.empty())
-            return px::Status::Fail(checkpoint->captureErrors);
-        if (px::Status status = m_scriptHost->RestoreCheckpoint(
-                checkpoint->commands, checkpoint->actions); !status)
-            return status;
-        return m_scriptHost->RestoreExtensionState(checkpoint->extensions);
-    }
-
     template <typename PreviewResult>
     void WritePreviewFailure(const Json& request, const std::string& code,
                              const std::string& message,
@@ -545,7 +397,7 @@ private:
             response["diagnostics"].push_back(PreviewDiagnosticJson(diagnostic));
         }
         Write(response);
-        if (m_previewSession) (void)m_previewSession->Events();
+        if (m_core.Preview()) (void)m_core.Preview()->Events();
     }
 
     void ProcessRequests() {
@@ -559,7 +411,7 @@ private:
         }
         if (!pending) return;
         Handle(*pending);
-        if (m_previewSession) (void)m_previewSession->Events();
+        if (m_core.Preview()) (void)m_core.Preview()->Events();
         EmitRuntimeEventsIfChanged("request");
         DrainEvents();
     }
@@ -612,7 +464,7 @@ private:
             SeekPerformance(request);
         }
         else if (*type == "seekStory") {
-            if (!m_previewSession) {
+            if (!m_core.Preview()) {
                 Write(Error(request, "runtime-not-loaded", "Load a document before seeking Story Preview"));
                 return;
             }
@@ -636,7 +488,7 @@ private:
                     branchPath.push_back(choice.get<int>());
                 }
             }
-            const auto sought = m_previewSession->SeekStory(
+            const auto sought = m_core.Preview()->SeekStory(
                 {operation->get<int>(), std::move(branchPath)});
             if (!sought.accepted) {
                 WritePreviewFailure(request, "story-seek-rejected",
@@ -670,7 +522,7 @@ private:
             const double speed = request.value("speed", 1.0);
             const std::string sourcePath = request.value(
                 "sourcePath", "memory://preview/timeline.pxtimeline");
-            const auto applied = m_previewSession->ApplyTimeline(
+            const auto applied = m_core.Preview()->ApplyTimeline(
                 {*documentId, request.value("revision", std::uint64_t{0}),
                  *timeline, sourcePath, start, speed});
             if (!applied.accepted) {
@@ -685,7 +537,7 @@ private:
             Write(response);
         }
         else if (*type == "seekTimeline") {
-            if (!m_previewSession) {
+            if (!m_core.Preview()) {
                 Write(Error(request, "runtime-not-loaded", "Load a document before seeking a Runtime Timeline"));
                 return;
             }
@@ -696,7 +548,7 @@ private:
                 Write(Error(request, "invalid-timeline-seek", "seekTimeline requires playbackHandle and time"));
                 return;
             }
-            const auto sought = m_previewSession->SeekTimeline(
+            const auto sought = m_core.Preview()->SeekTimeline(
                 {handle->get<std::uint64_t>(), seconds->get<double>()});
             if (!sought.accepted) {
                 WritePreviewFailure(request, "timeline-seek-rejected",
@@ -710,7 +562,7 @@ private:
             Write(response);
         }
         else if (*type == "resize") {
-            if (!m_previewSession) {
+            if (!m_core.Preview()) {
                 Write(Error(request, "runtime-not-loaded", "Load a document before resizing Preview"));
                 return;
             }
@@ -722,7 +574,7 @@ private:
                 Write(Error(request, "invalid-preview-size", "resize requires integer width and height"));
                 return;
             }
-            const auto resized = m_previewSession->Resize(
+            const auto resized = m_core.Preview()->Resize(
                 width->get<int>(), height->get<int>(),
                 static_cast<float>(scale));
             if (!resized.accepted) {
@@ -742,7 +594,7 @@ private:
                 Write(Error(request, "preview-cannot-advance", "Advance requires a click- or timer-waiting Runtime"));
                 return;
             }
-            const auto advanced = m_previewSession->Advance();
+            const auto advanced = m_core.Preview()->Advance();
             if (!advanced.accepted) {
                 WritePreviewFailure(request, "preview-cannot-advance",
                                     "Preview could not advance.", advanced);
@@ -762,7 +614,7 @@ private:
                 return;
             }
             const auto selected =
-                m_previewSession->SelectChoice(index->get<int>());
+                m_core.Preview()->SelectChoice(index->get<int>());
             if (!selected.accepted) {
                 WritePreviewFailure(request, "invalid-choice-index",
                                     "Preview could not select the choice.",
@@ -809,15 +661,15 @@ private:
                 return;
             }
             const auto controlled = *type == "play"
-                ? m_previewSession->Play()
-                : m_previewSession->Continue();
+                ? m_core.Preview()->Play()
+                : m_core.Preview()->Continue();
             if (!controlled.accepted) {
                 WritePreviewFailure(request, "preview-cannot-play",
                                     "Preview could not resume.", controlled);
                 return;
             }
             if (*type == "play" && request.value("showTitle", false)) {
-                (void)m_previewSession->Pause();
+                (void)m_core.Preview()->Pause();
                 const auto shown = m_hud.ShowTitle();
                 if (!shown) {
                     Write(Error(request, "preview-title-rejected", StatusMessage(shown, "Title could not be shown")));
@@ -831,7 +683,7 @@ private:
                 Write(Error(request, "runtime-not-loaded", "Load a document before controlling Preview"));
                 return;
             }
-            const auto paused = m_previewSession->Pause();
+            const auto paused = m_core.Preview()->Pause();
             if (!paused.accepted) {
                 WritePreviewFailure(request, "preview-cannot-pause",
                                     "Preview is already paused or has finished.",
@@ -853,7 +705,7 @@ private:
                 Write(Error(request, "runtime-not-loaded", "Load a document before capturing Preview state"));
                 return;
             }
-            const auto checkpoint = m_previewSession->CaptureCheckpoint();
+            const auto checkpoint = m_core.Preview()->CaptureCheckpoint();
             if (!checkpoint.accepted || !checkpoint.checkpoint) {
                 WritePreviewFailure(request, "capture-rejected",
                                     "Preview checkpoint could not be captured.",
@@ -877,7 +729,7 @@ private:
             Write(response);
         }
         else if (*type == "restoreCheckpoint") {
-            if (!m_previewSession) {
+            if (!m_core.Preview()) {
                 Write(Error(request, "runtime-not-loaded", "Load a document before restoring Preview state"));
                 return;
             }
@@ -887,7 +739,7 @@ private:
                 Write(Error(request, "invalid-checkpoint", "restoreCheckpoint requires an unsigned checkpointId"));
                 return;
             }
-            const auto restored = m_previewSession->RestoreCheckpoint(
+            const auto restored = m_core.Preview()->RestoreCheckpoint(
                 checkpointId->get<std::uint64_t>());
             if (!restored.accepted) {
                 WritePreviewFailure(request, "checkpoint-restore-rejected",
@@ -909,10 +761,6 @@ private:
                 Write(Error(request, "invalid-breakpoints", "setBreakpoints requires an array of positive source lines"));
                 return;
             }
-            std::set<int> availableLines;
-            for (const auto& command : m_session->VM().CurrentProgram().code) {
-                if (command.line > 0) availableLines.insert(command.line);
-            }
             std::set<int> requestedLines;
             for (const auto& line : *breakpoints) {
                 if (!line.is_number_integer() || line.get<int>() <= 0) {
@@ -921,25 +769,14 @@ private:
                 }
                 requestedLines.insert(line.get<int>());
             }
-            m_session->VM().ClearBreakpoints();
-            Json verified = Json::array();
-            Json unresolved = Json::array();
-            for (const int line : requestedLines) {
-                if (availableLines.contains(line)) {
-                    m_session->VM().ToggleBreakpoint(line);
-                    verified.push_back(line);
-                }
-                else {
-                    unresolved.push_back(line);
-                }
-            }
+            auto resolved = m_core.SetStoryBreakpoints(requestedLines);
             Json response = RuntimeStateResponse(request, "breakpointsSet");
-            response["breakpointLines"] = std::move(verified);
-            response["unresolvedBreakpoints"] = std::move(unresolved);
+            response["breakpointLines"] = std::move(resolved.verified);
+            response["unresolvedBreakpoints"] = std::move(resolved.unresolved);
             Write(response);
         }
         else if (*type == "setScriptBreakpoints") {
-            if (!m_scriptHost || m_projectRoot.empty()) {
+            if (!m_core.Scripts() || m_projectRoot.empty()) {
                 Write(Error(request, "runtime-not-loaded", "Load a document before setting script breakpoints"));
                 return;
             }
@@ -976,35 +813,35 @@ private:
                     unresolved.push_back(item);
                 }
             }
-            m_scriptBreakpoints = m_scriptHost->SetDebugBreakpoints(std::move(verifiedBreakpoints));
+            m_core.SetScriptBreakpoints(std::move(verifiedBreakpoints));
             Json response = RuntimeStateResponse(request, "scriptBreakpointsSet");
             response["scriptBreakpoints"] = std::move(verified);
             response["unresolvedScriptBreakpoints"] = std::move(unresolved);
             Write(response);
         }
         else if (*type == "scriptPause") {
-            if (!m_scriptHost || !m_scriptHost->DebugPause()) {
+            if (!m_core.Scripts() || !m_core.Scripts()->DebugPause()) {
                 Write(Error(request, "script-cannot-pause", "Script execution is already paused or no debug session is available"));
                 return;
             }
             Write(RuntimeStateResponse(request, "scriptPauseAccepted"));
         }
         else if (*type == "scriptContinue") {
-            if (!m_scriptHost || !m_scriptHost->DebugContinue()) {
+            if (!m_core.Scripts() || !m_core.Scripts()->DebugContinue()) {
                 Write(Error(request, "invalid-script-debug-state", "Continue requires paused script execution"));
                 return;
             }
             Write(RuntimeStateResponse(request, "scriptContinueAccepted"));
         }
         else if (*type == "scriptStep") {
-            if (!m_scriptHost || !m_scriptHost->DebugStep()) {
+            if (!m_core.Scripts() || !m_core.Scripts()->DebugStep()) {
                 Write(Error(request, "invalid-script-debug-state", "Step requires paused script execution"));
                 return;
             }
             Write(RuntimeStateResponse(request, "scriptStepAccepted"));
         }
         else if (*type == "evaluateScriptWatches") {
-            if (!m_scriptHost || !m_scriptHost->CaptureDebugState().paused) {
+            if (!m_core.Scripts() || !m_core.Scripts()->CaptureDebugState().paused) {
                 Write(Error(request, "invalid-script-debug-state", "Watch evaluation requires paused script execution"));
                 return;
             }
@@ -1013,27 +850,17 @@ private:
                 Write(Error(request, "invalid-script-watches", "evaluateScriptWatches requires an array of watch expressions"));
                 return;
             }
-            Json response = RuntimeStateResponse(request, "scriptWatchesEvaluated");
-            response["scriptWatches"] = Json::array();
-            for (const auto& expression : *watches) {
-                if (!expression.is_string() || expression.get_ref<const std::string&>().size() > 256) {
-                    Write(Error(request, "invalid-script-watches", "Script watches must be strings up to 256 characters"));
-                    return;
-                }
-                const std::string value = expression.get<std::string>();
-                if (const auto result = m_scriptHost->EvaluateDebugWatch(value)) {
-                    response["scriptWatches"].push_back({ { "expression", result->name }, { "value", result->value }, { "available", true } });
-                }
-                else {
-                    response["scriptWatches"].push_back({ { "expression", value }, { "value", "<unavailable>" }, { "available", false } });
-                }
+            const auto evaluated = m_core.EvaluateScriptWatches(*watches);
+            if (!evaluated) {
+                Write(Error(request, "invalid-script-watches", "Script watches must be strings up to 256 characters"));
+                return;
             }
+            Json response = RuntimeStateResponse(request, "scriptWatchesEvaluated");
+            response["scriptWatches"] = *evaluated;
             Write(response);
         }
         else if (*type == "stop") {
-            (void)m_uiPreview.Actions().UnregisterProvider("script");
-            m_scriptHost.reset();
-            m_previewSession.reset();
+            m_core.Stop();
             m_session.reset();
             m_runtime.reset();
             m_projectRoot.clear();
@@ -1128,7 +955,7 @@ private:
             }
         }
         state["uiControlsTruncated"] = controlsTruncated || !pending.empty();
-        state["state"] = VMStateName(m_session->VM().State());
+        state["state"] = px::preview::VMStateName(m_session->VM().State());
         state["programCounter"] = m_session->VM().ProgramCounter();
         state["sourceLine"] = m_session->VM().CurrentSourceLine();
         const std::string sourceId = m_session->VM().CurrentSourceId();
@@ -1157,115 +984,22 @@ private:
         debug["script"] = source == m_runtimeSources.end() || source->second.uri.empty()
             ? m_session->VM().CurrentScript()
             : source->second.uri;
-        if (m_scriptHost) {
-            const auto& script = m_scriptHost->CaptureDebugState();
-            debug["scriptBackend"] = m_scriptHost->BackendId();
+        if (const auto* scripts = m_core.Scripts()) {
+            const auto& script = scripts->CaptureDebugState();
+            debug["scriptBackend"] = scripts->BackendId();
             debug["scriptPaused"] = script.paused;
             debug["scriptPauseReason"] = script.reason;
-            debug["scriptCallStack"] = Json::array();
-            for (const auto& frame : script.frames) {
-                Json locals = Json::array();
-                for (const auto& local : frame.locals) {
-                    locals.push_back({ { "name", local.name }, { "value", local.value } });
-                }
-                debug["scriptCallStack"].push_back({ { "source", frame.source }, { "function", frame.function }, { "line", frame.line }, { "locals", std::move(locals) } });
-            }
+            debug["scriptCallStack"] = m_core.ScriptCallStack();
         }
         return debug;
     }
 
     [[nodiscard]] Json RuntimeSnapshotPayload(const px::RuntimeSession::GameState& state) const {
-        const auto trackPayload = [](const px::audio::AudioEngine::TrackState& track) {
-            return Json{ { "path", track.path },
-                         { "loop", track.loop },
-                         { "playing", track.playing },
-                         { "playbackFrame", track.playbackFrame } };
-        };
-
-        Json routes = { { "stack", Json::array() },
-                        { "modals", Json::array() },
-                        { "stackCount", state.routes.stack.size() },
-                        { "modalCount", state.routes.modals.size() },
-                        { "truncated", state.routes.stack.size() > kRuntimeSnapshotItemLimit || state.routes.modals.size() > kRuntimeSnapshotItemLimit } };
-        for (std::size_t index = 0; index < std::min(state.routes.stack.size(), kRuntimeSnapshotItemLimit); ++index) {
-            routes["stack"].push_back(state.routes.stack[index]);
-        }
-        for (std::size_t index = 0; index < std::min(state.routes.modals.size(), kRuntimeSnapshotItemLimit); ++index) {
-            routes["modals"].push_back(state.routes.modals[index]);
-        }
-
-        Json playbacks = Json::array();
-        for (std::size_t index = 0; index < std::min(state.timelines.size(), kRuntimeSnapshotItemLimit); ++index) {
-            const auto& playback = state.timelines[index];
-            playbacks.push_back({ { "handle", playback.handle },
-                                  { "clipId", playback.clip.ToString() },
-                                  { "position", playback.position },
-                                  { "speed", playback.speed },
-                                  { "loopIteration", playback.loopIteration },
-                                  { "playing", playback.playing },
-                                  { "awaiting", playback.awaiting } });
-        }
-
-        const px::ui::BehaviorRuntimeState behavior = m_showUiPreview && !m_activeUiSceneId.empty()
-            ? m_uiPreview.CaptureBehaviorState()
-            : state.ui.behavior;
-        Json fibers = Json::array();
-        for (std::size_t index = 0; index < std::min(behavior.fibers.size(), kRuntimeSnapshotItemLimit); ++index) {
-            const auto& fiber = behavior.fibers[index];
-            fibers.push_back({ { "id", fiber.id },
-                               { "entryNodeId", fiber.entry.Empty() ? Json(nullptr) : Json(fiber.entry.ToString()) },
-                               { "currentNodeId", fiber.current.Empty() ? Json(nullptr) : Json(fiber.current.ToString()) },
-                               { "continuationDepth", fiber.continuation.size() },
-                               { "delayRemaining", fiber.delayRemaining },
-                               { "actionExecution", fiber.actionExecution },
-                               { "animationHandle", fiber.animationHandle } });
-        }
-        Json actions = Json::array();
-        for (std::size_t index = 0; index < std::min(behavior.actions.size(), kRuntimeSnapshotItemLimit); ++index) {
-            const auto& action = behavior.actions[index];
-            actions.push_back({ { "execution", action.execution },
-                                { "action", action.invocation.action },
-                                { "providerId", action.providerId },
-                                { "providerHandle", action.providerHandle } });
-        }
-
-        const std::size_t activeTrackCount = static_cast<std::size_t>(state.audio.music.playing) +
-            static_cast<std::size_t>(state.audio.voice.playing) + static_cast<std::size_t>(state.audio.ambience.playing);
-        return Json{ { "schemaRevision", 1 },
-                     { "stage",
-                       { { "background", state.stage.background },
-                         { "previousBackground", state.stage.previousBackground },
-                         { "backgroundFade", state.stage.backgroundFade },
-                         { "camera", { { "x", state.stage.cameraX }, { "y", state.stage.cameraY }, { "zoom", state.stage.cameraZoom } } },
-                         { "shakeActive", state.stage.shakeRemaining > 0.0f },
-                         { "screenEffectCount", state.stage.screenEffects.size() },
-                         { "actorCount", state.stage.actors.size() },
-                         { "layerCount", state.stage.layers.size() },
-                         { "tweenCount", state.stage.tweens.size() } } },
-                     { "audio",
-                       { { "activeTrackCount", activeTrackCount },
-                         { "pendingMusicLoop", state.audio.pendingMusicLoop },
-                         { "mainVolume", state.audio.mainVolume },
-                         { "musicVolume", state.audio.musicVolume },
-                         { "voiceVolume", state.audio.voiceVolume },
-                         { "sfxVolume", state.audio.sfxVolume },
-                         { "ambienceVolume", state.audio.ambienceVolume },
-                         { "music", trackPayload(state.audio.music) },
-                         { "voice", trackPayload(state.audio.voice) },
-                         { "ambience", trackPayload(state.audio.ambience) } } },
-                     { "timelines",
-                       { { "playbackCount", state.timelines.size() },
-                         { "truncated", state.timelines.size() > kRuntimeSnapshotItemLimit },
-                         { "playbacks", std::move(playbacks) } } },
-                     { "routes", std::move(routes) },
-                     { "behavior",
-                       { { "source", m_showUiPreview && !m_activeUiSceneId.empty() ? "uiPreview" : "runtime" },
-                         { "fiberCount", behavior.fibers.size() },
-                         { "actionCount", behavior.actions.size() },
-                         { "fibersTruncated", behavior.fibers.size() > kRuntimeSnapshotItemLimit },
-                         { "actionsTruncated", behavior.actions.size() > kRuntimeSnapshotItemLimit },
-                         { "fibers", std::move(fibers) },
-                         { "actions", std::move(actions) } } } };
+        const bool uiPreview = m_showUiPreview && !m_activeUiSceneId.empty();
+        return px::preview::RuntimeSnapshotJson(
+            state, kRuntimeSnapshotItemLimit,
+            uiPreview ? m_uiPreview.CaptureBehaviorState() : state.ui.behavior,
+            uiPreview ? "uiPreview" : "runtime");
     }
 
     [[nodiscard]] Json UiRuntimeDebugPayload() const {
@@ -1420,7 +1154,7 @@ private:
         // A patch keeps the running session: `prismatix dev` sends one only
         // when Story text alone changed (the media the session reads from its
         // own revision folder are the same), from the next revision's folder.
-        const bool keepRuntime = incremental && m_runtime && m_session && m_previewSession;
+        const bool keepRuntime = incremental && m_runtime && m_session && m_core.Preview();
         if (!keepRuntime && !EnsureRuntime(loaded->first)) {
             Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode, m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start" : m_runtimeStartupErrorMessage));
             return;
@@ -1436,8 +1170,8 @@ private:
         const px::sdk::PreviewApplyRequest previewRequest{
             *documentId, committedRevision, loaded->second, *irPath};
         const px::sdk::PreviewApplyResult previewApply =
-            incremental ? m_previewSession->Patch(previewRequest)
-                        : m_previewSession->Apply(previewRequest);
+            incremental ? m_core.Preview()->Patch(previewRequest)
+                        : m_core.Preview()->Apply(previewRequest);
         if (!previewApply.accepted) {
             Json response = Error(request, "runtime-program-rejected", "RuntimeSession rejected the compiled Runtime IR program");
             response["diagnostics"] = Json::array();
@@ -1446,7 +1180,7 @@ private:
                     PreviewDiagnosticJson(diagnostic));
             }
             Write(response);
-            (void)m_previewSession->Events();
+            (void)m_core.Preview()->Events();
             return;
         }
         spdlog::info("Runtime IR program started");
@@ -1462,7 +1196,7 @@ private:
         m_lastUiDebugState.clear();
         m_activePerformanceSceneId.clear();
         m_choices.clear();
-        (void)m_hud.ShowHUD(DialogueView(*m_session, m_choices, &m_gameCatalog));
+        (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
         m_appliedRevisions[*documentId] = committedRevision;
         Json response = Response(request, "runtimeIrApplied");
         response["documentId"] = *documentId;
@@ -1482,7 +1216,7 @@ private:
         response["logicalWidth"] = m_resolution.width;
         response["logicalHeight"] = m_resolution.height;
         Write(response);
-        (void)m_previewSession->Events();
+        (void)m_core.Preview()->Events();
     }
 
     void ApplyUiScene(const Json& request) {
@@ -1681,8 +1415,8 @@ private:
             Write(Error(request, "invalid-ui-control-activation", "nodeId is required"));
             return;
         }
-        if (!m_showUiPreview && m_previewSession && m_hud.Root()) {
-            const auto state = m_previewSession->State();
+        if (!m_showUiPreview && m_core.Preview() && m_hud.Root()) {
+            const auto state = m_core.Preview()->State();
             if (request.value("documentId", std::string{}) != state.documentId ||
                 request.value("revision", 0ULL) != state.revision) {
                 Write(Error(request, "ui-preview-identity-mismatch", "Control activation must target the applied Runtime revision"));
@@ -1875,7 +1609,7 @@ private:
                 return;
             }
         } else {
-            (void)m_hud.ShowHUD(DialogueView(*m_session, m_choices, &m_gameCatalog));
+            (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
         }
 
         m_showUiPreview = false;
@@ -2216,9 +1950,7 @@ private:
         }
         m_runtimeStartupErrorCode.clear();
         m_runtimeStartupErrorMessage.clear();
-        (void)m_uiPreview.Actions().UnregisterProvider("script");
-        m_scriptHost.reset();
-        m_previewSession.reset();
+        m_core.Stop();
         m_previewSaves.clear();
         m_pendingPreviewSave.reset();
         m_previewActions.clear();
@@ -2356,197 +2088,55 @@ private:
             [this](const px::ui::UIRuntimeState& state) {
                 return m_uiPreview.RestoreRuntimeState(state);
             });
-        m_scriptServices.vfs = &m_runtime->VFS();
-        m_scriptServices.renderer = &m_runtime->Renderer();
-        m_scriptServices.audio = &m_runtime->Audio();
-        m_scriptServices.input = &m_runtime->GetInput();
-        m_scriptServices.stage = &m_session->Stage();
-        m_scriptServices.variables = &m_session->Variables();
-        m_scriptServices.routes = &m_session->Routes();
-        m_scriptServices.timeline = &m_session->Timeline();
-        m_scriptServices.commands = m_session->SharedCommands();
-        m_scriptServices.loadAnimationAsset = [this](const std::string& path) {
-            auto loaded = m_session->LoadAnimationAsset(path);
-            if (!loaded)
-                return px::Result<std::string>::Failure(loaded.Diagnostics());
-            return px::Result<std::string>::Success(
-                loaded.Value().ToString());
-        };
-        m_scriptServices.queryDialogue = [this] {
-            return px::script::BuildDialogueModel(m_session->Dialogue());
-        };
-        m_scriptServices.presentScriptSay = [this](const px::vn::Command& command) {
-            return m_session->VM().PresentScriptSay(command);
-        };
-        m_scriptServices.queryChoices = [this] {
-            return px::script::BuildChoiceModels(m_session->VM());
-        };
-        m_scriptServices.queryBacklog = [this] {
-            return px::script::BuildBacklogModels(m_session->Backlog());
-        };
-        auto previewSettings = std::make_shared<px::VariantObject>(
-            px::VariantObject{
-                {"bgmVolume", px::Variant(96)},
-                {"seVolume", px::Variant(110)},
-                {"voiceVolume", px::Variant(128)},
-                {"textSpeedMs", px::Variant(28)},
-                {"autoWaitMs", px::Variant(1400)},
-                {"skipReadOnly", px::Variant(true)},
-                {"fullscreen", px::Variant(false)},
-                {"windowWidth", px::Variant(config.width)},
-                {"windowHeight", px::Variant(config.height)},
-                {"language", px::Variant("preview")},
-                {"textScale", px::Variant(1.0)},
-                {"highContrast", px::Variant(false)},
-                {"reducedMotion", px::Variant(false)},
-                {"selfVoicing", px::Variant(false)},
-                {"supportedLocales", px::Variant(px::VariantArray{})}});
-        m_scriptServices.querySettings = [previewSettings] {
-            px::VariantObject copy;
-            for (const auto& [name, value] : *previewSettings)
-                copy.emplace(name, value.Clone());
-            return px::Variant(std::move(copy));
-        };
-        m_scriptServices.advanceDialogue = [this] {
-            if (m_session->VM().State() == px::vn::VMState::WaitingChoice)
-                return false;
-            m_session->Advance();
-            return true;
-        };
-        m_scriptServices.selectChoice = [this](const int index) {
-            const auto& choices = m_session->VM().Choices();
-            if (m_session->VM().State() != px::vn::VMState::WaitingChoice ||
-                index < 0 || static_cast<std::size_t>(index) >= choices.size())
-                return false;
-            m_session->SelectChoice(index);
-            return true;
-        };
-        m_scriptServices.replayBacklogVoice =
-            [this](const std::uint64_t sequence) {
-                const auto* entry = m_session->Backlog().Find(sequence);
-                if (!entry || entry->voice.empty()) return false;
-                m_runtime->Audio().PlayVoice(entry->voice);
-                return true;
-            };
-        m_scriptServices.rollbackBacklog = [](std::uint64_t) { return false; };
-        m_scriptServices.updateSetting =
-            [previewSettings](const std::string_view name,
-                              const px::Variant& value) {
-                auto found = previewSettings->find(std::string(name));
-                if (found == previewSettings->end()) return false;
-                found->second = value.Clone();
-                return true;
-            };
-        m_scriptServices.console = [events = m_events](const px::script::ConsoleMessage& message) {
-            std::string_view level = "info";
-            std::string_view stream = "stdout";
-            if (message.level == px::script::ConsoleLevel::Warning) {
-                level = "warning";
-                stream = "stderr";
-            }
-            else if (message.level == px::script::ConsoleLevel::Error) {
-                level = "error";
-                stream = "stderr";
-            }
-            events->Push("output", Json{ { "scope", "script" }, { "stream", stream }, { "level", level }, { "message", message.text }, { "source", message.source }, { "line", message.line } });
-        };
-        m_scriptHost = px::script::CreateScriptHost(m_scriptServices);
-        m_session->SetDialogueAdvanceHandler([this](px::vn::Dialogue& dialogue) {
-            return m_scriptHost && m_scriptHost->AdvanceDialogueWait(dialogue);
-        });
-        px::script::BindTimelineMarkerEvents(
-            m_session->Timeline(), [this] { return m_scriptHost.get(); });
-        if (const auto status = m_uiPreview.Actions().RegisterProvider(m_scriptHost->CreateActionProvider()); !status) {
+        px::preview::PreviewRuntime::Options options{
+            .actions = &m_uiPreview.Actions(),
+            .console = [events = m_events](const px::script::ConsoleMessage& message) {
+                std::string_view level = "info";
+                std::string_view stream = "stdout";
+                if (message.level == px::script::ConsoleLevel::Warning) {
+                    level = "warning";
+                    stream = "stderr";
+                }
+                else if (message.level == px::script::ConsoleLevel::Error) {
+                    level = "error";
+                    stream = "stderr";
+                }
+                events->Push("output", Json{ { "scope", "script" }, { "stream", stream }, { "level", level }, { "message", message.text }, { "source", message.source }, { "line", message.line } });
+            },
+            .windowWidth = config.width,
+            .windowHeight = config.height,
+            .jsonActionArguments = true,
+            .actionStartFailed = [](const px::Status& started) {
+                for (const auto& diagnostic : started.Diagnostics()) px::diag::Emit(diagnostic);
+            },
+            .resize = [this](const int width, const int height, const float scale) {
+                if (m_runtime && m_runtime->GetWindow().Resize(
+                        std::max(1, static_cast<int>(width * scale)),
+                        std::max(1, static_cast<int>(height * scale))))
+                    return px::Status::Ok();
+                return PreviewSessionFailure(
+                    "PXPREVIEW-NATIVE-RESIZE-001",
+                    "Native Preview window could not be resized.");
+            },
+            .missingScriptHost = {.severity = px::diag::Severity::Error,
+                                  .code = "PXPREVIEW-NATIVE-SCRIPT-001",
+                                  .category = "Preview.Session",
+                                  .message = "JavaScript checkpoint cannot be restored without the script host."}};
+        if (const auto status = m_core.Start(*m_runtime, *m_session, std::move(options)); !status) {
             spdlog::error("Preview script Action provider registration failed: {}", StatusMessage(status, "unknown error"));
             return false;
         }
-        m_session->SetExtensionCommandHandler([this](const px::vn::Command& command) {
-            // Preview has no name prompt: [input] stores its default and moves on.
-            if (command.type == "text_input") {
-                if (!m_session) return false;
-                m_session->Variables().SetValue(command.Get("variable"), px::Variant(command.Get("default")),
-                    command.Get("scope") == "profile" ? px::vn::VariableScope::Profile
-                                                      : px::vn::VariableScope::Session);
-                return true;
-            }
-            if (command.type == "action" && m_scriptHost) {
-                const Json payload = Json::parse(command.Get("value"), nullptr, false);
-                if (payload.is_discarded() || !payload.is_object() || !payload.contains("id") || !payload["id"].is_string() || !payload.contains("arguments") || !payload["arguments"].is_object()) {
-                    return false;
-                }
-                px::ui::ActionInvocation invocation;
-                invocation.action = payload["id"].get<std::string>();
-                invocation.context.sourceScene = m_session->VM().CurrentScript();
-                invocation.context.preview = true;
-                if (const auto* typed = command.FindTyped("arguments")) {
-                    const auto* arguments = typed->AsObject();
-                    if (!arguments) return false;
-                    for (const auto& [name, value] : *arguments) {
-                        invocation.arguments.emplace(name, value.Clone());
-                    }
-                } else {
-                    for (auto argument = payload["arguments"].begin(); argument != payload["arguments"].end(); ++argument) {
-                        auto value = JsonVariant(argument.value());
-                        if (!value) return false;
-                        invocation.arguments.emplace(argument.key(), std::move(*value));
-                    }
-                }
-                const auto started = m_uiPreview.Actions().Start(std::move(invocation), { .previewSafeMode = true });
-                if (!started) {
-                    for (const auto& diagnostic : started.Diagnostics()) {
-                        px::diag::Emit(diagnostic);
-                    }
-                    return false;
-                }
-                if (m_scriptHost->HasPendingAction()) m_session->VM().WaitExternal();
-                return true;
-            }
-            const bool handled = m_scriptHost && m_scriptHost->InvokeCommand(command);
-            if (handled && (m_scriptHost->HasPendingCommand() || m_scriptHost->HasPendingAction())) {
-                m_session->VM().WaitExternal();
-            }
-            return handled;
-        });
         // Apply() calls EnsureRuntime before StartRuntimeIrText. Register the
         // exact ordered canonical project list so Preview and packaged Player
         // compile against identical extension descriptors.
         for (const auto& manifest : previewExtensions->manifests) {
-            if (!m_scriptHost->LoadExtensionManifest(manifest)) {
+            if (!m_core.Scripts()->LoadExtensionManifest(manifest)) {
                 return false;
             }
         }
         m_extensionBuildIdentity = previewExtensions->buildIdentity;
-        if (!m_scriptBreakpoints.empty()) {
-            (void)m_scriptHost->SetDebugBreakpoints(m_scriptBreakpoints);
-        }
-        m_previewSession = px::preview::CreatePreviewSession(
-            *m_session,
-            {.inspectSafety = [this](const px::vn::Command& command) {
-                 return InspectOperationSafety(command);
-             },
-             .resize = [this](const int width, const int height,
-                              const float scale) {
-                 if (m_runtime && m_runtime->GetWindow().Resize(
-                         std::max(1, static_cast<int>(width * scale)),
-                         std::max(1, static_cast<int>(height * scale))))
-                     return px::Status::Ok();
-                 return PreviewSessionFailure(
-                     "PXPREVIEW-NATIVE-RESIZE-001",
-                     "Native Preview window could not be resized.");
-             },
-             .captureExternalState = [this] {
-                 return CaptureExternalCheckpoint();
-             },
-             .restoreExternalState = [this](const auto& state) {
-                 return RestoreExternalCheckpoint(state);
-             },
-             .validateExternalState = [](const std::shared_ptr<const void>& state) {
-                 if (!state) return px::Status::Ok();
-                 const auto checkpoint = std::static_pointer_cast<const ScriptCheckpoint>(state);
-                 return checkpoint->captureErrors.empty() ? px::Status::Ok()
-                     : px::Status::Fail(checkpoint->captureErrors);
-             }});
-        m_scriptHost->Emit("engine.ready");
+        m_core.ReapplyScriptBreakpoints();
+        m_core.Scripts()->Emit("engine.ready");
         return true;
     }
 
@@ -2555,14 +2145,14 @@ private:
             const auto action = std::move(m_previewActions.front());
             m_previewActions.pop_front();
             if (action.command == "choice.select")
-                (void)m_previewSession->SelectChoice(std::atoi(action.argument.c_str()));
+                (void)m_core.Preview()->SelectChoice(std::atoi(action.argument.c_str()));
             else if (action.command == "game.start" || action.command == "overlay.close") {
-                (void)m_hud.ShowHUD(DialogueView(*m_session, m_choices, &m_gameCatalog));
-                (void)m_previewSession->Continue();
+                (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
+                (void)m_core.Preview()->Continue();
             } else if (action.command == "save.open" || action.command == "load.open") {
                 const bool save = action.command == "save.open";
                 if (save) {
-                    const auto captured = m_previewSession->CaptureCheckpoint();
+                    const auto captured = m_core.Preview()->CaptureCheckpoint();
                     if (!captured.accepted || !captured.checkpoint) {
                         m_events->Push("diagnostics", Json{{"code", "PXPREVIEW1702"},
                             {"message", "Preview checkpoint capture failed; no slot was changed"}});
@@ -2570,7 +2160,7 @@ private:
                     }
                     m_pendingPreviewSave = captured.checkpoint->id;
                 }
-                (void)m_previewSession->Pause();
+                (void)m_core.Preview()->Pause();
                 std::vector<px::ui::GalgameItem> slots;
                 for (int slot = 0; slot < 4; ++slot) {
                     const bool exists = m_previewSaves.contains(slot);
@@ -2588,14 +2178,14 @@ private:
                     if (m_pendingPreviewSave) m_previewSaves[slot] = *m_pendingPreviewSave;
                 } else {
                     const auto found = m_previewSaves.find(slot);
-                    if (found == m_previewSaves.end() || !m_previewSession->RestoreCheckpoint(found->second).accepted) {
+                    if (found == m_previewSaves.end() || !m_core.Preview()->RestoreCheckpoint(found->second).accepted) {
                         m_events->Push("diagnostics", Json{{"code", "PXPREVIEW1703"},
                             {"message", "Preview checkpoint is unavailable or restore failed; it may have expired from bounded session history"}});
                         continue;
                     }
                 }
-                (void)m_hud.ShowHUD(DialogueView(*m_session, m_choices, &m_gameCatalog));
-                (void)m_previewSession->Continue();
+                (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
+                (void)m_core.Preview()->Continue();
             } else {
                 m_events->Push("diagnostics", Json{{"code", "PXPREVIEW1701"},
                     {"message", "This Player action is not available in safe Preview; test it in the built game"},
@@ -2604,13 +2194,8 @@ private:
         }
         const float delta = m_runtime->GetClock().DeltaSeconds();
         const std::uint64_t now = m_runtime->GetClock().NowMs();
-        if (m_scriptHost) {
-            px::script::AdvanceScriptFrame(
-                *m_scriptHost, delta, {}, [this] {
-                    if (m_session->VM().State() ==
-                        px::vn::VMState::WaitingExternal)
-                        m_session->VM().NotifyExternalDone();
-                });
+        if (m_core.Scripts()) {
+            m_core.AdvanceScripts(delta);
             if (!m_showUiPreview) m_uiPreview.Actions().Update(delta);
         }
         if (m_showUiPreview) {
@@ -2619,16 +2204,14 @@ private:
             int height = 0;
             m_runtime->Renderer().GetLogicalSize(width, height);
             (void)m_uiPreview.Update(input, width, height, delta);
-            if (m_scriptHost)
-                m_scriptHost->RenderRetained(
-                    px::script::RenderPhase::BeforeUI);
+            if (auto* scripts = m_core.Scripts())
+                scripts->RenderRetained(px::script::RenderPhase::BeforeUI);
             m_uiPreview.Render(m_runtime->Renderer());
-            if (m_scriptHost)
-                m_scriptHost->RenderRetained(
-                    px::script::RenderPhase::AfterUI);
+            if (auto* scripts = m_core.Scripts())
+                scripts->RenderRetained(px::script::RenderPhase::AfterUI);
             return;
         }
-        const auto ticked = m_previewSession->Tick(now, delta);
+        const auto ticked = m_core.Preview()->Tick(now, delta);
         if (!ticked.accepted) {
             Json diagnostics = Json::array();
             for (const auto& diagnostic : ticked.diagnostics)
@@ -2636,35 +2219,19 @@ private:
             m_events->Push("diagnostics",
                            Json{{"diagnostics", std::move(diagnostics)}});
         }
-        m_choices.clear();
-        if (m_session->VM().State() == px::vn::VMState::WaitingChoice) {
-            for (const auto& choice : m_session->VM().Choices()) m_choices.push_back(choice.text);
-        }
+        m_choices = px::preview::CurrentChoices(*m_session);
         if (m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD)
-            (void)m_hud.RefreshHUD(DialogueView(*m_session, m_choices, &m_gameCatalog));
+            (void)m_hud.RefreshHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
         auto& input = m_runtime->GetInput();
         int width = 0;
         int height = 0;
         m_runtime->Renderer().GetLogicalSize(width, height);
         const bool consumed = m_hud.Update(input, width, height, delta);
         if (!consumed && m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD && input.LeftClick() && m_session->VM().State() != px::vn::VMState::WaitingChoice) {
-            (void)m_previewSession->Advance();
+            (void)m_core.Preview()->Advance();
         }
-        if (m_scriptHost)
-            m_scriptHost->RenderRetained(
-                px::script::RenderPhase::BeforeStage);
-        m_session->Stage().Render();
-        if (m_scriptHost) {
-            m_scriptHost->RenderRetained(
-                px::script::RenderPhase::AfterStage);
-            m_scriptHost->RenderRetained(
-                px::script::RenderPhase::BeforeUI);
-        }
-        m_hud.Render(m_runtime->Renderer());
-        if (m_scriptHost)
-            m_scriptHost->RenderRetained(
-                px::script::RenderPhase::AfterUI);
-        (void)m_previewSession->Events();
+        m_core.Render(m_hud, m_runtime->Renderer());
+        (void)m_core.Preview()->Events();
     }
 
     RequestQueue& m_queue;
@@ -2672,17 +2239,16 @@ private:
     SerialStdoutWriter m_stdout;
     std::unique_ptr<px::Runtime> m_runtime;
     std::unique_ptr<px::RuntimeSession> m_session;
-    std::unique_ptr<px::sdk::PreviewSession> m_previewSession;
     px::vn::GameCatalog m_gameCatalog;
-    px::script::ScriptServices m_scriptServices;
-    std::unique_ptr<px::script::ScriptHost> m_scriptHost;
-    std::vector<px::script::DebugBreakpoint> m_scriptBreakpoints;
     px::ui::GalgameUI m_hud;
     std::deque<px::ui::GalgameAction> m_previewActions;
     std::unordered_map<int, std::uint64_t> m_previewSaves;
     std::optional<std::uint64_t> m_pendingPreviewSave;
     px::ui::ObservableViewModel m_uiPreviewViewModel;
     px::ui::UIContext m_uiPreview;
+    // After m_session and m_uiPreview: stopped before the session it runs on
+    // and the Action dispatcher its provider is registered with.
+    px::preview::PreviewRuntime m_core;
     std::filesystem::path m_projectRoot;
     PreviewResolution m_resolution;
     std::string m_extensionBuildIdentity;

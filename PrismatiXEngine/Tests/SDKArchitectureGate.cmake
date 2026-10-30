@@ -20,7 +20,7 @@ endforeach()
 
 file(READ "${ROOT}/Engine/SDK/PreviewSession.h" PREVIEW_SESSION_API)
 if(PREVIEW_SESSION_API MATCHES
-   "#[ 	]*include[ 	]*[<\"]Engine/(Session|VN|Preview/PreviewSessionFactory)")
+   "#[ 	]*include[ 	]*[<\"]Engine/(Session|VN|Preview)")
     list(APPEND VIOLATIONS
          "Engine/SDK/PreviewSession.h: public Preview API leaks Runtime implementation types")
 endif()
@@ -34,11 +34,12 @@ if(NOT EXISTS "${ROOT}/Engine/SDK/Sdk.h")
     list(APPEND VIOLATIONS
          "Engine/SDK/Sdk.h: versioned Native SDK entrypoint is missing")
 endif()
-if(NOT PREVIEW_SESSION_API MATCHES "SeekStory" OR
-   NOT PREVIEW_SESSION_API MATCHES "ApplyTimeline" OR
-   NOT PREVIEW_SESSION_API MATCHES "SeekTimeline")
+file(READ "${ROOT}/Engine/Preview/PreviewSession.h" PREVIEW_SESSION_CLASS)
+if(NOT PREVIEW_SESSION_CLASS MATCHES "SeekStory" OR
+   NOT PREVIEW_SESSION_CLASS MATCHES "ApplyTimeline" OR
+   NOT PREVIEW_SESSION_CLASS MATCHES "SeekTimeline")
     list(APPEND VIOLATIONS
-         "Engine/SDK/PreviewSession.h: Story seek and direct Timeline apply/seek must remain distinct")
+         "Engine/Preview/PreviewSession.h: Story seek and direct Timeline apply/seek must remain distinct")
 endif()
 
 file(READ "${ROOT}/CMakeLists.txt" PROJECT_CMAKE)

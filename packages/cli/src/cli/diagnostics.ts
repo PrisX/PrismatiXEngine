@@ -62,12 +62,11 @@ export function buildProgress(phase: string, current: number, total: number | un
   if (!progressDue(phase, current, total, done)) return;
   const labels: Readonly<Record<string, string>> = {
     load: "Loading project", compile: "Compiling Story and UI",
-    copy: "Copying artifact inputs", "verify-existing": "Checking existing output",
+    copy: "Copying artifact inputs",
     "clone-existing": "Cloning owned artifact",
     "fingerprint-output": "Fingerprinting artifact output",
     "compare-unchanged": "Comparing authored inputs with existing artifact",
     "reuse-artifact": "Keeping unchanged artifact",
-    "verify-before-publish": "Rechecking existing output",
     "verify-reuse-source": "Checking reused media revision", publish: "Publishing artifact",
     "update-artifact": "Updating changed artifact files",
     "transcode-scan": "Hashing media for distribution.transcode", transcode: "Transcoding media",

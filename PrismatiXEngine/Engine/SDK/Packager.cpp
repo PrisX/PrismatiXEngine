@@ -81,79 +81,6 @@ std::uint32_t ArchiveShardForUri(const std::string_view uri,
     return static_cast<std::uint32_t>(hash % count);
 }
 
-struct PreviousPersistence {
-    std::vector<detail::PackagePersistenceReader> readers;
-    std::vector<std::string> compatibleSaveFingerprints;
-    std::string packageFingerprint;
-    std::string contentVersion;
-    std::string manifestSha256;
-    std::uint32_t saveVersion = 0;
-    std::string error;
-};
-
-PreviousPersistence ParsePreviousPersistence(
-    const std::string_view text, const std::string_view gameId) {
-    PreviousPersistence result;
-    if (text.empty() || text.size() > 4 * 1024 * 1024) {
-        result.error = "The previous package manifest has an invalid size";
-        return result;
-    }
-    const auto parsed = detail::ParsePackageManifest(text);
-    if (!parsed.Valid()) {
-        result.error =
-            "The previous package manifest is unreadable; refusing to discard its persistence reader";
-        return result;
-    }
-    const auto& manifest = parsed.manifest;
-    if (manifest.gameId != gameId) return result;
-    const auto digest = Sha256Text(text);
-    if (!digest) {
-        result.error = "The previous package manifest could not be hashed";
-        return result;
-    }
-    result.manifestSha256 = Hex(*digest);
-    result.packageFingerprint = manifest.packageFingerprint;
-    result.contentVersion = manifest.contentVersion;
-    result.saveVersion = manifest.saveVersion;
-    if (manifest.persistenceKeyId.empty()) {
-        if (manifest.encrypted && !manifest.archiveKey.empty()) {
-            result.readers.push_back(
-                {"legacy-archive-v1", manifest.archiveKey});
-        } else {
-            result.readers.push_back(
-                {"legacy-fingerprint-v1", manifest.packageFingerprint});
-        }
-    } else {
-        result.readers = manifest.legacyPersistenceReaders;
-        result.compatibleSaveFingerprints =
-            manifest.compatibleSaveFingerprints;
-    }
-    return result;
-}
-
-PreviousPersistence DiscoverPreviousPersistence(
-    const std::filesystem::path& outputDir, const std::string_view gameId) {
-    PreviousPersistence result;
-    const auto path = outputDir / "Package/manifest.json";
-    std::error_code error;
-    if (!std::filesystem::exists(path, error)) return result;
-    if (error || !std::filesystem::is_regular_file(path, error)) {
-        result.error = "The previous package manifest could not be inspected";
-        return result;
-    }
-    const auto size = std::filesystem::file_size(path, error);
-    if (error || size == 0 || size > 4 * 1024 * 1024) {
-        result.error = "The previous package manifest has an invalid size";
-        return result;
-    }
-    const auto text = ReadTextFile(path, size);
-    if (!text) {
-        result.error = "The previous package manifest could not be read";
-        return result;
-    }
-    return ParsePreviousPersistence(*text, gameId);
-}
-
 std::string UuidFromFingerprint(const std::string_view fingerprint) {
     std::string uuid(fingerprint.substr(0, 32));
     if (uuid.size() < 32) uuid.append(32 - uuid.size(), '0');
@@ -173,11 +100,7 @@ detail::PackageManifest BuildPackageManifest(const PackageRequest& request,
                                      const std::string& encryptionKey,
                                      const std::vector<ArchiveEntry>& entries,
                                      std::vector<detail::PackageArchiveMount> archives,
-                                     std::vector<detail::PackageCustomEffect> customEffects,
-                                     std::vector<detail::PackagePersistenceReader>
-                                         legacyPersistenceReaders,
-                                     std::vector<std::string>
-                                         compatibleSaveFingerprints) {
+                                     std::vector<detail::PackageCustomEffect> customEffects) {
     auto routesInOrder = request.routes;
     std::sort(routesInOrder.begin(), routesInOrder.end(), [](const auto& left, const auto& right) { return left.id < right.id; });
     detail::PackageManifest manifest;
@@ -198,10 +121,6 @@ detail::PackageManifest BuildPackageManifest(const PackageRequest& request,
     manifest.packageFingerprint = packageFingerprint;
     manifest.persistenceDataId = request.gameId;
     manifest.persistenceKeyId = "game-data-v1";
-    manifest.legacyPersistenceReaders =
-        std::move(legacyPersistenceReaders);
-    manifest.compatibleSaveFingerprints =
-        std::move(compatibleSaveFingerprints);
     manifest.encrypted = request.encryption;
     manifest.archiveKey = request.encryption ? encryptionKey : std::string{};
     manifest.publisherPublicKey = request.publisherPublicKey;
@@ -314,8 +233,6 @@ PackageRunResult ValidatePackageRequest(const PackageRequest& request,
 struct PackageContentPlan {
     std::vector<ArchiveEntry> entries;
     std::vector<detail::PackageCustomEffect> customEffects;
-    std::vector<detail::PackagePersistenceReader> legacyPersistenceReaders;
-    std::vector<std::string> compatibleSaveFingerprints;
     std::string packageFingerprint;
     std::string encryptionKey;
 };
@@ -323,7 +240,6 @@ struct PackageContentPlan {
 bool PreparePackageContent(const PackageRequest& request,
                            const PackageEventSink& eventSink,
                            std::vector<ValidatedInput> inputs,
-                           PreviousPersistence previousPersistence,
                            PackageContentPlan& plan,
                            PackageRunResult& failure) {
     const auto reject = [&](std::string code, std::string message,
@@ -435,50 +351,6 @@ bool PreparePackageContent(const PackageRequest& request,
     const auto packageDigest = Sha256Text(identityMaterial);
     if (!packageDigest) return reject("PXPKG1306", "SHA-256 is unavailable");
     plan.packageFingerprint = Hex(*packageDigest);
-    // Both the distribution being replaced and the project's recorded release
-    // lineage may know earlier builds; saves from either stay loadable.
-    PreviousPersistence lineage;
-    if (request.saveLineage) {
-        lineage.packageFingerprint = request.saveLineage->packageFingerprint;
-        lineage.contentVersion = request.saveLineage->contentVersion;
-        lineage.saveVersion = request.saveLineage->saveVersion;
-        lineage.compatibleSaveFingerprints =
-            request.saveLineage->compatibleSaveFingerprints;
-        for (const auto& reader : request.saveLineage->legacyReaders)
-            lineage.readers.push_back({reader.keyId, reader.secret});
-    }
-    auto& compatibleSaveFingerprints = plan.compatibleSaveFingerprints;
-    auto& legacyPersistenceReaders = plan.legacyPersistenceReaders;
-    for (auto* previous : {&previousPersistence, &lineage}) {
-        for (auto& reader : previous->readers) {
-            if (std::ranges::none_of(legacyPersistenceReaders, [&](const auto& known) {
-                    return known.keyId == reader.keyId &&
-                           known.secret == reader.secret;
-                }))
-                legacyPersistenceReaders.push_back(std::move(reader));
-        }
-        if (previous->contentVersion != request.contentVersion ||
-            previous->saveVersion != request.saveVersion)
-            continue;
-        compatibleSaveFingerprints.insert(
-            compatibleSaveFingerprints.end(),
-            previous->compatibleSaveFingerprints.begin(),
-            previous->compatibleSaveFingerprints.end());
-        if (!previous->packageFingerprint.empty())
-            compatibleSaveFingerprints.push_back(previous->packageFingerprint);
-    }
-    if (legacyPersistenceReaders.size() > 64)
-        return reject("PXPKG1429",
-                      "The legacy save reader history exceeds 64 releases");
-    std::erase(compatibleSaveFingerprints, plan.packageFingerprint);
-    std::ranges::sort(compatibleSaveFingerprints);
-    compatibleSaveFingerprints.erase(
-        std::unique(compatibleSaveFingerprints.begin(),
-                    compatibleSaveFingerprints.end()),
-        compatibleSaveFingerprints.end());
-    if (compatibleSaveFingerprints.size() > 64)
-        return reject("PXPKG1428",
-                      "The same-version save fingerprint history exceeds 64 releases");
     plan.customEffects = std::move(customEffects.manifests);
     plan.encryptionKey = "pxpkg-" + Hex(DeriveKey(
         "PrismatiXPackage|" + identityMaterial));
@@ -515,8 +387,7 @@ bool WriteContentIndex(std::ostream& output, const PackageRequest& request,
 
 PackagePlanResult PlanPackageRequest(const PackageRequest& request,
                                      const PackageEventSink& eventSink,
-                                     const PackageValidationDepth depth,
-                                     const std::string_view previousManifestJson) {
+                                     const PackageValidationDepth depth) {
     PackagePlanResult result;
     EmitProgress(request, eventSink, "validate", 0, request.inputs.size(),
                  "Validating package request for a content plan");
@@ -530,25 +401,10 @@ PackagePlanResult PlanPackageRequest(const PackageRequest& request,
         result.diagnostics = std::move(validated.diagnostics);
         return result;
     }
-    const auto persistenceSource = DistributionDataRoot(request.cacheSourceDir.empty()
-        ? request.outputDir : request.cacheSourceDir);
-    auto previousPersistence = previousManifestJson.empty()
-        ? DiscoverPreviousPersistence(persistenceSource, request.gameId)
-        : ParsePreviousPersistence(previousManifestJson, request.gameId);
-    if (!previousManifestJson.empty() &&
-        previousPersistence.packageFingerprint.empty() &&
-        previousPersistence.error.empty())
-        previousPersistence.error = "Previous package belongs to a different game";
-    if (!previousPersistence.error.empty()) {
-        result.diagnostics.push_back(
-            {"PXPKG1317", std::move(previousPersistence.error), true});
-        return result;
-    }
-    result.previousManifestSha256 = previousPersistence.manifestSha256;
     PackageContentPlan plan;
     PackageRunResult failure;
     if (!PreparePackageContent(request, eventSink, std::move(validated.inputs),
-                               std::move(previousPersistence), plan, failure)) {
+                               plan, failure)) {
         result.diagnostics = std::move(failure.diagnostics);
         if (result.diagnostics.empty())
             result.diagnostics.push_back(
@@ -566,9 +422,7 @@ PackagePlanResult PlanPackageRequest(const PackageRequest& request,
     result.manifestJson = detail::SerializePackageManifest(
         BuildPackageManifest(request, plan.packageFingerprint,
                              plan.encryptionKey, plan.entries,
-                             std::move(mounts), std::move(plan.customEffects),
-                             std::move(plan.legacyPersistenceReaders),
-                             std::move(plan.compatibleSaveFingerprints)));
+                             std::move(mounts), std::move(plan.customEffects)));
     if (const auto manifest = detail::ParsePackageManifest(result.manifestJson);
         !manifest.Valid()) {
         result.diagnostics = manifest.diagnostics;
@@ -607,17 +461,6 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
         return Cancel(request, eventSink, "Packaging was cancelled before staging");
     }
 
-    // CLI packages into a fresh staging directory while the previous
-    // distribution is supplied as its shard cache source.
-    const auto persistenceSource = DistributionDataRoot(request.cacheSourceDir.empty()
-        ? request.outputDir : request.cacheSourceDir);
-    auto previousPersistence =
-        DiscoverPreviousPersistence(persistenceSource, request.gameId);
-    if (!previousPersistence.error.empty()) {
-        return Fail(request, eventSink, "PXPKG1317",
-                    previousPersistence.error, true);
-    }
-
     std::error_code error;
     std::filesystem::create_directories(request.outputDir.parent_path(), error);
     if (error) {
@@ -641,8 +484,7 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
     PackageContentPlan contentPlan;
     PackageRunResult planningFailure;
     if (!PreparePackageContent(request, eventSink, std::move(validated.inputs),
-                               std::move(previousPersistence), contentPlan,
-                               planningFailure))
+                               contentPlan, planningFailure))
         return planningFailure;
     auto& entries = contentPlan.entries;
     const auto& packageFingerprint = contentPlan.packageFingerprint;
@@ -913,9 +755,7 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
     const std::string manifest = detail::SerializePackageManifest(
         BuildPackageManifest(request, packageFingerprint, encryptionKey, entries,
                              std::move(archiveMounts),
-                             std::move(contentPlan.customEffects),
-                             std::move(contentPlan.legacyPersistenceReaders),
-                             std::move(contentPlan.compatibleSaveFingerprints)));
+                             std::move(contentPlan.customEffects)));
     const auto manifestSelfCheck = detail::ParsePackageManifest(manifest);
     if (!manifestSelfCheck.Valid()) {
         const auto& diagnostic = manifestSelfCheck.diagnostics.front();

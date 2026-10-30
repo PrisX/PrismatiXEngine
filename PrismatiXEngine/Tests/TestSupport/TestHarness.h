@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <functional>
@@ -33,12 +34,34 @@ inline std::string ProcessSuffix() {
 #endif
 }
 
+// True when ctest runs this test headless (PRISMATIX_TEST_HEADLESS, set for
+// every test without a gpu, graphics or video label): no window, no GPU.
+inline const char* TestEnvironment(const char* name) {
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#endif
+    return std::getenv(name);
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+}
+
+inline bool Headless() {
+    const char* value = TestEnvironment("PRISMATIX_TEST_HEADLESS");
+    return value && *value && std::string_view(value) != "0";
+}
+
 class Suite {
 public:
     explicit Suite(std::string name) : m_name(std::move(name)) {}
 
+    // PRISMATIX_TEST_CASE, when set, runs only the case of that name.
     template <typename Test>
     void Run(std::string name, Test&& test) {
+        if (const char* only = TestEnvironment("PRISMATIX_TEST_CASE");
+            only && *only && name != only)
+            return;
         m_current = std::move(name);
         try {
             std::invoke(std::forward<Test>(test));

@@ -906,12 +906,13 @@ Result<AnimationClip> ParseAnimationClip(const std::string_view text,
         !OnlyFields(root, {"format", "schemaRevision", "version", "id",
                            "name", "duration", "loop", "tracks", "markers",
                            "nested"}) ||
-        root.size() != 10 ||
+        root.size() != (root.contains("version") ? 10U : 9U) ||
         root.value("format", std::string{}) != "PrismatiXAnimation" ||
-        root.value("schemaRevision", 0) != 1 || root.value("version", 0) != 4)
+        root.value("schemaRevision", 0) != 1 ||
+        (root.contains("version") && root["version"] != 4))
         return Result<AnimationClip>::Failure(TimelineError(
             "PXANIM7520",
-            "Animation must be strict PrismatiXAnimation schema 1 version 4",
+            "Animation must be strict PrismatiXAnimation schema revision 1",
             sourcePath));
     try {
         if (!root["name"].is_string() ||
@@ -1021,7 +1022,7 @@ Result<TimelineDocument> ParseTimeline(const std::string_view text,
     const Json root = Json::parse(text, nullptr, false);
     if (root.is_discarded() ||
         !OnlyFields(root, {"format", "schemaRevision", "id", "name",
-                           "duration", "tracks", "markers", "nestedClips"}) ||
+                           "duration", "loop", "tracks", "markers", "nestedClips"}) ||
         root.value("format", std::string{}) != "PrismatiXTimeline" ||
         root.value("schemaRevision", 0) != 1 || !root.contains("id") ||
         !root.contains("duration") || !root.contains("tracks") ||
@@ -1035,7 +1036,9 @@ Result<TimelineDocument> ParseTimeline(const std::string_view text,
             (root.contains("name") &&
              (!root["name"].is_string() ||
               root["name"].get_ref<const std::string&>().size() > 512)) ||
-            !root["duration"].is_number() || !root["tracks"].is_array() ||
+            !root["duration"].is_number() ||
+            (root.contains("loop") && !root["loop"].is_boolean()) ||
+            !root["tracks"].is_array() ||
             root["tracks"].size() > 100'000 || !root["markers"].is_array() ||
             root["markers"].size() > 100'000 ||
             !root["nestedClips"].is_array() ||
@@ -1048,7 +1051,7 @@ Result<TimelineDocument> ParseTimeline(const std::string_view text,
             Uuid::FromName("PrismatiX.Timeline." + document.id);
         document.clip.name = root.value("name", document.id);
         document.clip.duration = root["duration"].get<float>();
-        document.clip.loop = false;
+        document.clip.loop = root.value("loop", false);
         if (!std::isfinite(document.clip.duration) ||
             document.clip.duration < 0.0f || document.clip.duration > 86'400.0f)
             return Result<TimelineDocument>::Failure(TimelineError(

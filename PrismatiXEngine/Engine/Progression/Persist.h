@@ -39,11 +39,12 @@ struct PersistLoadResult {
     }
 };
 
-// New packages derive persistence encryption solely from a stable game-data
-// identity. Legacy packages used an archive key or content fingerprint.
+// Packages derive persistence encryption solely from a stable game-data
+// identity. DeriveLegacyPersistenceKey turns an explicit secret into a key
+// (`--inspect-save --secret`, tests).
 //
 // Security: every input here ships in the game's own Package/manifest.json
-// (the game ID, a legacy archive key or fingerprint), and the Player has to
+// (the game ID), and the Player has to
 // open saves offline, so whoever has the game can derive its key. AES-GCM
 // makes saves, settings and the profile tamper-evident against corruption and
 // casual editing, and keeps one game's files out of another game; it is not
@@ -56,16 +57,15 @@ struct PersistLoadResult {
 
 // What a package manifest says about its persistence key.
 struct PersistenceIdentity {
-    std::string keyId;   // kGameDataPersistenceKeyId, or empty for a legacy manifest
-    std::string dataId;  // the game ID, for kGameDataPersistenceKeyId
-    std::string legacySecret;  // a legacy manifest's archive key or fingerprint
-    std::vector<std::string> legacyReaderSecrets;  // keys earlier releases wrote with
+    std::string keyId;   // kGameDataPersistenceKeyId
+    std::string dataId;  // the game ID
 };
 
 struct PersistenceKeys {
     crypto::Key primary{};
-    // Read-only keys of earlier releases; a file one of them opens is backed
-    // up and rewritten with `primary` on its next save.
+    // Read-only keys a file may also open with; a file one of them opens is
+    // backed up and rewritten with `primary` on its next save. Packages name
+    // none: every release of a game uses the same game-data key.
     std::vector<crypto::Key> fallbacks;
 };
 

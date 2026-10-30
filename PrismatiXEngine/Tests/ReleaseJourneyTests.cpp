@@ -10,6 +10,7 @@
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
 #include "Engine/Package/PackageManifest.h"
+#include "Engine/SDK/RuntimeIr.h"
 #include "Tests/TestSupport/TestHarness.h"
 
 #include <algorithm>
@@ -37,16 +38,6 @@ px::sdk::detail::PackageManifest ReadManifest(
         Read(release / "Package/manifest.json"));
     suite.Require(parsed.Valid(), "packaged release manifest is valid");
     return parsed.manifest;
-}
-
-std::vector<px::crypto::Key> FallbackKeys(
-    const px::sdk::detail::PackageManifest& manifest) {
-    std::vector<px::crypto::Key> keys;
-    keys.reserve(manifest.legacyPersistenceReaders.size());
-    for (const auto& reader : manifest.legacyPersistenceReaders)
-        keys.push_back(
-            px::progress::DeriveLegacyPersistenceKey(reader.secret));
-    return keys;
 }
 
 std::optional<std::string> ReadArchiveText(
@@ -112,23 +103,18 @@ bool WriteVersionOne(px::test::Suite& suite,
     const auto runtimeText = ReadArchiveText(archive, manifest.startRuntimeIr);
     suite.Require(runtimeText.has_value(),
                   "version-one runtime program comes from packaged artifacts");
-    const auto runtime = nlohmann::json::parse(*runtimeText, nullptr, false);
-    suite.Require(runtime.is_object() && runtime.contains("operations") &&
-                      runtime["operations"].is_array() &&
-                      !runtime["operations"].empty(),
+    // The compiler writes the binary form (format revision 2).
+    const auto runtime = px::sdk::ParseRuntimeIr(*runtimeText);
+    suite.Require(runtime.Valid() && !runtime.document.operations.empty(),
                   "packaged authoring output contains executable Runtime IR");
-    const auto& first = runtime["operations"].front();
+    const auto& first = runtime.document.operations.front();
 
     px::progress::SaveSnapshot snapshot;
     snapshot.gameId = manifest.gameId;
     snapshot.packageFingerprint = manifest.packageFingerprint;
     snapshot.contentVersion = manifest.contentVersion;
     snapshot.saveVersion = manifest.saveVersion;
-    snapshot.anchor = {
-        runtime.value("documentId", std::string{}),
-        first.value("sourceId", std::string{}),
-        first.value("operationId", std::string{}),
-    };
+    snapshot.anchor = {runtime.document.documentId, first.sourceId, first.operationId};
     snapshot.scriptPath = manifest.startRuntimeIr;
     snapshot.vm.scriptPath = manifest.startRuntimeIr;
     snapshot.chapter = "chapter-evening";
@@ -164,7 +150,8 @@ bool VerifyVersionTwo(px::test::Suite& suite,
                   "version-two package declares the fixture migration");
     const auto key = px::progress::DeriveGameDataPersistenceKey(
         manifest.persistenceDataId);
-    const auto fallbackKeys = FallbackKeys(manifest);
+    // Every release keys saves by the game ID: no older key is needed.
+    const std::vector<px::crypto::Key> fallbackKeys;
     const auto saveRoot = release / "Save";
 
     px::progress::GlobalProfile profile;

@@ -80,7 +80,7 @@ bool ParticleColorCurveVariant(
 
 // ctx.stage: backgrounds, characters, layers, nodes, particles, camera and
 // screen, node and custom effects.
-JSValue JavaScriptHost::Impl::StageOperation(
+JSValue ScriptHost::Impl::StageOperation(
     const std::string_view operation, const int count, JSValueConst* values) {
     std::string first;
     std::string second;
@@ -737,7 +737,7 @@ JSValue JavaScriptHost::Impl::StageOperation(
 }
 
 // ctx.animation: timeline clips.
-JSValue JavaScriptHost::Impl::AnimationOperation(
+JSValue ScriptHost::Impl::AnimationOperation(
     const std::string_view operation, const int count, JSValueConst* values) {
     std::string first;
     std::int64_t integer = 0;
@@ -853,7 +853,7 @@ JSValue JavaScriptHost::Impl::AnimationOperation(
 }
 
 // ctx.effects: registered screen effects.
-JSValue JavaScriptHost::Impl::EffectOperation(
+JSValue ScriptHost::Impl::EffectOperation(
     const std::string_view operation, const int count, JSValueConst* values) {
     std::string first;
     std::int64_t integer = 0;

@@ -182,8 +182,8 @@ PackageManifestParseResult ParsePackageManifest(const std::string_view text) {
                           "Package identity, version, title, or graphics tier is invalid");
 
         const auto persistence = root.find("persistence");
-        if (persistence != root.end()) {
-            if (!persistence->is_object()) {
+        {
+            if (persistence == root.end() || !persistence->is_object()) {
                 AddDiagnostic(result.diagnostics, "PXPKG1424",
                               "persistence must be an object");
             } else {
@@ -191,63 +191,12 @@ PackageManifestParseResult ParsePackageManifest(const std::string_view text) {
                     persistence->value("dataId", std::string{});
                 manifest.persistenceKeyId =
                     persistence->value("keyId", std::string{});
-                const auto readers = persistence->find("legacyReaders");
+                // 0.1.0 also wrote legacyReaders (always empty) and
+                // compatibleSaveFingerprints; neither decides anything now.
                 if (manifest.persistenceDataId != manifest.gameId ||
-                    manifest.persistenceKeyId != "game-data-v1" ||
-                    readers == persistence->end() || !readers->is_array() ||
-                    readers->size() > 64) {
-                    AddDiagnostic(
-                        result.diagnostics, "PXPKG1425",
-                        "persistence data identity, key id, or reader set is invalid");
-                } else {
-                    std::set<std::pair<std::string, std::string>> unique;
-                    for (const auto& value : *readers) {
-                        PackagePersistenceReader reader{
-                            value.is_object()
-                                ? value.value("keyId", std::string{})
-                                : std::string{},
-                            value.is_object()
-                                ? value.value("secret", std::string{})
-                                : std::string{}};
-                        const bool knownKey =
-                            reader.keyId == "legacy-archive-v1" ||
-                            reader.keyId == "legacy-fingerprint-v1";
-                        if (!value.is_object() || !knownKey ||
-                            reader.secret.empty() || reader.secret.size() > 1024 ||
-                            !unique.emplace(reader.keyId, reader.secret).second) {
-                            AddDiagnostic(
-                                result.diagnostics, "PXPKG1426",
-                                "legacy persistence reader is invalid or duplicated");
-                            continue;
-                        }
-                        manifest.legacyPersistenceReaders.push_back(
-                            std::move(reader));
-                    }
-                }
-                const auto compatible =
-                    persistence->find("compatibleSaveFingerprints");
-                if (compatible != persistence->end()) {
-                    if (!compatible->is_array() || compatible->size() > 64) {
-                        AddDiagnostic(result.diagnostics, "PXPKG1428",
-                                      "compatible save fingerprint set is invalid");
-                    } else {
-                        std::set<std::string> uniqueFingerprints;
-                        for (const auto& value : *compatible) {
-                            if (!value.is_string() ||
-                                !IsFingerprint(value.get<std::string>()) ||
-                                !uniqueFingerprints.insert(
-                                    value.get<std::string>()).second ||
-                                value.get<std::string>() ==
-                                    manifest.packageFingerprint) {
-                                AddDiagnostic(result.diagnostics, "PXPKG1428",
-                                              "compatible save fingerprint is invalid or duplicated");
-                                continue;
-                            }
-                            manifest.compatibleSaveFingerprints.push_back(
-                                value.get<std::string>());
-                        }
-                    }
-                }
+                    manifest.persistenceKeyId != "game-data-v1")
+                    AddDiagnostic(result.diagnostics, "PXPKG1425",
+                                  "persistence data identity or key id is invalid");
             }
         }
 

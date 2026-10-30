@@ -115,15 +115,4 @@ StyleId BuiltinDialogueStyleId() {
     return Uuid::FromName("prismatix.style.builtin/Dialogue");
 }
 
-Result<Theme> LoadEmbeddedTheme(const resource::TypedDocument& document){
-    const auto modern=document.properties.find("styleSystem");
-    if(modern==document.properties.end())return Result<Theme>::Failure(diag::Diagnostic{
-        .severity=diag::Severity::Error,.code="PXUI2901",.category="UI.Theme",
-        .message="Embedded UI themes require styleSystem version 3"});
-    auto parsed=ParseStyleTheme(modern->second);if(!parsed)return Result<Theme>::Failure(parsed.Diagnostics());
-    Theme theme;const Status installed=theme.SetStyleData(parsed.TakeValue());
-    if(!installed)return Result<Theme>::Failure(installed.Diagnostics());
-    return Result<Theme>::Success(std::move(theme));
-}
-
 }  // namespace px::ui

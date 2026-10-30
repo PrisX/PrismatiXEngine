@@ -5,7 +5,7 @@
 namespace px::script {
 
 // ctx.audio: channels, sound effects, voice, BGM and ambience.
-JSValue JavaScriptHost::Impl::AudioOperation(
+JSValue ScriptHost::Impl::AudioOperation(
     const std::string_view operation, const int count, JSValueConst* values) {
     std::string first;
     std::int64_t integer = 0;
@@ -186,7 +186,7 @@ JSValue JavaScriptHost::Impl::AudioOperation(
 }
 
 // ctx.video: movie playback.
-JSValue JavaScriptHost::Impl::VideoOperation(
+JSValue ScriptHost::Impl::VideoOperation(
     const std::string_view operation, const int count, JSValueConst* values) {
     std::string first;
     std::int64_t integer = 0;

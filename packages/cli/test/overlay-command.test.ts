@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {chmod, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promises";
+import {chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join, sep} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -78,11 +78,23 @@ test("overlay CLI delegates creation and verification to native Packager", async
     assert.deepEqual(JSON.parse(await readFile(argsFile, "utf8")),
       ["--create-overlay", join(root, "base"), join(root, "target"),
         optionalOutput, "--signing-key", signingKey, "--optional-id", "adult"]);
+    // Signing is optional: a game packed without a publisher key takes an
+    // unsigned optional pack (the native Packager refuses one for a game that
+    // pins a key).
+    const unsignedOptionalOutput = join(root, "voice.pdx");
     const unsignedOptional = spawnSync(process.execPath, [cli, "create-overlay",
       "--base", join(root, "base"), "--target", join(root, "target"),
-      "--output", join(root, "invalid.pdx"), "--optional-id", "adult",
+      "--output", unsignedOptionalOutput, "--optional-id", "voice",
       "--packager", packager, "--json"], {encoding: "utf8"});
-    assert.notEqual(unsignedOptional.status, 0);
+    assert.equal(unsignedOptional.status, 0, unsignedOptional.stderr);
+    assert.deepEqual(JSON.parse(await readFile(argsFile, "utf8")),
+      ["--create-overlay", join(root, "base"), join(root, "target"),
+        unsignedOptionalOutput, "--optional-id", "voice"]);
+    const badId = spawnSync(process.execPath, [cli, "create-overlay",
+      "--base", join(root, "base"), "--target", join(root, "target"),
+      "--output", join(root, "invalid.pdx"), "--optional-id", "Voice Pack",
+      "--packager", packager, "--json"], {encoding: "utf8"});
+    assert.notEqual(badId.status, 0);
 
     const generatedPrivate = join(root, "generated-private.txt");
     const generatedPublic = join(root, "generated-public.txt");
@@ -104,7 +116,7 @@ test("overlay CLI delegates creation and verification to native Packager", async
   }
 });
 
-test("overlay CLI plans a signed patch from a published artifact", async () => {
+test("overlay CLI plans an update and optional packs from a published artifact", async () => {
   const root = await mkdtemp(join(tmpdir(), "prismatix-direct-overlay-cli-"));
   try {
     const starter = await createStarter(join(root, "game"), {
@@ -122,10 +134,11 @@ test("overlay CLI plans a signed patch from a published artifact", async () => {
     assert.equal(built.status, 0, built.stderr);
     const project = JSON.parse(await readFile(join(artifact,
       "project.pxproject"), "utf8")) as {id: string};
+    // A game packed without --publisher-key: its manifest names no key.
     const base = join(root, "base");
     await mkdir(join(base, "Package"), {recursive: true});
     await writeFile(join(base, "Package", "manifest.json"), JSON.stringify({
-      gameId: project.id, publisherPublicKey: "", encryption: {enabled: false},
+      gameId: project.id, encryption: {enabled: false},
     }));
     await writeFile(join(base, "Package", "archive-shards.json"),
       JSON.stringify({archiveShards: 4}));
@@ -138,80 +151,57 @@ test("overlay CLI plans a signed patch from a published artifact", async () => {
       "const fs=require('node:fs');\n" +
       `fs.writeFileSync(${JSON.stringify(argsFile)},JSON.stringify(process.argv.slice(2)));\n` +
       "const args=process.argv.slice(2);\n" +
-      "if(!['--create-overlay-from-request','--create-overlay-from-chain-request','--plan-overlay-from-request','--plan-overlay-from-chain-request','--verify-overlay-after-chain'].includes(args[0]))process.exit(40);\n" +
-      "if(args[0]==='--verify-overlay-after-chain'){process.stdout.write(JSON.stringify({event:'overlay-verified',changedResources:1,removedResources:0,changedRawBytes:7})+'\\n');process.exit(0);}\n" +
+      "if(!['--create-overlay-from-request','--plan-overlay-from-request','--verify-overlay'].includes(args[0]))process.exit(40);\n" +
+      "if(args[0]==='--verify-overlay'){process.stdout.write(JSON.stringify({event:'overlay-verified',changedResources:1,removedResources:0,changedRawBytes:7})+'\\n');process.exit(0);}\n" +
       "const request=JSON.parse(fs.readFileSync(args[1],'utf8'));\n" +
       `if(request.projectRoot!==${JSON.stringify(artifact)}||` +
       `request.cacheSourceDir!==${JSON.stringify(base)}||` +
+      "'publisherPublicKey' in request||" +
       "request.archiveShards!==4||request.inputs.length===0)process.exit(41);\n" +
       "if(args[0].startsWith('--plan-overlay-')){process.stdout.write(JSON.stringify({event:'overlay-planned',changedResources:1,removedResources:0,changedRawBytes:7})+'\\n');process.exit(0);}\n" +
-      "fs.writeFileSync(args[0]==='--create-overlay-from-request'?args[3]:args[4],'overlay');\n" +
+      "fs.writeFileSync(args[3],'overlay');\n" +
       "process.stdout.write(JSON.stringify({event:'overlay-created'," +
       "changedResources:1,removedResources:0,changedRawBytes:7})+'\\n');\n");
-    const signingKey = join(root, "signing-key.txt");
-    await writeFile(signingKey, "a".repeat(64));
-    const output = join(root, "patch.pdx");
-    const created = spawnSync(process.execPath, [cli, "create-overlay",
-      "--base", base, "--artifact", artifact, "--output", output,
-      "--signing-key", signingKey, "--packager", packager,
+    const createOverlay = (...args: string[]) => spawnSync(process.execPath, [cli, "create-overlay",
+      "--base", base, "--artifact", artifact, ...args, "--packager", packager,
       "--player", player, "--json"], {encoding: "utf8"});
+    const nativeArgs = async () => JSON.parse(await readFile(argsFile, "utf8")) as string[];
+
+    // The update: no signing key needed for a game that pins none.
+    const update = join(root, "update.pdx");
+    const created = createOverlay("--output", update);
     assert.equal(created.status, 0, created.stderr);
-    assert.equal(await readFile(output, "utf8"), "overlay");
-    const argumentsUsed = JSON.parse(await readFile(argsFile, "utf8")) as string[];
-    assert.equal(argumentsUsed[0], "--create-overlay-from-request");
-    assert.equal(argumentsUsed[2], base);
-    assert.equal(argumentsUsed[3], output);
-    assert.deepEqual(argumentsUsed.slice(4), ["--signing-key", signingKey]);
-    const planned = spawnSync(process.execPath, [cli, "create-overlay",
-      "--base", base, "--artifact", artifact, "--check",
-      "--signing-key", signingKey, "--packager", packager,
-      "--player", player, "--json"], {encoding: "utf8"});
+    assert.equal(await readFile(update, "utf8"), "overlay");
+    assert.deepEqual((await nativeArgs()).slice(2), [base, update]);
+    const planned = createOverlay("--check");
     assert.equal(planned.status, 0, planned.stderr);
     assert.deepEqual(JSON.parse(planned.stdout), {overlayPlanned: true,
       changedResources: 1, removedResources: 0, changedRawBytes: 7});
-    const plannedArgs = JSON.parse(await readFile(argsFile, "utf8")) as string[];
+    const plannedArgs = await nativeArgs();
     assert.equal(plannedArgs[0], "--plan-overlay-from-request");
-    assert.deepEqual(plannedArgs.slice(4), ["--signing-key", signingKey]);
     await assert.rejects(readFile(plannedArgs[3]!, "utf8"));
-    const updates = join(root, "updates");
-    await mkdir(updates);
-    const chainedOutput = join(root, "patch2.pdx");
-    const chained = spawnSync(process.execPath, [cli, "create-overlay",
-      "--base", base, "--updates-dir", updates, "--artifact", artifact,
-      "--output", chainedOutput, "--signing-key", signingKey,
-      "--packager", packager, "--player", player, "--json"],
-    {encoding: "utf8"});
-    assert.equal(chained.status, 0, chained.stderr);
-    const chainedArgs = JSON.parse(await readFile(argsFile, "utf8")) as string[];
-    assert.equal(chainedArgs[0], "--create-overlay-from-chain-request");
-    assert.deepEqual(chainedArgs.slice(2),
-      [base, updates, chainedOutput, "--signing-key", signingKey]);
-    const plannedChain = spawnSync(process.execPath, [cli, "create-overlay",
-      "--base", base, "--updates-dir", updates, "--artifact", artifact,
-      "--check", "--signing-key", signingKey, "--packager", packager,
-      "--player", player, "--json"], {encoding: "utf8"});
-    assert.equal(plannedChain.status, 0, plannedChain.stderr);
-    const plannedChainArgs = JSON.parse(await readFile(argsFile, "utf8")) as string[];
-    assert.equal(plannedChainArgs[0], "--plan-overlay-from-chain-request");
-    assert.deepEqual(plannedChainArgs.slice(2, 4), [base, updates]);
-    await assert.rejects(readFile(plannedChainArgs[4]!, "utf8"));
-    const optionalAfterChain = join(root, "adult-after-chain.pdx");
-    const chainedOptional = spawnSync(process.execPath, [cli, "create-overlay",
-      "--base", base, "--updates-dir", updates, "--artifact", artifact,
-      "--output", optionalAfterChain, "--signing-key", signingKey,
-      "--optional-id", "adult", "--packager", packager,
-      "--player", player, "--json"], {encoding: "utf8"});
-    assert.equal(chainedOptional.status, 0, chainedOptional.stderr);
-    const optionalArgs = JSON.parse(await readFile(argsFile, "utf8")) as string[];
-    assert.deepEqual(optionalArgs.slice(2),
-      [base, updates, optionalAfterChain, "--signing-key", signingKey,
-        "--optional-id", "adult"]);
-    const chainedCheck = spawnSync(process.execPath, [cli, "verify-overlay",
-      "--base", base, "--updates-dir", updates, "--patch", chainedOutput,
-      "--packager", packager, "--json"], {encoding: "utf8"});
-    assert.equal(chainedCheck.status, 0, chainedCheck.stderr);
-    assert.deepEqual(JSON.parse(await readFile(argsFile, "utf8")),
-      ["--verify-overlay-after-chain", base, updates, chainedOutput]);
+
+    // An optional pack built on that update.
+    const dlc = join(root, "dlc.pdx");
+    const pack = createOverlay("--optional-id", "dlc", "--update", update, "--output", dlc);
+    assert.equal(pack.status, 0, pack.stderr);
+    assert.deepEqual((await nativeArgs()).slice(2),
+      [base, dlc, "--update", update, "--optional-id", "dlc"]);
+    const verified = spawnSync(process.execPath, [cli, "verify-overlay", "--base", base,
+      "--patch", dlc, "--update", update, "--packager", packager, "--json"], {encoding: "utf8"});
+    assert.equal(verified.status, 0, verified.stderr);
+    assert.deepEqual(await nativeArgs(), ["--verify-overlay", base, dlc, "--update", update]);
+
+    // A game update is never built on another update; chains are gone.
+    const mainOnUpdate = createOverlay("--update", update, "--output", join(root, "invalid.pdx"));
+    assert.equal(mainOnUpdate.status, 2);
+    assert.match(mainOnUpdate.stderr, /--update names the update an optional pack sits on/u);
+    for (const command of ["create-overlay", "verify-overlay"]) {
+      const chained = spawnSync(process.execPath, [cli, command, "--base", base,
+        "--updates-dir", root, "--patch", update, "--packager", packager], {encoding: "utf8"});
+      assert.equal(chained.status, 2);
+      assert.match(chained.stderr, /--updates-dir was removed/u);
+    }
     const ambiguous = spawnSync(process.execPath, [cli, "create-overlay",
       "--base", base, "--artifact", artifact, "--target", root,
       "--output", join(root, "invalid.pdx"), "--packager", packager,
@@ -221,17 +211,12 @@ test("overlay CLI plans a signed patch from a published artifact", async () => {
       "--base", base, "--target", root, "--check", "--packager", packager],
     {encoding: "utf8"});
     assert.equal(unsupportedCheck.status, 2);
-    const unsignedChain = spawnSync(process.execPath, [cli, "create-overlay",
-      "--base", base, "--updates-dir", updates, "--artifact", artifact,
-      "--output", join(root, "unsigned-chain.pdx"),
-      "--packager", packager, "--player", player], {encoding: "utf8"});
-    assert.equal(unsignedChain.status, 2);
   } finally {
     await rm(root, {recursive: true, force: true});
   }
 });
 
-test("native CLI builds and verifies a signed overlay directly from an artifact", {
+test("native CLI builds cumulative updates and optional packs from artifacts", {
   skip: !process.env.PRISMATIX_NATIVE_PACKAGER || !process.env.PRISMATIX_NATIVE_PLAYER,
 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "prismatix-direct-overlay-native-"));
@@ -294,10 +279,10 @@ test("native CLI builds and verifies a signed overlay directly from an artifact"
     if (process.platform === "win32")
       assert.ok((await lstat(join(base, "Engine", "Package", "runtime-identity.json"))).isFile());
     // The same update as a second complete distribution in that layout:
-    // a distribution-to-distribution overlay and a whole-file patch.
+    // a distribution-to-distribution overlay.
     const target = join(root, "target");
     run(["pack", starter.project, "--artifact", nextArtifact, "--output", target,
-      "--publisher-key", publicKey, "--previous-package", base,
+      "--publisher-key", publicKey,
       "--packager", packager, "--player", player]);
     const distributionPatch = join(root, "distribution-patch.pdx");
     const fromDistributions = run(["create-overlay", "--base", base, "--target", target,
@@ -306,17 +291,10 @@ test("native CLI builds and verifies a signed overlay directly from an artifact"
     assert.equal(fromDistributions.changedResources, created.changedResources);
     assert.equal(run(["verify-overlay", "--base", base, "--patch", distributionPatch,
       "--require-signature", "--packager", packager]).overlayVerified, true);
-    const wholeFilePatch = join(root, "update-v1-v2");
-    assert.equal(run(["create-patch", "--base", base, "--target", target,
-      "--output", wholeFilePatch, "--packager", packager]).patchCreated, true);
-    const updated = join(root, "updated");
-    assert.equal(run(["apply-patch", "--base", base, "--patch", wholeFilePatch,
-      "--output", updated, "--packager", packager]).patchApplied, true);
-    const updatedCheck = run(["verify-package", updated, "--packager", packager]);
-    assert.ok(Number(updatedCheck.resources) > 0);
-    const updates = join(root, "updates");
-    await mkdir(updates);
-    await copyFile(patch, join(updates, "patch.pdx"));
+    const targetCheck = run(["verify-package", target, "--packager", packager]);
+    assert.ok(Number(targetCheck.resources) > 0);
+    // Update 2 is cumulative: built against the released base again, it
+    // carries every change since v1 and replaces update 1 as update.pdx.
     const thirdArtifact = join(root, "artifact-v3");
     run(["build", starter.project, "--artifact-only", "--output", thirdArtifact]);
     await writeFile(join(starter.root, "second.bin"), "second direct overlay payload");
@@ -330,31 +308,60 @@ test("native CLI builds and verifies a signed overlay directly from an artifact"
     }));
     run(["augment", starter.project, "--artifact", thirdArtifact,
       "--manifest", secondAugmentation]);
-    const patch2 = join(root, "patch2.pdx");
-    const secondPlanned = run(["create-overlay", "--base", base,
-      "--updates-dir", updates, "--artifact", thirdArtifact,
-      "--check", "--signing-key", privateKey,
+    const update2 = join(root, "update2.pdx");
+    const secondCreated = run(["create-overlay", "--base", base, "--artifact", thirdArtifact,
+      "--output", update2, "--signing-key", privateKey,
       "--packager", packager, "--player", player]);
-    assert.equal(secondPlanned.overlayPlanned, true);
-    await assert.rejects(readFile(patch2));
-    const secondCreated = run(["create-overlay", "--base", base,
-      "--updates-dir", updates, "--artifact", thirdArtifact,
-      "--output", patch2, "--signing-key", privateKey,
-      "--packager", packager, "--player", player]);
-    const secondChecked = run(["verify-overlay", "--base", base,
-      "--updates-dir", updates, "--patch", patch2,
-      "--require-signature", "--packager", packager]);
     assert.equal(secondCreated.overlayCreated, true);
-    assert.equal(secondChecked.overlayVerified, true);
-    assert.equal(secondPlanned.changedResources, secondCreated.changedResources);
-    assert.equal(secondPlanned.changedRawBytes, secondCreated.changedRawBytes);
-    assert.ok(Number(secondCreated.changedResources) > 0);
-    const installedPatch2 = join(updates, "patch2.pdx");
-    await copyFile(patch2, installedPatch2);
-    const installedChecked = run(["verify-overlay", "--base", base,
-      "--updates-dir", updates, "--patch", installedPatch2,
-      "--require-signature", "--packager", packager]);
-    assert.equal(installedChecked.overlayVerified, true);
+    assert.ok(Number(secondCreated.changedResources) > Number(created.changedResources),
+      "the cumulative update carries update 1's changes as well");
+    assert.equal(run(["verify-overlay", "--base", base, "--patch", update2,
+      "--require-signature", "--packager", packager]).overlayVerified, true);
+    // An optional pack built on update 2.
+    const packArtifact = join(root, "artifact-dlc");
+    run(["build", starter.project, "--artifact-only", "--output", packArtifact]);
+    await writeFile(join(starter.root, "dlc.bin"), "optional pack payload");
+    const packAugmentation = join(starter.root, "dlc-augmentation.json");
+    await writeFile(packAugmentation, JSON.stringify({
+      format: "PrismatiXArtifactAugmentation", schemaRevision: 1,
+      owner: "direct-overlay", files: [
+        {source: "bonus.bin", target: "Content/Overlay/bonus.bin", mode: "add"},
+        {source: "second.bin", target: "Content/Overlay/second.bin", mode: "add"},
+        {source: "dlc.bin", target: "Content/Overlay/dlc.bin", mode: "add"},
+      ],
+    }));
+    run(["augment", starter.project, "--artifact", packArtifact, "--manifest", packAugmentation]);
+    const dlc = join(root, "dlc.pdx");
+    const dlcCreated = run(["create-overlay", "--base", base, "--artifact", packArtifact,
+      "--optional-id", "dlc", "--update", update2, "--output", dlc,
+      "--signing-key", privateKey, "--packager", packager, "--player", player]);
+    assert.equal(dlcCreated.overlayCreated, true);
+    // dlc.bin and the augmentation's record: not update 2's changes again.
+    assert.ok(Number(dlcCreated.changedResources) > 0 &&
+      Number(dlcCreated.changedResources) < Number(secondCreated.changedResources),
+    "the pack holds only what it adds to update 2");
+    assert.equal(run(["verify-overlay", "--base", base, "--patch", dlc, "--update", update2,
+      "--packager", packager]).overlayVerified, true);
+    const unsignedPack = spawnSync(process.execPath, [cli, "create-overlay", "--base", base,
+      "--artifact", packArtifact, "--optional-id", "dlc", "--update", update2,
+      "--output", join(root, "unsigned-dlc.pdx"), "--packager", packager, "--player", player,
+      "--json"], {encoding: "utf8"});
+    assert.notEqual(unsignedPack.status, 0, "a game packed with a publisher key needs signed packs");
+    assert.match(unsignedPack.stderr, /publisher key/u);
+
+    // A game packed without --publisher-key takes unsigned overlays.
+    const openBase = join(root, "open-base");
+    run(["pack", starter.project, "--artifact", firstArtifact, "--output", openBase,
+      "--packager", packager, "--player", player]);
+    const openUpdate = join(root, "open-update.pdx");
+    assert.equal(run(["create-overlay", "--base", openBase, "--artifact", thirdArtifact,
+      "--output", openUpdate, "--packager", packager, "--player", player]).overlayCreated, true);
+    assert.equal(run(["verify-overlay", "--base", openBase, "--patch", openUpdate,
+      "--packager", packager]).overlayVerified, true);
+    const strict = spawnSync(process.execPath, [cli, "verify-overlay", "--base", openBase,
+      "--patch", openUpdate, "--require-signature", "--packager", packager, "--json"],
+    {encoding: "utf8"});
+    assert.notEqual(strict.status, 0, "--require-signature still refuses an unsigned overlay");
   } finally {
     const realRoot = await realpath(root);
     const tempRoot = await realpath(tmpdir());

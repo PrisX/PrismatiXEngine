@@ -95,6 +95,7 @@ jobs:
             runner: windows-latest
             triplet: x64-windows
             project-name: "繁中 專案 測試"
+            gpu-adapter: Microsoft Basic Render Driver
           # Windows on Arm, built natively on GitHub's Arm64 Windows runner.
           - platform: win32-arm64
             runner: windows-11-arm
@@ -106,6 +107,7 @@ jobs:
             c-compiler: clang
             cxx-compiler: clang++
             project-name: first-game
+            gpu-adapter: llvmpipe
           # Linux arm64 (glibc), built natively on GitHub's Arm64 Ubuntu runner.
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
@@ -113,6 +115,7 @@ jobs:
             c-compiler: clang
             cxx-compiler: clang++
             project-name: first-game
+            gpu-adapter: llvmpipe
           - platform: darwin-x64
             runner: macos-15-intel
             triplet: x64-osx
@@ -124,6 +127,7 @@ jobs:
             runner: macos-15
             triplet: arm64-osx
             project-name: first-game
+            gpu-adapter: Apple
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -147,6 +151,7 @@ jobs:
           build-dir: out/release/build
           visual-output-dir: out/release/visual
           exclude-labels: ${{ matrix.exclude-labels }}
+          gpu-adapter: ${{ matrix.gpu-adapter }}
       # Azure Trusted Signing signs through signtool and Microsoft's dlib from
       # the Microsoft.Trusted.Signing.Client NuGet package (only when the
       # repository configures it; a PFX needs nothing installed).

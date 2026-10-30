@@ -5,7 +5,7 @@
 
 namespace px::script {
 
-bool JavaScriptHost::Impl::IsGenerator(JSValueConst value) const {
+bool ScriptHost::Impl::IsGenerator(JSValueConst value) const {
     if (!JS_IsObject(value)) return false;
     JSValue next = JS_GetPropertyStr(context, value, "next");
     const bool generator = JS_IsFunction(context, next);
@@ -13,14 +13,14 @@ bool JavaScriptHost::Impl::IsGenerator(JSValueConst value) const {
     return generator;
 }
 
-std::string JavaScriptHost::Impl::PromiseFailure(JSValueConst promise) {
+std::string ScriptHost::Impl::PromiseFailure(JSValueConst promise) {
     JSValue reason = JS_PromiseResult(context, promise);
     std::string message = ValueText(reason);
     JS_FreeValue(context, reason);
     return message;
 }
 
-JavaScriptHost::Impl::StepResult JavaScriptHost::Impl::ObservePromise(
+ScriptHost::Impl::StepResult ScriptHost::Impl::ObservePromise(
     JSValueConst promise, JSValue& resume, JSValue& reject, WaitToken& wait,
     const std::string& source) {
     int jobs = 0;
@@ -73,7 +73,7 @@ JavaScriptHost::Impl::StepResult JavaScriptHost::Impl::ObservePromise(
     return StepResult::Yielded;
 }
 
-JavaScriptHost::Impl::StepResult JavaScriptHost::Impl::StepPromise(
+ScriptHost::Impl::StepResult ScriptHost::Impl::StepPromise(
     JSValueConst promise, JSValue& resume, JSValue& reject, WaitToken& wait,
     const std::string& source) {
     if (JS_IsUndefined(resume)) {
@@ -100,7 +100,7 @@ JavaScriptHost::Impl::StepResult JavaScriptHost::Impl::StepPromise(
     return ObservePromise(promise, resume, reject, wait, source);
 }
 
-JavaScriptHost::Impl::StepResult JavaScriptHost::Impl::StepGenerator(
+ScriptHost::Impl::StepResult ScriptHost::Impl::StepGenerator(
     JSValueConst generator, WaitToken& wait, const std::string& source) {
     JSValue next = JS_GetPropertyStr(context, generator, "next");
     if (!JS_IsFunction(context, next)) {
@@ -188,7 +188,7 @@ JavaScriptHost::Impl::StepResult JavaScriptHost::Impl::StepGenerator(
     return StepResult::Yielded;
 }
 
-std::optional<JavaScriptHost::Impl::ReplayedContinuation> JavaScriptHost::Impl::ReplayToBoundary(
+std::optional<ScriptHost::Impl::ReplayedContinuation> ScriptHost::Impl::ReplayToBoundary(
     JSValueConst callback, const int argumentCount, JSValueConst* arguments,
     const std::uint32_t yieldIndex, const std::string& source,
     const EngineOperationJournal& journal) {
@@ -243,7 +243,7 @@ std::optional<JavaScriptHost::Impl::ReplayedContinuation> JavaScriptHost::Impl::
     return std::nullopt;
 }
 
-void JavaScriptHost::Update(const float deltaSeconds) {
+void ScriptHost::Update(const float deltaSeconds) {
     if (!m_impl->runtime) return;
     Impl::EntryScope entry(*m_impl);
     m_impl->raw.BeginFrame();
@@ -365,7 +365,7 @@ void JavaScriptHost::Update(const float deltaSeconds) {
     }
 }
 
-bool JavaScriptHost::AdvanceDialogueWait(vn::Dialogue& dialogue) {
+bool ScriptHost::AdvanceDialogueWait(vn::Dialogue& dialogue) {
     for (const auto& realm : m_impl->extensionRealms)
         if (realm->AdvanceDialogueWait(dialogue)) return true;
     for (auto& pending : m_impl->pendingCommands) {
@@ -377,7 +377,7 @@ bool JavaScriptHost::AdvanceDialogueWait(vn::Dialogue& dialogue) {
     return false;
 }
 
-bool JavaScriptHost::HasPendingCommand() const {
+bool ScriptHost::HasPendingCommand() const {
     return std::ranges::any_of(m_impl->pendingCommands,
                                [](const auto& pending) {
                                    return !pending.cancelRequested;
@@ -387,7 +387,7 @@ bool JavaScriptHost::HasPendingCommand() const {
            });
 }
 
-bool JavaScriptHost::HasPendingAction() const {
+bool ScriptHost::HasPendingAction() const {
     return std::ranges::any_of(m_impl->pendingActions,
                                [](const auto& pending) {
                                    return !pending.cancelRequested;
@@ -397,7 +397,7 @@ bool JavaScriptHost::HasPendingAction() const {
            });
 }
 
-PendingCommandsState JavaScriptHost::CapturePending() const {
+PendingCommandsState ScriptHost::CapturePending() const {
     PendingCommandsState state;
     state.reserve(m_impl->pendingCommands.size());
     for (const auto& pending : m_impl->pendingCommands) {
@@ -418,7 +418,7 @@ PendingCommandsState JavaScriptHost::CapturePending() const {
     return state;
 }
 
-PendingActionsState JavaScriptHost::CapturePendingActions() const {
+PendingActionsState ScriptHost::CapturePendingActions() const {
     PendingActionsState state;
     state.reserve(m_impl->pendingActions.size());
     for (const auto& pending : m_impl->pendingActions) {
@@ -440,12 +440,12 @@ PendingActionsState JavaScriptHost::CapturePendingActions() const {
     return state;
 }
 
-Status JavaScriptHost::RestorePending(const PendingCommandsState& state) {
+Status ScriptHost::RestorePending(const PendingCommandsState& state) {
     if (m_impl->isExtensionRealm)
         return RestorePendingInCurrentRealm(state);
 
     PendingCommandsState local;
-    std::unordered_map<JavaScriptHost*, PendingCommandsState> grouped;
+    std::unordered_map<ScriptHost*, PendingCommandsState> grouped;
     for (const auto& saved : state) {
         if (saved.sourceId.empty()) {
             local.push_back(saved);
@@ -470,7 +470,7 @@ Status JavaScriptHost::RestorePending(const PendingCommandsState& state) {
     return Status::Ok();
 }
 
-Status JavaScriptHost::RestorePendingInCurrentRealm(
+Status ScriptHost::RestorePendingInCurrentRealm(
     const PendingCommandsState& state) {
     Impl::EntryScope entry(*m_impl);
     std::vector<Impl::PendingCommandContinuation> candidate;
@@ -557,12 +557,12 @@ Status JavaScriptHost::RestorePendingInCurrentRealm(
     return Status::Ok();
 }
 
-Status JavaScriptHost::RestorePendingActions(const PendingActionsState& state) {
+Status ScriptHost::RestorePendingActions(const PendingActionsState& state) {
     if (m_impl->isExtensionRealm)
         return RestorePendingActionsInCurrentRealm(state);
 
     PendingActionsState local;
-    std::unordered_map<JavaScriptHost*, PendingActionsState> grouped;
+    std::unordered_map<ScriptHost*, PendingActionsState> grouped;
     for (const auto& saved : state) {
         if (saved.sourceId.empty()) {
             local.push_back(saved);
@@ -587,7 +587,7 @@ Status JavaScriptHost::RestorePendingActions(const PendingActionsState& state) {
     return Status::Ok();
 }
 
-Status JavaScriptHost::RestorePendingActionsInCurrentRealm(
+Status ScriptHost::RestorePendingActionsInCurrentRealm(
     const PendingActionsState& state) {
     Impl::EntryScope entry(*m_impl);
     std::vector<Impl::PendingActionContinuation> candidate;
@@ -678,7 +678,7 @@ Status JavaScriptHost::RestorePendingActionsInCurrentRealm(
     return Status::Ok();
 }
 
-void JavaScriptHost::CancelPending(const CancellationReason reason) {
+void ScriptHost::CancelPending(const CancellationReason reason) {
     for (const auto& realm : m_impl->extensionRealms) realm->CancelPending(reason);
     for (auto& pending : m_impl->pendingCommands)
         if (!pending.cancelRequested) pending.cancelRequested = reason;
@@ -694,7 +694,7 @@ void JavaScriptHost::CancelPending(const CancellationReason reason) {
     FlushCancellations();
 }
 
-bool JavaScriptHost::CancelPendingCommands(const CancellationReason reason) {
+bool ScriptHost::CancelPendingCommands(const CancellationReason reason) {
     bool cancelled = false;
     for (const auto& realm : m_impl->extensionRealms)
         cancelled = realm->CancelPendingCommands(reason) || cancelled;
@@ -713,7 +713,7 @@ bool JavaScriptHost::CancelPendingCommands(const CancellationReason reason) {
 // Ends every handler whose cancellation was requested: Story commands
 // first, then Actions, each in the order they started. Deferred while this
 // realm is running JavaScript, so the outermost host call does it last.
-void JavaScriptHost::FlushCancellations() {
+void ScriptHost::FlushCancellations() {
     if (!m_impl->Ready() || m_impl->entryDepth > 0 || !m_impl->cancellationsQueued)
         return;
     // A cancelled handler's finally may cancel another (bounded rounds).

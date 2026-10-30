@@ -1,15 +1,15 @@
 # Shipping reference
 
 Building, releasing and maintaining a game: distributions, keeping players'
-saves working, updates and patches, user data, automated play tests,
+saves working, updates and optional packs, user data, automated play tests,
 importing an existing game, and the Android build.
 
 - [Building a distribution](#building-a-distribution)
 - [Packing for other platforms](#packing-for-other-platforms)
 - [Signing your game](#signing-your-game)
 - [Keeping players' saves](#keeping-players-saves)
-- [Comparing and patching distributions](#comparing-and-patching-distributions)
-- [Signed PDX content overlays](#signed-pdx-content-overlays)
+- [Comparing distributions](#comparing-distributions)
+- [Updates and optional packs](#updates-and-optional-packs)
 - [Save migration anchors](#save-migration-anchors)
 - [Augmenting a published artifact](#augmenting-a-published-artifact)
 - [Packaged Player user data](#packaged-player-user-data)
@@ -154,6 +154,12 @@ repacking: the name is written into the executable. Besides the executable,
 the top level holds only the CLI's `.prismatix-output.json` ownership marker,
 which lets later packs replace the folder safely.
 
+Every folder the CLI writes (an artifact, a distribution, a Web export) is
+built complete in a temporary folder beside it and renamed into place. A
+folder that already carries the marker is replaced whole, without hashing its
+files again, so anything edited or added inside it is discarded; a non-empty
+folder without the marker is never replaced. Keep your own files elsewhere.
+
 macOS and Linux have their own conventions and ignore `layout`:
 
 - **macOS** packs a `<executableName>.app` bundle (the product name when
@@ -184,6 +190,7 @@ macOS and Linux have their own conventions and ignore `layout`:
   on a Mac you can also do it yourself after `pack`, with your Apple
   Developer account:
 
+  <!-- doc-test: skip — signs and notarizes on macOS with an Apple Developer ID (codesign, ditto, xcrun) -->
   ```sh
   codesign --force --deep --options runtime --timestamp \
     --sign "Developer ID Application: Your Name (TEAMID)" "dist/Hikari/Hikari.app"
@@ -407,8 +414,8 @@ shards can be reused without rewriting their PDX. Encrypted packages also
 reuse shards when the entire content identity is unchanged, but changing any
 content rotates the current package-derived archive key and rebuilds all
 encrypted shards. This is
-split packaging, not automatic patch delivery: placing an extra `patch.pdx`
-beside the game does not mount or apply it.
+split packaging, not update delivery; updates are
+[overlays](#updates-and-optional-packs) in `Package/updates`.
 
 ### Runtime IR format
 
@@ -477,7 +484,7 @@ speaker name and asset id are stored once however often they occur. The same
 document always encodes to the same bytes (the TypeScript encoder and the
 engine's `SerializeRuntimeIr` agree byte for byte, checked against
 `Contracts/fixtures/story-compiler-golden.binary.pxir`), so an unchanged
-story keeps its archive in a patch, overlay or `--previous-package` build.
+story keeps its archive in an update overlay or a repack into the same folder.
 The file ends after the last operation. Readers check every count against the
 bytes left, every index against the table and every string's UTF-8, and
 refuse a damaged file with `PXSDKIR1030` (`PXSDKMAP1130`) before allocating
@@ -510,6 +517,8 @@ names others. Any computer packs for any of `win32-x64`, `win32-arm64`
 (Windows on Arm), `linux-x64`, `linux-arm64`, `darwin-x64` (Intel Macs) and
 `darwin-arm64` (Apple silicon):
 
+<!-- doc-test: skip "prismatix add platform" — downloads the runtime packages from the npm registry -->
+<!-- doc-test: skip "prismatix pack my-game --platform" — needs the other platforms' runtimes that add platform downloads -->
 ```bash
 prismatix add platform darwin-arm64 linux-x64     # once per project and CLI version
 prismatix pack my-game --platform win32-x64,darwin-arm64,linux-x64
@@ -565,6 +574,7 @@ another version is never used.
 for. Behind a proxy or private registry, download the tarball with npm's own
 configuration and install that file:
 
+<!-- doc-test: skip — downloads the runtime package from the npm registry -->
 ```bash
 npm pack @prismatix/native-darwin-arm64@0.1.0
 prismatix add platform darwin-arm64 --from prismatix-native-darwin-arm64-0.1.0.tgz
@@ -794,48 +804,53 @@ macOS runner before `pack`:
 
 ## Keeping players' saves
 
-Every save records the fingerprint of the package that wrote it. When a new
-package keeps the same `contentVersion` and `saveVersion` but its content
-changed, the Player loads an older save only if the new package lists that
-save's fingerprint as compatible. Otherwise it rejects the save with
-`PXSAVE6111`. After each successful `pack`, `build`, or `run`, the CLI records
-the fingerprint of the package it wrote, and the fingerprints that package
-accepts, in `.prismatix-release/lineage.json` in the project. The next pack
-passes that record to Packager, whatever `--output` it uses. **Commit this
-file.** With it, packing to a new folder, packing on a clean CI machine, or
-deleting an old `dist` folder no longer breaks existing saves. The file changes
-only when the package fingerprint does.
+Every release of a game loads the saves of every earlier release. The Player
+refuses a save only when it belongs to another game (`PXSAVE6115`) or was
+written in a save format revision newer than the Player reads. Which build
+wrote it, and its content or save version, do not matter.
 
-When a pack finds no lineage file, no previous distribution in `--output`, and
-no `--previous-package`, it warns with `PXCLI1222` that saves from an
-already-shipped release with the same versions will be rejected. The warning
-does not appear when a declared save migration leads into the current version.
-For a first release, commit the lineage file that the pack writes.
-`PXCLI1223` warns that the version changed since the recorded release but no
-`saveMigrations` entry starts from the recorded version. A lineage file that
-names another game ID stops the pack. See [save migrations](#save-migration-anchors).
+A save records its position by the stable IDs of the Story line it was on (see
+[keeping saves working while you edit](story-reference.md#keeping-saves-working-while-you-edit)),
+not by an instruction number, so edits elsewhere in the Story do not move it.
+When an update removed that line, the save continues a little earlier:
 
-To publish a standalone new version in a different directory while retaining
-compatible saves from an earlier distribution, name that intact distribution:
+1. If the last thing the player read was a choice, at the label it led to.
+2. Otherwise at a label passed right after the last line the player read that
+   still exists (the label just before the removed line).
+3. Otherwise at the nearest label before that line, or the start of its scene
+   if that is nearer.
+4. If no line the save read still exists, at the start of the story.
 
-```bash
-prismatix pack my-game --artifact my-game/.prismatix/artifact --previous-package release/v1 --output release/v2
-```
+The same happens when its scene was deleted, or a fragment call it was inside
+no longer fits. A pending choice takes its options' targets from the current
+Story, so renamed labels keep working. Images and sounds the update removed are
+left out of the restored scene. Variables, read flags and the backlog come back
+as saved (a removed line keeps the text the player read). The player sees a
+short notice (`notice.text`; see the [UI reference](ui-reference.md)) and the
+log records `PXSAVE6116`.
 
-`--previous-package` also works with distribution `build` and `run`. The CLI
-verifies the old package, checks its game ID and publisher key, and passes its
-save identity and reusable archive data to Packager. The old directory stays
-untouched; the new output must be absent or empty. Repacking into the same
-output directory already carries this history without the option. Packager
-combines the save identity it finds in the previous distribution with the
-project's lineage file. Compatible
-save identity does not make changed Story state compatible: advance the
-content/save version and provide a migration when needed.
+When the package declares a [save migration](#save-migration-anchors) from the
+save's content/save version, it runs first: it is how you say that Story
+variables changed meaning. A save with no migration from its version loads as
+it is. A broken migration (a missing document, an unmappable anchor under
+`policy: "map"`) refuses the save, since loading it unmigrated would contradict
+what the migration says.
 
-Story edits keep save identities through the `.pxids.json` sidecars; see
-[keeping saves working while you edit](story-reference.md#keeping-saves-working-while-you-edit).
+After each successful `pack`, `build` or `release`, the CLI records the
+release's package fingerprint and content/save version in
+`.prismatix-release/lineage.json`. The record decides nothing about saves; when
+the next pack changes the content or save version and no `saveMigrations`
+entry starts from the recorded one, it notes that with `PXCLI1223`.
 
-For an update, retain the previous packaged game and isolated test saves. Increment the intended content/save versions, provide the project's explicit save-migration chain, test dialogue moves and changed resource names/variable schemas, then launch the new packaged Player against copies of those saves. Never experiment on real player saves.
+Packing into the folder of the previous release reuses its unchanged PDX
+archives (and their compressed entries), so an update that changed little
+leaves most archive files byte for byte the same, which keeps store and
+launcher downloads small. `--previous-package` was removed: saves no longer
+need it.
+
+For an update, keep copies of saves from the released game, then launch the new
+packaged Player against those copies, especially at lines you deleted or
+moved. Never experiment on real player saves.
 
 ### What save encryption protects
 
@@ -850,9 +865,8 @@ its key. What this gives you:
   (`PXPERSIST6007`) and is never overwritten; the Player keeps the original.
 - One game's saves, settings and profile never open in another game: each
   game has its own key, and a save also records its game ID (`PXSAVE6115`).
-- Upgrading keeps saves: a package lists the keys earlier releases wrote with
-  as read-only `legacyReaders`. A file one of them opens is copied to
-  `<file>.legacy.bak` and rewritten with the current key on its next save.
+- Upgrading keeps saves: every release of a game derives the same key from
+  its game ID.
 
 What it does not give you: secrecy from the player, or protection against a
 player who reads this page or the engine source and writes a save by hand.
@@ -860,207 +874,167 @@ No key a game can use offline could; a publisher signing key is not involved,
 since only its public half ships. Do not keep anything secret in Story
 variables, and check scores or unlocks that matter on a server.
 
-## Comparing and patching distributions
+## Comparing distributions
 
-Each packaged distribution now includes `Package/content-index.json`, a
+Each packaged distribution includes `Package/content-index.json`, a
 per-resource URI, SHA-256, source-size, and owning-archive inventory. To
 compare two complete distributions, run:
 
+<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output path/to/old-distribution -->
+<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output path/to/new-distribution -->
 ```sh
 prismatix plan-patch --base path/to/old-distribution --target path/to/new-distribution --json
 ```
 
 This read-only plan reports added, modified, and removed resources, changed
 raw bytes, and target archives containing additions or modifications. It
-does not create a PDX, install an update, or establish trust in a package.
-Use `prismatix verify-package path/to/distribution` to read and SHA-256-check
+writes nothing and does not establish trust in a package. Use
+`prismatix verify-package path/to/distribution` to read and SHA-256-check
 every resource in its PDX archives against the index, or add
 `--verify-contents` to `plan-patch` to check both distributions before
 comparing them. Native Packager also accepts `--verify-package` with an
 absolute distribution path. These checks detect missing, corrupt, and
 misindexed resources but are not cryptographic signatures: someone who can
 replace the archives and their metadata together can forge a passing local
-verification. The base and target must be packages for the same game and both
-must include the new index.
+verification. The base and target must be packages for the same game.
 
-For a small update between two complete, CLI-owned distributions, create a
-whole-file delta bundle and explicitly apply it:
+To ship an update to players, publish an
+[update overlay](#updates-and-optional-packs). The `create-patch` /
+`apply-patch` bundle was removed; both commands now fail and point to
+`create-overlay`.
 
+## Updates and optional packs
+
+A shipped game takes content updates and optional packs (DLC, voice packs) as
+single PDX overlay files in its `Package/updates/` folder:
+`<game>/Engine/Package/updates/` in the default Windows layout,
+`<game>/Package/updates/` in the flat layout and on Linux, and
+`Contents/Resources/Package/updates/` of a macOS `.app`. An overlay holds only
+the resources that changed; it cannot replace the Player or its libraries.
+
+### Load order
+
+The Player mounts, from lowest to highest priority:
+
+1. the released base distribution;
+2. the game update, `Package/updates/update.pdx`;
+3. each optional pack the player enabled, in ascending order of its ID
+   (byte order: `dlc` before `voice-ja`).
+
+A later layer wins: an optional pack's resource replaces the update's and the
+base's, and of two packs that replace the same resource, the one later in that
+order wins. Manifest settings follow the same rule: a pack's changed start
+Runtime IR, source map, start route, title, resolution, graphics tier, routes,
+custom effects, extensions and save migrations replace what lower layers set,
+setting by setting. Two packs that each change the Story's Runtime IR cannot
+both take effect; ship such content as one pack. The update's package
+fingerprint stays the game's identity while packs are enabled, and packs cannot
+change the content or save version.
+
+### Publishing an update
+
+Each update is **cumulative**: build it against the released base every time,
+from the new artifact (or a complete new distribution). It carries every change
+since the base and replaces the previous update.
+
+<!-- doc-test: skip — path/to/... stand for a released distribution and a newer artifact; PrismatiX.CLI.NativeOverlay (packages/cli/test/overlay-command.test.ts) runs this flow with the native Packager -->
 ```sh
-prismatix create-patch --base path/to/v1 --target path/to/v2 --output path/to/update-v1-v2
-prismatix apply-patch --base path/to/v1 --patch path/to/update-v1-v2 --output path/to/updated-game
+prismatix create-overlay --base path/to/v1 --artifact path/to/artifact-v3 --output path/to/update.pdx
+prismatix verify-overlay --base path/to/v1 --patch path/to/update.pdx
 ```
 
-`create-patch` verifies both PDX contents and carries only changed files in
-`Payload/`, plus `Patch/manifest.json` with the exact base and target file
-inventories. `apply-patch` verifies the base and patch bundle, reconstructs a
-complete target in a staging directory, verifies its PDX contents, and
-publishes it after comparing every staged file against the target inventory.
-Removed files are omitted from the assembled target. It refuses a wrong base
-or modified/unowned output. For explicit replacement of the original game
-directory after exiting the game, use:
+Players install it as `Package/updates/update.pdx`, overwriting the previous
+`update.pdx`; store and launcher depots do this when the file keeps its name.
+The Player loads only that file as the game update: another non-optional
+overlay in the folder is left out with a warning (`PXPLAYER5014`), and so is an
+update built for another base. A damaged or unverifiable `update.pdx` is left
+out and the base starts.
 
-```sh
-prismatix apply-patch --base path/to/v1 --patch path/to/update-v1-v2 --in-place
-```
+`--check` with `--artifact` verifies the inputs and the base and reports the
+changed and removed resources and raw bytes without writing anything. The raw
+bytes are not the download size: changed resources of at least 64 KiB (except
+streaming video) are compressed. `--target path/to/v3` builds the same update
+from a complete distribution; both give the same target documents, because no
+package depends on an earlier release.
 
-Unchanged files are hard-linked into the staging directory when supported,
-with copying as a fallback. A separate
-`--output` copies the complete reconstructed distribution, so it needs space
-for that full output. In-place replacement also needs room for changed files
-and any fallback copies. Do not bypass an ownership refusal by removing saves
-or other user files from the game directory.
+The artifact must be a CLI-published directory with intact ownership metadata:
+build it with `prismatix build --artifact-only`, or publish changes with
+`prismatix augment`. The base and the new version must have the same game ID,
+engine version, publisher key and runtime. The runtime is the Player and
+runtime libraries a distribution was packed with: `pack` records their SHA-256
+in `Package/runtime-identity.json` before it brands the executable, moves the
+runtime into the Windows engine folder or signs anything, and `create-overlay`
+compares that record instead of the shipped binaries. A distribution packed
+before the record existed is compared by its shipped files, which only works
+for an unbranded flat layout; repack it with the current CLI.
 
-The bundle is **not** a standalone `patch.pdx`, is not automatically loaded
-at startup, and is not signed. It detects accidental corruption and wrong
-versions, not a malicious distributor who can replace the bundle and its
-metadata together.
-
-Player accepts a signed, exact-base content update chain from `Package/updates`;
-see [signed PDX content overlays](#signed-pdx-content-overlays).
-
-## Signed PDX content overlays
-
-`create-patch` / `apply-patch` still reconstruct and verify a complete new
-distribution. The content-only PDX overlay is a smaller, exact-base update.
-The Player scans bounded `.pdx` candidates in `Package/updates` and applies
-the unique signed, exact-base update chain. Filenames do not control order.
-
-### Publishing a signed update
-
-```sh
-prismatix overlay-keygen --private path/to/private-key.txt --public path/to/public-key.txt
-prismatix pack game --artifact path/to/artifact --publisher-key path/to/public-key.txt --output path/to/v1
-prismatix pack game --artifact path/to/updated-artifact --publisher-key path/to/public-key.txt --previous-package path/to/v1 --output path/to/v2
-prismatix create-overlay --base path/to/v1 --target path/to/v2 --output path/to/patch.pdx --signing-key path/to/private-key.txt
-prismatix verify-overlay --base path/to/v1 --patch path/to/patch.pdx --require-signature
-```
-
-For a content-only update, the complete v2 distribution is optional. A
-published artifact can supply the target inventory directly:
-
-```sh
-prismatix create-overlay --base path/to/v1 --artifact path/to/updated-artifact --output path/to/patch.pdx --signing-key path/to/private-key.txt
-prismatix verify-overlay --base path/to/v1 --patch path/to/patch.pdx --require-signature
-```
-
-To see the exact number of changed/removed resources and changed raw bytes
-before allocating patch disk space, use the same artifact with `--check`:
-
-```sh
-prismatix create-overlay --base path/to/v1 --artifact path/to/updated-artifact --check --signing-key path/to/private-key.txt
-```
-
-`--check` verifies the current artifact inputs, the base distribution and the
-publisher key, and writes nothing. It accepts `--updates-dir` and
-`--optional-id` for a chained or optional patch. The raw bytes it reports are
-not the final download size: changed resources of at least 64 KiB (except
-streaming video) are compressed in the overlay.
-
-The artifact must be a CLI-published directory with intact ownership
-metadata: build it with `prismatix build --artifact-only`, or publish changes
-with `prismatix augment`. Only changed resources enter the overlay; no second
-complete distribution is written. A later v2 built from the same artifact with
-`--previous-package v1`, the same Player, encryption setting, publisher key and
-shard count has matching target documents.
-
-To publish `patch2.pdx` without a complete v2, put the signed `patch.pdx`
-in a directory of prior updates and use its verified target as the next
-base. The new output must be outside the installed base and artifact:
-
-```sh
-prismatix create-overlay --base path/to/v1 --updates-dir path/to/prior-updates --artifact path/to/artifact-v3 --output path/to/patch2.pdx --signing-key path/to/private-key.txt
-prismatix verify-overlay --base path/to/v1 --updates-dir path/to/prior-updates --patch path/to/patch2.pdx --require-signature
-```
-
-The same command works for later main updates: `--updates-dir` must contain
-the complete, unique signed chain preceding the new patch. It rejects
-damaged or unrelated main update candidates. Once verified, install the new
-patch alongside the prior updates. To publish `adult.pdx` against the latest
-main update, use the same `--updates-dir` and add `--optional-id adult`; it
-remains independently enabled by the player. Updating `adult.pdx` after a
-new main patch requires a new optional pack signed against that latest main
-version. `verify-overlay --updates-dir` also works after the patch is installed:
-it excludes the `--patch` file while resolving its preceding chain.
-
-The two distributions must have the same game ID, Engine version, publisher
-public key, and non-content runtime files, but distinct package fingerprints.
-The runtime is the Player and runtime libraries a distribution was packed
-with: `pack` records their SHA-256 in `Package/runtime-identity.json` before
-it brands the executable, moves the runtime into the Windows engine folder or
-signs anything, and `create-overlay` compares that record (with the `--player`
-of an `--artifact` overlay, or between two distributions) instead of the
-shipped, branded or signed binaries. A distribution packed before the record
-existed is compared by its shipped files, which only works for an unbranded
-flat layout; repack it with the current CLI.
-`--previous-package` makes v2 a standalone distribution that carries compatible
-save identity and legacy key readers from v1. The CLI verifies v1 before
-using it and leaves it untouched. Subsequent standalone versions should name
-their immediate predecessor the same way. The project's committed
-`.prismatix-release/lineage.json` carries the same save identity when the
-previous distribution is not available (see
-[same-version releases](#same-version-releases)). For incompatible Story state, advance
-the content/save version and provide an explicit migration.
-The public key is a lowercase, uncompressed SEC1 P-256 point in
-`Package/manifest.json`. It also affects the package fingerprint. Keep the
-private key outside the project and distribution, restrict access to it, and
-back it up securely. `overlay-keygen` refuses to overwrite either output.
-
-After verification, install the PDX in the distribution's `Package/updates/`
-folder: `v1/Engine/Package/updates/patch.pdx` in the default Windows layout,
-`v1/Package/updates/patch.pdx` in the flat layout and on Linux, and
-`Contents/Resources/Package/updates/` of a macOS `.app`. Then restart Player. Place later patches in the same updates directory; Player
-discovers their dependency order from
-the signed base and target documents. The Player checks the pinned publisher key, signature, exact
-base manifest and index bytes, target metadata, and every changed resource
-before mounting it. It uses the base PDX archives and their original
-decryption key, then mounts the overlay at higher VFS priority and applies
-tombstones for removed resources. Route, Runtime IR, source map, content
-version, and save migration settings come from the signed target manifest.
-When content and save versions stay the same, Player also accepts a save from
-an earlier fingerprint in the verified update chain, then checks its Runtime
-document and exact execution anchor before restoring it. An in-place package
-replacement also carries a bounded list of earlier same-version fingerprints
-in `persistence.compatibleSaveFingerprints`; Player combines that list with
-the signed main update chain. Legacy key readers from the installed base and
-signed main target remain available across the chain, including when an
-optional pack is enabled. An unrelated
-same-version fingerprint is still rejected. If an update changes save or
-Story state incompatibly, advance the content/save version and ship an
-explicit save migration in the signed target.
-Invalid or stale candidates are ignored. If two valid updates target the same
-version, Player rejects the ambiguous chain and starts the base package.
-It also retries the base package if Runtime initialization of an accepted
-overlay fails. The installed update file is never modified by Player.
-During chain discovery, Player reads each PDX's small manifest once and uses
-its claimed base fingerprint to select candidates for the current version.
-That claim is only a routing hint: selected candidates still undergo full
-signature, exact-document, and changed-resource verification before mounting.
+`create-overlay --updates-dir` and `verify-overlay --updates-dir` were removed
+with update chains.
 
 ### Publishing an optional pack
 
-Build a complete optional target distribution from the latest main version.
-Keep its game ID, Engine version, publisher key, content version, save version,
-and persistence identity the same. The optional target can add or replace
-resources and routes. For example, after v2 is the latest main version:
+Build the pack from an artifact that holds the game plus the pack's content,
+with `--optional-id <id>` (1-64 lowercase letters, digits or hyphens). Build it
+against the update it belongs to with `--update`, or against the released base:
 
+<!-- doc-test: skip — needs a released distribution, its update and a pack artifact; PrismatiX.CLI.NativeOverlay runs optional packs -->
 ```sh
-prismatix create-overlay --base path/to/v2 --target path/to/v2-with-adult --output path/to/adult.pdx --signing-key path/to/private-key.txt --optional-id adult
+prismatix create-overlay --base path/to/v1 --artifact path/to/artifact-v3-dlc --optional-id dlc --update path/to/update.pdx --output path/to/dlc.pdx
+prismatix verify-overlay --base path/to/v1 --patch path/to/dlc.pdx --update path/to/update.pdx
+prismatix create-overlay --base path/to/v1 --artifact path/to/artifact-v1-voice --optional-id voice-ja --output path/to/voice-ja.pdx
 ```
 
-Install `adult.pdx` beside the main updates in `Package/updates`. It remains
-off by default. From the installed distribution, run
-`PrismatiXPlayer --optional-pack adult on` or
-`PrismatiXPlayer --optional-pack adult off`, then restart Player. The choice
-is atomically stored in that game's per-user data directory as
-`optional-pack.txt`, so
-reinstalling the game does not reset it. Only one optional pack can be enabled
-at a time. The enabled pack must be signed for the final main update version;
-an older optional pack is ignored after a new main update until the publisher
-ships a compatible replacement. The Player uses the main update fingerprint
-for save identity while the optional pack is enabled. Saves inside content
-that is absent when the pack is off may still need a migration or the pack to
-be enabled again.
+Install packs beside the update in `Package/updates/` under any name. A pack
+stays off until the player enables it; from the installed distribution:
+
+<!-- doc-test: skip — the installed game's Player, not the CLI; PlayerCatalogNativeAcceptance toggles packs -->
+```sh
+PrismatiXPlayer --optional-pack dlc on
+PrismatiXPlayer --optional-pack voice-ja on
+PrismatiXPlayer --optional-pack dlc off
+```
+
+then restart the game. Any number of packs can be enabled at once; the choice
+is stored in that game's per-user data directory as `optional-pack.txt` (one ID
+per line), so reinstalling the game does not reset it.
+
+- **A pack built on the update** loads while that update is installed. A new
+  update makes it stale: rebuild it against the new update.
+- **A pack built on the base** (`--update` omitted) keeps loading after updates,
+  unless an update changes a resource or manifest setting the pack also
+  changes; then it is left out with a warning until you rebuild it against the
+  update. Packs that only add their own files, such as voice packs, therefore
+  survive updates.
+- Two files with the same pack ID are both left out. A pack that fails
+  verification is left out; the update and the other packs still load.
+
+There is no in-game pack toggle yet; switching packs needs a restart.
+
+### Signing
+
+Signing is optional and off by default. A game packed without
+`--publisher-key` loads unsigned updates and packs, and refuses a signed one
+(it has no key to check it with). Anyone who can write the game folder can
+replace its content either way.
+
+A game packed with `--publisher-key` requires every update and pack to be
+signed with the matching private key; the Player enforces this, and
+`create-overlay` refuses to write an unsigned overlay for it:
+
+<!-- doc-test: skip — the signed flow needs two releases; PrismatiX.CLI.NativeOverlay runs it -->
+```sh
+prismatix overlay-keygen --private path/to/private-key.txt --public path/to/public-key.txt
+prismatix pack game --artifact path/to/artifact --publisher-key path/to/public-key.txt --output path/to/v1
+prismatix create-overlay --base path/to/v1 --artifact path/to/artifact-v3 --output path/to/update.pdx --signing-key path/to/private-key.txt
+```
+
+The public key is a lowercase, uncompressed SEC1 P-256 point in
+`Package/manifest.json`; it is part of the package fingerprint, so it cannot be
+added to or removed from a released game by an update. Keep the private key
+outside the project and distribution, restrict access to it, and back it up.
+`overlay-keygen` refuses to overwrite either output. `verify-overlay` checks
+what the Player checks; add `--require-signature` to refuse an unsigned
+overlay even for a game that pins no key.
 
 ### Format and verification
 
@@ -1073,86 +1047,36 @@ An overlay is an unencrypted PDX5 file whose virtual resources are exactly:
 - every added or changed target resource, by its original virtual URI
 
 The overlay manifest has `format: "PrismatiXPackageOverlay"`, a
-`schemaRevision` of 1. An optional pack adds `kind: "optional"` and a bounded
-lowercase `optionalId`. Every overlay contains `gameId`,
-`basePackageFingerprint`, `targetPackageFingerprint`, and SHA-256
-fields named `baseManifestSha256`, `baseContentIndexSha256`,
-`targetManifestSha256`, and `targetContentIndexSha256`. The two target
-documents copy the Packager-produced `Package/manifest.json` and
-`Package/content-index.json`. The reserved overlay prefix cannot be an
-ordinary package resource.
+`schemaRevision` of 1. An optional pack adds `kind: "optional"` and its
+`optionalId`. Every overlay contains `gameId`, `basePackageFingerprint`,
+`targetPackageFingerprint`, and SHA-256 fields named `baseManifestSha256`,
+`baseContentIndexSha256`, `targetManifestSha256`, and
+`targetContentIndexSha256`. The two target documents copy the
+Packager-produced `Package/manifest.json` and `Package/content-index.json`. The
+reserved overlay prefix cannot be an ordinary package resource.
 
 A signed overlay signs the SHA-256 digest of the exact overlay manifest bytes,
 prefixed with the ASCII bytes `PrismatiXPackageOverlaySignature` and a NUL byte.
-`signature.bin` contains a raw P-256 ECDSA SHA-256 signature in
-`r || s` form. The signed manifest hashes the exact base and target
-documents; the target index hashes every changed payload. Verification
-rejects missing, extra, mismatched, or damaged entries. Unchanged resources
-remain in the base PDX even if the target changes their shard assignment.
+`signature.bin` contains a raw P-256 ECDSA SHA-256 signature in `r || s` form.
+The manifest hashes the exact base and target documents; the target index
+hashes every changed payload. Verification rejects missing, extra, mismatched,
+or damaged entries. Resources the target no longer has become tombstones that
+hide the base's copy. Route, Runtime IR, source map, content version and save
+migration settings come from the target manifest (merged with enabled packs as
+described under [load order](#load-order)). The installed overlay files are
+never modified by the Player. The Player retries without optional packs, and
+then without the update, if the runtime cannot start with them.
 
-`prismatix verify-overlay` verifies signatures whenever present. Add
-`--require-signature` for the Player trust policy; it rejects an unsigned
-overlay. Unsigned overlays remain available for explicit
-inspection and are never loaded automatically.
-
-The distribution-to-distribution form of `create-overlay` fully verifies both
-input distributions, rejects a different recorded runtime or other changed
-non-content files, streams changed content directly from target archives
-into an uncompressed PDX5,
-re-verifies its output, and publishes without replacing an existing file.
-It rechecks manifest and index bytes before publication. The staged PDX needs
-space for the final patch, but changed resources no longer need separate
-extracted files. Each streamed entry is checked against the target index size
-and SHA-256 while writing. Unencrypted compressed PDX entries decode
-with a capped zstd history window while streaming, and complete size/CRC
-verification at end of stream. Legacy whole-entry encrypted and compressed
-entries still buffer the decoded entry; encrypted chunked entries stream.
-On Windows, publication moves the verified PDX within the output volume without
-the replace-existing flag, so it also works on volumes without hard-link
-support. A competing output created during the build is preserved. Other
-platforms currently publish with a no-replace hard link.
-
-### Current limits
-
-Only one optional pack can be enabled at a time, and switching requires a
-Player restart. There is no in-game toggle UI yet. A signed update chain may
-contain at most 64 regular PDX candidates in a
-dedicated directory, and ambiguous branches fail closed. Publishing from a
-prior signed chain still rechecks all artifact inputs and verifies the complete
-installed base.
-
-A local process that can rewrite distribution files while the game starts can
-still race verification and mounting; protect the base distribution and its
-Player with the normal installation boundary.
+Creating an overlay fully verifies its inputs, streams changed content into an
+uncompressed PDX5, re-verifies the output and publishes it without replacing an
+existing file. On Windows, publication moves the verified PDX within the output
+volume, so it also works on volumes without hard-link support; other platforms
+publish with a no-replace hard link. A local process that can rewrite
+distribution files while the game starts can still race verification and
+mounting; protect the base distribution and its Player with the normal
+installation boundary.
 
 ## Save migration anchors
-
-### Same-version releases
-
-A release that keeps `contentVersion` and `saveVersion` needs no migration,
-but its package fingerprint still changes with its content. The Player accepts
-a save from an earlier fingerprint only when the current package lists that
-fingerprint in `persistence.compatibleSaveFingerprints`. Packager builds the
-list from the distribution it replaces and from the project's
-`.prismatix-release/lineage.json`, which the CLI updates after each pack.
-Commit that file with each release. It records the latest package fingerprint,
-its content/save version, the earlier same-version fingerprints, and the legacy
-persistence readers. These are the values the shipped `Package/manifest.json`
-already contains in plain text. Up to 64 same-version fingerprints are kept; Packager fails
-with `PXPKG1428` beyond that, which means it is time to advance the version.
-When the version changes, the list starts over and the declared migrations
-decide which old saves still load.
-
-The Player reports these load failures separately:
-
-| Code | Meaning |
-| --- | --- |
-| `PXSAVE6115` | The save belongs to a different game ID. |
-| `PXSAVE6111` | Same content/save version, but the save's package fingerprint is not current or listed as compatible. The package was probably built without the previous release's lineage. |
-
-To recover from `PXSAVE6111` after a release has shipped, restore the lineage
-file from version control, or pack again with `--previous-package` naming the
-shipped distribution. The new package then accepts both fingerprints.
 
 ### Anchors
 
@@ -1211,9 +1135,9 @@ canonical Runtime IR documents; operation IDs identify commands within each
 document. The helper retains exact old anchors, maps explicitly reviewed
 replacements, and reports missing or duplicate identities. Compare every
 supported locale's Runtime IR and test real old saves: the helper cannot tell
-whether a surviving ID or replacement still means the same thing. The Player
-checks that the resulting document and exact source/operation pair exist
-before restoring a slot. It rejects an unchanged anchor that was removed.
+whether a surviving ID or replacement still means the same thing. When the
+resulting source/operation pair no longer exists, the Player resumes the save
+at the nearest earlier label (see [keeping players' saves](#keeping-players-saves)).
 Existence alone cannot prove the operation has the same narrative meaning or
 that variables, resources, and routes still make sense. Validate representative
 old slots at each changed position in the packaged Player.
@@ -1249,6 +1173,7 @@ newer build changed that file. A different augmentation owner cannot replace
 another owner's file. The CLI also rejects duplicate targets and its reserved
 ownership files.
 
+<!-- doc-test: skip "prismatix augment" — needs an artifact-augment.json manifest like the one above -->
 ```bash
 prismatix build my-game --artifact-only --output my-game/.prismatix/artifact
 prismatix augment my-game --artifact my-game/.prismatix/artifact --manifest my-game/artifact-augment.json
@@ -1289,23 +1214,10 @@ or unwritable data location fails startup rather than silently falling back to
 the package or launcher working directory. Developer launches without an
 adjacent package keep their existing relative `Save/` and `logs/` behavior.
 
-On the first launch with this storage policy, Player copies recognized files
-from the older `<package>/Save/` directory to the new location. It recognizes
-settings, profile, numeric slots, autosave, and their `.legacy*.bak` key
-migration backups. Existing destination files win; nothing in the package is
-overwritten or deleted. A marker in the new user-data directory prevents a
-later launch from restoring stale old saves after a player deletes or changes
-them. A failed or unsafe import stops startup and retains the old files for
-recovery. Persistence file path strings are interpreted as UTF-8, including
-Windows paths with non-ASCII user names.
-
-The old portable `Save/` and `logs/` directories remain beside an installation
-that was already run with an older Player. Their bytes are preserved, so an
-in-place `prismatix pack` may still reject that *old* distribution as modified.
-After verifying the imported saves, move those legacy directories to a backup
-outside the distribution before repacking. New packages no longer create them
-by default. `PrismatiXPlayer --inspect-save <path> --package <Package/manifest.json>`
-continues to accept an explicit save path.
+Persistence file path strings are interpreted as UTF-8, including Windows
+paths with non-ASCII user names. A `Save` entry in the folder the Player
+starts from is not read. `PrismatiXPlayer --inspect-save <path> --package
+<Package/manifest.json>` accepts an explicit save path.
 
 ## Frame rate and power
 
@@ -1352,6 +1264,7 @@ threshold in milliseconds. A hitch line lists notes such as `text-raster`,
 For a timeline, write a trace and open it in [Perfetto](https://ui.perfetto.dev)
 or `chrome://tracing`:
 
+<!-- doc-test: skip — starts the game in a window -->
 ```sh
 PrismatiXPlayer --profile-trace trace.json
 PRISMATIX_PROFILE_TRACE=trace.json PrismatiXPlayer   # same, e.g. from prismatix run
@@ -1375,6 +1288,7 @@ throws, so a build can be checked screen by screen without clicking through
 it. Pack with the QA Player, which answers the test interface (the shipped
 Player has none of it):
 
+<!-- doc-test: skip — <runtime> stands for the runtime folder, and prismatix test plays the journeys in the QA Player's window -->
 ```bash
 prismatix pack . --output dist/qa --player <runtime>/PrismatiXPlayerQA.exe
 prismatix test --package dist/qa
@@ -1506,15 +1420,11 @@ resources, labels, and cross-scene jumps. The assembler does not infer how
 two versions of a story should map old saves; use the [save migration
 tools](#save-migration-anchors) for that review.
 
-For an existing importer whose labels previously received generated
-`sourceId` values, `buildImportedStorySource(path, lines,
-{legacyLabelSourceIds: {documentId}})` can recreate that ID seed while still
-requiring explicit IDs on dialogue and commands. Use the exact `documentId`
-from the old import. When a sidecar already exists, reconcile the new source
-against it with `synchronizeAlignedStoryIdentityMap` or
-`synchronizeStoryIdentityMap` before publishing: prior edits may have preserved
-label IDs that a fresh generation would change. New importers should assign
-explicit IDs to labels too.
+Assign an explicit ID to every executable line, labels included. When a
+sidecar already exists, reconcile the new source against it with
+`synchronizeAlignedStoryIdentityMap` or `synchronizeStoryIdentityMap` before
+publishing: prior edits may have preserved IDs that a fresh import would
+change.
 
 A decoder for another engine's script format and the translation of its
 commands stay in the importing project. Such an adapter can call
@@ -1633,6 +1543,7 @@ This page covers phases A0–A2 of the Android plan in the
 
 ### Build `libmain.so`
 
+<!-- doc-test: skip — builds the Android Player with the Android NDK -->
 ```sh
 cmake --preset android-arm64
 cmake --build --preset android-arm64
@@ -1695,6 +1606,7 @@ resolution (landscape unless taller than wide). `icon` is a square PNG
 (48–4096 px). The keystore names environment variables; passwords never go
 in the file, and a `*pass*` key in `keystore` is rejected.
 
+<!-- doc-test: skip — Android packaging with the Android SDK and Gradle; the options in brackets are optional -->
 ```sh
 prismatix pack my-game --target android \
   --android-player out/build/android-arm64/android/shipped/arm64-v8a \
@@ -1720,6 +1632,7 @@ To do the same by hand, copy the template, put the `.so` files in
 
 Install and watch the log on a device:
 
+<!-- doc-test: skip — needs adb and an Android device -->
 ```sh
 adb install -r dist/<id>-android/<id>-debug.apk
 adb logcat -s SDL SDL/APP PrismatiX
@@ -1841,6 +1754,7 @@ experimental: CI builds the iOS Player for the simulator and plays the
 Starter sample to its title screen there, but nothing has run on a device or
 gone through App Store review.
 
+<!-- doc-test: skip — builds the iOS Player with Xcode on macOS -->
 ```bash
 cmake --preset ios-arm64 && cmake --build --preset ios-arm64     # once per engine version; ios-simulator-arm64 for the simulator
 prismatix pack my-game --target ios --ios-player out/build/ios-arm64/ios/shipped
@@ -1892,6 +1806,7 @@ be able to relink; consider dynamic FFmpeg frameworks before shipping).
 
 Native build instructions are in the [contributor section](../README.md#building-the-engine). Release engineers run:
 
+<!-- doc-test: skip — the clean-install journey: --mock runs as pnpm run phase1:acceptance:mock in the JavaScript CI job; the other needs an installed runtime -->
 ```bash
 node scripts/phase1-clean-install.mjs --mock --keep
 node scripts/phase1-clean-install.mjs --runtime /path/to/installed-runtime --keep

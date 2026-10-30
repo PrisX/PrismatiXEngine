@@ -64,7 +64,7 @@ test("augment atomically adds and replaces owned artifact files without modifyin
     [outputOwnershipMarker, "project.pxproject"].sort());
 });
 
-test("augment rejects stale, conflicting, unsafe and externally modified inputs without publishing", async t => {
+test("augment rejects stale, conflicting and unsafe inputs without publishing", async t => {
   const f = await fixture(t);
   const add = {format: "PrismatiXArtifactAugmentation", schemaRevision: 1,
     owner: "one", files: [{source: "Assets/new.png", target: "Assets/new.png", mode: "add"}]};
@@ -97,11 +97,14 @@ test("augment rejects stale, conflicting, unsafe and externally modified inputs 
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
   }
+  // A file edited in place is republished with its new content's fingerprint.
   await writeFile(join(f.artifactRoot, "Assets", "new.png"), "tampered");
-  await assert.rejects(augmentArtifact({...f, manifest: {format: add.format,
+  await augmentArtifact({...f, manifest: {format: add.format,
     schemaRevision: add.schemaRevision, owner: "one", files: [{
       source: "Assets/replacement.png", target: "Assets/existing.png", mode: "replace",
       expectedFingerprint: f.original.fingerprint,
-    }]}}), /unowned or modified/u);
+    }]}});
   assert.equal(await readFile(join(f.artifactRoot, "Assets", "new.png"), "utf8"), "tampered");
+  assert.notEqual((await publishedInputs(f.artifactRoot)).find(item =>
+    item.uri === "Assets/new.png")!.fingerprint, current.fingerprint);
 });

@@ -118,7 +118,7 @@ test('dev recovers first failure, retains acknowledged revision on rejection, an
 test('typed options reject misspellings, missing values and conflicting modes', async () => {
   const root=await fixture();
   try {
-    for(const args of [['build',root,'--ouptut','x'],['dev',root,'--debounce'],['build',root,'--artifact-only','--distribution']]) {
+    for(const args of [['build',root,'--ouptut','x'],['dev',root,'--debounce'],['build',root,'--artifact-only','--artifact','x']]) {
       const result=run(args);
       assert.equal(result.status,2,result.stderr);
       assert.match(result.stderr,/PXCLI0001/);

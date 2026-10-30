@@ -38,7 +38,7 @@ std::string_view CapabilityForOperation(const std::string_view operation) {
 
 }  // namespace
 
-JSValue JavaScriptHost::Impl::CreatePromiseWait(WaitToken wait) {
+JSValue ScriptHost::Impl::CreatePromiseWait(WaitToken wait) {
     // A handler that is being cancelled cannot start another wait: the
     // wait throws the same AbortError, so `finally` keeps unwinding.
     if (!JS_IsUndefined(cancellationError))
@@ -60,7 +60,7 @@ JSValue JavaScriptHost::Impl::CreatePromiseWait(WaitToken wait) {
     return promise;
 }
 
-JSValue JavaScriptHost::Impl::RuntimeOperationLive(
+JSValue ScriptHost::Impl::RuntimeOperationLive(
     const std::string_view operation, const int count, JSValueConst* values) {
     const auto capability = CapabilityForOperation(operation);
     if (!HasCapability(capability))
@@ -633,7 +633,7 @@ JSValue JavaScriptHost::Impl::RuntimeOperationLive(
                               static_cast<int>(operation.size()), operation.data());
 }
 
-bool JavaScriptHost::Impl::JournaledOperation(
+bool ScriptHost::Impl::JournaledOperation(
     const std::string_view operation) const {
     // Packaged bytes never change during a session, so a replay reads
     // them again instead of keeping them in the journal.
@@ -644,7 +644,7 @@ bool JavaScriptHost::Impl::JournaledOperation(
            !operation.starts_with("video.");
 }
 
-JSValue JavaScriptHost::Impl::RuntimeOperation(
+JSValue ScriptHost::Impl::RuntimeOperation(
     const std::string_view operation, const int count, JSValueConst* values) {
     if (insideStateProviderCallback)
         return JS_ThrowTypeError(
@@ -697,7 +697,7 @@ JSValue JavaScriptHost::Impl::RuntimeOperation(
     return result;
 }
 
-JSValue JavaScriptHost::Impl::RuntimeCall(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::RuntimeCall(JSContext* context, JSValueConst,
                                           const int count,
                                           JSValueConst* values) {
     auto* self = From(context);
@@ -708,7 +708,7 @@ JSValue JavaScriptHost::Impl::RuntimeCall(JSContext* context, JSValueConst,
     return self->RuntimeOperation(*operation, count - 1, values + 1);
 }
 
-std::uint64_t& JavaScriptHost::Impl::RandomState() {
+std::uint64_t& ScriptHost::Impl::RandomState() {
     if (!randomInitial) {
         std::uint64_t seed = services.randomSeed.value_or(0);
         if (!services.randomSeed) {

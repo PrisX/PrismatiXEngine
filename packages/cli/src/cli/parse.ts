@@ -2,7 +2,7 @@
 // declaration in spec.ts. Every refusal is a UsageError (exit code 2) whose
 // message says what to type instead, with a did-you-mean when a name is close.
 import {
-  commandOptions, commands, findCommand, type CommandSpec, type Condition, type OptionSpec, type ParsedLine,
+  commandOptions, commands, findCommand, type CommandSpec, type Condition, type OptionSpec, type ParsedLine, removedCommands,
 } from "./spec.js";
 
 export interface Options {readonly values: Map<string, string>; readonly flags: Set<string>; readonly positional: string[]}
@@ -74,6 +74,8 @@ export function wantsJson(args: readonly string[]): boolean {
 }
 
 function unknownCommand(name: string): UsageError {
+  const removed = removedCommands[name];
+  if (removed !== undefined) return new UsageError(`${name} was removed; ${removed}`);
   return new UsageError(`Unknown command: ${name}${didYouMean(closest(name, commandNames()).map((value) => `prismatix ${value}`))}`);
 }
 
@@ -177,7 +179,12 @@ export function parseOptions(spec: CommandSpec, args: readonly string[]): Option
       // A repeated option is refused before its name is checked, as it always was.
       option = byName.get(name);
       if ((values.has(name) && option?.repeatable !== true) || flags.has(name)) throw new UsageError(`Duplicate option: --${name}`, spec.name);
-      if (option === undefined) throw unknown(`--${name}`);
+      if (option === undefined) {
+        const removed = spec.removed?.find((entry) => entry.name === name);
+        if (removed !== undefined)
+          throw new UsageError(`--${name} was removed; ${removed.use}`, spec.name);
+        throw unknown(`--${name}`);
+      }
     } else if (/^-[A-Za-z](?:=|$)/u.test(argument)) {
       option = byShort.get(argument[1]!);
       if (option === undefined) throw unknown(argument.slice(0, 2));

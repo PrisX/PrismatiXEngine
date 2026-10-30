@@ -58,7 +58,13 @@ test("options parse long, short and inline forms, and -- ends them", () => {
 });
 
 test("the old error messages are kept for every refused combination", () => {
-  refused("build", ["--artifact-only", "--distribution"], /^--artifact-only and --distribution cannot be combined$/u);
+  refused("build", ["--distribution"], /^--distribution was removed; build writes a distribution unless --artifact-only is given$/u);
+  refused("dev", ["--smoke"], /^--smoke was removed; use --once$/u);
+  for (const name of ["create-patch", "apply-patch"])
+    assert.throws(() => parseCommandLine([name, "--base", "a"]), (error: unknown) =>
+      error instanceof UsageError && error.message.startsWith(`${name} was removed; use create-overlay`), name);
+  for (const name of ["build", "run", "release", "pack"])
+    refused(name, ["--previous-package", "p"], /^--previous-package was removed; every release loads the saves of earlier ones/u);
   refused("build", ["--artifact-only", "--artifact", "a"], /^--artifact-only and --artifact cannot be combined$/u);
   refused("build", ["--artifact-only", "--archive-shards", "2"], /^--archive-shards requires a distribution build$/u);
   refused("build", ["--archive-shards", "65"], /^--archive-shards must be an integer from 1 to 64$/u);
@@ -69,15 +75,11 @@ test("the old error messages are kept for every refused combination", () => {
   refused("build", ["--encrypt=yes"], /^--encrypt is a flag and does not accept a value$/u);
   refused("build", ["--output", "a", "-o", "b"], /^Duplicate option: --output$/u);
   refused("pack", ["--verify-media"], /^--verify-media requires pack --check$/u);
-  refused("pack", ["--check", "--previous-package", "p"], /^--previous-package cannot be used with pack --check$/u);
   refused("pack", ["--web-renderer", "webgpu"], /^--web-renderer requires --target web$/u);
   refused("pack", ["--target", "web", "--web-renderer", "vulkan"], /^--web-renderer must be webgl2 or webgpu$/u);
   refused("pack", ["--target", "web", "--check"], /^--check cannot be combined with --target web$/u);
   refused("pack", ["--debug"], /^--debug requires --target android$/u);
-  refused("pack", ["--target", "android", "--previous-package", "p"], /^--previous-package cannot be combined with --target android$/u);
   refused("pack", ["--target", "web", "--platform", "linux-x64"], /^--platform and --archive apply to desktop packs/u);
-  refused("pack", ["--platform", "all", "--previous-package", "p"], /^--previous-package names one distribution/u);
-  refused("pack", ["--platform", "amiga", "--previous-package", "p"], /^Unknown platform "amiga"/u);
   refused("pack", ["--target", "tvos"], /^--target must be desktop, android, ios or web$/u);
   refused("validate", ["--platform", "linux-x64"], /^validate --platform requires --target desktop$/u);
   refused("plan-patch", ["old"], /^plan-patch uses named paths, not a positional project path$/u);
@@ -94,7 +96,7 @@ test("the old error messages are kept for every refused combination", () => {
   // Accepted lines.
   parseOptions(command("add"), ["platform", "--check"]);
   parseOptions(command("pack"), ["--target", "web", "--web-renderer", "webgpu"]);
-  parseOptions(command("pack"), ["--platform", "linux-x64", "--previous-package", "p"]);
+  parseOptions(command("pack"), ["--platform", "linux-x64"]);
   parseOptions(command("extension"), ["search"]);
   parseOptions(command("test"), ["a.ts", "b.ts"]);
   // --help shows the help whatever else is wrong.

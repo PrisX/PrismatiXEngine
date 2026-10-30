@@ -15,6 +15,25 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Several optional packs at once: the Player mounts the base, then
+  `Package/updates/update.pdx`, then every enabled pack in ascending ID order;
+  a later layer wins a resource or manifest setting both change.
+  `PrismatiXPlayer --optional-pack <id> on|off` toggles one pack and
+  `optional-pack.txt` lists any number (a 0.1.0 file with one ID still reads).
+  A pack is built on the update (`create-overlay --optional-id <id> --update
+  <update.pdx>`) or on the released base; one built on the base keeps loading
+  after updates unless an update changes what it changes
+  ([shipping.md](docs/shipping.md#updates-and-optional-packs)).
+- A save whose line an update removed continues a little earlier instead of
+  being refused: at the label a choice read last led to, a label passed right
+  after the last line read that still exists, the nearest earlier label or
+  scene start, or the start of the story. A pending choice takes its targets
+  from the current Story, so renamed labels keep working, and images or sounds
+  the update removed are left out of the restored scene. The player sees a
+  short notice (`notice.text`, wording from the `player.saveResumedEarlier`
+  and `player.saveUpdated` locale strings) and the log records `PXSAVE6116`
+  ([shipping.md](docs/shipping.md#keeping-players-saves)).
+
 - Binary Runtime IR and source maps (format revision 2): `build` writes
   `Runtime/*.pxir` and `*.pxmap` as a versioned, length-prefixed format
   with one string table, so each text, speaker, asset id and argument name is
@@ -392,6 +411,42 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- Every release of a game loads the saves of every earlier release. The Player
+  refuses only a save of another game (`PXSAVE6115`) or of a save format
+  revision newer than it reads; `PXSAVE6111` (same version, unknown
+  fingerprint) and the refusal of a save with no migration path are gone. A
+  migration declared from the save's version still runs.
+- Updates are cumulative: build each against the released base and install it
+  as `Package/updates/update.pdx`, replacing the previous one. Another
+  non-optional overlay in that folder is left out with a warning.
+- Overlay signing is optional and off by default. A game packed with
+  `--publisher-key` still loads only overlays signed with it, and
+  `create-overlay` refuses to write an unsigned one for it; any other game
+  loads unsigned updates and packs. Optional packs no longer need a signature
+  of their own.
+- `.prismatix-release/lineage.json` records only the last release's
+  fingerprint and content/save version; it no longer decides which saves load.
+  `PXCLI1223` is an information hint that a version changed without a
+  migration, and `PXCLI1222` is gone.
+
+- The CLI checks only the ownership marker (`.prismatix-output.json`) of a
+  folder it replaces, instead of hashing every file in it first: a marked
+  artifact, distribution or Web export is rebuilt in a temporary folder and
+  renamed over the old one, so anything edited inside it is discarded, and an
+  unmarked non-empty folder is still refused. Repacking or keeping an
+  unchanged large game no longer reads all of it again. The `verify-existing`
+  and `verify-before-publish` progress phases are gone.
+- `.pxtimeline` is the one timeline format: it takes `"loop": true`, so it
+  says everything a `.pxanim` does, and `schemaRevision` is its only version.
+  `.pxanim` files keep playing; their `version` (always 4) may now be left
+  out.
+- The native PreviewHost and the WASM Preview share one runtime layer
+  (`Engine/Preview/PreviewRuntime`): the script host and its services, the
+  Preview session with script checkpoints, Story and script breakpoints,
+  watches, the runtime snapshot, the dialogue view and the frame's script and
+  render steps. Each keeps its own transport and wire format, unchanged. The
+  WASM Preview now shows the click-wait glyph at the end of a line, like the
+  Player and the native Preview.
 - The Player loads a large story about four times as fast with a third less
   memory. 300 scenes (110k operations): first story frame 979 -> 249 ms,
   peak load heap 181 -> 114 MiB, the loaded program 91 -> 79 MiB; 100k
@@ -407,7 +462,7 @@ The packages always carry the same version and pin each other exactly.
   source maps are in the new `BuildArtifact.binaryFiles`.
 - PreviewHost reports `runtimeIrSchemaRevision` 2 (it reads binary Runtime
   IR), and `prismatix dev` requires it; the engine's Runtime IR contract
-  revision (`PrismatiXSDKManifest.json` `contracts.runtimeIr`) is 2.
+  revision (`kRuntimeIrContractRevision`) is 2.
 
 - `--json` progress follows long steps input by input. Copying, comparing,
   transcoding and checking an artifact report every file (in a new `input`
@@ -553,8 +608,61 @@ The packages always carry the same version and pin each other exactly.
 - Text layouts share their result: a cached layout lookup no longer copies
   the text and every glyph cluster (about 500 ns to 300 ns for a paragraph).
 
+### Removed
+
+- `prismatix create-patch` and `apply-patch`, the whole-file update bundle:
+  both fail with "was removed; use create-overlay" in this release line.
+- Overlay update chains: `create-overlay --updates-dir` and
+  `verify-overlay --updates-dir` fail with "was removed" (an optional pack
+  names the update it sits on with `--update`).
+- `--previous-package` on `build`, `run`, `release` and `pack` (fails with
+  "was removed"): saves no longer need it, and packing into the previous
+  release's `--output` still reuses its unchanged archives.
+- `persistence.compatibleSaveFingerprints` and `legacyReaders` in the package
+  manifest (0.1.0 manifests that list them still parse), `saveLineage` in the
+  Packager request, and the `legacy-archive-v1` / `legacy-fingerprint-v1` save
+  key readers, which 0.1.0 never wrote. A package manifest now needs its
+  `persistence` section.
+
+- The installable CMake SDK, which no release published: the
+  `PrismatiXSDK` install component (headers, `PrismatiXSDKConfig.cmake`,
+  `PrismatiXSDKManifest.json`), `finalize-sdk-manifest.ps1`, the installed-SDK
+  consumer test and its CI job. `cmake --install` still installs the
+  `PrismatiXRuntime` and `PrismatiXQA` components. Also removed:
+  `Contracts/contracts.lock.json` and the Authoring SDK's `contractHashes`
+  export, which only a format test read; `scripts/build-wasm-preview.ps1` and
+  `finalize-wasm-preview-manifest.ps1` (use `pnpm run build:wasm-preview`).
+  `ScriptHost` and the Preview session are concrete classes instead of
+  interfaces with one implementation each.
+- `prismatix dev --smoke` (use `--once`) and `prismatix build --distribution`
+  (a distribution is already the default). Each now fails with a message that
+  names what to use instead.
+- Code from before 0.1.0, which no released project uses: the packaged
+  Player's one-time import of saves from a `Save` folder beside it (a `Save`
+  entry in the folder the Player starts from that was not a folder stopped
+  the game from starting), `prismatix ids --inline` and `--prefix` (they now
+  fail with "was removed"; identities are always kept in `.pxids.json` maps),
+  the Authoring SDK's `legacyLabelSourceIds` import option, and the engine's
+  typed-document readers that only migration tests still called
+  (`TypedDocument`, `AssetRegistry`, `UISceneLoader`, `UIResourceResolver`,
+  `GameCatalog::LoadLegacy*`).
+
 ### Fixed
 
+- The release journey (`PrismatiX.SDK.ReleaseJourney`) read the packaged
+  Runtime IR as JSON and failed since the compiler writes the binary form.
+- `create-overlay --artifact` refused a base packed without a publisher key.
+
+- `prismatix add scene` works on a project fresh from `create`: the first
+  scene added writes `Story/story.pxindex`, with the existing story as its
+  first scene. `prismatix add character <alias>` without `--name` now names
+  the character with the alias capitalized (`hero` is shown as `Hero`)
+  instead of writing an alias equal to the display name, which the Packager
+  refused (`PXCHAR1027`); `validate` now reports such an alias too
+  (`PXSDKRES2014`). `prismatix dev --route <screen>` for a built-in screen
+  that is not ejected says to run `prismatix eject ui <screen>`. The engine's
+  test extension no longer waits on a timer inside an event listener
+  (`PXJS7203`).
 - Native extension libraries load on Windows from folders more than 260
   characters deep, as in a game installed deep in a folder tree. Windows'
   loader maps no library past MAX_PATH even in a longPathAware process, with

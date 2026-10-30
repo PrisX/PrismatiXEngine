@@ -3,6 +3,7 @@ import {type ChildProcessWithoutNullStreams, spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {watch} from "node:fs";
 import {extname, join} from "node:path";
+import {builtinRoutes} from "../eject.js";
 import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
 import {invocation, machineOutput, onStop, writeStderr, writeStdout} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
@@ -179,9 +180,16 @@ export async function previewRoute(client: PreviewClient, build: BuildResult, ro
   const project = object(await readJson(join(build.output, "project.pxproject")));
   const entries = object(project?.uiEntryPoints) ?? {};
   const uiPath = entries[route];
-  if (typeof uiPath !== "string")
-    throw new Error(`--route ${route} names no uiEntryPoints route; this project registers ${
-      Object.keys(entries).join(", ") || "none"} (eject a built-in screen to preview it)`);
+  if (typeof uiPath !== "string") {
+    const registered = Object.keys(entries).join(", ") || "none";
+    // A built-in screen is drawn by the Player itself; Preview shows a
+    // project's own screens, which eject ui makes of a built-in one.
+    if ((builtinRoutes as readonly string[]).includes(route))
+      throw new Error(`--route ${route} is the Player's built-in ${route} screen, which this project ` +
+        `has not ejected; run prismatix eject ui ${route} to preview (and edit) it. ` +
+        `This project's screens: ${registered}`);
+    throw new Error(`--route ${route} names no uiEntryPoints route; this project registers ${registered}`);
+  }
   const document = object(await readJson(projectFile(build.output, uiPath)));
   if (typeof document?.id !== "string" || typeof document.revision !== "number")
     throw new Error(`${uiPath} is not a compiled UI scene`);
@@ -330,7 +338,7 @@ export async function devCommand(options: Options): Promise<number> {
     // and its media as they were then.
     let hostBuild: BuildResult | undefined;
     let hostMedia: ReadonlyMap<string, string> = new Map();
-    const once = options.flags.has("once") || options.flags.has("smoke");
+    const once = options.flags.has("once");
     const retire = async (obsolete: BuildResult): Promise<void> => {
       try {
         await retirePublishedDirectory({output: obsolete.output, projectRoot: location.root,

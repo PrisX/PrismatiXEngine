@@ -11,11 +11,10 @@
 #include "Engine/Core/TypeRegistry.h"
 #include "Engine/IO/Archive.h"
 #include "Engine/IO/VFS.h"
-#include "Engine/Script/JavaScriptHost.h"
+#include "Engine/Script/ScriptHost.h"
 #include "Engine/Platform/Input.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
-#include "Engine/Resources/AssetRegistry.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/Actions/ActionCatalog.h"
 #include "Engine/UI/Animation.h"
@@ -24,7 +23,12 @@
 #include "Engine/UI/Styles/StyleResolver.h"
 #include "Engine/UI/Styles/StyleSerialization.h"
 #include "Engine/UI/UIRouter.h"
-#include "Engine/UI/UISceneLoader.h"
+#include "Engine/UI/Actions/TriggerBinding.h"
+#include "Engine/UI/Animation.h"
+#include "Engine/UI/Behavior/BehaviorGraph.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/Control.h"
+#include "Engine/UI/Theme.h"
 #include "Engine/UI/UITypeRegistry.h"
 #include "Engine/UI/Widgets.h"
 #include "Engine/VN/Commands/CommandRegistry.h"
@@ -251,7 +255,7 @@ Engine.RegisterAction("demo.typed", async (args) => {
     services.console = [&console](const px::script::ConsoleMessage& message) {
         console.push_back(message);
     };
-    px::script::JavaScriptHost host(services);
+    px::script::ScriptHost host(services);
     Check(host.RunString("console.log('console', 7);\nconsole.warn('careful');",
                          "script-console-output"),
           "JavaScript console methods should remain valid sandbox operations");

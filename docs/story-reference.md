@@ -49,8 +49,7 @@ A generated project's adjacent `.pxids.json` keeps save identities without `[id 
 older or separately authored Story with save/seen history, run
 `prismatix ids my-game --write` once to move line-by-line `[id]`
 anchors into adjacent `.pxstory.pxids.json` files while keeping the prose
-readable. External sidecars are the default; `--inline` is an explicit legacy
-mode. The command backs up original Story sources. `prismatix ids my-game
+readable. The command backs up original Story sources. `prismatix ids my-game
 --check` then audits coverage. Do not delete a sidecar: the source marker makes
 the compiler reject a missing one rather than silently changing save ids.
 After adding or removing executable Story lines, preview the identity update
@@ -735,12 +734,17 @@ authoring errors instead of silently changing playback. A missing reference is a
 buttons use [Player actions](ui-reference.md#player-actions) instead.
 
 A registered `.pxtimeline` plays with its resource reference, and
-`[timeline Content/Motion/intro.pxanim await=true speed=1.25]` waits for it and
-sets its playback rate:
+`[timeline Content/Motion/intro.pxtimeline await=true speed=1.25]` waits for
+it and sets its playback rate:
 
 ```pxstory
 [timeline Animations/greeting.pxtimeline]
 ```
+
+`.pxtimeline` (`PrismatiXTimeline`, versioned by `schemaRevision`) is the
+timeline format; `"loop": true` repeats it. A `.pxanim` (`PrismatiXAnimation`,
+the same clip with UUID ids) from 0.1.0 still plays, and its `version` field
+may be left out; write new timelines as `.pxtimeline`.
 
 ## Variables and conditions
 
@@ -878,7 +882,9 @@ ring in the `focus` colour) and `color` its text, placeholder and caret.
 
 A larger story is split into scenes listed in `Story/story.pxindex`, grouped
 into chapters. `prismatix add scene <id> --chapter <chapter> --title <title>`
-writes a scene for every locale and lists it.
+writes a scene for every locale and lists it. In a project with a single
+Story file (as `create` makes), the first `add scene` writes the index, with
+that story as its first scene (`main`) in the chapter you name.
 
 `add scene` ends a new scene with
 `[jump scene=next]`. `scene=next` (in `[jump]`, `[call]` and choice options)

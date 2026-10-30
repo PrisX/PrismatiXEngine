@@ -109,18 +109,7 @@ std::string detail::SerializePackageManifest(
         {"packageFingerprint", manifest.packageFingerprint},
         {"persistence",
          {{"dataId", manifest.persistenceDataId},
-          {"keyId", manifest.persistenceKeyId},
-          {"legacyReaders", [&manifest] {
-               Json readers = Json::array();
-               for (const auto& reader :
-                    manifest.legacyPersistenceReaders) {
-                   readers.push_back({{"keyId", reader.keyId},
-                                      {"secret", reader.secret}});
-               }
-               return readers;
-           }()},
-          {"compatibleSaveFingerprints",
-           manifest.compatibleSaveFingerprints}}},
+          {"keyId", manifest.persistenceKeyId}}},
         {"encryption", {{"enabled", manifest.encrypted},
                         {"archiveKey", manifest.archiveKey}}},
         {"graphicsTier", manifest.graphicsTier}};
@@ -354,69 +343,6 @@ PackageRequestParseResult ParsePackageRequest(const std::string_view text) {
         } else {
             result.request.archiveShards = static_cast<std::uint32_t>(*count);
         }
-    }
-
-    if (const auto lineage = root.find("saveLineage"); lineage != root.end()) {
-        const auto isFingerprint = [](const Json& value) {
-            return value.is_string() && value.get<std::string>().size() == 64 &&
-                   std::ranges::all_of(value.get<std::string>(),
-                                       [](const unsigned char character) {
-                                           return std::isxdigit(character) != 0;
-                                       });
-        };
-        PackageSaveLineage parsed;
-        bool valid = lineage->is_object();
-        if (valid) {
-            const auto fingerprint = lineage->find("packageFingerprint");
-            const auto content = lineage->find("contentVersion");
-            const auto save = lineage->find("saveVersion");
-            const auto saveValue = save == lineage->end()
-                                       ? std::optional<int>{}
-                                       : JsonInt(*save);
-            const auto compatible = lineage->find("compatibleSaveFingerprints");
-            const auto readers = lineage->find("legacyReaders");
-            valid = fingerprint != lineage->end() && isFingerprint(*fingerprint) &&
-                    content != lineage->end() && content->is_string() &&
-                    !content->get<std::string>().empty() &&
-                    saveValue && *saveValue > 0 &&
-                    compatible != lineage->end() && compatible->is_array() &&
-                    compatible->size() <= 64 &&
-                    readers != lineage->end() && readers->is_array() &&
-                    readers->size() <= 64;
-            if (valid) {
-                parsed.packageFingerprint = Lower(fingerprint->get<std::string>());
-                parsed.contentVersion = content->get<std::string>();
-                parsed.saveVersion = static_cast<std::uint32_t>(*saveValue);
-                for (const auto& value : *compatible) {
-                    if (!isFingerprint(value)) {
-                        valid = false;
-                        break;
-                    }
-                    parsed.compatibleSaveFingerprints.push_back(
-                        Lower(value.get<std::string>()));
-                }
-                for (const auto& value : *readers) {
-                    PackagePersistenceKey reader{
-                        value.is_object() ? value.value("keyId", std::string{})
-                                          : std::string{},
-                        value.is_object() ? value.value("secret", std::string{})
-                                          : std::string{}};
-                    if ((reader.keyId != "legacy-archive-v1" &&
-                         reader.keyId != "legacy-fingerprint-v1") ||
-                        reader.secret.empty() || reader.secret.size() > 1024) {
-                        valid = false;
-                        break;
-                    }
-                    parsed.legacyReaders.push_back(std::move(reader));
-                }
-            }
-        }
-        if (!valid)
-            AddDiagnostic(result.diagnostics, "PXPKG1121",
-                          "saveLineage must name a package fingerprint, content and save version, "
-                          "and at most 64 compatible fingerprints and legacy readers");
-        else
-            result.request.saveLineage = std::move(parsed);
     }
 
     const auto inputs = root.find("inputs");

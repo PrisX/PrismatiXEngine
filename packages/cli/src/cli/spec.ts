@@ -99,7 +99,10 @@ export interface CommandSpec {
   readonly usage: readonly string[];
   /** Paragraphs of `<command> --help`, one string per line. */
   readonly description?: readonly string[];
-  readonly examples?: readonly (readonly [command: string, note: string])[];
+  // The optional third element is the example's annotation for
+  // packages/cli/test/docs-examples.test.ts, which runs the examples of
+  // docs/cli.md: "skip: <why it cannot run there>" or "exit <n>: <why>".
+  readonly examples?: readonly (readonly [command: string, note: string, docTest?: string])[];
   readonly args?: readonly ArgSpec[];
   readonly subcommands?: readonly SubcommandSpec[];
   /** The error for a wrong subcommand or argument count. */
@@ -107,10 +110,20 @@ export interface CommandSpec {
   /** Paths are given as options (--base, --target), never as a positional project. */
   readonly namedPathsOnly?: boolean;
   readonly options: readonly OptionSpec[];
+  /** Options removed in this release line: giving one fails with its message
+   * ("--smoke was removed; use --once") instead of "unknown option". */
+  readonly removed?: readonly {readonly name: string; readonly use: string}[];
   readonly rules?: readonly Rule[];
   readonly project: ProjectLocation;
   readonly seeAlso?: readonly string[];
 }
+
+/** Commands removed in this release line: running one fails with its message
+ * ("create-patch was removed; use create-overlay") instead of "unknown command". */
+export const removedCommands: Readonly<Record<string, string>> = {
+  "create-patch": "use create-overlay: one update.pdx that players drop into Package/updates",
+  "apply-patch": "use create-overlay: players install its update.pdx instead of applying a bundle",
+};
 
 export const groupTitles: Readonly<Record<CommandGroup, string>> = {
   start: "Start", check: "Check & build", ship: "Ship", extensions: "Extensions",
@@ -179,8 +192,6 @@ const distributionOptions: readonly OptionSpec[] = [
   {name: "encrypt", kind: "flag", description: "Encrypt the PDX archives"},
   {name: "publisher-key", kind: "path", placeholder: "<file>",
     description: "Public overlay key (overlay-keygen) that later signed overlays must match"},
-  {name: "previous-package", kind: "dir", placeholder: "<dir>",
-    description: "The last shipped distribution, to keep its saves loading and reuse unchanged archives"},
   {name: "ignore-disk-space", kind: "flag", description: "Pack even when the output drive looks too full"},
   {name: "no-transcode", kind: "flag", description: "Pack the original media, ignoring distribution.transcode"},
   {name: "no-sign", kind: "flag",
@@ -188,17 +199,20 @@ const distributionOptions: readonly OptionSpec[] = [
   uiRegistry, runtime, packager, player,
 ];
 
+/** Options build, run, release and pack no longer take. */
+const removedDistributionOptions = [
+  {name: "previous-package", use: "every release loads the saves of earlier ones without it, and packing " +
+    "into the previous release's --output reuses its unchanged archives"},
+] as const;
+
 /** build's checks, in the order the CLI has always reported them. */
 const artifactOnlyRules: readonly Rule[] = [
-  {kind: "conflicts", options: ["artifact-only", "distribution"], message: "--artifact-only and --distribution cannot be combined"},
   {kind: "conflicts", options: ["artifact-only", "artifact"], message: "--artifact-only and --artifact cannot be combined"},
   {kind: "conflicts", options: ["artifact-only", "archive-shards"], message: "--archive-shards requires a distribution build"},
   {kind: "conflicts", options: ["artifact-only", "publisher-key"], message: "--publisher-key requires a distribution build"},
-  {kind: "conflicts", options: ["artifact-only", "previous-package"], message: "--previous-package requires a distribution build"},
 ];
 /** pack --check's checks. */
 const packCheckRules: readonly Rule[] = [
-  {kind: "conflicts", options: ["check", "previous-package"], message: "--previous-package cannot be used with pack --check"},
   {kind: "requires", option: "verify-media", requires: "check", message: "--verify-media requires pack --check"},
 ];
 const artifactRule: Rule = {kind: "conflicts", options: ["artifact", "ui-registry"],
@@ -356,19 +370,21 @@ export const commands: readonly CommandSpec[] = [
     ],
     examples: [
       ["prismatix dev", "the project in this folder"],
-      ["prismatix dev my-game --at chapter2:120", "start at a line; also a label or Story/zh-TW/chapter2.pxstory:120"],
-      ["prismatix dev --route settings", "show that registered screen instead of the title"],
+      ["prismatix dev my-game --at chapter2:120", "start at a line; also a label or Story/zh-TW/chapter2.pxstory:120",
+        "exit 1: a project made by create has no chapter2 scene"],
+      ["prismatix dev --route settings", "show a screen of the project instead of the title (eject ui settings first for a built-in one)",
+        "exit 1: a project made by create has not ejected settings, and dev says to run eject ui settings"],
     ],
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
       {name: "at", kind: "string", placeholder: "<scene:line>", description: "Start at a scene, line or label and stay there across edits"},
-      {name: "route", kind: "string", placeholder: "<route>", description: "Show this registered UI screen instead of the title"},
+      {name: "route", kind: "string", placeholder: "<route>", description: "Show this uiEntryPoints screen instead of the title (eject ui <route> makes one of a built-in screen)"},
       {name: "debounce", kind: "integer", placeholder: "<ms>", default: "150", range: [50, 10_000],
         invalid: "--debounce must be an integer from 50 to 10000", description: "Wait this long after a save before rebuilding"},
       {name: "once", kind: "flag", description: "Build, show once and exit (checks apply/play and shutdown)"},
-      {name: "smoke", kind: "flag", description: "Same as --once"},
       uiRegistry, runtime, previewHost,
     ],
+    removed: [{name: "smoke", use: "use --once"}],
     seeAlso: ["run", "validate"],
   },
   {
@@ -383,7 +399,8 @@ export const commands: readonly CommandSpec[] = [
     ],
     description: [
       "character: normal.png (or default/neutral) becomes the default expression; without --from the",
-      "character has no sprite. scene: writes the scene for every locale and lists it in the story index.",
+      "character has no sprite. scene: writes the scene for every locale and lists it in the story index",
+      "(a project with a single Story file gets Story/story.pxindex, with that story as its first scene).",
       "platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's",
       "version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;",
       "--from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the",
@@ -393,7 +410,8 @@ export const commands: readonly CommandSpec[] = [
     examples: [
       ["prismatix add character hero --from art/hero", ""],
       ["prismatix add scene chapter2 --chapter chapter-1 --title \"After school\"", ""],
-      ["prismatix add platform linux-x64", "then pack --platform linux-x64"],
+      ["prismatix add platform linux-x64", "then pack --platform linux-x64",
+        "skip: downloads that platform's runtime package from the npm registry"],
     ],
     subcommands: [
       {name: "character", summary: "Register a character from a folder of expression images", args: [{name: "alias", kind: "string"}]},
@@ -407,7 +425,7 @@ export const commands: readonly CommandSpec[] = [
     options: [
       project(),
       {name: "from", kind: "path", placeholder: "<path>", description: "character: folder of expression images; platform: package tarball or runtime"},
-      {name: "name", kind: "string", placeholder: "<name>", description: "character: display name"},
+      {name: "name", kind: "string", placeholder: "<name>", description: "character: display name (default: the alias capitalized)"},
       {name: "chapter", kind: "string", placeholder: "<chapter-id>", description: "scene: chapter of the story index to list it in"},
       {name: "title", kind: "string", placeholder: "<title>", description: "scene: its title"},
       {name: "check", kind: "flag", description: "platform, web-player: only report what is installed"},
@@ -511,9 +529,10 @@ export const commands: readonly CommandSpec[] = [
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
       {name: "artifact-only", kind: "flag", description: "Write only the compiled game, not a distribution"},
-      {name: "distribution", kind: "flag", description: "Write a distribution (the default)"},
       ...distributionOptions,
     ],
+    removed: [{name: "distribution", use: "build writes a distribution unless --artifact-only is given"},
+      ...removedDistributionOptions],
     rules: [...artifactOnlyRules, artifactRule],
     seeAlso: ["run", "pack", "release"],
   },
@@ -560,9 +579,9 @@ export const commands: readonly CommandSpec[] = [
       "    the Player's steps in ms up to the first frame at the line).",
     ],
     examples: [
-      ["prismatix play --dev", "build quickly and play on this computer"],
-      ["prismatix run --at chapter2:after_school", "open the real game at a label"],
-      ["prismatix run", "build the full distribution and play it"],
+      ["prismatix play --dev", "build quickly and play on this computer", "skip: starts the game in a window"],
+      ["prismatix run --at chapter2:after_school", "open the real game at a label", "skip: starts the game in a window"],
+      ["prismatix run", "build the full distribution and play it", "skip: starts the game in a window"],
     ],
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
@@ -575,6 +594,7 @@ export const commands: readonly CommandSpec[] = [
       {name: "keep-open", kind: "flag", description: "With --dev: closing the window hides the game for the next --reuse"},
       ...distributionOptions,
     ],
+    removed: removedDistributionOptions,
     rules: [artifactRule],
     seeAlso: ["dev", "build"],
   },
@@ -583,7 +603,10 @@ export const commands: readonly CommandSpec[] = [
     summary: "Run journey scripts against a packaged QA Player",
     usage: ["prismatix test [journey...] [options]"],
     description: testHelp.slice(3),
-    examples: [["prismatix test", "every tests/journeys/* script"], ["prismatix test tests/journeys/choice.ts --keep-data", ""]],
+    examples: [
+      ["prismatix test", "every tests/journeys/* script", "skip: plays the journeys in the QA Player's window"],
+      ["prismatix test tests/journeys/choice.ts --keep-data", "", "skip: plays the journeys in the QA Player's window"],
+    ],
     args: [{name: "journey", kind: "path", optional: true, variadic: true}],
     options: [
       project(),
@@ -610,11 +633,13 @@ export const commands: readonly CommandSpec[] = [
       {name: "write", kind: "flag", description: "Write the identities"},
       {name: "sync", kind: "flag", description: "Update external identity maps after editing lines"},
       {name: "accept-removals", kind: "flag", description: "With --sync --write: accept removed lines"},
-      {name: "external", kind: "flag", description: "Keep identities in .pxids.json maps beside the Story"},
-      {name: "inline", kind: "flag", description: "Keep identities as [id] lines in the Story"},
+      {name: "external", kind: "flag", description: "Keep identities in .pxids.json maps beside the Story (the default)"},
       {name: "document-id", kind: "string", placeholder: "<id>", description: "Document id the identities belong to"},
-      {name: "prefix", kind: "string", placeholder: "<prefix>", description: "Prefix of new identities (default auto)"},
       {name: "backup", kind: "path", placeholder: "<dir>", description: "Where to keep the replaced files"},
+    ],
+    removed: [
+      {name: "inline", use: "identities are always kept in .pxids.json maps beside the Story"},
+      {name: "prefix", use: "identities are always kept in .pxids.json maps beside the Story"},
     ],
   },
   {
@@ -635,16 +660,17 @@ export const commands: readonly CommandSpec[] = [
     summary: "Validate, build, pack and verify a release in one step",
     usage: ["prismatix release [project] [options]"],
     description: [
-      "What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in",
-      ".prismatix-release/lineage.json (commit it so later releases keep loading players' saves).",
+      "What you ship: a verified distribution in dist/<project id>, with the release recorded in",
+      ".prismatix-release/lineage.json. Saves of every earlier release of the game load in it.",
       "Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.",
       "distribution.signing signs it (Windows Authenticode, macOS Developer ID and notarization); --no-sign skips that.",
     ],
     examples: [["prismatix release", ""], ["prismatix release my-game -o \"release/First Light\"", ""]],
     args: [{name: "project", kind: "dir", optional: true}],
     options: distributionOptions.filter((option) => option.name !== "artifact"),
+    removed: removedDistributionOptions,
     rules: [],
-    seeAlso: ["pack", "create-patch", "create-overlay"],
+    seeAlso: ["pack", "create-overlay"],
   },
   {
     name: "pack", group: "ship", project: "positional",
@@ -677,9 +703,11 @@ export const commands: readonly CommandSpec[] = [
       ...transcodeNote,
     ],
     examples: [
-      ["prismatix pack --platform all --archive", "every desktop platform, zipped"],
+      ["prismatix pack --platform all --archive", "every desktop platform, zipped",
+        "skip: needs every other platform's runtime (prismatix add platform, from the npm registry)"],
       ["prismatix pack --artifact .prismatix/artifact --check", "validate without writing a distribution"],
-      ["prismatix pack -t web", "browser version (docs/web-export.md)"],
+      ["prismatix pack -t web", "browser version (docs/web-export.md)",
+        "skip: needs the Web Player, which prismatix add web-player downloads"],
     ],
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
@@ -701,6 +729,7 @@ export const commands: readonly CommandSpec[] = [
       {name: "web-package", kind: "dir", placeholder: "<dir>", description: "Web: export this desktop distribution instead of packing one"},
       {name: "ffmpeg", kind: "path", placeholder: "<file>", description: "Web: ffmpeg for movie conversion"},
     ],
+    removed: removedDistributionOptions,
     rules: [
       ...packCheckRules,
       ...["web-player", "web-renderer", "web-package", "ffmpeg"].map((option): Rule =>
@@ -711,18 +740,9 @@ export const commands: readonly CommandSpec[] = [
       {kind: "conflicts", options: ["check", "target"], when: android, message: "--check cannot be combined with --target android"},
       {kind: "requires", option: "ios-player", requires: ios, message: "--ios-player requires --target ios"},
       {kind: "conflicts", options: ["check", "target"], when: ios, message: "--check cannot be combined with --target ios"},
-      {kind: "conflicts", options: ["previous-package", "target"], when: android,
-        message: "--previous-package cannot be combined with --target android"},
       ...["platform", "archive"].map((option): Rule => ({kind: "requires", option,
         requires: {not: {option: "target", equals: ["web", "android", "ios"]}},
         message: "--platform and --archive apply to desktop packs (--target desktop)"})),
-      {kind: "check", test: ({values}) => {
-        const platforms = values.get("platform");
-        if (platforms === undefined || !values.has("previous-package")) return undefined;
-        const checked = checkPlatformList([platforms]);
-        return checked.error ?? (checked.count > 1
-          ? "--previous-package names one distribution; pack one platform at a time with it" : undefined);
-      }},
       artifactRule,
     ],
     seeAlso: ["build", "release", "add"],
@@ -746,61 +766,50 @@ export const commands: readonly CommandSpec[] = [
     ],
   },
   {
-    name: "create-patch", group: "ship", project: "none", namedPathsOnly: true,
-    summary: "Create an update bundle between two distributions",
-    usage: ["prismatix create-patch --base <old> --target <new> --output <bundle>"],
-    options: [
-      {name: "base", kind: "dir", placeholder: "<dir>", description: "The shipped distribution"},
-      {name: "target", kind: "dir", placeholder: "<dir>", description: "The new distribution"},
-      output("Where to write the bundle", "<bundle>"),
-      runtime, packager,
-    ],
-  },
-  {
-    name: "apply-patch", group: "ship", project: "none", namedPathsOnly: true,
-    summary: "Apply an update bundle to a distribution",
-    usage: ["prismatix apply-patch --base <old> --patch <bundle> (--output <dir> | --in-place)"],
-    options: [
-      {name: "base", kind: "dir", placeholder: "<dir>", description: "The installed distribution"},
-      {name: "patch", kind: "path", placeholder: "<bundle>", description: "The bundle from create-patch"},
-      output("Where to write the patched distribution"),
-      {name: "in-place", kind: "flag", description: "Patch --base itself"},
-      runtime, packager,
-    ],
-  },
-  {
     name: "create-overlay", group: "ship", project: "none", namedPathsOnly: true,
-    summary: "Create a signed patch.pdx overlay for an installed distribution",
+    summary: "Create an update.pdx or an optional pack for an installed distribution",
     usage: [
-      "prismatix create-overlay --base <distribution> --artifact <artifact> --output <patch.pdx> [--signing-key <key>]",
-      "prismatix create-overlay --base <distribution> --target <distribution> --output <patch.pdx>",
-      "prismatix create-overlay --base <distribution> --artifact <artifact> --check",
-      "prismatix create-overlay --base <distribution> --updates-dir <signed updates> --artifact <artifact> --output <patch2.pdx> --signing-key <key>",
+      "prismatix create-overlay --base <released distribution> --artifact <artifact> --output <update.pdx> [--signing-key <key>]",
+      "prismatix create-overlay --base <released distribution> --target <distribution> --output <update.pdx>",
+      "prismatix create-overlay --base <released distribution> --artifact <artifact> --check",
+      "prismatix create-overlay --base <released distribution> --artifact <artifact> --optional-id <id> [--update <update.pdx>] --output <id>.pdx",
     ],
-    description: ["--check verifies and counts the changes without writing a PDX."],
+    description: [
+      "An update is cumulative: build it against the released base every time; players install it as",
+      "Package/updates/update.pdx, replacing the previous one. An optional pack (--optional-id) is built",
+      "against the base, or against an update with --update. A game packed with --publisher-key needs",
+      "--signing-key; otherwise signing is optional. --check verifies and counts the changes without writing a PDX.",
+    ],
     options: [
-      {name: "base", kind: "dir", placeholder: "<dir>", description: "The installed distribution"},
+      {name: "base", kind: "dir", placeholder: "<dir>", description: "The released distribution players installed"},
       {name: "target", kind: "dir", placeholder: "<dir>", description: "A newer distribution to diff against"},
       {name: "artifact", kind: "dir", placeholder: "<dir>", description: "A newer compiled artifact (no target distribution needed)"},
-      {name: "updates-dir", kind: "dir", placeholder: "<dir>", description: "Earlier signed overlays to chain after"},
-      output("Where to write the overlay", "<patch.pdx>"),
+      {name: "update", kind: "path", placeholder: "<update.pdx>", description: "With --optional-id: the update the pack sits on"},
+      output("Where to write the overlay", "<update.pdx>"),
       {name: "signing-key", kind: "path", placeholder: "<file>", description: "Private overlay key (overlay-keygen)"},
-      {name: "optional-id", kind: "string", placeholder: "<id>", description: "Make this an optional overlay with this id"},
+      {name: "optional-id", kind: "string", placeholder: "<id>", description: "Make this an optional pack with this id"},
       {name: "check", kind: "flag", description: "With --artifact: count the changes without writing"},
       runtime, packager, player,
     ],
+    removed: [{name: "updates-dir", use: "updates are cumulative: build each against the released base " +
+      "(an optional pack names the update it sits on with --update)"}],
   },
   {
     name: "verify-overlay", group: "ship", project: "none", namedPathsOnly: true,
     summary: "Verify an overlay against its base distribution",
-    usage: ["prismatix verify-overlay --base <distribution> --patch <patch.pdx> [--require-signature]"],
+    usage: ["prismatix verify-overlay --base <distribution> --patch <overlay.pdx> [--update <update.pdx>] [--require-signature]"],
+    description: [
+      "Checks what the Player checks: the exact base, every changed resource, and a signature when the game",
+      "pins a publisher key. --update verifies an optional pack built on that update.",
+    ],
     options: [
       {name: "base", kind: "dir", placeholder: "<dir>", description: "The installed distribution"},
-      {name: "patch", kind: "path", placeholder: "<patch.pdx>", description: "The overlay"},
-      {name: "updates-dir", kind: "dir", placeholder: "<dir>", description: "Earlier overlays it chains after"},
-      {name: "require-signature", kind: "flag", description: "Fail on an unsigned overlay"},
+      {name: "patch", kind: "path", placeholder: "<overlay.pdx>", description: "The overlay"},
+      {name: "update", kind: "path", placeholder: "<update.pdx>", description: "The update an optional pack sits on"},
+      {name: "require-signature", kind: "flag", description: "Fail on an unsigned overlay even when the game pins no key"},
       runtime, packager,
     ],
+    removed: [{name: "updates-dir", use: "use --update <update.pdx> for an optional pack built on an update"}],
   },
   {
     name: "overlay-keygen", group: "ship", project: "none", namedPathsOnly: true,
@@ -819,7 +828,7 @@ export const commands: readonly CommandSpec[] = [
     description: [...extensionHelp.slice(9), ...sharingHelp.filter((line) => !line.startsWith("prismatix") && !line.startsWith("    ["))],
     examples: [
       ["prismatix extension create my-fx --command greet", ""],
-      ["prismatix extension add owner/name", "install a shared extension"],
+      ["prismatix extension add owner/name", "install a shared extension", "skip: owner/name stands for a published package"],
       ["prismatix extension pack my-fx --owner me", ""],
     ],
     subcommands: [
@@ -966,7 +975,7 @@ export const whichCommand: readonly (readonly [string, string])[] = [
   ["run", "Builds the full game in dist/<id>, then plays it"],
   ["build", "The game folder in dist/<id> (--artifact-only: just the compiled game)"],
   ["pack", "Packages for other platforms, Android or the web; also from an artifact"],
-  ["release", "validate + build + pack + verify, and records save lineage: what you ship"],
+  ["release", "validate + build + pack + verify, and records the release: what you ship"],
 ];
 
 /** Exit codes, for help and docs. */

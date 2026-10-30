@@ -36,9 +36,7 @@
 | [`pack`](#prismatix-pack) | Package a game for desktop platforms, Android or the web |
 | [`verify-package`](#prismatix-verify-package) | Verify every archive and resource hash of a distribution |
 | [`plan-patch`](#prismatix-plan-patch) | Compare two distributions and report what a patch would carry |
-| [`create-patch`](#prismatix-create-patch) | Create an update bundle between two distributions |
-| [`apply-patch`](#prismatix-apply-patch) | Apply an update bundle to a distribution |
-| [`create-overlay`](#prismatix-create-overlay) | Create a signed patch.pdx overlay for an installed distribution |
+| [`create-overlay`](#prismatix-create-overlay) | Create an update.pdx or an optional pack for an installed distribution |
 | [`verify-overlay`](#prismatix-verify-overlay) | Verify an overlay against its base distribution |
 | [`overlay-keygen`](#prismatix-overlay-keygen) | Create an overlay signing key pair |
 
@@ -73,7 +71,7 @@
 | `run` | Builds the full game in dist/<id>, then plays it |
 | `build` | The game folder in dist/<id> (--artifact-only: just the compiled game) |
 | `pack` | Packages for other platforms, Android or the web; also from an artifact |
-| `release` | validate + build + pack + verify, and records save lineage: what you ship |
+| `release` | validate + build + pack + verify, and records the release: what you ship |
 
 Use `dev` while writing, `run --dev` (or `play --dev`) to try the real Player, `build` for a folder to hand to
 a friend, `pack` for other platforms, Android or the web, and `release` for what you ship.
@@ -174,10 +172,9 @@ dev.preview start/exit, dev.watching); stdout carries the PreviewHost protocol.
 | Option | Description |
 | --- | --- |
 | `--at <scene:line>` | Start at a scene, line or label and stay there across edits |
-| `--route <route>` | Show this registered UI screen instead of the title |
+| `--route <route>` | Show this uiEntryPoints screen instead of the title (eject ui <route> makes one of a built-in screen) |
 | `--debounce <ms>` | Wait this long after a save before rebuilding (default 150) |
 | `--once` | Build, show once and exit (checks apply/play and shutdown) |
-| `--smoke` | Same as --once |
 
 Developer options:
 
@@ -187,10 +184,12 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--preview-host <file>` | PrismatiXPreviewHost executable to use (env PRISMATIX_PREVIEW_HOST) |
 
+<!-- doc-test: exit 1 "prismatix dev my-game --at chapter2:120" — a project made by create has no chapter2 scene -->
+<!-- doc-test: exit 1 "prismatix dev --route settings" — a project made by create has not ejected settings, and dev says to run eject ui settings -->
 ```bash
 prismatix dev   # the project in this folder
 prismatix dev my-game --at chapter2:120   # start at a line; also a label or Story/zh-TW/chapter2.pxstory:120
-prismatix dev --route settings   # show that registered screen instead of the title
+prismatix dev --route settings   # show a screen of the project instead of the title (eject ui settings first for a built-in one)
 ```
 
 See also: [run](#prismatix-run), [validate](#prismatix-validate).
@@ -209,7 +208,8 @@ prismatix add web-player [--check]
 
 ```text
 character: normal.png (or default/neutral) becomes the default expression; without --from the
-character has no sprite. scene: writes the scene for every locale and lists it in the story index.
+character has no sprite. scene: writes the scene for every locale and lists it in the story index
+(a project with a single Story file gets Story/story.pxindex, with that story as its first scene).
 platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
 version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;
 --from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the
@@ -228,11 +228,12 @@ project's package manager, for pack --target web; --check only reports whether i
 | --- | --- |
 | `-p, --project <dir>` | The project folder (default: the current folder) |
 | `--from <path>` | character: folder of expression images; platform: package tarball or runtime |
-| `--name <name>` | character: display name |
+| `--name <name>` | character: display name (default: the alias capitalized) |
 | `--chapter <chapter-id>` | scene: chapter of the story index to list it in |
 | `--title <title>` | scene: its title |
 | `--check` | platform, web-player: only report what is installed (needs web-player or platform) |
 
+<!-- doc-test: skip "prismatix add platform linux-x64" — downloads that platform's runtime package from the npm registry -->
 ```bash
 prismatix add character hero --from art/hero
 prismatix add scene chapter2 --chapter chapter-1 --title "After school"
@@ -362,15 +363,13 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 
 | Option | Description |
 | --- | --- |
-| `--artifact-only` | Write only the compiled game, not a distribution (not with --distribution; not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package) |
-| `--distribution` | Write a distribution (the default) |
+| `--artifact-only` | Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
@@ -454,7 +453,6 @@ starts one: it exits with 3 instead. --keep-open: closing the window hides the g
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
@@ -468,6 +466,9 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
 
+<!-- doc-test: skip "prismatix play --dev" — starts the game in a window -->
+<!-- doc-test: skip "prismatix run --at chapter2:after_school" — starts the game in a window -->
+<!-- doc-test: skip "prismatix run" — starts the game in a window -->
 ```bash
 prismatix play --dev   # build quickly and play on this computer
 prismatix run --at chapter2:after_school   # open the real game at a label
@@ -515,6 +516,8 @@ advanceUntil, choose, waitFor, screenshot, save, load, setting, route, resource,
 | `--working-directory <dir>` | The Player's working folder |
 | `--keep-data` | Keep each journey's user data |
 
+<!-- doc-test: skip "prismatix test" — plays the journeys in the QA Player's window -->
+<!-- doc-test: skip "prismatix test tests/journeys/choice.ts --keep-data" — plays the journeys in the QA Player's window -->
 ```bash
 prismatix test   # every tests/journeys/* script
 prismatix test tests/journeys/choice.ts --keep-data
@@ -540,10 +543,8 @@ the external .pxids.json maps after adding or removing lines (a dry run unless -
 | `--write` | Write the identities |
 | `--sync` | Update external identity maps after editing lines |
 | `--accept-removals` | With --sync --write: accept removed lines |
-| `--external` | Keep identities in .pxids.json maps beside the Story |
-| `--inline` | Keep identities as [id] lines in the Story |
+| `--external` | Keep identities in .pxids.json maps beside the Story (the default) |
 | `--document-id <id>` | Document id the identities belong to |
-| `--prefix <prefix>` | Prefix of new identities (default auto) |
 | `--backup <dir>` | Where to keep the replaced files |
 
 ### prismatix ui
@@ -577,8 +578,8 @@ prismatix release [project] [options]
 ```
 
 ```text
-What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in
-.prismatix-release/lineage.json (commit it so later releases keep loading players' saves).
+What you ship: a verified distribution in dist/<project id>, with the release recorded in
+.prismatix-release/lineage.json. Saves of every earlier release of the game load in it.
 Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.
 distribution.signing signs it (Windows Authenticode, macOS Developer ID and notarization); --no-sign skips that.
 ```
@@ -590,7 +591,6 @@ distribution.signing signs it (Windows Authenticode, macOS Developer ID and nota
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
@@ -609,7 +609,7 @@ prismatix release
 prismatix release my-game -o "release/First Light"
 ```
 
-See also: [pack](#prismatix-pack), [create-patch](#prismatix-create-patch), [create-overlay](#prismatix-create-overlay).
+See also: [pack](#prismatix-pack), [create-overlay](#prismatix-create-overlay).
 
 ### prismatix pack
 
@@ -652,7 +652,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `-t, --target <target>` | What to build for (desktop\|android\|ios\|web; default desktop) |
 | `--platform <list>` | Desktop platforms to pack for (win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web\|android\|ios) |
 | `--archive` | Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web\|android\|ios) |
-| `--check` | Validate the artifact as packing would, without writing (not with --previous-package) |
+| `--check` | Validate the artifact as packing would, without writing |
 | `--verify-media` | With --check: also decode every image and sound (needs --check) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
@@ -660,7 +660,6 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
@@ -683,6 +682,8 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
 
+<!-- doc-test: skip "prismatix pack --platform all --archive" — needs every other platform's runtime (prismatix add platform, from the npm registry) -->
+<!-- doc-test: skip "prismatix pack -t web" — needs the Web Player, which prismatix add web-player downloads -->
 ```bash
 prismatix pack --platform all --archive   # every desktop platform, zipped
 prismatix pack --artifact .prismatix/artifact --check   # validate without writing a distribution
@@ -727,73 +728,33 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
 
-### prismatix create-patch
-
-Create an update bundle between two distributions.
-
-```text
-prismatix create-patch --base <old> --target <new> --output <bundle>
-```
-
-| Option | Description |
-| --- | --- |
-| `--base <dir>` | The shipped distribution |
-| `--target <dir>` | The new distribution |
-| `-o, --output <bundle>` | Where to write the bundle |
-
-Developer options:
-
-| Option | Description |
-| --- | --- |
-| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
-| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
-
-### prismatix apply-patch
-
-Apply an update bundle to a distribution.
-
-```text
-prismatix apply-patch --base <old> --patch <bundle> (--output <dir> | --in-place)
-```
-
-| Option | Description |
-| --- | --- |
-| `--base <dir>` | The installed distribution |
-| `--patch <bundle>` | The bundle from create-patch |
-| `-o, --output <dir>` | Where to write the patched distribution |
-| `--in-place` | Patch --base itself |
-
-Developer options:
-
-| Option | Description |
-| --- | --- |
-| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
-| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
-
 ### prismatix create-overlay
 
-Create a signed patch.pdx overlay for an installed distribution.
+Create an update.pdx or an optional pack for an installed distribution.
 
 ```text
-prismatix create-overlay --base <distribution> --artifact <artifact> --output <patch.pdx> [--signing-key <key>]
-prismatix create-overlay --base <distribution> --target <distribution> --output <patch.pdx>
-prismatix create-overlay --base <distribution> --artifact <artifact> --check
-prismatix create-overlay --base <distribution> --updates-dir <signed updates> --artifact <artifact> --output <patch2.pdx> --signing-key <key>
+prismatix create-overlay --base <released distribution> --artifact <artifact> --output <update.pdx> [--signing-key <key>]
+prismatix create-overlay --base <released distribution> --target <distribution> --output <update.pdx>
+prismatix create-overlay --base <released distribution> --artifact <artifact> --check
+prismatix create-overlay --base <released distribution> --artifact <artifact> --optional-id <id> [--update <update.pdx>] --output <id>.pdx
 ```
 
 ```text
---check verifies and counts the changes without writing a PDX.
+An update is cumulative: build it against the released base every time; players install it as
+Package/updates/update.pdx, replacing the previous one. An optional pack (--optional-id) is built
+against the base, or against an update with --update. A game packed with --publisher-key needs
+--signing-key; otherwise signing is optional. --check verifies and counts the changes without writing a PDX.
 ```
 
 | Option | Description |
 | --- | --- |
-| `--base <dir>` | The installed distribution |
+| `--base <dir>` | The released distribution players installed |
 | `--target <dir>` | A newer distribution to diff against |
 | `--artifact <dir>` | A newer compiled artifact (no target distribution needed) |
-| `--updates-dir <dir>` | Earlier signed overlays to chain after |
-| `-o, --output <patch.pdx>` | Where to write the overlay |
+| `--update <update.pdx>` | With --optional-id: the update the pack sits on |
+| `-o, --output <update.pdx>` | Where to write the overlay |
 | `--signing-key <file>` | Private overlay key (overlay-keygen) |
-| `--optional-id <id>` | Make this an optional overlay with this id |
+| `--optional-id <id>` | Make this an optional pack with this id |
 | `--check` | With --artifact: count the changes without writing |
 | `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
 
@@ -809,15 +770,20 @@ Developer options:
 Verify an overlay against its base distribution.
 
 ```text
-prismatix verify-overlay --base <distribution> --patch <patch.pdx> [--require-signature]
+prismatix verify-overlay --base <distribution> --patch <overlay.pdx> [--update <update.pdx>] [--require-signature]
+```
+
+```text
+Checks what the Player checks: the exact base, every changed resource, and a signature when the game
+pins a publisher key. --update verifies an optional pack built on that update.
 ```
 
 | Option | Description |
 | --- | --- |
 | `--base <dir>` | The installed distribution |
-| `--patch <patch.pdx>` | The overlay |
-| `--updates-dir <dir>` | Earlier overlays it chains after |
-| `--require-signature` | Fail on an unsigned overlay |
+| `--patch <overlay.pdx>` | The overlay |
+| `--update <update.pdx>` | The update an optional pack sits on |
+| `--require-signature` | Fail on an unsigned overlay even when the game pins no key |
 
 Developer options:
 
@@ -934,6 +900,7 @@ by default; or win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwi
 | `--undo` | yank: restore the version |
 | `--reason <text>` | yank: why |
 
+<!-- doc-test: skip "prismatix extension add owner/name" — owner/name stands for a published package -->
 ```bash
 prismatix extension create my-fx --command greet
 prismatix extension add owner/name   # install a shared extension

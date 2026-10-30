@@ -1,18 +1,15 @@
 #include "Engine/VN/GameCatalog.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
-#include "Engine/Resources/TypedDocument.h"
 
 #include <unordered_map>
 #include <unordered_set>
 
 namespace px::vn {
 namespace {
-diag::Diagnostic CatalogError(std::string code,std::string message,const std::string& path={},const resource::NodeRecord* node=nullptr){
-    diag::Diagnostic d{.severity=diag::Severity::Error,.code=std::move(code),.category="VN.GameCatalog",.message=std::move(message)};d.source.path=path;if(node)d.source.nodeId=node->id.ToString();diag::Emit(d);return d;
+diag::Diagnostic CatalogError(std::string code,std::string message,const std::string& path={}){
+    diag::Diagnostic d{.severity=diag::Severity::Error,.code=std::move(code),.category="VN.GameCatalog",.message=std::move(message)};d.source.path=path;diag::Emit(d);return d;
 }
-std::string Text(const resource::NodeRecord& node,const char* key){const auto it=node.properties.find(key);if(it!=node.properties.end())if(const auto* value=it->second.TryGet<std::string>())return *value;return {};}
-ResourceRefValue Resource(const resource::NodeRecord& node,const char* key){const auto it=node.properties.find(key);if(it!=node.properties.end())if(const auto* value=it->second.TryGet<ResourceRefValue>())return *value;return {};}
 Value CatalogScalar(const sdk::GameCatalogVariable& variable) {
     return std::visit([](const auto& value) -> Value { return Value(value); },
                       variable.typedDefault);
@@ -71,139 +68,6 @@ Status GameCatalog::LoadCanonical(
     m_input.clear();
     for (const auto& source : loaded.document.inputBindings)
         m_input.push_back({source.key, source.command, source.argument});
-    m_inputActions.clear();
-    for (const auto& source : loaded.document.inputActions)
-        m_inputActions.push_back({source.id, source.context, source.keys,
-                                  source.keysSpecified, source.route,
-                                  source.wheelDirection, source.wheelThreshold,
-                                  source.uiCommand, source.uiArgument});
-    return Status::Ok();
-}
-
-Status GameCatalog::LoadLegacyForMigration(std::string_view text,const std::string& sourcePath){
-    const Status runtimeResources = LoadLegacyRuntimeResourcesForMigration(
-        text, sourcePath,
-        sdk::LegacyGameCatalogPolicy::AllowCharacterNodes,
-        sdk::LegacyGalleryReferencePolicy::AllowPathStrings);
-    if (!runtimeResources) return runtimeResources;
-    auto parsed=resource::ParseTypedDocument(text,sourcePath);if(!parsed){for(const auto& d:parsed.Diagnostics())diag::Emit(d);return Status::Fail(parsed.Diagnostics());}
-    if(parsed.Value().kind!=resource::DocumentKind::Resource||parsed.Value().type!="GameCatalog")return Status::Fail(CatalogError("PXCAT5001","Resource is not a GameCatalog",sourcePath));
-    m_characters.clear();
-    std::unordered_map<Uuid,std::size_t,UuidHash> charactersByNode;
-    std::unordered_set<std::string> characterIds;
-    for(const auto& node:parsed.Value().nodes){
-        if(node.type=="Character"){
-            CatalogCharacter value;value.id=Text(node,"id");value.name=Text(node,"name");
-            value.voiceDirectory=Text(node,"voiceDirectory");value.defaultExpression=Text(node,"defaultExpression");
-            if(value.id.empty()&&value.name.empty())return Status::Fail(CatalogError("PXCAT5003","Character requires an id or name",sourcePath,&node));
-            const std::string key=value.id.empty()?value.name:value.id;
-            if(!characterIds.insert(key).second)return Status::Fail(CatalogError("PXCAT5007","Duplicate Character id: "+key,sourcePath,&node));
-            charactersByNode[node.id]=m_characters.size();m_characters.push_back(std::move(value));
-        }
-        else if(node.type=="CharacterExpression")continue;
-        else if(node.type=="Variable"||node.type=="GalleryItem"||node.type=="InputBinding")continue;
-    }
-    for(const auto& node:parsed.Value().nodes){
-        if(node.type!="CharacterExpression")continue;
-        const auto owner=charactersByNode.find(node.parent);
-        if(owner==charactersByNode.end())return Status::Fail(CatalogError("PXCAT5008","CharacterExpression requires a Character parent",sourcePath,&node));
-        CatalogCharacterExpression expression;expression.id=Text(node,"id");expression.name=Text(node,"name");expression.image=Resource(node,"image");
-        if(expression.id.empty())expression.id=expression.name;
-        if(expression.name.empty())expression.name=expression.id;
-        if(expression.id.empty()||expression.image.id.Empty()||expression.image.lastKnownPath.empty())return Status::Fail(CatalogError("PXCAT5009","CharacterExpression requires id and image ResourceRef",sourcePath,&node));
-        auto& expressions=m_characters[owner->second].expressions;
-        for(const auto& existing:expressions)if(existing.id==expression.id)return Status::Fail(CatalogError("PXCAT5010","Duplicate CharacterExpression id: "+expression.id,sourcePath,&node));
-        expressions.push_back(std::move(expression));
-    }
-    for(const auto& character:m_characters){
-        if(character.expressions.empty())continue;
-        if(character.defaultExpression.empty())return Status::Fail(CatalogError("PXCAT5011","Character with expressions requires defaultExpression: "+character.id,sourcePath));
-        bool found=false;for(const auto& expression:character.expressions)if(expression.id==character.defaultExpression){found=true;break;}
-        if(!found)return Status::Fail(CatalogError("PXCAT5012","Character defaultExpression does not exist: "+character.defaultExpression,sourcePath));
-    }
-    return Status::Ok();
-}
-
-Status GameCatalog::LoadLegacyRuntimeResourcesForMigration(
-    const std::string_view text, const std::string& sourcePath,
-    const sdk::LegacyGameCatalogPolicy legacyPolicy,
-    const sdk::LegacyGalleryReferencePolicy galleryPolicy,
-    const std::string_view projectManifest,
-    const sdk::GameCatalogResourceExists& exists) {
-    auto loaded = sdk::LoadGameCatalogResources(text, sourcePath, legacyPolicy,
-                                                galleryPolicy);
-    if (loaded.Valid() && !loaded.document.gallery.empty() &&
-        galleryPolicy == sdk::LegacyGalleryReferencePolicy::RejectPathStrings) {
-        loaded = sdk::ResolveGameCatalogGalleryResources(
-            std::move(loaded.document), projectManifest, exists, sourcePath);
-    }
-    if (!loaded.Valid()) {
-        std::vector<diag::Diagnostic> diagnostics;
-        diagnostics.reserve(loaded.diagnostics.size());
-        for (const auto& source : loaded.diagnostics) {
-            diag::Diagnostic diagnostic{
-                .severity = diag::Severity::Error,
-                .code = source.code,
-                .category = "VN.GameCatalogResources",
-                .message = source.message};
-            diagnostic.source.path = source.path;
-            diagnostic.source.nodeId = source.nodeId;
-            diagnostic.source.property = source.property;
-            diagnostic.source.line = source.line;
-            diag::Emit(diagnostic);
-            diagnostics.push_back(std::move(diagnostic));
-        }
-        return Status::Fail(std::move(diagnostics));
-    }
-
-    std::vector<CatalogVariable> variables;
-    variables.reserve(loaded.document.variables.size());
-    for (const auto& source : loaded.document.variables) {
-        variables.push_back({
-            source.name, source.defaultValue, CatalogScalar(source),
-            source.scope == sdk::GameCatalogVariable::Scope::Profile
-                ? CatalogVariable::Scope::Profile
-                : CatalogVariable::Scope::Session});
-    }
-    std::vector<CatalogGalleryItem> gallery;
-    gallery.reserve(loaded.document.gallery.size());
-    for (const auto& source : loaded.document.gallery) {
-        const auto imageId = Uuid::Parse(source.image.assetId);
-        if (!source.image.assetId.empty() && !imageId) {
-            return Status::Fail(CatalogError(
-                "PXCAT1099",
-                "validated GalleryItem image UUID could not be converted",
-                sourcePath));
-        }
-        CatalogGalleryItem item{
-            .id = source.id,
-            .title = source.title,
-            .image = source.image.assetPath,
-            .imageReference = ResourceRefValue{
-                imageId.value_or(Uuid{}), source.image.assetPath}};
-        if (source.thumbnail) {
-            const auto thumbnailId = Uuid::Parse(source.thumbnail->assetId);
-            if (!source.thumbnail->assetId.empty() && !thumbnailId) {
-                return Status::Fail(CatalogError(
-                    "PXCAT1099",
-                    "validated GalleryItem thumbnail UUID could not be converted",
-                    sourcePath));
-            }
-            item.thumbnail = source.thumbnail->assetPath;
-            item.thumbnailReference = ResourceRefValue{
-                thumbnailId.value_or(Uuid{}),
-                source.thumbnail->assetPath};
-        }
-        gallery.push_back(std::move(item));
-    }
-    std::vector<CatalogInputBinding> input;
-    input.reserve(loaded.document.inputBindings.size());
-    for (const auto& source : loaded.document.inputBindings) {
-        input.push_back({source.key, source.command, source.argument});
-    }
-    m_variables = std::move(variables);
-    m_gallery = std::move(gallery);
-    m_input = std::move(input);
     m_inputActions.clear();
     for (const auto& source : loaded.document.inputActions)
         m_inputActions.push_back({source.id, source.context, source.keys,

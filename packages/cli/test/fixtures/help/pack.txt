@@ -33,7 +33,7 @@ Options
   -t, --target <target>          What to build for (desktop|android|ios|web; default desktop)
       --platform <list>          Desktop platforms to pack for (win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web|android|ios)
       --archive                  Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web|android|ios)
-      --check                    Validate the artifact as packing would, without writing (not with --previous-package)
+      --check                    Validate the artifact as packing would, without writing
       --verify-media             With --check: also decode every image and sound (needs --check)
   -o, --output <dir>             Where to write the game
       --artifact <dir>           Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry)
@@ -41,7 +41,6 @@ Options
       --archive-shards <n>       Split the game into this many PDX archives
       --encrypt                  Encrypt the PDX archives
       --publisher-key <file>     Public overlay key (overlay-keygen) that later signed overlays must match
-      --previous-package <dir>   The last shipped distribution, to keep its saves loading and reuse unchanged archives
       --ignore-disk-space        Pack even when the output drive looks too full
       --no-transcode             Pack the original media, ignoring distribution.transcode
       --no-sign                  Skip distribution.signing and signing certificates in the environment (an unsigned test build)

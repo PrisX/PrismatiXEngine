@@ -757,21 +757,9 @@ int main(int argc, char* argv[]) {
         suite.Require(keys.has_value(), "publisher signing key can be generated");
         const auto privateKey = fixture.path / "publisher-private-key.txt";
         Write(privateKey, keys->privateKeyHex + "\n");
-        const auto originalStory = Read(root / "Story/Entry.pxstory");
-        Write(root / "Story/Entry.pxstory",
-              originalStory + "\n; legacy package content\n");
-        auto preliminaryRequest = PackageRequest(root, output, player);
-        preliminaryRequest.publisherPublicKey = keys->publicKeyHex;
-        suite.Require(px::sdk::RunPackager(preliminaryRequest).Completed(),
-                      "pre-stable-key package fixture is produced");
-        const auto preliminaryManifestPath = output / "Package/manifest.json";
-        auto preliminaryManifest = nlohmann::json::parse(
-            Read(preliminaryManifestPath));
-        const std::string legacyPackageFingerprint =
-            preliminaryManifest.at("packageFingerprint").get<std::string>();
-        preliminaryManifest.erase("persistence");
-        Write(preliminaryManifestPath, preliminaryManifest.dump());
-        Write(root / "Story/Entry.pxstory", originalStory);
+        // The package fingerprint of an earlier build of the game: its saves
+        // load in every later release (they share the game-data key).
+        const std::string legacyPackageFingerprint(64, 'b');
         auto baseRequest = PackageRequest(root, output, player);
         baseRequest.publisherPublicKey = keys->publicKeyHex;
         const auto packaged = px::sdk::RunPackager(baseRequest);
@@ -805,11 +793,12 @@ int main(int argc, char* argv[]) {
             Input(root, "Content/Overlay/player-second.txt"));
         suite.Require(px::sdk::RunPackager(secondTargetRequest).Completed(),
                       "second native Player update is packaged");
+        // Updates are cumulative: the second is built against the base too.
         const auto secondPatch = fixture.path / "second-signed-player-update.pdx";
         suite.Require(px::io::CreatePackageOverlay(
-                          targetOutput, secondTargetOutput, secondPatch,
+                          output, secondTargetOutput, secondPatch,
                           {}, privateKey).created,
-                      "second Player update is signed against the first target");
+                      "second Player update is signed against the base");
         Write(root / "Content/Overlay/player-adult.txt", "optional Player pack");
         const auto adultTargetOutput = fixture.path / "Build/AdultTarget";
         auto adultTargetRequest = secondTargetRequest;
@@ -823,7 +812,7 @@ int main(int argc, char* argv[]) {
         suite.Require(px::io::CreatePackageOverlay(
                           secondTargetOutput, adultTargetOutput, adultPatch,
                           {}, privateKey, "adult").created,
-                      "optional Player pack is signed against the latest update");
+                      "optional Player pack is signed against the second update");
         const std::string migrationAsset =
             "Content/Migrations/catalog-v1-to-v2.pxsave-migration";
         Write(root / migrationAsset,
@@ -866,13 +855,24 @@ int main(int argc, char* argv[]) {
                       "save migration target distribution is packaged");
         const auto migrationPatch = fixture.path / "migration-player-update.pdx";
         suite.Require(px::io::CreatePackageOverlay(
-                          secondTargetOutput, migrationTargetOutput,
+                          output, migrationTargetOutput,
                           migrationPatch, {}, privateKey).created,
                       "signed update carries a declared save migration");
-        const auto unsignedPatch = fixture.path / "unsigned-player-update.pdx";
-        suite.Require(px::io::CreatePackageOverlay(
-                          output, targetOutput, unsignedPatch).created,
-                      "unsigned Player update fixture is built");
+        // An update whose signature does not verify: the game pins a key.
+        const auto unsignedPatch = fixture.path / "damaged-player-update.pdx";
+        {
+            px::io::Archive signedArchive;
+            suite.Require(signedArchive.Open(px::PathToUtf8(signedPatch)),
+                          "signed Player update opens");
+            const auto signature = signedArchive.Read(px::io::kPackageOverlaySignatureUri);
+            auto bytes = Read(signedPatch);
+            suite.Require(signature && bytes.find(std::string(signature->begin(),
+                                                              signature->end())) !=
+                                           std::string::npos,
+                          "signed Player update carries its signature");
+            bytes[bytes.find(std::string(signature->begin(), signature->end()))] ^= 1;
+            Write(unsignedPatch, bytes);
+        }
         suite.Require(std::filesystem::is_regular_file(
                           output / "Package/manifest.json"),
                       "packaged output contains its explicit package manifest");
@@ -880,14 +880,6 @@ int main(int argc, char* argv[]) {
             Read(output / "Package/manifest.json"));
         suite.Require(startupManifest.Valid(),
                       "packaged manifest supplies the stable settings key");
-        suite.Require(startupManifest.manifest.packageFingerprint !=
-                          legacyPackageFingerprint &&
-                          startupManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                          startupManifest.manifest.legacyPersistenceReaders.front().secret ==
-                              legacyPackageFingerprint &&
-                          startupManifest.manifest.compatibleSaveFingerprints ==
-                              std::vector<std::string>{legacyPackageFingerprint},
-                      "same-version package upgrade retains the former key and save fingerprint");
         suite.Require(startupManifest.manifest.archives.size() > 1,
                       "Packager writes multiple stable content shards");
         for (const auto& archive : startupManifest.manifest.archives)
@@ -1058,11 +1050,12 @@ int main(int argc, char* argv[]) {
                          !std::filesystem::exists(output / "logs"),
                      "packaged Player imports old saves without writing new data into the distribution");
 
-        const auto activePatch = output / "Package/updates/active.pdx";
+        // The second, cumulative update replaces the first as update.pdx.
+        const auto activePatch = output / "Package/updates/update.pdx";
         std::filesystem::create_directories(activePatch.parent_path());
         std::filesystem::copy_file(signedPatch, activePatch);
-        const auto chainedPatch = output / "Package/updates/patch2.pdx";
-        std::filesystem::copy_file(secondPatch, chainedPatch);
+        std::filesystem::copy_file(secondPatch, activePatch,
+                                   std::filesystem::copy_options::overwrite_existing);
         std::filesystem::copy_file(adultPatch,
                                    output / "Package/updates/adult.pdx");
         const auto signedDataRoot = fixture.path / "SignedOverlayUserData";
@@ -1078,13 +1071,11 @@ int main(int argc, char* argv[]) {
         suite.Require(legacySnapshot.has_value(),
                       "base Player slot can be replayed with a historical package identity");
         legacySnapshot->packageFingerprint = legacyPackageFingerprint;
-        const auto legacyKey = px::progress::DeriveLegacyPersistenceKey(
-            legacyPackageFingerprint);
         std::filesystem::create_directories(signedUserData / "Save");
         px::progress::SaveSystem legacySaves;
-        legacySaves.Configure((signedUserData / "Save").string(), &legacyKey);
+        legacySaves.Configure((signedUserData / "Save").string(), &startupKey);
         suite.Require(legacySaves.Save(2, *legacySnapshot),
-                      "historical slot uses the former fingerprint-derived key");
+                      "a slot of an earlier build of the game is written");
         const auto legacySlotPath = signedUserData / "Save/save_2.pxsav";
         const auto originalLegacySlot = Read(legacySlotPath);
         const auto standaloneDataRoot = fixture.path / "StandaloneUserData";
@@ -1116,7 +1107,7 @@ int main(int argc, char* argv[]) {
         suite.Require(signedProcess.Start(packagedPlayer, launchDirectory,
                                           signedDataRoot, {}, true),
                       "Player launches with a signed active overlay");
-        suite.Require(WaitForLog(signedLog, "signed overlay=true count=2") &&
+        suite.Require(WaitForLog(signedLog, "overlay=true count=1") &&
                           WaitForLog(signedLog,
                                      "Player E2E previous-version save loaded") &&
                           WaitForLog(signedLog,
@@ -1130,11 +1121,9 @@ int main(int argc, char* argv[]) {
         px::progress::SaveSystem promotedSaves;
         promotedSaves.Configure((signedUserData / "Save").string(),
                                 &startupKey);
-        suite.Expect(Read(legacySlotPath.string() + ".legacy.bak") ==
-                         originalLegacySlot &&
-                         Read(legacySlotPath) != originalLegacySlot &&
+        suite.Expect(Read(legacySlotPath) != originalLegacySlot &&
                          promotedSaves.Load(2).has_value(),
-                     "saving over the historical slot keeps its encrypted backup and promotes the current key");
+                     "saving over the earlier build's slot rewrites it for this build");
         Write(legacySlotPath, originalLegacySlot);
 
         AutomatedChildProcess enableAdult;
@@ -1144,25 +1133,22 @@ int main(int argc, char* argv[]) {
                           WaitUntil(kPlayerStepTimeout, [&] {
                               return enableAdult.CompletedExitCode().has_value();
                           }) && enableAdult.CompletedExitCode() == 0 &&
-                          px::progress::ReadEnabledOptionalPackId(
-                              signedUserData).Value() == "adult",
+                          px::progress::ReadEnabledOptionalPackIds(
+                              signedUserData).Value() == std::vector<std::string>{"adult"},
                       "Player command enables adult pack in per-user preferences");
         AutomatedChildProcess adultProcess;
         suite.Require(adultProcess.Start(packagedPlayer, launchDirectory,
                                          signedDataRoot, {}, true),
                       "Player restarts with the optional pack enabled");
-        suite.Require(WaitForLog(signedLog, "signed overlay=true count=3") &&
+        suite.Require(WaitForLog(signedLog, "overlay=true count=2") &&
                           WaitForLog(signedLog,
-                                     "Player optional pack enabled id=adult"),
-                      "Player mounts adult content after both signed updates");
+                                     "Player overlays update=true optional packs=[adult]"),
+                      "Player mounts adult content after the update");
         suite.Require(WaitUntil(kPlayerStepTimeout, [&] {
                           return adultProcess.CompletedExitCode().has_value();
                       }), "optional-pack Player completes its native journey");
         suite.Expect(adultProcess.CompletedExitCode() == 0,
                      "optional-pack Player exits cleanly");
-        suite.Expect(Read(legacySlotPath.string() + ".legacy.1.bak") ==
-                         originalLegacySlot,
-                     "optional pack also preserves a historical-key slot while promoting it");
         const auto adultLog = Read(signedLog);
         const std::string previousSaveMarker =
             "Player E2E previous-version save loaded";
@@ -1179,12 +1165,12 @@ int main(int argc, char* argv[]) {
                           WaitUntil(kPlayerStepTimeout, [&] {
                               return disableAdult.CompletedExitCode().has_value();
                           }) && disableAdult.CompletedExitCode() == 0 &&
-                          px::progress::ReadEnabledOptionalPackId(
+                          px::progress::ReadEnabledOptionalPackIds(
                               signedUserData).Value().empty(),
                       "Player command disables adult pack without changing installed PDX files");
 
-        const auto thirdPatch = output / "Package/updates/patch3.pdx";
-        std::filesystem::copy_file(migrationPatch, thirdPatch);
+        std::filesystem::copy_file(migrationPatch, activePatch,
+                                   std::filesystem::copy_options::overwrite_existing);
         const auto migratedDataRoot = fixture.path / "MigratedOverlayUserData";
         const auto migratedUserData = migratedDataRoot /
             ("Game " + px::crypto::Sha256Hex(startupManifest.manifest.gameId));
@@ -1196,7 +1182,7 @@ int main(int argc, char* argv[]) {
         suite.Require(migratedProcess.Start(packagedPlayer, launchDirectory,
                                             migratedDataRoot, {}, true, true),
                       "Player launches with a signed content-version update");
-        suite.Require(WaitForLog(migratedLog, "signed overlay=true count=3") &&
+        suite.Require(WaitForLog(migratedLog, "overlay=true count=1") &&
                           WaitForLog(migratedLog,
                                      "Player E2E removed update resource hidden=true") &&
                           WaitForLog(migratedLog,
@@ -1208,8 +1194,6 @@ int main(int argc, char* argv[]) {
         suite.Expect(migratedProcess.CompletedExitCode() == 0,
                      "migrated-save Player exits cleanly");
 
-        std::filesystem::remove(thirdPatch);
-        std::filesystem::remove(chainedPatch);
         std::filesystem::copy_file(
             unsignedPatch, activePatch,
             std::filesystem::copy_options::overwrite_existing);
@@ -1220,13 +1204,13 @@ int main(int argc, char* argv[]) {
         AutomatedChildProcess rejectedProcess;
         suite.Require(rejectedProcess.Start(packagedPlayer, launchDirectory,
                                             rejectedDataRoot),
-                      "Player launches with an unsigned active overlay");
+                      "Player launches with a damaged update.pdx");
         suite.Require(WaitForLog(rejectedLog,
-                                 "Single-file update was rejected") &&
-                          WaitForLog(rejectedLog, "signed overlay=false") &&
+                                 "An update or optional pack was not loaded") &&
+                          WaitForLog(rejectedLog, "overlay=false") &&
                           WaitForLog(rejectedLog,
                                      "Player presentation ready route=title"),
-                      "Player rejects unsigned content and starts the base package");
+                      "Player rejects the update it cannot verify and starts the base package");
         suite.Require(WaitUntil(kPlayerStepTimeout, [&] {
                           return rejectedProcess.CompletedExitCode().has_value();
                       }), "base Player completes after rejecting the overlay");

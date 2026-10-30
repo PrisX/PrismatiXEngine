@@ -20,11 +20,6 @@ struct PackageArchiveMount {
     bool optional = false;
 };
 
-struct PackagePersistenceReader {
-    std::string keyId;
-    std::string secret;
-};
-
 struct PackageManifestRoute {
     std::string id;
     std::string sceneId;
@@ -73,14 +68,11 @@ struct PackageManifest {
     std::string contentVersion;
     std::uint32_t saveVersion = 1;
     std::string packageFingerprint;
-    // Content fingerprints and archive keys identify one build. Persistence
-    // uses a stable game-data identity, bounded readers for already shipped
-    // build-derived keys, and explicit same-version save ancestry.
+    // Content fingerprints and archive keys identify one build. Saves,
+    // settings and the profile use the stable game-data identity instead, so
+    // every release of a game reads them.
     std::string persistenceDataId;
     std::string persistenceKeyId;
-    std::vector<PackagePersistenceReader> legacyPersistenceReaders;
-    // Explicit same-version save ancestry carried across in-place releases.
-    std::vector<std::string> compatibleSaveFingerprints;
     bool encrypted = false;
     std::string archiveKey;
     std::string publisherPublicKey;

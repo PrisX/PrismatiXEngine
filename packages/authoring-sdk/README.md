@@ -164,8 +164,7 @@ duplicated, or otherwise ambiguous edits rather than guessing a save anchor.
 Changing an operation's kind/command also needs manual review. Validate the
 project and test old saves before distributing an update; stable ids alone do
 not prove save compatibility. `--external` remains an explicit spelling of the
-default. `--inline` is available only for legacy projects that deliberately
-want `[id ...]` in Story source; it cannot be mixed with external sidecars.
+default.
 
 Importers that retain the previous Story source can call
 `synchronizeAlignedStoryIdentityMap(previousSource, nextSource, previousMap,

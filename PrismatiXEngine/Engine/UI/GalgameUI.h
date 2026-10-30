@@ -287,6 +287,9 @@ public:
     Status ShowSettings(const SettingsPresentation& settings);
     Status ShowVideoOverlay(bool skippable);
     Status RefreshHUD(const DialoguePresentation& presentation);
+    // Shows a short Player message: publishes notice.text and, on a HUD with
+    // a NoticePanel, reveals it in the ChapterNotice label for a few seconds.
+    void ShowNotice(const std::string& text);
     Status ToggleHudToolbarPinned();
     Status ActivateChoice(std::size_t index);
     // Preview tooling uses the same Runtime control tree for toolbar/context

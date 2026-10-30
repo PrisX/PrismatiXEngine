@@ -468,7 +468,6 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   await publishDirectory({output, projectRoot: loaded.root,
     verifyExistingBeforeBuild: false,
     linkedOutputFiles,
-    trustExistingOutput: development && pathWithin(join(loaded.root, ".prismatix"), output),
     beforePromotion: async () => {
       await assertLoadedTextSourcesUnchanged(loaded);
       // publishDirectory checks the destination immediately after this hook.

@@ -490,6 +490,13 @@ write a comment on a slot:
 
 A failed operation shows `saveLoad.error.visible`.
 
+When a game update changed the Story since a save was made, loading it shows
+a short message in `notice.text` (and, on a HUD with a `NoticePanel`, in its
+`ChapterNotice` label for a few seconds). The locale strings
+`player.saveResumedEarlier` (the save continues a little earlier) and
+`player.saveUpdated` (it continues at its line, but an image or sound it
+showed is gone) replace the English wording.
+
 ## Sound settings
 
 A fresh install (and `settings.reset`) starts from the engine's volumes unless

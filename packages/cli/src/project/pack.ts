@@ -37,8 +37,8 @@ import {
   platformLabels, platformOs, PlatformRuntimeMissing,
 } from "../platform-runtime.js";
 import {
-  distributionCoversLineage, distributionLineage, readReleaseLineage, recordReleaseLineage,
-  releaseLineageFile, saveCompatibilityWarning,
+  distributionLineage, readReleaseLineage, recordReleaseLineage,
+  releaseLineageFile, saveMigrationHint,
 } from "../release-lineage.js";
 import {discoverRuntimeBundle, discoverRuntimeTool, RuntimeDiscoveryFailure} from "../runtime-discovery.js";
 import {buildProject, transcodeToolFor} from "./build.js";
@@ -327,50 +327,20 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       if (!/^04[0-9a-f]{128}$/u.test(publisherPublicKey))
         throw new Error(`Publisher key must contain a lowercase SEC1 P-256 point: ${path}`);
     }
-    const previousOption = options.values.get("previous-package");
-    const previousPackage = previousOption === undefined
-      ? undefined : await realpath(resolve(previousOption));
-    let previousManifestBytes: Buffer | undefined;
-    if (previousPackage !== undefined) {
-      if (previousPackage === output || !(await lstat(previousPackage)).isDirectory())
-        throw new Error("--previous-package must name a separate distribution directory");
-      const previousManifestPath = join(await distributionDataRoot(previousPackage), "Package", "manifest.json");
-      const previousManifestInfo = await lstat(previousManifestPath);
-      if (!previousManifestInfo.isFile() || previousManifestInfo.size > 4 * 1024 * 1024)
-        throw new Error("--previous-package manifest must be a bounded regular file");
-      previousManifestBytes = await readFile(previousManifestPath);
-      const previousManifest = object(JSON.parse(previousManifestBytes.toString("utf8")) as unknown);
-      if (previousManifest?.gameId !== project.id)
-        throw new Error("--previous-package belongs to a different game");
-      if (typeof previousManifest.publisherPublicKey === "string" &&
-          previousManifest.publisherPublicKey.length > 0 &&
-          previousManifest.publisherPublicKey !== publisherPublicKey)
-        throw new Error("--previous-package uses a different publisher key");
-      await verifyPackagedContents(previousPackage, options);
-      if (!(await readFile(previousManifestPath)).equals(previousManifestBytes))
-        throw new Error("--previous-package manifest changed during verification");
-      protectedPaths.push(previousPackage);
-    }
-    // Saves record the package fingerprint. The project's lineage file keeps
-    // same-version releases compatible when the old output folder is gone.
-    const releaseLineage = await readReleaseLineage(root, project.id);
-    const outputLineage = previousPackage === undefined
-      ? await distributionLineage(output, project.id) : undefined;
-    const predecessor = releaseLineage ?? (previousPackage === undefined
-      ? outputLineage : await distributionLineage(previousPackage, project.id));
-    const compatibilityWarning = saveCompatibilityWarning(project, predecessor);
-    if (compatibilityWarning !== undefined)
-      progress({severity: "warning", code: predecessor === undefined ? "PXCLI1222" : "PXCLI1223",
-        message: `Warning: ${compatibilityWarning}`});
-    const lineageCovered = releaseLineage === undefined || outputLineage === undefined ||
-      distributionCoversLineage(outputLineage, releaseLineage);
+    // The project records its last release (.prismatix-release/lineage.json).
+    // Saves of every release load in later ones; the record only says which
+    // version shipped last, so a changed version without a migration is noted.
+    const releaseLineage = await readReleaseLineage(root, project.id) ??
+      await distributionLineage(output, project.id);
+    const migrationHint = saveMigrationHint(project, releaseLineage);
+    if (migrationHint !== undefined)
+      progress({severity: "information", code: "PXCLI1223", message: migrationHint});
     const recordLineage = async () => {
       if (settings.development === true) return;
       const packed = await distributionLineage(output, project.id);
       if (packed !== undefined && await recordReleaseLineage(root, project.id, packed))
         progress({severity: "information", code: "PXCLI1224",
-          message: `Recorded this release's save lineage in ${join(root, releaseLineageFile)}; ` +
-            "commit it so later packs keep accepting these saves."});
+          message: `Recorded this release in ${join(root, releaseLineageFile)}.`});
     };
     const packagedPlayer = branding.executableName === undefined ? basename(player)
       : branding.executableName + extname(player);
@@ -500,16 +470,9 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       await runtimeReplacementFiles(player);
     const publication = {output, projectRoot: root,
       protectedPaths: [...protectedPaths, packager, player],
-      ...(settings.development === true && pathWithin(join(root, ".prismatix"), output)
-        ? {trustExistingOutput: true} : {}),
-      ...(planKey === undefined && previousManifestBytes === undefined ? {} : {beforePromotion: async () => {
-        if (planKey !== undefined &&
-            await packageRetentionKey(packager, player, artifactRoot, keyedPlan) !== planKey)
+      ...(planKey === undefined ? {} : {beforePromotion: async () => {
+        if (await packageRetentionKey(packager, player, artifactRoot, keyedPlan) !== planKey)
           throw new Error("Runtime tools changed while packaging; distribution was not published");
-        if (previousPackage !== undefined && previousManifestBytes !== undefined &&
-            !(await readFile(join(await distributionDataRoot(previousPackage), "Package", "manifest.json")))
-              .equals(previousManifestBytes))
-          throw new Error("--previous-package manifest changed while packaging");
       }}),
       onProgress: (value: {phase: string; files: number; bytes: number; done: boolean; input?: string}) => {
         if (!progressDue(value.phase, value.files, undefined, value.done)) return;
@@ -522,7 +485,7 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
             `${(value.bytes / 1024 ** 2).toFixed(1)} MiB${value.done ? " (done)" : ""}`});
       },
     };
-    if (previousPackage === undefined && lineageCovered && planKey !== undefined &&
+    if (planKey !== undefined &&
         await retainPackageIfMatching(
       publication, artifactRoot, inputs, planKey,
       () => packageRetentionKey(packager, player, artifactRoot, keyedPlan))) {
@@ -532,8 +495,7 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       await recordLineage();
       return {output, player: join(output, packagedPlayer), retained: true, name: distributionName, ...platformField};
     }
-    if (previousPackage === undefined && lineageCovered && planKey !== undefined &&
-        contentKey !== undefined &&
+    if (planKey !== undefined && contentKey !== undefined &&
         runtimeSources !== undefined && await refreshRuntimePackageIfMatching(
           publication, artifactRoot, inputs, planKey, contentKey,
           runtimeSources,
@@ -578,8 +540,6 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
     // Complete content verification still runs before promotion below.
     try {
       const existingOutput = await readdir(output);
-      if (previousPackage !== undefined && existingOutput.length > 0)
-        throw new Error("--previous-package requires a new or empty output directory");
       if (existingOutput.length > 0)
         previousOutputInputs = await publishedInputs(output, undefined, true);
     } catch (error) {
@@ -589,10 +549,10 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       ...requestPlan,
       requestId: `cli-${process.pid}`,
       projectRoot: artifactRoot, outputDir: staging,
-      cacheSourceDir: previousPackage ?? output,
-      retireCacheSourceAfterPromotion: previousPackage === undefined,
+      // The distribution this one replaces lends its unchanged archives.
+      cacheSourceDir: output,
+      retireCacheSourceAfterPromotion: true,
       cancelFile: join(temp, ".cancel-package"),
-      ...(releaseLineage === undefined ? {} : {saveLineage: releaseLineage}),
     };
     const requestPath = join(temp, "package-request.json");
     await writeFile(requestPath, `${JSON.stringify(request)}\n`, "utf8");

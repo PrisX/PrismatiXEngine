@@ -170,67 +170,56 @@ PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
     auto effectivePackage = parsed.manifest;
     std::string savePackageFingerprint = parsed.manifest.packageFingerprint;
     if (allowOverlay) {
-        std::string enabledOptionalId;
+        std::vector<std::string> enabledOptionalIds;
         const auto userData = progress::ResolvePackagedUserDataDirectory(
             parsed.manifest.gameId);
         if (userData && allowOptionalPack) {
-            const auto selected = progress::ReadEnabledOptionalPackId(
-                userData.Value());
-            if (selected) enabledOptionalId = selected.Value();
+            auto selected = progress::ReadEnabledOptionalPackIds(userData.Value());
+            if (selected) enabledOptionalIds = selected.TakeValue();
             else
                 for (auto diagnostic : selected.Diagnostics()) {
                     diagnostic.severity = diag::Severity::Warning;
                     diag::Emit(std::move(diagnostic));
                 }
         }
-        const auto chain = io::ResolveSignedPackageOverlayChain(
+        // Base, then Package/updates/update.pdx, then the enabled optional
+        // packs in ascending ID order (io::ResolvePackageOverlays).
+        auto overlays = io::ResolvePackageOverlays(
             std::filesystem::current_path(),
-            std::filesystem::path("Package/updates"), enabledOptionalId);
-        if (!chain.valid) {
+            std::filesystem::path("Package/updates"), enabledOptionalIds);
+        if (!overlays.valid) {
             diag::Emit(diag::Diagnostic{
                 .severity = diag::Severity::Warning,
                 .code = "PXPLAYER5014",
                 .category = "Player.Boot",
-                .message = "Single-file update was rejected; starting the base package",
-                .details = chain.error});
+                .message = "The updates folder could not be read; starting the base package",
+                .details = overlays.error});
         } else {
-            if (!chain.mounts.empty()) {
-                const auto target = sdk::detail::ParsePackageManifest(
-                    chain.targetManifestJson);
-                if (target.Valid()) {
-                    effectivePackage = target.manifest;
-                    savePackageFingerprint = chain.mainPackageFingerprint;
-                    boot.compatibleSaveFingerprints =
-                        chain.compatibleSaveFingerprints;
-                    boot.compatibleSaveFingerprints.insert(
-                        boot.compatibleSaveFingerprints.end(),
-                        chain.mainCompatibleSaveFingerprints.begin(),
-                        chain.mainCompatibleSaveFingerprints.end());
-                    boot.legacyPersistenceSecrets.insert(
-                        boot.legacyPersistenceSecrets.end(),
-                        chain.mainLegacyPersistenceSecrets.begin(),
-                        chain.mainLegacyPersistenceSecrets.end());
-                    for (const auto& mount : chain.mounts)
-                        boot.config.overlays.push_back(
-                            {PathToUtf8(mount.path), mount.tombstones});
-                    boot.overlayApplied = true;
-                    if (!chain.optionalPackId.empty())
-                        PX_LOG_INFO("Player optional pack enabled id={}",
-                                    chain.optionalPackId);
-                    boot.optionalPackApplied = !chain.optionalPackId.empty();
-                }
+            if (overlays.targetManifest) {
+                effectivePackage = std::move(*overlays.targetManifest);
+                savePackageFingerprint = overlays.mainPackageFingerprint;
+                for (auto& mount : overlays.mounts)
+                    boot.config.overlays.push_back(
+                        {PathToUtf8(mount.path), std::move(mount.tombstones)});
+                boot.overlayApplied = true;
+                boot.optionalPackApplied = !overlays.optionalPackIds.empty();
+                std::string packs;
+                for (const auto& id : overlays.optionalPackIds)
+                    packs += (packs.empty() ? "" : ",") + id;
+                PX_LOG_INFO("Player overlays update={} optional packs=[{}]",
+                            overlays.updateApplied, packs);
             }
-            if (!chain.ignoredFiles.empty()) {
+            if (!overlays.ignored.empty()) {
                 std::string ignored;
-                for (const auto& name : chain.ignoredFiles) {
-                    if (!ignored.empty()) ignored += ", ";
-                    ignored += name;
+                for (const auto& entry : overlays.ignored) {
+                    if (!ignored.empty()) ignored += "; ";
+                    ignored += entry;
                 }
                 diag::Emit(diag::Diagnostic{
                     .severity = diag::Severity::Warning,
                     .code = "PXPLAYER5014",
                     .category = "Player.Boot",
-                    .message = "Single-file update was rejected or did not apply",
+                    .message = "An update or optional pack was not loaded",
                     .details = ignored});
             }
         }
@@ -243,16 +232,6 @@ PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
     boot.packageFingerprint = package.packageFingerprint;
     if (!savePackageFingerprint.empty())
         boot.packageFingerprint = savePackageFingerprint;
-    boot.compatibleSaveFingerprints.insert(
-        boot.compatibleSaveFingerprints.end(),
-        parsed.manifest.compatibleSaveFingerprints.begin(),
-        parsed.manifest.compatibleSaveFingerprints.end());
-    std::ranges::sort(boot.compatibleSaveFingerprints);
-    boot.compatibleSaveFingerprints.erase(
-        std::unique(boot.compatibleSaveFingerprints.begin(),
-                    boot.compatibleSaveFingerprints.end()),
-        boot.compatibleSaveFingerprints.end());
-    std::erase(boot.compatibleSaveFingerprints, boot.packageFingerprint);
     boot.contentVersion = package.contentVersion;
     boot.saveVersion = package.saveVersion;
     for (const auto& migration : package.saveMigrations) {
@@ -296,21 +275,8 @@ PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
     boot.startRoute = package.startRoute;
     for (const auto& route : package.routes)
         boot.routeScenes.emplace(route.id, route.scene);
-    if (package.persistenceKeyId.empty()) {
-        boot.saveSecret = parsed.manifest.archiveKey.empty()
-                              ? parsed.manifest.packageFingerprint
-                              : parsed.manifest.archiveKey;
-    } else {
-        boot.persistenceDataId = package.persistenceDataId;
-        boot.persistenceKeyId = package.persistenceKeyId;
-        for (const auto& reader : parsed.manifest.legacyPersistenceReaders)
-            boot.legacyPersistenceSecrets.push_back(reader.secret);
-        std::ranges::sort(boot.legacyPersistenceSecrets);
-        boot.legacyPersistenceSecrets.erase(
-            std::unique(boot.legacyPersistenceSecrets.begin(),
-                        boot.legacyPersistenceSecrets.end()),
-            boot.legacyPersistenceSecrets.end());
-    }
+    boot.persistenceDataId = package.persistenceDataId;
+    boot.persistenceKeyId = package.persistenceKeyId;
 #if !defined(PRISMATIX_WEB_PLAYER)
     // `prismatix run --dev` packs only what it compiled and lists the project
     // folder here: media the package lacks is read from it in place. The
@@ -346,7 +312,7 @@ PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
         return boot;
     }
     boot.valid = true;
-    PX_LOG_INFO("Packaged build: mounting {} content group(s), signed overlay={} count={}",
+    PX_LOG_INFO("Packaged build: mounting {} content group(s), overlay={} count={}",
                 boot.config.mountArchives.size(), boot.overlayApplied,
                 boot.config.overlays.size());
     return boot;

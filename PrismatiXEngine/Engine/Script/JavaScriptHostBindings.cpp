@@ -4,7 +4,7 @@
 
 namespace px::script {
 
-void JavaScriptHost::Impl::BindEngine() {
+void ScriptHost::Impl::BindEngine() {
     JSValue global = JS_GetGlobalObject(context);
     JSValue rawObject = JS_NewObject(context);
     for (const auto& [op, method] : kRawMethods)
@@ -245,7 +245,7 @@ void JavaScriptHost::Impl::BindEngine() {
     BindCancellation();
 }
 
-void JavaScriptHost::Impl::BindCancellation() {
+void ScriptHost::Impl::BindCancellation() {
     constexpr std::string_view source = R"js((() => {
             const freeze = Object.freeze;
             class AbortError extends Error {
@@ -321,7 +321,7 @@ void JavaScriptHost::Impl::BindCancellation() {
     JS_FreeValue(context, factories);
 }
 
-std::pair<JSValue, JSValue> JavaScriptHost::Impl::CreateCancellation() {
+std::pair<JSValue, JSValue> ScriptHost::Impl::CreateCancellation() {
     if (!JS_IsFunction(context, createCancellation))
         return {JS_UNDEFINED, JS_UNDEFINED};
     BeginExecution();
@@ -337,7 +337,7 @@ std::pair<JSValue, JSValue> JavaScriptHost::Impl::CreateCancellation() {
     return {signal, abort};
 }
 
-JSValue JavaScriptHost::Impl::AbortErrorValue(
+JSValue ScriptHost::Impl::AbortErrorValue(
     const CancellationReason reason, const std::string& label) {
     const auto kind = CancellationKind(reason);
     if (JS_IsFunction(context, makeAbortError)) {

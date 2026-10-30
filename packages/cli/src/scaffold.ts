@@ -1,6 +1,7 @@
 import {mkdir, readdir, readFile, writeFile} from "node:fs/promises";
 import {basename, extname, join, relative, sep} from "node:path";
 import {resolvePath as resolve} from "./cli/io.js";
+import {conventionalStory} from "./project/load.js";
 
 /**
  * `prismatix add character|scene`: the files an author would otherwise
@@ -52,7 +53,11 @@ export async function addCharacter(root: string, alias: string, options: {
   const manifestPath = join(root, "prismatix.json");
   const manifest = await readObject(manifestPath);
   const characters = Array.isArray(manifest.characters) ? manifest.characters as Json[] : [];
-  const displayName = options.name ?? alias;
+  // Without --name the display name is the alias capitalized: a character
+  // needs an alias besides its display name (PXCHAR1027).
+  const displayName = options.name ?? alias.charAt(0).toUpperCase() + alias.slice(1);
+  if (displayName === alias)
+    throw new Error(`Give ${alias} a display name with --name: it must differ from the alias`);
   const taken = characters.find((character) =>
     character.alias === alias || character.displayName === displayName);
   if (taken !== undefined)
@@ -93,6 +98,25 @@ export async function addCharacter(root: string, alias: string, options: {
   return {created: [source], updated: ["prismatix.json"]};
 }
 
+/** The story index a project with a single Story file is built with (see
+ * the Authoring SDK's project normalization), written out so a scene can be
+ * added after it: the story keeps its scene id, so its identities do not
+ * change. Its chapter is the one the new scene goes to, else "main". */
+async function singleStoryIndex(root: string, manifest: Json, chapter?: string): Promise<Json> {
+  const storyPath = await conventionalStory(root);
+  if (storyPath === undefined)
+    throw new Error("The project has no story index and no single Story/*.pxstory to start one from");
+  const entry = typeof manifest.entry === "object" && manifest.entry !== null &&
+    typeof (manifest.entry as Json).story === "string" ? (manifest.entry as Json).story as string : "main";
+  const locale = typeof manifest.defaultLocale === "string" ? manifest.defaultLocale : "zh-TW";
+  const name = typeof manifest.name === "string" ? manifest.name : "PrismatiX Game";
+  return {
+    format: "PrismatiXStoryIndex", schemaRevision: 1, id: "main", entryScene: entry,
+    chapters: [{id: chapter ?? "main", title: chapter ?? name, scenes: [entry]}],
+    scenes: [{id: entry, sources: {[locale]: storyPath}}],
+  };
+}
+
 /** Adds an empty scene to the story index for every supported locale. */
 export async function addScene(root: string, id: string, options: {
   readonly chapter?: string; readonly title?: string;
@@ -100,10 +124,10 @@ export async function addScene(root: string, id: string, options: {
   if (!identifier.test(id)) throw new Error(`Scene id must be an identifier: ${id}`);
   const manifest = await readObject(join(root, "prismatix.json"));
   const indexPath = typeof manifest.storyIndex === "string" ? manifest.storyIndex : "Story/story.pxindex";
-  if (!(await exists(join(root, indexPath))))
-    throw new Error(`${indexPath} does not exist; a project with a single Story/main.pxstory ` +
-      "has no scene list yet. Create the index first (see docs/story-reference.md).");
-  const index = await readObject(join(root, indexPath));
+  const indexExisted = await exists(join(root, indexPath));
+  const index = indexExisted
+    ? await readObject(join(root, indexPath))
+    : await singleStoryIndex(root, manifest, options.chapter);
   const scenes = Array.isArray(index.scenes) ? index.scenes as Json[] : [];
   const chapters = Array.isArray(index.chapters) ? index.chapters as Json[] : [];
   if (scenes.some((scene) => scene.id === id)) throw new Error(`${indexPath} already has scene ${id}`);
@@ -137,5 +161,5 @@ export async function addScene(root: string, id: string, options: {
   index.chapters = chapters;
   index.scenes = [...scenes, {id, ...(options.title === undefined ? {} : {title: options.title}), sources}];
   await writeJson(join(root, indexPath), index);
-  return {created, updated: [indexPath]};
+  return indexExisted ? {created, updated: [indexPath]} : {created: [...created, indexPath], updated: []};
 }

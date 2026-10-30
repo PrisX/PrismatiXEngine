@@ -2,10 +2,10 @@
 
 #include "Engine/Core/Result.h"
 
-#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace px::progress {
 
@@ -15,17 +15,14 @@ namespace px::progress {
 [[nodiscard]] Result<std::filesystem::path> ResolvePackagedUserDataDirectory(
     std::string_view gameId);
 
-// Empty means no optional pack is enabled. One pack may be enabled at a time.
-[[nodiscard]] Result<std::string> ReadEnabledOptionalPackId(
+// The optional packs the player enabled, sorted and unique, from
+// optional-pack.txt in the game's user data (one ID per line; the file 0.1.0
+// wrote holds one). Empty when none is enabled. At most 64.
+[[nodiscard]] Result<std::vector<std::string>> ReadEnabledOptionalPackIds(
     const std::filesystem::path& userDataDirectory);
-[[nodiscard]] Result<bool> WriteEnabledOptionalPackId(
+// Enables or disables one optional pack and keeps the others as they are.
+[[nodiscard]] Result<bool> SetOptionalPackEnabled(
     const std::filesystem::path& userDataDirectory,
-    std::string_view optionalPackId);
-
-// One-time, non-destructive import of saves written beside older Player
-// executables. Existing destination files and all source files are preserved.
-[[nodiscard]] Result<std::size_t> ImportLegacyPortableSaves(
-    const std::filesystem::path& packageRoot,
-    const std::filesystem::path& userDataDirectory);
+    std::string_view optionalPackId, bool enabled);
 
 }  // namespace px::progress

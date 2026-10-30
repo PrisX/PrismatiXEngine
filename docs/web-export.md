@@ -52,7 +52,7 @@ Serve the folder from any static host that sends the headers in
 | `--web-renderer webgl2` (default) | SDL's WebGL 2 renderer plus the WebGL 2 effects layer. Runs wherever WebGL 2 does. |
 | `--web-renderer webgpu` | SDL's GPU renderer on WebGPU: the same drawing and effects path as the desktop Player. Needs a WebGPU browser; see [WebGPU status](#webgpu-status). |
 | `--web-player <dir>` | Use another Web Player package (for example one you built) instead of the project's `@prismatix/web-player`. It must have the CLI's version. |
-| `--web-package <distribution>` | Reuse an existing packaged game and its save lineage instead of packing first. |
+| `--web-package <distribution>` | Reuse an existing packaged game instead of packing first. |
 | `--ffmpeg <executable>` | The encoder for movie renditions (default `ffmpeg` on `PATH`). |
 
 An export contains only the chosen renderer. To offer both, export twice into

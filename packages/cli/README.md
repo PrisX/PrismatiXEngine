@@ -48,7 +48,7 @@ lockfile with your source and upgrade deliberately.
 | `eject ui <route>` | Copies a built-in screen into the project as TSX |
 | `import artemis <extracted> [project]` | Converts an Artemis game |
 | `ids --sync` | Reviews stable save identities after adding or removing Story lines |
-| `create-patch`, `create-overlay` | Signed single-file updates for a shipped game |
+| `create-overlay` | Single-file updates and optional packs for a shipped game |
 | `test` | Runs `tests/journeys/*.ts` against a QA pack |
 
 `prismatix --help` lists the commands by task and `prismatix <command> --help`

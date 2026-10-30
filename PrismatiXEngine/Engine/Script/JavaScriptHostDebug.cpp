@@ -4,7 +4,7 @@
 
 namespace px::script {
 
-std::string JavaScriptHost::Impl::DebugValue(JSValueConst value) const {
+std::string ScriptHost::Impl::DebugValue(JSValueConst value) const {
     if (JS_IsUndefined(value)) return "undefined";
     if (JS_IsNull(value)) return "null";
     if (JS_IsBool(value)) return JS_ToBool(context, value) ? "true" : "false";
@@ -21,7 +21,7 @@ std::string JavaScriptHost::Impl::DebugValue(JSValueConst value) const {
     return "<value>";
 }
 
-bool JavaScriptHost::Impl::BreakpointMatches(const std::string& source,
+bool ScriptHost::Impl::BreakpointMatches(const std::string& source,
                                              const int line) const {
     return std::ranges::any_of(
         debugBreakpoints, [&](const auto& configured) {
@@ -34,7 +34,7 @@ bool JavaScriptHost::Impl::BreakpointMatches(const std::string& source,
         });
 }
 
-bool JavaScriptHost::Impl::ShouldPauseAt(const std::string& source,
+bool ScriptHost::Impl::ShouldPauseAt(const std::string& source,
                                          const int line, std::string& reason) {
     const bool breakpoint = BreakpointMatches(source, line);
     if (!breakpoint && !debugPauseRequested && !debugStepRequested)
@@ -46,7 +46,7 @@ bool JavaScriptHost::Impl::ShouldPauseAt(const std::string& source,
     return true;
 }
 
-void JavaScriptHost::Impl::CaptureDebugPoint(const std::string& source,
+void ScriptHost::Impl::CaptureDebugPoint(const std::string& source,
                                              const int line,
                                              JSValueConst locals,
                                              std::string function,
@@ -82,7 +82,7 @@ void JavaScriptHost::Impl::CaptureDebugPoint(const std::string& source,
     debug.frames.push_back(std::move(frame));
 }
 
-std::vector<DebugBreakpoint> JavaScriptHost::SetDebugBreakpoints(
+std::vector<DebugBreakpoint> ScriptHost::SetDebugBreakpoints(
     std::vector<DebugBreakpoint> breakpoints) {
     m_impl->debugBreakpoints.clear();
     std::vector<DebugBreakpoint> accepted;
@@ -99,7 +99,7 @@ std::vector<DebugBreakpoint> JavaScriptHost::SetDebugBreakpoints(
     return accepted;
 }
 
-bool JavaScriptHost::DebugPause() {
+bool ScriptHost::DebugPause() {
     bool armed = false;
     if (!m_impl->debug.paused) {
         m_impl->debugPauseRequested = true;
@@ -110,7 +110,7 @@ bool JavaScriptHost::DebugPause() {
     return armed;
 }
 
-bool JavaScriptHost::DebugContinue() {
+bool ScriptHost::DebugContinue() {
     if (!m_impl->debug.paused) {
         for (const auto& realm : m_impl->extensionRealms)
             if (realm->CaptureDebugState().paused)
@@ -129,7 +129,7 @@ bool JavaScriptHost::DebugContinue() {
     return true;
 }
 
-bool JavaScriptHost::DebugStep() {
+bool ScriptHost::DebugStep() {
     if (!m_impl->debug.paused) {
         for (const auto& realm : m_impl->extensionRealms)
             if (realm->CaptureDebugState().paused)
@@ -148,7 +148,7 @@ bool JavaScriptHost::DebugStep() {
     return true;
 }
 
-std::optional<DebugVariable> JavaScriptHost::EvaluateDebugWatch(
+std::optional<DebugVariable> ScriptHost::EvaluateDebugWatch(
     const std::string_view expression) const {
     if (!m_impl->debug.paused || JS_IsUndefined(m_impl->debugLocals)) {
         for (const auto& realm : m_impl->extensionRealms)
@@ -213,7 +213,7 @@ std::optional<DebugVariable> JavaScriptHost::EvaluateDebugWatch(
     return value;
 }
 
-const DebugSnapshot& JavaScriptHost::CaptureDebugState() const {
+const DebugSnapshot& ScriptHost::CaptureDebugState() const {
     for (const auto& realm : m_impl->extensionRealms)
         if (realm->CaptureDebugState().paused) return realm->CaptureDebugState();
     return m_impl->debug;

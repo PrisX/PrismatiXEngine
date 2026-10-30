@@ -4,8 +4,8 @@ import {constants} from "node:fs";
 import {copyFile, mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {
-  applyStoryIdentityMap, assignStableSourceIds, type AuthoringDiagnostic, externalizeStoryIds, parseStory,
-  serializeStoryIdentityMap, stableSourceIdReport, storyRequiresIdentityMap, synchronizeStoryIdentityMap,
+  applyStoryIdentityMap, type AuthoringDiagnostic, externalizeStoryIds, parseStory,
+  serializeStoryIdentityMap, stableSourceIdReport, synchronizeStoryIdentityMap,
 } from "@prismatix/authoring-sdk";
 import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
 import {writeStdout, resolvePath as resolve} from "../cli/io.js";
@@ -63,8 +63,6 @@ export async function replaceTextWithBackup(path: string, text: string): Promise
 
 export async function syncExternalIdsCommand(collection: Awaited<ReturnType<typeof identitySources>>,
   options: Options): Promise<number> {
-  if (options.values.has("prefix"))
-    throw new Error("--prefix applies to inline ids, not external identity maps");
   const digest = (source: string) => createHash("sha256").update(source).digest("hex");
   const plans: Array<{value: StoryIdentitySource; mapPath: string; beforeHash: string;
     updatedText?: string; preserved: number; added: number; removed: readonly string[];
@@ -170,8 +168,6 @@ export async function syncExternalIdsCommand(collection: Awaited<ReturnType<type
 export async function externalIdsCommand(collection: Awaited<ReturnType<typeof identitySources>>,
   options: Options): Promise<number> {
   const documentId = options.values.get("document-id") ?? collection.documentId;
-  if (options.values.has("prefix"))
-    throw new Error("--prefix applies to inline generated ids; external maps preserve existing source ids");
   const summarize = (report: ReturnType<typeof stableSourceIdReport>) => ({
     path: report.path, total: report.total, anchored: report.anchored,
     fallback: report.fallback, valid: report.valid,
@@ -260,71 +256,12 @@ export async function externalIdsCommand(collection: Awaited<ReturnType<typeof i
 
 export async function idsCommand(options: Options): Promise<number> {
   try {
-    if (options.flags.has("inline") && options.flags.has("external"))
-      throw new Error("--inline and --external are mutually exclusive");
-    if (options.flags.has("inline") && options.flags.has("sync"))
-      throw new Error("--sync updates external identity maps; omit --inline");
     if (options.flags.has("accept-removals") &&
         (!options.flags.has("sync") || !options.flags.has("write")))
       throw new Error("--accept-removals requires ids --sync --write");
     const collection = await identitySources(options.positional[0]);
     if (options.flags.has("sync")) return syncExternalIdsCommand(collection, options);
-    const mapsExist = (await Promise.all(collection.sources.map((value) =>
-      regularFile(`${value.absolutePath}.pxids.json`)))).some(Boolean);
-    if (options.flags.has("inline") && mapsExist)
-      throw new Error("This project has external Story identity maps; omit --inline");
-    if (options.flags.has("inline") && collection.sources.some((value) =>
-      storyRequiresIdentityMap(value.source)))
-      throw new Error("A Story requires a missing external identity map; restore its sidecar before changing identity mode");
-    if (!options.flags.has("inline")) {
-      return externalIdsCommand(collection, options);
-    }
-    const documentId = options.values.get("document-id") ?? collection.documentId;
-    const prefix = options.values.get("prefix") ?? "auto";
-    const assignments = collection.sources.map((value) => ({value,
-      assignment: assignStableSourceIds(value.source,
-        {path: value.virtualPath, documentId, prefix})}));
-    const diagnostics = assignments.flatMap(({assignment}) => assignment.diagnostics);
-    printDiagnostics(diagnostics);
-    if (assignments.some(({assignment}) => !assignment.valid || assignment.source === undefined)) {
-      writeStdout(`${JSON.stringify({dryRun: !options.flags.has("write"), assigned: 0,
-        diagnostics, reports: assignments.map(({assignment}) => assignment.report)}, null, 2)}\n`);
-      return 1;
-    }
-    const write = options.flags.has("write");
-    let backup: string | undefined;
-    if (write && assignments.some(({assignment}) => assignment.assigned > 0)) {
-      backup = resolve(options.values.get("backup") ?? join(collection.root, ".prismatix",
-        `identity-backup-${new Date().toISOString().replaceAll(":", "-")}`));
-      for (const {value, assignment} of assignments) {
-        if (assignment.assigned === 0) continue;
-        const relativePath = relative(collection.root, value.absolutePath);
-        if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
-          throw new Error(`Story source is outside the project backup root: ${value.absolutePath}`);
-        const backupPath = join(backup, relativePath);
-        await mkdir(dirname(backupPath), {recursive: true});
-        await copyFile(value.absolutePath, backupPath);
-      }
-      for (const {value, assignment} of assignments) {
-        if (assignment.assigned > 0) await replaceTextWithBackup(value.absolutePath, assignment.source!);
-      }
-    }
-    const reports = write
-      ? assignments.map(({value}) => stableSourceIdReport(
-          assignments.find((entry) => entry.value.absolutePath === value.absolutePath)!.assignment.source!,
-          {path: value.virtualPath, documentId}))
-      : assignments.map(({value}) => stableSourceIdReport(value.source,
-          {path: value.virtualPath, documentId}));
-    const result = {
-      dryRun: !write,
-      assigned: assignments.reduce((sum, value) => sum + value.assignment.assigned, 0),
-      total: reports.reduce((sum, value) => sum + value.total, 0),
-      anchored: reports.reduce((sum, value) => sum + value.anchored, 0),
-      fallback: reports.reduce((sum, value) => sum + value.fallback, 0),
-      ...(backup === undefined ? {} : {backup}), reports,
-    };
-    writeStdout(`${JSON.stringify(result, null, 2)}\n`);
-    return options.flags.has("check") && result.fallback > 0 ? 1 : 0;
+    return externalIdsCommand(collection, options);
   } catch (error) {
     printDiagnostics([diagnostic("PXCLI1701", "Stable Story identity operation failed",
       options.positional[0], String(error))]);

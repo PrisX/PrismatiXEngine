@@ -4,3 +4,5 @@
 /PrismatiXEngine/Tests/Fixtures/Saves/** binary
 # The binary Runtime IR and source map goldens are exact bytes.
 /Contracts/fixtures/*.binary.* binary
+# Save-compatibility goldens are byte-exact files a released engine wrote.
+/PrismatiXEngine/Tests/Data/SaveCompat/*/** binary

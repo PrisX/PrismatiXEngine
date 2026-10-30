@@ -83,6 +83,21 @@ constexpr std::string_view kCanonicalCatalog = R"({
   ]
 })";
 
+// kCanonicalResidualCatalog's runtime entries as the canonical .pxgame the
+// Player and Preview load (GameCatalog::LoadCanonical).
+constexpr std::string_view kCanonicalRuntimeCatalog = R"({
+  "format":"PrismatiXGame",
+  "schemaRevision":1,
+  "variables":[{"name":"affinity","type":"integer","default":7,"scope":"profile"}],
+  "progressionFlags":[],
+  "gallery":[{"id":"ending-rin","title":"Rin Ending",
+    "image":{"id":"00000000-0000-4000-8000-000000000013","path":"Content/Old/rin-ending.png","kind":"cg"},
+    "thumbnail":{"id":"00000000-0000-4000-8000-000000000014","path":"Content/Old/rin-ending-thumb.png","kind":"uiImage"}}],
+  "unlockables":[],
+  "inputBindings":[{"key":"Escape","command":"screen.open","argument":"settings"}],
+  "inputActions":[]
+})";
+
 bool HasCode(const px::sdk::GameCatalogResourcesLoadResult& result, const std::string_view code) {
     for (const auto& diagnostic : result.diagnostics)
         if (diagnostic.code == code) return true;
@@ -189,11 +204,8 @@ int main() {
 
     suite.Run("RuntimeAdapterUsesTheSameContract", [&] {
         px::vn::GameCatalog catalog;
-        const auto status = catalog.LoadLegacyRuntimeResourcesForMigration(
-            kCanonicalResidualCatalog, "Content/Game.pxres",
-            px::sdk::LegacyGameCatalogPolicy::RejectCharacterNodes,
-            px::sdk::LegacyGalleryReferencePolicy::RejectPathStrings,
-            kProjectManifest,
+        const auto status = catalog.LoadCanonical(
+            kCanonicalRuntimeCatalog, kProjectManifest,
             [](const std::string_view uri) {
                 return uri == "Content/CG/rin-ending.png" ||
                        uri == "Content/CG/rin-ending-thumb.png";

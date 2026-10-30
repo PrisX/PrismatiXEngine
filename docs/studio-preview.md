@@ -31,8 +31,6 @@ the protocol, Unicode parity and the memory surface). The output, in
 `-- --package <folder>` also copies those files to a folder, for example for
 `scripts/bundle-engine.mjs --preview <folder>` in the Studio, which ships them
 inside an installer next to the CLI of the same version.
-`scripts/build-wasm-preview.ps1` additionally writes a hashed
-`PrismatiXWasmPreviewManifest.json` for release inventories.
 
 By hand, the same build is:
 

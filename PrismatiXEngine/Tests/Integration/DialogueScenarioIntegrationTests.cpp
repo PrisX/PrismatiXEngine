@@ -19,7 +19,6 @@
 #include "Engine/Platform/Input.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
-#include "Engine/Resources/AssetRegistry.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/Actions/ActionCatalog.h"
 #include "Engine/UI/Animation.h"
@@ -28,7 +27,12 @@
 #include "Engine/UI/Styles/StyleResolver.h"
 #include "Engine/UI/Styles/StyleSerialization.h"
 #include "Engine/UI/UIRouter.h"
-#include "Engine/UI/UISceneLoader.h"
+#include "Engine/UI/Actions/TriggerBinding.h"
+#include "Engine/UI/Animation.h"
+#include "Engine/UI/Behavior/BehaviorGraph.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/Control.h"
+#include "Engine/UI/Theme.h"
 #include "Engine/UI/UITypeRegistry.h"
 #include "Engine/UI/VirtualizedView.h"
 #include "Engine/UI/Widgets.h"
@@ -72,51 +76,6 @@ void Run(const std::string_view name, void (*test)()) {
     }
 }
 
-
-void TestTypedUITriggerBinding() {
-    px::resource::TypedDocument document;
-    document.kind = px::resource::DocumentKind::Scene;
-    document.id = px::Uuid::Random();
-    document.type = "UIScene";
-    document.properties["uiSchemaVersion"] = std::int64_t{ 5 };
-    px::resource::NodeRecord button;
-    button.id = px::Uuid::Random();
-    button.type = "Button";
-    button.name = "Start";
-    button.properties["triggers"] = px::VariantObject{ { "activated", px::VariantObject{ { "kind", std::string("action") }, { "action", std::string("game.start") }, { "arguments", px::VariantObject{} }, { "reentry", std::string("Allow") } } } };
-    document.nodes.push_back(std::move(button));
-
-    px::ui::FormatterRegistry formatters;
-    const auto loaded = px::ui::InstantiateLegacyUISceneForMigration(document, nullptr, formatters);
-    Check(static_cast<bool>(loaded), "typed TriggerBinding scene should load");
-    if (loaded) {
-        Check(loaded.Value().triggers.size() == 1 && loaded.Value().triggers.front().signal == "activated" && loaded.Value().triggers.front().action == "game.start", "typed TriggerBinding should produce one generic runtime signal handler");
-    }
-    const auto directTrigger = [](const std::string& action) {
-        return px::VariantObject{ { "activated", px::VariantObject{ { "kind", std::string("action") }, { "action", action }, { "arguments", px::VariantObject{} }, { "reentry", std::string("Allow") } } } };
-    };
-    document.nodes.front().properties["triggers"] = directTrigger("missing.action");
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(document, nullptr, formatters), "UI schema v5 must reject Direct Action Trigger bindings with missing Action ids");
-    document.nodes.front().properties["triggers"] =
-        px::VariantObject{ { "missingSignal", px::VariantObject{ { "kind", std::string("action") }, { "action", std::string("game.start") }, { "arguments", px::VariantObject{} }, { "reentry", std::string("Allow") } } } };
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(document, nullptr, formatters), "UI schema v5 must reject Trigger bindings to invalid Control Signals");
-    px::ui::BehaviorGraph emptyInteraction;
-    document.properties["interactionGraph"] = px::ui::WriteBehaviorGraph(emptyInteraction);
-    document.nodes.front().properties["triggers"] = px::VariantObject{ { "activated", px::VariantObject{ { "kind", std::string("flow") }, { "entry", px::Uuid::Random() }, { "reentry", std::string("Allow") } } } };
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(document, nullptr, formatters), "UI schema v5 must reject Flow Trigger bindings with missing Entry references");
-    document.properties.erase("interactionGraph");
-    document.nodes.front().properties["triggers"] = directTrigger("game.start");
-    auto duplicate = document.nodes.front();
-    duplicate.name = "Duplicate";
-    document.nodes.push_back(std::move(duplicate));
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(document, nullptr, formatters), "UI schema v5 must reject duplicate node UUIDs");
-    document.nodes.pop_back();
-    document.properties.erase("uiSchemaVersion");
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(document, nullptr, formatters), "UI loader must reject documents without semantic schema 5");
-    document.properties["uiSchemaVersion"] = std::int64_t{ 5 };
-    document.nodes.front().properties["visible"] = true;
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(document, nullptr, formatters), "UI loader must reject removed legacy properties");
-}
 
 void TestDialogueEffects() {
     px::vn::Dialogue dialogue;
@@ -340,40 +299,6 @@ void TestCommandSchemaAndScenarioRoundTrip() {
     }
     const auto program = px::vn::scenario::CompileScenario(scenario);
     Check(program.errors.empty(), "strict Scenario should compile directly to VM instructions");
-}
-
-void TestCharacterCatalogExpressions() {
-    px::resource::TypedDocument document;
-    document.kind = px::resource::DocumentKind::Resource;
-    document.id = px::Uuid::Random();
-    document.type = "GameCatalog";
-    px::resource::NodeRecord character;
-    character.id = px::Uuid::Random();
-    character.name = "Alice";
-    character.type = "Character";
-    character.properties["id"] = std::string("alice");
-    character.properties["name"] = std::string("愛麗絲");
-    character.properties["voiceDirectory"] = std::string("Content/Audio/Voice/Alice");
-    character.properties["defaultExpression"] = std::string("neutral");
-    px::resource::NodeRecord neutral;
-    neutral.id = px::Uuid::Random();
-    neutral.parent = character.id;
-    neutral.name = "Neutral";
-    neutral.type = "CharacterExpression";
-    neutral.properties["id"] = std::string("neutral");
-    neutral.properties["name"] = std::string("普通");
-    neutral.properties["image"] = px::ResourceRefValue{ px::Uuid::FromName("alice-neutral"), "Content/Images/Character/alice_neutral.png" };
-    document.nodes = { character, neutral };
-    const std::string encoded = px::resource::WriteTypedDocument(document);
-    px::vn::GameCatalog catalog;
-    Check(catalog.LoadLegacyForMigration(encoded, "Game.pxres"), "GameCatalog migration should load typed CharacterExpression children");
-    const auto image = catalog.ResolveCharacterImage("alice", {});
-    Check(image && image->lastKnownPath == "Content/Images/Character/alice_neutral.png", "Character default expression should resolve to its ResourceRef");
-    Check(catalog.CharacterDisplayName("alice") == "愛麗絲", "Character id should resolve to the author-facing display name");
-
-    document.nodes.front().properties["defaultExpression"] = std::string("missing");
-    px::vn::GameCatalog invalid;
-    Check(!invalid.LoadLegacyForMigration(px::resource::WriteTypedDocument(document), "invalid.pxres"), "GameCatalog migration must reject a missing default expression");
 }
 
 void TestTypedExpressions() {
@@ -642,11 +567,9 @@ void TestVisualGraphControlFlowContract() {
 }  // namespace
 
 int main() {
-    Run("UITrigger_TypedBindingDispatch", TestTypedUITriggerBinding);
     Run("Dialogue_EffectsReachRuntimeState", TestDialogueEffects);
     Run("Dialogue_SpeakerNameStyle", TestSpeakerNameStyle);
     Run("Scenario_CommandSchemaRoundTrip", TestCommandSchemaAndScenarioRoundTrip);
-    Run("Catalog_CharacterExpressions", TestCharacterCatalogExpressions);
     Run("Expression_TypedEvaluation", TestTypedExpressions);
     Run("StoryMap_SerializedGraph", TestStoryMap);
     Run("Scenario_EveryCommandDescriptor", TestEveryCommandDescriptorContract);

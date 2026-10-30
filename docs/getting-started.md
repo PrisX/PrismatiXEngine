@@ -20,6 +20,7 @@ CLI installs the native Player and Packager for your platform with it (the
 `@prismatix/native-<platform>-<arch>` package, an optional dependency pnpm and
 npm pick for your machine); you do not need C++, CMake or an engine checkout.
 
+<!-- doc-test: skip "pnpm add -g" — installs the published CLI from the npm registry; the test runs this checkout's CLI -->
 ```bash
 pnpm add -g @prismatix/cli
 prismatix create my-game
@@ -63,6 +64,7 @@ Preview at the scene you were in. A syntax error keeps the last good version
 playing and shows the error in the terminal, so fix it and save again. To work
 deep inside a long scene, start Preview there and keep it there across edits:
 
+<!-- doc-test: exit 1 "prismatix dev my-game --at chapter2" — a project made by create has no chapter2 scene until add scene below -->
 ```bash
 prismatix dev my-game --at chapter2:120
 prismatix dev my-game --at chapter2:after_school
@@ -206,8 +208,8 @@ one step:
 prismatix release my-game
 ```
 
-Then commit `.prismatix-release/lineage.json` so later releases keep loading
-players' saves. Settings, smaller media, updates, patches and automated play
+Every later release loads the saves players made with this one; commit
+`.prismatix-release/lineage.json`, which records what you shipped. Settings, smaller media, updates, patches and automated play
 tests are in the [shipping reference](shipping.md).
 
 ## When something goes wrong

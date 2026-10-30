@@ -162,7 +162,7 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
       "seValue", "voiceValue", "textSpeedValue", "duckOn", "duckOff",
       "voiceCarryOn", "voiceCarryOff", "preview", "previewWaiting"].map((field) => `settings.${field}`),
     ...["visible", "save", "load", "overwrite"].map((field) => `saveLoad.confirm.${field}`),
-    "saveLoad.error.visible",
+    "saveLoad.error.visible", "notice.text",
     ...["visible", "copy", "move", "slot"].map((field) => `saveLoad.pending.${field}`),
     ...["visible", "slot"].map((field) => `saveLoad.comment.${field}`),
     ...["visible", "reset", "exit"].map((field) => `system.confirm.${field}`),

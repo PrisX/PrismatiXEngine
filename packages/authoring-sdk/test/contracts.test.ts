@@ -3,7 +3,6 @@ import test from "node:test";
 
 import {
   canonicalJson,
-  contractHashes,
   parseDocument,
   serializeDocument,
   validateDocument,
@@ -12,11 +11,6 @@ import {
 } from "../src/index.js";
 import type {JsonValue} from "../src/index.js";
 import {nativeUiValueType} from "../src/ui-value.js";
-
-test("contract schemas have deterministic SHA-256 identities", () => {
-  assert.ok(Object.keys(contractHashes).length >= 12);
-  for (const hash of Object.values(contractHashes)) assert.match(hash, /^[0-9a-f]{64}$/u);
-});
 
 test("canonical JSON sorts every object level deterministically", () => {
   const value = {z: 1, a: {z: false, a: [3, {b: 2, a: 1}]}} satisfies JsonValue;

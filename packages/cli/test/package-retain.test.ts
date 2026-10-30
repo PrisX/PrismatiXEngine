@@ -81,9 +81,12 @@ test("unchanged package retention verifies artifact, tools and owned output", as
   await writeFile(artifactMarkerPath, JSON.stringify(legacyMarker));
   assert.equal(await retainPackageIfMatching(publication, artifact, inputs, planKey!, current), false);
   await writeFile(artifactMarkerPath, ownedMarker);
+  // The distribution's marker, not a hash of every file, decides: an edited
+  // payload under an intact marker is kept as it is.
   await writeFile(join(output, "Content.pdx"), "changed-payload");
-  await assert.rejects(retainPackageIfMatching(publication, artifact, inputs, planKey!, current),
-    /unowned or modified/u);
+  assert.equal(await retainPackageIfMatching(publication, artifact, inputs, planKey!, current), true);
+  await rm(join(output, outputOwnershipMarker));
+  assert.equal(await retainPackageIfMatching(publication, artifact, inputs, planKey!, current), false);
 });
 
 test("late artifact changes cannot pass a retained distribution", async t => {
@@ -112,14 +115,13 @@ test("late artifact changes cannot pass a retained distribution", async t => {
     await writePackageProvenance(stage, planKey);
   });
   let changed = false;
-  assert.equal(await retainPackageIfMatching({...publication,
-    onProgress: value => {
-      if (value.phase === "verify-before-publish" && value.done && !changed) {
-        writeFileSync(join(artifact, "asset.bin"), "tampered");
-        changed = true;
-      }
-    }}, artifact, inputs, planKey,
-  () => packageRetentionKey(packager, player, artifact, request)), false);
+  assert.equal(await retainPackageIfMatching(publication, artifact, inputs, planKey,
+    () => {
+      // The artifact changes after the output was found unchanged.
+      writeFileSync(join(artifact, "asset.bin"), "tampered");
+      changed = true;
+      return packageRetentionKey(packager, player, artifact, request);
+    }), false);
   assert.equal(changed, true);
   assert.equal(await readFile(join(output, "Content.pdx"), "utf8"), "stable");
 });
@@ -231,7 +233,8 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   await assert.rejects(refreshRuntimePackageIfMatching(publication, artifact, inputs,
     nextPlan, content, nextSources,
     () => packageRetentionKey(packager, player, artifact, request),
-    () => packageContentKey(packager, artifact, request)), /unowned or modified/u);
+    () => packageContentKey(packager, artifact, request)),
+  /unowned or modified|Reused artifact file changed during publication/u);
   assert.equal(await readFile(join(output, "Content.pdx"), "utf8"), "tampered");
 });
 

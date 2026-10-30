@@ -32,28 +32,28 @@ test("refuses unrelated nonempty output and overlapping external input", async t
   const f = await fixture(t);
   await mkdir(f.output);
   await writeFile(join(f.output, "notes.txt"), "author notes");
-  await assert.rejects(publishDirectory(f, build("replacement")), /unowned or modified/);
+  await assert.rejects(publishDirectory(f, build("replacement")), /unowned output directory/);
   assert.equal(await readFile(join(f.output, "notes.txt"), "utf8"), "author notes");
   const external = join(f.root, "shared");
   await mkdir(external);
   await assert.rejects(publishDirectory({...f, output: external, protectedPaths: [join(external, "input.png")]}, build("replacement")), /overlaps author input/);
 });
 
-test("allows new or empty output and replaces only intact owned output", async t => {
+test("allows new or empty output and replaces a marked output whole", async t => {
   const f = await fixture(t);
   assert.equal(await publishDirectory(f, build("one")), "one");
   await publishDirectory(f, build("two"));
   assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "two");
   assert.ok((await readdir(f.output)).includes(outputOwnershipMarker));
-  await writeFile(join(f.output, "author.txt"), "keep");
-  await assert.rejects(publishDirectory(f, build("three")),
-    /unowned or modified.*unowned entry was added: author\.txt/u);
-  assert.equal(await readFile(join(f.output, "author.txt"), "utf8"), "keep");
-  await rm(join(f.output, "author.txt"));
+  // The marker says whose the output is; its files are not hashed again.
+  await writeFile(join(f.output, "author.txt"), "replaced too");
   await writeFile(join(f.output, "game.bin"), "user edits");
-  await assert.rejects(publishDirectory(f, build("three")),
-    /unowned or modified.*owned entry was modified: game\.bin/u);
-  assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "user edits");
+  await publishDirectory(f, build("three"));
+  assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "three");
+  await assert.rejects(readFile(join(f.output, "author.txt")), {code: "ENOENT"});
+  await rm(join(f.output, outputOwnershipMarker));
+  await assert.rejects(publishDirectory(f, build("four")), /unowned output directory/u);
+  assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "three");
   const empty = join(f.root, "empty");
   await mkdir(empty);
   await publishDirectory({...f, output: empty}, build("empty accepted"));
@@ -65,7 +65,9 @@ test("unowned directory diagnostics identify its full path and whether it is emp
   const foreign = join(f.output, "Assets", "UI", "Original", "settings-key-skin");
   await mkdir(foreign, {recursive: true});
   await writeFile(join(f.output, "Assets", "readme.txt"), "other unowned file");
-  await assert.rejects(publishDirectory(f, build("replacement")), error => {
+  // Checking an output for reuse (its content against its marker) names
+  // what does not belong to it.
+  await assert.rejects(verifiedPublishedInputs(f.output), error => {
     const message = String(error);
     assert.match(message, /unowned entry was added: Assets/u);
     assert.ok(message.includes(join(f.output, "Assets")));
@@ -79,7 +81,7 @@ test("unowned directory diagnostics identify its full path and whether it is emp
   await rmdir(foreign);
   await rmdir(join(f.output, "Assets", "UI", "Original"));
   await rmdir(join(f.output, "Assets", "UI"));
-  await assert.rejects(publishDirectory(f, build("replacement")), error => {
+  await assert.rejects(verifiedPublishedInputs(f.output), error => {
     const message = String(error);
     assert.match(message, /unowned entry was added: Assets/u);
     assert.ok(message.includes(join(f.output, "Assets")));
@@ -163,7 +165,7 @@ test("bounded inventory workers fingerprint every file and report completed work
   await assert.rejects(verifiedPublishedInputs(f.output), /owned entry was modified: Media\/7\.bin/u);
 });
 
-test("unchanged publication keeps its file identity only after full content verification", async t => {
+test("unchanged publication keeps its file identity when its marker matches", async t => {
   const f = await fixture(t);
   await publishDirectory(f, build("stable"));
   const input = (await publishedInputs(f.output))[0]!;
@@ -174,8 +176,7 @@ test("unchanged publication keeps its file identity only after full content veri
   assert.equal(await retainPublishedDirectoryIfMatching({...f,
     onProgress: value => phases.push(value)}, expected), true);
   assert.equal((await stat(markerPath, {bigint: true})).ino, before);
-  assert.deepEqual(phases.filter(value => value.done).map(value => value.phase),
-    ["verify-before-publish"]);
+  assert.deepEqual(phases, []);
   let checkedUnderLock = false;
   assert.equal(await retainPublishedDirectoryIfMatching(f, expected, async () => {
     checkedUnderLock = true;
@@ -185,10 +186,8 @@ test("unchanged publication keeps its file identity only after full content veri
   assert.equal((await stat(markerPath, {bigint: true})).ino, before);
   assert.equal(await retainPublishedDirectoryIfMatching(f,
     new Map([[input.uri, "0".repeat(64)]])), false);
-  await writeFile(join(f.output, "game.bin"), "edited");
-  await assert.rejects(retainPublishedDirectoryIfMatching(f, expected),
-    /unowned or modified/u);
-  assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "edited");
+  await rm(join(f.output, outputOwnershipMarker));
+  assert.equal(await retainPublishedDirectoryIfMatching(f, expected), false);
 });
 
 test("unchanged publication cannot bypass an active output publisher", async t => {
@@ -240,7 +239,7 @@ test("same-output hardlinks reuse their marker hash without skipping final conte
   assert.equal((await publishedInputs(f.output))[0]?.fingerprint, previous.fingerprint);
   assert.deepEqual(updates.filter(value => value.done).map(value =>
     [value.phase, value.files, value.bytes]), [
-    ["fingerprint-output", 1, 6], ["verify-before-publish", 1, 6],
+    ["fingerprint-output", 1, 6],
   ]);
 });
 
@@ -272,7 +271,7 @@ test("same-output nonlinks are rehashed and edited hardlinks are rejected", asyn
     linkedOutputFiles,
     beforePromotion: async () => { await writeFile(join(f.output, "game.bin"), "edited"); }},
   async stage => { await link(join(f.output, "game.bin"), join(stage, "game.bin")); }),
-  /unowned or modified/u);
+  /Reused artifact file changed during publication: game\.bin/u);
   assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "edited");
 });
 
@@ -290,7 +289,7 @@ test("published artifact input discovery rejects symlinks and invalid markers", 
   await assert.rejects(publishedInputs(f.output), /unsupported format/u);
   await writeFile(join(f.output, outputOwnershipMarker), "x".repeat(maxOutputMarkerBytes + 1));
   await assert.rejects(publishedInputs(f.output), /marker is invalid/u);
-  await assert.rejects(publishDirectory(f, build("replacement")), /unowned or modified/u);
+  await assert.rejects(publishDirectory(f, build("replacement")), /unowned output directory/u);
 });
 
 test("publication reports completed byte and file counts for fingerprint phases", async t => {
@@ -304,12 +303,11 @@ test("publication reports completed byte and file counts for fingerprint phases"
   await publishDirectory(options, build("next"));
   assert.deepEqual(updates.filter(value => value.done).map(value =>
     [value.phase, value.files, value.bytes]), [
-    ["verify-existing", 1, 6], ["fingerprint-output", 1, 4],
-    ["verify-before-publish", 1, 6],
+    ["fingerprint-output", 1, 4],
   ]);
 });
 
-test("independent artifact publication skips only the pre-build old-output scan", async t => {
+test("independent artifact publication checks the old output's marker only at promotion", async t => {
   const f = await fixture(t);
   await publishDirectory(f, build("stable"));
   const updates: PublicationProgress[] = [];
@@ -317,16 +315,16 @@ test("independent artifact publication skips only the pre-build old-output scan"
     onProgress: (value: PublicationProgress) => updates.push(value)};
   await publishDirectory(options, build("next"));
   assert.deepEqual(updates.filter(value => value.done).map(value => value.phase),
-    ["fingerprint-output", "verify-before-publish"]);
+    ["fingerprint-output"]);
   assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "next");
-  await writeFile(join(f.output, "game.bin"), "user edits");
+  await rm(join(f.output, outputOwnershipMarker));
   let built = false;
   await assert.rejects(publishDirectory(options, async stage => {
     built = true;
     await writeFile(join(stage, "game.bin"), "replacement");
-  }), /unowned or modified/u);
+  }), /unowned output directory/u);
   assert.equal(built, true, "the old output is checked at promotion, not before the build");
-  assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "user edits");
+  assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "next");
 });
 
 test("build failure preserves previous output and unknown backup", async t => {
@@ -354,11 +352,10 @@ test("concurrent publications fail closed and edits during build are preserved",
   const first = publishDirectory(f, async stage => { entered(); await proceed; await build("next")(stage); });
   await ready;
   await assert.rejects(publishDirectory(f, build("concurrent")), /locked/);
-  await writeFile(join(f.output, "author.txt"), "new note");
+  await rm(join(f.output, outputOwnershipMarker));
   release();
-  await assert.rejects(first, /unowned or modified/);
+  await assert.rejects(first, /unowned output directory/);
   assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "stable");
-  assert.equal(await readFile(join(f.output, "author.txt"), "utf8"), "new note");
 });
 
 test("resolves junction aliases including missing descendants", async t => {
@@ -454,14 +451,15 @@ test("failed retirement reports retained location without overwriting a replacem
 test("remembered fingerprints never hide an edited output file", async t => {
   const f = await fixture(t);
   await publishDirectory(f, build("first"));
-  // The second publication verifies the old output from remembered hashes.
+  // Checking the output for reuse remembers its hashes.
   await publishDirectory(f, build("again"));
+  await verifiedPublishedInputs(f.output);
   const cache = JSON.parse(await readFile(join(f.projectRoot, ".prismatix-fingerprints.json"), "utf8")) as
     Record<string, string>;
   assert.ok(Object.keys(cache).length > 0);
   // Same size, new content: the modification time changes the identity.
   await new Promise(resolve => setTimeout(resolve, 20));
   await writeFile(join(f.output, "game.bin"), "AGAIN");
-  await assert.rejects(publishDirectory(f, build("third")), /unowned or modified/);
+  await assert.rejects(verifiedPublishedInputs(f.output), /unowned or modified/);
   assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "AGAIN");
 });

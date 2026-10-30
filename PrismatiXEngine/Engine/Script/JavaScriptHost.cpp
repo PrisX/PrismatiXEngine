@@ -1,7 +1,7 @@
-#include "Engine/Script/JavaScriptHost.h"
+#include "Engine/Script/ScriptHost.h"
 #include "Engine/Script/JavaScriptHostInternal.h"
 
-// The QuickJS runtime and context of a JavaScriptHost, module loading, value
+// The QuickJS runtime and context of a ScriptHost, module loading, value
 // conversion and running scripts.
 
 namespace px::script {
@@ -69,7 +69,7 @@ std::optional<std::string> ResolveExtensionImport(
 
 }  // namespace
 
-JavaScriptHost::Impl::Impl(JavaScriptHost& owner, ScriptServices services)
+ScriptHost::Impl::Impl(ScriptHost& owner, ScriptServices services)
     : host(owner), services(std::move(services)) {
     runtime = JS_NewRuntime();
     if (!runtime) return;
@@ -83,7 +83,7 @@ JavaScriptHost::Impl::Impl(JavaScriptHost& owner, ScriptServices services)
     BindEngine();
 }
 
-JavaScriptHost::Impl::~Impl() {
+ScriptHost::Impl::~Impl() {
     if (context) {
         for (auto& pending : pendingCommands) FreeContinuation(pending);
         for (auto& pending : pendingActions) FreeContinuation(pending);
@@ -116,7 +116,7 @@ JavaScriptHost::Impl::~Impl() {
     if (runtime) JS_FreeRuntime(runtime);
 }
 
-char* JavaScriptHost::Impl::NormalizeModule(JSContext* context,
+char* ScriptHost::Impl::NormalizeModule(JSContext* context,
                                             const char* baseName,
                                             const char* moduleName,
                                             void* opaque) {
@@ -138,7 +138,7 @@ char* JavaScriptHost::Impl::NormalizeModule(JSContext* context,
     return js_strdup(context, resolved->c_str());
 }
 
-JSModuleDef* JavaScriptHost::Impl::LoadModule(JSContext* context,
+JSModuleDef* ScriptHost::Impl::LoadModule(JSContext* context,
                                               const char* moduleName,
                                               void* opaque) {
     auto* self = static_cast<Impl*>(opaque);
@@ -162,7 +162,7 @@ JSModuleDef* JavaScriptHost::Impl::LoadModule(JSContext* context,
     return module;
 }
 
-std::optional<std::string> JavaScriptHost::Impl::String(
+std::optional<std::string> ScriptHost::Impl::String(
     JSValueConst value) const {
     std::size_t size = 0;
     const char* text = JS_ToCStringLen(context, &size, value);
@@ -172,7 +172,7 @@ std::optional<std::string> JavaScriptHost::Impl::String(
     return result;
 }
 
-std::string JavaScriptHost::Impl::Exception() {
+std::string ScriptHost::Impl::Exception() {
     JSValue exception = JS_GetException(context);
     std::string message = String(exception).value_or("JavaScript exception");
     JSValue stack = JS_GetPropertyStr(context, exception, "stack");
@@ -185,7 +185,7 @@ std::string JavaScriptHost::Impl::Exception() {
     return message;
 }
 
-void JavaScriptHost::Impl::Console(const ConsoleLevel level,
+void ScriptHost::Impl::Console(const ConsoleLevel level,
                                    std::string message, std::string source,
                                    const int line) const {
     if (message.size() > 4096) {
@@ -199,7 +199,7 @@ void JavaScriptHost::Impl::Console(const ConsoleLevel level,
     else PX_LOG_INFO("[javascript] {}", output.text);
 }
 
-std::pair<std::string, int> JavaScriptHost::Impl::CurrentLocation() {
+std::pair<std::string, int> ScriptHost::Impl::CurrentLocation() {
     JSValue error = JS_NewError(context);
     JSValue stackValue = JS_GetPropertyStr(context, error, "stack");
     const auto stack = String(stackValue);
@@ -250,7 +250,7 @@ std::pair<std::string, int> JavaScriptHost::Impl::CurrentLocation() {
     return {};
 }
 
-JSValue JavaScriptHost::Impl::PermissionDenied(
+JSValue ScriptHost::Impl::PermissionDenied(
     const std::string_view capability, const std::string_view operation) const {
     JSValue error = JS_NewError(context);
     JS_SetPropertyStr(context, error, "name",
@@ -271,7 +271,7 @@ JSValue JavaScriptHost::Impl::PermissionDenied(
     return JS_Throw(context, error);
 }
 
-JSValue JavaScriptHost::Impl::SettledPromise(const bool rejected,
+JSValue ScriptHost::Impl::SettledPromise(const bool rejected,
                                              JSValueConst value) {
     JSValue resolving[2] = {JS_UNDEFINED, JS_UNDEFINED};
     JSValue promise = JS_NewPromiseCapability(context, resolving);
@@ -286,7 +286,7 @@ JSValue JavaScriptHost::Impl::SettledPromise(const bool rejected,
     return promise;
 }
 
-JSValue JavaScriptHost::Impl::Log(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::Log(JSContext* context, JSValueConst,
                                   const int count, JSValueConst* values) {
     auto* self = From(context);
     std::string text;
@@ -299,7 +299,7 @@ JSValue JavaScriptHost::Impl::Log(JSContext* context, JSValueConst,
     return JS_UNDEFINED;
 }
 
-JSValue JavaScriptHost::Impl::Warn(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::Warn(JSContext* context, JSValueConst,
                                    const int count, JSValueConst* values) {
     auto* self = From(context);
     std::string text;
@@ -312,7 +312,7 @@ JSValue JavaScriptHost::Impl::Warn(JSContext* context, JSValueConst,
     return JS_UNDEFINED;
 }
 
-JSValue JavaScriptHost::Impl::ErrorLog(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::ErrorLog(JSContext* context, JSValueConst,
                                        const int count, JSValueConst* values) {
     auto* self = From(context);
     std::string text;
@@ -325,7 +325,7 @@ JSValue JavaScriptHost::Impl::ErrorLog(JSContext* context, JSValueConst,
     return JS_UNDEFINED;
 }
 
-bool JavaScriptHost::Impl::StringArgument(const int count, JSValueConst* values,
+bool ScriptHost::Impl::StringArgument(const int count, JSValueConst* values,
                                           const int index,
                                           std::string& result) const {
     if (index >= count || !JS_IsString(values[index])) return false;
@@ -335,7 +335,7 @@ bool JavaScriptHost::Impl::StringArgument(const int count, JSValueConst* values,
     return true;
 }
 
-bool JavaScriptHost::Impl::NumberArgument(const int count, JSValueConst* values,
+bool ScriptHost::Impl::NumberArgument(const int count, JSValueConst* values,
                                           const int index,
                                           double& result) const {
     return index < count && JS_IsNumber(values[index]) &&
@@ -343,7 +343,7 @@ bool JavaScriptHost::Impl::NumberArgument(const int count, JSValueConst* values,
            std::isfinite(result);
 }
 
-bool JavaScriptHost::Impl::BoolArgument(const int count, JSValueConst* values,
+bool ScriptHost::Impl::BoolArgument(const int count, JSValueConst* values,
                                         const int index, bool& result) const {
     if (index >= count || !JS_IsBool(values[index])) return false;
     const int converted = JS_ToBool(context, values[index]);
@@ -352,7 +352,7 @@ bool JavaScriptHost::Impl::BoolArgument(const int count, JSValueConst* values,
     return true;
 }
 
-std::optional<Variant> JavaScriptHost::Impl::FromJavaScript(
+std::optional<Variant> ScriptHost::Impl::FromJavaScript(
     JSValueConst value, const int depth) const {
     if (depth > 32) return std::nullopt;
     if (JS_IsNull(value) || JS_IsUndefined(value)) return Variant{};
@@ -425,7 +425,7 @@ std::optional<Variant> JavaScriptHost::Impl::FromJavaScript(
     return std::nullopt;
 }
 
-std::optional<double> JavaScriptHost::Impl::NumberProperty(
+std::optional<double> ScriptHost::Impl::NumberProperty(
     JSValueConst object, const char* name) const {
     JSValue value = JS_GetPropertyStr(context, object, name);
     if (JS_IsUndefined(value) || JS_IsNull(value)) {
@@ -440,7 +440,7 @@ std::optional<double> JavaScriptHost::Impl::NumberProperty(
     return valid ? std::optional<double>(result) : std::nullopt;
 }
 
-std::optional<std::string> JavaScriptHost::Impl::StringProperty(
+std::optional<std::string> ScriptHost::Impl::StringProperty(
     JSValueConst object, const char* name) const {
     JSValue value = JS_GetPropertyStr(context, object, name);
     if (JS_IsUndefined(value) || JS_IsNull(value)) {
@@ -452,7 +452,7 @@ std::optional<std::string> JavaScriptHost::Impl::StringProperty(
     return result;
 }
 
-bool JavaScriptHost::Impl::DrainJobs() {
+bool ScriptHost::Impl::DrainJobs() {
     int jobs = 0;
     while (JS_IsJobPending(runtime) && jobs++ < 64) {
         JSContext* jobContext = nullptr;
@@ -464,7 +464,7 @@ bool JavaScriptHost::Impl::DrainJobs() {
     return true;
 }
 
-std::string JavaScriptHost::Impl::ValueText(JSValueConst value) const {
+std::string ScriptHost::Impl::ValueText(JSValueConst value) const {
     std::string message = String(value).value_or("JavaScript value");
     if (JS_IsObject(value)) {
         JSValue stack = JS_GetPropertyStr(context, value, "stack");
@@ -477,7 +477,7 @@ std::string JavaScriptHost::Impl::ValueText(JSValueConst value) const {
     return message;
 }
 
-JSValue JavaScriptHost::Impl::ToJavaScript(const Variant& value,
+JSValue ScriptHost::Impl::ToJavaScript(const Variant& value,
                                            const int depth) {
     if (depth > 32) return JS_ThrowRangeError(context, "Variant nesting exceeds 32 levels");
     switch (value.Type()) {
@@ -537,20 +537,20 @@ JSValue JavaScriptHost::Impl::ToJavaScript(const Variant& value,
     return JS_UNDEFINED;
 }
 
-JavaScriptHost::JavaScriptHost(const ScriptServices& services)
+ScriptHost::ScriptHost(const ScriptServices& services)
     : m_impl(std::make_unique<Impl>(*this, services)) {
     if (!m_impl->Ready()) {
         diag::Emit(ScriptDiagnostic("PXJS7000", "JavaScript runtime could not initialize"));
     }
 }
 
-JavaScriptHost::~JavaScriptHost() {
+ScriptHost::~ScriptHost() {
     // Handlers still running end with "shutdown": their abort listeners and
     // finally blocks run while the realm and its services still exist.
     if (m_impl && m_impl->Ready()) CancelPending(CancellationReason::Shutdown);
 }
 
-bool JavaScriptHost::RunString(const std::string& source,
+bool ScriptHost::RunString(const std::string& source,
                                const std::string& sourceName) {
     if (!m_impl->Ready()) return false;
     Impl::EntryScope entry(*m_impl);
@@ -567,7 +567,7 @@ bool JavaScriptHost::RunString(const std::string& source,
     return true;
 }
 
-bool JavaScriptHost::RunFile(const std::string& vfsPath) {
+bool ScriptHost::RunFile(const std::string& vfsPath) {
     if (!m_impl->services.vfs) return false;
     const auto source = m_impl->services.vfs->ReadText(vfsPath);
     if (!source) {
@@ -577,7 +577,7 @@ bool JavaScriptHost::RunFile(const std::string& vfsPath) {
     return RunString(*source, vfsPath);
 }
 
-bool JavaScriptHost::RunModuleFile(const std::string& vfsPath) {
+bool ScriptHost::RunModuleFile(const std::string& vfsPath) {
     if (!m_impl->Ready()) return false;
     const auto source = m_impl->moduleSources.find(vfsPath);
     if (source == m_impl->moduleSources.end()) {
@@ -628,7 +628,7 @@ bool JavaScriptHost::RunModuleFile(const std::string& vfsPath) {
     return true;
 }
 
-void JavaScriptHost::RenderRetained(const RenderPhase phase) {
+void ScriptHost::RenderRetained(const RenderPhase phase) {
     if (!m_impl->services.renderer) return;
     const std::string_view route = m_impl->services.routes
                                        ? m_impl->services.routes->CurrentRoute()

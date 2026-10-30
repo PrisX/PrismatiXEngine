@@ -38,8 +38,7 @@ for (const name of ["PrismatiXPlayer", "PrismatiXPreviewHost"]) {
     if (!reachable.has(dependency)) violations.push(`${name} does not consume shared ${dependency}`);
 }
 const report = {kind: "configured-ninja-target-architecture", buildDirectory, checkedTargets: nodes.length,
-  limitations: ["This checks configured link dependencies; it does not establish C++ ABI compatibility or runtime behavior.",
-    "InstalledSDKConsumer compilation/link/run remains a separate release gate."], graph, violations: [...new Set(violations)], passed: violations.length === 0};
+  limitations: ["This checks configured link dependencies; it does not establish C++ ABI compatibility or runtime behavior."], graph, violations: [...new Set(violations)], passed: violations.length === 0};
 await mkdir(dirname(output), {recursive: true}); await writeFile(output, `${JSON.stringify(report, null, 2)}\n`);
 process.stdout.write(`${report.passed ? "PASS" : "FAIL"}: ${nodes.length} configured targets; ${output}\n`);
 if (!report.passed) { process.stderr.write(`${report.violations.join("\n")}\n`); process.exitCode = 1; }

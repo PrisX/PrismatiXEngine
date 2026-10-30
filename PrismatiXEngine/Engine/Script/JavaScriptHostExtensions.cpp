@@ -260,7 +260,7 @@ std::optional<double> FiniteNumber(const nlohmann::json& object,
 
 }  // namespace
 
-JSValue JavaScriptHost::Impl::RegisterCommand(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::RegisterCommand(JSContext* context, JSValueConst,
                                               const int count,
                                               JSValueConst* values) {
     auto* self = From(context);
@@ -284,7 +284,7 @@ JSValue JavaScriptHost::Impl::RegisterCommand(JSContext* context, JSValueConst,
     return JS_UNDEFINED;
 }
 
-JSValue JavaScriptHost::Impl::RegisterAction(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::RegisterAction(JSContext* context, JSValueConst,
                                              const int count,
                                              JSValueConst* values) {
     auto* self = From(context);
@@ -308,7 +308,7 @@ JSValue JavaScriptHost::Impl::RegisterAction(JSContext* context, JSValueConst,
     return JS_UNDEFINED;
 }
 
-JSValue JavaScriptHost::Impl::RegisterStateProvider(
+JSValue ScriptHost::Impl::RegisterStateProvider(
     JSContext* context, JSValueConst, const int count, JSValueConst* values) {
     auto* self = From(context);
     if (self->insidePersistentCallback ||
@@ -364,7 +364,7 @@ JSValue JavaScriptHost::Impl::RegisterStateProvider(
     return JS_UNDEFINED;
 }
 
-void JavaScriptHost::Impl::LoadNative(const nlohmann::json& manifest) {
+void ScriptHost::Impl::LoadNative(const nlohmann::json& manifest) {
     nativeHost.reset();
     nativeServices.clear();
     nativeUnavailable.clear();
@@ -420,11 +420,11 @@ void JavaScriptHost::Impl::LoadNative(const nlohmann::json& manifest) {
     }
 }
 
-bool JavaScriptHost::LoadExtensionManifest(const std::string& manifestPath) {
+bool ScriptHost::LoadExtensionManifest(const std::string& manifestPath) {
     if (m_impl->isExtensionRealm)
         return LoadExtensionManifestIntoCurrentRealm(manifestPath);
 
-    auto candidate = std::make_unique<JavaScriptHost>(m_impl->services);
+    auto candidate = std::make_unique<ScriptHost>(m_impl->services);
     candidate->m_impl->isExtensionRealm = true;
     candidate->m_impl->eventRoot = this;
     if (m_impl->nextRealmNamespace > 0xffffU) {
@@ -455,7 +455,7 @@ bool JavaScriptHost::LoadExtensionManifest(const std::string& manifestPath) {
     return true;
 }
 
-bool JavaScriptHost::LoadExtensionManifestIntoCurrentRealm(
+bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
     const std::string& manifestPath) {
     if (!m_impl->services.vfs) return false;
     const auto text = m_impl->services.vfs->ReadText(manifestPath);
@@ -820,7 +820,7 @@ bool JavaScriptHost::LoadExtensionManifestIntoCurrentRealm(
     }
 }
 
-bool JavaScriptHost::LoadExtensionIndex(const std::string& indexPath) {
+bool ScriptHost::LoadExtensionIndex(const std::string& indexPath) {
     if (!m_impl->services.vfs) return false;
     const auto text = m_impl->services.vfs->ReadText(indexPath);
     if (!text) return false;

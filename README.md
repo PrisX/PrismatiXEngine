@@ -43,7 +43,7 @@ option. Which one makes what:
 | `run --dev` (or `play --dev`) | The real Player from `.prismatix/run`, fast, for this computer only |
 | `build` | A game folder in `dist/<id>` (`--artifact-only`: just the compiled game) |
 | `pack` | Packages for other desktop platforms, Android or the web |
-| `release` | validate + build + pack + verify, recording save lineage: what you ship |
+| `release` | validate + build + pack + verify, recording the release: what you ship |
 
 Others you will use:
 
@@ -57,7 +57,7 @@ Others you will use:
 | `pack --target ios` | Builds an iOS app and `.ipa` with the iOS Player on a Mac (experimental) |
 | `pack --target web [--web-renderer webgl2\|webgpu]` | Exports the full WASM Player (experimental), chunked content, MP4 movies and browser persistence |
 | `ids --sync` | Reviews save identities after adding or removing Story lines |
-| `create-patch`, `create-overlay` | Signed single-file updates for a shipped game |
+| `create-overlay` | Single-file updates and optional packs for a shipped game |
 | `test` | Runs `tests/journeys/*.ts` against a QA pack (see below) |
 
 Where games run:
@@ -158,6 +158,12 @@ cmake --build --preset x64-release
 ctest --test-dir out/build/x64-release -C Release
 pnpm test
 ```
+
+Every test without a `gpu`, `graphics` or `video` label runs headless: SDL's
+dummy video and audio drivers, the software renderer and no SDL_GPU device,
+for the test and every PreviewHost or Player it starts, so no window opens.
+`ctest -LE "gpu|graphics|video"` is the set that needs no GPU; configure with
+`-DPRISMATIX_TEST_HEADLESS=OFF` to run everything on the real video driver.
 
 On Windows, build from a Visual Studio developer shell with `VCPKG_ROOT` set.
 With a non-English MSVC, set `VSLANG=1033` so Ninja records header dependencies;

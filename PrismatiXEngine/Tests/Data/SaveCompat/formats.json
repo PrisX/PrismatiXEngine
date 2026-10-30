@@ -1,0 +1,52 @@
+{
+  "description": "Persistence files written by each released format revision, loaded by PrismatiX.Integration.Runtime.SaveFormatCompatibility (Tests/Integration/SaveFormatCompatibilityTests.cpp). A save at the choice of the save-compatibility story after a first playthrough read its lines, with the profile and settings beside it, plain and encrypted with the game-data-v1 key of game 'save-compatibility' (the IV comes from the file name, so names are as the Player writes them), and a save migration with the save it produces. To change a format: bump its schemaRevision in the engine, add the revision here with files written by `PrismatiXIntegrationTests SaveFormatCompatibility --write-goldens Tests/Data/SaveCompat/<release>`, and keep every earlier revision's files loading.",
+  "formats": {
+    "PrismatiXSave": {
+      "current": 1,
+      "revisions": {
+        "1": {
+          "release": "0.1.0",
+          "files": [
+            {"path": "0.1.0/plain/save_4.pxsav"},
+            {"path": "0.1.0/encrypted/save_4.pxsav", "encrypted": true}
+          ]
+        }
+      }
+    },
+    "PrismatiXSettings": {
+      "current": 1,
+      "revisions": {
+        "1": {
+          "release": "0.1.0",
+          "files": [
+            {"path": "0.1.0/plain/config.dat"},
+            {"path": "0.1.0/encrypted/config.dat", "encrypted": true}
+          ]
+        }
+      }
+    },
+    "PrismatiXProfile": {
+      "current": 1,
+      "revisions": {
+        "1": {
+          "release": "0.1.0",
+          "files": [
+            {"path": "0.1.0/plain/profile.dat"},
+            {"path": "0.1.0/encrypted/profile.dat", "encrypted": true}
+          ]
+        }
+      }
+    },
+    "PrismatiXSaveMigration": {
+      "current": 1,
+      "revisions": {
+        "1": {
+          "release": "0.1.0",
+          "files": [
+            {"path": "0.1.0/migrations/fixture-v1-to-v2.pxsave-migration"}
+          ]
+        }
+      }
+    }
+  }
+}

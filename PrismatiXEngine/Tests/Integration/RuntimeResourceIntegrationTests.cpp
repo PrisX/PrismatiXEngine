@@ -18,7 +18,6 @@
 #include "Engine/Platform/Input.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
-#include "Engine/Resources/AssetRegistry.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/Text/TextLayout.h"
 #include "Engine/UI/Actions/ActionCatalog.h"
@@ -29,7 +28,12 @@
 #include "Engine/UI/Styles/StyleResolver.h"
 #include "Engine/UI/Styles/StyleSerialization.h"
 #include "Engine/UI/UIRouter.h"
-#include "Engine/UI/UISceneLoader.h"
+#include "Engine/UI/Actions/TriggerBinding.h"
+#include "Engine/UI/Animation.h"
+#include "Engine/UI/Behavior/BehaviorGraph.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/Control.h"
+#include "Engine/UI/Theme.h"
 #include "Engine/UI/UITypeRegistry.h"
 #include "Engine/UI/Widgets.h"
 #include "Engine/VN/Commands/CommandRegistry.h"
@@ -540,158 +544,6 @@ void TestImmutableTextLayoutRanges() {
           "RTL caret edges must follow shaped cluster direction");
 }
 
-void TestTypedFormatV4TokensAndComponents() {
-    Check(px::ui::RegisterBuiltinUITypes(), "built-in UI metadata should be available for component interface validation");
-    px::resource::TypedDocument theme;
-    theme.kind = px::resource::DocumentKind::Resource;
-    theme.id = px::Uuid::Random();
-    theme.type = "UITheme";
-    px::ui::StyleThemeData styleData;
-    const px::Uuid baseId = px::Uuid::FromName("color.base"), surfaceId = px::Uuid::FromName("color.surface");
-    Check(styleData.UpsertToken({ .id = baseId, .displayName = "color.base", .type = px::VariantType::Color, .value = px::ui::StyleValue::Literal(px::Color{ 10, 20, 30, 255 }) }), "base style token should register");
-    Check(styleData.UpsertToken({ .id = surfaceId, .displayName = "color.surface", .type = px::VariantType::Color, .value = px::ui::StyleValue::Token(baseId, "color.base") }), "style token alias should register");
-    theme.properties["styleSystem"] = px::ui::WriteStyleTheme(styleData);
-    const std::string encoded = px::resource::WriteTypedDocument(theme);
-    const auto parsed = px::resource::ParseTypedDocument(encoded, "theme.pxtheme");
-    Check(parsed && encoded.starts_with("@pxresource 4 "), "typed resources must write and parse strict v4 headers");
-    if (parsed) {
-        const auto decodedStyle = px::ui::ParseStyleTheme(parsed.Value().properties.at("styleSystem"));
-        const auto* alias = decodedStyle ? decodedStyle.Value().FindToken(surfaceId) : nullptr;
-        const auto loadedTheme = px::ui::LoadUITheme(parsed.Value());
-        const auto resolved = loadedTheme ? loadedTheme.Value().ResolveToken("color.surface") : px::Result<px::Variant>::Failure(loadedTheme.Diagnostics());
-        if (!resolved)
-            for (const auto& diagnostic : resolved.Diagnostics()) std::cerr << diagnostic.code << ": " << diagnostic.message << " (" << diagnostic.details << ")\n";
-        Check(
-            alias && alias->value.IsTokenReference() && alias->value.TokenReference() == baseId && resolved && resolved.Value().TryGet<px::Color>() && *resolved.Value().TryGet<px::Color>() == px::Color{ 10, 20, 30, 255 },
-            "token() must round-trip and resolve through typed theme aliases"
-        );
-    }
-    std::string legacy = encoded;
-    const auto version = legacy.find(" 4 ");
-    if (version != std::string::npos) legacy.replace(version, 3, " 3 ");
-    Check(!px::resource::ParseTypedDocument(legacy, "legacy-v3.pxtheme"), "typed v3 resources must be rejected without a compatibility parser");
-
-    px::resource::TypedDocument component;
-    component.kind = px::resource::DocumentKind::Scene;
-    component.id = px::Uuid::Random();
-    component.type = "UIComponent";
-    component.properties["uiSchemaVersion"] = std::int64_t{ 5 };
-    px::resource::NodeRecord root;
-    root.id = px::Uuid::Random();
-    root.type = "Panel";
-    root.name = "Card";
-    px::resource::NodeRecord label;
-    label.id = px::Uuid::Random();
-    label.parent = root.id;
-    label.type = "Label";
-    label.name = "Caption";
-    label.properties["text"] = std::string("Default");
-    component.nodes = { root, label };
-    component.properties["component.exposedProperties"] =
-        px::VariantArray{ px::Variant(px::VariantObject{ { "id", std::string("captionOpacity") }, { "displayName", std::string("Caption Opacity") }, { "node", label.id }, { "property", std::string("opacity") }, { "type", std::string("Number") } }) };
-    component.properties["component.exposedSignals"] =
-        px::VariantArray{ px::Variant(px::VariantObject{ { "id", std::string("captionClicked") }, { "displayName", std::string("Caption Clicked") }, { "node", label.id }, { "signal", std::string("clicked") } }) };
-    component.properties["component.slots"] = px::VariantArray{ px::Variant(px::VariantObject{ { "id", std::string("content") }, { "displayName", std::string("Content") }, { "node", label.id } }) };
-
-    px::resource::TypedDocument scene;
-    scene.kind = px::resource::DocumentKind::Scene;
-    scene.id = px::Uuid::Random();
-    scene.type = "UIScene";
-    px::resource::NodeRecord instance;
-    instance.id = px::Uuid::Random();
-    instance.type = "ComponentInstance";
-    instance.name = "Card 1";
-    instance.properties["component"] = px::ResourceRefValue{ component.id, "Content/UI/Card.pxcomponent" };
-    instance.properties["overrides"] = px::VariantObject{
-        { label.id.ToString(), px::VariantObject{ { "text", std::string("Overridden") } } },
-    };
-    instance.properties["componentProperties"] = px::VariantObject{ { "captionOpacity", 0.4 } };
-    instance.properties["componentEvents"] =
-        px::VariantObject{ { "captionClicked", px::VariantObject{ { "kind", std::string("action") }, { "action", std::string("game.start") }, { "arguments", px::VariantObject{} }, { "reentry", std::string("Allow") } } } };
-    px::resource::NodeRecord slotted;
-    slotted.id = px::Uuid::Random();
-    slotted.parent = instance.id;
-    slotted.type = "Button";
-    slotted.name = "Projected";
-    slotted.properties["componentSlot"] = std::string("content");
-    scene.nodes = { instance, slotted };
-    const px::ui::UIDocumentLoader loader = [&component](const px::ResourceRefValue& reference) {
-        (void)reference;
-        return px::Result<px::resource::TypedDocument>::Success(component);
-    };
-    const auto first = px::ui::ExpandUIComponents(scene, loader);
-    const auto second = px::ui::ExpandUIComponents(scene, loader);
-    bool stable = first && second && first.Value().document.nodes.size() == 3 && second.Value().document.nodes.size() == 3;
-    if (stable) {
-        const auto& expandedRoot = first.Value().document.nodes[0];
-        const auto& expandedLabel = first.Value().document.nodes[1];
-        const auto& expandedSlotChild = first.Value().document.nodes[2];
-        const auto* opacity = expandedLabel.properties.contains("opacity") ? expandedLabel.properties.at("opacity").TryGet<double>() : nullptr;
-        const auto* triggers = expandedLabel.properties.contains("triggers") ? expandedLabel.properties.at("triggers").AsObject() : nullptr;
-        stable = expandedRoot.id == instance.id && expandedLabel.id == second.Value().document.nodes[1].id && expandedLabel.properties.at("text").TryGet<std::string>() && *expandedLabel.properties.at("text").TryGet<std::string>() == "Overridden" &&
-                 opacity && std::abs(*opacity - .4) < .001 && triggers && triggers->contains("clicked") && expandedSlotChild.parent == expandedLabel.id && !expandedSlotChild.properties.contains("componentSlot");
-    }
-    Check(stable, "component expansion must apply overrides, exposed properties/signals/slots, and stable instance UUIDs");
-
-    scene.nodes.front().properties["componentProperties"] = px::VariantObject{ { "notExposed", true } };
-    Check(!px::ui::ExpandUIComponents(scene, loader), "component instances must reject values for properties that are not exposed");
-    scene.nodes.front() = instance;
-
-    component.nodes.push_back(instance);
-    component.nodes.back().parent = root.id;
-    const auto cyclic = px::ui::ExpandUIComponents(scene, loader);
-    Check(!cyclic, "nested component dependency cycles must be rejected");
-}
-
-void TestDesignerImageAndTextProperties() {
-    px::resource::TypedDocument scene;
-    scene.kind = px::resource::DocumentKind::Scene;
-    scene.id = px::Uuid::Random();
-    scene.type = "UIScene";
-    scene.properties["uiSchemaVersion"] = std::int64_t{ 5 };
-    px::resource::NodeRecord root;
-    root.id = px::Uuid::Random();
-    root.type = "Panel";
-    root.name = "Root";
-    px::resource::NodeRecord image;
-    image.id = px::Uuid::Random();
-    image.parent = root.id;
-    image.type = "TextureRect";
-    image.name = "Background";
-    image.properties = { { "path", std::string("Content/bg.png") }, { "scaleMode", std::string("Fill") }, { "lockAspectRatio", true }, { "editorLocked", true } };
-    px::resource::NodeRecord label;
-    label.id = px::Uuid::Random();
-    label.parent = root.id;
-    label.type = "Label";
-    label.name = "Centered";
-    label.properties = { { "text", std::string("Hello") }, { "horizontalAlignment", std::string("Center") }, { "verticalAlignment", std::string("Bottom") } };
-    px::resource::NodeRecord button;
-    button.id = px::Uuid::Random();
-    button.parent = root.id;
-    button.type = "Button";
-    button.name = "Action";
-    button.properties = { { "text", std::string("Go") }, { "horizontalAlignment", std::string("Right") }, { "verticalAlignment", std::string("Top") } };
-    px::resource::NodeRecord rich;
-    rich.id = px::Uuid::Random();
-    rich.parent = root.id;
-    rich.type = "RichTextLabel";
-    rich.name = "VerticalRuby";
-    rich.properties = {{"markup", std::string("[ruby=かんじ]漢字[/ruby]")},
-                       {"vertical", true}, {"verticalRows", std::int64_t{8}}};
-    scene.nodes = { root, image, label, button, rich };
-    const auto loaded = px::ui::InstantiateLegacyUISceneForMigration(scene, nullptr, px::ui::FormatterRegistry{});
-    bool valid = static_cast<bool>(loaded);
-    if (valid) {
-        const auto* texture = dynamic_cast<const px::ui::TextureRect*>(loaded.Value().root->Find(image.id));
-        const auto* text = dynamic_cast<const px::ui::Label*>(loaded.Value().root->Find(label.id));
-        const auto* action = dynamic_cast<const px::ui::Button*>(loaded.Value().root->Find(button.id));
-        const auto* verticalRuby = dynamic_cast<const px::ui::RichTextLabel*>(loaded.Value().root->Find(rich.id));
-        valid = texture && texture->ScaleMode() == px::ui::TextureScaleMode::Fill && texture->LockAspectRatio() && text && text->HorizontalAlignment() == px::ui::HorizontalTextAlignment::Center &&
-                text->VerticalAlignment() == px::ui::VerticalTextAlignment::Bottom && action && action->HorizontalAlignment() == px::ui::HorizontalTextAlignment::Right && action->VerticalAlignment() == px::ui::VerticalTextAlignment::Top && verticalRuby && verticalRuby->Vertical() && verticalRuby->VerticalRows() == 8 && verticalRuby->Text() == "漢字";
-    }
-    Check(valid, "designer image modes, editor-only lock metadata, and text alignment must load through typed UI scenes");
-}
-
 void TestStyleStateKeysParseStrictly() {
     px::ui::StyleThemeData theme;
     px::ui::StyleDefinition style;
@@ -756,21 +608,6 @@ void TestDesignerRewriteContracts() {
     Check(static_cast<bool>(px::ui::ActionCatalog::Global().ValidateAndNormalize(action)), "typed action arguments must validate");
     action.arguments["index"] = std::string("bad");
     Check(!px::ui::ActionCatalog::Global().ValidateAndNormalize(action), "typed action arguments must reject mismatched types");
-    px::resource::TypedDocument scene;
-    scene.kind = px::resource::DocumentKind::Scene;
-    scene.type = "UIScene";
-    scene.properties["uiSchemaVersion"] = std::int64_t{ 4 };
-    px::resource::NodeRecord button;
-    button.id = px::Uuid::Random();
-    button.type = "Button";
-    scene.nodes.push_back(button);
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(scene, nullptr, px::ui::FormatterRegistry{}), "strict UI schema must reject v4 without a compatibility branch");
-    scene.properties["uiSchemaVersion"] = std::int64_t{ 5 };
-    scene.nodes[0].properties["command"] = std::string("game.start");
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(scene, nullptr, px::ui::FormatterRegistry{}), "strict UI schema must reject command instead of migrating it");
-    scene.nodes[0].properties.erase("command");
-    scene.nodes[0].properties["themeVariant"] = std::string("Button");
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(scene, nullptr, px::ui::FormatterRegistry{}), "strict UI schema must reject themeVariant instead of migrating it");
 }
 
 
@@ -965,8 +802,6 @@ int main() {
     Run("VFS_DirectoryAndRegularFileReads", TestVfsRejectsDirectoriesAndReadsRegularFiles);
     Run("Typography_CjkRubyVerticalText", TestCjkRubyAndVerticalText);
     Run("Typography_ImmutableTextLayoutRanges", TestImmutableTextLayoutRanges);
-    Run("UIFormat_TokensAndComponents", TestTypedFormatV4TokensAndComponents);
-    Run("Designer_ImageAndTextRuntimeProperties", TestDesignerImageAndTextProperties);
     Run("Designer_CurrentRewriteBoundaries", TestDesignerRewriteContracts);
     Run("Styles_StateKeysParseStrictly", TestStyleStateKeysParseStrictly);
     Run("Controls_MetadataTransformsAndVideo", TestExpandedControlMetadataAndTransforms);

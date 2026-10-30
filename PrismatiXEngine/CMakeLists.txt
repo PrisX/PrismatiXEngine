@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
 include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PrismatiXContractVersions.cmake")
 
 set(PRISMATIX_GENERATED_INCLUDE_DIR
@@ -48,11 +47,6 @@ if(NOT DEFINED PRISMATIX_TARGET_TRIPLE OR PRISMATIX_TARGET_TRIPLE STREQUAL "")
         set(PRISMATIX_TARGET_TRIPLE "x86_64-unknown-linux-gnu")
     endif()
 endif()
-configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/PrismatiXSDKManifest.json.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json"
-    @ONLY
-)
 # The build tree carries its own manifest, so `--runtime out/build/<preset>/
 # PrismatiXEngine` works without an install; the installed one points from
 # share/PrismatiX to bin.
@@ -183,83 +177,12 @@ endif()
 
 add_library(PrismatiXPackagerSDK INTERFACE)
 add_library(PrismatiX::PackagerSDK ALIAS PrismatiXPackagerSDK)
-set_target_properties(PrismatiXPackagerSDK PROPERTIES EXPORT_NAME PackagerSDK)
 target_link_libraries(PrismatiXPackagerSDK INTERFACE PrismatiXSDK)
 if(NOT ANDROID AND NOT IOS)
     target_link_libraries(PrismatiXPackagerSDK INTERFACE
         SDL3_shadercross::SDL3_shadercross)
 endif()
 
-install(TARGETS PrismatiXSDK PrismatiXPackagerSDK EXPORT PrismatiXSDKTargets
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXSDK
-)
-install(TARGETS PrismatiXRuntimeContracts EXPORT PrismatiXSDKTargets
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXSDK
-)
-install(DIRECTORY Engine/SDK
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX/Engine
-    COMPONENT PrismatiXSDK
-    FILES_MATCHING PATTERN "*.h"
-    PATTERN "PackagerInternal.h" EXCLUDE
-    PATTERN "ContractBinary.h" EXCLUDE
-    PATTERN "RuntimeIrView.h" EXCLUDE
-)
-# The C ABI native extension libraries build against (docs/native-extensions.md).
-install(FILES Engine/Native/PxPluginAbi.h
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX
-    COMPONENT PrismatiXSDK
-)
-install(FILES
-    "${PRISMATIX_GENERATED_INCLUDE_DIR}/Engine/SDK/ContractVersions.h"
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX/Engine/SDK
-    COMPONENT PrismatiXSDK
-)
-write_basic_package_version_file(
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfigVersion.cmake"
-    VERSION ${PRISMATIX_ENGINE_VERSION}
-    COMPATIBILITY SameMinorVersion
-)
-configure_package_config_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/PrismatiXSDKConfig.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfig.cmake"
-    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PrismatiXSDK
-)
-install(EXPORT PrismatiXSDKTargets
-    FILE PrismatiXSDKTargets.cmake
-    NAMESPACE PrismatiX::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PrismatiXSDK
-    COMPONENT PrismatiXSDK
-)
-install(FILES
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfig.cmake"
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfigVersion.cmake"
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PrismatiXSDK
-    COMPONENT PrismatiXSDK
-)
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json"
-    DESTINATION .
-    COMPONENT PrismatiXSDK
-)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/contracts
-    COMPONENT PrismatiXSDK
-    FILES_MATCHING PATTERN "*.json"
-)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/authoring-sdk/dist/src/"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/authoring-sdk/dist/src
-    COMPONENT PrismatiXSDK
-    OPTIONAL
-)
-install(FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/authoring-sdk/package.json"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/authoring-sdk/README.md"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/authoring-sdk
-    COMPONENT PrismatiXSDK
-)
 endif()
 
 
@@ -343,7 +266,6 @@ list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Accessibility/
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Video/VideoPlayer\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/IO/")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Progression/(GameSettings|GlobalProfileStore|Persist|SaveSystem)\\.cpp$")
-list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Resources/AssetRegistry\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/UI/UITypeManifest\\.cpp$")
 
 add_library(PrismatiXRuntimeCore STATIC ${PRISMATIX_RUNTIME_CORE_SOURCES})
@@ -396,7 +318,6 @@ if(NOT EMSCRIPTEN)
         Engine/Accessibility/SpeechService.cpp
         Engine/Accessibility/PlatformSemanticAdapter.cpp
         Engine/Video/VideoPlayer.cpp
-        Engine/Resources/AssetRegistry.cpp
         Engine/UI/UITypeManifest.cpp
         Engine/Progression/GameSettings.cpp
         Engine/Progression/GlobalProfileStore.cpp
@@ -716,16 +637,8 @@ add_dependencies(PrismatiXPlayer PrismatiXInputKeyRegistryManifest)
 add_dependencies(PrismatiXPlayerQA PrismatiXInputKeyRegistryManifest)
 add_dependencies(PrismatiXPreviewHost PrismatiXInputKeyRegistryManifest)
 install(FILES "${PRISMATIX_INPUT_KEY_MANIFEST}"
-    DESTINATION .
-    COMPONENT PrismatiXSDK
-)
-install(FILES "${PRISMATIX_INPUT_KEY_MANIFEST}"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX
     COMPONENT PrismatiXRuntime
-)
-install(FILES "${PRISMATIX_UI_TYPE_MANIFEST}"
-    DESTINATION .
-    COMPONENT PrismatiXSDK
 )
 install(FILES "${PRISMATIX_UI_TYPE_MANIFEST}"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX
@@ -750,10 +663,6 @@ add_custom_command(
 )
 add_custom_target(PrismatiXSDKReferenceDocument ALL
                   DEPENDS "${PRISMATIX_SDK_REFERENCE}")
-install(FILES "${PRISMATIX_SDK_REFERENCE}"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/docs
-    COMPONENT PrismatiXSDK
-)
 if(UNIX)
     if(APPLE)
         set(_PRISMATIX_RUNTIME_RPATH "@loader_path")
@@ -958,7 +867,6 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
         Engine/Runtime.cpp
         Engine/Accessibility/SpeechService.cpp
         Engine/Accessibility/PlatformSemanticAdapter.cpp
-        Engine/Resources/AssetRegistry.cpp
         Engine/UI/UITypeManifest.cpp
         Engine/Progression/GameSettings.cpp
         Engine/Progression/GlobalProfileStore.cpp
@@ -1103,12 +1011,19 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXPackagerTests
         ID PackagerContract SOURCE Tests/PackagerContractTests.cpp
         NAME PrismatiX.SDK.PackagerContract
-        LABELS "sdk;contract;packager;gpu;native"
+        LABELS "sdk;contract;packager;native"
         DEFINITIONS PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources"
                     # Packs with the real Player beside the build's tool and
                     # test libraries, which a game must not ship.
                     PRISMATIX_TEST_PLAYER_EXECUTABLE="$<TARGET_FILE:PrismatiXPlayer>"
         DEPENDS PrismatiXPlayer)
+    # The one case that draws: a packaged custom effect on an SDL_GPU device.
+    # Headless runs of the entry above skip its drawing half.
+    add_test(NAME PrismatiX.SDK.PackagerContract.CustomEffectRender
+             COMMAND PrismatiXPackagerTests PackagerContract)
+    set_tests_properties(PrismatiX.SDK.PackagerContract.CustomEffectRender PROPERTIES
+        LABELS "sdk;contract;packager;gpu;native" TIMEOUT 300
+        ENVIRONMENT "PRISMATIX_TEST_CASE=CustomEffect_IsCompiledReflectedAndShipsWithoutSource")
 
     # Icons, version information and the per-platform distribution layouts.
     prismatix_suite_add_test(PrismatiXPackagerTests
@@ -1185,6 +1100,31 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set_tests_properties(PrismatiX.CLI.NativeOverlay PROPERTIES
             ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>"
             LABELS "native;e2e;packager;overlay;cli" TIMEOUT 600 PROCESSORS 2)
+        # The engine's test extension packed, published to a local registry
+        # stand-in, added to another project, validated, built and played in
+        # this build's PreviewHost (packages/cli/test/extension-roundtrip.test.ts).
+        # The PreviewHost runs on SDL's dummy video driver and software
+        # renderer, so this needs no display or GPU.
+        add_test(NAME PrismatiX.CLI.ExtensionRoundTrip
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/extension-roundtrip.test.js"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli")
+        set_tests_properties(PrismatiX.CLI.ExtensionRoundTrip PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>"
+            LABELS "sdk;contract;extension;cli;preview" TIMEOUT 300)
+        # The shell examples of docs/getting-started.md, cli.md,
+        # extensions-sharing.md and shipping.md run against the CLI, with this
+        # build's Packager, Player and PreviewHost for the lines that need them
+        # (packages/cli/test/docs-examples.test.ts). Native tools run on SDL's
+        # dummy video driver and software renderer; the Player is only packed,
+        # never started.
+        add_test(NAME PrismatiX.Docs.Examples
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/docs-examples.test.js"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli")
+        set_tests_properties(PrismatiX.Docs.Examples PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>;PRISMATIX_NATIVE_PREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>"
+            LABELS "docs;cli;contract;packager" TIMEOUT 900 PROCESSORS 2)
         if(WIN32)
             # A project more than 300 characters deep is validated, previewed,
             # played and packed, and a game whose data passes 260 characters
@@ -1273,7 +1213,6 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.SDK.ManifestContract
         LABELS "sdk;contract;architecture"
         DEFINITIONS
-            "PRISMATIX_SDK_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json\""
             "PRISMATIX_RUNTIME_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/install/runtime-manifest.json\""
             "PRISMATIX_EXECUTABLE_SUFFIX=\"${CMAKE_EXECUTABLE_SUFFIX}\"")
 
@@ -1377,6 +1316,21 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID SaveLoad SOURCE Tests/Integration/SaveLoadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.SaveLoad LABELS "integration;runtime;save")
+    # Saves, settings and profiles of every released format revision
+    # (Tests/Data/SaveCompat/formats.json) load, migrate and continue; a
+    # format change without a new revision, its golden files and a migration
+    # fails here.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID SaveFormatCompatibility SOURCE Tests/Integration/SaveFormatCompatibilityTests.cpp
+        NAME PrismatiX.Integration.Runtime.SaveFormatCompatibility
+        LABELS "integration;runtime;save;compatibility;contract"
+        DEFINITIONS PRISMATIX_SAVE_COMPAT_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/SaveCompat")
+    # A save of one release loads on the next whatever the update changed in
+    # the Story: stable line IDs, else the nearest earlier label.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID CrossReleaseSave SOURCE Tests/Integration/CrossReleaseSaveTests.cpp
+        NAME PrismatiX.Integration.Runtime.CrossReleaseSave
+        LABELS "integration;runtime;save;compatibility")
     prismatix_add_simple_test(
         PrismatiXVmRegistryTests
         Tests/VmRegistryTests.cpp
@@ -1470,6 +1424,11 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID AssetPreload SOURCE Tests/Integration/AssetPreloadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.AssetPreload LABELS "integration;runtime;graphics;asset;native")
+    # The adapter the GPU tests draw on, checked against the one CI pins
+    # (.github/actions/native-tests: lavapipe, WARP or the VM's Metal).
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID GpuAdapterProbe SOURCE Tests/Integration/GpuAdapterProbeTests.cpp
+        NAME PrismatiX.Integration.Graphics.AdapterProbe LABELS "integration;graphics;gpu;native;adapter")
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID Accessibility SOURCE Tests/Integration/AccessibilityIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.Accessibility LABELS "integration;runtime;ui;accessibility")
@@ -1493,9 +1452,6 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         ID PlatformAccessibility SOURCE Tests/Integration/PlatformAccessibilityIntegrationTests.cpp
         NAME "${PRISMATIX_PLATFORM_ACCESSIBILITY_TEST}" LABELS "${PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS}")
 
-    prismatix_suite_add_test(PrismatiXContractTests
-        ID UISchema SOURCE Tests/Contract/UISchemaContractTests.cpp
-        NAME PrismatiX.Contract.UI.Schema LABELS "contract;runtime")
     prismatix_suite_add_test(PrismatiXContractTests
         ID Style SOURCE Tests/Contract/StyleContractTests.cpp
         NAME PrismatiX.Contract.UI.Style LABELS "contract;runtime")
@@ -1650,6 +1606,27 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
             set_tests_properties(${PRISMATIX_TEST} PROPERTIES TIMEOUT 60)
         endif()
     endforeach()
+
+    # Every test without a gpu, graphics or video label runs headless: SDL's
+    # dummy video and audio drivers, the software renderer and no SDL_GPU
+    # device, for the test and every PreviewHost, Player or QA Player it
+    # starts. No window opens and no GPU is touched, so the regular set runs
+    # on a machine whose GPU is busy or absent. PRISMATIX_TEST_HEADLESS tells
+    # a test to skip the few checks that need a GPU (their gpu-labelled entry
+    # runs them). Configure with -DPRISMATIX_TEST_HEADLESS=OFF to run the
+    # whole set on the machine's real video driver instead.
+    option(PRISMATIX_TEST_HEADLESS "Run tests without gpu/graphics/video labels headless" ON)
+    if(PRISMATIX_TEST_HEADLESS)
+        foreach(PRISMATIX_TEST IN LISTS PRISMATIX_REGISTERED_TESTS)
+            get_test_property(${PRISMATIX_TEST} LABELS PRISMATIX_TEST_LABELS)
+            if(NOT PRISMATIX_TEST_LABELS MATCHES "(^|;)(gpu|graphics|video)(;|$)")
+                set_property(TEST ${PRISMATIX_TEST} APPEND PROPERTY ENVIRONMENT
+                    "SDL_VIDEO_DRIVER=dummy" "SDL_RENDER_DRIVER=software"
+                    "SDL_AUDIO_DRIVER=dummy" "SDL_GPU_DRIVER=none"
+                    "PRISMATIX_TEST_HEADLESS=1")
+            endif()
+        endforeach()
+    endif()
     # The packaged-Player journey packs six distributions and launches the
     # Player eight times: about three minutes on a Windows release build, more
     # under sanitizers or a parallel run. Its waits end as soon as each step

@@ -42,22 +42,6 @@ struct PackageSaveMigration {
     std::string asset;
 };
 
-struct PackagePersistenceKey {
-    std::string keyId;
-    std::string secret;
-};
-
-// Save identity of the most recent release, recorded in the author project
-// (.prismatix-release/lineage.json) rather than in an output directory, so a
-// new output folder or a clean CI checkout keeps accepting existing saves.
-struct PackageSaveLineage {
-    std::string packageFingerprint;
-    std::string contentVersion;
-    std::uint32_t saveVersion = 0;
-    std::vector<std::string> compatibleSaveFingerprints;
-    std::vector<PackagePersistenceKey> legacyReaders;
-};
-
 struct PackageRequest {
     std::string requestId;
     std::string gameId;
@@ -128,8 +112,6 @@ struct PackageRequest {
     // checked them moments before. Such a package is never a distribution.
     bool looseContent = false;
     std::filesystem::path cancelFile;
-    // Combined with the persistence of the distribution being replaced.
-    std::optional<PackageSaveLineage> saveLineage;
 };
 
 struct PackageDiagnostic {
@@ -217,7 +199,6 @@ struct PackagePlannedResource {
 struct PackagePlanResult {
     bool valid = false;
     bool allInputsVerified = false;
-    std::string previousManifestSha256;
     std::vector<PackageDiagnostic> diagnostics;
     std::string manifestJson;
     std::string contentIndexJson;
@@ -255,12 +236,10 @@ using PackageEventSink = std::function<void(const PackageEvent&)>;
 // and resource inventory that a complete distribution would contain. It does
 // not write archives or attest media bytes deferred until a writer consumes
 // each planned source; callers must verify those fingerprints at that point.
-// previousManifestJson may come only from a verified signed predecessor;
-// the overlay writer pins its hash to that exact predecessor before publishing.
+// The plan depends only on the request: no earlier release changes it.
 [[nodiscard]] PackagePlanResult PlanPackageRequest(
     const PackageRequest& request, const PackageEventSink& eventSink = {},
-    PackageValidationDepth depth = PackageValidationDepth::Structural,
-    std::string_view previousManifestJson = {});
+    PackageValidationDepth depth = PackageValidationDepth::Structural);
 
 // Checks native package request and authored Story/UI/resource contracts
 // without creating or replacing a distribution. Media payload fingerprints

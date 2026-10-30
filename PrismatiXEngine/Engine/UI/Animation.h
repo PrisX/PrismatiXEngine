@@ -4,7 +4,6 @@
 #include "Engine/Core/Variant.h"
 #include "Engine/Resources/Resource.h"
 #include "Engine/UI/Control.h"
-#include "Engine/Resources/TypedDocument.h"
 
 #include <functional>
 #include <optional>

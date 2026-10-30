@@ -1,6 +1,6 @@
 #include "Engine/Script/JavaScriptHostInternal.h"
 
-// Helpers shared by the JavaScriptHost translation units.
+// Helpers shared by the ScriptHost translation units.
 
 namespace px::script::js_host {
 

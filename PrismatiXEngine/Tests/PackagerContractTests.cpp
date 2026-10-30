@@ -36,7 +36,6 @@
 #include "Engine/Progression/GlobalProfileStore.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
-#include "Engine/Resources/TypedDocument.h"
 #include "Engine/Runtime.h"
 #include "Engine/SDK/Packager.h"
 #include "Engine/Package/PackageManifest.h"
@@ -384,36 +383,6 @@ int main() {
         suite.Expect(parsed.Valid(), "locked package request parses");
          suite.Expect(parsed.request.cacheSourceDir == output,
                       "optional external cache source survives wire parsing");
-        suite.Expect(!parsed.request.saveLineage,
-                     "a request without saveLineage has no project lineage");
-        auto lineageRequest = nlohmann::json::parse(json.str());
-        lineageRequest["saveLineage"] = {
-            {"packageFingerprint", std::string(64, 'B')},
-            {"contentVersion", "v1"},
-            {"saveVersion", 1},
-            {"compatibleSaveFingerprints", {std::string(64, 'c')}},
-            {"legacyReaders", {{{"keyId", "legacy-fingerprint-v1"},
-                                {"secret", std::string(64, 'd')}}}}};
-        const auto withLineage =
-            px::sdk::ParsePackageRequest(lineageRequest.dump());
-        suite.Expect(withLineage.Valid() && withLineage.request.saveLineage &&
-                         withLineage.request.saveLineage->packageFingerprint ==
-                             std::string(64, 'b') &&
-                         withLineage.request.saveLineage->compatibleSaveFingerprints ==
-                             std::vector<std::string>{std::string(64, 'c')} &&
-                         withLineage.request.saveLineage->legacyReaders.size() == 1,
-                     "project save lineage survives wire parsing");
-        lineageRequest["saveLineage"]["legacyReaders"][0]["keyId"] = "unknown";
-        const auto badReader =
-            px::sdk::ParsePackageRequest(lineageRequest.dump());
-        lineageRequest["saveLineage"]["legacyReaders"] = nlohmann::json::array();
-        lineageRequest["saveLineage"]["saveVersion"] = 0;
-        const auto badVersion =
-            px::sdk::ParsePackageRequest(lineageRequest.dump());
-        suite.Expect(!badReader.Valid() && !badVersion.Valid() &&
-                         badReader.diagnostics.front().code == "PXPKG1121" &&
-                         badVersion.diagnostics.front().code == "PXPKG1121",
-                     "malformed project save lineage is rejected");
         suite.Expect(parsed.request.routes.size() == 1 && parsed.request.routes.front().id == "title", "typed Player route is retained by the SDK contract");
 
         px::sdk::PackageEvent progress;
@@ -1146,6 +1115,26 @@ int main() {
         suite.Require(verified.valid &&
                           verified.changedResources == created.changedResources,
                       "Created PDX passes the independent overlay verifier");
+        // Signing is off by default: a game packed without a publisher key
+        // loads an unsigned update.pdx, and refuses a signed one.
+        const auto unsignedUpdates = fixture.path / "UnsignedUpdates";
+        std::filesystem::create_directories(unsignedUpdates);
+        std::filesystem::copy_file(overlayPath, unsignedUpdates / "update.pdx");
+        const auto unsignedSet = px::io::ResolvePackageOverlays(output, unsignedUpdates);
+        suite.Expect(unsignedSet.valid && unsignedSet.updateApplied &&
+                         unsignedSet.mounts.size() == 1 && unsignedSet.ignored.empty() &&
+                         unsignedSet.targetManifest &&
+                         unsignedSet.targetManifest->contentVersion == "fixture-v2",
+                     "an unsigned update loads in a game packed without a publisher key");
+        const auto signingKeys = px::io::GenerateOverlaySigningKeyPair();
+        suite.Require(signingKeys.has_value(), "an overlay key pair is generated");
+        const auto strayKey = fixture.path / "stray-private-key.txt";
+        Write(strayKey, signingKeys->privateKeyHex);
+        const auto strayPath = fixture.path / "signed-for-unsigned-game.pdx";
+        suite.Expect(!px::io::CreatePackageOverlay(output, targetOutput, strayPath, {}, strayKey)
+                          .created &&
+                         !std::filesystem::exists(strayPath),
+                     "a signed overlay needs a game packed with --publisher-key");
         const auto baseManifest = px::sdk::detail::ParsePackageManifest(
             Read(output / "Package/manifest.json"));
         suite.Require(baseManifest.Valid(), "Base package manifest is readable");
@@ -1423,7 +1412,7 @@ int main() {
             fixture.path / "planned-concurrent-overlay.pdx";
         const auto concurrentPreview = px::io::CreatePackageOverlayFromRequest(
             signedBase, targetRequest, concurrentPreviewPath, {}, {}, keyFile,
-            {}, {}, {}, true);
+            {}, {}, true);
         suite.Expect(concurrentPreview.planned && !concurrentPreview.created &&
                          concurrentPreview.changedResources == preview.changedResources &&
                          concurrentPreview.removedResources == preview.removedResources &&
@@ -1434,8 +1423,7 @@ int main() {
         const auto concurrentCreated = px::io::CreatePackageOverlayFromRequest(
             signedBase, targetRequest, concurrentPatch, {}, {}, keyFile);
         suite.Expect(concurrentCreated.created &&
-                         px::io::VerifySignedPackageOverlay(
-                             signedBase, concurrentPatch).valid,
+                         px::io::VerifyPackageOverlay(signedBase, concurrentPatch, px::io::OverlaySignaturePolicy::Required).valid,
                      "concurrently verified direct overlay is signed and independently valid");
 #ifdef _WIN32
         bool runtimeLockObserved = false;
@@ -1472,8 +1460,7 @@ int main() {
         suite.Expect(runtimeLockObserved && baseRuntimeWriteBlocked &&
                          sourcePlayerWriteBlocked && baseLibraryWriteBlocked &&
                          sourceLibraryWriteBlocked && lockedRuntime.created &&
-                         px::io::VerifySignedPackageOverlay(
-                             signedBase, lockedRuntimePatch).valid,
+                         px::io::VerifyPackageOverlay(signedBase, lockedRuntimePatch, px::io::OverlaySignaturePolicy::Required).valid,
                      "direct overlay holds both base runtime and source Player read-only through publication");
         const auto addedLibrary =
             targetRequest.playerExecutable.parent_path() / "late-runtime.dll";
@@ -1522,7 +1509,7 @@ int main() {
                     Write(baseArchive, originalBaseArchive + "x");
 #endif
                 }
-            }, keyFile, {}, {}, {}, true);
+            }, keyFile, {}, {}, true);
 #ifdef _WIN32
         suite.Expect(changedBaseDuringVerification && baseWriteBlocked &&
                          changedBase.planned &&
@@ -1543,7 +1530,7 @@ int main() {
                       "signed overlay is streamed from the plan without a target distribution: " +
                           direct.error);
         const auto directVerified =
-            px::io::VerifySignedPackageOverlay(signedBase, directPatch);
+            px::io::VerifyPackageOverlay(signedBase, directPatch, px::io::OverlaySignaturePolicy::Required);
         suite.Expect(directVerified.valid &&
                          directVerified.targetManifestJson == directPlan.manifestJson &&
                          directVerified.targetContentIndexJson ==
@@ -1554,20 +1541,11 @@ int main() {
             signedBase, root, directPlan, targetRequest.playerExecutable,
             directOptional, {}, keyFile, "adult");
         const auto optionalVerified = optionalCreated.created
-            ? px::io::VerifySignedPackageOverlay(signedBase, directOptional)
+            ? px::io::VerifyPackageOverlay(signedBase, directOptional, px::io::OverlaySignaturePolicy::Required)
             : px::io::PackageOverlayVerification{};
         suite.Expect(optionalCreated.created && optionalVerified.valid &&
                          optionalVerified.optionalPackId == "adult",
                      "direct artifact path can sign an independently enabled optional pack");
-        auto staleBasePlan = directPlan;
-        staleBasePlan.previousManifestSha256 = std::string(64, '0');
-        const auto staleBasePatch = fixture.path / "stale-base-direct-overlay.pdx";
-        suite.Expect(!px::io::CreatePackageOverlayFromPlan(
-                          signedBase, root, staleBasePlan,
-                          targetRequest.playerExecutable, staleBasePatch,
-                          {}, keyFile).created &&
-                         !std::filesystem::exists(staleBasePatch),
-                     "direct overlay requires the exact base manifest used for planning");
         const auto changedSource = root / "Content/Overlay/signed.txt";
         const auto originalSource = Read(changedSource);
         Write(changedSource, std::string(originalSource.size(), 'x'));
@@ -1575,7 +1553,7 @@ int main() {
             fixture.path / "changed-source-concurrent-overlay.pdx";
         const auto changedRequest = px::io::CreatePackageOverlayFromRequest(
             signedBase, targetRequest, changedRequestPath, {}, {}, keyFile,
-            {}, {}, {}, true);
+            {}, {}, true);
         suite.Expect(!changedRequest.planned &&
                          !changedRequest.diagnostics.empty() &&
                          !std::filesystem::exists(changedRequestPath),
@@ -1629,8 +1607,7 @@ int main() {
             signedBase, root, directPlan, targetRequest.playerExecutable,
             brandedPatch, {}, keyFile);
         suite.Expect(branded.created &&
-                         px::io::VerifySignedPackageOverlay(signedBase,
-                                                            brandedPatch).valid,
+                         px::io::VerifyPackageOverlay(signedBase, brandedPatch, px::io::OverlaySignaturePolicy::Required).valid,
                      "direct overlay compares the recorded runtime, not a branded or signed executable: " +
                          branded.error);
         const auto legacyBrandedPatch =
@@ -1691,97 +1668,15 @@ int main() {
                          Read(signedTarget / "Package/content-index.json") ==
                              directPlan.contentIndexJson,
                      "direct overlay documents match a later complete package from the same base");
-        const auto priorUpdates = fixture.path / "SignedDirectUpdates";
-        std::filesystem::create_directories(priorUpdates);
-        std::filesystem::copy_file(directPatch, priorUpdates / "patch.pdx");
-        Write(root / "Content/Overlay/second.txt", "second signed update");
-        auto directSecondRequest = targetRequest;
-        directSecondRequest.requestId = "second-direct-overlay";
-        directSecondRequest.outputDir = fixture.path / "Build/NoSecondTargetDistribution";
-        directSecondRequest.inputs.push_back(Input(root, "Content/Overlay/second.txt"));
-        const auto secondPlan = px::sdk::PlanPackageRequest(
-            directSecondRequest, {}, px::sdk::PackageValidationDepth::AllInputs,
-            directVerified.targetManifestJson);
-        suite.Require(secondPlan.valid,
-                      "second update is planned from the signed prior target");
-        const auto directSecondPatch = fixture.path / "signed-direct-patch2.pdx";
-        const auto secondCreated = px::io::CreatePackageOverlayFromPlan(
-            signedBase, root, secondPlan, directSecondRequest.playerExecutable,
-            directSecondPatch, {}, keyFile, {}, priorUpdates);
-        suite.Require(secondCreated.created && secondCreated.changedResources == 1 &&
-                          !std::filesystem::exists(directSecondRequest.outputDir),
-                      "patch2 is signed from patch1 without a complete v2 distribution: " +
-                          secondCreated.error);
-        const auto secondVerified =
-            px::io::VerifySignedPackageOverlayFromDocuments(
-                directVerified.targetManifestJson,
-                directVerified.targetContentIndexJson, directSecondPatch);
-        suite.Require(secondVerified.valid,
-                      "patch2 verifies against patch1 exact target documents");
-        std::filesystem::copy_file(directSecondPatch, priorUpdates / "patch2.pdx");
-        const auto mainChain = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, priorUpdates);
-        suite.Expect(mainChain.valid && mainChain.mounts.size() == 2 &&
-                         mainChain.targetManifestJson == secondPlan.manifestJson &&
-                         mainChain.targetContentIndexJson == secondPlan.contentIndexJson,
-                     "Player resolver discovers the two direct signed patches in order");
-        Write(root / "Content/Overlay/adult.txt", "optional signed content");
-        auto directAdultRequest = directSecondRequest;
-        directAdultRequest.requestId = "adult-after-direct-chain";
-        directAdultRequest.inputs.push_back(Input(root, "Content/Overlay/adult.txt"));
-        const auto adultPlan = px::sdk::PlanPackageRequest(
-            directAdultRequest, {}, px::sdk::PackageValidationDepth::AllInputs,
-            secondVerified.targetManifestJson);
-        suite.Require(adultPlan.valid,
-                      "optional pack is planned from the latest signed main target");
-        const auto adultAfterChain = fixture.path / "signed-direct-adult-after-chain.pdx";
-        const auto adultCreated = px::io::CreatePackageOverlayFromPlan(
-            signedBase, root, adultPlan, directAdultRequest.playerExecutable,
-            adultAfterChain, {}, keyFile, "adult", priorUpdates);
-        const auto adultVerified = adultCreated.created
-            ? px::io::VerifySignedPackageOverlayFromDocuments(
-                  secondVerified.targetManifestJson,
-                  secondVerified.targetContentIndexJson, adultAfterChain)
-            : px::io::PackageOverlayVerification{};
-        suite.Expect(adultCreated.created && adultVerified.valid &&
-                         adultVerified.optionalPackId == "adult",
-                     "adult pack signs against patch2 and remains independently optional");
-        const auto brokenUpdates = fixture.path / "BrokenDirectUpdates";
-        std::filesystem::create_directories(brokenUpdates);
-        Write(brokenUpdates / "patch.pdx", "damaged prior patch");
-        const auto blockedPatch = fixture.path / "blocked-direct-patch2.pdx";
-        suite.Expect(!px::io::CreatePackageOverlayFromPlan(
-                          signedBase, root, secondPlan,
-                          directSecondRequest.playerExecutable, blockedPatch,
-                          {}, keyFile, {}, brokenUpdates).created &&
-                         !std::filesystem::exists(blockedPatch),
-                     "a damaged preceding patch cannot authorize patch2");
-        const auto racedUpdates = fixture.path / "RacedDirectUpdates";
-        std::filesystem::create_directories(racedUpdates);
-        std::filesystem::copy_file(directPatch, racedUpdates / "patch.pdx");
-        bool priorChanged = false;
-        const auto racedPatch = fixture.path / "raced-direct-patch2.pdx";
-        const auto raced = px::io::CreatePackageOverlayFromPlan(
-            signedBase, root, secondPlan,
-            directSecondRequest.playerExecutable, racedPatch,
-            [&](const std::string_view phase, const std::uint64_t,
-                const std::uint64_t, const std::uint64_t) {
-                if (phase == "plan-changed" && !priorChanged) {
-                    Write(racedUpdates / "patch.pdx", "changed during creation");
-                    priorChanged = true;
-                }
-            }, keyFile, {}, racedUpdates);
-        suite.Expect(priorChanged && !raced.created &&
-                         !std::filesystem::exists(racedPatch),
-                     "patch2 is not published if its signed predecessor changes during writing");
+        // A game packed with a publisher key loads only overlays signed with it.
         const auto patch = fixture.path / "signed-overlay.pdx";
         const auto created = px::io::CreatePackageOverlay(
             signedBase, signedTarget, patch, {}, keyFile);
         suite.Require(created.created, "signed overlay is created: " + created.error);
-        const auto verified = px::io::VerifySignedPackageOverlay(signedBase, patch);
+        const auto verified = px::io::VerifyPackageOverlay(signedBase, patch);
         suite.Expect(verified.valid && verified.changedResources == 1,
                      "signed overlay validates its publisher and changed content");
-        suite.Expect(!px::io::VerifySignedPackageOverlay(output, patch).valid,
+        suite.Expect(!px::io::VerifyPackageOverlay(output, patch).valid,
                      "signed overlay rejects a different exact base");
         px::io::Archive signedArchive;
         suite.Require(signedArchive.Open(px::PathToUtf8(patch)),
@@ -1798,9 +1693,8 @@ int main() {
         tamperedBytes[signatureOffset] ^= 1;
         const auto tamperedPatch = fixture.path / "tampered-signed-overlay.pdx";
         Write(tamperedPatch, tamperedBytes);
-        suite.Expect(!px::io::VerifySignedPackageOverlay(
-                          signedBase, tamperedPatch).valid,
-                     "signed verifier rejects a modified signature");
+        suite.Expect(!px::io::VerifyPackageOverlay(signedBase, tamperedPatch).valid,
+                     "the verifier rejects a modified signature");
         const auto wrongKeys = px::io::GenerateOverlaySigningKeyPair();
         suite.Require(wrongKeys.has_value(), "second P-256 key pair is generated");
         const auto wrongKeyFile = fixture.path / "wrong-private-key.txt";
@@ -1811,173 +1705,238 @@ int main() {
         suite.Expect(!rejected.created && !std::filesystem::exists(wrongPatch),
                      "signer cannot publish with a key other than the pinned key");
         const auto unsignedPatch = fixture.path / "unsigned-pinned-overlay.pdx";
-        suite.Require(px::io::CreatePackageOverlay(
-                          signedBase, signedTarget, unsignedPatch).created,
-                      "explicit unsigned overlay can be created for inspection");
-        suite.Expect(!px::io::VerifySignedPackageOverlay(
-                          signedBase, unsignedPatch).valid,
-                     "Player signed verifier rejects an unsigned overlay");
+        const auto unsignedRefused = px::io::CreatePackageOverlay(
+            signedBase, signedTarget, unsignedPatch);
+        suite.Expect(!unsignedRefused.created &&
+                         unsignedRefused.error.find("publisher key") != std::string::npos &&
+                         !std::filesystem::exists(unsignedPatch),
+                     "a game that pins a publisher key gets no unsigned overlay");
 
-        Write(root / "Content/Overlay/signed-second.txt", "second update");
-        const auto secondTarget = fixture.path / "Build/SignedOverlaySecondTarget";
-        auto secondRequest = targetRequest;
-        secondRequest.outputDir = secondTarget;
-        secondRequest.inputs.push_back(Input(root, "Content/Overlay/signed-second.txt"));
-        suite.Require(px::sdk::RunPackager(secondRequest).Completed(),
-                      "second target distribution is built");
-        const auto secondPatch = fixture.path / "second-signed-overlay.pdx";
-        suite.Require(px::io::CreatePackageOverlay(
-                          signedTarget, secondTarget, secondPatch, {}, keyFile)
-                          .created,
-                      "second exact-base update is signed");
-        const auto fromDocuments =
-            px::io::VerifySignedPackageOverlayFromDocuments(
-                verified.targetManifestJson, verified.targetContentIndexJson,
-                secondPatch);
-        suite.Expect(fromDocuments.valid &&
-                         fromDocuments.changedResources == 1,
-                     "second update verifies against the first signed target documents");
+        // Updates are cumulative: v3 is built against the released base too,
+        // from the artifact or from a complete v3 distribution, and the two
+        // agree because no package depends on an earlier one.
+        Write(root / "Content/Overlay/second.txt", "second signed update");
+        const auto v3Target = fixture.path / "Build/SignedOverlayV3";
+        auto v3Request = targetRequest;
+        v3Request.requestId = "cumulative-v3";
+        v3Request.outputDir = v3Target;
+        v3Request.inputs.push_back(Input(root, "Content/Overlay/second.txt"));
+        const auto v3Plan = px::sdk::PlanPackageRequest(
+            v3Request, {}, px::sdk::PackageValidationDepth::AllInputs);
+        suite.Require(v3Plan.valid, "v3 is planned from the artifact");
+        const auto v3Patch = fixture.path / "signed-v3-update.pdx";
+        const auto v3Created = px::io::CreatePackageOverlayFromPlan(
+            signedBase, root, v3Plan, v3Request.playerExecutable, v3Patch, {}, keyFile);
+        suite.Require(v3Created.created && v3Created.changedResources == 2,
+                      "the v3 update carries every change since the base: " + v3Created.error);
+        suite.Require(px::sdk::RunPackager(v3Request).Completed(),
+                      "a complete v3 distribution is built");
+        const auto v3Verified = px::io::VerifyPackageOverlay(signedBase, v3Patch);
+        suite.Expect(v3Verified.valid &&
+                         v3Verified.targetManifestJson == Read(v3Target / "Package/manifest.json") &&
+                         v3Verified.targetContentIndexJson ==
+                             Read(v3Target / "Package/content-index.json"),
+                     "a cumulative update has the documents of a complete v3 package");
+        const auto v3FromDistributions = fixture.path / "signed-v3-from-distributions.pdx";
+        suite.Expect(px::io::CreatePackageOverlay(signedBase, v3Target, v3FromDistributions,
+                                                  {}, keyFile).created &&
+                         px::io::VerifyPackageOverlay(signedBase, v3FromDistributions)
+                                 .changedResources == 2,
+                     "the distribution-to-distribution update is cumulative too");
+        const auto onUpdate = fixture.path / "main-update-on-update.pdx";
+        const auto mainOnUpdate = px::io::CreatePackageOverlayFromPlan(
+            signedBase, root, v3Plan, v3Request.playerExecutable, onUpdate, {}, keyFile,
+            {}, patch);
+        suite.Expect(!mainOnUpdate.created &&
+                         mainOnUpdate.error.find("released base") != std::string::npos,
+                     "a game update cannot be built on another update");
+
+        // Installing update N replaces update N-1: the Player loads update.pdx.
         const auto updates = fixture.path / "SignedUpdates";
         std::filesystem::create_directories(updates);
-        std::filesystem::copy_file(patch, updates / "z-patch.pdx");
-        std::filesystem::copy_file(secondPatch, updates / "a-patch2.pdx");
-        const auto chain = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates);
-        const auto finalManifest = px::sdk::detail::ParsePackageManifest(
-            Read(secondTarget / "Package/manifest.json"));
-        const auto baseManifest = px::sdk::detail::ParsePackageManifest(
-            Read(signedBase / "Package/manifest.json"));
-        const auto firstManifest = px::sdk::detail::ParsePackageManifest(
+        std::filesystem::copy_file(patch, updates / "update.pdx");
+        const auto v2Manifest = px::sdk::detail::ParsePackageManifest(
             Read(signedTarget / "Package/manifest.json"));
-        suite.Expect(chain.valid && chain.mounts.size() == 2 &&
-                         chain.mounts[0].path.filename() == "z-patch.pdx" &&
-                         chain.mounts[1].path.filename() == "a-patch2.pdx" &&
-                         finalManifest.Valid() &&
-                         px::sdk::detail::ParsePackageManifest(
-                             chain.targetManifestJson)
-                                 .manifest.packageFingerprint ==
-                             finalManifest.manifest.packageFingerprint,
-                     "update chain follows signed exact-base dependencies, not filenames");
-        suite.Expect(baseManifest.Valid() && firstManifest.Valid() &&
-                         chain.compatibleSaveFingerprints ==
-                             std::vector<std::string>{
-                                 baseManifest.manifest.packageFingerprint,
-                                 firstManifest.manifest.packageFingerprint},
-                     "signed same-version ancestors remain eligible for save loading");
-        std::filesystem::copy_file(unsignedPatch, updates / "unsigned.pdx");
-        const auto withUnsigned = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates);
-        suite.Expect(withUnsigned.valid && withUnsigned.mounts.size() == 2 &&
-                         withUnsigned.ignoredFiles.size() == 1,
-                     "unsigned file is ignored without hiding a valid chain");
-        px::io::Archive mainArchive;
-        suite.Require(mainArchive.Open(px::PathToUtf8(patch)),
-                      "signed PDX opens for an exact-base signature check");
-        const auto signedSignature = mainArchive.Read(
-            px::io::kPackageOverlaySignatureUri);
-        suite.Require(signedSignature && signedSignature->size() == 64,
-                      "signed PDX has a publisher signature");
-        auto damagedMainBytes = Read(patch);
-        const auto signedSignatureOffset = damagedMainBytes.find(std::string(
-            signedSignature->begin(), signedSignature->end()));
-        suite.Require(signedSignatureOffset != std::string::npos,
-                      "main signature can be located in the PDX fixture");
-        damagedMainBytes[signedSignatureOffset] ^= 1;
-        Write(updates / "bad-signature.pdx", damagedMainBytes);
-        const auto withDamagedMain = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates);
-        suite.Expect(withDamagedMain.valid &&
-                         withDamagedMain.mounts.size() == 2 &&
-                         withDamagedMain.ignoredFiles.size() == 2,
-                     "matching base hint cannot bypass the main update signature");
-        std::filesystem::remove(updates / "bad-signature.pdx");
+        const auto v3Manifest = px::sdk::detail::ParsePackageManifest(
+            Read(v3Target / "Package/manifest.json"));
+        const auto withV2 = px::io::ResolvePackageOverlays(signedBase, updates);
+        suite.Expect(withV2.valid && withV2.updateApplied && withV2.mounts.size() == 1 &&
+                         withV2.mainPackageFingerprint == v2Manifest.manifest.packageFingerprint,
+                     "update.pdx applies over the base");
+        std::filesystem::copy_file(v3Patch, updates / "update.pdx",
+                                   std::filesystem::copy_options::overwrite_existing);
+        std::filesystem::copy_file(patch, updates / "older-update.pdx");
+        const auto withV3 = px::io::ResolvePackageOverlays(signedBase, updates);
+        suite.Expect(withV3.valid && withV3.mounts.size() == 1 &&
+                         withV3.mounts.front().path.filename() == "update.pdx" &&
+                         withV3.mainPackageFingerprint == v3Manifest.manifest.packageFingerprint &&
+                         withV3.targetManifest &&
+                         withV3.targetManifest->packageFingerprint ==
+                             v3Manifest.manifest.packageFingerprint &&
+                         withV3.ignored.size() == 1 &&
+                         withV3.ignored.front().find("only update.pdx") != std::string::npos,
+                     "the replacing update supersedes the earlier one, which is not loaded");
+        std::filesystem::remove(updates / "older-update.pdx");
+        Write(updates / "update.pdx", tamperedBytes);
+        const auto damaged = px::io::ResolvePackageOverlays(signedBase, updates);
+        suite.Expect(damaged.valid && !damaged.updateApplied && damaged.mounts.empty() &&
+                         damaged.ignored.size() == 1,
+                     "a damaged update.pdx is left out and the base still starts");
+        std::filesystem::copy_file(v3Patch, updates / "update.pdx",
+                                   std::filesystem::copy_options::overwrite_existing);
 
+        // An optional pack of a signed game is signed too, on the update or the base.
         Write(root / "Content/Overlay/adult.txt", "optional adult content");
-        const auto adultTarget = fixture.path / "Build/SignedOverlayAdultTarget";
-        auto adultRequest = secondRequest;
-        adultRequest.outputDir = adultTarget;
+        auto adultRequest = v3Request;
+        adultRequest.requestId = "adult-on-v3";
+        adultRequest.outputDir = fixture.path / "Build/NoAdultDistribution";
         adultRequest.inputs.push_back(Input(root, "Content/Overlay/adult.txt"));
-        suite.Require(px::sdk::RunPackager(adultRequest).Completed(),
-                      "optional target distribution is built");
+        const auto adultPlan = px::sdk::PlanPackageRequest(
+            adultRequest, {}, px::sdk::PackageValidationDepth::AllInputs);
+        suite.Require(adultPlan.valid, "the optional pack is planned on v3");
         const auto adultPatch = fixture.path / "adult.pdx";
-        suite.Require(px::io::CreatePackageOverlay(
-                          secondTarget, adultTarget, adultPatch, {}, keyFile,
-                          "adult").created,
-                      "adult pack is signed with an explicit optional ID");
+        const auto adultCreated = px::io::CreatePackageOverlayFromPlan(
+            signedBase, root, adultPlan, adultRequest.playerExecutable, adultPatch, {},
+            keyFile, "adult", v3Patch);
+        suite.Require(adultCreated.created && adultCreated.changedResources == 1,
+                      "the adult pack is built on the v3 update: " + adultCreated.error);
+        const auto unsignedAdult = fixture.path / "unsigned-adult.pdx";
+        suite.Expect(!px::io::CreatePackageOverlayFromPlan(
+                          signedBase, root, adultPlan, adultRequest.playerExecutable,
+                          unsignedAdult, {}, {}, "adult", v3Patch).created,
+                     "an optional pack of a signed game needs the signing key");
         std::filesystem::copy_file(adultPatch, updates / "adult.pdx");
-        const auto disabledAdult = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates);
-        suite.Expect(disabledAdult.valid && disabledAdult.mounts.size() == 2 &&
-                         disabledAdult.optionalPackId.empty() &&
-                         disabledAdult.ignoredFiles.size() == 1,
-                     "installed optional pack stays off by default");
-        const auto enabledAdult = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates, "adult");
-        const auto adultManifest = px::sdk::detail::ParsePackageManifest(
-            Read(adultTarget / "Package/manifest.json"));
-        suite.Expect(enabledAdult.valid && enabledAdult.mounts.size() == 3 &&
-                         enabledAdult.mounts.back().path.filename() == "adult.pdx" &&
-                         enabledAdult.optionalPackId == "adult" &&
-                         enabledAdult.mainPackageFingerprint ==
-                             finalManifest.manifest.packageFingerprint &&
-                         adultManifest.Valid() &&
-                         px::sdk::detail::ParsePackageManifest(
-                             enabledAdult.targetManifestJson)
-                                 .manifest.packageFingerprint ==
-                             adultManifest.manifest.packageFingerprint,
-                     "enabled optional pack mounts after updates without changing save identity");
-        const auto otherOptional = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates, "other");
-        suite.Expect(otherOptional.valid && otherOptional.mounts.size() == 2,
-                     "an unrelated optional selection leaves the main chain intact");
-        px::io::Archive adultArchive;
-        suite.Require(adultArchive.Open(px::PathToUtf8(adultPatch)),
-                      "optional PDX opens for a damaged-signature check");
-        const auto adultSignature = adultArchive.Read(
-            px::io::kPackageOverlaySignatureUri);
-        suite.Require(adultSignature && adultSignature->size() == 64,
-                      "optional PDX has a publisher signature");
+        const auto adultOff = px::io::ResolvePackageOverlays(signedBase, updates);
+        suite.Expect(adultOff.valid && adultOff.mounts.size() == 1 && adultOff.ignored.empty() &&
+                         adultOff.optionalPackIds.empty(),
+                     "an installed optional pack stays off until the player enables it");
+        const auto adultOn = px::io::ResolvePackageOverlays(signedBase, updates, {"adult"});
+        suite.Expect(adultOn.valid && adultOn.mounts.size() == 2 &&
+                         adultOn.mounts.back().path.filename() == "adult.pdx" &&
+                         adultOn.optionalPackIds == std::vector<std::string>{"adult"} &&
+                         adultOn.mainPackageFingerprint == v3Manifest.manifest.packageFingerprint,
+                     "an enabled optional pack mounts after the update");
         auto adultBytes = Read(adultPatch);
-        const auto adultSignatureOffset = adultBytes.find(std::string(
-            adultSignature->begin(), adultSignature->end()));
-        suite.Require(adultSignatureOffset != std::string::npos,
-                      "optional signature can be located in the PDX fixture");
-        adultBytes[adultSignatureOffset] ^= 1;
+        px::io::Archive adultArchive;
+        suite.Require(adultArchive.Open(px::PathToUtf8(adultPatch)), "the adult PDX opens");
+        const auto adultSignature = adultArchive.Read(px::io::kPackageOverlaySignatureUri);
+        suite.Require(adultSignature && adultSignature->size() == 64, "the adult PDX is signed");
+        adultBytes[adultBytes.find(std::string(adultSignature->begin(), adultSignature->end()))] ^= 1;
         Write(updates / "adult.pdx", adultBytes);
-        const auto damagedDisabled = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates);
-        suite.Expect(damagedDisabled.valid &&
-                         damagedDisabled.mounts.size() == 2 &&
-                         damagedDisabled.ignoredFiles.size() == 1,
-                     "disabled optional pack does not block main updates");
-        const auto damagedEnabled = px::io::ResolveSignedPackageOverlayChain(
-            signedBase, updates, "adult");
-        suite.Expect(damagedEnabled.valid &&
-                         damagedEnabled.mounts.size() == 2 &&
-                         damagedEnabled.ignoredFiles.size() == 2,
-                     "enabled optional pack with a bad signature is ignored");
-        suite.Expect(!px::io::CreatePackageOverlay(
-                          secondTarget, adultTarget,
-                          fixture.path / "unsigned-adult.pdx", {}, {}, "adult")
-                          .created,
-                     "optional pack cannot be published without a signature");
+        const auto damagedAdult = px::io::ResolvePackageOverlays(signedBase, updates, {"adult"});
+        suite.Expect(damagedAdult.valid && damagedAdult.mounts.size() == 1 &&
+                         damagedAdult.updateApplied && damagedAdult.ignored.size() == 1,
+                     "an optional pack with a bad signature is left out; the update still loads");
+    });
 
-        Write(root / "Content/Overlay/branch.txt", "ambiguous branch");
-        const auto branchTarget = fixture.path / "Build/SignedOverlayBranch";
-        auto branchRequest = FixtureRequest(root, branchTarget);
-        branchRequest.publisherPublicKey = keys->publicKeyHex;
-        branchRequest.inputs.push_back(Input(root, "Content/Overlay/branch.txt"));
-        suite.Require(px::sdk::RunPackager(branchRequest).Completed(),
-                      "alternative signed target distribution is built");
-        const auto branchPatch = fixture.path / "branch-signed-overlay.pdx";
-        suite.Require(px::io::CreatePackageOverlay(
-                          signedBase, branchTarget, branchPatch, {}, keyFile)
-                          .created,
-                      "alternative signed update is built");
-        std::filesystem::copy_file(branchPatch, updates / "branch.pdx");
-        suite.Expect(!px::io::ResolveSignedPackageOverlayChain(
-                          signedBase, updates).valid,
-                     "two valid updates from the same base are rejected as ambiguous");
+    suite.Run("OptionalPacks_LoadAfterTheUpdateInIdOrder", [&] {
+        // A game packed without a publisher key: signing is optional.
+        const auto packBase = fixture.path / "Build/PackBase";
+        auto baseRequest = FixtureRequest(root, packBase);
+        baseRequest.requestId = "optional-pack-base";
+        suite.Require(px::sdk::RunPackager(baseRequest).Completed(), "the unsigned base is built");
+        const auto plan = [&](px::sdk::PackageRequest request) {
+            return px::sdk::PlanPackageRequest(request, {}, px::sdk::PackageValidationDepth::AllInputs);
+        };
+        const auto withInput = [&](px::sdk::PackageRequest request, const std::string& uri,
+                                   const std::string& id) {
+            request.requestId = id;
+            request.outputDir = fixture.path / ("Build/NoDistribution-" + id);
+            request.inputs.push_back(Input(root, uri));
+            return request;
+        };
+        const auto overlayFrom = [&](const px::sdk::PackagePlanResult& planned,
+                                     const std::filesystem::path& out, const std::string& id,
+                                     const std::filesystem::path& on = {}) {
+            return px::io::CreatePackageOverlayFromPlan(packBase, root, planned,
+                                                        baseRequest.playerExecutable, out, {}, {},
+                                                        id, on);
+        };
+        const auto updates = fixture.path / "PackUpdates";
+        std::filesystem::create_directories(updates);
+
+        // The update adds Content/Overlay/update.txt, unsigned.
+        Write(root / "Content/Overlay/update.txt", "update content");
+        const auto updateRequest = withInput(baseRequest, "Content/Overlay/update.txt", "pack-update");
+        const auto updatePlan = plan(updateRequest);
+        const auto update = updates / "update.pdx";
+        const auto updateCreated = overlayFrom(updatePlan, update, {});
+        suite.Require(updatePlan.valid && updateCreated.created,
+                      "an unsigned update is built for a game without a publisher key: " +
+                          updateCreated.error);
+        suite.Expect(!px::io::VerifyPackageOverlay(packBase, update,
+                                                   px::io::OverlaySignaturePolicy::Required).valid &&
+                         px::io::VerifyPackageOverlay(packBase, update).valid,
+                     "the Player loads it; --require-signature still refuses it");
+
+        // alpha: built on the base, changes only its own resource.
+        Write(root / "Content/Overlay/shared.txt", "from alpha");
+        const auto alphaPlan = plan(withInput(baseRequest, "Content/Overlay/shared.txt", "alpha"));
+        const auto alphaCreated = overlayFrom(alphaPlan, updates / "alpha.pdx", "alpha");
+        // beta: built on the update; replaces the same resource and the title.
+        Write(root / "Content/Overlay/shared.txt", "from beta");
+        auto betaRequest = withInput(updateRequest, "Content/Overlay/shared.txt", "beta");
+        betaRequest.title = "Beta title";
+        const auto betaCreated = overlayFrom(plan(betaRequest), updates / "beta.pdx", "beta", update);
+        // clash: built on the base, but changes what the update changes.
+        Write(root / "Content/Overlay/update.txt", "clashing content");
+        const auto clashCreated = overlayFrom(
+            plan(withInput(baseRequest, "Content/Overlay/update.txt", "clash")),
+            updates / "clash.pdx", "clash");
+        Write(root / "Content/Overlay/update.txt", "update content");
+        suite.Require(alphaCreated.created && betaCreated.created && clashCreated.created,
+                      "three unsigned optional packs are built: " + alphaCreated.error +
+                          betaCreated.error + clashCreated.error);
+
+        const auto none = px::io::ResolvePackageOverlays(packBase, updates);
+        suite.Expect(none.valid && none.mounts.size() == 1 && none.ignored.empty(),
+                     "packs nobody enabled are not loaded and not reported");
+        const auto all = px::io::ResolvePackageOverlays(packBase, updates,
+                                                        {"clash", "beta", "alpha"});
+        const auto updateManifest = px::sdk::detail::ParsePackageManifest(updatePlan.manifestJson);
+        suite.Expect(all.valid && all.mounts.size() == 3 &&
+                         all.mounts[0].path.filename() == "update.pdx" &&
+                         all.mounts[1].path.filename() == "alpha.pdx" &&
+                         all.mounts[2].path.filename() == "beta.pdx" &&
+                         all.optionalPackIds == std::vector<std::string>{"alpha", "beta"},
+                     "the base, then the update, then the packs by ascending ID");
+        suite.Expect(all.ignored.size() == 1 &&
+                         all.ignored.front().find("clash.pdx") == 0 &&
+                         all.ignored.front().find("rebuild it against the update") !=
+                             std::string::npos,
+                     "a pack built on the base that changes what the update changes is left out");
+        suite.Expect(all.targetManifest && all.targetManifest->title == "Beta title" &&
+                         all.targetManifest->packageFingerprint ==
+                             updateManifest.manifest.packageFingerprint &&
+                         all.mainPackageFingerprint == updateManifest.manifest.packageFingerprint,
+                     "a pack's manifest changes merge in; the update stays the save identity");
+        const auto key = px::crypto::DeriveKey(
+            px::sdk::detail::ParsePackageManifest(Read(packBase / "Package/manifest.json"))
+                .manifest.archiveKey);
+        px::io::VFS vfs;
+        bool mounted = vfs.MountArchive((packBase / "Content.pdx").string(), &key);
+        for (const auto& mount : all.mounts)
+            mounted = mounted && vfs.MountArchive(px::PathToUtf8(mount.path), nullptr,
+                                                  px::io::ArchiveMountPriority::Overlay,
+                                                  mount.tombstones);
+        suite.Expect(mounted && vfs.ReadText("Content/Overlay/shared.txt") == "from beta" &&
+                         vfs.ReadText("Content/Overlay/update.txt") == "update content",
+                     "the later pack wins a resource both replace; the clashing pack is not mounted");
+
+        std::filesystem::copy_file(updates / "alpha.pdx", updates / "alpha-copy.pdx");
+        const auto ambiguous = px::io::ResolvePackageOverlays(packBase, updates, {"alpha", "beta"});
+        suite.Expect(ambiguous.valid &&
+                         ambiguous.optionalPackIds == std::vector<std::string>{"beta"} &&
+                         ambiguous.ignored.size() == 2,
+                     "two files with one pack ID leave that pack out, and only that pack");
+        std::filesystem::remove(updates / "alpha-copy.pdx");
+        std::filesystem::remove(update);
+        const auto noUpdate = px::io::ResolvePackageOverlays(packBase, updates, {"alpha", "beta"});
+        suite.Expect(noUpdate.valid && !noUpdate.updateApplied &&
+                         noUpdate.optionalPackIds == std::vector<std::string>{"alpha"} &&
+                         noUpdate.ignored.size() == 1 &&
+                         noUpdate.ignored.front().find("another release") != std::string::npos,
+                     "without the update, a pack built on the base still loads and one built on the update does not");
     });
 
     suite.Run("StableArchiveShardsMountAndReuseTheirOwnCaches", [&] {
@@ -2278,282 +2237,6 @@ int main() {
                          !std::filesystem::exists(repeatOutput /
                                                   ".pdx-work"),
                      "entry transform scratch data is removed before promotion");
-    });
-
-    suite.Run("ContentUpgradePreservesAndReadsLegacyUserData", [&] {
-        const auto upgradeOutput = fixture.path / "Build/PersistenceUpgrade";
-        auto versionOne = FixtureRequest(root, upgradeOutput);
-        versionOne.requestId = "persistence-upgrade-v1";
-        const auto first = px::sdk::RunPackager(versionOne);
-        suite.Require(first.Completed(), "version-one package completes");
-
-        const auto manifestPath = upgradeOutput / "Package/manifest.json";
-        auto legacyManifest = nlohmann::json::parse(Read(manifestPath));
-        const std::string legacyFingerprint =
-            legacyManifest.at("packageFingerprint").get<std::string>();
-        const std::string legacySecret =
-            legacyManifest.at("encryption").at("archiveKey").get<std::string>();
-        legacyManifest.erase("persistence");
-        Write(manifestPath, legacyManifest.dump());
-        const auto parsedLegacy = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Require(parsedLegacy.Valid() &&
-                          parsedLegacy.manifest.persistenceKeyId.empty(),
-                      "pre-stable-key package manifest remains a readable legacy fixture");
-
-        const auto legacyKey =
-            px::progress::DeriveLegacyPersistenceKey(legacySecret);
-        const auto saveDirectory = upgradeOutput / "Save";
-        px::progress::GlobalProfile profile;
-        profile.MarkSeen("v1#line");
-        profile.SetVariable("ending", px::Variant("alice"));
-        suite.Require(px::progress::SaveGlobalProfile(
-                          profile, (saveDirectory / "profile.dat").string(),
-                          &legacyKey),
-                      "version-one profile is written with its package key");
-        px::progress::GameSettings settings;
-        settings.language = "ja-JP";
-        settings.textSpeedMs = 21;
-        suite.Require(settings.Save(
-                          (saveDirectory / "config.dat").string(), &legacyKey),
-                      "version-one settings are written with their package key");
-        px::progress::SaveSnapshot snapshot;
-        snapshot.gameId = versionOne.gameId;
-        snapshot.packageFingerprint = legacyFingerprint;
-        snapshot.contentVersion = versionOne.contentVersion;
-        snapshot.saveVersion = versionOne.saveVersion;
-        snapshot.anchor = {"99999999-9999-4999-8999-999999999999",
-                           "line-1", "line-1"};
-        snapshot.scriptPath = versionOne.startScript;
-        snapshot.vm.scriptPath = versionOne.startScript;
-        snapshot.chapter = "v1";
-        px::progress::SaveSystem oldSaves;
-        oldSaves.Configure(saveDirectory.string(), &legacyKey);
-        suite.Require(oldSaves.Save(2, snapshot),
-                      "version-one slot is written with its package key");
-        const std::string profileBytes =
-            Read(saveDirectory / "profile.dat");
-        const std::string settingsBytes =
-            Read(saveDirectory / "config.dat");
-        const std::string slotBytes = Read(oldSaves.SlotPath(2));
-
-        const auto storyPath = root / "Story/Entry.pxstory";
-        const std::string originalStory = Read(storyPath);
-        const auto projectPath = root / "project.pxproject";
-        const std::string originalProject = Read(projectPath);
-        auto upgradedProject = nlohmann::json::parse(originalProject);
-        upgradedProject["contentVersion"] = "fixture-v2";
-        Write(storyPath, originalStory + "\n; content upgrade\n");
-        Write(projectPath, upgradedProject.dump());
-        const auto standaloneOutput =
-            fixture.path / "Build/PersistenceStandaloneUpgrade";
-        auto standaloneUpgrade = FixtureRequest(root, standaloneOutput);
-        standaloneUpgrade.requestId = "persistence-standalone-upgrade-v2";
-        standaloneUpgrade.contentVersion = "fixture-v2";
-        standaloneUpgrade.cacheSourceDir = upgradeOutput;
-        const auto legacyArchiveFingerprint =
-            px::sdk::ComputePackageFingerprint(upgradeOutput / "Content.pdx");
-        suite.Require(px::sdk::RunPackager(standaloneUpgrade).Completed(),
-                      "standalone content upgrade can read a separate old distribution");
-        const auto standaloneManifest = px::sdk::detail::ParsePackageManifest(
-            Read(standaloneOutput / "Package/manifest.json"));
-        suite.Require(standaloneManifest.Valid() &&
-                          standaloneManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                          standaloneManifest.manifest.legacyPersistenceReaders.front().secret ==
-                              legacySecret,
-                      "standalone distribution inherits the old persistence reader");
-        const auto standaloneKey = px::progress::DeriveGameDataPersistenceKey(
-            standaloneManifest.manifest.persistenceDataId);
-        std::vector<px::crypto::Key> standaloneFallbackKeys;
-        for (const auto& reader :
-             standaloneManifest.manifest.legacyPersistenceReaders) {
-            standaloneFallbackKeys.push_back(
-                px::progress::DeriveLegacyPersistenceKey(reader.secret));
-        }
-        px::progress::SaveSystem standaloneSaves;
-        standaloneSaves.Configure(saveDirectory.string(), &standaloneKey,
-                                  standaloneFallbackKeys);
-        const auto standaloneSlot = standaloneSaves.Load(2);
-        suite.Expect(standaloneSlot && standaloneSlot->chapter == "v1" &&
-                         Read(manifestPath) == legacyManifest.dump() &&
-                         px::sdk::ComputePackageFingerprint(
-                             upgradeOutput / "Content.pdx") ==
-                             legacyArchiveFingerprint,
-                     "standalone upgrade reads an old encrypted slot without changing the old package");
-        auto versionTwo = FixtureRequest(root, upgradeOutput);
-        versionTwo.requestId = "persistence-upgrade-v2";
-        versionTwo.contentVersion = "fixture-v2";
-        const auto second = px::sdk::RunPackager(versionTwo);
-        Write(storyPath, originalStory);
-        Write(projectPath, originalProject);
-        suite.Require(second.Completed(), "content-upgraded package completes");
-
-        const auto currentManifest = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Require(currentManifest.Valid(),
-                      "upgraded package publishes a valid persistence contract");
-        suite.Expect(
-            currentManifest.manifest.packageFingerprint != legacyFingerprint &&
-                currentManifest.manifest.persistenceDataId == versionTwo.gameId &&
-                currentManifest.manifest.persistenceKeyId ==
-                    px::progress::kGameDataPersistenceKeyId &&
-                currentManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                currentManifest.manifest.legacyPersistenceReaders.front().secret ==
-                    legacySecret,
-            "content identity changes while stable data identity retains the v1 reader");
-        suite.Require(
-            Read(saveDirectory / "profile.dat") == profileBytes &&
-                Read(saveDirectory / "config.dat") == settingsBytes &&
-                Read(oldSaves.SlotPath(2)) == slotBytes,
-            "atomic output promotion preserves profile, settings, and slot bytes");
-
-        const auto stableKey = px::progress::DeriveGameDataPersistenceKey(
-            currentManifest.manifest.persistenceDataId);
-        std::vector<px::crypto::Key> fallbackKeys;
-        for (const auto& reader :
-             currentManifest.manifest.legacyPersistenceReaders) {
-            fallbackKeys.push_back(
-                px::progress::DeriveLegacyPersistenceKey(reader.secret));
-        }
-        px::progress::GlobalProfile upgradedProfile;
-        px::progress::GameSettings upgradedSettings;
-        px::progress::SaveSystem upgradedSaves;
-        upgradedSaves.Configure(saveDirectory.string(), &stableKey,
-                                fallbackKeys);
-        const auto upgradedSlot = upgradedSaves.Load(2);
-        suite.Expect(
-            px::progress::LoadGlobalProfileWithFallback(
-                upgradedProfile, (saveDirectory / "profile.dat").string(),
-                &stableKey, fallbackKeys) ==
-                    px::progress::PersistLoadStatus::Loaded &&
-                upgradedProfile.HasSeen("v1#line") &&
-                upgradedProfile.Variable("ending") &&
-                upgradedSettings.LoadWithFallback(
-                    (saveDirectory / "config.dat").string(), &stableKey,
-                    fallbackKeys) == px::progress::PersistLoadStatus::Loaded &&
-                upgradedSettings.language == "ja-JP" && upgradedSlot &&
-                upgradedSlot->chapter == "v1",
-            "upgraded package readers recover all version-one user data before migration");
-
-        const std::string priorFingerprint =
-            currentManifest.manifest.packageFingerprint;
-        Write(storyPath, originalStory + "\n; same-version release\n");
-        Write(projectPath, upgradedProject.dump());
-        auto sameVersion = FixtureRequest(root, upgradeOutput);
-        sameVersion.requestId = "persistence-same-version-v2";
-        sameVersion.contentVersion = "fixture-v2";
-        suite.Require(px::sdk::RunPackager(sameVersion).Completed(),
-                      "same-version replacement package completes");
-        const auto replacementManifest = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Require(replacementManifest.Valid() &&
-                          replacementManifest.manifest.packageFingerprint !=
-                              priorFingerprint &&
-                          replacementManifest.manifest.compatibleSaveFingerprints ==
-                              std::vector<std::string>{priorFingerprint},
-                      "same-version replacement records the former save identity");
-        suite.Require(px::sdk::RunPackager(sameVersion).Completed(),
-                      "repeating an unchanged package completes");
-        const auto repeatedManifest = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Expect(repeatedManifest.Valid() &&
-                         repeatedManifest.manifest.compatibleSaveFingerprints ==
-                             std::vector<std::string>{priorFingerprint},
-                     "repeating an unchanged package does not grow save ancestry");
-        auto stagedSameVersion = sameVersion;
-        stagedSameVersion.requestId = "persistence-cli-staging-v2";
-        stagedSameVersion.outputDir = fixture.path / "Build/PersistenceStaged";
-        stagedSameVersion.cacheSourceDir = upgradeOutput;
-        suite.Require(px::sdk::RunPackager(stagedSameVersion).Completed(),
-                      "CLI-style staging retains its previous distribution source");
-        const auto stagedManifest = px::sdk::detail::ParsePackageManifest(
-            Read(stagedSameVersion.outputDir / "Package/manifest.json"));
-        suite.Expect(stagedManifest.Valid() &&
-                         stagedManifest.manifest.compatibleSaveFingerprints ==
-                             std::vector<std::string>{priorFingerprint} &&
-                         stagedManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                         stagedManifest.manifest.legacyPersistenceReaders.front().secret ==
-                             legacySecret,
-                     "CLI-style staging carries both save ancestry and legacy keys");
-
-        // A new output folder has no previous distribution to discover; the
-        // project's recorded lineage must carry the same save identity.
-        auto freshOutput = sameVersion;
-        freshOutput.requestId = "persistence-fresh-output";
-        freshOutput.outputDir = fixture.path / "Build/PersistenceFresh";
-        suite.Require(px::sdk::RunPackager(freshOutput).Completed(),
-                      "a same-version package into a new folder completes");
-        const auto forgetfulManifest = px::sdk::detail::ParsePackageManifest(
-            Read(freshOutput.outputDir / "Package/manifest.json"));
-        suite.Expect(forgetfulManifest.Valid() &&
-                         forgetfulManifest.manifest.compatibleSaveFingerprints.empty() &&
-                         forgetfulManifest.manifest.legacyPersistenceReaders.empty(),
-                     "without lineage a new folder cannot know earlier releases");
-        const std::string olderFingerprint(64, 'a');
-        auto withLineage = freshOutput;
-        withLineage.requestId = "persistence-fresh-lineage";
-        withLineage.outputDir = fixture.path / "Build/PersistenceLineage";
-        withLineage.saveLineage = px::sdk::PackageSaveLineage{
-            .packageFingerprint = priorFingerprint,
-            .contentVersion = "fixture-v2",
-            .saveVersion = sameVersion.saveVersion,
-            .compatibleSaveFingerprints = {olderFingerprint},
-            .legacyReaders = {{"legacy-archive-v1", legacySecret}}};
-        suite.Require(px::sdk::RunPackager(withLineage).Completed(),
-                      "a package with project lineage into a new folder completes");
-        const auto lineageManifest = px::sdk::detail::ParsePackageManifest(
-            Read(withLineage.outputDir / "Package/manifest.json"));
-        auto expectedLineage = std::vector<std::string>{priorFingerprint,
-                                                        olderFingerprint};
-        std::ranges::sort(expectedLineage);
-        suite.Expect(lineageManifest.Valid() &&
-                         lineageManifest.manifest.compatibleSaveFingerprints ==
-                             expectedLineage &&
-                         lineageManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                         lineageManifest.manifest.legacyPersistenceReaders.front().secret ==
-                             legacySecret,
-                     "project lineage carries save ancestry and legacy keys into a new folder");
-
-        auto mergedLineage = stagedSameVersion;
-        mergedLineage.requestId = "persistence-merged-lineage";
-        mergedLineage.outputDir = fixture.path / "Build/PersistenceMerged";
-        mergedLineage.saveLineage = px::sdk::PackageSaveLineage{
-            .packageFingerprint = olderFingerprint,
-            .contentVersion = "fixture-v2",
-            .saveVersion = sameVersion.saveVersion,
-            .compatibleSaveFingerprints = {},
-            .legacyReaders = {{"legacy-archive-v1", legacySecret}}};
-        suite.Require(px::sdk::RunPackager(mergedLineage).Completed(),
-                      "a package with both a previous folder and lineage completes");
-        const auto mergedManifest = px::sdk::detail::ParsePackageManifest(
-            Read(mergedLineage.outputDir / "Package/manifest.json"));
-        suite.Expect(mergedManifest.Valid() &&
-                         mergedManifest.manifest.compatibleSaveFingerprints ==
-                             expectedLineage &&
-                         mergedManifest.manifest.legacyPersistenceReaders.size() == 1,
-                     "lineage and the replaced distribution combine without duplicate readers");
-
-        auto staleLineage = withLineage;
-        staleLineage.requestId = "persistence-stale-lineage";
-        staleLineage.outputDir = fixture.path / "Build/PersistenceStale";
-        staleLineage.saveLineage->contentVersion = "fixture-v1";
-        suite.Require(px::sdk::RunPackager(staleLineage).Completed(),
-                      "a package with an older-version lineage completes");
-        const auto staleManifest = px::sdk::detail::ParsePackageManifest(
-            Read(staleLineage.outputDir / "Package/manifest.json"));
-        suite.Expect(staleManifest.Valid() &&
-                         staleManifest.manifest.compatibleSaveFingerprints.empty() &&
-                         staleManifest.manifest.legacyPersistenceReaders.size() == 1,
-                     "a lineage at another content version keeps readers but leaves version changes to migrations");
-        auto malformedManifest = nlohmann::json::parse(Read(manifestPath));
-        malformedManifest["persistence"]["compatibleSaveFingerprints"] =
-            nlohmann::json::array({
-                repeatedManifest.manifest.packageFingerprint});
-        suite.Expect(!px::sdk::detail::ParsePackageManifest(
-                         malformedManifest.dump()).Valid(),
-                     "a package cannot list its current fingerprint as retired save ancestry");
-        Write(storyPath, originalStory);
-        Write(projectPath, originalProject);
     });
 
     suite.Run("VideoContainersRemainSeekableInCompressedPackages", [&] {
@@ -3352,6 +3035,12 @@ int main() {
                          "manifest references a non-empty fingerprinted artifact");
         }
 
+        // Drawing the packaged effect needs an SDL_GPU device: the gpu entry
+        // PrismatiX.SDK.PackagerContract.CustomEffectRender runs this part.
+        if (px::test::Headless()) {
+            std::cout << "SKIP: CustomEffect runtime rendering (headless)\n";
+            return;
+        }
         px::RuntimeConfig runtimeConfig;
         runtimeConfig.title = "PrismatiX packaged custom effect conformance";
         runtimeConfig.width = runtimeConfig.logicalWidth = 320;
