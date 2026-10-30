@@ -500,8 +500,6 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       await runtimeReplacementFiles(player);
     const publication = {output, projectRoot: root,
       protectedPaths: [...protectedPaths, packager, player],
-      ...(settings.development === true && pathWithin(join(root, ".prismatix"), output)
-        ? {trustExistingOutput: true} : {}),
       ...(planKey === undefined && previousManifestBytes === undefined ? {} : {beforePromotion: async () => {
         if (planKey !== undefined &&
             await packageRetentionKey(packager, player, artifactRoot, keyedPlan) !== planKey)

@@ -1181,11 +1181,11 @@ test("bounded parallel resource copy preserves every file and rebuilds changed m
   await rm(join(output, "Assets", "Unowned"), {recursive: true});
   const retainedPath = join(output, ...inputs[0]!.split("/"));
   await write(retainedPath, "tampered-0");
-  const refused = run(["build", value.project, "--artifact-only", "--output", output]);
-  assert.equal(refused.status, 1,
-    "a changed old artifact cannot be promoted merely because its marker matches the source");
-  assert.equal(await readFile(retainedPath, "utf8"), "tampered-0",
-    "failed publication preserves the existing directory");
+  // The marker, not a hash of every file, says the artifact is unchanged.
+  const kept = run(["build", value.project, "--artifact-only", "--output", output]);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.match(kept.stderr, /"phase":"reuse-artifact"/u);
+  assert.equal(await readFile(retainedPath, "utf8"), "tampered-0");
   await write(retainedPath, "original-0");
   await write(join(value.root, ...inputs[9]!.split("/")), "modified-9");
   const rebuilt = run(["build", value.project, "--artifact-only", "--output", output]);
@@ -1263,14 +1263,6 @@ test("artifact publication rejects authored text changed after compilation", asy
     await rm(`${source}.pxids.json`);
     const settled = run(["build", value.project, "--artifact-only", "--output", output]);
     assert.equal(settled.status, 0, settled.stderr);
-    const retainedMarker = await readFile(markerPath, "utf8");
-    const retainedIr = await readFile(join(output, "Runtime/main.pxir"), "utf8");
-    const rejectedRetain = await runWithPublicationMutation(() =>
-      writeFileSync(source, "Changed while retaining output.\n[end]\n", "utf8"),
-    "verify-before-publish");
-    assert.match(rejectedRetain, /Authored text changed during build/u);
-    assert.equal(await readFile(markerPath, "utf8"), retainedMarker);
-    assert.equal(await readFile(join(output, "Runtime/main.pxir"), "utf8"), retainedIr);
   } finally {
     await rm(value.root, {recursive: true, force: true});
   }
@@ -1337,10 +1329,8 @@ test("artifact build reports load, compile, copy and fingerprint progress", asyn
   assert.match(validated.stderr, /"code":"PXCLI1103"/u);
   const rebuilt = run(["build", value.project, "--artifact-only", "--output", output]);
   assert.equal(rebuilt.status, 0, rebuilt.stderr);
-  assert.doesNotMatch(rebuilt.stderr, /"phase":"verify-existing"/u);
-  assert.doesNotMatch(rebuilt.stderr, /"phase":"verify-reuse-source"/u,
-    "the destination integrity scan also validates linked reuse from that destination");
-  assert.match(rebuilt.stderr, /"phase":"verify-before-publish"/u);
+  assert.doesNotMatch(rebuilt.stderr, /"phase":"verify-(existing|before-publish|reuse-source)"/u,
+    "a marked destination is replaced whole, without hashing it again");
   assert.match(rebuilt.stderr, /"phase":"reuse-artifact"/u);
 });
 
@@ -2147,7 +2137,7 @@ test("pack streams native progress and handles more than 16 MiB of progress even
   assert.match(packed.stdout, /Packaged playable game/u);
 });
 
-test("changed pack still refuses a modified old distribution at promotion", async () => {
+test("changed pack replaces its own distribution whole and refuses an unmarked one", async () => {
   const value = await fixture();
   const tools = await mkdtemp(join(tmpdir(), "prismatix-cli-pack-late-check-"));
   const mock = join(tools, "mock-packager.mjs");
@@ -2166,9 +2156,14 @@ test("changed pack still refuses a modified old distribution at promotion", asyn
   const initial = run(args);
   assert.equal(initial.status, 0, initial.stderr);
   await write(join(output, "Content.pdx"), "old-content");
+  const replaced = run(args);
+  assert.equal(replaced.status, 0, replaced.stderr);
+  assert.equal(await readFile(join(output, "Content.pdx"), "utf8"), "new-content");
+  await write(join(output, "Content.pdx"), "old-content");
+  await rm(join(output, ".prismatix-output.json"));
   const rejected = run(args);
   assert.equal(rejected.status, 1);
-  assert.match(rejected.stderr, /unowned or modified output directory/u);
+  assert.match(rejected.stderr, /unowned output directory/u);
   assert.equal(await readFile(join(output, "Content.pdx"), "utf8"), "old-content");
 });
 

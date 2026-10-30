@@ -154,6 +154,12 @@ repacking: the name is written into the executable. Besides the executable,
 the top level holds only the CLI's `.prismatix-output.json` ownership marker,
 which lets later packs replace the folder safely.
 
+Every folder the CLI writes (an artifact, a distribution, a Web export) is
+built complete in a temporary folder beside it and renamed into place. A
+folder that already carries the marker is replaced whole, without hashing its
+files again, so anything edited or added inside it is discarded; a non-empty
+folder without the marker is never replaced. Keep your own files elsewhere.
+
 macOS and Linux have their own conventions and ignore `layout`:
 
 - **macOS** packs a `<executableName>.app` bundle (the product name when

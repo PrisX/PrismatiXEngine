@@ -392,6 +392,13 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- The CLI checks only the ownership marker (`.prismatix-output.json`) of a
+  folder it replaces, instead of hashing every file in it first: a marked
+  artifact, distribution or Web export is rebuilt in a temporary folder and
+  renamed over the old one, so anything edited inside it is discarded, and an
+  unmarked non-empty folder is still refused. Repacking or keeping an
+  unchanged large game no longer reads all of it again. The `verify-existing`
+  and `verify-before-publish` progress phases are gone.
 - `.pxtimeline` is the one timeline format: it takes `"loop": true`, so it
   says everything a `.pxanim` does, and `schemaRevision` is its only version.
   `.pxanim` files keep playing; their `version` (always 4) may now be left
