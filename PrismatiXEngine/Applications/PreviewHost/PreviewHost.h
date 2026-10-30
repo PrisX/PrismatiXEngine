@@ -90,7 +90,7 @@ public:
                          {"revision", request.value("revision", 0ULL)}};
     }
 
-    void Push(const std::string_view type, Json payload) {
+    void Push(const std::string_view type, const Json& payload) {
         std::lock_guard lock(m_mutex);
         if (m_events.size() == kAsyncEventCapacity) {
             m_events.pop_front();

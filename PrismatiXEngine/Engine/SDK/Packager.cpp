@@ -184,7 +184,7 @@ PackageRunResult Cancel(const PackageRequest& request, const PackageEventSink& s
     PackageEvent event;
     event.kind = PackageEventKind::Cancelled;
     event.requestId = request.requestId;
-    event.message = message;
+    event.message = std::move(message);
     Emit(sink, std::move(event));
     PackageRunResult result;
     result.exitCode = PackageExitCode::Cancelled;

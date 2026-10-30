@@ -315,7 +315,8 @@ void RadioButton::HandleEvent(UIEvent& event) {
     CheckBox::HandleEvent(event);
 }
 void RadioButton::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
-    Button::DrawSelf(renderer, theme);
+    // The button's box without CheckBox's square: the circle is drawn below.
+    Button::DrawSelf(renderer, theme);  // NOLINT(bugprone-parent-virtual-call)
     const Rect area = LayoutRect();
     const float size = std::min(22.0f, area.h - 10);
     renderer.DrawRoundedRect({area.x + 8, area.y + (area.h - size) * .5f, size, size}, size * .5f,

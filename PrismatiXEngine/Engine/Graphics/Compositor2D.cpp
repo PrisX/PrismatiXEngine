@@ -151,7 +151,7 @@ void Compositor2D::DestroyGpuState() {
 #elif !defined(PRISMATIX_NO_SDL_GPU)
     SDL_GPUDevice* device = SDL_GetGPURendererDevice(m_renderer);
     for (auto& [_, effect] : m_customEffects) {
-        for (auto& [__, state] : effect.transitionStates)
+        for (auto& [transitionId, state] : effect.transitionStates)
             if (state) SDL_DestroyGPURenderState(state);
         if (effect.state) SDL_DestroyGPURenderState(effect.state);
         if (effect.transitionSampler && device)
@@ -200,7 +200,7 @@ bool Compositor2D::LoadCustomEffects(
     SDL_GPUDevice* device = SDL_GetGPURendererDevice(m_renderer);
     if (effects.empty()) {
         for (auto& [_, effect] : m_customEffects) {
-            for (auto& [__, state] : effect.transitionStates)
+            for (auto& [transitionId, state] : effect.transitionStates)
                 if (state) SDL_DestroyGPURenderState(state);
             if (effect.state) SDL_DestroyGPURenderState(effect.state);
             if (effect.transitionSampler && device)
@@ -217,7 +217,7 @@ bool Compositor2D::LoadCustomEffects(
     std::unordered_map<std::string, CustomEffectState> candidate;
     const auto rejectCandidate = [&candidate, device] {
         for (auto& [_, built] : candidate) {
-            for (auto& [__, state] : built.transitionStates)
+            for (auto& [transitionId, state] : built.transitionStates)
                 if (state) SDL_DestroyGPURenderState(state);
             if (built.state) SDL_DestroyGPURenderState(built.state);
             if (built.transitionSampler)
@@ -333,7 +333,7 @@ bool Compositor2D::LoadCustomEffects(
         candidate.emplace(descriptor.id, std::move(built));
     }
     for (auto& [_, effect] : m_customEffects) {
-        for (auto& [__, state] : effect.transitionStates)
+        for (auto& [transitionId, state] : effect.transitionStates)
             if (state) SDL_DestroyGPURenderState(state);
         if (effect.state) SDL_DestroyGPURenderState(effect.state);
         if (effect.transitionSampler)
@@ -740,7 +740,7 @@ void Compositor2D::ReleaseRuleMask() {
 void Compositor2D::InvalidateCustomTransitionTargets() {
 #if !defined(PRISMATIX_NO_SDL_GPU)
     for (auto& [_, effect] : m_customEffects) {
-        for (auto& [__, state] : effect.transitionStates)
+        for (auto& [transitionId, state] : effect.transitionStates)
             if (state) SDL_DestroyGPURenderState(state);
         effect.transitionStates.clear();
     }

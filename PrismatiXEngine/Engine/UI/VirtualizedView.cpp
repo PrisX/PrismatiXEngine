@@ -105,7 +105,7 @@ void VirtualizedView::Recycle(const std::string& key) {
             m_source->Unbind(key, *item);
     auto node = RemoveChild(it->second); m_realized.erase(it);
     if (node) if (auto* control = dynamic_cast<Control*>(node.get())) {
-        node.release(); m_pool.emplace_back(control);
+        (void)node.release(); m_pool.emplace_back(control);
     }
 }
 

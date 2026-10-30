@@ -189,7 +189,7 @@ bool Cancelled(const PackageRequest& request) {
     return std::filesystem::is_regular_file(request.cancelFile, error);
 }
 
-void Emit(const PackageEventSink& sink, PackageEvent event) {
+void Emit(const PackageEventSink& sink, const PackageEvent& event) {
     if (sink) sink(event);
 }
 

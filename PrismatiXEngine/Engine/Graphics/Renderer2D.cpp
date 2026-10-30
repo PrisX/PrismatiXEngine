@@ -412,7 +412,8 @@ void Renderer2D::EndFrame() {
     m_framePreviousTarget = nullptr;
     auto& profiler = diag::FrameProfiler::Instance();
     if (profiler.Enabled()) {
-        profiler.Counter("textCacheKiB", static_cast<double>(m_textCache.Bytes() / 1024u));
+        // Whole KiB, as the profiler shows it.
+        profiler.Counter("textCacheKiB", static_cast<double>(m_textCache.Bytes() / 1024u));  // NOLINT(bugprone-integer-division)
         profiler.Counter("textCacheEntries", static_cast<double>(m_textCache.Size()));
         profiler.Counter("textRasters", static_cast<double>(m_frameTextRasters));
     }
