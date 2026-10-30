@@ -508,6 +508,9 @@ set(PRISMATIX_PLAYER_COMMON_SOURCES
     Applications/Player/PlayerFrame.cpp
     Applications/Player/PlayerSettings.cpp
     Applications/Player/PlayerActions.cpp
+    Applications/Player/LoopbackServer.cpp
+    Applications/Player/DevSession.cpp
+    Applications/Player/PlayerDevSession.cpp
 )
 set(PRISMATIX_PLAYER_VARIANT_SOURCES
     Applications/Player/PlayerBoot.cpp
@@ -567,7 +570,8 @@ function(prismatix_add_player target qa_hooks)
                 target_compile_options(PrismatiXPlayerCommon PRIVATE /bigobj)
             endif()
             if(WIN32)
-                target_link_libraries(PrismatiXPlayerCommon PUBLIC sapi)
+                # ws2_32: the loopback channels (QA IPC, development session).
+                target_link_libraries(PrismatiXPlayerCommon PUBLIC sapi ws2_32)
             endif()
             prismatix_configure_target(PrismatiXPlayerCommon)
             prismatix_use_pch(PrismatiXPlayerCommon PrismatiXPch)
@@ -594,10 +598,8 @@ function(prismatix_add_player target qa_hooks)
         target_compile_options(${target} PRIVATE /bigobj)
     endif()
     if(WIN32)
-        target_link_libraries(${target} PRIVATE sapi)
-        if(qa_hooks)
-            target_link_libraries(${target} PRIVATE ws2_32)
-        endif()
+        # ws2_32: the loopback channels (QA IPC, development session).
+        target_link_libraries(${target} PRIVATE sapi ws2_32)
     endif()
     prismatix_configure_target(${target})
 endfunction()
@@ -977,7 +979,10 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
         Applications/Player/PlayerMainLoop.cpp
         Applications/Player/PlayerActions.cpp
         Applications/Player/PlayerSettings.cpp
-        Applications/Player/QaIpc.cpp)
+        Applications/Player/QaIpc.cpp
+        Applications/Player/LoopbackServer.cpp
+        Applications/Player/DevSession.cpp
+        Applications/Player/PlayerDevSession.cpp)
     target_compile_definitions(PrismatiXPlayerWeb PRIVATE PRISMATIX_WEB_PLAYER=1 PRISMATIX_QA_HOOKS=0)
     if(PRISMATIX_WEB_RENDERER STREQUAL "webgpu")
         foreach(web_target PrismatiXRuntimePlatformWeb PrismatiXPlayerWeb)
@@ -1509,6 +1514,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID PlayerNavigation SOURCE Tests/Unit/Runtime/PlayerNavigationTests.cpp
         NAME PrismatiX.Unit.Player.Navigation LABELS "unit;player;settings")
+    # The development session of `prismatix run --dev` (Applications/Player/
+    # DevSession.h): opens only for a development package, refuses requests
+    # without its secret.
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID PlayerDevSession SOURCE Tests/Unit/Runtime/PlayerDevSessionTests.cpp
+        NAME PrismatiX.Unit.Player.DevSession LABELS "unit;player;security")
+    target_sources(PrismatiXUnitTests PRIVATE
+        Applications/Player/DevSession.cpp Applications/Player/LoopbackServer.cpp)
+    if(WIN32)
+        target_link_libraries(PrismatiXUnitTests PRIVATE ws2_32)
+    endif()
     prismatix_suite_add_test(PrismatiXUnitTests
         ID JobSystem SOURCE Tests/Unit/Core/JobSystemTests.cpp
         NAME PrismatiX.Unit.Core.JobSystem LABELS "unit;core;jobs;threads")

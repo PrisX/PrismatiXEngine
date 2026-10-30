@@ -66,6 +66,17 @@ bool Runtime::Init(const RuntimeConfig& config) {
         return false;
     }
 
+    InstallTouchMapper();
+    if (!StartContent()) return false;
+
+    m_wakeEvent = platform::FrameLoopWakeEvent();
+    m_initialized = true;
+    m_running = true;
+    PX_LOG_INFO("Runtime initialized.");
+    return true;
+}
+
+void Runtime::InstallTouchMapper() {
     // Fingers use the same logical coordinates as the mouse.
     m_input.SetTouchCoordinateMapper(
         [this](const float normalizedX, const float normalizedY, float& x,
@@ -79,6 +90,13 @@ bool Runtime::Init(const RuntimeConfig& config) {
                        renderer, normalizedX * static_cast<float>(width),
                        normalizedY * static_cast<float>(height), &x, &y);
         });
+}
+
+bool Runtime::StartContent(MIX_Mixer* const audioDevice) {
+    const graphics::GraphicsTier graphicsTier =
+        m_config.graphicsTier == "gpu-effects"
+            ? graphics::GraphicsTier::GpuEffects
+            : graphics::GraphicsTier::Basic;
     for (const std::string& dir : m_config.mountDirs) {
         m_vfs.MountDirectory(dir);
     }
@@ -128,7 +146,7 @@ bool Runtime::Init(const RuntimeConfig& config) {
         m_vfs.MountFallbackDirectory(dir, fallbackSource);
     }
     m_assets = std::make_unique<graphics::AssetCache>(m_window.Renderer(), m_vfs);
-    m_assets->SetAsyncPreloadEnabled(config.asyncAssetPreload);
+    m_assets->SetAsyncPreloadEnabled(m_config.asyncAssetPreload);
     m_renderer = std::make_unique<graphics::Renderer2D>(
         m_window.Renderer(), *m_assets,
         graphicsTier == graphics::GraphicsTier::GpuEffects);
@@ -137,7 +155,7 @@ bool Runtime::Init(const RuntimeConfig& config) {
         Shutdown();
         return false;
     }
-    if (!m_renderer->LoadCustomEffects(config.customEffects, m_vfs)) {
+    if (!m_renderer->LoadCustomEffects(m_config.customEffects, m_vfs)) {
         RecordInitFailure("the packaged custom effects are invalid or unsupported on this device");
         Shutdown();
         return false;
@@ -148,7 +166,7 @@ bool Runtime::Init(const RuntimeConfig& config) {
         m_window.SetAspectRatio(static_cast<float>(m_config.logicalWidth) / static_cast<float>(m_config.logicalHeight));
     }
     m_audio = std::make_unique<audio::AudioEngine>(m_vfs);
-    m_audio->Init();
+    m_audio->Init(audioDevice);
     m_lifecycle.SetActions({
         .suspendMedia = [this] {
             if (m_audio) m_audio->SetSuspended(true);
@@ -168,10 +186,43 @@ bool Runtime::Init(const RuntimeConfig& config) {
         },
     });
 
-    m_wakeEvent = platform::FrameLoopWakeEvent();
-    m_initialized = true;
+    return true;
+}
+
+bool Runtime::ReloadContent(const RuntimeConfig& config) {
+    if (!m_initialized) {
+        RecordInitFailure("the runtime is not running");
+        return false;
+    }
+    if (config.graphicsTier != m_config.graphicsTier) {
+        RecordInitFailure("the graphics tier changed; the game must start again");
+        return false;
+    }
+    m_initFailure.clear();
+    // Nothing of the previous game may be called back or drawn again.
+    m_lifecycle.SetActions({});
+    m_lifecycle.SetPersistHandler({});
+    m_frameActivity = {};
+    m_composedFrame = {};
+    // The audio device stays open; the engine around it starts afresh.
+    MIX_Mixer* const audioDevice = m_audio ? m_audio->DetachDevice() : nullptr;
+    m_audio.reset();
+    m_renderer.reset();
+    m_assets.reset();
+    m_vfs.Clear();
+    m_input = Input{};
+    InstallTouchMapper();
+    const std::string previousTitle = m_config.title;
+    m_config = config;
+    if (m_config.title != previousTitle && m_window.Handle())
+        SDL_SetWindowTitle(m_window.Handle(), m_config.title.c_str());
+    if (!StartContent(audioDevice)) return false;
+    m_lastScreenEffect = 0;
+    m_nextFrame = {};
+    m_clock.Restart();
+    m_pacer.Reset();
     m_running = true;
-    PX_LOG_INFO("Runtime initialized.");
+    PX_LOG_INFO("Runtime content reloaded.");
     return true;
 }
 

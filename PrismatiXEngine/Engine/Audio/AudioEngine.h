@@ -130,8 +130,13 @@ public:
     explicit AudioEngine(io::VFS& vfs);
     ~AudioEngine();
 
-    bool Init();
+    // `device`: a mixer an earlier engine let go of (DetachDevice), so a new
+    // game in the same window keeps the audio device open.
+    bool Init(MIX_Mixer* device = nullptr);
     void Shutdown();
+    // Shuts the engine down like Shutdown but leaves the audio device open
+    // and returns it for the next engine's Init; nullptr when not running.
+    [[nodiscard]] MIX_Mixer* DetachDevice();
 
     // Native handle API. A valid handle is returned even when startup fails;
     // its status is Failed, allowing callers to distinguish a rejected play
@@ -298,6 +303,8 @@ private:
     [[nodiscard]] PlaybackRecord* Find(AudioHandle handle);
     [[nodiscard]] const PlaybackRecord* Find(AudioHandle handle) const;
     void TrimTerminalHistory();
+    // Shutdown's part before the mixer: playbacks, tracks and loaded audio.
+    void ReleaseTracks();
 
     io::VFS& m_vfs;
     bool m_initialized = false;

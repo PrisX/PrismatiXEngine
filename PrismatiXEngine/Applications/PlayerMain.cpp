@@ -74,6 +74,17 @@ std::filesystem::path PackageDataRoot(const std::filesystem::path& base) {
     return base;
 }
 
+// Whether the adjacent package is a development Play package (looseContent),
+// the only kind that may open a development session (DevSession.h).
+bool PackagedForDevelopment(const std::filesystem::path& root) {
+    const auto text = px::io::ReadTextFile(*px::io::PackageFileSource(),
+                                           PackageManifestPath(root),
+                                           4u * 1024u * 1024u);
+    if (!text || text->empty()) return false;
+    const auto parsed = px::sdk::detail::ParsePackageManifest(*text);
+    return parsed.Valid() && parsed.manifest.looseContent;
+}
+
 std::optional<std::string> PackagedGameId(const std::filesystem::path& root) {
     const auto text = px::io::ReadTextFile(*px::io::PackageFileSource(),
                                            PackageManifestPath(root),
@@ -297,6 +308,7 @@ int main(int argc, char* argv[]) {
     // Keep the existing cwd-based developer launch when no adjacent package
     // exists; script arguments retain their original virtual asset paths.
     std::filesystem::path logDirectory = "logs";
+    bool developmentPackage = false;
     if (const char* base = SDL_GetBasePath()) {
         const std::filesystem::path packageRoot = PackageDataRoot(std::filesystem::path(
             std::u8string(base, base + std::char_traits<char>::length(base))));
@@ -321,18 +333,28 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
             logDirectory = userData.Value() / "logs";
+            developmentPackage = PackagedForDevelopment(packageRoot);
         }
     }
     if (!Logger::Initialize("PrismatiXPlayer", logDirectory)) return 1;
     if (!profileTrace.empty()) (void)px::diag::FrameProfiler::Instance().StartTrace(profileTrace);
     int result = 1;
     {
-        // The Player is destroyed inside the logger's lifetime: after a
-        // failed boot its members still release the runtime, and that
-        // teardown logs.
-        px::player::PlayerApp app;
-        app.SetBootFailureDialog(BootFailureDialogWanted());
-        result = app.Run(argc, argv);
+        // `prismatix run --dev` may reload the game in this process: each
+        // reload is a new PlayerApp in the window, graphics device and audio
+        // of the last (DevSession.h).
+        const auto devSession = px::player::DevSession::StartFromEnvironment(developmentPackage);
+        std::unique_ptr<px::Runtime> warmRuntime;
+        for (;;) {
+            // The Player is destroyed inside the logger's lifetime: after a
+            // failed boot its members still release the runtime, and that
+            // teardown logs.
+            px::player::PlayerApp app(std::move(warmRuntime), devSession.get());
+            app.SetBootFailureDialog(BootFailureDialogWanted());
+            result = app.Run(argc, argv);
+            if (!app.ReloadRequested()) break;
+            warmRuntime = app.TakeRuntime();
+        }
     }
     px::diag::FrameProfiler::Instance().FinishTrace();
     Logger::Shutdown();

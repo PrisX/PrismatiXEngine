@@ -20,6 +20,11 @@ namespace px::player {
 // as large as the monitor would read as borderless fullscreen.
 bool ShowWindowed(SDL_Window* window, int width, int height);
 
+// Milliseconds since this process was created (on Windows, from the
+// kernel's creation time, so loading the executable and its libraries
+// counts; elsewhere since the first call, early in Init).
+double MillisecondsSinceProcessStart();
+
 // One line of the NVL page: the speaker in brackets, then the text.
 inline std::string NvlLineText(const std::string& speaker, const std::string& text) {
     return speaker.empty() ? text : "【" + speaker + "】" + text;

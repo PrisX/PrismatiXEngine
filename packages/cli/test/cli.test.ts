@@ -2854,3 +2854,248 @@ test("run --at opens the dev pack at a Story position without building it again"
   const help = runHuman(["run", "--help"]);
   assert.match(help.stdout + help.stderr, /skips its splashes and title/u);
 });
+
+test("run --dev --reuse reloads the open game, --reuse-only never starts one, and --prepare leaves its package", async () => {
+  const value = await fixture();
+  const tools = await mkdtemp(join(tmpdir(), "prismatix-cli-run-reuse-"));
+  const owners: ReturnType<typeof spawn>[] = [];
+  try {
+    const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
+    await standInPlayer(player);
+    const packager = `${mockPlacePlayer}
+      import {readFile} from "node:fs/promises";
+      import {basename, join} from "node:path";
+      const request = JSON.parse(await readFile(process.argv.at(-1), "utf8"));
+      await placePlayer(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
+      process.stdout.write(JSON.stringify({protocolVersion: 1, event: "completed",
+        requestId: request.requestId}) + "\\n");
+    `;
+    // A script Packager cannot be fingerprinted, so a package it made is never
+    // known to be unchanged and an open game's package is always held.
+    // Elsewhere than Windows an executable script stands in for a native
+    // Packager, whose development packages are kept while nothing changes.
+    const script = join(tools, "mock-packager.mjs");
+    await write(script, packager);
+    const native = process.platform === "win32" ? undefined : join(tools, "Packager");
+    if (native !== undefined) await writeExecutable(native, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+    const mock = native ?? script;
+    // The "Player" (Node) keeps a development session the way the real one
+    // does (DevSession.h): it listens on loopback, writes its port, answers
+    // only requests that carry the token, logs what it was asked, and closes
+    // with the run that started it.
+    const fake = join(tools, "dev-session.cjs");
+    const requests = join(tools, "requests.ndjson");
+    await write(fake, `
+      const fs = require("node:fs");
+      const net = require("node:net");
+      const portFile = process.env.PRISMATIX_DEV_SESSION;
+      const token = process.env.PRISMATIX_DEV_SESSION_TOKEN;
+      if (portFile && token) {
+        const owner = Number(process.env.PRISMATIX_EXIT_WITH_PROCESS);
+        setInterval(() => { try { process.kill(owner, 0); } catch { process.exit(0); } }, 100);
+        const refuse = process.env.FAKE_REFUSE_RELOAD === "1";
+        const server = net.createServer((socket) => {
+          let buffer = "";
+          socket.setEncoding("utf8");
+          socket.on("data", (chunk) => {
+            buffer += chunk;
+            for (let index = buffer.indexOf("\\n"); index >= 0; index = buffer.indexOf("\\n")) {
+              const request = JSON.parse(buffer.slice(0, index));
+              buffer = buffer.slice(index + 1);
+              const answer = (body) => socket.write(JSON.stringify({id: request.id, ...body}) + "\\n");
+              if (request.token !== token) { answer({ok: false, error: {code: "PXPLAYER5041", message: "token"}}); socket.destroy(); continue; }
+              fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({pid: process.pid, op: request.op, start: request.start ?? null}) + "\\n");
+              if (request.op === "hello") answer({ok: true, result: {pid: process.pid}});
+              else if (request.op === "reload" && refuse) answer({ok: false, error: {code: "PXPLAYER5043", message: "the resolution changed"}});
+              else if (request.op === "reload") answer({ok: true, result: request.start
+                ? {reached: true, from: request.start.attempts[0].from, choices: [], timeline: [{step: "firstFrame", ms: 12}]}
+                : {title: true, timeline: [{step: "firstFrame", ms: 9}]}});
+              else if (request.op === "quit") { answer({ok: true, result: {}}); setTimeout(() => process.exit(0), 20); }
+            }
+          });
+        });
+        server.listen(0, "127.0.0.1", () => {
+          fs.writeFileSync(portFile, JSON.stringify({format: "PrismatiXDevSession", port: server.address().port, pid: process.pid}));
+        });
+      }
+    `);
+    const environment = (extra: Record<string, string> = {}) => ({...process.env, NODE_OPTIONS: `--require=${fake}`, ...extra});
+    const records = (stderr: string) => stderr.split(/\r?\n/u).filter((line) => line.startsWith("{"))
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const play = (extra: string[], env: Record<string, string> = {}) => {
+      const result = spawnSync(process.execPath, [resolve("dist/src/cli.js"), "run", value.root, "--packager", mock,
+        "--player", player, ...extra, "--json"], {encoding: "utf8", env: environment(env)});
+      return {status: result.status, records: records(result.stderr), stderr: result.stderr};
+    };
+    const sessionPath = join(value.root, ".prismatix", "play-session.json");
+    const recorded = async (ownerPid: number | undefined, log: () => string) => {
+      const deadline = Date.now() + 60_000;
+      for (;;) {
+        try {
+          const record = JSON.parse(await readFile(sessionPath, "utf8")) as {ownerPid: number; playerPid: number};
+          if (record.ownerPid === ownerPid) return record;
+        } catch { /* not yet, or being replaced */ }
+        assert.ok(Date.now() < deadline, `no play session was recorded:\n${log()}`);
+        await new Promise((accept) => setTimeout(accept, 50));
+      }
+    };
+    const startOwner = async (args: string[], env: Record<string, string> = {}) => {
+      const owner = spawn(process.execPath, [resolve("dist/src/cli.js"), "run", value.root, "--dev", ...args,
+        "--packager", mock, "--player", player, "--json"], {env: environment(env), stdio: ["ignore", "ignore", "pipe"]});
+      owners.push(owner);
+      let log = "";
+      owner.stderr!.setEncoding("utf8").on("data", (chunk: string) => { log += chunk; });
+      return {owner, record: await recorded(owner.pid, () => log)};
+    };
+    const exitOf = (child: ReturnType<typeof spawn>) => new Promise<number | null>((accept) =>
+      child.exitCode !== null || child.signalCode !== null ? accept(child.exitCode) : child.once("exit", (code) => accept(code)));
+    const asked = async () => (await readFile(requests, "utf8").catch(() => "")).split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line) as {pid: number; op: string; start: {operation: string} | null});
+
+    // Nothing is open: --reuse-only starts nothing and says so.
+    const none = play(["--dev", "--reuse-only"]);
+    assert.equal(none.status, 3, none.stderr);
+    assert.ok(none.records.some((record) => record.event === "run.reuse" && record.phase === "unavailable"));
+    assert.ok(!none.records.some((record) => record.event === "run.player"));
+    assert.equal(play(["--prepare", "--reuse"]).status, 1);
+
+    // A dev run leaves its game open; the session names it, with a secret.
+    const first = await startOwner(["--keep-open"]);
+    const session = JSON.parse(await readFile(sessionPath, "utf8")) as Record<string, unknown>;
+    assert.equal(session.format, "PrismatiXPlaySession");
+    assert.match(String(session.token), /^[A-Za-z0-9_-]{43}$/u);
+    assert.equal(session.keepOpen, true);
+
+    if (native !== undefined) {
+      // --reuse-only reloads that game at the line, without a new Player.
+      const reused = play(["--dev", "--reuse-only", "--at", "main:1"]);
+      assert.equal(reused.status, 0, reused.stderr);
+      assert.ok(reused.records.some((record) => record.event === "run.reuse" && record.phase === "done"));
+      const at = reused.records.find((record) => record.code === "PXCLI1310");
+      assert.equal(at?.reached, true);
+      assert.ok(Array.isArray(at?.timeline));
+      assert.ok(!reused.records.some((record) => record.event === "run.player" && record.phase === "start"));
+      const reload = (await asked()).find((request) => request.op === "reload");
+      assert.equal(reload?.pid, first.record.playerPid);
+      assert.equal(typeof reload?.start?.operation, "string");
+      // Without --at the game reloads at its title.
+      const title = play(["--dev", "--reuse-only"]);
+      assert.equal(title.status, 0, title.stderr);
+      assert.equal((await asked()).filter((request) => request.op === "reload").at(-1)?.start, null);
+      // A --prepare with nothing to rebuild keeps the package as it is.
+      const kept = play(["--dev", "--prepare"]);
+      assert.equal(kept.status, 0, kept.stderr);
+      assert.ok(!kept.records.some((record) => record.code === "PXCLI1319"));
+    }
+
+    // A change the package must be rebuilt for: --prepare leaves the open
+    // game's package alone, and --reuse-only reports that a new Player is needed.
+    const project = JSON.parse(await readFile(value.project, "utf8")) as {resolution: {width: number}};
+    project.resolution.width = 1920;
+    await writeFile(value.project, JSON.stringify(project));
+    const prepared = play(["--dev", "--prepare"]);
+    assert.equal(prepared.status, 0, prepared.stderr);
+    assert.ok(prepared.records.some((record) => record.code === "PXCLI1319"));
+    const held = play(["--dev", "--reuse-only"]);
+    assert.equal(held.status, 3, held.stderr);
+    assert.match(String(held.records.find((record) => record.event === "run.reuse")?.reason), /new Player/u);
+    assert.equal(first.owner.exitCode, null);
+
+    // --reuse closes the open game and starts a new one; the first run ends
+    // with its game and the new one owns the session.
+    const replaced = spawn(process.execPath, [resolve("dist/src/cli.js"), "run", value.root, "--dev", "--reuse",
+      "--packager", mock, "--player", player, "--json"], {env: environment(), stdio: ["ignore", "ignore", "ignore"]});
+    owners.push(replaced);
+    assert.equal(await exitOf(first.owner), 0);
+    await recorded(replaced.pid, () => "");
+    assert.ok((await asked()).some((request) => request.op === "quit" && request.pid === first.record.playerPid));
+    replaced.kill();
+    await exitOf(replaced);
+
+    if (native !== undefined) {
+      // A Player that cannot reload in place (PXPLAYER5043): --reuse-only says so.
+      const refusing = await startOwner([], {FAKE_REFUSE_RELOAD: "1"});
+      const refused = play(["--dev", "--reuse-only"]);
+      assert.equal(refused.status, 3, refused.stderr);
+      assert.match(String(refused.records.find((record) => record.event === "run.reuse")?.reason), /resolution/u);
+      refusing.owner.kill();
+      await exitOf(refusing.owner);
+    }
+    // A run killed before it could clean up: the next one finds its game gone.
+    const gone = Date.now() + 10_000;
+    while (play(["--dev", "--reuse-only"]).status !== 3) {
+      assert.ok(Date.now() < gone, "a closed game still looked open");
+      await new Promise((accept) => setTimeout(accept, 100));
+    }
+  } finally {
+    for (const owner of owners) owner.kill();
+    await Promise.all(owners.map((owner) => new Promise((accept) =>
+      owner.exitCode !== null || owner.signalCode !== null ? accept(undefined) : owner.once("exit", accept))));
+    await rm(tools, {recursive: true, force: true});
+    await rm(value.root, {recursive: true, force: true});
+  }
+});
+
+test("dev patches the running Preview in place when only Story text changed, and restarts it otherwise", async () => {
+  const value = await fixture();
+  const requests = join(value.root, "requests.ndjson");
+  const preview = join(value.root, "mock-preview.mjs");
+  await write(preview, `
+    import {appendFileSync} from "node:fs";
+    import {createInterface} from "node:readline";
+    const input = createInterface({input: process.stdin});
+    input.on("line", (line) => {
+      const request = JSON.parse(line);
+      appendFileSync(${JSON.stringify(requests)}, JSON.stringify({pid: process.pid, type: request.type}) + "\\n");
+      const type = {hello: "ready", applyRuntimeIr: "runtimeIrApplied", patchRuntimeIr: "runtimeIrApplied",
+        play: "playAccepted", shutdown: "shutdownAccepted"}[request.type];
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 1, uiSchemaRevision: 1,
+        applyMode: request.type === "patchRuntimeIr" ? "inPlaceRuntimeIrPatch" : "fullRuntimeRestart",
+        appliedRevision: request.revision}) + "\\n");
+      if (request.type === "shutdown") { input.close(); process.exit(0); }
+    });
+    // Like the real host: it closes when dev goes away.
+    input.on("close", () => process.exit(0));
+  `);
+  // Stable line identities, as the Studio and \`ids --write\` keep them.
+  assert.equal(run(["ids", value.root, "--write", "--external"]).status, 0);
+  const dev = spawn(process.execPath, [resolve("dist/src/cli.js"), "dev", value.root, "--preview-host", preview,
+    "--debounce", "50", "--json"], {stdio: ["ignore", "ignore", "pipe"]});
+  let log = "";
+  dev.stderr!.setEncoding("utf8").on("data", (chunk: string) => { log += chunk; });
+  const waitFor = async (pattern: RegExp, from: number) => {
+    const deadline = Date.now() + 60_000;
+    while (!pattern.test(log.slice(from))) {
+      assert.ok(Date.now() < deadline, `waited for ${pattern}:\n${log}`);
+      await new Promise((accept) => setTimeout(accept, 50));
+    }
+  };
+  const hosts = async () => new Set((await readFile(requests, "utf8")).split("\n").filter(Boolean)
+    .map((line) => (JSON.parse(line) as {pid: number}).pid)).size;
+  try {
+    await waitFor(/"code":"PXCLI1602"/u, 0);
+    const story = join(value.root, "Story/main.pxstory");
+    const source = await readFile(story, "utf8");
+    // The same line, other words: the Preview keeps its place.
+    let mark = log.length;
+    await writeFile(story, source.replace("Hello.", "Hello again."));
+    await waitFor(/"code":"PXCLI1616"|"phase":"start","code":"PXCLI1613","revision":[2-9]/u, mark);
+    assert.match(log.slice(mark), /"code":"PXCLI1616"/u);
+    assert.ok((await readFile(requests, "utf8")).includes("patchRuntimeIr"));
+    assert.equal(await hosts(), 1);
+    // The identities follow the prose edit, as the Studio syncs them after a save.
+    const prose = run(["ids", value.root, "--sync", "--write"]);
+    assert.equal(prose.status, 0, prose.stderr);
+    // A new line is structure: a new Preview starts the scene again.
+    mark = log.length;
+    await writeFile(story, source.replace("Hello.", "Hello again.\nAnd more."));
+    const synced = run(["ids", value.root, "--sync", "--write"]);
+    assert.equal(synced.status, 0, synced.stderr);
+    await waitFor(/"phase":"start","code":"PXCLI1613"/u, mark);
+    assert.equal(await hosts(), 2);
+  } finally {
+    dev.kill();
+    await new Promise((accept) => dev.exitCode !== null ? accept(undefined) : dev.once("exit", accept));
+    await rm(value.root, {recursive: true, force: true, maxRetries: 20, retryDelay: 100});
+  }
+});

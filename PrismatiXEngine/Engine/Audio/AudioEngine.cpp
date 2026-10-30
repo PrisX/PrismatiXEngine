@@ -1,4 +1,6 @@
 #include "Engine/Audio/AudioEngine.h"
+
+#include <utility>
 #include "Engine/Diagnostics/FrameProfiler.h"
 
 #include "Engine/Support/Logger.h"
@@ -42,26 +44,31 @@ AudioEngine::~AudioEngine() {
     Shutdown();
 }
 
-bool AudioEngine::Init() {
+bool AudioEngine::Init(MIX_Mixer* const device) {
     if (m_initialized) {
         return true;
     }
-    if (!MIX_Init()) {
-        PX_LOG_ERROR("MIX_Init failed: {}", SDL_GetError());
-        return false;
-    }
-    SDL_AudioSpec spec{};
-    spec.format = SDL_AUDIO_F32;
-    spec.channels = 2;
-    spec.freq = 48000;
-    // A memory mixer advances only when MIX_Generate() is called. Runtime
-    // playback needs the device-backed mixer so positions, natural completion,
-    // intro handoff, and voice-aware waits progress with the audio clock.
-    m_mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
-    if (!m_mixer) {
-        PX_LOG_ERROR("MIX_CreateMixerDevice failed: {}", SDL_GetError());
-        MIX_Quit();
-        return false;
+    if (device) {
+        // MIX_Init's reference stays with the device; Shutdown releases it.
+        m_mixer = device;
+    } else {
+        if (!MIX_Init()) {
+            PX_LOG_ERROR("MIX_Init failed: {}", SDL_GetError());
+            return false;
+        }
+        SDL_AudioSpec spec{};
+        spec.format = SDL_AUDIO_F32;
+        spec.channels = 2;
+        spec.freq = 48000;
+        // A memory mixer advances only when MIX_Generate() is called. Runtime
+        // playback needs the device-backed mixer so positions, natural completion,
+        // intro handoff, and voice-aware waits progress with the audio clock.
+        m_mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+        if (!m_mixer) {
+            PX_LOG_ERROR("MIX_CreateMixerDevice failed: {}", SDL_GetError());
+            MIX_Quit();
+            return false;
+        }
     }
     SDL_AudioSpec actual{};
     if (MIX_GetMixerFormat(m_mixer, &actual)) {
@@ -83,6 +90,21 @@ void AudioEngine::Shutdown() {
     if (!m_initialized) {
         return;
     }
+    ReleaseTracks();
+    if (m_mixer) MIX_DestroyMixer(m_mixer), m_mixer = nullptr;
+    MIX_Quit();
+    m_initialized = false;
+}
+
+MIX_Mixer* AudioEngine::DetachDevice() {
+    if (!m_initialized) return nullptr;
+    ReleaseTracks();
+    MIX_Mixer* const device = std::exchange(m_mixer, nullptr);
+    m_initialized = false;
+    return device;
+}
+
+void AudioEngine::ReleaseTracks() {
     std::vector<AudioHandle> active;
     active.reserve(m_playbacks.size());
     for (const auto& [id, record] : m_playbacks) {
@@ -123,9 +145,6 @@ void AudioEngine::Shutdown() {
         }
     }
     m_audio.clear();
-    if (m_mixer) MIX_DestroyMixer(m_mixer), m_mixer = nullptr;
-    MIX_Quit();
-    m_initialized = false;
 }
 
 void AudioEngine::Prefetch(const std::string& path) {
