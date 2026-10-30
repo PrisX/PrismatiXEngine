@@ -1416,7 +1416,11 @@ private:
             runtimeSourceMapText = sourceMapFile->second;
             runtimeSourceMapPath = px::PathToUtf8(sourceMapPath);
         }
-        if (!EnsureRuntime(loaded->first)) {
+        // A patch keeps the running session: `prismatix dev` sends one only
+        // when Story text alone changed (the media the session reads from its
+        // own revision folder are the same), from the next revision's folder.
+        const bool keepRuntime = incremental && m_runtime && m_session && m_previewSession;
+        if (!keepRuntime && !EnsureRuntime(loaded->first)) {
             Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode, m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start" : m_runtimeStartupErrorMessage));
             return;
         }

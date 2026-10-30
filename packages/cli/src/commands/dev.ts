@@ -9,6 +9,7 @@ import type {Options} from "../cli/parse.js";
 import {resolveProjectPath} from "../cli/project-path.js";
 import {isProjectEdit} from "../dev-watch.js";
 import {retirePublishedDirectory} from "../output-safety.js";
+import {mediaStamps, sameMedia, sameStoryStructure} from "../preview-patch.js";
 import {resolvePreviewTarget, seekStoryTarget} from "../preview-target.js";
 import {buildProject, type BuildResult} from "../project/build.js";
 import {maxDocumentBytes, object, projectFile, readJson, waitFor} from "../project/common.js";
@@ -191,6 +192,26 @@ export async function previewRoute(client: PreviewClient, build: BuildResult, ro
     message: `Preview shows the ${route} screen (${uiPath})`});
 }
 
+/**
+ * Patches the running Preview with a build whose Story changed only in text:
+ * true when it took the new program in place, keeping its position and
+ * progress. False (nothing to report) when it could not: a revision gap, or
+ * a program that does not line up after all (the host then restarted it).
+ */
+export async function patchPreviewBuild(client: PreviewClient, built: BuildResult): Promise<boolean> {
+  const documentId = built.artifact.runtimeIr.documentId;
+  const revision = built.artifact.runtimeIr.committedRevision;
+  try {
+    const response = await client.request("patchRuntimeIr", documentId, revision,
+      {projectRoot: built.output, documentId, committedRevision: revision, irPath: built.artifact.runtimeIrPath},
+      Math.min(300_000, 20_000 + built.artifact.runtimeIr.operations.length), true);
+    return response.type === "runtimeIrApplied" && response.appliedRevision === revision &&
+      response.applyMode === "inPlaceRuntimeIrPatch";
+  } catch {
+    return false;
+  }
+}
+
 export async function applyPreviewBuild(client: PreviewClient, built: BuildResult,
   incremental: boolean): Promise<void> {
   const documentId = built.artifact.runtimeIr.documentId;
@@ -305,6 +326,10 @@ export async function devCommand(options: Options): Promise<number> {
     let revision = 0;
     let attempted = 0;
     let built: BuildResult | undefined;
+    // The build the running Preview was started from (patches leave it be),
+    // and its media as they were then.
+    let hostBuild: BuildResult | undefined;
+    let hostMedia: ReadonlyMap<string, string> = new Map();
     const once = options.flags.has("once") || options.flags.has("smoke");
     const retire = async (obsolete: BuildResult): Promise<void> => {
       try {
@@ -343,6 +368,26 @@ export async function devCommand(options: Options): Promise<number> {
         if (rebuild) lifecycle({event: "dev.rebuild", phase: "done", code: "PXCLI1612", revision,
           valid: true, durationMs: Date.now() - buildStarted, output: updated.output,
           message: `Revision ${revision} built`});
+        // Only Story text changed: the running Preview takes it where the
+        // story stands, keeping what was played (not for --route's screen).
+        const patchable = rebuild && client?.alive === true && built !== undefined &&
+          options.values.get("route") === undefined && sameStoryStructure(built.artifact, updated.artifact) &&
+          sameMedia(hostMedia, mediaStamps(location.root, updated.artifact));
+        if (patchable && await patchPreviewBuild(client!, updated)) {
+          const previous = built!;
+          built = updated;
+          // The host still reads the media of the build it started from.
+          if (previous !== hostBuild && previous.output !== built.output) await retire(previous);
+          lifecycle({event: "dev.preview", phase: "patched", code: "PXCLI1616", revision,
+            message: `Preview kept its place: only Story text changed (revision ${revision})`});
+          progress({event: "dev.watching", severity: "information", code: "PXCLI1602",
+            message: "Watching project; Story text edits update the Preview in place, other edits restart the scene",
+            revision, output: built.output, previewHost: previewHost.path, discoveredFrom: previewHost.source});
+          if (once) return 0;
+          attempted = observed;
+          await waitFor(debounce);
+          continue;
+        }
         const previewRevision = revision;
         candidate = await PreviewClient.start(previewHost.path, updated.root, (exit) =>
           lifecycle({event: "dev.preview", phase: "exit", code: "PXCLI1614",
@@ -367,13 +412,19 @@ export async function devCommand(options: Options): Promise<number> {
         if (at !== undefined) await previewAt(candidate, updated, at);
         const previous = client;
         const previousBuild = built;
+        const previousHostBuild = hostBuild;
         client = candidate;
         candidate = undefined;
         built = updated;
+        hostBuild = updated;
+        hostMedia = mediaStamps(location.root, updated.artifact);
         if (previous !== undefined) {
           try {
             await previous.close();
             if (previousBuild !== undefined && previousBuild.output !== built.output) await retire(previousBuild);
+            // The build the old host started from, when patches came after it.
+            if (previousHostBuild !== undefined && previousHostBuild !== previousBuild &&
+                previousHostBuild.output !== built.output) await retire(previousHostBuild);
           } catch (error) {
             printDiagnostics([{severity: "warning", code: "PXCLI1608",
               message: "New preview committed; previous host has not closed and its revision is retained",
@@ -381,7 +432,7 @@ export async function devCommand(options: Options): Promise<number> {
           }
         }
         progress({event: "dev.watching", severity: "information", code: "PXCLI1602",
-          message: "Watching project; successful edits restart the scene after candidate playback is acknowledged",
+          message: "Watching project; Story text edits update the Preview in place, other edits restart the scene",
           revision, output: built.output, previewHost: previewHost.path, discoveredFrom: previewHost.source});
         if (once) return 0;
       } catch (error) {
@@ -406,7 +457,7 @@ export async function devCommand(options: Options): Promise<number> {
             message: `Revision ${revision} failed; the previous preview is kept`});
         if (once) return 1;
         // An exited host is retried on a source change, avoiding a crash loop.
-        if (client !== undefined && !client.alive) { client = undefined; built = undefined; }
+        if (client !== undefined && !client.alive) { client = undefined; built = undefined; hostBuild = undefined; }
       }
       attempted = observed;
       await waitFor(debounce);
