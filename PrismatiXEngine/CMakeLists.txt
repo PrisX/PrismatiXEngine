@@ -1466,6 +1466,11 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID AssetPreload SOURCE Tests/Integration/AssetPreloadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.AssetPreload LABELS "integration;runtime;graphics;asset;native")
+    # The adapter the GPU tests draw on, checked against the one CI pins
+    # (.github/actions/native-tests: lavapipe, WARP or the VM's Metal).
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID GpuAdapterProbe SOURCE Tests/Integration/GpuAdapterProbeTests.cpp
+        NAME PrismatiX.Integration.Graphics.AdapterProbe LABELS "integration;graphics;gpu;native;adapter")
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID Accessibility SOURCE Tests/Integration/AccessibilityIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.Accessibility LABELS "integration;runtime;ui;accessibility")

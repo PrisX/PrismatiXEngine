@@ -1,9 +1,20 @@
 name: Run the native test suite
 description: >-
   Runs the packaged Player journey (PrismatiX.Player.CatalogNativeAcceptance)
-  first, after checking it is registered, then every other CTest test. On
-  Linux the tests run under Xvfb with the dummy audio driver; hosted Windows
-  runners have no sound device either, so they use it too.
+  first, after checking it is registered, then the GPU and render tests
+  (labels gpu, graphics and video) on the runner's software adapter, then
+  every other CTest test. On Linux the tests run under Xvfb with the dummy
+  audio driver; hosted Windows runners have no sound device either, so they
+  use it too.
+
+  GitHub-hosted runners have no GPU, so the GPU tests draw on a software
+  adapter, pinned here for every step: Mesa lavapipe (Vulkan on the CPU) and
+  llvmpipe for OpenGL on Linux, Direct3D 12 on the Microsoft Basic Render
+  Driver (WARP) on Windows, and the VM's paravirtual device on macOS (Metal).
+  PrismatiX.Integration.Graphics.AdapterProbe runs first and, with
+  gpu-adapter set, fails when another adapter was picked. The pixel checks'
+  tolerances (a few levels per channel) cover the small differences between
+  these rasterizers and hardware.
 
 inputs:
   build-dir:
@@ -24,10 +35,46 @@ inputs:
       runner sets it (gpu): its VMs have no Metal device meeting SDL_GPU's
       requirements, and the arm64 job covers GPU tests on macOS.
     default: ""
+  gpu-adapter:
+    description: >-
+      Case-insensitive regular expression the GPU device name must match
+      (PRISMATIX_EXPECT_GPU_ADAPTER), e.g. "llvmpipe" for lavapipe or
+      "Microsoft Basic Render Driver" for WARP. Empty reports the adapter
+      without checking it.
+    default: ""
 
 runs:
   using: composite
   steps:
+    # Every later step, the Player journeys included, draws on this adapter.
+    - name: Pin the software GPU adapter
+      shell: bash
+      env:
+        PX_GPU_ADAPTER: ${{ inputs.gpu-adapter }}
+      run: |
+        case "$RUNNER_OS" in
+          Linux)
+            # mesa-vulkan-drivers (.github/scripts/install-linux-dependencies.sh)
+            # installs lvp_icd.<arch>.json; only lavapipe is offered to Vulkan.
+            icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd.*.json' -print -quit 2>/dev/null || true)"
+            if [[ -z "$icd" ]]; then
+              echo "::error::Mesa lavapipe is not installed (no /usr/share/vulkan/icd.d/lvp_icd.*.json)"
+              exit 1
+            fi
+            {
+              echo "SDL_GPU_DRIVER=vulkan"
+              echo "VK_DRIVER_FILES=$icd"
+              echo "VK_ICD_FILENAMES=$icd"
+              echo "LIBGL_ALWAYS_SOFTWARE=1"
+              echo "GALLIUM_DRIVER=llvmpipe"
+            } >> "$GITHUB_ENV"
+            ;;
+          Windows) echo "SDL_GPU_DRIVER=direct3d12" >> "$GITHUB_ENV" ;;
+          macOS) echo "SDL_GPU_DRIVER=metal" >> "$GITHUB_ENV" ;;
+        esac
+        if [[ -n "$PX_GPU_ADAPTER" ]]; then
+          echo "PRISMATIX_EXPECT_GPU_ADAPTER=$PX_GPU_ADAPTER" >> "$GITHUB_ENV"
+        fi
     # SDL, the Vulkan loader and Mesa dlopen their drivers and dlclose them
     # again. LeakSanitizer then loses those libraries' globals as roots and
     # reports their live allocations as leaks with "<unknown module>" frames,
@@ -63,6 +110,33 @@ runs:
         grep -Fq 'PrismatiX.Player.CatalogNativeAcceptance' "${{ inputs.build-dir }}/player-e2e-list.txt"
         "${display[@]}" ctest --test-dir "${{ inputs.build-dir }}" -R '^PrismatiX\.Player\.CatalogNativeAcceptance$' \
           --output-on-failure --no-tests=error
+    - name: GPU and render tests on the software adapter
+      shell: bash
+      env:
+        ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:halt_on_error=1
+        LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/sanitizers/lsan.supp:print_suppressions=0
+        LD_PRELOAD: ${{ steps.keep-mapped.outputs.library }}
+        UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        PRISMATIX_VISUAL_OUTPUT_DIR: ${{ github.workspace }}/${{ inputs.visual-output-dir }}
+        PX_EXCLUDE_LABELS: ${{ inputs.exclude-labels }}
+      run: |
+        exclude=()
+        if [[ -n "$PX_EXCLUDE_LABELS" ]]; then exclude=(-LE "$PX_EXCLUDE_LABELS"); fi
+        display=()
+        if [[ "$RUNNER_OS" == "Linux" ]]; then
+          display=(xvfb-run -a)
+          export SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11
+        elif [[ "$RUNNER_OS" == "Windows" ]]; then
+          export SDL_AUDIO_DRIVER=dummy
+        fi
+        # The adapter first (verbose, so the log names what the pixel checks
+        # below ran on). A runner that excludes gpu runs none.
+        "${display[@]}" ctest --test-dir "${{ inputs.build-dir }}" \
+          -R '^PrismatiX\.Integration\.Graphics\.AdapterProbe$' \
+          "${exclude[@]}" --verbose --no-tests=ignore
+        "${display[@]}" ctest --test-dir "${{ inputs.build-dir }}" -L 'gpu|graphics|video' \
+          -E '^PrismatiX\.(Player\.CatalogNativeAcceptance|Integration\.Graphics\.AdapterProbe)$' \
+          "${exclude[@]}" --output-on-failure --no-tests=error
     - name: Execute the complete test suite
       shell: bash
       env:
@@ -74,9 +148,10 @@ runs:
         PRISMATIX_VISUAL_OUTPUT_DIR: ${{ github.workspace }}/${{ inputs.visual-output-dir }}
         PX_EXCLUDE_LABELS: ${{ inputs.exclude-labels }}
       run: |
-        exclude=()
+        # The GPU and render tests ran in the step before.
+        exclude=(-LE 'gpu|graphics|video')
         if [[ -n "$PX_EXCLUDE_LABELS" ]]; then
-          exclude=(-LE "$PX_EXCLUDE_LABELS")
+          exclude=(-LE "gpu|graphics|video|$PX_EXCLUDE_LABELS")
           echo "::notice title=GPU tests skipped on this runner::Tests labelled '$PX_EXCLUDE_LABELS' are excluded: GitHub's Intel macOS VMs have no Metal device that meets SDL_GPU's requirements. GPU coverage on macOS comes from the arm64 job."
           ctest --test-dir "${{ inputs.build-dir }}" -N -L "$PX_EXCLUDE_LABELS" | sed 's/^/excluded: /'
         fi
