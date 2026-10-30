@@ -11,6 +11,7 @@
 #include "Engine/SDK/RuntimeIr.h"
 #include "Engine/Session/RuntimeSession.h"
 #include "Tests/TestSupport/CanonicalUiFixture.h"
+#include "Tests/TestSupport/SyntheticImage.h"
 #include "Tests/TestSupport/TestHarness.h"
 
 #include <algorithm>
@@ -255,14 +256,14 @@ FixturePaths BuildFixture(const std::filesystem::path& base) {
     fixture.inputs.push_back("project.pxproject");
 
 #ifdef _WIN32
-    Write(fixture.root / "Tools/PrismatiXPlayer.exe", "synthetic-player");
-    Write(fixture.root / "Tools/runtime-fixture.dll", "synthetic-runtime");
+    Write(fixture.root / "Tools/PrismatiXPlayer.exe", px::test::SyntheticPeImage({"runtime-fixture.dll"}));
+    Write(fixture.root / "Tools/runtime-fixture.dll", px::test::SyntheticPeImage({}));
 #elif defined(__APPLE__)
-    Write(fixture.root / "Tools/PrismatiXPlayer", "synthetic-player");
-    Write(fixture.root / "Tools/libruntime-fixture.dylib", "synthetic-runtime");
+    Write(fixture.root / "Tools/PrismatiXPlayer", px::test::SyntheticMachOImage({"libruntime-fixture.dylib"}));
+    Write(fixture.root / "Tools/libruntime-fixture.dylib", px::test::SyntheticMachOImage({}));
 #else
-    Write(fixture.root / "Tools/PrismatiXPlayer", "synthetic-player");
-    Write(fixture.root / "Tools/libruntime-fixture.so", "synthetic-runtime");
+    Write(fixture.root / "Tools/PrismatiXPlayer", px::test::SyntheticElfImage({"libruntime-fixture.so"}));
+    Write(fixture.root / "Tools/libruntime-fixture.so", px::test::SyntheticElfImage({}));
 #endif
     std::ranges::sort(fixture.inputs);
     fixture.inputs.erase(std::unique(fixture.inputs.begin(), fixture.inputs.end()),

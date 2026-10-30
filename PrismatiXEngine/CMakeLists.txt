@@ -93,6 +93,7 @@ add_library(PrismatiXRuntimeContracts STATIC
     Engine/SDK/Portrait.cpp
     Engine/SDK/PackageManifest.cpp
     Engine/SDK/RuntimeIr.cpp
+    Engine/SDK/RuntimeLibraries.cpp
     Engine/SDK/SourceMap.cpp
     Engine/SDK/Ui.cpp
     Engine/SDK/UiComponent.cpp
@@ -1101,7 +1102,11 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         ID PackagerContract SOURCE Tests/PackagerContractTests.cpp
         NAME PrismatiX.SDK.PackagerContract
         LABELS "sdk;contract;packager;gpu;native"
-        DEFINITIONS PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
+        DEFINITIONS PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources"
+                    # Packs with the real Player beside the build's tool and
+                    # test libraries, which a game must not ship.
+                    PRISMATIX_TEST_PLAYER_EXECUTABLE="$<TARGET_FILE:PrismatiXPlayer>"
+        DEPENDS PrismatiXPlayer)
 
     # Icons, version information and the per-platform distribution layouts.
     prismatix_suite_add_test(PrismatiXPackagerTests

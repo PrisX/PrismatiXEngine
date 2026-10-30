@@ -184,10 +184,11 @@ try {
   runCli(["build", project, "--packager", args.get("packager"), "--player", args.get("player-qa"),
     "--output", probe, "--no-transcode"]);
   const layout = (await files(probe)).map((file) => relative(probe, file));
-  // A build folder also holds the native-extension test library, which the
-  // Packager copies beside the others; nothing loads it.
-  const code = layout.filter((file) => /\.(?:exe|dll|manifest)$/iu.test(file) &&
-    !basename(file).startsWith("PrismatiXTestNativePlugin"));
+  // A build folder also holds the shader compilers and the native-extension
+  // test library; the game ships only the libraries its Player loads.
+  const code = layout.filter((file) => /\.(?:exe|dll|manifest)$/iu.test(file));
+  assert.deepEqual(code.filter((file) => /dxcompiler|dxil|shadercross|TestNativePlugin/iu.test(basename(file))), [],
+    "the game ships a build tool or test library");
   const longestCode = Math.max(...code.map((file) => file.length));
   const longestData = Math.max(...layout.filter((file) => !/\.(?:exe|dll|manifest)$/iu.test(file))
     .map((file) => file.length));

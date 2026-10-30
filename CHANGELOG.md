@@ -511,6 +511,14 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Packed games no longer carry build tools. `pack` and `build` copied every
+  library beside the Player except a short deny list, so a game packed from
+  a build tree or an installed runtime shipped the DirectX Shader Compiler,
+  SDL_shadercross, Lua, the Vorbis encoder and the native-extension test
+  library. The Packager now ships exactly the libraries the Player imports,
+  directly or through each other (read from its PE, ELF or Mach-O tables),
+  and fails with PXPKG1309 when it cannot read them; overlays and the CLI's
+  runtime refresh compare the same set.
 - `create-overlay` works against a Windows game in the default layout. It
   compared the Player with the distribution's top-level executable, which is
   branded and sits in front of the `Engine/` folder that holds the runtime,
