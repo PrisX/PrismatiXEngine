@@ -392,6 +392,13 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- The native PreviewHost and the WASM Preview share one runtime layer
+  (`Engine/Preview/PreviewRuntime`): the script host and its services, the
+  Preview session with script checkpoints, Story and script breakpoints,
+  watches, the runtime snapshot, the dialogue view and the frame's script and
+  render steps. Each keeps its own transport and wire format, unchanged. The
+  WASM Preview now shows the click-wait glyph at the end of a line, like the
+  Player and the native Preview.
 - The Player loads a large story about four times as fast with a third less
   memory. 300 scenes (110k operations): first story frame 979 -> 249 ms,
   peak load heap 181 -> 114 MiB, the loaded program 91 -> 79 MiB; 100k
