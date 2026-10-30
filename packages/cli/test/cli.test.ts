@@ -7,6 +7,7 @@ import {dirname, join, resolve} from "node:path";
 import {spawn, spawnSync} from "node:child_process";
 import {gunzipSync, gzipSync} from "node:zlib";
 import test from "node:test";
+import {decodeRuntimeIr} from "@prismatix/authoring-sdk";
 
 import {createStarter} from "../src/starter.js";
 import {discoverRuntimeTool, RuntimeDiscoveryFailure} from "../src/runtime-discovery.js";
@@ -198,7 +199,7 @@ test("separate CLI builds reuse bounded Story scenes and rebuild a damaged cache
     assert.equal(third.status, 0, third.stderr);
     assert.deepEqual(events(third.stderr).map((event) => event.cached),
       [undefined, true]);
-    const ir = JSON.parse(await readFile(join(output, "Runtime/main.pxir"), "utf8")) as {
+    const ir = decodeRuntimeIr(await readFile(join(output, "Runtime/main.pxir"))) as unknown as {
       operations: Array<{text: string}>;
     };
     assert.ok(ir.operations.some((operation) => operation.text === "Edited dialogue."));
@@ -649,7 +650,7 @@ test("dev --once streams PreviewHost protocol output and exits after a clean shu
         patchRuntimeIr: "runtimeIrApplied", play: "playAccepted", shutdown: "shutdownAccepted"};
       const type = types[request.type];
       if (!type) process.exit(71);
-      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 1, uiSchemaRevision: 1,
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 2, uiSchemaRevision: 1,
         ...(type === "runtimeIrApplied" ? {applyMode: "fullRuntimeRestart", appliedRevision: request.revision} : {})}) + "\\n");
       if (request.type === "shutdown") { input.close(); process.exitCode = 0; }
     });
@@ -675,7 +676,7 @@ test("dev --json streams diagnostics and rebuild/Preview lifecycle as NDJSON rec
       const request = JSON.parse(line);
       const type = {hello: "ready", applyRuntimeIr: "runtimeIrApplied", play: "playAccepted",
         shutdown: "shutdownAccepted"}[request.type];
-      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 1, uiSchemaRevision: 1,
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 2, uiSchemaRevision: 1,
         applyMode: "fullRuntimeRestart", appliedRevision: request.revision}) + "\\n");
       if (request.type === "shutdown") { input.close(); process.exit(0); }
     });
@@ -734,7 +735,7 @@ test("dev --route shows one registered UI screen instead of the title", async ()
       appendFileSync(${JSON.stringify(log)}, line + "\\n");
       const type = {hello: "ready", applyRuntimeIr: "runtimeIrApplied", play: "playAccepted",
         applyUiScene: "uiApplied", shutdown: "shutdownAccepted"}[request.type];
-      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 1, uiSchemaRevision: 1,
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 2, uiSchemaRevision: 1,
         applyMode: "fullRuntimeRestart", appliedRevision: request.revision}) + "\\n");
       if (request.type === "shutdown") { input.close(); process.exit(0); }
     });
@@ -790,7 +791,7 @@ test("dev reuses verified media and Story inputs without hiding changes", {timeo
       appendFileSync(${JSON.stringify(hostLog)}, JSON.stringify({pid: process.pid, type: request.type}) + "\\n");
       const type = {hello: "ready", applyRuntimeIr: "runtimeIrApplied",
         play: "playAccepted", shutdown: "shutdownAccepted"}[request.type];
-      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 1,
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 2,
         uiSchemaRevision: 1, appliedRevision: request.revision}) + "\\n");
       if (request.type === "shutdown") { input.close(); process.exit(0); }
     });
@@ -830,7 +831,7 @@ test("dev reuses verified media and Story inputs without hiding changes", {timeo
     assert.fail(`dev did not publish revision ${revision}: ${stderr}`);
   };
   const first = await waitForRevision(1);
-  const firstIr = JSON.parse(await readFile(join(String(first.output), "Runtime/main.pxir"), "utf8")) as {
+  const firstIr = decodeRuntimeIr(await readFile(join(String(first.output), "Runtime/main.pxir"))) as unknown as {
     operations: unknown[]; committedRevision: number;
   };
 
@@ -838,7 +839,7 @@ test("dev reuses verified media and Story inputs without hiding changes", {timeo
   const ui = JSON.parse(await readFile(uiPath, "utf8")) as Record<string, unknown>;
   await write(uiPath, JSON.stringify({...ui, name: "Edited title"}));
   const second = await waitForRevision(2);
-  const secondIr = JSON.parse(await readFile(join(String(second.output), "Runtime/main.pxir"), "utf8")) as {
+  const secondIr = decodeRuntimeIr(await readFile(join(String(second.output), "Runtime/main.pxir"))) as unknown as {
     operations: unknown[]; committedRevision: number;
   };
   assert.deepEqual(secondIr.operations, firstIr.operations);
@@ -855,7 +856,7 @@ test("dev reuses verified media and Story inputs without hiding changes", {timeo
 
   await write(join(value.root, "Story/main.pxstory"), "Edited dialogue.\n[end]\n");
   const third = await waitForRevision(3);
-  const thirdIr = JSON.parse(await readFile(join(String(third.output), "Runtime/main.pxir"), "utf8")) as {
+  const thirdIr = decodeRuntimeIr(await readFile(join(String(third.output), "Runtime/main.pxir"))) as unknown as {
     operations: Array<{text: string}>; committedRevision: number;
   };
   assert.ok(thirdIr.operations.some((operation) => operation.text === "Edited dialogue."));
@@ -938,7 +939,7 @@ test("ids --external moves inline anchors to a sidecar without changing compiled
   const after = join(value.root, "after-artifact");
   const built = run(["build", value.project, "--artifact-only", "--output", after]);
   assert.equal(built.status, 0, built.stderr);
-  const operations = async (root: string) => (JSON.parse(await readFile(join(root, "Runtime/main.pxir"), "utf8")) as {
+  const operations = async (root: string) => (decodeRuntimeIr(await readFile(join(root, "Runtime/main.pxir"))) as unknown as {
     operations: Array<{operationId: string; text: string}>;
   }).operations.map(operation => operation.operationId);
   assert.deepEqual(await operations(after), await operations(before));
@@ -994,7 +995,7 @@ test("ids --sync previews changes, backs up only sidecars, and preserves publish
   assert.equal(run(["ids", value.project, "--sync", "--check"]).status, 0);
   const afterArtifact = join(value.root, "sync-after-artifact");
   assert.equal(run(["build", value.project, "--artifact-only", "--output", afterArtifact]).status, 0);
-  const operations = async (root: string) => (JSON.parse(await readFile(join(root, "Runtime/main.pxir"), "utf8")) as {
+  const operations = async (root: string) => (decodeRuntimeIr(await readFile(join(root, "Runtime/main.pxir"))) as unknown as {
     operations: Array<{operationId: string}>;
   }).operations.map(operation => operation.operationId);
   const beforeIds = await operations(beforeArtifact);
@@ -2342,10 +2343,10 @@ test("a multi-locale project validates, builds and publishes every release-gated
     "Assets/ending.svg",
   ]) assert.equal((await stat(join(output, path))).isFile(), true, `missing ${path}`);
 
-  const defaultIr = JSON.parse(await readFile(join(output, "Runtime/main.pxir"), "utf8")) as {
+  const defaultIr = decodeRuntimeIr(await readFile(join(output, "Runtime/main.pxir"))) as unknown as {
     operations: Array<{kind: string; operationId: string; sourceId: string}>;
   };
-  const japaneseIr = JSON.parse(await readFile(join(output, "Runtime/Locales/ja-JP/main.pxir"), "utf8")) as typeof defaultIr;
+  const japaneseIr = decodeRuntimeIr(await readFile(join(output, "Runtime/Locales/ja-JP/main.pxir"))) as unknown as typeof defaultIr;
   assert.ok(defaultIr.operations.some((operation) => operation.kind === "effect"));
   assert.ok(defaultIr.operations.some((operation) => operation.kind === "choiceOption"));
   assert.ok(defaultIr.operations.some((operation) => operation.kind === "narration"));
@@ -2392,7 +2393,7 @@ test("the Starter sample (Studio's default new project) validates and builds", a
     for (const path of ["Assets/Backgrounds/street.jpg", "Assets/Characters/shirone/normal.png",
       "Assets/Characters/koharu/normal.png"])
       assert.equal((await stat(join(output, path))).isFile(), true, `missing ${path}`);
-    const ir = JSON.parse(await readFile(join(output, "Runtime/main.pxir"), "utf8")) as
+    const ir = decodeRuntimeIr(await readFile(join(output, "Runtime/main.pxir"))) as unknown as
       {operations: Array<{kind: string; arguments?: Record<string, string>}>};
     assert.deepEqual(ir.operations.filter((operation) => operation.kind === "background")
       .map((operation) => operation.arguments?.asset), ["Assets/Backgrounds/street.jpg"]);
@@ -3049,7 +3050,7 @@ test("dev patches the running Preview in place when only Story text changed, and
       appendFileSync(${JSON.stringify(requests)}, JSON.stringify({pid: process.pid, type: request.type}) + "\\n");
       const type = {hello: "ready", applyRuntimeIr: "runtimeIrApplied", patchRuntimeIr: "runtimeIrApplied",
         play: "playAccepted", shutdown: "shutdownAccepted"}[request.type];
-      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 1, uiSchemaRevision: 1,
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 2, uiSchemaRevision: 1,
         applyMode: request.type === "patchRuntimeIr" ? "inPlaceRuntimeIrPatch" : "fullRuntimeRestart",
         appliedRevision: request.revision}) + "\\n");
       if (request.type === "shutdown") { input.close(); process.exit(0); }

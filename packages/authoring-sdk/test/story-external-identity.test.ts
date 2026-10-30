@@ -178,5 +178,5 @@ test("project compiler uses external ids but does not distribute the sidecar", (
   assert.equal(result.artifact!.files["Story/main.pxstory.pxids.json"], undefined);
   assert.ok(result.artifact!.dependencies.every(dependency =>
     dependency.logicalPath !== "Story/main.pxstory.pxids.json"));
-  assert.ok(result.artifact!.files["Runtime/main.pxir"]);
+  assert.ok(result.artifact!.binaryFiles["Runtime/main.pxir"]);
 });

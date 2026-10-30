@@ -2,6 +2,7 @@
 #include "Engine/Session/RuntimeAssetResolver.h"
 #include "Engine/Session/RuntimeIrAdapter.h"
 #include "Engine/SDK/RuntimeIr.h"
+#include "Engine/SDK/RuntimeIrView.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Diagnostics/FrameProfiler.h"
@@ -12,6 +13,7 @@
 #include <cstdlib>
 #include <limits>
 #include <optional>
+#include <type_traits>
 
 #include <nlohmann/json.hpp>
 
@@ -199,7 +201,8 @@ bool RuntimeSession::EnsureSourceMapLoaded() {
 }
 
 Status RuntimeSession::LoadSourceMap(const std::string& sourcePath) {
-    const auto text = m_services.vfs.ReadText(sourcePath);
+    // Read as bytes and parsed in place: a text copy would double the peak.
+    const auto text = m_services.vfs.Read(sourcePath);
     if (!text) {
         diag::Diagnostic diagnostic{
             .severity = diag::Severity::Error,
@@ -211,7 +214,8 @@ Status RuntimeSession::LoadSourceMap(const std::string& sourcePath) {
         diag::Emit(diagnostic);
         return Status::Fail(std::move(diagnostic));
     }
-    return SetSourceMapText(*text, sourcePath);
+    return SetSourceMapText(
+        std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), sourcePath);
 }
 
 Status RuntimeSession::SetSourceMapText(const std::string_view text,
@@ -546,7 +550,7 @@ bool RuntimeSession::StartPreparedRuntimeIr(
 
 std::shared_ptr<const vn::Program> RuntimeSession::PrepareRuntimeIr(
     const std::string& sourcePath) {
-    const auto source = m_services.vfs.ReadText(sourcePath);
+    auto source = m_services.vfs.Read(sourcePath);
     if (!source) {
         m_lastStartDiagnostics.clear();
         diag::Diagnostic diagnostic{
@@ -560,7 +564,8 @@ std::shared_ptr<const vn::Program> RuntimeSession::PrepareRuntimeIr(
         diag::Emit(m_lastStartDiagnostics.front());
         return {};
     }
-    auto program = CompileRuntimeIrText(*source, sourcePath);
+    auto program = CompileRuntimeIrText(
+        std::string_view(reinterpret_cast<const char*>(source->data()), source->size()), sourcePath);
     return program ? std::make_shared<const vn::Program>(std::move(*program))
                    : std::shared_ptr<const vn::Program>{};
 }
@@ -629,11 +634,23 @@ vn::ProgramPatchStatus RuntimeSession::PatchPreparedRuntimeIr(
 
 std::optional<vn::Program> RuntimeSession::CompileRuntimeIrText(
     const std::string_view text, const std::string& sourcePath) {
+    // The binary form compiles from views of the text: its strings are
+    // copied once, into the program, instead of into a document first.
+    if (sdk::IsBinaryRuntimeIr(text)) {
+        auto parsed = sdk::ParseRuntimeIrView(text);
+        return CompileParsedRuntimeIr(parsed, sourcePath);
+    }
     return CompileRuntimeIrDocument(sdk::ParseRuntimeIr(text), sourcePath);
 }
 
 std::optional<vn::Program> RuntimeSession::CompileRuntimeIrDocument(
     sdk::RuntimeIrParseResult parsed, const std::string& sourcePath) {
+    return CompileParsedRuntimeIr(parsed, sourcePath);
+}
+
+template <typename Parsed>
+std::optional<vn::Program> RuntimeSession::CompileParsedRuntimeIr(
+    Parsed& parsed, const std::string& sourcePath) {
     m_lastStartDiagnostics.clear();
     if (!parsed.Valid()) {
         for (const auto& issue : parsed.diagnostics) {
@@ -647,7 +664,7 @@ std::optional<vn::Program> RuntimeSession::CompileRuntimeIrDocument(
                 diagnostic.source.line = static_cast<int>(
                     parsed.document.operations[issue.operationIndex].sourceLine);
                 diagnostic.operationId =
-                    parsed.document.operations[issue.operationIndex].operationId;
+                    std::string(parsed.document.operations[issue.operationIndex].operationId);
             }
             m_lastStartDiagnostics.push_back(std::move(diagnostic));
         }
@@ -681,13 +698,13 @@ std::optional<vn::Program> RuntimeSession::CompileRuntimeIrDocument(
                 const auto* mapping = m_sourceMap->Find(operation.operationId);
                 if (!mapping) {
                     sourceMapFailure("Source map is missing a Runtime IR operation",
-                                     operation.operationId);
+                                     std::string(operation.operationId));
                     continue;
                 }
                 if (mapping->sourceId != operation.sourceId ||
                     mapping->startLine != operation.sourceLine) {
                     sourceMapFailure("Source map identity or source line disagrees with Runtime IR",
-                                     operation.operationId);
+                                     std::string(operation.operationId));
                 }
             }
         }
@@ -699,8 +716,14 @@ std::optional<vn::Program> RuntimeSession::CompileRuntimeIrDocument(
         }
     }
     // The parsed document is not needed again: the adapter moves its strings
-    // into the commands instead of copying a 100k-line story a second time.
-    vn::Program program = CompileRuntimeIr(std::move(parsed.document), *m_commands);
+    // into the commands instead of copying a 100k-line story a second time
+    // (a binary file's views are copied from the file, once).
+    vn::Program program = [&] {
+        if constexpr (std::is_same_v<Parsed, sdk::RuntimeIrViewParseResult>)
+            return CompileRuntimeIr(parsed.document, *m_commands);
+        else
+            return CompileRuntimeIr(std::move(parsed.document), *m_commands);
+    }();
     if (!program.errors.empty()) {
         for (const auto& error : program.errors) {
             diag::Diagnostic diagnostic{

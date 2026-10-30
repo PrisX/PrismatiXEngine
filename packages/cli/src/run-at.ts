@@ -8,6 +8,7 @@
 
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
+import {decodeRuntimeIr, decodeSourceMap} from "@prismatix/authoring-sdk";
 
 import {previewChoicePaths, resolvePreviewTarget, type StoryArtifact} from "./preview-target.js";
 
@@ -80,6 +81,7 @@ export function readStoryArtifact(root: string): StoryArtifact {
   const files = new Proxy({} as Record<string, string>, {
     get: (_, key) => typeof key === "string" ? read(key) : undefined,
   });
-  return {project: json("project.pxproject"), runtimeIr: json("Runtime/main.pxir"),
-    sourceMap: json("Runtime/main.pxmap"), files} as StoryArtifact;
+  // Binary (what build writes) or JSON Runtime IR and source map alike.
+  return {project: json("project.pxproject"), runtimeIr: decodeRuntimeIr(readFileSync(join(root, "Runtime/main.pxir"))),
+    sourceMap: decodeSourceMap(readFileSync(join(root, "Runtime/main.pxmap"))), files} as StoryArtifact;
 }

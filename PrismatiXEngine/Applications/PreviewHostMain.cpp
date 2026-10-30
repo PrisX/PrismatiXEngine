@@ -582,7 +582,8 @@ private:
         }
         if (*type == "hello") {
             Json response = Response(request, "ready");
-            response["runtimeIrSchemaRevision"] = 1;
+            // 2: binary Runtime IR files (format revision 2); JSON (1) is still read.
+            response["runtimeIrSchemaRevision"] = 2;
             response["uiSchemaRevision"] = 1;
             response["renderMode"] = "nativeWindow";
             Write(response);

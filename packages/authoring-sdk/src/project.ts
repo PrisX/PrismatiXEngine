@@ -28,6 +28,7 @@ import {
 import {compileStoryProject, type StoryIndexDocument, type StoryProjectCompilationCache,
   type StoryProjectProgress, mappedSpan} from "./story-project.js";
 import {ENGINE_VERSION} from "./version.js";
+import {encodeRuntimeIr, encodeSourceMap} from "./runtime-binary.js";
 import {bundledExtensionManifest, extensionUsesTypeScript} from "./extension-typescript.js";
 import {gameExtensionManifest, hasGameSide} from "./extension-sides.js";
 import type {
@@ -210,8 +211,13 @@ export interface BuildArtifact {
     readonly runtimeIrPath: string;
     readonly sourceMapPath: string;
   }>>;
-  /** Deterministically serialized package inputs keyed by virtual path. */
+  /** Deterministically serialized text package inputs keyed by virtual path. */
   readonly files: Readonly<Record<string, string>>;
+  /** The binary package inputs keyed by virtual path: every Runtime IR and
+   * source map (`*.pxir`, `*.pxmap`), in format revision 2. A tool that
+   * writes the artifact writes these beside `files`; decodeRuntimeIr and
+   * decodeSourceMap read them back. */
+  readonly binaryFiles: Readonly<Record<string, Uint8Array>>;
   /** External package inputs which build tools must copy byte-for-byte. */
   readonly dependencies: readonly ProjectDependency[];
 }
@@ -1767,29 +1773,32 @@ export function compileProject(input: CompileProjectInput): ProjectCompileResult
   // The game's project lists only the extensions with a game side.
   const gameProject = gameExtensionPaths.length === project.extensions.length ? project
     : {...project, extensions: gameExtensionPaths};
-  // The default locale ships the default program itself; a large game's IR and
-  // source map are tens of MB each, so serialize each document only once.
-  const serializedPrograms = new Map<object, string>();
-  const programText = (value: object): string => {
-    let text = serializedPrograms.get(value);
-    if (text === undefined) serializedPrograms.set(value, text = canonicalJson(value));
-    return text;
+  // The default locale ships the default program itself, so encode each
+  // document only once. Runtime IR and source maps ship in their binary form
+  // (format revision 2): several times smaller than JSON and faster to load.
+  const serializedPrograms = new Map<object, Uint8Array>();
+  const programText = (value: RuntimeIrDocument | RuntimeSourceMap): Uint8Array => {
+    let bytes = serializedPrograms.get(value);
+    if (bytes === undefined) serializedPrograms.set(value, bytes = "operations" in value
+      ? encodeRuntimeIr(value) : encodeSourceMap(value));
+    return bytes;
   };
   const files: Record<string, string> = {
     [projectPath]: canonicalJson(gameProject),
     [project.storyIndex]: serialized(documents[project.storyIndex]),
     [project.gameCatalog]: gameDeclaredInStory ? canonicalJson(game)
       : serialized(documents[project.gameCatalog]),
+  };
+  const binaryFiles: Record<string, Uint8Array> = {
     [runtimeIrPath]: programText(compiled.runtimeIr),
     [sourceMapPath]: programText(compiled.sourceMap),
   };
   for (const localized of Object.values(localeArtifacts)) {
-    files[localized.runtimeIrPath] = programText(localized.runtimeIr);
-    files[localized.sourceMapPath] = programText(localized.sourceMap);
+    binaryFiles[localized.runtimeIrPath] = programText(localized.runtimeIr);
+    binaryFiles[localized.sourceMapPath] = programText(localized.sourceMap);
   }
-  for (const [path, text] of Object.entries(files)) {
-    if ((path.endsWith(".pxir") || path.endsWith(".pxmap")) &&
-        Buffer.byteLength(text, "utf8") > contractDocumentByteLimit(path.endsWith(".pxir") ? "runtimeIr" : "sourceMap"))
+  for (const [path, bytes] of Object.entries(binaryFiles)) {
+    if (bytes.byteLength > contractDocumentByteLimit(path.endsWith(".pxir") ? "runtimeIr" : "sourceMap"))
       diagnostics.push(issue("PXPROJECT1050", "Compiled artifact exceeds the native 64 MiB document limit", path,
         "Reduce this project's aggregate content before previewing or packaging; no artifact was published."));
   }
@@ -1823,10 +1832,10 @@ export function compileProject(input: CompileProjectInput): ProjectCompileResult
   for (const [path, value] of Object.entries(sourceFiles)) {
     // Identity maps are build-time author metadata. Only the compiled IR and
     // source map, not the sidecar itself, belong in the distributed artifact.
-    if (!path.endsWith(".pxstory.pxids.json")) files[path] = value;
+    if (!path.endsWith(".pxstory.pxids.json") && binaryFiles[path] === undefined) files[path] = value;
   }
   for (const reference of includedResources) {
-    if (files[reference.value] !== undefined)
+    if (files[reference.value] !== undefined || binaryFiles[reference.value] !== undefined)
       diagnostics.push(issue("PXBUILD1054",
         "resourceIncludes file collides with a generated or authored document",
         projectPath, reference.value));
@@ -1844,6 +1853,7 @@ export function compileProject(input: CompileProjectInput): ProjectCompileResult
       sourceMapPath,
       localeArtifacts,
       files,
+      binaryFiles,
       dependencies: dependencyCollection.dependencies,
     },
     diagnostics,

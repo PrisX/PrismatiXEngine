@@ -22,6 +22,10 @@ constexpr std::size_t kMaxAssets = 1'000'000;
 struct ProjectAsset {
     Uuid id;
     std::string path;
+    // Whether the file exists, asked once per resolve: a story names the
+    // same few hundred assets tens of thousands of times, and each question
+    // is a file system lookup.
+    mutable signed char exists = -1;
 };
 
 using ProjectAssets = std::unordered_map<Uuid, ProjectAsset, UuidHash>;
@@ -131,14 +135,15 @@ bool UsesAssetReference(const Variant& value) {
 }
 
 std::optional<ResourceRefValue> ResolveId(const Uuid& id, const ProjectAssets& assets, const RuntimeAssetExists& exists, const std::string& sourcePath, const int line, const std::string& property, std::vector<diag::Diagnostic>& diagnostics) {
-    const std::string idText = id.ToString();
     const auto found = assets.find(id);
     if (found == assets.end()) {
+        const std::string idText = id.ToString();
         diagnostics.push_back(Error("PXRUNTIME7317", "Runtime IR references an unknown asset UUID", sourcePath, line, property, idText, "asset:" + idText));
         return std::nullopt;
     }
-    if (!exists || !exists(found->second.path)) {
-        diagnostics.push_back(Error("PXRUNTIME7318", "Runtime IR asset file is missing", sourcePath, line, property, idText, found->second.path));
+    if (found->second.exists < 0) found->second.exists = exists && exists(found->second.path) ? 1 : 0;
+    if (found->second.exists == 0) {
+        diagnostics.push_back(Error("PXRUNTIME7318", "Runtime IR asset file is missing", sourcePath, line, property, id.ToString(), found->second.path));
         return std::nullopt;
     }
     return ResourceRefValue{ found->second.id, found->second.path };

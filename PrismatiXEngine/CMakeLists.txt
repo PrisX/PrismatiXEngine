@@ -205,6 +205,8 @@ install(DIRECTORY Engine/SDK
     COMPONENT PrismatiXSDK
     FILES_MATCHING PATTERN "*.h"
     PATTERN "PackagerInternal.h" EXCLUDE
+    PATTERN "ContractBinary.h" EXCLUDE
+    PATTERN "RuntimeIrView.h" EXCLUDE
 )
 # The C ABI native extension libraries build against (docs/native-extensions.md).
 install(FILES Engine/Native/PxPluginAbi.h
@@ -1281,6 +1283,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         DEFINITIONS
             "PRISMATIX_STORY_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.pxir\"")
 
+    # The binary Runtime IR and source map (format revision 2): goldens written
+    # by the TypeScript encoder, round trips, revision refusal, corrupt input.
+    prismatix_suite_add_test(PrismatiXSdkContractTests
+        ID RuntimeIrBinary SOURCE Tests/RuntimeIrBinaryTests.cpp
+        NAME PrismatiX.SDK.RuntimeIrBinary LABELS "sdk;contract"
+        DEFINITIONS
+            "PRISMATIX_STORY_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.pxir\""
+            "PRISMATIX_STORY_GOLDEN_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.pxmap\""
+            "PRISMATIX_STORY_GOLDEN_BINARY_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.binary.pxir\""
+            "PRISMATIX_STORY_GOLDEN_BINARY_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.binary.pxmap\"")
+
     prismatix_suite_add_test(PrismatiXContractTests
         ID RuntimeIrRuntimeAdapter SOURCE Tests/RuntimeIrRuntimeAdapterTests.cpp
         NAME PrismatiX.SDK.RuntimeIrRuntimeAdapter
@@ -1564,6 +1577,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set_tests_properties(PrismatiX.Performance.VmDispatch
                              PROPERTIES TIMEOUT 300)
     endif()
+
+    # Times a compiled game's Runtime IR and source map load without a window
+    # (run by hand on a `prismatix build --artifact-only` output; no test).
+    add_executable(PrismatiXRuntimeIrLoadBenchmark Tests/RuntimeIrLoadBenchmark.cpp)
+    target_link_libraries(PrismatiXRuntimeIrLoadBenchmark PRIVATE PrismatiXRuntime)
+    prismatix_configure_target(PrismatiXRuntimeIrLoadBenchmark)
 
     add_executable(PrismatiXSoakTests Tests/SoakTests.cpp)
     target_link_libraries(PrismatiXSoakTests PRIVATE PrismatiXRuntime)

@@ -41,8 +41,13 @@ struct SourceMapParseResult {
     [[nodiscard]] bool Valid() const { return diagnostics.empty(); }
 };
 
-// Parses the published RuntimeIR-to-authoring mapping. The parser is strict so
+// Parses the published RuntimeIR-to-authoring mapping, binary (format
+// revision 2, "\x89PXMP\r\n\x1a") or JSON (revision 1). The parser is strict so
 // Player diagnostics never fall back to a misleading or traversal-capable URI.
-[[nodiscard]] SourceMapParseResult ParseSourceMap(std::string_view json);
+[[nodiscard]] SourceMapParseResult ParseSourceMap(std::string_view bytes);
+
+// The binary form (format revision 2) of a source map; the same bytes the
+// TypeScript encoder (encodeSourceMap) writes for it.
+[[nodiscard]] std::string SerializeSourceMap(const SourceMapDocument& document);
 
 }  // namespace px::sdk

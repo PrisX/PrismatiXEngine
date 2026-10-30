@@ -36,8 +36,16 @@ struct RuntimeIrParseResult {
     [[nodiscard]] bool Valid() const { return diagnostics.empty(); }
 };
 
-// Parses the public authoring-to-runtime contract. Contract revisions are strict:
-// callers must never guess at newer fields or silently reinterpret old data.
-[[nodiscard]] RuntimeIrParseResult ParseRuntimeIr(std::string_view json);
+// Parses the public authoring-to-runtime contract in either form: format
+// revision 2 (binary, what the compiler writes; it starts with
+// "\x89PXIR\r\n\x1a") or revision 1 (JSON, schemaRevision 1, the debug and
+// interchange form). Contract revisions are strict: callers must never guess
+// at newer fields or silently reinterpret old data, and an unknown revision
+// is refused (PXSDKIR1003) naming the revisions this runtime reads.
+[[nodiscard]] RuntimeIrParseResult ParseRuntimeIr(std::string_view bytes);
+
+// The binary form (format revision 2) of a document; the same bytes the
+// TypeScript encoder (encodeRuntimeIr) writes for it.
+[[nodiscard]] std::string SerializeRuntimeIr(const RuntimeIrDocument& document);
 
 }  // namespace px::sdk

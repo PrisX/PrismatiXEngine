@@ -373,7 +373,7 @@ const interface_ = readline.createInterface({input: process.stdin, crlfDelay: In
 interface_.on("line", (line) => {
   const request = JSON.parse(line);
   if (log) appendFileSync(log, JSON.stringify(request) + "\\n");
-  if (request.type === "hello") write({...response(request, "ready"), runtimeIrSchemaRevision: 1, uiSchemaRevision: 1, renderMode: "mock"});
+  if (request.type === "hello") write({...response(request, "ready"), runtimeIrSchemaRevision: 2, uiSchemaRevision: 1, renderMode: "mock"});
   else if (request.type === "applyRuntimeIr" || request.type === "patchRuntimeIr") write({
     ...response(request, "runtimeIrApplied"), documentId: request.documentId,
     appliedRevision: request.committedRevision, operationCount: 2,

@@ -410,6 +410,86 @@ encrypted shards. This is
 split packaging, not automatic patch delivery: placing an extra `patch.pdx`
 beside the game does not mount or apply it.
 
+### Runtime IR format
+
+`build` compiles Story into `Runtime/main.pxir` (the Runtime IR the Player
+runs) and `Runtime/main.pxmap` (its source map back to Story lines), plus one
+pair per locale under `Runtime/Locales/<locale>/`. Both are written in their
+binary form, format revision 2: several times smaller than the JSON form
+(revision 1) and faster to load. On a 300-scene, 110k-operation story the IR
+is 3.0 MiB instead of 34.6 MiB and the source map 2.7 MiB instead of 25.1 MiB;
+the Player reaches the story's first frame in a quarter of the time (249 ms
+instead of 979 ms) with a third less peak memory (114 MiB instead of 181
+MiB): it compiles the program straight from views of the file's bytes. The
+source map it reads for its first diagnostic parses in 66 ms instead of
+448 ms.
+
+The JSON documents (`format` `PrismatiXRuntimeIR` / `PrismatiXSourceMap`,
+`schemaRevision` 1, `Contracts/runtime-ir.schema.json` and
+`source-map.schema.json`) stay the model and the debug and interchange form.
+The binary form encodes exactly the same document:
+
+```ts
+import {decodeRuntimeIr, decodeSourceMap, encodeRuntimeIr} from "@prismatix/authoring-sdk";
+import {readFileSync, writeFileSync} from "node:fs";
+
+// Binary or JSON alike; throws RuntimeBinaryError (PXSDKIR10xx) if corrupt.
+const ir = decodeRuntimeIr(readFileSync(".prismatix/build/Runtime/main.pxir"));
+writeFileSync("main.json", JSON.stringify(ir, null, 2));     // to read or diff
+writeFileSync("main.pxir", encodeRuntimeIr(ir));             // and back
+```
+
+`compileProject` returns the binary files in `artifact.binaryFiles` (text
+files stay in `artifact.files`) and the documents in `artifact.runtimeIr`,
+`artifact.sourceMap` and `artifact.localeArtifacts`.
+
+Readers: the Player, the Packager, the native Preview and the WASM Preview
+(including `px_preview_stage_runtime_ir`) read both revisions, telling them
+apart by the first byte. A revision they do not know is refused by number:
+`PXSDKIR1003 Unsupported Runtime IR format revision 3; this runtime reads
+revision 1 (JSON) and revision 2 (binary)` (`PXSDKMAP1103` for a source map).
+A JSON document with another `schemaRevision` is refused the same way. A
+Player from before revision 2 cannot read a binary file (it reports
+`PXSDKIR1001`); games ship with their own Player, and a content-only overlay
+must match the Player of the distribution it patches, so this only matters
+when copying a new artifact onto an old Player by hand.
+
+The binary layout (all integers little-endian; `varint` is unsigned LEB128):
+
+| Part | Bytes |
+| --- | --- |
+| Signature | `89 50 58 49 52 0D 0A 1A` (`\x89PXIR\r\n\x1a`; a source map: `89 50 58 4D 50 0D 0A 1A`, `\x89PXMP\r\n\x1a`) |
+| Format revision | u32, `2` |
+| Flags | u32, `0` (none are defined; any other value is refused, `PXSDKIR1031`) |
+| String table | varint count, then each string as a varint byte length and UTF-8 |
+| Document | `documentId` (string index); Runtime IR only: `committedRevision` (varint) |
+| Count | varint number of operations (mappings) |
+| Each operation | `kind`, identity `operationId`, identity `sourceId`, `sourceLine` (varint), `text`, varint argument count, then each argument's key and value (string indexes, keys in UTF-8 byte order) |
+| Each mapping | identity `operationId`, identity `sourceId`, `sourceUri` (string index), `startLine`, `startColumn`, `endLine - startLine`, `endColumn` (varints) |
+
+A string index is a varint into the table. An identity is a varint
+`index * 2 + form`: form 0 is the table string itself; form 1 is the table
+string (a prefix such as `op-` or `story-`) followed by 16 lowercase hex
+digits stored as an 8-byte u64, so a compiled identity takes 9 bytes and no
+table entry. The table lists strings in the order the body first uses them,
+and each string once: a dialogue line's `text` and its `text` argument, every
+speaker name and asset id are stored once however often they occur. The same
+document always encodes to the same bytes (the TypeScript encoder and the
+engine's `SerializeRuntimeIr` agree byte for byte, checked against
+`Contracts/fixtures/story-compiler-golden.binary.pxir`), so an unchanged
+story keeps its archive in a patch, overlay or `--previous-package` build.
+The file ends after the last operation. Readers check every count against the
+bytes left, every index against the table and every string's UTF-8, and
+refuse a damaged file with `PXSDKIR1030` (`PXSDKMAP1130`) before allocating
+for it. The size limits are those of the JSON form (64 MiB, 1,000,000
+operations, 1,024 arguments, 1 MiB strings).
+
+To measure a project's pipeline, `node scripts/make-story-bench-project.mjs
+<dir>` writes a 100k-line project, `node scripts/bench-story-pipeline.mjs
+<dir>` times parseStory and the compile, and the engine's
+`PrismatiXRuntimeIrLoadBenchmark <artifact dir>` times the Player's load
+without a window.
+
 ### Output folders and progress
 
 Never choose Story, Assets, another source input or an unrelated existing folder as output. `pack` is an explicit distribution command; `run` packages and launches. Quote paths containing spaces.

@@ -21,6 +21,24 @@ import {assertLoadedTextSourcesUnchanged, compileLoaded, type LoadedProject, loa
 import {runtimeOptions} from "./native.js";
 import {invocation, resolvePath as resolve} from "../cli/io.js";
 
+/** Every generated input of an artifact: text documents and the binary
+ * Runtime IR and source maps. */
+export function generatedFiles(artifact: Pick<BuildArtifact, "files" | "binaryFiles">):
+  Array<[string, string | Uint8Array]> {
+  return [...Object.entries(artifact.files), ...Object.entries(artifact.binaryFiles)];
+}
+
+function contentSize(content: string | Uint8Array): number {
+  return typeof content === "string" ? Buffer.byteLength(content, "utf8") : content.byteLength;
+}
+
+function contentHash(content: string | Uint8Array): string {
+  const hash = createHash("sha256");
+  if (typeof content === "string") hash.update(content, "utf8");
+  else hash.update(content);
+  return hash.digest("hex");
+}
+
 export interface BuildResult {readonly root: string; readonly artifact: BuildArtifact; readonly output: string; readonly dependencies: ReadonlySet<string>; readonly protectedPaths: readonly string[]}
 
 export interface ReusableArtifactInputs {
@@ -37,7 +55,7 @@ export async function matchingArtifactFiles(loaded: LoadedProject, artifact: Bui
   previousInputs: readonly PublishedInput[],
   transcoded?: ReadonlyMap<string, TranscodedFile>,
   quickRoot?: string): Promise<ReadonlyMap<string, string> | undefined> {
-  const generated = Object.entries(artifact.files);
+  const generated = generatedFiles(artifact);
   const total = generated.length + artifact.dependencies.length;
   if (previousInputs.length !== total) return undefined;
   const previous = new Map(previousInputs.map(input => [input.uri, input]));
@@ -52,10 +70,8 @@ export async function matchingArtifactFiles(loaded: LoadedProject, artifact: Bui
   for (const [uri, content] of generated) {
     const old = previous.get(uri);
     if (old === undefined || matching.has(uri)) return undefined;
-    const size = Buffer.byteLength(content, "utf8");
-    if (size !== old.size ||
-        createHash("sha256").update(content, "utf8").digest("hex") !== old.fingerprint)
-      return undefined;
+    const size = contentSize(content);
+    if (size !== old.size || contentHash(content) !== old.fingerprint) return undefined;
     matching.set(uri, old.fingerprint);
     bytes += size;
     current += 1;
@@ -101,7 +117,8 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
    * re-hashing it, so editing one Story line does not re-read every file.
    */
   quick = false): Promise<{readonly files: number; readonly bytes: number}> {
-  const total = Object.keys(artifact.files).length + artifact.dependencies.length;
+  const generated = generatedFiles(artifact);
+  const total = generated.length + artifact.dependencies.length;
   const readyDirectories = new Map<string, Promise<void>>();
   const ensureDirectory = (directory: string): Promise<void> => {
     let ready = readyDirectories.get(directory);
@@ -123,8 +140,8 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
   };
   // The default locale's program is the default program: the same tens of MB
   // under two paths. Write it once and link the second path to it.
-  const writtenTexts = new Map<string, string>();
-  for (const [virtualPath, text] of Object.entries(artifact.files)) {
+  const writtenTexts = new Map<string | Uint8Array, string>();
+  for (const [virtualPath, text] of generated) {
     const destination = projectFile(staging, virtualPath);
     await ensureDirectory(dirname(destination));
     const written = text.length >= 1024 * 1024 ? writtenTexts.get(text) : undefined;
@@ -136,9 +153,9 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
           (error as NodeJS.ErrnoException).code ?? "")) throw error;
       }
     }
-    if (!linked) await writeFile(destination, text, "utf8");
+    if (!linked) await (typeof text === "string" ? writeFile(destination, text, "utf8") : writeFile(destination, text));
     if (text.length >= 1024 * 1024 && written === undefined) writtenTexts.set(text, destination);
-    bytes += Buffer.byteLength(text, "utf8");
+    bytes += contentSize(text);
     current += 1;
     report(virtualPath);
   }
@@ -246,16 +263,18 @@ export async function updateDevelopmentArtifact(loaded: LoadedProject, artifact:
   output: string, previousInputs: readonly PublishedInput[], protectedPaths: readonly string[],
   transcoded?: ReadonlyMap<string, TranscodedFile>): Promise<boolean> {
   const previous = new Map(previousInputs.map((input) => [input.uri, input]));
-  const total = Object.keys(artifact.files).length + artifact.dependencies.length;
+  const generated = generatedFiles(artifact);
+  const total = generated.length + artifact.dependencies.length;
   buildProgress("update-artifact", 0, total);
   const entries: InPlaceEntry[] = [];
-  for (const [uri, text] of Object.entries(artifact.files)) {
-    const size = Buffer.byteLength(text, "utf8");
-    const fingerprint = createHash("sha256").update(text, "utf8").digest("hex");
+  for (const [uri, text] of generated) {
+    const size = contentSize(text);
+    const fingerprint = contentHash(text);
     const old = previous.get(uri);
     entries.push(old !== undefined && old.size === size && old.fingerprint === fingerprint
       ? {uri, fingerprint, size}
-      : {uri, fingerprint, size, write: (path) => writeFile(path, text, {encoding: "utf8", flag: "wx"})});
+      : {uri, fingerprint, size, write: (path) => typeof text === "string"
+        ? writeFile(path, text, {encoding: "utf8", flag: "wx"}) : writeFile(path, text, {flag: "wx"})});
   }
   const linkMedia = object(object(loaded.project)?.distribution)?.linkMedia === true;
   for (let start = 0; start < artifact.dependencies.length; start += 64) {
