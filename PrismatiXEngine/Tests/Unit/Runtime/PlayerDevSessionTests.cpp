@@ -28,6 +28,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -221,15 +222,19 @@ int main() {
         suite.Expect(!requests[0].body.contains("token"), "the secret is not passed on");
         suite.Expect(requests[0].body["start"].value("operation", "") == "op-1", "its body");
         session->Reply(requests[0], {{"reached", true}});
-        const auto missingOp = client.Line(*session);
-        suite.Expect(missingOp && missingOp->find("PXPLAYER5042") != std::string::npos,
-                     "a request without an op is answered with PXPLAYER5042", missingOp.value_or(""));
-        const auto reply = client.Line(*session);
-        suite.Require(reply.has_value(), "the reply arrives");
-        const auto json = nlohmann::json::parse(*reply, nullptr, false);
-        suite.Expect(json.value("id", 0) == 7 && json.value("ok", false) &&
-                         json["result"].value("reached", false),
-                     "the reply carries the request's id and result", *reply);
+        // The two answers, in whichever order the frame loop gave them.
+        std::string answers;
+        for (int index = 0; index < 2; ++index) answers += client.Line(*session).value_or("") + '\n';
+        suite.Expect(answers.find("PXPLAYER5042") != std::string::npos,
+                     "a request without an op is answered with PXPLAYER5042", answers);
+        bool replied = false;
+        std::istringstream lines(answers);
+        for (std::string line; std::getline(lines, line);) {
+            const auto json = nlohmann::json::parse(line, nullptr, false);
+            if (json.is_object() && json.value("id", 0) == 7)
+                replied = json.value("ok", false) && json["result"].value("reached", false);
+        }
+        suite.Expect(replied, "the reply carries the request's id and result", answers);
     });
 
     return suite.Finish();
