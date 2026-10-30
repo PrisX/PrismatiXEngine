@@ -199,7 +199,8 @@ void TestSaveValidation() {
     snapshot.chapter = "Chapter 1";
     snapshot.variables["affection"] = 3;
     snapshot.typedVariables["route"] = px::vn::Value("alice");
-    snapshot.typedVariables["flags"] = px::vn::Value(px::vn::ValueMap{ { "ending", px::vn::Value(true) }, { "scores", px::vn::Value(px::vn::ValueList{ 1, 2, 3 }) } });
+    snapshot.typedVariables["flags"] = px::vn::Value(
+        px::vn::ValueMap{{"ending", px::vn::Value(true)}, {"scores", px::vn::Value(px::vn::ValueList{1, 2, 3})}});
     snapshot.vm.scriptPath = snapshot.scriptPath;
     snapshot.vm.pc = 8;
     snapshot.vm.state = px::vn::VMState::WaitingChoice;
@@ -231,7 +232,9 @@ void TestSaveValidation() {
     savedClip.id = px::Uuid::FromName("save-custom-clip");
     savedClip.name = "Custom/Save";
     savedClip.duration = 1.0f;
-    savedClip.tracks.push_back({ { px::animation::TargetKind::Stage, "alice", "alpha" }, { { 0.0f, 0.0, px::animation::Curve::Linear }, { 1.0f, 1.0, px::animation::Curve::EaseOut } } });
+    savedClip.tracks.push_back(
+        {{px::animation::TargetKind::Stage, "alice", "alpha"},
+         {{0.0f, 0.0, px::animation::Curve::Linear}, {1.0f, 1.0, px::animation::Curve::EaseOut}}});
     snapshot.animationClips.push_back(std::move(savedClip));
     snapshot.stage.background = "Content/Background/room.png";
     snapshot.stage.previousBackground = "Content/Background/hall.png";
@@ -434,36 +437,52 @@ void TestSaveValidation() {
               loaded->stage.motion->speed == 1.25 &&
               loaded->stage.motion->awaiting,
           "Stage motion position and await survive save serialization");
-    Check(
-        loaded && loaded->vm.state == px::vn::VMState::WaitingChoice && loaded->vm.callStack.size() == 1 && loaded->vm.choices.size() == 1 && loaded->dialogue.state.displayText == "[size=150%]He[/size]l" &&
-        loaded->dialogue.state.fullText == "[size=150%]He[/size]llo" &&
-        loaded->dialogue.state.faceCharacter == "alice" &&
-        loaded->stage.shakeAxis == 'v' && loaded->stage.shakeCount == 10 &&
-        loaded->storyAuto && loaded->storyAutoSpeedMs == 20 && loaded->storyAutoWaitMs == 2500 &&
-        loaded->storyAutoLocked && loaded->skipDisabled &&
-        loaded->dialogue.state.faceExpression == "none" &&
-            loaded->dialogue.speedMs == 42 && loaded->typedVariables.at("route").TryGet<std::string>() && loaded->typedVariables.at("flags").AsObject() && loaded->routes.stack.size() == 2 && loaded->routes.modals.size() == 1 &&
-            loaded->timelines.size() == 1 && loaded->timelines.front().awaiting && loaded->animationClips.size() == 1 && loaded->animationClips.front().name == "Custom/Save" && loaded->stage.backgroundFade == 0.45f && loaded->stage.ruleActive && loaded->stage.ruleMask == "Content/Transitions/clouds.png" && loaded->stage.ruleProgress == 0.35f && loaded->stage.ruleVague == 48 && loaded->stage.cameraX == 16.0f && loaded->stage.cameraY == -9.0f && loaded->stage.cameraZoom == 1.15f && loaded->stage.actors.size() == 1 && loaded->stage.layers.size() == 1 && loaded->stage.layers.front().scaleY == 0.75f && loaded->stage.layers.front().rotation == 17.0f &&
-            loaded->stage.nodes.size() == 3 && loaded->stage.nodes.front().name == "scene-root" && loaded->stage.nodes.front().children.size() == 2 && loaded->stage.particleEmitters.size() == 1 && loaded->stage.particleEmitters.front().spec.preset == px::vn::ParticlePreset::Snow && loaded->stage.particleEmitters.front().spec.advanced && loaded->stage.particleEmitters.front().spec.texture == "Content/Particles/snow-atlas.png" && loaded->stage.particleEmitters.front().spec.atlasFrameCount == 8 && loaded->stage.particleEmitters.front().spec.burst == 32 && loaded->stage.particleEmitters.front().spec.colorOverLifetime.size() == 2 && loaded->stage.particleEmitters.front().ticks == 901 && loaded->stage.particleEmitters.front().tickRemainder == 0.25 &&
-            loaded->stage.tweens.size() == 1 && loaded->audio.music.playbackFrame == 24000 && loaded->audio.music.paused && loaded->audio.music.handle == 4242 &&
-        loaded->audio.seChannels.size() == 1 && loaded->audio.seChannels.front().channel == 3 &&
-        loaded->audio.seChannels.front().track.path == "Content/Audio/rain.ogg" &&
-        loaded->audio.seChannels.front().track.playbackFrame == 9600 &&
-        loaded->audio.seChannels.front().track.gain == 0.4f && loaded->scriptPending.size() == 2 && loaded->scriptPending.front().yieldIndex == 1 && loaded->scriptPending.back().waitKind == "screen-effect" && loaded->scriptPending.back().handle == 91 && loaded->scriptActions.size() == 1 && loaded->scriptActions.front().yieldIndex == 2 &&
-            loaded->ui.behavior.fibers.size() == 1 && loaded->ui.behavior.fibers.front().current == behaviorDelay && loaded->ui.behavior.fibers.front().signalArguments.at("position").TryGet<px::Vec2>() && loaded->ui.behavior.actions.size() == 1 &&
-            loaded->ui.behavior.actions.front().providerHandle == 73 &&
-            loaded->ui.animation && loaded->ui.animation->position == 0.42f &&
-            loaded->ui.animation->parameters.at("selected").TryGet<bool>() &&
-            loaded->ui.visualState && loaded->ui.visualState->groups.size() == 1 &&
-            loaded->ui.visualState->groups.front().state == "hover" &&
-            loaded->ui.visualState->groups.front().animationPosition == 0.08f &&
-            loaded->extensionState.size() == 1 &&
-            loaded->extensionState.front().version == 3 &&
-            loaded->extensionState.front().state.AsObject() &&
-            loaded->extensionState.front().state.AsObject()->at("seed") ==
-                px::Variant(std::int64_t{42}),
-        "current save schema should preserve exact VM, stage, audio, script, UI, and variable state"
-    );
+    Check(loaded && loaded->vm.state == px::vn::VMState::WaitingChoice && loaded->vm.callStack.size() == 1 &&
+              loaded->vm.choices.size() == 1 && loaded->dialogue.state.displayText == "[size=150%]He[/size]l" &&
+              loaded->dialogue.state.fullText == "[size=150%]He[/size]llo" &&
+              loaded->dialogue.state.faceCharacter == "alice" && loaded->stage.shakeAxis == 'v' &&
+              loaded->stage.shakeCount == 10 && loaded->storyAuto && loaded->storyAutoSpeedMs == 20 &&
+              loaded->storyAutoWaitMs == 2500 && loaded->storyAutoLocked && loaded->skipDisabled &&
+              loaded->dialogue.state.faceExpression == "none" && loaded->dialogue.speedMs == 42 &&
+              loaded->typedVariables.at("route").TryGet<std::string>() &&
+              loaded->typedVariables.at("flags").AsObject() && loaded->routes.stack.size() == 2 &&
+              loaded->routes.modals.size() == 1 && loaded->timelines.size() == 1 &&
+              loaded->timelines.front().awaiting && loaded->animationClips.size() == 1 &&
+              loaded->animationClips.front().name == "Custom/Save" && loaded->stage.backgroundFade == 0.45f &&
+              loaded->stage.ruleActive && loaded->stage.ruleMask == "Content/Transitions/clouds.png" &&
+              loaded->stage.ruleProgress == 0.35f && loaded->stage.ruleVague == 48 && loaded->stage.cameraX == 16.0f &&
+              loaded->stage.cameraY == -9.0f && loaded->stage.cameraZoom == 1.15f && loaded->stage.actors.size() == 1 &&
+              loaded->stage.layers.size() == 1 && loaded->stage.layers.front().scaleY == 0.75f &&
+              loaded->stage.layers.front().rotation == 17.0f && loaded->stage.nodes.size() == 3 &&
+              loaded->stage.nodes.front().name == "scene-root" && loaded->stage.nodes.front().children.size() == 2 &&
+              loaded->stage.particleEmitters.size() == 1 &&
+              loaded->stage.particleEmitters.front().spec.preset == px::vn::ParticlePreset::Snow &&
+              loaded->stage.particleEmitters.front().spec.advanced &&
+              loaded->stage.particleEmitters.front().spec.texture == "Content/Particles/snow-atlas.png" &&
+              loaded->stage.particleEmitters.front().spec.atlasFrameCount == 8 &&
+              loaded->stage.particleEmitters.front().spec.burst == 32 &&
+              loaded->stage.particleEmitters.front().spec.colorOverLifetime.size() == 2 &&
+              loaded->stage.particleEmitters.front().ticks == 901 &&
+              loaded->stage.particleEmitters.front().tickRemainder == 0.25 && loaded->stage.tweens.size() == 1 &&
+              loaded->audio.music.playbackFrame == 24000 && loaded->audio.music.paused &&
+              loaded->audio.music.handle == 4242 && loaded->audio.seChannels.size() == 1 &&
+              loaded->audio.seChannels.front().channel == 3 &&
+              loaded->audio.seChannels.front().track.path == "Content/Audio/rain.ogg" &&
+              loaded->audio.seChannels.front().track.playbackFrame == 9600 &&
+              loaded->audio.seChannels.front().track.gain == 0.4f && loaded->scriptPending.size() == 2 &&
+              loaded->scriptPending.front().yieldIndex == 1 &&
+              loaded->scriptPending.back().waitKind == "screen-effect" && loaded->scriptPending.back().handle == 91 &&
+              loaded->scriptActions.size() == 1 && loaded->scriptActions.front().yieldIndex == 2 &&
+              loaded->ui.behavior.fibers.size() == 1 && loaded->ui.behavior.fibers.front().current == behaviorDelay &&
+              loaded->ui.behavior.fibers.front().signalArguments.at("position").TryGet<px::Vec2>() &&
+              loaded->ui.behavior.actions.size() == 1 && loaded->ui.behavior.actions.front().providerHandle == 73 &&
+              loaded->ui.animation && loaded->ui.animation->position == 0.42f &&
+              loaded->ui.animation->parameters.at("selected").TryGet<bool>() && loaded->ui.visualState &&
+              loaded->ui.visualState->groups.size() == 1 && loaded->ui.visualState->groups.front().state == "hover" &&
+              loaded->ui.visualState->groups.front().animationPosition == 0.08f && loaded->extensionState.size() == 1 &&
+              loaded->extensionState.front().version == 3 && loaded->extensionState.front().state.AsObject() &&
+              loaded->extensionState.front().state.AsObject()->at("seed") == px::Variant(std::int64_t{42}),
+          "current save schema should preserve exact VM, stage, audio, script, UI, and variable state");
 
     const auto currentJson = px::progress::LoadJson(saves.SlotPath(0), nullptr);
     Check(currentJson && currentJson->value("schemaRevision", 0) == 1 &&
@@ -596,11 +615,14 @@ void TestProfileAndSettingsSchemas() {
 
     px::progress::GlobalProfile loadedProfile;
     Check(px::progress::LoadGlobalProfile(loadedProfile, profilePath, nullptr), "global profile should load with the current schema");
-    Check(
-        loadedProfile.HasSeen("scene.intro#line-1") && loadedProfile.HasChoiceSeen("choice.intro#option-a") && loadedProfile.ClearCount() == 1 && loadedProfile.RouteCleared("route.alice") &&
-            loadedProfile.Variable("affection") && loadedProfile.Variable("affection")->TryGet<std::int64_t>() && *loadedProfile.Variable("affection")->TryGet<std::int64_t>() == 7 && loadedProfile.Variable("routeState") && *loadedProfile.Variable("routeState") == routeState && loadedProfile.SceneUnlocked("scene.after-story") && loadedProfile.CGUnlocked("cg.sunset") && loadedProfile.MusicUnlocked("music.ending"),
-        "global profile should preserve seen state, clears, scalar/composite persistent variables, and unlocks"
-    );
+    Check(loadedProfile.HasSeen("scene.intro#line-1") && loadedProfile.HasChoiceSeen("choice.intro#option-a") &&
+              loadedProfile.ClearCount() == 1 && loadedProfile.RouteCleared("route.alice") &&
+              loadedProfile.Variable("affection") && loadedProfile.Variable("affection")->TryGet<std::int64_t>() &&
+              *loadedProfile.Variable("affection")->TryGet<std::int64_t>() == 7 &&
+              loadedProfile.Variable("routeState") && *loadedProfile.Variable("routeState") == routeState &&
+              loadedProfile.SceneUnlocked("scene.after-story") && loadedProfile.CGUnlocked("cg.sunset") &&
+              loadedProfile.MusicUnlocked("music.ending"),
+          "global profile should preserve seen state, clears, scalar/composite persistent variables, and unlocks");
 
     const auto unchangedAfterRejectedApply = [&]() {
         return loadedProfile.HasSeen("scene.intro#line-1") &&
@@ -686,10 +708,14 @@ void TestProfileAndSettingsSchemas() {
                                                 nullptr) ==
               px::progress::PersistLoadStatus::Loaded,
           "a host loads settings and input bindings together");
-    Check(
-        loadedSettings.masterVolume == 73 && loadedSettings.bgmVolume == 64 && loadedSettings.voiceVolume == 96 && loadedSettings.masterMuted && loadedSettings.voiceMuted && !loadedSettings.duckBgmOnVoice && loadedSettings.continueVoiceOnAdvance && loadedSettings.voiceProfileVolumes.at("rnd") == 63 && loadedSettings.voiceProfileMuted.at("rnd") && loadedSettings.language == "ja-JP" && loadedSettings.textScale == 1.25f && loadedSettings.highContrast && loadedSettings.reducedMotion && loadedSettings.selfVoicing && loadedSettings.keyboardBindings.at("quick-save") == std::vector<int>{f11} && loadedSettings.wheelBindings.at("backlog").threshold == 1.5f,
-        "game settings should preserve audio, locale, accessibility, keyboard, and wheel overrides"
-    );
+    Check(loadedSettings.masterVolume == 73 && loadedSettings.bgmVolume == 64 && loadedSettings.voiceVolume == 96 &&
+              loadedSettings.masterMuted && loadedSettings.voiceMuted && !loadedSettings.duckBgmOnVoice &&
+              loadedSettings.continueVoiceOnAdvance && loadedSettings.voiceProfileVolumes.at("rnd") == 63 &&
+              loadedSettings.voiceProfileMuted.at("rnd") && loadedSettings.language == "ja-JP" &&
+              loadedSettings.textScale == 1.25f && loadedSettings.highContrast && loadedSettings.reducedMotion &&
+              loadedSettings.selfVoicing && loadedSettings.keyboardBindings.at("quick-save") == std::vector<int>{f11} &&
+              loadedSettings.wheelBindings.at("backlog").threshold == 1.5f,
+          "game settings should preserve audio, locale, accessibility, keyboard, and wheel overrides");
     Check(restoredInput.KeyBindings("quick-save") ==
                   std::vector<int>{f11},
           "a saved shortcut is applied by a fresh runtime input map");

@@ -955,11 +955,11 @@ int main(int argc, char* argv[]) {
         suite.Require(WaitForLog(log,
                                  "Player progression unlocked kind=cg id=ending-rin"),
                       "Runtime IR unlock reaches Player persistence");
-        suite.Require(
-            WaitForLog(
-                log,
-                "[javascript] packaged-action-complete 6 33333333-3333-4333-8333-333333333333 Assets/ending.png Runtime/Locales/zh-TW/main.pxir false"),
-            "packaged Runtime IR dispatches the typed JavaScript Action with exact Player context, resolved UUID resource, and observable variable side effect");
+        suite.Require(WaitForLog(log,
+                                 "[javascript] packaged-action-complete 6 33333333-3333-4333-8333-333333333333 "
+                                 "Assets/ending.png Runtime/Locales/zh-TW/main.pxir false"),
+                      "packaged Runtime IR dispatches the typed JavaScript Action with exact Player context, resolved "
+                      "UUID resource, and observable variable side effect");
         suite.Require(
             WaitForLog(log, "[javascript] phase2-menu-async-complete Rin 1 zh-TW"),
             "a custom replay menu reads public dialogue/backlog/settings models and completes async while modal");

@@ -8,7 +8,13 @@
 namespace px::vn {
 namespace {
 diag::Diagnostic CatalogError(std::string code,std::string message,const std::string& path={}){
-    diag::Diagnostic d{.severity=diag::Severity::Error,.code=std::move(code),.category="VN.GameCatalog",.message=std::move(message)};d.source.path=path;diag::Emit(d);return d;
+    diag::Diagnostic d{.severity = diag::Severity::Error,
+                       .code = std::move(code),
+                       .category = "VN.GameCatalog",
+                       .message = std::move(message)};
+    d.source.path = path;
+    diag::Emit(d);
+    return d;
 }
 Value CatalogScalar(const sdk::GameCatalogVariable& variable) {
     return std::visit([](const auto& value) -> Value { return Value(value); },

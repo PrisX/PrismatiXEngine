@@ -172,16 +172,33 @@ PersistLoadResult LoadJsonPathWithFallback(
     }
     std::ifstream in(nativePath, std::ios::binary | std::ios::ate);
     if (!in) {
-        diag::Diagnostic d{.severity=diag::Severity::Error,.code="PXPERSIST6001",.category="Persistence",.message="Persistence file could not be read: "+path};d.source.path=path;diag::Emit(d);return {.status = PersistLoadStatus::Failed};
+        diag::Diagnostic d{.severity = diag::Severity::Error,
+                           .code = "PXPERSIST6001",
+                           .category = "Persistence",
+                           .message = "Persistence file could not be read: " + path};
+        d.source.path = path;
+        diag::Emit(d);
+        return {.status = PersistLoadStatus::Failed};
     }
     const std::streamsize size = in.tellg();
     if (size < 0 || static_cast<std::uintmax_t>(size) > kMaxPersistFileSize) {
-        diag::Diagnostic d{.severity=diag::Severity::Error,.code="PXPERSIST6006",.category="Persistence",.message="Persistence file has an invalid or excessive size: "+path};d.source.path=path;diag::Emit(d);return {.status = PersistLoadStatus::Failed};
+        diag::Diagnostic d{.severity = diag::Severity::Error,
+                           .code = "PXPERSIST6006",
+                           .category = "Persistence",
+                           .message = "Persistence file has an invalid or excessive size: " + path};
+        d.source.path = path;
+        diag::Emit(d);
+        return {.status = PersistLoadStatus::Failed};
     }
     in.seekg(0, std::ios::beg);
     crypto::Bytes bytes(static_cast<std::size_t>(size));
     if (size > 0 && !in.read(reinterpret_cast<char*>(bytes.data()), size)) {
-        diag::Diagnostic d{.severity=diag::Severity::Error,.code="PXPERSIST6005",.category="Persistence",.message="Persistence file could not be fully read: "+path};d.source.path=path;diag::Emit(d);
+        diag::Diagnostic d{.severity = diag::Severity::Error,
+                           .code = "PXPERSIST6005",
+                           .category = "Persistence",
+                           .message = "Persistence file could not be fully read: " + path};
+        d.source.path = path;
+        diag::Emit(d);
         return {.status = PersistLoadStatus::Failed};
     }
 

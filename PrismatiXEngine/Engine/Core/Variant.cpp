@@ -37,7 +37,12 @@ bool Variant::operator==(const Variant& other) const {
 }
 
 Variant Variant::Clone() const {
-    if(const auto* array=AsArray()){VariantArray copy;copy.reserve(array->size());for(const auto& item:*array)copy.push_back(item.Clone());return Variant(std::move(copy));}
+    if (const auto* array = AsArray()) {
+        VariantArray copy;
+        copy.reserve(array->size());
+        for (const auto& item : *array) copy.push_back(item.Clone());
+        return Variant(std::move(copy));
+    }
     if(const auto* object=AsObject()){VariantObject copy;for(const auto& [key,item]:*object)copy.emplace(key,item.Clone());return Variant(std::move(copy));}
     return *this;
 }

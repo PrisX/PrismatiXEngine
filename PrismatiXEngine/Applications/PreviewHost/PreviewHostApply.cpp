@@ -46,7 +46,9 @@ void PreviewHost::Apply(const Json& request, const bool incremental) {
         response["requestedRevision"] = committedRevision;
         response["diagnostics"] = Json::array();
         for (const auto& diagnostic : parsed.diagnostics) {
-            response["diagnostics"].push_back({ { "code", diagnostic.code }, { "message", diagnostic.message }, { "operationIndex", diagnostic.operationIndex } });
+            response["diagnostics"].push_back({{"code", diagnostic.code},
+                                               {"message", diagnostic.message},
+                                               {"operationIndex", diagnostic.operationIndex}});
         }
         Write(response);
         return;
@@ -102,7 +104,9 @@ void PreviewHost::Apply(const Json& request, const bool incremental) {
     // own revision folder are the same), from the next revision's folder.
     const bool keepRuntime = incremental && m_runtime && m_session && m_core.Preview();
     if (!keepRuntime && !EnsureRuntime(loaded->first)) {
-        Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode, m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start" : m_runtimeStartupErrorMessage));
+        Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode,
+                    m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start"
+                                                         : m_runtimeStartupErrorMessage));
         return;
     }
     if (runtimeSourceMapText &&
@@ -198,10 +202,13 @@ void PreviewHost::ApplyUiScene(const Json& request) {
         response["diagnostics"] = Json::array();
         for (const auto& diagnostic : parsed.diagnostics) {
             std::string nodeId;
-            if (authoredDocument.is_object() && authoredDocument.contains("nodes") && authoredDocument["nodes"].is_array() && diagnostic.nodeIndex < authoredDocument["nodes"].size()) {
+            if (authoredDocument.is_object() && authoredDocument.contains("nodes") &&
+                authoredDocument["nodes"].is_array() && diagnostic.nodeIndex < authoredDocument["nodes"].size()) {
                 nodeId = authoredDocument["nodes"][diagnostic.nodeIndex].value("id", std::string{});
             }
-            response["diagnostics"].push_back(UiDiagnostic("error", diagnostic.code, "SDK.UI.Contract", diagnostic.message, "nodeIndex=" + std::to_string(diagnostic.nodeIndex), *sceneId, *uiPath, nodeId));
+            response["diagnostics"].push_back(
+                UiDiagnostic("error", diagnostic.code, "SDK.UI.Contract", diagnostic.message,
+                             "nodeIndex=" + std::to_string(diagnostic.nodeIndex), *sceneId, *uiPath, nodeId));
         }
         Write(response);
         return;
@@ -226,13 +233,17 @@ void PreviewHost::ApplyUiScene(const Json& request) {
     std::unordered_map<std::string, std::string> components;
     if (manifest.contains("uiComponents") && manifest["uiComponents"].is_array()) {
         for (const auto& component : manifest["uiComponents"]) {
-            if (!component.is_object() || !component.contains("id") || !component["id"].is_string() || !component.contains("source") || !component["source"].is_string()) continue;
+            if (!component.is_object() || !component.contains("id") || !component["id"].is_string() ||
+                !component.contains("source") || !component["source"].is_string())
+                continue;
             const auto source = SafeProjectRelativePath(component["source"].get<std::string>());
             if (source && IsProjectRegularFile(loaded->first, *source)) components.emplace(component["id"].get<std::string>(), *source);
         }
     }
     if (!EnsureRuntime(loaded->first)) {
-        Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode, m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start" : m_runtimeStartupErrorMessage));
+        Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode,
+                    m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start"
+                                                         : m_runtimeStartupErrorMessage));
         return;
     }
     const std::uint64_t actionCountBefore = m_uiActionCount;
@@ -256,34 +267,39 @@ void PreviewHost::ApplyUiScene(const Json& request) {
         }
     }
     const auto applicationOptions = [&]() {
-        return px::ui::UiApplicationOptions{ .sourcePath = *uiPath,
-                                                   .resolveAsset = [&assets](const std::string_view assetId) -> std::optional<std::string> {
-                                                       const auto found = assets.find(std::string(assetId));
-                                                       return found == assets.end() ? std::nullopt : std::optional<std::string>{ found->second };
-                                                   },
-                                                   .loadComponent = [&components, projectRoot = *projectRoot](const std::string_view componentId) -> std::optional<px::ui::UiComponentSource> {
-                                                       const auto found = components.find(std::string(componentId));
-                                                       if (found == components.end()) return std::nullopt;
-                                                       const auto source = ReadProjectFile(projectRoot, found->second);
-                                                       return source ? std::optional<px::ui::UiComponentSource>{ px::ui::UiComponentSource{ found->second, source->second } } : std::nullopt;
-                                                   },
-                                                   .loadMotion = [projectRoot = *projectRoot](const std::string_view path) -> std::optional<std::string> {
-                                                       const auto source = ReadProjectFile(projectRoot, std::string(path));
-                                                       return source ? std::optional<std::string>{source->second} : std::nullopt;
-                                                   },
-                                                   .viewModel = &m_uiPreviewViewModel,
-                                                   .previewSafeMode = true,
-                                                   .diagnosticOverlay = false,
-                                                   .observeAction =
-                                                       [this](const px::sdk::UiAction& action, const px::Status& status) {
-                                                           if (!status) {
-                                                               spdlog::warn("Native UI preview Action {} was rejected: {}", action.id, StatusMessage(status, "unknown error"));
-                                                               return;
-                                                           }
-                                                           m_lastUiAction = action.id;
-                                                           ++m_uiActionCount;
-                                                           spdlog::info("Native UI preview Action {} dispatched", action.id);
-                                                       } };
+        return px::ui::UiApplicationOptions{
+            .sourcePath = *uiPath,
+            .resolveAsset = [&assets](const std::string_view assetId) -> std::optional<std::string> {
+                const auto found = assets.find(std::string(assetId));
+                return found == assets.end() ? std::nullopt : std::optional<std::string>{found->second};
+            },
+            .loadComponent = [&components, projectRoot = *projectRoot](
+                                 const std::string_view componentId) -> std::optional<px::ui::UiComponentSource> {
+                const auto found = components.find(std::string(componentId));
+                if (found == components.end()) return std::nullopt;
+                const auto source = ReadProjectFile(projectRoot, found->second);
+                return source ? std::optional<px::ui::UiComponentSource>{px::ui::UiComponentSource{found->second,
+                                                                                                   source->second}}
+                              : std::nullopt;
+            },
+            .loadMotion = [projectRoot = *projectRoot](const std::string_view path) -> std::optional<std::string> {
+                const auto source = ReadProjectFile(projectRoot, std::string(path));
+                return source ? std::optional<std::string>{source->second} : std::nullopt;
+            },
+            .viewModel = &m_uiPreviewViewModel,
+            .previewSafeMode = true,
+            .diagnosticOverlay = false,
+            .observeAction =
+                [this](const px::sdk::UiAction& action, const px::Status& status) {
+                    if (!status) {
+                        spdlog::warn("Native UI preview Action {} was rejected: {}", action.id,
+                                     StatusMessage(status, "unknown error"));
+                        return;
+                    }
+                    m_lastUiAction = action.id;
+                    ++m_uiActionCount;
+                    spdlog::info("Native UI preview Action {} dispatched", action.id);
+                }};
     };
     UiPreviewUpdatePlan updatePlan;
     if (m_activeUiSceneId == *sceneId) {
@@ -296,10 +312,12 @@ void PreviewHost::ApplyUiScene(const Json& request) {
         updatePlan.reason = "activeSceneChanged";
     }
     px::ui::UiApplication application(m_uiPreview);
-    auto applied = updatePlan.patch ? application.PatchDocumentProperties(parsed.document, applicationOptions()) : application.ApplyDocument(parsed.document, applicationOptions());
+    auto applied = updatePlan.patch ? application.PatchDocumentProperties(parsed.document, applicationOptions())
+                                    : application.ApplyDocument(parsed.document, applicationOptions());
     bool patchFallback = false;
     if (!applied && updatePlan.patch) {
-        for (const auto& diagnostic : applied.Diagnostics()) spdlog::warn("Native UI preview property patch rejected: {} {}", diagnostic.code, diagnostic.message);
+        for (const auto& diagnostic : applied.Diagnostics())
+            spdlog::warn("Native UI preview property patch rejected: {} {}", diagnostic.code, diagnostic.message);
         patchFallback = true;
         updatePlan.patch = false;
         updatePlan.reason = "propertyPatchFailed";
@@ -352,7 +370,10 @@ void PreviewHost::ApplyUiScene(const Json& request) {
     response["reloadReason"] = updatePlan.patch ? "" : updatePlan.reason;
     response["patchFallback"] = patchFallback;
     Write(response);
-    m_events->Push("state", Json{ { "scope", "uiPreview" }, { "state", updatePlan.patch ? "patched" : "reloaded" }, { "sceneId", *sceneId }, { "appliedRevision", requestedRevision } });
+    m_events->Push("state", Json{{"scope", "uiPreview"},
+                                 {"state", updatePlan.patch ? "patched" : "reloaded"},
+                                 {"sceneId", *sceneId},
+                                 {"appliedRevision", requestedRevision}});
 }
 
 void PreviewHost::ActivateUiControl(const Json& request) {
@@ -419,7 +440,8 @@ void PreviewHost::SeekPerformance(const Json& request) {
     const auto performancePath = RequiredString(request, "performancePath");
     const auto revision = request.find("revision");
     const auto time = request.find("time");
-    if (!projectRoot || !sceneId || !performancePath || revision == request.end() || !revision->is_number_unsigned() || time == request.end() || !time->is_number()) {
+    if (!projectRoot || !sceneId || !performancePath || revision == request.end() || !revision->is_number_unsigned() ||
+        time == request.end() || !time->is_number()) {
         Write(Error(request, "invalid-performance-seek", "projectRoot, sceneId, performancePath, revision and time are required"));
         return;
     }
@@ -438,7 +460,9 @@ void PreviewHost::SeekPerformance(const Json& request) {
         return;
     }
     if (!EnsureRuntime(loaded->first)) {
-        Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode, m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start" : m_runtimeStartupErrorMessage));
+        Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode,
+                    m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start"
+                                                         : m_runtimeStartupErrorMessage));
         return;
     }
     const auto previewPlan = px::preview::BuildPerformancePreviewPlan(

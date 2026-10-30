@@ -84,8 +84,10 @@ class AsyncEventChannel final {
 public:
     void SetContext(const Json& request) {
         std::lock_guard lock(m_mutex);
-        m_context =
-            Json{ { "sessionId", request.value("sessionId", std::string{}) }, { "requestId", request.value("requestId", std::string{}) }, { "documentId", request.value("documentId", std::string{}) }, { "revision", request.value("revision", 0ULL) } };
+        m_context = Json{{"sessionId", request.value("sessionId", std::string{})},
+                         {"requestId", request.value("requestId", std::string{})},
+                         {"documentId", request.value("documentId", std::string{})},
+                         {"revision", request.value("revision", 0ULL)}};
     }
 
     void Push(const std::string_view type, Json payload) {

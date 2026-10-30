@@ -85,7 +85,10 @@ std::string UuidFromFingerprint(const std::string_view fingerprint) {
     std::string uuid(fingerprint.substr(0, 32));
     if (uuid.size() < 32) uuid.append(32 - uuid.size(), '0');
     uuid[12] = '4';
-    const unsigned int variant = static_cast<unsigned int>(std::isdigit(static_cast<unsigned char>(uuid[16])) ? uuid[16] - '0' : std::tolower(static_cast<unsigned char>(uuid[16])) - 'a' + 10);
+    const unsigned int variant =
+        static_cast<unsigned int>(std::isdigit(static_cast<unsigned char>(uuid[16]))
+                                      ? uuid[16] - '0'
+                                      : std::tolower(static_cast<unsigned char>(uuid[16])) - 'a' + 10);
     static constexpr char hex[] = "0123456789abcdef";
     uuid[16] = hex[(variant & 0x3u) | 0x8u];
     uuid.insert(8, "-");
@@ -867,7 +870,9 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
             std::filesystem::rename(backup, request.outputDir, error);
             if (!error) backupCleanup.keep = true;
         }
-        return error ? Fail(request, eventSink, "PXPKG1314", "Cancellation occurred and prior output restoration failed", true) : Cancel(request, eventSink, "Packaging was cancelled before output promotion");
+        return error ? Fail(request, eventSink, "PXPKG1314",
+                            "Cancellation occurred and prior output restoration failed", true)
+                     : Cancel(request, eventSink, "Packaging was cancelled before output promotion");
     }
     error.clear();
     // On Windows a directory cannot be renamed while a scanner (Defender,

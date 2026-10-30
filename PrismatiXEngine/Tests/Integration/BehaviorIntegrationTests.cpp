@@ -70,13 +70,17 @@ void Run(const std::string_view name, void (*test)()) {
 
 void TestRouteStackAndModalState() {
     px::ui::UIRouter router;
-    const auto factory = []() -> px::Result<std::unique_ptr<px::ui::Control>> { return px::Result<std::unique_ptr<px::ui::Control>>::Success(std::make_unique<px::ui::Control>()); };
+    const auto factory = []() -> px::Result<std::unique_ptr<px::ui::Control>> {
+        return px::Result<std::unique_ptr<px::ui::Control>>::Success(std::make_unique<px::ui::Control>());
+    };
     Check(router.Register("title", factory) && router.Register("game", factory) && router.Register("confirm", factory), "router factories should register");
-    Check(router.Push("title") && router.Push("game") && router.ShowModal("confirm") && router.ShowModal("confirm"), "router should support push and a true modal stack");
+    Check(router.Push("title") && router.Push("game") && router.ShowModal("confirm") && router.ShowModal("confirm"),
+          "router should support push and a true modal stack");
     const auto captured = router.CaptureState();
     Check(captured.stack.size() == 2 && captured.modals.size() == 2, "router state should capture route and modal stacks");
     Check(router.CloseModal() && router.CurrentModalRoute() == "confirm", "closing one modal should reveal the previous modal");
-    Check(router.RestoreState(captured) && router.CurrentRoute() == "game" && router.CurrentModalRoute() == "confirm", "router stack should restore atomically from runtime state");
+    Check(router.RestoreState(captured) && router.CurrentRoute() == "game" && router.CurrentModalRoute() == "confirm",
+          "router stack should restore atomically from runtime state");
 
     px::ui::UIRouter transitionRouter;
     Check(transitionRouter.Register("title", factory) &&
@@ -196,7 +200,34 @@ Engine.RegisterAction("demo.typed", async (args) => {
 )js";
         std::ofstream manifest(extensionDirectory / "default.pxextension");
         manifest
-            << R"json({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"demo","version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"demo.js","capabilities":["runtime","ui"],"safety":{"previewSafe":true,"deterministic":true,"seekSafe":false,"rollbackSafe":false},"commands":[{"id":"demo.command","displayName":"Demo","description":"Typed command metadata test","category":"Story","await":false,"rollback":"transient","allowAdditionalParameters":false,"parameters":[{"name":"mode","displayName":"Mode","description":"Typed enum","type":"string","required":true,"default":"alpha","enum":["alpha","beta"],"editorHint":"enum"},{"name":"amount","displayName":"Amount","type":"number","default":1.5,"range":{"minimum":0.0,"maximum":10.0}},{"name":"asset","displayName":"Asset","type":"resource","default":"Content/Images/test.png","resourceFilter":"image","editorHint":"resource"},{"name":"tint","displayName":"Tint","type":"color","default":[255,128,64,255],"editorHint":"color"},{"name":"optionalNote","displayName":"Optional note","type":"string","default":null},{"name":"explicitNull","displayName":"Explicit null","type":"null","default":null}]},{"id":"demo.await","displayName":"Await","category":"Extension","await":true,"rollback":"boundary","parameters":[]}],"actions":[{"id":"demo.typed","displayName":"Typed Action","description":"Manifest metadata test","category":"Extension","reentry":"restart","capabilities":["runtime","ui"],"parameters":[{"name":"mode","displayName":"Mode","description":"Typed enum","type":"string","required":true,"default":"alpha","enum":["alpha","beta"],"editorHint":"enum"},{"name":"amount","displayName":"Amount","type":"number","default":1.5,"range":{"minimum":0.0,"maximum":10.0}},{"name":"asset","displayName":"Asset","type":"resource","default":{"id":"11111111-1111-4111-8111-111111111111","path":"Assets/cg/rain.png","uuid":"11111111-1111-4111-8111-111111111111","kind":"cg","name":"Rain"},"resourceFilter":"image","editorHint":"resource"},{"name":"tint","displayName":"Tint","type":"color","default":[255,128,64,255],"editorHint":"color"},{"name":"optionalNote","displayName":"Optional note","type":"string","default":null}]}]})json";
+            << R"json({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"demo",)json"
+               R"json("version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"demo.js",)json"
+               R"json("capabilities":["runtime","ui"],"safety":{"previewSafe":true,"deterministic":true,)json"
+               R"json("seekSafe":false,"rollbackSafe":false},"commands":[{"id":"demo.command",)json"
+               R"json("displayName":"Demo","description":"Typed command metadata test","category":"Story",)json"
+               R"json("await":false,"rollback":"transient","allowAdditionalParameters":false,)json"
+               R"json("parameters":[{"name":"mode","displayName":"Mode","description":"Typed enum",)json"
+               R"json("type":"string","required":true,"default":"alpha","enum":["alpha","beta"],)json"
+               R"json("editorHint":"enum"},{"name":"amount","displayName":"Amount","type":"number",)json"
+               R"json("default":1.5,"range":{"minimum":0.0,"maximum":10.0}},{"name":"asset",)json"
+               R"json("displayName":"Asset","type":"resource","default":"Content/Images/test.png",)json"
+               R"json("resourceFilter":"image","editorHint":"resource"},{"name":"tint","displayName":"Tint",)json"
+               R"json("type":"color","default":[255,128,64,255],"editorHint":"color"},{"name":"optionalNote",)json"
+               R"json("displayName":"Optional note","type":"string","default":null},{"name":"explicitNull",)json"
+               R"json("displayName":"Explicit null","type":"null","default":null}]},{"id":"demo.await",)json"
+               R"json("displayName":"Await","category":"Extension","await":true,"rollback":"boundary",)json"
+               R"json("parameters":[]}],"actions":[{"id":"demo.typed","displayName":"Typed Action",)json"
+               R"json("description":"Manifest metadata test","category":"Extension","reentry":"restart",)json"
+               R"json("capabilities":["runtime","ui"],"parameters":[{"name":"mode","displayName":"Mode",)json"
+               R"json("description":"Typed enum","type":"string","required":true,"default":"alpha",)json"
+               R"json("enum":["alpha","beta"],"editorHint":"enum"},{"name":"amount","displayName":"Amount",)json"
+               R"json("type":"number","default":1.5,"range":{"minimum":0.0,"maximum":10.0}},{"name":"asset",)json"
+               R"json("displayName":"Asset","type":"resource",)json"
+               R"json("default":{"id":"11111111-1111-4111-8111-111111111111","path":"Assets/cg/rain.png",)json"
+               R"json("uuid":"11111111-1111-4111-8111-111111111111","kind":"cg","name":"Rain"},)json"
+               R"json("resourceFilter":"image","editorHint":"resource"},{"name":"tint","displayName":"Tint",)json"
+               R"json("type":"color","default":[255,128,64,255],"editorHint":"color"},{"name":"optionalNote",)json"
+               R"json("displayName":"Optional note","type":"string","default":null}]}]})json";
         std::ofstream studioEntry(extensionDirectory / "studio-shape.js");
         studioEntry
             << "Engine.RegisterCommand('demo.studioShape', (args) => { "
@@ -239,13 +270,26 @@ Engine.RegisterAction("demo.typed", async (args) => {
   "actions": []
 })json";
         std::ofstream denied(extensionDirectory / "denied.pxextension");
-        denied << R"({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"denied","version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"demo.js","capabilities":["filesystem"],"commands":[],"actions":[]})";
+        denied
+            << R"({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"denied",)"
+               R"("version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"demo.js",)"
+               R"("capabilities":["filesystem"],"commands":[],"actions":[]})";
         std::ofstream missingEntry(extensionDirectory / "missing.js");
         missingEntry << "true;\n";
         std::ofstream missing(extensionDirectory / "missing.pxextension");
-        missing << R"({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"missing","version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"missing.js","capabilities":["runtime"],"safety":{"previewSafe":true,"deterministic":true,"seekSafe":true,"rollbackSafe":true},"commands":[{"id":"missing.command","displayName":"Missing","parameters":[]}],"actions":[]})";
+        missing
+            << R"({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"missing",)"
+               R"("version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"missing.js",)"
+               R"("capabilities":["runtime"],"safety":{"previewSafe":true,"deterministic":true,)"
+               R"("seekSafe":true,"rollbackSafe":true},"commands":[{"id":"missing.command",)"
+               R"("displayName":"Missing","parameters":[]}],"actions":[]})";
         std::ofstream collision(extensionDirectory / "collision.pxextension");
-        collision << R"({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"collision","version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"missing.js","capabilities":["runtime"],"safety":{"previewSafe":true,"deterministic":true,"seekSafe":true,"rollbackSafe":true},"commands":[{"id":"say","displayName":"Collision","parameters":[]}],"actions":[]})";
+        collision
+            << R"({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"collision",)"
+               R"("version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"missing.js",)"
+               R"("capabilities":["runtime"],"safety":{"previewSafe":true,"deterministic":true,)"
+               R"("seekSafe":true,"rollbackSafe":true},"commands":[{"id":"say","displayName":"Collision",)"
+               R"("parameters":[]}],"actions":[]})";
     }
     px::io::VFS vfs;
     vfs.MountDirectory(temp.path.string());
@@ -275,7 +319,8 @@ Engine.RegisterAction("demo.typed", async (args) => {
               console.back().text.find("console failure") != std::string::npos &&
               console.back().source == "script-console-error",
           "protected JavaScript failures should reach the dedicated error console sink");
-    Check(host.RunString("if (typeof require !== 'undefined' || typeof process !== 'undefined' || typeof Date !== 'undefined') throw new Error('sandbox escape');"),
+    Check(host.RunString("if (typeof require !== 'undefined' || typeof process !== 'undefined' || typeof Date !== "
+                         "'undefined') throw new Error('sandbox escape');"),
           "JavaScript should not expose host filesystem, process, or nondeterministic time APIs");
     Check(host.LoadExtensionManifest("Content/Extensions/default.pxextension"),
           "declared JavaScript extension should load through the VFS");
@@ -306,11 +351,15 @@ Engine.RegisterAction("demo.typed", async (args) => {
                                               typedAction->arguments[2].defaultValue
                                           ? typedAction->arguments[2].defaultValue->TryGet<px::ResourceRefValue>()
                                           : nullptr;
-    Check(
-        typedAction && typedAction->reentryPolicy == px::ui::ActionReentryPolicy::Restart && typedAction->capabilities.size() == 2 && typedAction->arguments.size() == 5 && typedAction->arguments[0].enumValues.size() == 2 &&
-            typedAction->arguments[1].minimum && typedAction->arguments[1].maximum && typedAction->arguments[2].resourceType == "image" && typedActionResource && typedActionResource->id.ToString() == "11111111-1111-4111-8111-111111111111" && typedActionResource->lastKnownPath == "Assets/cg/rain.png" && typedAction->arguments[3].defaultValue && typedAction->arguments[3].defaultValue->TryGet<px::Color>() && !typedAction->arguments[4].defaultValue,
-        "JavaScript Action manifest should preserve capabilities, defaults, enum, range, resource filter, editor hint, and reentry metadata"
-    );
+    Check(typedAction && typedAction->reentryPolicy == px::ui::ActionReentryPolicy::Restart &&
+              typedAction->capabilities.size() == 2 && typedAction->arguments.size() == 5 &&
+              typedAction->arguments[0].enumValues.size() == 2 && typedAction->arguments[1].minimum &&
+              typedAction->arguments[1].maximum && typedAction->arguments[2].resourceType == "image" &&
+              typedActionResource && typedActionResource->id.ToString() == "11111111-1111-4111-8111-111111111111" &&
+              typedActionResource->lastKnownPath == "Assets/cg/rain.png" && typedAction->arguments[3].defaultValue &&
+              typedAction->arguments[3].defaultValue->TryGet<px::Color>() && !typedAction->arguments[4].defaultValue,
+          "JavaScript Action manifest should preserve capabilities, defaults, enum, range, resource filter, editor "
+          "hint, and reentry metadata");
     Check(host.LoadExtensionManifest(
               "Content/Extensions/studio-shape.pxextension"),
           "Studio-serialized null default/range fields should load as absent optionals");
@@ -417,7 +466,9 @@ Engine.RegisterAction("demo.typed", async (args) => {
     const auto actionStart = host.StartAction(actionInvocation);
     Check(actionStart.status && actionStart.pending, "JavaScript Action should run as a tracked continuation");
     const auto actionCheckpoint = host.CapturePendingActions();
-    Check(host.RestorePending({}) && host.RestorePendingActions(actionCheckpoint) && host.ActionState(actionStart.handle) == px::ui::ActionExecutionState::Running, "JavaScript Action should reconstruct its exact await checkpoint");
+    Check(host.RestorePending({}) && host.RestorePendingActions(actionCheckpoint) &&
+              host.ActionState(actionStart.handle) == px::ui::ActionExecutionState::Running,
+          "JavaScript Action should reconstruct its exact await checkpoint");
     host.Update(0.02f);
     Check(host.ActionState(actionStart.handle) == px::ui::ActionExecutionState::Completed, "restored JavaScript Action should resume to completion");
     const auto cancelledAction = host.StartAction(actionInvocation);
@@ -473,10 +524,12 @@ Engine.RegisterAction("demo.typed", async (args) => {
     scriptActions.Forget(replacementAction.Value());
     px::vn::Command awaitCommand;
     awaitCommand.type = "demo.await";
-    Check(host.InvokeCommand(awaitCommand) && host.HasPendingCommand(), "JavaScript custom commands should suspend as continuations instead of blocking the runtime");
+    Check(host.InvokeCommand(awaitCommand) && host.HasPendingCommand(),
+          "JavaScript custom commands should suspend as continuations instead of blocking the runtime");
     const auto scriptCheckpoint = host.CapturePending();
     host.CancelPending();
-    Check(host.RestorePending(scriptCheckpoint) && host.HasPendingCommand(), "JavaScript commands should reconstruct the exact declared await boundary from a save");
+    Check(host.RestorePending(scriptCheckpoint) && host.HasPendingCommand(),
+          "JavaScript commands should reconstruct the exact declared await boundary from a save");
     host.Update(0.02f);
     Check(!host.HasPendingCommand(), "JavaScript timer await should resume at a frame-safe checkpoint");
     const auto breakpoints = host.SetDebugBreakpoints(
@@ -708,13 +761,19 @@ void TestActionDispatcherReentryAndCancellation() {
 void TestBehaviorGraphExecutionAndCheckpoint() {
     Check(px::ui::RegisterBuiltinUITypes(),
           "Behavior integration must explicitly register runtime UI metadata");
-    const auto entry = px::Uuid::FromName("behavior.test.entry"), action = px::Uuid::FromName("behavior.test.action"), constant = px::Uuid::FromName("behavior.test.constant"), set = px::Uuid::FromName("behavior.test.set");
+    const auto entry = px::Uuid::FromName("behavior.test.entry"), action = px::Uuid::FromName("behavior.test.action"),
+               constant = px::Uuid::FromName("behavior.test.constant"), set = px::Uuid::FromName("behavior.test.set");
     px::ui::BehaviorGraph graph;
-    graph.nodes = { { .id = entry, .kind = px::ui::BehaviorNodeKind::SignalEntry },
-                    { .id = action, .kind = px::ui::BehaviorNodeKind::Action, .properties = { { "action", std::string("test.behavior.async") }, { "wait", true } } },
-                    { .id = constant, .kind = px::ui::BehaviorNodeKind::Constant, .properties = { { "value", std::int64_t{ 7 } } } },
-                    { .id = set, .kind = px::ui::BehaviorNodeKind::SetVariable, .properties = { { "name", std::string("result") } } } };
-    graph.links = { { px::Uuid::FromName("behavior.link.1"), entry, "out", action, "in" }, { px::Uuid::FromName("behavior.link.2"), action, "out", set, "in" }, { px::Uuid::FromName("behavior.link.3"), constant, "value", set, "value" } };
+    graph.nodes = {
+        {.id = entry, .kind = px::ui::BehaviorNodeKind::SignalEntry},
+        {.id = action,
+         .kind = px::ui::BehaviorNodeKind::Action,
+         .properties = {{"action", std::string("test.behavior.async")}, {"wait", true}}},
+        {.id = constant, .kind = px::ui::BehaviorNodeKind::Constant, .properties = {{"value", std::int64_t{7}}}},
+        {.id = set, .kind = px::ui::BehaviorNodeKind::SetVariable, .properties = {{"name", std::string("result")}}}};
+    graph.links = {{px::Uuid::FromName("behavior.link.1"), entry, "out", action, "in"},
+                   {px::Uuid::FromName("behavior.link.2"), action, "out", set, "in"},
+                   {px::Uuid::FromName("behavior.link.3"), constant, "value", set, "value"}};
     Check(graph.Validate("behavior-test"), "valid typed Behavior Graph should pass validation");
     px::ui::ActionCatalog catalog;
     px::ui::ActionDescriptor descriptor;
@@ -755,7 +814,9 @@ void TestBehaviorGraphExecutionAndCheckpoint() {
 
     px::ui::BehaviorGraph typedError;
     const auto branch = px::Uuid::FromName("behavior.bad.branch"), text = px::Uuid::FromName("behavior.bad.text");
-    typedError.nodes = { { .id = branch, .kind = px::ui::BehaviorNodeKind::Branch }, { .id = text, .kind = px::ui::BehaviorNodeKind::Constant, .properties = { { "value", std::string("not bool") } } } };
+    typedError.nodes = {
+        {.id = branch, .kind = px::ui::BehaviorNodeKind::Branch},
+        {.id = text, .kind = px::ui::BehaviorNodeKind::Constant, .properties = {{"value", std::string("not bool")}}}};
     typedError.links = { { px::Uuid::Random(), text, "value", branch, "condition" } };
     Check(!typedError.Validate(), "Behavior Graph should reject incompatible typed pins");
     px::ui::BehaviorGraph cycle;
@@ -777,12 +838,16 @@ void TestBehaviorGraphExecutionAndCheckpoint() {
     );
     const auto animationEntry = px::Uuid::Random(), playAnimation = px::Uuid::Random();
     px::ui::BehaviorGraph animationGraph;
-    animationGraph.nodes = { { .id = animationEntry, .kind = px::ui::BehaviorNodeKind::SignalEntry },
-                             { .id = playAnimation, .kind = px::ui::BehaviorNodeKind::PlayAnimation, .properties = { { "name", std::string("Content/Animations/HUD.pxanim") }, { "wait", true } } } };
+    animationGraph.nodes = {{.id = animationEntry, .kind = px::ui::BehaviorNodeKind::SignalEntry},
+                            {.id = playAnimation,
+                             .kind = px::ui::BehaviorNodeKind::PlayAnimation,
+                             .properties = {{"name", std::string("Content/Animations/HUD.pxanim")}, {"wait", true}}}};
     animationGraph.links = { { px::Uuid::Random(), animationEntry, "out", playAnimation, "in" } };
     Check(context.ConfigureTriggers({}, animationGraph, "animation-behavior"), "UI context should configure external animation Behavior nodes");
     const auto externalStarted = context.Behaviors().Start(animationEntry);
-    Check(externalStarted && externalPath == "Content/Animations/HUD.pxanim" && context.Behaviors().ActiveFibers().size() == 1, "Play Animation must route external .pxanim paths through the shared runtime timeline");
+    Check(externalStarted && externalPath == "Content/Animations/HUD.pxanim" &&
+              context.Behaviors().ActiveFibers().size() == 1,
+          "Play Animation must route external .pxanim paths through the shared runtime timeline");
     context.Behaviors().Update(.1f);
     Check(context.Behaviors().ActiveFibers().size() == 1, "waiting Behavior fibers must remain suspended while an external animation is running");
     externalRunning = false;
@@ -793,16 +858,24 @@ void TestBehaviorGraphExecutionAndCheckpoint() {
     localClip.id = localClipId;
     localClip.name = "Default";
     localClip.duration = .1f;
-    localClip.tracks.push_back({ .node = context.Root()->Id(), .property = "opacity", .keys = { { 0.0f, 1.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear }, { .1f, 0.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear } } });
+    localClip.tracks.push_back({.node = context.Root()->Id(),
+                                .property = "opacity",
+                                .keys = {{0.0f, 1.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear},
+                                         {.1f, 0.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear}}});
     px::ui::UIAnimationLibrary localLibrary;
     localLibrary.clips.push_back(std::move(localClip));
     localLibrary.machine.entry = localState;
     localLibrary.machine.states.push_back({ localState, "Default", localClipId, { 0, 0 } });
     Check(context.SetAnimations(std::move(localLibrary), false), "UI context should install the same local Animation Controller used by Player and Preview");
     px::ui::BehaviorGraph localGraph;
-    localGraph.nodes = { { .id = localEntry, .kind = px::ui::BehaviorNodeKind::SignalEntry }, { .id = localPlay, .kind = px::ui::BehaviorNodeKind::PlayAnimation, .properties = { { "name", std::string("Default") }, { "wait", true } } } };
+    localGraph.nodes = {{.id = localEntry, .kind = px::ui::BehaviorNodeKind::SignalEntry},
+                        {.id = localPlay,
+                         .kind = px::ui::BehaviorNodeKind::PlayAnimation,
+                         .properties = {{"name", std::string("Default")}, {"wait", true}}}};
     localGraph.links = { { px::Uuid::Random(), localEntry, "out", localPlay, "in" } };
-    Check(context.ConfigureTriggers({}, localGraph, "local-animation-behavior") && context.Behaviors().Start(localEntry), "Behavior Flow should play a local State through the shared Animation Controller");
+    Check(
+        context.ConfigureTriggers({}, localGraph, "local-animation-behavior") && context.Behaviors().Start(localEntry),
+        "Behavior Flow should play a local State through the shared Animation Controller");
     px::Input emptyInput;
     (void)context.Update(emptyInput, 100, 100, .05f);
     Check(context.Behaviors().ActiveFibers().size() == 1, "waiting Behavior Flow must remain suspended while a local Clip is active");

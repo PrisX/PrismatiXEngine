@@ -218,9 +218,11 @@ FormatterRegistry::FormatterRegistry() {
         return ResultFailure<Variant>("PXUI2112", "Not formatter received a non-boolean value");
     }});
     Register({"Percent", VariantType::Number, VariantType::String, [](const Variant& value) -> Result<Variant> {
-        if (const auto* number = value.TryGet<double>()) return Result<Variant>::Success(Variant(std::to_string(static_cast<int>(std::round(*number * 100.0))) + "%"));
-        return ResultFailure<Variant>("PXUI2113", "Percent formatter received a non-number value");
-    }});
+                  if (const auto* number = value.TryGet<double>())
+                      return Result<Variant>::Success(
+                          Variant(std::to_string(static_cast<int>(std::round(*number * 100.0))) + "%"));
+                  return ResultFailure<Variant>("PXUI2113", "Percent formatter received a non-number value");
+              }});
 }
 
 Status FormatterRegistry::Register(Formatter formatter) {
@@ -263,7 +265,9 @@ Result<Binding> Binding::Create(IViewModel& model, std::string path, BindingTarg
         if (formatter->input != info->type) return ResultFailure<Binding>("PXUI2118", "Formatter input type does not match binding path", path);
         output = formatter->output;
     }
-    if (!target.set || target.type != output) return ResultFailure<Binding>("PXUI2119", "Binding output type does not match target " + target.description, path);
+    if (!target.set || target.type != output)
+        return ResultFailure<Binding>("PXUI2119", "Binding output type does not match target " + target.description,
+                                      path);
     Binding binding; binding.m_model = &model; binding.m_path = std::move(path); binding.m_target = std::move(target); binding.m_formatter = formatter;
     const Status status = binding.Refresh();
     if (!status) return Result<Binding>::Failure(status.Diagnostics());
@@ -291,7 +295,11 @@ void Binding::Disconnect() {
 Status Binding::Refresh() {
     if (!m_model) return Failure("PXUI2120", "Binding is disconnected", m_path);
     auto value = m_model->Read(m_path); if (!value) return Status::Fail(value.Diagnostics());
-    if (m_formatter) { auto formatted = m_formatter->format(value.Value()); if (!formatted) return Status::Fail(formatted.Diagnostics()); return m_target.set(formatted.Value()); }
+    if (m_formatter) {
+        auto formatted = m_formatter->format(value.Value());
+        if (!formatted) return Status::Fail(formatted.Diagnostics());
+        return m_target.set(formatted.Value());
+    }
     return m_target.set(value.Value());
 }
 

@@ -421,7 +421,8 @@ void RegisterLabelAndButtonTypes(const AddType& add) {
             }};
         padding.editor.displayName = "Content padding";
         padding.editor.description =
-            "Insets the caption from the left, top, right and bottom of the button, in layout pixels, so text can be centred on uneven art such as a face with a drop shadow below it.";
+            "Insets the caption from the left, top, right and bottom of the button, in layout pixels, so text can be "
+            "centred on uneven art such as a face with a drop shadow below it.";
         padding.editor.hasRange = true;
         padding.editor.minimum = 0.0;
         padding.editor.maximum = Button::kMaxContentPadding;

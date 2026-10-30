@@ -59,7 +59,9 @@ std::optional<Bytes> Encrypt(const Bytes& input, const Key& key, const Iv& iv,
     Bytes output(nonceSize + input.size() + tagSize);
     std::copy_n(digest->begin(), nonceSize, output.begin());
     std::size_t written = 0;
-    const psa_status_t encrypted = psa_aead_encrypt(keyId, PSA_ALG_GCM, output.data(), nonceSize, reinterpret_cast<const std::uint8_t*>(context.data()), context.size(), input.data(), input.size(), output.data() + nonceSize, output.size() - nonceSize, &written);
+    const psa_status_t encrypted = psa_aead_encrypt(
+        keyId, PSA_ALG_GCM, output.data(), nonceSize, reinterpret_cast<const std::uint8_t*>(context.data()),
+        context.size(), input.data(), input.size(), output.data() + nonceSize, output.size() - nonceSize, &written);
     psa_destroy_key(keyId);
     if (encrypted != PSA_SUCCESS) return std::nullopt;
     output.resize(nonceSize + written);

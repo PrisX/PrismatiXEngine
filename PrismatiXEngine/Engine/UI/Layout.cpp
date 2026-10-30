@@ -206,13 +206,72 @@ void ScrollContainer::Draw(graphics::Renderer2D& renderer, const Theme& theme) {
     renderer.PopClip();
 }
 
-Vec2 AspectRatioContainer::MeasureOverride(Vec2 available){Vec2 desired{};for(auto* child:VisibleChildren(*this)){const Vec2 size=child->Measure(available);desired.x=std::max(desired.x,size.x);desired.y=std::max(desired.y,size.y);}if(desired.y>0)desired.x=std::max(desired.x,desired.y*m_ratio);return desired;}
-void AspectRatioContainer::ArrangeOverride(Rect area){float w=area.w,h=w/m_ratio;if(h>area.h){h=area.h;w=h*m_ratio;}Rect inner{area.x+(area.w-w)*.5f,area.y+(area.h-h)*.5f,w,h};for(auto* child:VisibleChildren(*this))child->Arrange(inner);}
+Vec2 AspectRatioContainer::MeasureOverride(Vec2 available) {
+    Vec2 desired{};
+    for (auto* child : VisibleChildren(*this)) {
+        const Vec2 size = child->Measure(available);
+        desired.x = std::max(desired.x, size.x);
+        desired.y = std::max(desired.y, size.y);
+    }
+    if (desired.y > 0) desired.x = std::max(desired.x, desired.y * m_ratio);
+    return desired;
+}
+void AspectRatioContainer::ArrangeOverride(Rect area) {
+    float w = area.w, h = w / m_ratio;
+    if (h > area.h) {
+        h = area.h;
+        w = h * m_ratio;
+    }
+    Rect inner{area.x + (area.w - w) * .5f, area.y + (area.h - h) * .5f, w, h};
+    for (auto* child : VisibleChildren(*this)) child->Arrange(inner);
+}
 
-Vec2 FlowContainer::MeasureOverride(Vec2 available){float x=0,y=0,row=0;for(auto* child:VisibleChildren(*this)){const Vec2 size=child->Measure(available);if(x>0&&x+size.x>available.x){y+=row+m_gaps.y;x=0;row=0;}x+=size.x+(x>0?m_gaps.x:0);row=std::max(row,size.y);}return{available.x,y+row};}
-void FlowContainer::ArrangeOverride(Rect area){float x=0,y=0,row=0;for(auto* child:VisibleChildren(*this)){const Vec2 size=child->DesiredSize();if(x>0&&x+size.x>area.w){y+=row+m_gaps.y;x=0;row=0;}child->Arrange({area.x+x,area.y+y,size.x,size.y});x+=size.x+m_gaps.x;row=std::max(row,size.y);}}
+Vec2 FlowContainer::MeasureOverride(Vec2 available) {
+    float x = 0, y = 0, row = 0;
+    for (auto* child : VisibleChildren(*this)) {
+        const Vec2 size = child->Measure(available);
+        if (x > 0 && x + size.x > available.x) {
+            y += row + m_gaps.y;
+            x = 0;
+            row = 0;
+        }
+        x += size.x + (x > 0 ? m_gaps.x : 0);
+        row = std::max(row, size.y);
+    }
+    return {available.x, y + row};
+}
+void FlowContainer::ArrangeOverride(Rect area) {
+    float x = 0, y = 0, row = 0;
+    for (auto* child : VisibleChildren(*this)) {
+        const Vec2 size = child->DesiredSize();
+        if (x > 0 && x + size.x > area.w) {
+            y += row + m_gaps.y;
+            x = 0;
+            row = 0;
+        }
+        child->Arrange({area.x + x, area.y + y, size.x, size.y});
+        x += size.x + m_gaps.x;
+        row = std::max(row, size.y);
+    }
+}
 
-Vec2 TabContainer::MeasureOverride(Vec2 available){Vec2 result{};auto children=VisibleChildren(*this);for(auto* child:children){const Vec2 size=child->Measure(available);result.x=std::max(result.x,size.x);result.y=std::max(result.y,size.y);}return result;}
-void TabContainer::ArrangeOverride(Rect area){auto children=VisibleChildren(*this);for(std::size_t i=0;i<children.size();++i){children[i]->SetVisibility(i==std::min(m_current,children.size()-1)?Visibility::Visible:Visibility::Collapsed);if(i==std::min(m_current,children.size()-1))children[i]->Arrange(area);}}
+Vec2 TabContainer::MeasureOverride(Vec2 available) {
+    Vec2 result{};
+    auto children = VisibleChildren(*this);
+    for (auto* child : children) {
+        const Vec2 size = child->Measure(available);
+        result.x = std::max(result.x, size.x);
+        result.y = std::max(result.y, size.y);
+    }
+    return result;
+}
+void TabContainer::ArrangeOverride(Rect area) {
+    auto children = VisibleChildren(*this);
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        children[i]->SetVisibility(i == std::min(m_current, children.size() - 1) ? Visibility::Visible
+                                                                                 : Visibility::Collapsed);
+        if (i == std::min(m_current, children.size() - 1)) children[i]->Arrange(area);
+    }
+}
 
 }  // namespace px::ui

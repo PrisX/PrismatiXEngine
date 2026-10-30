@@ -217,17 +217,17 @@ std::string BehaviorInspectorScene(const std::string_view kind,
     Check(end != std::string::npos,
           "Behavior inspector fixture must have an object end");
     scene.insert(
-        end,
-        ",\n      \"behaviorGraph\":{\"nodes\":[{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"" +
-            std::string(kind) +
-            "\",\"position\":{\"x\":80,\"y\":120},\"properties\":" +
-            std::string(properties) +
-            ",\"arguments\":{}}],\"links\":[],\"groups\":[]},\n"
-            "      \"behaviorTriggers\":[],\n"
-            "      \"animations\":{\"clips\":[{\"id\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"name\":\"Focused clip\",\"duration\":1,\"loop\":false,\"tracks\":[]}],"
-            "\"stateMachine\":{\"entryStateId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\","
-            "\"parameters\":[{\"id\":\"dddddddd-dddd-4ddd-8ddd-dddddddddddd\",\"name\":\"speed\",\"type\":\"number\",\"defaultValue\":1}],"
-            "\"states\":[{\"id\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"name\":\"Focused\",\"clipId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"position\":{\"x\":80,\"y\":80}}],\"transitions\":[]}}");
+        end, ",\n      \"behaviorGraph\":{\"nodes\":[{\"id\":\"77777777-7777-4777-8777-777777777777\",\"kind\":\"" +
+                 std::string(kind) + "\",\"position\":{\"x\":80,\"y\":120},\"properties\":" + std::string(properties) +
+                 ",\"arguments\":{}}],\"links\":[],\"groups\":[]},\n"
+                 "      \"behaviorTriggers\":[],\n"
+                 "      \"animations\":{\"clips\":[{\"id\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"name\":\"Focused "
+                 "clip\",\"duration\":1,\"loop\":false,\"tracks\":[]}],"
+                 "\"stateMachine\":{\"entryStateId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\","
+                 "\"parameters\":[{\"id\":\"dddddddd-dddd-4ddd-8ddd-dddddddddddd\",\"name\":\"speed\",\"type\":"
+                 "\"number\",\"defaultValue\":1}],"
+                 "\"states\":[{\"id\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"name\":\"Focused\",\"clipId\":"
+                 "\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"position\":{\"x\":80,\"y\":80}}],\"transitions\":[]}}");
     return scene;
 }
 
@@ -532,7 +532,8 @@ int main() {
           "nested sourcePath fixture must be editable");
     nestedProjection.insert(
         nestedPosition + nestedAnchor.size(),
-        R"("sourcePath":["55555555-5555-4555-8555-555555555555","77777777-7777-4777-8777-777777777777","88888888-8888-4888-8888-888888888888","99999999-9999-4999-8999-999999999999"],)");
+        R"("sourcePath":["55555555-5555-4555-8555-555555555555","77777777-7777-4777-8777-777777777777",)"
+        R"("88888888-8888-4888-8888-888888888888","99999999-9999-4999-8999-999999999999"],)");
     const auto nestedParsed = ParseSceneFixture(nestedProjection);
     Check(nestedParsed.Valid() &&
               nestedParsed.document.nodes[1]
@@ -594,12 +595,16 @@ int main() {
         {"branch", R"({"condition":true})"},
         {"delay", R"({"seconds":1.25})"},
         {"constant", R"({"value":{"type":"color","value":"#12345678"}})"},
-        {"compare", R"({"left":{"type":"vec2","x":1,"y":2},"right":{"type":"nodeReference","nodeId":"33333333-3333-4333-8333-333333333333"},"operator":"GreaterEqual"})"},
+        {"compare",
+         R"({"left":{"type":"vec2","x":1,"y":2},"right":{"type":"nodeReference","nodeId":"33333333-3333-4333-8333-333333333333"},"operator":"GreaterEqual"})"},
         {"boolean", R"({"left":true,"right":false,"operator":"Not"})"},
         {"getVariable", R"({"name":"playerScore"})"},
         {"setVariable", R"({"name":"chapterScore","value":{"type":"rect","x":1,"y":2,"width":3,"height":4}})"},
-        {"getProperty", R"({"target":{"type":"nodeReference","nodeId":"33333333-3333-4333-8333-333333333333"},"property":"minimumSize"})"},
-        {"setProperty", R"({"target":{"type":"nodeReference","nodeId":"33333333-3333-4333-8333-333333333333"},"property":"offsets","value":{"type":"rect","x":8,"y":0,"width":320,"height":0}})"},
+        {"getProperty",
+         R"({"target":{"type":"nodeReference","nodeId":"33333333-3333-4333-8333-333333333333"},"property":"minimumSize"})"},
+        {"setProperty",
+         R"({"target":{"type":"nodeReference","nodeId":"33333333-3333-4333-8333-333333333333"},)"
+         R"("property":"offsets","value":{"type":"rect","x":8,"y":0,"width":320,"height":0}})"},
         {"playAnimation", R"({"name":"Focused","wait":false})"},
         {"setAnimationParameter", R"({"name":"speed","value":2.5})"},
         {"travelAnimationState", R"({"state":"Focused","duration":0.4})"},

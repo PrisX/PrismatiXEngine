@@ -76,8 +76,11 @@ Json WithoutKeys(Json value, const std::initializer_list<std::string_view> keys)
 
 UiPreviewUpdatePlan PlanUiPreviewUpdate(const Json& before, const Json& after) {
     if (!before.is_object() || !after.is_object()) return { .reason = "invalidDocumentShape" };
-    if (WithoutKeys(before, { "revision", "name", "nodes" }) != WithoutKeys(after, { "revision", "name", "nodes" })) return { .reason = "documentStructureOrRuntimeGraphChanged" };
-    if (!before.contains("nodes") || !before["nodes"].is_array() || !after.contains("nodes") || !after["nodes"].is_array() || before["nodes"].size() != after["nodes"].size()) return { .reason = "nodeTopologyChanged" };
+    if (WithoutKeys(before, {"revision", "name", "nodes"}) != WithoutKeys(after, {"revision", "name", "nodes"}))
+        return {.reason = "documentStructureOrRuntimeGraphChanged"};
+    if (!before.contains("nodes") || !before["nodes"].is_array() || !after.contains("nodes") ||
+        !after["nodes"].is_array() || before["nodes"].size() != after["nodes"].size())
+        return {.reason = "nodeTopologyChanged"};
 
     std::size_t changedNodeCount = 0;
     for (std::size_t index = 0; index < before["nodes"].size(); ++index) {
@@ -105,9 +108,11 @@ UiPreviewUpdatePlan PlanUiPreviewUpdate(const Json& before, const Json& after) {
 
 UiPreviewUpdatePlan PlanPerformancePreviewUpdate(const Json& before, const Json& after) {
     if (!before.is_object() || !after.is_object()) return { .reason = "invalidDocumentShape" };
-    if (WithoutKeys(before, { "revision", "stage", "timeline" }) != WithoutKeys(after, { "revision", "stage", "timeline" })) return { .reason = "performanceIdentityChanged" };
-    if (!before.contains("stage") || !before["stage"].is_object() || !after.contains("stage") || !after["stage"].is_object() || !before["stage"].contains("nodes") ||
-        !before["stage"]["nodes"].is_array() || !after["stage"].contains("nodes") || !after["stage"]["nodes"].is_array() ||
+    if (WithoutKeys(before, {"revision", "stage", "timeline"}) != WithoutKeys(after, {"revision", "stage", "timeline"}))
+        return {.reason = "performanceIdentityChanged"};
+    if (!before.contains("stage") || !before["stage"].is_object() || !after.contains("stage") ||
+        !after["stage"].is_object() || !before["stage"].contains("nodes") || !before["stage"]["nodes"].is_array() ||
+        !after["stage"].contains("nodes") || !after["stage"]["nodes"].is_array() ||
         before["stage"]["nodes"].size() != after["stage"]["nodes"].size())
         return { .reason = "stageTopologyChanged" };
 
@@ -138,8 +143,18 @@ Json UiDiagnostic(
     const std::string_view property,
     const int line,
     const int column) {
-    return { { "severity", severity }, { "code", code },       { "category", category },
-             { "message", message },   { "details", details }, { "source", { { "resourceId", resourceId }, { "path", path }, { "nodeId", nodeId }, { "property", property }, { "line", line }, { "column", column } } } };
+    return {{"severity", severity},
+            {"code", code},
+            {"category", category},
+            {"message", message},
+            {"details", details},
+            {"source",
+             {{"resourceId", resourceId},
+              {"path", path},
+              {"nodeId", nodeId},
+              {"property", property},
+              {"line", line},
+              {"column", column}}}};
 }
 
 bool IsWithin(const std::filesystem::path& root, const std::filesystem::path& candidate) {
@@ -271,9 +286,11 @@ void PreviewHost::Write(const Json& response) {
     }
     m_events->Push(
         "diagnostics",
-        Json{ { "sourceResponseType", "error" },
-              { "diagnostics", Json::array({ Json{ { "severity", "error" }, { "code", response.value("code", std::string{ "preview-error" }) }, { "category", "Preview.Protocol" }, { "message", response.value("message", std::string{}) } } }) } }
-    );
+        Json{{"sourceResponseType", "error"},
+             {"diagnostics", Json::array({Json{{"severity", "error"},
+                                               {"code", response.value("code", std::string{"preview-error"})},
+                                               {"category", "Preview.Protocol"},
+                                               {"message", response.value("message", std::string{})}}})}});
 }
 
 void PreviewHost::QueueExited(const std::string_view reason, const bool expected) {
@@ -382,11 +399,14 @@ void PreviewHost::QueueExited(const std::string_view reason, const bool expected
         }
     }
     const auto animation = m_uiPreview.CaptureAnimationState();
-    return Json{ { "scope", "uiRuntime" },
-                 { "sceneId", m_activeUiSceneId },
-                 { "appliedRevision", m_activeUiRevision },
-                 { "behavior", { { "activeNodeIds", std::move(activeNodeIds) } } },
-                 { "animation", { { "activeStateId", animation.state.Empty() ? Json(nullptr) : Json(animation.state.ToString()) }, { "activeTransitionId", animation.transition.Empty() ? Json(nullptr) : Json(animation.transition.ToString()) } } } };
+    return Json{{"scope", "uiRuntime"},
+                {"sceneId", m_activeUiSceneId},
+                {"appliedRevision", m_activeUiRevision},
+                {"behavior", {{"activeNodeIds", std::move(activeNodeIds)}}},
+                {"animation",
+                 {{"activeStateId", animation.state.Empty() ? Json(nullptr) : Json(animation.state.ToString())},
+                  {"activeTransitionId",
+                   animation.transition.Empty() ? Json(nullptr) : Json(animation.transition.ToString())}}}};
 }
 
 void PreviewHost::EmitRuntimeEventsIfChanged(const std::string_view reason) {
@@ -515,7 +535,8 @@ void PreviewHost::Frame() {
     int height = 0;
     m_runtime->Renderer().GetLogicalSize(width, height);
     const bool consumed = m_hud.Update(input, width, height, delta);
-    if (!consumed && m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD && input.LeftClick() && m_session->VM().State() != px::vn::VMState::WaitingChoice) {
+    if (!consumed && m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD && input.LeftClick() &&
+        m_session->VM().State() != px::vn::VMState::WaitingChoice) {
         (void)m_core.Preview()->Advance();
     }
     m_core.Render(m_hud, m_runtime->Renderer());

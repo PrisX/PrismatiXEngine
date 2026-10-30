@@ -48,11 +48,15 @@ std::string Trim(const std::string_view value) {
     return std::string(value.substr(first, last - first + 1));
 }
 
-void Add(GameCatalogResourcesLoadResult& result, std::string code, std::string message, const std::string& path, const int line = 0, std::string nodeId = {}, std::string property = {}) {
-    result.diagnostics.push_back({ .code = std::move(code), .message = std::move(message), .path = path, .nodeId = std::move(nodeId), .property = std::move(property), .line = line });
+void Add(GameCatalogResourcesLoadResult& result, std::string code, std::string message, const std::string& path,
+         const int line = 0, std::string nodeId = {}, std::string property = {}) {
+    result.diagnostics.push_back({.code = std::move(code),
+                                  .message = std::move(message),
+                                  .path = path,
+                                  .nodeId = std::move(nodeId),
+                                  .property = std::move(property),
+                                  .line = line});
 }
-
-
 
 std::string ParseQuoted(const std::string_view value, bool& valid) {
     valid = false;
@@ -120,7 +124,8 @@ const RawProperty* NodeProperty(const RawNode& node, const char* key) {
     return found == node.properties.end() ? nullptr : &found->second;
 }
 
-bool ReadNodeString(GameCatalogResourcesLoadResult& result, const RawNode& node, const char* key, std::string& output, const std::string& path, const bool required) {
+bool ReadNodeString(GameCatalogResourcesLoadResult& result, const RawNode& node, const char* key, std::string& output,
+                    const std::string& path, const bool required) {
     const auto* property = NodeProperty(node, key);
     if (!property) {
         if (required) {
@@ -131,7 +136,10 @@ bool ReadNodeString(GameCatalogResourcesLoadResult& result, const RawNode& node,
     bool valid = false;
     auto value = ParseQuoted(property->value, valid);
     if (!valid || value.size() > kMaxTextBytes || (required && Trim(value).empty())) {
-        Add(result, required ? "PXCAT1010" : "PXCAT1011", std::string(node.type) + " '" + key + (required ? "' must be a non-empty bounded string" : "' must be a bounded string when present"), path, property->line, node.id, key);
+        Add(result, required ? "PXCAT1010" : "PXCAT1011",
+            std::string(node.type) + " '" + key +
+                (required ? "' must be a non-empty bounded string" : "' must be a bounded string when present"),
+            path, property->line, node.id, key);
         return false;
     }
     output = std::move(value);
@@ -143,7 +151,8 @@ bool ReadInteger(GameCatalogResourcesLoadResult& result, const RawNode& node, co
     if (!property) return true;
     std::int64_t value = 0;
     const auto parsed = std::from_chars(property->value.data(), property->value.data() + property->value.size(), value);
-    if (parsed.ec != std::errc{} || parsed.ptr != property->value.data() + property->value.size() || value < (std::numeric_limits<int>::min)() || value > (std::numeric_limits<int>::max)()) {
+    if (parsed.ec != std::errc{} || parsed.ptr != property->value.data() + property->value.size() ||
+        value < (std::numeric_limits<int>::min)() || value > (std::numeric_limits<int>::max)()) {
         Add(result, "PXCAT1012", std::string(node.type) + " '" + key + "' must be a 32-bit integer when present", path, property->line, node.id, key);
         return false;
     }
@@ -410,7 +419,12 @@ GameCatalogResourcesLoadResult LoadGameCatalogResources(
             if (!nodeIds.insert(id).second) {
                 Add(result, "PXCAT1005", "duplicate node UUID: " + id, path, line, id);
             }
-            nodes.push_back({ .id = std::move(id), .parent = std::move(parent), .name = std::move(name), .type = std::move(type), .line = line, .properties = {} });
+            nodes.push_back({.id = std::move(id),
+                             .parent = std::move(parent),
+                             .name = std::move(name),
+                             .type = std::move(type),
+                             .line = line,
+                             .properties = {}});
             activeNode = &nodes.back();
             continue;
         }

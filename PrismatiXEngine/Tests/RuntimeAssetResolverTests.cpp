@@ -48,7 +48,8 @@ const px::ResourceRefValue* Resource(const px::vn::Command& command, const std::
 
 int main() {
     Suite suite;
-    const std::set<std::string> existing{ "Assets/bg.png", "Assets/rule.png", "Assets/sprite.png", "Assets/voice.ogg", "Assets/music-intro.ogg", "Assets/music-loop.ogg" };
+    const std::set<std::string> existing{"Assets/bg.png",    "Assets/rule.png",        "Assets/sprite.png",
+                                         "Assets/voice.ogg", "Assets/music-intro.ogg", "Assets/music-loop.ogg"};
     const auto exists = [&existing](const std::string_view path) { return existing.contains(std::string(path)); };
 
     px::vn::Program program;
@@ -91,16 +92,20 @@ int main() {
         const auto& output = resolved.Value();
         suite.Expect(output.code[0].Get("voice") == "Assets/voice.ogg", "dialogue voice resolves to its runtime path");
         suite.Expect(output.code[1].Get("file") == "Assets/sprite.png", "character sprite resolves to its runtime path");
-        suite.Expect(output.code[2].Get("file") == "Assets/bg.png" && output.code[2].Get("rule") == "Assets/rule.png", "background and transition rule resolve together");
+        suite.Expect(output.code[2].Get("file") == "Assets/bg.png" && output.code[2].Get("rule") == "Assets/rule.png",
+                     "background and transition rule resolve together");
         const auto* voice = Resource(output.code[0], "voice");
         const auto* sprite = Resource(output.code[1], "file");
-        suite.Expect(voice && voice->id.ToString() == kVoiceId && voice->lastKnownPath == "Assets/voice.ogg", "resolved voice retains UUID identity in typed arguments");
-        suite.Expect(sprite && sprite->id.ToString() == kSpriteId && sprite->lastKnownPath == "Assets/sprite.png", "resolved sprite retains UUID identity in typed arguments");
+        suite.Expect(voice && voice->id.ToString() == kVoiceId && voice->lastKnownPath == "Assets/voice.ogg",
+                     "resolved voice retains UUID identity in typed arguments");
+        suite.Expect(sprite && sprite->id.ToString() == kSpriteId && sprite->lastKnownPath == "Assets/sprite.png",
+                     "resolved sprite retains UUID identity in typed arguments");
         const auto* payload = output.code[3].FindTyped("payload");
         const auto* object = payload ? payload->AsObject() : nullptr;
         const auto thumbnail = object ? object->find("thumbnail") : px::VariantObject::const_iterator{};
         const auto* nested = object && thumbnail != object->end() ? thumbnail->second.TryGet<px::ResourceRefValue>() : nullptr;
-        suite.Expect(nested && nested->id.ToString() == kSpriteId && nested->lastKnownPath == "Assets/sprite.png", "nested typed action arguments use the same resolver");
+        suite.Expect(nested && nested->id.ToString() == kSpriteId && nested->lastKnownPath == "Assets/sprite.png",
+                     "nested typed action arguments use the same resolver");
         suite.Expect(output.code[4].Get("file") == "Assets/music-loop.ogg" &&
                      output.code[4].Get("intro") == "Assets/music-intro.ogg",
                      "BGM body and intro resolve as independent cataloged resources");
@@ -116,12 +121,14 @@ int main() {
         px::vn::Command show;
         show.type = "live2d.show";
         show.line = 9;
-        show.typedArgs["model"] = px::Variant(px::ResourceRefValue{ px::Uuid::FromName("Assets/Live2D/haru/haru.model3.json"), "Assets/Live2D/haru/haru.model3.json" });
+        show.typedArgs["model"] = px::Variant(px::ResourceRefValue{
+            px::Uuid::FromName("Assets/Live2D/haru/haru.model3.json"), "Assets/Live2D/haru/haru.model3.json"});
         pathOnly.code.push_back(std::move(show));
         suite.Expect(!px::UsesRuntimeAssetReferences(pathOnly), "a path-only resource needs no project catalog");
         const auto result = px::ResolveRuntimeAssetReferences(std::move(pathOnly), Manifest(), exists, "Content/Runtime/story.pxir");
         const auto* model = result ? Resource(result.Value().code.front(), "model") : nullptr;
-        suite.Expect(model && model->lastKnownPath == "Assets/Live2D/haru/haru.model3.json", "an uncataloged path-only resource is kept, not refused as an unknown UUID");
+        suite.Expect(model && model->lastKnownPath == "Assets/Live2D/haru/haru.model3.json",
+                     "an uncataloged path-only resource is kept, not refused as an unknown UUID");
     }
 
     px::vn::Program unknown;
@@ -131,10 +138,11 @@ int main() {
     missing.args.push_back({ "file", "asset:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" });
     unknown.code.push_back(std::move(missing));
     const auto unknownResult = px::ResolveRuntimeAssetReferences(unknown, Manifest(), exists, "Content/Runtime/story.pxir");
-    suite.Expect(
-        !unknownResult && !unknownResult.Diagnostics().empty() && unknownResult.Diagnostics().front().code == "PXRUNTIME7317" && unknownResult.Diagnostics().front().source.line == 47 && unknownResult.Diagnostics().front().source.property == "file",
-        "unknown UUID is a structured source-mapped failure"
-    );
+    suite.Expect(!unknownResult && !unknownResult.Diagnostics().empty() &&
+                     unknownResult.Diagnostics().front().code == "PXRUNTIME7317" &&
+                     unknownResult.Diagnostics().front().source.line == 47 &&
+                     unknownResult.Diagnostics().front().source.property == "file",
+                 "unknown UUID is a structured source-mapped failure");
     suite.Expect(unknown.code.front().Get("file").starts_with("asset:"), "failed resolution does not partially mutate the caller program");
 
     px::vn::Program invalid;
@@ -144,7 +152,9 @@ int main() {
     invalidCommand.args.push_back({ "file", "asset:not-a-uuid" });
     invalid.code.push_back(std::move(invalidCommand));
     const auto invalidResult = px::ResolveRuntimeAssetReferences(std::move(invalid), Manifest(), exists, "Content/Runtime/story.pxir");
-    suite.Expect(!invalidResult && !invalidResult.Diagnostics().empty() && invalidResult.Diagnostics().front().code == "PXRUNTIME7316", "malformed asset tokens are rejected");
+    suite.Expect(!invalidResult && !invalidResult.Diagnostics().empty() &&
+                     invalidResult.Diagnostics().front().code == "PXRUNTIME7316",
+                 "malformed asset tokens are rejected");
 
     px::vn::Program missingFile;
     px::vn::Command missingFileCommand;
@@ -166,7 +176,8 @@ int main() {
     legacyPath.args.push_back({ "file", "Content/Audio/legacy.ogg" });
     pathOnly.code.push_back(std::move(legacyPath));
     const auto pathOnlyResult = px::ResolveRuntimeAssetReferences(std::move(pathOnly), "", {}, "Content/Runtime/legacy.pxir");
-    suite.Expect(pathOnlyResult && pathOnlyResult.Value().code.front().Get("file") == "Content/Audio/legacy.ogg", "path-only compatibility IR does not require a manifest lookup");
+    suite.Expect(pathOnlyResult && pathOnlyResult.Value().code.front().Get("file") == "Content/Audio/legacy.ogg",
+                 "path-only compatibility IR does not require a manifest lookup");
 
     return suite.passed ? 0 : 1;
 }

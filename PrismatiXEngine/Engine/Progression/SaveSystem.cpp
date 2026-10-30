@@ -492,7 +492,10 @@ Json VariantToSaveJson(const Variant& value, const int depth = 0) {
         case VariantType::Rect: { const auto v=*value.TryGet<Rect>(); return Json{{"type","rect"},{"value",Json::array({v.x,v.y,v.w,v.h})}}; }
         case VariantType::Color: return Json{{"type","color"},{"value",ColorToJson(*value.TryGet<Color>())}};
         case VariantType::Uuid: return Json{{"type","uuid"},{"value",value.TryGet<Uuid>()->ToString()}};
-        case VariantType::ResourceRef: { const auto& ref=*value.TryGet<ResourceRefValue>(); return Json{{"type","resource"},{"id",ref.id.ToString()},{"path",ref.lastKnownPath}}; }
+        case VariantType::ResourceRef: {
+            const auto& ref = *value.TryGet<ResourceRefValue>();
+            return Json{{"type", "resource"}, {"id", ref.id.ToString()}, {"path", ref.lastKnownPath}};
+        }
         case VariantType::TokenRef: return Json{{"type","token"},{"value",value.TryGet<TokenRefValue>()->name}};
         case VariantType::Array: {
             const auto* array=value.AsArray();if(!array||array->size()>kMaxSaveCollectionItems)throw std::invalid_argument("Variant array exceeds save limits");
@@ -500,7 +503,9 @@ Json VariantToSaveJson(const Variant& value, const int depth = 0) {
             return Json{{"type","array"},{"value",std::move(encoded)}};
         }
         case VariantType::Object: {
-            const auto* object=value.AsObject();if(!object||object->size()>kMaxSaveCollectionItems)throw std::invalid_argument("Variant object exceeds save limits");
+            const auto* object = value.AsObject();
+            if (!object || object->size() > kMaxSaveCollectionItems)
+                throw std::invalid_argument("Variant object exceeds save limits");
             Json encoded=Json::object();for(const auto& [name,item]:*object)encoded[name]=VariantToSaveJson(item,depth+1);
             return Json{{"type","object"},{"value",std::move(encoded)}};
         }
@@ -521,19 +526,37 @@ Variant VariantFromSaveJson(const Json& json, const int depth = 0) {
     if(type=="integer")return Variant(json.at("value").get<std::int64_t>());
     if(type=="number")return Variant(json.at("value").get<double>());
     if(type=="string")return Variant(json.at("value").get<std::string>());
-    if(type=="vec2"){const auto& v=json.at("value");if(!v.is_array()||v.size()!=2)throw std::invalid_argument("Vec2 checkpoint is malformed");return Variant(Vec2{v[0].get<float>(),v[1].get<float>()});}
-    if(type=="rect"){const auto& v=json.at("value");if(!v.is_array()||v.size()!=4)throw std::invalid_argument("Rect checkpoint is malformed");return Variant(Rect{v[0].get<float>(),v[1].get<float>(),v[2].get<float>(),v[3].get<float>()});}
+    if (type == "vec2") {
+        const auto& v = json.at("value");
+        if (!v.is_array() || v.size() != 2) throw std::invalid_argument("Vec2 checkpoint is malformed");
+        return Variant(Vec2{v[0].get<float>(), v[1].get<float>()});
+    }
+    if (type == "rect") {
+        const auto& v = json.at("value");
+        if (!v.is_array() || v.size() != 4) throw std::invalid_argument("Rect checkpoint is malformed");
+        return Variant(Rect{v[0].get<float>(), v[1].get<float>(), v[2].get<float>(), v[3].get<float>()});
+    }
     if(type=="color")return Variant(ColorFromJson(json.at("value"),Color{}));
     if(type=="uuid")return Variant(RequiredUuid(json.at("value"),"Variant UUID"));
     if(type=="resource")return Variant(ResourceRefValue{RequiredUuid(json.at("id"),"Resource id"),json.at("path").get<std::string>()});
     if(type=="token")return Variant(TokenRefValue{json.at("value").get<std::string>()});
     if(type=="array"){
-        const auto& encoded=json.at("value");if(!encoded.is_array()||encoded.size()>kMaxSaveCollectionItems)throw std::invalid_argument("Variant array checkpoint is malformed");
-        VariantArray result;result.reserve(encoded.size());for(const auto& item:encoded)result.push_back(VariantFromSaveJson(item,depth+1));return Variant(std::move(result));
+        const auto& encoded = json.at("value");
+        if (!encoded.is_array() || encoded.size() > kMaxSaveCollectionItems)
+            throw std::invalid_argument("Variant array checkpoint is malformed");
+        VariantArray result;
+        result.reserve(encoded.size());
+        for (const auto& item : encoded) result.push_back(VariantFromSaveJson(item, depth + 1));
+        return Variant(std::move(result));
     }
     if(type=="object"){
-        const auto& encoded=json.at("value");if(!encoded.is_object()||encoded.size()>kMaxSaveCollectionItems)throw std::invalid_argument("Variant object checkpoint is malformed");
-        VariantObject result;for(auto item=encoded.begin();item!=encoded.end();++item)result.emplace(item.key(),VariantFromSaveJson(item.value(),depth+1));return Variant(std::move(result));
+        const auto& encoded = json.at("value");
+        if (!encoded.is_object() || encoded.size() > kMaxSaveCollectionItems)
+            throw std::invalid_argument("Variant object checkpoint is malformed");
+        VariantObject result;
+        for (auto item = encoded.begin(); item != encoded.end(); ++item)
+            result.emplace(item.key(), VariantFromSaveJson(item.value(), depth + 1));
+        return Variant(std::move(result));
     }
     throw std::invalid_argument("Unknown Variant checkpoint type: "+type);
 }
@@ -580,11 +603,22 @@ Json ScriptActionsToJson(const script::PendingActionsState& state) {
 
 script::PendingActionsState ScriptActionsFromJson(const Json& json) {
     if(!json.is_array()||json.size()>kMaxSaveCollectionItems)throw std::invalid_argument("scriptActions must be a bounded array");
-    script::PendingActionsState state;state.reserve(json.size());for(const auto& value:json){if(!value.is_object())throw std::invalid_argument("Script Action checkpoint must be an object");script::PendingActionState pending;
-        pending.sourceId=value.at("sourceId").get<std::string>();pending.id=value.at("id").get<std::uint64_t>();pending.invocation.action=value.at("action").get<std::string>();
+    script::PendingActionsState state;
+    state.reserve(json.size());
+    for (const auto& value : json) {
+        if (!value.is_object()) throw std::invalid_argument("Script Action checkpoint must be an object");
+        script::PendingActionState pending;
+        pending.sourceId = value.at("sourceId").get<std::string>();
+        pending.id = value.at("id").get<std::uint64_t>();
+        pending.invocation.action = value.at("action").get<std::string>();
         pending.invocation.arguments=VariantObjectFromSaveJson(value.at("arguments"));pending.invocation.context=ActionContextFromJson(value.at("context"));
         pending.yieldIndex=value.at("yieldIndex").get<std::uint32_t>();pending.waitKind=value.at("waitKind").get<std::string>();
-        pending.handle=value.at("handle").get<std::uint64_t>();pending.remainingSeconds=value.at("remainingSeconds").get<float>();pending.journal=ScriptJournalFromJson(value.at("journal"));state.push_back(std::move(pending));}return state;
+        pending.handle = value.at("handle").get<std::uint64_t>();
+        pending.remainingSeconds = value.at("remainingSeconds").get<float>();
+        pending.journal = ScriptJournalFromJson(value.at("journal"));
+        state.push_back(std::move(pending));
+    }
+    return state;
 }
 
 Json ExtensionStateToJson(const script::ExtensionStates& state) {
@@ -632,11 +666,19 @@ script::ExtensionStates ExtensionStateFromJson(const Json& json) {
 }
 
 Json BehaviorStateToJson(const ui::BehaviorRuntimeState& state) {
-    Json fibers=Json::array();for(const auto& fiber:state.fibers){Json continuation=Json::array();for(const auto& node:fiber.continuation)continuation.push_back(node.ToString());fibers.push_back({
-        {"id",fiber.id},{"entry",fiber.entry.ToString()},{"current",fiber.current.ToString()},
-        {"continuation",std::move(continuation)},{"delayRemaining",fiber.delayRemaining},
-        {"actionExecution",fiber.actionExecution},{"animationHandle",fiber.animationHandle},
-        {"signalArguments",VariantObjectToSaveJson(fiber.signalArguments)}});}
+    Json fibers = Json::array();
+    for (const auto& fiber : state.fibers) {
+        Json continuation = Json::array();
+        for (const auto& node : fiber.continuation) continuation.push_back(node.ToString());
+        fibers.push_back({{"id", fiber.id},
+                          {"entry", fiber.entry.ToString()},
+                          {"current", fiber.current.ToString()},
+                          {"continuation", std::move(continuation)},
+                          {"delayRemaining", fiber.delayRemaining},
+                          {"actionExecution", fiber.actionExecution},
+                          {"animationHandle", fiber.animationHandle},
+                          {"signalArguments", VariantObjectToSaveJson(fiber.signalArguments)}});
+    }
     Json actions=Json::array();for(const auto& action:state.actions)actions.push_back({
         {"execution",action.execution},{"action",action.invocation.action},
         {"arguments",VariantObjectToSaveJson(action.invocation.arguments)},
@@ -647,14 +689,40 @@ Json BehaviorStateToJson(const ui::BehaviorRuntimeState& state) {
 
 ui::BehaviorRuntimeState BehaviorStateFromJson(const Json& json) {
     if(!json.is_object())throw std::invalid_argument("behavior must be an object");const auto& fibers=json.at("fibers");const auto& actions=json.at("actions");
-    if(!fibers.is_array()||!actions.is_array()||fibers.size()>kMaxSaveCollectionItems||actions.size()>kMaxSaveCollectionItems)throw std::invalid_argument("behavior collections exceed save limits");
-    ui::BehaviorRuntimeState state;for(const auto& value:fibers){if(!value.is_object())throw std::invalid_argument("Behavior fiber must be an object");ui::BehaviorFiberState fiber;
-        fiber.id=value.at("id").get<ui::BehaviorFiberId>();fiber.entry=RequiredUuid(value.at("entry"),"Behavior entry");fiber.current=RequiredUuid(value.at("current"),"Behavior current node");
-        const auto& continuation=value.at("continuation");if(!continuation.is_array()||continuation.size()>kMaxSaveCollectionItems)throw std::invalid_argument("Behavior continuation exceeds save limits");for(const auto& node:continuation)fiber.continuation.push_back(RequiredUuid(node,"Behavior continuation node"));
-        fiber.delayRemaining=value.at("delayRemaining").get<float>();fiber.actionExecution=value.at("actionExecution").get<ui::ActionExecutionId>();fiber.animationHandle=value.at("animationHandle").get<std::uint64_t>();fiber.signalArguments=VariantObjectFromSaveJson(value.at("signalArguments"));state.fibers.push_back(std::move(fiber));}
-    for(const auto& value:actions){if(!value.is_object())throw std::invalid_argument("Behavior Action checkpoint must be an object");ui::ActionExecutionCheckpoint action;
-        action.execution=value.at("execution").get<ui::ActionExecutionId>();action.invocation.action=value.at("action").get<std::string>();action.invocation.arguments=VariantObjectFromSaveJson(value.at("arguments"));action.invocation.context=ActionContextFromJson(value.at("context"));
-        action.providerId=value.at("provider").get<std::string>();action.providerHandle=value.at("providerHandle").get<std::uint64_t>();action.autoForget=value.at("autoForget").get<bool>();state.actions.push_back(std::move(action));}return state;
+    if (!fibers.is_array() || !actions.is_array() || fibers.size() > kMaxSaveCollectionItems ||
+        actions.size() > kMaxSaveCollectionItems)
+        throw std::invalid_argument("behavior collections exceed save limits");
+    ui::BehaviorRuntimeState state;
+    for (const auto& value : fibers) {
+        if (!value.is_object()) throw std::invalid_argument("Behavior fiber must be an object");
+        ui::BehaviorFiberState fiber;
+        fiber.id = value.at("id").get<ui::BehaviorFiberId>();
+        fiber.entry = RequiredUuid(value.at("entry"), "Behavior entry");
+        fiber.current = RequiredUuid(value.at("current"), "Behavior current node");
+        const auto& continuation = value.at("continuation");
+        if (!continuation.is_array() || continuation.size() > kMaxSaveCollectionItems)
+            throw std::invalid_argument("Behavior continuation exceeds save limits");
+        for (const auto& node : continuation)
+            fiber.continuation.push_back(RequiredUuid(node, "Behavior continuation node"));
+        fiber.delayRemaining = value.at("delayRemaining").get<float>();
+        fiber.actionExecution = value.at("actionExecution").get<ui::ActionExecutionId>();
+        fiber.animationHandle = value.at("animationHandle").get<std::uint64_t>();
+        fiber.signalArguments = VariantObjectFromSaveJson(value.at("signalArguments"));
+        state.fibers.push_back(std::move(fiber));
+    }
+    for (const auto& value : actions) {
+        if (!value.is_object()) throw std::invalid_argument("Behavior Action checkpoint must be an object");
+        ui::ActionExecutionCheckpoint action;
+        action.execution = value.at("execution").get<ui::ActionExecutionId>();
+        action.invocation.action = value.at("action").get<std::string>();
+        action.invocation.arguments = VariantObjectFromSaveJson(value.at("arguments"));
+        action.invocation.context = ActionContextFromJson(value.at("context"));
+        action.providerId = value.at("provider").get<std::string>();
+        action.providerHandle = value.at("providerHandle").get<std::uint64_t>();
+        action.autoForget = value.at("autoForget").get<bool>();
+        state.actions.push_back(std::move(action));
+    }
+    return state;
 }
 
 const char* VisualEaseName(const ui::VisualStateEase ease) {

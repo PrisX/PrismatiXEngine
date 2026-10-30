@@ -355,7 +355,9 @@ PackageRequestParseResult ParsePackageRequest(const std::string_view text) {
     else {
         result.request.inputs.reserve(inputs->size());
         for (const auto& item : *inputs) {
-            if (!item.is_object() || !item.contains("uri") || !item["uri"].is_string() || !item.contains("fingerprint") || !item["fingerprint"].is_string() || !item.contains("size") || !item["size"].is_number_unsigned()) {
+            if (!item.is_object() || !item.contains("uri") || !item["uri"].is_string() ||
+                !item.contains("fingerprint") || !item["fingerprint"].is_string() || !item.contains("size") ||
+                !item["size"].is_number_unsigned()) {
                 AddDiagnostic(result.diagnostics, "PXPKG1110", "each input requires uri, fingerprint, and unsigned size");
                 continue;
             }

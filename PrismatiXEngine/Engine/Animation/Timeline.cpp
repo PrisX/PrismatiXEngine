@@ -339,14 +339,46 @@ std::optional<ResourceRefValue> ParseResourceRef(const Json& json) {
 Status AnimationClip::Validate(const std::string& sourcePath) const {
     Status status;if(id.Empty())status.Add(TimelineError("PXANIM7501","Animation clip id is empty",sourcePath));
     if(duration<0.0f||!std::isfinite(duration))status.Add(TimelineError("PXANIM7502","Animation duration is invalid",sourcePath));
-    for(const auto& track:tracks){if(track.binding.target.empty()||track.binding.property.empty()||track.keys.empty())status.Add(TimelineError("PXANIM7503","Animation track target, property, and keys are required",sourcePath));float previous=-1.0f;const VariantType type=track.keys.empty()?VariantType::Null:track.keys.front().value.Type();for(const auto& key:track.keys){if(!std::isfinite(key.time)||key.time<0.0f||key.time<previous||key.time>duration||key.value.Type()!=type)status.Add(TimelineError("PXANIM7504","Animation key times must be sorted within duration and use one value type",sourcePath));previous=key.time;}}
-    for(const auto& marker:markers)if(!std::isfinite(marker.time)||marker.time<0.0f||marker.time>duration||marker.name.empty())status.Add(TimelineError("PXANIM7505","Animation marker is invalid or outside duration",sourcePath));
-    for(const auto& child:nested){if(child.clip.Empty()||child.start<0.0f||child.start>duration||!std::isfinite(child.speed)||child.speed<=0.0f)status.Add(TimelineError("PXANIM7506","Nested animation reference is invalid",sourcePath));}
+    for (const auto& track : tracks) {
+        if (track.binding.target.empty() || track.binding.property.empty() || track.keys.empty())
+            status.Add(
+                TimelineError("PXANIM7503", "Animation track target, property, and keys are required", sourcePath));
+        float previous = -1.0f;
+        const VariantType type = track.keys.empty() ? VariantType::Null : track.keys.front().value.Type();
+        for (const auto& key : track.keys) {
+            if (!std::isfinite(key.time) || key.time < 0.0f || key.time < previous || key.time > duration ||
+                key.value.Type() != type)
+                status.Add(TimelineError("PXANIM7504",
+                                         "Animation key times must be sorted within duration and use one value type",
+                                         sourcePath));
+            previous = key.time;
+        }
+    }
+    for (const auto& marker : markers)
+        if (!std::isfinite(marker.time) || marker.time < 0.0f || marker.time > duration || marker.name.empty())
+            status.Add(TimelineError("PXANIM7505", "Animation marker is invalid or outside duration", sourcePath));
+    for (const auto& child : nested) {
+        if (child.clip.Empty() || child.start < 0.0f || child.start > duration || !std::isfinite(child.speed) ||
+            child.speed <= 0.0f)
+            status.Add(TimelineError("PXANIM7506", "Nested animation reference is invalid", sourcePath));
+    }
     return status;
 }
 
-Status TimelinePlayer::Register(AnimationClip clip) {const Status valid=clip.Validate();if(!valid)return valid;if(m_clips.contains(clip.id))return Status::Fail(TimelineError("PXANIM7510","Duplicate animation clip id"));m_clips.emplace(clip.id,std::move(clip));return Status::Ok();}
-Status TimelinePlayer::RegisterOrReplace(AnimationClip clip) {const Status valid=clip.Validate();if(!valid)return valid;const auto id=clip.id;m_clips.insert_or_assign(id,std::move(clip));return Status::Ok();}
+Status TimelinePlayer::Register(AnimationClip clip) {
+    const Status valid = clip.Validate();
+    if (!valid) return valid;
+    if (m_clips.contains(clip.id)) return Status::Fail(TimelineError("PXANIM7510", "Duplicate animation clip id"));
+    m_clips.emplace(clip.id, std::move(clip));
+    return Status::Ok();
+}
+Status TimelinePlayer::RegisterOrReplace(AnimationClip clip) {
+    const Status valid = clip.Validate();
+    if (!valid) return valid;
+    const auto id = clip.id;
+    m_clips.insert_or_assign(id, std::move(clip));
+    return Status::Ok();
+}
 Status TimelinePlayer::ReplaceRegisteredClips(std::vector<AnimationClip> clips) {
     std::unordered_map<resource::ResourceId, AnimationClip, UuidHash> candidate;
     candidate.reserve(clips.size());
@@ -366,8 +398,17 @@ Status TimelinePlayer::ReplaceRegisteredClips(std::vector<AnimationClip> clips) 
     m_clips = std::move(candidate);
     return Status::Ok();
 }
-const AnimationClip* TimelinePlayer::Find(const resource::ResourceId& id) const {const auto found=m_clips.find(id);return found==m_clips.end()?nullptr:&found->second;}
-Status TimelinePlayer::Unregister(const resource::ResourceId& id){if(std::any_of(m_playbacks.begin(),m_playbacks.end(),[&](const auto& state){return state.clip==id&&state.playing;}))return Status::Fail(TimelineError("PXANIM7515","Cannot remove an animation while it is playing"));if(!m_clips.erase(id))return Status::Fail(TimelineError("PXANIM7516","Animation clip is not registered"));return Status::Ok();}
+const AnimationClip* TimelinePlayer::Find(const resource::ResourceId& id) const {
+    const auto found = m_clips.find(id);
+    return found == m_clips.end() ? nullptr : &found->second;
+}
+Status TimelinePlayer::Unregister(const resource::ResourceId& id) {
+    if (std::any_of(m_playbacks.begin(), m_playbacks.end(),
+                    [&](const auto& state) { return state.clip == id && state.playing; }))
+        return Status::Fail(TimelineError("PXANIM7515", "Cannot remove an animation while it is playing"));
+    if (!m_clips.erase(id)) return Status::Fail(TimelineError("PXANIM7516", "Animation clip is not registered"));
+    return Status::Ok();
+}
 
 Result<PlaybackHandle> TimelinePlayer::PlayChecked(
     const resource::ResourceId& clipId, const bool await, const float speed) {
@@ -547,8 +588,39 @@ const std::vector<diag::Diagnostic>* TimelinePlayer::GetError(
     return nullptr;
 }
 
-Status TimelinePlayer::ApplyAt(const AnimationClip& clip,const float position){std::vector<resource::ResourceId> stack;return ApplyAtRecursive(clip,position,stack);}
-Status TimelinePlayer::ApplyAtRecursive(const AnimationClip& clip,const float position,std::vector<resource::ResourceId>& stack){Status status;if(std::find(stack.begin(),stack.end(),clip.id)!=stack.end())return Status::Fail(TimelineError("PXANIM7517","Nested animation cycle detected"));stack.push_back(clip.id);if(m_apply)for(const auto& track:clip.tracks){const Status applied=m_apply(track.binding,Sample(track,position));for(const auto& diagnostic:applied.Diagnostics())status.Add(diagnostic);}for(const auto& nested:clip.nested){if(position<nested.start)continue;const auto* child=Find(nested.clip);if(!child){status.Add(TimelineError("PXANIM7518","Nested animation clip is not registered"));continue;}float childTime=(position-nested.start)*nested.speed;if(child->loop&&child->duration>0.0f)childTime=std::fmod(childTime,child->duration);else childTime=std::clamp(childTime,0.0f,child->duration);const Status applied=ApplyAtRecursive(*child,childTime,stack);for(const auto& diagnostic:applied.Diagnostics())status.Add(diagnostic);}stack.pop_back();return status;}
+Status TimelinePlayer::ApplyAt(const AnimationClip& clip, const float position) {
+    std::vector<resource::ResourceId> stack;
+    return ApplyAtRecursive(clip, position, stack);
+}
+Status TimelinePlayer::ApplyAtRecursive(const AnimationClip& clip, const float position,
+                                        std::vector<resource::ResourceId>& stack) {
+    Status status;
+    if (std::find(stack.begin(), stack.end(), clip.id) != stack.end())
+        return Status::Fail(TimelineError("PXANIM7517", "Nested animation cycle detected"));
+    stack.push_back(clip.id);
+    if (m_apply)
+        for (const auto& track : clip.tracks) {
+            const Status applied = m_apply(track.binding, Sample(track, position));
+            for (const auto& diagnostic : applied.Diagnostics()) status.Add(diagnostic);
+        }
+    for (const auto& nested : clip.nested) {
+        if (position < nested.start) continue;
+        const auto* child = Find(nested.clip);
+        if (!child) {
+            status.Add(TimelineError("PXANIM7518", "Nested animation clip is not registered"));
+            continue;
+        }
+        float childTime = (position - nested.start) * nested.speed;
+        if (child->loop && child->duration > 0.0f)
+            childTime = std::fmod(childTime, child->duration);
+        else
+            childTime = std::clamp(childTime, 0.0f, child->duration);
+        const Status applied = ApplyAtRecursive(*child, childTime, stack);
+        for (const auto& diagnostic : applied.Diagnostics()) status.Add(diagnostic);
+    }
+    stack.pop_back();
+    return status;
+}
 
 void TimelinePlayer::EmitMarkers(const PlaybackState& playback,
                                  const AnimationClip& root, const double from,
@@ -852,9 +924,17 @@ Status TimelinePlayer::RestoreState(std::vector<PlaybackState> state,
     return Status::Ok();
 }
 
-std::vector<AnimationClip> OfficialPresets(){std::vector<AnimationClip> clips;const auto add=[&](const char* c,const char* n,const char* p,Variant a,Variant b,float d=0.45f,bool loop=false){clips.push_back(Preset(c,n,p,std::move(a),std::move(b),d,loop));};
-    for(const char* name:{"typewriter","fade","slide","pop","shake","wave","rainbow","glitch"})add("Text",name,name,0.0,1.0,name==std::string("typewriter")?1.2f:0.6f,name==std::string("wave")||name==std::string("rainbow"));
-    for(const char* name:{"enter-left","enter-right","exit-left","exit-right","fade","hop","shake","breathing","expression-crossfade","blink","lip-sync"})add("Actor",name,name,0.0,1.0,0.55f,name==std::string("breathing")||name==std::string("blink")||name==std::string("lip-sync"));
+std::vector<AnimationClip> OfficialPresets() {
+    std::vector<AnimationClip> clips;
+    const auto add = [&](const char* c, const char* n, const char* p, Variant a, Variant b, float d = 0.45f,
+                         bool loop = false) { clips.push_back(Preset(c, n, p, std::move(a), std::move(b), d, loop)); };
+    for (const char* name : {"typewriter", "fade", "slide", "pop", "shake", "wave", "rainbow", "glitch"})
+        add("Text", name, name, 0.0, 1.0, name == std::string("typewriter") ? 1.2f : 0.6f,
+            name == std::string("wave") || name == std::string("rainbow"));
+    for (const char* name : {"enter-left", "enter-right", "exit-left", "exit-right", "fade", "hop", "shake",
+                             "breathing", "expression-crossfade", "blink", "lip-sync"})
+        add("Actor", name, name, 0.0, 1.0, 0.55f,
+            name == std::string("breathing") || name == std::string("blink") || name == std::string("lip-sync"));
     for(const char* name:{"shake","flash","fade","zoom","pan","blur","vignette","color-grade","rule-dissolve"})add("Screen",name,name,0.0,1.0,0.5f,false);
     for(const char* name:{"panel-slide","panel-fade","panel-scale","modal-open","modal-close","button-hover","button-press"})
         add("UI",name,name,0.0,1.0,0.25f,false);

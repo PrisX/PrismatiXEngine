@@ -18,6 +18,8 @@ using RuntimeAssetExists = std::function<bool(std::string_view path)>;
 // currently running program untouched.
 [[nodiscard]] bool UsesRuntimeAssetReferences(const vn::Program& program);
 
-[[nodiscard]] Result<vn::Program> ResolveRuntimeAssetReferences(vn::Program program, std::string_view projectManifest, const RuntimeAssetExists& exists, const std::string& sourcePath);
+[[nodiscard]] Result<vn::Program> ResolveRuntimeAssetReferences(vn::Program program, std::string_view projectManifest,
+                                                                const RuntimeAssetExists& exists,
+                                                                const std::string& sourcePath);
 
 }  // namespace px

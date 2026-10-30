@@ -50,7 +50,9 @@ std::optional<int> JsonInt(const Json& value) {
 }
 
 bool IsRequestId(const std::string_view value) {
-    return !value.empty() && value.size() <= 128 && std::all_of(value.begin(), value.end(), [](const unsigned char c) { return std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.'; });
+    return !value.empty() && value.size() <= 128 && std::all_of(value.begin(), value.end(), [](const unsigned char c) {
+        return std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.';
+    });
 }
 
 std::string Lower(std::string value) {
@@ -137,7 +139,8 @@ std::string ShardArchiveName(const std::uint32_t index,
 }
 
 std::optional<Bytes> ReadFile(const std::filesystem::path& path, const std::uint64_t expectedSize) {
-    if (expectedSize > static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)()) || expectedSize > static_cast<std::uint64_t>((std::numeric_limits<std::streamsize>::max)())) {
+    if (expectedSize > static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)()) ||
+        expectedSize > static_cast<std::uint64_t>((std::numeric_limits<std::streamsize>::max)())) {
         return std::nullopt;
     }
     std::ifstream input(path, std::ios::binary);
@@ -190,7 +193,8 @@ void Emit(const PackageEventSink& sink, PackageEvent event) {
     if (sink) sink(event);
 }
 
-void EmitProgress(const PackageRequest& request, const PackageEventSink& sink, std::string phase, const std::uint64_t current, const std::uint64_t total, std::string message) {
+void EmitProgress(const PackageRequest& request, const PackageEventSink& sink, std::string phase,
+                  const std::uint64_t current, const std::uint64_t total, std::string message) {
     PackageEvent event;
     event.kind = PackageEventKind::Progress;
     event.requestId = request.requestId;

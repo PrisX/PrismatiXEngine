@@ -12,8 +12,9 @@ bool PreviewHost::LoadCharacterCatalog(px::Runtime& runtime, px::vn::GameCatalog
         return false;
     }
     const auto characterResources = catalog.LoadCharacterResources(
-        *projectManifest, [&runtime](const std::string_view uri) { return runtime.VFS().ReadText(std::string(uri)); }, [&runtime](const std::string_view uri) { return runtime.VFS().Exists(std::string(uri)); }, characterResourcesDeclared
-    );
+        *projectManifest, [&runtime](const std::string_view uri) { return runtime.VFS().ReadText(std::string(uri)); },
+        [&runtime](const std::string_view uri) { return runtime.VFS().Exists(std::string(uri)); },
+        characterResourcesDeclared);
     if (!characterResources) {
         m_runtimeStartupErrorCode = characterResources.Diagnostics().empty() ? "invalid-character-resources" : characterResources.Diagnostics().front().code;
         m_runtimeStartupErrorMessage = StatusMessage(characterResources, "characterResources validation failed");
@@ -313,7 +314,8 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     const auto previewExtensions = ReadPreviewExtensions(*runtime);
     if (!previewExtensions) return false;
     spdlog::info("Constructing runtime session");
-    auto session = std::make_unique<px::RuntimeSession>(px::RuntimeSession::Services{ runtime->VFS(), runtime->Audio(), runtime->Renderer(), runtime->Assets() });
+    auto session = std::make_unique<px::RuntimeSession>(
+        px::RuntimeSession::Services{runtime->VFS(), runtime->Audio(), runtime->Renderer(), runtime->Assets()});
     m_gameCatalog = std::move(catalog);
     session->VM().SetGameCatalog(m_gameCatalog);
     // The compiled project carries the same locale and font chain used by
@@ -413,7 +415,12 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
                 level = "error";
                 stream = "stderr";
             }
-            events->Push("output", Json{ { "scope", "script" }, { "stream", stream }, { "level", level }, { "message", message.text }, { "source", message.source }, { "line", message.line } });
+            events->Push("output", Json{{"scope", "script"},
+                                        {"stream", stream},
+                                        {"level", level},
+                                        {"message", message.text},
+                                        {"source", message.source},
+                                        {"line", message.line}});
         },
         .windowWidth = config.width,
         .windowHeight = config.height,

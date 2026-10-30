@@ -37,7 +37,14 @@ void ReadRequests(RequestQueue& queue) {
     while (std::getline(std::cin, line)) {
         Json request = Json::parse(line, nullptr, false);
         if (request.is_discarded() || !request.is_object()) {
-            request = Json{ { "protocol", kProtocol }, { "schemaRevision", kSchemaRevision }, { "protocolVersion", kProtocolVersion }, { "sessionId", "" }, { "requestId", "" }, { "documentId", "" }, { "revision", 0 }, { "type", "invalidJson" } };
+            request = Json{{"protocol", kProtocol},
+                           {"schemaRevision", kSchemaRevision},
+                           {"protocolVersion", kProtocolVersion},
+                           {"sessionId", ""},
+                           {"requestId", ""},
+                           {"documentId", ""},
+                           {"revision", 0},
+                           {"type", "invalidJson"}};
         }
         const bool shutdown = request.value("type", std::string{}) == "shutdown";
         {

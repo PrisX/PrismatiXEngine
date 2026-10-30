@@ -6,11 +6,15 @@ namespace px::preview_host {
 void PreviewHost::Handle(const Json& request) {
     m_events->SetContext(request);
     const std::string requestId = request.value("requestId", std::string{});
-    if (request.value("protocol", std::string{}) != kProtocol || request.value("schemaRevision", 0U) != kSchemaRevision || request.value("protocolVersion", 0U) != kProtocolVersion) {
+    if (request.value("protocol", std::string{}) != kProtocol ||
+        request.value("schemaRevision", 0U) != kSchemaRevision ||
+        request.value("protocolVersion", 0U) != kProtocolVersion) {
         Write(Error(request, "protocol-mismatch", "Unsupported preview protocol contract"));
         return;
     }
-    if (requestId.empty() || request.value("sessionId", std::string{}).empty() || !request.contains("documentId") || !request["documentId"].is_string() || !request.contains("revision") || !request["revision"].is_number_unsigned()) {
+    if (requestId.empty() || request.value("sessionId", std::string{}).empty() || !request.contains("documentId") ||
+        !request["documentId"].is_string() || !request.contains("revision") ||
+        !request["revision"].is_number_unsigned()) {
         Write(Error(request, "invalid-envelope", "sessionId, requestId, documentId and revision are required"));
         return;
     }
@@ -376,7 +380,8 @@ void PreviewHost::Handle(const Json& request) {
         Json verified = Json::array();
         Json unresolved = Json::array();
         for (const auto& breakpoint : *breakpoints) {
-            if (!breakpoint.is_object() || !breakpoint.contains("source") || !breakpoint["source"].is_string() || !breakpoint.contains("line") || !breakpoint["line"].is_number_integer()) {
+            if (!breakpoint.is_object() || !breakpoint.contains("source") || !breakpoint["source"].is_string() ||
+                !breakpoint.contains("line") || !breakpoint["line"].is_number_integer()) {
                 Write(Error(request, "invalid-script-breakpoints", "Script breakpoints require a project-relative source and positive line"));
                 return;
             }

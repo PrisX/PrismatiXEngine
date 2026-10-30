@@ -186,20 +186,23 @@ int main() {
         const auto loaded = px::sdk::LoadGameCatalogResources(
             kCanonicalResidualCatalog);
         suite.Require(loaded.Valid(), "post-migration Content/Game.pxres loads");
-        suite.Expect(
-            loaded.document.documentId == "00000000-0000-4000-8000-000000000001" && loaded.document.inputBindings.size() == 1 && loaded.document.inputBindings.front().nodeId == "00000000-0000-4000-8000-000000000010" &&
-                loaded.document.inputBindings.front().key == "Escape" && loaded.document.inputBindings.front().command == "screen.open" && loaded.document.inputBindings.front().argument == "settings",
-            "input binding runtime semantics and stable node identity survive"
-        );
-        suite.Expect(
-            loaded.document.variables.size() == 1 && loaded.document.variables.front().name == "affinity" && loaded.document.variables.front().defaultValue == 7 && loaded.document.variables.front().persistent,
-            "variable runtime defaults and persistence survive"
-        );
-        suite.Expect(
-            loaded.document.gallery.size() == 1 && loaded.document.gallery.front().id == "ending-rin" && loaded.document.gallery.front().title == "Rin Ending" && loaded.document.gallery.front().image.assetId == "00000000-0000-4000-8000-000000000013" &&
-                loaded.document.gallery.front().thumbnail && loaded.document.gallery.front().thumbnail->assetId == "00000000-0000-4000-8000-000000000014",
-            "gallery UUID authority survives parsing"
-        );
+        suite.Expect(loaded.document.documentId == "00000000-0000-4000-8000-000000000001" &&
+                         loaded.document.inputBindings.size() == 1 &&
+                         loaded.document.inputBindings.front().nodeId == "00000000-0000-4000-8000-000000000010" &&
+                         loaded.document.inputBindings.front().key == "Escape" &&
+                         loaded.document.inputBindings.front().command == "screen.open" &&
+                         loaded.document.inputBindings.front().argument == "settings",
+                     "input binding runtime semantics and stable node identity survive");
+        suite.Expect(loaded.document.variables.size() == 1 && loaded.document.variables.front().name == "affinity" &&
+                         loaded.document.variables.front().defaultValue == 7 &&
+                         loaded.document.variables.front().persistent,
+                     "variable runtime defaults and persistence survive");
+        suite.Expect(loaded.document.gallery.size() == 1 && loaded.document.gallery.front().id == "ending-rin" &&
+                         loaded.document.gallery.front().title == "Rin Ending" &&
+                         loaded.document.gallery.front().image.assetId == "00000000-0000-4000-8000-000000000013" &&
+                         loaded.document.gallery.front().thumbnail &&
+                         loaded.document.gallery.front().thumbnail->assetId == "00000000-0000-4000-8000-000000000014",
+                     "gallery UUID authority survives parsing");
     });
 
     suite.Run("RuntimeAdapterUsesTheSameContract", [&] {
@@ -211,7 +214,9 @@ int main() {
                        uri == "Content/CG/rin-ending-thumb.png";
             });
         suite.Require(status.IsOk(), "VN GameCatalog accepts the SDK contract");
-        suite.Expect(catalog.InputBindings().size() == 1 && catalog.Variables().size() == 1 && catalog.Gallery().size() == 1 && catalog.Variables().front().defaultValue == 7, "Player and Preview runtime adapter retain all residual semantics");
+        suite.Expect(catalog.InputBindings().size() == 1 && catalog.Variables().size() == 1 &&
+                         catalog.Gallery().size() == 1 && catalog.Variables().front().defaultValue == 7,
+                     "Player and Preview runtime adapter retain all residual semantics");
         suite.Expect(
             catalog.Gallery().front().image ==
                     "Content/CG/rin-ending.png" &&
@@ -260,7 +265,10 @@ int main() {
 
         const auto wrongKind = px::sdk::ResolveGameCatalogGalleryResources(
             parsed.document,
-            R"({"format":"PrismatiXProject","schemaRevision":1,"assets":[{"id":"00000000-0000-4000-8000-000000000013","kind":"voice","source":"Content/CG/rin-ending.png"},{"id":"00000000-0000-4000-8000-000000000014","kind":"uiImage","source":"Content/CG/rin-ending-thumb.png"}]})",
+            R"({"format":"PrismatiXProject","schemaRevision":1,)"
+            R"("assets":[{"id":"00000000-0000-4000-8000-000000000013","kind":"voice",)"
+            R"("source":"Content/CG/rin-ending.png"},{"id":"00000000-0000-4000-8000-000000000014",)"
+            R"("kind":"uiImage","source":"Content/CG/rin-ending-thumb.png"}]})",
             [](std::string_view) { return true; });
         suite.Expect(HasCode(wrongKind, "PXCAT1025"),
                      "non-image Gallery assets are rejected");
@@ -305,7 +313,8 @@ persistent = 1
 id = "ending"
 image = 42
 )");
-        suite.Expect(HasCode(loaded, "PXCAT1012") && HasCode(loaded, "PXCAT1013") && HasCode(loaded, "PXCAT1018"), "wrong integer, boolean, and ResourceRef types are explicit");
+        suite.Expect(HasCode(loaded, "PXCAT1012") && HasCode(loaded, "PXCAT1013") && HasCode(loaded, "PXCAT1018"),
+                     "wrong integer, boolean, and ResourceRef types are explicit");
     });
 
     suite.Run("DuplicateRuntimeKeysAreRejected", [&] {
@@ -322,7 +331,9 @@ name = "affinity"
     suite.Run("InputActionsRejectDuplicatesAndMalformedKeys", [&] {
         constexpr std::string_view prefix = R"({"format":"PrismatiXGame","schemaRevision":1,"variables":[],"gallery":[],"unlockables":[],)";
         const auto duplicates = px::sdk::LoadCanonicalGameCatalogResources(
-            std::string(prefix) + R"("inputBindings":[{"key":"G","command":"screen.open","argument":"gallery"}],"inputActions":[{"id":"screen.open.gallery","context":"game","keys":["F8"]}]})");
+            std::string(prefix) +
+            R"("inputBindings":[{"key":"G","command":"screen.open","argument":"gallery"}],)"
+            R"("inputActions":[{"id":"screen.open.gallery","context":"game","keys":["F8"]}]})");
         suite.Expect(HasCode(duplicates, "PXCAT1119"),
                      "new and legacy action spellings cannot silently override each other");
         const auto malformed = px::sdk::LoadCanonicalGameCatalogResources(

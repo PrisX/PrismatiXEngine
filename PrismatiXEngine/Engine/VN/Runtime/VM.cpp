@@ -434,7 +434,10 @@ VMRuntimeState VM::CaptureState() const {
     state.speaker=m_speaker;state.pendingVoice=m_pendingVoice;state.textColor=m_textColor;
     state.outlineColor=m_outlineColor;state.textSpeed=m_textSpeed;state.textEffect=m_textEffect;
     state.chapter=m_chapter;state.currentBgm=m_currentBgm;state.currentLineSeen=m_currentLineSeen;
-    if(m_state==VMState::WaitingTimer){const std::uint64_t elapsed=m_nowMs>=m_timerStart?m_nowMs-m_timerStart:0;state.timerRemainingMs=elapsed>=m_timerMs?0:m_timerMs-elapsed;}
+    if (m_state == VMState::WaitingTimer) {
+        const std::uint64_t elapsed = m_nowMs >= m_timerStart ? m_nowMs - m_timerStart : 0;
+        state.timerRemainingMs = elapsed >= m_timerMs ? 0 : m_timerMs - elapsed;
+    }
     return state;
 }
 

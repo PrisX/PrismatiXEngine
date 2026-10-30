@@ -1033,7 +1033,14 @@ private:
     }
 
     static std::string_view Introspection() {
-        return R"xml(<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd"><node><interface name="org.a11y.atspi.Accessible"/><interface name="org.a11y.atspi.Application"/><interface name="org.a11y.atspi.Component"/><interface name="org.a11y.atspi.Action"/><interface name="org.a11y.atspi.Value"/><interface name="org.a11y.atspi.Text"/><interface name="org.a11y.atspi.EditableText"/><interface name="org.freedesktop.DBus.Properties"/><interface name="org.freedesktop.DBus.Introspectable"/></node>)xml";
+        return R"xml(<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" )xml"
+               R"xml("http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd"><node><interface )xml"
+               R"xml(name="org.a11y.atspi.Accessible"/><interface name="org.a11y.atspi.Application"/>)xml"
+               R"xml(<interface name="org.a11y.atspi.Component"/><interface name="org.a11y.atspi.Action"/>)xml"
+               R"xml(<interface name="org.a11y.atspi.Value"/><interface name="org.a11y.atspi.Text"/>)xml"
+               R"xml(<interface name="org.a11y.atspi.EditableText"/><interface )xml"
+               R"xml(name="org.freedesktop.DBus.Properties"/><interface )xml"
+               R"xml(name="org.freedesktop.DBus.Introspectable"/></node>)xml";
     }
 
     static std::optional<std::string> AccessibilityBusAddress() {
