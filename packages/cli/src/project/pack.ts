@@ -196,8 +196,16 @@ export async function packProject(options: Options, settings: {
    * project folder in place.
    */
   readonly looseContent?: boolean;
+  /**
+   * `run --dev` while its game runs from the output: the package must stay
+   * as it is. When the loose package cannot be kept, nothing is written and
+   * the result says `held` (the running Player has to go first).
+   */
+  readonly keepPackage?: boolean;
 } = {}): Promise<{output: string; player: string;
   validatedOnly?: boolean; deferredMediaCount?: number; retained?: boolean;
+  /** keepPackage: the package needs rebuilding and was left alone. */
+  held?: boolean;
   /** The distribution's name: its executable name, else the game id. */
   name: string; platform?: DesktopPlatform; signature?: "developer-id" | "adhoc" | "none"; notarized?: boolean;
   /** Windows: the files Authenticode-signed with distribution.signing.windows. */
@@ -468,8 +476,12 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
           message: `Kept the development package: only its content changed: ${output}`});
         return {output, player: join(output, packagedPlayer), retained: true, name: distributionName, ...platformField};
       }
+      if (settings.keepPackage === true)
+        return {output, player: join(output, packagedPlayer), held: true, name: distributionName, ...platformField};
       await rm(looseKeyPath, {force: true});
     }
+    if (settings.keepPackage === true)
+      return {output, player: join(output, packagedPlayer), held: true, name: distributionName, ...platformField};
     const planKey = suppliedArtifact === undefined ? undefined :
       await packageRetentionKey(packager, player, artifactRoot, keyedPlan, toolCache);
     const contentKey = planKey === undefined ? undefined :

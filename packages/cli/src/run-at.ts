@@ -34,6 +34,12 @@ export interface StoryStartOutcome {
   readonly choices?: readonly number[];
   readonly reason?: string;
   readonly durationMs?: number;
+  /**
+   * The Player's boot timeline: milliseconds since its process was created
+   * at each step, ending with `firstFrame` (the first frame at the position).
+   * The outcome is written once that frame is on screen.
+   */
+  readonly timeline?: readonly {readonly step: string; readonly ms: number}[];
 }
 
 const sceneEntryPrefix = "pxscene.entry.";

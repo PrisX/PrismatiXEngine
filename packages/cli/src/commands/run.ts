@@ -18,7 +18,12 @@ import {pathWithin} from "../project/common.js";
 import {JsxAuthoringFailure} from "../project/jsx.js";
 import {PackagerFailure} from "../project/native.js";
 import {packProject} from "../project/pack.js";
+import {PlaySessionClient, playSessionToken, processAlive, removePlaySession, waitForExit,
+  writePlaySession} from "../play-session.js";
 import {readStoryArtifact, type StoryStartOutcome, storyStartPlan, type StoryStartPlan} from "../run-at.js";
+
+/** `run --reuse-only` found no game it could reload, and started none. */
+export const reuseUnavailableExitCode = 3;
 
 /**
  * `prismatix run`: build, pack and start the real game.
@@ -29,6 +34,12 @@ import {readStoryArtifact, type StoryStartOutcome, storyStartPlan, type StorySta
  * and keeps the previous pack when nothing changed. --at opens the game at a
  * Story position: the Player skips its splashes and title and replays the
  * story there at once (run-at.ts). The game closes when this process goes away.
+ *
+ * A --dev game keeps a development session open (play-session.ts): --reuse
+ * reloads the game a previous dev run left open, in its own process, with
+ * what this run built, instead of starting another Player; --reuse-only does
+ * only that and exits with 3 when it cannot. --keep-open: closing the window
+ * hides the game, ready for the next --reuse.
  */
 export async function runCommand(options: Options): Promise<number> {
   invocation().taggedRecords = machineOutput();
@@ -37,11 +48,15 @@ export async function runCommand(options: Options): Promise<number> {
   };
   let child: ReturnType<typeof spawn> | undefined;
   let scratch: string | undefined;
+  let releaseSession = (): void => {};
+  let sessionRecorded = false;
+  let sessionRoot = "";
   const stopPlayer = (): void => { child?.kill(); };
   const releaseStop = onStop(stopPlayer);
   try {
     const location = await resolveProjectPath(options.positional[0]);
     const devRoot = join(location.root, ".prismatix");
+    sessionRoot = devRoot;
     const at = options.values.get("at");
     const requestedOutput = options.values.get("output");
     const development = options.flags.has("dev") || at !== undefined ||
@@ -49,8 +64,34 @@ export async function runCommand(options: Options): Promise<number> {
     // A development run packs what it compiled and leaves media in the project
     // folder for the Player to read in place; --pack-media packs it all.
     const looseMedia = development && !options.flags.has("pack-media") && options.values.get("artifact") === undefined;
-    if (options.flags.has("prepare") && (!development || at !== undefined))
+    const prepare = options.flags.has("prepare");
+    if (prepare && (!development || at !== undefined))
       throw new Error("--prepare brings run --dev up to date; it does not take --at or a distribution");
+    const reuseOnly = options.flags.has("reuse-only");
+    const reuse = reuseOnly || options.flags.has("reuse");
+    const keepOpen = options.flags.has("keep-open");
+    if ((reuse || keepOpen) && !development)
+      throw new Error("--reuse, --reuse-only and --keep-open need --dev (or --at)");
+    if (prepare && (reuse || keepOpen))
+      throw new Error("--prepare does not start or reload the game; drop --reuse and --keep-open");
+    // The game a previous dev run left open: a prepare must leave its
+    // package alone, and --reuse reloads it.
+    let session: PlaySessionClient | undefined;
+    let sessionUnavailable: string | undefined;
+    if (development && (reuse || prepare)) {
+      const opened = await PlaySessionClient.open(devRoot);
+      if ("client" in opened) session = opened.client;
+      else sessionUnavailable = opened.reason;
+    }
+    releaseSession = () => session?.close();
+    const unavailable = (reason: string): number => {
+      lifecycle({event: "run.reuse", phase: "unavailable", code: "PXCLI1318", reason,
+        message: `No open game to reload: ${reason}`});
+      if (!machineOutput()) progress({severity: "information", code: "PXCLI1318",
+        message: `No open game to reload: ${reason}`});
+      return reuseUnavailableExitCode;
+    };
+    if (reuseOnly && session === undefined) return unavailable(sessionUnavailable ?? "no game is open");
     let result: Awaited<ReturnType<typeof packProject>>;
     let artifact: BuildArtifact | undefined;
     // The compiled artifact a loose run's Player reads in place.
@@ -95,17 +136,75 @@ export async function runCommand(options: Options): Promise<number> {
       values.set("artifact", artifactRoot);
       values.set("output", output);
       if (!values.has("compression")) values.set("compression", "none");
-      result = await packProject({values, flags: new Set(options.flags), positional: [...options.positional]},
-        {development: true, ...(looseMedia && (artifact !== undefined || keptExternalInputs !== undefined)
-          ? {externalInputs: artifact !== undefined ? [...looseMediaPaths(artifact)] : [...keptExternalInputs!],
-            looseContent: true} : {})});
+      const packOptions = {values, flags: new Set(options.flags), positional: [...options.positional]};
+      const settings = {development: true, ...(looseMedia && (artifact !== undefined || keptExternalInputs !== undefined)
+        ? {externalInputs: artifact !== undefined ? [...looseMediaPaths(artifact)] : [...keptExternalInputs!],
+          looseContent: true} : {})};
+      // An open game runs from the package: keep it, or find out it must go.
+      result = await packProject(packOptions, {...settings, keepPackage: session !== undefined});
+      if (result.held === true) {
+        if (prepare) {
+          progress({event: "progress", severity: "information", code: "PXCLI1319", phase: "held",
+            message: "The game is open: its package is rebuilt when Play starts it again"});
+          lifecycle({event: "run.build", phase: "done", code: "PXCLI1312", output: result.output, held: true,
+            durationMs: Date.now() - buildStarted, message: `Game built in ${Date.now() - buildStarted} ms; package held`});
+          return 0;
+        }
+        if (reuseOnly) return unavailable("the change needs a new Player");
+        // --reuse: close the open game, then pack and start a new one.
+        await closeSession(session!);
+        session = undefined;
+        result = await packProject(packOptions, settings);
+      }
     }
     lifecycle({event: "run.build", phase: "done", code: "PXCLI1312", output: result.output,
       retained: result.retained === true, durationMs: Date.now() - buildStarted,
       message: `Game built in ${Date.now() - buildStarted} ms: ${result.output}`});
     // --prepare: an editor brings Play up to date after a save; the next
     // run starts at once.
-    if (options.flags.has("prepare")) return 0;
+    if (prepare) return 0;
+
+    // A Story position is resolved from the artifact the build used or kept.
+    const planStart = (): StoryStartPlan => storyStartPlan(artifact ?? readStoryArtifact(looseArtifact ??
+      options.values.get("artifact") ?? join(devRoot, "run-artifact")), at!);
+    if (session !== undefined) {
+      // --reuse: the open game reads its package again and opens at the
+      // position, in its own process (DevSession.h).
+      let startPlan: StoryStartPlan | undefined;
+      try {
+        startPlan = at === undefined ? undefined : planStart();
+      } catch (error) {
+        printDiagnostics([diagnostic("PXCLI1315", `--at ${at} names no Story position`,
+          options.positional[0], error instanceof Error ? error.message : String(error))]);
+        return 1;
+      }
+      const reloadStarted = Date.now();
+      const reloaded = await session.request("reload", {show: true,
+        ...(startPlan === undefined ? {} : {start: {operation: startPlan.operation, attempts: startPlan.attempts}})},
+      120_000);
+      if (reloaded.ok) {
+        const outcome = reloaded.result as unknown as StoryStartOutcome;
+        lifecycle({event: "run.reuse", phase: "done", code: "PXCLI1321", pid: session.record.playerPid,
+          durationMs: Date.now() - reloadStarted,
+          ...(outcome.timeline !== undefined ? {timeline: outcome.timeline} : {}),
+          message: `Reloaded the open game (pid ${session.record.playerPid}) in ${Date.now() - reloadStarted} ms`});
+        if (!machineOutput()) progress({severity: "information", code: "PXCLI1321",
+          message: `Reloaded the open game in ${Date.now() - reloadStarted} ms`});
+        if (startPlan !== undefined) reportStoryStart(startPlan, outcome, reloadStarted);
+        return 0;
+      }
+      // PXPLAYER5043: the change needs a new Player (resolution, graphics
+      // tier, effects, native extensions); PXPLAYER5044: the reload failed and
+      // the Player exits.
+      if (reuseOnly) {
+        if (reloaded.error.code !== "PXPLAYER5043")
+          printDiagnostics([{severity: "warning", code: "PXCLI1320",
+            message: `The open game could not reload: ${reloaded.error.message}`}]);
+        return unavailable(reloaded.error.message);
+      }
+      await closeSession(session);
+      session = undefined;
+    }
 
     const environment: NodeJS.ProcessEnv = {...process.env,
       // The game closes when this CLI goes away (an editor's Stop, a crash).
@@ -117,10 +216,19 @@ export async function runCommand(options: Options): Promise<number> {
     // --at: the Player boots while the position is worked out; it waits for
     // the request file before leaving its boot.
     let startRequestPath: string | undefined;
+    if (at !== undefined || development) scratch = await mkdtemp(join(tmpdir(), "prismatix-run-"));
     if (at !== undefined) {
-      scratch = await mkdtemp(join(tmpdir(), "prismatix-run-"));
-      startRequestPath = join(scratch, "start-at.json");
+      startRequestPath = join(scratch!, "start-at.json");
       environment.PRISMATIX_START_AT = startRequestPath;
+    }
+    // A dev game keeps a development session open for later --reuse runs:
+    // the Player writes its port here, and every request carries the token.
+    const sessionPortFile = development ? join(scratch!, "dev-session.json") : undefined;
+    const sessionToken = development ? playSessionToken() : undefined;
+    if (sessionPortFile !== undefined && sessionToken !== undefined) {
+      environment.PRISMATIX_DEV_SESSION = sessionPortFile;
+      environment.PRISMATIX_DEV_SESSION_TOKEN = sessionToken;
+      if (keepOpen) environment.PRISMATIX_DEV_SESSION_KEEP = "1";
     }
     const started = Date.now();
     // The Player's output goes through the CLI so extension positions name
@@ -132,7 +240,15 @@ export async function runCommand(options: Options): Promise<number> {
     child = player;
     const forwardOutput = (stream: NodeJS.ReadableStream, terminal: NodeJS.WriteStream): Promise<void> => {
       const output = new PlayerOutput(remap,
-        (line) => { if (!machineOutput()) terminal.write(`${line}\n`); },
+        (line) => {
+          // --keep-open: the close button hid the game, or a reload showed it.
+          const visibility = /Development session: window (hidden|shown)$/u.exec(line);
+          if (visibility !== null)
+            lifecycle({event: "run.player", phase: visibility[1], code: visibility[1] === "hidden" ? "PXCLI1322" : "PXCLI1323",
+              pid: player.pid, message: visibility[1] === "hidden"
+                ? "Game closed; kept open for the next Play" : "Game shown again"});
+          if (!machineOutput()) terminal.write(`${line}\n`);
+        },
         (record) => { if (machineOutput()) extensionRecord(record); });
       let idle: NodeJS.Timeout | undefined;
       stream.setEncoding("utf8");
@@ -167,13 +283,16 @@ export async function runCommand(options: Options): Promise<number> {
     lifecycle({event: "run.player", phase: "start", code: "PXCLI1313", pid: player.pid,
       at: at !== undefined, executable: result.player,
       message: `Game started (pid ${player.pid ?? "unknown"})`});
+    // Once the Player listens, later --reuse runs find it here.
+    if (sessionPortFile !== undefined && sessionToken !== undefined && player.pid !== undefined)
+      void recordSession(sessionPortFile, sessionToken, player.pid, () => exitCode !== undefined,
+        devRoot, keepOpen, result.output).then((recorded) => { sessionRecorded = recorded; });
     if (at !== undefined && startRequestPath !== undefined) {
       // A build that was skipped resolves the position from the artifact it
       // left. A position that does not exist closes the game.
       let startPlan: StoryStartPlan;
       try {
-        startPlan = storyStartPlan(artifact ?? readStoryArtifact(looseArtifact ?? options.values.get("artifact") ??
-          join(devRoot, "run-artifact")), at);
+        startPlan = planStart();
       } catch (error) {
         player.kill();
         printDiagnostics([diagnostic("PXCLI1315", `--at ${at} names no Story position`,
@@ -186,22 +305,7 @@ export async function runCommand(options: Options): Promise<number> {
         attempts: startPlan.attempts, result: startOutcomePath}));
       await rename(`${startRequestPath}.partial`, startRequestPath);
       const outcome = await waitForStoryStart(startOutcomePath, () => exitCode !== undefined);
-      const position = `${startPlan.sourceUri}:${startPlan.line}`;
-      if (outcome?.reached) {
-        const choices = outcome.choices !== undefined && outcome.choices.length > 0
-          ? ` (choices ${outcome.choices.map((choice) => choice + 1).join(" > ")})` : "";
-        const fromScene = outcome.from === startPlan.attempts[startPlan.attempts.length - 1]!.from &&
-          outcome.from !== startPlan.attempts[0]!.from ? " from the start of its scene" : "";
-        progress({event: "run.at", severity: "information", code: "PXCLI1310",
-          message: `Game is at ${position}${fromScene}${choices} after ${Date.now() - started} ms`,
-          reached: true, sourceUri: startPlan.sourceUri, line: startPlan.line, fromScene: fromScene !== "",
-          branchPath: outcome.choices ?? [], durationMs: Date.now() - started});
-      } else if (outcome !== undefined) {
-        printDiagnostics([{severity: "warning", code: "PXCLI1315",
-          message: `The game could not reach ${position}${outcome.reason ? `: ${outcome.reason}` : ""}; ` +
-            "it plays from the first line of its scene",
-          path: startPlan.sourceUri, hint: "Variables set before the scene keep their defaults"}]);
-      }
+      if (outcome !== undefined) reportStoryStart(startPlan, outcome, started);
     }
     const code = await exited;
     // Lines the Player wrote just before it exited.
@@ -214,7 +318,58 @@ export async function runCommand(options: Options): Promise<number> {
     return 1;
   } finally {
     releaseStop();
+    releaseSession();
+    if (sessionRecorded) await removePlaySession(sessionRoot, process.pid).catch(() => {});
     if (scratch !== undefined) await rm(scratch, {recursive: true, force: true}).catch(() => {});
+  }
+}
+
+/** Reports where the game opened (`run.at`), or why it could not reach the line. */
+function reportStoryStart(startPlan: StoryStartPlan, outcome: StoryStartOutcome, started: number): void {
+  const position = `${startPlan.sourceUri}:${startPlan.line}`;
+  if (outcome.reached) {
+    const choices = outcome.choices !== undefined && outcome.choices.length > 0
+      ? ` (choices ${outcome.choices.map((choice) => choice + 1).join(" > ")})` : "";
+    const fromScene = outcome.from === startPlan.attempts[startPlan.attempts.length - 1]!.from &&
+      outcome.from !== startPlan.attempts[0]!.from ? " from the start of its scene" : "";
+    progress({event: "run.at", severity: "information", code: "PXCLI1310",
+      message: `Game is at ${position}${fromScene}${choices} after ${Date.now() - started} ms`,
+      reached: true, sourceUri: startPlan.sourceUri, line: startPlan.line, fromScene: fromScene !== "",
+      branchPath: outcome.choices ?? [], durationMs: Date.now() - started,
+      ...(outcome.timeline !== undefined ? {timeline: outcome.timeline} : {})});
+  } else {
+    printDiagnostics([{severity: "warning", code: "PXCLI1315",
+      message: `The game could not reach ${position}${outcome.reason ? `: ${outcome.reason}` : ""}; ` +
+        "it plays from the first line of its scene",
+      path: startPlan.sourceUri, hint: "Variables set before the scene keep their defaults"}]);
+  }
+}
+
+/** Asks an open game to quit and waits for it, so its package can be rebuilt. */
+async function closeSession(session: PlaySessionClient): Promise<void> {
+  await session.request("quit", {}, 5_000);
+  session.close();
+  await waitForExit(session.record.playerPid, 10_000);
+}
+
+/**
+ * Waits for the Player's development session port, then records the session
+ * for later --reuse runs; false when the Player exited or never listened.
+ */
+async function recordSession(portFile: string, token: string, playerPid: number, exited: () => boolean,
+  devRoot: string, keepOpen: boolean, output: string): Promise<boolean> {
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    let port: unknown;
+    try { port = (JSON.parse(await readFile(portFile, "utf8")) as {port?: unknown}).port; } catch { /* not yet */ }
+    if (typeof port === "number" && Number.isSafeInteger(port) && port > 0) {
+      if (exited() || !processAlive(playerPid)) return false;
+      await writePlaySession(devRoot, {format: "PrismatiXPlaySession", schemaRevision: 1, ownerPid: process.pid,
+        playerPid, port, token, keepOpen, output});
+      return true;
+    }
+    if (exited() || Date.now() > deadline) return false;
+    await new Promise((accept) => setTimeout(accept, 50));
   }
 }
 
