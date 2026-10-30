@@ -9,7 +9,7 @@ namespace {
 
 using Json = nlohmann::json;
 
-diag::Diagnostic Error(std::string code, std::string message,
+diag::Diagnostic LocalizationError(std::string code, std::string message,
                        const std::string& documentId = {},
                        const std::string& documentUri = {},
                        const std::string& sourceId = {},
@@ -31,7 +31,7 @@ diag::Diagnostic Warning(std::string code, std::string message,
                          const std::string& documentUri,
                          const std::string& sourceId,
                          std::string property) {
-    auto diagnostic = Error(std::move(code), std::move(message), documentId,
+    auto diagnostic = LocalizationError(std::move(code), std::move(message), documentId,
                             documentUri, sourceId, std::move(property));
     diagnostic.severity = diag::Severity::Warning;
     return diagnostic;
@@ -119,7 +119,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
         !request.contains("locale") || !request["locale"].is_string() ||
         !request.contains("focusSourceId") ||
         !request["focusSourceId"].is_string()) {
-        return Result<LocalizationPreviewTable>::Failure(Error(
+        return Result<LocalizationPreviewTable>::Failure(LocalizationError(
             "PXWASM-LOCALIZATION-001",
             "Localization Preview requires a canonical document, locale, and focused Story source."));
     }
@@ -133,7 +133,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
         !document["revision"].is_number_unsigned() ||
         !document.contains("locales") || !document["locales"].is_array() ||
         !document.contains("entries") || !document["entries"].is_array()) {
-        return Result<LocalizationPreviewTable>::Failure(Error(
+        return Result<LocalizationPreviewTable>::Failure(LocalizationError(
             "PXWASM-LOCALIZATION-002",
             "Localization Preview rejected an incompatible document schema."));
     }
@@ -142,7 +142,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
             return value.is_string() && value.get<std::string>() == locale;
         });
     if (!localeDeclared) {
-        return Result<LocalizationPreviewTable>::Failure(Error(
+        return Result<LocalizationPreviewTable>::Failure(LocalizationError(
             "PXWASM-LOCALIZATION-003",
             "The requested Preview locale is not declared by the Localization document."));
     }
@@ -166,7 +166,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
             !entry["sourceText"].is_string() ||
             !entry.contains("translations") ||
             !entry["translations"].is_array()) {
-            return Result<LocalizationPreviewTable>::Failure(Error(
+            return Result<LocalizationPreviewTable>::Failure(LocalizationError(
                 "PXWASM-LOCALIZATION-004",
                 "A Localization entry is missing stable source identity or translations."));
         }
@@ -178,7 +178,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
         projected.documentUri = entry["documentUri"].get<std::string>();
         if (projected.sourceId.empty() ||
             !sourceIds.insert(projected.sourceId).second) {
-            return Result<LocalizationPreviewTable>::Failure(Error(
+            return Result<LocalizationPreviewTable>::Failure(LocalizationError(
                 "PXWASM-LOCALIZATION-005",
                 "Localization source identities must be non-empty and unique.",
                 projected.documentId, projected.documentUri,
@@ -188,7 +188,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
             !entry["maxCharacters"].is_null()) {
             if (!entry["maxCharacters"].is_number_integer() ||
                 entry["maxCharacters"].get<int>() <= 0) {
-                return Result<LocalizationPreviewTable>::Failure(Error(
+                return Result<LocalizationPreviewTable>::Failure(LocalizationError(
                     "PXWASM-LOCALIZATION-006",
                     "Localization maxCharacters must be null or a positive integer.",
                     projected.documentId, projected.documentUri,
@@ -211,7 +211,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
             const auto voice = OptionalString(*selected, "voiceAssetId");
             const auto font = OptionalString(*selected, "fontAssetId");
             if (!voice || !font) {
-                return Result<LocalizationPreviewTable>::Failure(Error(
+                return Result<LocalizationPreviewTable>::Failure(LocalizationError(
                     "PXWASM-LOCALIZATION-007",
                     "Localization voice and font references must be UUID strings or null.",
                     projected.documentId, projected.documentUri,
@@ -221,7 +221,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
             projected.fontAssetId = *font;
             if (selected->contains("ruby")) {
                 if (!(*selected)["ruby"].is_array()) {
-                    return Result<LocalizationPreviewTable>::Failure(Error(
+                    return Result<LocalizationPreviewTable>::Failure(LocalizationError(
                         "PXWASM-LOCALIZATION-RUBY-001",
                         "Localization ruby annotations must be an array.",
                         projected.documentId, projected.documentUri,
@@ -237,7 +237,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
                         ruby["start"].get<int>() < 0 ||
                         ruby["end"].get<int>() <= ruby["start"].get<int>() ||
                         ruby["end"].get<int>() > length) {
-                        return Result<LocalizationPreviewTable>::Failure(Error(
+                        return Result<LocalizationPreviewTable>::Failure(LocalizationError(
                             "PXWASM-LOCALIZATION-RUBY-002",
                             "Localization ruby range is outside the translated text.",
                             projected.documentId, projected.documentUri,
@@ -255,7 +255,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
         if (projected.sourceId == focusSourceId) {
             focusedEntryFound = true;
             if (!table.pseudo && localized.empty()) {
-                return Result<LocalizationPreviewTable>::Failure(Error(
+                return Result<LocalizationPreviewTable>::Failure(LocalizationError(
                     "PXWASM-LOCALIZATION-MISSING-001",
                     locale + " translation is missing for the selected Story source.",
                     projected.documentId, projected.documentUri,
@@ -285,7 +285,7 @@ Result<LocalizationPreviewTable> BuildLocalizationPreviewTable(
         table.entries.emplace(projected.sourceId, std::move(projected));
     }
     if (!focusedEntryFound) {
-        return Result<LocalizationPreviewTable>::Failure(Error(
+        return Result<LocalizationPreviewTable>::Failure(LocalizationError(
             "PXWASM-LOCALIZATION-FOCUS-001",
             "The selected Localization source is obsolete or absent from the canonical document.",
             {}, {}, focusSourceId, "focusSourceId"));

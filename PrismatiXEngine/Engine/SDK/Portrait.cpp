@@ -1,4 +1,5 @@
 #include "Engine/SDK/Portrait.h"
+#include "Engine/SDK/ResourceRules.h"
 
 #include <cmath>
 #include <nlohmann/json.hpp>
@@ -7,7 +8,7 @@ namespace px::sdk {
 namespace {
 using Json = nlohmann::json;
 
-bool Number(const Json& object, const char* name, float& out,
+bool ReadBoundedFloat(const Json& object, const char* name, float& out,
             const double minimum, const double maximum, const bool required) {
     const auto field = object.find(name);
     if (field == object.end()) return !required;
@@ -18,20 +19,6 @@ bool Number(const Json& object, const char* name, float& out,
     return true;
 }
 
-bool SafePath(const std::string_view path) {
-    if (path.empty() || path.size() > 4096 || path.front() == '/' ||
-        path.find('\\') != path.npos || path.find(':') != path.npos)
-        return false;
-    std::size_t start = 0;
-    while (start < path.size()) {
-        const auto end = path.find('/', start);
-        const auto part = path.substr(start, end == path.npos ? path.npos : end - start);
-        if (part.empty() || part == "." || part == "..") return false;
-        if (end == path.npos) break;
-        start = end + 1;
-    }
-    return true;
-}
 bool Frames(const Json& layer, const char* name, const PortraitLayer& owner,
             std::vector<PortraitFrame>& out) {
     const auto field = layer.find(name);
@@ -44,14 +31,14 @@ bool Frames(const Json& layer, const char* name, const PortraitLayer& owner,
         if (!value.is_object()) return false;
         const auto path = value.find("path");
         if (path == value.end() || !path->is_string() ||
-            !SafePath(path->get_ref<const std::string&>()) ||
+            !rules::IsSafeRelativeUri(path->get_ref<const std::string&>()) ||
             path->get_ref<const std::string&>().ends_with(".pxportrait"))
             return false;
         PortraitFrame frame{path->get<std::string>(), owner.x, owner.y, 0.0f, 0.0f};
-        if (!Number(value, "x", frame.x, -1000000, 1000000, false) ||
-            !Number(value, "y", frame.y, -1000000, 1000000, false) ||
-            !Number(value, "width", frame.width, 0, 16384, true) ||
-            !Number(value, "height", frame.height, 0, 16384, true) ||
+        if (!ReadBoundedFloat(value, "x", frame.x, -1000000, 1000000, false) ||
+            !ReadBoundedFloat(value, "y", frame.y, -1000000, 1000000, false) ||
+            !ReadBoundedFloat(value, "width", frame.width, 0, 16384, true) ||
+            !ReadBoundedFloat(value, "height", frame.height, 0, 16384, true) ||
             frame.width <= 0 || frame.height <= 0)
             return false;
         out.push_back(std::move(frame));
@@ -72,8 +59,8 @@ std::optional<LayeredPortrait> ParseLayeredPortrait(const std::string_view sourc
     if (*revision != 1) return std::nullopt;
     LayeredPortrait portrait;
     portrait.schemaRevision = 1;
-    if (!Number(document, "width", portrait.width, 0, 16384, true) ||
-        !Number(document, "height", portrait.height, 0, 16384, true) ||
+    if (!ReadBoundedFloat(document, "width", portrait.width, 0, 16384, true) ||
+        !ReadBoundedFloat(document, "height", portrait.height, 0, 16384, true) ||
         portrait.width <= 0 || portrait.height <= 0)
         return std::nullopt;
     const auto layers = document.find("layers");
@@ -84,15 +71,15 @@ std::optional<LayeredPortrait> ParseLayeredPortrait(const std::string_view sourc
         if (!value.is_object()) return std::nullopt;
         const auto path = value.find("path");
         if (path == value.end() || !path->is_string() ||
-            !SafePath(path->get_ref<const std::string&>()) ||
+            !rules::IsSafeRelativeUri(path->get_ref<const std::string&>()) ||
             path->get_ref<const std::string&>().ends_with(".pxportrait"))
             return std::nullopt;
         PortraitLayer layer;
         layer.path = path->get<std::string>();
-        if (!Number(value, "x", layer.x, -1000000, 1000000, false) ||
-            !Number(value, "y", layer.y, -1000000, 1000000, false) ||
-            !Number(value, "width", layer.width, 0, 16384, true) ||
-            !Number(value, "height", layer.height, 0, 16384, true) ||
+        if (!ReadBoundedFloat(value, "x", layer.x, -1000000, 1000000, false) ||
+            !ReadBoundedFloat(value, "y", layer.y, -1000000, 1000000, false) ||
+            !ReadBoundedFloat(value, "width", layer.width, 0, 16384, true) ||
+            !ReadBoundedFloat(value, "height", layer.height, 0, 16384, true) ||
             layer.width <= 0 || layer.height <= 0)
             return std::nullopt;
         const auto opacity = value.find("opacity");

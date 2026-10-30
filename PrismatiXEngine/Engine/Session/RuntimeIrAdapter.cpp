@@ -48,7 +48,7 @@ nlohmann::json ParseJson(const std::string_view text) {
     return nlohmann::json::parse(text.begin(), text.end(), nullptr, false);
 }
 
-void Add(vn::Command& command, std::string key, std::string value) {
+void AddArgument(vn::Command& command, std::string key, std::string value) {
     if (!value.empty()) command.args.push_back({std::move(key), std::move(value)});
 }
 
@@ -379,7 +379,7 @@ std::unordered_map<std::size_t, ConditionBoundaries> FindConditionBoundaries(
     return boundaries;
 }
 
-vn::Command Label(const std::string_view name, const int line, const std::string_view sourceId = {},
+vn::Command LabelCommand(const std::string_view name, const int line, const std::string_view sourceId = {},
                   const std::string_view operationId = {}) {
     vn::Command command;
     command.type = "label";
@@ -432,7 +432,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
 
         if (operation.kind == "scene") {
             command.type = "chapter";
-            Add(command, "title", Take(operation, "title"));
+            AddArgument(command, "title", Take(operation, "title"));
         } else if (operation.kind == "fragment") {
             if (!fragmentBoundaryInserted) {
                 vn::Command skipFragments;
@@ -440,41 +440,41 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 skipFragments.line = line;
                 skipFragments.sourceId = operation.sourceId;
                 skipFragments.operationId = operation.operationId;
-                Add(skipFragments, "target", "@document-end");
+                AddArgument(skipFragments, "target", "@document-end");
                 commands.push_back(std::move(skipFragments));
                 fragmentBoundaryInserted = true;
             }
-            commands.push_back(Label(Argument(operation, "target"), line,
+            commands.push_back(LabelCommand(Argument(operation, "target"), line,
                                      operation.sourceId, operation.operationId));
             continue;
         } else if (operation.kind == "callFragment") {
             command.type = "call";
-            Add(command, "target", LabelTarget(Argument(operation, "target")));
+            AddArgument(command, "target", LabelTarget(Argument(operation, "target")));
         } else if (operation.kind == "return") {
             command.type = "return";
         } else if (operation.kind == "endStory") {
             command.type = "jump";
-            Add(command, "target", "@document-end");
+            AddArgument(command, "target", "@document-end");
         } else if (operation.kind == "dialogue" || operation.kind == "narration") {
             command.type = "say";
             // Narration has no speaker. Say it explicitly: a say without one
             // keeps the previous line's speaker (legacy scenario scripts).
             if (operation.kind == "narration") command.args.push_back({"speaker", ""});
-            else Add(command, "speaker", Take(operation, "speaker"));
-            Add(command, "char", Take(operation, "character"));
-            Add(command, "value", Take(operation, "text"));
-            Add(command, "color", Take(operation, "color"));
-            Add(command, "outline", Take(operation, "outline"));
-            Add(command, "speed", Take(operation, "speed"));
-            Add(command, "effect", Take(operation, "effect"));
-            Add(command, "voice", Take(operation, "voice"));
-            Add(command, "face", Take(operation, "face"));
-            Add(command, "textId", std::string(operation.sourceId));
+            else AddArgument(command, "speaker", Take(operation, "speaker"));
+            AddArgument(command, "char", Take(operation, "character"));
+            AddArgument(command, "value", Take(operation, "text"));
+            AddArgument(command, "color", Take(operation, "color"));
+            AddArgument(command, "outline", Take(operation, "outline"));
+            AddArgument(command, "speed", Take(operation, "speed"));
+            AddArgument(command, "effect", Take(operation, "effect"));
+            AddArgument(command, "voice", Take(operation, "voice"));
+            AddArgument(command, "face", Take(operation, "face"));
+            AddArgument(command, "textId", std::string(operation.sourceId));
         } else if (operation.kind == "choiceOption") {
             command.type = "choice";
-            Add(command, "text", Take(operation, "text"));
-            Add(command, "textId", std::string(operation.sourceId));
-            Add(command, "target", LabelTarget(Argument(operation, "target")));
+            AddArgument(command, "text", Take(operation, "text"));
+            AddArgument(command, "textId", std::string(operation.sourceId));
+            AddArgument(command, "target", LabelTarget(Argument(operation, "target")));
             // An optional condition hides the option while it is false.
             if (const auto condition = operation.arguments.find("condition");
                 condition != operation.arguments.end()) {
@@ -488,46 +488,46 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             }
         } else if (operation.kind == "background") {
             command.type = "bg";
-            Add(command, "file", Take(operation, "asset"));
-            Add(command, "rule", Take(operation, "rule"));
-            Add(command, "time", DurationMilliseconds(Argument(operation, "duration")));
-            Add(command, "vague", Take(operation, "vague"));
-            Add(command, "transition", Take(operation, "transition"));
+            AddArgument(command, "file", Take(operation, "asset"));
+            AddArgument(command, "rule", Take(operation, "rule"));
+            AddArgument(command, "time", DurationMilliseconds(Argument(operation, "duration")));
+            AddArgument(command, "vague", Take(operation, "vague"));
+            AddArgument(command, "transition", Take(operation, "transition"));
             for (const char* name : {"x", "y", "zoom", "rotate", "anchor", "ease"})
-                Add(command, name, Take(operation, name));
-            Add(command, "from_x", Take(operation, "fromX"));
-            Add(command, "from_y", Take(operation, "fromY"));
-            Add(command, "from_zoom", Take(operation, "fromZoom"));
+                AddArgument(command, name, Take(operation, name));
+            AddArgument(command, "from_x", Take(operation, "fromX"));
+            AddArgument(command, "from_y", Take(operation, "fromY"));
+            AddArgument(command, "from_zoom", Take(operation, "fromZoom"));
         } else if (operation.kind == "image") {
             command.type = "layer";
-            Add(command, "name", Take(operation, "name"));
-            Add(command, "file", Take(operation, "asset"));
-            Add(command, "time", DurationMilliseconds(Argument(operation, "duration")));
+            AddArgument(command, "name", Take(operation, "name"));
+            AddArgument(command, "file", Take(operation, "asset"));
+            AddArgument(command, "time", DurationMilliseconds(Argument(operation, "duration")));
             for (const char* name : {"x", "y", "zoom", "rotate", "anchor", "alpha", "z", "ease"})
-                Add(command, name, Take(operation, name));
-            Add(command, "from_x", Take(operation, "fromX"));
-            Add(command, "from_y", Take(operation, "fromY"));
-            Add(command, "from_zoom", Take(operation, "fromZoom"));
-            Add(command, "from_alpha", Take(operation, "fromAlpha"));
+                AddArgument(command, name, Take(operation, name));
+            AddArgument(command, "from_x", Take(operation, "fromX"));
+            AddArgument(command, "from_y", Take(operation, "fromY"));
+            AddArgument(command, "from_zoom", Take(operation, "fromZoom"));
+            AddArgument(command, "from_alpha", Take(operation, "fromAlpha"));
         } else if (operation.kind == "hideImage") {
             command.type = "layer_clear";
-            Add(command, "name", Take(operation, "name"));
-            Add(command, "time", DurationMilliseconds(Argument(operation, "duration")));
+            AddArgument(command, "name", Take(operation, "name"));
+            AddArgument(command, "time", DurationMilliseconds(Argument(operation, "duration")));
         } else if (operation.kind == "transition") {
             command.type = "screen_transition";
-            Add(command, "time", DurationMilliseconds(Argument(operation, "duration")));
-            Add(command, "rule", Take(operation, "rule"));
-            Add(command, "vague", Take(operation, "vague"));
-            Add(command, "wait", Take(operation, "wait"));
-            Add(command, "effect", Take(operation, "effect"));
-            Add(command, "params", Take(operation, "params"));
+            AddArgument(command, "time", DurationMilliseconds(Argument(operation, "duration")));
+            AddArgument(command, "rule", Take(operation, "rule"));
+            AddArgument(command, "vague", Take(operation, "vague"));
+            AddArgument(command, "wait", Take(operation, "wait"));
+            AddArgument(command, "effect", Take(operation, "effect"));
+            AddArgument(command, "params", Take(operation, "params"));
         } else if (operation.kind == "showCharacter" &&
                    operation.arguments.contains("faces")) {
             // Story [face]: one expression per body; the VM picks the one
             // whose base layers match the portrait on stage.
             command.type = "char_face";
-            Add(command, "id", Take(operation, "character"));
-            Add(command, "transition", Take(operation, "transition"));
+            AddArgument(command, "id", Take(operation, "character"));
+            AddArgument(command, "transition", Take(operation, "transition"));
             const nlohmann::json faces =
                 ParseJson(Argument(operation, "faces"));
             VariantArray entries;
@@ -551,49 +551,49 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             command.typedArgs["faces"] = Variant(std::move(entries));
         } else if (operation.kind == "showCharacter") {
             command.type = "char";
-            Add(command, "id", Take(operation, "character"));
-            Add(command, "file", Take(operation, "sprite"));
-            Add(command, "expression", Take(operation, "expression"));
-            Add(command, "pos", Take(operation, "position"));
-            Add(command, "x", Take(operation, "x"));
-            Add(command, "y", Take(operation, "y"));
-            Add(command, "scale", Take(operation, "scale"));
-            Add(command, "rotate", Take(operation, "rotate"));
-            Add(command, "defaultScale", Take(operation, "defaultScale"));
-            Add(command, "defaultY", Take(operation, "defaultY"));
+            AddArgument(command, "id", Take(operation, "character"));
+            AddArgument(command, "file", Take(operation, "sprite"));
+            AddArgument(command, "expression", Take(operation, "expression"));
+            AddArgument(command, "pos", Take(operation, "position"));
+            AddArgument(command, "x", Take(operation, "x"));
+            AddArgument(command, "y", Take(operation, "y"));
+            AddArgument(command, "scale", Take(operation, "scale"));
+            AddArgument(command, "rotate", Take(operation, "rotate"));
+            AddArgument(command, "defaultScale", Take(operation, "defaultScale"));
+            AddArgument(command, "defaultY", Take(operation, "defaultY"));
             if (Argument(operation, "transition") == "auto")
-                Add(command, "transitionMode", Take(operation, "transition"));
+                AddArgument(command, "transitionMode", Take(operation, "transition"));
             else
-                Add(command, "transition", Take(operation, "transition"));
+                AddArgument(command, "transition", Take(operation, "transition"));
         } else if (operation.kind == "hideCharacter") {
             command.type = "char_clear";
-            Add(command, "id", Take(operation, "character"));
-            Add(command, "transition", Take(operation, "transition"));
+            AddArgument(command, "id", Take(operation, "character"));
+            AddArgument(command, "transition", Take(operation, "transition"));
         } else if (operation.kind == "hideCharacters") {
             command.type = "char_clear_all";
-            Add(command, "transition", Take(operation, "transition"));
+            AddArgument(command, "transition", Take(operation, "transition"));
         } else if (operation.kind == "voice" || operation.kind == "bgm" ||
                    operation.kind == "soundEffect" || operation.kind == "ambience") {
             command.type = operation.kind == "soundEffect" ? "se" : operation.kind;
-            Add(command, "file", Take(operation, "asset"));
-            Add(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
-            Add(command, "volume", Take(operation, "volume"));
-            if (operation.kind == "bgm") Add(command, "intro", Take(operation, "intro"));
+            AddArgument(command, "file", Take(operation, "asset"));
+            AddArgument(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
+            AddArgument(command, "volume", Take(operation, "volume"));
+            if (operation.kind == "bgm") AddArgument(command, "intro", Take(operation, "intro"));
             if (operation.kind == "bgm" || operation.kind == "ambience" ||
                 operation.kind == "soundEffect")
-                Add(command, "loop", Take(operation, "loop"));
+                AddArgument(command, "loop", Take(operation, "loop"));
             if (operation.kind == "soundEffect")
-                Add(command, "channel", Take(operation, "channel"));
+                AddArgument(command, "channel", Take(operation, "channel"));
         } else if (operation.kind == "stopBgm" || operation.kind == "stopAmbience") {
             command.type = operation.kind == "stopBgm" ? "stopbgm" : "stopambience";
-            Add(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
+            AddArgument(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
         } else if (operation.kind == "video") {
             command.type = "video";
-            Add(command, "file", Take(operation, "asset"));
-            Add(command, "skippable", Take(operation, "skippable"));
+            AddArgument(command, "file", Take(operation, "asset"));
+            AddArgument(command, "skippable", Take(operation, "skippable"));
         } else if (operation.kind == "setVariable") {
             command.type = "var";
-            Add(command, "name", Take(operation, "name"));
+            AddArgument(command, "name", Take(operation, "name"));
             const std::string_view scope = Argument(operation, "scope");
             if (!scope.empty()) {
                 if (scope != "session" && scope != "profile") {
@@ -633,13 +633,13 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             const std::string suffix(operation.sourceId);
             command.type = "branch";
             command.typedArgs["expression"] = vn::ExpressionToValue(*expression);
-            Add(command, "trueTarget", "@if-true-" + suffix);
-            Add(command, "falseTarget",
+            AddArgument(command, "trueTarget", "@if-true-" + suffix);
+            AddArgument(command, "falseTarget",
                 found->second.elseIndex == (std::numeric_limits<std::size_t>::max)()
                     ? "@if-end-" + suffix
                     : "@if-else-" + suffix);
             commands.push_back(std::move(command));
-            commands.push_back(Label("if-true-" + suffix, line, operation.sourceId,
+            commands.push_back(LabelCommand("if-true-" + suffix, line, operation.sourceId,
                                      operation.operationId));
             continue;
         } else if (operation.kind == "else") {
@@ -647,22 +647,22 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             if (owner == ownerByBoundary.end()) continue;
             const std::string suffix(document.operations[owner->second].sourceId);
             command.type = "jump";
-            Add(command, "target", "@if-end-" + suffix);
+            AddArgument(command, "target", "@if-end-" + suffix);
             commands.push_back(std::move(command));
-            commands.push_back(Label("if-else-" + suffix, line, operation.sourceId,
+            commands.push_back(LabelCommand("if-else-" + suffix, line, operation.sourceId,
                                      operation.operationId));
             continue;
         } else if (operation.kind == "endCondition") {
             const auto owner = ownerByBoundary.find(index);
             if (owner != ownerByBoundary.end()) {
                 commands.push_back(
-                    Label("if-end-" + std::string(document.operations[owner->second].sourceId), line,
+                    LabelCommand("if-end-" + std::string(document.operations[owner->second].sourceId), line,
                           operation.sourceId, operation.operationId));
             }
             continue;
         } else if (operation.kind == "label") {
             command.type = "label";
-            Add(command, "name", LabelTarget(Argument(operation, "target")));
+            AddArgument(command, "name", LabelTarget(Argument(operation, "target")));
             // Runtime IR uses stable hashed targets for control flow, while
             // replay/flowchart UIs are naturally authored against the public
             // Story label. Preserve that source spelling as a second lookup
@@ -671,20 +671,20 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             if (authored.size() > 1 && authored.front() == '*') {
                 const std::string alias = Trim(std::string_view(authored).substr(1));
                 if (!alias.empty() && alias != Argument(operation, "target"))
-                    Add(command, "alias", alias);
+                    AddArgument(command, "alias", alias);
             }
         } else if (operation.kind == "jump") {
             command.type = "jump";
-            Add(command, "target", LabelTarget(Argument(operation, "target")));
+            AddArgument(command, "target", LabelTarget(Argument(operation, "target")));
         } else if (operation.kind == "wait") {
             command.type = "wait";
-            Add(command, "ms", DurationMilliseconds(Argument(operation, "duration")));
+            AddArgument(command, "ms", DurationMilliseconds(Argument(operation, "duration")));
         } else if (operation.kind == "timeline") {
             if (Argument(operation, "mode") == "stage-motion") {
                 command.type = "stage_motion";
-                Add(command, "path", Take(operation, "timeline"));
-                Add(command, "await", Take(operation, "await"));
-                Add(command, "speed", Take(operation, "speed"));
+                AddArgument(command, "path", Take(operation, "timeline"));
+                AddArgument(command, "await", Take(operation, "await"));
+                AddArgument(command, "speed", Take(operation, "speed"));
             } else if (Argument(operation, "mode") == "stage-motion-stop") {
                 command.type = "stage_motion_stop";
             } else if (Argument(operation, "mode") == "credits") {
@@ -716,70 +716,70 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                     continue;
                 }
                 command.typedArgs["items"] = Variant(std::move(entries));
-                Add(command, "ms", DurationMilliseconds(Argument(operation, "duration")));
+                AddArgument(command, "ms", DurationMilliseconds(Argument(operation, "duration")));
                 for (const char* name : {"skippable", "size", "color", "font"})
-                    Add(command, name, Take(operation, name));
+                    AddArgument(command, name, Take(operation, name));
             } else if (Argument(operation, "mode") == "move") {
                 command.type = "char_move";
-                Add(command, "id", Take(operation, "target"));
-                Add(command, "pos", Take(operation, "position"));
+                AddArgument(command, "id", Take(operation, "target"));
+                AddArgument(command, "pos", Take(operation, "position"));
                 for (const char* name : {"x", "y", "scale", "rotate", "ease", "wait"}) {
-                    Add(command, name, Take(operation, name));
+                    AddArgument(command, name, Take(operation, name));
                 }
-                Add(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+                AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
             } else if (Argument(operation, "mode") == "animate") {
                 command.type = "anim";
                 for (const char* name : {"target", "x", "y", "scale", "alpha", "ease", "wait"}) {
-                    Add(command, name, Take(operation, name));
+                    AddArgument(command, name, Take(operation, name));
                 }
-                Add(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+                AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
             } else {
                 command.type = "animation";
-                Add(command, "clip", Take(operation, "timeline"));
-                Add(command, "await", Take(operation, "await"));
-                Add(command, "speed", Take(operation, "speed"));
+                AddArgument(command, "clip", Take(operation, "timeline"));
+                AddArgument(command, "await", Take(operation, "await"));
+                AddArgument(command, "speed", Take(operation, "speed"));
             }
         } else if (operation.kind == "effect") {
             command.type = "screen_effect";
-            Add(command, "preset", Take(operation, "value"));
+            AddArgument(command, "preset", Take(operation, "value"));
             for (const char* name : {"color", "alpha", "loop", "mode", "params"})
-                Add(command, name, Take(operation, name));
-            Add(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+                AddArgument(command, name, Take(operation, name));
+            AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
         } else if (operation.kind == "shake") {
             command.type = "shake";
-            Add(command, "ms", DurationMilliseconds(Argument(operation, "duration")));
-            Add(command, "amp", Take(operation, "amplitude"));
-            Add(command, "target", Take(operation, "target"));
-            Add(command, "dir", Take(operation, "dir"));
-            Add(command, "count", Take(operation, "count"));
+            AddArgument(command, "ms", DurationMilliseconds(Argument(operation, "duration")));
+            AddArgument(command, "amp", Take(operation, "amplitude"));
+            AddArgument(command, "target", Take(operation, "target"));
+            AddArgument(command, "dir", Take(operation, "dir"));
+            AddArgument(command, "count", Take(operation, "count"));
         } else if (operation.kind == "actorAction") {
             command.type = "actor_action";
             // An image layer name, or $bg, instead of a character.
             if (!Argument(operation, "image").empty()) {
-                Add(command, "id", Take(operation, "image"));
-                Add(command, "target", "image");
+                AddArgument(command, "id", Take(operation, "image"));
+                AddArgument(command, "target", "image");
             } else {
-                Add(command, "id", Take(operation, "character"));
+                AddArgument(command, "id", Take(operation, "character"));
             }
-            Add(command, "preset", Take(operation, "preset"));
-            Add(command, "size", Take(operation, "size"));
-            Add(command, "time", DurationMilliseconds(Argument(operation, "time")));
-            Add(command, "loop", Take(operation, "loop"));
-            Add(command, "ease", Take(operation, "ease"));
+            AddArgument(command, "preset", Take(operation, "preset"));
+            AddArgument(command, "size", Take(operation, "size"));
+            AddArgument(command, "time", DurationMilliseconds(Argument(operation, "time")));
+            AddArgument(command, "loop", Take(operation, "loop"));
+            AddArgument(command, "ease", Take(operation, "ease"));
         } else if (operation.kind == "stopSoundEffect") {
             command.type = "stopse";
-            Add(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
-            Add(command, "channel", Take(operation, "channel"));
+            AddArgument(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
+            AddArgument(command, "channel", Take(operation, "channel"));
         } else if (operation.kind == "autoMode") {
             // [auto on speed= wait= lock=] / [auto off]; the Player drives it.
             command.type = "auto_mode";
-            Add(command, "mode", Take(operation, "mode"));
-            Add(command, "speed", Take(operation, "speed"));
-            Add(command, "wait", DurationMilliseconds(Argument(operation, "wait")));
-            Add(command, "lock", Take(operation, "lock"));
+            AddArgument(command, "mode", Take(operation, "mode"));
+            AddArgument(command, "speed", Take(operation, "speed"));
+            AddArgument(command, "wait", DurationMilliseconds(Argument(operation, "wait")));
+            AddArgument(command, "lock", Take(operation, "lock"));
         } else if (operation.kind == "skipControl") {
             command.type = "skip_control";
-            Add(command, "op", Take(operation, "op"));
+            AddArgument(command, "op", Take(operation, "op"));
         } else if (operation.kind == "textMode") {
             // [nvl], [adv] and [nvl.clear]: the Player keeps the NVL page.
             const std::string_view mode = Argument(operation, "mode");
@@ -795,19 +795,19 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             // Story [input]: the Player asks for text and stores it in `variable`.
             command.type = "text_input";
             for (const char* name : {"variable", "prompt", "default", "maxLength", "scope"})
-                Add(command, name, Take(operation, name));
+                AddArgument(command, name, Take(operation, name));
         } else if (operation.kind == "ui") {
             command.type = "route";
-            Add(command, "route", Take(operation, "route"));
-            Add(command, "operation", Take(operation, "operation"));
+            AddArgument(command, "route", Take(operation, "route"));
+            AddArgument(command, "operation", Take(operation, "operation"));
         } else if (operation.kind == "hudVisibility") {
             command.type = "hud_visibility";
-            Add(command, "visible", Take(operation, "visible"));
-            Add(command, "time", DurationMilliseconds(Argument(operation, "time")));
+            AddArgument(command, "visible", Take(operation, "visible"));
+            AddArgument(command, "time", DurationMilliseconds(Argument(operation, "time")));
         } else if (operation.kind == "unlock") {
             command.type = "unlock";
-            Add(command, "kind", Take(operation, "kind"));
-            Add(command, "id", Take(operation, "id"));
+            AddArgument(command, "kind", Take(operation, "kind"));
+            AddArgument(command, "id", Take(operation, "id"));
         } else if (operation.kind == "customNode") {
             command.type = Argument(operation, "type");
             const auto* descriptor = registry.Find(command.type);
@@ -817,7 +817,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                                          adapterErrors);
             } else {
                 const std::string_view payload = Argument(operation, "value");
-                Add(command, "value", std::string(payload));
+                AddArgument(command, "value", std::string(payload));
                 // Actions are routed through ActionCatalog rather than the VN
                 // CommandRegistry. Preserve their argument object as typed VM
                 // data so RuntimeAssetResolver can recursively turn
@@ -838,12 +838,12 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "camera") {
             if (!Argument(operation, "value").empty()) {
                 command.type = "screen_effect";
-                Add(command, "preset", Take(operation, "value"));
+                AddArgument(command, "preset", Take(operation, "value"));
             } else {
                 command.type = "camera";
                 for (const char* name : {"x", "y", "zoom", "ease", "wait"})
-                    Add(command, name, Take(operation, name));
-                Add(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+                    AddArgument(command, name, Take(operation, name));
+                AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
             }
         } else {
             adapterErrors.push_back(
@@ -858,7 +858,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
     if (fragmentBoundaryInserted ||
         std::ranges::any_of(document.operations,
                             [](const auto& operation) { return operation.kind == "endStory"; })) {
-        commands.push_back(Label("document-end", static_cast<int>(document.operations.size() + 1)));
+        commands.push_back(LabelCommand("document-end", static_cast<int>(document.operations.size() + 1)));
     }
 
     vn::Program program = vn::CompileProgram(std::move(commands), registry);

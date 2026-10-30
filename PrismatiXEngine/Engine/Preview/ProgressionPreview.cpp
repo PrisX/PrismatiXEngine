@@ -14,7 +14,7 @@ namespace {
 
 using Json = nlohmann::json;
 
-diag::Diagnostic Error(std::string code, std::string message,
+diag::Diagnostic ProgressionError(std::string code, std::string message,
                        const std::string& documentId = {},
                        const std::string& nodeId = {},
                        std::string property = {}) {
@@ -121,7 +121,7 @@ std::optional<diag::Diagnostic> ValidateRequirement(
         !requirement.contains("operator") ||
         !requirement["operator"].is_string() ||
         !requirement.contains("value") || !IsLiteral(requirement["value"])) {
-        return Error("PXWASM-PROGRESSION-REQUIREMENT-001",
+        return ProgressionError("PXWASM-PROGRESSION-REQUIREMENT-001",
                      "Progression requirements require stable identity, kind, key, operator, and a literal value.",
                      documentId);
     }
@@ -130,7 +130,7 @@ std::optional<diag::Diagnostic> ValidateRequirement(
     const auto key = requirement["key"].get<std::string>();
     const auto operation = requirement["operator"].get<std::string>();
     if (id.empty() || key.empty()) {
-        return Error("PXWASM-PROGRESSION-REQUIREMENT-002",
+        return ProgressionError("PXWASM-PROGRESSION-REQUIREMENT-002",
                      "Progression requirement identities and keys cannot be empty.",
                      documentId, id, "requirements");
     }
@@ -151,7 +151,7 @@ std::optional<diag::Diagnostic> ValidateRequirement(
     else if (kind == "variable")
         valid = IsScopedVariable(key) && numericOperation;
     if (!valid) {
-        return Error("PXWASM-PROGRESSION-REQUIREMENT-003",
+        return ProgressionError("PXWASM-PROGRESSION-REQUIREMENT-003",
                      "Progression requirement kind, operator, key, or value is incompatible.",
                      documentId, id, "requirements");
     }
@@ -166,7 +166,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
     if (request.is_discarded() || !request.is_object() ||
         !request.contains("document") || !request["document"].is_object() ||
         !request.contains("state") || !request["state"].is_object()) {
-        return Result<ProgressionPreviewSimulation>::Failure(Error(
+        return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
             "PXWASM-PROGRESSION-001",
             "Progression simulation requires a canonical document and profile state."));
     }
@@ -183,7 +183,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         !document.contains("variables") || !document["variables"].is_array() ||
         !document.contains("carryOverPolicy") ||
         !document["carryOverPolicy"].is_object()) {
-        return Result<ProgressionPreviewSimulation>::Failure(Error(
+        return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
             "PXWASM-PROGRESSION-002",
             "Progression simulation rejected an incompatible canonical document schema.",
             documentId));
@@ -194,7 +194,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         !state.contains("clearCount") || !state["clearCount"].is_number_integer() ||
         state["clearCount"].get<std::int64_t>() < 0 ||
         !state.contains("variables") || !state["variables"].is_object()) {
-        return Result<ProgressionPreviewSimulation>::Failure(Error(
+        return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
             "PXWASM-PROGRESSION-STATE-001",
             "Progression profile state requires route ids, flags, a non-negative clear count, and literal variables.",
             documentId));
@@ -210,7 +210,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
             !node["name"].is_string() || !node.contains("x") ||
             !node["x"].is_number() || !node.contains("y") ||
             !node["y"].is_number()) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-NODE-001",
                 "Progression nodes require stable identity, kind, name, and finite position.",
                 documentId));
@@ -223,7 +223,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         if (id.empty() || name.empty() || IsBlank(name) ||
             !std::isfinite(x) || !std::isfinite(y) ||
             !identities.insert(id).second || !nodeIds.insert(id).second) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-NODE-002",
                 "Progression node identities and names must be unique and positions finite.",
                 documentId, id, "nodes"));
@@ -235,7 +235,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
             "newGamePlus",   "trueRoute", "clearData",
         };
         if (!nodeKinds.contains(kind)) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-NODE-003",
                 "Progression node kind is not part of the canonical schema.",
                 documentId, id, "kind"));
@@ -252,7 +252,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
             (target->is_string() && target->get_ref<const std::string&>().empty());
         if ((targetRequired && !targetPresent) ||
             (!targetRequired && !targetAbsent)) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-NODE-004",
                 targetRequired
                     ? "This Progression node kind requires a stable target identity."
@@ -262,7 +262,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         if ((kind == "ending" || kind == "galleryUnlock" ||
              kind == "achievementFlag") &&
             !IsIdentifier(target->get_ref<const std::string&>())) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-NODE-005",
                 "Semantic Progression targets must be stable ASCII identifiers.",
                 documentId, id, "targetId"));
@@ -270,7 +270,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         if (kind == "start") startIds.insert(id);
     }
     if (startIds.size() != 1) {
-        return Result<ProgressionPreviewSimulation>::Failure(Error(
+        return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
             "PXWASM-PROGRESSION-START-001",
             "Progression requires exactly one Start node.", documentId));
     }
@@ -286,7 +286,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
             !edge["from"].is_string() || !edge.contains("to") ||
             !edge["to"].is_string() || !edge.contains("requirements") ||
             !edge["requirements"].is_array()) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-EDGE-001",
                 "Progression edges require stable identity, valid endpoints, and requirements.",
                 documentId));
@@ -298,7 +298,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         if (id.empty() || from == to || !nodeIds.contains(from) ||
             !nodeIds.contains(to) || !identities.insert(id).second ||
             !edgePairs.insert(pair).second) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-EDGE-002",
                 "Progression edges must have unique identities and distinct existing endpoints.",
                 documentId, id, "edges"));
@@ -308,7 +308,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
                 return Result<ProgressionPreviewSimulation>::Failure(*invalid);
             const auto requirementId = requirement["id"].get<std::string>();
             if (!identities.insert(requirementId).second) {
-                return Result<ProgressionPreviewSimulation>::Failure(Error(
+                return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                     "PXWASM-PROGRESSION-REQUIREMENT-004",
                     "Progression requirement identities must be unique.",
                     documentId, requirementId, "requirements"));
@@ -331,7 +331,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
             if (--indegree[target] == 0) ready.push_back(target);
     }
     if (visited != nodeIds.size()) {
-        return Result<ProgressionPreviewSimulation>::Failure(Error(
+        return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
             "PXWASM-PROGRESSION-CYCLE-001",
             "Progression dependencies cannot contain a cycle.", documentId));
     }
@@ -344,7 +344,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
             !variable["name"].is_string() ||
             !variable.contains("defaultValue") ||
             !IsLiteral(variable["defaultValue"])) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-VARIABLE-001",
                 "Progression variables require identity, scope, name, and a literal default value.",
                 documentId));
@@ -356,7 +356,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         if (id.empty() || !identities.insert(id).second ||
             !IsVariableScope(scope) || !IsIdentifier(name) ||
             !declaredVariables.insert(key).second) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-VARIABLE-002",
                 "Progression variable identities and scoped names must be unique and valid.",
                 documentId, id, "variables"));
@@ -374,7 +374,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
         !carryOver["unlockedGallery"].is_boolean() ||
         !carryOver.contains("clearCount") ||
         !carryOver["clearCount"].is_boolean()) {
-        return Result<ProgressionPreviewSimulation>::Failure(Error(
+        return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
             "PXWASM-PROGRESSION-CARRY-OVER-001",
             "Progression carry-over policy is incomplete or incompatible.",
             documentId, {}, "carryOverPolicy"));
@@ -382,7 +382,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
     for (const auto& key : carryOver["variables"]) {
         if (!key.is_string() ||
             !declaredVariables.contains(key.get<std::string>())) {
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-CARRY-OVER-002",
                 "Carry-over variables must reference declared Progression variables.",
                 documentId, {}, "carryOverPolicy.variables"));
@@ -393,7 +393,7 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
             if (requirement["kind"].get<std::string>() == "variable" &&
                 !declaredVariables.contains(
                     requirement["key"].get<std::string>())) {
-                return Result<ProgressionPreviewSimulation>::Failure(Error(
+                return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                     "PXWASM-PROGRESSION-VARIABLE-003",
                     "Variable requirements must reference a declared Progression variable.",
                     documentId,
@@ -404,18 +404,18 @@ Result<ProgressionPreviewSimulation> SimulateProgressionPreview(
 
     for (const auto& value : state["clearedRouteIds"])
         if (!value.is_string())
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-STATE-002",
                 "Cleared route identities must be strings.", documentId));
     for (const auto& value : state["flags"])
         if (!value.is_string() || !IsIdentifier(value.get<std::string>()))
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-STATE-003",
                 "Progression flags must be stable ASCII identifiers.", documentId));
     for (const auto& [key, value] : state["variables"].items())
         if (!IsScopedVariable(key) || !declaredVariables.contains(key) ||
             !IsLiteral(value))
-            return Result<ProgressionPreviewSimulation>::Failure(Error(
+            return Result<ProgressionPreviewSimulation>::Failure(ProgressionError(
                 "PXWASM-PROGRESSION-STATE-004",
                 "Progression simulation variables must reference declared scoped variables and carry literal values.",
                 documentId, {}, "state.variables"));

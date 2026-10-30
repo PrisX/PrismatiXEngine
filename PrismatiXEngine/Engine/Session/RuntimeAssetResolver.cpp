@@ -30,7 +30,7 @@ struct ProjectAsset {
 
 using ProjectAssets = std::unordered_map<Uuid, ProjectAsset, UuidHash>;
 
-diag::Diagnostic Error(std::string code, std::string message, const std::string& path, const int line = 0, std::string property = {}, std::string resourceId = {}, std::string details = {}) {
+diag::Diagnostic ResourceRefError(std::string code, std::string message, const std::string& path, const int line = 0, std::string property = {}, std::string resourceId = {}, std::string details = {}) {
     diag::Diagnostic diagnostic{ .severity = diag::Severity::Error, .code = std::move(code), .category = "Runtime.ResourceRef", .message = std::move(message), .details = std::move(details) };
     diagnostic.source.path = path;
     diagnostic.source.line = line;
@@ -65,29 +65,29 @@ bool IsRevisionOne(const Json& manifest) {
 
 Result<ProjectAssets> ParseProjectAssets(const std::string_view manifestText) {
     if (manifestText.empty()) {
-        return Result<ProjectAssets>::Failure(Error("PXRUNTIME7310", "Runtime IR asset references require project.pxproject", "project.pxproject"));
+        return Result<ProjectAssets>::Failure(ResourceRefError("PXRUNTIME7310", "Runtime IR asset references require project.pxproject", "project.pxproject"));
     }
     if (manifestText.size() > kMaxProjectManifestBytes) {
-        return Result<ProjectAssets>::Failure(Error("PXRUNTIME7311", "project.pxproject exceeds the 16 MiB runtime asset contract limit", "project.pxproject"));
+        return Result<ProjectAssets>::Failure(ResourceRefError("PXRUNTIME7311", "project.pxproject exceeds the 16 MiB runtime asset contract limit", "project.pxproject"));
     }
     const Json manifest = Json::parse(manifestText, nullptr, false);
     if (manifest.is_discarded() || !manifest.is_object()) {
-        return Result<ProjectAssets>::Failure(Error("PXRUNTIME7311", "project.pxproject is not valid JSON", "project.pxproject"));
+        return Result<ProjectAssets>::Failure(ResourceRefError("PXRUNTIME7311", "project.pxproject is not valid JSON", "project.pxproject"));
     }
     const auto format = manifest.find("format");
     if (format == manifest.end() || !format->is_string() || format->get_ref<const std::string&>() != "PrismatiXProject" || !IsRevisionOne(manifest)) {
-        return Result<ProjectAssets>::Failure(Error("PXRUNTIME7312", "project.pxproject must be PrismatiXProject schema revision 1", "project.pxproject"));
+        return Result<ProjectAssets>::Failure(ResourceRefError("PXRUNTIME7312", "project.pxproject must be PrismatiXProject schema revision 1", "project.pxproject"));
     }
     const auto descriptors = manifest.find("assets");
     if (descriptors == manifest.end() || !descriptors->is_array() || descriptors->size() > kMaxAssets) {
-        return Result<ProjectAssets>::Failure(Error("PXRUNTIME7313", "project.pxproject assets must be an array within the runtime contract limit", "project.pxproject"));
+        return Result<ProjectAssets>::Failure(ResourceRefError("PXRUNTIME7313", "project.pxproject assets must be an array within the runtime contract limit", "project.pxproject"));
     }
 
     ProjectAssets assets;
     std::vector<diag::Diagnostic> diagnostics;
     for (const auto& descriptor : *descriptors) {
         if (!descriptor.is_object()) {
-            diagnostics.push_back(Error("PXRUNTIME7314", "Project asset descriptors require a UUID id and safe source", "project.pxproject"));
+            diagnostics.push_back(ResourceRefError("PXRUNTIME7314", "Project asset descriptors require a UUID id and safe source", "project.pxproject"));
             continue;
         }
         const auto idValue = descriptor.find("id");
@@ -96,11 +96,11 @@ Result<ProjectAssets> ParseProjectAssets(const std::string_view manifestText) {
         const std::string source = sourceValue != descriptor.end() && sourceValue->is_string() ? sourceValue->get<std::string>() : std::string{};
         const auto id = Uuid::Parse(idText);
         if (!id || !IsSafeProjectUri(source)) {
-            diagnostics.push_back(Error("PXRUNTIME7314", "Project asset descriptors require a UUID id and safe source", "project.pxproject", 0, "assets", idText, source.empty() ? idText : source));
+            diagnostics.push_back(ResourceRefError("PXRUNTIME7314", "Project asset descriptors require a UUID id and safe source", "project.pxproject", 0, "assets", idText, source.empty() ? idText : source));
             continue;
         }
         if (!assets.emplace(*id, ProjectAsset{ *id, source }).second) {
-            diagnostics.push_back(Error("PXRUNTIME7315", "Duplicate project asset UUID: " + idText, "project.pxproject", 0, "assets", idText));
+            diagnostics.push_back(ResourceRefError("PXRUNTIME7315", "Duplicate project asset UUID: " + idText, "project.pxproject", 0, "assets", idText));
         }
     }
     if (!diagnostics.empty()) {
@@ -138,12 +138,12 @@ std::optional<ResourceRefValue> ResolveId(const Uuid& id, const ProjectAssets& a
     const auto found = assets.find(id);
     if (found == assets.end()) {
         const std::string idText = id.ToString();
-        diagnostics.push_back(Error("PXRUNTIME7317", "Runtime IR references an unknown asset UUID", sourcePath, line, property, idText, "asset:" + idText));
+        diagnostics.push_back(ResourceRefError("PXRUNTIME7317", "Runtime IR references an unknown asset UUID", sourcePath, line, property, idText, "asset:" + idText));
         return std::nullopt;
     }
     if (found->second.exists < 0) found->second.exists = exists && exists(found->second.path) ? 1 : 0;
     if (found->second.exists == 0) {
-        diagnostics.push_back(Error("PXRUNTIME7318", "Runtime IR asset file is missing", sourcePath, line, property, id.ToString(), found->second.path));
+        diagnostics.push_back(ResourceRefError("PXRUNTIME7318", "Runtime IR asset file is missing", sourcePath, line, property, id.ToString(), found->second.path));
         return std::nullopt;
     }
     return ResourceRefValue{ found->second.id, found->second.path };
@@ -155,7 +155,7 @@ std::optional<ResourceRefValue> ResolveToken(
     const std::string_view idText = token.substr(kAssetPrefix.size());
     const auto id = Uuid::Parse(idText);
     if (!id) {
-        diagnostics.push_back(Error("PXRUNTIME7316", "Runtime IR asset reference must use asset:<uuid>", sourcePath, line, property, std::string(idText), std::string(token)));
+        diagnostics.push_back(ResourceRefError("PXRUNTIME7316", "Runtime IR asset reference must use asset:<uuid>", sourcePath, line, property, std::string(idText), std::string(token)));
         return std::nullopt;
     }
     return ResolveId(*id, assets, exists, sourcePath, line, property, diagnostics);

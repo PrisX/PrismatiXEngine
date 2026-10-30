@@ -17,3 +17,14 @@
 #if defined(__EMSCRIPTEN__) && !defined(PRISMATIX_WEB_WEBGPU)
 #define PRISMATIX_NO_SDL_GPU 1
 #endif
+
+#include <SDL3/SDL_pixels.h>
+
+namespace px::graphics {
+// The pixel format of the renderer's and compositor's offscreen targets.
+#if defined(PRISMATIX_WEB_GL_EFFECTS)
+inline constexpr SDL_PixelFormat kRenderTargetFormat = SDL_PIXELFORMAT_RGBA32;
+#else
+inline constexpr SDL_PixelFormat kRenderTargetFormat = SDL_PIXELFORMAT_RGBA8888;
+#endif
+}  // namespace px::graphics

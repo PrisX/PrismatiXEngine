@@ -7,13 +7,13 @@
 #include <string_view>
 
 namespace px::ui { namespace {
-diag::Diagnostic Error(std::string message) {
+diag::Diagnostic StyleSerializationError(std::string message) {
     return {.severity = diag::Severity::Error,
             .code = "PXSTYLE3250",
             .category = "UI.Style.Serialization",
             .message = std::move(message)};
 }
-std::optional<Uuid> Id(const Variant& value) {
+std::optional<Uuid> UuidField(const Variant& value) {
     if (const auto* id = value.TryGet<Uuid>()) return *id;
     if (const auto* text = value.TryGet<std::string>()) return Uuid::Parse(*text);
     return std::nullopt;
@@ -30,7 +30,7 @@ std::optional<VariantType> Type(const Variant& value) {
 StyleValue ReadValue(const Variant& value) {
     if (const auto* object = value.AsObject()) {
         if (const auto found = object->find("token"); found != object->end())
-            if (const auto id = Id(found->second)) return StyleValue::Token(*id);
+            if (const auto id = UuidField(found->second)) return StyleValue::Token(*id);
     }
     return StyleValue::Literal(value.Clone());
 }
@@ -91,43 +91,43 @@ VariantObject WriteBlock(const StyleBlock& block) {
 }
 Result<ControlStyleBinding> ParseStyleBinding(const Variant& value) {
     const auto* object = value.AsObject();
-    if (!object) return Result<ControlStyleBinding>::Failure(Error("styleBinding must be an Object"));
+    if (!object) return Result<ControlStyleBinding>::Failure(StyleSerializationError("styleBinding must be an Object"));
     ControlStyleBinding result;
     if (const auto found = object->find("baseStyle");
         found != object->end() && found->second.Type() != VariantType::Null) {
-        const auto id = Id(found->second);
-        if (!id) return Result<ControlStyleBinding>::Failure(Error("baseStyle must be a UUID"));
+        const auto id = UuidField(found->second);
+        if (!id) return Result<ControlStyleBinding>::Failure(StyleSerializationError("baseStyle must be a UUID"));
         result.baseStyle = *id;
     }
     if (const auto found = object->find("variants"); found != object->end()) {
         const auto* variants = found->second.AsObject();
-        if (!variants) return Result<ControlStyleBinding>::Failure(Error("variants must be an Object"));
+        if (!variants) return Result<ControlStyleBinding>::Failure(StyleSerializationError("variants must be an Object"));
         for (const auto& [axis, selection] : *variants) {
-            const auto axisId = Uuid::Parse(axis), valueId = Id(selection);
+            const auto axisId = Uuid::Parse(axis), valueId = UuidField(selection);
             if (!axisId || !valueId)
                 return Result<ControlStyleBinding>::Failure(
-                    Error("variant selection contains an invalid UUID"));
+                    StyleSerializationError("variant selection contains an invalid UUID"));
             result.variants.emplace(*axisId, *valueId);
         }
     }
     if (const auto found = object->find("appliedStyles"); found != object->end()) {
         const auto* styles = found->second.AsArray();
-        if (!styles) return Result<ControlStyleBinding>::Failure(Error("appliedStyles must be an Array"));
+        if (!styles) return Result<ControlStyleBinding>::Failure(StyleSerializationError("appliedStyles must be an Array"));
         for (const auto& style : *styles) {
-            const auto id = Id(style);
-            if (!id) return Result<ControlStyleBinding>::Failure(Error("applied style must be a UUID"));
+            const auto id = UuidField(style);
+            if (!id) return Result<ControlStyleBinding>::Failure(StyleSerializationError("applied style must be a UUID"));
             result.appliedStyles.push_back(*id);
         }
     }
     if (const auto found = object->find("componentOverrides"); found != object->end()) {
         const auto* values = found->second.AsObject();
         if (!values)
-            return Result<ControlStyleBinding>::Failure(Error("componentOverrides must be an Object"));
+            return Result<ControlStyleBinding>::Failure(StyleSerializationError("componentOverrides must be an Object"));
         ReadProperties(*values, result.componentOverrides);
     }
     if (const auto found = object->find("localOverrides"); found != object->end()) {
         const auto* values = found->second.AsObject();
-        if (!values) return Result<ControlStyleBinding>::Failure(Error("localOverrides must be an Object"));
+        if (!values) return Result<ControlStyleBinding>::Failure(StyleSerializationError("localOverrides must be an Object"));
         ReadProperties(*values, result.localOverrides);
     }
     return Result<ControlStyleBinding>::Success(std::move(result));
@@ -148,12 +148,12 @@ Variant WriteStyleBinding(const ControlStyleBinding& binding) {
 }
 Result<StyleThemeData> ParseStyleTheme(const Variant& value) {
     const auto* object = value.AsObject();
-    if (!object) return Result<StyleThemeData>::Failure(Error("styleSystem must be an Object"));
+    if (!object) return Result<StyleThemeData>::Failure(StyleSerializationError("styleSystem must be an Object"));
     StyleThemeData theme;
     const auto versionIt = object->find("version");
     const auto* version = versionIt == object->end() ? nullptr : versionIt->second.TryGet<std::int64_t>();
     if (!version || *version != StyleThemeData::CurrentStyleSystemVersion)
-        return Result<StyleThemeData>::Failure(Error("styleSystem version must be 3"));
+        return Result<StyleThemeData>::Failure(StyleSerializationError("styleSystem version must be 3"));
     theme.styleSystemVersion = *version;
     if (const auto found = object->find("globalDefaults"); found != object->end())
         if (const auto* block = found->second.AsObject()) ReadBlock(*block, theme.globalDefaults);
@@ -164,13 +164,13 @@ Result<StyleThemeData> ParseStyleTheme(const Variant& value) {
                     ReadBlock(*block, theme.controlTypeDefaults[type]);
     if (const auto found = object->find("tokens"); found != object->end()) {
         const auto* tokens = found->second.AsArray();
-        if (!tokens) return Result<StyleThemeData>::Failure(Error("tokens must be an Array"));
+        if (!tokens) return Result<StyleThemeData>::Failure(StyleSerializationError("tokens must be an Array"));
         for (const auto& item : *tokens) {
             const auto* token = item.AsObject();
             if (!token) continue;
             const auto idIt = token->find("id"), nameIt = token->find("name"), valueIt = token->find("value");
             if (idIt == token->end() || nameIt == token->end() || valueIt == token->end()) continue;
-            const auto id = Id(idIt->second);
+            const auto id = UuidField(idIt->second);
             const auto* name = nameIt->second.TryGet<std::string>();
             if (!id || !name) continue;
             StyleValue styleValue = ReadValue(valueIt->second);
@@ -184,13 +184,13 @@ Result<StyleThemeData> ParseStyleTheme(const Variant& value) {
     }
     if (const auto found = object->find("styles"); found != object->end()) {
         const auto* styles = found->second.AsArray();
-        if (!styles) return Result<StyleThemeData>::Failure(Error("styles must be an Array"));
+        if (!styles) return Result<StyleThemeData>::Failure(StyleSerializationError("styles must be an Array"));
         for (const auto& item : *styles) {
             const auto* source = item.AsObject();
             if (!source) continue;
             const auto idIt = source->find("id"), nameIt = source->find("name");
             if (idIt == source->end() || nameIt == source->end()) continue;
-            const auto id = Id(idIt->second);
+            const auto id = UuidField(idIt->second);
             const auto* name = nameIt->second.TryGet<std::string>();
             if (!id || !name) continue;
             StyleDefinition style;
@@ -204,13 +204,13 @@ Result<StyleThemeData> ParseStyleTheme(const Variant& value) {
     }
     if (const auto found = object->find("variantAxes"); found != object->end()) {
         const auto* axes = found->second.AsArray();
-        if (!axes) return Result<StyleThemeData>::Failure(Error("variantAxes must be an Array"));
+        if (!axes) return Result<StyleThemeData>::Failure(StyleSerializationError("variantAxes must be an Array"));
         for (const auto& item : *axes) {
             const auto* source = item.AsObject();
             if (!source) continue;
             const auto idIt = source->find("id"), nameIt = source->find("name");
             if (idIt == source->end() || nameIt == source->end()) continue;
-            const auto id = Id(idIt->second);
+            const auto id = UuidField(idIt->second);
             const auto* name = nameIt->second.TryGet<std::string>();
             if (!id || !name) continue;
             VariantAxisDefinition axis;
@@ -224,7 +224,7 @@ Result<StyleThemeData> ParseStyleTheme(const Variant& value) {
                         const auto valueIdIt = valueSource->find("id"),
                                    valueNameIt = valueSource->find("name");
                         if (valueIdIt == valueSource->end() || valueNameIt == valueSource->end()) continue;
-                        const auto valueId = Id(valueIdIt->second);
+                        const auto valueId = UuidField(valueIdIt->second);
                         const auto* valueName = valueNameIt->second.TryGet<std::string>();
                         if (!valueId || !valueName) continue;
                         VariantValueDefinition definition;

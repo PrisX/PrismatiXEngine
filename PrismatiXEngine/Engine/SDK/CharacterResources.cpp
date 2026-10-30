@@ -1,4 +1,5 @@
 #include "Engine/SDK/CharacterResources.h"
+#include "Engine/SDK/ResourceRules.h"
 
 #include <algorithm>
 #include <cctype>
@@ -15,10 +16,8 @@ namespace {
 
 using Json = nlohmann::json;
 
-constexpr std::size_t kMaxProjectManifestBytes = 16 * 1024 * 1024;
 constexpr std::size_t kMaxCharacterBytes = 4 * 1024 * 1024;
 constexpr std::size_t kMaxCharacters = 100'000;
-constexpr std::size_t kMaxAssets = 1'000'000;
 constexpr std::size_t kMaxExpressionsPerCharacter = 100'000;
 
 struct AssetDescriptor {
@@ -37,38 +36,7 @@ void Add(CharacterResourcesLoadResult& result, std::string code,
          .expressionId = std::move(expressionId)});
 }
 
-bool IsUuid(const std::string_view value) {
-    if (value.size() != 36 || value[8] != '-' || value[13] != '-' ||
-        value[18] != '-' || value[23] != '-') {
-        return false;
-    }
-    for (std::size_t index = 0; index < value.size(); ++index) {
-        if (index == 8 || index == 13 || index == 18 || index == 23) continue;
-        if (std::isxdigit(static_cast<unsigned char>(value[index])) == 0)
-            return false;
-    }
-    return true;
-}
 
-bool IsSafeUri(const std::string_view uri) {
-    if (uri.empty() || uri.size() > 4096 || uri.front() == '/' ||
-        uri.find('\\') != std::string_view::npos ||
-        uri.find(':') != std::string_view::npos) {
-        return false;
-    }
-    std::size_t start = 0;
-    while (start < uri.size()) {
-        const auto end = uri.find('/', start);
-        const auto component = uri.substr(
-            start, end == std::string_view::npos ? uri.size() - start
-                                                  : end - start);
-        if (component.empty() || component == "." || component == "..")
-            return false;
-        if (end == std::string_view::npos) break;
-        start = end + 1;
-    }
-    return true;
-}
 
 bool IsHexColor(const Json& value) {
     if (!value.is_string()) return false;
@@ -127,7 +95,7 @@ std::optional<CharacterNameStyle> ParseNameStyle(const Json& value, std::string&
             }
             if (valid) style.shadowColor = field["color"].get<std::string>();
         } else if (key == "font" || key == "plate") {
-            valid = field.is_string() && IsSafeUri(field.get_ref<const std::string&>());
+            valid = field.is_string() && rules::IsSafeRelativeUri(field.get_ref<const std::string&>());
             if (valid) (key == "font" ? style.font : style.plate) = field.get<std::string>();
         } else if (key == "bold" || key == "italic") {
             const bool bold = key == "bold";
@@ -193,7 +161,7 @@ std::optional<std::string> NullableUuid(const Json& object, const char* key,
         return std::nullopt;
     }
     auto value = found->get<std::string>();
-    valid = IsUuid(value);
+    valid = rules::IsUuidText(value);
     return valid ? std::optional<std::string>(std::move(value)) : std::nullopt;
 }
 
@@ -251,7 +219,7 @@ CharacterResourcesLoadResult LoadCharacterResources(
     const CharacterResourceReadText& readText,
     const CharacterResourceExists& exists) {
     CharacterResourcesLoadResult result;
-    if (projectManifest.size() > kMaxProjectManifestBytes) {
+    if (projectManifest.size() > rules::kMaxProjectManifestBytes) {
         Add(result, "PXCHAR1000",
             "project.pxproject exceeds the 16 MiB characterResources contract limit",
             "project.pxproject");
@@ -285,7 +253,7 @@ CharacterResourcesLoadResult LoadCharacterResources(
     std::unordered_map<std::string, AssetDescriptor> assets;
     const auto assetList = manifest.find("assets");
     if (assetList == manifest.end() || !assetList->is_array() ||
-        assetList->size() > kMaxAssets) {
+        assetList->size() > rules::kMaxProjectAssets) {
         Add(result, "PXCHAR1004",
             "assets must be an array within the contract limit",
             "project.pxproject");
@@ -296,8 +264,8 @@ CharacterResourcesLoadResult LoadCharacterResources(
         std::string source;
         std::string kind;
         if (!asset.is_object() || !NonEmptyText(asset, "id", id, 36) ||
-            !IsUuid(id) || !NonEmptyText(asset, "source", source) ||
-            !IsSafeUri(source) || !NonEmptyText(asset, "kind", kind, 64)) {
+            !rules::IsUuidText(id) || !NonEmptyText(asset, "source", source) ||
+            !rules::IsSafeRelativeUri(source) || !NonEmptyText(asset, "kind", kind, 64)) {
             Add(result, "PXCHAR1005",
                 "asset descriptors require a UUID id, safe source, and kind",
                 "project.pxproject");
@@ -317,10 +285,10 @@ CharacterResourcesLoadResult LoadCharacterResources(
         std::string displayName;
         std::string source;
         if (!descriptor.is_object() ||
-            !NonEmptyText(descriptor, "id", id, 36) || !IsUuid(id) ||
+            !NonEmptyText(descriptor, "id", id, 36) || !rules::IsUuidText(id) ||
             !NonEmptyText(descriptor, "displayName", displayName, 256) ||
             !NonEmptyText(descriptor, "source", source) ||
-            !IsSafeUri(source) || !source.ends_with(".pxcharacter")) {
+            !rules::IsSafeRelativeUri(source) || !source.ends_with(".pxcharacter")) {
             Add(result, "PXCHAR1007",
                 "character descriptors require UUID id, displayName, and a safe .pxcharacter source",
                 "project.pxproject");
@@ -456,7 +424,7 @@ CharacterResourcesLoadResult LoadCharacterResources(
         if (voice != document.end()) {
             if (!voice->is_string() || voice->get<std::string>().size() > 4096 ||
                 (!voice->get<std::string>().empty() &&
-                 !IsSafeUri(voice->get<std::string>()))) {
+                 !rules::IsSafeRelativeUri(voice->get<std::string>()))) {
                 Add(result, "PXCHAR1015",
                     "voiceDirectory must be empty or a safe project-relative path",
                     source, id);
@@ -486,10 +454,10 @@ CharacterResourcesLoadResult LoadCharacterResources(
             CharacterResourceExpression value;
             if (!expression.is_object() ||
                 !NonEmptyText(expression, "id", value.id, 36) ||
-                !IsUuid(value.id) ||
+                !rules::IsUuidText(value.id) ||
                 !NonEmptyText(expression, "name", value.name, 256) ||
                 !NonEmptyText(expression, "assetId", value.assetId, 36) ||
-                !IsUuid(value.assetId)) {
+                !rules::IsUuidText(value.assetId)) {
                 Add(result, "PXCHAR1018",
                     "expressions require UUID id, name, and assetId", source,
                     id);

@@ -1,4 +1,5 @@
 #include "Engine/Script/ScriptRenderTree.h"
+#include "Engine/Script/ScriptVariantFields.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Graphics/Renderer2D.h"
@@ -20,24 +21,15 @@ diag::Diagnostic RenderDiagnostic(std::string code, std::string message,
             .details = std::move(details)};
 }
 
-const Variant* Property(const VariantObject& object, const std::string_view key) {
-    const auto found = object.find(std::string(key));
-    return found == object.end() ? nullptr : &found->second;
-}
-
 std::optional<double> Number(const VariantObject& object,
                              const std::string_view key) {
-    const auto* value = Property(object, key);
-    if (!value) return std::nullopt;
-    if (const auto* number = value->TryGet<double>()) return *number;
-    if (const auto* integer = value->TryGet<std::int64_t>())
-        return static_cast<double>(*integer);
-    return std::nullopt;
+    const auto* value = VariantField(object, key);
+    return value ? VariantNumber(*value) : std::nullopt;
 }
 
 std::optional<std::string> String(const VariantObject& object,
                                   const std::string_view key) {
-    const auto* value = Property(object, key);
+    const auto* value = VariantField(object, key);
     if (!value) return std::nullopt;
     if (const auto* string = value->TryGet<std::string>()) return *string;
     return std::nullopt;
@@ -51,7 +43,7 @@ bool FiniteRect(const Rect& value) {
 
 std::optional<Rect> ReadRect(const VariantObject& object,
                              const std::string_view key) {
-    const auto* value = Property(object, key);
+    const auto* value = VariantField(object, key);
     if (!value) return std::nullopt;
     if (const auto* rect = value->TryGet<Rect>()) return *rect;
     const auto* nested = value->AsObject();
@@ -65,7 +57,7 @@ std::optional<Rect> ReadRect(const VariantObject& object,
 
 std::optional<Color> ReadColor(const VariantObject& object,
                                const std::string_view key) {
-    const auto* value = Property(object, key);
+    const auto* value = VariantField(object, key);
     if (!value) return std::nullopt;
     if (const auto* color = value->TryGet<Color>()) return *color;
     const auto* nested = value->AsObject();
@@ -285,7 +277,7 @@ Result<ScriptRenderNode> ScriptRenderTree::ParseNode(
     node.phase = *parsedPhase;
     if (const auto value = Number(*object, "order"))
         node.order = static_cast<std::int64_t>(*value);
-    if (const auto* value = Property(*object, "visible")) {
+    if (const auto* value = VariantField(*object, "visible")) {
         if (const auto* visible = value->TryGet<bool>()) node.visible = *visible;
         else return Result<ScriptRenderNode>::Failure(RenderDiagnostic(
             "PXJS7709", "Render node visible must be boolean", node.id));
@@ -301,19 +293,19 @@ Result<ScriptRenderNode> ScriptRenderTree::ParseNode(
         return Result<ScriptRenderNode>::Failure(RenderDiagnostic(
             "PXJS7710", "Render node bounds are required", node.id));
     node.bounds = *bounds;
-    if (Property(*object, "source")) {
+    if (VariantField(*object, "source")) {
         node.source = ReadRect(*object, "source");
         if (!node.source)
             return Result<ScriptRenderNode>::Failure(RenderDiagnostic(
                 "PXJS7711", "Render node source region is invalid", node.id));
     }
-    if (Property(*object, "clip")) {
+    if (VariantField(*object, "clip")) {
         node.clip = ReadRect(*object, "clip");
         if (!node.clip)
             return Result<ScriptRenderNode>::Failure(RenderDiagnostic(
                 "PXJS7712", "Render node clip is invalid", node.id));
     }
-    if (Property(*object, "color")) {
+    if (VariantField(*object, "color")) {
         const auto color = ReadColor(*object, "color");
         if (!color)
             return Result<ScriptRenderNode>::Failure(RenderDiagnostic(
@@ -340,7 +332,7 @@ Result<ScriptRenderNode> ScriptRenderTree::ParseNode(
 
 Status ScriptRenderTree::RestoreState(const Variant& state) {
     const auto* object = state.AsObject();
-    const auto* nodesValue = object ? Property(*object, "nodes") : nullptr;
+    const auto* nodesValue = object ? VariantField(*object, "nodes") : nullptr;
     const auto* nodes = nodesValue ? nodesValue->AsArray() : nullptr;
     if (!nodes)
         return Status::Fail(RenderDiagnostic(

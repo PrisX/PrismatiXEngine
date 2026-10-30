@@ -13,7 +13,7 @@
 
 namespace px::graphics {
 namespace {
-SDL_Texture* UploadSurface(SDL_Renderer* renderer, SDL_Surface* surface) {
+SDL_Texture* UploadCapturedSurface(SDL_Renderer* renderer, SDL_Surface* surface) {
 #if defined(PRISMATIX_WEB_GL_EFFECTS)
     return CreateWebTextureFromSurface(renderer, surface);
 #else
@@ -103,7 +103,7 @@ SDL_Texture* DecodePngTexture(SDL_Renderer* renderer, const std::vector<std::uin
     if (!surface) {
         return nullptr;
     }
-    SDL_Texture* texture = UploadSurface(renderer, surface);
+    SDL_Texture* texture = UploadCapturedSurface(renderer, surface);
     SDL_DestroySurface(surface);
     return texture;
 }

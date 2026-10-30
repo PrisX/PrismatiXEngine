@@ -30,7 +30,7 @@ bool SameProperty(const VisualStatePropertyValue& left,
     return left.node == right.node && left.property == right.property;
 }
 
-float EaseValue(float value, const VisualStateEase ease) {
+float EaseStateValue(float value, const VisualStateEase ease) {
     value = std::clamp(value, 0.0f, 1.0f);
     switch (ease) {
         case VisualStateEase::Step: return support::EaseStep(value);
@@ -42,7 +42,7 @@ float EaseValue(float value, const VisualStateEase ease) {
     }
 }
 
-Variant Interpolate(const Variant& from, const Variant& to, const float amount) {
+Variant InterpolateStateValue(const Variant& from, const Variant& to, const float amount) {
     if (from.Type() != to.Type()) return amount >= 1.0f ? to.Clone() : from.Clone();
     auto value=support::InterpolateVariant(from,to,amount);
     return value?std::move(*value):(amount>=1.0f?to.Clone():from.Clone());
@@ -178,8 +178,8 @@ Status VisualStateController::ApplyComposed() {
                     return SameProperty(candidate, key);
                 });
             if (from == group.transitionFrom.end()) continue;
-            value = Interpolate(from->value, value,
-                                EaseValue(group.elapsed / group.duration,
+            value = InterpolateStateValue(from->value, value,
+                                EaseStateValue(group.elapsed / group.duration,
                                           group.easing));
         }
         auto* node = m_root.Find(key.node);

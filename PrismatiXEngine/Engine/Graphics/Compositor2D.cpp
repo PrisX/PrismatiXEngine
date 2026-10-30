@@ -28,12 +28,6 @@ EM_ASYNC_JS(char*, WebGpuEffectSource, (const char* id, const char* fingerprint)
     } catch (error) { Module.prismatix.error(error); return 0; }
 });
 #endif
-#if defined(PRISMATIX_WEB_GL_EFFECTS)
-constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA32;
-#else
-constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA8888;
-#endif
-
 struct alignas(16) CustomUniforms {
     float texelSize[2];
     float progress;
@@ -430,7 +424,7 @@ void Compositor2D::SetLogicalSize(const int width, const int height) {
 bool Compositor2D::EnsureTarget() {
     if (!m_enabled || !m_renderer || m_width <= 0 || m_height <= 0) return false;
     if (m_stage) return true;
-    m_stage = SDL_CreateTexture(m_renderer, kTargetFormat,
+    m_stage = SDL_CreateTexture(m_renderer, kRenderTargetFormat,
                                 SDL_TEXTUREACCESS_TARGET, m_width, m_height);
     if (!m_stage) {
         m_enabled = false;
@@ -438,7 +432,7 @@ bool Compositor2D::EnsureTarget() {
     }
     SDL_SetTextureBlendMode(m_stage, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(m_stage, SDL_SCALEMODE_LINEAR);
-    m_intermediate = SDL_CreateTexture(m_renderer, kTargetFormat,
+    m_intermediate = SDL_CreateTexture(m_renderer, kRenderTargetFormat,
                                        SDL_TEXTUREACCESS_TARGET, m_width, m_height);
     if (!m_intermediate) {
         SDL_DestroyTexture(m_stage);

@@ -1,4 +1,5 @@
 #include "Engine/Graphics/Renderer2D.h"
+#include "Engine/Graphics/WebBackend.h"
 #include "Engine/Diagnostics/FrameProfiler.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
@@ -22,12 +23,6 @@
 namespace px::graphics {
 
 namespace {
-#if defined(PRISMATIX_WEB_GL_EFFECTS)
-constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA32;
-#else
-constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA8888;
-#endif
-
 SDL_Texture* NativeTexture(const TextureHandle texture) {
     return static_cast<SDL_Texture*>(
         texture.Native(TextureBackend::SdlRenderer));
@@ -435,7 +430,7 @@ bool Renderer2D::EnsureFrameTargets() {
     if (m_frameTarget && m_presentedTarget && m_outgoingTarget) return true;
     const auto create = [this]() {
         SDL_Texture* texture = SDL_CreateTexture(
-            m_renderer, kTargetFormat, SDL_TEXTUREACCESS_TARGET,
+            m_renderer, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
             m_logicalW, m_logicalH);
         if (texture) {
             SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
@@ -531,7 +526,7 @@ bool Renderer2D::BeginPresentationHold() {
     if (!EnsureFrameTargets()) return false;
     if (!m_presentationHoldTarget) {
         m_presentationHoldTarget = SDL_CreateTexture(
-            m_renderer, kTargetFormat, SDL_TEXTUREACCESS_TARGET,
+            m_renderer, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
             m_logicalW, m_logicalH);
         if (!m_presentationHoldTarget) return false;
         (void)SDL_SetTextureBlendMode(m_presentationHoldTarget,
@@ -649,7 +644,7 @@ ScreenEffectHandle Renderer2D::PlayRuleScreenTransition(
     if (!m_ruleScreenMask) {
         m_ruleScreenMask = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_ABGR8888,
                                              SDL_TEXTUREACCESS_STREAMING, width, height);
-        m_ruleScreenMasked = SDL_CreateTexture(m_renderer, kTargetFormat,
+        m_ruleScreenMasked = SDL_CreateTexture(m_renderer, kRenderTargetFormat,
                                                SDL_TEXTUREACCESS_TARGET, width, height);
         // Keeps the outgoing colour and multiplies its alpha by the mask.
         const SDL_BlendMode maskAlpha = SDL_ComposeCustomBlendMode(
@@ -1298,7 +1293,7 @@ void Renderer2D::BlitUntransformed(SDL_Texture* texture) {
 bool Renderer2D::BeginComposition() {
     if (!m_renderer || m_logicalW <= 0 || m_logicalH <= 0) return false;
     SDL_Texture* texture = SDL_CreateTexture(
-        m_renderer, kTargetFormat, SDL_TEXTUREACCESS_TARGET,
+        m_renderer, kRenderTargetFormat, SDL_TEXTUREACCESS_TARGET,
         m_logicalW, m_logicalH);
     if (!texture) return false;
     (void)SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
@@ -1382,9 +1377,9 @@ bool Renderer2D::BeginAlphaMask() {
         return false;
     if (!m_maskContentTarget || !m_maskCoverageTarget) {
         DestroyMaskTargets();
-        m_maskContentTarget = SDL_CreateTexture(m_renderer, kTargetFormat,
+        m_maskContentTarget = SDL_CreateTexture(m_renderer, kRenderTargetFormat,
             SDL_TEXTUREACCESS_TARGET, m_logicalW, m_logicalH);
-        m_maskCoverageTarget = SDL_CreateTexture(m_renderer, kTargetFormat,
+        m_maskCoverageTarget = SDL_CreateTexture(m_renderer, kRenderTargetFormat,
             SDL_TEXTUREACCESS_TARGET, m_logicalW, m_logicalH);
         if (!m_maskContentTarget || !m_maskCoverageTarget ||
             !SDL_SetTextureBlendMode(m_maskContentTarget, PremultipliedBlendMode()) ||
@@ -2443,7 +2438,7 @@ TextureResource Renderer2D::CreateRawTexture(const int width, const int height,
 TextureResource Renderer2D::CreateRawTarget(const int width, const int height,
                                             const bool linear) {
     if (!m_renderer || width <= 0 || height <= 0) return {};
-    SDL_Texture* native = SDL_CreateTexture(m_renderer, kTargetFormat,
+    SDL_Texture* native = SDL_CreateTexture(m_renderer, kRenderTargetFormat,
                                             SDL_TEXTUREACCESS_TARGET, width, height);
     auto texture = TextureResource::Adopt(TextureBackend::SdlRenderer, native,
                                           width, height);
