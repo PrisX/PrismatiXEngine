@@ -43,6 +43,8 @@ jobs:
           submodules: recursive
       - name: Runtime and SDK dependency boundary
         run: cmake -DROOT="${{ github.workspace }}/PrismatiXEngine" -P PrismatiXEngine/Tests/SDKArchitectureGate.cmake
+      - name: C++ line length and file size budgets
+        run: node scripts/check-source-layout.mjs
 
   linux-clang-sanitizer:
     strategy:

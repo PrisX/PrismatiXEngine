@@ -211,6 +211,19 @@ export default async (px) => {
 };
 ```
 
+### C++ source layout
+
+New and edited C++ follows `.clang-format` (120 columns); format the lines you
+change (`git clang-format`) rather than whole files. `node
+scripts/check-source-layout.mjs` (also the `PrismatiX.Architecture.SourceLayout`
+test and a CI step) fails on a line over 160 characters, not counting the text
+of raw string literals, and on a file over 1,500 lines unless
+`scripts/source-layout-allowlist.json` lists it; an entry there may only
+shrink. `.clang-tidy` is a small bugprone and performance profile for the files
+you touch (it needs a compile database: configure a build directory with
+`-DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DPRISMATIX_UNITY_BUILD=OFF
+-DPRISMATIX_PRECOMPILED_HEADERS=OFF`).
+
 ```text
 PrismatiXEngine/
 ├── PrismatiXEngine/   Player, Preview and Packager (Applications/), engine (Engine/), tests (Tests/)

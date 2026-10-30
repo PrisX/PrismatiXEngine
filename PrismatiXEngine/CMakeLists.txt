@@ -1643,6 +1643,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/SDKArchitectureGate.cmake)
     set_tests_properties(PrismatiX.Architecture.SDK PROPERTIES
                          LABELS "architecture;sdk")
+    # Line length and file size budgets of the C++ sources
+    # (scripts/check-source-layout.mjs, scripts/source-layout-allowlist.json).
+    if(PRISMATIX_NODE_EXECUTABLE)
+        add_test(NAME PrismatiX.Architecture.SourceLayout
+                 COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                         "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/check-source-layout.mjs")
+        set_tests_properties(PrismatiX.Architecture.SourceLayout PROPERTIES
+                             LABELS "architecture")
+    endif()
 
     # A crashed assertion can open a native debug dialog on Windows and leave
     # the process alive forever. Every registered release-gate test therefore

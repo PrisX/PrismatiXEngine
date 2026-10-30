@@ -1,0 +1,31 @@
+# A small, low-noise clang-tidy profile: real bugs and avoidable copies, not
+# style. Run it on the files you change, with a compile database from a build
+# directory configured with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+# -DPRISMATIX_UNITY_BUILD=OFF -DPRISMATIX_PRECOMPILED_HEADERS=OFF:
+#
+#   clang-tidy -p out/build/<dir> PrismatiXEngine/Engine/.../File.cpp
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-branch-clone,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-empty-catch,
+  -bugprone-exception-escape,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-misplaced-widening-cast,
+  -bugprone-narrowing-conversions,
+  -bugprone-suspicious-include,
+  -bugprone-suspicious-stringview-data-usage,
+  -bugprone-switch-missing-default-case,
+  -bugprone-unchecked-optional-access,
+  performance-*,
+  -performance-avoid-endl,
+  -performance-enum-size,
+  -performance-inefficient-string-concatenation,
+  -performance-inefficient-vector-operation,
+  -performance-no-automatic-move,
+  -performance-no-int-to-ptr,
+  -performance-unnecessary-value-param,
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*PrismatiXEngine[/\\](Engine|Applications)[/\\].*'
+FormatStyle: none
