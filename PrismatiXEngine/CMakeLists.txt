@@ -1183,6 +1183,18 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set_tests_properties(PrismatiX.CLI.NativeOverlay PROPERTIES
             ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>"
             LABELS "native;e2e;packager;overlay;cli" TIMEOUT 600 PROCESSORS 2)
+        # The engine's test extension packed, published to a local registry
+        # stand-in, added to another project, validated, built and played in
+        # this build's PreviewHost (packages/cli/test/extension-roundtrip.test.ts).
+        # The PreviewHost runs on SDL's dummy video driver and software
+        # renderer, so this needs no display or GPU.
+        add_test(NAME PrismatiX.CLI.ExtensionRoundTrip
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/extension-roundtrip.test.js"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli")
+        set_tests_properties(PrismatiX.CLI.ExtensionRoundTrip PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>"
+            LABELS "sdk;contract;extension;cli;preview" TIMEOUT 300)
         if(WIN32)
             # A project more than 300 characters deep is validated, previewed,
             # played and packed, and a game whose data passes 260 characters
