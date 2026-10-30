@@ -793,9 +793,20 @@ endif()
 endif()  # NOT ANDROID AND NOT IOS
 endif()
 
+# The WASM Preview: its exports (PreviewWasmMain.cpp) and the preview session
+# behind them (Applications/PreviewWasm). The native compile test below builds
+# the same sources.
+set(PRISMATIX_PREVIEW_WASM_SOURCES
+    Applications/PreviewWasmMain.cpp
+    Applications/PreviewWasm/WasmPreview.cpp
+    Applications/PreviewWasm/WasmPreviewApply.cpp
+    Applications/PreviewWasm/WasmPreviewControl.cpp
+    Applications/PreviewWasm/WasmPreviewUi.cpp
+)
+
 if(PRISMATIX_BUILD_WASM_PREVIEW)
     add_executable(PrismatiXPreviewWasm
-        Applications/PreviewWasmMain.cpp
+        ${PRISMATIX_PREVIEW_WASM_SOURCES}
         Engine/Runtime.cpp
         Engine/Platform/AppLifecycle.cpp
         Engine/Platform/FramePacer.cpp
@@ -999,7 +1010,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # syntax/link gate when Emscripten is not installed on the workstation.
     # The Emscripten target remains the authoritative binary gate.
     add_executable(PrismatiXPreviewWasmNativeCompileTests
-                   Applications/PreviewWasmMain.cpp)
+                   ${PRISMATIX_PREVIEW_WASM_SOURCES})
     target_link_libraries(PrismatiXPreviewWasmNativeCompileTests
                           PRIVATE PrismatiXRuntime)
     prismatix_configure_target(PrismatiXPreviewWasmNativeCompileTests)

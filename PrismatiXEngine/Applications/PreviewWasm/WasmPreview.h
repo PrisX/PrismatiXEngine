@@ -1,0 +1,246 @@
+// The WASM Preview (PrismatiXPreviewWasm, PreviewWasmMain.cpp): one preview
+// session the Studio drives through the px_preview_* exports. Its members are
+// defined in WasmPreview.cpp (construction, frames and the project's
+// presentation), WasmPreviewApply.cpp (apply and patch), WasmPreviewControl.cpp
+// (control requests) and WasmPreviewUi.cpp (screens, routes and UI actions).
+#pragma once
+
+#include "Engine/Preview/PreviewProtocol.h"
+#include "Engine/Preview/LocalizationPreview.h"
+#include "Engine/Preview/PerformancePreview.h"
+#include "Engine/Preview/ProgressionPreview.h"
+#include "Engine/Preview/PreviewRuntime.h"
+
+#include "Engine/Runtime.h"
+#include "Engine/SDK/RuntimeIr.h"
+#include "Engine/SDK/Ui.h"
+#include "Engine/Session/RuntimeSession.h"
+#include "Engine/Text/Typography.h"
+#include "Engine/UI/Actions/BuiltInActionProvider.h"
+#include "Engine/UI/GalgameUI.h"
+#include "Engine/VN/GameCatalog.h"
+
+#include <cstdint>
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <limits>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <SDL3/SDL_pixels.h>
+#include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_video.h>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace px::preview_wasm {
+
+using Json = nlohmann::json;
+
+// The wire name of a preview session status ("applied", "patched", ...).
+std::string_view PreviewStatusName(px::sdk::PreviewSessionStatus status);
+// A preview session diagnostic as the protocol's JSON object.
+Json PreviewDiagnosticJson(const px::sdk::PreviewSessionDiagnostic& diagnostic,
+                           std::string_view fallbackDocumentId = {});
+
+class WasmPreview final {
+public:
+    explicit WasmPreview(const char* optionsUtf8);
+
+    // Room for the next apply's Runtime IR, which the host writes here
+    // instead of escaping it into the envelope: one copy of a large story's
+    // text in the heap instead of three (envelope, parse buffer, request).
+    char* StageRuntimeIr(const std::size_t byteLength);
+    int Apply(const char* envelopeUtf8, const bool patch);
+    int Control(const char* envelopeUtf8);
+    int Resize(const int width, const int height, const double dpr,
+               const bool visible);
+    int Tick(const double);
+
+    // The last frame a memory surface drew: {serial, width, height, RGBA
+    // pixels address in wasm32 memory} as four 32-bit words, valid until the
+    // next tick.
+    const std::uint32_t* Frame() const { return m_frameHeader.data(); }
+
+    const char* DrainEvents() {
+        m_drained = m_protocol.DrainEvents();
+        return m_drained.c_str();
+    }
+
+private:
+    static constexpr std::size_t kRuntimeSnapshotItemLimit = 128;
+
+    struct ProjectPresentation {
+        std::string locale;
+        std::vector<std::string> fonts;
+        std::unordered_map<std::string, std::string> strings;
+    };
+
+    // What the native Preview and the Player take from the compiled project
+    // besides the story: the canvas built-in screens lay out on, the
+    // authored UI routes (uiEntryPoints) and the default locale's strings and
+    // font chain. A part that cannot be read is reported and left out.
+    ProjectPresentation LoadProjectPresentation(
+        const std::string& projectManifest, const std::string& documentId);
+
+    // Copies the software renderer's window surface (what SDL presented)
+    // into m_frame as RGBA bytes.
+    void CaptureFrame();
+
+    template <typename PreviewResult>
+    void EmitPreviewDiagnostics(
+        const PreviewResult& result,
+        const std::string_view fallbackCode) {
+        Json diagnostics = Json::array();
+        for (const auto& diagnostic : result.diagnostics) {
+            Json entry = PreviewDiagnosticJson(
+                diagnostic, m_protocol.DocumentId());
+            if (diagnostic.code.empty()) entry["code"] = fallbackCode;
+            diagnostics.push_back(std::move(entry));
+        }
+        if (diagnostics.empty())
+            diagnostics.push_back(
+                {{"severity", "error"},
+                 {"code", fallbackCode},
+                 {"category", "Preview.Session"},
+                 {"message", "Preview session operation was rejected."},
+                 {"details", PreviewStatusName(result.status)}});
+        m_protocol.Emit("diagnostics",
+                        Json{{"diagnostics", std::move(diagnostics)}}.dump());
+        (void)m_core.Preview()->Events();
+    }
+    px::Status EnsurePreviewRoute(const std::string_view route);
+    px::Status PresentPreviewScreen(const std::string_view requestedRoute);
+    px::Status OpenPreviewOverlay(const std::string_view route);
+    void PresentPreviewRoute(const std::string_view route,
+                             const std::string_view operation);
+    void UpdatePlaybackModes(const std::uint64_t nowMs);
+    static std::optional<int> ParseInteger(const std::string& text);
+    static std::optional<bool> ParseBoolean(const std::string& text);
+    static std::optional<std::string> InvocationArgument(
+        const px::ui::ActionInvocation& invocation,
+        const std::string_view name);
+    px::Status UiFailure(std::string code, std::string message,
+                         std::string details = {},
+                         std::string quickFix = {}) const;
+    px::Status UnsupportedUiCapability(
+        const std::string_view action, const std::string_view capability,
+        const std::string_view message, const bool nativeCheckAvailable,
+        const std::string_view suggestion);
+    px::ui::DialoguePresentation CurrentDialogueView() const;
+    std::vector<px::ui::GalgameItem> PreviewSaveItems(
+        const bool saveMode) const;
+    std::vector<px::ui::GalgameItem> PreviewBacklogItems() const;
+    std::vector<px::ui::GalgameItem> PreviewGalleryItems() const;
+    void EmitUiActionApplied(
+        const std::string_view action, const std::string_view argument,
+        const px::ui::ActionContext* context = nullptr);
+    px::Status ExecuteUiAction(
+        const px::ui::ActionInvocation& invocation);
+    px::Status ExecuteUiAction(
+        const std::string_view action, const std::string& argument,
+        const px::ui::ActionContext* context = nullptr);
+
+    template <typename TResult>
+    void EmitStatusDiagnostics(const TResult& status,
+                               const std::string_view fallbackCode) {
+        Json diagnostics = Json::array();
+        for (const auto& diagnostic : status.Diagnostics()) {
+            diagnostics.push_back(
+                {{"severity", "error"},
+                 {"code", diagnostic.code.empty()
+                              ? std::string(fallbackCode)
+                              : diagnostic.code},
+                 {"category", diagnostic.category.empty()
+                                  ? "Preview.Script"
+                                  : diagnostic.category},
+                 {"message", diagnostic.message},
+                 {"details", diagnostic.details},
+                 {"source",
+                  {{"documentId", m_protocol.DocumentId()},
+                   {"blockId", diagnostic.source.nodeId},
+                   {"path", diagnostic.source.path},
+                   {"property", diagnostic.source.property},
+                   {"line", diagnostic.source.line}}}});
+        }
+        if (diagnostics.empty()) {
+            diagnostics.push_back(
+                {{"severity", "error"},
+                 {"code", fallbackCode},
+                 {"category", "Preview.Script"},
+                 {"message", "WASM script Runtime rejected this operation."}});
+        }
+        m_protocol.Emit("diagnostics",
+                        Json{{"diagnostics", diagnostics}}.dump());
+    }
+    bool InstallRuntimeFiles(const std::string& filesJson);
+    void EmitControlDiagnostic(const std::string_view code,
+                               const std::string_view message);
+    void EmitDebugControlResult(
+        const std::string_view action, const bool includeSnapshot,
+        Json breakpointLines = nullptr,
+        Json unresolvedBreakpoints = nullptr,
+        Json extra = Json::object());
+    void EmitScriptDebugStateIfChanged();
+    void EmitFocus(const bool force);
+    void DispatchPerformanceEvents(const double fromTime,
+                                   const double toTime);
+    bool ApplyPerformanceUi(const px::preview::PerformancePreviewPlan& plan);
+    void SetPerformanceAudioPaused(const bool paused);
+    void StopPerformanceAudio();
+
+    px::preview::PreviewProtocol m_protocol;
+    px::Runtime m_runtime;
+    std::unique_ptr<px::RuntimeSession> m_session;
+    px::ui::GalgameUI m_hud;
+    // After m_session and m_hud: stopped before the session it runs on and
+    // the Action dispatcher its provider is registered with.
+    px::preview::PreviewRuntime m_core;
+    std::vector<std::string> m_choices;
+    std::string m_lastFocus;
+    std::string m_lastVmState;
+    std::optional<int> m_operationFocusOverride;
+    std::string m_drained = "[]";
+    std::uint64_t m_performanceRevision = 0;
+    std::optional<px::preview::PerformancePreviewSequence>
+        m_performanceSequence;
+    double m_performanceTime = 0.0;
+    double m_lastPerformanceEventTime = 0.0;
+    std::string m_performanceAudioSignature;
+    px::vn::GameCatalog m_catalog;
+    std::string m_projectManifestJson;
+    std::string m_stagedRuntimeIr;
+    // The applied Runtime IR's operations, by Story Block (the session
+    // keeps the Runtime IR itself).
+    std::vector<std::string> m_operationSourceIds;
+    std::string m_performanceJson;
+    std::string m_lastUiAction;
+    std::string m_lastScriptDebugSignature;
+    std::string m_runtimeFilesJson = "[]";
+    std::unordered_map<int, px::RuntimeSession::GameState> m_previewSaves;
+    std::set<std::string> m_registeredRoutes;
+    px::ui::SettingsPresentation m_previewSettings;
+    bool m_runtimeFilesInstalled = false;
+    bool m_memorySurface = false;
+    std::vector<std::uint8_t> m_frame;
+    std::array<std::uint32_t, 4> m_frameHeader{};
+    bool m_ready = false;
+    bool m_paused = false;
+    bool m_stopped = false;
+    bool m_visible = true;
+    bool m_uiPreviewActive = false;
+    bool m_autoMode = false;
+    bool m_skipMode = false;
+    std::uint64_t m_autoTimerStartedAtMs = 0;
+    std::optional<px::Vec2> m_pendingPointerClick;
+    px::Vec2 m_lastInjectedPointer{};
+    bool m_releaseInjectedPointer = false;
+    bool m_pointerHovered = false;
+};
+
+}  // namespace px::preview_wasm

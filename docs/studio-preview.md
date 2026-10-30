@@ -2,8 +2,9 @@
 
 PrismatiX Studio shows what the engine draws, not a re-implementation: its Story
 stage, its Live preview panel and its Screens editor run the engine's own
-RuntimeCore compiled to WebAssembly, the **WASM Preview** (`PrismatiXPreviewWasm`,
-`Applications/PreviewWasmMain.cpp`). It is a Studio-only target: it cannot be
+RuntimeCore compiled to WebAssembly, the **WASM Preview** (`PrismatiXPreviewWasm`:
+its exports in `Applications/PreviewWasmMain.cpp`, the preview session in
+`Applications/PreviewWasm/`). It is a Studio-only target: it cannot be
 packed as a shipping Player (that is the Web Player, see [web-export.md](web-export.md)),
 and it leaves out what a browser cannot do the native way (video, platform speech,
 native extensions, saves; the protocol reports them as unsupported).
@@ -83,7 +84,7 @@ Preview protocol (`Engine/Preview/PreviewProtocol.h`):
 3. `px_preview_control` with `seekStory` (`operation`, `branchPath`), `play`,
    `continue`, `advance`, `selectChoice`, `input` (`pointerClick` in logical
    coordinates; the pointer hovers for one frame before it presses, as a mouse
-   does) and the rest of the commands in `PreviewWasmMain.cpp`.
+   does) and the rest of the commands in `PreviewWasm/WasmPreviewControl.cpp`.
 4. `px_preview_drain_events` after each call: `state`, `runtimeFocus`,
    `diagnostics`, `output`, `debug`, `crashed`.
 
