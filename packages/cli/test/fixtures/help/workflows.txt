@@ -1,0 +1,14 @@
+Which command when?
+  Try the game while you write                     prismatix dev
+  Play the real game on this computer              prismatix run --dev
+  Open the real game at a line                     prismatix run --at <scene:line>
+  Make a playable build for this computer          prismatix build
+  Package for other platforms, Android or the web  prismatix pack
+  Ship a version, with every archive verified      prismatix release
+  Update a version players already have            prismatix create-overlay
+
+  dev plays in the Preview window and writes nothing to ship.
+  run --dev and run --at start the real Player, for this computer only.
+  build, pack and release write what players get, under dist/ by default.
+
+More: prismatix <command> --help · docs/cli.md

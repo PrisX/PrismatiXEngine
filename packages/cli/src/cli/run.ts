@@ -3,7 +3,7 @@
 // `validate` never loads the Android, web or importer code.
 import {printDiagnostics, diagnostic} from "./diagnostics.js";
 import {invocation, writeStdout} from "./io.js";
-import {commandHelp, style, topLevelHelp} from "./help.js";
+import {commandHelp, style, topLevelHelp, workflowsHelp} from "./help.js";
 import {UsageError, type Options} from "./parse.js";
 import type {CommandSpec} from "./spec.js";
 import {cliVersion, formatVersionReport, versionReport} from "./version.js";
@@ -49,10 +49,11 @@ export async function runCommand(spec: CommandSpec, options: Options): Promise<n
   return (await load())(options);
 }
 
-/** Prints the top-level help or one command's help on stdout. */
-export function printHelp(topic?: CommandSpec): void {
+/** Prints the top-level help, one command's help or a help topic on stdout. */
+export function printHelp(topic?: CommandSpec, guide?: string): void {
   const paint = style(invocation().colors("stdout"));
-  writeStdout(topic === undefined ? topLevelHelp(cliVersion, paint) : commandHelp(topic, paint));
+  writeStdout(guide === "workflows" ? workflowsHelp(paint)
+    : topic === undefined ? topLevelHelp(cliVersion, paint) : commandHelp(topic, paint));
 }
 
 export async function printVersion(json: boolean): Promise<void> {

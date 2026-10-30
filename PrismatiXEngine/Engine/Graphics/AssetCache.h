@@ -154,6 +154,9 @@ public:
     [[nodiscard]] const std::vector<std::string>& FontFallbackChain() const {
         return m_fontFallbackChain;
     }
+    // Changes whenever open fonts are closed: a TTF_Font pointer kept from
+    // before (a glyph atlas key) may now name another font.
+    [[nodiscard]] std::uint64_t FontGeneration() const { return m_fontGeneration; }
 
     static void TextureSize(TextureHandle texture, int& w, int& h);
 
@@ -218,6 +221,7 @@ private:
     std::vector<PendingTexture> m_pendingTextures;
     std::unordered_map<AssetPreloadBatchId, BatchState> m_preloadBatches;
     std::unordered_map<std::string, FontEntry> m_fonts;
+    std::uint64_t m_fontGeneration = 0;
     // Encoded font files keyed by resolved path. Every size and outline of a
     // face shares one read: CJK fonts are tens of megabytes, and re-reading
     // and verifying them per size stalled the frame on each new text size.

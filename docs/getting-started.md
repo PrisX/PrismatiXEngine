@@ -200,6 +200,7 @@ stays ready after you close it: `play --dev --reuse --at chapter2:120` then
 reloads it at that line in a moment instead of starting it again. In short: `dev` while writing,
 `play --dev` to try the real Player, `build` for a folder to hand to a friend,
 `pack` for other platforms, Android or the web, and `release` for what you ship.
+`prismatix help workflows` prints this as a table.
 
 For a release, `release` validates, builds, packs and verifies everything in
 one step:

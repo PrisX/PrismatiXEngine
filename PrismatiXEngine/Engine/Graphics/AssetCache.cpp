@@ -860,6 +860,7 @@ void AssetCache::DestroyFonts() {
         }
     }
     m_fonts.clear();
+    ++m_fontGeneration;
 }
 
 void AssetCache::Clear() {

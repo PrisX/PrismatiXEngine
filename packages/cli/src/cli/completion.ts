@@ -1,7 +1,7 @@
 // Shell completion scripts generated from the command specification: command
 // names, subcommands, each command's options, choice values, and file or
 // folder completion where an argument or option is a path.
-import {commandOptions, commands, type ArgSpec, type OptionSpec} from "./spec.js";
+import {commandOptions, commands, helpTopics, type ArgSpec, type OptionSpec} from "./spec.js";
 
 export type Shell = "bash" | "zsh" | "fish" | "powershell";
 
@@ -45,7 +45,8 @@ export function completionModel(): readonly CommandModel[] {
       long: `--${option.name}`, ...(option.short === undefined ? {} : {short: `-${option.short}`}),
       takes: optionCompletion(option), description: option.description})),
     subcommands: (command.subcommands ?? []).map((sub) => ({name: sub.name, summary: sub.summary, next: argCompletion(sub.args[0])})),
-    positional: command.name === "help" ? {kind: "words", words: names} : argCompletion(command.args?.[0]),
+    positional: command.name === "help" ? {kind: "words", words: [...names, ...Object.keys(helpTopics)]}
+      : argCompletion(command.args?.[0]),
   }));
 }
 

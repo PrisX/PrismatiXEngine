@@ -12,12 +12,15 @@
 #include "Engine/Core/Types.h"
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Compositor2D.h"
+#include "Engine/Graphics/GlyphAtlas.h"
 #include "Engine/Graphics/TextEffects.h"
 #include "Engine/Graphics/TextTextureCache.h"
 #include "Engine/Text/TextLayout.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
+struct SDL_Vertex;
+struct TTF_Font;
 
 namespace px::graphics {
 
@@ -318,11 +321,47 @@ public:
     void SetTextCacheBudget(std::size_t bytes);
     [[nodiscard]] std::size_t TextCacheBytes() const { return m_textCache.Bytes(); }
     [[nodiscard]] std::size_t TextCacheEntries() const { return m_textCache.Size(); }
-    // Text rasterized since the renderer was created; a typewriter line
+    // Text draws that rasterized something since the renderer was created
+    // (a per-string texture, or glyphs new to the atlas); a typewriter line
     // rasterizes once, not once per revealed character.
     [[nodiscard]] std::uint64_t TextRasterCount() const { return m_textRasters; }
     // 64 MiB on desktop, 32 MiB on Android and iOS.
     [[nodiscard]] static std::size_t DefaultTextCacheBudgetBytes();
+
+    // Text without an outline or effects is drawn from a glyph atlas: each
+    // glyph rasterized once per font, size and supersample into shared
+    // pages, every string a batch of quads laid out by SDL_ttf exactly as
+    // its per-string texture was. Outlined and styled text, vertical text
+    // and glyphs larger than a page keep the per-string textures. On by
+    // default except in Web builds and on SDL's software renderer;
+    // PRISMATIX_TEXT_ATLAS=0 or 1 overrides.
+    void SetTextAtlasEnabled(bool enabled) { m_textAtlasEnabled = enabled; }
+    [[nodiscard]] bool TextAtlasEnabled() const { return m_textAtlasEnabled; }
+    // Atlas pages within this many bytes (DefaultGlyphAtlasBudgetBytes
+    // until set); a frame drawing more glyphs may use up to twice it.
+    void SetGlyphAtlasBudget(std::size_t bytes) { m_glyphAtlas.SetBudget(bytes); }
+    // 32 MiB (8 pages) on desktop, 16 MiB on Android and iOS.
+    [[nodiscard]] static std::size_t DefaultGlyphAtlasBudgetBytes();
+    struct TextRenderStats {
+        // Per-string textures: rasterized, bytes uploaded, resident.
+        std::uint64_t stringRasters = 0;
+        std::uint64_t stringUploadBytes = 0;
+        std::size_t stringCacheBytes = 0;
+        std::size_t stringCacheEntries = 0;
+        // Glyph atlas: glyphs rasterized and uploaded, pages, laid-out
+        // strings (CPU memory only).
+        std::uint64_t glyphRasters = 0;
+        std::uint64_t glyphUploads = 0;
+        std::uint64_t glyphUploadBytes = 0;
+        std::uint64_t atlasPageEvictions = 0;
+        std::size_t atlasPages = 0;
+        std::size_t atlasBytes = 0;
+        std::size_t atlasUsedBytes = 0;
+        std::size_t atlasGlyphs = 0;
+        std::size_t atlasLayouts = 0;
+        std::size_t atlasLayoutBytes = 0;
+    };
+    [[nodiscard]] TextRenderStats TextStatistics() const;
 
     [[nodiscard]] bool BeginStageLayer() { return m_compositor.BeginStage(); }
     void EndStageLayer(const StagePostEffects& effects) {
@@ -481,6 +520,48 @@ private:
         float right = 0.0f;
     };
 
+    // One glyph of an atlas-drawn string: where it goes in the string's box
+    // (raster pixels, clipped to the box like the per-string texture) and
+    // which part of the glyph image that is.
+    struct AtlasQuad {
+        TTF_Font* font = nullptr;
+        std::uint32_t glyph = 0;
+        // Drawable-text offset of the glyph's cluster (typewriter reveal).
+        std::uint32_t byte = 0;
+        int dx = 0;
+        int dy = 0;
+        int w = 0;
+        int h = 0;
+        int sx = 0;
+        int sy = 0;
+    };
+    struct AtlasText {
+        // The box a per-string texture of this text would have: logical and
+        // raster pixels. An empty box draws nothing.
+        int w = 0;
+        int h = 0;
+        int rasterW = 0;
+        int rasterH = 0;
+        std::vector<AtlasQuad> quads;
+        // Resolved atlas slots, valid while `epoch` is the atlas's.
+        std::vector<const GlyphAtlas::Slot*> slots;
+        std::vector<int> pages;
+        std::uint64_t epoch = 0;
+        // Something the atlas cannot draw (underline or strikethrough
+        // fills, a glyph larger than a page): the per-string path draws it.
+        bool unsupported = false;
+    };
+    // The laid-out string, or null when its font cannot be opened.
+    AtlasText* AcquireAtlasText(const std::string& text, const std::string& fontPath, int size,
+                                int wrap, HorizontalAlignment alignment);
+    [[nodiscard]] bool LayoutAtlasText(const std::string& drawable, const std::string& fontPath,
+                                       int size, int wrap, HorizontalAlignment alignment,
+                                       AtlasText& out);
+    [[nodiscard]] bool ResolveAtlasText(AtlasText& text);
+    // Draws the glyphs of clusters before `visibleBytes` with the box's
+    // top-left at (x, y); false (nothing drawn) when a glyph cannot be had.
+    [[nodiscard]] bool DrawAtlasText(AtlasText& text, float x, float y, Color color,
+                                     std::uint8_t alpha, std::size_t visibleBytes);
     const CachedText* AcquireText(const std::string& text, const std::string& fontPath, int size,
                                   Color color, int outline, int wrap,
                                   HorizontalAlignment alignment = HorizontalAlignment::Left,
@@ -545,6 +626,14 @@ private:
     float m_displayPixelsPerLogical = 1.0f;
     bool m_clarityCompensation = false;
     TextTextureCache<CachedText> m_textCache;
+    GlyphAtlas m_glyphAtlas;
+    TextTextureCache<AtlasText> m_atlasTexts;
+    bool m_textAtlasEnabled = true;
+    std::uint64_t m_atlasFontGeneration = 0;
+    std::vector<SDL_Vertex> m_atlasVertices;
+    std::vector<int> m_atlasIndices;
+    std::uint64_t m_stringRasters = 0;
+    std::uint64_t m_stringUploadBytes = 0;
     // Counts BeginFrame calls; text drawn in the current frame stays cached.
     std::uint64_t m_frameIndex = 1;
     std::uint64_t m_textRasters = 0;
