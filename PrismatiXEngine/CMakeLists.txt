@@ -585,7 +585,12 @@ target_link_libraries(PrismatiXPackager PRIVATE PrismatiXPackagerSDK PrismatiXRu
 prismatix_configure_target(PrismatiXPackager)
 prismatix_use_pch(PrismatiXPackager PrismatiXPch)
 
-add_executable(PrismatiXPreviewHost Applications/PreviewHostMain.cpp)
+add_executable(PrismatiXPreviewHost
+    Applications/PreviewHostMain.cpp
+    Applications/PreviewHost/PreviewHost.cpp
+    Applications/PreviewHost/PreviewHostApply.cpp
+    Applications/PreviewHost/PreviewHostProject.cpp
+    Applications/PreviewHost/PreviewHostRequests.cpp)
 target_link_libraries(PrismatiXPreviewHost PRIVATE PrismatiXRuntime)
 prismatix_configure_target(PrismatiXPreviewHost)
 prismatix_use_pch(PrismatiXPreviewHost PrismatiXPch)
