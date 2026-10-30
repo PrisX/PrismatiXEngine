@@ -1578,6 +1578,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                              PROPERTIES TIMEOUT 300)
     endif()
 
+    # Times a compiled game's Runtime IR and source map load without a window
+    # (run by hand on a `prismatix build --artifact-only` output; no test).
+    add_executable(PrismatiXRuntimeIrLoadBenchmark Tests/RuntimeIrLoadBenchmark.cpp)
+    target_link_libraries(PrismatiXRuntimeIrLoadBenchmark PRIVATE PrismatiXRuntime)
+    prismatix_configure_target(PrismatiXRuntimeIrLoadBenchmark)
+
     add_executable(PrismatiXSoakTests Tests/SoakTests.cpp)
     target_link_libraries(PrismatiXSoakTests PRIVATE PrismatiXRuntime)
     prismatix_configure_target(PrismatiXSoakTests)
