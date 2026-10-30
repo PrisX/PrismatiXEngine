@@ -1259,7 +1259,13 @@ with `requestAnimationFrame` and throttles hidden tabs itself.
 average and worst frame time per phase, text cache size) and every frame
 whose work takes 25 ms or more; a number instead of `1` sets that hitch
 threshold in milliseconds. A hitch line lists notes such as `text-raster`,
-`sync-texture:<path>` or `save-slot` for what the frame did.
+`glyph-raster`, `sync-texture:<path>` or `save-slot` for what the frame did.
+
+Text without an outline or effects is drawn from a glyph atlas (pages of
+glyphs shared by every string; 32 MiB on desktop, 16 MiB on Android and
+iOS). `PRISMATIX_TEXT_ATLAS=0` draws it from one texture per string again,
+as the Web Players and SDL's software renderer do by default; `1` turns the
+atlas on there.
 
 For a timeline, write a trace and open it in [Perfetto](https://ui.perfetto.dev)
 or `chrome://tracing`:

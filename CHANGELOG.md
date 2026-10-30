@@ -411,6 +411,17 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- Text without an outline or effects is drawn from a glyph atlas: each glyph is
+  rasterized once per font, size and text density into shared 1024x1024
+  pages, and a string is a batch of quads laid out by SDL_ttf exactly as its
+  texture was (same line breaks, alignment, metrics and colours). A
+  scrolled CJK backlog uploads about a quarter of the texture bytes, a
+  wrapped typewriter line no longer re-rasterizes for every character, and
+  it reveals in its final line breaks. Outlined and styled text, vertical
+  text and glyphs larger than a page keep their per-string textures. The
+  Web Players, the WASM Preview and SDL's software renderer keep them too
+  for now; `PRISMATIX_TEXT_ATLAS=0` (or `1`) overrides the choice
+  ([shipping.md](docs/shipping.md#profiling-the-player)).
 - Every release of a game loads the saves of every earlier release. The Player
   refuses only a save of another game (`PXSAVE6115`) or of a save format
   revision newer than it reads; `PXSAVE6111` (same version, unknown

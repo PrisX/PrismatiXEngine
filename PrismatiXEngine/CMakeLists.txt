@@ -1421,6 +1421,13 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.Integration.Runtime.StageGraphParticles LABELS "integration;runtime;graphics;stage;particles;save")
     set_property(SOURCE Tests/Integration/StageGraphParticleIntegrationTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
+    # Glyph atlas text against per-string textures on the software renderer
+    # (headless: no gpu or graphics label).
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID GlyphAtlasText SOURCE Tests/Integration/GlyphAtlasTextTests.cpp
+        NAME PrismatiX.Integration.Text.GlyphAtlas LABELS "integration;runtime;text;atlas")
+    set_property(SOURCE Tests/Integration/GlyphAtlasTextTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+        PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID AssetPreload SOURCE Tests/Integration/AssetPreloadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.AssetPreload LABELS "integration;runtime;graphics;asset;native")

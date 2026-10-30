@@ -8,6 +8,7 @@
 #include "Engine/Platform/Web/WebEffects.h"
 
 #include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_textengine.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -24,9 +26,34 @@ namespace px::graphics {
 namespace {
 #if defined(PRISMATIX_WEB_GL_EFFECTS)
 constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA32;
+// The WebGL effects layer samples canonical RGBA (see
+// CreateWebTextureFromSurface).
+constexpr auto kGlyphAtlasFormat = SDL_PIXELFORMAT_ABGR8888;
 #else
 constexpr auto kTargetFormat = SDL_PIXELFORMAT_RGBA8888;
+constexpr auto kGlyphAtlasFormat = SDL_PIXELFORMAT_ARGB8888;
 #endif
+
+// Strings drawn from the glyph atlas: CPU-side layouts only, so a backlog of
+// thousands of lines stays far below this.
+constexpr std::size_t kAtlasLayoutBudgetBytes = 8u * 1024u * 1024u;
+
+bool TextAtlasByDefault(SDL_Renderer* renderer) {
+    if (const char* value = SDL_getenv("PRISMATIX_TEXT_ATLAS"); value && *value)
+        return std::strcmp(value, "0") != 0;
+#if defined(__EMSCRIPTEN__)
+    // Not yet verified on the WebGL2 and WebGPU Web Players or the WASM
+    // Preview; they keep the per-string textures.
+    (void)renderer;
+    return false;
+#else
+    // SDL's software renderer rounds every quad to whole pixels on its own,
+    // so at fractional scales atlas glyphs may land a pixel from where the
+    // one texture put them; it keeps the per-string textures.
+    const char* name = renderer ? SDL_GetRendererName(renderer) : nullptr;
+    return !name || std::strcmp(name, SDL_SOFTWARE_RENDERER) != 0;
+#endif
+}
 
 SDL_Texture* NativeTexture(const TextureHandle texture) {
     return static_cast<SDL_Texture*>(
@@ -147,7 +174,10 @@ Renderer2D::Renderer2D(SDL_Renderer* renderer, AssetCache& assets,
       m_textCache(DefaultTextCacheBudgetBytes(), [](CachedText& entry) {
           if (entry.texture) SDL_DestroyTexture(entry.texture);
           entry.texture = nullptr;
-      }) {
+      }),
+      m_glyphAtlas(renderer, DefaultGlyphAtlasBudgetBytes(), kGlyphAtlasFormat),
+      m_atlasTexts(kAtlasLayoutBudgetBytes, nullptr),
+      m_textAtlasEnabled(TextAtlasByDefault(renderer)) {
     for (const char* operation : {"none", "fade", "crossfade", "slide-left",
                                   "slide-right", "rule"}) {
         ScreenEffectDefinition definition;
@@ -479,6 +509,9 @@ void Renderer2D::ResetRenderTargets() {
     if (m_frameRecording) return;
     DestroyMaskTargets();
     DestroyFrameTargets();
+    // A device reset loses texture contents too; the atlas pages refill as
+    // text is drawn (its layouts see the epoch change).
+    m_glyphAtlas.Release();
     PX_LOG_INFO("Renderer2D render targets reset; recreating on next frame");
 }
 
@@ -492,6 +525,7 @@ bool Renderer2D::BeginFrame(const Color clearColor) {
     m_frameRecording = true;
     ++m_frameIndex;
     m_frameTextRasters = 0;
+    m_glyphAtlas.BeginFrame(m_frameIndex);
     m_frameDigest = 0xcbf29ce484222325ull;
     MixDigest((static_cast<std::uint64_t>(clearColor.r) << 24) | (clearColor.g << 16) |
               (clearColor.b << 8) | clearColor.a);
@@ -524,6 +558,8 @@ void Renderer2D::EndFrame() {
         profiler.Counter("textCacheKiB", static_cast<double>(m_textCache.Bytes() / 1024u));
         profiler.Counter("textCacheEntries", static_cast<double>(m_textCache.Size()));
         profiler.Counter("textRasters", static_cast<double>(m_frameTextRasters));
+        profiler.Counter("glyphAtlasKiB", static_cast<double>(m_glyphAtlas.Bytes() / 1024u));
+        profiler.Counter("glyphAtlasGlyphs", static_cast<double>(m_glyphAtlas.Glyphs()));
     }
 }
 
@@ -1880,12 +1916,21 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
 
     ++m_textRasters;
     ++m_frameTextRasters;
+    ++m_stringRasters;
+    m_stringUploadBytes += bytes;
     MixDigest(m_textRasters);
     return m_textCache.Insert(key, entry, bytes, m_frameIndex);
 }
 
 void Renderer2D::DrawText(const std::string& text, float x, float y, const std::string& fontPath, int size,
                           Color color, std::uint8_t alpha, int wrap) {
+    if (m_textAtlasEnabled) {
+        if (AtlasText* laid = AcquireAtlasText(text, fontPath, size, wrap, HorizontalAlignment::Left);
+            laid && !laid->unsupported) {
+            if (laid->rasterW <= 0 || laid->rasterH <= 0) return;
+            if (DrawAtlasText(*laid, x, y, color, alpha, std::string::npos)) return;
+        }
+    }
     const CachedText* t = AcquireText(text, fontPath, size, color, 0, wrap);
     if (t) {
         Blit(t->texture, {x, y, static_cast<float>(t->w), static_cast<float>(t->h)}, alpha);
@@ -2170,6 +2215,8 @@ void Renderer2D::ClearTextCache() {
     m_opticalOffsets.clear();
     m_lastOptical.valid = false;
     m_textCache.Clear();
+    m_atlasTexts.Clear();
+    m_glyphAtlas.Clear();
 }
 
 void Renderer2D::SetTextCacheBudget(const std::size_t bytes) {
@@ -2178,6 +2225,279 @@ void Renderer2D::SetTextCacheBudget(const std::size_t bytes) {
 
 std::size_t Renderer2D::DefaultTextCacheBudgetBytes() {
     return (AssetCache::MobileTextureBudget() ? 32u : 64u) * 1024u * 1024u;
+}
+
+std::size_t Renderer2D::DefaultGlyphAtlasBudgetBytes() {
+    return (AssetCache::MobileTextureBudget() ? 16u : 32u) * 1024u * 1024u;
+}
+
+Renderer2D::TextRenderStats Renderer2D::TextStatistics() const {
+    TextRenderStats stats;
+    stats.stringRasters = m_stringRasters;
+    stats.stringUploadBytes = m_stringUploadBytes;
+    stats.stringCacheBytes = m_textCache.Bytes();
+    stats.stringCacheEntries = m_textCache.Size();
+    stats.glyphRasters = m_glyphAtlas.GlyphRasters();
+    stats.glyphUploads = m_glyphAtlas.Uploads();
+    stats.glyphUploadBytes = m_glyphAtlas.UploadBytes();
+    stats.atlasPageEvictions = m_glyphAtlas.PageEvictions();
+    stats.atlasPages = m_glyphAtlas.Pages();
+    stats.atlasBytes = m_glyphAtlas.Bytes();
+    stats.atlasUsedBytes = m_glyphAtlas.UsedBytes();
+    stats.atlasGlyphs = m_glyphAtlas.Glyphs();
+    stats.atlasLayouts = m_atlasTexts.Size();
+    stats.atlasLayoutBytes = m_atlasTexts.Bytes();
+    return stats;
+}
+
+Renderer2D::AtlasText* Renderer2D::AcquireAtlasText(const std::string& text, const std::string& fontPath,
+                                                    const int size, const int wrap,
+                                                    const HorizontalAlignment alignment) {
+    // Glyphs and quads are keyed by font object; closed fonts' pointers may
+    // be reused by the fonts opened next.
+    if (m_assets.FontGeneration() != m_atlasFontGeneration) {
+        m_atlasFontGeneration = m_assets.FontGeneration();
+        m_atlasTexts.Clear();
+        m_glyphAtlas.Clear();
+    }
+    // The colour is in the vertices, so every colour shares one layout.
+    const TextCacheKey key{
+        .text = text,
+        .font = fontPath,
+        .size = size,
+        .wrap = wrap,
+        .supersample = m_effectiveTextSupersample,
+        .alignment = static_cast<int>(alignment),
+    };
+    if (AtlasText* cached = m_atlasTexts.Find(key, m_frameIndex)) return cached;
+    std::string drawable = text::MakeDrawable(text);
+    while (!drawable.empty() && drawable.back() == '\n') drawable.pop_back();
+    AtlasText entry;
+    if (!drawable.empty() && !LayoutAtlasText(drawable, fontPath, size, wrap, alignment, entry))
+        return nullptr;
+    const std::size_t bytes = sizeof(AtlasText) + text.size() + fontPath.size() +
+                              entry.quads.size() * (sizeof(AtlasQuad) + sizeof(void*));
+    return m_atlasTexts.Insert(key, std::move(entry), bytes, m_frameIndex);
+}
+
+// Lays the text out with SDL_ttf exactly as AcquireText rasterizes it:
+// TTF_RenderText_Blended_Wrapped and a TTF_Text share GetWrappedLines and the
+// glyph placement of each line, and the text's draw operations say where each
+// glyph image goes. A single unbroken line is sized like
+// TTF_RenderText_Blended (which neither trims trailing blanks nor aligns).
+bool Renderer2D::LayoutAtlasText(const std::string& drawable, const std::string& fontPath, const int size,
+                                 const int wrap, const HorizontalAlignment alignment, AtlasText& out) {
+    const int ss = m_effectiveTextSupersample;
+    TTF_Font* font = m_assets.Font(fontPath, size * ss, 0);
+    if (!font) return false;
+    m_textLayout.ConfigureFont(font, drawable);
+    const bool lines = wrap != 0 || drawable.find('\n') != std::string::npos;
+    int width = 0, height = 0;
+    // A text the texture path cannot rasterize draws nothing here either.
+    if (!lines && (!TTF_GetStringSize(font, drawable.c_str(), drawable.size(), &width, &height) || width <= 0))
+        return true;
+    const auto wrapAlignment = !lines ? TTF_HORIZONTAL_ALIGN_LEFT
+                               : alignment == HorizontalAlignment::Center ? TTF_HORIZONTAL_ALIGN_CENTER
+                               : alignment == HorizontalAlignment::Right  ? TTF_HORIZONTAL_ALIGN_RIGHT
+                                                                          : TTF_HORIZONTAL_ALIGN_LEFT;
+    TTF_SetFontWrapAlignment(font, wrapAlignment);
+    TTF_Text* shaped = TTF_CreateText(nullptr, font, drawable.c_str(), drawable.size());
+    bool laid = shaped != nullptr;
+    if (laid && wrap > 0) laid = TTF_SetTextWrapWidth(shaped, wrap * ss);
+    if (laid) laid = TTF_UpdateText(shaped);
+    if (laid && lines) laid = TTF_GetTextSize(shaped, &width, &height);
+    if (laid && width > 0 && height > 0) {
+        // Draw operations give each glyph's offset within its line; the
+        // clusters give the lines' starts. A glyph's line is the nearest (by
+        // its middle) that has a cluster at that start plus its offset.
+        const TTF_TextData& data = *shaped->internal;
+        const int lineCount = std::max(1, shaped->num_lines);
+        constexpr int kNoStart = std::numeric_limits<int>::max();
+        std::vector<int> lineStart(static_cast<std::size_t>(lineCount), kNoStart);
+        std::unordered_set<std::uint64_t> clusterStarts;
+        const auto startKey = [](const int line, const int offset) {
+            return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(line)) << 32) |
+                   static_cast<std::uint32_t>(offset);
+        };
+        for (int index = 0; index < data.num_clusters; ++index) {
+            const TTF_SubString& cluster = data.clusters[index];
+            if (cluster.line_index < 0 || cluster.line_index >= lineCount) continue;
+            int& start = lineStart[static_cast<std::size_t>(cluster.line_index)];
+            start = std::min(start, cluster.offset);
+            clusterStarts.insert(startKey(cluster.line_index, cluster.offset));
+        }
+        const float skip = static_cast<float>(std::max(1, TTF_GetFontLineSkip(font)));
+        const float lineHeight = static_cast<float>(TTF_GetFontHeight(font));
+        out.quads.reserve(static_cast<std::size_t>(std::max(0, data.num_ops)));
+        for (int index = 0; index < data.num_ops; ++index) {
+            const TTF_DrawOperation& op = data.ops[index];
+            if (op.cmd == TTF_DRAW_COMMAND_FILL) {
+                out.unsupported = true;
+                continue;
+            }
+            if (op.cmd != TTF_DRAW_COMMAND_COPY) continue;
+            const TTF_CopyOperation& copy = op.copy;
+            int line = 0;
+            if (lineCount > 1) {
+                const float middle = static_cast<float>(copy.dst.y) + static_cast<float>(copy.dst.h) * 0.5f;
+                const int estimate =
+                    std::clamp(static_cast<int>(std::floor(middle / skip)), 0, lineCount - 1);
+                line = estimate;
+                float nearest = std::numeric_limits<float>::max();
+                for (int candidate = std::max(0, estimate - 1);
+                     candidate <= std::min(lineCount - 1, estimate + 1); ++candidate) {
+                    const int start = lineStart[static_cast<std::size_t>(candidate)];
+                    if (start == kNoStart || !clusterStarts.contains(startKey(candidate, start + copy.text_offset)))
+                        continue;
+                    const float distance =
+                        std::abs(middle - (static_cast<float>(candidate) * skip + lineHeight * 0.5f));
+                    if (distance < nearest) {
+                        nearest = distance;
+                        line = candidate;
+                    }
+                }
+            }
+            const int start = lineStart[static_cast<std::size_t>(line)];
+            AtlasQuad quad;
+            quad.font = copy.glyph_font;
+            quad.glyph = copy.glyph_index;
+            quad.byte = static_cast<std::uint32_t>(std::max(0, (start == kNoStart ? 0 : start) + copy.text_offset));
+            quad.dx = copy.dst.x;
+            quad.dy = copy.dst.y;
+            quad.w = copy.src.w;
+            quad.h = copy.src.h;
+            quad.sx = copy.src.x;
+            quad.sy = copy.src.y;
+            // Clipped to the box, as the texture clipped it.
+            if (quad.dx < 0) {
+                quad.sx -= quad.dx;
+                quad.w += quad.dx;
+                quad.dx = 0;
+            }
+            if (quad.dy < 0) {
+                quad.sy -= quad.dy;
+                quad.h += quad.dy;
+                quad.dy = 0;
+            }
+            quad.w = std::min(quad.w, width - quad.dx);
+            quad.h = std::min(quad.h, height - quad.dy);
+            if (quad.w > 0 && quad.h > 0) out.quads.push_back(quad);
+        }
+    }
+    if (shaped) TTF_DestroyText(shaped);
+    TTF_SetFontWrapAlignment(font, TTF_HORIZONTAL_ALIGN_LEFT);
+    if (!laid) return false;
+    if (width <= 0 || height <= 0) {
+        out.quads.clear();
+        return true;
+    }
+    out.rasterW = width;
+    out.rasterH = height;
+    out.w = width / ss;
+    out.h = height / ss;
+    return true;
+}
+
+bool Renderer2D::ResolveAtlasText(AtlasText& text) {
+    if (text.unsupported) return false;
+    if (text.epoch == m_glyphAtlas.Epoch()) {
+        for (const int page : text.pages) m_glyphAtlas.Touch(page, m_frameIndex);
+        return true;
+    }
+    // Pages drawn this frame are never evicted, and every slot acquired
+    // here marks its page drawn, so later acquisitions cannot invalidate
+    // earlier ones.
+    const std::uint64_t rasters = m_glyphAtlas.GlyphRasters();
+    text.slots.assign(text.quads.size(), nullptr);
+    text.pages.clear();
+    bool complete = true;
+    for (std::size_t index = 0; index < text.quads.size(); ++index) {
+        const AtlasQuad& quad = text.quads[index];
+        const GlyphAtlas::Slot* slot = m_glyphAtlas.Acquire(quad.font, quad.glyph, m_frameIndex);
+        if (!slot) {
+            // Too large for a page: the per-string path draws this text
+            // from now on.
+            text.unsupported = m_glyphAtlas.Oversized(quad.font, quad.glyph);
+            complete = false;
+            break;
+        }
+        text.slots[index] = slot;
+        if (std::find(text.pages.begin(), text.pages.end(), slot->page) == text.pages.end())
+            text.pages.push_back(slot->page);
+    }
+    m_glyphAtlas.Flush();
+    if (m_glyphAtlas.GlyphRasters() != rasters) {
+        // New pixels in pages other strings share: the frame changed.
+        ++m_textRasters;
+        ++m_frameTextRasters;
+        MixDigest(m_textRasters);
+    }
+    text.epoch = complete ? m_glyphAtlas.Epoch() : 0;
+    return complete;
+}
+
+// The quads map the glyph images exactly as the per-string texture mapped its
+// pixels: raster pixel p of the box lands at x + p * w / rasterW (the
+// texture's logical size is its raster size divided by the supersample,
+// rounded down). Each quad takes one pixel of its glyph's transparent margin
+// so linear filtering fades its edge as the texture's neighbouring pixels did;
+// a side cut by the box has none, as the texture's edge had none.
+bool Renderer2D::DrawAtlasText(AtlasText& text, const float x, const float y, const Color color,
+                               const std::uint8_t alpha, const std::size_t visibleBytes) {
+    if (!ResolveAtlasText(text)) return false;
+    if (text.rasterW <= 0 || text.rasterH <= 0) return true;
+    const float scaleX = static_cast<float>(text.w) / static_cast<float>(text.rasterW);
+    const float scaleY = static_cast<float>(text.h) / static_cast<float>(text.rasterH);
+    const Color tint = m_transformStack.back().modulate;
+    const float opacity = static_cast<float>(color.a) / 255.0f * static_cast<float>(alpha) / 255.0f *
+                          static_cast<float>(tint.a) / 255.0f;
+    const auto channel = [](const std::uint8_t value, const std::uint8_t by) {
+        return static_cast<float>(value) / 255.0f * static_cast<float>(by) / 255.0f;
+    };
+    // Coverage glyphs take the text colour; colour glyphs (emoji) keep their
+    // own, as TTF_RenderText_Blended keeps them.
+    const SDL_FColor fill{channel(color.r, tint.r), channel(color.g, tint.g), channel(color.b, tint.b), opacity};
+    const SDL_FColor own{channel(255, tint.r), channel(255, tint.g), channel(255, tint.b), opacity};
+    constexpr float kTexel = 1.0f / static_cast<float>(GlyphAtlas::kPageSize);
+    constexpr int kMargin = GlyphAtlas::kQuadMargin;
+    // One batch per page: glyphs of one colour composite the same in any order.
+    for (const int page : text.pages) {
+        m_atlasVertices.clear();
+        m_atlasIndices.clear();
+        SDL_Texture* texture = nullptr;
+        for (std::size_t index = 0; index < text.quads.size(); ++index) {
+            const AtlasQuad& quad = text.quads[index];
+            const GlyphAtlas::Slot& slot = *text.slots[index];
+            if (slot.page != page || quad.byte >= visibleBytes) continue;
+            texture = slot.texture;
+            slot.lastFrame = m_frameIndex;
+            const int left = quad.sx == 0 ? kMargin : 0, top = quad.sy == 0 ? kMargin : 0;
+            const int right = quad.sx + quad.w >= slot.w ? kMargin : 0;
+            const int bottom = quad.sy + quad.h >= slot.h ? kMargin : 0;
+            const float x0 = x + static_cast<float>(quad.dx - left) * scaleX;
+            const float x1 = x + static_cast<float>(quad.dx + quad.w + right) * scaleX;
+            const float y0 = y + static_cast<float>(quad.dy - top) * scaleY;
+            const float y1 = y + static_cast<float>(quad.dy + quad.h + bottom) * scaleY;
+            const float u0 = static_cast<float>(slot.x + quad.sx - left) * kTexel;
+            const float u1 = static_cast<float>(slot.x + quad.sx + quad.w + right) * kTexel;
+            const float v0 = static_cast<float>(slot.y + quad.sy - top) * kTexel;
+            const float v1 = static_cast<float>(slot.y + quad.sy + quad.h + bottom) * kTexel;
+            const SDL_FColor tone = slot.color ? own : fill;
+            const Vec2 p0 = TransformPoint({x0, y0}), p1 = TransformPoint({x1, y0}),
+                       p2 = TransformPoint({x1, y1}), p3 = TransformPoint({x0, y1});
+            const int first = static_cast<int>(m_atlasVertices.size());
+            m_atlasVertices.push_back({{p0.x, p0.y}, tone, {u0, v0}});
+            m_atlasVertices.push_back({{p1.x, p1.y}, tone, {u1, v0}});
+            m_atlasVertices.push_back({{p2.x, p2.y}, tone, {u1, v1}});
+            m_atlasVertices.push_back({{p3.x, p3.y}, tone, {u0, v1}});
+            m_atlasIndices.insert(m_atlasIndices.end(),
+                                  {first, first + 1, first + 2, first, first + 2, first + 3});
+        }
+        if (!m_atlasIndices.empty())
+            RenderGeometry(texture, m_atlasVertices.data(), static_cast<int>(m_atlasVertices.size()),
+                           m_atlasIndices.data(), static_cast<int>(m_atlasIndices.size()));
+    }
+    return true;
 }
 
 void Renderer2D::SetTextSupersample(int factor) {
@@ -2275,6 +2595,44 @@ void Renderer2D::DrawTextInRect(const std::string& text, const Rect& bounds,
             ? OpticalCenterOffset(opticalReference.empty() ? std::string_view(text) : opticalReference,
                                   fontPath, size)
             : 0.0f;
+    if (m_textAtlasEnabled && outlineSize <= 0 && !effects.Any()) {
+        if (AtlasText* laid = AcquireAtlasText(text, fontPath, size, wrapWidth, horizontal);
+            laid && !laid->unsupported) {
+            if (laid->rasterW <= 0 || laid->rasterH <= 0) return;
+            // A typewriter shows the glyphs of the clusters it has reached,
+            // in place in the whole text's layout, wrapped or not.
+            std::size_t visible = std::string::npos;
+            if (revealBytes < text.size()) {
+                std::string full = text::MakeDrawable(text);
+                while (!full.empty() && full.back() == '\n') full.pop_back();
+                std::string shown = text::MakeDrawable(std::string_view(text).substr(0, revealBytes));
+                while (!shown.empty() && (shown.back() == '\n' || shown.back() == ' ' || shown.back() == '\t'))
+                    shown.pop_back();
+                if (full.compare(0, shown.size(), shown) != 0) {
+                    DrawTextInRect(text.substr(0, revealBytes), bounds, fontPath, size, color, horizontal,
+                                   vertical, wrap, alpha, outlineSize, outlineColor, newlinesOnly,
+                                   opticalReference, effects);
+                    return;
+                }
+                if (shown.empty()) return;
+                visible = shown.size();
+            }
+            float x = bounds.x, y = bounds.y;
+            if (horizontal == HorizontalAlignment::Center)
+                x += (bounds.w - laid->w) * .5f;
+            else if (horizontal == HorizontalAlignment::Right)
+                x += bounds.w - laid->w;
+            if (vertical == VerticalAlignment::Center)
+                y += (bounds.h - laid->h) * .5f + optical;
+            else if (vertical == VerticalAlignment::Bottom)
+                y += bounds.h - laid->h;
+            const float above = std::max(0.0f, -optical), below = std::max(0.0f, optical);
+            PushClip({bounds.x, bounds.y - above, bounds.w, bounds.h + above + below});
+            const bool drawn = DrawAtlasText(*laid, x, y, color, alpha, visible);
+            PopClip();
+            if (drawn) return;
+        }
+    }
     const CachedText* t = AcquireText(text, fontPath, size, color, 0, wrapWidth, horizontal);
     if (!t) return;
     // A typewriter shows the start of the text. The whole text is laid out
