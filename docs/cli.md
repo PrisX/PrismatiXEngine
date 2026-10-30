@@ -187,6 +187,8 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--preview-host <file>` | PrismatiXPreviewHost executable to use (env PRISMATIX_PREVIEW_HOST) |
 
+<!-- doc-test: exit 1 "prismatix dev my-game --at chapter2:120" — a project made by create has no chapter2 scene -->
+<!-- doc-test: exit 1 "prismatix dev --route settings" — a project made by create registers only splash and title until eject ui settings -->
 ```bash
 prismatix dev   # the project in this folder
 prismatix dev my-game --at chapter2:120   # start at a line; also a label or Story/zh-TW/chapter2.pxstory:120
@@ -233,6 +235,9 @@ project's package manager, for pack --target web; --check only reports whether i
 | `--title <title>` | scene: its title |
 | `--check` | platform, web-player: only report what is installed (needs web-player or platform) |
 
+<!-- doc-test: skip "prismatix add character hero --from art/hero" — without --name the display name equals the alias, which the Packager refuses (PXCHAR1027) though validate accepts it -->
+<!-- doc-test: exit 1 "prismatix add scene chapter2 --chapter chapter-1 --title" — a project made by create has a single Story/main.pxstory and no story index (chapter-1) yet -->
+<!-- doc-test: skip "prismatix add platform linux-x64" — downloads that platform's runtime package from the npm registry -->
 ```bash
 prismatix add character hero --from art/hero
 prismatix add scene chapter2 --chapter chapter-1 --title "After school"
@@ -468,6 +473,9 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
 
+<!-- doc-test: skip "prismatix play --dev" — starts the game in a window -->
+<!-- doc-test: skip "prismatix run --at chapter2:after_school" — starts the game in a window -->
+<!-- doc-test: skip "prismatix run" — starts the game in a window -->
 ```bash
 prismatix play --dev   # build quickly and play on this computer
 prismatix run --at chapter2:after_school   # open the real game at a label
@@ -515,6 +523,8 @@ advanceUntil, choose, waitFor, screenshot, save, load, setting, route, resource,
 | `--working-directory <dir>` | The Player's working folder |
 | `--keep-data` | Keep each journey's user data |
 
+<!-- doc-test: skip "prismatix test" — plays the journeys in the QA Player's window -->
+<!-- doc-test: skip "prismatix test tests/journeys/choice.ts --keep-data" — plays the journeys in the QA Player's window -->
 ```bash
 prismatix test   # every tests/journeys/* script
 prismatix test tests/journeys/choice.ts --keep-data
@@ -683,6 +693,8 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
 
+<!-- doc-test: skip "prismatix pack --platform all --archive" — needs every other platform's runtime (prismatix add platform, from the npm registry) -->
+<!-- doc-test: skip "prismatix pack -t web" — needs the Web Player, which prismatix add web-player downloads -->
 ```bash
 prismatix pack --platform all --archive   # every desktop platform, zipped
 prismatix pack --artifact .prismatix/artifact --check   # validate without writing a distribution
@@ -934,6 +946,7 @@ by default; or win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwi
 | `--undo` | yank: restore the version |
 | `--reason <text>` | yank: why |
 
+<!-- doc-test: skip "prismatix extension add owner/name" — owner/name stands for a published package -->
 ```bash
 prismatix extension create my-fx --command greet
 prismatix extension add owner/name   # install a shared extension

@@ -99,7 +99,10 @@ export interface CommandSpec {
   readonly usage: readonly string[];
   /** Paragraphs of `<command> --help`, one string per line. */
   readonly description?: readonly string[];
-  readonly examples?: readonly (readonly [command: string, note: string])[];
+  // The optional third element is the example's annotation for
+  // packages/cli/test/docs-examples.test.ts, which runs the examples of
+  // docs/cli.md: "skip: <why it cannot run there>" or "exit <n>: <why>".
+  readonly examples?: readonly (readonly [command: string, note: string, docTest?: string])[];
   readonly args?: readonly ArgSpec[];
   readonly subcommands?: readonly SubcommandSpec[];
   /** The error for a wrong subcommand or argument count. */
@@ -356,8 +359,10 @@ export const commands: readonly CommandSpec[] = [
     ],
     examples: [
       ["prismatix dev", "the project in this folder"],
-      ["prismatix dev my-game --at chapter2:120", "start at a line; also a label or Story/zh-TW/chapter2.pxstory:120"],
-      ["prismatix dev --route settings", "show that registered screen instead of the title"],
+      ["prismatix dev my-game --at chapter2:120", "start at a line; also a label or Story/zh-TW/chapter2.pxstory:120",
+        "exit 1: a project made by create has no chapter2 scene"],
+      ["prismatix dev --route settings", "show that registered screen instead of the title",
+        "exit 1: a project made by create registers only splash and title until eject ui settings"],
     ],
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
@@ -391,9 +396,12 @@ export const commands: readonly CommandSpec[] = [
       "project's package manager, for pack --target web; --check only reports whether it is there.",
     ],
     examples: [
-      ["prismatix add character hero --from art/hero", ""],
-      ["prismatix add scene chapter2 --chapter chapter-1 --title \"After school\"", ""],
-      ["prismatix add platform linux-x64", "then pack --platform linux-x64"],
+      ["prismatix add character hero --from art/hero", "",
+        "skip: without --name the display name equals the alias, which the Packager refuses (PXCHAR1027) though validate accepts it"],
+      ["prismatix add scene chapter2 --chapter chapter-1 --title \"After school\"", "",
+        "exit 1: a project made by create has a single Story/main.pxstory and no story index (chapter-1) yet"],
+      ["prismatix add platform linux-x64", "then pack --platform linux-x64",
+        "skip: downloads that platform's runtime package from the npm registry"],
     ],
     subcommands: [
       {name: "character", summary: "Register a character from a folder of expression images", args: [{name: "alias", kind: "string"}]},
@@ -560,9 +568,9 @@ export const commands: readonly CommandSpec[] = [
       "    the Player's steps in ms up to the first frame at the line).",
     ],
     examples: [
-      ["prismatix play --dev", "build quickly and play on this computer"],
-      ["prismatix run --at chapter2:after_school", "open the real game at a label"],
-      ["prismatix run", "build the full distribution and play it"],
+      ["prismatix play --dev", "build quickly and play on this computer", "skip: starts the game in a window"],
+      ["prismatix run --at chapter2:after_school", "open the real game at a label", "skip: starts the game in a window"],
+      ["prismatix run", "build the full distribution and play it", "skip: starts the game in a window"],
     ],
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
@@ -583,7 +591,10 @@ export const commands: readonly CommandSpec[] = [
     summary: "Run journey scripts against a packaged QA Player",
     usage: ["prismatix test [journey...] [options]"],
     description: testHelp.slice(3),
-    examples: [["prismatix test", "every tests/journeys/* script"], ["prismatix test tests/journeys/choice.ts --keep-data", ""]],
+    examples: [
+      ["prismatix test", "every tests/journeys/* script", "skip: plays the journeys in the QA Player's window"],
+      ["prismatix test tests/journeys/choice.ts --keep-data", "", "skip: plays the journeys in the QA Player's window"],
+    ],
     args: [{name: "journey", kind: "path", optional: true, variadic: true}],
     options: [
       project(),
@@ -677,9 +688,11 @@ export const commands: readonly CommandSpec[] = [
       ...transcodeNote,
     ],
     examples: [
-      ["prismatix pack --platform all --archive", "every desktop platform, zipped"],
+      ["prismatix pack --platform all --archive", "every desktop platform, zipped",
+        "skip: needs every other platform's runtime (prismatix add platform, from the npm registry)"],
       ["prismatix pack --artifact .prismatix/artifact --check", "validate without writing a distribution"],
-      ["prismatix pack -t web", "browser version (docs/web-export.md)"],
+      ["prismatix pack -t web", "browser version (docs/web-export.md)",
+        "skip: needs the Web Player, which prismatix add web-player downloads"],
     ],
     args: [{name: "project", kind: "dir", optional: true}],
     options: [
@@ -819,7 +832,7 @@ export const commands: readonly CommandSpec[] = [
     description: [...extensionHelp.slice(9), ...sharingHelp.filter((line) => !line.startsWith("prismatix") && !line.startsWith("    ["))],
     examples: [
       ["prismatix extension create my-fx --command greet", ""],
-      ["prismatix extension add owner/name", "install a shared extension"],
+      ["prismatix extension add owner/name", "install a shared extension", "skip: owner/name stands for a published package"],
       ["prismatix extension pack my-fx --owner me", ""],
     ],
     subcommands: [

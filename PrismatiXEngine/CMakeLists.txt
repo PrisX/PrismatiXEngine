@@ -1185,6 +1185,31 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set_tests_properties(PrismatiX.CLI.NativeOverlay PROPERTIES
             ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>"
             LABELS "native;e2e;packager;overlay;cli" TIMEOUT 600 PROCESSORS 2)
+        # The engine's test extension packed, published to a local registry
+        # stand-in, added to another project, validated, built and played in
+        # this build's PreviewHost (packages/cli/test/extension-roundtrip.test.ts).
+        # The PreviewHost runs on SDL's dummy video driver and software
+        # renderer, so this needs no display or GPU.
+        add_test(NAME PrismatiX.CLI.ExtensionRoundTrip
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/extension-roundtrip.test.js"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli")
+        set_tests_properties(PrismatiX.CLI.ExtensionRoundTrip PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>"
+            LABELS "sdk;contract;extension;cli;preview" TIMEOUT 300)
+        # The shell examples of docs/getting-started.md, cli.md,
+        # extensions-sharing.md and shipping.md run against the CLI, with this
+        # build's Packager, Player and PreviewHost for the lines that need them
+        # (packages/cli/test/docs-examples.test.ts). Native tools run on SDL's
+        # dummy video driver and software renderer; the Player is only packed,
+        # never started.
+        add_test(NAME PrismatiX.Docs.Examples
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/docs-examples.test.js"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli")
+        set_tests_properties(PrismatiX.Docs.Examples PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>;PRISMATIX_NATIVE_PREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>"
+            LABELS "docs;cli;contract;packager" TIMEOUT 900 PROCESSORS 2)
         if(WIN32)
             # A project more than 300 characters deep is validated, previewed,
             # played and packed, and a game whose data passes 260 characters
@@ -1377,6 +1402,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID SaveLoad SOURCE Tests/Integration/SaveLoadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.SaveLoad LABELS "integration;runtime;save")
+    # Saves, settings and profiles of every released format revision
+    # (Tests/Data/SaveCompat/formats.json) load, migrate and continue; a
+    # format change without a new revision, its golden files and a migration
+    # fails here.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID SaveFormatCompatibility SOURCE Tests/Integration/SaveFormatCompatibilityTests.cpp
+        NAME PrismatiX.Integration.Runtime.SaveFormatCompatibility
+        LABELS "integration;runtime;save;compatibility;contract"
+        DEFINITIONS PRISMATIX_SAVE_COMPAT_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/SaveCompat")
     prismatix_add_simple_test(
         PrismatiXVmRegistryTests
         Tests/VmRegistryTests.cpp
@@ -1470,6 +1504,11 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID AssetPreload SOURCE Tests/Integration/AssetPreloadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.AssetPreload LABELS "integration;runtime;graphics;asset;native")
+    # The adapter the GPU tests draw on, checked against the one CI pins
+    # (.github/actions/native-tests: lavapipe, WARP or the VM's Metal).
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID GpuAdapterProbe SOURCE Tests/Integration/GpuAdapterProbeTests.cpp
+        NAME PrismatiX.Integration.Graphics.AdapterProbe LABELS "integration;graphics;gpu;native;adapter")
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID Accessibility SOURCE Tests/Integration/AccessibilityIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.Accessibility LABELS "integration;runtime;ui;accessibility")

@@ -73,6 +73,8 @@ jobs:
           build-dir: out/ci/sdk-clang
           visual-output-dir: out/ci/visual/linux
           sanitizers: ${{ matrix.sanitizers }}
+          # Mesa lavapipe: Vulkan on the CPU (llvmpipe).
+          gpu-adapter: llvmpipe
       - uses: ./.github/actions/runtime-bundle
         with:
           build-dir: out/ci/sdk-clang
@@ -160,6 +162,8 @@ jobs:
         with:
           build-dir: out/ci/sdk-msvc
           visual-output-dir: out/ci/visual/windows
+          # Direct3D 12 on WARP: the only adapter of a GPU-less Windows VM.
+          gpu-adapter: Microsoft Basic Render Driver
       - name: Publish Windows GPU visual matrix
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -274,6 +278,8 @@ jobs:
           - runner: macos-15
             architecture: arm64
             triplet: arm64-osx
+            # The VM's paravirtual Metal device.
+            gpu-adapter: Apple
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -290,6 +296,7 @@ jobs:
           build-dir: out/ci/sdk-apple-clang
           visual-output-dir: out/ci/visual/macos
           exclude-labels: ${{ matrix.exclude-labels }}
+          gpu-adapter: ${{ matrix.gpu-adapter }}
       - uses: ./.github/actions/runtime-bundle
         with:
           build-dir: out/ci/sdk-apple-clang
@@ -350,6 +357,8 @@ jobs:
             triplet: arm64-linux
             c-compiler: clang
             cxx-compiler: clang++
+            gpu-adapter: llvmpipe
+          # No expected adapter: the probe reports what Windows on Arm offers.
           - platform: win32-arm64
             runner: windows-11-arm
             triplet: arm64-windows
@@ -370,6 +379,7 @@ jobs:
         with:
           build-dir: out/ci/sdk-arm64
           visual-output-dir: out/ci/visual/${{ matrix.platform }}
+          gpu-adapter: ${{ matrix.gpu-adapter }}
       - uses: ./.github/actions/runtime-bundle
         with:
           build-dir: out/ci/sdk-arm64

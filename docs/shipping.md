@@ -184,6 +184,7 @@ macOS and Linux have their own conventions and ignore `layout`:
   on a Mac you can also do it yourself after `pack`, with your Apple
   Developer account:
 
+  <!-- doc-test: skip — signs and notarizes on macOS with an Apple Developer ID (codesign, ditto, xcrun) -->
   ```sh
   codesign --force --deep --options runtime --timestamp \
     --sign "Developer ID Application: Your Name (TEAMID)" "dist/Hikari/Hikari.app"
@@ -510,6 +511,8 @@ names others. Any computer packs for any of `win32-x64`, `win32-arm64`
 (Windows on Arm), `linux-x64`, `linux-arm64`, `darwin-x64` (Intel Macs) and
 `darwin-arm64` (Apple silicon):
 
+<!-- doc-test: skip "prismatix add platform" — downloads the runtime packages from the npm registry -->
+<!-- doc-test: skip "prismatix pack my-game --platform" — needs the other platforms' runtimes that add platform downloads -->
 ```bash
 prismatix add platform darwin-arm64 linux-x64     # once per project and CLI version
 prismatix pack my-game --platform win32-x64,darwin-arm64,linux-x64
@@ -565,6 +568,7 @@ another version is never used.
 for. Behind a proxy or private registry, download the tarball with npm's own
 configuration and install that file:
 
+<!-- doc-test: skip — downloads the runtime package from the npm registry -->
 ```bash
 npm pack @prismatix/native-darwin-arm64@0.1.0
 prismatix add platform darwin-arm64 --from prismatix-native-darwin-arm64-0.1.0.tgz
@@ -818,6 +822,7 @@ names another game ID stops the pack. See [save migrations](#save-migration-anch
 To publish a standalone new version in a different directory while retaining
 compatible saves from an earlier distribution, name that intact distribution:
 
+<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output release/v1 -->
 ```bash
 prismatix pack my-game --artifact my-game/.prismatix/artifact --previous-package release/v1 --output release/v2
 ```
@@ -866,6 +871,8 @@ Each packaged distribution now includes `Package/content-index.json`, a
 per-resource URI, SHA-256, source-size, and owning-archive inventory. To
 compare two complete distributions, run:
 
+<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output path/to/old-distribution -->
+<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output path/to/new-distribution -->
 ```sh
 prismatix plan-patch --base path/to/old-distribution --target path/to/new-distribution --json
 ```
@@ -886,6 +893,10 @@ must include the new index.
 For a small update between two complete, CLI-owned distributions, create a
 whole-file delta bundle and explicitly apply it:
 
+<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output path/to/v1 -->
+<!-- doc-test: setup prismatix eject ui hud -->
+<!-- doc-test: setup prismatix build my-game --artifact-only --output path/to/artifact-v2 -->
+<!-- doc-test: setup prismatix pack my-game --artifact path/to/artifact-v2 --output path/to/v2 -->
 ```sh
 prismatix create-patch --base path/to/v1 --target path/to/v2 --output path/to/update-v1-v2
 prismatix apply-patch --base path/to/v1 --patch path/to/update-v1-v2 --output path/to/updated-game
@@ -928,6 +939,7 @@ the unique signed, exact-base update chain. Filenames do not control order.
 
 ### Publishing a signed update
 
+<!-- doc-test: skip — path/to/... stand for two signed releases built from two artifacts; PrismatiX.CLI.NativeOverlay (packages/cli/test/overlay-command.test.ts) runs this flow with the native Packager -->
 ```sh
 prismatix overlay-keygen --private path/to/private-key.txt --public path/to/public-key.txt
 prismatix pack game --artifact path/to/artifact --publisher-key path/to/public-key.txt --output path/to/v1
@@ -939,6 +951,7 @@ prismatix verify-overlay --base path/to/v1 --patch path/to/patch.pdx --require-s
 For a content-only update, the complete v2 distribution is optional. A
 published artifact can supply the target inventory directly:
 
+<!-- doc-test: skip — needs the signed release and key of the block above; PrismatiX.CLI.NativeOverlay runs this flow -->
 ```sh
 prismatix create-overlay --base path/to/v1 --artifact path/to/updated-artifact --output path/to/patch.pdx --signing-key path/to/private-key.txt
 prismatix verify-overlay --base path/to/v1 --patch path/to/patch.pdx --require-signature
@@ -947,6 +960,7 @@ prismatix verify-overlay --base path/to/v1 --patch path/to/patch.pdx --require-s
 To see the exact number of changed/removed resources and changed raw bytes
 before allocating patch disk space, use the same artifact with `--check`:
 
+<!-- doc-test: skip — needs the signed release and key of the block above; PrismatiX.CLI.NativeOverlay runs this flow -->
 ```sh
 prismatix create-overlay --base path/to/v1 --artifact path/to/updated-artifact --check --signing-key path/to/private-key.txt
 ```
@@ -968,6 +982,7 @@ To publish `patch2.pdx` without a complete v2, put the signed `patch.pdx`
 in a directory of prior updates and use its verified target as the next
 base. The new output must be outside the installed base and artifact:
 
+<!-- doc-test: skip — needs earlier updates and a third artifact; PrismatiX.CLI.NativeOverlay runs chained overlays -->
 ```sh
 prismatix create-overlay --base path/to/v1 --updates-dir path/to/prior-updates --artifact path/to/artifact-v3 --output path/to/patch2.pdx --signing-key path/to/private-key.txt
 prismatix verify-overlay --base path/to/v1 --updates-dir path/to/prior-updates --patch path/to/patch2.pdx --require-signature
@@ -1044,6 +1059,7 @@ Keep its game ID, Engine version, publisher key, content version, save version,
 and persistence identity the same. The optional target can add or replace
 resources and routes. For example, after v2 is the latest main version:
 
+<!-- doc-test: skip — needs a release with an optional adult pack; PrismatiX.CLI.NativeOverlay runs optional overlays -->
 ```sh
 prismatix create-overlay --base path/to/v2 --target path/to/v2-with-adult --output path/to/adult.pdx --signing-key path/to/private-key.txt --optional-id adult
 ```
@@ -1249,6 +1265,7 @@ newer build changed that file. A different augmentation owner cannot replace
 another owner's file. The CLI also rejects duplicate targets and its reserved
 ownership files.
 
+<!-- doc-test: skip "prismatix augment" — needs an artifact-augment.json manifest like the one above -->
 ```bash
 prismatix build my-game --artifact-only --output my-game/.prismatix/artifact
 prismatix augment my-game --artifact my-game/.prismatix/artifact --manifest my-game/artifact-augment.json
@@ -1352,6 +1369,7 @@ threshold in milliseconds. A hitch line lists notes such as `text-raster`,
 For a timeline, write a trace and open it in [Perfetto](https://ui.perfetto.dev)
 or `chrome://tracing`:
 
+<!-- doc-test: skip — starts the game in a window -->
 ```sh
 PrismatiXPlayer --profile-trace trace.json
 PRISMATIX_PROFILE_TRACE=trace.json PrismatiXPlayer   # same, e.g. from prismatix run
@@ -1375,6 +1393,7 @@ throws, so a build can be checked screen by screen without clicking through
 it. Pack with the QA Player, which answers the test interface (the shipped
 Player has none of it):
 
+<!-- doc-test: skip — <runtime> stands for the runtime folder, and prismatix test plays the journeys in the QA Player's window -->
 ```bash
 prismatix pack . --output dist/qa --player <runtime>/PrismatiXPlayerQA.exe
 prismatix test --package dist/qa
@@ -1633,6 +1652,7 @@ This page covers phases A0–A2 of the Android plan in the
 
 ### Build `libmain.so`
 
+<!-- doc-test: skip — builds the Android Player with the Android NDK -->
 ```sh
 cmake --preset android-arm64
 cmake --build --preset android-arm64
@@ -1695,6 +1715,7 @@ resolution (landscape unless taller than wide). `icon` is a square PNG
 (48–4096 px). The keystore names environment variables; passwords never go
 in the file, and a `*pass*` key in `keystore` is rejected.
 
+<!-- doc-test: skip — Android packaging with the Android SDK and Gradle; the options in brackets are optional -->
 ```sh
 prismatix pack my-game --target android \
   --android-player out/build/android-arm64/android/shipped/arm64-v8a \
@@ -1720,6 +1741,7 @@ To do the same by hand, copy the template, put the `.so` files in
 
 Install and watch the log on a device:
 
+<!-- doc-test: skip — needs adb and an Android device -->
 ```sh
 adb install -r dist/<id>-android/<id>-debug.apk
 adb logcat -s SDL SDL/APP PrismatiX
@@ -1841,6 +1863,7 @@ experimental: CI builds the iOS Player for the simulator and plays the
 Starter sample to its title screen there, but nothing has run on a device or
 gone through App Store review.
 
+<!-- doc-test: skip — builds the iOS Player with Xcode on macOS -->
 ```bash
 cmake --preset ios-arm64 && cmake --build --preset ios-arm64     # once per engine version; ios-simulator-arm64 for the simulator
 prismatix pack my-game --target ios --ios-player out/build/ios-arm64/ios/shipped
@@ -1892,6 +1915,7 @@ be able to relink; consider dynamic FFmpeg frameworks before shipping).
 
 Native build instructions are in the [contributor section](../README.md#building-the-engine). Release engineers run:
 
+<!-- doc-test: skip — the clean-install journey: --mock runs as pnpm run phase1:acceptance:mock in the JavaScript CI job; the other needs an installed runtime -->
 ```bash
 node scripts/phase1-clean-install.mjs --mock --keep
 node scripts/phase1-clean-install.mjs --runtime /path/to/installed-runtime --keep

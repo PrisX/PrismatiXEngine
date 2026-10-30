@@ -1,0 +1,12 @@
+{
+  "format": "PrismatiXSaveMigration",
+  "schemaRevision": 1,
+  "id": "fixture-v1-to-v2",
+  "from": {"contentVersion": "fixture-v1", "saveVersion": 1},
+  "to": {"contentVersion": "fixture-v2", "saveVersion": 2},
+  "anchor": {"policy": "preserve"},
+  "operations": [
+    {"op": "renameVariable", "from": "affection", "to": "aoiAffection"},
+    {"op": "setVariable", "name": "chapterTwoUnlocked", "value": true}
+  ]
+}
