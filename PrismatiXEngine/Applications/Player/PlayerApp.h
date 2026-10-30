@@ -472,6 +472,9 @@ private:
     float m_gameStartTransitionElapsed = 0.0f;
     std::string m_script;
     std::string m_runtimePreloadPath;
+    // The Runtime IR adapter types extension commands by the registry, so the
+    // story is not prepared before the extensions have registered theirs.
+    bool m_extensionCommandsRegistered = false;
     std::future<std::shared_ptr<const vn::Program>> m_runtimePreload;
     std::string m_pendingStoryEntry;
     std::string m_selectedFlowEntry;

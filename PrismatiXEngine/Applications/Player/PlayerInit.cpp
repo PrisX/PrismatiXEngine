@@ -756,6 +756,7 @@ bool PlayerApp::StartScriptHost() {
             return false;
         }
     }
+    m_extensionCommandsRegistered = true;
     if (const Status ready = m_scriptHost->Emit("engine.ready"); !ready) {
         for (const auto& diagnostic : ready.Diagnostics()) diag::Emit(diagnostic);
         return false;
