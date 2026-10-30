@@ -330,6 +330,47 @@ existing artifact. `run --dev --prepare` builds without starting the game;
 the Studio runs it in the background a moment after an edit is saved, once
 the project has been played, so pressing Play usually has nothing to build.
 
+A development pack checks its tools (the Player, the Packager and their
+libraries) by file identity (volume, file id, size and modification time),
+remembered in `.prismatix/.prismatix-tool-fingerprints.json`, so an unchanged
+Play no longer reads tens of MiB of executables on every start.
+
+### Keeping the game open between Plays
+
+A Player that `run --dev` starts opens a *development session*: a loopback
+channel (127.0.0.1, a port the system picks) through which a later run
+reloads that game in its own process instead of starting another Player. The
+window, graphics device, shaders and audio device stay; the Player reads its
+package again and builds the game anew around them, then opens it at the
+Story position (about 70 ms, where a new Player takes one to several seconds
+to create its window and device). The session is never on in a shipped game:
+the Player opens it only for a development package (`looseContent`), only
+when `PRISMATIX_DEV_SESSION` names its port file and
+`PRISMATIX_DEV_SESSION_TOKEN` holds a secret of 32 to 256 URL-safe characters,
+which it then removes from its environment. Every request must carry the
+secret; one without it is refused and its connection closed, and a line that
+is not a JSON object (an HTTP request a web page sent to the port) closes the
+connection unanswered. The CLI makes a random secret per launch and records
+the session in `.prismatix/play-session.json` (owner-only on POSIX) while the
+run that started the game lasts.
+
+- `run --dev --reuse [--at <position>]` reloads the open game with what it
+  built. It starts a new Player when none is open, or when the change needs
+  one: a rebuilt Player or Packager, another resolution, graphics tier or set
+  of effects, native extensions, or a project document change that the loose
+  package must be rebuilt for (`PXPLAYER5043`).
+- `--reuse-only` does only the reload and exits with 3 when it cannot; an
+  editor runs it in its warm CLI process and starts a new game itself then.
+- `--keep-open`: closing the window hides the game (the run reports
+  `run.player` `hidden`) until the next reload shows it again. It still quits
+  when the run that started it ends.
+- `--prepare` leaves an open game's package alone (`PXCLI1319` when the
+  package needs rebuilding: the next Play starts a new Player).
+
+`run.at` and `run.reuse` carry the Player's `timeline`: milliseconds since the
+process started (or since the reload was asked for) at each step up to the
+first frame at the position, so an editor can show where the time went.
+
 On a 46,000-file port (352 scenes), a Play after a Story edit went from 40 s
 (a 222 MB package validated and archived each time) to about 12 s when built
 on demand, and about 1.3 s of building once the Studio has prepared it.

@@ -69,7 +69,9 @@ prismatix dev my-game --at chapter2:after_school
 ```
 
 A line number or a label works; Preview replays the story up to that point, so
-backgrounds, characters and variables are as they would be. Press Ctrl+C to
+backgrounds, characters and variables are as they would be. An edit that only
+changes the text of lines keeps Preview where it is, with what you played;
+adding, removing or moving lines restarts the scene. Press Ctrl+C to
 stop. Preview starts at the title; its Save and Load slots last only until the
 next rebuild, while a packaged game keeps real saves.
 
@@ -191,7 +193,9 @@ prismatix build my-game --artifact-only --output my-game/.prismatix/artifact
 
 To try the real game rather than the Preview, `prismatix play --dev` (the same
 as `run --dev`) builds quickly into `my-game/.prismatix/run` and starts the
-Player; that build is for your computer only. In short: `dev` while writing,
+Player; that build is for your computer only. Add `--keep-open` and the game
+stays ready after you close it: `play --dev --reuse --at chapter2:120` then
+reloads it at that line in a moment instead of starting it again. In short: `dev` while writing,
 `play --dev` to try the real Player, `build` for a folder to hand to a friend,
 `pack` for other platforms, Android or the web, and `release` for what you ship.
 

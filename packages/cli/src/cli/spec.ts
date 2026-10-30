@@ -974,6 +974,7 @@ export const exitCodes: readonly (readonly [number, string])[] = [
   [0, "Success"],
   [1, "The command failed (diagnostics, a failed build or check)"],
   [2, "Invalid command line (unknown command or option, missing or bad value)"],
+  [3, "Nothing to reload (run --reuse-only started no game)"],
   [130, "Cancelled or interrupted (Ctrl+C)"],
 ];
 

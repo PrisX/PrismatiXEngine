@@ -15,6 +15,17 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Play keeps the game open: a Player started by `prismatix run --dev` opens a
+  development session (loopback, development packages only, guarded by a
+  per-launch secret), and `run --dev --reuse [--at <position>]` reloads that
+  game in its own process with what it rebuilt, keeping its window, graphics
+  device and audio device: about 70 ms instead of starting a Player.
+  `--reuse-only` never starts one (exit code 3), `--keep-open` hides the game
+  when its window is closed, and `--prepare` leaves an open game's package
+  alone ([shipping.md](docs/shipping.md#keeping-the-game-open-between-plays)).
+- `run.at` and `run.reuse` report the Player's boot timeline up to the first
+  frame at the position.
+
 - The Studio's WASM Preview draws without a page: `px_preview_create` takes
   `"surface": "memory"` (SDL's dummy drivers and software renderer, so it runs
   in a Web Worker) and `px_preview_frame` returns each frame's RGBA pixels.
@@ -361,6 +372,13 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- Play starts faster: a development pack checks its tools by file identity
+  instead of hashing them three times per start (0.5-1 s), the Player creates
+  its speech voice only when self-voicing speaks, and stopping a process watch
+  no longer waits out its poll.
+- `prismatix dev` keeps the Preview's place when an edit changes only the
+  text of Story lines: the running PreviewHost takes the new program in place
+  instead of restarting the scene; the Studio's Live preview does the same.
 - The CLI is declared once (`packages/cli/src/cli/spec.ts`): every
   command, subcommand, option (type, description, default, choices, short
   alias, environment variable) and constraint. Parsing, validation, help,

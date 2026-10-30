@@ -95,6 +95,7 @@ Short options take their value as the next argument (`-o dist`) or after `=` (`-
 | 0 | Success |
 | 1 | The command failed (diagnostics, a failed build or check) |
 | 2 | Invalid command line (unknown command or option, missing or bad value) |
+| 3 | Nothing to reload (run --reuse-only started no game) |
 | 130 | Cancelled or interrupted (Ctrl+C) |
 
 ## Colour
@@ -391,6 +392,7 @@ Also available as `prismatix play`.
 prismatix run [project] [options]
 prismatix run [project] --dev [--json]                 an editor's Play button
 prismatix run [project] --at <scene|scene:line|scene:label|Story/file.pxstory:line> [--json]
+prismatix run [project] --dev --reuse [--at <position>]   reload the game a dev run left open
 ```
 
 ```text
@@ -414,8 +416,17 @@ is replayed from its own first line; when nothing reaches the line, PXCLI1315 sa
 plays from its first line.
 The game closes when this command exits or is killed (PRISMATIX_EXIT_WITH_PROCESS), so an editor's
 Stop needs only to end this process.
+A --dev game stays reachable for this project's next dev run (a loopback development session that
+only a development package opens, guarded by a secret in .prismatix/play-session.json). --reuse
+reloads that game in its own process with what this run built and opens it at --at, which skips
+starting a Player; it starts a new one when no game is open or the change needs one (another
+resolution, graphics tier, effects or native extensions, or a new Player build). --reuse-only never
+starts one: it exits with 3 instead. --keep-open: closing the window hides the game until the next
+--reuse. --prepare leaves an open game's package alone.
 --json: stderr is NDJSON: event diagnostic, progress, run.build start/done (output, retained,
-    durationMs), run.player start (pid, qa)/exit (pid, exitCode) and run.at (reached, line, branchPath).
+    durationMs), run.player start (pid, qa)/exit (pid, exitCode)/hidden/shown, run.reuse
+    done (durationMs, timeline)/unavailable (reason) and run.at (reached, line, branchPath, timeline:
+    the Player's steps in ms up to the first frame at the line).
 ```
 
 | Option | Description |
@@ -424,6 +435,9 @@ Stop needs only to end this process.
 | `--at <scene:line>` | Open the game at a Story position (implies --dev) |
 | `--pack-media` | With --dev: pack media into archives as a distribution does |
 | `--prepare` | With --dev: build without starting the game |
+| `--reuse` | With --dev: reload the game a dev run left open instead of starting one |
+| `--reuse-only` | Like --reuse, but never start a game: exit 3 when none can reload |
+| `--keep-open` | With --dev: closing the window hides the game for the next --reuse |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
