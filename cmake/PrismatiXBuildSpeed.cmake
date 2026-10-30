@@ -1,16 +1,96 @@
-# Build-speed options for PrismatiXEngine: precompiled headers.
+# Build-speed options for PrismatiXEngine: a fast linker and precompiled headers.
+# Neither changes what the code does; each can
+# be switched off, and a shipping build (.github/workflows/release.yml) turns
+# the linker option off so its binaries come from the toolchain's own linker.
 #
+#   PRISMATIX_FAST_LINK            ON (default) uses lld-link on Windows (CMake
+#                                  3.29+), mold or lld on Linux and falls back
+#                                  to /DEBUG:FASTLINK for Debug and
+#                                  RelWithDebInfo with MSVC's link.exe, each
+#                                  only when it is found and works.
 #   PRISMATIX_PRECOMPILED_HEADERS  AUTO (default), ON or OFF. AUTO turns them
 #                                  on, except with a compiler launcher (ccache,
 #                                  sccache: they cannot cache PCH compiles) and
 #                                  on Emscripten, Android and iOS.
 #
-# Include this file, then call prismatix_resolve_pch() after project(); the
-# PrismatiXEngine targets use the helpers below.
+# A unity build was tried and is not offered: the sources repeat anonymous-namespace
+# helpers across files, so batched sources do not compile.
+#
+# Include this file before project(), call prismatix_detect_fast_linker() there,
+# then prismatix_apply_fast_linker() and prismatix_resolve_pch() right after
+# project(); PrismatiXEngine uses the PCH helpers below.
 
+option(PRISMATIX_FAST_LINK "Link with lld-link (Windows), mold or lld (Linux) when available" ON)
 set(PRISMATIX_PRECOMPILED_HEADERS "AUTO" CACHE STRING
     "Precompiled headers: AUTO (off with a compiler launcher, Emscripten, Android, iOS), ON or OFF")
 set_property(CACHE PRISMATIX_PRECOMPILED_HEADERS PROPERTY STRINGS AUTO ON OFF)
+
+# ---------------------------------------------------------------------------
+# Linker
+# ---------------------------------------------------------------------------
+
+# Before project(): find lld-link so CMake's own linker selection can use it.
+macro(prismatix_detect_fast_linker)
+    if(PRISMATIX_FAST_LINK AND CMAKE_HOST_WIN32 AND
+       CMAKE_VERSION VERSION_GREATER_EQUAL 3.29 AND CMAKE_GENERATOR MATCHES "^Ninja")
+        find_program(PRISMATIX_LLD_LINK NAMES lld-link
+            HINTS
+                "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin"
+                "$ENV{VCToolsInstallDir}/../Llvm/x64/bin"
+                "$ENV{ProgramFiles}/LLVM/bin"
+            DOC "lld-link, used when PRISMATIX_FAST_LINK is ON")
+        if(PRISMATIX_LLD_LINK AND NOT CMAKE_LINKER_LLD)
+            set(CMAKE_LINKER_LLD "${PRISMATIX_LLD_LINK}" CACHE FILEPATH
+                "Path of lld-link (CMake's LLD linker type)")
+        endif()
+    endif()
+endmacro()
+
+# After project(): select the linker. Only the linker and its debug-info
+# format change; objects and libraries are the same.
+macro(prismatix_apply_fast_linker)
+    set(PRISMATIX_FAST_LINKER "")
+    if(NOT PRISMATIX_FAST_LINK OR EMSCRIPTEN OR ANDROID OR IOS OR APPLE)
+        # Off, or a toolchain with its own fast linker (Apple's ld, wasm-ld, the NDK's lld).
+    elseif(MSVC)
+        if(PRISMATIX_LLD_LINK AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.29 AND
+           CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+            set(CMAKE_LINKER_TYPE LLD)
+            set(PRISMATIX_FAST_LINKER "lld-link (${PRISMATIX_LLD_LINK})")
+        else()
+            # link.exe: share the type information in the PDB instead of
+            # copying it from every object (Debug and RelWithDebInfo only, so
+            # a Release binary's debug info is untouched).
+            add_link_options(
+                "$<$<AND:$<CONFIG:Debug,RelWithDebInfo>,$<LINK_LANGUAGE:C,CXX>>:LINKER:/DEBUG:FASTLINK>")
+            set(PRISMATIX_FAST_LINKER "link.exe /DEBUG:FASTLINK (Debug, RelWithDebInfo)")
+        endif()
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        include(CheckLinkerFlag)
+        find_program(PRISMATIX_MOLD_LINKER NAMES mold)
+        find_program(PRISMATIX_LLD_LINKER NAMES ld.lld lld)
+        foreach(_prismatix_linker IN ITEMS mold lld)
+            string(TOUPPER "${_prismatix_linker}" _prismatix_linker_var)
+            if(NOT PRISMATIX_FAST_LINKER AND PRISMATIX_${_prismatix_linker_var}_LINKER)
+                # Link a trial program: the linker must exist and the compiler
+                # driver must accept -fuse-ld=<linker> (GCC before 12 has no mold).
+                check_linker_flag(CXX "-fuse-ld=${_prismatix_linker}"
+                    PRISMATIX_LINKER_WORKS_${_prismatix_linker_var})
+                if(PRISMATIX_LINKER_WORKS_${_prismatix_linker_var})
+                    add_link_options("-fuse-ld=${_prismatix_linker}")
+                    set(PRISMATIX_FAST_LINKER "${_prismatix_linker}")
+                endif()
+            endif()
+        endforeach()
+    endif()
+    if(PRISMATIX_FAST_LINK)
+        if(PRISMATIX_FAST_LINKER)
+            message(STATUS "PrismatiX fast linker: ${PRISMATIX_FAST_LINKER}")
+        else()
+            message(STATUS "PrismatiX fast linker: none (the toolchain's default linker)")
+        endif()
+    endif()
+endmacro()
 
 # ---------------------------------------------------------------------------
 # Precompiled headers
