@@ -91,8 +91,12 @@ Preview protocol (`Engine/Preview/PreviewProtocol.h`):
 
 Pass large envelopes (a big game's Runtime IR) through the heap (`_malloc`, then
 the pointer): `cwrap`'s `"string"` copies its argument onto the 1 MiB wasm stack.
-Better, write the Runtime IR's UTF-8 straight into the module with
+Better, write the Runtime IR file's bytes straight into the module with
 `px_preview_stage_runtime_ir(handle, byteLength)` (it returns where) and leave
 `runtimeIr` out of the next apply or patch envelope's payload: the module then
-holds one copy of the text instead of three (the envelope, the JSON parser's
-buffer and the request), and wasm memory, which never shrinks, stays smaller.
+holds one copy instead of three (the envelope, the JSON parser's buffer and
+the request), and wasm memory, which never shrinks, stays smaller. Stage the
+compiled `Runtime/main.pxir` as it is: its binary form (format revision 2,
+[shipping.md](shipping.md#runtime-ir-format)) is several times smaller than
+JSON and parses faster; JSON text (revision 1) is still accepted. The
+envelope's own `runtimeIr` field stays JSON text.

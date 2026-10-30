@@ -182,7 +182,8 @@ try {
     assert.equal(result.code, 0, `${label}/${condition} failed: ${stderr}`);
     const artifactInventory = await inventory(artifact);
     row.artifactFiles = artifactInventory;
-    const ir = JSON.parse(await readFile(join(artifact, "Runtime/main.pxir"), "utf8"));
+    const {decodeRuntimeIr} = await import(pathToFileURL(join(repository, "packages/authoring-sdk/dist/src/index.js")).href);
+    const ir = decodeRuntimeIr(await readFile(join(artifact, "Runtime/main.pxir")));
     row.runtimeOperations = ir.operations.length;
     row.authoredTextOperations = ir.operations.filter(operation => operation.kind === "narration" || operation.kind === "dialogue").length;
     assert.equal(row.authoredTextOperations, generatedLines, "Runtime IR must contain every authored sentence");

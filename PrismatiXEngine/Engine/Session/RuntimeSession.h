@@ -238,6 +238,9 @@ private:
         std::string_view text, const std::string& sourcePath);
     std::optional<vn::Program> CompileRuntimeIrDocument(
         sdk::RuntimeIrParseResult parsed, const std::string& sourcePath);
+    // Either parse result: the public document or a binary file's views.
+    template <typename Parsed>
+    std::optional<vn::Program> CompileParsedRuntimeIr(Parsed& parsed, const std::string& sourcePath);
     Result<resource::ResourceId> LoadAnimationAssetRecursive(
         const std::string& path,
         std::optional<resource::ResourceId> expectedId,

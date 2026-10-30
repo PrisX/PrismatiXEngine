@@ -1,4 +1,5 @@
 #include "Engine/Session/RuntimeIrAdapter.h"
+#include "Engine/SDK/RuntimeIrView.h"
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
@@ -29,6 +30,45 @@ px::sdk::RuntimeIrOperation Operation(
     std::unordered_map<std::string, std::string> arguments = {},
     const std::uint32_t sourceLine = 0) {
     return {id, id, sourceLine, std::move(kind), {}, std::move(arguments)};
+}
+
+// Compiles a document as the public API does and, through its binary form,
+// as the Player does (CompileRuntimeIr of ParseRuntimeIrView): both must give
+// the same program, command for command.
+px::vn::Program CompileRuntimeIrBothWays(const px::sdk::RuntimeIrDocument& document) {
+    px::vn::Program program = px::CompileRuntimeIr(document);
+    px::sdk::RuntimeIrDocument numbered = document;
+    // The binary form always carries sourceLine; the adapter reads 0 as index + 1.
+    for (std::size_t index = 0; index < numbered.operations.size(); ++index)
+        if (numbered.operations[index].sourceLine == 0)
+            numbered.operations[index].sourceLine = static_cast<std::uint32_t>(index + 1);
+    const std::string bytes = px::sdk::SerializeRuntimeIr(numbered);
+    const auto view = px::sdk::ParseRuntimeIrView(bytes);
+    // Documents the contract refuses (a structural kind) never reach the adapter.
+    if (!view.Valid()) return program;
+    const px::vn::Program viewed =
+        px::CompileRuntimeIr(view.document, px::vn::CommandRegistry::Global());
+    assert(viewed.documentId == program.documentId);
+    assert(viewed.errors == program.errors);
+    assert(viewed.labels == program.labels);
+    assert(viewed.branch == program.branch);
+    assert(viewed.code.size() == program.code.size());
+    for (std::size_t index = 0; index < program.code.size(); ++index) {
+        const auto& a = program.code[index];
+        const auto& b = viewed.code[index];
+        assert(a.type == b.type && a.line == b.line && a.opcode == b.opcode);
+        assert(a.sourceId == b.sourceId && a.operationId == b.operationId);
+        assert(a.args.size() == b.args.size());
+        for (std::size_t argument = 0; argument < a.args.size(); ++argument)
+            assert(a.args[argument].key == b.args[argument].key &&
+                   a.args[argument].value == b.args[argument].value);
+        assert(a.typedArgs.size() == b.typedArgs.size());
+        for (const auto& [name, value] : a.typedArgs) {
+            const auto found = b.typedArgs.find(name);
+            assert(found != b.typedArgs.end() && found->second == value);
+        }
+    }
+    return program;
 }
 
 }  // namespace
@@ -111,7 +151,7 @@ int main() {
         Operation("wait", "wait", {{"duration", "0.4s"}}),
     };
 
-    const px::vn::Program program = px::CompileRuntimeIr(document);
+    const px::vn::Program program = CompileRuntimeIrBothWays(document);
     for (const auto& error : program.errors) std::cerr << error << '\n';
     assert(program.errors.empty());
     assert(program.code.front().type == "chapter");
@@ -168,7 +208,7 @@ int main() {
     authoredLabel.text = "*replay.yoshino.after";
     authoredLabelDocument.operations = {authoredLabel};
     const px::vn::Program authoredLabelProgram =
-        px::CompileRuntimeIr(authoredLabelDocument);
+        CompileRuntimeIrBothWays(authoredLabelDocument);
     assert(authoredLabelProgram.errors.empty());
     assert(authoredLabelProgram.LabelIndex("@pxscene.label.1234567890abcdef") >= 0);
     assert(authoredLabelProgram.LabelIndex("replay.yoshino.after") ==
@@ -186,7 +226,7 @@ int main() {
                    {"scope", "profile"}, {"type", "string"}}),
     };
     const px::vn::Program typedVariableProgram =
-        px::CompileRuntimeIr(typedVariableDocument);
+        CompileRuntimeIrBothWays(typedVariableDocument);
     assert(typedVariableProgram.errors.empty());
     assert(typedVariableProgram.code.size() == 2);
     assert(typedVariableProgram.code[0].FindTyped("value") &&
@@ -208,7 +248,7 @@ int main() {
                    {"scope", "profile"}, {"type", "integer"}}),
     };
     const px::vn::Program invalidVariableProgram =
-        px::CompileRuntimeIr(invalidVariableDocument);
+        CompileRuntimeIrBothWays(invalidVariableDocument);
     assert(invalidVariableProgram.code.empty());
     assert(invalidVariableProgram.errors.size() == 2);
 
@@ -223,7 +263,7 @@ int main() {
         Operation("fragment-say", "narration", {{"text", "Hello"}}),
         Operation("fragment-return", "return"),
     };
-    const px::vn::Program fragmentProgram = px::CompileRuntimeIr(fragmentDocument);
+    const px::vn::Program fragmentProgram = CompileRuntimeIrBothWays(fragmentDocument);
     for (const auto& error : fragmentProgram.errors) std::cerr << error << '\n';
     assert(fragmentProgram.errors.empty());
     assert(fragmentProgram.LabelIndex("@greeting") >= 0);
@@ -255,7 +295,7 @@ int main() {
                   {{"type", "removed.command"},
                    {"value", R"({"future":{"keep":true}})"}}),
     };
-    const px::vn::Program typedCommandProgram = px::CompileRuntimeIr(typedCommandDocument);
+    const px::vn::Program typedCommandProgram = CompileRuntimeIrBothWays(typedCommandDocument);
     for (const auto& error : typedCommandProgram.errors) std::cerr << error << '\n';
     assert(typedCommandProgram.errors.empty());
     assert(typedCommandProgram.code.size() == 3);
@@ -307,7 +347,7 @@ int main() {
                    {"value", R"({"mood":"removed","strength":2,"extra":true})"}}),
     };
     const px::vn::Program invalidTypedCommandProgram =
-        px::CompileRuntimeIr(invalidTypedCommandDocument);
+        CompileRuntimeIrBothWays(invalidTypedCommandDocument);
     assert(!invalidTypedCommandProgram.errors.empty());
 
     px::sdk::RuntimeIrDocument parityDocument;
@@ -359,7 +399,7 @@ int main() {
                    {"wait", "true"}}),
         Operation("route", "ui", {{"route", "settings"}, {"operation", "modal"}}),
     };
-    const px::vn::Program parityProgram = px::CompileRuntimeIr(parityDocument);
+    const px::vn::Program parityProgram = CompileRuntimeIrBothWays(parityDocument);
     for (const auto& error : parityProgram.errors) std::cerr << error << '\n';
     const auto check = [](const bool condition, const char* message) {
         if (!condition) std::cerr << "Narrative parity adapter failure: " << message << '\n';
@@ -490,7 +530,7 @@ int main() {
         Operation("all-return", "return"),
     };
     const px::vn::Program allKindsProgram =
-        px::CompileRuntimeIr(allKindsDocument);
+        CompileRuntimeIrBothWays(allKindsDocument);
     for (const auto& error : allKindsProgram.errors) std::cerr << error << '\n';
     assert(allKindsProgram.errors.empty());
     assert(std::ranges::any_of(allKindsProgram.code, [](const auto& command) {
@@ -591,7 +631,7 @@ int main() {
         Operation("clear-all", "hideCharacters", {{"transition", "false"}}),
         Operation("clear-end", "endStory"),
     };
-    assert(clearVm.LoadCompiledProgram(px::CompileRuntimeIr(clearDocument),
+    assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(clearDocument),
                                        "memory://clear-all-runtime"));
     assert(clearStage.CaptureState().actors.empty());
     assert(clearStage.BackgroundPath() == "Assets/background.webp");
@@ -606,13 +646,13 @@ int main() {
             {"sprite", "Assets/hero-smile.webp"}, {"transition", "false"}}),
         Operation("placement-end", "endStory"),
     };
-    assert(clearVm.LoadCompiledProgram(px::CompileRuntimeIr(placementDocument),
+    assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(placementDocument),
                                        "memory://placement-runtime"));
     const auto kept = clearStage.FindCharacterPlacement("hero");
     assert(kept && kept->slot == 1 && kept->offsetX == 12.0f &&
            kept->offsetY == -4.0f && kept->scale == 0.8f);
     placementDocument.operations.front().arguments["position"] = "3";
-    assert(clearVm.LoadCompiledProgram(px::CompileRuntimeIr(placementDocument),
+    assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(placementDocument),
                                        "memory://placement-runtime-moved"));
     const auto moved = clearStage.FindCharacterPlacement("hero");
     assert(moved && moved->slot == 3 && moved->offsetX == 0.0f && moved->scale == 1.0f);
@@ -629,19 +669,19 @@ int main() {
                 {"defaultScale", "0.5"}, {"defaultY", "40"}}),
             Operation("sized-end", "endStory"),
         };
-        assert(clearVm.LoadCompiledProgram(px::CompileRuntimeIr(sized),
+        assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(sized),
                                            "memory://default-size-first"));
         const auto first = clearStage.FindCharacterPlacement("tall");
         assert(first && first->slot == 2 && first->scale == 0.5f && first->offsetY == 40.0f);
         clearStage.SetCharacter("tall", "Assets/tall.webp", 2, false, 0.0f, 40.0f, 0.7f);
         sized.operations.front().arguments["sprite"] = "Assets/tall-smile.webp";
-        assert(clearVm.LoadCompiledProgram(px::CompileRuntimeIr(sized),
+        assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(sized),
                                            "memory://default-size-keep"));
         const auto zoomed = clearStage.FindCharacterPlacement("tall");
         assert(zoomed && zoomed->scale == 0.7f && zoomed->offsetY == 40.0f);
         sized.operations.front().arguments["position"] = "1";
         sized.operations.front().arguments["scale"] = "0.9";
-        assert(clearVm.LoadCompiledProgram(px::CompileRuntimeIr(sized),
+        assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(sized),
                                            "memory://default-size-placed"));
         const auto placed = clearStage.FindCharacterPlacement("tall");
         assert(placed && placed->slot == 1 && placed->scale == 0.9f && placed->offsetY == 40.0f);
@@ -706,7 +746,7 @@ int main() {
             Operation("missing-act", "actorAction", {{"image", "cg9"}, {"preset", "float"}}),
             Operation("act-end", "endStory"),
         };
-        const px::vn::Program actProgram = px::CompileRuntimeIr(actDocument);
+        const px::vn::Program actProgram = CompileRuntimeIrBothWays(actDocument);
         assert(actProgram.errors.empty());
         assert(std::ranges::any_of(actProgram.code, [](const auto& command) {
             return command.type == "actor_action" && command.Get("id") == "$bg" &&
@@ -831,7 +871,7 @@ int main() {
             Operation("rain-stop", "stopSoundEffect", {{"channel", "2"}, {"fade", "300ms"}}),
             Operation("all-stop", "stopSoundEffect"),
         };
-        const px::vn::Program seProgram = px::CompileRuntimeIr(seDocument);
+        const px::vn::Program seProgram = CompileRuntimeIrBothWays(seDocument);
         assert(seProgram.errors.empty());
         assert(seProgram.code.size() == 3);
         assert(seProgram.code[0].type == "se" && seProgram.code[0].Get("channel") == "2" &&
@@ -859,7 +899,7 @@ int main() {
             Operation("said", "dialogue", {{"speaker", "Alice"}, {"text", "Hi"}}),
             Operation("narrated", "narration", {{"text", "Wind."}}),
         };
-        const px::vn::Program narration = px::CompileRuntimeIr(lines);
+        const px::vn::Program narration = CompileRuntimeIrBothWays(lines);
         assert(narration.errors.empty() && narration.code.size() == 2);
         assert(narration.code[1].Has("speaker") && narration.code[1].Get("speaker").empty());
         assert(clearVm.LoadCompiledProgram(narration, "memory://narration-speaker"));
@@ -878,7 +918,7 @@ int main() {
             Operation("faced", "dialogue", {{"speaker", "Alice"}, {"character", "alice-id"},
                 {"text", "Hi"}, {"face", "smile-id"}}),
         };
-        const px::vn::Program faceProgram = px::CompileRuntimeIr(faceDocument);
+        const px::vn::Program faceProgram = CompileRuntimeIrBothWays(faceDocument);
         assert(faceProgram.errors.empty() && faceProgram.code[0].Get("face") == "smile-id");
         assert(clearVm.LoadCompiledProgram(faceProgram, "memory://face"));
         assert(clearDialogue.State().faceCharacter == "alice-id" &&
@@ -916,7 +956,7 @@ int main() {
         quakeDocument.documentId = "quake";
         quakeDocument.operations = {Operation("q", "shake", {{"duration", "630ms"},
             {"amplitude", "6"}, {"dir", "r"}, {"count", "10"}, {"target", "window"}})};
-        const px::vn::Program quakeProgram = px::CompileRuntimeIr(quakeDocument);
+        const px::vn::Program quakeProgram = CompileRuntimeIrBothWays(quakeDocument);
         assert(quakeProgram.errors.empty() && quakeProgram.code[0].Get("dir") == "r" &&
                quakeProgram.code[0].Get("count") == "10" && quakeProgram.code[0].Get("ms") == "630");
     }
@@ -963,7 +1003,7 @@ int main() {
             Operation("t1", "showCharacter", {{"character", "hero"}, {"sprite", "hero.webp"}, {"rotate", "-90"}}),
             Operation("t2", "timeline", {{"mode", "move"}, {"target", "hero"}, {"rotate", "180"}}),
         };
-        const px::vn::Program turnProgram = px::CompileRuntimeIr(turnDocument);
+        const px::vn::Program turnProgram = CompileRuntimeIrBothWays(turnDocument);
         assert(turnProgram.errors.empty() && turnProgram.code[0].Get("rotate") == "-90" &&
                turnProgram.code[1].Get("rotate") == "180");
     }
@@ -1013,12 +1053,12 @@ int main() {
             Operation("page", "textMode", {{"mode", "clear"}}),
             Operation("to-adv", "textMode", {{"mode", "adv"}}),
         };
-        const px::vn::Program nvlProgram = px::CompileRuntimeIr(nvlDocument);
+        const px::vn::Program nvlProgram = CompileRuntimeIrBothWays(nvlDocument);
         assert(nvlProgram.errors.empty());
         assert(nvlProgram.code.size() == 3 && nvlProgram.code[0].type == "nvl" &&
                nvlProgram.code[1].type == "nvl_clear" && nvlProgram.code[2].type == "adv");
         nvlDocument.operations = {Operation("bad", "textMode", {{"mode", "scroll"}})};
-        assert(!px::CompileRuntimeIr(nvlDocument).errors.empty());
+        assert(!CompileRuntimeIrBothWays(nvlDocument).errors.empty());
         assert(px::ui::GalgameUI::NvlPageMarkup({"a", "【B】[b]c[/b]"}) ==
                "a[br][br]【B】[b]c[/b]");
     }
@@ -1072,7 +1112,7 @@ int main() {
             document.documentId = "first-background";
             document.operations = {Operation("first-bg", "background", std::move(arguments)),
                                    Operation("first-end", "endStory")};
-            assert(vm.LoadCompiledProgram(px::CompileRuntimeIr(document),
+            assert(vm.LoadCompiledProgram(CompileRuntimeIrBothWays(document),
                                           "memory://first-background"));
             return stage.CaptureState();
         };
@@ -1092,7 +1132,7 @@ int main() {
     unknownDocument.operations = {
         Operation("structural", "sequence"),
     };
-    const px::vn::Program unknownProgram = px::CompileRuntimeIr(unknownDocument);
+    const px::vn::Program unknownProgram = CompileRuntimeIrBothWays(unknownDocument);
     assert(!unknownProgram.errors.empty());
     assert(unknownProgram.errors.front().find("unknown or structural") !=
            std::string::npos);

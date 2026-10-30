@@ -1,6 +1,7 @@
 #include "Engine/Session/RuntimeIrAdapter.h"
 
 #include "Engine/Core/NumberParsing.h"
+#include "Engine/SDK/RuntimeIrView.h"
 
 #include "Engine/VN/Commands/CommandRegistry.h"
 #include "Engine/VN/Expression/Expression.h"
@@ -18,22 +19,33 @@ namespace px {
 namespace {
 
 using Operation = sdk::RuntimeIrOperation;
+using ViewOperation = sdk::RuntimeIrViewOperation;
 
-const std::string& Argument(const Operation& operation, const std::string& name) {
-    static const std::string empty;
+std::string_view Argument(const Operation& operation, const std::string_view name) {
+    const auto found = operation.arguments.find(std::string(name));
+    return found == operation.arguments.end() ? std::string_view{} : std::string_view(found->second);
+}
+std::string_view Argument(const ViewOperation& operation, const std::string_view name) {
     const auto found = operation.arguments.find(name);
-    return found == operation.arguments.end() ? empty : found->second;
+    return found == operation.arguments.end() ? std::string_view{} : found->second;
 }
 
 // An argument value for a command. From a document the caller gave up
 // (CompileRuntimeIr(RuntimeIrDocument&&)) the string is moved out instead
 // of copied; the operation keeps an empty value.
-std::string Take(const Operation& operation, const std::string& name) {
-    return Argument(operation, name);
+std::string Take(const Operation& operation, const std::string_view name) {
+    return std::string(Argument(operation, name));
 }
-std::string Take(Operation& operation, const std::string& name) {
-    const auto found = operation.arguments.find(name);
+std::string Take(Operation& operation, const std::string_view name) {
+    const auto found = operation.arguments.find(std::string(name));
     return found == operation.arguments.end() ? std::string{} : std::move(found->second);
+}
+std::string Take(const ViewOperation& operation, const std::string_view name) {
+    return std::string(Argument(operation, name));
+}
+
+nlohmann::json ParseJson(const std::string_view text) {
+    return nlohmann::json::parse(text.begin(), text.end(), nullptr, false);
 }
 
 void Add(vn::Command& command, std::string key, std::string value) {
@@ -167,10 +179,10 @@ void AddCommandValue(vn::Command& command, const std::string& name, Variant valu
 
 bool MapTypedCustomNode(vn::Command& command,
                         const vn::CommandDescriptor& descriptor,
-                        const std::string& payload,
+                        const std::string_view payload,
                         const std::size_t operationIndex,
                         std::vector<std::string>& errors) {
-    const nlohmann::json arguments = nlohmann::json::parse(payload, nullptr, false);
+    const nlohmann::json arguments = ParseJson(payload);
     if (arguments.is_discarded() || !arguments.is_object()) {
         errors.push_back("custom command '" + descriptor.id +
                          "' requires a JSON argument object at Runtime IR operation " +
@@ -210,9 +222,9 @@ bool MapTypedCustomNode(vn::Command& command,
     return true;
 }
 
-std::string LabelTarget(const std::string& name) {
-    if (name.empty() || name.front() == '@') return name;
-    return '@' + name;
+std::string LabelTarget(const std::string_view name) {
+    if (name.empty() || name.front() == '@') return std::string(name);
+    return '@' + std::string(name);
 }
 
 std::string Trim(std::string_view value) {
@@ -222,7 +234,7 @@ std::string Trim(std::string_view value) {
     return std::string(value.substr(start, end - start + 1));
 }
 
-Variant ParseLiteral(const std::string& text) {
+Variant ParseLiteral(const std::string_view text) {
     const std::string value = Trim(text);
     if (value == "true") return Variant(true);
     if (value == "false") return Variant(false);
@@ -244,7 +256,7 @@ Variant ParseLiteral(const std::string& text) {
     return Variant(value);
 }
 
-std::optional<Variant> ParseCatalogLiteral(const std::string& text,
+std::optional<Variant> ParseCatalogLiteral(const std::string_view text,
                                            const std::string_view type) {
     const std::string value = Trim(text);
     if (type == "boolean") {
@@ -312,11 +324,11 @@ std::optional<vn::Expression> ParseSimpleExpression(const std::string& text) {
     return vn::Expression::Variable(std::move(variable));
 }
 
-std::optional<vn::Expression> ParseRuntimeExpression(const std::string& text) {
+std::optional<vn::Expression> ParseRuntimeExpression(const std::string_view text) {
     const std::string trimmed = Trim(text);
     if (trimmed.empty()) return std::nullopt;
     if (trimmed.front() != '{') return ParseSimpleExpression(trimmed);
-    const nlohmann::json encoded = nlohmann::json::parse(text, nullptr, false);
+    const nlohmann::json encoded = ParseJson(text);
     if (encoded.is_discarded() || !encoded.is_object()) return std::nullopt;
     auto value = UntypedJsonValue(encoded);
     if (!value) return std::nullopt;
@@ -325,7 +337,7 @@ std::optional<vn::Expression> ParseRuntimeExpression(const std::string& text) {
                       : std::nullopt;
 }
 
-std::string DurationMilliseconds(const std::string& value) {
+std::string DurationMilliseconds(const std::string_view value) {
     std::string_view number = value;
     double scale = 1.0;
     if (number.ends_with("ms")) {
@@ -346,8 +358,9 @@ struct ConditionBoundaries {
     std::size_t endIndex = (std::numeric_limits<std::size_t>::max)();
 };
 
+template <typename Operations>
 std::unordered_map<std::size_t, ConditionBoundaries> FindConditionBoundaries(
-    const std::vector<Operation>& operations,
+    const Operations& operations,
     std::unordered_map<std::size_t, std::size_t>& ownerByBoundary) {
     std::unordered_map<std::size_t, ConditionBoundaries> boundaries;
     std::vector<std::size_t> stack;
@@ -366,13 +379,13 @@ std::unordered_map<std::size_t, ConditionBoundaries> FindConditionBoundaries(
     return boundaries;
 }
 
-vn::Command Label(std::string name, const int line, std::string sourceId = {},
-                  std::string operationId = {}) {
+vn::Command Label(const std::string_view name, const int line, const std::string_view sourceId = {},
+                  const std::string_view operationId = {}) {
     vn::Command command;
     command.type = "label";
     command.line = line;
-    command.sourceId = std::move(sourceId);
-    command.operationId = std::move(operationId);
+    command.sourceId = sourceId;
+    command.operationId = operationId;
     command.args.push_back({"name", LabelTarget(name)});
     return command;
 }
@@ -392,8 +405,9 @@ struct ReleaseOnceCompiled {
     }
 };
 
-// One implementation for a borrowed document (copies its strings) and a
-// consumed one (moves them).
+// One implementation for a borrowed document (copies its strings), a
+// consumed one (moves them) and a view of a binary file (copies them once,
+// from the file).
 template <typename Document>
 vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& registry) {
     std::vector<vn::Command> commands;
@@ -455,11 +469,11 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             Add(command, "effect", Take(operation, "effect"));
             Add(command, "voice", Take(operation, "voice"));
             Add(command, "face", Take(operation, "face"));
-            Add(command, "textId", operation.sourceId);
+            Add(command, "textId", std::string(operation.sourceId));
         } else if (operation.kind == "choiceOption") {
             command.type = "choice";
             Add(command, "text", Take(operation, "text"));
-            Add(command, "textId", operation.sourceId);
+            Add(command, "textId", std::string(operation.sourceId));
             Add(command, "target", LabelTarget(Argument(operation, "target")));
             // An optional condition hides the option while it is false.
             if (const auto condition = operation.arguments.find("condition");
@@ -515,7 +529,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             Add(command, "id", Take(operation, "character"));
             Add(command, "transition", Take(operation, "transition"));
             const nlohmann::json faces =
-                nlohmann::json::parse(Argument(operation, "faces"), nullptr, false);
+                ParseJson(Argument(operation, "faces"));
             VariantArray entries;
             bool valid = faces.is_array() && !faces.empty();
             for (const auto& face : valid ? faces : nlohmann::json::array()) {
@@ -580,7 +594,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "setVariable") {
             command.type = "var";
             Add(command, "name", Take(operation, "name"));
-            const std::string& scope = Argument(operation, "scope");
+            const std::string_view scope = Argument(operation, "scope");
             if (!scope.empty()) {
                 if (scope != "session" && scope != "profile") {
                     adapterErrors.push_back(
@@ -588,11 +602,11 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                         std::to_string(index));
                     continue;
                 }
-                command.typedArgs["scope"] = Variant(scope);
+                command.typedArgs["scope"] = Variant(std::string(scope));
             }
             const auto add = operation.arguments.find("add");
             const auto value = operation.arguments.find("value");
-            const std::string& type = Argument(operation, "type");
+            const std::string_view type = Argument(operation, "type");
             if (add != operation.arguments.end()) {
                 command.typedArgs["add"] = ParseLiteral(add->second);
             } else if (value != operation.arguments.end()) {
@@ -602,7 +616,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                     command.typedArgs["value"] = std::move(*converted);
                 } else {
                     adapterErrors.push_back(
-                        "invalid " + type +
+                        "invalid " + std::string(type) +
                         " variable value at Runtime IR operation " +
                         std::to_string(index));
                     continue;
@@ -616,7 +630,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                                         std::to_string(index));
                 continue;
             }
-            const std::string suffix = operation.sourceId;
+            const std::string suffix(operation.sourceId);
             command.type = "branch";
             command.typedArgs["expression"] = vn::ExpressionToValue(*expression);
             Add(command, "trueTarget", "@if-true-" + suffix);
@@ -631,7 +645,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "else") {
             const auto owner = ownerByBoundary.find(index);
             if (owner == ownerByBoundary.end()) continue;
-            const std::string suffix = document.operations[owner->second].sourceId;
+            const std::string suffix(document.operations[owner->second].sourceId);
             command.type = "jump";
             Add(command, "target", "@if-end-" + suffix);
             commands.push_back(std::move(command));
@@ -642,7 +656,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             const auto owner = ownerByBoundary.find(index);
             if (owner != ownerByBoundary.end()) {
                 commands.push_back(
-                    Label("if-end-" + document.operations[owner->second].sourceId, line,
+                    Label("if-end-" + std::string(document.operations[owner->second].sourceId), line,
                           operation.sourceId, operation.operationId));
             }
             continue;
@@ -678,7 +692,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 // or {image}; image asset tokens resolve as typed arguments.
                 command.type = "credits";
                 const nlohmann::json items =
-                    nlohmann::json::parse(Argument(operation, "items"), nullptr, false);
+                    ParseJson(Argument(operation, "items"));
                 VariantArray entries;
                 bool valid = items.is_array();
                 for (const auto& item : valid ? items : nlohmann::json::array()) {
@@ -768,13 +782,13 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             Add(command, "op", Take(operation, "op"));
         } else if (operation.kind == "textMode") {
             // [nvl], [adv] and [nvl.clear]: the Player keeps the NVL page.
-            const std::string& mode = Argument(operation, "mode");
+            const std::string_view mode = Argument(operation, "mode");
             if (mode != "nvl" && mode != "adv" && mode != "clear") {
                 adapterErrors.push_back("invalid text mode at Runtime IR operation " +
                                         std::to_string(index));
                 continue;
             }
-            command.type = mode == "clear" ? "nvl_clear" : mode;
+            command.type = mode == "clear" ? std::string_view("nvl_clear") : mode;
         } else if (operation.kind == "stopVoice") {
             command.type = "stopvoice";
         } else if (operation.kind == "ui" && Argument(operation, "operation") == "input") {
@@ -802,16 +816,15 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                                          Argument(operation, "value"), index,
                                          adapterErrors);
             } else {
-                const std::string& payload = Argument(operation, "value");
-                Add(command, "value", payload);
+                const std::string_view payload = Argument(operation, "value");
+                Add(command, "value", std::string(payload));
                 // Actions are routed through ActionCatalog rather than the VN
                 // CommandRegistry. Preserve their argument object as typed VM
                 // data so RuntimeAssetResolver can recursively turn
                 // asset:<uuid> tokens into ResourceRef values before either
                 // PreviewHost or Player dispatches the Action.
                 if (command.type == "action") {
-                    const auto action =
-                        nlohmann::json::parse(payload, nullptr, false);
+                    const auto action = ParseJson(payload);
                     if (!action.is_discarded() && action.is_object()) {
                         const auto arguments = action.find("arguments");
                         if (arguments != action.end() && arguments->is_object()) {
@@ -835,7 +848,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else {
             adapterErrors.push_back(
                 "unknown or structural Runtime operation kind '" +
-                operation.kind + "' at Runtime IR operation " +
+                std::string(operation.kind) + "' at Runtime IR operation " +
                 std::to_string(index));
             continue;
         }
@@ -844,7 +857,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
 
     if (fragmentBoundaryInserted ||
         std::ranges::any_of(document.operations,
-                            [](const Operation& operation) { return operation.kind == "endStory"; })) {
+                            [](const auto& operation) { return operation.kind == "endStory"; })) {
         commands.push_back(Label("document-end", static_cast<int>(document.operations.size() + 1)));
     }
 
@@ -868,6 +881,11 @@ vn::Program CompileRuntimeIr(const sdk::RuntimeIrDocument& document,
 vn::Program CompileRuntimeIr(sdk::RuntimeIrDocument&& document,
                              const vn::CommandRegistry& registry) {
     return CompileRuntimeIrImpl(document, registry);
+}
+
+vn::Program CompileRuntimeIr(const sdk::RuntimeIrView& view,
+                             const vn::CommandRegistry& registry) {
+    return CompileRuntimeIrImpl(view, registry);
 }
 
 }  // namespace px

@@ -116,7 +116,7 @@ export class PreviewClient {
     const client = new PreviewClient(child, onExit);
     try {
       const ready = await client.request("hello", "", 0, {});
-      if (ready.type !== "ready" || ready.runtimeIrSchemaRevision !== 1 || ready.uiSchemaRevision !== 1)
+      if (ready.type !== "ready" || ready.runtimeIrSchemaRevision !== 2 || ready.uiSchemaRevision !== 1)
         throw new Error(`PreviewHost handshake has incompatible IR/UI contracts: ${JSON.stringify(ready)}`);
     } catch (error) {
       await client.close();

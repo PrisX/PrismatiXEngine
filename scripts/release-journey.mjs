@@ -26,7 +26,7 @@ import {createHash} from "node:crypto";
 import {copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, dirname, join, relative, resolve, sep} from "node:path";
-import {fileURLToPath} from "node:url";
+import {fileURLToPath, pathToFileURL} from "node:url";
 import {deflateSync} from "node:zlib";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -290,7 +290,9 @@ async function verifyAuthorArtifacts(v1, v2, sources) {
     assert.match(await readFile(join(v2, `Content/UI/${name}.pxui`), "utf8"), /"format": "PrismatiXUIScene"/u,
       `${name} must be built from TSX into a canonical UI scene`);
 
-  const localeIr = (root, locale) => readJson(join(root, `Runtime/Locales/${locale}/main.pxir`));
+  // Runtime IR files are binary (format revision 2); the SDK decodes them.
+  const {decodeRuntimeIr} = await import(pathToFileURL(join(repositoryRoot, "packages/authoring-sdk/dist/src/index.js")).href);
+  const localeIr = async (root, locale) => decodeRuntimeIr(await readFile(join(root, `Runtime/Locales/${locale}/main.pxir`)));
   const [v1Zh, v1Ja, v2Zh, v2Ja] = await Promise.all([
     localeIr(v1, "zh-TW"), localeIr(v1, "ja-JP"), localeIr(v2, "zh-TW"), localeIr(v2, "ja-JP")]);
   assert.deepEqual(topology(v1Ja), topology(v1Zh), "V1 localized programs must keep one execution topology");

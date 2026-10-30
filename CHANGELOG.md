@@ -15,6 +15,26 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Binary Runtime IR and source maps (format revision 2): `build` writes
+  `Runtime/*.pxir` and `*.pxmap` as a versioned, length-prefixed format
+  with one string table, so each text, speaker, asset id and argument name is
+  stored once and each compiled identity takes 9 bytes. On a 300-scene,
+  110k-operation story the IR is 3.0 MiB instead of 34.6 MiB (11x smaller)
+  and the source map 2.7 MiB instead of 25.1 MiB; on 100k unique dialogue
+  lines, 8.1 MiB instead of 40.0 MiB. The JSON documents stay the model and
+  the debug and interchange form: the Player, Packager, native and WASM
+  Preview read both, a revision they do not know is refused by number
+  (`PXSDKIR1003`, `PXSDKMAP1103`) and a damaged file with `PXSDKIR1030` /
+  `PXSDKMAP1130`. The Authoring SDK exports `encodeRuntimeIr`,
+  `decodeRuntimeIr`, `encodeSourceMap` and `decodeSourceMap`
+  ([shipping.md](docs/shipping.md#runtime-ir-format)).
+- Story pipeline benchmarks: `scripts/make-story-bench-project.mjs` (a
+  100k-line project), `scripts/bench-story-pipeline.mjs` (parseStory and
+  compile), `packages/authoring-sdk/bench/parse-story.mjs` (parseStory
+  against the parser before the lossless Story syntax) and
+  `PrismatiXRuntimeIrLoadBenchmark` (the Player's Runtime IR load, without a
+  window).
+
 - Play keeps the game open: a Player started by `prismatix run --dev` opens a
   development session (loopback, development packages only, guarded by a
   per-launch secret), and `run --dev --reuse [--at <position>]` reloads that
@@ -371,6 +391,23 @@ The packages always carry the same version and pin each other exactly.
   Starter title or dialogue line went from 5-11% of a core to under 1%.
 
 ### Changed
+
+- The Player loads a large story about four times as fast with a third less
+  memory. 300 scenes (110k operations): first story frame 979 -> 249 ms,
+  peak load heap 181 -> 114 MiB, the loaded program 91 -> 79 MiB; 100k
+  dialogue lines: 894 -> 220 ms, 185 -> 117 MiB. It compiles a binary
+  Runtime IR straight from views of the file's bytes (no intermediate
+  document of strings), the asset resolver asks the file system about each
+  asset once instead of once per reference, and a command without typed
+  arguments no longer allocates an empty map. The source map the Player
+  reads on its first diagnostic parses in 66 ms instead of 448 ms and needs
+  46 MiB instead of 160 MiB at its peak. A JSON Runtime IR still loads (in
+  about 800 ms on the same story).
+- `BuildArtifact.files` holds the text inputs; the binary Runtime IR and
+  source maps are in the new `BuildArtifact.binaryFiles`.
+- PreviewHost reports `runtimeIrSchemaRevision` 2 (it reads binary Runtime
+  IR), and `prismatix dev` requires it; the engine's Runtime IR contract
+  revision (`PrismatiXSDKManifest.json` `contracts.runtimeIr`) is 2.
 
 - `--json` progress follows long steps input by input. Copying, comparing,
   transcoding and checking an artifact report every file (in a new `input`

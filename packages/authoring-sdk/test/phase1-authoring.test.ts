@@ -40,7 +40,7 @@ test("single-locale normalization compiles Story/main.pxstory without support do
   assert.deepEqual(JSON.parse(compiled.artifact!.files["project.pxproject"]!).assets, []);
   assert.ok(compiled.artifact?.files["Story/story.pxindex"]?.includes(
     "Story/main.pxstory"));
-  assert.ok(compiled.artifact?.files["Runtime/main.pxir"]);
+  assert.ok(compiled.artifact?.binaryFiles["Runtime/main.pxir"]);
 });
 
 test("Gallery references become native project asset descriptors", () => {

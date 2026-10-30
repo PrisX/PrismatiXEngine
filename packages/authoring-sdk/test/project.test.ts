@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileProject, ENGINE_VERSION, satisfiesEngineVersion, StoryProjectCompilationCache} from "../src/index.js";
+import {compileProject, decodeRuntimeIr, decodeSourceMap, ENGINE_VERSION, satisfiesEngineVersion,
+  StoryProjectCompilationCache} from "../src/index.js";
 
 const rootId = "11111111-1111-4111-8111-111111111111";
 const uiId = "22222222-2222-4222-8222-222222222222";
@@ -460,9 +461,13 @@ test("compileProject produces one deterministic RuntimeIR BuildArtifact", () => 
   assert.equal(result.artifact.engineVersion, ENGINE_VERSION);
   assert.equal(result.artifact.runtimeIr.documentId, "commercial-sample");
   assert.equal(result.artifact.runtimeIr.committedRevision, 7);
-  assert.ok(result.artifact.files["Runtime/main.pxir"]?.includes("PrismatiXRuntimeIR"));
-  assert.ok(result.artifact.files["Runtime/main.pxmap"]?.includes("sourceUri"));
-  assert.ok(result.artifact.files["Runtime/Locales/zh-TW/main.pxir"]?.includes("PrismatiXRuntimeIR"));
+  // The Runtime IR and source map ship binary, and decode to the documents.
+  assert.equal(result.artifact.files["Runtime/main.pxir"], undefined);
+  assert.deepEqual(decodeRuntimeIr(result.artifact.binaryFiles["Runtime/main.pxir"]!), result.artifact.runtimeIr);
+  assert.deepEqual(decodeSourceMap(result.artifact.binaryFiles["Runtime/main.pxmap"]!), result.artifact.sourceMap);
+  // The default locale's program is the default program, encoded once.
+  assert.equal(result.artifact.binaryFiles["Runtime/Locales/zh-TW/main.pxir"],
+    result.artifact.binaryFiles["Runtime/main.pxir"]);
   assert.equal(result.artifact.localeArtifacts["zh-TW"]?.runtimeIrPath,
     "Runtime/Locales/zh-TW/main.pxir");
   assert.ok(result.artifact.files["Content/Localization/zh-TW.json"]?.includes('"strings"'));
@@ -1365,8 +1370,8 @@ test("compileProject publishes aligned RuntimeIR and source maps for every Story
     "Assets/ja-JP/opening.ogg");
   assert.ok(valid.artifact!.dependencies.some((dependency) =>
     dependency.source === "Assets/ja-JP/opening.ogg"));
-  assert.ok(valid.artifact!.files["Runtime/Locales/ja-JP/main.pxmap"]?.includes(
-    "Story/ja-JP/scene01.pxstory"));
+  assert.ok(decodeSourceMap(valid.artifact!.binaryFiles["Runtime/Locales/ja-JP/main.pxmap"]!).mappings.some(
+    (mapping) => mapping.sourceUri === "Story/ja-JP/scene01.pxstory"));
 
   const wrongActor = compile("*start\n[bg asset=opening.background]\n[voice asset=opening.voice]\n[localized.cue media=opening.voice cue=opening]\n@rival\nおはよう。\n[choice text=残る goto=end]\n*end\n[end]\n");
   assert.equal(wrongActor.valid, false);

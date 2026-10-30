@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const modulePath = process.argv[2];
 assert.ok(modulePath, "Usage: node scripts/test-wasm-preview.mjs <prismatix-preview.mjs>");
@@ -152,6 +153,28 @@ assert.ok(stagedCodes.includes("PXWASM-ASSET-002"), JSON.stringify(stagedCodes))
 // Used once: the next apply without one has no Runtime IR.
 assert.equal(sendApply(withoutRuntimeIr), 0);
 assert.ok(codesOf(JSON.parse(drain(handle))).includes("PXWASM-PROTOCOL-004"));
+// The binary Runtime IR (format revision 2, what the compiler writes) stages
+// the same way, and a damaged one is refused by the shared contract.
+const sdk = await import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "..",
+  "packages", "authoring-sdk", "dist", "src", "index.js")).href);
+const binaryIr = sdk.encodeRuntimeIr(JSON.parse(envelope.payload.runtimeIr));
+const stageBytes = (bytes) => {
+  const at = stage(handle, bytes.length);
+  assert.ok(at, "px_preview_stage_runtime_ir returned no buffer");
+  module.HEAPU8.set(bytes, at);
+};
+stageBytes(binaryIr);
+withoutRuntimeIr.requestId = "wasm-ci-staged-binary";
+assert.equal(sendApply(withoutRuntimeIr), 0);
+const binaryCodes = codesOf(JSON.parse(drain(handle)));
+assert.ok(!binaryCodes.includes("PXWASM-RUNTIME-IR-001"), JSON.stringify(binaryCodes));
+assert.ok(binaryCodes.includes("PXWASM-ASSET-002"), JSON.stringify(binaryCodes));
+stageBytes(binaryIr.subarray(0, binaryIr.length - 3));
+withoutRuntimeIr.requestId = "wasm-ci-staged-truncated";
+assert.equal(sendApply(withoutRuntimeIr), 0);
+const truncatedCodes = codesOf(JSON.parse(drain(handle)));
+assert.ok(truncatedCodes.includes("PXWASM-RUNTIME-IR-001"), JSON.stringify(truncatedCodes));
+assert.ok(truncatedCodes.includes("PXSDKIR1030"), JSON.stringify(truncatedCodes));
 destroy(handle);
 
-console.log("PrismatiX WASM Preview protocol, Unicode parity, memory surface and staged Runtime IR passed");
+console.log("PrismatiX WASM Preview protocol, Unicode parity, memory surface and staged (JSON and binary) Runtime IR passed");

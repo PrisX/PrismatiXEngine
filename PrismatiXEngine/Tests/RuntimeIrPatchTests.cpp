@@ -298,5 +298,72 @@ int main() {
     assert(mappedFatal->sourceId == "jump-source");
     assert(mappedFatal->operationId == "jump-operation");
 
+    // The same story and source map in their binary form (what the compiler
+    // writes): the session compiles the IR from views of its bytes, checks it
+    // against the map and maps the diagnostic the same way.
+    {
+        const std::string loopIr = R"({
+          "format":"PrismatiXRuntimeIR","schemaRevision":1,
+          "documentId":"loop-document","committedRevision":1,
+          "operations":[
+            {"operationId":"label-operation","sourceId":"label-source",
+             "sourceLine":6,"kind":"label","text":"loop",
+             "arguments":{"target":"loop"}},
+            {"operationId":"jump-operation","sourceId":"jump-source",
+             "sourceLine":77,"kind":"jump","text":"loop",
+             "arguments":{"target":"loop"}}
+          ]
+        })";
+        const auto parsedIr = px::sdk::ParseRuntimeIr(loopIr);
+        assert(parsedIr.Valid());
+        const std::string binaryIr = px::sdk::SerializeRuntimeIr(parsedIr.document);
+        px::RuntimeSession binarySession({vfs, audio, renderer, assets});
+        const auto parsedMap = px::sdk::ParseSourceMap(R"({
+          "format":"PrismatiXSourceMap","schemaRevision":1,"documentId":"loop-document",
+          "mappings":[
+            {"operationId":"label-operation","sourceId":"label-source",
+             "sourceUri":"Story/Loop.pxstory","startLine":6,"startColumn":1,
+             "endLine":6,"endColumn":7},
+            {"operationId":"jump-operation","sourceId":"jump-source",
+             "sourceUri":"Story/Loop.pxstory","startLine":77,"startColumn":3,
+             "endLine":77,"endColumn":14}
+          ]
+        })");
+        assert(parsedMap.Valid());
+        assert(binarySession.SetSourceMapText(px::sdk::SerializeSourceMap(parsedMap.document),
+                                              "Content/Runtime/loop.pxmap"));
+        binarySession.VM().SetConfig(mappedLimits);
+        std::vector<px::diag::Diagnostic> binaryEmitted;
+        px::diag::Global().SetListener(
+            [&binaryEmitted](const px::diag::Diagnostic& diagnostic) {
+                binaryEmitted.push_back(diagnostic);
+            });
+        assert(binarySession.StartRuntimeIrText(binaryIr, "Content/Runtime/loop.pxir"));
+        binarySession.Update(1, 0.016f);
+        binarySession.Update(2, 0.016f);
+        px::diag::Global().SetListener({});
+        const auto binaryFatal = std::find_if(
+            binaryEmitted.begin(), binaryEmitted.end(), [](const auto& diagnostic) {
+                return diagnostic.code == "PXRUNTIME7311";
+            });
+        assert(binaryFatal != binaryEmitted.end());
+        assert(binaryFatal->source.path == "Story/Loop.pxstory");
+        assert(binaryFatal->source.line == 77 && binaryFatal->source.column == 3);
+        assert(binaryFatal->operationId == "jump-operation");
+
+        // A map that disagrees with the binary IR is refused as with JSON.
+        auto wrongLine = parsedMap.document;
+        wrongLine.mappings[1].startLine = 78;
+        wrongLine.mappings[1].endLine = 78;
+        px::RuntimeSession mismatched({vfs, audio, renderer, assets});
+        assert(mismatched.SetSourceMapText(px::sdk::SerializeSourceMap(wrongLine),
+                                           "Content/Runtime/loop.pxmap"));
+        assert(!mismatched.StartRuntimeIrText(binaryIr, "Content/Runtime/loop.pxir"));
+        // A damaged binary IR is refused with the contract's diagnostic.
+        px::RuntimeSession damaged({vfs, audio, renderer, assets});
+        assert(!damaged.StartRuntimeIrText(std::string_view(binaryIr).substr(0, binaryIr.size() - 2),
+                                           "Content/Runtime/loop.pxir"));
+    }
+
     return 0;
 }
