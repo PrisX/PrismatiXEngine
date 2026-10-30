@@ -3035,3 +3035,67 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
     await rm(value.root, {recursive: true, force: true});
   }
 });
+
+test("dev patches the running Preview in place when only Story text changed, and restarts it otherwise", async () => {
+  const value = await fixture();
+  const requests = join(value.root, "requests.ndjson");
+  const preview = join(value.root, "mock-preview.mjs");
+  await write(preview, `
+    import {appendFileSync} from "node:fs";
+    import {createInterface} from "node:readline";
+    const input = createInterface({input: process.stdin});
+    input.on("line", (line) => {
+      const request = JSON.parse(line);
+      appendFileSync(${JSON.stringify(requests)}, JSON.stringify({pid: process.pid, type: request.type}) + "\\n");
+      const type = {hello: "ready", applyRuntimeIr: "runtimeIrApplied", patchRuntimeIr: "runtimeIrApplied",
+        play: "playAccepted", shutdown: "shutdownAccepted"}[request.type];
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 1, uiSchemaRevision: 1,
+        applyMode: request.type === "patchRuntimeIr" ? "inPlaceRuntimeIrPatch" : "fullRuntimeRestart",
+        appliedRevision: request.revision}) + "\\n");
+      if (request.type === "shutdown") { input.close(); process.exit(0); }
+    });
+    // Like the real host: it closes when dev goes away.
+    input.on("close", () => process.exit(0));
+  `);
+  // Stable line identities, as the Studio and \`ids --write\` keep them.
+  assert.equal(run(["ids", value.root, "--write", "--external"]).status, 0);
+  const dev = spawn(process.execPath, [resolve("dist/src/cli.js"), "dev", value.root, "--preview-host", preview,
+    "--debounce", "50", "--json"], {stdio: ["ignore", "ignore", "pipe"]});
+  let log = "";
+  dev.stderr!.setEncoding("utf8").on("data", (chunk: string) => { log += chunk; });
+  const waitFor = async (pattern: RegExp, from: number) => {
+    const deadline = Date.now() + 60_000;
+    while (!pattern.test(log.slice(from))) {
+      assert.ok(Date.now() < deadline, `waited for ${pattern}:\n${log}`);
+      await new Promise((accept) => setTimeout(accept, 50));
+    }
+  };
+  const hosts = async () => new Set((await readFile(requests, "utf8")).split("\n").filter(Boolean)
+    .map((line) => (JSON.parse(line) as {pid: number}).pid)).size;
+  try {
+    await waitFor(/"code":"PXCLI1602"/u, 0);
+    const story = join(value.root, "Story/main.pxstory");
+    const source = await readFile(story, "utf8");
+    // The same line, other words: the Preview keeps its place.
+    let mark = log.length;
+    await writeFile(story, source.replace("Hello.", "Hello again."));
+    await waitFor(/"code":"PXCLI1616"|"phase":"start","code":"PXCLI1613","revision":[2-9]/u, mark);
+    assert.match(log.slice(mark), /"code":"PXCLI1616"/u);
+    assert.ok((await readFile(requests, "utf8")).includes("patchRuntimeIr"));
+    assert.equal(await hosts(), 1);
+    // The identities follow the prose edit, as the Studio syncs them after a save.
+    const prose = run(["ids", value.root, "--sync", "--write"]);
+    assert.equal(prose.status, 0, prose.stderr);
+    // A new line is structure: a new Preview starts the scene again.
+    mark = log.length;
+    await writeFile(story, source.replace("Hello.", "Hello again.\nAnd more."));
+    const synced = run(["ids", value.root, "--sync", "--write"]);
+    assert.equal(synced.status, 0, synced.stderr);
+    await waitFor(/"phase":"start","code":"PXCLI1613"/u, mark);
+    assert.equal(await hosts(), 2);
+  } finally {
+    dev.kill();
+    await new Promise((accept) => dev.exitCode !== null ? accept(undefined) : dev.once("exit", accept));
+    await rm(value.root, {recursive: true, force: true, maxRetries: 20, retryDelay: 100});
+  }
+});

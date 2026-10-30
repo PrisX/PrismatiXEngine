@@ -362,8 +362,10 @@ export async function devCommand(options: Options): Promise<number> {
           message: `Rebuilding revision ${revision}`});
       }
       try {
+        // The program's committed revision is the one after the Preview's:
+        // a failed build leaves no gap, so the next edit can still patch it.
         updated = !rebuild ? built! : await buildProject(projectArgument, join(revisionRoot, String(revision)),
-          revision, options.values.get("ui-registry"), options.values.get("runtime"),
+          (built?.artifact.runtimeIr.committedRevision ?? 0) + 1, options.values.get("ui-registry"), options.values.get("runtime"),
           undefined, storyCompilationCache, built, undefined, true);
         if (rebuild) lifecycle({event: "dev.rebuild", phase: "done", code: "PXCLI1612", revision,
           valid: true, durationMs: Date.now() - buildStarted, output: updated.output,
