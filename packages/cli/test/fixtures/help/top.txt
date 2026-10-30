@@ -56,7 +56,7 @@ Which one makes what?
   run             Builds the full game in dist/<id>, then plays it
   build           The game folder in dist/<id> (--artifact-only: just the compiled game)
   pack            Packages for other platforms, Android or the web; also from an artifact
-  release         validate + build + pack + verify, and records save lineage: what you ship
+  release         validate + build + pack + verify, and records the release: what you ship
 
 Options  -h, --help   --json   -v, --version
 Exit codes  0 success · 1 the command failed · 2 invalid command line · 3 nothing to reload · 130 cancelled or interrupted

@@ -297,7 +297,7 @@ test("native CLI builds and verifies a signed overlay directly from an artifact"
     // a distribution-to-distribution overlay and a whole-file patch.
     const target = join(root, "target");
     run(["pack", starter.project, "--artifact", nextArtifact, "--output", target,
-      "--publisher-key", publicKey, "--previous-package", base,
+      "--publisher-key", publicKey,
       "--packager", packager, "--player", player]);
     const distributionPatch = join(root, "distribution-patch.pdx");
     const fromDistributions = run(["create-overlay", "--base", base, "--target", target,

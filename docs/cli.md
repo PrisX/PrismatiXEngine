@@ -73,7 +73,7 @@
 | `run` | Builds the full game in dist/<id>, then plays it |
 | `build` | The game folder in dist/<id> (--artifact-only: just the compiled game) |
 | `pack` | Packages for other platforms, Android or the web; also from an artifact |
-| `release` | validate + build + pack + verify, and records save lineage: what you ship |
+| `release` | validate + build + pack + verify, and records the release: what you ship |
 
 Use `dev` while writing, `run --dev` (or `play --dev`) to try the real Player, `build` for a folder to hand to
 a friend, `pack` for other platforms, Android or the web, and `release` for what you ship.
@@ -365,14 +365,13 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 
 | Option | Description |
 | --- | --- |
-| `--artifact-only` | Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package) |
+| `--artifact-only` | Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
@@ -456,7 +455,6 @@ starts one: it exits with 3 instead. --keep-open: closing the window hides the g
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
@@ -582,8 +580,8 @@ prismatix release [project] [options]
 ```
 
 ```text
-What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in
-.prismatix-release/lineage.json (commit it so later releases keep loading players' saves).
+What you ship: a verified distribution in dist/<project id>, with the release recorded in
+.prismatix-release/lineage.json. Saves of every earlier release of the game load in it.
 Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.
 distribution.signing signs it (Windows Authenticode, macOS Developer ID and notarization); --no-sign skips that.
 ```
@@ -595,7 +593,6 @@ distribution.signing signs it (Windows Authenticode, macOS Developer ID and nota
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
@@ -657,7 +654,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `-t, --target <target>` | What to build for (desktop\|android\|ios\|web; default desktop) |
 | `--platform <list>` | Desktop platforms to pack for (win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwin-arm64, all) (repeatable; not with --target web\|android\|ios) |
 | `--archive` | Also write a .zip (.tar.gz for Linux) of each platform folder (not with --target web\|android\|ios) |
-| `--check` | Validate the artifact as packing would, without writing (not with --previous-package) |
+| `--check` | Validate the artifact as packing would, without writing |
 | `--verify-media` | With --check: also decode every image and sound (needs --check) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
@@ -665,7 +662,6 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `--archive-shards <n>` | Split the game into this many PDX archives |
 | `--encrypt` | Encrypt the PDX archives |
 | `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
-| `--previous-package <dir>` | The last shipped distribution, to keep its saves loading and reuse unchanged archives |
 | `--ignore-disk-space` | Pack even when the output drive looks too full |
 | `--no-transcode` | Pack the original media, ignoring distribution.transcode |
 | `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |

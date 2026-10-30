@@ -1894,102 +1894,27 @@ test("pack invokes the native file-based request protocol", async () => {
     "author media");
 });
 
-test("pack carries a verified previous distribution into a separate output", async () => {
-  const value = await fixture();
-  const tools = await mkdtemp(join(tmpdir(), "prismatix-cli-previous-"));
-  const previous = join(value.root, "previous-distribution");
-  const manifestPath = join(previous, "Package", "manifest.json");
-  const verifiedMarker = join(tools, "verified.txt");
-  await write(manifestPath, JSON.stringify({gameId: "cli-sample"}));
-  const mock = join(tools, "mock-packager.mjs");
-  await write(mock, `
-    import {readFile, writeFile} from "node:fs/promises";
-    import {resolve} from "node:path";
-    const [flag, path] = process.argv.slice(2);
-    if (flag === "--verify-package") {
-      if (resolve(path) !== resolve(${JSON.stringify(previous)})) process.exit(41);
-      await writeFile(${JSON.stringify(verifiedMarker)}, "verified");
-      process.stdout.write(JSON.stringify({event: "verified", archives: 1,
-        resources: 1, rawBytes: 1}) + "\\n");
-    } else if (flag === "--request") {
-      const request = JSON.parse(await readFile(path, "utf8"));
-      if (request.cacheSourceDir !== ${JSON.stringify(previous)} ||
-          request.retireCacheSourceAfterPromotion !== false ||
-          await readFile(${JSON.stringify(verifiedMarker)}, "utf8") !== "verified") process.exit(42);
-      process.stdout.write(JSON.stringify({event: "completed", previousSource: true}) + "\\n");
-    } else process.exit(43);
-  `);
-  const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
-  await writeExecutable(player, "fixture");
-  const args = ["pack", value.project, "--packager", mock, "--player", player,
-    "--previous-package", previous];
-  const packed = run([...args, "--output", join(value.root, "new-distribution")]);
-  assert.equal(packed.status, 0, packed.stderr);
-  assert.match(packed.stdout, /"previousSource":true/u);
-  assert.equal(run([...args, "--check"]).status, 2);
-
-  const occupiedOutput = join(value.root, "occupied-distribution");
-  await write(join(occupiedOutput, "foreign.txt"), "keep");
-  const occupied = run([...args, "--output", occupiedOutput]);
-  assert.equal(occupied.status, 1);
-  assert.match(occupied.stderr, /new or empty output directory/u);
-  assert.equal(await readFile(join(occupiedOutput, "foreign.txt"), "utf8"), "keep");
-
-  await write(manifestPath, JSON.stringify({gameId: "cli-sample", publisherPublicKey: "other"}));
-  const wrongPublisher = run([...args, "--output", join(value.root, "wrong-publisher-output")]);
-  assert.equal(wrongPublisher.status, 1);
-  assert.match(wrongPublisher.stderr, /different publisher key/u);
-
-  await write(manifestPath, JSON.stringify({gameId: "different-game"}));
-  const wrongGame = run([...args, "--output", join(value.root, "wrong-game-output")]);
-  assert.equal(wrongGame.status, 1);
-  assert.match(wrongGame.stderr, /different game/u);
-  await write(manifestPath, JSON.stringify({gameId: "cli-sample"}));
-  await write(mock, `
-    import {readFile, writeFile} from "node:fs/promises";
-    const [flag, path] = process.argv.slice(2);
-    if (flag === "--verify-package") {
-      process.stdout.write(JSON.stringify({event: "verified", archives: 1,
-        resources: 1, rawBytes: 1}) + "\\n");
-    } else if (flag === "--request") {
-      await readFile(path, "utf8");
-      await writeFile(${JSON.stringify(manifestPath)}, "{\\"gameId\\":\\"changed\\"}");
-      process.stdout.write(JSON.stringify({event: "completed"}) + "\\n");
-    } else process.exit(43);
-  `);
-  const changedOutput = join(value.root, "changed-source-output");
-  const changed = run([...args, "--output", changedOutput]);
-  assert.equal(changed.status, 1);
-  assert.match(changed.stderr, /manifest changed while packaging/u);
-  await assert.rejects(stat(changedOutput), /ENOENT/u);
-});
-
-test("pack keeps same-version saves loadable through the project's release lineage", async () => {
+test("pack records the release and reuses the distribution it replaces", async () => {
   const value = await fixture();
   const tools = await mkdtemp(join(tmpdir(), "prismatix-cli-lineage-"));
   const mock = join(tools, "mock-packager.mjs");
-  // Mirrors how the native Packager folds a request's saveLineage into the
-  // manifest's persistence block.
+  // Writes the manifest the native Packager would, and reports what the
+  // request asked of it.
   await write(mock, `
     import {mkdir, readFile, writeFile} from "node:fs/promises";
     import {join} from "node:path";
     const [flag, path] = process.argv.slice(2);
     if (flag !== "--request") process.exit(43);
     const request = JSON.parse(await readFile(path, "utf8"));
-    const lineage = request.saveLineage;
-    const sameVersion = lineage !== undefined &&
-      lineage.contentVersion === request.contentVersion &&
-      lineage.saveVersion === request.saveVersion;
     await mkdir(join(request.outputDir, "Package"), {recursive: true});
     await writeFile(join(request.outputDir, "Package", "manifest.json"), JSON.stringify({
       gameId: request.gameId, packageFingerprint: process.env.PRISMATIX_TEST_FINGERPRINT,
       contentVersion: request.contentVersion, saveVersion: request.saveVersion,
-      persistence: {dataId: request.gameId, keyId: "game-data-v1",
-        legacyReaders: lineage?.legacyReaders ?? [],
-        compatibleSaveFingerprints: sameVersion
-          ? [...lineage.compatibleSaveFingerprints, lineage.packageFingerprint] : []}}));
+      persistence: {dataId: request.gameId, keyId: "game-data-v1"}}));
     process.stdout.write(JSON.stringify({event: "completed",
-      receivedLineage: lineage?.packageFingerprint ?? null}) + "\\n");
+      cacheSource: request.cacheSourceDir === request.outputDir ? "staging" : request.cacheSourceDir,
+      retire: request.retireCacheSourceAfterPromotion,
+      saveLineage: "saveLineage" in request}) + "\\n");
   `);
   const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
   await writeExecutable(player, "fixture");
@@ -2005,41 +1930,42 @@ test("pack keeps same-version saves loadable through the project's release linea
     }
   };
 
-  const initial = pack("release-1", first!);
+  const initial = pack("release", first!);
   assert.equal(initial.status, 0, initial.stderr);
-  assert.match(initial.stdout, /"receivedLineage":null/u);
-  assert.match(initial.stderr, /PXCLI1222/u, "a pack with no known lineage warns");
-  assert.match(initial.stderr, /reject every save from that release \(PXSAVE6111\)/u);
+  const completed = initial.stdout.split(/\r?\n/u).filter(Boolean)
+    .map(line => JSON.parse(line) as Record<string, unknown>)
+    .find(event => event.event === "completed");
+  assert.deepEqual(completed && {cacheSource: completed.cacheSource, retire: completed.retire,
+    saveLineage: completed.saveLineage},
+  {cacheSource: join(value.root, "release"), retire: true, saveLineage: false},
+  "the distribution in --output lends its unchanged archives, and no save lineage is sent");
+  assert.doesNotMatch(initial.stderr, /PXCLI1222|PXSAVE6111/u, "a first pack has nothing to warn about");
   assert.match(initial.stderr, /PXCLI1224/u);
   assert.deepEqual(JSON.parse(await readFile(lineagePath, "utf8")), {
     format: "PrismatiXReleaseLineage", schemaRevision: 1, gameId: "cli-sample",
     packageFingerprint: first, contentVersion: "chapter-1", saveVersion: 1,
-    compatibleSaveFingerprints: [], legacyReaders: [],
   });
 
-  // A new output folder, as on a clean CI machine, still accepts release-1 saves.
+  // A lineage file 0.1.0 wrote, with the fields that no longer decide anything.
+  await write(lineagePath, JSON.stringify({format: "PrismatiXReleaseLineage", schemaRevision: 1,
+    gameId: "cli-sample", packageFingerprint: first, contentVersion: "chapter-1", saveVersion: 1,
+    compatibleSaveFingerprints: [third], legacyReaders: []}));
   const relocated = pack("release-2", second!);
   assert.equal(relocated.status, 0, relocated.stderr);
-  assert.match(relocated.stdout, new RegExp(`"receivedLineage":"${first}"`, "u"));
-  assert.doesNotMatch(relocated.stderr, /PXCLI122[23]/u);
-  const afterRelocation = JSON.parse(await readFile(lineagePath, "utf8")) as
-    {packageFingerprint: string; compatibleSaveFingerprints: string[]};
-  assert.equal(afterRelocation.packageFingerprint, second);
-  assert.deepEqual(afterRelocation.compatibleSaveFingerprints, [first]);
+  assert.doesNotMatch(relocated.stderr, /PXCLI1223/u);
+  assert.equal((JSON.parse(await readFile(lineagePath, "utf8")) as
+    {packageFingerprint: string}).packageFingerprint, second);
 
   const authorProject = JSON.parse(await readFile(value.project, "utf8")) as
     Record<string, unknown>;
   await write(value.project, JSON.stringify({...authorProject, contentVersion: "chapter-2"}));
   const bumped = pack("release-3", third!);
   assert.equal(bumped.status, 0, bumped.stderr);
-  assert.match(bumped.stderr, /PXCLI1223/u,
-    "a version change without a migration from the recorded release warns");
-  assert.deepEqual((JSON.parse(await readFile(lineagePath, "utf8")) as
-    {compatibleSaveFingerprints: string[]}).compatibleSaveFingerprints, []);
+  assert.match(bumped.stderr, /PXCLI1223.*Its saves load as they are/su,
+    "a version change without a migration from the recorded release is pointed out");
 
-  await write(lineagePath, JSON.stringify({...afterRelocation,
-    format: "PrismatiXReleaseLineage", schemaRevision: 1, gameId: "other-game",
-    contentVersion: "chapter-2", saveVersion: 1, legacyReaders: []}));
+  await write(lineagePath, JSON.stringify({format: "PrismatiXReleaseLineage", schemaRevision: 1,
+    gameId: "other-game", packageFingerprint: first, contentVersion: "chapter-2", saveVersion: 1}));
   const foreign = pack("release-4", third!);
   assert.equal(foreign.status, 1);
   assert.match(foreign.stderr, /records game \\"other-game\\"/u);

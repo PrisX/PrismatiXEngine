@@ -1136,11 +1136,8 @@ void TestPersistenceKeySelection() {
     using px::progress::PersistenceIdentity;
     using px::progress::SelectPersistenceKeys;
     const std::string fingerprint(64, 'a');
-    // A legacy manifest keys its files with its archive key or fingerprint.
-    const auto legacy = SelectPersistenceKeys({.legacySecret = fingerprint});
-    Check(legacy && legacy->primary == px::progress::DeriveLegacyPersistenceKey(fingerprint) &&
-              legacy->fallbacks.empty(),
-          "a legacy manifest selects the key of its own secret");
+    // A key some earlier writer used, read through the fallback mechanism.
+    const auto olderKey = px::progress::DeriveLegacyPersistenceKey(fingerprint);
     // No engine-wide default: a manifest without any key material gets none,
     // and so do unknown key ids or a game-data key without its game ID.
     Check(!SelectPersistenceKeys({}) &&
@@ -1150,22 +1147,18 @@ void TestPersistenceKeySelection() {
 
     const auto current = SelectPersistenceKeys(
         {.keyId = std::string(px::progress::kGameDataPersistenceKeyId),
-         .dataId = "commercial-game",
-         .legacyReaderSecrets = {fingerprint, "", fingerprint, "archive-key"}});
+         .dataId = "commercial-game"});
     Check(current &&
               current->primary == px::progress::DeriveGameDataPersistenceKey("commercial-game") &&
-              current->fallbacks ==
-                  std::vector<px::crypto::Key>{
-                      px::progress::DeriveLegacyPersistenceKey(fingerprint),
-                      px::progress::DeriveLegacyPersistenceKey("archive-key")},
-          "a current manifest selects the game-data key and each legacy reader once");
+              current->fallbacks.empty(),
+          "a manifest selects the game-data key alone");
     const auto other = SelectPersistenceKeys(
         {.keyId = std::string(px::progress::kGameDataPersistenceKeyId), .dataId = "other-game"});
     Check(other && current && other->primary != current->primary,
           "two games never share a persistence key");
 
-    // Migration end to end: a slot the legacy release wrote opens under the
-    // current keys, is backed up and comes back keyed by the game-data key,
+    // Fallback keys end to end: a slot written with an older key opens with it
+    // as a fallback, is backed up and comes back keyed by the game-data key,
     // which another game's keys cannot open.
     px::test::TempDirectory temp("persistence-key-selection");
     px::progress::SaveSnapshot snapshot;
@@ -1179,11 +1172,12 @@ void TestPersistenceKeySelection() {
     snapshot.chapter = "chapter-1";
     const auto saveDirectory = (temp.path / "Save").string();
     px::progress::SaveSystem legacySaves;
-    legacySaves.Configure(saveDirectory, &legacy->primary);
+    legacySaves.Configure(saveDirectory, &olderKey);
     Check(legacySaves.Save(2, snapshot), "legacy-release slot fixture is written");
     const std::string legacyBytes = ReadBytes(legacySaves.SlotPath(2));
     px::progress::SaveSystem currentSaves;
-    currentSaves.Configure(saveDirectory, &current->primary, current->fallbacks);
+    const std::vector<px::crypto::Key> fallbacks{olderKey};
+    currentSaves.Configure(saveDirectory, &current->primary, fallbacks);
     const auto migrated = currentSaves.Load(2);
     Check(migrated && migrated->chapter == "chapter-1",
           "the current release loads a slot written with a legacy key");

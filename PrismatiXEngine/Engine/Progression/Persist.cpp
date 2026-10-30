@@ -76,23 +76,9 @@ crypto::Key DeriveLegacyPersistenceKey(const std::string_view legacySecret) {
 
 std::optional<PersistenceKeys> SelectPersistenceKeys(
     const PersistenceIdentity& identity) {
-    PersistenceKeys keys;
-    if (identity.keyId == kGameDataPersistenceKeyId) {
-        if (identity.dataId.empty()) return std::nullopt;
-        keys.primary = DeriveGameDataPersistenceKey(identity.dataId);
-        for (const auto& secret : identity.legacyReaderSecrets) {
-            if (secret.empty()) continue;
-            const auto key = DeriveLegacyPersistenceKey(secret);
-            if (key != keys.primary &&
-                std::ranges::find(keys.fallbacks, key) == keys.fallbacks.end())
-                keys.fallbacks.push_back(key);
-        }
-        return keys;
-    }
-    if (!identity.keyId.empty() || identity.legacySecret.empty())
+    if (identity.keyId != kGameDataPersistenceKeyId || identity.dataId.empty())
         return std::nullopt;
-    keys.primary = DeriveLegacyPersistenceKey(identity.legacySecret);
-    return keys;
+    return PersistenceKeys{.primary = DeriveGameDataPersistenceKey(identity.dataId)};
 }
 
 std::string Base64Encode(const std::vector<std::uint8_t>& data) {

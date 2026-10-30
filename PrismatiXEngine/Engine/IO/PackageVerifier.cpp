@@ -1250,16 +1250,6 @@ PackageOverlayChain ResolveSignedPackageOverlayChain(
     const auto main = sdk::detail::ParsePackageManifest(*currentManifest);
     if (!main.Valid()) return fail("Signed update chain target is invalid");
     result.mainPackageFingerprint = main.manifest.packageFingerprint;
-    result.mainCompatibleSaveFingerprints =
-        main.manifest.compatibleSaveFingerprints;
-    for (const auto& reader : main.manifest.legacyPersistenceReaders)
-        result.mainLegacyPersistenceSecrets.push_back(reader.secret);
-    for (const auto& ancestor : ancestors) {
-        if (ancestor.fingerprint != result.mainPackageFingerprint &&
-            ancestor.contentVersion == main.manifest.contentVersion &&
-            ancestor.saveVersion == main.manifest.saveVersion)
-            result.compatibleSaveFingerprints.push_back(ancestor.fingerprint);
-    }
     if (!enabledOptionalPackId.empty()) {
         std::optional<std::pair<std::size_t, PackageOverlayVerification>> selected;
         for (std::size_t index = 0; index < candidates.size(); ++index) {
@@ -1698,11 +1688,6 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
         effectiveBaseManifest = priorChain->targetManifestJson;
         effectiveBaseIndex = priorChain->targetContentIndexJson;
     }
-    const auto plannedBaseManifestHash =
-        FingerprintText(effectiveBaseManifest);
-    if (!plannedBaseManifestHash ||
-        plan.previousManifestSha256 != *plannedBaseManifestHash)
-        return fail("Base manifest differs from the package planning source");
     const auto baseParsed =
         sdk::detail::ParsePackageManifest(effectiveBaseManifest);
     const auto targetParsed = sdk::detail::ParsePackageManifest(plan.manifestJson);
@@ -1983,7 +1968,6 @@ PackageOverlayBuildResult CreatePackageOverlayFromRequest(
     const std::filesystem::path& signingKeyFile,
     const std::string_view optionalPackId,
     const std::filesystem::path& priorUpdatesDirectory,
-    const std::string_view previousManifestJson,
     const bool planOnly) {
     std::mutex callbackMutex;
     const auto serializedProgress = [&](const std::string_view phase,
@@ -2009,8 +1993,7 @@ PackageOverlayBuildResult CreatePackageOverlayFromRequest(
     });
 #endif
     auto plan = sdk::PlanPackageRequest(
-        request, serializedEvent, sdk::PackageValidationDepth::AllInputs,
-        previousManifestJson);
+        request, serializedEvent, sdk::PackageValidationDepth::AllInputs);
 #ifdef _WIN32
     if (!plan.valid) stopBase.request_stop();
     auto base = baseFuture.get();

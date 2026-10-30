@@ -72,7 +72,7 @@ try {
     extensions: [], saveMigrations: [],
     entry: {route: "title", runtimeIr: "Runtime/main.pxir", sourceMap: "Runtime/main.pxmap"},
     routes: [{id: "title", scene: "Content/UI/Title.pxui", sceneId: "ca266002-9f2e-5fac-bb9c-3e0f96bdeb10"}],
-    persistence: {dataId: gameId, keyId: "game-data-v1", compatibleSaveFingerprints: [], legacyReaders: []},
+    persistence: {dataId: gameId, keyId: "game-data-v1"},
   }));
   await writeFile(join(directory, "Package/content-index.json"), JSON.stringify({
     format: "PrismatiXContentIndex", schemaRevision: 1, gameId, packageFingerprint,

@@ -484,7 +484,7 @@ speaker name and asset id are stored once however often they occur. The same
 document always encodes to the same bytes (the TypeScript encoder and the
 engine's `SerializeRuntimeIr` agree byte for byte, checked against
 `Contracts/fixtures/story-compiler-golden.binary.pxir`), so an unchanged
-story keeps its archive in a patch, overlay or `--previous-package` build.
+story keeps its archive in an update overlay or a repack into the same folder.
 The file ends after the last operation. Readers check every count against the
 bytes left, every index against the table and every string's UTF-8, and
 refuse a damaged file with `PXSDKIR1030` (`PXSDKMAP1130`) before allocating
@@ -804,49 +804,53 @@ macOS runner before `pack`:
 
 ## Keeping players' saves
 
-Every save records the fingerprint of the package that wrote it. When a new
-package keeps the same `contentVersion` and `saveVersion` but its content
-changed, the Player loads an older save only if the new package lists that
-save's fingerprint as compatible. Otherwise it rejects the save with
-`PXSAVE6111`. After each successful `pack`, `build`, or `run`, the CLI records
-the fingerprint of the package it wrote, and the fingerprints that package
-accepts, in `.prismatix-release/lineage.json` in the project. The next pack
-passes that record to Packager, whatever `--output` it uses. **Commit this
-file.** With it, packing to a new folder, packing on a clean CI machine, or
-deleting an old `dist` folder no longer breaks existing saves. The file changes
-only when the package fingerprint does.
+Every release of a game loads the saves of every earlier release. The Player
+refuses a save only when it belongs to another game (`PXSAVE6115`) or was
+written in a save format revision newer than the Player reads. Which build
+wrote it, and its content or save version, do not matter.
 
-When a pack finds no lineage file, no previous distribution in `--output`, and
-no `--previous-package`, it warns with `PXCLI1222` that saves from an
-already-shipped release with the same versions will be rejected. The warning
-does not appear when a declared save migration leads into the current version.
-For a first release, commit the lineage file that the pack writes.
-`PXCLI1223` warns that the version changed since the recorded release but no
-`saveMigrations` entry starts from the recorded version. A lineage file that
-names another game ID stops the pack. See [save migrations](#save-migration-anchors).
+A save records its position by the stable IDs of the Story line it was on (see
+[keeping saves working while you edit](story-reference.md#keeping-saves-working-while-you-edit)),
+not by an instruction number, so edits elsewhere in the Story do not move it.
+When an update removed that line, the save continues a little earlier:
 
-To publish a standalone new version in a different directory while retaining
-compatible saves from an earlier distribution, name that intact distribution:
+1. If the last thing the player read was a choice, at the label it led to.
+2. Otherwise at a label passed right after the last line the player read that
+   still exists (the label just before the removed line).
+3. Otherwise at the nearest label before that line, or the start of its scene
+   if that is nearer.
+4. If no line the save read still exists, at the start of the story.
 
-<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output release/v1 -->
-```bash
-prismatix pack my-game --artifact my-game/.prismatix/artifact --previous-package release/v1 --output release/v2
-```
+The same happens when its scene was deleted, or a fragment call it was inside
+no longer fits. A pending choice takes its options' targets from the current
+Story, so renamed labels keep working. Images and sounds the update removed are
+left out of the restored scene. Variables, read flags and the backlog come back
+as saved (a removed line keeps the text the player read). The player sees a
+short notice (`notice.text`; see the [UI reference](ui-reference.md)) and the
+log records `PXSAVE6116`.
 
-`--previous-package` also works with distribution `build` and `run`. The CLI
-verifies the old package, checks its game ID and publisher key, and passes its
-save identity and reusable archive data to Packager. The old directory stays
-untouched; the new output must be absent or empty. Repacking into the same
-output directory already carries this history without the option. Packager
-combines the save identity it finds in the previous distribution with the
-project's lineage file. Compatible
-save identity does not make changed Story state compatible: advance the
-content/save version and provide a migration when needed.
+When the package declares a [save migration](#save-migration-anchors) from the
+save's content/save version, it runs first: it is how you say that Story
+variables changed meaning. A save with no migration from its version loads as
+it is. A broken migration (a missing document, an unmappable anchor under
+`policy: "map"`) refuses the save, since loading it unmigrated would contradict
+what the migration says.
 
-Story edits keep save identities through the `.pxids.json` sidecars; see
-[keeping saves working while you edit](story-reference.md#keeping-saves-working-while-you-edit).
+After each successful `pack`, `build` or `release`, the CLI records the
+release's package fingerprint and content/save version in
+`.prismatix-release/lineage.json`. The record decides nothing about saves; when
+the next pack changes the content or save version and no `saveMigrations`
+entry starts from the recorded one, it notes that with `PXCLI1223`.
 
-For an update, retain the previous packaged game and isolated test saves. Increment the intended content/save versions, provide the project's explicit save-migration chain, test dialogue moves and changed resource names/variable schemas, then launch the new packaged Player against copies of those saves. Never experiment on real player saves.
+Packing into the folder of the previous release reuses its unchanged PDX
+archives (and their compressed entries), so an update that changed little
+leaves most archive files byte for byte the same, which keeps store and
+launcher downloads small. `--previous-package` was removed: saves no longer
+need it.
+
+For an update, keep copies of saves from the released game, then launch the new
+packaged Player against those copies, especially at lines you deleted or
+moved. Never experiment on real player saves.
 
 ### What save encryption protects
 
@@ -861,9 +865,8 @@ its key. What this gives you:
   (`PXPERSIST6007`) and is never overwritten; the Player keeps the original.
 - One game's saves, settings and profile never open in another game: each
   game has its own key, and a save also records its game ID (`PXSAVE6115`).
-- Upgrading keeps saves: a package lists the keys earlier releases wrote with
-  as read-only `legacyReaders`. A file one of them opens is copied to
-  `<file>.legacy.bak` and rewritten with the current key on its next save.
+- Upgrading keeps saves: every release of a game derives the same key from
+  its game ID.
 
 What it does not give you: secrecy from the player, or protection against a
 player who reads this page or the engine source and writes a save by hand.
@@ -1149,33 +1152,6 @@ Player with the normal installation boundary.
 
 ## Save migration anchors
 
-### Same-version releases
-
-A release that keeps `contentVersion` and `saveVersion` needs no migration,
-but its package fingerprint still changes with its content. The Player accepts
-a save from an earlier fingerprint only when the current package lists that
-fingerprint in `persistence.compatibleSaveFingerprints`. Packager builds the
-list from the distribution it replaces and from the project's
-`.prismatix-release/lineage.json`, which the CLI updates after each pack.
-Commit that file with each release. It records the latest package fingerprint,
-its content/save version, the earlier same-version fingerprints, and the legacy
-persistence readers. These are the values the shipped `Package/manifest.json`
-already contains in plain text. Up to 64 same-version fingerprints are kept; Packager fails
-with `PXPKG1428` beyond that, which means it is time to advance the version.
-When the version changes, the list starts over and the declared migrations
-decide which old saves still load.
-
-The Player reports these load failures separately:
-
-| Code | Meaning |
-| --- | --- |
-| `PXSAVE6115` | The save belongs to a different game ID. |
-| `PXSAVE6111` | Same content/save version, but the save's package fingerprint is not current or listed as compatible. The package was probably built without the previous release's lineage. |
-
-To recover from `PXSAVE6111` after a release has shipped, restore the lineage
-file from version control, or pack again with `--previous-package` naming the
-shipped distribution. The new package then accepts both fingerprints.
-
 ### Anchors
 
 When a release changes `contentVersion` or `saveVersion`, declare each migration
@@ -1233,9 +1209,9 @@ canonical Runtime IR documents; operation IDs identify commands within each
 document. The helper retains exact old anchors, maps explicitly reviewed
 replacements, and reports missing or duplicate identities. Compare every
 supported locale's Runtime IR and test real old saves: the helper cannot tell
-whether a surviving ID or replacement still means the same thing. The Player
-checks that the resulting document and exact source/operation pair exist
-before restoring a slot. It rejects an unchanged anchor that was removed.
+whether a surviving ID or replacement still means the same thing. When the
+resulting source/operation pair no longer exists, the Player resumes the save
+at the nearest earlier label (see [keeping players' saves](#keeping-players-saves)).
 Existence alone cannot prove the operation has the same narrative meaning or
 that variables, resources, and routes still make sense. Validate representative
 old slots at each changed position in the packaged Player.

@@ -82,13 +82,10 @@ private:
         std::string startRoute = "title";
         std::unordered_map<std::string,std::string> routeScenes;
         std::vector<ui::startup::SplashScreenEntry> splashes;
-        std::string saveSecret;  // legacy build-derived persistence secret
         std::string persistenceDataId;
         std::string persistenceKeyId;
-        std::vector<std::string> legacyPersistenceSecrets;
         std::string gameId;
         std::string packageFingerprint;
-        std::vector<std::string> compatibleSaveFingerprints;
         std::string contentVersion;
         std::uint32_t saveVersion = 1;
         std::vector<progress::SaveMigrationDescriptor> saveMigrations;

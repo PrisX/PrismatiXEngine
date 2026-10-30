@@ -185,8 +185,6 @@ const distributionOptions: readonly OptionSpec[] = [
   {name: "encrypt", kind: "flag", description: "Encrypt the PDX archives"},
   {name: "publisher-key", kind: "path", placeholder: "<file>",
     description: "Public overlay key (overlay-keygen) that later signed overlays must match"},
-  {name: "previous-package", kind: "dir", placeholder: "<dir>",
-    description: "The last shipped distribution, to keep its saves loading and reuse unchanged archives"},
   {name: "ignore-disk-space", kind: "flag", description: "Pack even when the output drive looks too full"},
   {name: "no-transcode", kind: "flag", description: "Pack the original media, ignoring distribution.transcode"},
   {name: "no-sign", kind: "flag",
@@ -194,16 +192,20 @@ const distributionOptions: readonly OptionSpec[] = [
   uiRegistry, runtime, packager, player,
 ];
 
+/** Options build, run, release and pack no longer take. */
+const removedDistributionOptions = [
+  {name: "previous-package", use: "every release loads the saves of earlier ones without it, and packing " +
+    "into the previous release's --output reuses its unchanged archives"},
+] as const;
+
 /** build's checks, in the order the CLI has always reported them. */
 const artifactOnlyRules: readonly Rule[] = [
   {kind: "conflicts", options: ["artifact-only", "artifact"], message: "--artifact-only and --artifact cannot be combined"},
   {kind: "conflicts", options: ["artifact-only", "archive-shards"], message: "--archive-shards requires a distribution build"},
   {kind: "conflicts", options: ["artifact-only", "publisher-key"], message: "--publisher-key requires a distribution build"},
-  {kind: "conflicts", options: ["artifact-only", "previous-package"], message: "--previous-package requires a distribution build"},
 ];
 /** pack --check's checks. */
 const packCheckRules: readonly Rule[] = [
-  {kind: "conflicts", options: ["check", "previous-package"], message: "--previous-package cannot be used with pack --check"},
   {kind: "requires", option: "verify-media", requires: "check", message: "--verify-media requires pack --check"},
 ];
 const artifactRule: Rule = {kind: "conflicts", options: ["artifact", "ui-registry"],
@@ -522,7 +524,8 @@ export const commands: readonly CommandSpec[] = [
       {name: "artifact-only", kind: "flag", description: "Write only the compiled game, not a distribution"},
       ...distributionOptions,
     ],
-    removed: [{name: "distribution", use: "build writes a distribution unless --artifact-only is given"}],
+    removed: [{name: "distribution", use: "build writes a distribution unless --artifact-only is given"},
+      ...removedDistributionOptions],
     rules: [...artifactOnlyRules, artifactRule],
     seeAlso: ["run", "pack", "release"],
   },
@@ -584,6 +587,7 @@ export const commands: readonly CommandSpec[] = [
       {name: "keep-open", kind: "flag", description: "With --dev: closing the window hides the game for the next --reuse"},
       ...distributionOptions,
     ],
+    removed: removedDistributionOptions,
     rules: [artifactRule],
     seeAlso: ["dev", "build"],
   },
@@ -649,14 +653,15 @@ export const commands: readonly CommandSpec[] = [
     summary: "Validate, build, pack and verify a release in one step",
     usage: ["prismatix release [project] [options]"],
     description: [
-      "What you ship: a verified distribution in dist/<project id>, with the save lineage recorded in",
-      ".prismatix-release/lineage.json (commit it so later releases keep loading players' saves).",
+      "What you ship: a verified distribution in dist/<project id>, with the release recorded in",
+      ".prismatix-release/lineage.json. Saves of every earlier release of the game load in it.",
       "Defaults for --output, --compression and --archive-shards come from prismatix.json distribution.",
       "distribution.signing signs it (Windows Authenticode, macOS Developer ID and notarization); --no-sign skips that.",
     ],
     examples: [["prismatix release", ""], ["prismatix release my-game -o \"release/First Light\"", ""]],
     args: [{name: "project", kind: "dir", optional: true}],
     options: distributionOptions.filter((option) => option.name !== "artifact"),
+    removed: removedDistributionOptions,
     rules: [],
     seeAlso: ["pack", "create-patch", "create-overlay"],
   },
@@ -717,6 +722,7 @@ export const commands: readonly CommandSpec[] = [
       {name: "web-package", kind: "dir", placeholder: "<dir>", description: "Web: export this desktop distribution instead of packing one"},
       {name: "ffmpeg", kind: "path", placeholder: "<file>", description: "Web: ffmpeg for movie conversion"},
     ],
+    removed: removedDistributionOptions,
     rules: [
       ...packCheckRules,
       ...["web-player", "web-renderer", "web-package", "ffmpeg"].map((option): Rule =>
@@ -727,18 +733,9 @@ export const commands: readonly CommandSpec[] = [
       {kind: "conflicts", options: ["check", "target"], when: android, message: "--check cannot be combined with --target android"},
       {kind: "requires", option: "ios-player", requires: ios, message: "--ios-player requires --target ios"},
       {kind: "conflicts", options: ["check", "target"], when: ios, message: "--check cannot be combined with --target ios"},
-      {kind: "conflicts", options: ["previous-package", "target"], when: android,
-        message: "--previous-package cannot be combined with --target android"},
       ...["platform", "archive"].map((option): Rule => ({kind: "requires", option,
         requires: {not: {option: "target", equals: ["web", "android", "ios"]}},
         message: "--platform and --archive apply to desktop packs (--target desktop)"})),
-      {kind: "check", test: ({values}) => {
-        const platforms = values.get("platform");
-        if (platforms === undefined || !values.has("previous-package")) return undefined;
-        const checked = checkPlatformList([platforms]);
-        return checked.error ?? (checked.count > 1
-          ? "--previous-package names one distribution; pack one platform at a time with it" : undefined);
-      }},
       artifactRule,
     ],
     seeAlso: ["build", "release", "add"],
@@ -982,7 +979,7 @@ export const whichCommand: readonly (readonly [string, string])[] = [
   ["run", "Builds the full game in dist/<id>, then plays it"],
   ["build", "The game folder in dist/<id> (--artifact-only: just the compiled game)"],
   ["pack", "Packages for other platforms, Android or the web; also from an artifact"],
-  ["release", "validate + build + pack + verify, and records save lineage: what you ship"],
+  ["release", "validate + build + pack + verify, and records the release: what you ship"],
 ];
 
 /** Exit codes, for help and docs. */

@@ -405,7 +405,6 @@ int RunMain(int argc, char** argv) {
                                  "Base, output, and optional signing key paths must be absolute"));
                 return static_cast<int>(px::sdk::PackageExitCode::Failed);
             }
-            std::string previousManifest;
             if (overlayFromChainRequest) {
                 const auto chain = px::io::ResolveSignedPackageOverlayChain(
                     base, updates);
@@ -418,7 +417,6 @@ int RunMain(int argc, char** argv) {
                                               : chain.error)));
                     return static_cast<int>(px::sdk::PackageExitCode::Failed);
                 }
-                previousManifest = chain.targetManifestJson;
             }
             auto created = px::io::CreatePackageOverlayFromRequest(
                 base, parsed.request, output, Emit,
@@ -432,8 +430,7 @@ int RunMain(int argc, char** argv) {
                     progress.message = std::to_string(rawBytes) +
                                        " raw bytes processed";
                     Emit(progress);
-                }, signingKey, optionalId, updates, previousManifest,
-                planOverlay);
+                }, signingKey, optionalId, updates, planOverlay);
             if (planOverlay ? !created.planned : !created.created) {
                 if (!created.diagnostics.empty())
                     Emit(FailedEvent(parsed.request.requestId,

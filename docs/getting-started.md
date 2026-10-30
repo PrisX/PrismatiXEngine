@@ -208,8 +208,8 @@ one step:
 prismatix release my-game
 ```
 
-Then commit `.prismatix-release/lineage.json` so later releases keep loading
-players' saves. Settings, smaller media, updates, patches and automated play
+Every later release loads the saves players made with this one; commit
+`.prismatix-release/lineage.json`, which records what you shipped. Settings, smaller media, updates, patches and automated play
 tests are in the [shipping reference](shipping.md).
 
 ## When something goes wrong

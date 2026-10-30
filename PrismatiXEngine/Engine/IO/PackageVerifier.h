@@ -97,11 +97,6 @@ struct PackageOverlayChain {
     std::vector<PackageOverlayChainMount> mounts;
     std::string optionalPackId;
     std::string mainPackageFingerprint;
-    std::vector<std::string> compatibleSaveFingerprints;
-    // Taken before an optional pack is mounted; optional content cannot
-    // change which old saves or persistence keys the main release accepts.
-    std::vector<std::string> mainCompatibleSaveFingerprints;
-    std::vector<std::string> mainLegacyPersistenceSecrets;
     std::vector<std::string> ignoredFiles;
 };
 
@@ -165,7 +160,6 @@ using PackageOverlayBuildProgress = std::function<void(
     const std::filesystem::path& signingKeyFile = {},
     std::string_view optionalPackId = {},
     const std::filesystem::path& priorUpdatesDirectory = {},
-    std::string_view previousManifestJson = {},
     bool planOnly = false);
 
 }  // namespace px::io

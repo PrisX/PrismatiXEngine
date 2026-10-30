@@ -757,21 +757,9 @@ int main(int argc, char* argv[]) {
         suite.Require(keys.has_value(), "publisher signing key can be generated");
         const auto privateKey = fixture.path / "publisher-private-key.txt";
         Write(privateKey, keys->privateKeyHex + "\n");
-        const auto originalStory = Read(root / "Story/Entry.pxstory");
-        Write(root / "Story/Entry.pxstory",
-              originalStory + "\n; legacy package content\n");
-        auto preliminaryRequest = PackageRequest(root, output, player);
-        preliminaryRequest.publisherPublicKey = keys->publicKeyHex;
-        suite.Require(px::sdk::RunPackager(preliminaryRequest).Completed(),
-                      "pre-stable-key package fixture is produced");
-        const auto preliminaryManifestPath = output / "Package/manifest.json";
-        auto preliminaryManifest = nlohmann::json::parse(
-            Read(preliminaryManifestPath));
-        const std::string legacyPackageFingerprint =
-            preliminaryManifest.at("packageFingerprint").get<std::string>();
-        preliminaryManifest.erase("persistence");
-        Write(preliminaryManifestPath, preliminaryManifest.dump());
-        Write(root / "Story/Entry.pxstory", originalStory);
+        // The package fingerprint of an earlier build of the game: its saves
+        // load in every later release (they share the game-data key).
+        const std::string legacyPackageFingerprint(64, 'b');
         auto baseRequest = PackageRequest(root, output, player);
         baseRequest.publisherPublicKey = keys->publicKeyHex;
         const auto packaged = px::sdk::RunPackager(baseRequest);
@@ -880,14 +868,6 @@ int main(int argc, char* argv[]) {
             Read(output / "Package/manifest.json"));
         suite.Require(startupManifest.Valid(),
                       "packaged manifest supplies the stable settings key");
-        suite.Require(startupManifest.manifest.packageFingerprint !=
-                          legacyPackageFingerprint &&
-                          startupManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                          startupManifest.manifest.legacyPersistenceReaders.front().secret ==
-                              legacyPackageFingerprint &&
-                          startupManifest.manifest.compatibleSaveFingerprints ==
-                              std::vector<std::string>{legacyPackageFingerprint},
-                      "same-version package upgrade retains the former key and save fingerprint");
         suite.Require(startupManifest.manifest.archives.size() > 1,
                       "Packager writes multiple stable content shards");
         for (const auto& archive : startupManifest.manifest.archives)
@@ -1078,13 +1058,11 @@ int main(int argc, char* argv[]) {
         suite.Require(legacySnapshot.has_value(),
                       "base Player slot can be replayed with a historical package identity");
         legacySnapshot->packageFingerprint = legacyPackageFingerprint;
-        const auto legacyKey = px::progress::DeriveLegacyPersistenceKey(
-            legacyPackageFingerprint);
         std::filesystem::create_directories(signedUserData / "Save");
         px::progress::SaveSystem legacySaves;
-        legacySaves.Configure((signedUserData / "Save").string(), &legacyKey);
+        legacySaves.Configure((signedUserData / "Save").string(), &startupKey);
         suite.Require(legacySaves.Save(2, *legacySnapshot),
-                      "historical slot uses the former fingerprint-derived key");
+                      "a slot of an earlier build of the game is written");
         const auto legacySlotPath = signedUserData / "Save/save_2.pxsav";
         const auto originalLegacySlot = Read(legacySlotPath);
         const auto standaloneDataRoot = fixture.path / "StandaloneUserData";
@@ -1130,11 +1108,9 @@ int main(int argc, char* argv[]) {
         px::progress::SaveSystem promotedSaves;
         promotedSaves.Configure((signedUserData / "Save").string(),
                                 &startupKey);
-        suite.Expect(Read(legacySlotPath.string() + ".legacy.bak") ==
-                         originalLegacySlot &&
-                         Read(legacySlotPath) != originalLegacySlot &&
+        suite.Expect(Read(legacySlotPath) != originalLegacySlot &&
                          promotedSaves.Load(2).has_value(),
-                     "saving over the historical slot keeps its encrypted backup and promotes the current key");
+                     "saving over the earlier build's slot rewrites it for this build");
         Write(legacySlotPath, originalLegacySlot);
 
         AutomatedChildProcess enableAdult;
@@ -1160,9 +1136,6 @@ int main(int argc, char* argv[]) {
                       }), "optional-pack Player completes its native journey");
         suite.Expect(adultProcess.CompletedExitCode() == 0,
                      "optional-pack Player exits cleanly");
-        suite.Expect(Read(legacySlotPath.string() + ".legacy.1.bak") ==
-                         originalLegacySlot,
-                     "optional pack also preserves a historical-key slot while promoting it");
         const auto adultLog = Read(signedLog);
         const std::string previousSaveMarker =
             "Player E2E previous-version save loaded";

@@ -14,27 +14,26 @@ Usage
                   "exclude": ["Assets/UI/**"]}   quality 1-100 or "lossless"; --no-transcode packs originals
 
 Options
-      --artifact-only           Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key; not with --previous-package)
-  -o, --output <dir>            Where to write the game
-      --artifact <dir>          Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry)
-      --compression <level>     Archive compression (default from prismatix.json distribution) (none|fast|balanced|maximum; default balanced)
-      --archive-shards <n>      Split the game into this many PDX archives
-      --encrypt                 Encrypt the PDX archives
-      --publisher-key <file>    Public overlay key (overlay-keygen) that later signed overlays must match
-      --previous-package <dir>  The last shipped distribution, to keep its saves loading and reuse unchanged archives
-      --ignore-disk-space       Pack even when the output drive looks too full
-      --no-transcode            Pack the original media, ignoring distribution.transcode
-      --no-sign                 Skip distribution.signing and signing certificates in the environment (an unsigned test build)
-      --player <file>           Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER)
+      --artifact-only         Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key)
+  -o, --output <dir>          Where to write the game
+      --artifact <dir>        Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry)
+      --compression <level>   Archive compression (default from prismatix.json distribution) (none|fast|balanced|maximum; default balanced)
+      --archive-shards <n>    Split the game into this many PDX archives
+      --encrypt               Encrypt the PDX archives
+      --publisher-key <file>  Public overlay key (overlay-keygen) that later signed overlays must match
+      --ignore-disk-space     Pack even when the output drive looks too full
+      --no-transcode          Pack the original media, ignoring distribution.transcode
+      --no-sign               Skip distribution.signing and signing certificates in the environment (an unsigned test build)
+      --player <file>         Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER)
 
 Developer options
-      --ui-registry <file>      PrismatiXUiTypeRegistry.json to check screens against
-      --runtime <dir>           Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR)
-      --packager <file>         PrismatiXPackager executable to use (env PRISMATIX_PACKAGER)
+      --ui-registry <file>    PrismatiXUiTypeRegistry.json to check screens against
+      --runtime <dir>         Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR)
+      --packager <file>       PrismatiXPackager executable to use (env PRISMATIX_PACKAGER)
 
 Global options
-  -h, --help                    Show this help
-      --json                    Machine-readable output: results on stdout, NDJSON records on stderr
+  -h, --help                  Show this help
+      --json                  Machine-readable output: results on stdout, NDJSON records on stderr
 
 Examples
   prismatix build

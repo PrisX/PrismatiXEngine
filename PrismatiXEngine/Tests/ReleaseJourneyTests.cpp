@@ -40,16 +40,6 @@ px::sdk::detail::PackageManifest ReadManifest(
     return parsed.manifest;
 }
 
-std::vector<px::crypto::Key> FallbackKeys(
-    const px::sdk::detail::PackageManifest& manifest) {
-    std::vector<px::crypto::Key> keys;
-    keys.reserve(manifest.legacyPersistenceReaders.size());
-    for (const auto& reader : manifest.legacyPersistenceReaders)
-        keys.push_back(
-            px::progress::DeriveLegacyPersistenceKey(reader.secret));
-    return keys;
-}
-
 std::optional<std::string> ReadArchiveText(
     const px::io::Archive& archive, const std::string_view path) {
     const auto bytes = archive.Read(path);
@@ -160,7 +150,8 @@ bool VerifyVersionTwo(px::test::Suite& suite,
                   "version-two package declares the fixture migration");
     const auto key = px::progress::DeriveGameDataPersistenceKey(
         manifest.persistenceDataId);
-    const auto fallbackKeys = FallbackKeys(manifest);
+    // Every release keys saves by the game ID: no older key is needed.
+    const std::vector<px::crypto::Key> fallbackKeys;
     const auto saveRoot = release / "Save";
 
     px::progress::GlobalProfile profile;

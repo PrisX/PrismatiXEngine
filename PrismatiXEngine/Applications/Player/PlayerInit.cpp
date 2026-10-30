@@ -186,23 +186,18 @@ void PlayerApp::InstallLifecyclePersistHandler() {
 }
 
 bool PlayerApp::ConfigurePersistence() {
-    // Current packages use stable game-data identity. Manifests produced before
-    // that contract remain self-consistent and use their historical key, while
-    // upgraded packages carry those old secrets as read-only fallback keys.
-    // A manifest naming no key stops here rather than falling back to a key
-    // every PrismatiX game would share.
+    // Packages derive the key from the stable game-data identity, so every
+    // release of a game reads the same saves. A manifest naming no key stops
+    // here rather than falling back to a key every PrismatiX game would share.
     const auto persistenceKeys = progress::SelectPersistenceKeys(
-        {.keyId = m_boot.persistenceKeyId,
-         .dataId = m_boot.persistenceDataId,
-         .legacySecret = m_boot.saveSecret,
-         .legacyReaderSecrets = m_boot.legacyPersistenceSecrets});
+        {.keyId = m_boot.persistenceKeyId, .dataId = m_boot.persistenceDataId});
     if (!persistenceKeys) {
         diag::Emit(diag::Diagnostic{
             .severity = diag::Severity::Fatal,
             .code = "PXPLAYER5033",
             .category = "Player.Boot",
             .message = "The package names no persistence key for saves and settings",
-            .details = "Package/manifest.json needs a persistence section or, for an older package, a package fingerprint; pack the game again"});
+            .details = "Package/manifest.json needs a persistence section; pack the game again"});
         return false;
     }
     m_saveKey = persistenceKeys->primary;

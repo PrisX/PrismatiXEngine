@@ -383,36 +383,6 @@ int main() {
         suite.Expect(parsed.Valid(), "locked package request parses");
          suite.Expect(parsed.request.cacheSourceDir == output,
                       "optional external cache source survives wire parsing");
-        suite.Expect(!parsed.request.saveLineage,
-                     "a request without saveLineage has no project lineage");
-        auto lineageRequest = nlohmann::json::parse(json.str());
-        lineageRequest["saveLineage"] = {
-            {"packageFingerprint", std::string(64, 'B')},
-            {"contentVersion", "v1"},
-            {"saveVersion", 1},
-            {"compatibleSaveFingerprints", {std::string(64, 'c')}},
-            {"legacyReaders", {{{"keyId", "legacy-fingerprint-v1"},
-                                {"secret", std::string(64, 'd')}}}}};
-        const auto withLineage =
-            px::sdk::ParsePackageRequest(lineageRequest.dump());
-        suite.Expect(withLineage.Valid() && withLineage.request.saveLineage &&
-                         withLineage.request.saveLineage->packageFingerprint ==
-                             std::string(64, 'b') &&
-                         withLineage.request.saveLineage->compatibleSaveFingerprints ==
-                             std::vector<std::string>{std::string(64, 'c')} &&
-                         withLineage.request.saveLineage->legacyReaders.size() == 1,
-                     "project save lineage survives wire parsing");
-        lineageRequest["saveLineage"]["legacyReaders"][0]["keyId"] = "unknown";
-        const auto badReader =
-            px::sdk::ParsePackageRequest(lineageRequest.dump());
-        lineageRequest["saveLineage"]["legacyReaders"] = nlohmann::json::array();
-        lineageRequest["saveLineage"]["saveVersion"] = 0;
-        const auto badVersion =
-            px::sdk::ParsePackageRequest(lineageRequest.dump());
-        suite.Expect(!badReader.Valid() && !badVersion.Valid() &&
-                         badReader.diagnostics.front().code == "PXPKG1121" &&
-                         badVersion.diagnostics.front().code == "PXPKG1121",
-                     "malformed project save lineage is rejected");
         suite.Expect(parsed.request.routes.size() == 1 && parsed.request.routes.front().id == "title", "typed Player route is retained by the SDK contract");
 
         px::sdk::PackageEvent progress;
@@ -1422,7 +1392,7 @@ int main() {
             fixture.path / "planned-concurrent-overlay.pdx";
         const auto concurrentPreview = px::io::CreatePackageOverlayFromRequest(
             signedBase, targetRequest, concurrentPreviewPath, {}, {}, keyFile,
-            {}, {}, {}, true);
+            {}, {}, true);
         suite.Expect(concurrentPreview.planned && !concurrentPreview.created &&
                          concurrentPreview.changedResources == preview.changedResources &&
                          concurrentPreview.removedResources == preview.removedResources &&
@@ -1521,7 +1491,7 @@ int main() {
                     Write(baseArchive, originalBaseArchive + "x");
 #endif
                 }
-            }, keyFile, {}, {}, {}, true);
+            }, keyFile, {}, {}, true);
 #ifdef _WIN32
         suite.Expect(changedBaseDuringVerification && baseWriteBlocked &&
                          changedBase.planned &&
@@ -1558,15 +1528,6 @@ int main() {
         suite.Expect(optionalCreated.created && optionalVerified.valid &&
                          optionalVerified.optionalPackId == "adult",
                      "direct artifact path can sign an independently enabled optional pack");
-        auto staleBasePlan = directPlan;
-        staleBasePlan.previousManifestSha256 = std::string(64, '0');
-        const auto staleBasePatch = fixture.path / "stale-base-direct-overlay.pdx";
-        suite.Expect(!px::io::CreatePackageOverlayFromPlan(
-                          signedBase, root, staleBasePlan,
-                          targetRequest.playerExecutable, staleBasePatch,
-                          {}, keyFile).created &&
-                         !std::filesystem::exists(staleBasePatch),
-                     "direct overlay requires the exact base manifest used for planning");
         const auto changedSource = root / "Content/Overlay/signed.txt";
         const auto originalSource = Read(changedSource);
         Write(changedSource, std::string(originalSource.size(), 'x'));
@@ -1574,7 +1535,7 @@ int main() {
             fixture.path / "changed-source-concurrent-overlay.pdx";
         const auto changedRequest = px::io::CreatePackageOverlayFromRequest(
             signedBase, targetRequest, changedRequestPath, {}, {}, keyFile,
-            {}, {}, {}, true);
+            {}, {}, true);
         suite.Expect(!changedRequest.planned &&
                          !changedRequest.diagnostics.empty() &&
                          !std::filesystem::exists(changedRequestPath),
@@ -1699,8 +1660,7 @@ int main() {
         directSecondRequest.outputDir = fixture.path / "Build/NoSecondTargetDistribution";
         directSecondRequest.inputs.push_back(Input(root, "Content/Overlay/second.txt"));
         const auto secondPlan = px::sdk::PlanPackageRequest(
-            directSecondRequest, {}, px::sdk::PackageValidationDepth::AllInputs,
-            directVerified.targetManifestJson);
+            directSecondRequest, {}, px::sdk::PackageValidationDepth::AllInputs);
         suite.Require(secondPlan.valid,
                       "second update is planned from the signed prior target");
         const auto directSecondPatch = fixture.path / "signed-direct-patch2.pdx";
@@ -1729,8 +1689,7 @@ int main() {
         directAdultRequest.requestId = "adult-after-direct-chain";
         directAdultRequest.inputs.push_back(Input(root, "Content/Overlay/adult.txt"));
         const auto adultPlan = px::sdk::PlanPackageRequest(
-            directAdultRequest, {}, px::sdk::PackageValidationDepth::AllInputs,
-            secondVerified.targetManifestJson);
+            directAdultRequest, {}, px::sdk::PackageValidationDepth::AllInputs);
         suite.Require(adultPlan.valid,
                       "optional pack is planned from the latest signed main target");
         const auto adultAfterChain = fixture.path / "signed-direct-adult-after-chain.pdx";
@@ -1857,12 +1816,6 @@ int main() {
                                  .manifest.packageFingerprint ==
                              finalManifest.manifest.packageFingerprint,
                      "update chain follows signed exact-base dependencies, not filenames");
-        suite.Expect(baseManifest.Valid() && firstManifest.Valid() &&
-                         chain.compatibleSaveFingerprints ==
-                             std::vector<std::string>{
-                                 baseManifest.manifest.packageFingerprint,
-                                 firstManifest.manifest.packageFingerprint},
-                     "signed same-version ancestors remain eligible for save loading");
         std::filesystem::copy_file(unsignedPatch, updates / "unsigned.pdx");
         const auto withUnsigned = px::io::ResolveSignedPackageOverlayChain(
             signedBase, updates);
@@ -2277,282 +2230,6 @@ int main() {
                          !std::filesystem::exists(repeatOutput /
                                                   ".pdx-work"),
                      "entry transform scratch data is removed before promotion");
-    });
-
-    suite.Run("ContentUpgradePreservesAndReadsLegacyUserData", [&] {
-        const auto upgradeOutput = fixture.path / "Build/PersistenceUpgrade";
-        auto versionOne = FixtureRequest(root, upgradeOutput);
-        versionOne.requestId = "persistence-upgrade-v1";
-        const auto first = px::sdk::RunPackager(versionOne);
-        suite.Require(first.Completed(), "version-one package completes");
-
-        const auto manifestPath = upgradeOutput / "Package/manifest.json";
-        auto legacyManifest = nlohmann::json::parse(Read(manifestPath));
-        const std::string legacyFingerprint =
-            legacyManifest.at("packageFingerprint").get<std::string>();
-        const std::string legacySecret =
-            legacyManifest.at("encryption").at("archiveKey").get<std::string>();
-        legacyManifest.erase("persistence");
-        Write(manifestPath, legacyManifest.dump());
-        const auto parsedLegacy = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Require(parsedLegacy.Valid() &&
-                          parsedLegacy.manifest.persistenceKeyId.empty(),
-                      "pre-stable-key package manifest remains a readable legacy fixture");
-
-        const auto legacyKey =
-            px::progress::DeriveLegacyPersistenceKey(legacySecret);
-        const auto saveDirectory = upgradeOutput / "Save";
-        px::progress::GlobalProfile profile;
-        profile.MarkSeen("v1#line");
-        profile.SetVariable("ending", px::Variant("alice"));
-        suite.Require(px::progress::SaveGlobalProfile(
-                          profile, (saveDirectory / "profile.dat").string(),
-                          &legacyKey),
-                      "version-one profile is written with its package key");
-        px::progress::GameSettings settings;
-        settings.language = "ja-JP";
-        settings.textSpeedMs = 21;
-        suite.Require(settings.Save(
-                          (saveDirectory / "config.dat").string(), &legacyKey),
-                      "version-one settings are written with their package key");
-        px::progress::SaveSnapshot snapshot;
-        snapshot.gameId = versionOne.gameId;
-        snapshot.packageFingerprint = legacyFingerprint;
-        snapshot.contentVersion = versionOne.contentVersion;
-        snapshot.saveVersion = versionOne.saveVersion;
-        snapshot.anchor = {"99999999-9999-4999-8999-999999999999",
-                           "line-1", "line-1"};
-        snapshot.scriptPath = versionOne.startScript;
-        snapshot.vm.scriptPath = versionOne.startScript;
-        snapshot.chapter = "v1";
-        px::progress::SaveSystem oldSaves;
-        oldSaves.Configure(saveDirectory.string(), &legacyKey);
-        suite.Require(oldSaves.Save(2, snapshot),
-                      "version-one slot is written with its package key");
-        const std::string profileBytes =
-            Read(saveDirectory / "profile.dat");
-        const std::string settingsBytes =
-            Read(saveDirectory / "config.dat");
-        const std::string slotBytes = Read(oldSaves.SlotPath(2));
-
-        const auto storyPath = root / "Story/Entry.pxstory";
-        const std::string originalStory = Read(storyPath);
-        const auto projectPath = root / "project.pxproject";
-        const std::string originalProject = Read(projectPath);
-        auto upgradedProject = nlohmann::json::parse(originalProject);
-        upgradedProject["contentVersion"] = "fixture-v2";
-        Write(storyPath, originalStory + "\n; content upgrade\n");
-        Write(projectPath, upgradedProject.dump());
-        const auto standaloneOutput =
-            fixture.path / "Build/PersistenceStandaloneUpgrade";
-        auto standaloneUpgrade = FixtureRequest(root, standaloneOutput);
-        standaloneUpgrade.requestId = "persistence-standalone-upgrade-v2";
-        standaloneUpgrade.contentVersion = "fixture-v2";
-        standaloneUpgrade.cacheSourceDir = upgradeOutput;
-        const auto legacyArchiveFingerprint =
-            px::sdk::ComputePackageFingerprint(upgradeOutput / "Content.pdx");
-        suite.Require(px::sdk::RunPackager(standaloneUpgrade).Completed(),
-                      "standalone content upgrade can read a separate old distribution");
-        const auto standaloneManifest = px::sdk::detail::ParsePackageManifest(
-            Read(standaloneOutput / "Package/manifest.json"));
-        suite.Require(standaloneManifest.Valid() &&
-                          standaloneManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                          standaloneManifest.manifest.legacyPersistenceReaders.front().secret ==
-                              legacySecret,
-                      "standalone distribution inherits the old persistence reader");
-        const auto standaloneKey = px::progress::DeriveGameDataPersistenceKey(
-            standaloneManifest.manifest.persistenceDataId);
-        std::vector<px::crypto::Key> standaloneFallbackKeys;
-        for (const auto& reader :
-             standaloneManifest.manifest.legacyPersistenceReaders) {
-            standaloneFallbackKeys.push_back(
-                px::progress::DeriveLegacyPersistenceKey(reader.secret));
-        }
-        px::progress::SaveSystem standaloneSaves;
-        standaloneSaves.Configure(saveDirectory.string(), &standaloneKey,
-                                  standaloneFallbackKeys);
-        const auto standaloneSlot = standaloneSaves.Load(2);
-        suite.Expect(standaloneSlot && standaloneSlot->chapter == "v1" &&
-                         Read(manifestPath) == legacyManifest.dump() &&
-                         px::sdk::ComputePackageFingerprint(
-                             upgradeOutput / "Content.pdx") ==
-                             legacyArchiveFingerprint,
-                     "standalone upgrade reads an old encrypted slot without changing the old package");
-        auto versionTwo = FixtureRequest(root, upgradeOutput);
-        versionTwo.requestId = "persistence-upgrade-v2";
-        versionTwo.contentVersion = "fixture-v2";
-        const auto second = px::sdk::RunPackager(versionTwo);
-        Write(storyPath, originalStory);
-        Write(projectPath, originalProject);
-        suite.Require(second.Completed(), "content-upgraded package completes");
-
-        const auto currentManifest = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Require(currentManifest.Valid(),
-                      "upgraded package publishes a valid persistence contract");
-        suite.Expect(
-            currentManifest.manifest.packageFingerprint != legacyFingerprint &&
-                currentManifest.manifest.persistenceDataId == versionTwo.gameId &&
-                currentManifest.manifest.persistenceKeyId ==
-                    px::progress::kGameDataPersistenceKeyId &&
-                currentManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                currentManifest.manifest.legacyPersistenceReaders.front().secret ==
-                    legacySecret,
-            "content identity changes while stable data identity retains the v1 reader");
-        suite.Require(
-            Read(saveDirectory / "profile.dat") == profileBytes &&
-                Read(saveDirectory / "config.dat") == settingsBytes &&
-                Read(oldSaves.SlotPath(2)) == slotBytes,
-            "atomic output promotion preserves profile, settings, and slot bytes");
-
-        const auto stableKey = px::progress::DeriveGameDataPersistenceKey(
-            currentManifest.manifest.persistenceDataId);
-        std::vector<px::crypto::Key> fallbackKeys;
-        for (const auto& reader :
-             currentManifest.manifest.legacyPersistenceReaders) {
-            fallbackKeys.push_back(
-                px::progress::DeriveLegacyPersistenceKey(reader.secret));
-        }
-        px::progress::GlobalProfile upgradedProfile;
-        px::progress::GameSettings upgradedSettings;
-        px::progress::SaveSystem upgradedSaves;
-        upgradedSaves.Configure(saveDirectory.string(), &stableKey,
-                                fallbackKeys);
-        const auto upgradedSlot = upgradedSaves.Load(2);
-        suite.Expect(
-            px::progress::LoadGlobalProfileWithFallback(
-                upgradedProfile, (saveDirectory / "profile.dat").string(),
-                &stableKey, fallbackKeys) ==
-                    px::progress::PersistLoadStatus::Loaded &&
-                upgradedProfile.HasSeen("v1#line") &&
-                upgradedProfile.Variable("ending") &&
-                upgradedSettings.LoadWithFallback(
-                    (saveDirectory / "config.dat").string(), &stableKey,
-                    fallbackKeys) == px::progress::PersistLoadStatus::Loaded &&
-                upgradedSettings.language == "ja-JP" && upgradedSlot &&
-                upgradedSlot->chapter == "v1",
-            "upgraded package readers recover all version-one user data before migration");
-
-        const std::string priorFingerprint =
-            currentManifest.manifest.packageFingerprint;
-        Write(storyPath, originalStory + "\n; same-version release\n");
-        Write(projectPath, upgradedProject.dump());
-        auto sameVersion = FixtureRequest(root, upgradeOutput);
-        sameVersion.requestId = "persistence-same-version-v2";
-        sameVersion.contentVersion = "fixture-v2";
-        suite.Require(px::sdk::RunPackager(sameVersion).Completed(),
-                      "same-version replacement package completes");
-        const auto replacementManifest = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Require(replacementManifest.Valid() &&
-                          replacementManifest.manifest.packageFingerprint !=
-                              priorFingerprint &&
-                          replacementManifest.manifest.compatibleSaveFingerprints ==
-                              std::vector<std::string>{priorFingerprint},
-                      "same-version replacement records the former save identity");
-        suite.Require(px::sdk::RunPackager(sameVersion).Completed(),
-                      "repeating an unchanged package completes");
-        const auto repeatedManifest = px::sdk::detail::ParsePackageManifest(
-            Read(manifestPath));
-        suite.Expect(repeatedManifest.Valid() &&
-                         repeatedManifest.manifest.compatibleSaveFingerprints ==
-                             std::vector<std::string>{priorFingerprint},
-                     "repeating an unchanged package does not grow save ancestry");
-        auto stagedSameVersion = sameVersion;
-        stagedSameVersion.requestId = "persistence-cli-staging-v2";
-        stagedSameVersion.outputDir = fixture.path / "Build/PersistenceStaged";
-        stagedSameVersion.cacheSourceDir = upgradeOutput;
-        suite.Require(px::sdk::RunPackager(stagedSameVersion).Completed(),
-                      "CLI-style staging retains its previous distribution source");
-        const auto stagedManifest = px::sdk::detail::ParsePackageManifest(
-            Read(stagedSameVersion.outputDir / "Package/manifest.json"));
-        suite.Expect(stagedManifest.Valid() &&
-                         stagedManifest.manifest.compatibleSaveFingerprints ==
-                             std::vector<std::string>{priorFingerprint} &&
-                         stagedManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                         stagedManifest.manifest.legacyPersistenceReaders.front().secret ==
-                             legacySecret,
-                     "CLI-style staging carries both save ancestry and legacy keys");
-
-        // A new output folder has no previous distribution to discover; the
-        // project's recorded lineage must carry the same save identity.
-        auto freshOutput = sameVersion;
-        freshOutput.requestId = "persistence-fresh-output";
-        freshOutput.outputDir = fixture.path / "Build/PersistenceFresh";
-        suite.Require(px::sdk::RunPackager(freshOutput).Completed(),
-                      "a same-version package into a new folder completes");
-        const auto forgetfulManifest = px::sdk::detail::ParsePackageManifest(
-            Read(freshOutput.outputDir / "Package/manifest.json"));
-        suite.Expect(forgetfulManifest.Valid() &&
-                         forgetfulManifest.manifest.compatibleSaveFingerprints.empty() &&
-                         forgetfulManifest.manifest.legacyPersistenceReaders.empty(),
-                     "without lineage a new folder cannot know earlier releases");
-        const std::string olderFingerprint(64, 'a');
-        auto withLineage = freshOutput;
-        withLineage.requestId = "persistence-fresh-lineage";
-        withLineage.outputDir = fixture.path / "Build/PersistenceLineage";
-        withLineage.saveLineage = px::sdk::PackageSaveLineage{
-            .packageFingerprint = priorFingerprint,
-            .contentVersion = "fixture-v2",
-            .saveVersion = sameVersion.saveVersion,
-            .compatibleSaveFingerprints = {olderFingerprint},
-            .legacyReaders = {{"legacy-archive-v1", legacySecret}}};
-        suite.Require(px::sdk::RunPackager(withLineage).Completed(),
-                      "a package with project lineage into a new folder completes");
-        const auto lineageManifest = px::sdk::detail::ParsePackageManifest(
-            Read(withLineage.outputDir / "Package/manifest.json"));
-        auto expectedLineage = std::vector<std::string>{priorFingerprint,
-                                                        olderFingerprint};
-        std::ranges::sort(expectedLineage);
-        suite.Expect(lineageManifest.Valid() &&
-                         lineageManifest.manifest.compatibleSaveFingerprints ==
-                             expectedLineage &&
-                         lineageManifest.manifest.legacyPersistenceReaders.size() == 1 &&
-                         lineageManifest.manifest.legacyPersistenceReaders.front().secret ==
-                             legacySecret,
-                     "project lineage carries save ancestry and legacy keys into a new folder");
-
-        auto mergedLineage = stagedSameVersion;
-        mergedLineage.requestId = "persistence-merged-lineage";
-        mergedLineage.outputDir = fixture.path / "Build/PersistenceMerged";
-        mergedLineage.saveLineage = px::sdk::PackageSaveLineage{
-            .packageFingerprint = olderFingerprint,
-            .contentVersion = "fixture-v2",
-            .saveVersion = sameVersion.saveVersion,
-            .compatibleSaveFingerprints = {},
-            .legacyReaders = {{"legacy-archive-v1", legacySecret}}};
-        suite.Require(px::sdk::RunPackager(mergedLineage).Completed(),
-                      "a package with both a previous folder and lineage completes");
-        const auto mergedManifest = px::sdk::detail::ParsePackageManifest(
-            Read(mergedLineage.outputDir / "Package/manifest.json"));
-        suite.Expect(mergedManifest.Valid() &&
-                         mergedManifest.manifest.compatibleSaveFingerprints ==
-                             expectedLineage &&
-                         mergedManifest.manifest.legacyPersistenceReaders.size() == 1,
-                     "lineage and the replaced distribution combine without duplicate readers");
-
-        auto staleLineage = withLineage;
-        staleLineage.requestId = "persistence-stale-lineage";
-        staleLineage.outputDir = fixture.path / "Build/PersistenceStale";
-        staleLineage.saveLineage->contentVersion = "fixture-v1";
-        suite.Require(px::sdk::RunPackager(staleLineage).Completed(),
-                      "a package with an older-version lineage completes");
-        const auto staleManifest = px::sdk::detail::ParsePackageManifest(
-            Read(staleLineage.outputDir / "Package/manifest.json"));
-        suite.Expect(staleManifest.Valid() &&
-                         staleManifest.manifest.compatibleSaveFingerprints.empty() &&
-                         staleManifest.manifest.legacyPersistenceReaders.size() == 1,
-                     "a lineage at another content version keeps readers but leaves version changes to migrations");
-        auto malformedManifest = nlohmann::json::parse(Read(manifestPath));
-        malformedManifest["persistence"]["compatibleSaveFingerprints"] =
-            nlohmann::json::array({
-                repeatedManifest.manifest.packageFingerprint});
-        suite.Expect(!px::sdk::detail::ParsePackageManifest(
-                         malformedManifest.dump()).Valid(),
-                     "a package cannot list its current fingerprint as retired save ancestry");
-        Write(storyPath, originalStory);
-        Write(projectPath, originalProject);
     });
 
     suite.Run("VideoContainersRemainSeekableInCompressedPackages", [&] {

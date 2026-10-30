@@ -43,7 +43,7 @@ option. Which one makes what:
 | `run --dev` (or `play --dev`) | The real Player from `.prismatix/run`, fast, for this computer only |
 | `build` | A game folder in `dist/<id>` (`--artifact-only`: just the compiled game) |
 | `pack` | Packages for other desktop platforms, Android or the web |
-| `release` | validate + build + pack + verify, recording save lineage: what you ship |
+| `release` | validate + build + pack + verify, recording the release: what you ship |
 
 Others you will use:
 
