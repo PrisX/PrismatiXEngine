@@ -1,0 +1,629 @@
+// GalgameUI: filling the built-in screens: the HUD (dialogue, speaker style,
+// notices), the backlog, save and load slots and their confirmations, the
+// gallery and the settings.
+#include "Engine/UI/GalgameUI.h"
+#include "Engine/UI/GalgameUIInternal.h"
+#include "Engine/Text/Typography.h"
+#include "Engine/UI/BuiltinUiPackage.h"
+#include "Engine/UI/Actions/BuiltInActionProvider.h"
+
+#include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/Diagnostics/FrameProfiler.h"
+#include "Engine/Graphics/Renderer2D.h"
+#include "Engine/Platform/Input.h"
+#include "Engine/Platform/PlatformInfo.h"
+#include "Engine/UI/Layout.h"
+#include "Engine/UI/UiApplication.h"
+#include "Engine/UI/VirtualizedView.h"
+#include "Engine/UI/Widgets.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <set>
+#include <utility>
+
+
+namespace px::ui {
+
+namespace {
+std::optional<Color> HexColor(const std::string& text) {
+    if ((text.size() != 7 && text.size() != 9) || text[0] != '#') return std::nullopt;
+    std::uint8_t channels[4]{0, 0, 0, 255};
+    for (std::size_t at = 1, channel = 0; at < text.size(); at += 2, ++channel) {
+        unsigned value = 0;
+        const auto parsed = std::from_chars(text.data() + at, text.data() + at + 2, value, 16);
+        if (parsed.ec != std::errc{} || parsed.ptr != text.data() + at + 2) return std::nullopt;
+        channels[channel] = static_cast<std::uint8_t>(value);
+    }
+    return Color{channels[0], channels[1], channels[2], channels[3]};
+}
+}  // namespace
+
+void ApplyCharacterNameStyle(DialoguePresentation& view, const std::string& nameColor,
+                             const std::optional<sdk::CharacterNameStyle>& nameStyle) {
+    view.speakerColor = HexColor(nameColor);
+    if (!nameStyle) return;
+    const sdk::CharacterNameStyle& source = *nameStyle;
+    if (const auto color = HexColor(source.color)) view.speakerColor = color;
+    SpeakerStyle style;
+    style.outlineColor = HexColor(source.outlineColor);
+    style.outlineSize = source.outlineSize;
+    const auto from = HexColor(source.gradientFrom), to = HexColor(source.gradientTo);
+    if (from && to) style.gradient = std::pair{*from, *to};
+    style.gradientHorizontal = source.gradientHorizontal;
+    style.shadowColor = HexColor(source.shadowColor);
+    style.shadowOffset = {source.shadowX, source.shadowY};
+    style.shadowBlur = source.shadowBlur;
+    style.font = source.font;
+    style.bold = source.bold;
+    style.italic = source.italic;
+    style.plate = source.plate;
+    view.speakerStyle = std::move(style);
+}
+
+void GalgameUI::ApplySpeakerStyle(const std::optional<SpeakerStyle>& style) {
+    if (!m_speaker || style == m_speakerStyle) return;
+    m_speakerStyle = style;
+    const SpeakerLook& base = m_speakerBaseLook;
+    Label& label = *m_speaker;
+    label.SetFontPath(style && !style->font.empty() ? style->font : base.font);
+    label.SetOutlineSize(style && style->outlineSize ? *style->outlineSize : base.outlineSize);
+    label.SetOutlineColor(style && style->outlineColor ? *style->outlineColor : base.outlineColor);
+    if (style && style->shadowColor) {
+        label.SetTextShadowColor(*style->shadowColor);
+        label.SetTextShadowOffset(style->shadowOffset);
+        label.SetTextShadowBlur(style->shadowBlur);
+    } else {
+        label.SetTextShadowColor(base.shadowColor);
+        label.SetTextShadowOffset(base.shadowOffset);
+        label.SetTextShadowBlur(base.shadowBlur);
+    }
+    if (style && style->gradient) {
+        label.SetTextGradientFrom(style->gradient->first);
+        label.SetTextGradientTo(style->gradient->second);
+        label.SetTextGradientHorizontal(style->gradientHorizontal);
+    } else {
+        label.SetTextGradientFrom(base.gradientFrom);
+        label.SetTextGradientTo(base.gradientTo);
+        label.SetTextGradientHorizontal(base.gradientHorizontal);
+    }
+    // A negative bold (`bold: true`) is resolved from the name's size.
+    label.SetFauxBold(style && style->bold ? *style->bold : base.bold);
+    label.SetFauxItalic(style && style->italic ? *style->italic : base.italic);
+}
+
+Status GalgameUI::ShowHUD(const DialoguePresentation& p) {
+    const Status status = InstallTemplate(Screen::HUD);
+    if (!status) return status;
+    return RefreshHUD(p);
+}
+
+void GalgameUI::ShowNotice(const std::string& text) {
+    (void)m_viewModel.Write("notice.text", Variant(text));
+    // A HUD without its own binding shows it where chapter titles appear.
+    if (!m_noticePanel || !m_chapterNotice) return;
+    galgame::SetPresentationText(m_chapterNotice, text);
+    m_chapterNotice->SetVisibility(Visibility::Visible);
+    if (m_musicNotice) m_musicNotice->SetVisibility(Visibility::Collapsed);
+    m_noticePanel->RevealFor(6.0f);
+}
+
+Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
+    if (m_screen != Screen::HUD || !m_context.Root()) return ShowHUD(p);
+    if (m_speaker) m_speaker->SetText(p.speaker);
+    if (m_messageWindow) m_messageWindow->SetOpacity(p.windowOpacity);
+    if (m_dialogue && p.dimReadText != m_dialogueDimmed) {
+        m_dialogueDimmed = p.dimReadText;
+        // textaread_color in the original message table.
+        // Read text keeps its hue but fades halfway to grey, so it stays
+        // legible on light and dark message windows alike.
+        const Color base = m_dialogueBaseColor;
+        const auto toward = [](const std::uint8_t channel) {
+            return static_cast<std::uint8_t>((static_cast<int>(channel) * 11 + 128 * 9) / 20);
+        };
+        m_dialogue->SetColor(m_dialogueDimmed ? Color{toward(base.r), toward(base.g), toward(base.b), base.a}
+                                              : m_dialogueBaseColor);
+    }
+    if (m_dialogue) {
+        galgame::SetPresentationText(m_dialogue, p.text);
+        if (auto* rich = dynamic_cast<RichTextLabel*>(m_dialogue))
+            rich->SetLayoutReferenceMarkup(p.fullText);
+        else if (p.fullText != m_dialogueReferenceMarkup) {
+            m_dialogueReferenceMarkup = p.fullText;
+            m_dialogue->SetLayoutReference(text::ParseRubyMarkup(p.fullText).plain);
+        }
+        const int requested = static_cast<int>(std::lround(
+            m_dialogueBaseFontSize * std::clamp(p.textScale, .75f, 2.0f)));
+        const Rect bounds = m_dialogue->LayoutRect();
+        const std::string& fitText = p.fullText.empty() ? p.text : p.fullText;
+        if (m_dialogueFit.size == 0 || m_dialogueFit.requested != requested ||
+            m_dialogueFit.bounds.w != bounds.w || m_dialogueFit.bounds.h != bounds.h ||
+            m_dialogueFit.text != fitText) {
+            m_dialogueFit = {fitText, requested, bounds,
+                             m_dialogue->FontSizeToFit(fitText, requested,
+                                                       bounds.w, bounds.h)};
+        }
+        m_dialogue->SetFontSize(m_dialogueFit.size);
+        const std::string desiredEffect = p.reducedMotion ? std::string{} : p.effect;
+        if (desiredEffect != m_activeDialogueEffect) {
+            if (!m_activeDialogueEffect.empty())
+                m_context.ResetAnimationPropertyOverrides("Dialogue");
+            m_activeDialogueEffect = desiredEffect;
+            m_dialogueEffectFinished = false;
+        }
+        const bool looping = desiredEffect == "wave" || desiredEffect == "rainbow";
+        if (!desiredEffect.empty() &&
+            (looping || !m_dialogueEffectFinished)) {
+            const float elapsed = std::max(0.0f, p.effectProgress) / 0.6f;
+            const float progress = looping ? std::fmod(elapsed, 1.0f)
+                                           : std::min(elapsed, 1.0f);
+            animation::TrackBinding binding{
+                .kind = animation::TargetKind::Text,
+                .target = "Dialogue",
+                .property = desiredEffect};
+            if (const Status applied =
+                    m_context.ApplyAnimationProperty(binding, Variant(progress));
+                !applied)
+                return applied;
+            m_dialogueEffectFinished = !looping && progress >= 1.0f;
+        }
+    }
+    if (m_speaker) {
+        if (p.speakerColor) m_speaker->SetColor(*p.speakerColor);
+        else if (m_speakerHasBaseColor) m_speaker->SetColor(m_speakerBaseColor);
+        else m_speaker->ClearColor();
+        ApplySpeakerStyle(p.speakerStyle);
+    }
+    const std::string plate = p.speakerStyle ? p.speakerStyle->plate : std::string{};
+    (void)m_viewModel.Write("dialogue.speakerPlate", Variant(plate));
+    (void)m_viewModel.Write("dialogue.hasSpeakerPlate", Variant(!plate.empty()));
+    (void)m_viewModel.Write("dialogue.speaker", Variant(p.speaker));
+    (void)m_viewModel.Write("dialogue.text", Variant(p.text));
+    (void)m_viewModel.Write("chapter.title", Variant(p.chapterTitle));
+    (void)m_viewModel.Write("music.title", Variant(p.musicTitle));
+    const bool chapterChanged = p.chapterTitle != m_lastChapterTitle;
+    const bool musicChanged = p.musicTitle != m_lastMusicTitle;
+    const bool chapterBannerVisible = chapterChanged &&
+        galgame::UpdateChapterBanner(m_context.Root(), p.chapterTitle);
+    if (m_noticePanel && (chapterChanged || musicChanged)) {
+        const bool showChapter = chapterChanged && !chapterBannerVisible && !p.chapterTitle.empty();
+        const bool showMusic = !showChapter && musicChanged && !p.musicTitle.empty();
+        // Authored HUDs may deliberately leave notice labels empty and feed
+        // them from the runtime presentation model.  View-model writes only
+        // update controls that carry an explicit binding, so also update the
+        // conventional named controls just as we already do for dialogue.
+        if (m_chapterNotice) galgame::SetPresentationText(m_chapterNotice, p.chapterTitle);
+        if (m_musicNotice) galgame::SetPresentationText(m_musicNotice, p.musicTitle);
+        if (m_chapterNotice)
+            m_chapterNotice->SetVisibility(showChapter ? Visibility::Visible : Visibility::Collapsed);
+        if (m_musicNotice)
+            m_musicNotice->SetVisibility(showMusic ? Visibility::Visible : Visibility::Collapsed);
+        if(showChapter||showMusic)m_noticePanel->RevealFor(5.0f);
+    }
+    m_lastChapterTitle = p.chapterTitle;
+    m_lastMusicTitle = p.musicTitle;
+    if (m_nvlText) galgame::SetPresentationText(m_nvlText, NvlPageMarkup(p.nvlLines));
+    (void)m_viewModel.Write("dialogue.nvl", Variant(p.nvlMode));
+    (void)m_viewModel.Write("dialogue.face", Variant(p.face));
+    (void)m_viewModel.Write("dialogue.hasSpeaker", Variant(!p.speaker.empty() && !p.nvlMode));
+    (void)m_viewModel.Write("dialogue.waiting", Variant(p.waiting));
+    (void)m_viewModel.Write("hud.auto", Variant(p.autoMode));
+    (void)m_viewModel.Write("hud.skip", Variant(p.skipMode));
+    if (auto* face = galgame::FindNamed<TextureRect>(m_context.Root(), "Face")) {
+        if (!p.face.empty() && face->Path() != p.face) (void)face->SetPath(p.face);
+        face->SetVisibility(!p.face.empty() && !p.nvlMode ? Visibility::Visible
+                                                           : Visibility::Collapsed);
+    }
+    // NVL shows the page and hides the message window. A HUD with NVLPanel
+    // and ADVPanel groups (the built-in one) switches those; an authored HUD
+    // with its text controls side by side switches the controls themselves.
+    const auto show = [](Control* control, const bool visible) {
+        if (control) control->SetVisibility(visible ? Visibility::Visible : Visibility::Collapsed);
+    };
+    if (auto* page = galgame::FindNamed<Control>(m_context.Root(), "NVLPanel")) show(page, p.nvlMode);
+    else show(m_nvlText, p.nvlMode);
+    if (auto* window = galgame::FindNamed<Control>(m_context.Root(), "ADVPanel")) show(window, !p.nvlMode);
+    else {
+        show(m_dialogue, !p.nvlMode);
+        show(m_speaker, !p.nvlMode);
+        show(m_messageWindow, !p.nvlMode);
+    }
+    if (m_mode) m_mode->SetText(std::string(p.autoMode ? "● AUTO  " : "") + (p.skipMode ? "▶▶ SKIP" : ""));
+    if (auto* toolbar = galgame::FindNamed<EdgeRevealContainer>(m_context.Root(), "EdgeToolbar"))
+        toolbar->SetReducedMotion(p.reducedMotion);
+    if (m_choiceList && p.choices != m_presentedChoices) {
+        // An authored ChoiceList draws the buttons from this data.
+        VariantArray items;
+        const auto count = p.choices.size();
+        // The HUD's own choiceArea/choicePitch/choiceRows win over the
+        // older player.choiceLayout setting.
+        ChoiceLayout layout = m_choiceLayout;
+        if (const auto* placed = dynamic_cast<const PlacedItemsView*>(m_choiceList);
+            placed && placed->HasChoiceLayout()) {
+            const Rect& area = placed->ChoiceArea();
+            layout = {area.x, area.y, area.w, area.h, placed->ChoicePitch(),
+                      ParseChoiceRows(placed->ChoiceRows()).value_or(
+                          std::map<std::size_t, std::vector<double>>{})};
+        }
+        const auto row = layout.offsets.find(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            double offset = static_cast<double>(i) - (static_cast<double>(count) - 1.0) / 2.0;
+            if (row != layout.offsets.end() && i < row->second.size()) offset = row->second[i];
+            items.emplace_back(VariantObject{
+                {"key", Variant(static_cast<std::int64_t>(i))},
+                {"text", Variant(p.choices[i])},
+                {"rect", Variant(VariantObject{
+                    {"x", Variant(static_cast<double>(layout.x))},
+                    {"y", Variant(static_cast<double>(layout.y) +
+                                  std::floor(static_cast<double>(layout.halfPitch) * offset))},
+                    {"width", Variant(static_cast<double>(layout.width))},
+                    {"height", Variant(static_cast<double>(layout.height))}})}});
+        }
+        (void)m_viewModel.Write("dialogue.choices", Variant(std::move(items)));
+        m_presentedChoices = p.choices;
+    } else if (m_choices && !m_choiceList && p.choices != m_presentedChoices) {
+        for (std::size_t i = 0; i < p.choices.size(); ++i) {
+            Button* button = i < m_choices->Children().size()
+                                 ? dynamic_cast<Button*>(m_choices->Children()[i].get())
+                                 : nullptr;
+            if (!button) {
+                if (auto status = Add(*m_choices, MakeMenuButton(
+                        p.choices[i], "choice.select", std::to_string(i)));
+                    !status)
+                    return status;
+                button = dynamic_cast<Button*>(m_choices->Children().back().get());
+                // Stock choices: translucent black bars that lighten under the pointer.
+                if (button) {
+                    BoxDecoration box;
+                    box.fill = {0, 0, 0, 150};
+                    box.hoverFill = Color{255, 255, 255, 38};
+                    box.radius = 4.0f;
+                    box.hoverText = Color{255, 255, 255, 255};
+                    button->SetBoxDecoration(box);
+                    button->SetCustomMinimumSize({0.0f, 48.0f});
+                }
+            } else {
+                button->SetText(p.choices[i]);
+                button->SetOnActivated([this, i] {
+                    Emit("choice.select", std::to_string(i));
+                });
+            }
+            if (button) button->SetVisibility(Visibility::Visible);
+        }
+        for (std::size_t i = p.choices.size(); i < m_choices->Children().size(); ++i)
+            if (auto* button = dynamic_cast<Button*>(m_choices->Children()[i].get()))
+                button->SetVisibility(Visibility::Collapsed);
+        m_presentedChoices = p.choices;
+        m_choices->InvalidateLayout();
+    }
+    return Status::Ok();
+}
+
+Status GalgameUI::ShowBacklog(std::vector<BacklogEntryPresentation> entries,
+                              std::vector<GalgameItem> legacyItems) {
+    VariantArray values;
+    values.reserve(entries.size());
+    for (const auto& entry : entries)
+        values.emplace_back(VariantObject{
+            {"key", Variant(static_cast<std::int64_t>(entry.sequence))},
+            {"speaker", Variant(entry.speaker)},
+            {"text", Variant(entry.text)},
+            {"voice", Variant(entry.voice)},
+            {"choice", Variant(entry.choice)},
+        });
+    if (const Status published = m_viewModel.Write("backlog.entries", Variant(std::move(values)));
+        !published)
+        return published;
+    const Status installed = InstallTemplate(Screen::Backlog);
+    if (!installed) return installed;
+    auto* list = galgame::FindNamed<ListView>(m_context.Root(), "Entries");
+    if (!list) return galgame::GalgameFailure("PXUI2805", "Backlog template requires a ListView named Entries");
+    if (!list->HasSource()) {
+        m_items = std::make_shared<ItemSource>(std::move(legacyItems), *this);
+        if (const Status bound = list->SetSource(m_items, [] {
+                // A log reads from the left like the message it repeats.
+                auto line = std::make_unique<Button>();
+                line->SetHorizontalAlignment(HorizontalTextAlignment::Left);
+                return line;
+            });
+            !bound)
+            return bound;
+    } else {
+        m_items.reset();
+    }
+    // A log opens on its newest line. Layout runs first so the clamp knows
+    // the viewport height.
+    (void)m_context.Update(Input{}, m_context.Width(), m_context.Height(), 0.0f);
+    list->ScrollToEnd();
+    return Status::Ok();
+}
+
+Status GalgameUI::ScrollBacklog(const int rows) {
+    auto* list = m_screen == Screen::Backlog
+        ? galgame::FindNamed<ListView>(m_context.Root(), "Entries") : nullptr;
+    if (!list) return galgame::GalgameFailure("PXUI2805", "backlog.scroll needs the backlog's ListView named Entries");
+    list->ScrollByRows(rows);
+    return Status::Ok();
+}
+
+Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
+    const Screen target = saveMode ? Screen::Save : Screen::Load;
+    // Fresh slot data replaces a reveal still in progress (e.g. a page change).
+    m_revealedSlots.reset();
+    (void)SetSaveLoadConfirmation(SaveLoadPrompt::None);
+    VariantArray slotValues;
+    slotValues.reserve(slots.size());
+    for (std::size_t index = 0; index < slots.size(); ++index) {
+        const GalgameItem* item = &slots[index];
+        std::int64_t slotNumber = 0;
+        const auto* begin = item->argument.data();
+        const auto* end = begin + item->argument.size();
+        const auto [parsedEnd, error] = std::from_chars(begin, end, slotNumber);
+        Variant key = error == std::errc{} && parsedEnd == end
+            ? Variant(slotNumber) : Variant(item->argument);
+        slotValues.emplace_back(VariantObject{
+            {"key", std::move(key)},
+            {"number", Variant(item->argument)},
+            {"argument", Variant(item->argument)},
+            {"image", Variant(item ? item->image : std::string{})},
+            {"occupied", Variant(item && !item->title.empty())},
+            {"title", Variant(item ? item->title : std::string{})},
+            {"subtitle", Variant(item ? item->subtitle : std::string{})},
+            {"comment", Variant(item->comment)},
+            {"pending", Variant(item->pending)},
+            {"enabled", Variant(item && !item->disabled)},
+        });
+        // Only the first twelve slots have legacy per-slot paths.
+        if (index >= 12) continue;
+        const std::string prefix = "saveLoad.slot" + std::to_string(index) + ".";
+        (void)m_viewModel.Write(prefix + "image", Variant(item ? item->image : std::string{}));
+        (void)m_viewModel.Write(prefix + "title", Variant(item ? item->title : std::string{}));
+        (void)m_viewModel.Write(prefix + "subtitle", Variant(item ? item->subtitle : std::string{}));
+        (void)m_viewModel.Write(prefix + "comment", Variant(item->comment));
+        (void)m_viewModel.Write(prefix + "enabled", Variant(item && !item->disabled));
+    }
+    const Status populated = m_viewModel.Write("saveLoad.slots", Variant(std::move(slotValues)));
+    if (!populated) return populated;
+    const Status installed = InstallTemplate(target);
+    if (!installed) return installed;
+    if (galgame::FindNamed<Button>(m_context.Root(), "Slot0Button")) {
+        for (std::size_t index = 1; index < 12; ++index)
+            if (!galgame::FindNamed<Button>(m_context.Root(), "Slot" + std::to_string(index) + "Button"))
+                return galgame::GalgameFailure("PXUI2806", "Authored save/load template is missing a slot button");
+        m_items.reset();
+        return Status::Ok();
+    }
+    auto* grid = galgame::FindNamed<GridView>(m_context.Root(), "Slots");
+    if (!grid) return galgame::GalgameFailure("PXUI2806", "SaveLoad template requires authored Slot0Button..Slot11Button or a GridView named Slots");
+    if (grid->HasSource()) {
+        m_items.reset();
+        return Status::Ok();
+    }
+    for (auto& item : slots) {
+        std::string prefix = item.argument == "-1" ? "AUTO" : std::string{};
+        for (std::size_t index = 0; index < 12 && prefix.empty(); ++index)
+            if (item.argument == std::to_string(index))
+                prefix = "#" + std::to_string(index + 1);
+        if (!prefix.empty()) item.title = prefix + "  " + (item.title.empty() ? "—" : item.title);
+    }
+    m_items = std::make_shared<ItemSource>(std::move(slots), *this);
+    return grid->SetSource(m_items, [] { return std::make_unique<galgame::CardButton>(); });
+}
+
+void GalgameUI::RevealSaveSlot(const std::string_view argument) {
+    const auto current = m_viewModel.Read("saveLoad.slots");
+    if (!current) return;
+    const auto* slots = current.Value().AsArray();
+    if (!slots) return;
+    // Arrays and objects are shared: rebuild the changed slot, so the kept
+    // original still says occupied.
+    VariantArray hidden = *slots;
+    bool found = false;
+    for (auto& slot : hidden) {
+        const auto* fields = slot.AsObject();
+        if (!fields) continue;
+        const auto key = fields->find("argument");
+        const auto* text = key == fields->end() ? nullptr : key->second.TryGet<std::string>();
+        if (!text || *text != argument) continue;
+        VariantObject changed = *fields;
+        changed["occupied"] = Variant(false);
+        slot = Variant(std::move(changed));
+        found = true;
+    }
+    if (!found) return;
+    m_revealedSlots = current.Value();
+    // Two UI updates: one applies the hidden state, the next restores it.
+    m_revealFrames = 2;
+    (void)m_viewModel.Write("saveLoad.slots", Variant(std::move(hidden)));
+}
+
+bool GalgameUI::SupportsSaveLoadConfirmation() const {
+    return (m_screen == Screen::Save || m_screen == Screen::Load) &&
+           galgame::FindNamed<Control>(m_context.Root(), "SaveLoadConfirm") != nullptr;
+}
+
+Status GalgameUI::SetSaveLoadConfirmation(const SaveLoadPrompt prompt) {
+    for (const auto& [name, enabled] : {
+             std::pair{"visible", prompt != SaveLoadPrompt::None},
+             std::pair{"save", prompt == SaveLoadPrompt::Save},
+             std::pair{"load", prompt == SaveLoadPrompt::Load},
+             std::pair{"overwrite", prompt == SaveLoadPrompt::Overwrite}}) {
+        const Status written = m_viewModel.Write(
+            std::string("saveLoad.confirm.") + name, Variant(enabled));
+        if (!written) return written;
+    }
+    return Status::Ok();
+}
+
+bool GalgameUI::SupportsTitleConfirmation() const {
+    return galgame::FindNamed<Control>(m_context.Root(), "TitleConfirm") != nullptr;
+}
+
+Status GalgameUI::SetTitleConfirmation(const bool visible) {
+    return m_viewModel.Write("title.confirm.visible", Variant(visible));
+}
+
+bool GalgameUI::SupportsSystemConfirmation() const {
+    return galgame::FindNamed<Control>(m_context.Root(), "SystemConfirm") != nullptr;
+}
+
+Status GalgameUI::SetSystemConfirmation(const SystemPrompt prompt) {
+    for (const auto& [name, enabled] : {
+             std::pair{"visible", prompt != SystemPrompt::None},
+             std::pair{"reset", prompt == SystemPrompt::Reset},
+             std::pair{"exit", prompt == SystemPrompt::Exit}}) {
+        const Status written = m_viewModel.Write(
+            std::string("system.confirm.") + name, Variant(enabled));
+        if (!written) return written;
+    }
+    return Status::Ok();
+}
+
+Status GalgameUI::ShowGallery(std::vector<GalgameItem> entries) {
+    VariantArray authoredItems;
+    authoredItems.reserve(entries.size());
+    for (const auto& entry : entries) {
+        authoredItems.emplace_back(VariantObject{
+            {"key", Variant(entry.key)},
+            {"title", Variant(entry.title)},
+            {"image", Variant(entry.image)},
+            {"enabled", Variant(!entry.disabled)},
+            {"locked", Variant(entry.disabled)},
+        });
+    }
+    if (const Status populated = m_viewModel.Write("gallery.items", Variant(std::move(authoredItems)));
+        !populated) return populated;
+    const Status installed = InstallTemplate(Screen::Gallery);
+    if (!installed) return installed;
+    auto* grid = galgame::FindNamed<GridView>(m_context.Root(), "Items");
+    if (!grid) return galgame::GalgameFailure("PXUI2807", "Gallery template requires a GridView named Items");
+    // ApplyDocument installs authored itemSource grids before returning. A
+    // pre-existing source is authoritative here; replacing it with the
+    // compatibility galgame::CardButton source discards the authored CG cell subtree.
+    if (grid->HasSource()) {
+        m_items.reset();
+        return Status::Ok();
+    }
+    m_items = std::make_shared<ItemSource>(std::move(entries), *this);
+    return grid->SetSource(m_items, [] { return std::make_unique<galgame::CardButton>(); });
+}
+
+Status GalgameUI::ShowSettings(const SettingsPresentation& s) {
+    (void)m_viewModel.Write("settings.fullscreen", Variant(s.fullscreen));
+    (void)m_viewModel.Write("settings.windowed", Variant(!s.fullscreen));
+    (void)m_viewModel.Write("settings.skipReadOnly", Variant(s.skipReadOnly));
+    (void)m_viewModel.Write("settings.skipAll", Variant(!s.skipReadOnly));
+    (void)m_viewModel.Write("settings.duckOn", Variant(s.duckBgmOnVoice));
+    (void)m_viewModel.Write("settings.duckOff", Variant(!s.duckBgmOnVoice));
+    (void)m_viewModel.Write("settings.voiceCarryOn", Variant(s.continueVoiceOnAdvance));
+    (void)m_viewModel.Write("settings.voiceCarryOff", Variant(!s.continueVoiceOnAdvance));
+    const auto percent = [](double value, double maximum) {
+        return std::to_string(static_cast<int>(value*100.0/maximum+0.5));
+    };
+    // A muted bus keeps its level; its number reads "mute" until unmuted.
+    (void)m_viewModel.Write("settings.masterValue", Variant(s.masterMuted ? "mute" : percent(s.master, 128)));
+    (void)m_viewModel.Write("settings.bgmValue", Variant(s.bgmMuted ? "mute" : percent(s.bgm, 128)));
+    (void)m_viewModel.Write("settings.seValue", Variant(s.seMuted ? "mute" : percent(s.se, 128)));
+    (void)m_viewModel.Write("settings.voiceValue", Variant(s.voiceMuted ? "mute" : percent(s.voice, 128)));
+    (void)m_viewModel.Write("settings.textSpeedValue", Variant(percent(s.textSpeedMs, 120)));
+    const Status installed = InstallTemplate(Screen::Settings);
+    if (!installed) return installed;
+    // The authored track represents the percentage printed beside it. Keep
+    // pointer movement at one-percent steps and convert only at the host edge.
+    auto slider = [this](const char* name, double value, double maximum,
+                         const char* command, const char* label = nullptr) {
+        if (auto* control = galgame::FindNamed<Slider>(m_context.Root(), name)) {
+            control->SetRange(0, 100, 1);
+            control->SetValue(std::round(value * 100.0 / maximum));
+            control->SetOnChanged([this, command, label, maximum](double changed) {
+                if (label)
+                    (void)m_viewModel.Write(label, Variant(std::to_string(
+                        static_cast<int>(std::round(changed)))));
+                Emit(command, std::to_string(static_cast<int>(std::round(
+                    changed * maximum / 100.0))));
+            });
+        }
+    };
+    slider("Master", s.master, 128, "set.master.value", "settings.masterValue");
+    slider("BGM", s.bgm, 128, "set.bgm.value", "settings.bgmValue");
+    slider("SE", s.se, 128, "set.se.value", "settings.seValue");
+    slider("Voice", s.voice, 128, "set.voice.value", "settings.voiceValue");
+    slider("TextSpeed", s.textSpeedMs, 120, "set.speed.value", "settings.textSpeedValue");
+    for (const auto& [name, muted] : std::initializer_list<std::pair<const char*, bool>>{
+             {"MuteMasterLabel", s.masterMuted}, {"MuteBGMLabel", s.bgmMuted},
+             {"MuteSELabel", s.seMuted}, {"MuteVoiceLabel", s.voiceMuted}})
+        if (auto* label = galgame::FindNamed<Label>(m_context.Root(), name))
+            label->SetText(muted ? "☑MUTE" : "□MUTE");
+    const auto configureProfiles = [this, &s](auto&& self, Control* root) -> void {
+        if (!root) return;
+        constexpr std::string_view prefix = "VoiceProfile_";
+        if (root->Name().starts_with(prefix)) {
+            if (auto* control = dynamic_cast<Slider*>(root)) {
+                const std::string id(root->Name().substr(prefix.size()));
+                const auto stored = s.voiceProfiles.find(id);
+                const int value = stored == s.voiceProfiles.end() ? 128 : stored->second;
+                const int percent = static_cast<int>(std::round(value * 100.0 / 128.0));
+                control->SetRange(0, 100, 1);
+                const bool muted = s.voiceProfileMuted.contains(id) && s.voiceProfileMuted.at(id);
+                control->SetValue(percent);
+                if (auto* label = galgame::FindNamed<Label>(m_context.Root(), "VoiceProfileValue_" + id))
+                    label->SetText(muted ? "mute" : std::to_string(percent));
+                if (auto* label = galgame::FindNamed<Label>(m_context.Root(), "VoiceProfileMute_" + id + "Label"))
+                    label->SetText(muted ? "☑MUTE" : "□MUTE");
+                control->SetOnChanged([this, id](double changed) {
+                    const int percent = static_cast<int>(std::round(changed));
+                    if (auto* label = galgame::FindNamed<Label>(m_context.Root(), "VoiceProfileValue_" + id))
+                        label->SetText(std::to_string(percent));
+                    Emit("set.voiceProfile.value", id + ":" +
+                        std::to_string(static_cast<int>(std::round(changed * 128.0 / 100.0))));
+                });
+            }
+        }
+        for (const auto& child : root->Children())
+            if (auto* control = dynamic_cast<Control*>(child.get())) self(self, control);
+    };
+    configureProfiles(configureProfiles, m_context.Root());
+    if (auto* skip = galgame::FindNamed<CheckBox>(m_context.Root(), "SkipRead")) {
+        skip->SetChecked(s.skipReadOnly);
+        skip->SetOnToggled([this](bool value) { Emit("set.skipread.value", value ? "true" : "false"); });
+    }
+    if (auto* full = galgame::FindNamed<CheckBox>(m_context.Root(), "Fullscreen")) {
+        full->SetChecked(s.fullscreen);
+        full->SetOnToggled([this](bool value) { Emit("set.fullscreen.value", value ? "true" : "false"); });
+    }
+    slider("TextScale", s.textScale * 100.0, 200, "set.textscale.value");
+    if (auto* value = galgame::FindNamed<CheckBox>(m_context.Root(), "HighContrast")) {
+        value->SetChecked(s.highContrast);
+        value->SetOnToggled(
+            [this](bool changed) { Emit("set.highcontrast.value", changed ? "true" : "false"); });
+    }
+    if (auto* value = galgame::FindNamed<CheckBox>(m_context.Root(), "ReducedMotion")) {
+        value->SetChecked(s.reducedMotion);
+        value->SetOnToggled(
+            [this](bool changed) { Emit("set.reducedmotion.value", changed ? "true" : "false"); });
+    }
+    if (auto* value = galgame::FindNamed<CheckBox>(m_context.Root(), "SelfVoicing")) {
+        value->SetChecked(s.selfVoicing);
+        value->SetOnToggled(
+            [this](bool changed) { Emit("set.selfvoicing.value", changed ? "true" : "false"); });
+    }
+    if (auto* value = galgame::FindNamed<OptionButton>(m_context.Root(), "Language")) {
+        value->SetOptions(s.languages);
+        const auto selected = std::find(s.languages.begin(), s.languages.end(), s.language);
+        value->SetSelected(selected == s.languages.end()
+                               ? 0
+                               : static_cast<int>(std::distance(s.languages.begin(), selected)));
+        value->SetOnActivated([this, value]() {
+            if (value->Selected() >= 0 &&
+                static_cast<std::size_t>(value->Selected()) < value->Options().size())
+                Emit("set.language.value", value->Options()[static_cast<std::size_t>(value->Selected())]);
+        });
+    }
+    return Status::Ok();
+}
+
+
+}  // namespace px::ui
