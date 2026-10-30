@@ -157,6 +157,12 @@ ctest --test-dir out/build/x64-release -C Release
 pnpm test
 ```
 
+Every test without a `gpu`, `graphics` or `video` label runs headless: SDL's
+dummy video and audio drivers, the software renderer and no SDL_GPU device,
+for the test and every PreviewHost or Player it starts, so no window opens.
+`ctest -LE "gpu|graphics|video"` is the set that needs no GPU; configure with
+`-DPRISMATIX_TEST_HEADLESS=OFF` to run everything on the real video driver.
+
 On Windows, build from a Visual Studio developer shell with `VCPKG_ROOT` set.
 With a non-English MSVC, set `VSLANG=1033` so Ninja records header dependencies;
 `ninja -C out/build/<preset> -t deps` shows what was recorded.

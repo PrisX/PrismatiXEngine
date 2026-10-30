@@ -1103,12 +1103,19 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXPackagerTests
         ID PackagerContract SOURCE Tests/PackagerContractTests.cpp
         NAME PrismatiX.SDK.PackagerContract
-        LABELS "sdk;contract;packager;gpu;native"
+        LABELS "sdk;contract;packager;native"
         DEFINITIONS PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources"
                     # Packs with the real Player beside the build's tool and
                     # test libraries, which a game must not ship.
                     PRISMATIX_TEST_PLAYER_EXECUTABLE="$<TARGET_FILE:PrismatiXPlayer>"
         DEPENDS PrismatiXPlayer)
+    # The one case that draws: a packaged custom effect on an SDL_GPU device.
+    # Headless runs of the entry above skip its drawing half.
+    add_test(NAME PrismatiX.SDK.PackagerContract.CustomEffectRender
+             COMMAND PrismatiXPackagerTests PackagerContract)
+    set_tests_properties(PrismatiX.SDK.PackagerContract.CustomEffectRender PROPERTIES
+        LABELS "sdk;contract;packager;gpu;native" TIMEOUT 300
+        ENVIRONMENT "PRISMATIX_TEST_CASE=CustomEffect_IsCompiledReflectedAndShipsWithoutSource")
 
     # Icons, version information and the per-platform distribution layouts.
     prismatix_suite_add_test(PrismatiXPackagerTests
@@ -1685,6 +1692,27 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
             set_tests_properties(${PRISMATIX_TEST} PROPERTIES TIMEOUT 60)
         endif()
     endforeach()
+
+    # Every test without a gpu, graphics or video label runs headless: SDL's
+    # dummy video and audio drivers, the software renderer and no SDL_GPU
+    # device, for the test and every PreviewHost, Player or QA Player it
+    # starts. No window opens and no GPU is touched, so the regular set runs
+    # on a machine whose GPU is busy or absent. PRISMATIX_TEST_HEADLESS tells
+    # a test to skip the few checks that need a GPU (their gpu-labelled entry
+    # runs them). Configure with -DPRISMATIX_TEST_HEADLESS=OFF to run the
+    # whole set on the machine's real video driver instead.
+    option(PRISMATIX_TEST_HEADLESS "Run tests without gpu/graphics/video labels headless" ON)
+    if(PRISMATIX_TEST_HEADLESS)
+        foreach(PRISMATIX_TEST IN LISTS PRISMATIX_REGISTERED_TESTS)
+            get_test_property(${PRISMATIX_TEST} LABELS PRISMATIX_TEST_LABELS)
+            if(NOT PRISMATIX_TEST_LABELS MATCHES "(^|;)(gpu|graphics|video)(;|$)")
+                set_property(TEST ${PRISMATIX_TEST} APPEND PROPERTY ENVIRONMENT
+                    "SDL_VIDEO_DRIVER=dummy" "SDL_RENDER_DRIVER=software"
+                    "SDL_AUDIO_DRIVER=dummy" "SDL_GPU_DRIVER=none"
+                    "PRISMATIX_TEST_HEADLESS=1")
+            endif()
+        endforeach()
+    endif()
     # The packaged-Player journey packs six distributions and launches the
     # Player eight times: about three minutes on a Windows release build, more
     # under sanitizers or a parallel run. Its waits end as soon as each step

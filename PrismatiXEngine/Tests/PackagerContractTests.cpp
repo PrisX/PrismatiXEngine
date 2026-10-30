@@ -3352,6 +3352,12 @@ int main() {
                          "manifest references a non-empty fingerprinted artifact");
         }
 
+        // Drawing the packaged effect needs an SDL_GPU device: the gpu entry
+        // PrismatiX.SDK.PackagerContract.CustomEffectRender runs this part.
+        if (px::test::Headless()) {
+            std::cout << "SKIP: CustomEffect runtime rendering (headless)\n";
+            return;
+        }
         px::RuntimeConfig runtimeConfig;
         runtimeConfig.title = "PrismatiX packaged custom effect conformance";
         runtimeConfig.width = runtimeConfig.logicalWidth = 320;
