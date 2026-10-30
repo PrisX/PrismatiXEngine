@@ -294,7 +294,7 @@ test("native CLI builds and verifies a signed overlay directly from an artifact"
     if (process.platform === "win32")
       assert.ok((await lstat(join(base, "Engine", "Package", "runtime-identity.json"))).isFile());
     // The same update as a second complete distribution in that layout:
-    // a distribution-to-distribution overlay and a whole-file patch.
+    // a distribution-to-distribution overlay.
     const target = join(root, "target");
     run(["pack", starter.project, "--artifact", nextArtifact, "--output", target,
       "--publisher-key", publicKey,
@@ -306,14 +306,8 @@ test("native CLI builds and verifies a signed overlay directly from an artifact"
     assert.equal(fromDistributions.changedResources, created.changedResources);
     assert.equal(run(["verify-overlay", "--base", base, "--patch", distributionPatch,
       "--require-signature", "--packager", packager]).overlayVerified, true);
-    const wholeFilePatch = join(root, "update-v1-v2");
-    assert.equal(run(["create-patch", "--base", base, "--target", target,
-      "--output", wholeFilePatch, "--packager", packager]).patchCreated, true);
-    const updated = join(root, "updated");
-    assert.equal(run(["apply-patch", "--base", base, "--patch", wholeFilePatch,
-      "--output", updated, "--packager", packager]).patchApplied, true);
-    const updatedCheck = run(["verify-package", updated, "--packager", packager]);
-    assert.ok(Number(updatedCheck.resources) > 0);
+    const targetCheck = run(["verify-package", target, "--packager", packager]);
+    assert.ok(Number(targetCheck.resources) > 0);
     const updates = join(root, "updates");
     await mkdir(updates);
     await copyFile(patch, join(updates, "patch.pdx"));

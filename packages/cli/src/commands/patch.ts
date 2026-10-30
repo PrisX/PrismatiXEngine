@@ -1,11 +1,8 @@
-// `prismatix verify-package | plan-patch | create-patch | apply-patch`.
+// `prismatix verify-package | plan-patch`.
 
-import {diagnostic, printDiagnostics, progress, progressDue} from "../cli/diagnostics.js";
+import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
 import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
-import {
-  applyDistributionPatch, createDistributionPatch, type DistributionPatchProgress,
-} from "../distribution-patch.js";
 import {planPackagePatch} from "../package-diff.js";
 import {discoveryDiagnostic, PackagerFailure, verifyPackagedContents} from "../project/native.js";
 import {RuntimeDiscoveryFailure} from "../runtime-discovery.js";
@@ -65,72 +62,4 @@ export async function planPatchCommand(options: Options): Promise<number> {
       [diagnostic("PXCLI1502", "Package patch plan failed", undefined, String(error))]);
     return 1;
   }
-}
-
-export async function createPatchCommand(options: Options): Promise<number> {
-  const base = options.values.get("base");
-  const target = options.values.get("target");
-  const output = options.values.get("output");
-  if (base === undefined || target === undefined || output === undefined) {
-    printDiagnostics([diagnostic("PXCLI1511",
-      "create-patch requires --base, --target, and --output")]);
-    return 2;
-  }
-  try {
-    const report = await createDistributionPatch(base, target, output,
-      (directory) => verifyPackagedContents(directory, options), patchProgress);
-    writeStdout(machineOutput()
-      ? `${JSON.stringify({patchCreated: true, ...report})}\n`
-      : `Created distribution patch: ${report.output} ` +
-        `(${report.changedFiles} changed files, ${report.removedFiles} removed, ` +
-        `${report.payloadBytes} payload bytes).\n`);
-    return 0;
-  } catch (error) {
-    printDiagnostics(error instanceof PackagerFailure ? error.diagnostics :
-      error instanceof RuntimeDiscoveryFailure ? [discoveryDiagnostic("PXCLI1512",
-        "Packager required to verify patch inputs was not found", error)] :
-      [diagnostic("PXCLI1512", "Distribution patch creation failed", output, String(error))]);
-    return 1;
-  }
-}
-
-export async function applyPatchCommand(options: Options): Promise<number> {
-  const base = options.values.get("base");
-  const patch = options.values.get("patch");
-  const inPlace = options.flags.has("in-place");
-  const output = options.values.get("output") ?? (inPlace ? base : undefined);
-  if (base === undefined || patch === undefined || output === undefined) {
-    printDiagnostics([diagnostic("PXCLI1513",
-      "apply-patch requires --base, --patch, and --output (or --in-place)")]);
-    return 2;
-  }
-  try {
-    const report = await applyDistributionPatch(base, patch, output, inPlace,
-      (directory) => verifyPackagedContents(directory, options), patchProgress);
-    writeStdout(machineOutput()
-      ? `${JSON.stringify({patchApplied: true, ...report})}\n`
-      : `Applied distribution patch: ${report.output} ` +
-        `(${report.changedFiles} changed files, ${report.removedFiles} removed).\n`);
-    return 0;
-  } catch (error) {
-    printDiagnostics(error instanceof PackagerFailure ? error.diagnostics :
-      error instanceof RuntimeDiscoveryFailure ? [discoveryDiagnostic("PXCLI1514",
-        "Packager required to verify patched output was not found", error)] :
-      [diagnostic("PXCLI1514", "Distribution patch installation failed", output, String(error))]);
-    return 1;
-  }
-}
-
-export function patchProgress(value: DistributionPatchProgress): void {
-  if (!progressDue(value.phase, value.files, undefined, value.done)) return;
-  progress({event: "progress", severity: "information", code: "PXCLI1510",
-    phase: value.phase, current: value.files, bytes: value.bytes,
-    done: value.done,
-    ...(value.linkedFiles === undefined ? {} :
-      {linkedFiles: value.linkedFiles, linkedBytes: value.linkedBytes}),
-    message: `${value.phase}: ${value.files} files, ` +
-      `${(value.bytes / 1024 ** 2).toFixed(1)} MiB` +
-      (value.linkedFiles === undefined ? "" :
-        ` (${value.linkedFiles} linked, ${((value.linkedBytes ?? 0) / 1024 ** 2).toFixed(1)} MiB)`) +
-      `${value.done ? " (done)" : ""}`});
 }

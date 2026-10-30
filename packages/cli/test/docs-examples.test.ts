@@ -237,7 +237,7 @@ function nativeNeeds(args: readonly string[]): ("packager" | "player" | "preview
   if (command === "pack" && args.includes("--check")) return ["packager"];
   if (command === "pack" || command === "release") return ["packager", "player"];
   // Patches and overlays work on distributions the Packager packed.
-  if (["plan-patch", "create-patch", "apply-patch", "create-overlay", "verify-overlay"].includes(command ?? ""))
+  if (["plan-patch", "create-overlay", "verify-overlay"].includes(command ?? ""))
     return ["packager"];
   return [];
 }

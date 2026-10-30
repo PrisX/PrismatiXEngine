@@ -57,7 +57,7 @@ Others you will use:
 | `pack --target ios` | Builds an iOS app and `.ipa` with the iOS Player on a Mac (experimental) |
 | `pack --target web [--web-renderer webgl2\|webgpu]` | Exports the full WASM Player (experimental), chunked content, MP4 movies and browser persistence |
 | `ids --sync` | Reviews save identities after adding or removing Story lines |
-| `create-patch`, `create-overlay` | Signed single-file updates for a shipped game |
+| `create-overlay` | Single-file updates and optional packs for a shipped game |
 | `test` | Runs `tests/journeys/*.ts` against a QA pack (see below) |
 
 Where games run:

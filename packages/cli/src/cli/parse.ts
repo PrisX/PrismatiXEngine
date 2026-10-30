@@ -2,7 +2,7 @@
 // declaration in spec.ts. Every refusal is a UsageError (exit code 2) whose
 // message says what to type instead, with a did-you-mean when a name is close.
 import {
-  commandOptions, commands, findCommand, type CommandSpec, type Condition, type OptionSpec, type ParsedLine,
+  commandOptions, commands, findCommand, type CommandSpec, type Condition, type OptionSpec, type ParsedLine, removedCommands,
 } from "./spec.js";
 
 export interface Options {readonly values: Map<string, string>; readonly flags: Set<string>; readonly positional: string[]}
@@ -74,6 +74,8 @@ export function wantsJson(args: readonly string[]): boolean {
 }
 
 function unknownCommand(name: string): UsageError {
+  const removed = removedCommands[name];
+  if (removed !== undefined) return new UsageError(`${name} was removed; ${removed}`);
   return new UsageError(`Unknown command: ${name}${didYouMean(closest(name, commandNames()).map((value) => `prismatix ${value}`))}`);
 }
 

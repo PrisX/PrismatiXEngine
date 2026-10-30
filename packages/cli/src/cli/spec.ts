@@ -118,6 +118,13 @@ export interface CommandSpec {
   readonly seeAlso?: readonly string[];
 }
 
+/** Commands removed in this release line: running one fails with its message
+ * ("create-patch was removed; use create-overlay") instead of "unknown command". */
+export const removedCommands: Readonly<Record<string, string>> = {
+  "create-patch": "use create-overlay: one update.pdx that players drop into Package/updates",
+  "apply-patch": "use create-overlay: players install its update.pdx instead of applying a bundle",
+};
+
 export const groupTitles: Readonly<Record<CommandGroup, string>> = {
   start: "Start", check: "Check & build", ship: "Ship", extensions: "Extensions",
   advanced: "Advanced", help: "Help & setup",
@@ -663,7 +670,7 @@ export const commands: readonly CommandSpec[] = [
     options: distributionOptions.filter((option) => option.name !== "artifact"),
     removed: removedDistributionOptions,
     rules: [],
-    seeAlso: ["pack", "create-patch", "create-overlay"],
+    seeAlso: ["pack", "create-overlay"],
   },
   {
     name: "pack", group: "ship", project: "positional",
@@ -755,29 +762,6 @@ export const commands: readonly CommandSpec[] = [
       {name: "base", kind: "dir", placeholder: "<dir>", description: "The shipped distribution"},
       {name: "target", kind: "dir", placeholder: "<dir>", description: "The new distribution"},
       {name: "verify-contents", kind: "flag", description: "Verify both distributions' archives first"},
-      runtime, packager,
-    ],
-  },
-  {
-    name: "create-patch", group: "ship", project: "none", namedPathsOnly: true,
-    summary: "Create an update bundle between two distributions",
-    usage: ["prismatix create-patch --base <old> --target <new> --output <bundle>"],
-    options: [
-      {name: "base", kind: "dir", placeholder: "<dir>", description: "The shipped distribution"},
-      {name: "target", kind: "dir", placeholder: "<dir>", description: "The new distribution"},
-      output("Where to write the bundle", "<bundle>"),
-      runtime, packager,
-    ],
-  },
-  {
-    name: "apply-patch", group: "ship", project: "none", namedPathsOnly: true,
-    summary: "Apply an update bundle to a distribution",
-    usage: ["prismatix apply-patch --base <old> --patch <bundle> (--output <dir> | --in-place)"],
-    options: [
-      {name: "base", kind: "dir", placeholder: "<dir>", description: "The installed distribution"},
-      {name: "patch", kind: "path", placeholder: "<bundle>", description: "The bundle from create-patch"},
-      output("Where to write the patched distribution"),
-      {name: "in-place", kind: "flag", description: "Patch --base itself"},
       runtime, packager,
     ],
   },

@@ -36,8 +36,6 @@
 | [`pack`](#prismatix-pack) | Package a game for desktop platforms, Android or the web |
 | [`verify-package`](#prismatix-verify-package) | Verify every archive and resource hash of a distribution |
 | [`plan-patch`](#prismatix-plan-patch) | Compare two distributions and report what a patch would carry |
-| [`create-patch`](#prismatix-create-patch) | Create an update bundle between two distributions |
-| [`apply-patch`](#prismatix-apply-patch) | Apply an update bundle to a distribution |
 | [`create-overlay`](#prismatix-create-overlay) | Create a signed patch.pdx overlay for an installed distribution |
 | [`verify-overlay`](#prismatix-verify-overlay) | Verify an overlay against its base distribution |
 | [`overlay-keygen`](#prismatix-overlay-keygen) | Create an overlay signing key pair |
@@ -611,7 +609,7 @@ prismatix release
 prismatix release my-game -o "release/First Light"
 ```
 
-See also: [pack](#prismatix-pack), [create-patch](#prismatix-create-patch), [create-overlay](#prismatix-create-overlay).
+See also: [pack](#prismatix-pack), [create-overlay](#prismatix-create-overlay).
 
 ### prismatix pack
 
@@ -722,49 +720,6 @@ prismatix plan-patch --base <old> --target <new> [--verify-contents]
 | `--base <dir>` | The shipped distribution |
 | `--target <dir>` | The new distribution |
 | `--verify-contents` | Verify both distributions' archives first |
-
-Developer options:
-
-| Option | Description |
-| --- | --- |
-| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
-| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
-
-### prismatix create-patch
-
-Create an update bundle between two distributions.
-
-```text
-prismatix create-patch --base <old> --target <new> --output <bundle>
-```
-
-| Option | Description |
-| --- | --- |
-| `--base <dir>` | The shipped distribution |
-| `--target <dir>` | The new distribution |
-| `-o, --output <bundle>` | Where to write the bundle |
-
-Developer options:
-
-| Option | Description |
-| --- | --- |
-| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
-| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
-
-### prismatix apply-patch
-
-Apply an update bundle to a distribution.
-
-```text
-prismatix apply-patch --base <old> --patch <bundle> (--output <dir> | --in-place)
-```
-
-| Option | Description |
-| --- | --- |
-| `--base <dir>` | The installed distribution |
-| `--patch <bundle>` | The bundle from create-patch |
-| `-o, --output <dir>` | Where to write the patched distribution |
-| `--in-place` | Patch --base itself |
 
 Developer options:
 

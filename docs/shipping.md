@@ -8,7 +8,7 @@ importing an existing game, and the Android build.
 - [Packing for other platforms](#packing-for-other-platforms)
 - [Signing your game](#signing-your-game)
 - [Keeping players' saves](#keeping-players-saves)
-- [Comparing and patching distributions](#comparing-and-patching-distributions)
+- [Comparing distributions](#comparing-distributions)
 - [Signed PDX content overlays](#signed-pdx-content-overlays)
 - [Save migration anchors](#save-migration-anchors)
 - [Augmenting a published artifact](#augmenting-a-published-artifact)
@@ -414,8 +414,8 @@ shards can be reused without rewriting their PDX. Encrypted packages also
 reuse shards when the entire content identity is unchanged, but changing any
 content rotates the current package-derived archive key and rebuilds all
 encrypted shards. This is
-split packaging, not automatic patch delivery: placing an extra `patch.pdx`
-beside the game does not mount or apply it.
+split packaging, not update delivery; updates are
+[overlays](#signed-pdx-content-overlays) in `Package/updates`.
 
 ### Runtime IR format
 
@@ -874,9 +874,9 @@ No key a game can use offline could; a publisher signing key is not involved,
 since only its public half ships. Do not keep anything secret in Story
 variables, and check scores or unlocks that matter on a server.
 
-## Comparing and patching distributions
+## Comparing distributions
 
-Each packaged distribution now includes `Package/content-index.json`, a
+Each packaged distribution includes `Package/content-index.json`, a
 per-resource URI, SHA-256, source-size, and owning-archive inventory. To
 compare two complete distributions, run:
 
@@ -888,61 +888,24 @@ prismatix plan-patch --base path/to/old-distribution --target path/to/new-distri
 
 This read-only plan reports added, modified, and removed resources, changed
 raw bytes, and target archives containing additions or modifications. It
-does not create a PDX, install an update, or establish trust in a package.
-Use `prismatix verify-package path/to/distribution` to read and SHA-256-check
+writes nothing and does not establish trust in a package. Use
+`prismatix verify-package path/to/distribution` to read and SHA-256-check
 every resource in its PDX archives against the index, or add
 `--verify-contents` to `plan-patch` to check both distributions before
 comparing them. Native Packager also accepts `--verify-package` with an
 absolute distribution path. These checks detect missing, corrupt, and
 misindexed resources but are not cryptographic signatures: someone who can
 replace the archives and their metadata together can forge a passing local
-verification. The base and target must be packages for the same game and both
-must include the new index.
+verification. The base and target must be packages for the same game.
 
-For a small update between two complete, CLI-owned distributions, create a
-whole-file delta bundle and explicitly apply it:
-
-<!-- doc-test: setup prismatix pack my-game --artifact my-game/.prismatix/artifact --output path/to/v1 -->
-<!-- doc-test: setup prismatix eject ui hud -->
-<!-- doc-test: setup prismatix build my-game --artifact-only --output path/to/artifact-v2 -->
-<!-- doc-test: setup prismatix pack my-game --artifact path/to/artifact-v2 --output path/to/v2 -->
-```sh
-prismatix create-patch --base path/to/v1 --target path/to/v2 --output path/to/update-v1-v2
-prismatix apply-patch --base path/to/v1 --patch path/to/update-v1-v2 --output path/to/updated-game
-```
-
-`create-patch` verifies both PDX contents and carries only changed files in
-`Payload/`, plus `Patch/manifest.json` with the exact base and target file
-inventories. `apply-patch` verifies the base and patch bundle, reconstructs a
-complete target in a staging directory, verifies its PDX contents, and
-publishes it after comparing every staged file against the target inventory.
-Removed files are omitted from the assembled target. It refuses a wrong base
-or modified/unowned output. For explicit replacement of the original game
-directory after exiting the game, use:
-
-```sh
-prismatix apply-patch --base path/to/v1 --patch path/to/update-v1-v2 --in-place
-```
-
-Unchanged files are hard-linked into the staging directory when supported,
-with copying as a fallback. A separate
-`--output` copies the complete reconstructed distribution, so it needs space
-for that full output. In-place replacement also needs room for changed files
-and any fallback copies. Do not bypass an ownership refusal by removing saves
-or other user files from the game directory.
-
-The bundle is **not** a standalone `patch.pdx`, is not automatically loaded
-at startup, and is not signed. It detects accidental corruption and wrong
-versions, not a malicious distributor who can replace the bundle and its
-metadata together.
-
-Player accepts a signed, exact-base content update chain from `Package/updates`;
-see [signed PDX content overlays](#signed-pdx-content-overlays).
+To ship an update to players, publish an
+[update overlay](#signed-pdx-content-overlays). The `create-patch` /
+`apply-patch` bundle was removed; both commands now fail and point to
+`create-overlay`.
 
 ## Signed PDX content overlays
 
-`create-patch` / `apply-patch` still reconstruct and verify a complete new
-distribution. The content-only PDX overlay is a smaller, exact-base update.
+The content-only PDX overlay is a small, exact-base update.
 The Player scans bounded `.pdx` candidates in `Package/updates` and applies
 the unique signed, exact-base update chain. Filenames do not control order.
 

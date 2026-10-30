@@ -60,6 +60,9 @@ test("options parse long, short and inline forms, and -- ends them", () => {
 test("the old error messages are kept for every refused combination", () => {
   refused("build", ["--distribution"], /^--distribution was removed; build writes a distribution unless --artifact-only is given$/u);
   refused("dev", ["--smoke"], /^--smoke was removed; use --once$/u);
+  for (const name of ["create-patch", "apply-patch"])
+    assert.throws(() => parseCommandLine([name, "--base", "a"]), (error: unknown) =>
+      error instanceof UsageError && error.message.startsWith(`${name} was removed; use create-overlay`), name);
   for (const name of ["build", "run", "release", "pack"])
     refused(name, ["--previous-package", "p"], /^--previous-package was removed; every release loads the saves of earlier ones/u);
   refused("build", ["--artifact-only", "--artifact", "a"], /^--artifact-only and --artifact cannot be combined$/u);
