@@ -15,6 +15,11 @@ description: >-
   are saved even when a later step fails, so a failing compile does not throw
   away the dependency build or the objects that did compile.
 
+  Precompiled headers (PRISMATIX_PRECOMPILED_HEADERS=AUTO) switch themselves off
+  when a compiler launcher is set: sccache never caches an MSVC compile that
+  uses one and ccache needs extra settings for them, so a cached CI build keeps
+  the cache hits instead.
+
   With cache-write "false" (the release workflow) the vcpkg cache is
   restore-only and ccache is not used at all: a release never writes a cache
   entry that later builds would trust, and its binaries are compiled cold.
@@ -250,6 +255,9 @@ runs:
                       -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache)
           ccache --zero-stats
         fi
+        # A build that writes no cache is the release build: it links with the
+        # toolchain's own linker, not a faster one (PRISMATIX_FAST_LINK).
+        if [[ "$PX_CCACHE" != "true" ]]; then compilers+=(-DPRISMATIX_FAST_LINK=OFF); fi
         cmake -S . -B "${{ inputs.build-dir }}" -G Ninja \
           -DCMAKE_BUILD_TYPE="${{ inputs.build-type }}" \
           "${compilers[@]}" \
@@ -279,6 +287,10 @@ runs:
           $compilers += "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded"
           sccache --zero-stats
         }
+        # CI and release builds on Windows keep MSVC's link.exe: lld-link is
+        # for local builds until a runner has verified it (PRISMATIX_FAST_LINK,
+        # README, Building the engine). A release must not change linker.
+        $compilers += "-DPRISMATIX_FAST_LINK=OFF"
         cmake -S . -B "${{ inputs.build-dir }}" -G Ninja `
           "-DCMAKE_BUILD_TYPE=${{ inputs.build-type }}" `
           @compilers `
