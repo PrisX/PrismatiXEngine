@@ -511,6 +511,11 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- An idle or paused WASM Preview on the memory surface (the Studio's) runs
+  nothing between ticks. Its audio went to SDL's dummy device, whose timer
+  fired about 48 times a second whether or not anything played; the mixer
+  now advances with the ticks instead (no device, no timer), and stops while
+  every track is stopped or paused.
 - Packed games no longer carry build tools. `pack` and `build` copied every
   library beside the Player except a short deny list, so a game packed from
   a build tree or an installed runtime shipped the DirectX Shader Compiler,

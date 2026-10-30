@@ -161,10 +161,10 @@ public:
         if (options.is_discarded() || !options.is_object()) options = Json::object();
         px::RuntimeConfig config;
         // "memory" draws each frame into an RGBA buffer the host reads with
-        // px_preview_frame (SDL's dummy video and audio drivers and its
-        // software renderer), so the module never touches the DOM and can
-        // run in a Web Worker. "canvas" (the default) draws into a page
-        // canvas with WebGL and plays audio.
+        // px_preview_frame (SDL's dummy video driver and its software
+        // renderer; audio advances with the ticks), so the module never
+        // touches the DOM and can run in a Web Worker. "canvas" (the
+        // default) draws into a page canvas with WebGL and plays audio.
         m_memorySurface = options.value("surface", std::string("canvas")) == "memory";
         const std::string canvasSelector =
             options.value("canvasSelector", std::string("#canvas"));
@@ -207,6 +207,10 @@ public:
         config.asyncAssetPreload = false;
         config.mountDirs = {"/project"};
         config.mountArchives.clear();
+        // The memory surface has no audio output: playback advances with
+        // the host's ticks rather than a dummy device's ~48 Hz timer, so an
+        // idle or paused preview runs nothing between ticks.
+        config.audioFollowsFrames = m_memorySurface;
         if (!m_runtime.Init(config)) {
             m_protocol.Emit(
                 "crashed",

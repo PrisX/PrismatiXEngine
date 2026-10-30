@@ -44,10 +44,12 @@ AudioEngine::~AudioEngine() {
     Shutdown();
 }
 
-bool AudioEngine::Init(MIX_Mixer* const device) {
+bool AudioEngine::Init(MIX_Mixer* const device, const Output output) {
     if (m_initialized) {
         return true;
     }
+    m_output = output;
+    m_pendingFrames = 0.0;
     if (device) {
         // MIX_Init's reference stays with the device; Shutdown releases it.
         m_mixer = device;
@@ -62,10 +64,13 @@ bool AudioEngine::Init(MIX_Mixer* const device) {
         spec.freq = 48000;
         // A memory mixer advances only when MIX_Generate() is called. Runtime
         // playback needs the device-backed mixer so positions, natural completion,
-        // intro handoff, and voice-aware waits progress with the audio clock.
-        m_mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+        // intro handoff, and voice-aware waits progress with the audio clock;
+        // FrameClock output calls MIX_Generate from AdvanceFrameClock instead.
+        m_mixer = output == Output::FrameClock
+                      ? MIX_CreateMixer(&spec)
+                      : MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
         if (!m_mixer) {
-            PX_LOG_ERROR("MIX_CreateMixerDevice failed: {}", SDL_GetError());
+            PX_LOG_ERROR("Audio mixer could not be created: {}", SDL_GetError());
             MIX_Quit();
             return false;
         }
@@ -915,6 +920,34 @@ void AudioEngine::Update() {
     }
     for (const AudioHandle handle : completed)
         Finish(handle, PlaybackStatus::Completed);
+}
+
+bool AudioEngine::AnyTrackPlaying() const {
+    if (!m_initialized) return false;
+    const auto playing = [](MIX_Track* track) { return track && MIX_TrackPlaying(track); };
+    return std::ranges::any_of(m_bgmTracks, playing) || playing(m_voiceTrack) ||
+           playing(m_ambienceTrack) || std::ranges::any_of(m_seTracks, playing) ||
+           std::ranges::any_of(m_seChannels, [&](const auto& entry) { return playing(entry.second.track); });
+}
+
+void AudioEngine::AdvanceFrameClock(const double seconds) {
+    if (!m_initialized || m_output != Output::FrameClock || !(seconds > 0.0)) return;
+    if (!AnyTrackPlaying()) {
+        m_pendingFrames = 0.0;
+        return;
+    }
+    // A stalled or resumed host does not mix minutes of audio in one frame.
+    m_pendingFrames += std::min(seconds, 0.25) * static_cast<double>(m_sampleRate);
+    const auto frames = static_cast<std::size_t>(m_pendingFrames);
+    if (frames == 0) return;
+    m_pendingFrames -= static_cast<double>(frames);
+    SDL_AudioSpec spec{};
+    if (!MIX_GetMixerFormat(m_mixer, &spec) || spec.channels <= 0) return;
+    const std::size_t samples = frames * static_cast<std::size_t>(spec.channels);
+    if (m_frameClockBuffer.size() < samples) m_frameClockBuffer.resize(samples);
+    // The mixer's format is F32 (Init); the samples are discarded.
+    (void)MIX_Generate(m_mixer, m_frameClockBuffer.data(),
+                       static_cast<int>(samples * sizeof(float)));
 }
 
 std::optional<std::uint64_t> AudioEngine::NextEventDelayMs() const {

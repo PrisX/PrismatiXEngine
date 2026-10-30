@@ -657,6 +657,40 @@ int main() {
         audio.Shutdown();
     });
 
+    // The WASM preview's memory surface: no audio device and no driver
+    // timer; playback moves only as frames advance it.
+    suite.Run("FrameClockAudioAdvancesOnlyWithFrames", [&] {
+        px::test::TempDirectory directory("audio-frame-clock");
+        WriteSilentWav(directory.path / "line.wav", 50);
+        px::io::VFS vfs;
+        vfs.MountDirectory(directory.path.string());
+        px::audio::AudioEngine audio(vfs);
+        suite.Require(audio.Init(nullptr, px::audio::AudioEngine::Output::FrameClock),
+                      "a frame-clock mixer initializes without an audio device");
+        suite.Expect(!audio.AnyTrackPlaying(), "nothing plays at first");
+        audio.AdvanceFrameClock(1.0);
+        const auto voice = audio.Play({.bus = px::audio::AudioBus::Voice, .path = "line.wav"});
+        suite.Require(audio.Active(voice) && audio.AnyTrackPlaying(), "a voice line starts");
+        SDL_Delay(120);
+        audio.Update();
+        suite.Expect(audio.Active(voice),
+                     "without frames, wall-clock time does not advance playback");
+        audio.AdvanceFrameClock(0.02);
+        audio.Update();
+        suite.Expect(audio.Active(voice), "20 ms of frames leave a 50 ms line playing");
+        audio.AdvanceFrameClock(0.04);
+        audio.Update();
+        suite.Expect(audio.IsComplete(voice) && !audio.AnyTrackPlaying(),
+                     "the line completes once frames pass its length");
+        const auto paused = audio.Play({.bus = px::audio::AudioBus::Voice, .path = "line.wav"});
+        suite.Require(audio.Pause(paused) && !audio.AnyTrackPlaying(),
+                      "a paused line is not playing");
+        audio.AdvanceFrameClock(1.0);
+        audio.Update();
+        suite.Expect(audio.Paused(paused), "frames do not advance a paused line");
+        audio.Shutdown();
+    });
+
     suite.Run("FrontendNeutralSessionState", [&] {
         RuntimeFixture fixture;
         auto preview = px::preview::CreatePreviewSession(fixture.runtime);

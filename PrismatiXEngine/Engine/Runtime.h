@@ -47,6 +47,10 @@ struct RuntimeConfig {
     std::vector<std::string> fallbackDirs;
     std::string archiveKey;
     std::vector<RuntimeOverlayMount> overlays;
+    // Audio plays on no device and advances with the frames instead
+    // (AudioEngine::Output::FrameClock): for a surface without audio output,
+    // so no driver timer runs while frames do not.
+    bool audioFollowsFrames = false;
 };
 
 class Runtime {

@@ -4,6 +4,29 @@ import path from "node:path";
 
 const modulePath = process.argv[2];
 assert.ok(modulePath, "Usage: node scripts/test-wasm-preview.mjs <prismatix-preview.mjs>");
+
+// Every timer callback the module runs: an idle memory-surface preview must
+// run none between ticks (SDL's dummy audio device used to fire ~48 a second).
+const timers = { fired: 0, intervals: new Set() };
+const realSetTimeout = globalThis.setTimeout;
+const realSetInterval = globalThis.setInterval;
+const realClearInterval = globalThis.clearInterval;
+globalThis.setTimeout = (callback, delay, ...rest) =>
+  realSetTimeout(() => { timers.fired++; callback(...rest); }, delay);
+globalThis.setInterval = (callback, delay, ...rest) => {
+  const id = realSetInterval(() => { timers.fired++; callback(...rest); }, delay);
+  timers.intervals.add(id);
+  return id;
+};
+globalThis.clearInterval = (id) => {
+  timers.intervals.delete(id);
+  realClearInterval(id);
+};
+const idleTimerCallbacks = async (milliseconds) => {
+  const before = timers.fired;
+  await new Promise((resolve) => realSetTimeout(resolve, milliseconds));
+  return timers.fired - before;
+};
 const absoluteModule = path.resolve(modulePath);
 const createPreview = (await import(pathToFileURL(absoluteModule).href)).default;
 const module = await createPreview({
@@ -91,6 +114,10 @@ const rgba = module.HEAPU8.subarray(pixels, pixels + width * height * 4);
 assert.ok(rgba.every((value, index) => index % 4 !== 3 || value === 255), "frame pixels are opaque");
 assert.equal(tick(handle, 16), 1);
 assert.equal(module.HEAPU32[(frame(handle) >>> 2)], 2);
+// Between ticks nothing runs: no audio driver timer, no interval left armed.
+const idleCallbacks = await idleTimerCallbacks(1000);
+assert.equal(idleCallbacks, 0, `an idle memory-surface preview ran ${idleCallbacks} timer callbacks in 1 s`);
+assert.equal(timers.intervals.size, 0, "an idle memory-surface preview keeps no interval timer armed");
 
 // The Runtime IR written straight into the module (px_preview_stage_runtime_ir)
 // instead of escaped into the envelope: the protocol takes it, once.
