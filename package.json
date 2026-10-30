@@ -14,7 +14,7 @@
     "vscode:build": "pnpm --filter vscode-pxstory run build",
     "vscode:test": "pnpm --filter vscode-pxstory run test",
     "docs:build": "tsc -p docs/tsconfig.json",
-    "docs:test": "pnpm run docs:build && node out/docs-examples/authoring-build.js && node out/docs-examples/jsx-ui-authoring.js && node out/docs-examples/portrait-authoring.js && node out/docs-examples/motion-authoring.js && node out/docs-examples/input-actions.js && node out/docs-examples/runtime-extension.js",
+    "docs:test": "pnpm run docs:build && node out/docs-examples/authoring-build.js && node out/docs-examples/jsx-ui-authoring.js && node out/docs-examples/portrait-authoring.js && node out/docs-examples/motion-authoring.js && node out/docs-examples/input-actions.js && node out/docs-examples/runtime-extension.js && node out/docs-examples/ui-animation.js",
     "build": "pnpm run contracts:check && pnpm --filter @prismatix/authoring-sdk run build && pnpm run vscode:build && pnpm run runtime:build && pnpm run cli:build && pnpm run docs:build",
     "phase1:acceptance:mock": "node scripts/phase1-clean-install.mjs --mock",
     "phase1:acceptance": "node scripts/phase1-clean-install.mjs",
