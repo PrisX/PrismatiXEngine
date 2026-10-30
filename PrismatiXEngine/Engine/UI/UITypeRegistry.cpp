@@ -889,6 +889,13 @@ Status RegisterBuiltinUITypes() {
     control.signals.push_back({"scrolled", "捲動", "Pointer wheel changed over this Control.", {{"value", VariantType::Number}}});
     control.signals.push_back({"focusEntered", "取得焦點", "Keyboard focus entered this Control.", {}});
     control.signals.push_back({"focusExited", "失去焦點", "Keyboard focus exited this Control.", {}});
+    // Emitted on a scene's root Control by its animation state machine.
+    control.signals.push_back({"animationStateEntered", "動畫狀態進入",
+                               "The scene's animation state machine entered a state.",
+                               {{"state", VariantType::String}}});
+    control.signals.push_back({"animationStateFinished", "動畫狀態結束",
+                               "The clip of the scene's current animation state reached its end.",
+                               {{"state", VariantType::String}}});
     add(std::move(control));
 
     // ComponentInstance is expanded before runtime control construction.  It

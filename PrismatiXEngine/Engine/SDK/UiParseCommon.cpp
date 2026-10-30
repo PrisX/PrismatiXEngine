@@ -327,7 +327,9 @@ bool RuntimePropertyValueMatches(const std::string_view property,
 bool ValidSignal(const UiNodeKind kind, const std::string_view signal) {
     static const std::unordered_set<std::string_view> controlSignals = {
         "pointerEntered", "pointerExited", "pointerDown", "pointerUp", "clicked",
-        "scrolled", "focusEntered", "focusExited"};
+        "scrolled", "focusEntered", "focusExited",
+        // Emitted on the scene root by its animation state machine.
+        "animationStateEntered", "animationStateFinished"};
     return controlSignals.contains(signal) ||
            (kind == UiNodeKind::Button && signal == "activated");
 }

@@ -737,6 +737,24 @@ bool UIContext::Update(const Input& input, int viewportWidth, int viewportHeight
     }
     m_actions.Update(deltaSeconds);
     m_behaviors.Update(deltaSeconds);
+    // State machine events become root signals after the Behavior fibers ran,
+    // so a trigger that restarts its fiber never edits the list being updated.
+    // A handler may travel again; the rounds bound a state loop to one frame.
+    for (int round = 0; round < 8 && m_animationController && m_root; ++round) {
+        const auto* controller = m_animationController.get();
+        auto events = m_animationController->TakeStateEvents();
+        if (events.empty()) break;
+        for (const auto& event : events) {
+            if (m_animationController.get() != controller || !m_root) break;
+            Control::SignalArguments arguments;
+            arguments["state"] = event.state;
+            m_root->EmitSignal(event.kind == AnimationStateEventKind::Entered
+                                   ? "animationStateEntered"
+                                   : "animationStateFinished",
+                               arguments);
+        }
+    }
+    if (!m_root) return false;
     if (m_root->LayoutDirty()) {
         (void)m_root->Measure({static_cast<float>(m_width), static_cast<float>(m_height)});
         m_root->Arrange({0, 0, static_cast<float>(m_width), static_cast<float>(m_height)});

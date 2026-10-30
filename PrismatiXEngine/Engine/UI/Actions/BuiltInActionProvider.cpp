@@ -112,6 +112,10 @@ std::vector<ActionDescriptor> BuiltInActionDescriptors() {
     add(Descriptor("animation.travel", "Travel Animation State", "Animation",
                    {Argument("state", "State", VariantType::String),
                     Argument("duration", "Transition Duration", VariantType::Number)}));
+    // UIContext runs it; authored `states` on a node switch through it.
+    add(Descriptor("visualState.set", "Set Visual State", "Animation",
+                   {Argument("group", "Group", VariantType::String),
+                    Argument("state", "State", VariantType::String)}));
     for (const char* bus : {"master", "bgm", "se", "voice", "speed"}) {
         const std::string name(bus);
         add(Descriptor("set." + name + ".up", "Increase " + name, "Settings"));

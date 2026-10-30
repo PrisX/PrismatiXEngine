@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_set>
+#include <utility>
 
 namespace px::ui {
 namespace {
@@ -688,6 +689,8 @@ Status UIAnimationController::SetLibrary(UIAnimationLibrary library, const bool 
     m_transition = {};
     m_transitionElapsed = 0.0f;
     m_transitionDuration = 0.0f;
+    m_stateEvents.clear();
+    m_finishReported = false;
     for (const auto& parameter : m_library->machine.parameters)
         m_parameters[parameter.name] = parameter.defaultValue.Clone();
     return autoplay ? Travel(m_library->machine.entry) : Status::Ok();
@@ -805,7 +808,18 @@ Status UIAnimationController::Enter(const AnimationState& state, const float dur
     m_transition = transition;
     m_transitionElapsed = 0.0f;
     m_transitionDuration = std::max(0.0f, duration);
+    m_finishReported = false;
+    PushStateEvent(state.name, AnimationStateEventKind::Entered);
     return Status::Ok();
+}
+void UIAnimationController::PushStateEvent(std::string state, const AnimationStateEventKind kind) {
+    // Nobody may be draining (a bare controller in a tool); keep the newest.
+    constexpr std::size_t limit = 64;
+    if (m_stateEvents.size() >= limit) m_stateEvents.erase(m_stateEvents.begin());
+    m_stateEvents.push_back({std::move(state), kind});
+}
+std::vector<AnimationStateEvent> UIAnimationController::TakeStateEvents() {
+    return std::exchange(m_stateEvents, {});
 }
 Status UIAnimationController::Travel(const Uuid& state, const float duration) {
     if (!m_library) return Status::Fail(LibraryError("PXUI2784", "Animation library is not configured"));
@@ -825,6 +839,11 @@ Status UIAnimationController::Update(const float deltaSeconds) {
     if (!m_library || m_state.Empty()) return Status::Ok();
     const Status updated = m_player.Update(deltaSeconds);
     if (!updated) return updated;
+    if (!m_finishReported && m_player.Finished()) {
+        m_finishReported = true;
+        if (const auto* current = m_library->machine.FindState(m_state))
+            PushStateEvent(current->name, AnimationStateEventKind::Finished);
+    }
     if (!m_transition.Empty()) {
         m_transitionElapsed += std::max(0.0f, deltaSeconds);
         if (m_transitionDuration <= 0.0f || m_transitionElapsed >= m_transitionDuration) m_transition = {};
@@ -867,6 +886,7 @@ Status UIAnimationController::PreviewClip(const Uuid& clipId, const float time, 
     return playing ? m_player.Resume() : m_player.Pause();
 }
 Status UIAnimationController::Stop(const bool restoreDesignState) {
+    m_finishReported = false;
     m_state = {};
     m_transition = {};
     m_transitionElapsed = 0.0f;
@@ -933,8 +953,13 @@ Status UIAnimationController::RestoreState(const UIAnimationRuntimeState& state)
     }
     const Status entered = Travel(state.state);
     if (!entered) return entered;
+    // Restoring resumes a state; it is not a new entry. Behavior fibers that
+    // were waiting on it are restored with their own checkpoint.
+    if (!m_stateEvents.empty() && m_stateEvents.back().kind == AnimationStateEventKind::Entered)
+        m_stateEvents.pop_back();
     const Status seek = m_player.Seek(state.position, true);
     if (!seek) return seek;
+    m_finishReported = m_player.Finished();
     if (restoredTransition) {
         m_transition = restoredTransition->id;
         m_transitionDuration = std::max(0.0f, restoredTransition->duration);
