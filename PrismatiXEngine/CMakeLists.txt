@@ -974,25 +974,41 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         add_compile_options(-UNDEBUG)
     endif()
 
-    add_executable(PrismatiXPreviewProtocolTests
-                   Tests/PreviewProtocolTests.cpp)
-    target_link_libraries(PrismatiXPreviewProtocolTests PRIVATE
-                          PrismatiXRuntimeCore)
-    prismatix_configure_target(PrismatiXPreviewProtocolTests)
-    add_test(NAME PrismatiX.Preview.WasmProtocol
-             COMMAND PrismatiXPreviewProtocolTests)
-    set_tests_properties(PrismatiX.Preview.WasmProtocol
-                         PROPERTIES LABELS "preview;wasm;contract")
+    # Test programs are linked into a few suite executables instead of one
+    # executable each (cmake/PrismatiXTestSuites.cmake): a ctest entry runs
+    # `<suite> <id>`, so each test keeps its own process, name, labels and
+    # timeout. The suites keep the link dependencies their tests had:
+    #   PrismatiXUnitTests             unit tests of one class or module
+    #   PrismatiXContractTests         Runtime, UI and SDK contract tests (Runtime)
+    #   PrismatiXSdkContractTests      the contract tests that link only PrismatiXSDK
+    #   PrismatiXPreviewContractTests  the Preview contract tests that link only
+    #                                  PrismatiXRuntimeCore, as the WASM Preview does
+    #   PrismatiXIntegrationTests      integration and acceptance tests
+    #   PrismatiXPackagerTests         Packager contract, branding and Player acceptance
+    # Tests that stay executables of their own: PrismatiXVmRegistryTests
+    # (documented `--write-manifest` tool), PrismatiXReleaseJourneyTests
+    # (run by scripts/release-journey.mjs), PrismatiXPreviewWasmNativeCompileTests
+    # (the real Preview entry point), the stress, performance and fuzz targets.
+    include("${PROJECT_SOURCE_DIR}/cmake/PrismatiXTestSuites.cmake")
+    prismatix_add_test_suite(PrismatiXUnitTests LINK PrismatiXRuntime)
+    prismatix_add_test_suite(PrismatiXContractTests LINK PrismatiXRuntime)
+    prismatix_add_test_suite(PrismatiXSdkContractTests LINK PrismatiXSDK)
+    prismatix_add_test_suite(PrismatiXPreviewContractTests LINK PrismatiXRuntimeCore)
+    prismatix_add_test_suite(PrismatiXIntegrationTests LINK PrismatiXRuntime)
+    prismatix_add_test_suite(PrismatiXPackagerTests
+        LINK PrismatiXRuntime PrismatiXPackagerSDK)
+    if(WIN32)
+        target_link_libraries(PrismatiXPackagerTests PRIVATE psapi version user32 gdi32)
+    endif()
 
-    add_executable(PrismatiXPreviewSessionContractTests
-                   Tests/PreviewSessionContractTests.cpp)
-    target_link_libraries(PrismatiXPreviewSessionContractTests PRIVATE
-                          PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXPreviewSessionContractTests)
-    add_test(NAME PrismatiX.SDK.PreviewSessionContract
-             COMMAND PrismatiXPreviewSessionContractTests)
-    set_tests_properties(PrismatiX.SDK.PreviewSessionContract PROPERTIES
-                         LABELS "sdk;preview;runtime;contract;checkpoint;seek")
+    prismatix_suite_add_test(PrismatiXPreviewContractTests
+        ID PreviewProtocol SOURCE Tests/PreviewProtocolTests.cpp
+        NAME PrismatiX.Preview.WasmProtocol LABELS "preview;wasm;contract")
+
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID PreviewSession SOURCE Tests/PreviewSessionContractTests.cpp
+        NAME PrismatiX.SDK.PreviewSessionContract
+        LABELS "sdk;preview;runtime;contract;checkpoint;seek")
 
     # Compile the real WASM entrypoint with the native toolchain as a fast
     # syntax/link gate when Emscripten is not installed on the workstation.
@@ -1007,62 +1023,33 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     set_tests_properties(PrismatiX.Preview.WasmEntrypointNativeCompile
                          PROPERTIES LABELS "preview;wasm;compile")
 
-    add_executable(PrismatiXPerformancePreviewContractTests
-                   Tests/PerformancePreviewContractTests.cpp)
-    target_link_libraries(PrismatiXPerformancePreviewContractTests PRIVATE
-                          PrismatiXRuntimeCore)
-    prismatix_configure_target(PrismatiXPerformancePreviewContractTests)
-    add_test(NAME PrismatiX.Preview.PerformanceContract
-             COMMAND PrismatiXPerformancePreviewContractTests)
-    set_tests_properties(PrismatiX.Preview.PerformanceContract
-                         PROPERTIES LABELS "preview;wasm;performance;contract")
+    prismatix_suite_add_test(PrismatiXPreviewContractTests
+        ID PerformancePreview SOURCE Tests/PerformancePreviewContractTests.cpp
+        NAME PrismatiX.Preview.PerformanceContract
+        LABELS "preview;wasm;performance;contract")
 
-    add_executable(PrismatiXLocalizationPreviewContractTests
-                   Tests/LocalizationPreviewContractTests.cpp)
-    target_link_libraries(PrismatiXLocalizationPreviewContractTests PRIVATE
-                          PrismatiXRuntimeCore)
-    prismatix_configure_target(PrismatiXLocalizationPreviewContractTests)
-    add_test(NAME PrismatiX.Preview.LocalizationContract
-             COMMAND PrismatiXLocalizationPreviewContractTests)
-    set_tests_properties(PrismatiX.Preview.LocalizationContract
-                         PROPERTIES LABELS "preview;wasm;localization;contract")
+    prismatix_suite_add_test(PrismatiXPreviewContractTests
+        ID LocalizationPreview SOURCE Tests/LocalizationPreviewContractTests.cpp
+        NAME PrismatiX.Preview.LocalizationContract
+        LABELS "preview;wasm;localization;contract")
 
-    add_executable(PrismatiXProgressionPreviewContractTests
-                   Tests/ProgressionPreviewContractTests.cpp)
-    target_link_libraries(PrismatiXProgressionPreviewContractTests PRIVATE
-                          PrismatiXRuntimeCore)
-    prismatix_configure_target(PrismatiXProgressionPreviewContractTests)
-    add_test(NAME PrismatiX.Preview.ProgressionContract
-             COMMAND PrismatiXProgressionPreviewContractTests)
-    set_tests_properties(PrismatiX.Preview.ProgressionContract
-                         PROPERTIES LABELS "preview;wasm;progression;contract")
+    prismatix_suite_add_test(PrismatiXPreviewContractTests
+        ID ProgressionPreview SOURCE Tests/ProgressionPreviewContractTests.cpp
+        NAME PrismatiX.Preview.ProgressionContract
+        LABELS "preview;wasm;progression;contract")
 
-    add_executable(PrismatiXPackagerContractTests Tests/PackagerContractTests.cpp)
-    target_link_libraries(PrismatiXPackagerContractTests PRIVATE
-                          PrismatiXRuntime PrismatiXPackagerSDK)
-    if(WIN32)
-        target_link_libraries(PrismatiXPackagerContractTests PRIVATE psapi)
-    endif()
-    target_compile_definitions(PrismatiXPackagerContractTests PRIVATE
-        PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
-    prismatix_configure_target(PrismatiXPackagerContractTests)
-    add_test(NAME PrismatiX.SDK.PackagerContract
-             COMMAND PrismatiXPackagerContractTests)
-    set_tests_properties(PrismatiX.SDK.PackagerContract
-                         PROPERTIES LABELS "sdk;contract;packager;gpu;native")
+    prismatix_suite_add_test(PrismatiXPackagerTests
+        ID PackagerContract SOURCE Tests/PackagerContractTests.cpp
+        NAME PrismatiX.SDK.PackagerContract
+        LABELS "sdk;contract;packager;gpu;native"
+        DEFINITIONS PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
 
     # Icons, version information and the per-platform distribution layouts.
-    add_executable(PrismatiXPackageBrandingTests Tests/PackageBrandingTests.cpp)
-    target_link_libraries(PrismatiXPackageBrandingTests PRIVATE PrismatiXPackagerSDK)
-    if(WIN32)
-        target_link_libraries(PrismatiXPackageBrandingTests PRIVATE version)
-    endif()
-    prismatix_configure_target(PrismatiXPackageBrandingTests)
-    add_test(NAME PrismatiX.SDK.PackageBranding
-             COMMAND PrismatiXPackageBrandingTests
-                     $<TARGET_FILE:PrismatiXPlayer> $<TARGET_FILE:PrismatiXPlayerQA>)
-    set_tests_properties(PrismatiX.SDK.PackageBranding
-                         PROPERTIES LABELS "sdk;contract;packager")
+    prismatix_suite_add_test(PrismatiXPackagerTests
+        ID PackageBranding SOURCE Tests/PackageBrandingTests.cpp
+        NAME PrismatiX.SDK.PackageBranding
+        LABELS "sdk;contract;packager"
+        ARGS $<TARGET_FILE:PrismatiXPlayer> $<TARGET_FILE:PrismatiXPlayerQA>)
 
     # Invoked by scripts/release-journey.mjs after public CLI packaging
     # (PrismatiX.SDK.ReleaseJourney below). It has no CTest entry of its own:
@@ -1072,37 +1059,18 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                           PrismatiXRuntime PrismatiXPackagerSDK)
     prismatix_configure_target(PrismatiXReleaseJourneyTests)
 
-    add_executable(PrismatiXCharacterResourcesContractTests
-                   Tests/CharacterResourcesContractTests.cpp)
-    target_link_libraries(PrismatiXCharacterResourcesContractTests
-                          PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXCharacterResourcesContractTests)
-    add_test(NAME PrismatiX.SDK.CharacterResourcesContract
-             COMMAND PrismatiXCharacterResourcesContractTests)
-    set_tests_properties(PrismatiX.SDK.CharacterResourcesContract
-                         PROPERTIES LABELS "sdk;runtime;contract;characters")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID CharacterResources SOURCE Tests/CharacterResourcesContractTests.cpp
+        NAME PrismatiX.SDK.CharacterResourcesContract
+        LABELS "sdk;runtime;contract;characters")
 
-    add_executable(PrismatiXGameCatalogResourcesContractTests
-                   Tests/GameCatalogResourcesContractTests.cpp)
-    target_link_libraries(PrismatiXGameCatalogResourcesContractTests
-                          PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXGameCatalogResourcesContractTests)
-    add_test(NAME PrismatiX.SDK.GameCatalogResourcesContract
-             COMMAND PrismatiXGameCatalogResourcesContractTests)
-    set_tests_properties(PrismatiX.SDK.GameCatalogResourcesContract
-                         PROPERTIES LABELS "sdk;runtime;contract;catalog")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID GameCatalogResources SOURCE Tests/GameCatalogResourcesContractTests.cpp
+        NAME PrismatiX.SDK.GameCatalogResourcesContract
+        LABELS "sdk;runtime;contract;catalog")
 
-    add_executable(PrismatiXPlayerCatalogNativeAcceptanceTests
-                   Tests/PlayerCatalogNativeAcceptanceTests.cpp)
-    target_link_libraries(PrismatiXPlayerCatalogNativeAcceptanceTests
-                          PRIVATE PrismatiXRuntime PrismatiXPackagerSDK)
-    if(WIN32)
-        target_link_libraries(PrismatiXPlayerCatalogNativeAcceptanceTests
-                              PRIVATE user32 gdi32)
-    endif()
-    prismatix_configure_target(PrismatiXPlayerCatalogNativeAcceptanceTests)
-    add_dependencies(PrismatiXPlayerCatalogNativeAcceptanceTests
-                     PrismatiXPlayerQA)
+    # The acceptance test launches the QA Player.
+    add_dependencies(PrismatiXPackagerTests PrismatiXPlayerQA)
     # The journey itself is Tests/journeys/catalog.mjs, run by `prismatix
     # test` (packages/cli, built by `pnpm run build`) over the QA IPC.
     find_program(PRISMATIX_NODE_EXECUTABLE node)
@@ -1158,17 +1126,19 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                 TIMEOUT 600 PROCESSORS 2 SKIP_RETURN_CODE 77)
         endif()
     endif()
-    add_test(
+    prismatix_suite_add_test(PrismatiXPackagerTests
+        ID PlayerCatalogNativeAcceptance
+        SOURCE Tests/PlayerCatalogNativeAcceptanceTests.cpp
         NAME PrismatiX.Player.CatalogNativeAcceptance
-        COMMAND PrismatiXPlayerCatalogNativeAcceptanceTests
-                $<TARGET_FILE:PrismatiXPlayerQA>
-                ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/MultiLocaleVN/Content
-                ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Fonts/NotoSansTC-Bold.ttf
-                ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Branding/PrismatiXEngine_Logo.png
-                ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Branding/logo.wav
-                "${PRISMATIX_NODE_EXECUTABLE}"
-                ${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js
-                ${CMAKE_CURRENT_SOURCE_DIR}/Tests/journeys/catalog.mjs)
+        LABELS "native;e2e;player;characters"
+        ARGS $<TARGET_FILE:PrismatiXPlayerQA>
+             ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/MultiLocaleVN/Content
+             ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Fonts/NotoSansTC-Bold.ttf
+             ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Branding/PrismatiXEngine_Logo.png
+             ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Branding/logo.wav
+             "${PRISMATIX_NODE_EXECUTABLE}"
+             ${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js
+             ${CMAKE_CURRENT_SOURCE_DIR}/Tests/journeys/catalog.mjs)
     if(NOT PRISMATIX_NODE_EXECUTABLE)
         message(STATUS "Node.js not found; PrismatiX.Player.CatalogNativeAcceptance is disabled")
         set_tests_properties(PrismatiX.Player.CatalogNativeAcceptance
@@ -1186,7 +1156,6 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     set_tests_properties(
         PrismatiX.Player.CatalogNativeAcceptance
         PROPERTIES
-            LABELS "native;e2e;player;characters"
             RUN_SERIAL TRUE
             TIMEOUT 120)
 
@@ -1197,33 +1166,22 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     set_tests_properties(PrismatiX.SDK.PackagerCliContract
                          PROPERTIES LABELS "sdk;contract;packager")
 
-    add_executable(PrismatiXUiContractTests Tests/UiContractTests.cpp)
-    target_link_libraries(PrismatiXUiContractTests PRIVATE PrismatiXSDK)
-    prismatix_configure_target(PrismatiXUiContractTests)
-    add_test(NAME PrismatiX.SDK.UiContract COMMAND PrismatiXUiContractTests)
-    set_tests_properties(PrismatiX.SDK.UiContract PROPERTIES LABELS "sdk;contract;ui")
+    prismatix_suite_add_test(PrismatiXSdkContractTests
+        ID UiContract SOURCE Tests/UiContractTests.cpp
+        NAME PrismatiX.SDK.UiContract LABELS "sdk;contract;ui")
 
-    add_executable(PrismatiXUiRuntimeAdapterTests Tests/UiRuntimeAdapterTests.cpp)
-    target_link_libraries(PrismatiXUiRuntimeAdapterTests PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXUiRuntimeAdapterTests)
-    add_test(NAME PrismatiX.SDK.UiRuntimeAdapter COMMAND PrismatiXUiRuntimeAdapterTests)
-    set_tests_properties(PrismatiX.SDK.UiRuntimeAdapter PROPERTIES LABELS "sdk;runtime;contract;ui")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID UiRuntimeAdapter SOURCE Tests/UiRuntimeAdapterTests.cpp
+        NAME PrismatiX.SDK.UiRuntimeAdapter LABELS "sdk;runtime;contract;ui")
 
-    add_executable(PrismatiXVirtualizedViewTests Tests/VirtualizedViewTests.cpp)
-    target_link_libraries(PrismatiXVirtualizedViewTests PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXVirtualizedViewTests)
-    add_test(NAME PrismatiX.SDK.VirtualizedView COMMAND PrismatiXVirtualizedViewTests)
-    set_tests_properties(PrismatiX.SDK.VirtualizedView PROPERTIES LABELS "sdk;runtime;ui")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID VirtualizedView SOURCE Tests/VirtualizedViewTests.cpp
+        NAME PrismatiX.SDK.VirtualizedView LABELS "sdk;runtime;ui")
 
-    add_executable(PrismatiXUiTypeRegistryContractTests
-                   Tests/UiTypeRegistryContractTests.cpp)
-    target_link_libraries(PrismatiXUiTypeRegistryContractTests
-                          PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXUiTypeRegistryContractTests)
-    add_test(NAME PrismatiX.SDK.UiTypeRegistryContract
-             COMMAND PrismatiXUiTypeRegistryContractTests)
-    set_tests_properties(PrismatiX.SDK.UiTypeRegistryContract
-                         PROPERTIES LABELS "sdk;runtime;contract;ui")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID UiTypeRegistry SOURCE Tests/UiTypeRegistryContractTests.cpp
+        NAME PrismatiX.SDK.UiTypeRegistryContract
+        LABELS "sdk;runtime;contract;ui")
 
     add_test(NAME PrismatiX.SDK.ReferenceContract
              COMMAND PrismatiXSDKReference --check
@@ -1233,66 +1191,42 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     set_tests_properties(PrismatiX.SDK.ReferenceContract
                          PROPERTIES LABELS "sdk;contract;documentation")
 
-    add_executable(PrismatiXSDKManifestContractTests
-                   Tests/SDKManifestContractTests.cpp)
-    target_link_libraries(PrismatiXSDKManifestContractTests
-                          PRIVATE PrismatiXRuntime)
-    target_compile_definitions(PrismatiXSDKManifestContractTests PRIVATE
-        "PRISMATIX_SDK_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json\""
-        "PRISMATIX_RUNTIME_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/install/runtime-manifest.json\""
-        "PRISMATIX_EXECUTABLE_SUFFIX=\"${CMAKE_EXECUTABLE_SUFFIX}\"")
-    prismatix_configure_target(PrismatiXSDKManifestContractTests)
-    add_test(NAME PrismatiX.SDK.ManifestContract
-             COMMAND PrismatiXSDKManifestContractTests)
-    set_tests_properties(PrismatiX.SDK.ManifestContract PROPERTIES
-                         LABELS "sdk;contract;architecture")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID SDKManifest SOURCE Tests/SDKManifestContractTests.cpp
+        NAME PrismatiX.SDK.ManifestContract
+        LABELS "sdk;contract;architecture"
+        DEFINITIONS
+            "PRISMATIX_SDK_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json\""
+            "PRISMATIX_RUNTIME_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/install/runtime-manifest.json\""
+            "PRISMATIX_EXECUTABLE_SUFFIX=\"${CMAKE_EXECUTABLE_SUFFIX}\"")
 
-    add_executable(PrismatiXRuntimeIrContractTests Tests/RuntimeIrContractTests.cpp)
-    target_link_libraries(PrismatiXRuntimeIrContractTests PRIVATE PrismatiXSDK)
-    target_compile_definitions(PrismatiXRuntimeIrContractTests PRIVATE
-        "PRISMATIX_STORY_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.pxir\"")
-    prismatix_configure_target(PrismatiXRuntimeIrContractTests)
-    add_test(NAME PrismatiX.SDK.RuntimeIrContract COMMAND PrismatiXRuntimeIrContractTests)
-    set_tests_properties(PrismatiX.SDK.RuntimeIrContract PROPERTIES LABELS "sdk;contract")
+    prismatix_suite_add_test(PrismatiXSdkContractTests
+        ID RuntimeIrContract SOURCE Tests/RuntimeIrContractTests.cpp
+        NAME PrismatiX.SDK.RuntimeIrContract LABELS "sdk;contract"
+        DEFINITIONS
+            "PRISMATIX_STORY_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.pxir\"")
 
-    add_executable(PrismatiXRuntimeIrRuntimeAdapterTests
-        Tests/RuntimeIrRuntimeAdapterTests.cpp)
-    target_link_libraries(PrismatiXRuntimeIrRuntimeAdapterTests PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXRuntimeIrRuntimeAdapterTests)
-    target_compile_definitions(PrismatiXRuntimeIrRuntimeAdapterTests PRIVATE
-        PRISMATIX_RUNTIME_IR_SCHEMA_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/runtime-ir.schema.json")
-    add_test(NAME PrismatiX.SDK.RuntimeIrRuntimeAdapter
-             COMMAND PrismatiXRuntimeIrRuntimeAdapterTests)
-    set_tests_properties(PrismatiX.SDK.RuntimeIrRuntimeAdapter
-                         PROPERTIES LABELS "sdk;runtime;contract")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID RuntimeIrRuntimeAdapter SOURCE Tests/RuntimeIrRuntimeAdapterTests.cpp
+        NAME PrismatiX.SDK.RuntimeIrRuntimeAdapter
+        LABELS "sdk;runtime;contract"
+        DEFINITIONS
+            "PRISMATIX_RUNTIME_IR_SCHEMA_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/runtime-ir.schema.json\"")
 
-    add_executable(PrismatiXRuntimeIrPatchTests
-                   Tests/RuntimeIrPatchTests.cpp)
-    target_link_libraries(PrismatiXRuntimeIrPatchTests PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXRuntimeIrPatchTests)
-    add_test(NAME PrismatiX.Runtime.RuntimeIrPatch
-             COMMAND PrismatiXRuntimeIrPatchTests)
-    set_tests_properties(PrismatiX.Runtime.RuntimeIrPatch
-                         PROPERTIES LABELS "runtime;contract;preview;patch")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID RuntimeIrPatch SOURCE Tests/RuntimeIrPatchTests.cpp
+        NAME PrismatiX.Runtime.RuntimeIrPatch
+        LABELS "runtime;contract;preview;patch")
 
-    add_executable(PrismatiXStorySyntaxRuntimeTests
-                   Tests/StorySyntaxRuntimeTests.cpp)
-    target_link_libraries(PrismatiXStorySyntaxRuntimeTests PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXStorySyntaxRuntimeTests)
-    add_test(NAME PrismatiX.Runtime.StorySyntax
-             COMMAND PrismatiXStorySyntaxRuntimeTests)
-    set_tests_properties(PrismatiX.Runtime.StorySyntax
-                         PROPERTIES LABELS "runtime;contract;narrative")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID StorySyntax SOURCE Tests/StorySyntaxRuntimeTests.cpp
+        NAME PrismatiX.Runtime.StorySyntax
+        LABELS "runtime;contract;narrative")
 
-    add_executable(PrismatiXRuntimeAssetResolverTests
-                   Tests/RuntimeAssetResolverTests.cpp)
-    target_link_libraries(PrismatiXRuntimeAssetResolverTests
-                          PRIVATE PrismatiXRuntime)
-    prismatix_configure_target(PrismatiXRuntimeAssetResolverTests)
-    add_test(NAME PrismatiX.Runtime.AssetResolver
-             COMMAND PrismatiXRuntimeAssetResolverTests)
-    set_tests_properties(PrismatiX.Runtime.AssetResolver
-                         PROPERTIES LABELS "runtime;contract;narrative;resource")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID AssetResolver SOURCE Tests/RuntimeAssetResolverTests.cpp
+        NAME PrismatiX.Runtime.AssetResolver
+        LABELS "runtime;contract;narrative;resource")
 
     add_test(NAME PrismatiX.SDK.PreviewHostProtocol
         COMMAND ${CMAKE_COMMAND}
@@ -1342,6 +1276,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     set_tests_properties(PrismatiX.SDK.PreviewHostStorySeek
                          PROPERTIES LABELS "sdk;contract;preview;narrative")
 
+    # A test program of its own, for the few that must stay one (see above).
     function(prismatix_add_simple_test target source test_name labels link_target)
         add_executable(${target} ${source})
         target_link_libraries(${target} PRIVATE ${link_target})
@@ -1350,10 +1285,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set_tests_properties(${test_name} PROPERTIES LABELS "${labels}")
     endfunction()
 
-    prismatix_add_simple_test(
-        PrismatiXSaveLoadIntegrationTests
-        Tests/Integration/SaveLoadIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.SaveLoad "integration;runtime;save" PrismatiXRuntime)
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID SaveLoad SOURCE Tests/Integration/SaveLoadIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.SaveLoad LABELS "integration;runtime;save")
     prismatix_add_simple_test(
         PrismatiXVmRegistryTests
         Tests/VmRegistryTests.cpp
@@ -1362,28 +1296,18 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     target_compile_definitions(PrismatiXVmRegistryTests PRIVATE
         PRISMATIX_ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         PRISMATIX_REPOSITORY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
-    prismatix_add_simple_test(
-        PrismatiXDialogueScenarioIntegrationTests
-        Tests/Integration/DialogueScenarioIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.DialogueScenario
-        "integration;runtime;dialogue;scenario" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXBacklogStableIdentityTests
-        Tests/BacklogStableIdentityTests.cpp
-        PrismatiX.Integration.Player.BacklogStableIdentity
-        "integration;player;runtime;backlog;rollback;accessibility"
-        PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXBehaviorIntegrationTests
-        Tests/Integration/BehaviorIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.Behavior "integration;runtime;behavior"
-        PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXJavaScriptHostIntegrationTests
-        Tests/Integration/JavaScriptHostIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.JavaScriptHost
-        "integration;runtime;script;javascript"
-        PrismatiXRuntime)
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID DialogueScenario SOURCE Tests/Integration/DialogueScenarioIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.DialogueScenario LABELS "integration;runtime;dialogue;scenario")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID BacklogStableIdentity SOURCE Tests/BacklogStableIdentityTests.cpp
+        NAME PrismatiX.Integration.Player.BacklogStableIdentity LABELS "integration;player;runtime;backlog;rollback;accessibility")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID Behavior SOURCE Tests/Integration/BehaviorIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.Behavior LABELS "integration;runtime;behavior")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID JavaScriptHost SOURCE Tests/Integration/JavaScriptHostIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.JavaScriptHost LABELS "integration;runtime;script;javascript")
     # A native extension library (layer 2) the test signs and loads.
     add_library(PrismatiXTestNativePlugin SHARED
         Tests/Fixtures/NativePlugin/TestNativePlugin.c)
@@ -1391,32 +1315,23 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         "${CMAKE_CURRENT_SOURCE_DIR}")
     set_target_properties(PrismatiXTestNativePlugin PROPERTIES
         C_VISIBILITY_PRESET hidden PREFIX "")
-    add_dependencies(PrismatiXJavaScriptHostIntegrationTests
-        PrismatiXTestNativePlugin)
-    target_compile_definitions(PrismatiXJavaScriptHostIntegrationTests PRIVATE
+    add_dependencies(PrismatiXIntegrationTests PrismatiXTestNativePlugin)
+    set_property(SOURCE Tests/Integration/JavaScriptHostIntegrationTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         PRISMATIX_TEST_NATIVE_PLUGIN="$<TARGET_FILE:PrismatiXTestNativePlugin>")
-    prismatix_add_simple_test(
-        PrismatiXAnimationIntegrationTests
-        Tests/Integration/AnimationIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.Animation "integration;runtime;animation"
-        PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXRuntimeResourceIntegrationTests
-        Tests/Integration/RuntimeResourceIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.Resources "integration;runtime;resource"
-        PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXVideoPlayerAcceptanceTests
-        Tests/Integration/VideoPlayerAcceptanceTests.cpp
-        PrismatiX.Acceptance.Runtime.Video
-        "acceptance;runtime;video;ffmpeg;native" PrismatiXRuntime)
-    target_compile_definitions(PrismatiXVideoPlayerAcceptanceTests PRIVATE
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID Animation SOURCE Tests/Integration/AnimationIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.Animation LABELS "integration;runtime;animation")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID RuntimeResource SOURCE Tests/Integration/RuntimeResourceIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.Resources LABELS "integration;runtime;resource")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID VideoPlayer SOURCE Tests/Integration/VideoPlayerAcceptanceTests.cpp
+        NAME PrismatiX.Acceptance.Runtime.Video LABELS "acceptance;runtime;video;ffmpeg;native")
+    set_property(SOURCE Tests/Integration/VideoPlayerAcceptanceTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         PRISMATIX_VIDEO_FIXTURE_BASE64="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/Video/h264-aac.mp4.b64")
-    prismatix_add_simple_test(
-        PrismatiXGraphicsIntegrationTests
-        Tests/Integration/GraphicsIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.Graphics
-        "integration;runtime;graphics;gpu;native" PrismatiXRuntime)
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID Graphics SOURCE Tests/Integration/GraphicsIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.Graphics LABELS "integration;runtime;graphics;gpu;native")
     # A node .pxeffect compiled offline the way the Packager compiles one, so
     # the raw drawing pixel test runs a real custom effect.
     set(PRISMATIX_TEST_EFFECT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/test-effects")
@@ -1454,27 +1369,21 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
             "${PRISMATIX_TEST_EFFECT_DIR}/raw-rotate.spv" "${PRISMATIX_TEST_EFFECT_DIR}/raw-rotate.dxil")
     endif()
     add_custom_target(PrismatiXTestEffects DEPENDS ${PRISMATIX_TEST_EFFECT_ARTIFACTS})
-    add_dependencies(PrismatiXGraphicsIntegrationTests PrismatiXTestEffects)
-    target_compile_definitions(PrismatiXGraphicsIntegrationTests PRIVATE
+    add_dependencies(PrismatiXIntegrationTests PrismatiXTestEffects)
+    set_property(SOURCE Tests/Integration/GraphicsIntegrationTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources"
         PRISMATIX_TEST_EFFECT_DIR="${PRISMATIX_TEST_EFFECT_DIR}")
-    prismatix_add_simple_test(
-        PrismatiXStageGraphParticleIntegrationTests
-        Tests/Integration/StageGraphParticleIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.StageGraphParticles
-        "integration;runtime;graphics;stage;particles;save" PrismatiXRuntime)
-    target_compile_definitions(PrismatiXStageGraphParticleIntegrationTests PRIVATE
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID StageGraphParticle SOURCE Tests/Integration/StageGraphParticleIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.StageGraphParticles LABELS "integration;runtime;graphics;stage;particles;save")
+    set_property(SOURCE Tests/Integration/StageGraphParticleIntegrationTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
-    prismatix_add_simple_test(
-        PrismatiXAssetPreloadIntegrationTests
-        Tests/Integration/AssetPreloadIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.AssetPreload
-        "integration;runtime;graphics;asset;native" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXAccessibilityIntegrationTests
-        Tests/Integration/AccessibilityIntegrationTests.cpp
-        PrismatiX.Integration.Runtime.Accessibility
-        "integration;runtime;ui;accessibility" PrismatiXRuntime)
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID AssetPreload SOURCE Tests/Integration/AssetPreloadIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.AssetPreload LABELS "integration;runtime;graphics;asset;native")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID Accessibility SOURCE Tests/Integration/AccessibilityIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.Accessibility LABELS "integration;runtime;ui;accessibility")
     if(WIN32)
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_TEST
             PrismatiX.Integration.Runtime.Accessibility.WindowsUIA)
@@ -1491,83 +1400,64 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS
             "integration;runtime;ui;accessibility;native;linux")
     endif()
-    prismatix_add_simple_test(
-        PrismatiXPlatformAccessibilityIntegrationTests
-        Tests/Integration/PlatformAccessibilityIntegrationTests.cpp
-        "${PRISMATIX_PLATFORM_ACCESSIBILITY_TEST}"
-        "${PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS}"
-        PrismatiXRuntime)
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID PlatformAccessibility SOURCE Tests/Integration/PlatformAccessibilityIntegrationTests.cpp
+        NAME "${PRISMATIX_PLATFORM_ACCESSIBILITY_TEST}" LABELS "${PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS}")
 
-    prismatix_add_simple_test(
-        PrismatiXUISchemaContractTests Tests/Contract/UISchemaContractTests.cpp
-        PrismatiX.Contract.UI.Schema "contract;runtime" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXStyleContractTests Tests/Contract/StyleContractTests.cpp
-        PrismatiX.Contract.UI.Style "contract;runtime" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXActionContractTests Tests/Contract/ActionContractTests.cpp
-        PrismatiX.Contract.UI.Action "contract;runtime" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXAnimationContractTests Tests/Contract/AnimationContractTests.cpp
-        PrismatiX.Contract.UI.Animation "contract;runtime" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXSplashContractTests Tests/Contract/SplashContractTests.cpp
-        PrismatiX.Contract.Runtime.Splash "contract;runtime;splash" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXSplashSequencePlayerTests
-        Tests/Unit/Runtime/SplashSequencePlayerTests.cpp
-        PrismatiX.Unit.Runtime.Splash "unit;runtime;splash" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXFileSourceTests
-        Tests/Unit/IO/FileSourceTests.cpp
-        PrismatiX.Unit.IO.FileSource "unit;io;archive;android" PrismatiXRuntime)
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID UISchema SOURCE Tests/Contract/UISchemaContractTests.cpp
+        NAME PrismatiX.Contract.UI.Schema LABELS "contract;runtime")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID Style SOURCE Tests/Contract/StyleContractTests.cpp
+        NAME PrismatiX.Contract.UI.Style LABELS "contract;runtime")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID Action SOURCE Tests/Contract/ActionContractTests.cpp
+        NAME PrismatiX.Contract.UI.Action LABELS "contract;runtime")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID Animation SOURCE Tests/Contract/AnimationContractTests.cpp
+        NAME PrismatiX.Contract.UI.Animation LABELS "contract;runtime")
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID Splash SOURCE Tests/Contract/SplashContractTests.cpp
+        NAME PrismatiX.Contract.Runtime.Splash LABELS "contract;runtime;splash")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID SplashSequencePlayer SOURCE Tests/Unit/Runtime/SplashSequencePlayerTests.cpp
+        NAME PrismatiX.Unit.Runtime.Splash LABELS "unit;runtime;splash")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID FileSource SOURCE Tests/Unit/IO/FileSourceTests.cpp
+        NAME PrismatiX.Unit.IO.FileSource LABELS "unit;io;archive;android")
     if(PRISMATIX_MEDIA_ENCODERS_FOUND)
-        prismatix_add_simple_test(
-            PrismatiXMediaTranscoderTests
-            Tests/Unit/Packager/MediaTranscoderTests.cpp
-            PrismatiX.Unit.Packager.MediaTranscoder "unit;packager;media" PrismatiXRuntime)
-        target_link_libraries(PrismatiXMediaTranscoderTests PRIVATE PrismatiXMediaTranscoder)
+        prismatix_suite_add_test(PrismatiXUnitTests
+            ID MediaTranscoder SOURCE Tests/Unit/Packager/MediaTranscoderTests.cpp
+            NAME PrismatiX.Unit.Packager.MediaTranscoder LABELS "unit;packager;media")
+        target_link_libraries(PrismatiXUnitTests PRIVATE PrismatiXMediaTranscoder)
     endif()
-    prismatix_add_simple_test(
-        PrismatiXAppLifecycleTests
-        Tests/Unit/Platform/AppLifecycleTests.cpp
-        PrismatiX.Unit.Platform.AppLifecycle
-        "unit;platform;lifecycle;audio;android" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXProcessWatchTests
-        Tests/Unit/Platform/ProcessWatchTests.cpp
-        PrismatiX.Unit.Platform.ProcessWatch
-        "unit;platform;preview;player" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXTouchGestureTests
-        Tests/Unit/Platform/TouchGestureTests.cpp
-        PrismatiX.Unit.Platform.TouchGestures
-        "unit;platform;input;touch;android" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXProfileRulesTests
-        Tests/Unit/Runtime/ProfileRulesTests.cpp
-        PrismatiX.Unit.Runtime.ProfileRules "unit;runtime;settings" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXPlayerNavigationTests
-        Tests/Unit/Runtime/PlayerNavigationTests.cpp
-        PrismatiX.Unit.Player.Navigation "unit;player;settings" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXJobSystemTests
-        Tests/Unit/Core/JobSystemTests.cpp
-        PrismatiX.Unit.Core.JobSystem "unit;core;jobs;threads" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXFramePacerTests
-        Tests/Unit/Platform/FramePacerTests.cpp
-        PrismatiX.Unit.Platform.FramePacer "unit;platform;player;performance" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXTextTextureCacheTests
-        Tests/Unit/Graphics/TextTextureCacheTests.cpp
-        PrismatiX.Unit.Graphics.TextTextureCache "unit;graphics;text" PrismatiXRuntime)
-    prismatix_add_simple_test(
-        PrismatiXPlayerBootSplashIntegrationTests
-        Tests/Integration/PlayerBootSplashIntegrationTests.cpp
-        PrismatiX.Integration.Player.BootSplash "integration;runtime;splash"
-        PrismatiXRuntime)
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID AppLifecycle SOURCE Tests/Unit/Platform/AppLifecycleTests.cpp
+        NAME PrismatiX.Unit.Platform.AppLifecycle LABELS "unit;platform;lifecycle;audio;android")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID ProcessWatch SOURCE Tests/Unit/Platform/ProcessWatchTests.cpp
+        NAME PrismatiX.Unit.Platform.ProcessWatch LABELS "unit;platform;preview;player")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID TouchGesture SOURCE Tests/Unit/Platform/TouchGestureTests.cpp
+        NAME PrismatiX.Unit.Platform.TouchGestures LABELS "unit;platform;input;touch;android")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID ProfileRules SOURCE Tests/Unit/Runtime/ProfileRulesTests.cpp
+        NAME PrismatiX.Unit.Runtime.ProfileRules LABELS "unit;runtime;settings")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID PlayerNavigation SOURCE Tests/Unit/Runtime/PlayerNavigationTests.cpp
+        NAME PrismatiX.Unit.Player.Navigation LABELS "unit;player;settings")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID JobSystem SOURCE Tests/Unit/Core/JobSystemTests.cpp
+        NAME PrismatiX.Unit.Core.JobSystem LABELS "unit;core;jobs;threads")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID FramePacer SOURCE Tests/Unit/Platform/FramePacerTests.cpp
+        NAME PrismatiX.Unit.Platform.FramePacer LABELS "unit;platform;player;performance")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID TextTextureCache SOURCE Tests/Unit/Graphics/TextTextureCacheTests.cpp
+        NAME PrismatiX.Unit.Graphics.TextTextureCache LABELS "unit;graphics;text")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID PlayerBootSplash SOURCE Tests/Integration/PlayerBootSplashIntegrationTests.cpp
+        NAME PrismatiX.Integration.Player.BootSplash LABELS "integration;runtime;splash")
 
     if(PRISMATIX_PERFORMANCE_TESTS)
         prismatix_add_simple_test(
@@ -1618,6 +1508,13 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                              TIMEOUT 600)
     endif()
 
+    # Every test program of the suites is registered; write each suite's main.
+    foreach(_suite IN ITEMS PrismatiXUnitTests PrismatiXContractTests
+            PrismatiXSdkContractTests PrismatiXPreviewContractTests
+            PrismatiXIntegrationTests PrismatiXPackagerTests)
+        prismatix_finish_test_suite(${_suite})
+    endforeach()
+
     add_test(NAME PrismatiX.Architecture.SDK
              COMMAND ${CMAKE_COMMAND}
                      -DROOT=${CMAKE_CURRENT_SOURCE_DIR}
@@ -1659,44 +1556,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         PrismatiXUiTypeRegistryManifest
         PrismatiXInputKeyRegistryManifest
         PrismatiXSDKReferenceDocument
-        PrismatiXPackagerContractTests
-        PrismatiXCharacterResourcesContractTests
-        PrismatiXGameCatalogResourcesContractTests
-        PrismatiXUiContractTests
-        PrismatiXUiRuntimeAdapterTests
-        PrismatiXUiTypeRegistryContractTests
-        PrismatiXSDKManifestContractTests
-        PrismatiXRuntimeIrContractTests
-        PrismatiXRuntimeIrRuntimeAdapterTests
-        PrismatiXRuntimeAssetResolverTests
-        PrismatiXPreviewSessionContractTests
+        PrismatiXUnitTests
+        PrismatiXContractTests
+        PrismatiXSdkContractTests
+        PrismatiXPreviewContractTests
+        PrismatiXIntegrationTests
+        PrismatiXPackagerTests
         PrismatiXPreviewHost
-        PrismatiXSaveLoadIntegrationTests
-        PrismatiXDialogueScenarioIntegrationTests
-        PrismatiXBehaviorIntegrationTests
-        PrismatiXJavaScriptHostIntegrationTests
-        PrismatiXAnimationIntegrationTests
-        PrismatiXRuntimeResourceIntegrationTests
-        PrismatiXVideoPlayerAcceptanceTests
-        PrismatiXGraphicsIntegrationTests
-        PrismatiXStageGraphParticleIntegrationTests
-        PrismatiXAssetPreloadIntegrationTests
-        PrismatiXAccessibilityIntegrationTests
-        PrismatiXUISchemaContractTests
-        PrismatiXStyleContractTests
-        PrismatiXActionContractTests
-        PrismatiXAnimationContractTests
-        PrismatiXSplashContractTests
-        PrismatiXSplashSequencePlayerTests
-        PrismatiXPlayerBootSplashIntegrationTests
         PrismatiXPlayer
         PrismatiXPlayerQA)
-    if(TARGET PrismatiXPlatformAccessibilityIntegrationTests)
-        add_dependencies(PrismatiXSDKTests
-                         PrismatiXPlatformAccessibilityIntegrationTests)
-    endif()
-    add_dependencies(PrismatiXSDKTests
-                     PrismatiXPlayerCatalogNativeAcceptanceTests)
 
     add_custom_target(PrismatiXRequiredTests DEPENDS PrismatiXSDKTests)
     add_custom_target(PrismatiXRegularTests DEPENDS PrismatiXRequiredTests)
