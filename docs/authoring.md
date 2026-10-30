@@ -8,6 +8,8 @@ The guide is split by task:
   sound, variables, scenes, importing drafts, layered portraits and motion.
 - [UI reference](ui-reference.md): TSX screens, Player actions and data,
   settings, save management, input, custom effects.
+- [UI animation and behaviour](ui-animation.md): screens that fade, slide and
+  pop, hover and press states, steps on clicks, and state machines.
 - [Shipping reference](shipping.md): distributions, releases, saves across
   versions, patches and overlays, user data, play tests, importers, Android.
 

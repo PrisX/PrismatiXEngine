@@ -137,6 +137,17 @@ struct UIAnimationLibrary {
     [[nodiscard]] Status Validate(const std::string& sourcePath = {}) const;
 };
 
+// What the state machine did since the host last asked: a state was entered
+// (by Travel or a transition), or the clip of the current state reached its
+// end (non-looping clips only, once per entry). UIContext turns these into the
+// root Control's `animationStateEntered` / `animationStateFinished` signals so
+// Behavior Graph triggers can react to them.
+enum class AnimationStateEventKind : std::uint8_t { Entered, Finished };
+struct AnimationStateEvent {
+    std::string state;
+    AnimationStateEventKind kind = AnimationStateEventKind::Entered;
+};
+
 struct UIAnimationRuntimeState {
     Uuid state;
     Uuid transition;
@@ -171,8 +182,12 @@ public:
     [[nodiscard]] UIAnimationRuntimeState CaptureState() const;
     [[nodiscard]] Status ValidateState(const UIAnimationRuntimeState& state);
     Status RestoreState(const UIAnimationRuntimeState& state);
+    // Returns and clears the pending state events, oldest first. The queue is
+    // bounded; when nobody drains it the oldest events are dropped.
+    [[nodiscard]] std::vector<AnimationStateEvent> TakeStateEvents();
 
 private:
+    void PushStateEvent(std::string state, AnimationStateEventKind kind);
     [[nodiscard]] const AnimationParameter* Parameter(std::string_view name) const;
     [[nodiscard]] const AnimationClip* ResolveClip(const Uuid& id);
     [[nodiscard]] bool ConditionsPass(const AnimationTransition& transition) const;
@@ -189,6 +204,8 @@ private:
     Uuid m_transition;
     float m_transitionElapsed = 0.0f;
     float m_transitionDuration = 0.0f;
+    std::vector<AnimationStateEvent> m_stateEvents;
+    bool m_finishReported = false;
 };
 
 [[nodiscard]] Result<UIAnimationLibrary> ParseUIAnimationLibrary(

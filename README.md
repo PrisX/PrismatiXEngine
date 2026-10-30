@@ -128,6 +128,8 @@ and Ogg as Opus in builds, which can make a game's media several times smaller.
   sound, variables, scenes, importing drafts, layered portraits and motion.
 - [UI reference](docs/ui-reference.md): TSX screens, Player actions and data,
   settings, save management, input, custom effects.
+- [UI animation and behaviour](docs/ui-animation.md): animate screens opening
+  and leaving, hover and press states, steps on clicks, state machines.
 - [Shipping reference](docs/shipping.md): distributions and releases, saves
   across versions, patches and overlays, user data, play tests, importers,
   Android.

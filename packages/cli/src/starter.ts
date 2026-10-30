@@ -5,7 +5,7 @@ import {basename, dirname, extname, isAbsolute, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {externalizeStoryIds, serializeStoryIdentityMap} from "@prismatix/authoring-sdk";
 import {hostPlatform} from "./platform-runtime.js";
-import {splashStudio, splashSource, splashStudioDocument, splashTsx} from "./splash.js";
+import {splashSource, splashTsx} from "./splash.js";
 import {onStop, writeStderr, resolvePath as resolve} from "./cli/io.js";
 
 export interface StarterOptions {
@@ -383,8 +383,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
     await copy(templateRoot, staging);
     if (options.empty === true) await emptyStarter(staging, locale);
     // The "Made with PrismatiX" startup screen, laid out for this resolution
-    // as a Studio layout with its generated TSX (player.splashes shows it).
-    await writeFile(join(staging, splashStudio), `${JSON.stringify(splashStudioDocument(width, height), null, 2)}\n`, "utf8");
+    // (player.splashes shows it).
     await writeFile(join(staging, splashSource), splashTsx(width, height), "utf8");
     // The test seam installs nothing, so it does not probe PATH for pnpm.
     // Shipped tarballs install with npm: it meets the CLI's own

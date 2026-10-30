@@ -1512,6 +1512,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         ID SplashSequencePlayer SOURCE Tests/Unit/Runtime/SplashSequencePlayerTests.cpp
         NAME PrismatiX.Unit.Runtime.Splash LABELS "unit;runtime;splash")
     prismatix_suite_add_test(PrismatiXUnitTests
+        ID UiBehaviorAuthoring SOURCE Tests/Unit/Runtime/UiBehaviorAuthoringTests.cpp
+        NAME PrismatiX.Unit.Runtime.UiBehaviorAuthoring LABELS "unit;runtime;ui;behavior;animation"
+        DEFINITIONS PRISMATIX_UI_BEHAVIOR_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/UiBehavior")
+    prismatix_suite_add_test(PrismatiXUnitTests
         ID FileSource SOURCE Tests/Unit/IO/FileSourceTests.cpp
         NAME PrismatiX.Unit.IO.FileSource LABELS "unit;io;archive;android")
     if(PRISMATIX_MEDIA_ENCODERS_FOUND)

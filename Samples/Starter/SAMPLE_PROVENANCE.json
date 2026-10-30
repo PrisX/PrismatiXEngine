@@ -114,14 +114,8 @@
       "license": "MIT"
     },
     {
-      "path": "Content/UI/Splash.studio.json",
-      "sha256": "aad47856299baa6ef7d535a5e7a4eb8366e7376fc565ce122bbbf6f7fc156889",
-      "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
-      "license": "MIT"
-    },
-    {
       "path": "Content/UI/Splash.tsx",
-      "sha256": "3d26e1688b964a1791064b1e84570bf009068c302a9358836063ba1b23673326",
+      "sha256": "aae416bae8308a801f42802715bcd5df94028a7808110e1a40a22cdf57ea5879",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
