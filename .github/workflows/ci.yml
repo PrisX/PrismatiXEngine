@@ -610,25 +610,54 @@ jobs:
         with:
           submodules: recursive
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        run: sudo apt-get update && sudo apt-get install -y ninja-build ccache
       - name: Install pinned Emscripten SDK
         run: |
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
           "$RUNNER_TEMP/emsdk/emsdk" install 6.0.5
           "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.5
+      # ccache keeps the Runtime's object files between runs; the Emscripten
+      # version is part of the key, and ccache checks every compile's inputs.
+      - name: Prepare the compiler cache
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out/ci/ccache"
+          {
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/out/ci/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_MAXSIZE=400M"
+            echo "CCACHE_COMPRESS=1"
+          } >> "$GITHUB_ENV"
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: out/ci/ccache
+          key: ccache-wasm-preview-6.0.5-${{ github.sha }}
+          restore-keys: |
+            ccache-wasm-preview-6.0.5-
       - name: Configure real WASM Preview build
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           emcc --version
           emcmake cmake -S . -B out/ci/wasm-preview -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBUILD_TESTING=OFF \
             -DPRISMATIX_BUILD_WASM_PREVIEW=ON \
             -DPRISMATIX_WARNINGS_AS_ERRORS=ON
       - name: Compile C++ Runtime + QuickJS into WASM
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          ccache --zero-stats
           cmake --build out/ci/wasm-preview --target PrismatiXPreviewWasm --parallel 2
+          ccache --show-stats
+      - name: Save the compiler cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: out/ci/ccache
+          key: ccache-wasm-preview-6.0.5-${{ github.sha }}
       - name: Verify Preview artifacts
         run: |
           module="$(find out/ci/wasm-preview -type f -name 'prismatix-preview.mjs' -print -quit)"

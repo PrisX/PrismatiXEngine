@@ -8,10 +8,11 @@ description: >-
   The host shader tools come from their own small vcpkg manifest (only
   sdl3-shadercross, which brings SPIRV-Cross), generated from the repository's
   vcpkg-configuration.json so the baseline and overlay ports stay the same as
-  the native build's. Three caches keep the job fast: that manifest's vcpkg
-  binary cache, the naga-cli install and Emscripten's cache directory (system
-  libraries built for these flags and the downloaded emdawnwebgpu port). The
-  C++ compile itself is not cached.
+  the native build's. Four caches keep the job fast: that manifest's vcpkg
+  binary cache, the naga-cli install, Emscripten's cache directory (system
+  libraries built for these flags and the downloaded emdawnwebgpu port) and
+  ccache for the C and C++ compiles (CMake reads CMAKE_<LANG>_COMPILER_LAUNCHER
+  from the environment, so every configure the build script runs uses it).
 
   With cache-write "false" (the release workflow) every cache is restore-only.
 
@@ -37,7 +38,7 @@ runs:
   steps:
     - name: Install build and host tool dependencies
       shell: bash
-      run: bash .github/scripts/install-linux-dependencies.sh && sudo apt-get install --yes --no-install-recommends ninja-build
+      run: bash .github/scripts/install-linux-dependencies.sh && sudo apt-get install --yes --no-install-recommends ninja-build ccache
     - uses: lukka/get-cmake@80ed063af494e28dd56b85fb7a630f2f8f55ceed
     - name: Install the pinned Emscripten SDK
       shell: bash
@@ -116,6 +117,28 @@ runs:
       with:
         path: out/ci/vcpkg-web-tools-cache
         key: vcpkg-web-tools-${{ runner.os }}-${{ hashFiles('vcpkg-configuration.json', 'vcpkg/**') }}
+    # Like the native builds, a release (cache-write "false") compiles cold.
+    - name: Use ccache for the Emscripten compiles
+      if: inputs.cache-write == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$GITHUB_WORKSPACE/out/ci/ccache-web"
+        {
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/out/ci/ccache-web"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+          echo "CCACHE_MAXSIZE=400M"
+          echo "CCACHE_COMPRESS=1"
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        } >> "$GITHUB_ENV"
+    - name: Restore the compiler cache
+      if: inputs.cache-write == 'true'
+      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+      with:
+        path: out/ci/ccache-web
+        key: ccache-web-player-${{ runner.os }}-${{ inputs.emscripten-version }}-${{ github.sha }}
+        restore-keys: |
+          ccache-web-player-${{ runner.os }}-${{ inputs.emscripten-version }}-
     - name: Build and package both renderers
       shell: bash
       env:
@@ -130,6 +153,13 @@ runs:
           --vcpkg-installed out/ci/web-tools/installed --triplet x64-linux \
           --naga out/tools/naga/bin/naga --no-host-tools --jobs "$(nproc)"
         ls -l "$PX_PACKAGE_ROOT" "$PX_PACKAGE_ROOT"/webgl2 "$PX_PACKAGE_ROOT"/webgpu
+    - name: Save the compiler cache
+      if: always() && inputs.cache-write == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+      with:
+        path: out/ci/ccache-web
+        key: ccache-web-player-${{ runner.os }}-${{ inputs.emscripten-version }}-${{ github.sha }}
     - name: Save the Emscripten cache
       if: always() && inputs.cache-write == 'true' && steps.em-cache.outputs.cache-hit != 'true'
       continue-on-error: true
