@@ -1,5 +1,3 @@
-import {createHash} from "node:crypto";
-
 import {validateDocument} from "./contracts.js";
 import {
   Fragment,
@@ -11,7 +9,17 @@ import {
   type UiElement,
   type UiJsxSource,
 } from "./jsx-runtime.js";
+import {stableUuid} from "./stable-uuid.js";
 import type {AuthoringDiagnostic, JsonValue, Result} from "./types.js";
+import {
+  lowerUiMotion,
+  type UiAnimation,
+  type UiHandlers,
+  type UiInteractionStates,
+  type UiMotionNode,
+  type UiStateMachine,
+  type UiStateTransition,
+} from "./ui-animation.js";
 
 export type UiNodeKind = "control" | "label" | "button" | "image" | "stack" |
   "hbox" | "vbox" | "grid" | "group" | "leaf";
@@ -217,6 +225,20 @@ export interface UiNodeProps {
   readonly componentInstance?: UiComponentInstance;
   readonly componentSlot?: UiComponentSlot;
   readonly itemSource?: UiItemSource;
+  /**
+   * Plays when the scene opens (its first state, `enter` without a state
+   * machine): `animate={fadeIn(400)}`,
+   * or several at once: `animate={[fadeIn(), slideIn("up")]}`.
+   */
+  readonly animate?: UiAnimation;
+  /** Plays when the scene leaves (its `exit` state, which splash screens use). */
+  readonly exit?: UiAnimation;
+  /** Looks for interaction states: `states={{hover: {scale: 1.05}, pressed: {scale: 0.97}}}`. */
+  readonly states?: UiInteractionStates;
+  /** How `states` blend into each other (120ms, easeOut by default). */
+  readonly transition?: UiStateTransition;
+  /** Steps run when a signal fires: `on={{clicked: [goTo("out"), wait(300), actions.screen.title]}}`. */
+  readonly on?: UiHandlers;
   readonly children?: UiChild;
 }
 
@@ -446,7 +468,7 @@ export interface TextureButtonProps extends ButtonProps {
 }
 
 type StateButtonBase = Omit<TextureButtonProps, "skin" | "action" | "onClick" | "normalPath" |
-  "hoverPath" | "pressedPath" | "disabledPath" | "tooltip" | "children" | "text">;
+  "hoverPath" | "pressedPath" | "disabledPath" | "tooltip" | "children" | "text" | "on">;
 
 /**
  * Two-state image button. Either `option` names a `player.options` entry
@@ -617,10 +639,12 @@ interface DocumentProps {
 }
 
 export interface SceneProps extends DocumentProps {
+  /** Hand-written Behavior Graph; nodes from `on` and `states` are added to it. */
   readonly behaviorGraph?: UiBehaviorGraph;
   readonly behaviorTriggers?: readonly JsonValue[];
   readonly visualStateGroups?: readonly JsonValue[];
-  readonly animations?: JsonValue;
+  /** `stateMachine({...})`, or a hand-written canonical `{clips, stateMachine}` block. */
+  readonly animations?: UiStateMachine | JsonValue;
 }
 
 export interface ComponentProps extends DocumentProps {
@@ -703,7 +727,8 @@ const consumedNodeProps = new Set(["placement", "arguments", "argumentBindings",
   "width", "height", "margin", "align", "fill", "anchor", "pivot", "appearance", "style", "runtimeProperties",
   "bindings", "bind", "textKey", "visibleWhen", "enabledWhen", "onClick", "action", "accessibilityLabel",
   "accessibilityRole", "accessibilityDescription", "accessibilityFocusOrder", "componentInstance",
-  "componentSlot", "itemSource", "children", "text", "assetId", "kind", "runtimeType"]);
+  "componentSlot", "itemSource", "children", "text", "assetId", "kind", "runtimeType",
+  "animate", "exit", "states", "transition", "on"]);
 
 function definitionElement(type: symbol, definition: NodeDefinition | DocumentDefinition): UiElement {
   return {[uiElementMarker]: true, type, props: {definition}};
@@ -1285,14 +1310,6 @@ function diagnostic(code: string, message: string, path?: string, details?: stri
     ...(details === undefined ? {} : {details})};
 }
 
-function stableUuid(namespace: string, value: string): string {
-  const bytes = createHash("sha256").update(namespace).update("\0").update(value).digest().subarray(0, 16);
-  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = bytes.toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 function flattenChildren(value: UiChild, output: UiElement[] = []): UiElement[] {
   if (value === null || value === undefined || typeof value === "boolean") return output;
   if (Array.isArray(value)) {
@@ -1487,6 +1504,7 @@ function lowerDocument(element: UiElement, path?: string,
     : Group({name: "Root", stableId: "__prismatix_implicit_root__", fill: true, children: roots});
 
   const nodes: PrismatiXUiNode[] = [];
+  const motionNodes: UiMotionNode[] = [];
   const visit = (item: UiElement, parentId: string | null, order: number,
     parentSeed: string, seed: string, containerOwned: boolean,
     parentWidth: number, parentHeight: number): string => {
@@ -1525,6 +1543,9 @@ function lowerDocument(element: UiElement, path?: string,
       lints.push({severity: "warning", code: lint.code, message: lint.message,
         ...(path === undefined ? {} : {path}),
         details: `nodes[${nodes.length}].${lint.property}`});
+    const {animate, exit, states, transition, on} = source.props;
+    motionNodes.push({index: nodes.length, id, name: source.props.name ?? source.runtimeType ?? source.kind,
+      kind: source.kind, animate, exit, states, transition, on});
     nodes.push({
       id, parentId, order, kind: source.kind,
       ...(source.runtimeType === undefined ? {} : {runtimeType: source.runtimeType}),
@@ -1570,18 +1591,25 @@ function lowerDocument(element: UiElement, path?: string,
     nodes,
     theme: props.theme ?? [],
   };
+  const scene = props as SceneProps;
+  const motion = lowerUiMotion({documentId, rootId, nodes: motionNodes, ...(path === undefined ? {} : {path}),
+    format: rootDefinition.format === "PrismatiXUIComponent" ? "component" : "scene",
+    ...(scene.animations === undefined ? {} : {animations: scene.animations}),
+    ...(scene.behaviorGraph === undefined ? {} : {behaviorGraph: scene.behaviorGraph}),
+    ...(scene.behaviorTriggers === undefined ? {} : {behaviorTriggers: scene.behaviorTriggers}),
+    ...(scene.visualStateGroups === undefined ? {} : {visualStateGroups: scene.visualStateGroups})});
+  lints.push(...motion.diagnostics);
   if (rootDefinition.format === "PrismatiXUIComponent") {
     const component = props as ComponentProps;
     return {format: "PrismatiXUIComponent", ...common,
       componentInterface: component.componentInterface ?? {properties: [], signals: [], slots: []}};
   }
-  const scene = props as SceneProps;
   return {
     format: "PrismatiXUIScene", ...common,
-    behaviorGraph: scene.behaviorGraph ?? {nodes: [], links: [], groups: []},
-    behaviorTriggers: scene.behaviorTriggers ?? [],
-    visualStateGroups: scene.visualStateGroups ?? [],
-    ...(scene.animations === undefined ? {} : {animations: scene.animations}),
+    behaviorGraph: motion.behaviorGraph,
+    behaviorTriggers: motion.behaviorTriggers,
+    visualStateGroups: motion.visualStateGroups,
+    ...(motion.animations === undefined ? {} : {animations: motion.animations}),
   };
 }
 
@@ -1622,6 +1650,9 @@ export function compileJsxUi(
       "PXSDKJSX1001", "JSX UI could not be lowered", options.path, String(error),
     )]};
   }
+  // Animation and behaviour mistakes are reported with their own codes and hints.
+  if (lints.some((item) => item.severity === "error"))
+    return {valid: false, diagnostics: lints};
   const actualKind = value.format === "PrismatiXUIScene" ? "scene" : "component";
   if (options.kind !== undefined && options.kind !== actualKind) {
     return {valid: false, diagnostics: [diagnostic(
