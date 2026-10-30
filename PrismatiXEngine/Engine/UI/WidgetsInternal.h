@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Engine/Graphics/Renderer2D.h"
+#include "Engine/UI/Theme.h"
 #include "Engine/UI/Widgets.h"
 
 #include <algorithm>
