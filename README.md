@@ -161,6 +161,31 @@ On Windows, build from a Visual Studio developer shell with `VCPKG_ROOT` set.
 With a non-English MSVC, set `VSLANG=1033` so Ninja records header dependencies;
 `ninja -C out/build/<preset> -t deps` shows what was recorded.
 
+### Faster local builds
+
+The CMake build is set up to stay fast; each of these options can be turned off
+and none of them changes what the code does.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `PRISMATIX_PRECOMPILED_HEADERS` | `AUTO` | Precompiles the standard library, nlohmann/json, spdlog and SDL3 headers (`cmake/pch/PrismatiXPch.h`) once for the libraries and once for the tests. `AUTO` is on, except with a compiler launcher (`CMAKE_CXX_COMPILER_LAUNCHER=ccache` or `sccache`, as CI uses: they cannot cache compiles that use a precompiled header, so CI keeps the cache and skips the header), and on Emscripten, Android and iOS. `ON` forces it. |
+| `PRISMATIX_FAST_LINK` | `ON` | Links with `lld-link` on Windows (CMake 3.29+, found next to Visual Studio's LLVM tools, in `Program Files\LLVM\bin` or on `PATH`; or set `PRISMATIX_LLD_LINK`), with mold or lld on Linux (a trial link must succeed), and otherwise with `/DEBUG:FASTLINK` in Debug and RelWithDebInfo builds. Shipping builds pass `OFF`, so their binaries and PDBs come from the toolchain's own linker. |
+
+A unity build (`CMAKE_UNITY_BUILD`) is not enabled: the sources define the same
+anonymous-namespace helpers in several files, so batching them fails to compile.
+
+The roughly 40 test programs link into a few executables
+(`PrismatiXUnitTests`, `PrismatiXContractTests`, `PrismatiXSdkContractTests`,
+`PrismatiXPreviewContractTests`, `PrismatiXIntegrationTests`,
+`PrismatiXPackagerTests`) instead of one each. Every CTest entry keeps its name,
+labels and timeout and still runs one test in its own process:
+`PrismatiXIntegrationTests SaveLoad` runs the `PrismatiX.Integration.Runtime.SaveLoad`
+test, and `PrismatiXIntegrationTests --list` prints a suite's tests. To add a
+test, add the source with `prismatix_suite_add_test` in
+`PrismatiXEngine/CMakeLists.txt`; it keeps its own `main`. A test that needs its
+own executable (a tool with its own command line, a crash test) uses
+`prismatix_add_simple_test`.
+
 The build makes two Players. Games ship `PrismatiXPlayer`; `PrismatiXPlayerQA`
 adds a local IPC server for automated QA and must never be released (a test
 checks that the shipped Player contains none of it). Pack a QA build with

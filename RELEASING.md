@@ -37,7 +37,14 @@ which does all of it. Nothing is published from a developer machine.
    to a `-debug-symbols.tar.gz` archive), then the clean-install author
    journey with pnpm and with npm, then the runtime archive. Between the
    strip and the journey the binaries are code-signed when the repository
-   has signing credentials ([Code signing](#code-signing)).
+   has signing credentials ([Code signing](#code-signing)). The release build
+   is compiled cold and linked by the toolchain's own linker: the build action
+   passes `-DPRISMATIX_FAST_LINK=OFF` whenever it writes no compiler cache, so
+   the faster linkers developers use (lld-link, mold) never touch a shipped
+   binary. Precompiled headers are on in a release build (they change how
+   fast a translation unit compiles, not what it compiles to) and off in the
+   cached CI builds (`PRISMATIX_PRECOMPILED_HEADERS=AUTO`; see README,
+   Building the engine).
    **web-player**, on Linux: both Web Player renderers (WebGL2, WebGPU) with
    the pinned Emscripten (`.github/actions/web-player-build`,
    `scripts/build-wasm-player.mjs --no-host-tools`).
