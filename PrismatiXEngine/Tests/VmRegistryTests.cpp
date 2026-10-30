@@ -3,7 +3,8 @@
 //
 // - OpInfo-style consistency: every built-in descriptor is checked against
 //   its own declared samples: schema validity, which layer executes it,
-//   execute -> capture -> restore gives the same observable state, a seek
+//   execute -> capture -> restore gives the same observable state, and so
+//   does execute -> save file -> load -> restore, a seek
 //   past a seekSafe command equals executing through it, and a rollbackSafe
 //   command is undone exactly by restoring the state before it.
 // - Registry ownership: two sessions in one process keep their extensions
@@ -284,6 +285,46 @@ void TestStateConsistency(px::test::Suite& suite, const std::filesystem::path& r
                     WriteFile(directory / (descriptor.id + "-executed.json"), executed);
                     WriteFile(directory / (descriptor.id + "-restored.json"), again);
                 }
+            }
+    });
+
+    // The same round trip through the save file: what the Player writes to
+    // disk (SerializeSaveEnvelope) and reads back (ParseSaveEnvelope) must
+    // restore what the command did, so a command whose state the in-memory
+    // capture keeps but the save envelope drops fails here.
+    suite.Run("ExecuteSaveLoadRoundTrips", [&] {
+        for (const auto& descriptor : CommandRegistry::BuiltinDescriptors())
+            for (std::size_t index = 0; index < descriptor.samples.size(); ++index) {
+                if (descriptor.opcode == CommandOpcode::Credits) continue;  // see above
+                SampleRun run(root);
+                const auto program = SampleProgram(descriptor, descriptor.samples[index],
+                                                   run.session().Commands(), false);
+                (void)run.session().StartPreparedRuntimeIr(program, "Runtime/sample.pxir");
+                const std::string executed = fingerprint(run.session());
+                const auto envelope = px::progress::SerializeSaveEnvelope(savecompat::Snapshot(run.session()));
+                suite.Require(envelope.has_value(), "the state after the command can be saved",
+                              Describe(descriptor, index));
+                const auto loaded = px::progress::ParseSaveEnvelope(*envelope);
+                suite.Require(loaded.has_value(), "the save it writes loads", Describe(descriptor, index));
+
+                SampleRun restored(root);
+                px::RuntimeSession::GameState state;
+                state.runtimeProgram = program;
+                state.vm = loaded->vm;
+                state.dialogue = loaded->dialogue;
+                state.variables = loaded->variables;
+                state.typedVariables = loaded->typedVariables;
+                state.stage = loaded->stage;
+                state.audio = loaded->audio;
+                state.backlog = loaded->backlog;
+                state.routes = loaded->routes;
+                state.timelines = loaded->timelines;
+                state.animationClips = loaded->animationClips;
+                state.ui = loaded->ui;
+                suite.Expect(static_cast<bool>(restored.session().RestoreState(state)),
+                             "a loaded save restores", Describe(descriptor, index));
+                suite.Expect(fingerprint(restored.session()) == executed,
+                             "save and load reproduce the observable state", Describe(descriptor, index));
             }
     });
 
