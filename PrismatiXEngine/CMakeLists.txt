@@ -79,6 +79,11 @@ configure_file(
     @ONLY
 )
 
+# One precompiled header (cmake/pch/PrismatiXPch.h) serves every library and
+# application below; the test targets get their own host further down, where
+# assert() is enabled. See cmake/PrismatiXBuildSpeed.cmake.
+prismatix_add_pch_host(PrismatiXPch "${CMAKE_CURRENT_SOURCE_DIR}")
+
 add_library(PrismatiXRuntimeContracts STATIC
     Engine/Core/SemanticVersion.cpp
     Engine/SDK/CharacterResources.cpp
@@ -100,6 +105,7 @@ add_library(PrismatiX::RuntimeContracts ALIAS PrismatiXRuntimeContracts)
 set_target_properties(PrismatiXRuntimeContracts PROPERTIES
     EXPORT_NAME RuntimeContracts)
 prismatix_configure_target(PrismatiXRuntimeContracts)
+prismatix_use_pch(PrismatiXRuntimeContracts PrismatiXPch)
 target_include_directories(PrismatiXRuntimeContracts PUBLIC
     $<BUILD_INTERFACE:${PRISMATIX_GENERATED_INCLUDE_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
@@ -133,6 +139,7 @@ add_library(PrismatiXSDK STATIC
 add_library(PrismatiX::SDK ALIAS PrismatiXSDK)
 set_target_properties(PrismatiXSDK PROPERTIES EXPORT_NAME SDK)
 prismatix_configure_target(PrismatiXSDK)
+prismatix_use_pch(PrismatiXSDK PrismatiXPch)
 target_include_directories(PrismatiXSDK PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX>
@@ -333,6 +340,7 @@ list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/UI/UITypeManif
 add_library(PrismatiXRuntimeCore STATIC ${PRISMATIX_RUNTIME_CORE_SOURCES})
 add_library(PrismatiX::RuntimeCore ALIAS PrismatiXRuntimeCore)
 prismatix_configure_target(PrismatiXRuntimeCore)
+prismatix_use_pch(PrismatiXRuntimeCore PrismatiXPch)
 
 target_include_directories(PrismatiXRuntimeCore PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -398,6 +406,7 @@ if(NOT EMSCRIPTEN)
     add_library(PrismatiX::RuntimePlatformNative ALIAS
         PrismatiXRuntimePlatformNative)
     prismatix_configure_target(PrismatiXRuntimePlatformNative)
+    prismatix_use_pch(PrismatiXRuntimePlatformNative PrismatiXPch)
     target_include_directories(PrismatiXRuntimePlatformNative PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/Engine
@@ -990,6 +999,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # (run by scripts/release-journey.mjs), PrismatiXPreviewWasmNativeCompileTests
     # (the real Preview entry point), the stress, performance and fuzz targets.
     include("${PROJECT_SOURCE_DIR}/cmake/PrismatiXTestSuites.cmake")
+    prismatix_add_pch_host(PrismatiXTestPch "${CMAKE_CURRENT_SOURCE_DIR}")
     prismatix_add_test_suite(PrismatiXUnitTests LINK PrismatiXRuntime)
     prismatix_add_test_suite(PrismatiXContractTests LINK PrismatiXRuntime)
     prismatix_add_test_suite(PrismatiXSdkContractTests LINK PrismatiXSDK)
@@ -1018,6 +1028,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     target_link_libraries(PrismatiXPreviewWasmNativeCompileTests
                           PRIVATE PrismatiXRuntime)
     prismatix_configure_target(PrismatiXPreviewWasmNativeCompileTests)
+    prismatix_use_pch(PrismatiXPreviewWasmNativeCompileTests PrismatiXTestPch)
     add_test(NAME PrismatiX.Preview.WasmEntrypointNativeCompile
              COMMAND PrismatiXPreviewWasmNativeCompileTests)
     set_tests_properties(PrismatiX.Preview.WasmEntrypointNativeCompile
@@ -1058,6 +1069,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     target_link_libraries(PrismatiXReleaseJourneyTests PRIVATE
                           PrismatiXRuntime PrismatiXPackagerSDK)
     prismatix_configure_target(PrismatiXReleaseJourneyTests)
+    prismatix_use_pch(PrismatiXReleaseJourneyTests PrismatiXTestPch)
 
     prismatix_suite_add_test(PrismatiXContractTests
         ID CharacterResources SOURCE Tests/CharacterResourcesContractTests.cpp
@@ -1281,6 +1293,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         add_executable(${target} ${source})
         target_link_libraries(${target} PRIVATE ${link_target})
         prismatix_configure_target(${target})
+        prismatix_use_pch(${target} PrismatiXTestPch)
         add_test(NAME ${test_name} COMMAND ${target})
         set_tests_properties(${test_name} PROPERTIES LABELS "${labels}")
     endfunction()
@@ -1481,6 +1494,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     add_executable(PrismatiXSoakTests Tests/SoakTests.cpp)
     target_link_libraries(PrismatiXSoakTests PRIVATE PrismatiXRuntime)
     prismatix_configure_target(PrismatiXSoakTests)
+    prismatix_use_pch(PrismatiXSoakTests PrismatiXTestPch)
     if(PRISMATIX_STRESS_TESTS)
         add_test(NAME PrismatiX.Stress.Soak COMMAND PrismatiXSoakTests)
         set_tests_properties(PrismatiX.Stress.Soak PROPERTIES
@@ -1493,6 +1507,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     target_link_libraries(PrismatiXCommercialMegaVNTortureTests PRIVATE
                           PrismatiXRuntime PrismatiXPackagerSDK)
     prismatix_configure_target(PrismatiXCommercialMegaVNTortureTests)
+    prismatix_use_pch(PrismatiXCommercialMegaVNTortureTests PrismatiXTestPch)
     if(PRISMATIX_STRESS_TESTS)
         add_test(NAME PrismatiX.Stress.CommercialMegaVN
                  COMMAND PrismatiXCommercialMegaVNTortureTests)
@@ -1508,11 +1523,13 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                              TIMEOUT 600)
     endif()
 
-    # Every test program of the suites is registered; write each suite's main.
+    # Every test program of the suites is registered; write each suite's main
+    # and give the suite executables the test precompiled header.
     foreach(_suite IN ITEMS PrismatiXUnitTests PrismatiXContractTests
             PrismatiXSdkContractTests PrismatiXPreviewContractTests
             PrismatiXIntegrationTests PrismatiXPackagerTests)
         prismatix_finish_test_suite(${_suite})
+        prismatix_use_pch(${_suite} PrismatiXTestPch)
     endforeach()
 
     add_test(NAME PrismatiX.Architecture.SDK

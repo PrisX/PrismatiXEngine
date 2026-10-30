@@ -13,6 +13,9 @@ endif()
 
 project ("PrismatiXEngine" LANGUAGES C CXX)
 
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/PrismatiXBuildSpeed.cmake")
+prismatix_resolve_pch()
+
 # CMake can misdecode Traditional Chinese cl.exe /showIncludes output while
 # configuring Ninja. A garbled prefix silently records zero header deps, so
 # changing a public SDK header can leave old and new C++ class layouts linked
