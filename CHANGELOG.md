@@ -511,6 +511,12 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Native extension libraries load on Windows from folders more than 260
+  characters deep, as in a game installed deep in a folder tree. Windows'
+  loader maps no library past MAX_PATH even in a longPathAware process, with
+  or without a `\\?\` path; the Player now loads such a library, and the
+  files beside it that it imports, through a short-lived junction in the
+  temporary folder and checks that it loaded the verified file.
 - An idle or paused WASM Preview on the memory surface (the Studio's) runs
   nothing between ticks. Its audio went to SDL's dummy device, whose timer
   fired about 48 times a second whether or not anything played; the mixer

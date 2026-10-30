@@ -26,6 +26,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winioctl.h>
+#include <random>
 #else
 #include <dlfcn.h>
 #endif
@@ -247,11 +249,132 @@ private:
 #endif
 };
 
+#if defined(_WIN32)
+// Windows' loader maps no library more than MAX_PATH characters deep, even in
+// a longPathAware process: LoadLibraryExW fails with ERROR_FILENAME_EXCED_RANGE,
+// and with ERROR_MOD_NOT_FOUND for a \\?\ path. A directory junction with a
+// short name in the user's temporary folder stands in for the library's
+// folder while it loads, so the library and the files beside it that it
+// imports (LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR) load through it.
+class ShortFolderAlias {
+public:
+    ShortFolderAlias(const std::filesystem::path& target, std::string& error) {
+        std::wstring folder = std::filesystem::absolute(target).lexically_normal().wstring();
+        while (folder.size() > 3 && (folder.back() == L'\\' || folder.back() == L'/')) folder.pop_back();
+        std::wstring substitute;
+        if (folder.starts_with(LR"(\\?\UNC\)")) substitute = LR"(\??\UNC\)" + folder.substr(8);
+        else if (folder.starts_with(LR"(\\?\)")) substitute = LR"(\??\)" + folder.substr(4);
+        else if (folder.starts_with(LR"(\\)")) substitute = LR"(\??\UNC\)" + folder.substr(2);
+        else substitute = LR"(\??\)" + folder;
+        std::array<wchar_t, MAX_PATH + 1> temporary{};
+        const DWORD length = GetTempPathW(static_cast<DWORD>(temporary.size()), temporary.data());
+        if (length == 0 || length >= temporary.size()) {
+            error = "the temporary folder is unavailable or itself too deep";
+            return;
+        }
+        std::random_device random;
+        std::array<wchar_t, 32> name{};
+        swprintf(name.data(), name.size(), L"pxn-%08x%08x", random(), random());
+        const std::filesystem::path alias = std::filesystem::path(temporary.data()) / name.data();
+        // REPARSE_DATA_BUFFER (ntifs.h) for IO_REPARSE_TAG_MOUNT_POINT: the
+        // substitute and print names, each NUL-terminated.
+        const std::size_t substituteBytes = substitute.size() * sizeof(wchar_t);
+        const std::size_t printBytes = folder.size() * sizeof(wchar_t);
+        const std::size_t dataBytes = 8 + substituteBytes + 2 + printBytes + 2;
+        if (8 + dataBytes > MAXIMUM_REPARSE_DATA_BUFFER_SIZE) {
+            error = "its folder path is too long for a junction";
+            return;
+        }
+        std::vector<std::uint8_t> buffer(8 + dataBytes, 0);
+        const auto put16 = [&buffer](const std::size_t at, const std::size_t value) {
+            const auto word = static_cast<std::uint16_t>(value);
+            std::memcpy(buffer.data() + at, &word, sizeof word);
+        };
+        const DWORD tag = IO_REPARSE_TAG_MOUNT_POINT;
+        std::memcpy(buffer.data(), &tag, sizeof tag);
+        put16(4, dataBytes);
+        put16(8, 0);
+        put16(10, substituteBytes);
+        put16(12, substituteBytes + 2);
+        put16(14, printBytes);
+        std::memcpy(buffer.data() + 16, substitute.data(), substituteBytes);
+        std::memcpy(buffer.data() + 16 + substituteBytes + 2, folder.data(), printBytes);
+        if (!CreateDirectoryW(alias.c_str(), nullptr)) {
+            error = "a junction folder cannot be created (error " + std::to_string(GetLastError()) + ")";
+            return;
+        }
+        const HANDLE handle = CreateFileW(alias.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                                          FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        DWORD returned = 0;
+        const bool linked = handle != INVALID_HANDLE_VALUE &&
+            DeviceIoControl(handle, FSCTL_SET_REPARSE_POINT, buffer.data(), static_cast<DWORD>(buffer.size()),
+                            nullptr, 0, &returned, nullptr);
+        const DWORD failure = GetLastError();
+        if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+        if (!linked) {
+            RemoveDirectoryW(alias.c_str());
+            error = "a junction to its folder cannot be made (error " + std::to_string(failure) + ")";
+            return;
+        }
+        m_path = alias;
+    }
+    ShortFolderAlias(const ShortFolderAlias&) = delete;
+    ShortFolderAlias& operator=(const ShortFolderAlias&) = delete;
+    // Removes the junction only; the folder it points at stays.
+    ~ShortFolderAlias() {
+        if (!m_path.empty()) RemoveDirectoryW(m_path.c_str());
+    }
+    [[nodiscard]] const std::filesystem::path& Path() const { return m_path; }
+
+private:
+    std::filesystem::path m_path;
+};
+
+// Volume and file index, to tell whether two paths name one file.
+std::optional<std::array<DWORD, 3>> FileIdentity(const std::filesystem::path& path) {
+    const HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return std::nullopt;
+    BY_HANDLE_FILE_INFORMATION information{};
+    const bool read = GetFileInformationByHandle(handle, &information) != 0;
+    CloseHandle(handle);
+    if (!read) return std::nullopt;
+    return std::array<DWORD, 3>{information.dwVolumeSerialNumber, information.nFileIndexHigh,
+                                information.nFileIndexLow};
+}
+#endif
+
 void* OpenLibrary(const std::filesystem::path& path, std::string& error) {
 #if defined(_WIN32)
-    HMODULE module = LoadLibraryExW(path.c_str(), nullptr,
-        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!module) error = "LoadLibrary failed with error " + std::to_string(GetLastError());
+    constexpr DWORD kSearch = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
+    HMODULE module = LoadLibraryExW(path.c_str(), nullptr, kSearch);
+    if (module) return module;
+    DWORD failure = GetLastError();
+    if (failure != ERROR_FILENAME_EXCED_RANGE && path.native().size() < MAX_PATH) {
+        error = "LoadLibrary failed with error " + std::to_string(failure);
+        return nullptr;
+    }
+    std::string aliasError;
+    const ShortFolderAlias alias(path.parent_path(), aliasError);
+    if (alias.Path().empty()) {
+        error = "it is more than " + std::to_string(MAX_PATH) + " characters deep and " + aliasError;
+        return nullptr;
+    }
+    const auto shortPath = alias.Path() / path.filename();
+    module = LoadLibraryExW(shortPath.c_str(), nullptr, kSearch);
+    failure = GetLastError();
+    if (!module) {
+        error = "LoadLibrary failed with error " + std::to_string(failure) + " through a short junction";
+        return nullptr;
+    }
+    // The junction named the verified file while it loaded.
+    const auto loaded = FileIdentity(shortPath);
+    if (!loaded || loaded != FileIdentity(path)) {
+        FreeLibrary(module);
+        error = "the library loaded through a short junction is not the verified file";
+        return nullptr;
+    }
     return module;
 #else
     void* module = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
