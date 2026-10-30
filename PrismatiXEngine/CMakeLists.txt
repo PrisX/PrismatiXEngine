@@ -1364,6 +1364,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID SaveLoad SOURCE Tests/Integration/SaveLoadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.SaveLoad LABELS "integration;runtime;save")
+    # Saves, settings and profiles of every released format revision
+    # (Tests/Data/SaveCompat/formats.json) load, migrate and continue; a
+    # format change without a new revision, its golden files and a migration
+    # fails here.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID SaveFormatCompatibility SOURCE Tests/Integration/SaveFormatCompatibilityTests.cpp
+        NAME PrismatiX.Integration.Runtime.SaveFormatCompatibility
+        LABELS "integration;runtime;save;compatibility;contract"
+        DEFINITIONS PRISMATIX_SAVE_COMPAT_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Data/SaveCompat")
     prismatix_add_simple_test(
         PrismatiXVmRegistryTests
         Tests/VmRegistryTests.cpp

@@ -2,3 +2,5 @@
 /Contracts/fixtures/** text eol=lf
 # Save fixtures are byte-exact files the engine wrote; never convert them.
 /PrismatiXEngine/Tests/Fixtures/Saves/** binary
+# Save-compatibility goldens are byte-exact files a released engine wrote.
+/PrismatiXEngine/Tests/Data/SaveCompat/*/** binary
