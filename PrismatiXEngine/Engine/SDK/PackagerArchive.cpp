@@ -473,12 +473,9 @@ ArchiveWriteResult WriteArchive(const std::filesystem::path& path,
 
     for (std::size_t entryIndex = 0; entryIndex < entries.size(); ++entryIndex) {
         const auto& entry = entries[entryIndex];
-        if (progress &&
-            (entryIndex == 0 || (entryIndex + 1) % 256 == 0 ||
-             entryIndex + 1 == entries.size())) {
-            progress(entryIndex + 1, entries.size(),
-                     "Writing " + entry.uri);
-        }
+        // Every entry: one may take seconds to compress. Consumers that
+        // stream the events limit their rate (Applications/PackagerMain.cpp).
+        if (progress) progress(entryIndex + 1, entries.size(), "Writing " + entry.uri);
         const std::uint64_t rawSize = entry.FileBacked() ? entry.size : entry.data.size();
         if (!IsSafeUri(entry.uri) || entry.uri.size() > static_cast<std::size_t>((std::numeric_limits<std::uint16_t>::max)()) || rawSize > kMaxEntrySize) {
             return failed("invalid archive entry: " + entry.uri);

@@ -57,8 +57,9 @@ export interface TranscodeOptions {
   readonly dependencies: readonly TranscodeDependency[];
   readonly sourcePath: (dependency: TranscodeDependency) => string;
   readonly tool: () => Promise<string>;
+  /** Called for every file; `input` is its logical path. The caller limits the rate. */
   readonly onProgress?: (phase: "transcode-scan" | "transcode", current: number,
-    total: number, bytes: number, done: boolean) => void;
+    total: number, bytes: number, done: boolean, input?: string) => void;
 }
 
 interface CacheEntry {
@@ -208,9 +209,8 @@ export async function transcodeMedia(options: TranscodeOptions): Promise<{
     candidates.push({dependency, kind, source, sourceSize: info.size, key});
     scanned += 1;
     scannedBytes += info.size;
-    if (scanned % 512 === 0 || scanned === eligible.length)
-      options.onProgress?.("transcode-scan", scanned, eligible.length, scannedBytes,
-        scanned === eligible.length);
+    options.onProgress?.("transcode-scan", scanned, eligible.length, scannedBytes,
+      scanned === eligible.length, dependency.logicalPath);
   });
 
   const files = new Map<string, TranscodedFile>();
@@ -264,7 +264,6 @@ export async function transcodeMedia(options: TranscodeOptions): Promise<{
     const finished = new Set<number>();
     const writes: Promise<void>[] = [];
     let processedBytes = 0;
-    let lastReport = 0;
     options.onProgress?.("transcode", 0, misses.length, 0, false);
     try {
       const result = await runTool(tool, ["--transcode", requestPath], (line) => {
@@ -280,12 +279,8 @@ export async function transcodeMedia(options: TranscodeOptions): Promise<{
         if (miss === undefined || finished.has(index)) return;
         finished.add(index);
         processedBytes += miss.sourceSize;
-        const now = Date.now();
-        if (finished.size === misses.length || now - lastReport > 2000) {
-          lastReport = now;
-          options.onProgress?.("transcode", finished.size, misses.length, processedBytes,
-            finished.size === misses.length);
-        }
+        options.onProgress?.("transcode", finished.size, misses.length, processedBytes,
+          finished.size === misses.length, miss.dependency.logicalPath);
         writes.push((async () => {
           const paths = entryPaths(root, miss.key);
           let entry: CacheEntry | undefined;

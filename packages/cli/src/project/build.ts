@@ -44,15 +44,10 @@ export async function matchingArtifactFiles(loaded: LoadedProject, artifact: Bui
   const matching = new Map<string, string>();
   let current = 0;
   let bytes = 0;
-  let lastReport = Date.now();
-  let lastCount = 0;
   buildProgress("compare-unchanged", 0, total);
-  const report = (): void => {
-    const now = Date.now();
-    if (current !== total && current - lastCount < 512 && now - lastReport < 2000) return;
-    buildProgress("compare-unchanged", current, total, bytes, current === total);
-    lastReport = now;
-    lastCount = current;
+  // Every input; buildProgress keeps the records to a sane rate.
+  const report = (input: string): void => {
+    buildProgress("compare-unchanged", current, total, bytes, current === total, undefined, input);
   };
   for (const [uri, content] of generated) {
     const old = previous.get(uri);
@@ -64,7 +59,7 @@ export async function matchingArtifactFiles(loaded: LoadedProject, artifact: Bui
     matching.set(uri, old.fingerprint);
     bytes += size;
     current += 1;
-    report();
+    report(uri);
   }
   for (let start = 0; start < artifact.dependencies.length; start += 8) {
     const batch = artifact.dependencies.slice(start, start + 8);
@@ -90,7 +85,7 @@ export async function matchingArtifactFiles(loaded: LoadedProject, artifact: Bui
       matching.set(uri, old!.fingerprint);
       bytes += old!.size;
       current += 1;
-      report();
+      report(uri);
     }
   }
   return matching.size === total ? matching : undefined;
@@ -120,16 +115,11 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
   let bytes = 0;
   let reusedFiles = 0;
   let reusedBytes = 0;
-  let lastReport = Date.now();
-  let lastCount = 0;
   buildProgress("copy", 0, total);
-  const report = (): void => {
-    const now = Date.now();
-    if (current !== total && current - lastCount < 512 && now - lastReport < 2000) return;
+  // Every input; buildProgress keeps the records to a sane rate.
+  const report = (input: string): void => {
     buildProgress("copy", current, total, bytes, current === total,
-      {files: reusedFiles, bytes: reusedBytes});
-    lastReport = now;
-    lastCount = current;
+      {files: reusedFiles, bytes: reusedBytes}, input);
   };
   // The default locale's program is the default program: the same tens of MB
   // under two paths. Write it once and link the second path to it.
@@ -150,7 +140,7 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
     if (text.length >= 1024 * 1024 && written === undefined) writtenTexts.set(text, destination);
     bytes += Buffer.byteLength(text, "utf8");
     current += 1;
-    report();
+    report(virtualPath);
   }
   // A small batch keeps media copies off the one-file-at-a-time path without
   // opening thousands of files at once. Await every task in a failed batch
@@ -209,7 +199,7 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
       bytes += size;
       if (reused) { reusedFiles += 1; reusedBytes += size; }
       current += 1;
-      report();
+      report(dependency.logicalPath);
     }));
     const failed = results.find((result) => result.status === "rejected");
     if (failed?.status === "rejected") throw failed.reason;
@@ -414,7 +404,7 @@ export async function buildProject(projectArgument: string | undefined, outputAr
     if (matching !== undefined && await retainPublishedDirectoryIfMatching({
       output, projectRoot: loaded.root, protectedPaths,
       onProgress: value => buildProgress(value.phase, value.files, undefined,
-        value.bytes, value.done),
+        value.bytes, value.done, undefined, value.input),
     }, matching, async () => {
       await assertLoadedTextSourcesUnchanged(loaded);
       return true;
@@ -468,11 +458,11 @@ export async function buildProject(projectArgument: string | undefined, outputAr
       if (reuse !== undefined && reused.files > 0 && resolve(reuse.root) !== output)
         await verifiedPublishedInputs(reuse.root,
           (value) => buildProgress(value.phase, value.files, undefined,
-            value.bytes, value.done));
+            value.bytes, value.done, undefined, value.input));
     },
     protectedPaths,
     onProgress: (value) => buildProgress(value.phase, value.files, undefined,
-      value.bytes, value.done)}, async (staging) => {
+      value.bytes, value.done, undefined, value.input)}, async (staging) => {
     reused = await copyRuntimeInputs(loaded, published, staging, reuse,
       reuse !== undefined && resolve(reuse.root) === output ? linkedOutputFiles : undefined,
       transcoded, development && reuse !== undefined && resolve(reuse.root) === output);
@@ -492,7 +482,8 @@ export async function transcodeArtifactMedia(loaded: LoadedProject, artifact: Bu
   const {files, summary} = await transcodeMedia({root: loaded.root, settings,
     dependencies: artifact.dependencies,
     sourcePath: (dependency) => projectFile(loaded.root, dependency.source), tool,
-    onProgress: (phase, current, total, bytes, done) => buildProgress(phase, current, total, bytes, done)});
+    onProgress: (phase, current, total, bytes, done, input) =>
+      buildProgress(phase, current, total, bytes, done, undefined, input)});
   const describe = (label: string, totals: typeof summary.images): string =>
     `${totals.files} ${label} ${mebibytes(totals.inputBytes)} -> ${mebibytes(totals.outputBytes)}`;
   progress({severity: "information", code: "PXCLI1230", phase: "transcode-summary",

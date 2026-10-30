@@ -1,6 +1,6 @@
 // `prismatix verify-package | plan-patch | create-patch | apply-patch`.
 
-import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
+import {diagnostic, printDiagnostics, progress, progressDue} from "../cli/diagnostics.js";
 import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {
@@ -122,6 +122,7 @@ export async function applyPatchCommand(options: Options): Promise<number> {
 }
 
 export function patchProgress(value: DistributionPatchProgress): void {
+  if (!progressDue(value.phase, value.files, undefined, value.done)) return;
   progress({event: "progress", severity: "information", code: "PXCLI1510",
     phase: value.phase, current: value.files, bytes: value.bytes,
     done: value.done,

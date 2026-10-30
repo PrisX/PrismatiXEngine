@@ -2,7 +2,10 @@
 #include <algorithm>
 #include <exception>
 #include <fstream>
+#include <chrono>
 #include <iostream>
+#include <map>
+#include <mutex>
 #include <sstream>
 
 #ifdef _WIN32
@@ -25,7 +28,31 @@ namespace {
 
 std::filesystem::path Utf8Path(const std::string_view value) { return px::PathFromUtf8(value); }
 
+// The SDK reports every input of a long step (each archive entry, each
+// verified resource). The NDJSON stream carries at most ten progress records
+// a second per phase, plus each phase's first and last record and the notes
+// about reused shards, which the CLI reads.
+bool ProgressDue(const px::sdk::PackageEvent& event) {
+    if (event.kind != px::sdk::PackageEventKind::Progress) return true;
+    struct Last {
+        std::chrono::steady_clock::time_point time;
+        std::uint64_t current = 0;
+    };
+    static std::mutex mutex;
+    static std::map<std::string, Last> last;
+    const std::lock_guard lock(mutex);
+    const auto now = std::chrono::steady_clock::now();
+    const auto found = last.find(event.phase);
+    const bool edge = found == last.end() || event.current == 0 || event.current >= event.total ||
+                      event.current < found->second.current ||
+                      event.message.starts_with("Reused unchanged");
+    if (!edge && now - found->second.time < std::chrono::milliseconds(100)) return false;
+    last[event.phase] = {now, event.current};
+    return true;
+}
+
 void Emit(const px::sdk::PackageEvent& event) {
+    if (!ProgressDue(event)) return;
     std::cout << px::sdk::SerializePackageEvent(event) << '\n';
     std::cout.flush();
 }

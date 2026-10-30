@@ -372,6 +372,13 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- `--json` progress follows long steps input by input. Copying, comparing,
+  transcoding and checking an artifact report every file (in a new `input`
+  field) and Story compilation every scene, at most ten records a second per
+  phase with each phase's first and last always present, instead of one
+  record per 512 files or 2 seconds. The Packager reports every archive entry
+  at the same rate, so compressing large media no longer goes quiet for
+  minutes. Existing fields are unchanged ([cli.md](docs/cli.md#progress-records)).
 - Play starts faster: a development pack checks its tools by file identity
   instead of hashing them three times per start (0.5-1 s), the Player creates
   its speech voice only when self-voicing speaks, and stopping a process watch

@@ -23,7 +23,7 @@ export async function augmentCommand(options: Options): Promise<number> {
     const result = await augmentArtifact({projectRoot: location.root,
       artifactRoot: resolve(artifact), manifest, manifestPath,
       onProgress: (value) => buildProgress(value.phase, value.files, undefined,
-        value.bytes, value.done)});
+        value.bytes, value.done, undefined, value.input)});
     writeStdout(machineOutput() ? `${JSON.stringify({augmented: true, ...result})}\n`
       : `Augmented artifact: ${result.artifactRoot} (${result.added} added, ${result.replaced} replaced)\n`);
     return 0;

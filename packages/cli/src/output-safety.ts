@@ -16,13 +16,19 @@ export interface PublishedScanProgress {
   readonly files: number;
   readonly bytes: number;
   readonly done: boolean;
+  /** The file reached last. */
+  readonly input?: string;
 }
+/** Progress callbacks run at most this often (and at each phase's start and end). */
+const progressIntervalMs = 100;
 export interface PublicationProgress {
   readonly phase: "verify-existing" | "clone-existing" | "fingerprint-output" |
     "verify-before-publish" | "verify-reuse-source";
   readonly files: number;
   readonly bytes: number;
   readonly done: boolean;
+  /** The file reached last. */
+  readonly input?: string;
 }
 export interface PublicationOptions {
   output: string;
@@ -204,14 +210,14 @@ async function inventory(root: string, phase?: PublicationProgress["phase"],
   let files = 0;
   let bytes = 0;
   let lastReport = Date.now();
-  let lastFiles = 0;
+  let input: string | undefined;
   const report = (done = false): void => {
     if (phase === undefined || onProgress === undefined) return;
     const now = Date.now();
-    if (!done && files - lastFiles < 512 && now - lastReport < 2000) return;
-    onProgress({phase, files, bytes, done});
+    if (!done && now - lastReport < progressIntervalMs) return;
+    // The closing record sums the phase up; it names no file.
+    onProgress({phase, files, bytes, done, ...(input === undefined || done ? {} : {input})});
     lastReport = now;
-    lastFiles = files;
   };
   if (phase !== undefined && onProgress !== undefined)
     onProgress({phase, files: 0, bytes: 0, done: false});
@@ -261,6 +267,7 @@ async function inventory(root: string, phase?: PublicationProgress["phase"],
             });
         }
         files += 1;
+        input = name;
         report();
       } catch (error) {
         failed = true;
@@ -362,14 +369,13 @@ export async function publishedInputs(output: string,
   const caseFolded = new Set<string>();
   let bytes = 0;
   let lastReport = Date.now();
-  let lastFiles = 0;
   const report = (done = false): void => {
     if (onProgress === undefined) return;
     const now = Date.now();
-    if (!done && inputs.length - lastFiles < 512 && now - lastReport < 2000) return;
-    onProgress({files: inputs.length, bytes, done});
+    if (!done && now - lastReport < progressIntervalMs) return;
+    const input = done ? undefined : inputs.at(-1)?.uri;
+    onProgress({files: inputs.length, bytes, done, ...(input === undefined ? {} : {input})});
     lastReport = now;
-    lastFiles = inputs.length;
   };
   onProgress?.({files: 0, bytes: 0, done: false});
   const visit = async (directory: string): Promise<number> => {

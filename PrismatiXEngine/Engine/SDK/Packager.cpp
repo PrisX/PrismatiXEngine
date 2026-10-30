@@ -375,9 +375,8 @@ bool PreparePackageContent(const PackageRequest& request,
             return false;
         }
         const auto& input = inputs[index];
-        if (!request.looseContent || index % 512 == 0)
-            EmitProgress(request, eventSink, "archive", index, inputs.size(),
-                         "Preparing " + input.input.uri);
+        EmitProgress(request, eventSink, "archive", index, inputs.size(),
+                     "Preparing " + input.input.uri);
         // Publishing defers source hashing until a verified read, archive
         // writing, or whole-shard reuse. JSON bytes also influence package
         // identity, so this read must match the declared fingerprint.
