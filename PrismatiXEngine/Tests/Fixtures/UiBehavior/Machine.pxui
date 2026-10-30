@@ -1,0 +1,831 @@
+{
+  "format": "PrismatiXUIScene",
+  "schemaRevision": 1,
+  "id": "d5f95a37-b550-5574-b4dd-0ac4d05ee1c4",
+  "revision": 1,
+  "name": "Machine",
+  "width": 1280,
+  "height": 720,
+  "rootId": "15252084-2ce6-5016-ba72-db8c1831a8f5",
+  "nodes": [
+    {
+      "id": "15252084-2ce6-5016-ba72-db8c1831a8f5",
+      "parentId": null,
+      "order": 0,
+      "kind": "group",
+      "runtimeType": "Control",
+      "name": "Root",
+      "visible": true,
+      "locked": false,
+      "layout": {
+        "mode": "free",
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 720,
+        "anchorX": 0,
+        "anchorY": 0,
+        "anchorRight": 1,
+        "anchorBottom": 1,
+        "pivotX": 0,
+        "pivotY": 0,
+        "margin": 0,
+        "alignment": "fill",
+        "sizeRule": "fill"
+      },
+      "runtimeProperties": {},
+      "bindings": {}
+    },
+    {
+      "id": "747c7097-cf83-5c8b-8527-49155577627a",
+      "parentId": "15252084-2ce6-5016-ba72-db8c1831a8f5",
+      "order": 0,
+      "kind": "group",
+      "runtimeType": "Control",
+      "name": "Logo",
+      "visible": true,
+      "locked": false,
+      "layout": {
+        "mode": "free",
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 720,
+        "anchorX": 0,
+        "anchorY": 0,
+        "anchorRight": 1,
+        "anchorBottom": 1,
+        "pivotX": 0,
+        "pivotY": 0,
+        "margin": 0,
+        "alignment": "fill",
+        "sizeRule": "fill"
+      },
+      "runtimeProperties": {},
+      "bindings": {}
+    },
+    {
+      "id": "859401b8-1748-56d2-b6e5-b23e904272e3",
+      "parentId": "15252084-2ce6-5016-ba72-db8c1831a8f5",
+      "order": 1,
+      "kind": "button",
+      "runtimeType": "Button",
+      "name": "Start",
+      "visible": true,
+      "locked": false,
+      "layout": {
+        "mode": "free",
+        "x": 100,
+        "y": 100,
+        "width": 200,
+        "height": 60,
+        "anchorX": 0,
+        "anchorY": 0,
+        "anchorRight": 0,
+        "anchorBottom": 0,
+        "pivotX": 0,
+        "pivotY": 0,
+        "margin": 0,
+        "alignment": "start",
+        "sizeRule": "fixed"
+      },
+      "text": "Start",
+      "runtimeProperties": {},
+      "bindings": {}
+    }
+  ],
+  "theme": [],
+  "behaviorGraph": {
+    "nodes": [
+      {
+        "id": "64dd241b-5652-5214-9b30-7b461672b4f5",
+        "kind": "signalEntry",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "8622139b-1df8-5dd5-80ff-bc34ba738e24",
+        "kind": "action",
+        "position": {
+          "x": 280,
+          "y": 0
+        },
+        "properties": {
+          "action": "visualState.set"
+        },
+        "arguments": {
+          "group": "Start.states",
+          "state": "hover"
+        }
+      },
+      {
+        "id": "2be5295f-9e7f-5e31-bd28-e36e8b55d592",
+        "kind": "signalEntry",
+        "position": {
+          "x": 0,
+          "y": 120
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "ea97cc8c-dab4-5aa1-a033-df1967cf3263",
+        "kind": "action",
+        "position": {
+          "x": 280,
+          "y": 120
+        },
+        "properties": {
+          "action": "visualState.set"
+        },
+        "arguments": {
+          "group": "Start.states",
+          "state": "idle"
+        }
+      },
+      {
+        "id": "76a5d844-1360-54de-bc6e-81dd9ee19c66",
+        "kind": "signalEntry",
+        "position": {
+          "x": 0,
+          "y": 240
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "286c8ecb-690b-5e41-a9b5-230b1816daa7",
+        "kind": "action",
+        "position": {
+          "x": 280,
+          "y": 240
+        },
+        "properties": {
+          "action": "visualState.set"
+        },
+        "arguments": {
+          "group": "Start.states",
+          "state": "pressed"
+        }
+      },
+      {
+        "id": "ce76252f-251a-516c-be0e-b21a5f14e9e6",
+        "kind": "signalEntry",
+        "position": {
+          "x": 0,
+          "y": 360
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "452a080d-7bb7-5288-904b-6d1128245f41",
+        "kind": "action",
+        "position": {
+          "x": 280,
+          "y": 360
+        },
+        "properties": {
+          "action": "visualState.set"
+        },
+        "arguments": {
+          "group": "Start.states",
+          "state": "hover"
+        }
+      },
+      {
+        "id": "3e0324c6-ff5b-58db-a073-515cbcbb6495",
+        "kind": "signalEntry",
+        "position": {
+          "x": 0,
+          "y": 480
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "e939b9be-183e-5efe-b7d9-6d7acfb85472",
+        "kind": "setAnimationParameter",
+        "position": {
+          "x": 280,
+          "y": 480
+        },
+        "properties": {
+          "name": "leave",
+          "value": true
+        },
+        "arguments": {}
+      },
+      {
+        "id": "7013dd21-2950-59b5-b9d7-f40581e0a0bb",
+        "kind": "signalEntry",
+        "position": {
+          "x": 0,
+          "y": 600
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "d19e62c0-1497-51f6-9c2f-c55a053a817d",
+        "kind": "compare",
+        "position": {
+          "x": 280,
+          "y": 720
+        },
+        "properties": {
+          "operator": "Equal",
+          "right": "intro"
+        },
+        "arguments": {}
+      },
+      {
+        "id": "5985e8f7-08d8-5664-ac5d-e045fd7b4dc3",
+        "kind": "branch",
+        "position": {
+          "x": 280,
+          "y": 600
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "72cdd77f-07d5-5a49-a199-16143edb47ff",
+        "kind": "delay",
+        "position": {
+          "x": 560,
+          "y": 840
+        },
+        "properties": {
+          "seconds": 0.5
+        },
+        "arguments": {}
+      },
+      {
+        "id": "450c4de7-1c25-545a-a7a7-f86ab0cdcb9f",
+        "kind": "travelAnimationState",
+        "position": {
+          "x": 840,
+          "y": 840
+        },
+        "properties": {
+          "state": "idle"
+        },
+        "arguments": {}
+      },
+      {
+        "id": "bee2003e-ac48-52cb-85a7-f515024973fe",
+        "kind": "signalEntry",
+        "position": {
+          "x": 0,
+          "y": 960
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "2f3dcf53-5d93-58f4-b25c-200295e08eff",
+        "kind": "compare",
+        "position": {
+          "x": 280,
+          "y": 1080
+        },
+        "properties": {
+          "operator": "Equal",
+          "right": "outro"
+        },
+        "arguments": {}
+      },
+      {
+        "id": "0e3da573-329d-5b4c-83ab-37d107eaf2f1",
+        "kind": "branch",
+        "position": {
+          "x": 280,
+          "y": 960
+        },
+        "properties": {},
+        "arguments": {}
+      },
+      {
+        "id": "1c2c3c60-6bcd-5e25-b858-ea0cedc2d71a",
+        "kind": "travelAnimationState",
+        "position": {
+          "x": 560,
+          "y": 1200
+        },
+        "properties": {
+          "state": "done"
+        },
+        "arguments": {}
+      }
+    ],
+    "links": [
+      {
+        "id": "1c593f28-f91e-50b8-bc54-998193a20665",
+        "fromNodeId": "64dd241b-5652-5214-9b30-7b461672b4f5",
+        "fromPin": "out",
+        "toNodeId": "8622139b-1df8-5dd5-80ff-bc34ba738e24",
+        "toPin": "in"
+      },
+      {
+        "id": "70cd701c-f7f0-5000-afe6-696da69abb4b",
+        "fromNodeId": "2be5295f-9e7f-5e31-bd28-e36e8b55d592",
+        "fromPin": "out",
+        "toNodeId": "ea97cc8c-dab4-5aa1-a033-df1967cf3263",
+        "toPin": "in"
+      },
+      {
+        "id": "7a32e292-e0bc-568a-be22-315766c49f44",
+        "fromNodeId": "76a5d844-1360-54de-bc6e-81dd9ee19c66",
+        "fromPin": "out",
+        "toNodeId": "286c8ecb-690b-5e41-a9b5-230b1816daa7",
+        "toPin": "in"
+      },
+      {
+        "id": "41273229-b2f7-5097-af5b-6c0b84abeabe",
+        "fromNodeId": "ce76252f-251a-516c-be0e-b21a5f14e9e6",
+        "fromPin": "out",
+        "toNodeId": "452a080d-7bb7-5288-904b-6d1128245f41",
+        "toPin": "in"
+      },
+      {
+        "id": "4595643b-27e6-5b8b-9cb2-760b709228a1",
+        "fromNodeId": "3e0324c6-ff5b-58db-a073-515cbcbb6495",
+        "fromPin": "out",
+        "toNodeId": "e939b9be-183e-5efe-b7d9-6d7acfb85472",
+        "toPin": "in"
+      },
+      {
+        "id": "a01be4fd-dcbe-5d1f-9a46-b88f0d3984da",
+        "fromNodeId": "7013dd21-2950-59b5-b9d7-f40581e0a0bb",
+        "fromPin": "arg:state",
+        "toNodeId": "d19e62c0-1497-51f6-9c2f-c55a053a817d",
+        "toPin": "left"
+      },
+      {
+        "id": "9db916fc-6ef3-5974-b9e3-25b7bb2bb331",
+        "fromNodeId": "d19e62c0-1497-51f6-9c2f-c55a053a817d",
+        "fromPin": "value",
+        "toNodeId": "5985e8f7-08d8-5664-ac5d-e045fd7b4dc3",
+        "toPin": "condition"
+      },
+      {
+        "id": "77ff7196-1c0e-5650-b072-c71354e3c4f2",
+        "fromNodeId": "7013dd21-2950-59b5-b9d7-f40581e0a0bb",
+        "fromPin": "out",
+        "toNodeId": "5985e8f7-08d8-5664-ac5d-e045fd7b4dc3",
+        "toPin": "in"
+      },
+      {
+        "id": "a63d0e34-f35d-58ef-8801-131675fd99a4",
+        "fromNodeId": "5985e8f7-08d8-5664-ac5d-e045fd7b4dc3",
+        "fromPin": "true",
+        "toNodeId": "72cdd77f-07d5-5a49-a199-16143edb47ff",
+        "toPin": "in"
+      },
+      {
+        "id": "3cea5c7a-ce4d-51d0-95d3-946eda996468",
+        "fromNodeId": "72cdd77f-07d5-5a49-a199-16143edb47ff",
+        "fromPin": "out",
+        "toNodeId": "450c4de7-1c25-545a-a7a7-f86ab0cdcb9f",
+        "toPin": "in"
+      },
+      {
+        "id": "be4c09c8-bb87-5778-85cd-1eff15e72938",
+        "fromNodeId": "bee2003e-ac48-52cb-85a7-f515024973fe",
+        "fromPin": "arg:state",
+        "toNodeId": "2f3dcf53-5d93-58f4-b25c-200295e08eff",
+        "toPin": "left"
+      },
+      {
+        "id": "6b43facc-7ba0-530a-8fd2-83fb2becc9cc",
+        "fromNodeId": "2f3dcf53-5d93-58f4-b25c-200295e08eff",
+        "fromPin": "value",
+        "toNodeId": "0e3da573-329d-5b4c-83ab-37d107eaf2f1",
+        "toPin": "condition"
+      },
+      {
+        "id": "d513a71f-bd58-5502-af72-e15ce8a8cd8f",
+        "fromNodeId": "bee2003e-ac48-52cb-85a7-f515024973fe",
+        "fromPin": "out",
+        "toNodeId": "0e3da573-329d-5b4c-83ab-37d107eaf2f1",
+        "toPin": "in"
+      },
+      {
+        "id": "b2cbce86-0abd-51b8-8690-b156ec24e50c",
+        "fromNodeId": "0e3da573-329d-5b4c-83ab-37d107eaf2f1",
+        "fromPin": "true",
+        "toNodeId": "1c2c3c60-6bcd-5e25-b858-ea0cedc2d71a",
+        "toPin": "in"
+      }
+    ],
+    "groups": [
+      {
+        "id": "267cb585-270e-5329-9d98-3adbab2f6157",
+        "title": "Start: pointerEntered",
+        "bounds": {
+          "x": -40,
+          "y": -40,
+          "width": 600,
+          "height": 180
+        }
+      },
+      {
+        "id": "3d1642b7-a3b2-5810-b24d-b4d4bd58f3ec",
+        "title": "Start: pointerExited",
+        "bounds": {
+          "x": -40,
+          "y": 80,
+          "width": 600,
+          "height": 180
+        }
+      },
+      {
+        "id": "6f54846d-9e62-5fc9-9592-8a04ac2dfe4a",
+        "title": "Start: pointerDown",
+        "bounds": {
+          "x": -40,
+          "y": 200,
+          "width": 600,
+          "height": 180
+        }
+      },
+      {
+        "id": "3d16a419-4e01-5cbf-bf0b-8262f3d7bb0a",
+        "title": "Start: pointerUp",
+        "bounds": {
+          "x": -40,
+          "y": 320,
+          "width": 600,
+          "height": 180
+        }
+      },
+      {
+        "id": "71224b60-e713-543d-9af4-3b8a4a19ef8a",
+        "title": "Start: clicked",
+        "bounds": {
+          "x": -40,
+          "y": 440,
+          "width": 600,
+          "height": 180
+        }
+      },
+      {
+        "id": "f4cce086-6d9c-5a57-a0ae-92c1c55e9454",
+        "title": "State entered",
+        "bounds": {
+          "x": -40,
+          "y": 560,
+          "width": 1160,
+          "height": 420
+        }
+      },
+      {
+        "id": "40bbd034-f579-5a2d-ab7e-c74fd8dd72e8",
+        "title": "State finished",
+        "bounds": {
+          "x": -40,
+          "y": 920,
+          "width": 880,
+          "height": 420
+        }
+      }
+    ]
+  },
+  "behaviorTriggers": [
+    {
+      "id": "ce4f025b-f4c4-5032-9104-80a418f17cc2",
+      "nodeId": "859401b8-1748-56d2-b6e5-b23e904272e3",
+      "signal": "pointerEntered",
+      "entryNodeId": "64dd241b-5652-5214-9b30-7b461672b4f5",
+      "reentry": "restart"
+    },
+    {
+      "id": "2b271b27-6088-52d8-a407-f61b84ab1a5a",
+      "nodeId": "859401b8-1748-56d2-b6e5-b23e904272e3",
+      "signal": "pointerExited",
+      "entryNodeId": "2be5295f-9e7f-5e31-bd28-e36e8b55d592",
+      "reentry": "restart"
+    },
+    {
+      "id": "fac92ad5-c7d6-54aa-8938-16c0e5108e7b",
+      "nodeId": "859401b8-1748-56d2-b6e5-b23e904272e3",
+      "signal": "pointerDown",
+      "entryNodeId": "76a5d844-1360-54de-bc6e-81dd9ee19c66",
+      "reentry": "restart"
+    },
+    {
+      "id": "1d393999-4fe5-5e2a-8b6b-43d3350d4b62",
+      "nodeId": "859401b8-1748-56d2-b6e5-b23e904272e3",
+      "signal": "pointerUp",
+      "entryNodeId": "ce76252f-251a-516c-be0e-b21a5f14e9e6",
+      "reentry": "restart"
+    },
+    {
+      "id": "29d63a57-71b6-5f96-a2e5-c9ccc5fac23d",
+      "nodeId": "859401b8-1748-56d2-b6e5-b23e904272e3",
+      "signal": "clicked",
+      "entryNodeId": "3e0324c6-ff5b-58db-a073-515cbcbb6495",
+      "reentry": "restart"
+    },
+    {
+      "id": "c3a76f40-30ad-5e66-9c54-2c46ba9ff463",
+      "nodeId": "15252084-2ce6-5016-ba72-db8c1831a8f5",
+      "signal": "animationStateEntered",
+      "entryNodeId": "7013dd21-2950-59b5-b9d7-f40581e0a0bb",
+      "reentry": "restart"
+    },
+    {
+      "id": "aa79cf0f-2314-547a-bc76-b110533c17ef",
+      "nodeId": "15252084-2ce6-5016-ba72-db8c1831a8f5",
+      "signal": "animationStateFinished",
+      "entryNodeId": "bee2003e-ac48-52cb-85a7-f515024973fe",
+      "reentry": "allow"
+    }
+  ],
+  "visualStateGroups": [
+    {
+      "id": "Start.states",
+      "defaultState": "idle",
+      "states": [
+        {
+          "id": "idle",
+          "overrides": []
+        },
+        {
+          "id": "hover",
+          "overrides": [
+            {
+              "nodeId": "859401b8-1748-56d2-b6e5-b23e904272e3",
+              "property": "scale",
+              "value": {
+                "type": "vec2",
+                "x": 1.05,
+                "y": 1.05
+              }
+            }
+          ]
+        },
+        {
+          "id": "pressed",
+          "overrides": [
+            {
+              "nodeId": "859401b8-1748-56d2-b6e5-b23e904272e3",
+              "property": "scale",
+              "value": {
+                "type": "vec2",
+                "x": 0.97,
+                "y": 0.97
+              }
+            }
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "from": "idle",
+          "to": "hover",
+          "duration": 0.1,
+          "easing": "easeOut"
+        },
+        {
+          "from": "idle",
+          "to": "pressed",
+          "duration": 0.1,
+          "easing": "easeOut"
+        },
+        {
+          "from": "hover",
+          "to": "idle",
+          "duration": 0.1,
+          "easing": "easeOut"
+        },
+        {
+          "from": "hover",
+          "to": "pressed",
+          "duration": 0.1,
+          "easing": "easeOut"
+        },
+        {
+          "from": "pressed",
+          "to": "idle",
+          "duration": 0.1,
+          "easing": "easeOut"
+        },
+        {
+          "from": "pressed",
+          "to": "hover",
+          "duration": 0.1,
+          "easing": "easeOut"
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "clips": [
+      {
+        "id": "bedb4a01-e059-5c78-804f-1a3a7f03045a",
+        "name": "intro",
+        "duration": 0.2,
+        "loop": false,
+        "tracks": [
+          {
+            "id": "04394d6f-06e8-550b-8765-9d1ddff65564",
+            "nodeId": "747c7097-cf83-5c8b-8527-49155577627a",
+            "property": "opacity",
+            "keys": [
+              {
+                "id": "4b3ce031-32b5-5448-ac8f-e86a85cc0ecd",
+                "time": 0,
+                "value": 0,
+                "easing": "easeOut",
+                "interpolation": "linear"
+              },
+              {
+                "id": "b4e28c09-afd7-56ed-a463-0efa073d19cd",
+                "time": 0.2,
+                "value": 1,
+                "easing": "easeOut",
+                "interpolation": "linear"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "95a846d4-e257-5271-8e0c-c259a4f8117e",
+        "name": "idle",
+        "duration": 0.4,
+        "loop": true,
+        "tracks": [
+          {
+            "id": "fcc46553-8cc7-520c-8c3a-dcd39a2821a8",
+            "nodeId": "747c7097-cf83-5c8b-8527-49155577627a",
+            "property": "scale",
+            "keys": [
+              {
+                "id": "68fd2d72-7d1a-57b7-b739-44cac6740dc7",
+                "time": 0,
+                "value": {
+                  "type": "vec2",
+                  "x": 1,
+                  "y": 1
+                },
+                "easing": "easeInOut",
+                "interpolation": "linear"
+              },
+              {
+                "id": "8a7ead9d-c8eb-5a67-9f46-30d23722fab0",
+                "time": 0.2,
+                "value": {
+                  "type": "vec2",
+                  "x": 1.05,
+                  "y": 1.05
+                },
+                "easing": "easeInOut",
+                "interpolation": "linear"
+              },
+              {
+                "id": "9d367a61-c3d6-5b0d-a8e6-b5b49ae801f0",
+                "time": 0.4,
+                "value": {
+                  "type": "vec2",
+                  "x": 1,
+                  "y": 1
+                },
+                "easing": "easeInOut",
+                "interpolation": "linear"
+              }
+            ]
+          },
+          {
+            "id": "d90d2eff-421a-5cf2-bb74-255da8e79e49",
+            "nodeId": "747c7097-cf83-5c8b-8527-49155577627a",
+            "property": "pivot",
+            "keys": [
+              {
+                "id": "a5a8cd95-21f2-5f5f-851e-2294de321b6f",
+                "time": 0,
+                "value": {
+                  "type": "vec2",
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "easing": "linear",
+                "interpolation": "linear"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "95b3c769-4919-5add-a834-d354fcf832d3",
+        "name": "outro",
+        "duration": 0.2,
+        "loop": false,
+        "tracks": [
+          {
+            "id": "2eba952d-d29a-5e62-bc16-1b4b12b086a1",
+            "nodeId": "747c7097-cf83-5c8b-8527-49155577627a",
+            "property": "opacity",
+            "keys": [
+              {
+                "id": "61548952-87e6-5262-8f19-48ea1cf8f88e",
+                "time": 0,
+                "value": 1,
+                "easing": "easeIn",
+                "interpolation": "linear"
+              },
+              {
+                "id": "c8e8537f-0a36-5107-9aad-8b91d1d96648",
+                "time": 0.2,
+                "value": 0,
+                "easing": "easeIn",
+                "interpolation": "linear"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "6def500f-9098-5144-a90c-20037f1578e4",
+        "name": "done",
+        "duration": 0,
+        "loop": false,
+        "tracks": []
+      }
+    ],
+    "stateMachine": {
+      "entryStateId": "cfc92f7c-4054-587b-bcca-3e2729b9651b",
+      "parameters": [
+        {
+          "id": "092569fd-be69-5bcf-a553-dc34c44d9823",
+          "name": "leave",
+          "type": "trigger",
+          "defaultValue": false
+        }
+      ],
+      "states": [
+        {
+          "id": "cfc92f7c-4054-587b-bcca-3e2729b9651b",
+          "name": "intro",
+          "clipId": "bedb4a01-e059-5c78-804f-1a3a7f03045a",
+          "position": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        {
+          "id": "28dcb48e-6d2e-5463-b070-43fd6d47b90b",
+          "name": "idle",
+          "clipId": "95a846d4-e257-5271-8e0c-c259a4f8117e",
+          "position": {
+            "x": 240,
+            "y": 0
+          }
+        },
+        {
+          "id": "890deb0f-f960-5416-b67a-5a63fece3678",
+          "name": "outro",
+          "clipId": "95b3c769-4919-5add-a834-d354fcf832d3",
+          "position": {
+            "x": 480,
+            "y": 0
+          }
+        },
+        {
+          "id": "51eb0082-847f-5630-850b-cdcd00dcc9de",
+          "name": "done",
+          "clipId": "6def500f-9098-5144-a90c-20037f1578e4",
+          "position": {
+            "x": 720,
+            "y": 0
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "id": "a5051bfc-dec1-5672-adc9-8e94c7ad1374",
+          "fromStateId": "28dcb48e-6d2e-5463-b070-43fd6d47b90b",
+          "toStateId": "890deb0f-f960-5416-b67a-5a63fece3678",
+          "conditions": [
+            {
+              "id": "153a6679-1a4b-59dc-910d-81f1f81c7786",
+              "parameter": "leave",
+              "operator": "triggered",
+              "value": true
+            }
+          ],
+          "hasExitTime": false,
+          "exitTime": 1,
+          "duration": 0,
+          "priority": 0
+        }
+      ]
+    }
+  }
+}

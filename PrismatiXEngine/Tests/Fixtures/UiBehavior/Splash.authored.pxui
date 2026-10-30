@@ -1,0 +1,228 @@
+{
+  "format": "PrismatiXUIScene",
+  "schemaRevision": 1,
+  "id": "7af2c784-9217-5919-aa44-f7b711486856",
+  "revision": 1,
+  "name": "Splash",
+  "width": 1920,
+  "height": 1080,
+  "rootId": "a59e075e-1fb6-53d8-b987-9cab5b80c104",
+  "nodes": [
+    {
+      "id": "a59e075e-1fb6-53d8-b987-9cab5b80c104",
+      "parentId": null,
+      "order": 0,
+      "kind": "group",
+      "runtimeType": "Control",
+      "name": "SplashRoot",
+      "visible": true,
+      "locked": false,
+      "layout": {
+        "mode": "free",
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080,
+        "anchorX": 0,
+        "anchorY": 0,
+        "anchorRight": 1,
+        "anchorBottom": 1,
+        "pivotX": 0,
+        "pivotY": 0,
+        "margin": 0,
+        "alignment": "fill",
+        "sizeRule": "fill"
+      },
+      "runtimeProperties": {},
+      "bindings": {}
+    },
+    {
+      "id": "7cc58ab8-644a-552d-b49e-e6eb965c57fc",
+      "parentId": "a59e075e-1fb6-53d8-b987-9cab5b80c104",
+      "order": 0,
+      "kind": "control",
+      "runtimeType": "ColorRect",
+      "name": "Backdrop",
+      "visible": true,
+      "locked": false,
+      "layout": {
+        "mode": "free",
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080,
+        "anchorX": 0,
+        "anchorY": 0,
+        "anchorRight": 1,
+        "anchorBottom": 1,
+        "pivotX": 0,
+        "pivotY": 0,
+        "margin": 0,
+        "alignment": "fill",
+        "sizeRule": "fill"
+      },
+      "runtimeProperties": {
+        "color": {
+          "type": "color",
+          "value": "#000000FF"
+        },
+        "mouseFilter": "Ignore"
+      },
+      "bindings": {}
+    },
+    {
+      "id": "a3c38252-10e1-5f25-8e36-9a46aa89ffec",
+      "parentId": "a59e075e-1fb6-53d8-b987-9cab5b80c104",
+      "order": 1,
+      "kind": "group",
+      "runtimeType": "Control",
+      "name": "Logo",
+      "visible": true,
+      "locked": false,
+      "layout": {
+        "mode": "free",
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080,
+        "anchorX": 0,
+        "anchorY": 0,
+        "anchorRight": 1,
+        "anchorBottom": 1,
+        "pivotX": 0,
+        "pivotY": 0,
+        "margin": 0,
+        "alignment": "fill",
+        "sizeRule": "fill"
+      },
+      "runtimeProperties": {},
+      "bindings": {}
+    },
+    {
+      "id": "79c273dd-626f-5090-8439-38cc7e9477e9",
+      "parentId": "a3c38252-10e1-5f25-8e36-9a46aa89ffec",
+      "order": 0,
+      "kind": "image",
+      "runtimeType": "TextureRect",
+      "name": "LogoImage",
+      "visible": true,
+      "locked": false,
+      "layout": {
+        "mode": "free",
+        "x": 448,
+        "y": 380,
+        "width": 1024,
+        "height": 320,
+        "anchorX": 0,
+        "anchorY": 0,
+        "anchorRight": 0,
+        "anchorBottom": 0,
+        "pivotX": 0,
+        "pivotY": 0,
+        "margin": 0,
+        "alignment": "start",
+        "sizeRule": "fixed"
+      },
+      "runtimeProperties": {
+        "path": "Content/UI/PrismatiX/PrismatiXEngine_Logo.png",
+        "scaleMode": "Fit"
+      },
+      "bindings": {}
+    }
+  ],
+  "theme": [],
+  "behaviorGraph": {
+    "nodes": [],
+    "links": [],
+    "groups": []
+  },
+  "behaviorTriggers": [],
+  "visualStateGroups": [],
+  "animations": {
+    "clips": [
+      {
+        "id": "1bff1faa-a0bf-5814-b1e5-eb994528353b",
+        "name": "enter",
+        "duration": 0.6,
+        "loop": false,
+        "tracks": [
+          {
+            "id": "354a0305-8b50-56fe-aa6a-df88375dd45d",
+            "nodeId": "a3c38252-10e1-5f25-8e36-9a46aa89ffec",
+            "property": "opacity",
+            "keys": [
+              {
+                "id": "8662131d-2597-5458-b9cd-6a9a9e19e48d",
+                "time": 0,
+                "value": 0,
+                "easing": "linear",
+                "interpolation": "linear"
+              },
+              {
+                "id": "21a0f70d-22e7-5ad9-8824-16220d4e4d40",
+                "time": 0.6,
+                "value": 1,
+                "easing": "linear",
+                "interpolation": "linear"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "98755d21-fcad-54f7-bb70-64a479180c9e",
+        "name": "exit",
+        "duration": 0.7,
+        "loop": false,
+        "tracks": [
+          {
+            "id": "4ae14ea1-15e6-56a1-8124-b42773ec17df",
+            "nodeId": "a3c38252-10e1-5f25-8e36-9a46aa89ffec",
+            "property": "opacity",
+            "keys": [
+              {
+                "id": "2d44d0d1-0777-58a7-b286-f18cea9b6cfa",
+                "time": 0,
+                "value": 1,
+                "easing": "linear",
+                "interpolation": "linear"
+              },
+              {
+                "id": "ac9a0016-b835-517e-979c-30125e849d84",
+                "time": 0.7,
+                "value": 0,
+                "easing": "linear",
+                "interpolation": "linear"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "stateMachine": {
+      "entryStateId": "24b715cc-7b16-5f98-9860-d3407fe3d16e",
+      "parameters": [],
+      "states": [
+        {
+          "id": "24b715cc-7b16-5f98-9860-d3407fe3d16e",
+          "name": "enter",
+          "clipId": "1bff1faa-a0bf-5814-b1e5-eb994528353b",
+          "position": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        {
+          "id": "cac8015f-8b56-568b-b13d-29eca5fd16c2",
+          "name": "exit",
+          "clipId": "98755d21-fcad-54f7-bb70-64a479180c9e",
+          "position": {
+            "x": 240,
+            "y": 0
+          }
+        }
+      ],
+      "transitions": []
+    }
+  }
+}
