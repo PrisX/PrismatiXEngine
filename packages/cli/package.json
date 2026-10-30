@@ -46,7 +46,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node ../authoring-sdk/dist/src/build-freshness.js --stamp .",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node ../authoring-sdk/dist/src/build-freshness.js --stamp .",
     "test": "node --import ./dist/test/headless.js --test dist/test/*.test.js",
     "docs": "node scripts/generate-cli-docs.mjs"
   },
