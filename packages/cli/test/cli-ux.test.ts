@@ -205,21 +205,22 @@ test("completion scripts name every command and parse in the shells installed he
       assert.ok(script.includes("web-renderer") && script.includes("webgpu"), `${shell} completes option values`);
       const file = join(directory, `prismatix.${shell}`);
       await writeFile(file, script, "utf8");
-      const checker = shell === "bash" ? ["bash", ["-n", file]] : shell === "zsh" ? ["zsh", ["-n", file]]
+      // bash gets the script on stdin: the bash found on a Windows PATH may be WSL's, which cannot read a Windows path.
+      const checker = shell === "bash" ? ["bash", ["-n"]] : shell === "zsh" ? ["zsh", ["-n", file]]
         : shell === "fish" ? ["fish", ["--no-execute", file]]
         : ["pwsh", ["-NoProfile", "-NonInteractive", "-Command",
           `$errors = $null; [System.Management.Automation.Language.Parser]::ParseFile('${file.replaceAll("'", "''")}', [ref]$null, [ref]$errors) | Out-Null; if ($errors.Count) { $errors | ForEach-Object { $_.Message }; exit 1 }`]];
-      const result = spawnSync(checker[0] as string, checker[1] as string[], {encoding: "utf8"});
+      const result = spawnSync(checker[0] as string, checker[1] as string[], {encoding: "utf8", ...(shell === "bash" ? {input: script} : {})});
       if (result.error !== undefined) continue; // That shell is not installed here.
       assert.equal(result.status, 0, `${shell}: ${result.stdout}${result.stderr}`);
     }
     // bash completes commands, options, choices and subcommands.
-    const bash = join(directory, "prismatix.bash");
+    const bash = completionScript("bash");
     const complete = (line: string): string[] => {
       const words = line.split(" ");
-      const script = `source '${bash.replaceAll("\\", "/")}'; COMP_WORDS=(${words.map((word) => `'${word}'`).join(" ")}); ` +
-        `COMP_CWORD=${words.length - 1}; _prismatix; printf '%s\\n' "\${COMPREPLY[@]}"`;
-      const result = spawnSync("bash", ["-c", script], {encoding: "utf8"});
+      const script = `${bash}\nCOMP_WORDS=(${words.map((word) => `'${word}'`).join(" ")}); ` +
+        `COMP_CWORD=${words.length - 1}; _prismatix; printf '%s\\n' "\${COMPREPLY[@]}"\n`;
+      const result = spawnSync("bash", ["-s"], {encoding: "utf8", input: script});
       return result.error === undefined ? result.stdout.split("\n").filter(Boolean) : ["skip"];
     };
     const values = complete("prismatix pack --web-renderer ");

@@ -387,12 +387,15 @@ test("signtool signs a real executable with a throwaway certificate (Windows)", 
     const thumbprint = new X509Certificate(await readFile(certificate)).fingerprint.replaceAll(":", "");
     // PowerShell can print nothing when a busy machine (the full parallel
     // suite) starves its start-up; ask again before concluding anything.
+    // Run from PowerShell 7, Windows PowerShell inherits its module path and
+    // cannot load its own Security module; let it find its own.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"));
     const query = (path: string) => {
       let last = "";
       for (let attempt = 0; attempt < 4; attempt++) {
         const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
           `$s = Get-AuthenticodeSignature -LiteralPath '${path.replaceAll("'", "''")}'; "$($s.Status)|$($s.SignerCertificate.Thumbprint)"`],
-        {encoding: "utf8", timeout: 60_000});
+        {encoding: "utf8", timeout: 60_000, env});
         last = `${result.stdout ?? ""}`.trim();
         if (/^[A-Za-z]+\|/u.test(last)) return last;
         last = `${last} ${result.stderr ?? ""} ${result.error ?? ""}`.trim();
