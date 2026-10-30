@@ -384,9 +384,47 @@ bool IsOverlayMetadataFile(const std::string_view uri) {
             uri.ends_with(".json"));
 }
 
+// Package/runtime-identity.json of a distribution's data root. Distributions
+// packed before the record existed have none; a damaged one is Invalid and
+// never matches.
+struct RecordedRuntime {
+    enum class State { Absent, Invalid, Present } state = State::Absent;
+    sdk::detail::PackageRuntimeIdentity identity;
+};
+
+RecordedRuntime ReadRecordedRuntime(const std::filesystem::path& root) {
+    const auto path =
+        root / px::PathFromUtf8(sdk::detail::kRuntimeIdentityUri);
+    std::error_code error;
+    const auto status = std::filesystem::symlink_status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found)
+        return {};
+    const auto text = ReadBoundedRegularFile(path, 256ull * 1024ull);
+    auto identity = text ? sdk::detail::ParsePackageRuntimeIdentity(*text)
+                         : std::nullopt;
+    if (!identity) return {.state = RecordedRuntime::State::Invalid};
+    return {.state = RecordedRuntime::State::Present,
+            .identity = std::move(*identity)};
+}
+
+// The data-root files the record identifies: the laid-out Player when it sits
+// in the data root (flat layouts) and the runtime libraries beside it or in
+// lib/ (Linux). Branding and code signing change their bytes, so two
+// distributions with the same record compare the record, not these files.
+bool RecordedRuntimeBinary(const std::string_view uri,
+                           const sdk::detail::PackageRuntimeIdentity& runtime) {
+    if (uri == runtime.executable || uri == runtime.player.file) return true;
+    const auto name = uri.starts_with("lib/") ? uri.substr(4) : uri;
+    if (name.find('/') != std::string_view::npos) return false;
+    return std::ranges::any_of(runtime.libraries, [&](const auto& library) {
+        return library.file == name;
+    });
+}
+
 std::optional<std::map<std::string, std::string>> StaticDistributionFiles(
     const std::filesystem::path& root,
-    const sdk::detail::PackageManifest& manifest) {
+    const sdk::detail::PackageManifest& manifest,
+    const sdk::detail::PackageRuntimeIdentity* recordedRuntime = nullptr) {
     std::set<std::string> archives;
     for (const auto& mount : manifest.archives) archives.insert(mount.file);
     std::map<std::string, std::string> files;
@@ -403,7 +441,9 @@ std::optional<std::map<std::string, std::string>> StaticDistributionFiles(
         if (!std::filesystem::is_regular_file(status)) return std::nullopt;
         const auto uri = px::PathToUtf8(
             iterator->path().lexically_relative(root));
-        if (archives.contains(uri) || IsOverlayMetadataFile(uri)) continue;
+        if (archives.contains(uri) || IsOverlayMetadataFile(uri) ||
+            (recordedRuntime && RecordedRuntimeBinary(uri, *recordedRuntime)))
+            continue;
         const auto fingerprint = FingerprintRegularFile(iterator->path());
         if (!fingerprint || !files.emplace(uri, *fingerprint).second)
             return std::nullopt;
@@ -536,10 +576,45 @@ bool RuntimeInputNamesStillMatch(
 }
 #endif
 
+// The Player and every runtime library beside it are the runtime the record
+// names, byte for byte.
+bool PlayerMatchesRecordedRuntime(
+    const std::filesystem::path& playerExecutable,
+    const sdk::detail::PackageRuntimeIdentity& runtime) {
+    if (FingerprintRegularFile(playerExecutable) != runtime.player.sha256)
+        return false;
+    const auto directory = playerExecutable.parent_path();
+    for (const auto& library : runtime.libraries)
+        if (FingerprintRegularFile(directory / px::PathFromUtf8(library.file)) !=
+            library.sha256)
+            return false;
+    std::error_code error;
+    for (std::filesystem::directory_iterator iterator(directory, error);
+         !error && iterator != std::filesystem::directory_iterator();
+         iterator.increment(error)) {
+        if (!PackagedRuntimeLibrary(iterator->path())) continue;
+        const auto name = px::PathToUtf8(iterator->path().filename());
+        if (std::ranges::none_of(runtime.libraries, [&](const auto& library) {
+                return library.file == name;
+            }))
+            return false;
+    }
+    return !error;
+}
+
 bool RuntimeInputsMatchBase(
     const std::filesystem::path& base,
     const sdk::detail::PackageManifest& manifest,
     const std::filesystem::path& playerExecutable) {
+    // A distribution records the runtime it was packed with: its shipped
+    // executable is branded (and sits outside this data root, in front of the
+    // Windows engine folder) and its binaries may be signed, so only
+    // distributions without the record compare the shipped files.
+    const auto recorded = ReadRecordedRuntime(base);
+    if (recorded.state == RecordedRuntime::State::Invalid) return false;
+    if (recorded.state == RecordedRuntime::State::Present)
+        return PlayerMatchesRecordedRuntime(playerExecutable,
+                                            recorded.identity);
     const auto baseFiles = StaticDistributionFiles(base, manifest);
     if (!baseFiles) return false;
     const auto playerName = px::PathToUtf8(playerExecutable.filename());
@@ -1337,9 +1412,20 @@ PackageOverlayBuildResult CreatePackageOverlay(
         ParseIndexedResources(*targetIndexText, targetParsed.manifest);
     if (!baseEntries || !targetEntries)
         return fail("A distribution content index changed after verification");
-    const auto baseStatic = StaticDistributionFiles(base, baseParsed.manifest);
-    const auto targetStatic =
-        StaticDistributionFiles(target, targetParsed.manifest);
+    // Distributions that record the same runtime compare that record (it is
+    // one of the static files) instead of their branded or signed binaries.
+    const auto baseRuntime = ReadRecordedRuntime(base);
+    const auto targetRuntime = ReadRecordedRuntime(target);
+    const bool sameRecordedRuntime =
+        baseRuntime.state == RecordedRuntime::State::Present &&
+        targetRuntime.state == RecordedRuntime::State::Present &&
+        baseRuntime.identity == targetRuntime.identity;
+    const auto* recordedRuntime =
+        sameRecordedRuntime ? &baseRuntime.identity : nullptr;
+    const auto baseStatic =
+        StaticDistributionFiles(base, baseParsed.manifest, recordedRuntime);
+    const auto targetStatic = StaticDistributionFiles(
+        target, targetParsed.manifest, recordedRuntime);
     if (!baseStatic || !targetStatic || *baseStatic != *targetStatic)
         return fail("Player/runtime files differ; a content-only overlay cannot update them");
 
@@ -1478,8 +1564,10 @@ PackageOverlayBuildResult CreatePackageOverlay(
     if (!verified.valid || verified.changedResources != changed.size() ||
         verified.tombstones.size() != removed)
         return fail("Created overlay failed verification: " + verified.error);
-    if (StaticDistributionFiles(base, baseParsed.manifest) != baseStatic ||
-        StaticDistributionFiles(target, targetParsed.manifest) != targetStatic)
+    if (StaticDistributionFiles(base, baseParsed.manifest, recordedRuntime) !=
+            baseStatic ||
+        StaticDistributionFiles(target, targetParsed.manifest,
+                                recordedRuntime) != targetStatic)
         return fail("Distribution runtime files changed during overlay creation");
     if (ReadBoundedRegularFile(base / "Package/manifest.json",
                                4ull * 1024ull * 1024ull) != baseManifestBefore ||
@@ -1669,7 +1757,12 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
 #endif
     if (!RuntimeInputsMatchBase(base, installedBaseParsed.manifest,
                                 playerExecutable))
-        return fail("Player or runtime libraries differ from the base distribution");
+        return fail(
+            ReadRecordedRuntime(base).state == RecordedRuntime::State::Absent
+                ? "Player or runtime libraries differ from the base distribution, "
+                  "which does not record the runtime it was packed with; repack "
+                  "it with this Packager"
+                : "Player or runtime libraries differ from the base distribution");
 
     std::vector<IndexedResource> changed;
     for (const auto& [uri, resource] : *targetEntries) {

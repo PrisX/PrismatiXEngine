@@ -1,0 +1,728 @@
+#include "Engine/Script/JavaScriptHostInternal.h"
+
+// The engine operations scripts call (ctx.*) and their journal.
+
+namespace px::script {
+
+namespace {
+
+// ReadResourceBytes refuses larger files.
+constexpr std::size_t kResourceBytesLimit = 64U * 1024U * 1024U;
+
+std::uint64_t SplitMix64(std::uint64_t& state) {
+    std::uint64_t value = (state += 0x9e3779b97f4a7c15ULL);
+    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+    return value ^ (value >> 31);
+}
+
+std::string_view CapabilityForOperation(const std::string_view operation) {
+    if (operation.starts_with("route.")) return "ui";
+    if (operation.starts_with("audio.") || operation == "await.audio" ||
+        operation == "wait.audio")
+        return "audio";
+    if (operation.starts_with("animation.")) return "animation";
+    if (operation.starts_with("video.") || operation == "await.video" ||
+        operation == "wait.video")
+        return "video";
+    if (operation.starts_with("save.")) return "persistence";
+    if (operation == "renderer.upsert" || operation == "renderer.remove" ||
+        operation == "renderer.clear")
+        return "render";
+    // Existing raw pointer access remains part of the legacy runtime
+    // capability. Only the new device-neutral action surface requires input.
+    if (operation == "input.actionPressed" || operation == "input.actionDown")
+        return "input";
+    return "runtime";
+}
+
+}  // namespace
+
+JSValue JavaScriptHost::Impl::CreatePromiseWait(WaitToken wait) {
+    // A handler that is being cancelled cannot start another wait: the
+    // wait throws the same AbortError, so `finally` keeps unwinding.
+    if (!JS_IsUndefined(cancellationError))
+        return JS_Throw(context, JS_DupValue(context, cancellationError));
+    if (!acceptingPromiseWait)
+        return JS_ThrowTypeError(
+            context,
+            "Wait operations are only valid inside an invoked async command or Action");
+    if (createdPromiseWait)
+        return JS_ThrowTypeError(
+            context,
+            "Only one unresolved engine wait may be created at an async boundary");
+    JSValue resolvingFunctions[2] = {JS_UNDEFINED, JS_UNDEFINED};
+    JSValue promise = JS_NewPromiseCapability(context, resolvingFunctions);
+    if (JS_IsException(promise)) return promise;
+    createdPromiseWait = PromiseWaitCapability{
+        .wait = std::move(wait), .resolve = resolvingFunctions[0],
+        .reject = resolvingFunctions[1]};
+    return promise;
+}
+
+JSValue JavaScriptHost::Impl::RuntimeOperationLive(
+    const std::string_view operation, const int count, JSValueConst* values) {
+    const auto capability = CapabilityForOperation(operation);
+    if (!HasCapability(capability))
+        return PermissionDenied(capability, operation);
+    std::string first;
+    std::string second;
+    std::int64_t integer = 0;
+
+    if (operation == "debug.point") {
+        if (!StringArgument(count, values, 0, first) ||
+            !IntegerArgument(count, values, 1, integer) || integer <= 0 ||
+            integer > std::numeric_limits<int>::max())
+            return JS_ThrowTypeError(
+                context, "DebugPoint requires a source path and positive line");
+        const std::string source = NormalizeDebugSource(std::move(first));
+        std::string reason;
+        if (!ShouldPauseAt(source, static_cast<int>(integer), reason))
+            return JS_NewSettledPromise(context, false, JS_UNDEFINED);
+        if (!acceptingPromiseWait)
+            return JS_ThrowTypeError(
+                context,
+                "DebugPoint can only pause inside an invoked async command or Action");
+        std::string function;
+        if (count >= 4 && !JS_IsUndefined(values[3]) &&
+            !StringArgument(count, values, 3, function))
+            return JS_ThrowTypeError(context,
+                                      "DebugPoint function must be a string");
+        const JSValueConst locals = count >= 3 ? values[2] : JS_UNDEFINED;
+        if (!JS_IsUndefined(locals) && !JS_IsObject(locals))
+            return JS_ThrowTypeError(context,
+                                      "DebugPoint locals must be an object");
+        CaptureDebugPoint(source, static_cast<int>(integer), locals,
+                          std::move(function), std::move(reason));
+        return CreatePromiseWait({.kind = "debug"});
+    }
+    if (operation == "await.timer") {
+        double seconds = 0.0;
+        if (!NumberArgument(count, values, 0, seconds) || seconds < 0.0 ||
+            seconds > std::numeric_limits<float>::max())
+            return JS_ThrowRangeError(context,
+                                      "AwaitSeconds requires non-negative seconds");
+        JSValue token = JS_NewObject(context);
+        JS_SetPropertyStr(context, token, "kind",
+                          JS_NewString(context, "timer"));
+        JS_SetPropertyStr(context, token, "seconds",
+                          JS_NewFloat64(context, seconds));
+        return token;
+    }
+    if (operation == "await.animation") {
+        if (!IntegerArgument(count, values, 0, integer) || integer < 0)
+            return JS_ThrowRangeError(context,
+                                      "AwaitAnimation requires a valid handle");
+        JSValue token = JS_NewObject(context);
+        JS_SetPropertyStr(context, token, "kind",
+                          JS_NewString(context, "animation"));
+        JS_SetPropertyStr(context, token, "handle",
+                          JS_NewInt64(context, integer));
+        return token;
+    }
+    if (operation == "await.screenEffect") {
+        if (!IntegerArgument(count, values, 0, integer) || integer < 0)
+            return JS_ThrowRangeError(
+                context, "AwaitScreenEffect requires a valid handle");
+        JSValue token = JS_NewObject(context);
+        JS_SetPropertyStr(context, token, "kind",
+                          JS_NewString(context, "screen-effect"));
+        JS_SetPropertyStr(context, token, "handle",
+                          JS_NewInt64(context, integer));
+        return token;
+    }
+    if (operation == "await.video") {
+        if (!IntegerArgument(count, values, 0, integer) || integer <= 0)
+            return JS_ThrowRangeError(context,
+                                      "AwaitVideo requires a valid handle");
+        JSValue token = JS_NewObject(context);
+        JS_SetPropertyStr(context, token, "kind",
+                          JS_NewString(context, "video"));
+        JS_SetPropertyStr(context, token, "handle",
+                          JS_NewInt64(context, integer));
+        return token;
+    }
+    if (operation == "await.audio") {
+        if (!IntegerArgument(count, values, 0, integer) || integer <= 0)
+            return JS_ThrowRangeError(context,
+                                      "AwaitAudio requires a valid handle");
+        JSValue token = JS_NewObject(context);
+        JS_SetPropertyStr(context, token, "kind",
+                          JS_NewString(context, "audio"));
+        JS_SetPropertyStr(context, token, "handle",
+                          JS_NewInt64(context, integer));
+        return token;
+    }
+    if (operation == "wait.timer") {
+        double seconds = 0.0;
+        if (!NumberArgument(count, values, 0, seconds) || seconds < 0.0 ||
+            seconds > std::numeric_limits<float>::max())
+            return JS_ThrowRangeError(context,
+                                      "WaitSeconds requires non-negative seconds");
+        return CreatePromiseWait(
+            {.kind = "timer",
+             .remainingSeconds = static_cast<float>(seconds)});
+    }
+    if (operation == "wait.dialogue") {
+        if (!activeCommand)
+            return JS_ThrowTypeError(context,
+                                      "Say is only valid inside a Story command callback");
+        return CreatePromiseWait({.kind = "dialogue"});
+    }
+    if (operation == "wait.animation") {
+        if (!IntegerArgument(count, values, 0, integer) || integer < 0)
+            return JS_ThrowRangeError(context,
+                                      "WaitAnimation requires a valid handle");
+        return CreatePromiseWait(
+            {.kind = "animation",
+             .handle = static_cast<std::uint64_t>(integer)});
+    }
+    if (operation == "wait.screenEffect") {
+        if (!IntegerArgument(count, values, 0, integer) || integer < 0)
+            return JS_ThrowRangeError(
+                context, "WaitScreenEffect requires a valid handle");
+        return CreatePromiseWait(
+            {.kind = "screen-effect",
+             .handle = static_cast<std::uint64_t>(integer)});
+    }
+    if (operation == "wait.video") {
+        if (!IntegerArgument(count, values, 0, integer) || integer <= 0)
+            return JS_ThrowRangeError(context,
+                                      "WaitVideo requires a valid handle");
+        return CreatePromiseWait(
+            {.kind = "video",
+             .handle = static_cast<std::uint64_t>(integer)});
+    }
+    if (operation == "wait.audio") {
+        if (!IntegerArgument(count, values, 0, integer) || integer <= 0)
+            return JS_ThrowRangeError(context,
+                                      "WaitAudio requires a valid handle");
+        return CreatePromiseWait(
+            {.kind = "audio",
+             .handle = static_cast<std::uint64_t>(integer)});
+    }
+    if (operation == "variables.get") {
+        if (!services.variables)
+            return JS_ThrowInternalError(context, "VariableStore is unavailable");
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "GetVariable requires a name");
+        const auto* value = services.variables->GetValue(first);
+        return value ? ToJavaScript(*value) : JS_UNDEFINED;
+    }
+    if (operation == "variables.set") {
+        if (!services.variables)
+            return JS_ThrowInternalError(context, "VariableStore is unavailable");
+        if (!StringArgument(count, values, 0, first) || count < 2)
+            return JS_ThrowTypeError(context, "SetVariable requires a name and value");
+        auto value = FromJavaScript(values[1]);
+        if (!value)
+            return JS_ThrowTypeError(context, "SetVariable received an unsupported value");
+        std::string scope = "session";
+        if (count >= 3 && !JS_IsUndefined(values[2]) &&
+            !StringArgument(count, values, 2, scope))
+            return JS_ThrowTypeError(context, "SetVariable scope must be a string");
+        vn::VariableScope selected = vn::VariableScope::Session;
+        if (scope == "profile") selected = vn::VariableScope::Profile;
+        else if (scope != "session")
+            return JS_ThrowRangeError(context, "unknown variable scope: %s", scope.c_str());
+        services.variables->SetValue(first, std::move(*value), selected);
+        return JS_UNDEFINED;
+    }
+    if (operation == "resource.exists") {
+        if (!services.vfs) return JS_ThrowInternalError(context, "VFS is unavailable");
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "ResourceExists requires a path");
+        return JS_NewBool(context, services.vfs->Exists(first));
+    }
+    if (operation == "resource.readText") {
+        if (!services.vfs) return JS_ThrowInternalError(context, "VFS is unavailable");
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "ReadResourceText requires a path");
+        const auto text = services.vfs->ReadText(first);
+        if (!text) return JS_ThrowReferenceError(context, "resource was not found: %s", first.c_str());
+        return JS_NewStringLen(context, text->data(), text->size());
+    }
+    if (operation == "resource.readBytes") {
+        if (!services.vfs) return JS_ThrowInternalError(context, "VFS is unavailable");
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "ReadResourceBytes requires a path");
+        const auto stream = services.vfs->Open(first);
+        if (!stream) return JS_ThrowReferenceError(context, "resource was not found: %s", first.c_str());
+        if (stream->Size() > kResourceBytesLimit)
+            return ThrowCoded(true, "PXJS7804", "ReadResourceBytes reads files of at most " +
+                                                    std::to_string(kResourceBytesLimit / (1024U * 1024U)) +
+                                                    " MiB: " + first);
+        const auto bytes = services.vfs->Read(first);
+        if (!bytes) return JS_ThrowReferenceError(context, "resource was not found: %s", first.c_str());
+        return JS_NewUint8ArrayCopy(context, bytes->data(), bytes->size());
+    }
+    if (operation == "random.next") {
+        // 53 random bits as a number in [0, 1). The draw is journaled
+        // like any engine operation; the generator state is saved.
+        const std::uint64_t bits = SplitMix64(RandomState()) >> 11;
+        randomUsed = true;
+        return JS_NewFloat64(context, static_cast<double>(bits) * 0x1.0p-53);
+    }
+    if (operation.starts_with("route.")) {
+        if (!services.routes)
+            return JS_ThrowInternalError(context, "UIRouter is unavailable");
+        const auto parseTransition = [&](const int index)
+            -> std::optional<ui::RouteTransition> {
+            ui::RouteTransition transition;
+            if (index >= count || JS_IsUndefined(values[index]) ||
+                JS_IsNull(values[index]))
+                return transition;
+            if (!JS_IsObject(values[index])) return std::nullopt;
+            if (const auto preset = StringProperty(values[index], "preset"))
+                transition.preset = *preset;
+            if (const auto duration =
+                    NumberProperty(values[index], "durationSeconds"))
+                transition.durationSeconds = static_cast<float>(*duration);
+            else if (const auto legacyDuration =
+                         NumberProperty(values[index], "duration"))
+                transition.durationSeconds = static_cast<float>(*legacyDuration);
+            return transition;
+        };
+        if (operation == "route.defaultTransition") {
+            if (!StringArgument(count, values, 0, first) ||
+                !StringArgument(count, values, 1, second))
+                return JS_ThrowTypeError(
+                    context,
+                    "SetRouteTransition requires outgoing and incoming routes");
+            const auto transition = parseTransition(2);
+            if (!transition || transition->preset.empty())
+                return JS_ThrowTypeError(
+                    context,
+                    "SetRouteTransition requires a preset transition object");
+            const Status status = services.routes->SetDefaultTransition(
+                first, second, *transition);
+            if (!status)
+                return JS_ThrowTypeError(
+                    context, "%s",
+                    diag::Describe(status.Diagnostics().front()).c_str());
+            return JS_TRUE;
+        }
+        if (operation == "route.back" || operation == "route.closeModal") {
+            const auto transition = parseTransition(0);
+            if (!transition)
+                return JS_ThrowTypeError(
+                    context, "route transition must be an object");
+            const Status status = operation == "route.back"
+                                      ? services.routes->Back(*transition)
+                                      : services.routes->CloseModal(*transition);
+            if (!status)
+                return JS_ThrowInternalError(
+                    context, "%s",
+                    diag::Describe(status.Diagnostics().front()).c_str());
+            return JS_TRUE;
+        }
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "route operation requires a route id");
+        const auto transition = parseTransition(1);
+        if (!transition)
+            return JS_ThrowTypeError(context,
+                                     "route transition must be an object");
+        Status status;
+        if (operation == "route.push")
+            status = services.routes->Push(first, *transition);
+        else if (operation == "route.replace")
+            status = services.routes->Replace(first, *transition);
+        else if (operation == "route.showModal")
+            status = services.routes->ShowModal(first, *transition);
+        else return JS_ThrowRangeError(context, "unknown route operation");
+        if (!status)
+            return JS_ThrowInternalError(context, "%s",
+                diag::Describe(status.Diagnostics().front()).c_str());
+        return JS_TRUE;
+    }
+    if (operation.starts_with("profile.")) {
+        if (!services.profile)
+            return JS_ThrowInternalError(context, "GlobalProfile is unavailable");
+        if (operation == "profile.clearCount")
+            return JS_NewInt32(context, services.profile->ClearCount());
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "profile operation requires an id");
+        if (operation == "profile.hasSeen")
+            return JS_NewBool(context, services.profile->HasSeen(first));
+        if (operation == "profile.markSeen") {
+            services.profile->MarkSeen(first);
+            return JS_UNDEFINED;
+        }
+        if (operation == "profile.cgUnlocked")
+            return JS_NewBool(context, services.profile->CGUnlocked(first));
+        if (operation == "profile.sceneUnlocked")
+            return JS_NewBool(context, services.profile->SceneUnlocked(first));
+        if (operation == "profile.unlockCG") {
+            services.profile->UnlockCG(first);
+            return JS_UNDEFINED;
+        }
+        if (operation == "profile.unlockScene") {
+            services.profile->UnlockScene(first);
+            return JS_UNDEFINED;
+        }
+        return JS_ThrowRangeError(context, "unknown profile operation");
+    }
+    if (operation.starts_with("model.")) {
+        std::function<Variant()>* query = nullptr;
+        const char* unavailable = "VN model service is unavailable";
+        if (operation == "model.dialogue")
+            query = &services.queryDialogue;
+        else if (operation == "model.choices")
+            query = &services.queryChoices;
+        else if (operation == "model.backlog")
+            query = &services.queryBacklog;
+        else if (operation == "model.settings")
+            query = &services.querySettings;
+        else
+            return JS_ThrowRangeError(context, "unknown VN model operation");
+        if (!*query) return JS_ThrowInternalError(context, "%s", unavailable);
+        Variant snapshot = (*query)();
+        if (!IsJsonValue(snapshot))
+            return JS_ThrowInternalError(
+                context, "VN model service returned a non-JSON value");
+        return ToJavaScript(snapshot);
+    }
+    if (operation == "session.advance") {
+        if (!services.advanceDialogue)
+            return JS_ThrowInternalError(
+                context, "session advance service is unavailable");
+        return JS_NewBool(context, services.advanceDialogue());
+    }
+    if (operation == "session.presentSay") {
+        if (!activeCommand || !recordingJournal ||
+            !acceptingPromiseWait || createdPromiseWait ||
+            activeCommand->sourceId.empty() ||
+            activeCommand->operationId.empty())
+            return JS_ThrowTypeError(
+                context, "Say requires an anchored Story command callback");
+        if (std::ranges::any_of(*recordingJournal, [](const auto& entry) {
+                return entry.operation == "session.presentSay";
+            }))
+            return JS_ThrowTypeError(
+                context, "a Story command may author only one dialogue line");
+        if (!services.presentScriptSay)
+            return JS_ThrowInternalError(
+                context, "script say service is unavailable");
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "Say requires text");
+        vn::Command say = *activeCommand;
+        say.type = "say";
+        say.args.clear();
+        say.typedArgs.clear();
+        say.args.push_back({"text", std::move(first)});
+        for (int index = 1; index < count; ++index) {
+            constexpr const char* fields[] = {"speaker", "character", "voice", "textId"};
+            if (index > 4)
+                return JS_ThrowTypeError(context, "Say received an invalid option");
+            if (JS_IsUndefined(values[index])) continue;
+            std::string value;
+            if (!StringArgument(count, values, index, value))
+                return JS_ThrowTypeError(context, "Say options must be strings");
+            say.args.push_back({fields[index - 1], std::move(value)});
+        }
+        const Status status = services.presentScriptSay(say);
+        if (!status)
+            return JS_ThrowInternalError(context,
+                                          "script say presentation failed");
+        return JS_UNDEFINED;
+    }
+    if (operation == "session.selectChoice") {
+        if (!IntegerArgument(count, values, 0, integer) || integer < 0 ||
+            integer > (std::numeric_limits<int>::max)())
+            return JS_ThrowRangeError(
+                context, "SelectChoice requires a non-negative choice index");
+        if (!services.selectChoice)
+            return JS_ThrowInternalError(
+                context, "choice selection service is unavailable");
+        return JS_NewBool(
+            context, services.selectChoice(static_cast<int>(integer)));
+    }
+    if (operation == "backlog.replayVoice" ||
+        operation == "backlog.rollback") {
+        if (!IntegerArgument(count, values, 0, integer) || integer <= 0)
+            return JS_ThrowRangeError(
+                context, "backlog operation requires a positive sequence");
+        const auto sequence = static_cast<std::uint64_t>(integer);
+        if (operation == "backlog.replayVoice") {
+            if (!services.replayBacklogVoice)
+                return JS_ThrowInternalError(
+                    context, "backlog voice service is unavailable");
+            return JS_NewBool(context,
+                              services.replayBacklogVoice(sequence));
+        }
+        if (!services.rollbackBacklog)
+            return JS_ThrowInternalError(
+                context, "backlog rollback service is unavailable");
+        return JS_NewBool(context, services.rollbackBacklog(sequence));
+    }
+    if (operation == "settings.set") {
+        if (!StringArgument(count, values, 0, first) || first.empty() ||
+            count < 2)
+            return JS_ThrowTypeError(
+                context, "SetSetting requires a setting name and value");
+        auto value = FromJavaScript(values[1]);
+        if (!value || !IsJsonValue(*value))
+            return JS_ThrowTypeError(
+                context, "SetSetting received an unsupported value");
+        if (!services.updateSetting)
+            return JS_ThrowInternalError(
+                context, "settings update service is unavailable");
+        return JS_NewBool(context,
+                          services.updateSetting(first, *value));
+    }
+    if (operation.starts_with("audio."))
+        return AudioOperation(operation, count, values);
+    if (operation.starts_with("save.")) {
+        if (insidePersistentCallback &&
+            operation != "save.query" && operation != "save.list")
+            return JS_ThrowTypeError(
+                context,
+                "save mutations are forbidden inside a persistent callback");
+        if (operation == "save.autosave") {
+            if (!services.requestSave)
+                return JS_ThrowInternalError(context,
+                                             "save service is unavailable");
+            return JS_NewBool(context, services.requestSave(-1));
+        }
+        if (operation == "save.list") {
+            std::int64_t countValue = 20;
+            if (count >= 1 && !JS_IsUndefined(values[0]) &&
+                (!IntegerArgument(count, values, 0, countValue) ||
+                 countValue < 0 || countValue > 1000))
+                return JS_ThrowRangeError(
+                    context, "save list count must be between 0 and 1000");
+            if (!services.listSaves)
+                return JS_ThrowInternalError(context,
+                                             "save query service is unavailable");
+            return ToJavaScript(services.listSaves(
+                static_cast<int>(countValue)));
+        }
+        if (!IntegerArgument(count, values, 0, integer) || integer < 0 ||
+            integer > 999)
+            return JS_ThrowRangeError(context,
+                                      "save slot must be between 0 and 999");
+        if (operation == "save.write") {
+            if (!services.requestSave)
+                return JS_ThrowInternalError(context,
+                                             "save service is unavailable");
+            return JS_NewBool(
+                context, services.requestSave(static_cast<int>(integer)));
+        }
+        if (operation == "save.load") {
+            if (!services.requestLoad)
+                return JS_ThrowInternalError(context,
+                                             "load service is unavailable");
+            return JS_NewBool(
+                context, services.requestLoad(static_cast<int>(integer)));
+        }
+        if (operation == "save.delete") {
+            if (!services.deleteSave)
+                return JS_ThrowInternalError(context,
+                                             "save service is unavailable");
+            return JS_NewBool(
+                context, services.deleteSave(static_cast<int>(integer)));
+        }
+        if (operation == "save.query") {
+            if (!services.querySave)
+                return JS_ThrowInternalError(context,
+                                             "save query service is unavailable");
+            return ToJavaScript(
+                services.querySave(static_cast<int>(integer)));
+        }
+        return JS_ThrowRangeError(context, "unknown save operation");
+    }
+    if (operation.starts_with("video."))
+        return VideoOperation(operation, count, values);
+    if (operation.starts_with("stage."))
+        return StageOperation(operation, count, values);
+    if (operation.starts_with("animation."))
+        return AnimationOperation(operation, count, values);
+    if (operation.starts_with("effect."))
+        return EffectOperation(operation, count, values);
+    if (operation == "platform.info") {
+        const PlatformInfo platform = CurrentPlatform();
+        JSValue info = JS_NewObject(context);
+        JS_SetPropertyStr(context, info, "os",
+                          JS_NewStringLen(context, platform.os.data(), platform.os.size()));
+        JS_SetPropertyStr(context, info, "mobile", JS_NewBool(context, platform.mobile));
+        return info;
+    }
+    if (operation.starts_with("input."))
+        return InputOperation(operation, count, values);
+    if (operation.starts_with("renderer.")) {
+        if (!services.renderer)
+            return JS_ThrowInternalError(context, "Renderer2D is unavailable");
+        if (operation == "renderer.upsert") {
+            if (!StringArgument(count, values, 0, first) || count < 2)
+                return JS_ThrowTypeError(
+                    context, "UpsertRenderNode requires an id and plan");
+            const auto plan = FromJavaScript(values[1]);
+            if (!plan)
+                return JS_ThrowTypeError(
+                    context, "render node plan is not JSON-compatible");
+            auto parsed = ScriptRenderTree::ParseNode(first, *plan);
+            if (!parsed)
+                return JS_ThrowTypeError(
+                    context, "%s",
+                    diag::Describe(parsed.Diagnostics().front()).c_str());
+            const Status status = renderTree.Upsert(parsed.TakeValue());
+            if (!status)
+                return JS_ThrowTypeError(
+                    context, "%s",
+                    diag::Describe(status.Diagnostics().front()).c_str());
+            return JS_TRUE;
+        }
+        if (operation == "renderer.remove") {
+            if (!StringArgument(count, values, 0, first))
+                return JS_ThrowTypeError(
+                    context, "RemoveRenderNode requires an id");
+            return JS_NewBool(context, renderTree.Remove(first));
+        }
+        if (operation == "renderer.clear") {
+            renderTree.Clear();
+            return JS_UNDEFINED;
+        }
+        if (operation == "renderer.logicalSize") {
+            int width = 0, height = 0;
+            services.renderer->GetLogicalSize(width, height);
+            JSValue result = JS_NewObject(context);
+            JS_SetPropertyStr(context, result, "w", JS_NewInt32(context, width));
+            JS_SetPropertyStr(context, result, "h", JS_NewInt32(context, height));
+            return result;
+        }
+        if (operation == "renderer.drawImage") {
+            if (!StringArgument(count, values, 0, first)) return JS_ThrowTypeError(context, "DrawImage requires a path");
+            double x=0,y=0,width=0,height=0;std::int64_t alpha=255;
+            if (!NumberArgument(count, values, 1, x) || !NumberArgument(count, values, 2, y) || !NumberArgument(count, values, 3, width) || !NumberArgument(count, values, 4, height)) return JS_ThrowTypeError(context, "DrawImage requires numeric bounds");
+            if (count >= 6 && !JS_IsUndefined(values[5]) && !IntegerArgument(count, values, 5, alpha)) return JS_ThrowTypeError(context, "DrawImage alpha must be integer");
+            services.renderer->DrawImage(first, Rect{static_cast<float>(x),static_cast<float>(y),static_cast<float>(width),static_cast<float>(height)}, static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255)));
+            return JS_UNDEFINED;
+        }
+        if (operation == "renderer.drawAuto") {
+            if (!StringArgument(count, values, 0, first) || !IntegerArgument(count, values, 1, integer)) return JS_ThrowTypeError(context, "DrawAuto requires a path and display mode");
+            std::int64_t alpha=255;if(count>=3&&!JS_IsUndefined(values[2])&&!IntegerArgument(count,values,2,alpha))return JS_ThrowTypeError(context,"DrawAuto alpha must be integer");
+            (void)services.renderer->DrawImageAuto(first, static_cast<graphics::DisplayMode>(integer), static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255)));
+            return JS_UNDEFINED;
+        }
+        if (operation == "renderer.drawRect" || operation == "renderer.drawRoundedRect") {
+            double x=0,y=0,width=0,height=0,radius=0;int offset=4;
+            if(!NumberArgument(count,values,0,x)||!NumberArgument(count,values,1,y)||!NumberArgument(count,values,2,width)||!NumberArgument(count,values,3,height))return JS_ThrowTypeError(context,"rectangle bounds must be numeric");
+            if(operation=="renderer.drawRoundedRect"){if(!NumberArgument(count,values,4,radius))return JS_ThrowTypeError(context,"rounded radius must be numeric");offset=5;}
+            std::int64_t red=0,green=0,blue=0,alpha=0;
+            if(!IntegerArgument(count,values,offset,red)||!IntegerArgument(count,values,offset+1,green)||!IntegerArgument(count,values,offset+2,blue)||!IntegerArgument(count,values,offset+3,alpha))return JS_ThrowTypeError(context,"rectangle color channels must be integers");
+            const Color color{static_cast<std::uint8_t>(std::clamp<std::int64_t>(red,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(green,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(blue,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255))};
+            const Rect rect{static_cast<float>(x),static_cast<float>(y),static_cast<float>(width),static_cast<float>(height)};
+            if(operation=="renderer.drawRect")services.renderer->DrawRect(rect,color);else services.renderer->DrawRoundedRect(rect,static_cast<float>(radius),color);
+            return JS_UNDEFINED;
+        }
+        if (operation == "renderer.drawText") {
+            if(!StringArgument(count,values,0,first))return JS_ThrowTypeError(context,"DrawText requires text");
+            double x=0,y=0;std::string font;std::int64_t size=0,red=0,green=0,blue=0,alpha=255;
+            if(!NumberArgument(count,values,1,x)||!NumberArgument(count,values,2,y)||!StringArgument(count,values,3,font)||!IntegerArgument(count,values,4,size)||!IntegerArgument(count,values,5,red)||!IntegerArgument(count,values,6,green)||!IntegerArgument(count,values,7,blue))return JS_ThrowTypeError(context,"DrawText arguments are invalid");
+            if(count>=9&&!JS_IsUndefined(values[8])&&!IntegerArgument(count,values,8,alpha))return JS_ThrowTypeError(context,"DrawText alpha must be integer");
+            services.renderer->DrawText(first,static_cast<float>(x),static_cast<float>(y),font,static_cast<int>(size),Color{static_cast<std::uint8_t>(std::clamp<std::int64_t>(red,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(green,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(blue,0,255)),static_cast<std::uint8_t>(std::clamp<std::int64_t>(alpha,0,255))});
+            return JS_UNDEFINED;
+        }
+        if (operation == "renderer.measureText") {
+            if(!StringArgument(count,values,0,first)||!StringArgument(count,values,1,second)||!IntegerArgument(count,values,2,integer))return JS_ThrowTypeError(context,"MeasureText requires text, font, and size");
+            const Vec2 measured=services.renderer->MeasureText(first,second,static_cast<int>(integer));JSValue result=JS_NewObject(context);JS_SetPropertyStr(context,result,"w",JS_NewFloat64(context,measured.x));JS_SetPropertyStr(context,result,"h",JS_NewFloat64(context,measured.y));return result;
+        }
+        return JS_ThrowRangeError(context, "unknown renderer operation");
+    }
+    return JS_ThrowRangeError(context, "unknown runtime operation: %.*s",
+                              static_cast<int>(operation.size()), operation.data());
+}
+
+bool JavaScriptHost::Impl::JournaledOperation(
+    const std::string_view operation) const {
+    // Packaged bytes never change during a session, so a replay reads
+    // them again instead of keeping them in the journal.
+    return operation != "debug.point" &&
+           operation != "resource.readBytes" &&
+           !operation.starts_with("await.") &&
+           !operation.starts_with("wait.") &&
+           !operation.starts_with("video.");
+}
+
+JSValue JavaScriptHost::Impl::RuntimeOperation(
+    const std::string_view operation, const int count, JSValueConst* values) {
+    if (insideStateProviderCallback)
+        return JS_ThrowTypeError(
+            context,
+            "Engine operations are forbidden inside a state provider callback");
+    const auto capability = CapabilityForOperation(operation);
+    if (!HasCapability(capability))
+        return PermissionDenied(capability, operation);
+    if ((!recordingJournal && !replayJournal) ||
+        !JournaledOperation(operation))
+        return RuntimeOperationLive(operation, count, values);
+
+    VariantArray arguments;
+    arguments.reserve(static_cast<std::size_t>(std::max(0, count)));
+    for (int index = 0; index < count; ++index) {
+        auto converted = FromJavaScript(values[index]);
+        if (!converted)
+            return JS_ThrowTypeError(
+                context, "engine operation arguments are not journalable");
+        arguments.push_back(converted->Clone());
+    }
+
+    if (replayJournal) {
+        if (replayJournalCursor >= replayJournal->size())
+            return JS_ThrowInternalError(
+                context, "engine operation journal ended before replay");
+        const auto& expected = (*replayJournal)[replayJournalCursor++];
+        if (expected.operation != operation ||
+            expected.arguments != arguments)
+            return JS_ThrowInternalError(
+                context, "engine operation journal diverged at operation %s",
+                std::string(operation).c_str());
+        return expected.resultUndefined ? JS_UNDEFINED
+                                        : ToJavaScript(expected.result);
+    }
+
+    JSValue result = RuntimeOperationLive(operation, count, values);
+    if (JS_IsException(result)) return result;
+    const bool undefined = JS_IsUndefined(result);
+    auto converted = FromJavaScript(result);
+    if (!converted) {
+        JS_FreeValue(context, result);
+        return JS_ThrowInternalError(
+            context, "engine operation returned a non-journalable value");
+    }
+    recordingJournal->push_back({.operation = std::string(operation),
+                                 .arguments = std::move(arguments),
+                                 .result = converted->Clone(),
+                                 .resultUndefined = undefined});
+    return result;
+}
+
+JSValue JavaScriptHost::Impl::RuntimeCall(JSContext* context, JSValueConst,
+                                          const int count,
+                                          JSValueConst* values) {
+    auto* self = From(context);
+    if (count < 1 || !JS_IsString(values[0]))
+        return JS_ThrowTypeError(context, "runtime operation id must be a string");
+    const auto operation = self->String(values[0]);
+    if (!operation) return JS_EXCEPTION;
+    return self->RuntimeOperation(*operation, count - 1, values + 1);
+}
+
+std::uint64_t& JavaScriptHost::Impl::RandomState() {
+    if (!randomInitial) {
+        std::uint64_t seed = services.randomSeed.value_or(0);
+        if (!services.randomSeed) {
+            std::random_device device;
+            seed = (static_cast<std::uint64_t>(device()) << 32) ^ device() ^
+                   static_cast<std::uint64_t>(
+                       std::chrono::steady_clock::now().time_since_epoch().count());
+        }
+        for (const char character : extensionId)
+            seed = (seed ^ static_cast<unsigned char>(character)) * 0x100000001b3ULL;
+        randomInitial = SplitMix64(seed);
+        randomState = *randomInitial;
+    }
+    return randomState;
+}
+
+}  // namespace px::script

@@ -127,6 +127,11 @@ endif()
 if(NOT EMSCRIPTEN)
 add_library(PrismatiXSDK STATIC
     Engine/SDK/Packager.cpp
+    Engine/SDK/PackagerArchive.cpp
+    Engine/SDK/PackagerCommon.cpp
+    Engine/SDK/PackagerEffects.cpp
+    Engine/SDK/PackagerRequest.cpp
+    Engine/SDK/PackagerValidation.cpp
     Engine/SDK/PackageBranding.cpp
     Engine/SDK/UiTypeRegistry.cpp
 )
@@ -191,6 +196,7 @@ install(DIRECTORY Engine/SDK
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX/Engine
     COMPONENT PrismatiXSDK
     FILES_MATCHING PATTERN "*.h"
+    PATTERN "PackagerInternal.h" EXCLUDE
 )
 # The C ABI native extension libraries build against (docs/native-extensions.md).
 install(FILES Engine/Native/PxPluginAbi.h
@@ -1140,6 +1146,16 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.BootFailure PROPERTIES
             LABELS "native;e2e;player" TIMEOUT 300 PROCESSORS 2)
+        # packages/cli's overlay tests with this build's Packager and Player:
+        # a signed overlay built straight from an artifact against a packed
+        # distribution in the platform's default layout, then a chained one.
+        # `pnpm test` skips the native test without these variables.
+        add_test(NAME PrismatiX.CLI.NativeOverlay
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}" --test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/test/overlay-command.test.js")
+        set_tests_properties(PrismatiX.CLI.NativeOverlay PROPERTIES
+            ENVIRONMENT "PRISMATIX_NATIVE_PACKAGER=$<TARGET_FILE:PrismatiXPackager>;PRISMATIX_NATIVE_PLAYER=$<TARGET_FILE:PrismatiXPlayer>"
+            LABELS "native;e2e;packager;overlay;cli" TIMEOUT 600 PROCESSORS 2)
         if(WIN32)
             # A project more than 300 characters deep is validated, previewed,
             # played and packed, and a game whose data passes 260 characters
@@ -1613,9 +1629,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     if(PRISMATIX_HEAVY_STRESS_TESTS)
         add_test(NAME PrismatiX.Stress.CommercialMegaVN.Heavy
                  COMMAND PrismatiXCommercialMegaVNTortureTests --heavy)
+        # Its 15,000-file fixture takes under a minute to write on an SSD but
+        # up to 15 minutes on a busy hard disk (TEMP); the pipeline budget
+        # inside the test excludes it, and this bound only catches a hang.
         set_tests_properties(PrismatiX.Stress.CommercialMegaVN.Heavy PROPERTIES
                              LABELS "stress;heavy;commercial;packager;runtime;save;rollback;locale;soak"
-                             TIMEOUT 600)
+                             TIMEOUT 1800)
     endif()
 
     add_test(NAME PrismatiX.Architecture.SDK
@@ -1651,7 +1670,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     endif()
     if(PRISMATIX_HEAVY_STRESS_TESTS)
         set_tests_properties(PrismatiX.Stress.CommercialMegaVN.Heavy
-                             PROPERTIES TIMEOUT 600)
+                             PROPERTIES TIMEOUT 1800)
     endif()
 
     add_custom_target(PrismatiXSDKTests DEPENDS

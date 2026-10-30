@@ -864,6 +864,14 @@ it excludes the `--patch` file while resolving its preceding chain.
 
 The two distributions must have the same game ID, Engine version, publisher
 public key, and non-content runtime files, but distinct package fingerprints.
+The runtime is the Player and runtime libraries a distribution was packed
+with: `pack` records their SHA-256 in `Package/runtime-identity.json` before
+it brands the executable, moves the runtime into the Windows engine folder or
+signs anything, and `create-overlay` compares that record (with the `--player`
+of an `--artifact` overlay, or between two distributions) instead of the
+shipped, branded or signed binaries. A distribution packed before the record
+existed is compared by its shipped files, which only works for an unbranded
+flat layout; repack it with the current CLI.
 `--previous-package` makes v2 a standalone distribution that carries compatible
 save identity and legacy key readers from v1. The CLI verifies v1 before
 using it and leaves it untouched. Subsequent standalone versions should name
@@ -967,8 +975,8 @@ overlay. Unsigned overlays remain available for explicit
 inspection and are never loaded automatically.
 
 The distribution-to-distribution form of `create-overlay` fully verifies both
-input distributions, rejects changed
-Player/runtime files, streams changed content directly from target archives
+input distributions, rejects a different recorded runtime or other changed
+non-content files, streams changed content directly from target archives
 into an uncompressed PDX5,
 re-verifies its output, and publishes without replacing an existing file.
 It rechecks manifest and index bytes before publication. The staged PDX needs

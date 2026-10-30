@@ -493,6 +493,19 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- `create-overlay` works against a Windows game in the default layout. It
+  compared the Player with the distribution's top-level executable, which is
+  branded and sits in front of the `Engine/` folder that holds the runtime,
+  so every overlay failed with PXPKG1517 "Player or runtime libraries differ
+  from the base distribution". `pack` now records the Player and runtime
+  libraries it packed, hashed before branding, layout or signing changed
+  them, in `Package/runtime-identity.json`, and overlays compare that record:
+  an overlay still needs exactly the base's runtime, and two distributions
+  whose binaries were signed separately still match. A distribution packed
+  before the record is compared by its shipped files as before. The native
+  end-to-end overlay test (artifact and distribution overlays, chained
+  overlays, `create-patch` and `apply-patch` on the default layout) runs in
+  CTest as `PrismatiX.CLI.NativeOverlay` instead of being skipped.
 - Windows long paths: the Player, PreviewHost, Packager and the other
   executables declare `longPathAware` in their application manifest (kept
   when a game is branded), so a project whose files lie more than 260
