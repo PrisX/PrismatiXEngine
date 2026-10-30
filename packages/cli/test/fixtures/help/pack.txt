@@ -1,4 +1,5 @@
 prismatix pack: Package a game for desktop platforms, Android or the web
+Use it when you need other platforms, a .zip to upload, Android, iOS or the web
 
 Usage
   prismatix pack [project] [--artifact <dir>] [--output <dir>]
@@ -69,4 +70,4 @@ Examples
   prismatix pack --artifact .prismatix/artifact --check  validate without writing a distribution
   prismatix pack -t web                                  browser version (docs/web-export.md)
 
-See also  prismatix build, prismatix release, prismatix add
+See also  prismatix build, prismatix release, prismatix add, prismatix help workflows

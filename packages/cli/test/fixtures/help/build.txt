@@ -1,4 +1,5 @@
 prismatix build: Build a playable game folder for this computer (or only the compiled artifact)
+Use it when you want a game folder to play or hand over on this kind of computer
 
 Usage
   prismatix build [project] [options]
@@ -40,4 +41,4 @@ Examples
   prismatix build my-game --output "release/First Light"
   prismatix build --artifact-only -o .prismatix/artifact
 
-See also  prismatix run, prismatix pack, prismatix release
+See also  prismatix run, prismatix pack, prismatix release, prismatix help workflows

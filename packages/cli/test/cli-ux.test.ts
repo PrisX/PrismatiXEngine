@@ -9,7 +9,7 @@ import {fileURLToPath} from "node:url";
 import test from "node:test";
 
 import {completionScript, type Shell} from "../src/cli/completion.js";
-import {commandHelp, topLevelHelp} from "../src/cli/help.js";
+import {commandHelp, topLevelHelp, workflowsHelp} from "../src/cli/help.js";
 import {canonicalArgs} from "../src/cli/main.js";
 import {closest, editDistance, parseCommandLine, parseOptions, UsageError, wantsJson} from "../src/cli/parse.js";
 import {implementedCommands} from "../src/cli/run.js";
@@ -164,6 +164,7 @@ test("help matches its snapshots", async () => {
     "build.txt": commandHelp(command("build")),
     "pack.txt": commandHelp(command("pack")),
     "add.txt": commandHelp(command("add")),
+    "workflows.txt": workflowsHelp(),
   };
   for (const [file, text] of Object.entries(pages)) {
     const path = join(snapshots, file);
@@ -173,6 +174,16 @@ test("help matches its snapshots", async () => {
   const top = topLevelHelp("0.0.0");
   for (const spec of commands) assert.match(top, new RegExp(`\\n  ${spec.name}\\b`, "u"));
   assert.match(commandHelp(command("pack")), /--web-renderer <renderer>.*needs --target web/u);
+  assert.match(top, /Not sure which to use\?  prismatix help workflows/u);
+  // Each command whose job overlaps another's says when to pick it and
+  // points at the others and the workflows table.
+  for (const [name, siblings] of [["dev", ["run"]], ["run", ["dev", "build"]], ["build", ["run", "pack", "release"]],
+    ["pack", ["build", "release"]], ["release", ["pack", "build"]]] as const) {
+    const page = commandHelp(command(name));
+    assert.match(page, /\nUse it when /u, `${name} says when to use it`);
+    for (const sibling of [...siblings, "help workflows"])
+      assert.match(page, new RegExp(`See also .*prismatix ${sibling}(,|$)`, "mu"), `${name} points to ${sibling}`);
+  }
 });
 
 test("the binary prints help on stdout, versions, and plain errors after --", () => {
@@ -180,6 +191,9 @@ test("the binary prints help on stdout, versions, and plain errors after --", ()
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Most used/u);
   assert.doesNotMatch(help.stdout, /\x1b\[/u, "NO_COLOR keeps help plain");
+  const workflows = spawnSync(process.execPath, [cli, "help", "workflows"], {encoding: "utf8", env: {...process.env, NO_COLOR: "1"}});
+  assert.equal(workflows.status, 0);
+  assert.match(workflows.stdout, /Open the real game at a line +prismatix run --at <scene:line>/u);
   const colored = spawnSync(process.execPath, [cli, "help", "build"], {encoding: "utf8", env: {...process.env, FORCE_COLOR: "1", NO_COLOR: ""}});
   assert.match(colored.stdout, /\x1b\[1m/u);
   const version = spawnSync(process.execPath, [cli, "--version", "--json"], {encoding: "utf8"});

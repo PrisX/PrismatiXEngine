@@ -422,6 +422,12 @@ The packages always carry the same version and pin each other exactly.
   Web Players, the WASM Preview and SDL's software renderer keep them too
   for now; `PRISMATIX_TEXT_ATLAS=0` (or `1`) overrides the choice
   ([shipping.md](docs/shipping.md#profiling-the-player)).
+- `prismatix help workflows` prints which command to use when (`dev`,
+  `run --dev`, `run --at`, `build`, `pack`, `release`, `create-overlay`), and
+  `prismatix --help` points to it instead of listing what each makes. The
+  command list groups `dev` with `validate`, `build` and `run` under
+  "Develop", and the help of `dev`, `run`, `build`, `pack` and `release` says
+  when to use it and points to the others.
 - Every release of a game loads the saves of every earlier release. The Player
   refuses only a save of another game (`PXSAVE6115`) or of a save format
   revision newer than it reads; `PXSAVE6111` (same version, unknown

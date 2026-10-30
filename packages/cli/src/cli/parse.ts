@@ -2,7 +2,8 @@
 // declaration in spec.ts. Every refusal is a UsageError (exit code 2) whose
 // message says what to type instead, with a did-you-mean when a name is close.
 import {
-  commandOptions, commands, findCommand, type CommandSpec, type Condition, type OptionSpec, type ParsedLine, removedCommands,
+  commandOptions, commands, findCommand, helpTopics, type CommandSpec, type Condition, type OptionSpec, type ParsedLine,
+  removedCommands,
 } from "./spec.js";
 
 export interface Options {readonly values: Map<string, string>; readonly flags: Set<string>; readonly positional: string[]}
@@ -16,7 +17,7 @@ export class UsageError extends Error {
 
 export type ParsedCommandLine =
   | {readonly kind: "menu"}
-  | {readonly kind: "help"; readonly topic?: CommandSpec; readonly json: boolean}
+  | {readonly kind: "help"; readonly topic?: CommandSpec; readonly guide?: string; readonly json: boolean}
   | {readonly kind: "version"; readonly json: boolean}
   | {readonly kind: "command"; readonly spec: CommandSpec; readonly name: string; readonly args: readonly string[];
     readonly options: Options};
@@ -98,6 +99,7 @@ export function parseCommandLine(args: readonly string[]): ParsedCommandLine {
   if (spec.name === "help") {
     const topic = options.positional[0];
     if (topic === undefined) return {kind: "help", json: options.flags.has("json")};
+    if (Object.hasOwn(helpTopics, topic)) return {kind: "help", guide: topic, json: options.flags.has("json")};
     const found = findCommand(topic);
     if (found === undefined) throw unknownCommand(topic);
     return {kind: "help", topic: found, json: options.flags.has("json")};

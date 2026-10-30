@@ -12,15 +12,15 @@
 | Command | What it does |
 | --- | --- |
 | [`create`](#prismatix-create) | Create a new project with a starter story, title screen and pinned tools |
-| [`dev`](#prismatix-dev) | Live Preview that rebuilds and replays the story after every save |
 | [`add`](#prismatix-add) | Add a character, a scene, another platform's runtime or the Web Player |
 | [`eject`](#prismatix-eject) | Copy a built-in Player screen into the project as editable TSX |
 | [`import`](#prismatix-import) | Convert another engine's game or a writers' Markdown draft into Story |
 
-**Check & build**
+**Develop**
 
 | Command | What it does |
 | --- | --- |
+| [`dev`](#prismatix-dev) | Live Preview that rebuilds and replays the story after every save |
 | [`validate`](#prismatix-validate) | Check Story, UI, catalog and resources without writing anything |
 | [`build`](#prismatix-build) | Build a playable game folder for this computer (or only the compiled artifact) |
 | [`run`, `play`](#prismatix-run) | Build the game and start the real Player (--dev: fast, for this computer) |
@@ -60,21 +60,25 @@
 | [`doctor`](#prismatix-doctor) | Check Node, the native runtime, disk, paths and the project; for bug reports |
 | [`completion`](#prismatix-completion) | Print a shell completion script |
 | [`version`](#prismatix-version) | Show the CLI version and the engine and runtime versions it finds |
-| [`help`](#prismatix-help) | Show help for a command |
+| [`help`](#prismatix-help) | Show help for a command, or which command to use when |
 
-## Which command makes what?
+## Which command when?
 
-| Command | Produces |
+`prismatix help workflows` prints this table in the terminal.
+
+| To | Run |
 | --- | --- |
-| `dev` | Preview window that reloads on save; writes nothing to ship |
-| `run --dev` | The real Player from .prismatix/run, fast, for this computer only |
-| `run` | Builds the full game in dist/<id>, then plays it |
-| `build` | The game folder in dist/<id> (--artifact-only: just the compiled game) |
-| `pack` | Packages for other platforms, Android or the web; also from an artifact |
-| `release` | validate + build + pack + verify, and records the release: what you ship |
+| Try the game while you write | `prismatix dev` |
+| Play the real game on this computer | `prismatix run --dev` |
+| Open the real game at a line | `prismatix run --at <scene:line>` |
+| Make a playable build for this computer | `prismatix build` |
+| Package for other platforms, Android or the web | `prismatix pack` |
+| Ship a version, with every archive verified | `prismatix release` |
+| Update a version players already have | `prismatix create-overlay` |
 
-Use `dev` while writing, `run --dev` (or `play --dev`) to try the real Player, `build` for a folder to hand to
-a friend, `pack` for other platforms, Android or the web, and `release` for what you ship.
+dev plays in the Preview window and writes nothing to ship.
+run --dev and run --at start the real Player, for this computer only.
+build, pack and release write what players get, under dist/ by default.
 
 ## Global options
 
@@ -157,6 +161,8 @@ See also: [dev](#prismatix-dev), [add](#prismatix-add).
 
 Live Preview that rebuilds and replays the story after every save.
 
+Use it when you are writing: each save shows up in the Preview window at once.
+
 ```text
 prismatix dev [project] [options]
 ```
@@ -192,7 +198,7 @@ prismatix dev my-game --at chapter2:120   # start at a line; also a label or Sto
 prismatix dev --route settings   # show a screen of the project instead of the title (eject ui settings first for a built-in one)
 ```
 
-See also: [run](#prismatix-run), [validate](#prismatix-validate).
+See also: [run](#prismatix-run), [validate](#prismatix-validate), [which command when](#which-command-when).
 
 ### prismatix add
 
@@ -345,6 +351,8 @@ See also: [dev](#prismatix-dev), [build](#prismatix-build).
 
 Build a playable game folder for this computer (or only the compiled artifact).
 
+Use it when you want a game folder to play or hand over on this kind of computer.
+
 ```text
 prismatix build [project] [options]
 prismatix build [project] --artifact-only [--output <dir>]
@@ -389,11 +397,13 @@ prismatix build my-game --output "release/First Light"
 prismatix build --artifact-only -o .prismatix/artifact
 ```
 
-See also: [run](#prismatix-run), [pack](#prismatix-pack), [release](#prismatix-release).
+See also: [run](#prismatix-run), [pack](#prismatix-pack), [release](#prismatix-release), [which command when](#which-command-when).
 
 ### prismatix run
 
 Build the game and start the real Player (--dev: fast, for this computer).
+
+Use it when you want the real Player: --dev to play here, --at to open a line, alone to play the full build.
 
 Also available as `prismatix play`.
 
@@ -475,7 +485,7 @@ prismatix run --at chapter2:after_school   # open the real game at a label
 prismatix run   # build the full distribution and play it
 ```
 
-See also: [dev](#prismatix-dev), [build](#prismatix-build).
+See also: [dev](#prismatix-dev), [build](#prismatix-build), [which command when](#which-command-when).
 
 ### prismatix test
 
@@ -573,6 +583,8 @@ the canonical UI document, each node's JSX element span (start and end), how its
 
 Validate, build, pack and verify a release in one step.
 
+Use it when you ship a version: after packing it checks every archive and resource it wrote.
+
 ```text
 prismatix release [project] [options]
 ```
@@ -609,11 +621,13 @@ prismatix release
 prismatix release my-game -o "release/First Light"
 ```
 
-See also: [pack](#prismatix-pack), [create-overlay](#prismatix-create-overlay).
+See also: [pack](#prismatix-pack), [build](#prismatix-build), [create-overlay](#prismatix-create-overlay), [which command when](#which-command-when).
 
 ### prismatix pack
 
 Package a game for desktop platforms, Android or the web.
+
+Use it when you need other platforms, a .zip to upload, Android, iOS or the web.
 
 ```text
 prismatix pack [project] [--artifact <dir>] [--output <dir>]
@@ -690,7 +704,7 @@ prismatix pack --artifact .prismatix/artifact --check   # validate without writi
 prismatix pack -t web   # browser version (docs/web-export.md)
 ```
 
-See also: [build](#prismatix-build), [release](#prismatix-release), [add](#prismatix-add).
+See also: [build](#prismatix-build), [release](#prismatix-release), [add](#prismatix-add), [which command when](#which-command-when).
 
 ### prismatix verify-package
 
@@ -1009,8 +1023,9 @@ prismatix -v
 
 ### prismatix help
 
-Show help for a command.
+Show help for a command, or which command to use when.
 
 ```text
 prismatix help [command]
+prismatix help workflows
 ```

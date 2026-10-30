@@ -3,7 +3,7 @@
 // docs` rewrites it; a test fails when it is stale.
 import {optionDescription, optionSignature} from "./help.js";
 import {
-  commands, exitCodes, globalOptions, groupTitles, whichCommand,
+  commands, exitCodes, globalOptions, groupTitles, workflowNotes, workflows,
   type CommandGroup, type CommandSpec, type OptionSpec,
 } from "./spec.js";
 
@@ -30,6 +30,7 @@ function docTestAnnotation(example: string, docTest: string | undefined): string
 
 function commandSection(command: CommandSpec): string[] {
   const lines = [`### prismatix ${command.name}`, "", `${command.summary}.`];
+  if (command.whenToUse !== undefined) lines.push("", `Use it when ${command.whenToUse}.`);
   if (command.aliases?.length) lines.push("", `Also available as ${command.aliases.map((alias) => `\`prismatix ${alias}\``).join(", ")}.`);
   lines.push("", "```text", ...command.usage, "```");
   if (command.description?.length) {
@@ -50,6 +51,7 @@ function commandSection(command: CommandSpec): string[] {
   }
   if (command.seeAlso?.length)
     lines.push("", `See also: ${command.seeAlso.map((name) => {
+      if (name === "help workflows") return "[which command when](#which-command-when)";
       const target = commands.find((item) => item.name === name);
       return target === undefined ? `\`${name}\`` : `[${name}](${anchor(target)})`;
     }).join(", ")}.`);
@@ -76,10 +78,11 @@ export function cliReference(): string {
       lines.push(`| [\`${[command.name, ...command.aliases ?? []].join("`, `")}\`](${anchor(command)}) | ${cell(command.summary)} |`);
     lines.push("");
   }
-  lines.push("## Which command makes what?", "", "| Command | Produces |", "| --- | --- |",
-    ...whichCommand.map(([name, text]) => `| \`${name}\` | ${cell(text)} |`), "",
-    "Use `dev` while writing, `run --dev` (or `play --dev`) to try the real Player, `build` for a folder to hand to",
-    "a friend, `pack` for other platforms, Android or the web, and `release` for what you ship.", "",
+  lines.push("## Which command when?", "",
+    "`prismatix help workflows` prints this table in the terminal.", "",
+    "| To | Run |", "| --- | --- |",
+    ...workflows.map(([task, command]) => `| ${cell(task)} | \`prismatix ${cell(command)}\` |`), "",
+    ...workflowNotes, "",
     "## Global options", "", ...optionTable(globalOptions, commands[0]!), "",
     "`--json` is read only before `--`: after `--`, every argument is a positional value.",
     "Short options take their value as the next argument (`-o dist`) or after `=` (`-o=dist`).", "",

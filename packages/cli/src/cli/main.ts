@@ -46,7 +46,7 @@ async function runParsed(parsed: ParsedCommandLine, host: CliHost): Promise<numb
     if (chosen[0] !== "create") tui.outro(tui.color.dim(`prismatix ${chosen.join(" ")}`));
     return runCli(chosen, host);
   }
-  if (parsed.kind === "help") { printHelp(parsed.topic); return 0; }
+  if (parsed.kind === "help") { printHelp(parsed.topic, parsed.guide); return 0; }
   if (parsed.kind === "version") { await printVersion(parsed.json); return 0; }
   const {spec, options} = parsed;
   if (options.flags.has("help")) { printHelp(spec); return 0; }

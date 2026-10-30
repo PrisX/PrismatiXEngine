@@ -115,6 +115,10 @@ export interface CommandSpec {
   readonly removed?: readonly {readonly name: string; readonly use: string}[];
   readonly rules?: readonly Rule[];
   readonly project: ProjectLocation;
+  /** One line under the summary of `<command> --help`: when to pick this
+   * command over its siblings ("Use it when ..."). */
+  readonly whenToUse?: string;
+  /** Commands (or "help workflows") the page points to last. */
   readonly seeAlso?: readonly string[];
 }
 
@@ -126,7 +130,7 @@ export const removedCommands: Readonly<Record<string, string>> = {
 };
 
 export const groupTitles: Readonly<Record<CommandGroup, string>> = {
-  start: "Start", check: "Check & build", ship: "Ship", extensions: "Extensions",
+  start: "Start", check: "Develop", ship: "Ship", extensions: "Extensions",
   advanced: "Advanced", help: "Help & setup",
 };
 
@@ -358,8 +362,9 @@ export const commands: readonly CommandSpec[] = [
     seeAlso: ["dev", "add"],
   },
   {
-    name: "dev", group: "start", project: "positional",
+    name: "dev", group: "check", project: "positional",
     summary: "Live Preview that rebuilds and replays the story after every save",
+    whenToUse: "you are writing: each save shows up in the Preview window at once",
     usage: ["prismatix dev [project] [options]"],
     description: [
       "Watches the project and replays it in the Preview window after every successful edit. A syntax error",
@@ -385,7 +390,7 @@ export const commands: readonly CommandSpec[] = [
       uiRegistry, runtime, previewHost,
     ],
     removed: [{name: "smoke", use: "use --once"}],
-    seeAlso: ["run", "validate"],
+    seeAlso: ["run", "validate", "help workflows"],
   },
   {
     name: "add", group: "start", project: "option",
@@ -513,6 +518,7 @@ export const commands: readonly CommandSpec[] = [
   {
     name: "build", group: "check", project: "positional",
     summary: "Build a playable game folder for this computer (or only the compiled artifact)",
+    whenToUse: "you want a game folder to play or hand over on this kind of computer",
     usage: ["prismatix build [project] [options]", "prismatix build [project] --artifact-only [--output <dir>]"],
     description: [
       "Writes a desktop distribution (Player, game content and its libraries) in dist/<project id>; players",
@@ -534,11 +540,12 @@ export const commands: readonly CommandSpec[] = [
     removed: [{name: "distribution", use: "build writes a distribution unless --artifact-only is given"},
       ...removedDistributionOptions],
     rules: [...artifactOnlyRules, artifactRule],
-    seeAlso: ["run", "pack", "release"],
+    seeAlso: ["run", "pack", "release", "help workflows"],
   },
   {
     name: "run", aliases: ["play"], group: "check", project: "positional",
     summary: "Build the game and start the real Player (--dev: fast, for this computer)",
+    whenToUse: "you want the real Player: --dev to play here, --at to open a line, alone to play the full build",
     usage: [
       "prismatix run [project] [options]",
       "prismatix run [project] --dev [--json]                 an editor's Play button",
@@ -596,7 +603,7 @@ export const commands: readonly CommandSpec[] = [
     ],
     removed: removedDistributionOptions,
     rules: [artifactRule],
-    seeAlso: ["dev", "build"],
+    seeAlso: ["dev", "build", "help workflows"],
   },
   {
     name: "test", group: "check", project: "none",
@@ -658,6 +665,7 @@ export const commands: readonly CommandSpec[] = [
   {
     name: "release", group: "ship", project: "positional",
     summary: "Validate, build, pack and verify a release in one step",
+    whenToUse: "you ship a version: after packing it checks every archive and resource it wrote",
     usage: ["prismatix release [project] [options]"],
     description: [
       "What you ship: a verified distribution in dist/<project id>, with the release recorded in",
@@ -670,11 +678,12 @@ export const commands: readonly CommandSpec[] = [
     options: distributionOptions.filter((option) => option.name !== "artifact"),
     removed: removedDistributionOptions,
     rules: [],
-    seeAlso: ["pack", "create-overlay"],
+    seeAlso: ["pack", "build", "create-overlay", "help workflows"],
   },
   {
     name: "pack", group: "ship", project: "positional",
     summary: "Package a game for desktop platforms, Android or the web",
+    whenToUse: "you need other platforms, a .zip to upload, Android, iOS or the web",
     usage: [
       "prismatix pack [project] [--artifact <dir>] [--output <dir>]",
       "prismatix pack [project] --artifact <dir> --check [--verify-media]",
@@ -745,7 +754,7 @@ export const commands: readonly CommandSpec[] = [
         message: "--platform and --archive apply to desktop packs (--target desktop)"})),
       artifactRule,
     ],
-    seeAlso: ["build", "release", "add"],
+    seeAlso: ["build", "release", "add", "help workflows"],
   },
   {
     name: "verify-package", group: "ship", project: "none",
@@ -946,8 +955,8 @@ export const commands: readonly CommandSpec[] = [
   },
   {
     name: "help", group: "help", project: "none",
-    summary: "Show help for a command",
-    usage: ["prismatix help [command]"],
+    summary: "Show help for a command, or which command to use when",
+    usage: ["prismatix help [command]", "prismatix help workflows"],
     args: [{name: "command", kind: "string", optional: true}],
     options: [],
   },
@@ -968,15 +977,28 @@ export const mostUsed: readonly (readonly [string, string])[] = [
   ["release", "Build, pack and verify what you ship"],
 ];
 
-/** What dev, run, build, pack and release each produce, for help and docs. */
-export const whichCommand: readonly (readonly [string, string])[] = [
-  ["dev", "Preview window that reloads on save; writes nothing to ship"],
-  ["run --dev", "The real Player from .prismatix/run, fast, for this computer only"],
-  ["run", "Builds the full game in dist/<id>, then plays it"],
-  ["build", "The game folder in dist/<id> (--artifact-only: just the compiled game)"],
-  ["pack", "Packages for other platforms, Android or the web; also from an artifact"],
-  ["release", "validate + build + pack + verify, and records the release: what you ship"],
+/** `prismatix help workflows`: what you want to do, and the command for it. */
+export const workflows: readonly (readonly [task: string, command: string])[] = [
+  ["Try the game while you write", "dev"],
+  ["Play the real game on this computer", "run --dev"],
+  ["Open the real game at a line", "run --at <scene:line>"],
+  ["Make a playable build for this computer", "build"],
+  ["Package for other platforms, Android or the web", "pack"],
+  ["Ship a version, with every archive verified", "release"],
+  ["Update a version players already have", "create-overlay"],
 ];
+
+/** The few lines under the workflows table. */
+export const workflowNotes: readonly string[] = [
+  "dev plays in the Preview window and writes nothing to ship.",
+  "run --dev and run --at start the real Player, for this computer only.",
+  "build, pack and release write what players get, under dist/ by default.",
+];
+
+/** Help pages that are not commands: `prismatix help <topic>`. */
+export const helpTopics: Readonly<Record<string, string>> = {
+  workflows: "Which command to use when",
+};
 
 /** Exit codes, for help and docs. */
 export const exitCodes: readonly (readonly [number, string])[] = [

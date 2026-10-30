@@ -1,7 +1,7 @@
 // Help text generated from the command specification: the grouped command
 // list of `prismatix --help` and the page of one command.
 import {
-  commandOptions, commands, exitCodes, globalOptions, groupTitles, mostUsed, whichCommand,
+  commandOptions, commands, exitCodes, globalOptions, groupTitles, mostUsed, workflowNotes, workflows,
   type CommandGroup, type CommandSpec, type Condition, type OptionSpec, type Rule,
 } from "./spec.js";
 
@@ -49,13 +49,24 @@ export function topLevelHelp(version: string, paint: Style = plain): string {
     lines.push(...table(commands.filter((command) => command.group === group)
       .map((command) => [commandLabel(command), command.summary]), paint.accent, "  ", width));
   }
-  lines.push("", paint.bold("Which one makes what?"),
-    ...table(whichCommand, paint.accent, "  ", width),
+  lines.push("", `${paint.bold("Not sure which to use?")}  prismatix help workflows`,
     "",
     `${paint.bold("Options")}  -h, --help   --json   -v, --version`,
     `${paint.bold("Exit codes")}  ${exitCodes.map(([code, meaning]) => `${code} ${meaning.split(" (")[0]!.toLowerCase()}`).join(" · ")}`,
     paint.dim("Full reference: docs/cli.md · Shell completion: prismatix completion --help"), "");
   return lines.join("\n");
+}
+
+/** `prismatix help workflows`: the task, then the command for it. */
+export function workflowsHelp(paint: Style = plain): string {
+  return [
+    paint.bold("Which command when?"),
+    ...table(workflows.map(([task, command]) => [task, paint.accent(`prismatix ${command}`)]), (text) => text),
+    "",
+    ...workflowNotes.map((line) => `  ${line}`),
+    "",
+    paint.dim("More: prismatix <command> --help · docs/cli.md"), "",
+  ].join("\n");
 }
 
 function conditionText(condition: Condition): string {
@@ -108,6 +119,7 @@ export function commandHelp(command: CommandSpec, paint: Style = plain): string 
   const rules = command.rules ?? [];
   const lines = [`${paint.bold(`prismatix ${command.name}`)}: ${command.summary}`];
   if (command.aliases?.length) lines.push(paint.dim(`Also: ${command.aliases.map((alias) => `prismatix ${alias}`).join(", ")}`));
+  if (command.whenToUse !== undefined) lines.push(`${paint.bold("Use it when")} ${command.whenToUse}`);
   lines.push("", paint.bold("Usage"), ...command.usage.map((line) => `  ${line}`));
   if (command.description?.length) lines.push("", ...command.description.map((line) => line === "" ? "" : `  ${line}`));
   if (command.subcommands?.length) {
