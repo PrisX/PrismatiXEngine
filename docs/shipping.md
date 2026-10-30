@@ -987,6 +987,7 @@ prismatix create-overlay --base path/to/v1 --artifact path/to/artifact-v1-voice 
 Install packs beside the update in `Package/updates/` under any name. A pack
 stays off until the player enables it; from the installed distribution:
 
+<!-- doc-test: skip — the installed game's Player, not the CLI; PlayerCatalogNativeAcceptance toggles packs -->
 ```sh
 PrismatiXPlayer --optional-pack dlc on
 PrismatiXPlayer --optional-pack voice-ja on
