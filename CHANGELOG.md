@@ -40,8 +40,22 @@ The packages always carry the same version and pin each other exactly.
   `@prismatix/native-win32-arm64` and `@prismatix/native-linux-arm64`,
   built and tested natively on GitHub's Arm64 runners; `pack --platform`
   and `add platform` take `win32-arm64` and `linux-arm64`, and
-  `--platform all` includes them. Native extensions have no arm64 desktop
-  libraries yet.
+  `--platform all` includes them.
+- Extensions can name the arm64 desktop platforms: `platforms` in an
+  extension manifest takes `win32-arm64` and `linux-arm64`, and
+  `native.libraries` takes a `.dll` for `win32-arm64` and a `.so` for
+  `linux-arm64`, packed, signed, installed and verified like every other
+  platform's (`extension pack` writes a native pack for each,
+  `extension add --platform win32-arm64,linux-arm64`, `all` includes them),
+  and the arm64 Players load them (`PXCLIEXT1104` no longer refuses native
+  extensions on arm64). A JavaScript extension whose `platforms` list only
+  `win32-x64` or `linux-x64` still runs on that system's arm64 platform; a
+  native one needs its arm64 library named. The extension contract keeps
+  `schemaRevision` 2: the two names only widen the `platform` and
+  `nativePlatform` values, and an older CLI or SDK rejects a manifest that
+  uses them as outside the contract, so such an extension sets
+  `requiredEngineVersion` to this release or later
+  ([native-extensions.md](docs/native-extensions.md)).
 - `pack --target ios` (experimental, on a Mac with Xcode): the iOS Player
   from the `ios-arm64` or `ios-simulator-arm64` preset becomes the game's
   `.app` and, for devices, `.ipa`, with its Info.plist from
@@ -479,6 +493,19 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- `create-overlay` works against a Windows game in the default layout. It
+  compared the Player with the distribution's top-level executable, which is
+  branded and sits in front of the `Engine/` folder that holds the runtime,
+  so every overlay failed with PXPKG1517 "Player or runtime libraries differ
+  from the base distribution". `pack` now records the Player and runtime
+  libraries it packed, hashed before branding, layout or signing changed
+  them, in `Package/runtime-identity.json`, and overlays compare that record:
+  an overlay still needs exactly the base's runtime, and two distributions
+  whose binaries were signed separately still match. A distribution packed
+  before the record is compared by its shipped files as before. The native
+  end-to-end overlay test (artifact and distribution overlays, chained
+  overlays, `create-patch` and `apply-patch` on the default layout) runs in
+  CTest as `PrismatiX.CLI.NativeOverlay` instead of being skipped.
 - Windows long paths: the Player, PreviewHost, Packager and the other
   executables declare `longPathAware` in their application manifest (kept
   when a game is branded), so a project whose files lie more than 260

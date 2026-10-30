@@ -299,9 +299,9 @@ export interface ExtensionStudioParameterOptions {
 export type ExtensionCapability = "runtime" | "animation" | "ui" | "audio" | "video" | "persistence" | "input" | "render" |
   "raw.mesh" | "raw.texture" | "raw.target" | "native";
 
-export type ExtensionPlatform = "win32-x64" | "linux-x64" | "darwin-x64" | "darwin-arm64" | "android-arm64" | "web";
+export type ExtensionPlatform = "win32-x64" | "win32-arm64" | "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64" | "android-arm64" | "web";
 /** The platforms a native library can be built for. */
-export type NativeExtensionPlatform = "win32-x64" | "linux-x64" | "darwin-x64" | "darwin-arm64" | "android-arm64";
+export type NativeExtensionPlatform = "win32-x64" | "win32-arm64" | "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64" | "android-arm64";
 
 export interface ExtensionNativeFile {
   readonly path: string;

@@ -56,12 +56,16 @@ std::string_view CurrentPlatform() {
     return {};
 #elif defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
     return "win32-x64";
+#elif defined(_WIN32) && (defined(_M_ARM64) || defined(__aarch64__))
+    return "win32-arm64";
 #elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
     return "darwin-arm64";
 #elif defined(__APPLE__) && defined(__x86_64__)
     return "darwin-x64";
 #elif defined(__linux__) && defined(__x86_64__)
     return "linux-x64";
+#elif defined(__linux__) && defined(__aarch64__)
+    return "linux-arm64";
 #else
     return {};
 #endif

@@ -1084,17 +1084,53 @@ int main() {
         suite.Expect(createdDuringBuild && !lateRefused.created &&
                          Read(lateOutput) == "competing-output",
                      "Overlay publication does not replace a late competing output");
+        // Both distributions record the runtime they were packed with, so
+        // signing or branding a shipped binary afterwards keeps it, while a
+        // target packed with another Player records a different runtime.
         const auto targetPlayer =
             targetOutput / targetRequest.playerExecutable.filename();
         const std::string originalPlayer = Read(targetPlayer);
-        Write(targetPlayer, "changed-runtime");
+        Write(targetPlayer, originalPlayer + "signed");
+        const auto signedRuntimePath = fixture.path / "signed-runtime.pdx";
+        const auto signedRuntime = px::io::CreatePackageOverlay(
+            output, targetOutput, signedRuntimePath);
+        Write(targetPlayer, originalPlayer);
+        suite.Expect(signedRuntime.created,
+                     "Content-only overlay compares the recorded runtime, not signed binaries: " +
+                         signedRuntime.error);
+        const auto targetRecord =
+            targetOutput / std::string(px::sdk::detail::kRuntimeIdentityUri);
+        const auto baseRecord =
+            output / std::string(px::sdk::detail::kRuntimeIdentityUri);
+        const std::string originalTargetRecord = Read(targetRecord);
+        const std::string originalBaseRecord = Read(baseRecord);
+        auto otherRuntime =
+            px::sdk::detail::ParsePackageRuntimeIdentity(originalTargetRecord);
+        suite.Require(otherRuntime.has_value() &&
+                          originalBaseRecord == originalTargetRecord,
+                      "Distributions packed with one Player record the same runtime");
+        otherRuntime->player.sha256 = std::string(64, '0');
+        Write(targetRecord,
+              px::sdk::detail::SerializePackageRuntimeIdentity(*otherRuntime));
         const auto changedRuntimePath = fixture.path / "runtime-change.pdx";
         const auto runtimeRefused = px::io::CreatePackageOverlay(
             output, targetOutput, changedRuntimePath);
-        Write(targetPlayer, originalPlayer);
         suite.Expect(!runtimeRefused.created &&
                          !std::filesystem::exists(changedRuntimePath),
-                     "Content-only overlay refuses a changed Player binary");
+                     "Content-only overlay refuses a target packed with another Player");
+        // Distributions packed before the record compare their shipped files.
+        std::filesystem::remove(targetRecord);
+        std::filesystem::remove(baseRecord);
+        Write(targetPlayer, "changed-runtime");
+        const auto legacyRuntimePath = fixture.path / "legacy-runtime-change.pdx";
+        const auto legacyRefused = px::io::CreatePackageOverlay(
+            output, targetOutput, legacyRuntimePath);
+        Write(targetPlayer, originalPlayer);
+        Write(targetRecord, originalTargetRecord);
+        Write(baseRecord, originalBaseRecord);
+        suite.Expect(!legacyRefused.created &&
+                         !std::filesystem::exists(legacyRuntimePath),
+                     "Content-only overlay refuses a changed Player binary without runtime records");
 
         const auto targetManifestPath = targetOutput / "Package/manifest.json";
         const std::string targetManifest = Read(targetManifestPath);
@@ -1429,6 +1465,83 @@ int main() {
                           incompatiblePatch, {}, keyFile).created &&
                          !std::filesystem::exists(incompatiblePatch),
                      "direct overlay rejects Player bytes different from the base");
+        // The base records the Player it was packed with before branding,
+        // the engine folder or signing changed the shipped executable.
+        const auto runtimeRecord =
+            signedBase / std::string(px::sdk::detail::kRuntimeIdentityUri);
+        const std::string originalRecord = Read(runtimeRecord);
+        const auto record =
+            px::sdk::detail::ParsePackageRuntimeIdentity(originalRecord);
+        const auto playerName =
+            px::PathToUtf8(targetRequest.playerExecutable.filename());
+        suite.Require(record && record->player.file == playerName &&
+                          record->player.sha256 ==
+                              px::sdk::ComputePackageFingerprint(
+                                  targetRequest.playerExecutable) &&
+                          record->executable == playerName &&
+                          record->libraries.size() == 1 &&
+                          record->libraries.front().sha256 ==
+                              px::sdk::ComputePackageFingerprint(
+                                  targetRequest.playerExecutable.parent_path() /
+                                  record->libraries.front().file),
+                      "a distribution records the Player and runtime libraries it was packed with");
+        const auto shippedPlayer = signedBase / px::PathFromUtf8(playerName);
+        const auto shippedLibrary =
+            signedBase / px::PathFromUtf8(record->libraries.front().file);
+        const std::string originalShippedPlayer = Read(shippedPlayer);
+        const std::string originalShippedLibrary = Read(shippedLibrary);
+        Write(shippedPlayer, originalShippedPlayer + " branded and signed");
+        Write(shippedLibrary, originalShippedLibrary + " signed");
+        const auto brandedPatch = fixture.path / "branded-base-direct-overlay.pdx";
+        const auto branded = px::io::CreatePackageOverlayFromPlan(
+            signedBase, root, directPlan, targetRequest.playerExecutable,
+            brandedPatch, {}, keyFile);
+        suite.Expect(branded.created &&
+                         px::io::VerifySignedPackageOverlay(signedBase,
+                                                            brandedPatch).valid,
+                     "direct overlay compares the recorded runtime, not a branded or signed executable: " +
+                         branded.error);
+        const auto legacyBrandedPatch =
+            fixture.path / "legacy-branded-base-direct-overlay.pdx";
+        std::filesystem::remove(runtimeRecord);
+        const auto legacyBranded = px::io::CreatePackageOverlayFromPlan(
+            signedBase, root, directPlan, targetRequest.playerExecutable,
+            legacyBrandedPatch, {}, keyFile);
+        suite.Expect(!legacyBranded.created &&
+                         legacyBranded.error.find("repack") != std::string::npos &&
+                         !std::filesystem::exists(legacyBrandedPatch),
+                     "a base without the runtime record compares its shipped files and says to repack");
+        Write(shippedPlayer, originalShippedPlayer);
+        Write(shippedLibrary, originalShippedLibrary);
+        const auto legacyPatch = fixture.path / "legacy-base-direct-overlay.pdx";
+        const auto legacy = px::io::CreatePackageOverlayFromPlan(
+            signedBase, root, directPlan, targetRequest.playerExecutable,
+            legacyPatch, {}, keyFile);
+        suite.Expect(legacy.created,
+                     "a base without the runtime record still accepts its unchanged Player: " +
+                         legacy.error);
+        auto otherRecord = *record;
+        otherRecord.libraries.front().sha256 = std::string(64, '0');
+        Write(runtimeRecord,
+              px::sdk::detail::SerializePackageRuntimeIdentity(otherRecord));
+        const auto otherRuntimePatch =
+            fixture.path / "other-runtime-direct-overlay.pdx";
+        suite.Expect(!px::io::CreatePackageOverlayFromPlan(
+                          signedBase, root, directPlan,
+                          targetRequest.playerExecutable, otherRuntimePatch,
+                          {}, keyFile).created &&
+                         !std::filesystem::exists(otherRuntimePatch),
+                     "direct overlay refuses a base packed with other runtime libraries");
+        Write(runtimeRecord, "{\"format\":\"PrismatiXRuntimeIdentity\"}");
+        const auto damagedRecordPatch =
+            fixture.path / "damaged-record-direct-overlay.pdx";
+        suite.Expect(!px::io::CreatePackageOverlayFromPlan(
+                          signedBase, root, directPlan,
+                          targetRequest.playerExecutable, damagedRecordPatch,
+                          {}, keyFile).created &&
+                         !std::filesystem::exists(damagedRecordPatch),
+                     "direct overlay refuses a base with a damaged runtime record");
+        Write(runtimeRecord, originalRecord);
         const auto uncheckedPlan = px::sdk::PlanPackageRequest(targetRequest);
         const auto uncheckedPatch = fixture.path / "unchecked-direct-overlay.pdx";
         suite.Expect(!px::io::CreatePackageOverlayFromPlan(

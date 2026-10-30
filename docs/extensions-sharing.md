@@ -16,8 +16,9 @@ implements, the static index layout, the lock file and the security model.
 - [Static index](#static-index)
 - [Security model](#security-model)
 
-An extension with native libraries also ships one native pack per platform,
-installs only with `--allow-native` and never builds for the Web:
+An extension with native libraries also ships one native pack per platform
+(`win32-x64`, `win32-arm64`, `linux-x64`, `linux-arm64`, `darwin-x64`,
+`darwin-arm64`, `android-arm64`), installs only with `--allow-native` and never builds for the Web:
 [Low-level and native extensions](native-extensions.md) covers what that
 adds to every section below. An extension can also have a Studio side, a
 module PrismatiX Studio loads while you edit, or have only that side:

@@ -858,8 +858,8 @@ nothing in a package runs at install time. The registry is --registry, PRISMATIX
 the project's settings["extensions.registry"], else https://illyasviel.dev ("none" turns registries off).
 An extension with native libraries (docs/native-extensions.md) installs only with --allow-native, which
 accepts code that runs outside the sandbox; --platform picks the native packs to fetch (this computer's
-by default; android-arm64 for an Android build). pack signs its libraries with --signing-key or
-PRISMATIX_EXTENSION_SIGNING_KEY.
+by default; or win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwin-arm64, android-arm64
+(an Android build), all). pack signs its libraries with --signing-key or PRISMATIX_EXTENSION_SIGNING_KEY.
 ```
 
 | Subcommand | What it does |

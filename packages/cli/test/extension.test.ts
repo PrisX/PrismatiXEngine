@@ -258,15 +258,15 @@ test("a Node.js import or a syntax error stops the build with the source positio
 });
 
 test("every Engine binding of the native JavaScriptHost is typed by @prismatix/runtime", (context) => {
-  const source = fileURLToPath(new URL("../../../../PrismatiXEngine/Engine/Script/JavaScriptHost.cpp", import.meta.url));
+  const source = fileURLToPath(new URL("../../../../PrismatiXEngine/Engine/Script/JavaScriptHostBindings.cpp", import.meta.url));
   if (!existsSync(source)) { context.skip("engine sources are not beside this package"); return; }
   const text = readFileSync(source, "utf8");
-  const sandbox = text.slice(text.indexOf("void BindEngine()"), text.indexOf("delete Engine.__runtimeCall"));
+  const sandbox = text.slice(text.indexOf("::BindEngine()"), text.indexOf("delete Engine.__runtimeCall"));
   const native = new Set([
     ...[...sandbox.matchAll(/JS_SetPropertyStr\(\s*context, engine, "(\w+)"/gu)].map((match) => match[1]!),
     ...[...sandbox.matchAll(/^\s*(\w+): \{ value:/gmu)].map((match) => match[1]!),
   ].filter((name) => name !== "__runtimeCall"));
-  assert.ok(native.size > 100, "the binding list was not found in JavaScriptHost.cpp");
+  assert.ok(native.size > 100, "the binding list was not found in JavaScriptHostBindings.cpp");
   const typed: readonly string[] = ENGINE_HOST_BINDINGS;
   assert.deepEqual([...native].filter((name) => !typed.includes(name)), [],
     "native Engine bindings missing from @prismatix/runtime");
