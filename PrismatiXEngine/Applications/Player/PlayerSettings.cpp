@@ -11,7 +11,6 @@
 #include "Engine/Progression/GlobalProfileStore.h"
 #include "Engine/Progression/ProfileRules.h"
 #include "Engine/Progression/UserDataLocation.h"
-#include "Engine/Resources/TypedDocument.h"
 #include "Engine/Script/ScriptFrameScheduler.h"
 #include "Engine/Script/VnModelSnapshots.h"
 #include "Engine/SDK/Packager.h"

@@ -22,7 +22,6 @@
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
 #include "Engine/Progression/UserDataLocation.h"
-#include "Engine/Resources/AssetRegistry.h"
 #include "Engine/Support/Utf8Path.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/Actions/ActionCatalog.h"
@@ -32,7 +31,12 @@
 #include "Engine/UI/Styles/StyleResolver.h"
 #include "Engine/UI/Styles/StyleSerialization.h"
 #include "Engine/UI/UIRouter.h"
-#include "Engine/UI/UISceneLoader.h"
+#include "Engine/UI/Actions/TriggerBinding.h"
+#include "Engine/UI/Animation.h"
+#include "Engine/UI/Behavior/BehaviorGraph.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/Control.h"
+#include "Engine/UI/Theme.h"
 #include "Engine/UI/UITypeRegistry.h"
 #include "Engine/UI/Widgets.h"
 #include "Engine/VN/Commands/CommandRegistry.h"
@@ -968,27 +972,6 @@ void TestExplicitSaveMigrationChain() {
 }
 
 
-void TestSavedAssetIdentityRegistration() {
-    px::test::TempDirectory temp("runtime-save-load");
-    std::filesystem::create_directories(temp.path / "Content/UI");
-    std::filesystem::create_directories(temp.path / "Content/Scenario");
-    const auto scene = temp.path / "Content/UI/test.pxscene";
-    const auto scenario = temp.path / "Content/Scenario/start.pxscenario";
-    const auto layout = temp.path / "Content/Scenario/start.pxlayout";
-    std::ofstream(scene) << "scene";
-    std::ofstream(scenario) << "scenario";
-    std::ofstream(layout) << "layout";
-    px::resource::AssetRegistry registry;
-    const auto registered = registry.RegisterAsset(temp.path, scene, "scene");
-    const auto registeredScenario = registry.RegisterAsset(temp.path, scenario, "script");
-    const auto registeredLayout = registry.RegisterAsset(temp.path, layout, "other");
-    Check(static_cast<bool>(registered), "saved scene should receive identity metadata");
-    Check(static_cast<bool>(registeredScenario) && static_cast<bool>(registeredLayout), "saved Scenario and its layout companion should both receive identity metadata");
-    Check(std::filesystem::exists(px::resource::AssetRegistry::MetaPath(scene)), "scene registration should create a .pxmeta file");
-    Check(std::filesystem::exists(px::resource::AssetRegistry::MetaPath(scenario)) && std::filesystem::exists(px::resource::AssetRegistry::MetaPath(layout)), "Scenario save should create identity metadata for both output files");
-    Check(registry.Scan(temp.path), "asset scan should accept all registered saved artifacts");
-}
-
 void TestAwaitedWorkValidation() {
     px::progress::SaveSnapshot snapshot;
     snapshot.vm.state = px::vn::VMState::WaitingExternal;
@@ -1218,66 +1201,11 @@ void TestPersistenceKeySelection() {
     Check(!otherGame.Load(2), "another game's key cannot open the slot");
 }
 
-void TestPackagedUserDataMigration() {
+void TestPackagedUserDataPaths() {
     px::test::TempDirectory temp("packaged-user-data");
-    const auto packageRoot = temp.path / "Package";
-    const auto oldSave = packageRoot / "Save";
-    const auto userRoot = temp.path / "UserData";
-    std::filesystem::create_directories(oldSave);
     const auto key = px::progress::DeriveGameDataPersistenceKey("user-data-test");
     px::progress::GameSettings legacySettings;
     legacySettings.language = "ja-JP";
-    Check(legacySettings.Save(px::PathToUtf8(oldSave / "config.dat"), &key),
-          "portable settings fixture is written");
-    px::progress::GlobalProfile legacyProfile;
-    legacyProfile.MarkSeen("legacy-line");
-    Check(px::progress::SaveGlobalProfile(
-              legacyProfile, px::PathToUtf8(oldSave / "profile.dat"), &key),
-          "portable profile fixture is written");
-    {
-        std::ofstream slot(oldSave / "save_0.pxsav", std::ios::binary);
-        slot << "portable-slot";
-        std::ofstream backup(oldSave / "config.dat.legacy.bak", std::ios::binary);
-        backup << "portable-backup";
-        std::ofstream unknown(oldSave / "notes.txt", std::ios::binary);
-        unknown << "must-stay-behind";
-    }
-    const auto imported = px::progress::ImportLegacyPortableSaves(
-        packageRoot, userRoot);
-    Check(imported && imported.Value() == 4,
-          "only known portable save files and backups are imported");
-    Check(ReadBytes(userRoot / "Save/config.dat") == ReadBytes(oldSave / "config.dat") &&
-          ReadBytes(userRoot / "Save/profile.dat") == ReadBytes(oldSave / "profile.dat") &&
-          ReadBytes(userRoot / "Save/save_0.pxsav") == "portable-slot" &&
-          ReadBytes(userRoot / "Save/config.dat.legacy.bak") == "portable-backup" &&
-          !std::filesystem::exists(userRoot / "Save/notes.txt") &&
-          std::filesystem::exists(oldSave / "notes.txt"),
-          "migration copies exact bytes without deleting portable originals");
-    px::progress::GameSettings loaded;
-    Check(loaded.Load(px::PathToUtf8(userRoot / "Save/config.dat"), &key) &&
-          loaded.language == "ja-JP",
-          "migrated encrypted settings remain readable at their new path");
-    loaded.language = "zh-TW";
-    Check(loaded.Save(px::PathToUtf8(userRoot / "Save/config.dat"), &key),
-          "new user settings can be written independently of the package");
-    const auto repeated = px::progress::ImportLegacyPortableSaves(
-        packageRoot, userRoot);
-    px::progress::GameSettings reloaded;
-    Check(repeated && repeated.Value() == 0 &&
-          reloaded.Load(px::PathToUtf8(userRoot / "Save/config.dat"), &key) &&
-          reloaded.language == "zh-TW",
-          "one-time migration never restores stale portable settings");
-
-    const auto invalidPackage = temp.path / "InvalidPackage";
-    std::filesystem::create_directories(invalidPackage);
-    {
-        std::ofstream nonDirectory(invalidPackage / "Save", std::ios::binary);
-        nonDirectory << "not-a-directory";
-    }
-    Check(!px::progress::ImportLegacyPortableSaves(
-              invalidPackage, temp.path / "InvalidUserData"),
-          "a non-directory legacy Save path fails closed");
-
     const auto unicodeSettings = temp.path / px::PathFromUtf8("存檔") / "config.dat";
     Check(legacySettings.Save(px::PathToUtf8(unicodeSettings), &key),
           "UTF-8 user-data path can be written");
@@ -1388,13 +1316,12 @@ int main() {
     Run("Save_RejectsInvalidAndRoundTrips", TestSaveValidation);
     Run("ProfileAndSettings_CurrentSchemasRoundTrip", TestProfileAndSettingsSchemas);
     Run("Save_ExplicitMigrationChainIsTransactional", TestExplicitSaveMigrationChain);
-    Run("Assets_SavedIdentityRegisters", TestSavedAssetIdentityRegistration);
     Run("Save_AwaitedWorkValidationIsShared", TestAwaitedWorkValidation);
     Run("Persistence_KeyUpgradeAndFailurePreservation",
         TestPersistenceKeyUpgradeAndFailurePreservation);
     Run("Persistence_KeySelection", TestPersistenceKeySelection);
-    Run("Persistence_PackagedUserDataMigration",
-        TestPackagedUserDataMigration);
+    Run("Persistence_PackagedUserDataPaths",
+        TestPackagedUserDataPaths);
     Run("Save_SlotCommentCopyMoveDelete", TestSlotManagement);
     Run("Persistence_OptionalPackPreferenceAtomicWrite",
         TestOptionalPackPreferenceAtomicWrite);

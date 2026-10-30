@@ -2,7 +2,6 @@
 
 #include "Engine/Core/Types.h"
 #include "Engine/Core/Result.h"
-#include "Engine/Resources/TypedDocument.h"
 #include "Engine/UI/Styles/ResolvedStyleCache.h"
 
 #include <optional>
@@ -58,6 +57,5 @@ private:
 namespace px::ui {
 
 [[nodiscard]] StyleId BuiltinDialogueStyleId();
-[[nodiscard]] Result<Theme> LoadEmbeddedTheme(const resource::TypedDocument& document);
 
 }  // namespace px::ui

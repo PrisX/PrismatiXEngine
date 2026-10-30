@@ -2,7 +2,6 @@
 
 #include "Engine/Core/Result.h"
 
-#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -21,11 +20,5 @@ namespace px::progress {
 [[nodiscard]] Result<bool> WriteEnabledOptionalPackId(
     const std::filesystem::path& userDataDirectory,
     std::string_view optionalPackId);
-
-// One-time, non-destructive import of saves written beside older Player
-// executables. Existing destination files and all source files are preserved.
-[[nodiscard]] Result<std::size_t> ImportLegacyPortableSaves(
-    const std::filesystem::path& packageRoot,
-    const std::filesystem::path& userDataDirectory);
 
 }  // namespace px::progress

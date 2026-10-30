@@ -64,30 +64,13 @@ struct CatalogInputAction {
 };
 class GameCatalog {
 public:
-    // One-way compatibility entry points for migration tooling. Normal runtime
-    // loading uses LoadCanonical exclusively.
-    Status LoadLegacyForMigration(std::string_view typedResource,
-                                  const std::string& sourcePath = {});
     Status LoadCanonical(
         std::string_view json,
         std::string_view projectManifest,
         const sdk::GameCatalogResourceExists& exists,
         const std::string& sourcePath = "Content/game.pxgame");
-    // Loads only the post-character-migration runtime entries. Character state
-    // is preserved so characterResources and the residual Game.pxres can be
-    // composed without creating two character authorities.
-    Status LoadLegacyRuntimeResourcesForMigration(
-        std::string_view typedResource,
-        const std::string& sourcePath = "Content/Game.pxres",
-        sdk::LegacyGameCatalogPolicy legacyPolicy =
-            sdk::LegacyGameCatalogPolicy::RejectCharacterNodes,
-        sdk::LegacyGalleryReferencePolicy galleryPolicy =
-            sdk::LegacyGalleryReferencePolicy::RejectPathStrings,
-        std::string_view projectManifest = {},
-        const sdk::GameCatalogResourceExists& exists = {});
     // Replaces only Character semantics from the public characterResources
-    // contract. Variables, gallery items, and input bindings already loaded
-    // from an optional legacy Game.pxres remain intact during migration.
+    // contract. Variables, gallery items, and input bindings stay as they are.
     Status LoadCharacterResources(
         std::string_view projectManifest,
         const sdk::CharacterResourceReadText& readText,

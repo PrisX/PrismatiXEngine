@@ -1306,23 +1306,10 @@ or unwritable data location fails startup rather than silently falling back to
 the package or launcher working directory. Developer launches without an
 adjacent package keep their existing relative `Save/` and `logs/` behavior.
 
-On the first launch with this storage policy, Player copies recognized files
-from the older `<package>/Save/` directory to the new location. It recognizes
-settings, profile, numeric slots, autosave, and their `.legacy*.bak` key
-migration backups. Existing destination files win; nothing in the package is
-overwritten or deleted. A marker in the new user-data directory prevents a
-later launch from restoring stale old saves after a player deletes or changes
-them. A failed or unsafe import stops startup and retains the old files for
-recovery. Persistence file path strings are interpreted as UTF-8, including
-Windows paths with non-ASCII user names.
-
-The old portable `Save/` and `logs/` directories remain beside an installation
-that was already run with an older Player. Their bytes are preserved, so an
-in-place `prismatix pack` may still reject that *old* distribution as modified.
-After verifying the imported saves, move those legacy directories to a backup
-outside the distribution before repacking. New packages no longer create them
-by default. `PrismatiXPlayer --inspect-save <path> --package <Package/manifest.json>`
-continues to accept an explicit save path.
+Persistence file path strings are interpreted as UTF-8, including Windows
+paths with non-ASCII user names. A `Save` entry in the folder the Player
+starts from is not read. `PrismatiXPlayer --inspect-save <path> --package
+<Package/manifest.json>` accepts an explicit save path.
 
 ## Frame rate and power
 
@@ -1525,15 +1512,11 @@ resources, labels, and cross-scene jumps. The assembler does not infer how
 two versions of a story should map old saves; use the [save migration
 tools](#save-migration-anchors) for that review.
 
-For an existing importer whose labels previously received generated
-`sourceId` values, `buildImportedStorySource(path, lines,
-{legacyLabelSourceIds: {documentId}})` can recreate that ID seed while still
-requiring explicit IDs on dialogue and commands. Use the exact `documentId`
-from the old import. When a sidecar already exists, reconcile the new source
-against it with `synchronizeAlignedStoryIdentityMap` or
-`synchronizeStoryIdentityMap` before publishing: prior edits may have preserved
-label IDs that a fresh generation would change. New importers should assign
-explicit IDs to labels too.
+Assign an explicit ID to every executable line, labels included. When a
+sidecar already exists, reconcile the new source against it with
+`synchronizeAlignedStoryIdentityMap` or `synchronizeStoryIdentityMap` before
+publishing: prior edits may have preserved IDs that a fresh import would
+change.
 
 A decoder for another engine's script format and the translation of its
 commands stay in the importing project. Such an adapter can call

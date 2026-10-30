@@ -343,7 +343,6 @@ list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Accessibility/
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Video/VideoPlayer\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/IO/")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Progression/(GameSettings|GlobalProfileStore|Persist|SaveSystem)\\.cpp$")
-list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Resources/AssetRegistry\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/UI/UITypeManifest\\.cpp$")
 
 add_library(PrismatiXRuntimeCore STATIC ${PRISMATIX_RUNTIME_CORE_SOURCES})
@@ -396,7 +395,6 @@ if(NOT EMSCRIPTEN)
         Engine/Accessibility/SpeechService.cpp
         Engine/Accessibility/PlatformSemanticAdapter.cpp
         Engine/Video/VideoPlayer.cpp
-        Engine/Resources/AssetRegistry.cpp
         Engine/UI/UITypeManifest.cpp
         Engine/Progression/GameSettings.cpp
         Engine/Progression/GlobalProfileStore.cpp
@@ -958,7 +956,6 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
         Engine/Runtime.cpp
         Engine/Accessibility/SpeechService.cpp
         Engine/Accessibility/PlatformSemanticAdapter.cpp
-        Engine/Resources/AssetRegistry.cpp
         Engine/UI/UITypeManifest.cpp
         Engine/Progression/GameSettings.cpp
         Engine/Progression/GlobalProfileStore.cpp
@@ -1539,9 +1536,6 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         ID PlatformAccessibility SOURCE Tests/Integration/PlatformAccessibilityIntegrationTests.cpp
         NAME "${PRISMATIX_PLATFORM_ACCESSIBILITY_TEST}" LABELS "${PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS}")
 
-    prismatix_suite_add_test(PrismatiXContractTests
-        ID UISchema SOURCE Tests/Contract/UISchemaContractTests.cpp
-        NAME PrismatiX.Contract.UI.Schema LABELS "contract;runtime")
     prismatix_suite_add_test(PrismatiXContractTests
         ID Style SOURCE Tests/Contract/StyleContractTests.cpp
         NAME PrismatiX.Contract.UI.Style LABELS "contract;runtime")

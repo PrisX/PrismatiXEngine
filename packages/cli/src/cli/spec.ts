@@ -110,6 +110,9 @@ export interface CommandSpec {
   /** Paths are given as options (--base, --target), never as a positional project. */
   readonly namedPathsOnly?: boolean;
   readonly options: readonly OptionSpec[];
+  /** Options removed in this release line: giving one fails with its message
+   * ("--smoke was removed; use --once") instead of "unknown option". */
+  readonly removed?: readonly {readonly name: string; readonly use: string}[];
   readonly rules?: readonly Rule[];
   readonly project: ProjectLocation;
   readonly seeAlso?: readonly string[];
@@ -621,11 +624,13 @@ export const commands: readonly CommandSpec[] = [
       {name: "write", kind: "flag", description: "Write the identities"},
       {name: "sync", kind: "flag", description: "Update external identity maps after editing lines"},
       {name: "accept-removals", kind: "flag", description: "With --sync --write: accept removed lines"},
-      {name: "external", kind: "flag", description: "Keep identities in .pxids.json maps beside the Story"},
-      {name: "inline", kind: "flag", description: "Keep identities as [id] lines in the Story"},
+      {name: "external", kind: "flag", description: "Keep identities in .pxids.json maps beside the Story (the default)"},
       {name: "document-id", kind: "string", placeholder: "<id>", description: "Document id the identities belong to"},
-      {name: "prefix", kind: "string", placeholder: "<prefix>", description: "Prefix of new identities (default auto)"},
       {name: "backup", kind: "path", placeholder: "<dir>", description: "Where to keep the replaced files"},
+    ],
+    removed: [
+      {name: "inline", use: "identities are always kept in .pxids.json maps beside the Story"},
+      {name: "prefix", use: "identities are always kept in .pxids.json maps beside the Story"},
     ],
   },
   {

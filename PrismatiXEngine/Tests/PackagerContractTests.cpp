@@ -36,7 +36,6 @@
 #include "Engine/Progression/GlobalProfileStore.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
-#include "Engine/Resources/TypedDocument.h"
 #include "Engine/Runtime.h"
 #include "Engine/SDK/Packager.h"
 #include "Engine/Package/PackageManifest.h"

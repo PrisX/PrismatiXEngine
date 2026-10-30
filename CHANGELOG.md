@@ -553,6 +553,18 @@ The packages always carry the same version and pin each other exactly.
 - Text layouts share their result: a cached layout lookup no longer copies
   the text and every glyph cluster (about 500 ns to 300 ns for a paragraph).
 
+### Removed
+
+- Code from before 0.1.0, which no released project uses: the packaged
+  Player's one-time import of saves from a `Save` folder beside it (a `Save`
+  entry in the folder the Player starts from that was not a folder stopped
+  the game from starting), `prismatix ids --inline` and `--prefix` (they now
+  fail with "was removed"; identities are always kept in `.pxids.json` maps),
+  the Authoring SDK's `legacyLabelSourceIds` import option, and the engine's
+  typed-document readers that only migration tests still called
+  (`TypedDocument`, `AssetRegistry`, `UISceneLoader`, `UIResourceResolver`,
+  `GameCatalog::LoadLegacy*`).
+
 ### Fixed
 
 - Native extension libraries load on Windows from folders more than 260

@@ -903,22 +903,16 @@ test("ids defaults to readable Story and external stable identities with a backu
   assert.equal(checkedAfter.status, 0, checkedAfter.stderr);
 });
 
-test("ids --inline keeps the legacy source rewrite explicit", async () => {
+test("ids --inline and --prefix were removed and say so", async () => {
   const value = await fixture();
   const sourcePath = join(value.root, "Story", "main.pxstory");
-  const written = run(["ids", value.root, "--inline", "--write", "--prefix", "legacy"]);
-  assert.equal(written.status, 0, written.stderr);
-  assert.match(await readFile(sourcePath, "utf8"), /\[id legacy\.[0-9a-f]+\]/u);
-  assert.equal((await readdir(join(value.root, "Story"))).some(name => name.endsWith(".pxids.json")), false);
-  const conflicting = run(["ids", value.root, "--inline", "--external", "--write"]);
-  assert.equal(conflicting.status, 1);
-  assert.match(conflicting.stderr, /mutually exclusive/u);
-  assert.equal(run(["ids", value.root, "--inline", "--sync"]).status, 1);
-  await write(sourcePath, "; @prismatix-ids\nHello.\n[end]\n");
-  const missingSidecar = run(["ids", value.root, "--inline", "--write"]);
-  assert.equal(missingSidecar.status, 1);
-  assert.match(missingSidecar.stderr, /restore its sidecar/u);
-  assert.equal(await readFile(sourcePath, "utf8"), "; @prismatix-ids\nHello.\n[end]\n");
+  const before = await readFile(sourcePath, "utf8");
+  for (const option of [["--inline"], ["--prefix", "legacy"]]) {
+    const result = run(["ids", value.root, "--write", ...option]);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, new RegExp(`${option[0]} was removed; identities are always kept in \.pxids\.json maps`, "u"));
+  }
+  assert.equal(await readFile(sourcePath, "utf8"), before);
 });
 
 test("ids --external moves inline anchors to a sidecar without changing compiled operation ids", async () => {

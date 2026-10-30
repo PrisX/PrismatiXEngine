@@ -98,16 +98,21 @@ bool PlayerApp::PrepareUserData() {
                 diag::Emit(diagnostic);
             return false;
         }
-        const auto imported = progress::ImportLegacyPortableSaves(
-            std::filesystem::current_path(), userData.Value());
-        if (!imported) {
-            for (const auto& diagnostic : imported.Diagnostics())
-                diag::Emit(diagnostic);
+        m_saveDirectory = userData.Value() / "Save";
+        std::error_code error;
+        std::filesystem::create_directories(m_saveDirectory, error);
+        if (error) {
+            diag::Diagnostic diagnostic{
+                .severity = diag::Severity::Fatal,
+                .code = "PXPLAYER5025",
+                .category = "Player.Persistence",
+                .message = "Could not create the packaged game's Save directory",
+                .details = error.message()};
+            diagnostic.source.path = PathToUtf8(m_saveDirectory);
+            diag::Emit(diagnostic);
             return false;
         }
-        m_saveDirectory = userData.Value() / "Save";
-        PX_LOG_INFO("Player user data directory={} legacySavesImported={}",
-                    PathToUtf8(userData.Value()), imported.Value());
+        PX_LOG_INFO("Player user data directory={}", PathToUtf8(userData.Value()));
     }
     return true;
 }

@@ -6,7 +6,6 @@
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/Progression/SaveSystem.h"
-#include "Engine/Resources/TypedDocument.h"
 #include "Engine/SDK/Packager.h"
 #include "Engine/Package/PackageManifest.h"
 #include "Engine/SDK/RuntimeIr.h"
@@ -19,7 +18,6 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     (void)px::vn::scenario::ParseScenario(input, "fuzz.pxscenario");
     (void)px::vn::scenario::ParseScenarioLayout(input, "fuzz.pxlayout");
     (void)px::animation::ParseAnimationClip(input, "fuzz.pxanim");
-    (void)px::resource::ParseTypedDocument(input, "fuzz.pxscene");
     (void)px::sdk::ParseRuntimeIr(input);
     (void)px::sdk::ParseSourceMap(input);
     (void)px::sdk::ParsePackageRequest(input);

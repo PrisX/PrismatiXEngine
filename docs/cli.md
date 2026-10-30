@@ -550,10 +550,8 @@ the external .pxids.json maps after adding or removing lines (a dry run unless -
 | `--write` | Write the identities |
 | `--sync` | Update external identity maps after editing lines |
 | `--accept-removals` | With --sync --write: accept removed lines |
-| `--external` | Keep identities in .pxids.json maps beside the Story |
-| `--inline` | Keep identities as [id] lines in the Story |
+| `--external` | Keep identities in .pxids.json maps beside the Story (the default) |
 | `--document-id <id>` | Document id the identities belong to |
-| `--prefix <prefix>` | Prefix of new identities (default auto) |
 | `--backup <dir>` | Where to keep the replaced files |
 
 ### prismatix ui

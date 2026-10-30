@@ -18,7 +18,6 @@
 #include "Engine/Platform/Input.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
-#include "Engine/Resources/AssetRegistry.h"
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/Support/Easing.h"
 #include "Engine/Text/Typography.h"
@@ -29,7 +28,12 @@
 #include "Engine/UI/Styles/StyleResolver.h"
 #include "Engine/UI/Styles/StyleSerialization.h"
 #include "Engine/UI/UIRouter.h"
-#include "Engine/UI/UISceneLoader.h"
+#include "Engine/UI/Actions/TriggerBinding.h"
+#include "Engine/UI/Animation.h"
+#include "Engine/UI/Behavior/BehaviorGraph.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/Control.h"
+#include "Engine/UI/Theme.h"
 #include "Engine/UI/UITypeRegistry.h"
 #include "Engine/UI/Widgets.h"
 #include "Engine/VN/Commands/CommandRegistry.h"
@@ -692,41 +696,29 @@ void TestCanonicalTimelineRuntime() {
 
 void TestEmbeddedUIAnimationParity() {
     Check(px::ui::RegisterBuiltinUITypes(), "built-in UI types should register for animation playback");
-    px::resource::TypedDocument scene;
-    scene.kind = px::resource::DocumentKind::Scene;
-    scene.id = px::Uuid::Random();
-    scene.type = "UIScene";
-    scene.properties["uiSchemaVersion"] = std::int64_t{ 5 };
-    px::resource::NodeRecord root;
-    root.id = px::Uuid::Random();
-    root.type = "Control";
-    root.name = "Animated";
-    scene.nodes.push_back(root);
+    px::ui::Control control("Animated");
     px::ui::AnimationClip clip;
     clip.id = px::Uuid::Random();
     clip.name = "Default";
     clip.duration = 1.0f;
-    clip.tracks.push_back({ .node = root.id, .property = "opacity", .keys = { { 0.0f, 1.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear }, { 1.0f, 0.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear } } });
+    clip.tracks.push_back({ .node = control.Id(), .property = "opacity", .keys = { { 0.0f, 1.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear }, { 1.0f, 0.0, px::ui::Ease::Linear, px::ui::KeyInterpolation::Linear } } });
     px::ui::UIAnimationLibrary library;
     const px::Uuid clipId = clip.id, stateId = px::Uuid::Random();
     library.clips.push_back(std::move(clip));
     library.machine.entry = stateId;
     library.machine.states.push_back({ stateId, "Default", clipId, { 80, 80 } });
-    scene.properties["animations"] = px::ui::WriteUIAnimationLibrary(library);
-    const auto loaded = px::ui::InstantiateLegacyUISceneForMigration(scene, nullptr, px::ui::FormatterRegistry{});
-    Check(loaded && loaded.Value().animations.has_value(), "strict UI scene loader must parse the v5 Animation Library used by Preview and Player");
-    if (loaded && loaded.Value().animations) {
-        auto& control = *loaded.Value().root;
+    const auto parsed = px::ui::ParseUIAnimationLibrary(px::ui::WriteUIAnimationLibrary(library));
+    Check(static_cast<bool>(parsed), "the Animation Library used by Preview and Player round-trips");
+    if (parsed) {
         px::ui::AnimationPlayer player(control);
-        const auto* loadedClip = loaded.Value().animations->FindClip(clipId);
+        const auto* loadedClip = parsed.Value().FindClip(clipId);
         Check(loadedClip && player.Play(*loadedClip), "embedded UI Clip should start");
         Check(player.Seek(.5f), "UI Clip should scrub to an arbitrary time");
         Check(std::abs(control.Opacity() - .5f) < .001f, "Editor scrub and runtime playback must use the same typed property interpolation");
         Check(player.Stop(true), "stopping UI animation should restore the authored value");
         Check(std::abs(control.Opacity() - 1.0f) < .001f, "animation preview must restore the design state");
     }
-    scene.properties["animations"] = px::VariantObject{};
-    Check(!px::ui::InstantiateLegacyUISceneForMigration(scene, nullptr, px::ui::FormatterRegistry{}), "malformed v5 Animation Libraries must fail strict scene loading");
+    Check(!px::ui::ParseUIAnimationLibrary(px::VariantObject{}), "malformed Animation Libraries must fail to parse");
 }
 
 void TestStepEaseReachesItsValue() {
