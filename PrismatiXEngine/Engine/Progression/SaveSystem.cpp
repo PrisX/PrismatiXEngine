@@ -437,7 +437,7 @@ Json ScriptPendingToJson(const script::PendingCommandsState& state) {
         values.push_back({{"sourceId", pending.sourceId},
                           {"command", pending.command.type}, {"arguments", std::move(arguments)},
                           {"typedArguments", VariantToSaveJson(
-                              Variant(pending.command.typedArgs), 0)},
+                              Variant(pending.command.typedArgs.Object()), 0)},
                           {"line", pending.command.line}, {"yieldIndex", pending.yieldIndex},
                           {"waitKind", pending.waitKind}, {"handle", pending.handle},
                           {"remainingSeconds", pending.remainingSeconds},
