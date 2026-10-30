@@ -1,5 +1,7 @@
 #include "Engine/Progression/SaveResume.h"
 
+#include "Engine/Diagnostics/Diagnostic.h"
+
 #include <algorithm>
 #include <optional>
 #include <set>
@@ -133,6 +135,26 @@ void ResumeRunningAt(SaveSnapshot& snapshot, const vn::Program& program, const i
 }
 
 }  // namespace
+
+Result<SaveSnapshot> AdmitSave(SaveSnapshot save, const SaveMigrationTarget& game,
+                               const std::vector<SaveMigrationDescriptor>& migrations,
+                               const SaveMigrationReadText& readText) {
+    if (save.gameId != game.gameId)
+        return Result<SaveSnapshot>::Failure(diag::Diagnostic{
+            .severity = diag::Severity::Error,
+            .code = "PXSAVE6115",
+            .category = "Persistence.Save",
+            .message = "Save belongs to a different game"});
+    const bool sameVersion =
+        save.contentVersion == game.contentVersion && save.saveVersion == game.saveVersion;
+    const bool migrationDeclared =
+        std::ranges::any_of(migrations, [&save](const SaveMigrationDescriptor& migration) {
+            return migration.fromContentVersion == save.contentVersion &&
+                   migration.fromSaveVersion == save.saveVersion;
+        });
+    if (sameVersion || !migrationDeclared) return Result<SaveSnapshot>::Success(std::move(save));
+    return MigrateSaveSnapshot(save, game, migrations, readText);
+}
 
 std::size_t ForgetMissingMedia(SaveSnapshot& snapshot,
                                const std::function<bool(std::string_view)>& exists) {

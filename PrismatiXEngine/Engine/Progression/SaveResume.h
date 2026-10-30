@@ -6,8 +6,20 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace px::progress {
+
+// Whether a save may load into the running game, and in what form. A save
+// loads unless it belongs to another game (PXSAVE6115); a save format revision
+// newer than this runtime reads never gets this far (SaveSystem refuses it).
+// The build that wrote it does not matter. When `game` has a different
+// content/save version and the package declares a migration from the save's
+// version, the migration chain runs (and its failure refuses the save: the
+// author said how state must change); without one the save loads as it is.
+[[nodiscard]] Result<SaveSnapshot> AdmitSave(SaveSnapshot save, const SaveMigrationTarget& game,
+                                             const std::vector<SaveMigrationDescriptor>& migrations,
+                                             const SaveMigrationReadText& readText);
 
 // Where a loaded save continues in the game's current Runtime IR program.
 enum class SaveResumeKind {

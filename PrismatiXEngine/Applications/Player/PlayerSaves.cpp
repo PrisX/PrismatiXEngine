@@ -159,46 +159,19 @@ bool PlayerApp::LoadSlot(int slot) {
     m_hudFadeSnap = true;
     // A save taken at the end answers afterStoryEnd again once it is loaded.
     m_storyEndHandled = false;
-    if (snap->gameId != m_boot.gameId) {
-        diag::Emit(diag::Diagnostic{
-            .severity = diag::Severity::Error,
-            .code = "PXSAVE6115",
-            .category = "Persistence.Save",
-            .message = "Save belongs to a different game"});
+    // Any save of this game loads, whichever build wrote it; the position is
+    // placed by stable line IDs below.
+    auto admitted = progress::AdmitSave(
+        std::move(*snap),
+        {m_boot.gameId, m_boot.packageFingerprint, m_boot.contentVersion, m_boot.saveVersion},
+        m_boot.saveMigrations, [this](const std::string_view asset) {
+            return m_runtime.VFS().ReadText(std::string(asset));
+        });
+    if (!admitted) {
+        for (const auto& diagnostic : admitted.Diagnostics()) diag::Emit(diagnostic);
         return false;
     }
-    const bool sameContent = snap->contentVersion == m_boot.contentVersion &&
-                             snap->saveVersion == m_boot.saveVersion;
-    if (sameContent &&
-        snap->packageFingerprint != m_boot.packageFingerprint &&
-        std::ranges::find(m_boot.compatibleSaveFingerprints,
-                          snap->packageFingerprint) ==
-            m_boot.compatibleSaveFingerprints.end()) {
-        diag::Emit(diag::Diagnostic{
-            .severity = diag::Severity::Error,
-            .code = "PXSAVE6111",
-            .category = "Persistence.Save",
-            .message = "Package fingerprint changed without a content/save version migration",
-            .hint = "Pack releases with the project's .prismatix-release/lineage.json, or "
-                    "advance contentVersion/saveVersion with a save migration"});
-        return false;
-    }
-    if (!sameContent) {
-        auto migrated = progress::MigrateSaveSnapshot(
-            *snap,
-            {m_boot.gameId, m_boot.packageFingerprint, m_boot.contentVersion,
-             m_boot.saveVersion},
-            m_boot.saveMigrations,
-            [this](const std::string_view asset) {
-                return m_runtime.VFS().ReadText(std::string(asset));
-            });
-        if (!migrated) {
-            for (const auto& diagnostic : migrated.Diagnostics())
-                diag::Emit(diagnostic);
-            return false;
-        }
-        *snap = migrated.TakeValue();
-    }
+    *snap = admitted.TakeValue();
     const std::string activeLocaleScript =
         LocaleRuntimeIrPath(m_settings.language);
     const std::string candidateScript =

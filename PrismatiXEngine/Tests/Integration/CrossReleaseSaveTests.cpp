@@ -282,5 +282,43 @@ int main() {
                      "the backlog keeps a deleted line's text as read", texts);
     });
 
+    suite.Run("OnlyAnotherGamesSaveIsRefused", [&] {
+        const fs::path root = temp.path / "gate";
+        WriteBuild(root, BuildA());
+        savecompat::Headless a(root);
+        suite.Require(savecompat::AdvanceTo(a.session, 4), "build A reaches the save point");
+        const auto save = savecompat::Snapshot(a.session);  // fixture-v1 / 1, fingerprint c...c
+        const auto admit = [&](const px::progress::SaveMigrationTarget& game,
+                               const std::vector<px::progress::SaveMigrationDescriptor>& migrations = {},
+                               const std::string& document = {}) {
+            return px::progress::AdmitSave(save, game, migrations,
+                                           [&](std::string_view) -> std::optional<std::string> {
+                                               if (document.empty()) return std::nullopt;
+                                               return document;
+                                           });
+        };
+        const std::string other(64, 'e');
+        suite.Expect(admit({"save-compatibility", other, "fixture-v1", 1}).IsOk(),
+                     "a save from another build of the same version loads");
+        const auto newer = admit({"save-compatibility", other, "fixture-v3", 4});
+        suite.Expect(newer.IsOk() && newer.Value().contentVersion == "fixture-v1",
+                     "a save of an older version without a declared migration loads as it is");
+        const auto refused = admit({"another-game", other, "fixture-v1", 1});
+        suite.Expect(!refused.IsOk() && !refused.Diagnostics().empty() &&
+                         refused.Diagnostics().front().code == "PXSAVE6115",
+                     "a save of another game is refused");
+        const auto migrated = admit(
+            {"save-compatibility", other, "fixture-v2", 2},
+            {{"rename-met", "fixture-v1", 1, "fixture-v2", 2, "Content/Migrations/m.pxsave-migration"}},
+            R"({"format":"PrismatiXSaveMigration","schemaRevision":1,"id":"rename-met",
+"from":{"contentVersion":"fixture-v1","saveVersion":1},
+"to":{"contentVersion":"fixture-v2","saveVersion":2},
+"anchor":{"policy":"preserve"},
+"operations":[{"op":"renameVariable","from":"met","to":"metAoi"}]})");
+        suite.Expect(migrated.IsOk() && migrated.Value().contentVersion == "fixture-v2" &&
+                         migrated.Value().typedVariables.contains("metAoi"),
+                     "a declared migration from the save's version still runs");
+    });
+
     return suite.Finish();
 }
