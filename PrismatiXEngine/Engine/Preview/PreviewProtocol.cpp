@@ -19,6 +19,14 @@ std::optional<std::string> RequiredString(const Json& value,
     return found->get<std::string>();
 }
 
+// As RequiredString, moving the string out of the parsed request.
+std::optional<std::string> TakeRequiredString(Json& value, const char* key) {
+    const auto found = value.find(key);
+    if (found == value.end() || !found->is_string() || found->empty())
+        return std::nullopt;
+    return std::move(found->get_ref<std::string&>());
+}
+
 bool IsKind(const std::string_view value,
             const std::initializer_list<std::string_view> kinds) {
     return std::ranges::find(kinds, value) != kinds.end();
@@ -75,9 +83,11 @@ Json Envelope(const std::string_view type, const std::string& sessionId,
 }  // namespace
 
 ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
-                                           const bool patch) {
+                                           const bool patch,
+                                           std::string* const separateRuntimeIr) {
     ApplyResult result;
-    const Json request = Json::parse(envelope, nullptr, false);
+    // Not const: the Runtime IR (tens of MB for a large story) is moved out.
+    Json request = Json::parse(envelope, nullptr, false);
     if (request.is_discarded() || !request.is_object()) {
         EmitError("PXWASM-PROTOCOL-001",
                   "Preview request is not valid JSON.");
@@ -115,7 +125,12 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
                   *requestId);
         return result;
     }
-    const auto runtimeIr = RequiredString(*payload, "runtimeIr");
+    auto runtimeIr = TakeRequiredString(*payload, "runtimeIr");
+    if (!runtimeIr && !payload->contains("runtimeIr") && separateRuntimeIr &&
+        !separateRuntimeIr->empty()) {
+        runtimeIr = std::move(*separateRuntimeIr);
+        separateRuntimeIr->clear();
+    }
     if (!runtimeIr) {
         EmitError("PXWASM-PROTOCOL-004",
                   "Preview apply payload requires UTF-8 runtimeIr.",
@@ -209,7 +224,8 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
         }
     }
 
-    const auto parsed = sdk::ParseRuntimeIr(*runtimeIr);
+    // Parsed and checked once, here; the request carries the document on.
+    auto parsed = sdk::ParseRuntimeIr(*runtimeIr);
     if (!parsed.Valid()) {
         Json diagnostics = Json::array();
         for (const auto& diagnostic : parsed.diagnostics) {
@@ -257,14 +273,18 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
         Emit("diagnostics", Json{{"diagnostics", unsupported}}.dump());
         return result;
     }
+    auto runtimeIrDocument =
+        std::make_shared<sdk::RuntimeIrDocument>(std::move(parsed.document));
+    parsed = {};
 
     result.request = ApplyRequest{*sessionId, *requestId, *documentId,
-                                  requestedRevision, *runtimeIr,
+                                  requestedRevision, std::move(*runtimeIr),
                                   std::move(performanceJson),
                                   std::move(uiSceneJson),
                                   std::move(uiComponentsJson),
                                   std::move(localizationJson),
-                                  std::move(runtimeFilesJson), patch};
+                                  std::move(runtimeFilesJson), patch,
+                                  std::move(runtimeIrDocument)};
     Emit("state", Json{{"status", "applying"},
                        {"mode", "wasm"},
                        {"patch", patch}}

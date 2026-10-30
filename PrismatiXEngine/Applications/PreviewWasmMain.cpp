@@ -498,14 +498,36 @@ public:
                         Json{{"status", "ready"}, {"mode", "wasm"}}.dump());
     }
 
+    // Room for the next apply's Runtime IR, which the host writes here
+    // instead of escaping it into the envelope: one copy of a large story's
+    // text in the heap instead of three (envelope, parse buffer, request).
+    char* StageRuntimeIr(const std::size_t byteLength) {
+        m_stagedRuntimeIr = {};
+        // ParseRuntimeIr's limit: nothing larger is ever accepted.
+        if (byteLength == 0 || byteLength > 64U * 1024U * 1024U) return nullptr;
+        m_stagedRuntimeIr.resize(byteLength);
+        return m_stagedRuntimeIr.data();
+    }
+
     int Apply(const char* envelopeUtf8, const bool patch) {
+        // Used by this apply or dropped with it.
+        std::string staged = std::move(m_stagedRuntimeIr);
+        m_stagedRuntimeIr = {};
         if (!envelopeUtf8) return 0;
-        auto accepted = m_protocol.AcceptApply(envelopeUtf8, patch);
+        auto accepted = m_protocol.AcceptApply(envelopeUtf8, patch, &staged);
+        staged = {};
         if (!accepted.Accepted() || !m_ready || !m_session) return 0;
-        const auto& request = *accepted.request;
-        const auto runtimeIrContract = px::sdk::ParseRuntimeIr(request.runtimeIr);
-        if (runtimeIrContract.Valid()) {
-            for (const auto& operation : runtimeIrContract.document.operations) {
+        auto& request = *accepted.request;
+        // The protocol parsed and checked the Runtime IR: its text is not
+        // needed again (a large story's is tens of MB of wasm heap, which
+        // never shrinks), and the session takes the parsed document.
+        request.runtimeIr = {};
+        // The routes it plays and the Story Block of each operation.
+        std::vector<std::string> operationSourceIds;
+        if (const auto& document = request.runtimeIrDocument) {
+            operationSourceIds.reserve(document->operations.size());
+            for (const auto& operation : document->operations) {
+                operationSourceIds.push_back(operation.sourceId);
                 if (operation.kind != "route") continue;
                 const auto route = operation.arguments.find("route");
                 if (route != operation.arguments.end())
@@ -862,8 +884,8 @@ public:
         constexpr std::string_view runtimeIrPath =
             "memory://preview/runtime-ir.json";
         const px::sdk::PreviewApplyRequest previewRequest{
-            request.documentId, request.revision, request.runtimeIr,
-            std::string(runtimeIrPath)};
+            request.documentId, request.revision, std::string{},
+            std::string(runtimeIrPath), std::move(request.runtimeIrDocument)};
         const px::sdk::PreviewApplyResult previewApply =
             patch ? m_previewSession->Patch(previewRequest)
                   : m_previewSession->Apply(previewRequest);
@@ -963,7 +985,7 @@ public:
         m_protocol.CommitApply(request);
         m_catalog = catalog;
         m_projectManifestJson = *projectManifest;
-        m_runtimeIrJson = request.runtimeIr;
+        m_operationSourceIds = std::move(operationSourceIds);
         m_performanceJson = request.performanceJson;
         m_performanceSequence = std::move(performanceSequence);
         m_performanceTime = 0.0;
@@ -1189,20 +1211,15 @@ public:
                 operationIndex = operation->get<int>();
             } else if (blockId != payload.end() && blockId->is_string()) {
                 const std::string requestedSourceId = blockId->get<std::string>();
-                const auto runtimeIr = px::sdk::ParseRuntimeIr(m_runtimeIrJson);
-                const auto found = std::find_if(
-                    runtimeIr.document.operations.begin(),
-                    runtimeIr.document.operations.end(),
-                    [&requestedSourceId](const px::sdk::RuntimeIrOperation& item) {
-                        return item.sourceId == requestedSourceId;
-                    });
-                if (found != runtimeIr.document.operations.end()) {
+                const auto found = std::find(m_operationSourceIds.begin(),
+                                             m_operationSourceIds.end(),
+                                             requestedSourceId);
+                if (found != m_operationSourceIds.end()) {
                     operationIndex = static_cast<int>(
-                        std::distance(runtimeIr.document.operations.begin(),
-                                      found));
+                        std::distance(m_operationSourceIds.begin(), found));
                 }
             }
-            if (m_runtimeIrJson.empty() || operationIndex < 0) {
+            if (m_operationSourceIds.empty() || operationIndex < 0) {
                 EmitControlDiagnostic(
                     "PXWASM-OP-SEEK-001",
                     "The requested Story Block does not map to an operation in the applied Runtime IR.");
@@ -1255,9 +1272,7 @@ public:
                      {"reason", "operationSeek"},
                      {"operation", operationIndex + 1},
                      {"operationIndex", operationIndex},
-                     {"operationTotal",
-                      px::sdk::ParseRuntimeIr(m_runtimeIrJson)
-                          .document.operations.size()}}
+                     {"operationTotal", m_operationSourceIds.size()}}
                     .dump());
             EmitFocus(true);
         } else if (command == "applyTimeline") {
@@ -3060,7 +3075,10 @@ private:
     std::string m_performanceAudioSignature;
     px::vn::GameCatalog m_catalog;
     std::string m_projectManifestJson;
-    std::string m_runtimeIrJson;
+    std::string m_stagedRuntimeIr;
+    // The applied Runtime IR's operations, by Story Block (the session
+    // keeps the Runtime IR itself).
+    std::vector<std::string> m_operationSourceIds;
     std::string m_performanceJson;
     std::string m_lastUiAction;
     std::string m_lastScriptDebugSignature;
@@ -3104,6 +3122,15 @@ EMSCRIPTEN_KEEPALIVE std::uintptr_t px_preview_create(const char* optionsUtf8) {
 EMSCRIPTEN_KEEPALIVE int px_preview_apply(const std::uintptr_t handle,
                                          const char* envelopeUtf8) {
     return Instance(handle) ? Instance(handle)->Apply(envelopeUtf8, false) : 0;
+}
+
+// The next px_preview_apply or px_preview_patch's Runtime IR: the host writes
+// byteLength bytes of UTF-8 at the returned address and leaves runtimeIr out
+// of the envelope's payload. Null when the size is not accepted.
+EMSCRIPTEN_KEEPALIVE char* px_preview_stage_runtime_ir(
+    const std::uintptr_t handle, const std::uint32_t byteLength) {
+    return Instance(handle) ? Instance(handle)->StageRuntimeIr(byteLength)
+                            : nullptr;
 }
 
 EMSCRIPTEN_KEEPALIVE int px_preview_patch(const std::uintptr_t handle,

@@ -2,9 +2,13 @@
 
 #include <nlohmann/json.hpp>
 
+#include <deque>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace px::sdk {
 namespace {
@@ -71,6 +75,275 @@ bool TakeRequiredString(Json& object, const char* key, std::string& value) {
     return true;
 }
 
+// Ids seen so far, as views of the stored operations' ids (a deque never
+// moves its elements, so the views stay valid).
+struct SeenIds {
+    std::unordered_set<std::string_view> operations;
+    std::unordered_set<std::string_view> sources;
+};
+
+// Reads one operation's DOM into `operations`, or its problems into
+// `diagnostics`. The DOM's strings are moved, not copied.
+void ReadOperation(Json& item, const std::size_t index,
+                   std::vector<ContractDiagnostic>& diagnostics,
+                   std::deque<RuntimeIrOperation>& operations, SeenIds& seen) {
+    const auto add = [&diagnostics, index](std::string code, std::string message) {
+        diagnostics.push_back({std::move(code), std::move(message), index});
+    };
+    if (!item.is_object()) {
+        add("PXSDKIR1010", "Runtime operation must be an object");
+        return;
+    }
+    for (auto field = item.begin(); field != item.end(); ++field) {
+        if (!KnownOperationField(field.key()))
+            add("PXSDKIR1020", "Unknown Runtime operation field: " + field.key());
+    }
+    RuntimeIrOperation operation;
+    bool valid = true;
+    if (!TakeRequiredString(item, "operationId", operation.operationId)) {
+        add("PXSDKIR1011", "Runtime operationId is required");
+        valid = false;
+    }
+    if (!TakeRequiredString(item, "sourceId", operation.sourceId)) {
+        add("PXSDKIR1012", "Runtime sourceId is required");
+        valid = false;
+    }
+    const auto sourceLine = item.find("sourceLine");
+    if (sourceLine == item.end()) {
+        operation.sourceLine = static_cast<std::uint32_t>(index + 1);
+    } else if (!sourceLine->is_number_unsigned() ||
+               sourceLine->get<std::uint64_t>() == 0 ||
+               sourceLine->get<std::uint64_t>() >
+                   std::numeric_limits<std::uint32_t>::max()) {
+        add("PXSDKIR1019", "Runtime sourceLine must be a positive 32-bit integer");
+        valid = false;
+    } else {
+        operation.sourceLine = sourceLine->get<std::uint32_t>();
+    }
+    if (!TakeRequiredString(item, "kind", operation.kind)) {
+        add("PXSDKIR1013", "Runtime operation kind is required");
+        valid = false;
+    } else if (!ExecutableOperationKind(operation.kind)) {
+        add("PXSDKIR1021", "Unknown or structural Runtime operation kind: " + operation.kind);
+        valid = false;
+    }
+    const auto operationText = item.find("text");
+    if (operationText == item.end() || !operationText->is_string()) {
+        add("PXSDKIR1014", "Runtime operation text must be a string");
+        valid = false;
+    } else {
+        operation.text = std::move(operationText->get_ref<std::string&>());
+        if (operation.text.size() > kMaxRuntimeStringBytes) {
+            add("PXSDKIR1022", "Runtime operation text exceeds the size limit");
+            valid = false;
+        }
+    }
+    auto arguments = item.find("arguments");
+    if (arguments == item.end() || !arguments->is_object()) {
+        add("PXSDKIR1017", "Runtime operation arguments must be an object");
+        valid = false;
+    } else {
+        if (arguments->size() > kMaxOperationArguments) {
+            add("PXSDKIR1023", "Runtime operation argument count exceeds the limit");
+            valid = false;
+        }
+        operation.arguments.reserve(arguments->size());
+        for (auto argument = arguments->begin(); argument != arguments->end(); ++argument) {
+            if (!argument.value().is_string()) {
+                add("PXSDKIR1018", "Runtime operation arguments must contain string values");
+                valid = false;
+                continue;
+            }
+            std::string& value = argument.value().get_ref<std::string&>();
+            if (argument.key().size() > kMaxRuntimeStringBytes ||
+                value.size() > kMaxRuntimeStringBytes) {
+                add("PXSDKIR1024", "Runtime operation argument exceeds the size limit");
+                valid = false;
+                continue;
+            }
+            operation.arguments.emplace(argument.key(), std::move(value));
+        }
+    }
+    if (!valid) return;
+    const RuntimeIrOperation& stored = operations.emplace_back(std::move(operation));
+    const bool newOperation = !seen.operations.contains(stored.operationId);
+    const bool newSource = !seen.sources.contains(stored.sourceId);
+    if (!newOperation) add("PXSDKIR1015", "Runtime operationId must be unique");
+    if (!newSource) add("PXSDKIR1016", "Runtime sourceId must be unique");
+    if (newOperation && newSource) {
+        seen.operations.insert(stored.operationId);
+        seen.sources.insert(stored.sourceId);
+    } else {
+        operations.pop_back();
+    }
+}
+
+// Builds the DOM of one JSON value from SAX events (as nlohmann's own DOM
+// parser does: a repeated key keeps its last value).
+class ValueBuilder {
+public:
+    Json value;
+
+    [[nodiscard]] bool Done() const { return m_started && m_stack.empty(); }
+
+    template <typename Value>
+    void Add(Value&& item) {
+        m_started = true;
+        if (m_stack.empty()) {
+            value = Json(std::forward<Value>(item));
+        } else if (m_stack.back()->is_array()) {
+            m_stack.back()->emplace_back(std::forward<Value>(item));
+        } else {
+            *m_element = Json(std::forward<Value>(item));
+        }
+    }
+    void StartObject() { Open(Json::value_t::object); }
+    void StartArray() { Open(Json::value_t::array); }
+    void Key(std::string& key) { m_element = &(*m_stack.back())[std::move(key)]; }
+    void End() { m_stack.pop_back(); }
+
+private:
+    void Open(const Json::value_t type) {
+        Json* opened = nullptr;
+        m_started = true;
+        if (m_stack.empty()) {
+            value = Json(type);
+            opened = &value;
+        } else if (m_stack.back()->is_array()) {
+            m_stack.back()->emplace_back(type);
+            opened = &m_stack.back()->back();
+        } else {
+            *m_element = Json(type);
+            opened = m_element;
+        }
+        m_stack.push_back(opened);
+    }
+
+    std::vector<Json*> m_stack;
+    Json* m_element = nullptr;
+    bool m_started = false;
+};
+
+// Reads the Runtime IR as it is parsed: the root's fields as small DOMs,
+// and each operation's DOM only while that operation is read. A whole-file
+// DOM of a large story (100k lines) is several times the size of its text.
+class RuntimeIrReader final : public nlohmann::json_sax<Json> {
+public:
+    Json root = Json::object();
+    bool rootIsObject = false;
+    bool sawOperations = false;
+    bool operationsIsArray = false;
+    bool tooManyOperations = false;
+    std::size_t operationCount = 0;
+    std::deque<RuntimeIrOperation> operations;
+    std::vector<ContractDiagnostic> operationDiagnostics;
+    SeenIds seen;
+
+    bool null() override { return Scalar(nullptr); }
+    bool boolean(const bool value) override { return Scalar(value); }
+    bool number_integer(const number_integer_t value) override { return Scalar(value); }
+    bool number_unsigned(const number_unsigned_t value) override { return Scalar(value); }
+    bool number_float(const number_float_t value, const string_t&) override { return Scalar(value); }
+    bool string(string_t& value) override { return Scalar(std::move(value)); }
+    bool binary(binary_t&) override { return false; }
+
+    bool start_object(std::size_t) override {
+        if (m_depth == 0) {
+            rootIsObject = true;
+            ++m_depth;
+            return true;
+        }
+        Builder().StartObject();
+        ++m_depth;
+        return true;
+    }
+    bool key(string_t& key) override {
+        if (m_depth == 1) {
+            m_rootKey = key;
+            m_inOperations = false;
+            if (m_rootKey == "operations") {
+                // A repeated key keeps its last value, as in a DOM.
+                sawOperations = true;
+                operationsIsArray = false;
+                tooManyOperations = false;
+                operationCount = 0;
+                operations.clear();
+                operationDiagnostics.clear();
+                seen = {};
+            }
+            m_value = ValueBuilder{};
+            return true;
+        }
+        Builder().Key(key);
+        return true;
+    }
+    bool end_object() override {
+        --m_depth;
+        if (m_depth == 0) return true;
+        Builder().End();
+        return Finished();
+    }
+    bool start_array(std::size_t) override {
+        if (m_depth == 0) return false;  // Not an object: rejected below.
+        if (m_depth == 1 && m_rootKey == "operations") {
+            operationsIsArray = true;
+            m_inOperations = true;
+            ++m_depth;
+            return true;
+        }
+        Builder().StartArray();
+        ++m_depth;
+        return true;
+    }
+    bool end_array() override {
+        --m_depth;
+        if (m_depth == 1 && m_inOperations) {
+            m_inOperations = false;
+            return true;
+        }
+        Builder().End();
+        return Finished();
+    }
+    bool parse_error(std::size_t, const std::string&, const nlohmann::detail::exception&) override {
+        return false;
+    }
+
+private:
+    // The value being built: an operation inside "operations", else a root field.
+    ValueBuilder& Builder() { return m_value; }
+
+    template <typename Item>
+    bool Scalar(Item&& item) {
+        if (m_depth == 0) return false;  // A bare value is not an object.
+        Builder().Add(std::forward<Item>(item));
+        return Finished();
+    }
+
+    // A complete value: an operation is read and let go, a root field kept.
+    bool Finished() {
+        if (!m_value.Done()) return true;
+        if (m_inOperations && m_depth == 2) {
+            const std::size_t index = operationCount++;
+            if (operationCount > kMaxRuntimeOperations) {
+                tooManyOperations = true;
+                operations.clear();
+                operationDiagnostics.clear();
+            } else if (!tooManyOperations) {
+                ReadOperation(m_value.value, index, operationDiagnostics, operations, seen);
+            }
+        } else if (m_depth == 1 && m_rootKey != "operations") {
+            root[m_rootKey] = std::move(m_value.value);
+        }
+        m_value = ValueBuilder{};
+        return true;
+    }
+
+    std::size_t m_depth = 0;
+    std::string m_rootKey;
+    bool m_inOperations = false;
+    ValueBuilder m_value;
+};
+
 }  // namespace
 
 RuntimeIrParseResult ParseRuntimeIr(const std::string_view text) {
@@ -79,12 +352,13 @@ RuntimeIrParseResult ParseRuntimeIr(const std::string_view text) {
         AddDiagnostic(result, "PXSDKIR1007", "Runtime IR exceeds the size limit");
         return result;
     }
-    // Not const: each operation's strings are moved out rather than copied.
-    Json root = Json::parse(text, nullptr, false);
-    if (root.is_discarded() || !root.is_object()) {
+    RuntimeIrReader reader;
+    const bool parsed = Json::sax_parse(text, &reader);
+    if (!parsed || !reader.rootIsObject) {
         AddDiagnostic(result, "PXSDKIR1001", "Runtime IR must be a JSON object");
         return result;
     }
+    Json& root = reader.root;
     for (auto field = root.begin(); field != root.end(); ++field) {
         if (!KnownRootField(field.key()))
             AddDiagnostic(result, "PXSDKIR1008",
@@ -108,134 +382,22 @@ RuntimeIrParseResult ParseRuntimeIr(const std::string_view text) {
         result.document.committedRevision = committedRevision->get<std::uint64_t>();
     }
 
-    auto operations = root.find("operations");
-    if (operations == root.end() || !operations->is_array()) {
+    if (!reader.sawOperations || !reader.operationsIsArray) {
         AddDiagnostic(result, "PXSDKIR1006", "Runtime IR operations must be an array");
         return result;
     }
-    if (operations->size() > kMaxRuntimeOperations) {
+    if (reader.tooManyOperations) {
         AddDiagnostic(result, "PXSDKIR1009",
                       "Runtime IR operation count exceeds the limit");
         return result;
     }
-
-    // Views of the stored operations' ids: the vector is reserved, so they
-    // stay where they are.
-    std::unordered_set<std::string_view> operationIds;
-    std::unordered_set<std::string_view> sourceIds;
-    operationIds.reserve(operations->size());
-    sourceIds.reserve(operations->size());
-    result.document.operations.reserve(operations->size());
-    for (std::size_t index = 0; index < operations->size(); ++index) {
-        Json& item = (*operations)[index];
-        // Each operation's DOM is released once it is read, so the parsed
-        // document replaces the JSON tree instead of coexisting with it.
-        struct ReleaseItem {
-            Json& item;
-            ~ReleaseItem() { item = nullptr; }
-        } release{item};
-        if (!item.is_object()) {
-            AddDiagnostic(result, "PXSDKIR1010", "Runtime operation must be an object", index);
-            continue;
-        }
-        for (auto field = item.begin(); field != item.end(); ++field) {
-            if (!KnownOperationField(field.key())) {
-                AddDiagnostic(result, "PXSDKIR1020",
-                              "Unknown Runtime operation field: " + field.key(),
-                              index);
-            }
-        }
-        RuntimeIrOperation operation;
-        bool valid = true;
-        if (!TakeRequiredString(item, "operationId", operation.operationId)) {
-            AddDiagnostic(result, "PXSDKIR1011", "Runtime operationId is required", index);
-            valid = false;
-        }
-        if (!TakeRequiredString(item, "sourceId", operation.sourceId)) {
-            AddDiagnostic(result, "PXSDKIR1012", "Runtime sourceId is required", index);
-            valid = false;
-        }
-        const auto sourceLine = item.find("sourceLine");
-        if (sourceLine == item.end()) {
-            operation.sourceLine = static_cast<std::uint32_t>(index + 1);
-        } else if (!sourceLine->is_number_unsigned() ||
-                   sourceLine->get<std::uint64_t>() == 0 ||
-                   sourceLine->get<std::uint64_t>() >
-                       std::numeric_limits<std::uint32_t>::max()) {
-            AddDiagnostic(result, "PXSDKIR1019",
-                          "Runtime sourceLine must be a positive 32-bit integer", index);
-            valid = false;
-        } else {
-            operation.sourceLine = sourceLine->get<std::uint32_t>();
-        }
-        if (!TakeRequiredString(item, "kind", operation.kind)) {
-            AddDiagnostic(result, "PXSDKIR1013", "Runtime operation kind is required", index);
-            valid = false;
-        } else if (!ExecutableOperationKind(operation.kind)) {
-            AddDiagnostic(result, "PXSDKIR1021",
-                          "Unknown or structural Runtime operation kind: " +
-                              operation.kind,
-                          index);
-            valid = false;
-        }
-        const auto operationText = item.find("text");
-        if (operationText == item.end() || !operationText->is_string()) {
-            AddDiagnostic(result, "PXSDKIR1014", "Runtime operation text must be a string", index);
-            valid = false;
-        } else {
-            operation.text = std::move(operationText->get_ref<std::string&>());
-            if (operation.text.size() > kMaxRuntimeStringBytes) {
-                AddDiagnostic(result, "PXSDKIR1022",
-                              "Runtime operation text exceeds the size limit", index);
-                valid = false;
-            }
-        }
-        auto arguments = item.find("arguments");
-        if (arguments == item.end() || !arguments->is_object()) {
-            AddDiagnostic(result, "PXSDKIR1017", "Runtime operation arguments must be an object", index);
-            valid = false;
-        } else {
-            if (arguments->size() > kMaxOperationArguments) {
-                AddDiagnostic(result, "PXSDKIR1023",
-                              "Runtime operation argument count exceeds the limit",
-                              index);
-                valid = false;
-            }
-            operation.arguments.reserve(arguments->size());
-            for (auto argument = arguments->begin(); argument != arguments->end(); ++argument) {
-                if (!argument.value().is_string()) {
-                    AddDiagnostic(result, "PXSDKIR1018",
-                                  "Runtime operation arguments must contain string values", index);
-                    valid = false;
-                    continue;
-                }
-                std::string& value = argument.value().get_ref<std::string&>();
-                if (argument.key().size() > kMaxRuntimeStringBytes ||
-                    value.size() > kMaxRuntimeStringBytes) {
-                    AddDiagnostic(result, "PXSDKIR1024",
-                                  "Runtime operation argument exceeds the size limit",
-                                  index);
-                    valid = false;
-                    continue;
-                }
-                operation.arguments.emplace(argument.key(), std::move(value));
-            }
-        }
-        if (!valid) continue;
-        const RuntimeIrOperation& stored = result.document.operations.emplace_back(std::move(operation));
-        const bool newOperation = !operationIds.contains(stored.operationId);
-        const bool newSource = !sourceIds.contains(stored.sourceId);
-        if (!newOperation)
-            AddDiagnostic(result, "PXSDKIR1015", "Runtime operationId must be unique", index);
-        if (!newSource)
-            AddDiagnostic(result, "PXSDKIR1016", "Runtime sourceId must be unique", index);
-        if (newOperation && newSource) {
-            operationIds.insert(stored.operationId);
-            sourceIds.insert(stored.sourceId);
-        } else {
-            result.document.operations.pop_back();
-        }
-    }
+    reader.seen = {};
+    result.document.operations.reserve(reader.operations.size());
+    for (auto& operation : reader.operations)
+        result.document.operations.push_back(std::move(operation));
+    reader.operations.clear();
+    for (auto& diagnostic : reader.operationDiagnostics)
+        result.diagnostics.push_back(std::move(diagnostic));
     return result;
 }
 

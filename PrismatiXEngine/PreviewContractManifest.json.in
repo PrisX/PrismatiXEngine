@@ -12,6 +12,7 @@
   "exports": [
     "px_preview_create",
     "px_preview_apply",
+    "px_preview_stage_runtime_ir",
     "px_preview_patch",
     "px_preview_control",
     "px_preview_resize",

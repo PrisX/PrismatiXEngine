@@ -243,5 +243,38 @@ int main() {
     assert(ContainsCode(Json::parse(protocol.DrainEvents()),
                         "PXWASM-SPEECH-001"));
 
+    // The Runtime IR beside the envelope (the WASM Preview has it written into
+    // its heap): taken when the payload has none, and handed on parsed.
+    {
+        px::preview::PreviewProtocol separate;
+        Json envelope = Json::parse(Envelope("apply", 3, RuntimeIr(3)));
+        envelope["payload"].erase("runtimeIr");
+        std::string runtimeIr = RuntimeIr(3);
+        const auto taken = separate.AcceptApply(envelope.dump(), false, &runtimeIr);
+        assert(taken.Accepted());
+        assert(runtimeIr.empty());
+        assert(taken.request->runtimeIr == RuntimeIr(3));
+        assert(taken.request->runtimeIrDocument);
+        assert(taken.request->runtimeIrDocument->documentId == "scene-01");
+        assert(taken.request->runtimeIrDocument->committedRevision == 3);
+        assert(taken.request->runtimeIrDocument->operations.size() == 1);
+        assert(taken.request->runtimeIrDocument->operations.front().sourceId == "block-01");
+        (void)separate.DrainEvents();
+
+        // In neither place: refused as before.
+        std::string none;
+        assert(!separate.AcceptApply(envelope.dump(), false, &none).Accepted());
+        assert(ContainsCode(Json::parse(separate.DrainEvents()), "PXWASM-PROTOCOL-004"));
+        assert(!separate.AcceptApply(envelope.dump(), false).Accepted());
+        (void)separate.DrainEvents();
+
+        // In the payload: that one, and the one beside it is left alone.
+        std::string beside = RuntimeIr(4);
+        const auto inPayload = separate.AcceptApply(Envelope("apply", 3, RuntimeIr(3)), false, &beside);
+        assert(inPayload.Accepted());
+        assert(beside == RuntimeIr(4));
+        assert(inPayload.request->runtimeIrDocument->committedRevision == 3);
+    }
+
     return 0;
 }

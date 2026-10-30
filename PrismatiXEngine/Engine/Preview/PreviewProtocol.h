@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Engine/SDK/ContractVersions.h"
+#include "Engine/SDK/RuntimeIr.h"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,6 +28,9 @@ struct ApplyRequest {
     std::string localizationJson;
     std::string runtimeFilesJson;
     bool patch = false;
+    // runtimeIr as AcceptApply parsed and checked it, for the composition
+    // to hand on (sdk::PreviewApplyRequest::runtimeIrDocument).
+    std::shared_ptr<sdk::RuntimeIrDocument> runtimeIrDocument;
 };
 
 struct ApplyResult {
@@ -56,8 +61,12 @@ struct ControlResult {
 // native contract tests and the Emscripten composition exercise the same rules.
 class PreviewProtocol {
 public:
+    // runtimeIr: the Runtime IR sent beside the envelope instead of in its
+    // payload (the WASM Preview has it written straight into its heap, never
+    // escaped into JSON). Taken, leaving it empty, when the payload has none.
     [[nodiscard]] ApplyResult AcceptApply(std::string_view envelope,
-                                          bool patch);
+                                          bool patch,
+                                          std::string* runtimeIr = nullptr);
     [[nodiscard]] ControlResult AcceptControl(std::string_view envelope);
     // AcceptApply validates and correlates a request without advancing the
     // accepted Runtime boundary. The composition calls CommitApply only after

@@ -350,8 +350,8 @@ ProgramSeekStatus VM::ReplayCompiledProgramAt(
     return result;
 }
 
-ProgramPatchStatus VM::PatchCompiledProgram(Program program,
-                                            const std::string& scriptPath) {
+std::optional<ProgramPatchStatus> VM::PatchRefusal(
+    const Program& program, const std::string& scriptPath) const {
     if (!program.errors.empty()) return ProgramPatchStatus::InvalidProgram;
     if (scriptPath != m_scriptPath) return ProgramPatchStatus::ScriptMismatch;
     if (m_state == VMState::WaitingTimer ||
@@ -378,8 +378,10 @@ ProgramPatchStatus VM::PatchCompiledProgram(Program program,
              activeSource)) {
         return ProgramPatchStatus::MissingAnchor;
     }
+    return std::nullopt;
+}
 
-    InstallProgram(std::move(program));
+void VM::ResumePatchedProgram(const int activeIndex) {
     if (m_state == VMState::WaitingClick && activeIndex >= 0 &&
         activeIndex < static_cast<int>(m_program->code.size())) {
         const auto index = static_cast<std::size_t>(activeIndex);
@@ -388,6 +390,26 @@ ProgramPatchStatus VM::PatchCompiledProgram(Program program,
     } else if (m_state == VMState::WaitingChoice) {
         CollectChoices();
     }
+}
+
+ProgramPatchStatus VM::PatchCompiledProgram(Program program,
+                                            const std::string& scriptPath) {
+    if (const auto refused = PatchRefusal(program, scriptPath)) return *refused;
+    const int activeIndex =
+        m_state == VMState::WaitingClick && m_pc > 0 ? m_pc - 1 : m_pc;
+    InstallProgram(std::move(program));
+    ResumePatchedProgram(activeIndex);
+    return ProgramPatchStatus::Applied;
+}
+
+ProgramPatchStatus VM::PatchCompiledProgram(std::shared_ptr<const Program> program,
+                                            const std::string& scriptPath) {
+    if (!program) return ProgramPatchStatus::InvalidProgram;
+    if (const auto refused = PatchRefusal(*program, scriptPath)) return *refused;
+    const int activeIndex =
+        m_state == VMState::WaitingClick && m_pc > 0 ? m_pc - 1 : m_pc;
+    InstallProgram(std::move(program));
+    ResumePatchedProgram(activeIndex);
     return ProgramPatchStatus::Applied;
 }
 

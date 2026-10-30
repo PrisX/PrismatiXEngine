@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -112,7 +113,10 @@ public:
                                             "No Runtime IR document is applied.");
         if (m_runtime.VM().State() == vn::VMState::Finished) {
             m_replaying = false;
-            if (!m_runtime.StartRuntimeIrText(m_runtimeIr, m_sourcePath))
+            // The program already built from the applied Runtime IR (patched
+            // in place since, if it was): no copy of its text is kept.
+            if (!m_runtime.StartPreparedRuntimeIr(
+                    m_runtime.RuntimeProgramIdentity(), m_sourcePath))
                 return RuntimeFailure(sdk::PreviewSessionStatus::RuntimeRejected);
             m_branchPath.clear();
             ClearCheckpoints();
@@ -205,7 +209,7 @@ public:
                                             "No Runtime IR document is applied.");
         if (request.operationIndex < 0 ||
             request.operationIndex >=
-                static_cast<int>(m_document.operations.size()))
+                static_cast<int>(m_document.sourceIds.size()))
             return Failure(sdk::PreviewSessionStatus::InvalidArgument,
                            "PXPREVIEW1101",
                            "Story seek operation index is outside the applied Runtime IR.",
@@ -425,7 +429,7 @@ public:
         result.revision = m_hasDocument ? m_document.committedRevision : 0;
         result.playback = PlaybackState();
         result.operationIndex = CurrentOperationIndex();
-        result.operationCount = static_cast<int>(m_document.operations.size());
+        result.operationCount = static_cast<int>(m_document.sourceIds.size());
         result.choiceCount = static_cast<int>(m_runtime.VM().Choices().size());
         result.viewportWidth = m_width;
         result.viewportHeight = m_height;
@@ -459,8 +463,11 @@ private:
     sdk::PreviewApplyResult Install(const sdk::PreviewApplyRequest& request,
                                     const bool patch) {
         BeginCommand();
-        const sdk::RuntimeIrParseResult parsed =
-            sdk::ParseRuntimeIr(request.runtimeIr);
+        sdk::RuntimeIrParseResult parsed;
+        if (request.runtimeIrDocument)
+            parsed.document = std::move(*request.runtimeIrDocument);
+        else
+            parsed = sdk::ParseRuntimeIr(request.runtimeIr);
         if (!parsed.Valid()) {
             for (const auto& diagnostic : parsed.diagnostics)
                 AddDiagnostic(ContractDiagnostic(diagnostic));
@@ -483,31 +490,37 @@ private:
             return ApplyFailure(sdk::PreviewSessionStatus::RevisionConflict);
         }
 
+        // What the session keeps of the document; then the program, built
+        // once from it (the document's strings move into the program), to
+        // patch in where the story stands or, if that is refused, to start.
+        AppliedDocument document = AppliedDocument::Of(parsed.document);
+        const auto program = m_runtime.PrepareRuntimeIrDocument(
+            std::move(parsed.document), request.sourcePath);
+        parsed = {};
+        if (!program)
+            return RuntimeApplyFailure(sdk::PreviewSessionStatus::RuntimeRejected);
+
         vn::ProgramPatchStatus patchStatus =
             vn::ProgramPatchStatus::StructuralChange;
         bool inPlace = false;
         if (patch) {
-            patchStatus =
-                m_runtime.PatchRuntimeIrText(request.runtimeIr, request.sourcePath);
+            patchStatus = m_runtime.PatchPreparedRuntimeIr(program, request.sourcePath);
             inPlace = patchStatus == vn::ProgramPatchStatus::Applied;
         }
 
-        const sdk::RuntimeIrDocument previousDocument = m_document;
-        const std::string previousRuntimeIr = m_runtimeIr;
+        // Moved aside, not copied: a large story's are tens of MB each.
+        AppliedDocument previousDocument = std::move(m_document);
         const std::string previousSourcePath = m_sourcePath;
         const bool previousHasDocument = m_hasDocument;
-        m_document = parsed.document;
-        m_runtimeIr = request.runtimeIr;
+        m_document = std::move(document);
         m_sourcePath = request.sourcePath;
         m_hasDocument = true;
         BuildOperationMap();
 
         if (!inPlace) {
             m_replaying = false;
-            if (!m_runtime.StartRuntimeIrText(request.runtimeIr,
-                                              request.sourcePath)) {
-                m_document = previousDocument;
-                m_runtimeIr = previousRuntimeIr;
+            if (!m_runtime.StartPreparedRuntimeIr(program, request.sourcePath)) {
+                m_document = std::move(previousDocument);
                 m_sourcePath = previousSourcePath;
                 m_hasDocument = previousHasDocument;
                 BuildOperationMap();
@@ -603,10 +616,10 @@ private:
 
     void BuildOperationMap() {
         m_operationBySource.clear();
-        for (std::size_t index = 0; index < m_document.operations.size();
+        for (std::size_t index = 0; index < m_document.sourceIds.size();
              ++index) {
             m_operationBySource.try_emplace(
-                m_document.operations[index].sourceId,
+                m_document.sourceIds[index],
                 static_cast<int>(index));
         }
     }
@@ -629,11 +642,10 @@ private:
 
     int CodeIndexForOperation(const int operationIndex) const {
         if (operationIndex < 0 ||
-            operationIndex >= static_cast<int>(m_document.operations.size()))
+            operationIndex >= static_cast<int>(m_document.sourceIds.size()))
             return -1;
         const std::string& sourceId =
-            m_document.operations[static_cast<std::size_t>(operationIndex)]
-                .sourceId;
+            m_document.sourceIds[static_cast<std::size_t>(operationIndex)];
         const auto& code = m_runtime.VM().CurrentProgram().code;
         const auto found = std::find_if(
             code.begin(), code.end(), [&sourceId](const vn::Command& command) {
@@ -865,10 +877,27 @@ private:
 
     RuntimeSession& m_runtime;
     PreviewSessionOptions m_options;
-    sdk::RuntimeIrDocument m_document;
-    std::string m_runtimeIr;
+    // What the session needs of the applied Runtime IR: its identity and
+    // each operation's Story Block (the commands are in the runtime's
+    // program), not the whole parsed document or its text.
+    struct AppliedDocument {
+        std::string documentId;
+        std::uint64_t committedRevision = 0;
+        std::vector<std::string> sourceIds;
+
+        static AppliedDocument Of(const sdk::RuntimeIrDocument& document) {
+            AppliedDocument applied{document.documentId,
+                                    document.committedRevision, {}};
+            applied.sourceIds.reserve(document.operations.size());
+            for (const auto& operation : document.operations)
+                applied.sourceIds.push_back(operation.sourceId);
+            return applied;
+        }
+    };
+    AppliedDocument m_document;
     std::string m_sourcePath;
-    std::unordered_map<std::string, int> m_operationBySource;
+    // Views of m_document.sourceIds (rebuilt whenever it changes).
+    std::unordered_map<std::string_view, int> m_operationBySource;
     std::unordered_map<std::string, std::uint64_t> m_timelineRevisions;
     std::vector<int> m_branchPath;
     std::vector<StoredCheckpoint> m_checkpoints;
