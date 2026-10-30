@@ -101,6 +101,7 @@ set_target_properties(PrismatiXRuntimeContracts PROPERTIES
     EXPORT_NAME RuntimeContracts)
 prismatix_configure_target(PrismatiXRuntimeContracts)
 prismatix_use_pch(PrismatiXRuntimeContracts PrismatiXPch)
+prismatix_unity_build(PrismatiXRuntimeContracts)
 target_include_directories(PrismatiXRuntimeContracts PUBLIC
     $<BUILD_INTERFACE:${PRISMATIX_GENERATED_INCLUDE_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
@@ -140,6 +141,7 @@ add_library(PrismatiX::SDK ALIAS PrismatiXSDK)
 set_target_properties(PrismatiXSDK PROPERTIES EXPORT_NAME SDK)
 prismatix_configure_target(PrismatiXSDK)
 prismatix_use_pch(PrismatiXSDK PrismatiXPch)
+prismatix_unity_build(PrismatiXSDK)
 target_include_directories(PrismatiXSDK PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX>
@@ -272,6 +274,11 @@ add_library(PrismatiXRuntimeCore STATIC ${PRISMATIX_RUNTIME_CORE_SOURCES})
 add_library(PrismatiX::RuntimeCore ALIAS PrismatiXRuntimeCore)
 prismatix_configure_target(PrismatiXRuntimeCore)
 prismatix_use_pch(PrismatiXRuntimeCore PrismatiXPch)
+prismatix_unity_build(PrismatiXRuntimeCore)
+# Engine/Native/PxPluginAbi.h, the native extensions' C ABI, defines PX_LOG_*
+# constants under the names of Engine/Support/Logger.h's logging macros.
+set_source_files_properties(Engine/Native/NativePluginHost.cpp PROPERTIES
+    SKIP_UNITY_BUILD_INCLUSION ON)
 
 target_include_directories(PrismatiXRuntimeCore PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -337,6 +344,7 @@ if(NOT EMSCRIPTEN)
         PrismatiXRuntimePlatformNative)
     prismatix_configure_target(PrismatiXRuntimePlatformNative)
     prismatix_use_pch(PrismatiXRuntimePlatformNative PrismatiXPch)
+    prismatix_unity_build(PrismatiXRuntimePlatformNative)
     target_include_directories(PrismatiXRuntimePlatformNative PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/Engine
@@ -499,10 +507,12 @@ function(prismatix_add_player target qa_hooks)
             endif()
             prismatix_configure_target(PrismatiXPlayerCommon)
             prismatix_use_pch(PrismatiXPlayerCommon PrismatiXPch)
+            prismatix_unity_build(PrismatiXPlayerCommon)
         endif()
         add_executable(${target} ${PRISMATIX_PLAYER_VARIANT_SOURCES})
         target_link_libraries(${target} PRIVATE PrismatiXPlayerCommon)
         prismatix_use_pch(${target} PrismatiXPch)
+        prismatix_unity_build(${target})
         if(WIN32 AND NOT qa_hooks)
             # A shipped game opens no console window: SDL_main provides
             # WinMain. PlayerMain.cpp attaches to a launching terminal's

@@ -1,7 +1,8 @@
-# Build-speed options for PrismatiXEngine: a fast linker and precompiled headers.
-# Neither changes what the code does; each can
-# be switched off, and a shipping build (.github/workflows/release.yml) turns
-# the linker option off so its binaries come from the toolchain's own linker.
+# Build-speed options for PrismatiXEngine: a fast linker, precompiled headers
+# and unity batches. None changes what the code does; each can be switched
+# off, and a shipping build (.github/workflows/release.yml) turns the linker
+# and unity options off so its binaries are compiled and linked file by file
+# with the toolchain's own linker.
 #
 #   PRISMATIX_FAST_LINK            ON (default) uses lld-link on Windows (CMake
 #                                  3.29+), mold or lld on Linux and falls back
@@ -12,9 +13,25 @@
 #                                  on, except with a compiler launcher (ccache,
 #                                  sccache: they cannot cache PCH compiles) and
 #                                  on Emscripten, Android and iOS.
+#   PRISMATIX_UNITY_BUILD          AUTO (default), ON or OFF. Compiles the
+#                                  runtime libraries' sources in batches of
+#                                  PRISMATIX_UNITY_BATCH_SIZE (one translation
+#                                  unit includes several .cpp files), which
+#                                  parses each shared header once per batch.
+#                                  AUTO turns it on for MSVC; the other
+#                                  toolchains compile file by file unless ON
+#                                  is passed.
 #
-# A unity build was tried and is not offered: the sources repeat anonymous-namespace
-# helpers across files, so batched sources do not compile.
+# Unity batches need every .cpp file of a library to compile in one
+# translation unit with its neighbours: no two files may define the same
+# name at namespace scope (anonymous namespaces included), a file-local
+# helper must not take the name of a function another file calls, and a
+# file's macros must not leak into the next (a file that includes
+# <windows.h> defines NOMINMAX and WIN32_LEAN_AND_MEAN first). Helpers that
+# several files share live in a header beside them (Engine/SDK/ResourceRules.h,
+# the *Internal.h headers). The Windows CI job compiles the batches, so a
+# collision fails there; a source that cannot share a batch is marked
+# SKIP_UNITY_BUILD_INCLUSION in PrismatiXEngine/CMakeLists.txt.
 #
 # Include this file before project(), call prismatix_detect_fast_linker() there,
 # then prismatix_apply_fast_linker() and prismatix_resolve_pch() right after
@@ -24,6 +41,11 @@ option(PRISMATIX_FAST_LINK "Link with lld-link (Windows), mold or lld (Linux) wh
 set(PRISMATIX_PRECOMPILED_HEADERS "AUTO" CACHE STRING
     "Precompiled headers: AUTO (off with a compiler launcher, Emscripten, Android, iOS), ON or OFF")
 set_property(CACHE PRISMATIX_PRECOMPILED_HEADERS PROPERTY STRINGS AUTO ON OFF)
+set(PRISMATIX_UNITY_BUILD "AUTO" CACHE STRING
+    "Unity batches for the runtime libraries: AUTO (on with MSVC), ON or OFF")
+set_property(CACHE PRISMATIX_UNITY_BUILD PROPERTY STRINGS AUTO ON OFF)
+set(PRISMATIX_UNITY_BATCH_SIZE "8" CACHE STRING
+    "Most .cpp files in one unity batch (PRISMATIX_UNITY_BUILD)")
 
 # ---------------------------------------------------------------------------
 # Linker
@@ -119,6 +141,50 @@ macro(prismatix_resolve_pch)
     endif()
     message(STATUS "PrismatiX precompiled headers: ${PRISMATIX_USE_PCH} (${PRISMATIX_PRECOMPILED_HEADERS})")
 endmacro()
+
+# ---------------------------------------------------------------------------
+# Unity batches
+# ---------------------------------------------------------------------------
+
+# After project(): decide whether the runtime libraries compile in batches.
+macro(prismatix_resolve_unity_build)
+    if(PRISMATIX_UNITY_BUILD STREQUAL "ON")
+        set(PRISMATIX_USE_UNITY ON)
+    elseif(PRISMATIX_UNITY_BUILD STREQUAL "OFF")
+        set(PRISMATIX_USE_UNITY OFF)
+    elseif(PRISMATIX_UNITY_BUILD STREQUAL "AUTO")
+        # Verified with MSVC, the compiler of the Windows CI job that builds
+        # them (a compiler cache stores a batch as one entry, which costs an
+        # edited file's batch-mates a miss, not the whole build).
+        if(MSVC)
+            set(PRISMATIX_USE_UNITY ON)
+        else()
+            set(PRISMATIX_USE_UNITY OFF)
+        endif()
+    else()
+        message(FATAL_ERROR "PRISMATIX_UNITY_BUILD must be AUTO, ON or OFF, not '${PRISMATIX_UNITY_BUILD}'")
+    endif()
+    if(NOT PRISMATIX_UNITY_BATCH_SIZE MATCHES "^[1-9][0-9]*$")
+        message(FATAL_ERROR "PRISMATIX_UNITY_BATCH_SIZE must be a positive number, not '${PRISMATIX_UNITY_BATCH_SIZE}'")
+    endif()
+    if(PRISMATIX_USE_UNITY)
+        message(STATUS "PrismatiX unity build: ON, ${PRISMATIX_UNITY_BATCH_SIZE} files a batch (${PRISMATIX_UNITY_BUILD})")
+    else()
+        message(STATUS "PrismatiX unity build: OFF (${PRISMATIX_UNITY_BUILD})")
+    endif()
+endmacro()
+
+# Compile `target`'s C++ sources in unity batches when they are on. A source
+# with its own compile definitions or options stays out of the batches (CMake
+# does that), and so does any source marked SKIP_UNITY_BUILD_INCLUSION.
+function(prismatix_unity_build target)
+    if(PRISMATIX_USE_UNITY)
+        set_target_properties(${target} PROPERTIES
+            UNITY_BUILD ON
+            UNITY_BUILD_MODE BATCH
+            UNITY_BUILD_BATCH_SIZE ${PRISMATIX_UNITY_BATCH_SIZE})
+    endif()
+endfunction()
 
 # A library that only builds the precompiled header. Every target that reuses
 # it must compile with the same options and no definition the host lacks, so

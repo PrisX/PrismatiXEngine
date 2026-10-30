@@ -11,7 +11,7 @@ if (POLICY CMP0141)
   endif()
 endif()
 
-# Build-speed options (fast linker, precompiled headers); the
+# Build-speed options (fast linker, precompiled headers, unity batches); the
 # linker is chosen around project() so CMake's own linker selection can use it.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/PrismatiXBuildSpeed.cmake")
 prismatix_detect_fast_linker()
@@ -20,6 +20,7 @@ project ("PrismatiXEngine" LANGUAGES C CXX)
 
 prismatix_apply_fast_linker()
 prismatix_resolve_pch()
+prismatix_resolve_unity_build()
 
 # CMake can misdecode Traditional Chinese cl.exe /showIncludes output while
 # configuring Ninja. A garbled prefix silently records zero header deps, so
