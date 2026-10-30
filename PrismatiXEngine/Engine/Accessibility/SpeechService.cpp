@@ -121,12 +121,8 @@ SpeechService::SpeechService() {
 #if defined(PRISMATIX_WEB_PLAYER)
     if (WebSpeechAvailable()) m_voice = reinterpret_cast<void*>(1);
 #elif defined(_WIN32)
-    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    m_comInitialized = SUCCEEDED(initialized);
-    ISpVoice* voice = nullptr;
-    if (SUCCEEDED(CoCreateInstance(CLSID_SpVoice, nullptr, CLSCTX_ALL,
-                                   IID_ISpVoice, reinterpret_cast<void**>(&voice))))
-        m_voice = voice;
+    // SAPI's voice takes a noticeable part of a second to create: it is made
+    // at the first Speak, so a game that never speaks does not wait for it.
 #elif defined(__ANDROID__)
     JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
     auto activity = static_cast<jobject>(env ? SDL_GetAndroidActivity() : nullptr);
@@ -160,7 +156,17 @@ void SpeechService::Speak(const std::string& utf8Text, const bool interrupt) {
 #if defined(PRISMATIX_WEB_PLAYER)
     if (m_voice && !utf8Text.empty()) WebSpeak(utf8Text.c_str(), interrupt);
 #elif defined(_WIN32)
-    if (!m_voice || utf8Text.empty()) return;
+    if (utf8Text.empty()) return;
+    if (!m_voice && !m_voiceTried) {
+        m_voiceTried = true;
+        const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        m_comInitialized = SUCCEEDED(initialized);
+        ISpVoice* voice = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_SpVoice, nullptr, CLSCTX_ALL,
+                                       IID_ISpVoice, reinterpret_cast<void**>(&voice))))
+            m_voice = voice;
+    }
+    if (!m_voice) return;
     const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8Text.c_str(),
                                           static_cast<int>(utf8Text.size()), nullptr, 0);
     if (count <= 0) return;
