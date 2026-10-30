@@ -28,6 +28,8 @@ diag::Diagnostic DataError(const std::filesystem::path& path,
     return diagnostic;
 }
 
+constexpr std::size_t kMaxEnabledOptionalPacks = 64;
+
 bool ValidOptionalPackId(const std::string_view value) {
     return !value.empty() && value.size() <= 64 &&
            std::ranges::all_of(value, [](const unsigned char c) {
@@ -83,55 +85,74 @@ Result<std::filesystem::path> ResolvePackagedUserDataDirectory(
     return Result<std::filesystem::path>::Success(directory.lexically_normal());
 }
 
-Result<std::string> ReadEnabledOptionalPackId(
+Result<std::vector<std::string>> ReadEnabledOptionalPackIds(
     const std::filesystem::path& userDataDirectory) {
+    using Ids = std::vector<std::string>;
     const auto path = userDataDirectory / "optional-pack.txt";
     std::error_code error;
     const auto status = std::filesystem::symlink_status(path, error);
     if (error == std::errc::no_such_file_or_directory ||
         (!error && status.type() == std::filesystem::file_type::not_found))
-        return Result<std::string>::Success({});
+        return Result<Ids>::Success({});
     if (error || !std::filesystem::is_regular_file(status) ||
         std::filesystem::is_symlink(status))
-        return Result<std::string>::Failure(DataError(
+        return Result<Ids>::Failure(DataError(
             path, "Optional pack preference is not a regular file"));
     const auto size = std::filesystem::file_size(path, error);
-    if (error || size > 65)
-        return Result<std::string>::Failure(DataError(
+    if (error || size > kMaxEnabledOptionalPacks * 66)
+        return Result<Ids>::Failure(DataError(
             path, "Optional pack preference is oversized"));
     std::ifstream input(path, std::ios::binary);
     if (!input)
-        return Result<std::string>::Failure(DataError(
+        return Result<Ids>::Failure(DataError(
             path, "Optional pack preference cannot be read"));
-    std::string value(static_cast<std::size_t>(size), '\0');
-    if (!input.read(value.data(), static_cast<std::streamsize>(size)))
-        return Result<std::string>::Failure(DataError(
+    std::string text(static_cast<std::size_t>(size), '\0');
+    if (!input.read(text.data(), static_cast<std::streamsize>(size)))
+        return Result<Ids>::Failure(DataError(
             path, "Optional pack preference cannot be read"));
-    if (!value.empty() && value.back() == '\n') value.pop_back();
-    if (!value.empty() && !ValidOptionalPackId(value))
-        return Result<std::string>::Failure(DataError(
-            path, "Optional pack preference contains an invalid ID"));
-    return Result<std::string>::Success(std::move(value));
+    Ids ids;
+    std::string_view rest = text;
+    while (!rest.empty()) {
+        const auto end = rest.find('\n');
+        std::string_view line = rest.substr(0, end);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (!line.empty()) {
+            if (!ValidOptionalPackId(line))
+                return Result<Ids>::Failure(DataError(
+                    path, "Optional pack preference contains an invalid ID"));
+            ids.emplace_back(line);
+        }
+        if (end == std::string_view::npos) break;
+        rest.remove_prefix(end + 1);
+    }
+    std::ranges::sort(ids);
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    if (ids.size() > kMaxEnabledOptionalPacks)
+        return Result<Ids>::Failure(DataError(
+            path, "Optional pack preference lists too many packs"));
+    return Result<Ids>::Success(std::move(ids));
 }
 
-Result<bool> WriteEnabledOptionalPackId(
+Result<bool> SetOptionalPackEnabled(
     const std::filesystem::path& userDataDirectory,
-    const std::string_view optionalPackId) {
+    const std::string_view optionalPackId, const bool enabled) {
     const auto path = userDataDirectory / "optional-pack.txt";
-    if (!optionalPackId.empty() && !ValidOptionalPackId(optionalPackId))
+    if (!ValidOptionalPackId(optionalPackId))
         return Result<bool>::Failure(DataError(
             path, "Optional pack ID is invalid"));
-    std::error_code error;
-    const auto status = std::filesystem::symlink_status(path, error);
-    if (error && error != std::errc::no_such_file_or_directory)
-        return Result<bool>::Failure(DataError(
-            path, "Optional pack preference cannot be inspected"));
-    if (!error && status.type() != std::filesystem::file_type::not_found &&
-        (!std::filesystem::is_regular_file(status) ||
-         std::filesystem::is_symlink(status)))
-        return Result<bool>::Failure(DataError(
-            path, "Optional pack preference is not a regular file"));
-    const std::string text = std::string(optionalPackId) + '\n';
+    auto current = ReadEnabledOptionalPackIds(userDataDirectory);
+    if (!current) return Result<bool>::Failure(current.Diagnostics());
+    auto ids = current.TakeValue();
+    std::erase(ids, optionalPackId);
+    if (enabled) {
+        if (ids.size() >= kMaxEnabledOptionalPacks)
+            return Result<bool>::Failure(DataError(
+                path, "No more optional packs can be enabled"));
+        ids.emplace_back(optionalPackId);
+        std::ranges::sort(ids);
+    }
+    std::string text;
+    for (const auto& id : ids) text += id + '\n';
     if (const auto written = io::AtomicFile::WriteText(path, text); !written)
         return Result<bool>::Failure(DataError(
             path, "Optional pack preference could not be saved",

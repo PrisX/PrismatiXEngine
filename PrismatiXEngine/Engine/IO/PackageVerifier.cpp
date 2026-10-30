@@ -876,7 +876,7 @@ static PreverifiedOverlayBase VerifyBaseForOverlay(
 static PackageOverlayVerification VerifyOverlayImpl(
     const std::filesystem::path& distribution,
     const std::filesystem::path& overlayPath,
-    const bool requireSignature,
+    const OverlaySignaturePolicy policy,
     const std::optional<std::pair<std::string_view, std::string_view>>
         baseDocuments = std::nullopt) {
     const auto fail = [](std::string message) {
@@ -957,8 +957,11 @@ static PackageOverlayVerification VerifyOverlayImpl(
         overlay.Entries(), [](const auto& entry) {
             return entry.name == kPackageOverlaySignatureUri;
         });
-    if (requireSignature && !signedOverlay)
-        return fail("Automatic overlay loading requires a publisher signature");
+    // A game packed with a publisher key loads only overlays signed with it.
+    if (!signedOverlay && !baseParsed.manifest.publisherPublicKey.empty())
+        return fail("This game pins a publisher key, so its overlays must be signed with it");
+    if (!signedOverlay && policy == OverlaySignaturePolicy::Required)
+        return fail("The overlay carries no publisher signature");
     for (const auto& field : baseFields) {
         if (!metadata.contains(field) ||
             (field != "schemaRevision" && !metadata[field].is_string()))
@@ -1062,6 +1065,7 @@ static PackageOverlayVerification VerifyOverlayImpl(
             return fail("Overlay changed resource differs from target index: " + uri);
         ++result.changedResources;
         result.changedRawBytes += target.size;
+        result.changedUris.push_back(uri);
     }
     for (const auto& [uri, base] : *baseEntries) {
         if (!targetEntries->contains(uri)) result.tombstones.push_back(uri);
@@ -1082,207 +1086,342 @@ static PackageOverlayVerification VerifyOverlayImpl(
 
 PackageOverlayVerification VerifyPackageOverlay(
     const std::filesystem::path& distribution,
-    const std::filesystem::path& overlayPath) {
-    return VerifyOverlayImpl(distribution, overlayPath, false);
+    const std::filesystem::path& overlayPath,
+    const OverlaySignaturePolicy policy) {
+    return VerifyOverlayImpl(distribution, overlayPath, policy);
 }
 
-PackageOverlayVerification VerifySignedPackageOverlay(
-    const std::filesystem::path& distribution,
-    const std::filesystem::path& overlayPath) {
-    return VerifyOverlayImpl(distribution, overlayPath, true);
-}
-
-PackageOverlayVerification VerifySignedPackageOverlayFromDocuments(
+PackageOverlayVerification VerifyPackageOverlayFromDocuments(
     const std::string_view baseManifestJson,
     const std::string_view baseContentIndexJson,
-    const std::filesystem::path& overlayPath) {
-    return VerifyOverlayImpl({}, overlayPath, true,
-                             std::pair{baseManifestJson,
-                                       baseContentIndexJson});
+    const std::filesystem::path& overlayPath,
+    const OverlaySignaturePolicy policy) {
+    return VerifyOverlayImpl({}, overlayPath, policy,
+                             std::pair{baseManifestJson, baseContentIndexJson});
 }
 
-PackageOverlayChain ResolveSignedPackageOverlayChain(
-    const std::filesystem::path& baseDistribution,
-    const std::filesystem::path& updatesDirectory,
-    const std::string_view enabledOptionalPackId,
-    const std::filesystem::path& excludedOverlayPath) {
+namespace {
+
+// What an overlay's small manifest claims, read without verifying anything:
+// only a hint for which base to verify a candidate against.
+struct OverlayHint {
+    bool readable = false;
+    std::string baseFingerprint;
+    std::optional<std::string> optionalId;
+};
+
+OverlayHint ReadOverlayHint(const std::filesystem::path& path) {
+    OverlayHint hint;
+    Archive archive;
+    if (!archive.Open(px::PathToUtf8(path))) return hint;
+    const auto text = ReadBoundedArchiveText(archive, kPackageOverlayManifestUri, 16ull * 1024ull);
+    if (!text) return hint;
+    const Json metadata = Json::parse(*text, nullptr, false);
+    if (!metadata.is_object()) return hint;
+    hint.readable = true;
+    if (metadata.contains("basePackageFingerprint") &&
+        metadata["basePackageFingerprint"].is_string())
+        hint.baseFingerprint = metadata["basePackageFingerprint"].get<std::string>();
+    if (metadata.contains("kind") && metadata["kind"] == "optional" &&
+        metadata.contains("optionalId") && metadata["optionalId"].is_string() &&
+        ValidOptionalPackId(metadata["optionalId"].get<std::string>()))
+        hint.optionalId = metadata["optionalId"].get<std::string>();
+    return hint;
+}
+
+bool SameEffect(const sdk::detail::PackageCustomEffect& left,
+                const sdk::detail::PackageCustomEffect& right) {
+    if (left.schemaRevision != right.schemaRevision || left.targetLayer != right.targetLayer ||
+        left.samplerCount != right.samplerCount ||
+        left.uniformBufferCount != right.uniformBufferCount ||
+        left.uniforms.size() != right.uniforms.size() ||
+        left.artifacts.size() != right.artifacts.size())
+        return false;
+    for (std::size_t index = 0; index < left.uniforms.size(); ++index) {
+        const auto& a = left.uniforms[index];
+        const auto& b = right.uniforms[index];
+        if (a.name != b.name || a.type != b.type || a.slot != b.slot ||
+            a.defaultValue != b.defaultValue || a.minimum != b.minimum || a.maximum != b.maximum)
+            return false;
+    }
+    for (std::size_t index = 0; index < left.artifacts.size(); ++index) {
+        const auto& a = left.artifacts[index];
+        const auto& b = right.artifacts[index];
+        if (a.format != b.format || a.asset != b.asset || a.fingerprint != b.fingerprint)
+            return false;
+    }
+    return true;
+}
+
+bool SameMigration(const sdk::PackageSaveMigration& left, const sdk::PackageSaveMigration& right) {
+    return left.fromContentVersion == right.fromContentVersion &&
+           left.fromSaveVersion == right.fromSaveVersion &&
+           left.toContentVersion == right.toContentVersion &&
+           left.toSaveVersion == right.toSaveVersion && left.asset == right.asset;
+}
+
+template <typename Item, typename Same>
+void DiffById(const std::vector<Item>& before, const std::vector<Item>& after,
+              const std::string& prefix, const Same& same, std::set<std::string>& changed) {
+    std::map<std::string, const Item*> old;
+    for (const auto& item : before) old.emplace(item.id, &item);
+    std::set<std::string> seen;
+    for (const auto& item : after) {
+        seen.insert(item.id);
+        const auto found = old.find(item.id);
+        if (found == old.end() || !same(*found->second, item)) changed.insert(prefix + item.id);
+    }
+    for (const auto& item : before)
+        if (!seen.contains(item.id)) changed.insert(prefix + item.id);
+}
+
+// The manifest settings an overlay's target changes relative to its base, as
+// keys ("startRuntimeIr", "route:<id>", "effect:<id>", ...).
+std::set<std::string> ChangedSettings(const sdk::detail::PackageManifest& base,
+                                      const sdk::detail::PackageManifest& target) {
+    std::set<std::string> changed;
+    if (base.title != target.title) changed.insert("title");
+    if (base.width != target.width || base.height != target.height) changed.insert("resolution");
+    if (base.startRuntimeIr != target.startRuntimeIr) changed.insert("startRuntimeIr");
+    if (base.sourceMap != target.sourceMap) changed.insert("sourceMap");
+    if (base.startRoute != target.startRoute) changed.insert("startRoute");
+    if (base.graphicsTier != target.graphicsTier) changed.insert("graphicsTier");
+    DiffById(base.routes, target.routes, "route:",
+             [](const auto& a, const auto& b) { return a.sceneId == b.sceneId && a.scene == b.scene; },
+             changed);
+    DiffById(base.customEffects, target.customEffects, "effect:", SameEffect, changed);
+    DiffById(base.saveMigrations, target.saveMigrations, "migration:", SameMigration, changed);
+    const std::set<std::string> before(base.extensions.begin(), base.extensions.end());
+    const std::set<std::string> after(target.extensions.begin(), target.extensions.end());
+    for (const auto& name : before)
+        if (!after.contains(name)) changed.insert("extension:" + name);
+    for (const auto& name : after)
+        if (!before.contains(name)) changed.insert("extension:" + name);
+    return changed;
+}
+
+template <typename Item>
+void ApplyById(std::vector<Item>& effective, const std::vector<Item>& target,
+               const std::string& id) {
+    std::erase_if(effective, [&](const Item& item) { return item.id == id; });
+    for (const auto& item : target)
+        if (item.id == id) effective.push_back(item);
+}
+
+// Copies the settings an optional pack changes onto the manifest the game
+// runs with; a later pack overwrites what an earlier one set.
+void ApplySettings(sdk::detail::PackageManifest& effective,
+                   const sdk::detail::PackageManifest& target,
+                   const std::set<std::string>& settings) {
+    for (const auto& key : settings) {
+        if (key == "title") effective.title = target.title;
+        else if (key == "resolution") {
+            effective.width = target.width;
+            effective.height = target.height;
+        } else if (key == "startRuntimeIr") effective.startRuntimeIr = target.startRuntimeIr;
+        else if (key == "sourceMap") effective.sourceMap = target.sourceMap;
+        else if (key == "startRoute") effective.startRoute = target.startRoute;
+        else if (key == "graphicsTier") effective.graphicsTier = target.graphicsTier;
+        else if (key.starts_with("route:")) ApplyById(effective.routes, target.routes, key.substr(6));
+        else if (key.starts_with("effect:"))
+            ApplyById(effective.customEffects, target.customEffects, key.substr(7));
+        else if (key.starts_with("migration:"))
+            ApplyById(effective.saveMigrations, target.saveMigrations, key.substr(10));
+        else if (key.starts_with("extension:")) {
+            const std::string name = key.substr(10);
+            std::erase(effective.extensions, name);
+            if (std::ranges::find(target.extensions, name) != target.extensions.end())
+                effective.extensions.push_back(name);
+        }
+    }
+    std::ranges::sort(effective.routes, {}, &sdk::detail::PackageManifestRoute::id);
+}
+
+bool Intersects(const std::set<std::string>& left, const std::set<std::string>& right) {
+    return std::ranges::any_of(left, [&](const std::string& item) { return right.contains(item); });
+}
+
+std::set<std::string> TouchedResources(const PackageOverlayVerification& overlay) {
+    std::set<std::string> touched(overlay.changedUris.begin(), overlay.changedUris.end());
+    touched.insert(overlay.tombstones.begin(), overlay.tombstones.end());
+    return touched;
+}
+
+}  // namespace
+
+PackageUpdateDocuments VerifyPackageUpdate(const std::filesystem::path& baseDistribution,
+                                           const std::filesystem::path& updateOverlay) {
+    auto verified = VerifyPackageOverlay(baseDistribution, updateOverlay);
+    if (!verified.valid) return {.error = "The update failed verification: " + verified.error};
+    if (!verified.optionalPackId.empty())
+        return {.error = "The update is an optional pack, not a game update"};
+    return {.valid = true,
+            .manifestJson = std::move(verified.targetManifestJson),
+            .contentIndexJson = std::move(verified.targetContentIndexJson)};
+}
+
+PackageOverlaySet ResolvePackageOverlays(const std::filesystem::path& baseDistribution,
+                                         const std::filesystem::path& updatesDirectory,
+                                         const std::vector<std::string>& enabledOptionalPackIds,
+                                         const std::filesystem::path& excludedOverlayPath) {
     const auto fail = [](std::string message) {
-        return PackageOverlayChain{.error = std::move(message)};
+        return PackageOverlaySet{.error = std::move(message)};
     };
-    if (!enabledOptionalPackId.empty() &&
-        !ValidOptionalPackId(enabledOptionalPackId))
-        return fail("Enabled optional pack ID is invalid");
+    for (const auto& id : enabledOptionalPackIds)
+        if (!ValidOptionalPackId(id)) return fail("Enabled optional pack ID is invalid: " + id);
     std::error_code error;
-    const auto directoryStatus = std::filesystem::symlink_status(
-        updatesDirectory, error);
+    const auto directoryStatus = std::filesystem::symlink_status(updatesDirectory, error);
     if (error == std::errc::no_such_file_or_directory ||
-        (!error && directoryStatus.type() ==
-                       std::filesystem::file_type::not_found))
+        (!error && directoryStatus.type() == std::filesystem::file_type::not_found))
         return {.valid = true};
     if (error || !std::filesystem::is_directory(directoryStatus) ||
         std::filesystem::is_symlink(directoryStatus))
         return fail("Updates path is not a regular directory");
 
+    const auto baseManifest = ReadBoundedRegularFile(
+        baseDistribution / "Package/manifest.json", 4ull * 1024ull * 1024ull);
+    const auto baseIndex = ReadBoundedRegularFile(
+        baseDistribution / "Package/content-index.json", 128ull * 1024ull * 1024ull);
+    if (!baseManifest || !baseIndex)
+        return fail("Base package manifest or content index is unavailable");
+    const auto base = sdk::detail::ParsePackageManifest(*baseManifest);
+    if (!base.Valid()) return fail("Base package manifest is invalid");
+
     std::vector<std::filesystem::path> candidates;
+    std::filesystem::path update;
     std::filesystem::directory_iterator iterator(updatesDirectory, error);
     if (error) return fail("Updates directory cannot be listed");
-    const std::filesystem::directory_iterator end;
     std::size_t inspected = 0;
-    for (; iterator != end; iterator.increment(error)) {
+    for (const std::filesystem::directory_iterator end; iterator != end; iterator.increment(error)) {
         if (error || ++inspected > 256)
             return fail("Updates directory has too many or unreadable entries");
-        if (iterator->path().extension() != ".pdx") continue;
-        if (!excludedOverlayPath.empty()) {
-            if (SameFile(iterator->path(), excludedOverlayPath).value_or(false) ||
-                iterator->path().lexically_normal() ==
-                    excludedOverlayPath.lexically_normal())
-                continue;
-        }
-        const auto status = std::filesystem::symlink_status(iterator->path(), error);
+        const auto& path = iterator->path();
+        if (path.extension() != ".pdx") continue;
+        if (!excludedOverlayPath.empty() &&
+            (SameFile(path, excludedOverlayPath).value_or(false) ||
+             path.lexically_normal() == excludedOverlayPath.lexically_normal()))
+            continue;
+        const auto status = std::filesystem::symlink_status(path, error);
+        const auto size = error ? 0 : std::filesystem::file_size(path, error);
         if (error || !std::filesystem::is_regular_file(status) ||
-            std::filesystem::is_symlink(status))
-            return fail("Update PDX is not a regular file");
-        const auto size = std::filesystem::file_size(iterator->path(), error);
-        if (error || size == 0 || size > 64ull * 1024ull * 1024ull * 1024ull ||
-            candidates.size() >= 64)
-            return fail("Update PDX is oversized or there are too many updates");
-        candidates.push_back(iterator->path());
+            std::filesystem::is_symlink(status) || size == 0 ||
+            size > 64ull * 1024ull * 1024ull * 1024ull || candidates.size() >= 64)
+            return fail("An update PDX is not a bounded regular file, or there are too many");
+        if (path.filename() == kPackageUpdateFileName) update = path;
+        else candidates.push_back(path);
     }
     if (error) return fail("Updates directory cannot be listed");
     std::ranges::sort(candidates);
-    if (candidates.empty()) return {.valid = true};
-    // These are untrusted routing hints. An exact-base candidate still needs
-    // the full signature, document, and changed-resource verification below.
-    // Skipping a different base avoids re-reading every stale PDX at each
-    // depth of a large update chain.
-    struct CandidateHint {
-        std::string baseFingerprint;
-        std::optional<std::string> optionalId;
-    };
-    std::vector<CandidateHint> hints;
-    hints.reserve(candidates.size());
-    for (const auto& candidate : candidates) {
-        Archive archive;
-        if (!archive.Open(px::PathToUtf8(candidate))) {
-            hints.emplace_back();
-            continue;
-        }
-        const auto text = ReadBoundedArchiveText(
-            archive, kPackageOverlayManifestUri, 16ull * 1024ull);
-        if (!text) {
-            hints.emplace_back();
-            continue;
-        }
-        const Json metadata = Json::parse(*text, nullptr, false);
-        CandidateHint hint;
-        if (metadata.is_object() &&
-            metadata.contains("basePackageFingerprint") &&
-            metadata["basePackageFingerprint"].is_string())
-            hint.baseFingerprint =
-                metadata["basePackageFingerprint"].get<std::string>();
-        if (metadata.is_object() &&
-            metadata.contains("schemaRevision") &&
-            metadata["schemaRevision"].is_number_integer() &&
-            metadata["schemaRevision"] == 1 &&
-            metadata.contains("kind") &&
-            metadata["kind"].is_string() &&
-            metadata["kind"] == "optional" &&
-            metadata.contains("optionalId") &&
-            metadata["optionalId"].is_string() &&
-            ValidOptionalPackId(metadata["optionalId"].get<std::string>()))
-            hint.optionalId = metadata["optionalId"].get<std::string>();
-        hints.push_back(std::move(hint));
-    }
 
-    auto currentManifest = ReadBoundedRegularFile(
-        baseDistribution / "Package/manifest.json", 4ull * 1024ull * 1024ull);
-    auto currentIndex = ReadBoundedRegularFile(
-        baseDistribution / "Package/content-index.json",
-        128ull * 1024ull * 1024ull);
-    if (!currentManifest || !currentIndex)
-        return fail("Base package manifest or content index is unavailable");
-    const auto base = sdk::detail::ParsePackageManifest(*currentManifest);
-    if (!base.Valid()) return fail("Base package manifest is invalid");
-    std::set<std::string> visited{base.manifest.packageFingerprint};
-    struct SaveIdentity {
-        std::string fingerprint;
-        std::string contentVersion;
-        std::uint32_t saveVersion = 0;
+    PackageOverlaySet result{.valid = true};
+    const auto ignore = [&result](const std::filesystem::path& path, const std::string& why) {
+        result.ignored.push_back(px::PathToUtf8(path.filename()) + ": " + why);
     };
-    std::vector<SaveIdentity> ancestors{{base.manifest.packageFingerprint,
-                                         base.manifest.contentVersion,
-                                         base.manifest.saveVersion}};
-    std::vector<bool> consumed(candidates.size());
-    PackageOverlayChain result;
-    for (std::size_t depth = 0; depth < candidates.size(); ++depth) {
-        std::optional<std::pair<std::size_t, PackageOverlayVerification>> next;
+    // The game's update, verified against the installed base.
+    std::string mainManifest = *baseManifest;
+    std::string mainIndex = *baseIndex;
+    PackageOverlayVerification updateVerified;
+    auto effective = base.manifest;
+    if (!update.empty()) {
+        updateVerified = VerifyPackageOverlayFromDocuments(*baseManifest, *baseIndex, update);
+        if (!updateVerified.valid) ignore(update, updateVerified.error);
+        else if (!updateVerified.optionalPackId.empty())
+            ignore(update, "it is an optional pack; only the game update may be named update.pdx");
+        else {
+            const auto target = sdk::detail::ParsePackageManifest(updateVerified.targetManifestJson);
+            if (!target.Valid()) ignore(update, "its target manifest is invalid");
+            else {
+                effective = target.manifest;
+                result.updateApplied = true;
+                result.mounts.push_back({update, updateVerified.tombstones});
+                mainManifest = updateVerified.targetManifestJson;
+                mainIndex = updateVerified.targetContentIndexJson;
+            }
+        }
+    }
+    result.mainPackageFingerprint = effective.packageFingerprint;
+    const auto mainParsed = effective;
+    const auto updateSettings = result.updateApplied
+        ? ChangedSettings(base.manifest, effective) : std::set<std::string>{};
+    const auto updateResources = result.updateApplied
+        ? TouchedResources(updateVerified) : std::set<std::string>{};
+
+    // Optional packs, by ascending ID.
+    std::vector<OverlayHint> hints;
+    hints.reserve(candidates.size());
+    for (const auto& candidate : candidates) hints.push_back(ReadOverlayHint(candidate));
+    std::vector<bool> used(candidates.size());
+    std::set<std::string> enabled(enabledOptionalPackIds.begin(), enabledOptionalPackIds.end());
+    for (const auto& id : enabled) {
+        struct Selected {
+            std::size_t index;
+            PackageOverlayVerification verified;
+            sdk::detail::PackageManifest packBase;
+        };
+        std::optional<Selected> selected;
+        bool ambiguous = false;
         for (std::size_t index = 0; index < candidates.size(); ++index) {
-            if (consumed[index] || hints[index].optionalId ||
-                hints[index].baseFingerprint !=
-                    ancestors.back().fingerprint) continue;
-            auto verified = VerifySignedPackageOverlayFromDocuments(
-                *currentManifest, *currentIndex, candidates[index]);
-            if (!verified.valid) continue;
-            if (!verified.optionalPackId.empty()) continue;
-            if (next)
-                return fail("More than one signed update applies to the same package version");
-            next.emplace(index, std::move(verified));
+            if (hints[index].optionalId != id) continue;
+            used[index] = true;
+            // Built on the current update (or on the base, when none applies).
+            const bool onMain = hints[index].baseFingerprint == effective.packageFingerprint;
+            // Built on the base while an update applies.
+            const bool onBase = result.updateApplied &&
+                                hints[index].baseFingerprint == base.manifest.packageFingerprint;
+            if (!onMain && !onBase) {
+                ignore(candidates[index], "it was built for another release of the game");
+                continue;
+            }
+            auto verified = onMain
+                ? VerifyPackageOverlayFromDocuments(mainManifest, mainIndex, candidates[index])
+                : VerifyPackageOverlayFromDocuments(*baseManifest, *baseIndex, candidates[index]);
+            if (!verified.valid || verified.optionalPackId != id) {
+                ignore(candidates[index], verified.valid ? "its optional pack ID differs"
+                                                         : verified.error);
+                continue;
+            }
+            const auto target = sdk::detail::ParsePackageManifest(verified.targetManifestJson);
+            if (!target.Valid()) {
+                ignore(candidates[index], "its target manifest is invalid");
+                continue;
+            }
+            if (onBase &&
+                (Intersects(TouchedResources(verified), updateResources) ||
+                 Intersects(ChangedSettings(base.manifest, target.manifest), updateSettings))) {
+                ignore(candidates[index],
+                       "the update changes what this pack changes; rebuild it against the update");
+                continue;
+            }
+            if (selected) {
+                ambiguous = true;
+                ignore(candidates[index], "another file is optional pack " + id + " too");
+                continue;
+            }
+            selected = Selected{index, std::move(verified),
+                                onMain ? mainParsed : base.manifest};
         }
-        if (!next) break;
-        const auto target = sdk::detail::ParsePackageManifest(
-            next->second.targetManifestJson);
-        if (!target.Valid() ||
-            !visited.insert(target.manifest.packageFingerprint).second)
-            return fail("Signed update chain repeats a package version");
-        ancestors.push_back({target.manifest.packageFingerprint,
-                             target.manifest.contentVersion,
-                             target.manifest.saveVersion});
-        consumed[next->first] = true;
-        result.mounts.push_back({candidates[next->first],
-                                 std::move(next->second.tombstones)});
-        *currentManifest = std::move(next->second.targetManifestJson);
-        *currentIndex = std::move(next->second.targetContentIndexJson);
-    }
-    if (!result.mounts.empty()) {
-        result.targetManifestJson = *currentManifest;
-        result.targetContentIndexJson = *currentIndex;
-    }
-    const auto main = sdk::detail::ParsePackageManifest(*currentManifest);
-    if (!main.Valid()) return fail("Signed update chain target is invalid");
-    result.mainPackageFingerprint = main.manifest.packageFingerprint;
-    if (!enabledOptionalPackId.empty()) {
-        std::optional<std::pair<std::size_t, PackageOverlayVerification>> selected;
-        for (std::size_t index = 0; index < candidates.size(); ++index) {
-            if (consumed[index] || !hints[index].optionalId ||
-                *hints[index].optionalId != enabledOptionalPackId ||
-                hints[index].baseFingerprint !=
-                    result.mainPackageFingerprint) continue;
-            auto verified = VerifySignedPackageOverlayFromDocuments(
-                *currentManifest, *currentIndex, candidates[index]);
-            if (!verified.valid ||
-                verified.optionalPackId != enabledOptionalPackId) continue;
-            if (selected)
-                return fail("More than one signed optional pack matches the enabled ID");
-            selected.emplace(index, std::move(verified));
+        if (!selected) continue;
+        if (ambiguous) {
+            ignore(candidates[selected->index], "another file is optional pack " + id + " too");
+            continue;
         }
-        if (selected) {
-            consumed[selected->first] = true;
-            result.mounts.push_back({candidates[selected->first],
-                                     std::move(selected->second.tombstones)});
-            result.targetManifestJson =
-                std::move(selected->second.targetManifestJson);
-            result.targetContentIndexJson =
-                std::move(selected->second.targetContentIndexJson);
-            result.optionalPackId = std::string(enabledOptionalPackId);
-        }
+        const auto target = sdk::detail::ParsePackageManifest(selected->verified.targetManifestJson);
+        // A pack compares with what it was built on (the update, or the
+        // base), not with what earlier packs made of it.
+        const auto& packBase = selected->packBase;
+        ApplySettings(effective, target.manifest, ChangedSettings(packBase, target.manifest));
+        result.mounts.push_back({candidates[selected->index],
+                                 std::move(selected->verified.tombstones)});
+        result.optionalPackIds.push_back(id);
     }
-    for (std::size_t index = 0; index < candidates.size(); ++index)
-        if (!consumed[index] &&
-            (!hints[index].optionalId ||
-             *hints[index].optionalId == enabledOptionalPackId))
-            result.ignoredFiles.push_back(px::PathToUtf8(
-                candidates[index].filename()));
-    result.valid = true;
+    for (std::size_t index = 0; index < candidates.size(); ++index) {
+        if (used[index]) continue;
+        if (!hints[index].readable) ignore(candidates[index], "it is not a readable overlay");
+        else if (!hints[index].optionalId)
+            ignore(candidates[index], "only update.pdx is loaded as the game update");
+        // A pack that is not enabled is simply not loaded.
+    }
+    if (!result.mounts.empty()) result.targetManifest = std::move(effective);
     return result;
 }
 
@@ -1376,9 +1515,10 @@ PackageOverlayBuildResult CreatePackageOverlay(
             targetParsed.manifest.packageFingerprint)
         return fail("Base and target are not distinct compatible package versions");
     const bool signedOverlay = !signingKeyFile.empty();
-    if (!optionalPackId.empty() &&
-        (!ValidOptionalPackId(optionalPackId) || !signedOverlay))
-        return fail("Optional overlays require a valid ID and publisher signature");
+    if (!optionalPackId.empty() && !ValidOptionalPackId(optionalPackId))
+        return fail("Optional pack ID must be 1-64 lowercase letters, digits or hyphens");
+    if (!signedOverlay && !baseParsed.manifest.publisherPublicKey.empty())
+        return fail("This game pins a publisher key: sign the overlay with its private key (--signing-key)");
     if (!optionalPackId.empty() &&
         (baseParsed.manifest.contentVersion !=
              targetParsed.manifest.contentVersion ||
@@ -1389,7 +1529,7 @@ PackageOverlayBuildResult CreatePackageOverlay(
              targetParsed.manifest.persistenceKeyId))
         return fail("Optional overlays cannot change save or content version identity");
     if (signedOverlay && baseParsed.manifest.publisherPublicKey.empty())
-        return fail("Signed overlay requires a pinned publisher public key");
+        return fail("A signed overlay needs a game packed with --publisher-key");
     const auto baseEntries =
         ParseIndexedResources(*baseIndexText, baseParsed.manifest);
     const auto targetEntries =
@@ -1542,9 +1682,7 @@ PackageOverlayBuildResult CreatePackageOverlay(
                                          current);
                       }))
         return fail("Overlay PDX could not be written from changed resources");
-    const auto verified = signedOverlay
-        ? VerifySignedPackageOverlay(base, stagedPdx)
-        : VerifyPackageOverlay(base, stagedPdx);
+    const auto verified = VerifyPackageOverlay(base, stagedPdx);
     if (!verified.valid || verified.changedResources != changed.size() ||
         verified.tombstones.size() != removed)
         return fail("Created overlay failed verification: " + verified.error);
@@ -1592,7 +1730,7 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
     const PackageOverlayBuildProgress& onProgress,
     const std::filesystem::path& signingKeyFile,
     const std::string_view optionalPackId,
-    const std::filesystem::path& priorUpdatesDirectory,
+    const std::filesystem::path& updateOverlay,
     const bool planOnly,
     const PreverifiedOverlayBase* preverifiedBase) {
     const auto fail = [](std::string message) {
@@ -1623,12 +1761,13 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
     if (std::filesystem::exists(outputPath, error) || error)
         return fail("Overlay output already exists or cannot be inspected");
     const bool signedOverlay = !signingKeyFile.empty();
-    if (!priorUpdatesDirectory.empty() &&
-        (!priorUpdatesDirectory.is_absolute() || !signedOverlay))
-        return fail("Chained overlays require an absolute updates directory and a publisher signature");
-    if (!optionalPackId.empty() &&
-        (!ValidOptionalPackId(optionalPackId) || !signedOverlay))
-        return fail("Optional overlays require a valid ID and publisher signature");
+    if (!updateOverlay.empty() && optionalPackId.empty())
+        return fail("A game update is built against the released base, not on another update; "
+                    "it replaces the previous update");
+    if (!updateOverlay.empty() && !updateOverlay.is_absolute())
+        return fail("The update an optional pack sits on must be an absolute path");
+    if (!optionalPackId.empty() && !ValidOptionalPackId(optionalPackId))
+        return fail("Optional pack ID must be 1-64 lowercase letters, digits or hyphens");
 
     const auto baseManifestBefore = ReadBoundedRegularFile(
         base / "Package/manifest.json", 4ull * 1024ull * 1024ull);
@@ -1671,22 +1810,16 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
         sdk::detail::ParsePackageManifest(*baseManifestBefore);
     if (!installedBaseParsed.Valid())
         return fail("Installed base manifest is invalid");
+    if (!signedOverlay && !installedBaseParsed.manifest.publisherPublicKey.empty())
+        return fail("This game pins a publisher key: sign the overlay with its private key (--signing-key)");
     std::string effectiveBaseManifest = *baseManifestBefore;
     std::string effectiveBaseIndex = *baseIndexBefore;
-    std::optional<PackageOverlayChain> priorChain;
-    if (!priorUpdatesDirectory.empty()) {
-        priorChain = ResolveSignedPackageOverlayChain(
-            base, priorUpdatesDirectory);
-        if (!priorChain->valid || priorChain->mounts.empty() ||
-            !priorChain->ignoredFiles.empty() ||
-            priorChain->targetManifestJson.empty() ||
-            priorChain->targetContentIndexJson.empty())
-            return fail("A verified main update chain is required: " +
-                        (priorChain->error.empty()
-                             ? "unverified or unrelated update files"
-                             : priorChain->error));
-        effectiveBaseManifest = priorChain->targetManifestJson;
-        effectiveBaseIndex = priorChain->targetContentIndexJson;
+    std::optional<PackageUpdateDocuments> onUpdate;
+    if (!updateOverlay.empty()) {
+        onUpdate = VerifyPackageUpdate(base, updateOverlay);
+        if (!onUpdate->valid) return fail(onUpdate->error);
+        effectiveBaseManifest = onUpdate->manifestJson;
+        effectiveBaseIndex = onUpdate->contentIndexJson;
     }
     const auto baseParsed =
         sdk::detail::ParsePackageManifest(effectiveBaseManifest);
@@ -1700,7 +1833,7 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
             targetParsed.manifest.packageFingerprint)
         return fail("Base and plan are not distinct compatible package versions");
     if (signedOverlay && baseParsed.manifest.publisherPublicKey.empty())
-        return fail("Signed overlay requires a pinned publisher public key");
+        return fail("A signed overlay needs a game packed with --publisher-key");
     if (!optionalPackId.empty() &&
         (baseParsed.manifest.contentVersion !=
              targetParsed.manifest.contentVersion ||
@@ -1886,27 +2019,16 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
                                          current);
                       }))
         return fail("Overlay PDX could not be written from planned resources");
-    const auto verified = priorChain
-        ? VerifySignedPackageOverlayFromDocuments(
-              effectiveBaseManifest, effectiveBaseIndex, stagedPdx)
-        : signedOverlay ? VerifySignedPackageOverlay(base, stagedPdx)
-                        : VerifyPackageOverlay(base, stagedPdx);
+    const auto verified = VerifyPackageOverlayFromDocuments(
+        effectiveBaseManifest, effectiveBaseIndex, stagedPdx);
     if (!verified.valid || verified.changedResources != changed.size() ||
         verified.tombstones.size() != removed)
         return fail("Created overlay failed verification: " + verified.error);
-    if (priorChain) {
-        const auto currentChain = ResolveSignedPackageOverlayChain(
-            base, priorUpdatesDirectory);
-        if (!currentChain.valid || !currentChain.ignoredFiles.empty() ||
-            currentChain.targetManifestJson != effectiveBaseManifest ||
-            currentChain.targetContentIndexJson != effectiveBaseIndex ||
-            currentChain.mounts.size() != priorChain->mounts.size() ||
-            !std::ranges::equal(
-                currentChain.mounts, priorChain->mounts,
-                [](const auto& left, const auto& right) {
-                    return left.path == right.path;
-                }))
-            return fail("Signed update chain changed during overlay creation");
+    if (onUpdate) {
+        const auto current = VerifyPackageUpdate(base, updateOverlay);
+        if (!current.valid || current.manifestJson != effectiveBaseManifest ||
+            current.contentIndexJson != effectiveBaseIndex)
+            return fail("The update changed during overlay creation");
     }
 #ifdef _WIN32
     const bool runtimeUnchanged = RuntimeInputNamesStillMatch(
@@ -1951,11 +2073,11 @@ PackageOverlayBuildResult CreatePackageOverlayFromPlan(
     const PackageOverlayBuildProgress& onProgress,
     const std::filesystem::path& signingKeyFile,
     const std::string_view optionalPackId,
-    const std::filesystem::path& priorUpdatesDirectory,
+    const std::filesystem::path& updateOverlay,
     const bool planOnly) {
     return CreatePackageOverlayFromPlanImpl(
         baseDistribution, artifactRoot, plan, playerExecutable, outputPath,
-        onProgress, signingKeyFile, optionalPackId, priorUpdatesDirectory,
+        onProgress, signingKeyFile, optionalPackId, updateOverlay,
         planOnly, nullptr);
 }
 
@@ -1967,7 +2089,7 @@ PackageOverlayBuildResult CreatePackageOverlayFromRequest(
     const PackageOverlayBuildProgress& onProgress,
     const std::filesystem::path& signingKeyFile,
     const std::string_view optionalPackId,
-    const std::filesystem::path& priorUpdatesDirectory,
+    const std::filesystem::path& updateOverlay,
     const bool planOnly) {
     std::mutex callbackMutex;
     const auto serializedProgress = [&](const std::string_view phase,
@@ -2014,7 +2136,7 @@ PackageOverlayBuildResult CreatePackageOverlayFromRequest(
     return CreatePackageOverlayFromPlanImpl(
         baseDistribution, request.projectRoot, plan, request.playerExecutable,
         outputPath, serializedProgress, signingKeyFile, optionalPackId,
-        priorUpdatesDirectory, planOnly, &base);
+        updateOverlay, planOnly, &base);
 }
 
 }  // namespace px::io

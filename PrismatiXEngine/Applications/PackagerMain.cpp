@@ -6,6 +6,8 @@
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <initializer_list>
+#include <set>
 #include <sstream>
 
 #ifdef _WIN32
@@ -118,6 +120,54 @@ bool WriteNewKeyFile(const std::filesystem::path& path,
 #endif
 }
 
+// The options after an overlay mode's fixed paths, in any order:
+// --signing-key <file>, --optional-id <id>, --update <update.pdx> and
+// --require-signature, each where the mode allows it.
+struct OverlayOptions {
+    bool valid = true;
+    std::filesystem::path signingKey;
+    std::string optionalId;
+    std::filesystem::path update;
+    bool requireSignature = false;
+};
+
+OverlayOptions ParseOverlayOptions(int argc, char** argv, int first,
+                                   const std::initializer_list<std::string_view> allowed) {
+    OverlayOptions options;
+    const auto permitted = [&allowed](const std::string_view name) {
+        return std::ranges::find(allowed, name) != allowed.end();
+    };
+    std::set<std::string_view> seen;
+    for (int index = first; index < argc; ++index) {
+        const std::string_view name = argv[index];
+        if (!permitted(name) || !seen.insert(name).second) return {.valid = false};
+        if (name == "--require-signature") {
+            options.requireSignature = true;
+            continue;
+        }
+        if (index + 1 >= argc) return {.valid = false};
+        const std::string_view value = argv[++index];
+        if (name == "--signing-key") options.signingKey = Utf8Path(value);
+        else if (name == "--update") options.update = Utf8Path(value);
+        else options.optionalId = std::string(value);
+    }
+    if ((!options.signingKey.empty() && !options.signingKey.is_absolute()) ||
+        (!options.update.empty() && !options.update.is_absolute()))
+        return {.valid = false};
+    return options;
+}
+
+void EmitOverlayProgress(const std::string_view phase, const std::uint64_t current,
+                         const std::uint64_t total, const std::uint64_t rawBytes) {
+    px::sdk::PackageEvent progress;
+    progress.kind = px::sdk::PackageEventKind::Progress;
+    progress.phase = std::string(phase);
+    progress.current = current;
+    progress.total = total;
+    progress.message = std::to_string(rawBytes) + " raw bytes processed";
+    Emit(progress);
+}
+
 }  // namespace
 
 // Distributions may keep their data in an engine folder or a macOS .app;
@@ -155,38 +205,21 @@ int RunMain(int argc, char** argv) {
         std::cout << "{\"event\":\"overlay-key-generated\"}\n";
         return static_cast<int>(px::sdk::PackageExitCode::Completed);
     }
-    if ((argc == 5 ||
-         (argc == 7 && std::string_view(argv[5]) == "--signing-key") ||
-         (argc == 9 && std::string_view(argv[5]) == "--signing-key" &&
-          std::string_view(argv[7]) == "--optional-id")) &&
-        std::string_view(argv[1]) == "--create-overlay") {
+    if (argc >= 5 && std::string_view(argv[1]) == "--create-overlay") {
         const auto base = DataRoot(Utf8Path(argv[2]));
         const auto target = DataRoot(Utf8Path(argv[3]));
         const auto output = Utf8Path(argv[4]);
-        const auto signingKey = argc >= 7 ? Utf8Path(argv[6])
-                                          : std::filesystem::path{};
-        const std::string_view optionalId = argc == 9 ? argv[8] : "";
-        if (!base.is_absolute() || !target.is_absolute() ||
-            !output.is_absolute() ||
-            (argc >= 7 && !signingKey.is_absolute())) {
+        const auto options = ParseOverlayOptions(argc, argv, 5, {"--signing-key", "--optional-id"});
+        if (!options.valid || !base.is_absolute() || !target.is_absolute() ||
+            !output.is_absolute()) {
             Emit(FailedEvent({}, "PXPKG1516",
                              "Base, target, output, and optional signing key paths must be absolute"));
             return static_cast<int>(px::sdk::PackageExitCode::Failed);
         }
         try {
             const auto created = px::io::CreatePackageOverlay(
-                base, target, output,
-                [](const std::string_view phase, const std::uint64_t current,
-                   const std::uint64_t total, const std::uint64_t rawBytes) {
-                    px::sdk::PackageEvent progress;
-                    progress.kind = px::sdk::PackageEventKind::Progress;
-                    progress.phase = std::string(phase);
-                    progress.current = current;
-                    progress.total = total;
-                    progress.message = std::to_string(rawBytes) +
-                                       " raw bytes processed";
-                    Emit(progress);
-                }, signingKey, optionalId);
+                base, target, output, EmitOverlayProgress, options.signingKey,
+                options.optionalId);
             if (!created.created) {
                 Emit(FailedEvent({}, "PXPKG1517", created.error));
                 return static_cast<int>(px::sdk::PackageExitCode::Failed);
@@ -207,67 +240,31 @@ int RunMain(int argc, char** argv) {
             return static_cast<int>(px::sdk::PackageExitCode::Failed);
         }
     }
-    if ((argc == 4 ||
-         (argc == 5 && std::string_view(argv[4]) == "--require-signature")) &&
-        std::string_view(argv[1]) == "--verify-overlay") {
+    if (argc >= 4 && std::string_view(argv[1]) == "--verify-overlay") {
         const std::filesystem::path distribution = DataRoot(Utf8Path(argv[2]));
         const std::filesystem::path overlay = Utf8Path(argv[3]);
-        if (!distribution.is_absolute() || !overlay.is_absolute()) {
+        const auto options = ParseOverlayOptions(argc, argv, 4, {"--require-signature", "--update"});
+        if (!options.valid || !distribution.is_absolute() || !overlay.is_absolute()) {
             Emit(FailedEvent({}, "PXPKG1513",
-                             "Base distribution and overlay paths must be absolute"));
+                             "Base distribution, overlay and update paths must be absolute"));
             return static_cast<int>(px::sdk::PackageExitCode::Failed);
         }
         try {
-            const auto verified = argc == 5
-                ? px::io::VerifySignedPackageOverlay(distribution, overlay)
-                : px::io::VerifyPackageOverlay(distribution, overlay);
-            if (!verified.valid) {
-                Emit(FailedEvent({}, "PXPKG1514", verified.error));
-                return static_cast<int>(px::sdk::PackageExitCode::Failed);
+            const auto policy = options.requireSignature
+                ? px::io::OverlaySignaturePolicy::Required
+                : px::io::OverlaySignaturePolicy::Player;
+            // An optional pack built on an update verifies against the
+            // update's target; anything else against the installed base.
+            px::io::PackageOverlayVerification verified;
+            if (options.update.empty()) {
+                verified = px::io::VerifyPackageOverlay(distribution, overlay, policy);
+            } else {
+                const auto update = px::io::VerifyPackageUpdate(distribution, options.update);
+                if (!update.valid) verified.error = update.error;
+                else
+                    verified = px::io::VerifyPackageOverlayFromDocuments(
+                        update.manifestJson, update.contentIndexJson, overlay, policy);
             }
-            std::cout << "{\"event\":\"overlay-verified\",\"changedResources\":"
-                      << verified.changedResources << ",\"removedResources\":"
-                      << verified.tombstones.size() << ",\"changedRawBytes\":"
-                      << verified.changedRawBytes << "}\n";
-            return static_cast<int>(px::sdk::PackageExitCode::Completed);
-        } catch (const std::exception& error) {
-            Emit(FailedEvent({}, "PXPKG1515",
-                             std::string("Overlay verification failed unexpectedly: ") +
-                                 error.what()));
-            return static_cast<int>(px::sdk::PackageExitCode::Failed);
-        } catch (...) {
-            Emit(FailedEvent({}, "PXPKG1515",
-                             "Overlay verification failed unexpectedly"));
-            return static_cast<int>(px::sdk::PackageExitCode::Failed);
-        }
-    }
-    if (argc == 5 &&
-        std::string_view(argv[1]) == "--verify-overlay-after-chain") {
-        const auto base = DataRoot(Utf8Path(argv[2]));
-        const auto updates = Utf8Path(argv[3]);
-        const auto patch = Utf8Path(argv[4]);
-        if (!base.is_absolute() || !updates.is_absolute() ||
-            !patch.is_absolute()) {
-            Emit(FailedEvent({}, "PXPKG1513",
-                             "Base, updates, and overlay paths must be absolute"));
-            return static_cast<int>(px::sdk::PackageExitCode::Failed);
-        }
-        try {
-            const auto chain = px::io::ResolveSignedPackageOverlayChain(
-                base, updates, {}, patch);
-            if (!chain.valid || chain.mounts.empty() ||
-                !chain.ignoredFiles.empty()) {
-                Emit(FailedEvent({}, "PXPKG1514",
-                                 "A complete signed main update chain is required: " +
-                                     (chain.error.empty()
-                                          ? "unverified or unrelated update files"
-                                          : chain.error)));
-                return static_cast<int>(px::sdk::PackageExitCode::Failed);
-            }
-            const auto verified =
-                px::io::VerifySignedPackageOverlayFromDocuments(
-                    chain.targetManifestJson, chain.targetContentIndexJson,
-                    patch);
             if (!verified.valid) {
                 Emit(FailedEvent({}, "PXPKG1514", verified.error));
                 return static_cast<int>(px::sdk::PackageExitCode::Failed);
@@ -335,30 +332,17 @@ int RunMain(int argc, char** argv) {
         }
     }
     const std::string_view mode = argv[1];
-    const bool planOverlay = mode == "--plan-overlay-from-request" ||
-                             mode == "--plan-overlay-from-chain-request";
+    const bool planOverlay = mode == "--plan-overlay-from-request";
     const bool overlayFromRequest =
-        (argc == 5 ||
-         (argc == 7 && std::string_view(argv[5]) == "--signing-key") ||
-         (argc == 9 && std::string_view(argv[5]) == "--signing-key" &&
-          std::string_view(argv[7]) == "--optional-id")) &&
-        (mode == "--create-overlay-from-request" ||
-         mode == "--plan-overlay-from-request");
-    const bool overlayFromChainRequest =
-        ((argc == 8 && std::string_view(argv[6]) == "--signing-key") ||
-         (argc == 10 && std::string_view(argv[6]) == "--signing-key" &&
-          std::string_view(argv[8]) == "--optional-id")) &&
-        (mode == "--create-overlay-from-chain-request" ||
-         mode == "--plan-overlay-from-chain-request");
+        argc >= 5 && (mode == "--create-overlay-from-request" || planOverlay);
     const bool packageRequest = argc == 3 &&
         std::string_view(argv[1]) == "--request";
     const bool validateOnly = (argc == 3 || argc == 4) &&
         std::string_view(argv[1]) == "--validate-request" &&
         (argc == 3 || std::string_view(argv[3]) == "--verify-media");
-    if (!packageRequest && !validateOnly && !overlayFromRequest &&
-        !overlayFromChainRequest) {
+    if (!packageRequest && !validateOnly && !overlayFromRequest) {
         Emit(FailedEvent({}, "PXPKG1001",
-                         "Usage: PrismatiXPackager --request <absolute-json-path> | --validate-request <absolute-json-path> [--verify-media] | --verify-package <absolute-distribution-path> | --generate-overlay-key <absolute-private-key-file> <absolute-public-key-file> | --create-overlay <absolute-base-distribution> <absolute-target-distribution> <absolute-output-pdx> [--signing-key <absolute-private-key-file> [--optional-id <id>]] | --create-overlay-from-request <absolute-json-path> <absolute-base-distribution> <absolute-output-pdx> [--signing-key <absolute-private-key-file> [--optional-id <id>]] | --plan-overlay-from-request <absolute-json-path> <absolute-base-distribution> <absolute-unused-output-pdx> [--signing-key <absolute-private-key-file> [--optional-id <id>]] | --create-overlay-from-chain-request <absolute-json-path> <absolute-base-distribution> <absolute-updates-directory> <absolute-output-pdx> --signing-key <absolute-private-key-file> [--optional-id <id>] | --plan-overlay-from-chain-request <absolute-json-path> <absolute-base-distribution> <absolute-updates-directory> <absolute-unused-output-pdx> --signing-key <absolute-private-key-file> [--optional-id <id>] | --verify-overlay <absolute-base-distribution> <absolute-overlay-pdx> [--require-signature] | --verify-overlay-after-chain <absolute-base-distribution> <absolute-updates-directory> <absolute-overlay-pdx>"));
+                         "Usage: PrismatiXPackager --request <absolute-json-path> | --validate-request <absolute-json-path> [--verify-media] | --verify-package <absolute-distribution-path> | --generate-overlay-key <absolute-private-key-file> <absolute-public-key-file> | --create-overlay <absolute-base-distribution> <absolute-target-distribution> <absolute-output-pdx> [--signing-key <absolute-private-key-file>] [--optional-id <id>] | --create-overlay-from-request <absolute-json-path> <absolute-base-distribution> <absolute-output-pdx> [--signing-key <absolute-private-key-file>] [--optional-id <id> [--update <absolute-update-pdx>]] | --plan-overlay-from-request <absolute-json-path> <absolute-base-distribution> <absolute-unused-output-pdx> [the same options] | --verify-overlay <absolute-base-distribution> <absolute-overlay-pdx> [--require-signature] [--update <absolute-update-pdx>]"));
         return static_cast<int>(px::sdk::PackageExitCode::Failed);
     }
 
@@ -387,50 +371,19 @@ int RunMain(int argc, char** argv) {
     }
 
     try {
-        if (overlayFromRequest || overlayFromChainRequest) {
+        if (overlayFromRequest) {
             const auto base = DataRoot(Utf8Path(argv[3]));
-            const auto updates = overlayFromChainRequest
-                ? Utf8Path(argv[4]) : std::filesystem::path{};
-            const auto output = Utf8Path(argv[overlayFromChainRequest ? 5 : 4]);
-            const auto signingKey = argc >= (overlayFromChainRequest ? 8 : 7)
-                ? Utf8Path(argv[overlayFromChainRequest ? 7 : 6])
-                : std::filesystem::path{};
-            const std::string_view optionalId =
-                argc == (overlayFromChainRequest ? 10 : 9)
-                    ? argv[overlayFromChainRequest ? 9 : 8] : "";
-            if (!base.is_absolute() || !output.is_absolute() ||
-                (overlayFromChainRequest && !updates.is_absolute()) ||
-                (!signingKey.empty() && !signingKey.is_absolute())) {
+            const auto output = Utf8Path(argv[4]);
+            const auto options = ParseOverlayOptions(
+                argc, argv, 5, {"--signing-key", "--optional-id", "--update"});
+            if (!options.valid || !base.is_absolute() || !output.is_absolute()) {
                 Emit(FailedEvent(parsed.request.requestId, "PXPKG1516",
-                                 "Base, output, and optional signing key paths must be absolute"));
+                                 "Base, output, update and signing key paths must be absolute"));
                 return static_cast<int>(px::sdk::PackageExitCode::Failed);
             }
-            if (overlayFromChainRequest) {
-                const auto chain = px::io::ResolveSignedPackageOverlayChain(
-                    base, updates);
-                if (!chain.valid || chain.mounts.empty() ||
-                    !chain.ignoredFiles.empty()) {
-                    Emit(FailedEvent(parsed.request.requestId, "PXPKG1517",
-                                     "A complete signed main update chain is required: " +
-                                         (chain.error.empty()
-                                              ? "unverified or unrelated update files"
-                                              : chain.error)));
-                    return static_cast<int>(px::sdk::PackageExitCode::Failed);
-                }
-            }
             auto created = px::io::CreatePackageOverlayFromRequest(
-                base, parsed.request, output, Emit,
-                [](const std::string_view phase, const std::uint64_t current,
-                   const std::uint64_t total, const std::uint64_t rawBytes) {
-                    px::sdk::PackageEvent progress;
-                    progress.kind = px::sdk::PackageEventKind::Progress;
-                    progress.phase = std::string(phase);
-                    progress.current = current;
-                    progress.total = total;
-                    progress.message = std::to_string(rawBytes) +
-                                       " raw bytes processed";
-                    Emit(progress);
-                }, signingKey, optionalId, updates, planOverlay);
+                base, parsed.request, output, Emit, EmitOverlayProgress,
+                options.signingKey, options.optionalId, options.update, planOverlay);
             if (planOverlay ? !created.planned : !created.created) {
                 if (!created.diagnostics.empty())
                     Emit(FailedEvent(parsed.request.requestId,

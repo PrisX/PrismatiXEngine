@@ -188,14 +188,8 @@ int SetOptionalPack(int argc, char* argv[]) {
         std::cerr << "Optional pack ID must be lowercase letters, digits, or hyphens\n";
         return 1;
     }
-    if (std::string_view(argv[3]) == "off") {
-        const auto current = px::progress::ReadEnabledOptionalPackId(
-            userData.Value());
-        if (current && current.Value() != id) return 0;
-    }
-    const auto written = px::progress::WriteEnabledOptionalPackId(
-        userData.Value(), std::string_view(argv[3]) == "on" ? id
-                                                              : std::string_view{});
+    const auto written = px::progress::SetOptionalPackEnabled(
+        userData.Value(), id, std::string_view(argv[3]) == "on");
     if (!written) {
         for (const auto& diagnostic : written.Diagnostics())
             std::cerr << diagnostic.code << ": " << diagnostic.message << '\n';

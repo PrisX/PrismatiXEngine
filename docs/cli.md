@@ -36,7 +36,7 @@
 | [`pack`](#prismatix-pack) | Package a game for desktop platforms, Android or the web |
 | [`verify-package`](#prismatix-verify-package) | Verify every archive and resource hash of a distribution |
 | [`plan-patch`](#prismatix-plan-patch) | Compare two distributions and report what a patch would carry |
-| [`create-overlay`](#prismatix-create-overlay) | Create a signed patch.pdx overlay for an installed distribution |
+| [`create-overlay`](#prismatix-create-overlay) | Create an update.pdx or an optional pack for an installed distribution |
 | [`verify-overlay`](#prismatix-verify-overlay) | Verify an overlay against its base distribution |
 | [`overlay-keygen`](#prismatix-overlay-keygen) | Create an overlay signing key pair |
 
@@ -730,28 +730,31 @@ Developer options:
 
 ### prismatix create-overlay
 
-Create a signed patch.pdx overlay for an installed distribution.
+Create an update.pdx or an optional pack for an installed distribution.
 
 ```text
-prismatix create-overlay --base <distribution> --artifact <artifact> --output <patch.pdx> [--signing-key <key>]
-prismatix create-overlay --base <distribution> --target <distribution> --output <patch.pdx>
-prismatix create-overlay --base <distribution> --artifact <artifact> --check
-prismatix create-overlay --base <distribution> --updates-dir <signed updates> --artifact <artifact> --output <patch2.pdx> --signing-key <key>
+prismatix create-overlay --base <released distribution> --artifact <artifact> --output <update.pdx> [--signing-key <key>]
+prismatix create-overlay --base <released distribution> --target <distribution> --output <update.pdx>
+prismatix create-overlay --base <released distribution> --artifact <artifact> --check
+prismatix create-overlay --base <released distribution> --artifact <artifact> --optional-id <id> [--update <update.pdx>] --output <id>.pdx
 ```
 
 ```text
---check verifies and counts the changes without writing a PDX.
+An update is cumulative: build it against the released base every time; players install it as
+Package/updates/update.pdx, replacing the previous one. An optional pack (--optional-id) is built
+against the base, or against an update with --update. A game packed with --publisher-key needs
+--signing-key; otherwise signing is optional. --check verifies and counts the changes without writing a PDX.
 ```
 
 | Option | Description |
 | --- | --- |
-| `--base <dir>` | The installed distribution |
+| `--base <dir>` | The released distribution players installed |
 | `--target <dir>` | A newer distribution to diff against |
 | `--artifact <dir>` | A newer compiled artifact (no target distribution needed) |
-| `--updates-dir <dir>` | Earlier signed overlays to chain after |
-| `-o, --output <patch.pdx>` | Where to write the overlay |
+| `--update <update.pdx>` | With --optional-id: the update the pack sits on |
+| `-o, --output <update.pdx>` | Where to write the overlay |
 | `--signing-key <file>` | Private overlay key (overlay-keygen) |
-| `--optional-id <id>` | Make this an optional overlay with this id |
+| `--optional-id <id>` | Make this an optional pack with this id |
 | `--check` | With --artifact: count the changes without writing |
 | `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
 
@@ -767,15 +770,20 @@ Developer options:
 Verify an overlay against its base distribution.
 
 ```text
-prismatix verify-overlay --base <distribution> --patch <patch.pdx> [--require-signature]
+prismatix verify-overlay --base <distribution> --patch <overlay.pdx> [--update <update.pdx>] [--require-signature]
+```
+
+```text
+Checks what the Player checks: the exact base, every changed resource, and a signature when the game
+pins a publisher key. --update verifies an optional pack built on that update.
 ```
 
 | Option | Description |
 | --- | --- |
 | `--base <dir>` | The installed distribution |
-| `--patch <patch.pdx>` | The overlay |
-| `--updates-dir <dir>` | Earlier overlays it chains after |
-| `--require-signature` | Fail on an unsigned overlay |
+| `--patch <overlay.pdx>` | The overlay |
+| `--update <update.pdx>` | The update an optional pack sits on |
+| `--require-signature` | Fail on an unsigned overlay even when the game pins no key |
 
 Developer options:
 

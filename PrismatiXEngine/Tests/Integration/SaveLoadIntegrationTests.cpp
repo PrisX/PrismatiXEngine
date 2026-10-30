@@ -1282,19 +1282,31 @@ void TestSlotManagement() {
 void TestOptionalPackPreferenceAtomicWrite() {
     px::test::TempDirectory temp("optional-pack-preference");
     const auto preference = temp.path / "optional-pack.txt";
-    const auto first = px::progress::WriteEnabledOptionalPackId(
-        temp.path, "adult");
-    Check(first && ReadBytes(preference) == "adult\n",
-          "optional pack preference is written as a complete file");
-    const auto replacement = px::progress::WriteEnabledOptionalPackId(
-        temp.path, "voice");
-    const auto selected = px::progress::ReadEnabledOptionalPackId(temp.path);
-    Check(replacement && selected && selected.Value() == "voice" &&
-              ReadBytes(preference) == "voice\n",
-          "replacing an optional pack preference publishes complete bytes");
-    Check(!px::progress::WriteEnabledOptionalPackId(temp.path, "INVALID") &&
-              ReadBytes(preference) == "voice\n",
+    using Ids = std::vector<std::string>;
+    const auto writeText = [](const std::filesystem::path& path, const std::string& text) {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        stream << text;
+    };
+    const auto empty = px::progress::ReadEnabledOptionalPackIds(temp.path);
+    Check(empty && empty.Value().empty(), "no preference file enables no pack");
+    // The file 0.1.0 wrote holds one ID.
+    writeText(preference, "adult\n");
+    const auto legacy = px::progress::ReadEnabledOptionalPackIds(temp.path);
+    Check(legacy && legacy.Value() == Ids{"adult"}, "a one-pack preference still reads");
+    Check(px::progress::SetOptionalPackEnabled(temp.path, "voice-ja", true) &&
+              px::progress::SetOptionalPackEnabled(temp.path, "dlc", true) &&
+              ReadBytes(preference) == "adult\ndlc\nvoice-ja\n",
+          "several optional packs are enabled at once, kept in ID order");
+    Check(px::progress::SetOptionalPackEnabled(temp.path, "adult", false) &&
+              px::progress::ReadEnabledOptionalPackIds(temp.path).Value() == Ids{"dlc", "voice-ja"},
+          "disabling one pack keeps the others");
+    Check(!px::progress::SetOptionalPackEnabled(temp.path, "INVALID", true) &&
+              ReadBytes(preference) == "dlc\nvoice-ja\n",
           "rejected optional pack IDs preserve the previous preference");
+    writeText(preference, "dlc\nNOT VALID\n");
+    Check(!px::progress::ReadEnabledOptionalPackIds(temp.path),
+          "a preference with an invalid ID is reported, not guessed at");
+    writeText(preference, "dlc\nvoice-ja\n");
     bool staged = false;
     for (const auto& entry : std::filesystem::directory_iterator(temp.path))
         staged |= entry.path().filename().string().starts_with(

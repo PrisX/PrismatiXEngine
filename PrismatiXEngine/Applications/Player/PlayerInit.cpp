@@ -135,7 +135,7 @@ bool PlayerApp::StartRuntime() {
             .severity = diag::Severity::Warning,
             .code = "PXPLAYER5015",
             .category = "Player.Boot",
-            .message = "Optional pack could not start; retrying signed updates"});
+            .message = "An optional pack could not start; retrying without optional packs"});
         m_boot = LoadBootConfig(true, false);
         runtimeReady = m_boot.valid && m_runtime.Init(m_boot.config);
     }
@@ -144,7 +144,7 @@ bool PlayerApp::StartRuntime() {
             .severity = diag::Severity::Warning,
             .code = "PXPLAYER5015",
             .category = "Player.Boot",
-            .message = "Signed update could not start; retrying the base package"});
+            .message = "The update could not start; retrying the base package"});
         m_boot = LoadBootConfig(false);
         runtimeReady = m_boot.valid && m_runtime.Init(m_boot.config);
     }

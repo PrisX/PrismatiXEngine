@@ -31,7 +31,7 @@ Ship
   pack            Package a game for desktop platforms, Android or the web
   verify-package  Verify every archive and resource hash of a distribution
   plan-patch      Compare two distributions and report what a patch would carry
-  create-overlay  Create a signed patch.pdx overlay for an installed distribution
+  create-overlay  Create an update.pdx or an optional pack for an installed distribution
   verify-overlay  Verify an overlay against its base distribution
   overlay-keygen  Create an overlay signing key pair
 

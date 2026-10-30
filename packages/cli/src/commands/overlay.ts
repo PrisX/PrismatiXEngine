@@ -1,4 +1,5 @@
-// `prismatix create-overlay | verify-overlay | overlay-keygen`: signed patch.pdx overlays.
+// `prismatix create-overlay | verify-overlay | overlay-keygen`: PDX update overlays
+// and optional packs, signed when the game pins a publisher key.
 import {lstat, mkdtemp, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -20,7 +21,8 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
   const base = options.values.get("base");
   const target = options.values.get("target");
   const artifact = options.values.get("artifact");
-  const updatesOption = options.values.get("updates-dir");
+  const updateOption = options.values.get("update");
+  const optionalId = options.values.get("optional-id");
   const patch = options.values.get("patch");
   const output = options.values.get("output");
   const check = command === "create-overlay" && options.flags.has("check");
@@ -34,20 +36,20 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
       : "verify-overlay requires --base and --patch")]);
     return 2;
   }
-  if (updatesOption !== undefined && command === "create-overlay" &&
-      (artifact === undefined || options.values.get("signing-key") === undefined)) {
+  if (updateOption !== undefined && command === "create-overlay" &&
+      (artifact === undefined || optionalId === undefined)) {
     printDiagnostics([diagnostic("PXCLI1520",
-      "--updates-dir requires --artifact and --signing-key")]);
+      "--update names the update an optional pack sits on: it requires --optional-id and --artifact " +
+      "(a game update is always built against the released base)")]);
     return 2;
   }
   let temporaryRequest: string | undefined;
   try {
-    const updatesDirectory = updatesOption === undefined ? undefined :
-      resolve(updatesOption);
-    if (updatesDirectory !== undefined) {
-      const info = await lstat(updatesDirectory);
-      if (!info.isDirectory() || info.isSymbolicLink())
-        throw new Error("--updates-dir must be a real directory");
+    const update = updateOption === undefined ? undefined : resolve(updateOption);
+    if (update !== undefined) {
+      const info = await lstat(update);
+      if (!info.isFile() || info.isSymbolicLink())
+        throw new Error("--update must name an update .pdx file");
     }
     const runtime = artifact === undefined ? undefined :
       await discoverRuntimeBundle(["packager", "player"] as const,
@@ -58,10 +60,8 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
       ? target !== undefined
         ? ["--create-overlay", resolve(base), resolve(target), resolve(output!)]
         : []
-      : updatesDirectory === undefined
-        ? ["--verify-overlay", resolve(base), resolve(patch!)]
-        : ["--verify-overlay-after-chain", resolve(base),
-          updatesDirectory, resolve(patch!)];
+      : ["--verify-overlay", resolve(base), resolve(patch!),
+        ...(update === undefined ? [] : ["--update", update])];
     if (artifact !== undefined && command === "create-overlay") {
       const artifactRoot = await realpath(resolve(artifact));
       const baseRoot = await realpath(resolve(base));
@@ -83,8 +83,9 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
       const baseManifest = object(await readJson(baseManifestPath));
       const baseEncryption = object(baseManifest?.encryption);
       const shardIndex = object(await readJson(shardIndexPath));
+      const publisherPublicKey = baseManifest?.publisherPublicKey;
       if (baseManifest?.gameId !== project.id ||
-          typeof baseManifest.publisherPublicKey !== "string" ||
+          (publisherPublicKey !== undefined && typeof publisherPublicKey !== "string") ||
           baseEncryption === undefined ||
           typeof baseEncryption.enabled !== "boolean" ||
           typeof shardIndex?.archiveShards !== "number" ||
@@ -123,20 +124,16 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
         saveMigrations: project.saveMigrations ?? [],
         extensions: project.extensions,
         encryption: baseEncryption.enabled,
-        publisherPublicKey: baseManifest.publisherPublicKey,
+        ...(typeof publisherPublicKey === "string" && publisherPublicKey.length > 0
+          ? {publisherPublicKey} : {}),
         compression: "balanced",
         archiveShards: shardIndex.archiveShards,
         inputs,
       })}\n`, "utf8");
-      if (updatesDirectory === undefined)
-        nativeArgs.push(check ? "--plan-overlay-from-request" :
-          "--create-overlay-from-request", requestPath,
-          baseRoot, check ? join(temporaryRequest, "planned.pdx") : resolve(output!));
-      else
-        nativeArgs.push(check ? "--plan-overlay-from-chain-request" :
-          "--create-overlay-from-chain-request", requestPath,
-          baseRoot, updatesDirectory,
-          check ? join(temporaryRequest, "planned.pdx") : resolve(output!));
+      nativeArgs.push(check ? "--plan-overlay-from-request" :
+        "--create-overlay-from-request", requestPath,
+        baseRoot, check ? join(temporaryRequest, "planned.pdx") : resolve(output!),
+        ...(update === undefined ? [] : ["--update", update]));
     }
     const signingKey = options.values.get("signing-key");
     if (command === "create-overlay" && signingKey !== undefined) {
@@ -146,17 +143,15 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
         throw new Error("Overlay signing key must be a bounded regular file");
       nativeArgs.push("--signing-key", keyPath);
     }
-    const optionalId = options.values.get("optional-id");
     if (command === "create-overlay" && optionalId !== undefined) {
-      if (!/^[a-z0-9-]{1,64}$/.test(optionalId) || signingKey === undefined) {
+      if (!/^[a-z0-9-]{1,64}$/.test(optionalId)) {
         printDiagnostics([diagnostic("PXCLI1519",
-          "--optional-id requires a lowercase ID and --signing-key")]);
+          "--optional-id must be 1-64 lowercase letters, digits or hyphens")]);
         return 1;
       }
       nativeArgs.push("--optional-id", optionalId);
     }
-    if (command === "verify-overlay" && updatesDirectory === undefined &&
-        options.flags.has("require-signature"))
+    if (command === "verify-overlay" && options.flags.has("require-signature"))
       nativeArgs.push("--require-signature");
     const result = await runProcess(packager.path, nativeArgs,
       undefined, undefined, false, packageOutputObserver("Overlay", false));
