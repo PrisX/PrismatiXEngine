@@ -1,6 +1,8 @@
 #include "Engine/Platform/ProcessWatch.h"
 
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <stop_token>
 #include <thread>
 #include <utility>
@@ -100,12 +102,17 @@ std::unique_ptr<ProcessExitWatch> ProcessExitWatch::Start(std::function<bool()> 
     auto state = std::make_unique<State>();
     state->thread = std::jthread([alive = std::move(alive), onExit = std::move(onExit)](
                                      const std::stop_token& stop) {
+        // Waits on the stop token, so destroying the watch does not wait
+        // out a poll interval.
+        std::mutex mutex;
+        std::condition_variable_any wake;
+        std::unique_lock lock(mutex);
         while (!stop.stop_requested()) {
             if (!alive()) {
                 onExit();
                 return;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            wake.wait_for(lock, stop, std::chrono::milliseconds(250), [] { return false; });
         }
     });
     return std::unique_ptr<ProcessExitWatch>(new ProcessExitWatch(std::move(state)));
