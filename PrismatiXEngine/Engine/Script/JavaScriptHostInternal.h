@@ -1,10 +1,10 @@
 #pragma once
 
-// JavaScriptHost::Impl and the helpers shared by the translation units that
-// implement JavaScriptHost (JavaScriptHost*.cpp). Nothing here is part of
-// the engine's API; see JavaScriptHost.h for that.
+// ScriptHost::Impl and the helpers shared by the translation units that
+// implement ScriptHost (ScriptHost*.cpp). Nothing here is part of
+// the engine's API; see ScriptHost.h for that.
 
-#include "Engine/Script/JavaScriptHost.h"
+#include "Engine/Script/ScriptHost.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Core/SemanticVersion.h"
@@ -86,13 +86,13 @@ bool IsJsonValue(const Variant& value, const int depth = 0);
 
 namespace px::script {
 
-// The class body below and every JavaScriptHost*.cpp use the helpers above
+// The class body below and every ScriptHost*.cpp use the helpers above
 // unqualified, as they did when all of this was one file.
 using namespace js_host;
 
-class JavaScriptHost::Impl {
+class ScriptHost::Impl {
 public:
-    Impl(JavaScriptHost& owner, ScriptServices services);
+    Impl(ScriptHost& owner, ScriptServices services);
 
     ~Impl();
 
@@ -391,7 +391,7 @@ public:
 
     JSValue RuntimeOperationLive(const std::string_view operation, const int count,
                                  JSValueConst* values);
-    // The areas RuntimeOperationLive hands on (JavaScriptHost*Api.cpp).
+    // The areas RuntimeOperationLive hands on (ScriptHost*Api.cpp).
     JSValue StageOperation(const std::string_view operation, const int count,
                            JSValueConst* values);
     JSValue AnimationOperation(const std::string_view operation, const int count,
@@ -633,7 +633,7 @@ public:
         const std::uint32_t yieldIndex, const std::string& source,
         const EngineOperationJournal& journal);
 
-    JavaScriptHost& host;
+    ScriptHost& host;
     ScriptServices services;
     ScriptRenderTree renderTree;
     // Layer-1 drawing (EngineRaw): presentation only, never saved or journaled.
@@ -678,8 +678,8 @@ public:
     std::unordered_set<std::string> capabilities;
     bool isExtensionRealm = false;
     bool ownsRegistrations = true;
-    JavaScriptHost* eventRoot = nullptr;
-    std::vector<std::unique_ptr<JavaScriptHost>> extensionRealms;
+    ScriptHost* eventRoot = nullptr;
+    std::vector<std::unique_ptr<ScriptHost>> extensionRealms;
     struct QueuedEvent {
         std::string name;
         EventPayload payload;

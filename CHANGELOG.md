@@ -414,7 +414,7 @@ The packages always carry the same version and pin each other exactly.
   source maps are in the new `BuildArtifact.binaryFiles`.
 - PreviewHost reports `runtimeIrSchemaRevision` 2 (it reads binary Runtime
   IR), and `prismatix dev` requires it; the engine's Runtime IR contract
-  revision (`PrismatiXSDKManifest.json` `contracts.runtimeIr`) is 2.
+  revision (`kRuntimeIrContractRevision`) is 2.
 
 - `--json` progress follows long steps input by input. Copying, comparing,
   transcoding and checking an artifact report every file (in a new `input`
@@ -562,6 +562,16 @@ The packages always carry the same version and pin each other exactly.
 
 ### Removed
 
+- The installable CMake SDK, which no release published: the
+  `PrismatiXSDK` install component (headers, `PrismatiXSDKConfig.cmake`,
+  `PrismatiXSDKManifest.json`), `finalize-sdk-manifest.ps1`, the installed-SDK
+  consumer test and its CI job. `cmake --install` still installs the
+  `PrismatiXRuntime` and `PrismatiXQA` components. Also removed:
+  `Contracts/contracts.lock.json` and the Authoring SDK's `contractHashes`
+  export, which only a format test read; `scripts/build-wasm-preview.ps1` and
+  `finalize-wasm-preview-manifest.ps1` (use `pnpm run build:wasm-preview`).
+  `ScriptHost` and the Preview session are concrete classes instead of
+  interfaces with one implementation each.
 - `prismatix dev --smoke` (use `--once`) and `prismatix build --distribution`
   (a distribution is already the default). Each now fails with a message that
   names what to use instead.

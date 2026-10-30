@@ -177,45 +177,4 @@ struct PreviewSessionEvent {
     std::uint64_t checkpointId = 0;
 };
 
-// Stable, frontend-neutral Preview semantics contract. RuntimeSession, VM,
-// renderer and platform implementation types deliberately do not cross this
-// interface. PrismatiX itself implements this interface in-process, while
-// installed native SDK consumers access the same semantics through the
-// versioned PrismatiXPreviewHost transport (and browser consumers through the
-// WASM Preview transport). The installed SDK intentionally does not expose an
-// in-process factory that would make RuntimeSession part of the public ABI.
-class PreviewSession {
-public:
-    virtual ~PreviewSession() = default;
-
-    [[nodiscard]] virtual PreviewApplyResult Apply(
-        const PreviewApplyRequest& request) = 0;
-    [[nodiscard]] virtual PreviewApplyResult Patch(
-        const PreviewApplyRequest& request) = 0;
-    [[nodiscard]] virtual PreviewCommandResult Play() = 0;
-    [[nodiscard]] virtual PreviewCommandResult Pause() = 0;
-    [[nodiscard]] virtual PreviewCommandResult Continue() = 0;
-    [[nodiscard]] virtual PreviewCommandResult Advance() = 0;
-    [[nodiscard]] virtual PreviewCommandResult SelectChoice(int index) = 0;
-    [[nodiscard]] virtual PreviewCommandResult SeekStory(
-        const PreviewStorySeekRequest& request) = 0;
-    [[nodiscard]] virtual PreviewTimelineApplyResult ApplyTimeline(
-        const PreviewTimelineApplyRequest& request) = 0;
-    [[nodiscard]] virtual PreviewCommandResult SeekTimeline(
-        const PreviewTimelineSeekRequest& request) = 0;
-    [[nodiscard]] virtual PreviewCommandResult CaptureCheckpoint() = 0;
-    [[nodiscard]] virtual PreviewCommandResult RestoreCheckpoint(
-        std::uint64_t checkpointId) = 0;
-    [[nodiscard]] virtual PreviewCommandResult Resize(
-        int width, int height, float scale = 1.0f) = 0;
-    [[nodiscard]] virtual PreviewCommandResult Tick(
-        std::uint64_t nowMs, float deltaSeconds) = 0;
-
-    [[nodiscard]] virtual PreviewSessionState State() const = 0;
-    [[nodiscard]] virtual std::vector<PreviewSessionDiagnostic> Diagnostics()
-        const = 0;
-    // Returns and clears the ordered event queue.
-    [[nodiscard]] virtual std::vector<PreviewSessionEvent> Events() = 0;
-};
-
 }  // namespace px::sdk

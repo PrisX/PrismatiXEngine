@@ -19,33 +19,6 @@ void Check(const bool condition, const char* message) {
 }  // namespace
 
 int main() {
-    std::ifstream stream(PRISMATIX_SDK_MANIFEST_PATH, std::ios::binary);
-    Check(stream.good(), "configured SDK manifest must exist");
-    const auto manifest = nlohmann::json::parse(stream, nullptr, false);
-    Check(!manifest.is_discarded(), "configured SDK manifest must be valid JSON");
-    Check(manifest.at("sdkVersion") == "0.1.0" &&
-              manifest.at("nativeNamespace") == "px::sdk::api",
-          "SDK manifest must publish the versioned Native namespace");
-    Check(manifest.at("contracts").at("uiTypeRegistry") ==
-              std::to_string(px::sdk::kUiTypeRegistryContractRevision),
-          "SDK manifest and UI TypeRegistry contract revisions must match");
-    Check(manifest.at("contracts").at("authoringSchemas") ==
-              std::to_string(px::sdk::kAuthoringContractRevision),
-          "SDK manifest and Authoring schema contract revisions must match");
-    Check(manifest.at("contracts").at("ui") ==
-              std::to_string(px::sdk::kUiContractRevision),
-          "SDK manifest and UI document contract revisions must match");
-    Check(manifest.at("contracts").at("previewSession") ==
-              std::to_string(px::sdk::kPreviewSessionContractRevision),
-          "SDK manifest and PreviewSession contract revisions must match");
-    Check(!manifest.at("contracts").contains("studioUi") &&
-              !manifest.contains("deprecatedContracts"),
-          "removed StudioUi compatibility must not remain in the SDK manifest");
-    Check(manifest.at("previewProtocolRange").at("min") ==
-              px::sdk::kPreviewProtocolVersion &&
-              manifest.at("previewProtocolRange").at("max") ==
-                  px::sdk::kPreviewProtocolVersion,
-          "SDK manifest and Preview protocol versions must match");
     Check(px::preview::kSchemaRevision == px::sdk::kPreviewSchemaRevision &&
               px::preview::kProtocolVersion ==
                   px::sdk::kPreviewProtocolVersion,

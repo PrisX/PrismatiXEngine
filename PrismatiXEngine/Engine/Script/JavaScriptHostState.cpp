@@ -12,7 +12,7 @@ constexpr std::string_view kRandomStateProvider = "$prismatix.random";
 
 }  // namespace
 
-Result<ExtensionStates> JavaScriptHost::Impl::CaptureStateProviders() {
+Result<ExtensionStates> ScriptHost::Impl::CaptureStateProviders() {
     std::vector<std::string> ids;
     ids.reserve(stateProviders.size());
     for (const auto& [id, _] : stateProviders) ids.push_back(id);
@@ -54,7 +54,7 @@ Result<ExtensionStates> JavaScriptHost::Impl::CaptureStateProviders() {
     return Result<ExtensionStates>::Success(std::move(snapshots));
 }
 
-Status JavaScriptHost::Impl::RestoreStateProviders(
+Status ScriptHost::Impl::RestoreStateProviders(
     const ExtensionStates& snapshots) {
     std::unordered_map<std::string, const ExtensionStateSnapshot*> saved;
     for (const auto& snapshot : snapshots) {
@@ -157,7 +157,7 @@ Status JavaScriptHost::Impl::RestoreStateProviders(
     return Status::Ok();
 }
 
-Result<ExtensionStates> JavaScriptHost::CaptureExtensionStateInCurrentRealm() {
+Result<ExtensionStates> ScriptHost::CaptureExtensionStateInCurrentRealm() {
     auto captured = m_impl->CaptureStateProviders();
     if (!captured) return captured;
     auto values = captured.TakeValue();
@@ -174,7 +174,7 @@ Result<ExtensionStates> JavaScriptHost::CaptureExtensionStateInCurrentRealm() {
     return Result<ExtensionStates>::Success(std::move(values));
 }
 
-Result<ExtensionStates> JavaScriptHost::CaptureExtensionState() {
+Result<ExtensionStates> ScriptHost::CaptureExtensionState() {
     ExtensionStates combined;
     auto append = [&combined](Result<ExtensionStates> captured)
         -> std::optional<std::vector<diag::Diagnostic>> {
@@ -198,7 +198,7 @@ Result<ExtensionStates> JavaScriptHost::CaptureExtensionState() {
     return Result<ExtensionStates>::Success(std::move(combined));
 }
 
-Status JavaScriptHost::RestoreExtensionStateInCurrentRealm(
+Status ScriptHost::RestoreExtensionStateInCurrentRealm(
     const ExtensionStates& state) {
     ExtensionStates providers;
     const ExtensionStateSnapshot* renderTree = nullptr;
@@ -250,10 +250,10 @@ Status JavaScriptHost::RestoreExtensionStateInCurrentRealm(
     return Status::Ok();
 }
 
-Status JavaScriptHost::RestoreExtensionStateUnchecked(
+Status ScriptHost::RestoreExtensionStateUnchecked(
     const ExtensionStates& state) {
     ExtensionStates local;
-    std::unordered_map<JavaScriptHost*, ExtensionStates> grouped;
+    std::unordered_map<ScriptHost*, ExtensionStates> grouped;
     std::set<std::pair<std::string, std::string>> identities;
     for (const auto& saved : state) {
         if (!identities.emplace(saved.sourceId, saved.providerId).second)
@@ -286,7 +286,7 @@ Status JavaScriptHost::RestoreExtensionStateUnchecked(
     return Status::Ok();
 }
 
-Status JavaScriptHost::RestoreExtensionState(const ExtensionStates& state) {
+Status ScriptHost::RestoreExtensionState(const ExtensionStates& state) {
     auto previous = CaptureExtensionState();
     if (!previous)
         return Status::Fail(previous.Diagnostics());

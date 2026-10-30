@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
 include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/PrismatiXContractVersions.cmake")
 
 set(PRISMATIX_GENERATED_INCLUDE_DIR
@@ -48,11 +47,6 @@ if(NOT DEFINED PRISMATIX_TARGET_TRIPLE OR PRISMATIX_TARGET_TRIPLE STREQUAL "")
         set(PRISMATIX_TARGET_TRIPLE "x86_64-unknown-linux-gnu")
     endif()
 endif()
-configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/PrismatiXSDKManifest.json.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json"
-    @ONLY
-)
 # The build tree carries its own manifest, so `--runtime out/build/<preset>/
 # PrismatiXEngine` works without an install; the installed one points from
 # share/PrismatiX to bin.
@@ -183,83 +177,12 @@ endif()
 
 add_library(PrismatiXPackagerSDK INTERFACE)
 add_library(PrismatiX::PackagerSDK ALIAS PrismatiXPackagerSDK)
-set_target_properties(PrismatiXPackagerSDK PROPERTIES EXPORT_NAME PackagerSDK)
 target_link_libraries(PrismatiXPackagerSDK INTERFACE PrismatiXSDK)
 if(NOT ANDROID AND NOT IOS)
     target_link_libraries(PrismatiXPackagerSDK INTERFACE
         SDL3_shadercross::SDL3_shadercross)
 endif()
 
-install(TARGETS PrismatiXSDK PrismatiXPackagerSDK EXPORT PrismatiXSDKTargets
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXSDK
-)
-install(TARGETS PrismatiXRuntimeContracts EXPORT PrismatiXSDKTargets
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT PrismatiXSDK
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT PrismatiXSDK
-)
-install(DIRECTORY Engine/SDK
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX/Engine
-    COMPONENT PrismatiXSDK
-    FILES_MATCHING PATTERN "*.h"
-    PATTERN "PackagerInternal.h" EXCLUDE
-    PATTERN "ContractBinary.h" EXCLUDE
-    PATTERN "RuntimeIrView.h" EXCLUDE
-)
-# The C ABI native extension libraries build against (docs/native-extensions.md).
-install(FILES Engine/Native/PxPluginAbi.h
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX
-    COMPONENT PrismatiXSDK
-)
-install(FILES
-    "${PRISMATIX_GENERATED_INCLUDE_DIR}/Engine/SDK/ContractVersions.h"
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/PrismatiX/Engine/SDK
-    COMPONENT PrismatiXSDK
-)
-write_basic_package_version_file(
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfigVersion.cmake"
-    VERSION ${PRISMATIX_ENGINE_VERSION}
-    COMPATIBILITY SameMinorVersion
-)
-configure_package_config_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/PrismatiXSDKConfig.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfig.cmake"
-    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PrismatiXSDK
-)
-install(EXPORT PrismatiXSDKTargets
-    FILE PrismatiXSDKTargets.cmake
-    NAMESPACE PrismatiX::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PrismatiXSDK
-    COMPONENT PrismatiXSDK
-)
-install(FILES
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfig.cmake"
-    "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKConfigVersion.cmake"
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PrismatiXSDK
-    COMPONENT PrismatiXSDK
-)
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json"
-    DESTINATION .
-    COMPONENT PrismatiXSDK
-)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/contracts
-    COMPONENT PrismatiXSDK
-    FILES_MATCHING PATTERN "*.json"
-)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../packages/authoring-sdk/dist/src/"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/authoring-sdk/dist/src
-    COMPONENT PrismatiXSDK
-    OPTIONAL
-)
-install(FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/authoring-sdk/package.json"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../packages/authoring-sdk/README.md"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/authoring-sdk
-    COMPONENT PrismatiXSDK
-)
 endif()
 
 
@@ -714,16 +637,8 @@ add_dependencies(PrismatiXPlayer PrismatiXInputKeyRegistryManifest)
 add_dependencies(PrismatiXPlayerQA PrismatiXInputKeyRegistryManifest)
 add_dependencies(PrismatiXPreviewHost PrismatiXInputKeyRegistryManifest)
 install(FILES "${PRISMATIX_INPUT_KEY_MANIFEST}"
-    DESTINATION .
-    COMPONENT PrismatiXSDK
-)
-install(FILES "${PRISMATIX_INPUT_KEY_MANIFEST}"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX
     COMPONENT PrismatiXRuntime
-)
-install(FILES "${PRISMATIX_UI_TYPE_MANIFEST}"
-    DESTINATION .
-    COMPONENT PrismatiXSDK
 )
 install(FILES "${PRISMATIX_UI_TYPE_MANIFEST}"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX
@@ -748,10 +663,6 @@ add_custom_command(
 )
 add_custom_target(PrismatiXSDKReferenceDocument ALL
                   DEPENDS "${PRISMATIX_SDK_REFERENCE}")
-install(FILES "${PRISMATIX_SDK_REFERENCE}"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/docs
-    COMPONENT PrismatiXSDK
-)
 if(UNIX)
     if(APPLE)
         set(_PRISMATIX_RUNTIME_RPATH "@loader_path")
@@ -1302,7 +1213,6 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.SDK.ManifestContract
         LABELS "sdk;contract;architecture"
         DEFINITIONS
-            "PRISMATIX_SDK_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKManifest.json\""
             "PRISMATIX_RUNTIME_MANIFEST_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/install/runtime-manifest.json\""
             "PRISMATIX_EXECUTABLE_SUFFIX=\"${CMAKE_EXECUTABLE_SUFFIX}\"")
 

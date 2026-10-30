@@ -2,7 +2,7 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/VFS.h"
-#include "Engine/Preview/PreviewSessionFactory.h"
+#include "Engine/Preview/PreviewSession.h"
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/Platform/Input.h"
 #include "Engine/UI/UIContext.h"
@@ -693,7 +693,7 @@ int main() {
 
     suite.Run("FrontendNeutralSessionState", [&] {
         RuntimeFixture fixture;
-        auto preview = px::preview::CreatePreviewSession(fixture.runtime);
+        auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime);
         suite.Expect(preview->Tick(1, 0.0f).accepted,
                      "timeline and UI-only sessions tick before story apply");
         const auto checkpoint = preview->CaptureCheckpoint();
@@ -719,7 +719,7 @@ int main() {
             }
             return px::Status::Ok();
         });
-        auto preview = px::preview::CreatePreviewSession(fixture.runtime, {
+        auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime, px::preview::PreviewSessionOptions{
             .captureExternalState = [&] { return std::make_shared<const int>(external); },
             .restoreExternalState = [&](const std::shared_ptr<const void>& value) {
                 const int restored = *std::static_pointer_cast<const int>(value);
@@ -855,7 +855,7 @@ int main() {
             [&ui](const px::ui::UIRuntimeState& state){
                 return ui.RestoreRuntimeState(state);
             });
-        auto preview=px::preview::CreatePreviewSession(fixture.runtime);
+        auto preview=std::make_unique<px::preview::PreviewSession>(fixture.runtime);
         const auto checkpoint=preview->CaptureCheckpoint();
         suite.Require(checkpoint.accepted&&checkpoint.checkpoint,
                       "PreviewSession captures complete UI runtime state");
@@ -875,9 +875,9 @@ int main() {
 
     suite.Run("ApplyPatchAndMemoryCheckpointRestore", [&] {
         RuntimeFixture fixture;
-        auto preview = px::preview::CreatePreviewSession(
+        auto preview = std::make_unique<px::preview::PreviewSession>(
             fixture.runtime,
-            {.checkpointInterval = 2, .maximumCheckpoints = 8});
+            px::preview::PreviewSessionOptions{.checkpointInterval = 2, .maximumCheckpoints = 8});
         const std::string first = Document(
             "linear", 1,
             Json::array({Operation("line-1", "narration", {{"text", "One"}}),
@@ -945,7 +945,7 @@ int main() {
 
     suite.Run("ParsedDocumentApplyPatchAndReplayAfterTheEnd", [&] {
         RuntimeFixture fixture;
-        auto preview = px::preview::CreatePreviewSession(fixture.runtime);
+        auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime);
         // The caller parsed the Runtime IR (the WASM Preview's protocol does):
         // the session takes the document and keeps no copy of the text.
         const auto parsedRequest = [](const std::string& text, const std::uint64_t revision) {
@@ -1001,7 +1001,7 @@ int main() {
 
     suite.Run("BranchAwareStorySeekAndUnsafeReplay", [&] {
         RuntimeFixture fixture;
-        auto preview = px::preview::CreatePreviewSession(fixture.runtime);
+        auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime);
         const std::string branching = Document(
             "branching", 1,
             Json::array({
@@ -1064,9 +1064,9 @@ int main() {
                 }
                 return px::Status::Ok();
             });
-        auto preview = px::preview::CreatePreviewSession(
+        auto preview = std::make_unique<px::preview::PreviewSession>(
             fixture.runtime,
-            {.resize = [&resized](const int width, const int height,
+            px::preview::PreviewSessionOptions{.resize = [&resized](const int width, const int height,
                                   const float scale) {
                 resized = width == 960 && height == 540 && scale == 1.5f;
                 return px::Status::Ok();

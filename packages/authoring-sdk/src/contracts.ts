@@ -4,7 +4,7 @@ import type {Ajv2020, ErrorObject, ValidateFunction} from "ajv/dist/2020.js";
 
 import {canonicalJson} from "./canonical-json.js";
 import {contractAjvOptions} from "./contract-ajv-options.js";
-import {contractHashes, contractManifest, contractSchemas} from "./generated/contracts.js";
+import {contractManifest, contractSchemas} from "./generated/contracts.js";
 import {extensionShapeDiagnostics, validateSemantics, validateUiPropertyUsage, type UiTypeRegistryMetadata} from "./semantic.js";
 import type {AuthoringDiagnostic, JsonValue, Result} from "./types.js";
 
@@ -162,4 +162,4 @@ export function serializeDocument<T extends JsonValue>(contractId: string, value
   }
 }
 
-export {contractHashes, contractManifest, contractSchemas};
+export {contractManifest, contractSchemas};

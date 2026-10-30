@@ -1,7 +1,6 @@
 #include "Engine/Script/ScriptHost.h"
 
 #include "Engine/Animation/Timeline.h"
-#include "Engine/Script/JavaScriptHost.h"
 #include "Engine/Diagnostics/Diagnostic.h"
 
 namespace px::script {
@@ -41,7 +40,7 @@ Status ScriptHost::RestoreCheckpoint(
 }
 
 std::unique_ptr<ScriptHost> CreateScriptHost(const ScriptServices& services) {
-    return std::make_unique<JavaScriptHost>(services);
+    return std::make_unique<ScriptHost>(services);
 }
 
 void BindTimelineMarkerEvents(animation::TimelinePlayer& timeline,

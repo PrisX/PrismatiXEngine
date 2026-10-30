@@ -45,7 +45,7 @@ std::vector<std::uint8_t> BytesFromHex(const std::string_view text) {
 
 }  // namespace
 
-JSValue JavaScriptHost::Impl::ThrowCoded(const bool range,
+JSValue ScriptHost::Impl::ThrowCoded(const bool range,
                                          const std::string_view code,
                                          const std::string& message) const {
     JSValue error = JS_NewError(context);
@@ -58,7 +58,7 @@ JSValue JavaScriptHost::Impl::ThrowCoded(const bool range,
     return JS_Throw(context, error);
 }
 
-const std::uint8_t* JavaScriptHost::Impl::TypedArrayBytes(
+const std::uint8_t* ScriptHost::Impl::TypedArrayBytes(
     JSValueConst value, std::initializer_list<int> allowed, std::size_t& bytes,
     int& kind) const {
     kind = JS_GetTypedArrayType(value);
@@ -75,7 +75,7 @@ const std::uint8_t* JavaScriptHost::Impl::TypedArrayBytes(
     return data + offset;
 }
 
-bool JavaScriptHost::Impl::RawUploadPart(
+bool ScriptHost::Impl::RawUploadPart(
     JSValueConst vertices, JSValueConst firstVertex, JSValueConst indices,
     ScriptRawGraphics::Upload& upload) const {
     int kind = -1;
@@ -107,7 +107,7 @@ bool JavaScriptHost::Impl::RawUploadPart(
     return true;
 }
 
-JSValue JavaScriptHost::Impl::UploadBatch(const int count,
+JSValue ScriptHost::Impl::UploadBatch(const int count,
                                           JSValueConst* values) {
     if (count < 1 || !JS_IsArray(values[0]))
         return ThrowCoded(false, "PXJS7803", "UploadBatch takes an array of {mesh, vertices?, firstVertex?, indices?}");
@@ -179,7 +179,7 @@ JSValue JavaScriptHost::Impl::UploadBatch(const int count,
     return JS_UNDEFINED;
 }
 
-JSValue JavaScriptHost::Impl::RawOperation(const RawOp op, const int count,
+JSValue ScriptHost::Impl::RawOperation(const RawOp op, const int count,
                                            JSValueConst* values) {
     if (insideStateProviderCallback)
         return JS_ThrowTypeError(
@@ -318,7 +318,7 @@ JSValue JavaScriptHost::Impl::RawOperation(const RawOp op, const int count,
     return JS_ThrowRangeError(context, "unknown raw operation");
 }
 
-JSValue JavaScriptHost::Impl::NativeOperation(const NativeOp op,
+JSValue ScriptHost::Impl::NativeOperation(const NativeOp op,
                                               const int count,
                                               JSValueConst* values) {
     if (insideStateProviderCallback)

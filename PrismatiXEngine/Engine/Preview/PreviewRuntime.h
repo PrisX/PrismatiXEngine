@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Result.h"
-#include "Engine/Preview/PreviewSessionFactory.h"
+#include "Engine/Preview/PreviewSession.h"
 #include "Engine/Script/ScriptHost.h"
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/UI/GalgameUI.h"
@@ -74,7 +74,7 @@ public:
     void Stop();
 
     [[nodiscard]] script::ScriptHost* Scripts() const { return m_scripts.get(); }
-    [[nodiscard]] sdk::PreviewSession* Preview() const { return m_preview.get(); }
+    [[nodiscard]] PreviewSession* Preview() const { return m_preview.get(); }
 
     // Story breakpoints: the requested lines that have an operation are set.
     struct StoryBreakpoints {
@@ -115,7 +115,7 @@ private:
     Options m_options;
     script::ScriptServices m_services;
     std::unique_ptr<script::ScriptHost> m_scripts;
-    std::unique_ptr<sdk::PreviewSession> m_preview;
+    std::unique_ptr<PreviewSession> m_preview;
     std::vector<script::DebugBreakpoint> m_scriptBreakpoints;
 };
 

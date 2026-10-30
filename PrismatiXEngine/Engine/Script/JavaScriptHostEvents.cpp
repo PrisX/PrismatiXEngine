@@ -8,7 +8,7 @@ namespace {
 
 class JavaScriptActionProvider final : public ui::IActionProvider {
 public:
-    explicit JavaScriptActionProvider(JavaScriptHost& host) : m_host(host) {}
+    explicit JavaScriptActionProvider(ScriptHost& host) : m_host(host) {}
     [[nodiscard]] std::string_view ProviderId() const override { return "script"; }
     [[nodiscard]] ui::ActionOrigin Origin() const override {
         return ui::ActionOrigin::ScriptExtension;
@@ -40,12 +40,12 @@ public:
     }
 
 private:
-    JavaScriptHost& m_host;
+    ScriptHost& m_host;
 };
 
 }  // namespace
 
-JSValue JavaScriptHost::Impl::On(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::On(JSContext* context, JSValueConst,
                                  const int count, JSValueConst* values) {
     auto* self = From(context);
     if (self->insidePersistentCallback)
@@ -64,7 +64,7 @@ JSValue JavaScriptHost::Impl::On(JSContext* context, JSValueConst,
     return JS_NewInt64(context, static_cast<std::int64_t>(id));
 }
 
-JSValue JavaScriptHost::Impl::Off(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::Off(JSContext* context, JSValueConst,
                                   const int count, JSValueConst* values) {
     auto* self = From(context);
     if (!self->HasCapability("runtime"))
@@ -78,7 +78,7 @@ JSValue JavaScriptHost::Impl::Off(JSContext* context, JSValueConst,
                                              static_cast<std::uint64_t>(id)));
 }
 
-JSValue JavaScriptHost::Impl::ListenerCountOf(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::ListenerCountOf(JSContext* context, JSValueConst,
                                               const int count,
                                               JSValueConst* values) {
     auto* self = From(context);
@@ -93,7 +93,7 @@ JSValue JavaScriptHost::Impl::ListenerCountOf(JSContext* context, JSValueConst,
                        static_cast<std::int64_t>(self->CountListeners(event)));
 }
 
-bool JavaScriptHost::Impl::RemoveListener(const std::uint64_t id) {
+bool ScriptHost::Impl::RemoveListener(const std::uint64_t id) {
     const auto owner = listenerEvents.find(id);
     if (owner == listenerEvents.end()) return false;
     const auto list = events.find(owner->second);
@@ -110,7 +110,7 @@ bool JavaScriptHost::Impl::RemoveListener(const std::uint64_t id) {
     return true;
 }
 
-std::size_t JavaScriptHost::Impl::CountListeners(
+std::size_t ScriptHost::Impl::CountListeners(
     const std::string_view event) const {
     if (!event.empty()) {
         const auto found = events.find(std::string(event));
@@ -119,7 +119,7 @@ std::size_t JavaScriptHost::Impl::CountListeners(
     return listenerEvents.size();
 }
 
-JSValue JavaScriptHost::Impl::EmitEvent(JSContext* context, JSValueConst,
+JSValue ScriptHost::Impl::EmitEvent(JSContext* context, JSValueConst,
                                         const int count, JSValueConst* values) {
     auto* self = From(context);
     if (self->insideStateProviderCallback)
@@ -158,7 +158,7 @@ JSValue JavaScriptHost::Impl::EmitEvent(JSContext* context, JSValueConst,
     return promise;
 }
 
-JSValue JavaScriptHost::Impl::CommandArguments(const vn::Command& command) {
+JSValue ScriptHost::Impl::CommandArguments(const vn::Command& command) {
     JSValue arguments = JS_NewObject(context);
     for (const auto& argument : command.args)
         JS_SetPropertyStr(context, arguments, argument.key.c_str(),
@@ -169,14 +169,14 @@ JSValue JavaScriptHost::Impl::CommandArguments(const vn::Command& command) {
     return arguments;
 }
 
-JSValue JavaScriptHost::Impl::CommandContext(JSValueConst signal) {
+JSValue ScriptHost::Impl::CommandContext(JSValueConst signal) {
     JSValue commandContext = JS_NewObject(context);
     JS_SetPropertyStr(context, commandContext, "abortSignal",
                       JS_DupValue(context, signal));
     return commandContext;
 }
 
-std::pair<JSValue, JSValue> JavaScriptHost::Impl::ActionArguments(
+std::pair<JSValue, JSValue> ScriptHost::Impl::ActionArguments(
     const ui::ActionInvocation& invocation, JSValueConst signal) {
     JSValue arguments = JS_NewObject(context);
     for (const auto& [name, value] : invocation.arguments)
@@ -202,7 +202,7 @@ std::pair<JSValue, JSValue> JavaScriptHost::Impl::ActionArguments(
     return {arguments, actionContext};
 }
 
-Status JavaScriptHost::DispatchEventInCurrentRealm(
+Status ScriptHost::DispatchEventInCurrentRealm(
     const std::string& event, const EventPayload& payloadValue) {
     if (!m_impl->Ready())
         return Status::Fail(ScriptDiagnostic(
@@ -256,7 +256,7 @@ Status JavaScriptHost::DispatchEventInCurrentRealm(
     return status;
 }
 
-Status JavaScriptHost::Emit(const std::string& event,
+Status ScriptHost::Emit(const std::string& event,
                             const EventPayload& payload) {
     if (m_impl->eventRoot && m_impl->eventRoot != this)
         return m_impl->eventRoot->Emit(event, payload);
@@ -307,7 +307,7 @@ Status JavaScriptHost::Emit(const std::string& event,
     return status;
 }
 
-bool JavaScriptHost::InvokeCommand(const vn::Command& command) {
+bool ScriptHost::InvokeCommand(const vn::Command& command) {
     const auto found = m_impl->commands.find(command.type);
     if (found == m_impl->commands.end()) {
         for (const auto& realm : m_impl->extensionRealms)
@@ -395,22 +395,22 @@ bool JavaScriptHost::InvokeCommand(const vn::Command& command) {
     return true;
 }
 
-std::shared_ptr<ui::IActionProvider> JavaScriptHost::CreateActionProvider() {
+std::shared_ptr<ui::IActionProvider> ScriptHost::CreateActionProvider() {
     return std::make_shared<JavaScriptActionProvider>(*this);
 }
 
-bool JavaScriptHost::HasAction(const std::string_view action) const {
+bool ScriptHost::HasAction(const std::string_view action) const {
     if (m_impl->actions.contains(std::string(action))) return true;
     return std::ranges::any_of(m_impl->extensionRealms, [&](const auto& realm) {
         return realm->HasAction(action);
     });
 }
 
-Status JavaScriptHost::InvokeAction(const ui::ActionInvocation& invocation) {
+Status ScriptHost::InvokeAction(const ui::ActionInvocation& invocation) {
     return StartAction(invocation).status;
 }
 
-ui::ProviderActionStart JavaScriptHost::StartAction(
+ui::ProviderActionStart ScriptHost::StartAction(
     const ui::ActionInvocation& invocation) {
     const auto found = m_impl->actions.find(invocation.action);
     if (found == m_impl->actions.end()) {
@@ -516,7 +516,7 @@ ui::ProviderActionStart JavaScriptHost::StartAction(
     return {.status = Status::Ok()};
 }
 
-ui::ActionExecutionState JavaScriptHost::ActionState(
+ui::ActionExecutionState ScriptHost::ActionState(
     const std::uint64_t handle) const {
     const auto pending = std::ranges::find(m_impl->pendingActions, handle,
                                            &Impl::PendingActionContinuation::id);
@@ -533,7 +533,7 @@ ui::ActionExecutionState JavaScriptHost::ActionState(
     return ui::ActionExecutionState::Unknown;
 }
 
-void JavaScriptHost::CancelAction(const std::uint64_t handle,
+void ScriptHost::CancelAction(const std::uint64_t handle,
                                   const CancellationReason reason) {
     const auto found = std::ranges::find(m_impl->pendingActions, handle,
                                          &Impl::PendingActionContinuation::id);
@@ -552,7 +552,7 @@ void JavaScriptHost::CancelAction(const std::uint64_t handle,
         }
 }
 
-std::size_t JavaScriptHost::ListenerCount(const std::string_view event) const {
+std::size_t ScriptHost::ListenerCount(const std::string_view event) const {
     std::size_t count = m_impl->CountListeners(event);
     for (const auto& realm : m_impl->extensionRealms)
         count += realm->ListenerCount(event);

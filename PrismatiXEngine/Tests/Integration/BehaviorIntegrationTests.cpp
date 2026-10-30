@@ -11,7 +11,7 @@
 #include "Engine/Core/TypeRegistry.h"
 #include "Engine/IO/Archive.h"
 #include "Engine/IO/VFS.h"
-#include "Engine/Script/JavaScriptHost.h"
+#include "Engine/Script/ScriptHost.h"
 #include "Engine/Platform/Input.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/SaveSystem.h"
@@ -255,7 +255,7 @@ Engine.RegisterAction("demo.typed", async (args) => {
     services.console = [&console](const px::script::ConsoleMessage& message) {
         console.push_back(message);
     };
-    px::script::JavaScriptHost host(services);
+    px::script::ScriptHost host(services);
     Check(host.RunString("console.log('console', 7);\nconsole.warn('careful');",
                          "script-console-output"),
           "JavaScript console methods should remain valid sandbox operations");

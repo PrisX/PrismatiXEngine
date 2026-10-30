@@ -181,31 +181,40 @@ struct DebugSnapshot {
     std::vector<DebugFrame> frames;
 };
 
+// Embedded, Node-free JavaScript backend. QuickJS implementation details stay
+// behind the pimpl so the runtime contract does not expose a vendor ABI.
 class ScriptHost {
 public:
-    virtual ~ScriptHost() = default;
+    explicit ScriptHost(const ScriptServices& services);
+    ~ScriptHost();
 
-    [[nodiscard]] virtual std::string_view BackendId() const noexcept = 0;
-    virtual bool LoadExtensionManifest(const std::string& manifestPath) = 0;
-    virtual bool LoadExtensionIndex(const std::string& indexPath) = 0;
-    virtual Status Emit(const std::string& event,
-                        const EventPayload& payload = {}) = 0;
-    virtual bool InvokeCommand(const vn::Command& command) = 0;
-    [[nodiscard]] virtual std::shared_ptr<ui::IActionProvider> CreateActionProvider() = 0;
-    virtual void Update(float deltaSeconds) = 0;
-    // Consumes Advance while an authored JavaScript line awaits a click.
-    virtual bool AdvanceDialogueWait(vn::Dialogue& dialogue) = 0;
-    // Executes retained backend-neutral draw plans at a host-defined frame
-    // boundary. Every application host calls the same four phases.
-    virtual void RenderRetained(RenderPhase phase) = 0;
-    [[nodiscard]] virtual bool HasPendingCommand() const = 0;
-    [[nodiscard]] virtual bool HasPendingAction() const = 0;
-    [[nodiscard]] virtual PendingCommandsState CapturePending() const = 0;
-    virtual Status RestorePending(const PendingCommandsState& state) = 0;
-    [[nodiscard]] virtual PendingActionsState CapturePendingActions() const = 0;
-    virtual Status RestorePendingActions(const PendingActionsState& state) = 0;
-    [[nodiscard]] virtual Result<ExtensionStates> CaptureExtensionState() = 0;
-    virtual Status RestoreExtensionState(const ExtensionStates& state) = 0;
+    ScriptHost(const ScriptHost&) = delete;
+    ScriptHost& operator=(const ScriptHost&) = delete;
+
+    [[nodiscard]] std::string_view BackendId() const noexcept {
+        return "javascript";
+    }
+
+    bool RunFile(const std::string& vfsPath);
+    bool RunString(const std::string& source,
+                   const std::string& sourceName = "<script>");
+    bool LoadExtensionManifest(const std::string& manifestPath);
+    bool LoadExtensionIndex(const std::string& indexPath);
+    Status Emit(const std::string& event,
+                const EventPayload& payload = {});
+    bool InvokeCommand(const vn::Command& command);
+    [[nodiscard]] std::shared_ptr<ui::IActionProvider> CreateActionProvider();
+    void Update(float deltaSeconds);
+    bool AdvanceDialogueWait(vn::Dialogue& dialogue);
+    void RenderRetained(RenderPhase phase);
+    [[nodiscard]] bool HasPendingCommand() const;
+    [[nodiscard]] bool HasPendingAction() const;
+    [[nodiscard]] PendingCommandsState CapturePending() const;
+    Status RestorePending(const PendingCommandsState& state);
+    [[nodiscard]] PendingActionsState CapturePendingActions() const;
+    Status RestorePendingActions(const PendingActionsState& state);
+    [[nodiscard]] Result<ExtensionStates> CaptureExtensionState();
+    Status RestoreExtensionState(const ExtensionStates& state);
     // Restores command and Action continuations as one checkpoint. The
     // handlers running before the call are cancelled first with `replaced`
     // (their abort listeners and finally blocks run before the checkpoint is
@@ -218,20 +227,45 @@ public:
                                  CancellationReason::Load);
     // Cancels every running command and Action in every realm.
     void CancelPending() { CancelPending(CancellationReason::Reset); }
-    virtual void CancelPending(CancellationReason reason) = 0;
+    void CancelPending(CancellationReason reason);
     // Cancels only the running Story commands; true when one was cancelled.
-    virtual bool CancelPendingCommands(CancellationReason reason) = 0;
-    virtual std::vector<DebugBreakpoint> SetDebugBreakpoints(
-        std::vector<DebugBreakpoint> breakpoints) = 0;
-    virtual bool DebugPause() = 0;
-    virtual bool DebugContinue() = 0;
-    virtual bool DebugStep() = 0;
-    [[nodiscard]] virtual std::optional<DebugVariable> EvaluateDebugWatch(
-        std::string_view expression) const = 0;
-    [[nodiscard]] virtual const DebugSnapshot& CaptureDebugState() const = 0;
+    bool CancelPendingCommands(CancellationReason reason);
+    std::vector<DebugBreakpoint> SetDebugBreakpoints(
+        std::vector<DebugBreakpoint> breakpoints);
+    bool DebugPause();
+    bool DebugContinue();
+    bool DebugStep();
+    [[nodiscard]] std::optional<DebugVariable> EvaluateDebugWatch(
+        std::string_view expression) const;
+    [[nodiscard]] const DebugSnapshot& CaptureDebugState() const;
+
+    [[nodiscard]] bool HasAction(std::string_view action) const;
+    Status InvokeAction(const ui::ActionInvocation& invocation);
+    ui::ProviderActionStart StartAction(const ui::ActionInvocation& invocation);
+    [[nodiscard]] ui::ActionExecutionState ActionState(std::uint64_t handle) const;
+    void CancelAction(std::uint64_t handle,
+                      CancellationReason reason = CancellationReason::Cancelled);
+    // Live native event listeners of this realm (all events when empty),
+    // including those of its extension realms.
+    [[nodiscard]] std::size_t ListenerCount(std::string_view event = {}) const;
+
+private:
+    bool RunModuleFile(const std::string& vfsPath);
+    bool LoadExtensionManifestIntoCurrentRealm(const std::string& manifestPath);
+    Status RestorePendingInCurrentRealm(const PendingCommandsState& state);
+    Status RestorePendingActionsInCurrentRealm(const PendingActionsState& state);
+    [[nodiscard]] Result<ExtensionStates> CaptureExtensionStateInCurrentRealm();
+    Status RestoreExtensionStateInCurrentRealm(const ExtensionStates& state);
+    Status RestoreExtensionStateUnchecked(const ExtensionStates& state);
+    Status DispatchEventInCurrentRealm(const std::string& event,
+                                       const EventPayload& payload);
+    void FlushCancellations();
+
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
-// Creates the production embedded JavaScript backend.
+// Creates the embedded JavaScript host.
 [[nodiscard]] std::unique_ptr<ScriptHost> CreateScriptHost(
     const ScriptServices& services);
 

@@ -146,9 +146,9 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
     }
     session.SetExtensionCommandHandler(
         [this](const vn::Command& command) { return HandleExtensionCommand(command); });
-    m_preview = CreatePreviewSession(
+    m_preview = std::make_unique<PreviewSession>(
         session,
-        {.inspectSafety = [this](const vn::Command& command) {
+        PreviewSessionOptions{.inspectSafety = [this](const vn::Command& command) {
              return InspectOperationSafety(command);
          },
          .resize = m_options.resize,

@@ -31,7 +31,7 @@ std::optional<InputAction> ParseInputAction(const std::string_view name) {
 }  // namespace
 
 // ctx.input: events, named actions, contexts, key bindings and capture.
-JSValue JavaScriptHost::Impl::InputOperation(
+JSValue ScriptHost::Impl::InputOperation(
     const std::string_view operation, const int count, JSValueConst* values) {
     std::string first;
     std::string second;

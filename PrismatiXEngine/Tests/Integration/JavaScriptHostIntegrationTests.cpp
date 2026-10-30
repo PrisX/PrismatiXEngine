@@ -9,7 +9,7 @@
 #include "Engine/Native/NativePluginHost.h"
 #include "Engine/Platform/Input.h"
 #include "Engine/Progression/GlobalProfile.h"
-#include "Engine/Script/JavaScriptHost.h"
+#include "Engine/Script/ScriptHost.h"
 #include "Engine/Script/ScriptFrameScheduler.h"
 #include "Engine/Support/Utf8Path.h"
 #include "Engine/Script/ScriptRawGraphics.h"
@@ -468,7 +468,7 @@ void TestSandboxAndImmediateParity(px::test::Suite& suite) {
     services.console = [&console](const px::script::ConsoleMessage& message) {
         console.push_back(message);
     };
-    px::script::JavaScriptHost host(services);
+    px::script::ScriptHost host(services);
     suite.Equal("javascript", host.BackendId(),
                 "embedded host must identify the JavaScript backend");
     stage.SetBackground("Assets/background.webp", false);
@@ -1011,7 +1011,7 @@ void TestPhaseThreePublicRuntimeSurfaces(px::test::Suite& suite) {
         canonicalLoaderCalled = path == "Animations/show.pxtimeline";
         return px::Result<std::string>::Success(animationId.ToString());
     };
-    px::script::JavaScriptHost host(services);
+    px::script::ScriptHost host(services);
 
     input.InjectAction(px::InputAction::Advance);
     suite.Require(host.RunString(R"js(
@@ -1168,7 +1168,7 @@ std::string VariableText(const px::vn::VariableStore& variables, const std::stri
 void TestCancellationAndEventListeners(px::test::Suite& suite) {
     px::vn::VariableStore variables;
     std::vector<px::script::ConsoleMessage> console;
-    px::script::JavaScriptHost* hostPointer = nullptr;
+    px::script::ScriptHost* hostPointer = nullptr;
     std::uint64_t cancelFromService = 0;
     px::script::ScriptServices services;
     services.variables = &variables;
@@ -1183,7 +1183,7 @@ void TestCancellationAndEventListeners(px::test::Suite& suite) {
                                       px::script::CancellationReason::Closed);
         return true;
     };
-    auto host = std::make_unique<px::script::JavaScriptHost>(services);
+    auto host = std::make_unique<px::script::ScriptHost>(services);
     hostPointer = host.get();
     const auto text = [&](const std::string_view name) {
         return VariableText(variables, name);
@@ -1688,7 +1688,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
         seeded.randomSeed = 42;
         std::string first;
         {
-            px::script::JavaScriptHost host(seeded);
+            px::script::ScriptHost host(seeded);
             suite.Require(host.LoadExtensionManifest("Content/Extensions/random.pxextension"),
                           "a random extension loads");
             first = VariableText(variables, "random.first");
@@ -1720,7 +1720,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
                          "restoring a checkpoint without the generator returns it to unused");
         }
         {
-            px::script::JavaScriptHost host(seeded);
+            px::script::ScriptHost host(seeded);
             suite.Require(host.LoadExtensionManifest("Content/Extensions/random.pxextension"),
                           "the random extension loads again");
             suite.Expect(VariableText(variables, "random.first") == first,
@@ -1786,7 +1786,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
     }
 
     {
-        px::script::JavaScriptHost host(services);
+        px::script::ScriptHost host(services);
         suite.Require(host.LoadExtensionManifest("Content/Extensions/raw-denied.pxextension"),
                       "an extension without raw capabilities still loads");
         suite.Expect(VariableText(variables, "raw.denied") == "PermissionError:PXJS7101",
@@ -1830,7 +1830,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
     }
     if (!native) return;
     {
-        px::script::JavaScriptHost host(services);
+        px::script::ScriptHost host(services);
         suite.Require(host.LoadExtensionManifest("Content/Extensions/native-demo.pxextension"),
                       "a signed native extension loads");
         suite.Expect(VariableText(variables, "native.has") == "true" &&
@@ -1877,7 +1877,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
         auto deepServices = services;
         deepServices.nativePluginDirectories = {px::PathToUtf8(deep)};
         {
-            px::script::JavaScriptHost host(deepServices);
+            px::script::ScriptHost host(deepServices);
             suite.Require(host.LoadExtensionManifest("Content/Extensions/native-demo.pxextension"),
                           "a native extension with a deep library loads");
             suite.Expect(VariableText(variables, "native.has") == "true" &&
@@ -1891,7 +1891,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
     }
 #endif
     {
-        px::script::JavaScriptHost host(services);
+        px::script::ScriptHost host(services);
         suite.Require(host.LoadExtensionManifest("Content/Extensions/native-forged.pxextension"),
                       "a native extension whose signature fails still loads its script");
         suite.Expect(VariableText(variables, "forged.has") == "false" &&
@@ -1914,7 +1914,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
         copying.nativePluginDirectories = {copies.string()};
         copying.nativePluginAssets = bundled.string();
         {
-            px::script::JavaScriptHost host(copying);
+            px::script::ScriptHost host(copying);
             suite.Require(host.LoadExtensionManifest("Content/Extensions/native-demo.pxextension"),
                           "a native extension loads from copied files");
             suite.Expect(VariableText(variables, "native.echo") == "3,2,1",
@@ -1932,7 +1932,7 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
         std::filesystem::remove(bundled / "native-demo" / name);
         {
             // The script runs (and then throws at its first request).
-            px::script::JavaScriptHost host(copying);
+            px::script::ScriptHost host(copying);
             (void)host.LoadExtensionManifest("Content/Extensions/native-demo.pxextension");
             suite.Expect(VariableText(variables, "native.has") == "false",
                          "a library missing from the package is not loaded from an old copy");
