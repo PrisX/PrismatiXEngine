@@ -174,7 +174,7 @@ dev.preview start/exit, dev.watching); stdout carries the PreviewHost protocol.
 | Option | Description |
 | --- | --- |
 | `--at <scene:line>` | Start at a scene, line or label and stay there across edits |
-| `--route <route>` | Show this registered UI screen instead of the title |
+| `--route <route>` | Show this uiEntryPoints screen instead of the title (eject ui <route> makes one of a built-in screen) |
 | `--debounce <ms>` | Wait this long after a save before rebuilding (default 150) |
 | `--once` | Build, show once and exit (checks apply/play and shutdown) |
 
@@ -187,11 +187,11 @@ Developer options:
 | `--preview-host <file>` | PrismatiXPreviewHost executable to use (env PRISMATIX_PREVIEW_HOST) |
 
 <!-- doc-test: exit 1 "prismatix dev my-game --at chapter2:120" — a project made by create has no chapter2 scene -->
-<!-- doc-test: exit 1 "prismatix dev --route settings" — a project made by create registers only splash and title until eject ui settings -->
+<!-- doc-test: exit 1 "prismatix dev --route settings" — a project made by create has not ejected settings, and dev says to run eject ui settings -->
 ```bash
 prismatix dev   # the project in this folder
 prismatix dev my-game --at chapter2:120   # start at a line; also a label or Story/zh-TW/chapter2.pxstory:120
-prismatix dev --route settings   # show that registered screen instead of the title
+prismatix dev --route settings   # show a screen of the project instead of the title (eject ui settings first for a built-in one)
 ```
 
 See also: [run](#prismatix-run), [validate](#prismatix-validate).
@@ -210,7 +210,8 @@ prismatix add web-player [--check]
 
 ```text
 character: normal.png (or default/neutral) becomes the default expression; without --from the
-character has no sprite. scene: writes the scene for every locale and lists it in the story index.
+character has no sprite. scene: writes the scene for every locale and lists it in the story index
+(a project with a single Story file gets Story/story.pxindex, with that story as its first scene).
 platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
 version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;
 --from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the
@@ -229,13 +230,11 @@ project's package manager, for pack --target web; --check only reports whether i
 | --- | --- |
 | `-p, --project <dir>` | The project folder (default: the current folder) |
 | `--from <path>` | character: folder of expression images; platform: package tarball or runtime |
-| `--name <name>` | character: display name |
+| `--name <name>` | character: display name (default: the alias capitalized) |
 | `--chapter <chapter-id>` | scene: chapter of the story index to list it in |
 | `--title <title>` | scene: its title |
 | `--check` | platform, web-player: only report what is installed (needs web-player or platform) |
 
-<!-- doc-test: skip "prismatix add character hero --from art/hero" — without --name the display name equals the alias, which the Packager refuses (PXCHAR1027) though validate accepts it -->
-<!-- doc-test: exit 1 "prismatix add scene chapter2 --chapter chapter-1 --title" — a project made by create has a single Story/main.pxstory and no story index (chapter-1) yet -->
 <!-- doc-test: skip "prismatix add platform linux-x64" — downloads that platform's runtime package from the npm registry -->
 ```bash
 prismatix add character hero --from art/hero

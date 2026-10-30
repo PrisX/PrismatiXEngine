@@ -882,7 +882,9 @@ ring in the `focus` colour) and `color` its text, placeholder and caret.
 
 A larger story is split into scenes listed in `Story/story.pxindex`, grouped
 into chapters. `prismatix add scene <id> --chapter <chapter> --title <title>`
-writes a scene for every locale and lists it.
+writes a scene for every locale and lists it. In a project with a single
+Story file (as `create` makes), the first `add scene` writes the index, with
+that story as its first scene (`main`) in the chapter you name.
 
 `add scene` ends a new scene with
 `[jump scene=next]`. `scene=next` (in `[jump]`, `[call]` and choice options)

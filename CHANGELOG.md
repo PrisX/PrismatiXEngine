@@ -598,6 +598,16 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- `prismatix add scene` works on a project fresh from `create`: the first
+  scene added writes `Story/story.pxindex`, with the existing story as its
+  first scene. `prismatix add character <alias>` without `--name` now names
+  the character with the alias capitalized (`hero` is shown as `Hero`)
+  instead of writing an alias equal to the display name, which the Packager
+  refused (`PXCHAR1027`); `validate` now reports such an alias too
+  (`PXSDKRES2014`). `prismatix dev --route <screen>` for a built-in screen
+  that is not ejected says to run `prismatix eject ui <screen>`. The engine's
+  test extension no longer waits on a timer inside an event listener
+  (`PXJS7203`).
 - Native extension libraries load on Windows from folders more than 260
   characters deep, as in a game installed deep in a folder tree. Windows'
   loader maps no library past MAX_PATH even in a longPathAware process, with

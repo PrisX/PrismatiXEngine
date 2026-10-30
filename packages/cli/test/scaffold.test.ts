@@ -55,6 +55,8 @@ test("add character makes normal.png the character's default expression, not the
     await addCharacter(root, "aoi", {from: "Assets/Portraits/aoi"});
     const character = await json(root, "Characters/aoi.pxcharacter");
     assert.equal(character.defaultExpressionId, "normal");
+    // Without --name: a display name besides the alias (PXCHAR1027).
+    assert.deepEqual([character.displayName, character.aliases], ["Aoi", ["aoi"]]);
     assert.deepEqual((character.expressions as {name: string; aliases: string[]}[])
       .map(({name, aliases}) => [name, aliases]), [["angry", []], ["normal", ["default"]], ["smile", []]]);
     // The build resolves the name to the expression's id.
@@ -91,5 +93,21 @@ test("add scene writes one source per locale and lists it in a chapter", async (
       {id: "chapter-1", title: "Chapter 1", scenes: ["prologue", "chapter2"]},
       {id: "chapter-2", title: "chapter-2", scenes: ["epilogue"]}]);
     await assert.rejects(addScene(root, "chapter2", {}), /already has scene/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("add scene on a single-story project writes the story index it builds with", async () => {
+  const root = await project({
+    "prismatix.json": {name: "Game", id: "game", defaultLocale: "en"},
+    "Story/main.pxstory": "Hello.\n[end]\n",
+  });
+  try {
+    const result = await addScene(root, "chapter2", {chapter: "chapter-1", title: "After school"});
+    assert.deepEqual(result, {created: ["Story/en/chapter2.pxstory", "Story/story.pxindex"], updated: []});
+    assert.deepEqual(await json(root, "Story/story.pxindex"), {
+      format: "PrismatiXStoryIndex", schemaRevision: 1, id: "main", entryScene: "main",
+      chapters: [{id: "chapter-1", title: "chapter-1", scenes: ["main", "chapter2"]}],
+      scenes: [{id: "main", sources: {en: "Story/main.pxstory"}},
+        {id: "chapter2", title: "After school", sources: {en: "Story/en/chapter2.pxstory"}}]});
   } finally { await rm(root, {recursive: true, force: true}); }
 });

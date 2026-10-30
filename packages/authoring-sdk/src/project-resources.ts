@@ -219,6 +219,17 @@ export function validateProjectCharacterResources(
       }
     }
 
+    // As the Packager and Player require (PXCHAR1027): an alias is a name
+    // besides the character's id and displayName.
+    for (const [aliasIndex, alias] of aliases.entries())
+      if (alias === character.id || alias === character.displayName)
+        diagnostics.push(at(diagnostic(
+          "PXSDKRES2014",
+          "Character alias repeats the character's id or displayName",
+          source,
+          String(alias),
+        ), source, `/aliases/${aliasIndex}`, alias));
+
     ownLookup(character.id, characterId, source, "/id");
     ownLookup(character.displayName, characterId, source, "/displayName");
     for (const [aliasIndex, alias] of aliases.entries())

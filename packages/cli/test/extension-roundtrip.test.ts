@@ -153,13 +153,9 @@ test("the built game runs the extension's command in the headless PreviewHost", 
   const handled = output.split(/\r?\n/u).some((line) => line.includes("sample.toast") &&
     line.includes('"source":"Extensions/prismatix-tests/commercial-sample/dist/commercial.js"'));
   assert.ok(handled, "the installed copy of the extension ran commercial.toast and emitted its event");
-  // Nothing else in the extension fails. Its sample.toast listener awaits
-  // Engine.WaitSeconds, which an event listener may not (PXJS7203: an event
-  // Promise must settle without timers), so that one failure, and the
-  // command failing with it, is expected until the fixture changes.
-  const scriptErrors = output.split(/\r?\n/u)
-    .filter((line) => /PXJS\d{4}/u.test(line) && !/PXJS7203|event:sample\.toast/u.test(line));
-  assert.deepEqual(scriptErrors, [], "no other script errors");
+  // Nothing in the extension fails.
+  const scriptErrors = output.split(/\r?\n/u).filter((line) => /PXJS\d{4}/u.test(line));
+  assert.deepEqual(scriptErrors, [], "no script errors");
 });
 
 async function listFiles(root: string): Promise<string[]> {

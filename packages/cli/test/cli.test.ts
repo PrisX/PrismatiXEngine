@@ -758,7 +758,11 @@ test("dev --route shows one registered UI screen instead of the title", async ()
 
   const unknown = run(["dev", value.root, "--preview-host", preview, "--once", "--route", "settings"]);
   assert.equal(unknown.status, 1);
-  assert.match(unknown.stderr, /--route settings names no uiEntryPoints route; this project registers title/u);
+  assert.match(unknown.stderr, /--route settings is the Player's built-in settings screen, which this project has not ejected; run prismatix eject ui settings/u);
+  assert.match(unknown.stderr, /This project's screens: title/u);
+  const missing = run(["dev", value.root, "--preview-host", preview, "--once", "--route", "credits"]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /--route credits names no uiEntryPoints route; this project registers title/u);
   const both = run(["dev", value.root, "--preview-host", preview, "--once", "--route", "title", "--at", "main:1"]);
   assert.equal(both.status, 1);
   assert.match(both.stderr, /mutually exclusive/u);
