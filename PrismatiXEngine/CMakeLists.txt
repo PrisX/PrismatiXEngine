@@ -577,21 +577,25 @@ else()
     target_compile_definitions(PrismatiXMediaTranscoder PRIVATE PRISMATIX_MEDIA_ENCODERS=0)
 endif()
 prismatix_configure_target(PrismatiXMediaTranscoder)
+prismatix_use_pch(PrismatiXMediaTranscoder PrismatiXPch)
 
 add_executable(PrismatiXPackager Applications/PackagerMain.cpp)
 target_link_libraries(PrismatiXPackager PRIVATE PrismatiXPackagerSDK PrismatiXRuntime
     PrismatiXMediaTranscoder)
 prismatix_configure_target(PrismatiXPackager)
+prismatix_use_pch(PrismatiXPackager PrismatiXPch)
 
 add_executable(PrismatiXPreviewHost Applications/PreviewHostMain.cpp)
 target_link_libraries(PrismatiXPreviewHost PRIVATE PrismatiXRuntime)
 prismatix_configure_target(PrismatiXPreviewHost)
+prismatix_use_pch(PrismatiXPreviewHost PrismatiXPch)
 if(WIN32)
     target_link_libraries(PrismatiXPreviewHost PRIVATE sapi)
 endif()
 add_executable(PrismatiXUiTypeManifest Applications/UiTypeManifestMain.cpp)
 target_link_libraries(PrismatiXUiTypeManifest PRIVATE PrismatiXRuntime)
 prismatix_configure_target(PrismatiXUiTypeManifest)
+prismatix_use_pch(PrismatiXUiTypeManifest PrismatiXPch)
 set(PRISMATIX_UI_TYPE_MANIFEST
     "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXUiTypeRegistry.json")
 add_custom_command(
@@ -630,6 +634,7 @@ install(DIRECTORY "${PRISMATIX_BUILTIN_UI_DIR}/"
 add_executable(PrismatiXInputKeyManifest Applications/InputKeyManifestMain.cpp)
 target_link_libraries(PrismatiXInputKeyManifest PRIVATE PrismatiXRuntime)
 prismatix_configure_target(PrismatiXInputKeyManifest)
+prismatix_use_pch(PrismatiXInputKeyManifest PrismatiXPch)
 set(PRISMATIX_INPUT_KEY_MANIFEST
     "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXInputKeyRegistry.json")
 add_custom_command(
@@ -657,6 +662,7 @@ install(FILES "${PRISMATIX_UI_TYPE_MANIFEST}"
 add_executable(PrismatiXSDKReference Applications/SDKReferenceMain.cpp)
 target_link_libraries(PrismatiXSDKReference PRIVATE PrismatiXSDK)
 prismatix_configure_target(PrismatiXSDKReference)
+prismatix_use_pch(PrismatiXSDKReference PrismatiXPch)
 set(PRISMATIX_SDK_REFERENCE
     "${CMAKE_CURRENT_BINARY_DIR}/PrismatiXSDKReference.md")
 add_custom_command(
@@ -1553,6 +1559,7 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     add_executable(PrismatiXRuntimeIrLoadBenchmark Tests/RuntimeIrLoadBenchmark.cpp)
     target_link_libraries(PrismatiXRuntimeIrLoadBenchmark PRIVATE PrismatiXRuntime)
     prismatix_configure_target(PrismatiXRuntimeIrLoadBenchmark)
+    prismatix_use_pch(PrismatiXRuntimeIrLoadBenchmark PrismatiXTestPch)
 
     add_executable(PrismatiXSoakTests Tests/SoakTests.cpp)
     target_link_libraries(PrismatiXSoakTests PRIVATE PrismatiXRuntime)
@@ -1587,6 +1594,18 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set_tests_properties(PrismatiX.Stress.CommercialMegaVN.Heavy PROPERTIES
                              LABELS "stress;heavy;commercial;packager;runtime;save;rollback;locale;soak"
                              TIMEOUT 1800)
+    endif()
+
+    # The stress programs and the load benchmark link the whole Runtime; a
+    # default build makes them only when their tests are on (the weekly job
+    # builds them by name), so an edit to the Runtime relinks three
+    # executables fewer. `cmake --build <dir> --target <name>` makes any of them.
+    if(NOT PRISMATIX_STRESS_TESTS AND NOT PRISMATIX_HEAVY_STRESS_TESTS)
+        set_target_properties(PrismatiXSoakTests PrismatiXCommercialMegaVNTortureTests
+                              PROPERTIES EXCLUDE_FROM_ALL ON)
+    endif()
+    if(NOT PRISMATIX_PERFORMANCE_TESTS)
+        set_target_properties(PrismatiXRuntimeIrLoadBenchmark PROPERTIES EXCLUDE_FROM_ALL ON)
     endif()
 
     # Every test program of the suites is registered; write each suite's main

@@ -495,7 +495,8 @@ To measure a project's pipeline, `node scripts/make-story-bench-project.mjs
 <dir>` writes a 100k-line project, `node scripts/bench-story-pipeline.mjs
 <dir>` times parseStory and the compile, and the engine's
 `PrismatiXRuntimeIrLoadBenchmark <artifact dir>` times the Player's load
-without a window.
+without a window (a build with `-DPRISMATIX_PERFORMANCE_TESTS=ON` makes it, or
+`cmake --build <build dir> --target PrismatiXRuntimeIrLoadBenchmark`).
 
 ### Output folders and progress
 
