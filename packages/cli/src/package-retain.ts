@@ -5,6 +5,7 @@ import {fingerprintFile, maxOutputMarkerBytes, outputOwnershipMarker,
   publishDirectory, publishedInputs, retainPublishedDirectoryIfMatching, verifiedPublishedInputs,
   type PublicationOptions, type PublishedInput} from "./output-safety.js";
 import {distributionDataRoot} from "./distribution-layout.js";
+import {playerRuntimeLibraries} from "./runtime-libraries.js";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export const packageProvenanceUri = "Package/cli-package-provenance.json";
@@ -38,12 +39,6 @@ function isDynamicLibrary(name: string): boolean {
   if (process.platform === "win32") return lower.endsWith(".dll");
   if (process.platform === "darwin") return lower.endsWith(".dylib");
   return /\.so(?:\.|$)/u.test(lower);
-}
-
-function copiedRuntimeLibrary(name: string): boolean {
-  const lower = name.toLowerCase();
-  return isDynamicLibrary(name) && lower !== "dxil.dll" &&
-    !lower.includes("spirv-cross") && !lower.startsWith("clang_rt.");
 }
 
 async function regularFile(path: string): Promise<boolean> {
@@ -111,10 +106,12 @@ export async function runtimeReplacementFiles(player: string): Promise<Map<strin
   const resolved = resolve(player);
   if (!await regularFile(resolved)) return undefined;
   const outputs = new Map<string, string>([[basename(resolved), resolved]]);
-  for (const entry of await readdir(dirname(resolved), {withFileTypes: true})) {
-    if (!copiedRuntimeLibrary(entry.name)) continue;
-    if (!entry.isFile() || entry.isSymbolicLink() || outputs.has(entry.name)) return undefined;
-    outputs.set(entry.name, join(dirname(resolved), entry.name));
+  // The libraries the Player loads, as the native Packager copies them.
+  const libraries = await playerRuntimeLibraries(resolved);
+  if (libraries === undefined) return undefined;
+  for (const name of libraries) {
+    if (outputs.has(name) || !await regularFile(join(dirname(resolved), name))) return undefined;
+    outputs.set(name, join(dirname(resolved), name));
   }
   const share = join(dirname(dirname(resolved)), "share", "PrismatiX");
   let shareInfo;

@@ -34,8 +34,32 @@ export function progress(value: Readonly<Record<string, unknown>>): void {
     ? {event: "progress", ...value} : value)}\n` : `${String(value.message)}\n`);
 }
 
+// When the last record of each phase went out, and at which count.
+const progressClock = new Map<string, {readonly time: number; readonly current: number}>();
+
+/** Interval between --json progress records of one phase: at most ten a second. */
+export const machineProgressIntervalMs = 100;
+
+/**
+ * Whether a record of `phase` at `current` is due. Steps report every input;
+ * this keeps --json to at most ten records a second per phase (and a
+ * terminal to one every 512 inputs or 2 s). A phase's first and last record
+ * always go out.
+ */
+export function progressDue(phase: string, current: number, total: number | undefined, done: boolean,
+  now = Date.now()): boolean {
+  const last = progressClock.get(phase);
+  const edge = current === 0 || done || (total !== undefined && current >= total) || last === undefined ||
+    current < last.current;
+  if (!edge && (machineOutput() ? now - last.time < machineProgressIntervalMs
+    : current - last.current < 512 && now - last.time < 2000)) return false;
+  progressClock.set(phase, {time: now, current});
+  return true;
+}
+
 export function buildProgress(phase: string, current: number, total: number | undefined,
-  bytes = 0, done = false, reuse?: {readonly files: number; readonly bytes: number}): void {
+  bytes = 0, done = false, reuse?: {readonly files: number; readonly bytes: number}, input?: string): void {
+  if (!progressDue(phase, current, total, done)) return;
   const labels: Readonly<Record<string, string>> = {
     load: "Loading project", compile: "Compiling Story and UI",
     copy: "Copying artifact inputs", "verify-existing": "Checking existing output",
@@ -55,6 +79,7 @@ export function buildProgress(phase: string, current: number, total: number | un
   progress({event: "progress", severity: "information", code: "PXCLI1102", phase,
     current, ...(total === undefined ? {} : {total}), bytes, done,
     ...(reuse === undefined ? {} : {reusedFiles: reuse.files, reusedBytes: reuse.bytes}),
+    ...(input === undefined ? {} : {input}),
     message: `${label}: ${count}${amount}${reused}${done ? " (done)" : ""}`});
 }
 
@@ -63,8 +88,8 @@ export function storyProgressReporter(): NonNullable<CompileProjectInput["onStor
   return (value) => {
     const {phase, globalCurrent: current, globalTotal: total} = value;
     const step = Math.max(1, Math.ceil(total / 20));
-    if (!machineOutput() && current !== 1 && current !== total &&
-        current - lastHumanReport[phase] < step) return;
+    if (machineOutput() ? !progressDue(`story-${phase}`, current, total, current === total)
+      : current !== 1 && current !== total && current - lastHumanReport[phase] < step) return;
     lastHumanReport[phase] = current;
     const label = value.cached ? "Reusing Story cache"
       : phase === "parse" ? "Parsing Story" : "Compiling Story";

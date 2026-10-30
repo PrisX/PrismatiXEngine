@@ -10,7 +10,7 @@ import {
   nativePlatformFiles, type ProjectDistribution, projectDistributionError, type ProjectDocument,
   type ProjectSigning, isNativeExtensionPlatform, validateDocument,
 } from "@prismatix/authoring-sdk";
-import {diagnostic, progress} from "../cli/diagnostics.js";
+import {diagnostic, progress, progressDue} from "../cli/diagnostics.js";
 import {writeStderr, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {resolveProjectPath} from "../cli/project-path.js";
@@ -300,12 +300,16 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       protectedPaths = [location.projectPath, artifactRoot,
         ...["Story", "Assets", "Content", "Scripts", "Extensions"].map((name) => join(root, name))];
     }
-    const inputs = await publishedInputs(artifactRoot, (value) => progress({
-      event: "progress", severity: "information", code: "PXCLI1212",
-      phase: "scan-artifact", current: value.files, bytes: value.bytes, done: value.done,
-      message: `Scanning artifact: ${value.files} files, ` +
-        `${(value.bytes / 1024 ** 2).toFixed(1)} MiB indexed${value.done ? " (done)" : ""}`,
-    }));
+    const inputs = await publishedInputs(artifactRoot, (value) => {
+      if (!progressDue("scan-artifact", value.files, undefined, value.done)) return;
+      progress({
+        event: "progress", severity: "information", code: "PXCLI1212",
+        phase: "scan-artifact", current: value.files, bytes: value.bytes, done: value.done,
+        ...(value.input === undefined ? {} : {input: value.input}),
+        message: `Scanning artifact: ${value.files} files, ` +
+          `${(value.bytes / 1024 ** 2).toFixed(1)} MiB indexed${value.done ? " (done)" : ""}`,
+      });
+    });
     for (const required of ["project.pxproject", startScript, sourceMap]) {
       if (!inputs.some((input) => input.uri === required))
         throw new Error(`Compiled artifact is missing ${required}: ${artifactRoot}`);
@@ -507,12 +511,16 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
               .equals(previousManifestBytes))
           throw new Error("--previous-package manifest changed while packaging");
       }}),
-      onProgress: (value: {phase: string; files: number; bytes: number; done: boolean}) => progress({
-        event: "progress", severity: "information", code: "PXCLI1211",
-        phase: value.phase, current: value.files,
-        bytes: value.bytes, done: value.done,
-        message: `Checking distribution ${value.phase}: ${value.files} files, ` +
-          `${(value.bytes / 1024 ** 2).toFixed(1)} MiB${value.done ? " (done)" : ""}`}),
+      onProgress: (value: {phase: string; files: number; bytes: number; done: boolean; input?: string}) => {
+        if (!progressDue(value.phase, value.files, undefined, value.done)) return;
+        progress({
+          event: "progress", severity: "information", code: "PXCLI1211",
+          phase: value.phase, current: value.files,
+          bytes: value.bytes, done: value.done,
+          ...(value.input === undefined ? {} : {input: value.input}),
+          message: `Checking distribution ${value.phase}: ${value.files} files, ` +
+            `${(value.bytes / 1024 ** 2).toFixed(1)} MiB${value.done ? " (done)" : ""}`});
+      },
     };
     if (previousPackage === undefined && lineageCovered && planKey !== undefined &&
         await retainPackageIfMatching(

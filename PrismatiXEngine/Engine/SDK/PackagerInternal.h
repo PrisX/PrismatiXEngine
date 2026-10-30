@@ -9,6 +9,7 @@
 #include "Engine/SDK/PackageBranding.h"
 
 #include "Engine/Package/PackageManifest.h"
+#include "Engine/Package/RuntimeLibraries.h"
 
 #include <psa/crypto.h>
 #include <SDL3/SDL.h>

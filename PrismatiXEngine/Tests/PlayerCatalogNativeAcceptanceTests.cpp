@@ -913,11 +913,10 @@ int main(int argc, char* argv[]) {
 
         const auto packagedPlayer = output / player.filename();
 #if defined(_WIN32)
-        suite.Require(std::filesystem::is_regular_file(
-                          output / "SDL3_shadercross.dll") &&
-                          std::filesystem::is_regular_file(
-                              output / "dxcompiler.dll"),
-                      "packaged Player includes imported shader runtime libraries");
+        suite.Require(std::filesystem::is_regular_file(output / "SDL3.dll") &&
+                          !std::filesystem::exists(output / "SDL3_shadercross.dll") &&
+                          !std::filesystem::exists(output / "dxcompiler.dll"),
+                      "packaged Player ships its libraries without the Packager's shader compilers");
 #endif
         const auto launchDirectory = fixture.path / "UnrelatedWorkingDirectory";
         std::filesystem::create_directories(launchDirectory / "Save");

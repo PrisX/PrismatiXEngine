@@ -1850,6 +1850,46 @@ void TestRawAndNativeExtensions(px::test::Suite& suite) {
         suite.Expect(px::io::SameFile(px::PathFromUtf8(where), temp.path / "Plugins" / "native-demo").value_or(false),
                      "plugin_directory names the folder holding the library");
     }
+#if defined(_WIN32)
+    {
+        // Windows' loader maps no library more than MAX_PATH characters
+        // deep, as in a game installed in a deep folder; the host loads it
+        // through a short junction that it removes again.
+        auto deep = temp.path / "DeepPlugins";
+        for (int index = 1; deep.native().size() < 300; ++index)
+            deep /= "plugins-folder-" + std::to_string(index);
+        std::filesystem::create_directories(deep / "native-demo");
+        const auto library = std::filesystem::path(PRISMATIX_TEST_NATIVE_PLUGIN).filename();
+        std::filesystem::copy_file(temp.path / "Plugins" / "native-demo" / library,
+                                   deep / "native-demo" / library);
+        suite.Require((deep / "native-demo" / library).native().size() > 260,
+                      "the library lies more than MAX_PATH characters deep");
+        const auto junctions = [] {
+            std::size_t count = 0;
+            std::error_code error;
+            for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::temp_directory_path(), error))
+                if (entry.path().filename().native().starts_with(L"pxn-")) ++count;
+            return count;
+        };
+        const std::size_t junctionsBefore = junctions();
+        for (const char* name : {"native.has", "native.echo", "native.where"})
+            variables.SetValue(name, px::Variant(std::string()));
+        auto deepServices = services;
+        deepServices.nativePluginDirectories = {px::PathToUtf8(deep)};
+        {
+            px::script::JavaScriptHost host(deepServices);
+            suite.Require(host.LoadExtensionManifest("Content/Extensions/native-demo.pxextension"),
+                          "a native extension with a deep library loads");
+            suite.Expect(VariableText(variables, "native.has") == "true" &&
+                             VariableText(variables, "native.echo") == "3,2,1",
+                         "a library more than MAX_PATH characters deep loads and answers");
+            suite.Expect(px::io::SameFile(px::PathFromUtf8(VariableText(variables, "native.where")),
+                                          deep / "native-demo").value_or(false),
+                         "plugin_directory names the deep folder, not the junction");
+        }
+        suite.Expect(junctions() == junctionsBefore, "no junction is left in the temporary folder");
+    }
+#endif
     {
         px::script::JavaScriptHost host(services);
         suite.Require(host.LoadExtensionManifest("Content/Extensions/native-forged.pxextension"),

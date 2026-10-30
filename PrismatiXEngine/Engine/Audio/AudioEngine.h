@@ -130,9 +130,16 @@ public:
     explicit AudioEngine(io::VFS& vfs);
     ~AudioEngine();
 
+    // Where mixed audio goes. Device: an audio device, whose driver pulls
+    // and so advances playback on its own clock. FrameClock: no device; the
+    // mixer advances by AdvanceFrameClock, so nothing runs between frames
+    // (the WASM preview's memory surface, which has no audio output and
+    // whose host stops ticking while it is idle or paused).
+    enum class Output : std::uint8_t { Device, FrameClock };
+
     // `device`: a mixer an earlier engine let go of (DetachDevice), so a new
     // game in the same window keeps the audio device open.
-    bool Init(MIX_Mixer* device = nullptr);
+    bool Init(MIX_Mixer* device = nullptr, Output output = Output::Device);
     void Shutdown();
     // Shuts the engine down like Shutdown but leaves the audio device open
     // and returns it for the next engine's Init; nullptr when not running.
@@ -186,6 +193,12 @@ public:
     void StopBGM(int fadeMs = 0);
     // Per-frame upkeep (intro -> loop handoff). Cheap.
     void Update();
+    // FrameClock output only: mixes `seconds` of audio while a track plays,
+    // advancing positions, completions and the voice meter as a device
+    // would. Nothing is mixed while every track is stopped or paused.
+    void AdvanceFrameClock(double seconds);
+    // Whether any track is playing (not stopped or paused).
+    [[nodiscard]] bool AnyTrackPlaying() const;
     // Milliseconds until the next playback Update would notice ending (a
     // voice line, a sound awaited by handle, a music intro handing over to
     // its loop); nothing when only loops or nothing play. A Player that
@@ -311,6 +324,9 @@ private:
     int m_sampleRate = 48000;
 
     MIX_Mixer* m_mixer = nullptr;
+    Output m_output = Output::Device;
+    double m_pendingFrames = 0.0;   // FrameClock: fraction not yet mixed
+    std::vector<float> m_frameClockBuffer;
     std::array<MIX_Track*, 2> m_bgmTracks{ nullptr, nullptr };
     std::array<MIX_Audio*, 2> m_bgmAudio{ nullptr, nullptr };
     int m_bgmActive = 0;

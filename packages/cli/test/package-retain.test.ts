@@ -9,6 +9,7 @@ import {packageContentKey, packageRetentionKey, refreshRuntimePackageIfMatching,
   writePackageProvenance} from "../src/package-retain.js";
 import {outputOwnershipMarker, publishDirectory, publishedInputs,
   type PublicationOptions} from "../src/output-safety.js";
+import {syntheticElf} from "./synthetic-image.js";
 
 test("only native whole-shard reuse reports select owned archive fingerprints", () => {
   const previous = [
@@ -151,9 +152,14 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   const libraryName = process.platform === "win32" ? "codec.dll" :
     process.platform === "darwin" ? "codec.dylib" : "codec.so";
   const library = join(playerRoot, libraryName);
+  // The Player loads codec; the tool library beside it is never shipped.
+  const playerImage = (version: string) => syntheticElf([libraryName, "libc.so.6"], version);
+  const libraryImage = (version: string) => syntheticElf([], version);
   await writeFile(packager, "packager-v1");
-  await writeFile(player, "player-v1");
-  await writeFile(library, "library-v1");
+  await writeFile(player, playerImage("player-v1"));
+  await writeFile(library, libraryImage("library-v1"));
+  await writeFile(join(playerRoot, process.platform === "win32" ? "dxcompiler.dll" : "libdxcompiler.so"),
+    syntheticElf([]));
   await writeFile(join(share, "LICENSE"), "license-v1");
   await writeFile(join(share, "licenses", "component.txt"), "notice-v1");
   await publishDirectory({output: artifact, projectRoot, protectedPaths: []}, async stage => {
@@ -178,12 +184,15 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
     }
     await writePackageProvenance(stage, oldPlan, content, [...oldSources.keys()].sort());
   });
-  await writeFile(player, "player-v2");
-  await writeFile(library, "library-v2");
+  await writeFile(player, playerImage("player-v2"));
+  await writeFile(library, libraryImage("library-v2"));
   await writeFile(join(share, "LICENSE"), "license-v2");
   await rm(join(share, "licenses", "component.txt"));
   await writeFile(join(share, "licenses", "new-component.txt"), "notice-v2");
   const newSources = (await runtimeReplacementFiles(player))!;
+  assert.deepEqual([...newSources.keys()].filter(uri => !uri.startsWith("Notices/")).sort(),
+    [process.platform === "win32" ? "Player.exe" : "Player", libraryName].sort(),
+    "the refreshed runtime is the Player and the libraries it loads");
   const newPlan = (await packageRetentionKey(packager, player, artifact, request))!;
   assert.notEqual(newPlan, oldPlan);
   assert.equal(await packageContentKey(packager, artifact, request), content);
@@ -194,8 +203,8 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   assert.equal(await refresh(), true);
   assert.equal(await readFile(join(output, "Content.pdx"), "utf8"), "unchanged-content");
   assert.equal(await readFile(join(output, "Package", "manifest.json"), "utf8"), "unchanged-manifest");
-  assert.equal(await readFile(join(output, process.platform === "win32" ? "Player.exe" : "Player"), "utf8"), "player-v2");
-  assert.equal(await readFile(join(output, libraryName), "utf8"), "library-v2");
+  assert.deepEqual(await readFile(join(output, process.platform === "win32" ? "Player.exe" : "Player")), playerImage("player-v2"));
+  assert.deepEqual(await readFile(join(output, libraryName)), libraryImage("library-v2"));
   assert.equal(await readFile(join(output, "Notices", "LICENSE"), "utf8"), "license-v2");
   assert.equal(await readFile(join(output, "Notices", "licenses", "new-component.txt"), "utf8"), "notice-v2");
   await assert.rejects(readFile(join(output, "Notices", "licenses", "component.txt")), /ENOENT/u);
@@ -204,7 +213,7 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
 
   // Same-size tampering of the artifact must be detected before promotion.
   await writeFile(join(artifact, "asset.bin"), "asset-v2");
-  await writeFile(player, "player-v3");
+  await writeFile(player, playerImage("player-v3"));
   const artifactTamperPlan = (await packageRetentionKey(packager, player, artifact, request))!;
   const artifactTamperSources = (await runtimeReplacementFiles(player))!;
   await assert.rejects(refreshRuntimePackageIfMatching(publication, artifact, inputs,
@@ -212,7 +221,7 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
     () => packageRetentionKey(packager, player, artifact, request),
     () => packageContentKey(packager, artifact, request)), /modified|changed/u);
   assert.equal(await readFile(join(output, "Content.pdx"), "utf8"), "unchanged-content");
-  assert.equal(await readFile(join(output, process.platform === "win32" ? "Player.exe" : "Player"), "utf8"), "player-v2");
+  assert.deepEqual(await readFile(join(output, process.platform === "win32" ? "Player.exe" : "Player")), playerImage("player-v2"));
   await writeFile(join(artifact, "asset.bin"), "asset-v1");
 
   // An edited distribution is never silently overwritten by this fast path.
@@ -238,7 +247,7 @@ test("runtime refresh falls back for legacy provenance or changed content inputs
   const packager = join(packagerRoot, "Packager");
   const player = join(packagerRoot, "Player");
   await writeFile(packager, "packager-v1");
-  await writeFile(player, "player-v1");
+  await writeFile(player, syntheticElf([], "player-v1"));
   await publishDirectory({output: artifact, projectRoot, protectedPaths: []}, async stage => {
     await writeFile(join(stage, "asset.bin"), "asset-v1");
   });
@@ -253,7 +262,7 @@ test("runtime refresh falls back for legacy provenance or changed content inputs
     await mkdir(join(stage, "Package"));
     await writeFile(join(stage, "Content.pdx"), "package-payload");
     await writeFile(join(stage, "Package", "manifest.json"), "manifest");
-    await writeFile(join(stage, "Player"), "player-v1");
+    await writeFile(join(stage, "Player"), syntheticElf([], "player-v1"));
     await writePackageProvenance(stage, plan);
   });
   const refresh = (contentKey: string) => refreshRuntimePackageIfMatching(publication,

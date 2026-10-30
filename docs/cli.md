@@ -88,6 +88,16 @@ a friend, `pack` for other platforms, Android or the web, and `release` for what
 `--json` is read only before `--`: after `--`, every argument is a positional value.
 Short options take their value as the next argument (`-o dist`) or after `=` (`-o=dist`).
 
+## Progress records
+
+With `--json`, long steps write `progress` records on stderr: `phase`, `current`, `total` when known,
+`bytes`, `done` and a readable `message`. A step that works through inputs (`compare-unchanged`,
+`copy`, `transcode-scan`, `transcode`, `scan-artifact`, the output checks, and `story-parse` and
+`story-compile` per scene) reports each one, at most ten records a second per phase, naming it in
+`input` (story records: `sceneId` and `sourcePath`); the first and last record of a phase always
+appear. The Packager's own records, which `build` and `pack` pass on to stdout, follow the same rate,
+one per archive entry. New fields may appear; existing ones keep their meaning.
+
 ## Exit codes
 
 | Code | Meaning |

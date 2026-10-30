@@ -6,6 +6,7 @@
 #include "Engine/IO/OverlaySignature.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/Package/PackageManifest.h"
+#include "Engine/Package/RuntimeLibraries.h"
 #include "Engine/SDK/Packager.h"
 #include "Engine/Support/Utf8Path.h"
 
@@ -475,15 +476,14 @@ struct OwnedOverlayStage {
     }
 };
 
-bool PackagedRuntimeLibrary(const std::filesystem::path& path) {
+// A shared library by its file name, for files already in a distribution.
+// The Player's own set comes from its imports (PlayerRuntimeLibraries), the
+// same set the Packager copies.
+bool SharedLibraryName(const std::filesystem::path& path) {
     std::string name = px::PathToUtf8(path.filename());
     std::ranges::transform(name, name.begin(), [](const unsigned char byte) {
         return static_cast<char>(std::tolower(byte));
     });
-    if (name.find("shadercross") != std::string::npos ||
-        name.find("dxcompiler") != std::string::npos ||
-        name == "dxil.dll" || name.find("spirv-cross") != std::string::npos)
-        return false;
 #ifdef _WIN32
     return name.ends_with(".dll");
 #elif defined(__APPLE__)
@@ -491,6 +491,17 @@ bool PackagedRuntimeLibrary(const std::filesystem::path& path) {
 #else
     return name.ends_with(".so") || name.find(".so.") != std::string::npos;
 #endif
+}
+
+// The file names of the libraries the Player loads from its folder.
+std::optional<std::set<std::string>> PlayerLibraryNames(
+    const std::filesystem::path& playerExecutable) {
+    const auto derived = sdk::detail::PlayerRuntimeLibraries(playerExecutable);
+    if (!derived.Valid()) return std::nullopt;
+    std::set<std::string> names;
+    for (const auto& library : derived.libraries)
+        names.insert(px::PathToUtf8(library.filename()));
+    return names;
 }
 
 #ifdef _WIN32
@@ -525,16 +536,10 @@ std::optional<std::set<std::string>> StaticDistributionFileNames(
 
 std::optional<std::set<std::string>> PlayerRuntimeFileNames(
     const std::filesystem::path& playerExecutable) {
-    std::set<std::string> names{px::PathToUtf8(playerExecutable.filename())};
-    std::error_code error;
-    for (std::filesystem::directory_iterator iterator(
-             playerExecutable.parent_path(), error);
-         !error && iterator != std::filesystem::directory_iterator();
-         iterator.increment(error)) {
-        if (PackagedRuntimeLibrary(iterator->path()))
-            names.insert(px::PathToUtf8(iterator->path().filename()));
-    }
-    return error ? std::nullopt : std::optional{std::move(names)};
+    auto names = PlayerLibraryNames(playerExecutable);
+    if (!names) return std::nullopt;
+    names->insert(px::PathToUtf8(playerExecutable.filename()));
+    return names;
 }
 
 std::optional<LockedRuntimeInputs> LockRuntimeInputs(
@@ -576,7 +581,7 @@ bool RuntimeInputNamesStillMatch(
 }
 #endif
 
-// The Player and every runtime library beside it are the runtime the record
+// The Player and every runtime library it loads are the runtime the record
 // names, byte for byte.
 bool PlayerMatchesRecordedRuntime(
     const std::filesystem::path& playerExecutable,
@@ -588,18 +593,13 @@ bool PlayerMatchesRecordedRuntime(
         if (FingerprintRegularFile(directory / px::PathFromUtf8(library.file)) !=
             library.sha256)
             return false;
-    std::error_code error;
-    for (std::filesystem::directory_iterator iterator(directory, error);
-         !error && iterator != std::filesystem::directory_iterator();
-         iterator.increment(error)) {
-        if (!PackagedRuntimeLibrary(iterator->path())) continue;
-        const auto name = px::PathToUtf8(iterator->path().filename());
-        if (std::ranges::none_of(runtime.libraries, [&](const auto& library) {
-                return library.file == name;
-            }))
-            return false;
-    }
-    return !error;
+    const auto loaded = PlayerLibraryNames(playerExecutable);
+    if (!loaded) return false;
+    return std::ranges::all_of(*loaded, [&](const std::string& name) {
+        return std::ranges::any_of(runtime.libraries, [&](const auto& library) {
+            return library.file == name;
+        });
+    });
 }
 
 bool RuntimeInputsMatchBase(
@@ -622,26 +622,20 @@ bool RuntimeInputsMatchBase(
     if (expectedPlayer == baseFiles->end() ||
         FingerprintRegularFile(playerExecutable) != expectedPlayer->second)
         return false;
-    std::set<std::string> seenLibraries;
-    std::error_code error;
-    for (std::filesystem::directory_iterator iterator(
-             playerExecutable.parent_path(), error);
-         !error && iterator != std::filesystem::directory_iterator();
-         iterator.increment(error)) {
-        if (!PackagedRuntimeLibrary(iterator->path())) continue;
-        const auto name = px::PathToUtf8(iterator->path().filename());
+    const auto loaded = PlayerLibraryNames(playerExecutable);
+    if (!loaded) return false;
+    for (const auto& name : *loaded) {
         const auto expected = baseFiles->find(name);
         if (expected == baseFiles->end() ||
-            FingerprintRegularFile(iterator->path()) != expected->second)
+            FingerprintRegularFile(playerExecutable.parent_path() /
+                                   px::PathFromUtf8(name)) != expected->second)
             return false;
-        seenLibraries.insert(name);
     }
-    if (error) return false;
     for (const auto& [name, fingerprint] : *baseFiles) {
         (void)fingerprint;
         if (name.find('/') == std::string::npos &&
-            PackagedRuntimeLibrary(px::PathFromUtf8(name)) &&
-            !seenLibraries.contains(name))
+            SharedLibraryName(px::PathFromUtf8(name)) &&
+            !loaded->contains(name))
             return false;
     }
     return true;

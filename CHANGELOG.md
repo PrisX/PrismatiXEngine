@@ -372,6 +372,13 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- `--json` progress follows long steps input by input. Copying, comparing,
+  transcoding and checking an artifact report every file (in a new `input`
+  field) and Story compilation every scene, at most ten records a second per
+  phase with each phase's first and last always present, instead of one
+  record per 512 files or 2 seconds. The Packager reports every archive entry
+  at the same rate, so compressing large media no longer goes quiet for
+  minutes. Existing fields are unchanged ([cli.md](docs/cli.md#progress-records)).
 - Play starts faster: a development pack checks its tools by file identity
   instead of hashing them three times per start (0.5-1 s), the Player creates
   its speech voice only when self-voicing speaks, and stopping a process watch
@@ -511,6 +518,25 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Native extension libraries load on Windows from folders more than 260
+  characters deep, as in a game installed deep in a folder tree. Windows'
+  loader maps no library past MAX_PATH even in a longPathAware process, with
+  or without a `\\?\` path; the Player now loads such a library, and the
+  files beside it that it imports, through a short-lived junction in the
+  temporary folder and checks that it loaded the verified file.
+- An idle or paused WASM Preview on the memory surface (the Studio's) runs
+  nothing between ticks. Its audio went to SDL's dummy device, whose timer
+  fired about 48 times a second whether or not anything played; the mixer
+  now advances with the ticks instead (no device, no timer), and stops while
+  every track is stopped or paused.
+- Packed games no longer carry build tools. `pack` and `build` copied every
+  library beside the Player except a short deny list, so a game packed from
+  a build tree or an installed runtime shipped the DirectX Shader Compiler,
+  SDL_shadercross, Lua, the Vorbis encoder and the native-extension test
+  library. The Packager now ships exactly the libraries the Player imports,
+  directly or through each other (read from its PE, ELF or Mach-O tables),
+  and fails with PXPKG1309 when it cannot read them; overlays and the CLI's
+  runtime refresh compare the same set.
 - `create-overlay` works against a Windows game in the default layout. It
   compared the Player with the distribution's top-level executable, which is
   branded and sits in front of the `Engine/` folder that holds the runtime,

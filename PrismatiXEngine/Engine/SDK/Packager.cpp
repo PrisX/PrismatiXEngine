@@ -224,24 +224,6 @@ detail::PackageManifest BuildPackageManifest(const PackageRequest& request,
     return manifest;
 }
 
-bool RuntimeLibrary(const std::filesystem::path& path, const branding::LayoutPlatform platform) {
-    const std::string filename = Lower(px::PathToUtf8(path.filename()));
-    // Sanitizer runtimes sit beside instrumented test builds; no shipped
-    // binary loads them.
-    if (filename == "dxil.dll" ||
-        filename.find("spirv-cross") != std::string::npos ||
-        filename.starts_with("clang_rt."))
-        return false;
-    const std::string extension = Lower(px::PathToUtf8(path.extension()));
-    switch (platform) {
-        case branding::LayoutPlatform::Windows: return extension == ".dll";
-        case branding::LayoutPlatform::MacOS: return extension == ".dylib";
-        case branding::LayoutPlatform::Linux:
-            return extension == ".so" || px::PathToUtf8(path.filename()).find(".so.") != std::string::npos;
-        default: return false;
-    }
-}
-
 PackageRunResult Fail(const PackageRequest& request, const PackageEventSink& sink, std::string code, std::string message, const bool retryable = false) {
     PackageDiagnostic diagnostic{std::move(code), std::move(message), retryable};
     PackageEvent event;
@@ -393,9 +375,8 @@ bool PreparePackageContent(const PackageRequest& request,
             return false;
         }
         const auto& input = inputs[index];
-        if (!request.looseContent || index % 512 == 0)
-            EmitProgress(request, eventSink, "archive", index, inputs.size(),
-                         "Preparing " + input.input.uri);
+        EmitProgress(request, eventSink, "archive", index, inputs.size(),
+                     "Preparing " + input.input.uri);
         // Publishing defers source hashing until a verified read, archive
         // writing, or whole-shard reuse. JSON bytes also influence package
         // identity, so this read must match the declared fingerprint.
@@ -827,18 +808,14 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
     if (error) {
         return Fail(request, eventSink, "PXPKG1308", "Player executable could not be copied", true);
     }
-    std::vector<std::filesystem::path> libraries;
-    error.clear();
-    for (std::filesystem::directory_iterator iterator(request.playerExecutable.parent_path(), error); !error && iterator != std::filesystem::directory_iterator(); iterator.increment(error)) {
-        std::error_code entryError;
-        if (iterator->is_regular_file(entryError) && RuntimeLibrary(iterator->path(), TargetPlatform(request))) {
-            libraries.push_back(iterator->path());
-        }
+    // Only what the Player loads: its folder also holds the Packager's
+    // shader compilers and test libraries (Engine/Package/RuntimeLibraries.h).
+    auto runtimeLibraries = detail::PlayerRuntimeLibraries(request.playerExecutable);
+    if (!runtimeLibraries.Valid()) {
+        return Fail(request, eventSink, "PXPKG1309",
+                    "The Player's runtime libraries could not be determined: " + runtimeLibraries.error);
     }
-    if (error) {
-        return Fail(request, eventSink, "PXPKG1309", "Adjacent runtime libraries could not be enumerated", true);
-    }
-    std::sort(libraries.begin(), libraries.end());
+    const std::vector<std::filesystem::path> libraries = std::move(runtimeLibraries.libraries);
     for (const auto& library : libraries) {
         if (Cancelled(request)) {
             return Cancel(request, eventSink, "Packaging was cancelled while copying runtime libraries");

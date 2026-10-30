@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cctype>
+#include <set>
 #include <filesystem>
 #include <fstream>
 #include <cstdlib>
@@ -38,6 +40,7 @@
 #include "Engine/Runtime.h"
 #include "Engine/SDK/Packager.h"
 #include "Engine/Package/PackageManifest.h"
+#include "Engine/Package/RuntimeLibraries.h"
 #include "Engine/SDK/CharacterResources.h"
 #include "Engine/SDK/FontIntegrity.h"
 #include "Engine/SDK/GameCatalogResources.h"
@@ -59,6 +62,7 @@
 #include "Engine/UI/Widgets.h"
 #include "Tests/TestSupport/TestHarness.h"
 #include "Tests/TestSupport/CanonicalUiFixture.h"
+#include "Tests/TestSupport/SyntheticImage.h"
 
 namespace {
 
@@ -186,6 +190,33 @@ std::string RuntimeGameCatalog() {
     })";
 }
 
+// Libraries a Player's folder also holds that no game may ship: the
+// Packager's shader compilers, test plugins and sanitizer runtimes.
+const std::vector<std::string>& ToolLibraryNames() {
+#ifdef _WIN32
+    static const std::vector<std::string> names{
+        "dxcompiler.dll", "dxil.dll", "SDL3_shadercross.dll", "spirv-cross-c-shared.dll",
+        "PrismatiXTestNativePlugin.dll", "clang_rt.asan_dynamic-x86_64.dll"};
+#elif defined(__APPLE__)
+    static const std::vector<std::string> names{
+        "libdxcompiler.dylib", "libSDL3_shadercross.0.dylib", "libPrismatiXTestNativePlugin.dylib",
+        "libclang_rt.asan_osx_dynamic.dylib"};
+#else
+    static const std::vector<std::string> names{
+        "libdxcompiler.so", "libdxil.so", "libSDL3_shadercross.so.0", "libPrismatiXTestNativePlugin.so"};
+#endif
+    return names;
+}
+
+// Whether a shipped file is one of the libraries above, by name pattern.
+bool ToolOrTestLibrary(std::string name) {
+    std::ranges::transform(name, name.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const char* marker : {"dxcompiler", "dxil", "shadercross", "spirv", "glslang", "clang_rt",
+                               "testnativeplugin", "prismatixtest"})
+        if (name.find(marker) != std::string::npos) return true;
+    return false;
+}
+
 px::sdk::PackageRequest FixtureRequest(const std::filesystem::path& root, const std::filesystem::path& output) {
     px::sdk::PackageRequest request;
     request.requestId = "package-contract";
@@ -309,16 +340,22 @@ int main() {
         "source":"Characters/11111111-1111-4111-8111-111111111111.pxcharacter"
       }]
     })");
+    // The Player imports its runtime library (and late-runtime.dll, which
+    // the overlay tests add later); the tool and test libraries beside it
+    // are what a build tree or an installed runtime also holds.
 #ifdef _WIN32
-    Write(root / "Tools/PrismatiXPlayer.exe", "fake-player");
-    Write(root / "Tools/runtime-fixture.dll", "fake-runtime");
+    Write(root / "Tools/PrismatiXPlayer.exe",
+          px::test::SyntheticPeImage({"KERNEL32.dll", "runtime-fixture.dll", "late-runtime.dll"}));
+    Write(root / "Tools/runtime-fixture.dll", px::test::SyntheticPeImage({"KERNEL32.dll"}));
 #elif defined(__APPLE__)
-    Write(root / "Tools/PrismatiXPlayer", "fake-player");
-    Write(root / "Tools/libruntime-fixture.dylib", "fake-runtime");
+    Write(root / "Tools/PrismatiXPlayer", px::test::SyntheticMachOImage({"libruntime-fixture.dylib"}));
+    Write(root / "Tools/libruntime-fixture.dylib", px::test::SyntheticMachOImage({}));
 #else
-    Write(root / "Tools/PrismatiXPlayer", "fake-player");
-    Write(root / "Tools/libruntime-fixture.so", "fake-runtime");
+    Write(root / "Tools/PrismatiXPlayer", px::test::SyntheticElfImage({"libruntime-fixture.so", "libc.so.6"}));
+    Write(root / "Tools/libruntime-fixture.so", px::test::SyntheticElfImage({"libc.so.6"}));
 #endif
+    for (const auto& name : ToolLibraryNames())
+        Write(root / "Tools" / px::PathFromUtf8(name), px::test::SyntheticHostImage({}));
     Write(output / "previous-success.txt", "keep-on-failure");
 
     auto request = FixtureRequest(root, output);
@@ -560,7 +597,9 @@ int main() {
         suite.Require(plan.valid && !plan.resources.empty(),
                       "SDK can plan the complete package inventory without writing PDX");
         const auto result = px::sdk::RunPackager(request, [&](const auto& event) { events.push_back(event); });
-        suite.Require(result.Completed(), "SDK Packager completes");
+        suite.Require(result.Completed(), "SDK Packager completes" +
+                                              (result.diagnostics.empty() ? std::string{} :
+                                               ": " + result.diagnostics.front().code + " " + result.diagnostics.front().message));
         suite.Expect(plan.manifestJson == Read(output / "Package/manifest.json") &&
                          plan.contentIndexJson == Read(output / "Package/content-index.json"),
                      "planned manifest and content index exactly match a complete package");
@@ -578,6 +617,9 @@ int main() {
                                                       "libruntime-fixture.so"),
                      "adjacent runtime library is copied");
 #endif
+        for (const auto& name : ToolLibraryNames())
+            suite.Expect(!std::filesystem::exists(output / px::PathFromUtf8(name)),
+                         "a packed game ships no build-tool or test library: " + name);
         suite.Expect(!std::filesystem::exists(output / "previous-success.txt"), "successful promotion replaces the previous output");
         suite.Expect(!events.empty() && events.back().kind == px::sdk::PackageEventKind::Completed && events.back().inputCount == request.inputs.size(), "completion event reports the promoted artifact");
         const auto hasStructureProgress = [&](const std::uint64_t current) {
@@ -769,6 +811,96 @@ int main() {
         start->Activate();
         suite.Expect(startActions == 1,
                      "packaged UI document dispatches its authored Player Action");
+    });
+
+    suite.Run("RuntimeLibraries_AreThePlayersImportsOnly", [&] {
+        namespace detail = px::sdk::detail;
+        const auto images = fixture.path / "RuntimeLibraryImages";
+        std::filesystem::create_directories(images);
+        Write(images / "pe.exe", px::test::SyntheticPeImage({"KERNEL32.dll", "SDL3.DLL"}, {"Delayed.dll"}));
+        Write(images / "elf", px::test::SyntheticElfImage({"libSDL3.so.0", "libc.so.6"}));
+        Write(images / "macho", px::test::SyntheticMachOImage({"libSDL3.0.dylib"}));
+        Write(images / "text", "not an executable image");
+        const auto pe = detail::ReadImportedLibraries(images / "pe.exe");
+        const auto elf = detail::ReadImportedLibraries(images / "elf");
+        const auto macho = detail::ReadImportedLibraries(images / "macho");
+        suite.Expect(pe && pe->caseInsensitive &&
+                         pe->names == std::vector<std::string>{"KERNEL32.dll", "SDL3.DLL", "Delayed.dll"},
+                     "PE import and delay-import tables are read");
+        suite.Expect(elf && !elf->caseInsensitive &&
+                         elf->names == std::vector<std::string>{"libSDL3.so.0", "libc.so.6"},
+                     "ELF DT_NEEDED entries are read");
+        suite.Expect(macho && macho->names == std::vector<std::string>{"libSDL3.0.dylib"},
+                     "Mach-O dylib load commands are read by file name");
+        suite.Expect(!detail::ReadImportedLibraries(images / "text"),
+                     "a file that is no executable image has no import set");
+
+        // A Windows folder like a build tree's: the Player's libraries, found
+        // case-insensitively and transitively, beside tool and test ones.
+        const auto windows = fixture.path / "RuntimeLibraryWalk/Windows";
+        Write(windows / "Player.exe", px::test::SyntheticPeImage({"KERNEL32.dll", "SDL3.DLL"}, {"avcodec-62.dll"}));
+        Write(windows / "SDL3.dll", px::test::SyntheticPeImage({"KERNEL32.dll"}));
+        Write(windows / "avcodec-62.dll", px::test::SyntheticPeImage({"avutil-60.dll"}));
+        Write(windows / "avutil-60.dll", px::test::SyntheticPeImage({}));
+        Write(windows / "SDL3_shadercross.dll", px::test::SyntheticPeImage({"SDL3.dll", "dxcompiler.dll"}));
+        Write(windows / "dxcompiler.dll", px::test::SyntheticPeImage({}));
+        Write(windows / "PrismatiXTestNativePlugin.dll", px::test::SyntheticPeImage({}));
+        Write(windows / "clang_rt.asan_dynamic-x86_64.dll", "not even an image");
+        const auto walked = detail::PlayerRuntimeLibraries(windows / "Player.exe");
+        std::vector<std::string> walkedNames;
+        for (const auto& library : walked.libraries) walkedNames.push_back(px::PathToUtf8(library.filename()));
+        suite.Expect(walked.Valid() &&
+                         walkedNames == std::vector<std::string>{"SDL3.dll", "avcodec-62.dll", "avutil-60.dll"},
+                     "only libraries the Player loads, directly or through each other, are its runtime: " +
+                         walked.error);
+        const auto elfFolder = fixture.path / "RuntimeLibraryWalk/Linux";
+        Write(elfFolder / "Player", px::test::SyntheticElfImage({"libSDL3.so.0", "libm.so.6"}));
+        Write(elfFolder / "libSDL3.so.0", px::test::SyntheticElfImage({"libc.so.6"}));
+        Write(elfFolder / "libsdl3.so.0.extra", px::test::SyntheticElfImage({}));
+        Write(elfFolder / "libdxcompiler.so", px::test::SyntheticElfImage({}));
+        const auto linuxWalk = detail::PlayerRuntimeLibraries(elfFolder / "Player");
+        suite.Expect(linuxWalk.Valid() && linuxWalk.libraries.size() == 1 &&
+                         linuxWalk.libraries.front().filename() == "libSDL3.so.0",
+                     "ELF names match exactly");
+        Write(windows / "Broken.exe", px::test::SyntheticPeImage({"clang_rt.asan_dynamic-x86_64.dll"}));
+        suite.Expect(!detail::PlayerRuntimeLibraries(windows / "Broken.exe").Valid() &&
+                         !detail::PlayerRuntimeLibraries(images / "text").Valid(),
+                     "an unreadable Player or imported library fails instead of guessing");
+        const auto unreadableOutput = fixture.path / "Build/UnreadablePlayer";
+        auto unreadable = FixtureRequest(root, unreadableOutput);
+        unreadable.playerExecutable = images / "text";
+        const auto unreadableResult = px::sdk::RunPackager(unreadable);
+        suite.Expect(!unreadableResult.Completed() && !unreadableResult.diagnostics.empty() &&
+                         unreadableResult.diagnostics.front().code == "PXPKG1309" &&
+                         !std::filesystem::exists(unreadableOutput),
+                     "packing with a Player whose libraries cannot be read fails");
+
+#ifdef PRISMATIX_TEST_PLAYER_EXECUTABLE
+        // The real Player of this build, in a folder that also holds the
+        // Packager's and the tests' libraries.
+        const std::filesystem::path player = px::PathFromUtf8(PRISMATIX_TEST_PLAYER_EXECUTABLE);
+        const auto real = detail::PlayerRuntimeLibraries(player);
+        suite.Require(real.Valid(), "the built Player's runtime libraries are derived: " + real.error);
+        for (const auto& library : real.libraries)
+            suite.Expect(!ToolOrTestLibrary(px::PathToUtf8(library.filename())),
+                         "the built Player loads no tool or test library: " + px::PathToUtf8(library.filename()));
+        const auto realOutput = fixture.path / "Build/RealPlayerGame";
+        auto realRequest = FixtureRequest(root, realOutput);
+        realRequest.playerExecutable = player;
+        const auto realResult = px::sdk::RunPackager(realRequest);
+        suite.Require(realResult.Completed(), "the fixture packs with the built Player");
+        std::set<std::string> shipped;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(realOutput))
+            if (entry.is_regular_file()) shipped.insert(px::PathToUtf8(entry.path().filename()));
+        for (const auto& name : shipped)
+            suite.Expect(!ToolOrTestLibrary(name), "a game packed with the built Player ships no tool or test library: " + name);
+        for (const auto& library : real.libraries)
+            suite.Expect(shipped.contains(px::PathToUtf8(library.filename())),
+                         "a game packed with the built Player ships every library it loads: " +
+                             px::PathToUtf8(library.filename()));
+        std::error_code ignored;
+        std::filesystem::remove_all(realOutput, ignored);
+#endif
     });
 
     suite.Run("PackageOverlay_VerifiesExactBaseTargetAndChangedContent", [&] {
@@ -1354,7 +1486,7 @@ int main() {
                 const std::uint64_t, const std::uint64_t) {
                 if (phase == "plan-changed" && current == 0 &&
                     !addedAfterVerification) {
-                    Write(addedLibrary, "late runtime input");
+                    Write(addedLibrary, px::test::SyntheticPeImage({}));
                     addedAfterVerification = true;
                 }
             }, keyFile);
@@ -1511,7 +1643,8 @@ int main() {
                          legacyBranded.error.find("repack") != std::string::npos &&
                          !std::filesystem::exists(legacyBrandedPatch),
                      "a base without the runtime record compares its shipped files and says to repack");
-        Write(shippedPlayer, originalShippedPlayer);
+        // A Packager that wrote no record also shipped the Player unbranded.
+        Write(shippedPlayer, Read(targetRequest.playerExecutable));
         Write(shippedLibrary, originalShippedLibrary);
         const auto legacyPatch = fixture.path / "legacy-base-direct-overlay.pdx";
         const auto legacy = px::io::CreatePackageOverlayFromPlan(
@@ -1520,6 +1653,7 @@ int main() {
         suite.Expect(legacy.created,
                      "a base without the runtime record still accepts its unchanged Player: " +
                          legacy.error);
+        Write(shippedPlayer, originalShippedPlayer);
         auto otherRecord = *record;
         otherRecord.libraries.front().sha256 = std::string(64, '0');
         Write(runtimeRecord,
@@ -3206,10 +3340,10 @@ int main() {
         suite.Expect(!archive.Contains("Effects/dream-tone.frag.hlsl"),
                      "Player package does not contain injectable shader source");
 #ifdef _WIN32
-        suite.Expect(
-            Read(effectOutput / "SDL3_shadercross.dll") == "shadercross-runtime" &&
-                Read(effectOutput / "dxcompiler.dll") == "dxcompiler-runtime",
-            "Player package retains shadercross and its imported DXC runtime");
+        // Effects are compiled here; the Player only loads the artifacts.
+        suite.Expect(!std::filesystem::exists(effectOutput / "SDL3_shadercross.dll") &&
+                         !std::filesystem::exists(effectOutput / "dxcompiler.dll"),
+                     "Player package leaves out the Packager's shader compilers");
 #endif
         for (const auto& artifact : effect.artifacts) {
             const auto bytes = archive.Read(artifact.asset);

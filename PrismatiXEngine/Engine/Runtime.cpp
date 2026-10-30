@@ -166,7 +166,9 @@ bool Runtime::StartContent(MIX_Mixer* const audioDevice) {
         m_window.SetAspectRatio(static_cast<float>(m_config.logicalWidth) / static_cast<float>(m_config.logicalHeight));
     }
     m_audio = std::make_unique<audio::AudioEngine>(m_vfs);
-    m_audio->Init(audioDevice);
+    m_audio->Init(audioDevice, m_config.audioFollowsFrames
+                                   ? audio::AudioEngine::Output::FrameClock
+                                   : audio::AudioEngine::Output::Device);
     m_lifecycle.SetActions({
         .suspendMedia = [this] {
             if (m_audio) m_audio->SetSuspended(true);
@@ -373,6 +375,7 @@ bool Runtime::BeginFrame() {
         m_assets->BeginFrame();
     }
     if (m_audio) {
+        m_audio->AdvanceFrameClock(m_clock.DeltaSeconds());
         m_audio->Update();
     }
     {
