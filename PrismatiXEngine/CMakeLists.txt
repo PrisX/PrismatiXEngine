@@ -484,23 +484,33 @@ if(NOT EMSCRIPTEN)
 # PrismatiXPlayer is the shipped Player. PrismatiXPlayerQA is the same Player
 # with the QA IPC test interface (Applications/Player/QaIpc.h, driven by
 # `prismatix test`) compiled in; tests and QA packs use it, games never ship it.
+#
+# Both Players are the same program except for the translation units that read
+# PRISMATIX_QA_HOOKS. Those few (PlayerBoot, PlayerInit, PlayerMainLoop and
+# QaIpc) are compiled once per Player; every other Player source is compiled
+# once, into the PrismatiXPlayerCommon object library, and linked into both.
+# Common sources must not read PRISMATIX_QA_HOOKS (checked below at configure
+# time), so compiling them without the definition is the same code for both.
+set(PRISMATIX_PLAYER_COMMON_SOURCES
+    Applications/PlayerMain.cpp
+    Applications/Player/PlayerLocale.cpp
+    Applications/Player/PlayerSaves.cpp
+    Applications/Player/PlayerStartup.cpp
+    Applications/Player/PlayerScreens.cpp
+    Applications/Player/PlayerViewModels.cpp
+    Applications/Player/PlayerOptions.cpp
+    Applications/Player/PlayerFrame.cpp
+    Applications/Player/PlayerSettings.cpp
+    Applications/Player/PlayerActions.cpp
+)
+set(PRISMATIX_PLAYER_VARIANT_SOURCES
+    Applications/Player/PlayerBoot.cpp
+    Applications/Player/PlayerInit.cpp
+    Applications/Player/PlayerMainLoop.cpp
+    Applications/Player/QaIpc.cpp
+)
 function(prismatix_add_player target qa_hooks)
-    set(_player_sources
-        Applications/PlayerMain.cpp
-        Applications/Player/PlayerBoot.cpp
-        Applications/Player/PlayerInit.cpp
-        Applications/Player/PlayerLocale.cpp
-        Applications/Player/PlayerSaves.cpp
-        Applications/Player/PlayerStartup.cpp
-        Applications/Player/PlayerScreens.cpp
-        Applications/Player/PlayerViewModels.cpp
-        Applications/Player/PlayerOptions.cpp
-        Applications/Player/PlayerFrame.cpp
-        Applications/Player/PlayerMainLoop.cpp
-        Applications/Player/QaIpc.cpp
-        Applications/Player/PlayerSettings.cpp
-        Applications/Player/PlayerActions.cpp
-    )
+    set(_player_sources ${PRISMATIX_PLAYER_COMMON_SOURCES} ${PRISMATIX_PLAYER_VARIANT_SOURCES})
     if(ANDROID)
         # SDL's Java glue (SDLActivity) loads the game as libmain.so and
         # calls its SDL_main; see docs/shipping.md (Android). The shipped and QA Players
@@ -534,7 +544,31 @@ function(prismatix_add_player target qa_hooks)
                 ${PRISMATIX_ANDROID_SHARED_LIBRARIES} "${_player_dir}"
             VERBATIM)
     else()
-        add_executable(${target} ${_player_sources})
+        if(NOT TARGET PrismatiXPlayerCommon)
+            foreach(_source IN LISTS PRISMATIX_PLAYER_COMMON_SOURCES)
+                file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${_source}" _text)
+                if(_text MATCHES "PRISMATIX_QA_HOOKS|kQaHooks|PX_QA_ENV")
+                    message(FATAL_ERROR "${_source} reads PRISMATIX_QA_HOOKS, so it differs between "
+                        "PrismatiXPlayer and PrismatiXPlayerQA: move it to PRISMATIX_PLAYER_VARIANT_SOURCES "
+                        "in PrismatiXEngine/CMakeLists.txt")
+                endif()
+                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${_source}")
+            endforeach()
+            add_library(PrismatiXPlayerCommon OBJECT ${PRISMATIX_PLAYER_COMMON_SOURCES})
+            target_link_libraries(PrismatiXPlayerCommon PUBLIC PrismatiXRuntime)
+            if(MSVC)
+                # See /bigobj below.
+                target_compile_options(PrismatiXPlayerCommon PRIVATE /bigobj)
+            endif()
+            if(WIN32)
+                target_link_libraries(PrismatiXPlayerCommon PUBLIC sapi)
+            endif()
+            prismatix_configure_target(PrismatiXPlayerCommon)
+            prismatix_use_pch(PrismatiXPlayerCommon PrismatiXPch)
+        endif()
+        add_executable(${target} ${PRISMATIX_PLAYER_VARIANT_SOURCES})
+        target_link_libraries(${target} PRIVATE PrismatiXPlayerCommon)
+        prismatix_use_pch(${target} PrismatiXPch)
         if(WIN32 AND NOT qa_hooks)
             # A shipped game opens no console window: SDL_main provides
             # WinMain. PlayerMain.cpp attaches to a launching terminal's
