@@ -376,8 +376,11 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
     m_settings.language = std::move(locale);
     m_session->VM().SetCharacterLocale(m_settings.language);
     m_script = runtimePath;
-    // At boot too: the story loads while the rest of the game boots.
-    if (!replacingRunningProgram &&
+    // At boot too: the story loads while the rest of the game boots, once the
+    // extensions have registered their commands (StartBootPresentation starts
+    // it otherwise). Prepared earlier, an extension command would reach its
+    // handler as one untyped `value` instead of its parameters.
+    if (!replacingRunningProgram && m_extensionCommandsRegistered &&
         (m_appState == AppState::Title || m_appState == AppState::BootSplash) &&
         m_runtimePreloadPath != m_script)
         BeginRuntimeIrPreload();
