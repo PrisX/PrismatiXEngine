@@ -894,14 +894,21 @@ int main(int argc, char* argv[]) {
         px::progress::GameSettings startupSettings;
         startupSettings.keyboardBindings["screen.open.gallery"] =
             {galleryOverride};
-        std::filesystem::create_directories(output / "Save");
-        suite.Require(startupSettings.Save(
-                          (output / "Save/config.dat").string(), &startupKey),
-                      "encrypted settings can override an authored screen shortcut");
-        const auto originalPortableSettings = Read(output / "Save/config.dat");
         const auto userDataRoot = fixture.path / "IsolatedUserData";
         const auto userData = userDataRoot /
             ("Game " + px::crypto::Sha256Hex(startupManifest.manifest.gameId));
+        std::filesystem::create_directories(userData / "Save");
+        suite.Require(startupSettings.Save(
+                          (userData / "Save/config.dat").string(), &startupKey),
+                      "encrypted settings can override an authored screen shortcut");
+        // Each later launch starts from a fresh data root that the journey
+        // expects to hold the same remapped settings.
+        const auto seedSettings = [&](const std::filesystem::path& gameUserData) {
+            std::filesystem::create_directories(gameUserData / "Save");
+            suite.Require(startupSettings.Save(
+                              (gameUserData / "Save/config.dat").string(), &startupKey),
+                          "the remapped settings are seeded for a later launch");
+        };
 
         const auto packagedPlayer = output / player.filename();
 #if defined(_WIN32)
@@ -1028,7 +1035,7 @@ int main(int argc, char* argv[]) {
         px::progress::GameSettings persistedSettings;
         suite.Require(persistedSettings.Load(
                           (userData / "Save/config.dat").string(), &startupKey),
-                      "Player imports encrypted portable keyboard settings");
+                      "Player keeps its encrypted keyboard settings");
         suite.Expect(persistedSettings.keyboardBindings.at(
                          "screen.open.gallery") ==
                          std::vector<int>{galleryOverride},
@@ -1038,17 +1045,13 @@ int main(int argc, char* argv[]) {
                     px::WheelDirection::Down &&
                 persistedSettings.wheelBindings.at("backlog").direction ==
                     px::WheelDirection::Up,
-            "Player preserves default wheel actions when importing older settings without wheel bindings");
+            "Player preserves default wheel actions when loading settings without wheel bindings");
         suite.Expect(Read(unrelatedSave) == "unrelated-player-data" &&
                          !std::filesystem::exists(launchDirectory / "logs"),
                      "package launch never reads or writes the caller's persistence or logs");
-        suite.Expect(std::filesystem::is_regular_file(
-                         userData / ".portable-save-imported-v1") &&
-                         Read(output / "Save/config.dat") ==
-                             originalPortableSettings &&
-                         !std::filesystem::exists(output / "Save/profile.dat") &&
+        suite.Expect(!std::filesystem::exists(output / "Save") &&
                          !std::filesystem::exists(output / "logs"),
-                     "packaged Player imports old saves without writing new data into the distribution");
+                     "packaged Player writes no data into the distribution");
 
         // The second, cumulative update replaces the first as update.pdx.
         const auto activePatch = output / "Package/updates/update.pdx";
@@ -1061,6 +1064,7 @@ int main(int argc, char* argv[]) {
         const auto signedDataRoot = fixture.path / "SignedOverlayUserData";
         const auto signedUserData = signedDataRoot /
             ("Game " + px::crypto::Sha256Hex(startupManifest.manifest.gameId));
+        seedSettings(signedUserData);
         const auto signedLog = signedUserData / "logs/PrismatiXPlayer.log";
         const auto oldSave = userData / "Save/save_2.pxsav";
         suite.Require(std::filesystem::is_regular_file(oldSave),
@@ -1174,7 +1178,7 @@ int main(int argc, char* argv[]) {
         const auto migratedDataRoot = fixture.path / "MigratedOverlayUserData";
         const auto migratedUserData = migratedDataRoot /
             ("Game " + px::crypto::Sha256Hex(startupManifest.manifest.gameId));
-        std::filesystem::create_directories(migratedUserData / "Save");
+        seedSettings(migratedUserData);
         Write(migratedUserData / "Save/save_2.pxsav",
               originalLegacySlot);
         const auto migratedLog = migratedUserData / "logs/PrismatiXPlayer.log";
@@ -1198,9 +1202,10 @@ int main(int argc, char* argv[]) {
             unsignedPatch, activePatch,
             std::filesystem::copy_options::overwrite_existing);
         const auto rejectedDataRoot = fixture.path / "RejectedOverlayUserData";
-        const auto rejectedLog = rejectedDataRoot /
-            ("Game " + px::crypto::Sha256Hex(startupManifest.manifest.gameId)) /
-            "logs/PrismatiXPlayer.log";
+        const auto rejectedUserData = rejectedDataRoot /
+            ("Game " + px::crypto::Sha256Hex(startupManifest.manifest.gameId));
+        seedSettings(rejectedUserData);
+        const auto rejectedLog = rejectedUserData / "logs/PrismatiXPlayer.log";
         AutomatedChildProcess rejectedProcess;
         suite.Require(rejectedProcess.Start(packagedPlayer, launchDirectory,
                                             rejectedDataRoot),
