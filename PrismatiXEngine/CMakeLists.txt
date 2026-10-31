@@ -1479,17 +1479,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_TEST
             PrismatiX.Integration.Runtime.Accessibility.WindowsUIA)
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS
-            "integration;runtime;ui;accessibility;native;windows")
+            "integration;runtime;ui;accessibility;native;window;windows")
     elseif(APPLE)
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_TEST
             PrismatiX.Integration.Runtime.Accessibility.NSAccessibility)
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS
-            "integration;runtime;ui;accessibility;native;macos")
+            "integration;runtime;ui;accessibility;native;window;macos")
     else()
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_TEST
             PrismatiX.Integration.Runtime.Accessibility.ATSPI)
         set(PRISMATIX_PLATFORM_ACCESSIBILITY_LABELS
-            "integration;runtime;ui;accessibility;native;linux")
+            "integration;runtime;ui;accessibility;native;window;linux")
     endif()
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID PlatformAccessibility SOURCE Tests/Integration/PlatformAccessibilityIntegrationTests.cpp
@@ -1672,19 +1672,21 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         endif()
     endforeach()
 
-    # Every test without a gpu, graphics or video label runs headless: SDL's
+    # Every test without a gpu, graphics, video or window label runs headless: SDL's
     # dummy video and audio drivers, the software renderer and no SDL_GPU
     # device, for the test and every PreviewHost, Player or QA Player it
     # starts. No window opens and no GPU is touched, so the regular set runs
     # on a machine whose GPU is busy or absent. PRISMATIX_TEST_HEADLESS tells
     # a test to skip the few checks that need a GPU (their gpu-labelled entry
-    # runs them). Configure with -DPRISMATIX_TEST_HEADLESS=OFF to run the
-    # whole set on the machine's real video driver instead.
-    option(PRISMATIX_TEST_HEADLESS "Run tests without gpu/graphics/video labels headless" ON)
+    # runs them). A window label marks a test that needs a real OS window but
+    # no GPU, such as the platform accessibility bridges. Configure with
+    # -DPRISMATIX_TEST_HEADLESS=OFF to run the whole set on the machine's real
+    # video driver instead.
+    option(PRISMATIX_TEST_HEADLESS "Run tests without gpu/graphics/video/window labels headless" ON)
     if(PRISMATIX_TEST_HEADLESS)
         foreach(PRISMATIX_TEST IN LISTS PRISMATIX_REGISTERED_TESTS)
             get_test_property(${PRISMATIX_TEST} LABELS PRISMATIX_TEST_LABELS)
-            if(NOT PRISMATIX_TEST_LABELS MATCHES "(^|;)(gpu|graphics|video)(;|$)")
+            if(NOT PRISMATIX_TEST_LABELS MATCHES "(^|;)(gpu|graphics|video|window)(;|$)")
                 set_property(TEST ${PRISMATIX_TEST} APPEND PROPERTY ENVIRONMENT
                     "SDL_VIDEO_DRIVER=dummy" "SDL_RENDER_DRIVER=software"
                     "SDL_AUDIO_DRIVER=dummy" "SDL_GPU_DRIVER=none"
