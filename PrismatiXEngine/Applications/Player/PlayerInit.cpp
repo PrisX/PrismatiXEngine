@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <limits>
@@ -1006,6 +1007,16 @@ bool PlayerApp::ConnectGameUi() {
     for (const auto& path : titleImages.Value())
         titleRequests.push_back({path, graphics::AssetPreloadPriority::High});
     m_titlePreloadBatch = m_runtime.Assets().BeginTexturePreload(std::move(titleRequests));
+    // SDL's dummy and offscreen video drivers make no OS window, so there is
+    // nothing for a screen reader to attach to (headless tests and CI).
+    const char* videoDriver = SDL_GetCurrentVideoDriver();
+    if (videoDriver &&
+        (std::strcmp(videoDriver, "dummy") == 0 || std::strcmp(videoDriver, "offscreen") == 0)) {
+        PX_LOG_INFO("Player boot: no OS window ({} video driver); platform accessibility skipped",
+                    videoDriver);
+        PX_LOG_DEBUG("Player boot: typed UI templates registered");
+        return true;
+    }
     m_accessibilityAdapter = accessibility::CreatePlatformSemanticAdapter(
         m_runtime.GetWindow().Handle());
     if (!m_accessibilityAdapter) {
