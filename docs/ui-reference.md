@@ -497,6 +497,14 @@ a short message in `notice.text` (and, on a HUD with a `NoticePanel`, in its
 `player.saveUpdated` (it continues at its line, but an image or sound it
 showed is gone) replace the English wording.
 
+The same notice tells the player when a damaged file was replaced by its
+previous version (see [user data](shipping.md#packaged-player-user-data)):
+`player.saveRestoredPrevious` for a save ("This save was damaged. Its
+previous version was loaded.") and `player.profileRestoredPrevious` for the
+game progress ("Your game progress was damaged. Its previous version was
+loaded."). Like the strings above, they are optional; a locale that leaves
+them out shows the English wording.
+
 ## Sound settings
 
 A fresh install (and `settings.reset`) starts from the engine's volumes unless

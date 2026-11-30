@@ -21,7 +21,7 @@
 | Command | What it does |
 | --- | --- |
 | [`dev`](#prismatix-dev) | Live Preview that rebuilds and replays the story after every save |
-| [`validate`](#prismatix-validate) | Check Story, UI, catalog and resources without writing anything |
+| [`validate`](#prismatix-validate) | Check Story, UI, catalog and resources |
 | [`build`](#prismatix-build) | Build a playable game folder for this computer (or only the compiled artifact) |
 | [`run`, `play`](#prismatix-run) | Build the game and start the real Player (--dev: fast, for this computer) |
 | [`test`](#prismatix-test) | Run journey scripts against a packaged QA Player |
@@ -317,7 +317,7 @@ the writers edit the draft: a save on an unchanged line keeps resuming.
 
 ### prismatix validate
 
-Check Story, UI, catalog and resources without writing anything.
+Check Story, UI, catalog and resources.
 
 ```text
 prismatix validate [project] [options]
@@ -326,6 +326,8 @@ prismatix validate [project] [options]
 ```text
 Prints {valid, engineVersion, project, resourceFiles, ...} on stdout when the project is valid;
 diagnostics go to stderr. --target also checks the extensions against a build target, as pack does.
+New Story lines without a save ID are a warning here (and in dev); pack and release need them:
+run prismatix ids --sync --write first. It writes only its Story cache under .prismatix/cache.
 ```
 
 | Option | Description |
@@ -544,7 +546,8 @@ prismatix ids [project] --sync [--write] [--accept-removals]
 
 ```text
 Every executable Story line has a stable ID so saves keep loading across releases. --sync reviews
-the external .pxids.json maps after adding or removing lines (a dry run unless --write).
+the external .pxids.json maps after adding or removing lines (a dry run unless --write). validate and
+dev only warn about lines without IDs; pack and release fail until --sync --write has run.
 ```
 
 | Option | Description |

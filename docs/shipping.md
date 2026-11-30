@@ -13,6 +13,7 @@ importing an existing game, and the Android build.
 - [Save migration anchors](#save-migration-anchors)
 - [Augmenting a published artifact](#augmenting-a-published-artifact)
 - [Packaged Player user data](#packaged-player-user-data)
+- [Crash reports](#crash-reports)
 - [Testing with journeys](#testing-with-journeys)
 - [Tool versions and engine checkouts](#tool-versions-and-engine-checkouts)
 - [Importing stories from other formats](#importing-stories-from-other-formats)
@@ -813,6 +814,8 @@ wrote it, and its content or save version, do not matter.
 A save records its position by the stable IDs of the Story line it was on (see
 [keeping saves working while you edit](story-reference.md#keeping-saves-working-while-you-edit)),
 not by an instruction number, so edits elsewhere in the Story do not move it.
+`validate` and `dev` only warn (`PXSTORY1405`) about lines that have no ID
+yet; `pack` and `release` stop until you run `prismatix ids --sync --write`.
 When an update removed that line, the save continues a little earlier:
 
 1. If the last thing the player read was a choice, at the label it led to.
@@ -1219,6 +1222,33 @@ Persistence file path strings are interpreted as UTF-8, including Windows
 paths with non-ASCII user names. A `Save` entry in the folder the Player
 starts from is not read. `PrismatiXPlayer --inspect-save <path> --package
 <Package/manifest.json>` accepts an explicit save path.
+
+Each save slot, `autosave.pxsav`, `profile.dat` and `config.dat` may have a
+`.prev` file beside it: the previous version. The Player loads it only when
+the main file is damaged (empty, cut short, or it does not verify), after a
+power cut for example, and logs the warning `PXPERSIST6010`; a file that
+merely could not be read is never replaced by its `.prev`. The player sees a
+short notice (`player.saveRestoredPrevious` or `player.profileRestoredPrevious`;
+see the [UI reference](ui-reference.md)). A `.prev` moves, copies and is deleted
+with its slot and is never loaded without its main file. Moving a save onto an
+occupied slot swaps the two and drops both previous versions; a damaged save
+cannot be swapped until something has been saved over it.
+
+A file this build of the Player cannot read (from a newer release, for
+example) is kept as `<file>.unreadable.bak` before it is replaced; further
+ones are numbered `<file>.unreadable.1.bak` and so on. A save, settings or
+profile write only counts as done once it is on disk. `inspect-save` (and
+`--inspect-save`) may say that it is showing the previous version.
+
+## Crash reports
+
+When the Player crashes on Windows, macOS or Linux it leaves
+`logs/crash-<UTC time>-<process id>.log` in the game's user-data folder (and
+a `.dmp` of the same name beside it on Windows). The log names the engine
+version, the operating system, what the Player was doing, the Story file being
+played and the exception or signal; attach it to a bug report. The dump holds
+no save data. The web, Android and iOS builds have no such file: use the
+browser console, Android tombstones or the iOS crash logs instead.
 
 ## Frame rate and power
 

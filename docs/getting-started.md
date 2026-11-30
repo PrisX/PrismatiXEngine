@@ -222,6 +222,23 @@ lengths and the project itself, and says how to fix what it finds. Attach
 `LongPathsEnabled` if a project's files lie more than 260 characters deep
 (see [deep folders on Windows](shipping.md#deep-folders-on-windows)).
 
+Most mistakes come with a line under them saying what to do: `Did you mean
+yuki?`, the label or file to look in, or the command to run. Adding lines to
+the story only warns that they have no save ID yet (`PXSTORY1405`); run
+`prismatix ids --sync --write` before you `pack` or `release`, which stop until
+you do.
+
+`validate` also warns about pictures, sound and video that no Story, screen
+or character uses (`PXBUILD1140`), and about variables a Story reads that
+nothing sets (`PXBUILD1141`). To turn a warning off, list its code in
+`prismatix.json`:
+
+```json
+"ignoreWarnings": ["PXBUILD1140"]
+```
+
+Errors cannot be turned off.
+
 The terminal shows readable diagnostics by default. Pass `--json` for stable NDJSON codes, paths and source spans on stderr; preserve stderr for editor integrations. `PXSTORY1199` identifies an unknown Story command. Unknown options and invalid typed values fail. `dev --once` tests initial apply/play and shutdown, not an interactive editing session.
 
 Normal discovery uses the native package for your platform and architecture, `@prismatix/native-<platform>-<arch>` (for example `@prismatix/native-win32-x64`), which the CLI resolves from its own installation; the CLI lists every supported platform's package as an optional dependency of exactly its version, and pnpm and npm install only the one that matches. If it is missing, for example after installing with `--no-optional` or `--omit=optional`, or on an unsupported platform, the CLI names the package and how to reinstall; reinstall without that option (in a project, `pnpm install`). Do not install C++ build tools as an author workaround. Explicit `--runtime`, per-tool options and `PRISMATIX_*` overrides are developer diagnostics.

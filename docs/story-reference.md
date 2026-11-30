@@ -7,6 +7,7 @@ changing declarations; diagnostics name the line and the code (`PXSTORY…`).
 
 - [Scripts, labels and choices](#scripts-labels-and-choices)
 - [Keeping saves working while you edit](#keeping-saves-working-while-you-edit)
+- [One name for timing](#one-name-for-timing)
 - [Short forms and asset names](#short-forms-and-asset-names)
 - [Text](#text): styles, ruby, typewriter timing, NVL pages, staff roll, faces
 - [Macros](#macros)
@@ -41,7 +42,7 @@ changing declarations; diagnostics name the line and the code (`PXSTORY…`).
 
 An empty line ends speaker scope. Labels use `*name`; each `- text -> label` line is one choice (the long form is `[choice text="看看星星" goto=stars]`), and `[jump finish]` is short for `[jump target=finish]`.
 
-A generated project's adjacent `.pxids.json` keeps save identities without `[id ...]` in the prose. Prose rewrites retain their identities; for added or removed executable lines, review `prismatix ids <project> --sync` and then run `--sync --write`. Removing an old operation requires `--accept-removals` when writing the sidecar, after reviewing old saves and migration. Do not delete the Story's `; @prismatix-ids` marker or the sidecar. Changing routes, resources or variable schemas still requires a deliberate migration test against old saves. Identity stability does not by itself prove compatibility.
+A generated project's adjacent `.pxids.json` keeps save identities without `[id ...]` in the prose. Prose rewrites retain their identities. Added or removed lines are only a warning (`PXSTORY1405`) in `validate` and `dev`, which play them with temporary IDs; before `pack` or `release`, which fail until it is done, review `prismatix ids <project> --sync` and then run `--sync --write`. Removing an old operation requires `--accept-removals` when writing the sidecar, after reviewing old saves and migration. Do not delete the Story's `; @prismatix-ids` marker or the sidecar. Changing routes, resources or variable schemas still requires a deliberate migration test against old saves. Identity stability does not by itself prove compatibility.
 
 ## Keeping saves working while you edit
 
@@ -67,6 +68,16 @@ because the sidecar stores fingerprints, not the old prose. Test existing saves
 before shipping a revised story. For explicit cross-version anchor changes,
 see [save migration anchors](shipping.md#save-migration-anchors), including the sparse
 `map-or-preserve` policy for large Stories.
+
+## One name for timing
+
+`duration=` is how long a command takes, on every command that takes time:
+`[bg]`, `[image]`, `[transition]`, `[move]`, `[camera]`, `[effect]`, `[flash]`,
+`[shake]`, `[wait]`, `[credits]`, `[act]`, `[hud]` and the fade-out of `[bgm.stop]`,
+`[ambience.stop]` and `[se.stop]`. The older names still work: `time=` on
+`[act]` and `[hud]`, `fade=` on the stops (writing both is `PXSTORY1016`).
+Starting music or sound fades in with `fade=`, since its `duration` would
+read as how long it plays.
 
 ## Short forms and asset names
 
@@ -496,7 +507,7 @@ always return it to rest, so they never change its slot or saved placement:
 
 ```pxstory
 [act guide nod]
-[act guide jump size=30 time=250ms loop=2]
+[act guide jump size=30 duration=250ms loop=2]
 [act guide float loop=-1]
 @guide[act=hop] わっ！
 [act guide stop]
@@ -505,14 +516,14 @@ always return it to rest, so they never change its slot or saved placement:
 Presets are `hop`, `jump`, `startle`, `yawn`, `bow`, `nod`, `nods`,
 `tremble`, `shake-head`, `sway`, `float`, `wiggle`, `dip`, `lift`,
 `nudge-right`, `nudge-left`, `bob` and `waver`. `size` is pixels (percent
-for `startle`/`wiggle`, degrees for `sway`), `time` is one segment (at most
+for `startle`/`wiggle`, degrees for `sway`), `duration` is one segment (at most
 600s), `loop=-1` repeats until `[act alias stop]`, and `ease` is `linear`,
 `in`, `out` or `inout`. A looping action is saved and resumes after loading.
 The same presets play on the background and image layers (see below).
 `wiggle` stretches in anti-phase like Artemis ウゴウゴ: while the width
 shrinks by `size` percent the height grows by the same amount, and back.
 
-`[se.stop fade=500ms]` stops every playing sound effect, `[se.stop channel=2]`
+`[se.stop duration=500ms]` stops every playing sound effect (fading out over that time), `[se.stop channel=2]`
 only channel 2 (see below), and `[voice.stop]` stops the current voice.
 `[shake 300ms 5 target=window]` shakes only the message window layer instead
 of the Stage.
@@ -553,8 +564,8 @@ are `PXSTORY1156`.
 
 `[hud visible=false]` hides the message window and HUD until the next line
 shows them again; `[hud visible=true]` shows them at once. Both fade over
-200 ms unless `time=` says otherwise (`[hud visible=false time=1s]`, at most
-10 s, `time=0` switches instantly, as Artemis `msgoff`/`msgon time=`). The
+200 ms unless `duration=` says otherwise (`[hud visible=false duration=1s]`, at most
+10 s, `duration=0` switches instantly, as Artemis `msgoff`/`msgon time=`). The
 Story does not wait for the fade, and later automatic fades use 200 ms again.
 
 `bgm`, `ambience`, `se` and `voice` accept `volume=0..100`, the level of that
@@ -613,9 +624,9 @@ removes it:
 too: `bg` is the background and `image=` names a layer placed by `[image]`:
 
 ```pxstory
-[act bg shake-head size=10 time=100ms loop=-1]
+[act bg shake-head size=10 duration=100ms loop=-1]
 [image smoke fog x=-768 zoom=1.5 anchor=1728,540 z=11]
-[act image=smoke float size=100 time=5s loop=-1]
+[act image=smoke float size=100 duration=5s loop=-1]
 [act image=smoke stop]
 ```
 
@@ -792,6 +803,14 @@ creating:
 故事才剛開始。
 [endif]
 ```
+
+`[set]` takes a value, not a calculation: `[set affection=3]`. To count up or
+down, use `[add affection 1]` or `[add affection -1]`.
+
+A variable a Story reads (in `[if]`, a choice `if=` or `{name}`) that no
+`[set]`, `[add]`, `[input]` or screen ever sets is the warning `PXBUILD1141`:
+it always keeps its starting value. Projects with extension scripts are not
+checked, since a script can set any variable.
 
 Use `session` for story state that belongs to a checkpoint; use `profile` intentionally for cross-session progression. Do not treat profile unlocks or preferences as ordinary rollback variables.
 
