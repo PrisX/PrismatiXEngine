@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 
+import {closestName} from "./player-ui-contract.js";
 import {isSafeResourcePath} from "./resources.js";
 
 /** Story commands whose resource arguments may use short, root-relative names. */
@@ -15,7 +16,9 @@ export type StoryAssetRoots = Readonly<Partial<Record<StoryAssetCategory, readon
 export type StoryAssetLookup =
   | {readonly kind: "resolved"; readonly path: string}
   | {readonly kind: "ambiguous"; readonly candidates: readonly string[]}
-  | {readonly kind: "missing"; readonly roots: readonly string[]};
+  | {readonly kind: "missing"; readonly roots: readonly string[];
+    /** The closest name a file under the roots goes by, for "did you mean". */
+    readonly nearest?: string};
 
 export interface StoryAssetIndex {
   /** Changes whenever a root or a file visible through a root changes. */
@@ -112,7 +115,10 @@ export function createStoryAssetIndex(roots: StoryAssetRoots,
             : {kind: "ambiguous", candidates: [...matches].sort()};
         }
       }
-      return {kind: "missing", roots: indexes.map((index) => index.root)};
+      const nearest = closestName(name,
+        indexes.flatMap((index) => [...index.levels[3]!.keys(), ...index.levels[2]!.keys()]), 2);
+      return {kind: "missing", roots: indexes.map((index) => index.root),
+        ...(nearest === undefined ? {} : {nearest})};
     },
   };
 }

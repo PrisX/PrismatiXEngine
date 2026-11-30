@@ -469,3 +469,76 @@ test("scene=next follows the story index order and ends the story after the last
     operation.text === "Named next.")).reverse().find((operation) => operation.kind === "label");
   assert.equal(introJump?.arguments.target, nextEntry?.arguments.target);
 });
+
+const threeScenes: StoryIndexDocument = {
+  format: "PrismatiXStoryIndex", schemaRevision: 1, id: "three", entryScene: "s1",
+  chapters: [{id: "c", title: "C", scenes: ["s1", "s2", "s3"]}],
+  scenes: [
+    {id: "s1", sources: {en: "s1.pxstory"}},
+    {id: "s2", sources: {en: "s2.pxstory"}},
+    {id: "s3", sources: {en: "s3.pxstory"}},
+  ],
+};
+const threeSources = {
+  "s1.pxstory": "*begin\nOne.\n[jump scene=s2 target=start]\n",
+  "s2.pxstory": "*start\nTwo.\n[end]\n",
+  "s3.pxstory": "*solo\nThree.\n[end]\n",
+};
+
+test("a label change recompiles only the scenes whose program depends on it", () => {
+  const cache = new StoryProjectCompilationCache();
+  assert.equal(cache.compile({storyIndex: threeScenes, locale: "en", sourceFiles: threeSources}).valid, true);
+  const compiled = (sourceFiles: Record<string, string>) => {
+    const events: Array<{phase: string; sceneId: string; cached?: boolean}> = [];
+    const result = cache.compile({storyIndex: threeScenes, locale: "en", sourceFiles,
+      onProgress: (event) => events.push(event)});
+    assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+    assert.deepEqual(result.runtimeIr,
+      compileStoryProject({storyIndex: threeScenes, locale: "en", sourceFiles}).runtimeIr);
+    return events.filter((event) => event.phase === "compile")
+      .map((event) => [event.sceneId, event.cached === true]);
+  };
+  // A new label in a scene nobody jumps to: only that scene compiles again.
+  const extra = {...threeSources, "s3.pxstory": "*solo\nThree.\n*extra\n[end]\n"};
+  assert.deepEqual(compiled(extra), [["s1", true], ["s2", true], ["s3", false]]);
+  // A new label in a scene s1 jumps into: s1 compiles again too.
+  const more = {...extra, "s2.pxstory": "*start\nTwo.\n*more\n[end]\n"};
+  assert.deepEqual(compiled(more), [["s1", false], ["s2", false], ["s3", true]]);
+  // A label another scene repeats changes the repeating scenes only.
+  const repeated = {...more, "s3.pxstory": "*solo\nThree.\n*start\n[end]\n"};
+  assert.deepEqual(compiled(repeated), [["s1", true], ["s2", false], ["s3", false]]);
+});
+
+test("scene records store and reload one scene at a time", () => {
+  const cache = new StoryProjectCompilationCache();
+  assert.equal(cache.compile({storyIndex: threeScenes, locale: "en", sourceFiles: threeSources}).valid, true);
+  const first = cache.exportSceneChanges();
+  assert.deepEqual(first.locales.map((group) => [group.locale, group.scenes.length, group.removed]),
+    [["en", 3, []]]);
+  cache.markPersisted();
+  assert.deepEqual(cache.exportSceneChanges().locales, []);
+  const edited = {...threeSources, "s3.pxstory": "*solo\nEdited.\n[end]\n"};
+  assert.equal(cache.compile({storyIndex: threeScenes, locale: "en", sourceFiles: edited}).valid, true);
+  const changes = cache.exportSceneChanges();
+  assert.deepEqual(changes.locales[0]!.scenes.map((scene) => (scene as {id: string}).id), ["s3"]);
+
+  // A damaged record is skipped alone; the others are reused.
+  const records = first.locales[0]!.scenes.map((scene) => structuredClone(scene) as {id: string; source?: unknown});
+  records[0]!.source = 42;
+  const restored = new StoryProjectCompilationCache();
+  assert.equal(restored.importSceneRecords("en", first.locales[0]!.compileInputs, records), 2);
+  const events: Array<{phase: string; sceneId: string; cached?: boolean}> = [];
+  const reused = restored.compile({storyIndex: threeScenes, locale: "en", sourceFiles: threeSources,
+    onProgress: (event) => events.push(event)});
+  assert.equal(reused.valid, true, JSON.stringify(reused.diagnostics));
+  assert.deepEqual(events.filter((event) => event.phase === "compile")
+    .map((event) => [event.sceneId, event.cached === true]),
+    [["s1", false], ["s2", true], ["s3", true]]);
+  // Records compiled with other shared inputs are not reused.
+  const stale = new StoryProjectCompilationCache();
+  stale.importSceneRecords("en", "other inputs", first.locales[0]!.scenes);
+  events.length = 0;
+  stale.compile({storyIndex: threeScenes, locale: "en", sourceFiles: threeSources,
+    onProgress: (event) => events.push(event)});
+  assert.ok(events.filter((event) => event.phase === "compile").every((event) => event.cached !== true));
+});

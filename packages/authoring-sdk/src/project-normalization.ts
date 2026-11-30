@@ -60,6 +60,33 @@ export interface NormalizedProjectInput {
   readonly storyMacros?: readonly string[];
   /** Packaging branding; never serialized into project.pxproject. */
   readonly distribution?: ProjectDistribution;
+  /** Author-only warning codes the author turned off; never serialized into project.pxproject. */
+  readonly ignoreWarnings?: readonly string[];
+}
+
+/** A diagnostic code such as PXBUILD1140 or PXSTORY1253. */
+const diagnosticCode = /^PX[A-Z]+[0-9]{3,5}$/u;
+
+/** Returns a reason when an author-supplied `ignoreWarnings` value is malformed. */
+export function ignoreWarningsError(value: unknown): string | undefined {
+  return Array.isArray(value) && value.length <= 256 &&
+    value.every((code: unknown) => typeof code === "string" && diagnosticCode.test(code))
+    ? undefined : "ignoreWarnings must list warning codes such as PXBUILD1140";
+}
+
+/**
+ * The warning codes a manifest's author-only `ignoreWarnings` turns off.
+ * Errors are never ignored. A malformed list ignores nothing; the build
+ * reports it.
+ */
+export function ignoredWarningCodes(project: unknown): ReadonlySet<string> {
+  let value = project;
+  if (typeof value === "string") {
+    try { value = JSON.parse(value) as unknown; } catch { return new Set(); }
+  }
+  const list = object(value)?.ignoreWarnings;
+  return list === undefined || ignoreWarningsError(list) !== undefined ? new Set()
+    : new Set(list as readonly string[]);
 }
 
 /**
@@ -865,11 +892,17 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
   if (distributionError !== undefined)
     return {diagnostics: [issue("PXBUILD1065", distributionError, projectPath)], valid: false};
   const distribution = raw.distribution as ProjectDistribution | undefined;
+  const ignoreError = raw.ignoreWarnings === undefined ? undefined
+    : ignoreWarningsError(raw.ignoreWarnings);
+  if (ignoreError !== undefined)
+    return {diagnostics: [issue("PXBUILD1142", ignoreError, projectPath)], valid: false};
+  const ignoreWarnings = raw.ignoreWarnings as readonly string[] | undefined;
   const runtimeSource = {...raw};
   delete runtimeSource.resourceIncludes;
   delete runtimeSource.storyAssets;
   delete runtimeSource.storyMacros;
   delete runtimeSource.distribution;
+  delete runtimeSource.ignoreWarnings;
   const name = typeof raw.name === "string" ? raw.name : "PrismatiX Game";
   const projectId = typeof raw.id === "string" ? raw.id : identifier(name);
   const documents = Object.assign(Object.create(null) as Record<string, unknown>,
@@ -989,6 +1022,7 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
       ...(storyAssets === undefined ? {} : {storyAssets}),
       ...(storyMacros === undefined ? {} : {storyMacros}),
       ...(distribution === undefined ? {} : {distribution}),
+      ...(ignoreWarnings === undefined ? {} : {ignoreWarnings}),
     },
     diagnostics: validated.diagnostics,
     valid: true,

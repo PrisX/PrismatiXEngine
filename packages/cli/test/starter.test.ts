@@ -64,11 +64,17 @@ test("starter prepares a compilable branch story and preserves binary font/image
     assert.equal(rewritten.status, 0, rewritten.stdout + rewritten.stderr);
     await writeFile(storyPath, (await readFile(storyPath, "utf8")).replace(
       "故事從這裡開始。", "故事從這裡開始。\n這是新增的一句。"), "utf8");
+    // A beginner's new line is only a warning while writing...
     const unsynced = spawnSync(process.execPath,
       [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});
-    assert.equal(unsynced.status, 1);
-    assert.match(unsynced.stdout + unsynced.stderr, /PXSTORY1405/u);
-    assert.match(unsynced.stdout + unsynced.stderr, /--sync/u);
+    assert.equal(unsynced.status, 0, unsynced.stdout + unsynced.stderr);
+    assert.match(unsynced.stderr, /warning PXSTORY1405/u);
+    assert.match(unsynced.stderr, /prismatix ids --sync --write/u);
+    // ...but anything that ships still needs every save ID written.
+    const shipped = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "build", target,
+      "--artifact-only", "--output", join(target, ".prismatix", "strict-artifact")], {encoding: "utf8"});
+    assert.equal(shipped.status, 1, shipped.stdout + shipped.stderr);
+    assert.match(shipped.stderr, /error PXSTORY1405/u);
     const synced = spawnSync(process.execPath,
       [join(packageRoot, "dist/src/cli.js"), "ids", target, "--sync", "--write"], {encoding: "utf8"});
     assert.equal(synced.status, 0, synced.stdout + synced.stderr);

@@ -1,5 +1,6 @@
 import {canonicalJson} from "./canonical-json.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
+import {closestName} from "./player-ui-contract.js";
 import {assetIdFromReference, canonicalResourceReference} from "./resources.js";
 import {buildStoryMacroLibrary, expandStoryMacros, type StoryMacroLibrary} from "./story-macros.js";
 import {inspectTextMarkup} from "./story-text-markup.js";
@@ -61,13 +62,15 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   bgm: ["asset", "fade", "loop", "intro", "volume"],
   ambience: ["asset", "fade", "loop", "intro", "volume"],
   se: ["asset", "fade", "loop", "intro", "volume", "channel"],
-  "bgm.stop": ["fade"], "ambience.stop": ["fade"], "se.stop": ["fade", "channel"], "voice.stop": [],
-  act: ["character", "image", "preset", "size", "time", "loop", "ease"],
+  // duration= is every command's time; time= and the stops' fade= are older names.
+  "bgm.stop": ["fade", "duration"], "ambience.stop": ["fade", "duration"],
+  "se.stop": ["fade", "duration", "channel"], "voice.stop": [],
+  act: ["character", "image", "preset", "size", "duration", "time", "loop", "ease"],
   video: ["asset", "skippable"],
   timeline: ["timeline", "await", "speed"],
   motion: ["asset", "await", "speed"], "motion.stop": [],
   ui: ["route", "operation"],
-  hud: ["visible", "time"],
+  hud: ["visible", "duration", "time"],
   nvl: [], adv: [], "nvl.clear": [],
   auto: ["mode", "speed", "wait", "lock"], "skip.stop": [], "skip.disable": [], "skip.enable": [],
   unlock: ["kind", "id"],
@@ -720,6 +723,33 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     game = merged.game;
   }
   const variables = new Map((game?.variables ?? []).map((value) => [value.name, value]));
+  // Short fixes for the mistakes beginners make most; shown under the error.
+  const characterHint = (alias: string): string => {
+    const suggestion = closestName(alias, characters.keys(), 2);
+    if (suggestion !== undefined) return `Did you mean ${suggestion}?`;
+    const known = [...new Set([...characters.values()].map((character) =>
+      character.aliases[0] ?? character.id))];
+    return known.length === 0 ? `Add it with prismatix add character ${alias}`
+      : `Known characters: ${known.slice(0, 8).join(", ")}; add another with prismatix add character ${alias}`;
+  };
+  const expressionHint = (character: CharacterDocument, wanted: string): string => {
+    const names = character.expressions.flatMap((value) => [value.id, ...value.aliases]);
+    const suggestion = closestName(wanted, names, 2);
+    return suggestion !== undefined ? `Did you mean ${suggestion}?`
+      : `${character.aliases[0] ?? character.id} has ${character.expressions
+        .map((value) => value.aliases[0] ?? value.id).slice(0, 8).join(", ") || "no expressions"}`;
+  };
+  const labelHint = (target: string): string => {
+    const suggestion = closestName(target, labels.keys(), 2);
+    return suggestion !== undefined ? `Did you mean ${suggestion}?`
+      : `Add a label line *${target} where the story should continue`;
+  };
+  const variableHint = (name: string): string => {
+    const suggestion = closestName(name, variables.keys(), 2);
+    return suggestion !== undefined ? `Did you mean ${suggestion}?` : `Declare it with [var ${name}=0]`;
+  };
+  const withHint = (diagnostic: AuthoringDiagnostic, hint: string): AuthoringDiagnostic =>
+    ({...diagnostic, hint});
   const extensions = new Map<string, ExtensionCommand>();
   for (const extension of context.extensions ?? []) for (const command of extension.commands ?? []) extensions.set(command.id, command);
   const operations: RuntimeIrOperation[] = [];
@@ -752,9 +782,11 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
                !/\.[A-Za-z0-9]+$/u.test(authored)) {
       // A bare name is only meaningful through storyAssets roots; do not
       // silently reinterpret a typo as a file at the project root.
-      diagnostics.push(error("PXSTORY1160",
+      diagnostics.push({...error("PXSTORY1160",
         `No ${category} asset named ${authored} under ${lookup.roots.join(", ")}`,
-        argumentSpan ?? node.span));
+        argumentSpan ?? node.span), hint: lookup.nearest !== undefined
+        ? `Did you mean ${lookup.nearest}?`
+        : `Put the file in ${lookup.roots.join(" or ")}, or write its path from the project folder`});
       return undefined;
     }
     aliased ??= authored;
@@ -875,7 +907,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     const character = alias === undefined || messageWindow ? undefined : characters.get(alias);
     if (alias !== undefined && !messageWindow && (context.characters?.length ?? 0) > 0 &&
         character === undefined) {
-      diagnostics.push(error("PXSTORY1113", `Unknown character alias: ${alias}`, node.span));
+      diagnostics.push(withHint(error("PXSTORY1113", `Unknown character alias: ${alias}`, node.span),
+        characterHint(alias)));
       return undefined;
     }
     if (preset === undefined || !(storyActorActions as readonly string[]).includes(preset)) {
@@ -889,7 +922,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       return undefined;
     }
     if (options.time !== undefined && (durationMilliseconds(options.time) ?? Infinity) > 600_000) {
-      diagnostics.push(error("PXSTORY1172", "act time must be a duration of at most 600s", node.span));
+      diagnostics.push(error("PXSTORY1172", "act duration must be a duration of at most 600s", node.span));
       return undefined;
     }
     if (options.loop !== undefined && (!/^(?:-1|[1-9]\d{0,2}|1000)$/u.test(options.loop))) {
@@ -975,7 +1008,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       readonly asset?: string; readonly scale?: string; readonly y?: string}): Record<string, string> | undefined => {
     const character = characters.get(alias);
     if ((context.characters?.length ?? 0) > 0 && character === undefined) {
-      diagnostics.push(error("PXSTORY1113", `Unknown character alias: ${alias}`, node.span));
+      diagnostics.push(withHint(error("PXSTORY1113", `Unknown character alias: ${alias}`, node.span),
+        characterHint(alias)));
       return undefined;
     }
     const expression = authored.expression === undefined ? undefined
@@ -983,7 +1017,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         value.aliases.includes(authored.expression!) || value.name === authored.expression);
     let valid = true;
     if (authored.expression !== undefined && character !== undefined && expression === undefined) {
-      diagnostics.push(error("PXSTORY1114", `Unknown expression ${authored.expression} for ${alias}`, node.span));
+      diagnostics.push(withHint(error("PXSTORY1114", `Unknown expression ${authored.expression} for ${alias}`, node.span),
+        expressionHint(character, authored.expression)));
       valid = false;
     }
     const position = characterPosition(authored.position);
@@ -1024,7 +1059,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       const literal = node.literalSpeaker === true && character === undefined;
       if (!node.literalSpeaker && (context.characters?.length ?? 0) > 0 &&
           character === undefined)
-        diagnostics.push(error("PXSTORY1102", `Unknown character alias: ${node.name ?? ""}`, node.span));
+        diagnostics.push(withHint(error("PXSTORY1102", `Unknown character alias: ${node.name ?? ""}`, node.span),
+          characterHint(node.name ?? "")));
       const localizedName = context.locale === undefined ? undefined :
         character?.displayNames?.[context.locale];
       // `@alias[smile left voice=line042] text`: positional options are an
@@ -1088,7 +1124,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           : character?.expressions.find((value) => value.id === face || value.aliases.includes(face) ||
             value.name === face);
         if (face !== "none" && character !== undefined && faceExpression === undefined) {
-          diagnostics.push(error("PXSTORY1114", `Unknown expression ${face} for ${node.name ?? ""}`, node.span));
+          diagnostics.push(withHint(error("PXSTORY1114", `Unknown expression ${face} for ${node.name ?? ""}`, node.span),
+            expressionHint(character, face)));
           continue;
         }
         if (faceExpression !== undefined && faceExpression.faceAssetId === undefined &&
@@ -1129,14 +1166,28 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           effectParameters.set(name, argument);
           continue;
         }
-        diagnostics.push(error("PXSTORY1017",
-          `Unknown ${node.name} argument: ${name}`, argument.span));
+        const suggestion = closestName(name, allowed, 2);
+        diagnostics.push(withHint(error("PXSTORY1017",
+          `Unknown ${node.name} argument: ${name}`, argument.span), suggestion !== undefined
+          ? `Did you mean ${suggestion}=?`
+          : allowed.length === 0 ? `[${node.name}] takes no named arguments`
+          : allowed.length > 8 ? `docs/story-reference.md lists what [${node.name}] takes`
+          : `[${node.name}] takes ${allowed.map((value) => `${value}=`).join(", ")}`));
         unknown = true;
       }
       if (unknown) continue;
     }
     const positional = (index: number): string | undefined => stringValue(args.get(`$${index}`));
     const named = (name: string): string | undefined => stringValue(args.get(name));
+    // duration= and an older name for the same time: either one, not both.
+    const timing = (older: string): string | undefined | null => {
+      if (args.has("duration") && args.has(older)) {
+        diagnostics.push(error("PXSTORY1016",
+          `${node.name} takes duration= or ${older}=, not both`, args.get(older)!.span));
+        return null;
+      }
+      return named("duration") ?? named(older);
+    };
     // The project effect uniforms as the JSON `params` argument, or null
     // after reporting a value that is not one to four numbers or a colour.
     const effectParams = (): {params?: string} | null => {
@@ -1193,7 +1244,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             ? characters.get(authoredCharacter) : undefined;
           if (authoredCharacter !== undefined && authoredCharacter !== "" &&
               (context.characters?.length ?? 0) > 0 && character === undefined) {
-            diagnostics.push(error("PXSTORY1102", `Unknown character alias: ${authoredCharacter}`, node.span));
+            diagnostics.push(withHint(error("PXSTORY1102", `Unknown character alias: ${authoredCharacter}`, node.span),
+              characterHint(authoredCharacter)));
             break;
           }
           emit(node, "dialogue", {speaker: authoredSpeaker as string,
@@ -1433,7 +1485,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           break;
         }
         if (character === undefined) {
-          diagnostics.push(error("PXSTORY1113", `Unknown character alias: ${alias}`, node.span));
+          diagnostics.push(withHint(error("PXSTORY1113", `Unknown character alias: ${alias}`, node.span),
+            characterHint(alias)));
           break;
         }
         if (transition !== undefined && transition !== "true" && transition !== "false" && transition !== "auto") {
@@ -1474,7 +1527,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const authoredPosition = named("position");
         const position = characterPosition(authoredPosition);
         if (alias === undefined) diagnostics.push(error("PXSTORY1129", "move requires a character alias", node.span));
-        else if ((context.characters?.length ?? 0) > 0 && character === undefined) diagnostics.push(error("PXSTORY1130", `Unknown character alias: ${alias}`, node.span));
+        else if ((context.characters?.length ?? 0) > 0 && character === undefined) diagnostics.push(withHint(error("PXSTORY1130", `Unknown character alias: ${alias}`, node.span), characterHint(alias)));
         else if (authoredPosition !== undefined && position === undefined) diagnostics.push(error("PXSTORY1131", `Unknown character position: ${authoredPosition}; expected left, center, right, 1, 2, or 3`, node.span));
         else if ([authoredPosition, named("x"), named("y"), named("scale"), named("rotate")].every((value) => value === undefined)) diagnostics.push(error("PXSTORY1132", "move requires position, x, y, scale, or rotate", node.span));
         else if (named("rotate") !== undefined && !signedNumberPattern.test(named("rotate")!))
@@ -1541,7 +1594,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             unknownVariableSpan(node, condition.error, args.get("if")?.span, args.get("if")?.span ?? node.span)));
         else {
           checkInterpolation(node, named("text")!);
-          if (!labels.has(target)) diagnostics.push(error("PXSTORY1117", `Unknown choice target: ${target}`, node.span));
+          if (!labels.has(target)) diagnostics.push(withHint(error("PXSTORY1117",
+            `Unknown choice target: ${target}`, node.span), labelHint(target)));
           emit(node, "choiceOption", {text: named("text")!, target,
             ...(condition?.encoded === undefined ? {} : {condition: condition.encoded})}, named("text")!);
         }
@@ -1549,12 +1603,16 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       }
       case "jump":
         if (args.has("scene")) diagnostics.push(error("PXSTORY1215", "Cross-scene jump requires compileStoryProject; compileStory only resolves labels in one document", node.span));
-        else if (target === undefined || !labels.has(target)) diagnostics.push(error("PXSTORY1118", `Unknown jump target: ${target ?? ""}`, node.span));
+        else if (target === undefined || !labels.has(target)) diagnostics.push(withHint(error("PXSTORY1118",
+          `Unknown jump target: ${target ?? ""}`, node.span), target === undefined
+          ? "Write the label to jump to: [jump name]" : labelHint(target)));
         else emit(node, "jump", {target});
         break;
       case "call":
         if (args.has("scene")) diagnostics.push(error("PXSTORY1215", "Cross-scene call requires compileStoryProject; compileStory only resolves labels in one document", node.span));
-        else if (target === undefined || !labels.has(target)) diagnostics.push(error("PXSTORY1119", `Unknown call target: ${target ?? ""}`, node.span));
+        else if (target === undefined || !labels.has(target)) diagnostics.push(withHint(error("PXSTORY1119",
+          `Unknown call target: ${target ?? ""}`, node.span), target === undefined
+          ? "Write the label to call: [call name]" : labelHint(target)));
         else emit(node, "callFragment", {target});
         break;
       case "return": emit(node, "return", {}); break;
@@ -1575,8 +1633,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         }
         const descriptor = variableName === undefined ? undefined : variables.get(variableName);
         if (variableName === undefined || value === undefined) diagnostics.push(error("PXSTORY1121", "set requires a variable and value", node.span));
-        else if (game !== undefined && descriptor === undefined) diagnostics.push(error("PXSTORY1122", `Unknown game variable: ${variableName}`,
-          variableArgumentSpan(node, variableName)));
+        else if (game !== undefined && descriptor === undefined) diagnostics.push(withHint(error("PXSTORY1122",
+          `Unknown game variable: ${variableName}`, variableArgumentSpan(node, variableName)),
+          variableHint(variableName)));
         else {
           const parsed = decodeValue(value).value;
           const matches = descriptor === undefined || (descriptor.type === "integer" ? typeof parsed === "number" && Number.isInteger(parsed) : typeof parsed === descriptor.type);
@@ -1598,8 +1657,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         if (variableName === undefined || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(variableName))
           diagnostics.push(error("PXSTORY1420", "input needs var= naming a variable", node.span));
         else if (game !== undefined && descriptor === undefined)
-          diagnostics.push(error("PXSTORY1122", `Unknown game variable: ${variableName}`,
-            variableArgumentSpan(node, variableName)));
+          diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${variableName}`,
+            variableArgumentSpan(node, variableName)), variableHint(variableName)));
         else if (descriptor !== undefined && descriptor.type !== "string")
           diagnostics.push(error("PXSTORY1123", `input stores text, but ${variableName} is ${descriptor.type}`, node.span));
         else if (!/^\d+$/u.test(maxLength) || Number(maxLength) < 1 || Number(maxLength) > 256)
@@ -1619,8 +1678,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             !/^-?\d+$/u.test(amount) || !Number.isSafeInteger(Number(amount)))
           diagnostics.push(error("PXSTORY1150", "add requires a variable and a safe integer amount", node.span));
         else if (game !== undefined && descriptor === undefined)
-          diagnostics.push(error("PXSTORY1122", `Unknown game variable: ${variableName}`,
-            variableArgumentSpan(node, variableName)));
+          diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${variableName}`,
+            variableArgumentSpan(node, variableName)), variableHint(variableName)));
         else if (descriptor !== undefined && descriptor.type !== "integer")
           diagnostics.push(error("PXSTORY1151", `add requires an integer variable: ${variableName}`, node.span));
         else emit(node, "setVariable", {
@@ -1749,10 +1808,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           break;
         }
         const background = image === undefined && alias === "bg" && named("character") === undefined;
+        const time = timing("time");
+        if (time === null) break;
         const action = actionArguments(node,
           image !== undefined ? {image} : background ? {image: "$bg"} : {character: alias!}, preset, {
           ...(named("size") === undefined ? {} : {size: named("size")!}),
-          ...(named("time") === undefined ? {} : {time: named("time")!}),
+          ...(time === undefined ? {} : {time}),
           ...(named("loop") === undefined ? {} : {loop: named("loop")!}),
           ...(named("ease") === undefined ? {} : {ease: named("ease")!}),
         });
@@ -1766,7 +1827,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "se.stop": {
-        const fade = named("fade") ?? positional(0);
+        const timed = timing("fade");
+        if (timed === null) break;
+        const fade = timed ?? positional(0);
         const channel = named("channel");
         if (fade !== undefined && !validAudioDuration(fade))
           diagnostics.push(error("PXSTORY1146", "se.stop fade must be a nonnegative duration of at most 2147483647ms", node.span));
@@ -1811,7 +1874,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "skip.enable": emit(node, "skipControl", {op: "enable"}); break;
       case "bgm.stop":
       case "ambience.stop": {
-        const fade = named("fade") ?? positional(0);
+        const timed = timing("fade");
+        if (timed === null) break;
+        const fade = timed ?? positional(0);
         if (fade !== undefined && !validAudioDuration(fade))
           diagnostics.push(error("PXSTORY1146", `${node.name} fade must be a nonnegative duration of at most 2147483647ms`, node.span));
         else emit(node, node.name === "bgm.stop" ? "stopBgm" : "stopAmbience", {
@@ -1889,13 +1954,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "ui": emit(node, "ui", {route: named("route") ?? positional(0) ?? "", operation: named("operation") ?? "push"}); break;
       case "hud": {
         const visible = named("visible") ?? positional(0);
-        // time= is the open/close fade (Artemis msgon/msgoff time).
-        const time = named("time") ?? positional(1);
+        // duration= (or time=) is the open/close fade (Artemis msgon/msgoff time).
+        const timed = timing("time");
+        if (timed === null) break;
+        const time = timed ?? positional(1);
         if (visible !== "true" && visible !== "false")
           diagnostics.push(error("PXSTORY1152", "hud visible must be true or false", node.span));
         else if (time !== undefined && (!validAudioDuration(time) ||
                  (durationMilliseconds(time) ?? 0) > 10_000))
-          diagnostics.push(error("PXSTORY1153", "hud time must be a duration of at most 10s", node.span));
+          diagnostics.push(error("PXSTORY1153", "hud duration must be a duration of at most 10s", node.span));
         else emit(node, "hudVisibility", {visible, ...(time === undefined ? {} : {time})});
         break;
       }
@@ -2009,7 +2076,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       default: {
         const descriptor = extensions.get(node.name);
         if (descriptor === undefined) {
-          diagnostics.push(error("PXSTORY1199", `Unknown Story command: ${node.name}`, node.span));
+          const suggestion = closestName(node.name, [...builtinStoryCommands, ...extensions.keys()], 2);
+          diagnostics.push(withHint(error("PXSTORY1199", `Unknown Story command: ${node.name}`, node.span),
+            suggestion !== undefined ? `Did you mean [${suggestion}]?`
+              : "docs/story-reference.md lists every command"));
           break;
         }
         const normalized = normalizeExtensionArguments(node, descriptor, diagnostics);

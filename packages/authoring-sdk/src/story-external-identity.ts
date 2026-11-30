@@ -84,6 +84,8 @@ function fingerprint(node: StoryNode): string {
   return hash64(`${node.kind}\u0000${node.kind === "command" ? node.name ?? "" : ""}\u0000${node.raw.trim()}`);
 }
 
+const reviewIdentities = "Saved games find their place by these IDs: run prismatix ids --sync to see the changes, then prismatix ids --sync --write";
+
 function issue(code: string, message: string, path: string, node?: StoryNode): AuthoringDiagnostic {
   return {severity: "error", code, message, path,
     ...(node === undefined ? {} : {span: node.span})};
@@ -441,9 +443,9 @@ export function applyStoryIdentityMap(document: StoryDocument, value: unknown,
   if (document.nodes.some((node) => node.kind === "command" && node.name === "id"))
     diagnostics.push(issue("PXSTORY1404", "Story identity map cannot be combined with inline [id] directives", document.path));
   const nodes = document.nodes.filter(observable);
-  if (entries.length !== nodes.length) diagnostics.push(issue("PXSTORY1405",
+  if (entries.length !== nodes.length) diagnostics.push({...issue("PXSTORY1405",
     `Story identity map has ${entries.length} entries but source has ${nodes.length} operations; run prismatix ids <project> --sync to review additions/removals, then --sync --write to update the map`,
-    mapPath));
+    mapPath), hint: reviewIdentities});
   const currentFingerprints = nodes.map(fingerprint);
   const positions = new Map<string, number[]>();
   for (let index = 0; index < currentFingerprints.length; index += 1) {
@@ -458,14 +460,16 @@ export function applyStoryIdentityMap(document: StoryDocument, value: unknown,
     const node = nodes[index];
     if (node === undefined) continue;
     if (node.kind !== anchor.kind || (node.kind === "command" && node.name !== anchor.command)) {
-      diagnostics.push(issue("PXSTORY1408",
-        `Story operation ${index + 1} changed kind or command; review its saved identity`, document.path, node));
+      diagnostics.push({...issue("PXSTORY1408",
+        `Story operation ${index + 1} changed kind or command; review its saved identity`, document.path, node),
+        hint: reviewIdentities});
       continue;
     }
     if (currentFingerprints[index] !== anchor.fingerprint &&
         (positions.get(anchor.fingerprint) ?? []).some((position) => position !== index)) {
-      diagnostics.push(issue("PXSTORY1409",
-        `Story operation ${index + 1} appears to have moved; review its saved identity`, document.path, node));
+      diagnostics.push({...issue("PXSTORY1409",
+        `Story operation ${index + 1} appears to have moved; review its saved identity`, document.path, node),
+        hint: reviewIdentities});
       continue;
     }
     anchored.set(node, anchor.id === undefined ? {sourceId: anchor.sourceId!}

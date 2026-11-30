@@ -11,7 +11,8 @@ import {recordDevelopmentInputs} from "../dev-inputs.js";
 import {type TranscodedFile, transcodeMedia} from "../media-transcode.js";
 import {
   fingerprintFile, type InPlaceEntry, publishDirectory, type PublishedInput, publishedInputs,
-  retainPublishedDirectoryIfMatching, updateOwnedDirectoryInPlace, verifiedPublishedInputs,
+  rememberedFingerprint, retainPublishedDirectoryIfMatching, saveRememberedFingerprints,
+  updateOwnedDirectoryInPlace, verifiedPublishedInputs,
 } from "../output-safety.js";
 import {discoverRuntimeTool} from "../runtime-discovery.js";
 import {currentCompilerIdentity, loadStoryCompilationCache, saveStoryCompilationCache} from "../story-disk-cache.js";
@@ -39,6 +40,16 @@ function contentHash(content: string | Uint8Array): string {
   return hash.digest("hex");
 }
 
+/** Where a development build remembers the hashes of the project's media. */
+export function sourceFingerprintCache(root: string): string {
+  return join(root, ".prismatix", "cache");
+}
+
+/** A source file's SHA-256; with a development cache, reused while its identity is unchanged. */
+function sourceFingerprint(path: string, developmentCache: string | undefined): Promise<string> {
+  return developmentCache === undefined ? fingerprintFile(path) : rememberedFingerprint(path, developmentCache);
+}
+
 export interface BuildResult {readonly root: string; readonly artifact: BuildArtifact; readonly output: string; readonly dependencies: ReadonlySet<string>; readonly protectedPaths: readonly string[]}
 
 export interface ReusableArtifactInputs {
@@ -54,7 +65,9 @@ export interface ReusableArtifactInputs {
 export async function matchingArtifactFiles(loaded: LoadedProject, artifact: BuildArtifact,
   previousInputs: readonly PublishedInput[],
   transcoded?: ReadonlyMap<string, TranscodedFile>,
-  quickRoot?: string): Promise<ReadonlyMap<string, string> | undefined> {
+  quickRoot?: string,
+  /** A development build's sourceFingerprintCache. */
+  developmentCache?: string): Promise<ReadonlyMap<string, string> | undefined> {
   const generated = generatedFiles(artifact);
   const total = generated.length + artifact.dependencies.length;
   if (previousInputs.length !== total) return undefined;
@@ -92,7 +105,7 @@ export async function matchingArtifactFiles(loaded: LoadedProject, artifact: Bui
         const copy = await stat(projectFile(quickRoot, dependency.logicalPath)).catch(() => undefined);
         if (copy?.isFile() && copy.size === info.size && info.mtimeMs <= copy.mtimeMs) return old;
       }
-      if (await fingerprintFile(source) !== old.fingerprint) return undefined;
+      if (await sourceFingerprint(source, developmentCache) !== old.fingerprint) return undefined;
       return old;
     }));
     if (compared.some(value => value === undefined)) return undefined;
@@ -116,7 +129,12 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
    * no newer than its previous copy, with the same size, is reused without
    * re-hashing it, so editing one Story line does not re-read every file.
    */
-  quick = false): Promise<{readonly files: number; readonly bytes: number}> {
+  quick = false,
+  /**
+   * A development build's sourceFingerprintCache: a source whose size and
+   * modification time (file identity) are unchanged is not hashed again.
+   */
+  developmentCache?: string): Promise<{readonly files: number; readonly bytes: number}> {
   const generated = generatedFiles(artifact);
   const total = generated.length + artifact.dependencies.length;
   const readyDirectories = new Map<string, Promise<void>>();
@@ -189,7 +207,7 @@ export async function copyRuntimeInputs(loaded: LoadedProject, artifact: BuildAr
             if (copy?.isFile() && copy.size === sourceInfo.size && sourceInfo.mtimeMs <= copy.mtimeMs)
               return true;
           }
-          return await fingerprintFile(source) === previous.fingerprint;
+          return await sourceFingerprint(source, developmentCache) === previous.fingerprint;
         };
         if (await unchanged()) {
           try { await link(oldPath, destination); reused = true; }
@@ -396,6 +414,7 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   const inPlace = development && preflightInputs !== undefined && resolve(reuseRoot) === output &&
     pathWithin(join(loaded.root, ".prismatix"), output);
   const inputsRecord = development ? developmentInputsPath(output) : undefined;
+  const developmentCache = development ? sourceFingerprintCache(loaded.root) : undefined;
   if (inputsRecord !== undefined) await rm(inputsRecord, {force: true});
   const recordInputs = async (): Promise<void> => {
     if (inputsRecord === undefined) return;
@@ -419,7 +438,7 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   }
   if (preflightInputs !== undefined) {
     const matching = await matchingArtifactFiles(loaded, published, preflightInputs,
-      transcoded, development ? output : undefined);
+      transcoded, development ? output : undefined, developmentCache);
     if (matching !== undefined && await retainPublishedDirectoryIfMatching({
       output, projectRoot: loaded.root, protectedPaths,
       onProgress: value => buildProgress(value.phase, value.files, undefined,
@@ -483,9 +502,11 @@ export async function buildProject(projectArgument: string | undefined, outputAr
       value.bytes, value.done, undefined, value.input)}, async (staging) => {
     reused = await copyRuntimeInputs(loaded, published, staging, reuse,
       reuse !== undefined && resolve(reuse.root) === output ? linkedOutputFiles : undefined,
-      transcoded, development && reuse !== undefined && resolve(reuse.root) === output);
+      transcoded, development && reuse !== undefined && resolve(reuse.root) === output,
+      developmentCache);
   });
   buildProgress("publish", 1, 1, 0, true);
+  if (developmentCache !== undefined) await saveRememberedFingerprints(developmentCache);
   await saveStoryCompilationCache(loaded.root, effectiveStoryCompilationCache);
   await recordInputs();
   return {root: loaded.root, artifact: compiled.artifact, output, dependencies,

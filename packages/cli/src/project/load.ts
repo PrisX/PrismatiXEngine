@@ -4,7 +4,7 @@ import {existsSync, readdirSync, readFileSync} from "node:fs";
 import {lstat, readdir, readFile, realpath, stat} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {
-  type AuthoringDiagnostic, compileProject, type CompileProjectInput, type ExtensionManifest,
+  type AuthoringDiagnostic, compileProject, type CompileProjectInput, type ExtensionManifest, ignoredWarningCodes,
   type InputKeyRegistryMetadata, type SourceSpan, StoryProjectCompilationCache, type UiTypeRegistryMetadata,
 } from "@prismatix/authoring-sdk";
 import {invocation, resolvePath as resolve} from "../cli/io.js";
@@ -440,7 +440,13 @@ export async function loadInputKeyRegistry(runtimeHint?: string,
 export async function compileLoaded(loaded: LoadedProject, committedRevision?: number,
   registryOverride?: string, runtimeHint?: string, packagerPath?: string,
   onStoryProgress?: NonNullable<CompileProjectInput["onStoryProgress"]>,
-  storyCompilationCache?: StoryProjectCompilationCache, development = false) {
+  storyCompilationCache?: StoryProjectCompilationCache, development = false,
+  /**
+   * Story lines not yet in their .pxids.json map get temporary IDs and a
+   * PXSTORY1405 warning instead of failing (validate, dev and run --dev).
+   * Anything that ships keeps the default and fails until they are written.
+   */
+  provisionalStoryIds = development) {
   const uiTypeRegistry = await loadUiRegistry(registryOverride, runtimeHint, packagerPath);
   // A UI registry named on its own sits in a Runtime build directory, beside
   // the input key registry that directory also exports.
@@ -494,6 +500,7 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
     ...(committedRevision === undefined ? {} : {committedRevision}),
     // Playtests run before every translation has caught up with the Story.
     ...(development ? {untranslatedLocales: "default-locale" as const} : {}),
+    ...(provisionalStoryIds ? {unsyncedStoryIds: "provisional" as const} : {}),
     ...(uiTypeRegistry === undefined ? {} : {uiTypeRegistry}),
     ...(inputKeyRegistry === undefined ? {} : {inputKeyRegistry}),
     extensionBuilds: loaded.extensionBuilds});
@@ -520,6 +527,11 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
     warnings.push(...await glyphWarnings(result.artifact, loaded.locales,
       async (path) => readFile(projectFile(loaded.root, path)),
       {documents: loaded.documents, nodeSpans: loaded.uiNodeSpans}));
-  return warnings.length === 0 ? result
-    : {...result, diagnostics: [...result.diagnostics, ...warnings]};
+  // prismatix.json ignoreWarnings also covers the warnings the CLI adds.
+  const ignored = ignoredWarningCodes(loaded.project);
+  const kept = warnings.filter((item) => !ignored.has(item.code));
+  const diagnostics = ignored.size === 0 ? result.diagnostics
+    : result.diagnostics.filter((item) => item.severity !== "warning" || !ignored.has(item.code));
+  return kept.length === 0 && diagnostics === result.diagnostics ? result
+    : {...result, diagnostics: [...diagnostics, ...kept]};
 }

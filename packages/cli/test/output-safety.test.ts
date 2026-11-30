@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import {link, mkdtemp, mkdir, readFile, readdir, rm, rmdir, stat, symlink, writeFile} from "node:fs/promises";
+import {link, mkdtemp, mkdir, readFile, readdir, rm, rmdir, stat, symlink, utimes, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
-import {publishDirectory, publishedInputs, retainPublishedDirectoryIfMatching,
+import {fingerprintFile, publishDirectory, publishedInputs, rememberedFingerprint, saveRememberedFingerprints, retainPublishedDirectoryIfMatching,
   retirePublishedDirectory, outputOwnershipMarker,
   verifiedPublishedInputs,
   maxOutputMarkerBytes, type PublicationProgress} from "../src/output-safety.js";
@@ -462,4 +462,28 @@ test("remembered fingerprints never hide an edited output file", async t => {
   await writeFile(join(f.output, "game.bin"), "AGAIN");
   await assert.rejects(verifiedPublishedInputs(f.output), /unowned or modified/);
   assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "AGAIN");
+});
+
+test("development builds hash a media file again only when its size or time changes", async (t) => {
+  const {projectRoot} = await fixture(t);
+  const media = join(projectRoot, "bgm.ogg");
+  const cache = join(projectRoot, ".prismatix", "cache");
+  await writeFile(media, "first bytes");
+  // Whole seconds, so the time can be put back exactly.
+  const atime = new Date(1_700_000_000_000);
+  const mtime = new Date(1_700_000_000_000);
+  await utimes(media, atime, mtime);
+  const first = await rememberedFingerprint(media, cache);
+  assert.equal(first, await fingerprintFile(media));
+  // Same size and modification time: the remembered hash is used, the file is not read.
+  await writeFile(media, "other bytes");
+  await utimes(media, atime, mtime);
+  assert.equal(await rememberedFingerprint(media, cache), first);
+  // A real edit moves the modification time and is hashed again.
+  await utimes(media, atime, new Date(mtime.getTime() + 5000));
+  assert.equal(await rememberedFingerprint(media, cache), await fingerprintFile(media));
+  // The hashes are kept for the next dev session.
+  await saveRememberedFingerprints(cache);
+  const saved = JSON.parse(await readFile(join(cache, ".prismatix-fingerprints.json"), "utf8")) as Record<string, string>;
+  assert.ok(Object.values(saved).includes(await fingerprintFile(media)));
 });

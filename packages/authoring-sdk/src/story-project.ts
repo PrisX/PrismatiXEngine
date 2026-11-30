@@ -1,7 +1,9 @@
 import {compileStory, parseStory} from "./story.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
-import {applyStoryIdentityMap, storyRequiresIdentityMap} from "./story-external-identity.js";
+import {applyStoryIdentityMap, storyRequiresIdentityMap,
+  synchronizeStoryIdentityMap} from "./story-external-identity.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
+import {closestName} from "./player-ui-contract.js";
 import type {ProjectAssetDescriptor} from "./resources.js";
 import type {StoryAssetIndex} from "./story-assets.js";
 import type {StoryMacroLibrary} from "./story-macros.js";
@@ -81,6 +83,14 @@ export interface StoryProjectCompileContext {
   readonly storyMacros?: StoryMacroLibrary;
   /** Layered portrait descriptors `[face]` reads. */
   readonly portraits?: StoryPortraitIndex;
+  /**
+   * Lines added, removed or moved since a Story's `.pxids.json` map was last
+   * written. "error" (the default) fails the compile, as a release must.
+   * "provisional" gives them the IDs `prismatix ids --sync --write` would
+   * write and reports a PXSTORY1405 warning instead, for checks and
+   * playtests while the author is still writing.
+   */
+  readonly unsyncedStoryIds?: "error" | "provisional";
   readonly onProgress?: (event: StoryProjectProgress) => void;
 }
 
@@ -101,6 +111,7 @@ function storyCompilationSnapshot(context: StoryProjectCompileContext): StoryCom
     context.characters, context.game, context.extensions,
     context.resources, context.resourceAssets, context.storyAssets?.fingerprint,
     context.storyMacros?.fingerprint, context.portraits?.fingerprint,
+    context.unsyncedStoryIds ?? "error",
   ]);
   const sources = context.storyIndex.scenes.map((scene) => {
     const path = scene.sources[context.locale] ?? "";
@@ -124,19 +135,31 @@ interface SceneCompileSnapshot {
   readonly identityMap: string | undefined;
   readonly descriptor: string;
   readonly compileInputs: string;
-  readonly labels: string;
 }
 
 function sameSceneCompileSnapshot(left: SceneCompileSnapshot, right: SceneCompileSnapshot): boolean {
   return left.sourcePath === right.sourcePath && left.source === right.source &&
     left.identityMap === right.identityMap && left.descriptor === right.descriptor &&
-    left.compileInputs === right.compileInputs && left.labels === right.labels;
+    left.compileInputs === right.compileInputs;
 }
+
+/**
+ * The labels one scene's compiled program depends on: which of its own
+ * labels other scenes repeat (those get a scene prefix), and the label set
+ * of every scene its choice/jump/call lines name with scene= (null for a
+ * scene that does not exist). Labels added or renamed elsewhere leave the
+ * scene's cached program valid unless they change one of these.
+ */
+type SceneLabelKey = (references: readonly string[]) => string;
 
 interface CachedSceneCompilation {
   readonly snapshot: SceneCompileSnapshot;
   readonly labels: ReadonlySet<string>;
   readonly stubSourceIds: ReadonlySet<string>;
+  /** Scene ids this scene's flow lines name with scene=, sorted. */
+  readonly references: readonly string[];
+  /** SceneLabelKey(references) when the result was compiled. */
+  readonly labelKey: string;
   readonly result: StoryCompileResult;
 }
 
@@ -158,78 +181,159 @@ function validCachedResourceLocations(value: unknown, sourcePath: string,
   });
 }
 
+const sceneCacheFormat = "PrismatiXStorySceneCache/3";
+
+function stringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === "string");
+}
+
+/** One locale's cached scenes as exportScenes writes them. */
+export interface StorySceneCacheLocale {
+  readonly locale: string;
+  readonly compileInputs: string;
+  readonly scenes: readonly unknown[];
+}
+
 // Exact source strings are compared, so a short hash cannot reuse save
 // identities after a collision. Keep labels and compiled output, but never
 // retain parsed ASTs between builds: commercial projects can have hundreds of
 // thousands of nodes.
 class SceneCompilationCache {
   private readonly entries = new Map<string, Map<string, CachedSceneCompilation>>();
+  /** The shared compile inputs each locale was last compiled with. */
+  private readonly currentInputs = new Map<string, string>();
+  /** Scenes changed or removed since the last persistence, by locale. */
+  private readonly dirty = new Map<string, Set<string>>();
   private generation = 0;
   private persistedGeneration = 0;
 
   needsPersistence(): boolean { return this.generation !== this.persistedGeneration; }
-  markPersisted(): void { this.persistedGeneration = this.generation; }
+  markPersisted(): void {
+    this.persistedGeneration = this.generation;
+    this.dirty.clear();
+  }
+
+  private exportScene(id: string, entry: CachedSceneCompilation): unknown {
+    return {id, sourcePath: entry.snapshot.sourcePath, source: entry.snapshot.source,
+      identityMap: entry.snapshot.identityMap, descriptor: entry.snapshot.descriptor,
+      labels: [...entry.labels], stubSourceIds: [...entry.stubSourceIds],
+      references: entry.references, labelKey: entry.labelKey, result: entry.result};
+  }
+
+  private currentScenes(locale: string): [string, CachedSceneCompilation][] {
+    const inputs = this.currentInputs.get(locale);
+    return [...this.entries.get(locale) ?? []].filter(([, entry]) =>
+      entry.snapshot.compileInputs === inputs);
+  }
 
   exportSnapshot(): unknown {
-    return {format: "PrismatiXStorySceneCache/2", locales: [...this.entries].map(
-      ([locale, scenes]) => {
-        const latest = [...scenes.values()].at(-1)?.snapshot;
-        return {locale, compileInputs: latest?.compileInputs ?? "",
-          labels: latest?.labels ?? "", scenes: [...scenes].filter(([, entry]) =>
-            entry.snapshot.compileInputs === latest?.compileInputs &&
-            entry.snapshot.labels === latest?.labels).map(([id, entry]) => ({
-            id, sourcePath: entry.snapshot.sourcePath, source: entry.snapshot.source,
-            identityMap: entry.snapshot.identityMap, descriptor: entry.snapshot.descriptor,
-            labels: [...entry.labels], stubSourceIds: [...entry.stubSourceIds],
-            result: entry.result,
-          }))};
-      })};
+    return {format: sceneCacheFormat, locales: [...this.entries.keys()].map((locale) => ({
+      locale, compileInputs: this.currentInputs.get(locale) ?? "",
+      scenes: this.currentScenes(locale).map(([id, entry]) => this.exportScene(id, entry)),
+    }))};
+  }
+
+  /** Scenes changed since the last markPersisted, and the ids no longer cached. */
+  exportChanges(): {readonly format: string; readonly locales: readonly (StorySceneCacheLocale & {
+    readonly removed: readonly string[];
+  })[]} {
+    const locales = [...this.dirty].map(([locale, ids]) => {
+      const scenes = this.entries.get(locale);
+      const inputs = this.currentInputs.get(locale) ?? "";
+      const changed: unknown[] = [];
+      const removed: string[] = [];
+      for (const id of ids) {
+        const entry = scenes?.get(id);
+        if (entry === undefined || entry.snapshot.compileInputs !== inputs) removed.push(id);
+        else changed.push(this.exportScene(id, entry));
+      }
+      return {locale, compileInputs: inputs, scenes: changed, removed};
+    });
+    return {format: sceneCacheFormat, locales};
   }
 
   importSnapshot(value: unknown): void {
     const object = value as {format?: unknown; locales?: unknown};
-    if (object === null || object.format !== "PrismatiXStorySceneCache/2" ||
+    if (object === null || object.format !== sceneCacheFormat ||
         !Array.isArray(object.locales) || object.locales.length > 32)
       throw new Error("Invalid Story scene cache envelope");
     const entries = new Map<string, Map<string, CachedSceneCompilation>>();
+    const inputs = new Map<string, string>();
     for (const rawLocale of object.locales) {
-      const group = rawLocale as {locale?: unknown; compileInputs?: unknown;
-        labels?: unknown; scenes?: unknown};
+      const group = rawLocale as {locale?: unknown; compileInputs?: unknown; scenes?: unknown};
       if (group === null || typeof group.locale !== "string" ||
-          typeof group.compileInputs !== "string" || typeof group.labels !== "string" ||
+          typeof group.compileInputs !== "string" ||
           !Array.isArray(group.scenes) || group.scenes.length > 4096 ||
           entries.has(group.locale)) throw new Error("Invalid Story scene cache locale");
       const scenes = new Map<string, CachedSceneCompilation>();
       for (const rawScene of group.scenes) {
-        const scene = rawScene as {id?: unknown; sourcePath?: unknown; source?: unknown;
-          identityMap?: unknown; descriptor?: unknown; labels?: unknown;
-          stubSourceIds?: unknown; result?: unknown};
-        const result = scene?.result as StoryCompileResult | undefined;
-        if (scene === null || typeof scene.id !== "string" || scenes.has(scene.id) ||
-            typeof scene.sourcePath !== "string" || typeof scene.source !== "string" ||
-            (scene.identityMap !== undefined && typeof scene.identityMap !== "string") ||
-            typeof scene.descriptor !== "string" || !Array.isArray(scene.labels) ||
-            !scene.labels.every((label: unknown) => typeof label === "string") ||
-            !Array.isArray(scene.stubSourceIds) ||
-            !scene.stubSourceIds.every((id: unknown) => typeof id === "string") ||
-            result?.valid !== true || !Array.isArray(result.diagnostics) ||
-            !Array.isArray(result.runtimeIr?.operations) ||
-            !Array.isArray(result.sourceMap?.mappings) ||
-            !validCachedResourceLocations(result.resourceLocations,
-              scene.sourcePath, Buffer.byteLength(scene.source, "utf8")))
+        const scene = SceneCompilationCache.importScene(rawScene, group.compileInputs);
+        if (scene === undefined || scenes.has(scene[0]))
           throw new Error("Invalid Story scene cache entry");
-        scenes.set(scene.id, {snapshot: {sourcePath: scene.sourcePath,
-          source: scene.source, identityMap: scene.identityMap,
-          descriptor: scene.descriptor, compileInputs: group.compileInputs,
-          labels: group.labels}, labels: new Set(scene.labels),
-          stubSourceIds: new Set(scene.stubSourceIds), result});
+        scenes.set(scene[0], scene[1]);
       }
       entries.set(group.locale, scenes);
+      inputs.set(group.locale, group.compileInputs);
     }
     this.entries.clear();
+    this.currentInputs.clear();
+    this.dirty.clear();
     for (const [locale, scenes] of entries) this.entries.set(locale, scenes);
+    for (const [locale, value] of inputs) this.currentInputs.set(locale, value);
     this.generation = 0;
     this.persistedGeneration = 0;
+  }
+
+  /**
+   * Adds scenes stored separately (one record per scene). A damaged or
+   * foreign record is skipped on its own; the rest are still reused.
+   * Returns how many records were accepted.
+   */
+  importScenes(locale: string, compileInputs: string, records: readonly unknown[]): number {
+    let scenes = this.entries.get(locale);
+    if (this.currentInputs.get(locale) !== compileInputs) {
+      scenes = new Map();
+      this.entries.set(locale, scenes);
+      this.currentInputs.set(locale, compileInputs);
+    }
+    let accepted = 0;
+    for (const record of records) {
+      const scene = SceneCompilationCache.importScene(record, compileInputs);
+      if (scene === undefined) continue;
+      scenes!.set(scene[0], scene[1]);
+      accepted += 1;
+    }
+    return accepted;
+  }
+
+  private static importScene(value: unknown,
+    compileInputs: string): [string, CachedSceneCompilation] | undefined {
+    const scene = value as {id?: unknown; sourcePath?: unknown; source?: unknown;
+      identityMap?: unknown; descriptor?: unknown; labels?: unknown;
+      stubSourceIds?: unknown; references?: unknown; labelKey?: unknown; result?: unknown} | null;
+    const result = scene?.result as StoryCompileResult | undefined;
+    if (scene === null || typeof scene !== "object" || typeof scene.id !== "string" ||
+        typeof scene.sourcePath !== "string" || typeof scene.source !== "string" ||
+        (scene.identityMap !== undefined && typeof scene.identityMap !== "string") ||
+        typeof scene.descriptor !== "string" || !stringArray(scene.labels) ||
+        !stringArray(scene.stubSourceIds) || !stringArray(scene.references) ||
+        typeof scene.labelKey !== "string" ||
+        result?.valid !== true || !Array.isArray(result.diagnostics) ||
+        !Array.isArray(result.runtimeIr?.operations) ||
+        !Array.isArray(result.sourceMap?.mappings) ||
+        !validCachedResourceLocations(result.resourceLocations,
+          scene.sourcePath, Buffer.byteLength(scene.source, "utf8"))) return undefined;
+    return [scene.id, {snapshot: {sourcePath: scene.sourcePath, source: scene.source,
+      identityMap: scene.identityMap as string | undefined, descriptor: scene.descriptor,
+      compileInputs}, labels: new Set(scene.labels), stubSourceIds: new Set(scene.stubSourceIds),
+      references: scene.references, labelKey: scene.labelKey, result}];
+  }
+
+  private touch(locale: string, sceneId: string): void {
+    let ids = this.dirty.get(locale);
+    if (ids === undefined) this.dirty.set(locale, ids = new Set());
+    ids.add(sceneId);
+    this.generation += 1;
   }
 
   prune(locale: string, sceneIds: ReadonlySet<string>): void {
@@ -237,7 +341,7 @@ class SceneCompilationCache {
     if (scenes === undefined) return;
     for (const id of scenes.keys()) if (!sceneIds.has(id)) {
       scenes.delete(id);
-      this.generation += 1;
+      this.touch(locale, id);
     }
   }
 
@@ -253,24 +357,32 @@ class SceneCompilationCache {
       previous.snapshot.identityMap === identityMap ? previous.labels : undefined;
   }
 
-  compiled(locale: string, sceneId: string,
-    snapshot: SceneCompileSnapshot): CachedSceneCompilation | undefined {
+  compiled(locale: string, sceneId: string, snapshot: SceneCompileSnapshot,
+    labelKey: SceneLabelKey): CachedSceneCompilation | undefined {
     const previous = this.entries.get(locale)?.get(sceneId);
-    return previous !== undefined && sameSceneCompileSnapshot(previous.snapshot, snapshot)
-      ? previous : undefined;
+    return previous !== undefined && sameSceneCompileSnapshot(previous.snapshot, snapshot) &&
+      previous.labelKey === labelKey(previous.references) ? previous : undefined;
   }
 
-  remember(locale: string, sceneId: string, snapshot: SceneCompileSnapshot,
-    labels: ReadonlySet<string>, stubSourceIds: ReadonlySet<string>,
-    result: StoryCompileResult): void {
+  remember(locale: string, sceneId: string, entry: CachedSceneCompilation): void {
+    const result = entry.result;
     if (!result.valid || result.runtimeIr === undefined || result.sourceMap === undefined) return;
     let localeEntries = this.entries.get(locale);
     if (localeEntries === undefined) {
       localeEntries = new Map();
       this.entries.set(locale, localeEntries);
     }
-    localeEntries.set(sceneId, {snapshot, labels, stubSourceIds, result});
-    this.generation += 1;
+    if (this.currentInputs.get(locale) !== entry.snapshot.compileInputs) {
+      // Scenes compiled with other shared inputs cannot be reused again.
+      for (const [id, other] of localeEntries)
+        if (other.snapshot.compileInputs !== entry.snapshot.compileInputs) {
+          localeEntries.delete(id);
+          this.touch(locale, id);
+        }
+      this.currentInputs.set(locale, entry.snapshot.compileInputs);
+    }
+    localeEntries.set(sceneId, entry);
+    this.touch(locale, sceneId);
   }
 }
 
@@ -292,6 +404,23 @@ export class StoryProjectCompilationCache {
 
   /** Import an advisory cache. A damaged snapshot is rejected atomically. */
   importScenes(value: unknown): void { this.scenes.importSnapshot(value); }
+
+  /**
+   * The scenes compiled or dropped since the last markPersisted, for storage
+   * that keeps one record per scene and rewrites only what changed. Records
+   * have the shape exportScenes uses; `removed` lists ids to delete.
+   */
+  exportSceneChanges(): ReturnType<SceneCompilationCache["exportChanges"]> {
+    return this.scenes.exportChanges();
+  }
+
+  /**
+   * Adds one locale's scene records stored separately. Unlike importScenes,
+   * a damaged record is skipped alone. Returns how many were accepted.
+   */
+  importSceneRecords(locale: string, compileInputs: string, records: readonly unknown[]): number {
+    return this.scenes.importScenes(locale, compileInputs, records);
+  }
 
   needsPersistence(): boolean { return this.scenes.needsPersistence(); }
   markPersisted(): void { this.scenes.markPersisted(); }
@@ -340,11 +469,15 @@ interface ParsedScene {
   readonly identityMap: string | undefined;
   readonly document?: StoryDocument;
   readonly labels: ReadonlySet<string>;
+  /** Some lines carry provisional IDs (unsyncedStoryIds "provisional"). */
+  readonly provisionalIds?: boolean;
 }
 
 interface RewrittenScene {
   readonly document: StoryDocument;
   readonly stubSourceIds: ReadonlySet<string>;
+  /** Scene ids the flow lines name with scene=, sorted. */
+  readonly references: readonly string[];
 }
 
 function issue(code: string, message: string, location?: string | SourceSpan,
@@ -502,6 +635,7 @@ function rewriteScene(
 ): RewrittenScene {
   const diagnostics: AuthoringDiagnostic[] = [...document.diagnostics, ...extraDiagnostics];
   const externalTargets = new Set<string>();
+  const references = new Set<string>();
   const firstSpan = document.nodes[0]?.span ?? fallbackSpan(scene.path);
   const lastSpan = document.nodes.at(-1)?.span ?? firstSpan;
   const nodes: StoryNode[] = [
@@ -525,10 +659,12 @@ function rewriteScene(
 
     const flow = flowArguments(node);
     let targetSceneId = argumentText(flow.scene) ?? scene.descriptor.id;
+    if (flow.scene !== undefined) references.add(targetSceneId);
     // scene=next follows the story index, unless a scene is really named so.
     if (flow.scene !== undefined && targetSceneId === nextScene && !scenesById.has(nextScene)) {
       if (followingScene !== undefined) {
         targetSceneId = followingScene;
+        references.add(targetSceneId);
       } else if (node.name === "jump" && flow.target === undefined) {
         // After the last scene, jumping on ends the story.
         nodes.push({...node, raw: "[end]", name: "end", arguments: []});
@@ -543,8 +679,12 @@ function rewriteScene(
     }
     const targetScene = scenesById.get(targetSceneId);
     if (targetScene === undefined) {
-      diagnostics.push(issue("PXSTORY1304", `Unknown Story scene: ${targetSceneId}`,
-        flow.scene?.span ?? node.span, targetSceneId));
+      const suggestion = closestName(targetSceneId, scenesById.keys(), 2);
+      diagnostics.push({...issue("PXSTORY1304", `Unknown Story scene: ${targetSceneId}`,
+        flow.scene?.span ?? node.span, targetSceneId),
+        hint: suggestion === undefined
+          ? `Scenes are listed in the story index: ${[...scenesById.keys()].slice(0, 8).join(", ")}`
+          : `Did you mean scene=${suggestion}?`});
       // Point the node at a stub so the scene compiler does not report the
       // same mistake again under an internal target name.
       const stub = sceneEntryTarget(targetSceneId);
@@ -566,12 +706,15 @@ function rewriteScene(
       resolvedTarget = sceneEntryTarget(targetSceneId);
     } else {
       if (!targetScene.labels.has(authoredTarget)) {
-        diagnostics.push(issue(
+        const suggestion = closestName(authoredTarget, targetScene.labels, 2);
+        diagnostics.push({...issue(
           "PXSTORY1305",
           `Story scene ${targetSceneId} does not define label ${authoredTarget}`,
           flow.target?.span ?? node.span,
           `${targetSceneId}:${authoredTarget}`,
-        ));
+        ), hint: suggestion === undefined
+          ? `Add the label *${authoredTarget} to ${targetScene.path}, or leave the label out to start at the scene's beginning`
+          : `Did you mean ${suggestion}? The labels of ${targetSceneId} are in ${targetScene.path}`});
         externalTargets.add(sceneLabelTarget(targetSceneId, authoredTarget));
       }
       resolvedTarget = sceneLabelTarget(targetSceneId, authoredTarget);
@@ -596,27 +739,75 @@ function rewriteScene(
   return {
     document: {path: scene.path, nodes, diagnostics},
     stubSourceIds,
+    references: [...references].sort(),
   };
 }
 
+/**
+ * The Story with the IDs `prismatix ids --sync --write` would give its new or
+ * moved lines, and the PXSTORY1405 warning saying they are not written yet.
+ * Undefined when the map cannot be reconciled at all (a missing marker, a
+ * damaged map, parse errors): the caller then reports the strict errors.
+ */
+function provisionalIdentities(source: string, sourcePath: string, mapPath: string,
+  map: unknown): StoryDocument | undefined {
+  let synced = synchronizeStoryIdentityMap(source, map, {path: sourcePath, mapPath});
+  // Edits that need a person to look at them (a line moved or rewritten
+  // into another command) still play, with new IDs for those lines.
+  const review = !synced.valid;
+  if (review) synced = synchronizeStoryIdentityMap(source, map,
+    {path: sourcePath, mapPath, renew: true});
+  if (!synced.valid || synced.map === undefined) return undefined;
+  const document = applyStoryIdentityMap(parseStory(source, sourcePath), synced.map, mapPath);
+  if (document.diagnostics.some((item) => item.severity === "error")) return undefined;
+  const added = synced.addedOperations.length;
+  const removed = synced.removedOperations.length;
+  const first = synced.addedOperations[0]?.line;
+  const node = first === undefined ? undefined
+    : document.nodes.find((candidate) => candidate.span.start.line === first);
+  const counts = [added > 0 ? `${added} new` : "", removed > 0 ? `${removed} removed` : ""]
+    .filter((part) => part !== "").join(", ");
+  const warning: AuthoringDiagnostic = {severity: "warning", code: "PXSTORY1405",
+    message: `Story lines changed since their save IDs were written (${counts || "moved or rewritten"}); ` +
+      "checks and playtests use temporary IDs for them",
+    path: node?.span.path ?? sourcePath, ...(node === undefined ? {} : {span: node.span}),
+    hint: review
+      ? "Before you release, run prismatix ids --sync to review the changes, then prismatix ids --sync --write"
+      : removed > 0 ? "Before you release, check old saves, then run prismatix ids --sync --write --accept-removals"
+      : "Before you release, run prismatix ids --sync --write"};
+  return {...document, diagnostics: [...document.diagnostics, warning]};
+}
+
 function parseIndexedScene(source: string, sourcePath: string,
-  mapSource: string | undefined): {document: StoryDocument; labels: ReadonlySet<string>} {
+  mapSource: string | undefined, unsyncedStoryIds: "error" | "provisional" = "error"):
+  {document: StoryDocument; labels: ReadonlySet<string>; provisionalIds?: boolean} {
   let document = parseStory(source, sourcePath);
   const mapPath = `${sourcePath}.pxids.json`;
+  let provisionalIds = false;
   if (mapSource === undefined && storyRequiresIdentityMap(source)) {
     document = {...document, diagnostics: [...document.diagnostics,
       issue("PXSTORY1411", "Story requires its external identity map", mapPath)]};
   } else if (mapSource !== undefined) {
-    try { document = applyStoryIdentityMap(document, JSON.parse(mapSource) as unknown, mapPath); }
+    let map: unknown;
+    try { map = JSON.parse(mapSource) as unknown; }
     catch (error) {
       document = {...document, diagnostics: [...document.diagnostics,
         issue("PXSTORY1410", "Story identity map is not valid JSON", mapPath, String(error))]};
+    }
+    if (map !== undefined) {
+      const applied = applyStoryIdentityMap(document, map, mapPath);
+      const unsynced = applied.diagnostics.length > document.diagnostics.length &&
+        !document.diagnostics.some((item) => item.severity === "error");
+      const provisional = unsynced && unsyncedStoryIds === "provisional"
+        ? provisionalIdentities(source, sourcePath, mapPath, map) : undefined;
+      document = provisional ?? applied;
+      provisionalIds = provisional !== undefined;
     }
   }
   const labels = new Set(document.nodes
     .filter((node) => node.kind === "label" && node.name !== undefined)
     .map((node) => node.name as string));
-  return {document, labels};
+  return {document, labels, ...(provisionalIds ? {provisionalIds} : {})};
 }
 
 function compileStoryProjectInternal(context: StoryProjectCompileContext,
@@ -634,6 +825,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
   const seenSceneIds = new Set<string>();
   const reportParseOnDiscovery = sceneCache === undefined ||
     !sceneCache.hasEntries(context.locale);
+  const unsyncedStoryIds = context.unsyncedStoryIds ?? "error";
 
   for (const [index, descriptor] of context.storyIndex.scenes.entries()) {
     let cached = false;
@@ -668,7 +860,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
       } else {
         scenesById.set(descriptor.id, {descriptor, path: sourcePath,
           source, identityMap: mapSource,
-          ...parseIndexedScene(source, sourcePath, mapSource)});
+          ...parseIndexedScene(source, sourcePath, mapSource, unsyncedStoryIds)});
       }
     } finally {
       if (reportParseOnDiscovery)
@@ -704,9 +896,19 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
       context.storyAssets?.fingerprint, context.storyMacros?.fingerprint,
       context.portraits?.fingerprint,
     ]),
-    labels: JSON.stringify([...scenesById].map(([id, scene]) =>
-      [id, [...scene.labels].sort()])),
   };
+  const sortedLabels = new Map<string, readonly string[]>();
+  const labelsOf = (sceneId: string): readonly string[] | null => {
+    const scene = scenesById.get(sceneId);
+    if (scene === undefined) return null;
+    let labels = sortedLabels.get(sceneId);
+    if (labels === undefined) sortedLabels.set(sceneId, labels = [...scene.labels].sort());
+    return labels;
+  };
+  const labelKey = (scene: ParsedScene): SceneLabelKey => (references) => JSON.stringify([
+    labelsOf(scene.descriptor.id)?.filter((label) => duplicateLabels.has(label)) ?? [],
+    references.map((id) => [id, labelsOf(id)]),
+  ]);
   const sceneOrder = storySceneOrder(context.storyIndex);
   const sceneSnapshot = (scene: ParsedScene): SceneCompileSnapshot => ({
     sourcePath: scene.path,
@@ -729,9 +931,9 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
         if (scene === undefined || scene.descriptor !== descriptor) continue;
         if (scene.document === undefined &&
             sceneCache?.compiled(context.locale, descriptor.id,
-              sceneSnapshot(scene)) === undefined) {
+              sceneSnapshot(scene), labelKey(scene)) === undefined) {
           scenesById.set(descriptor.id, {...scene,
-            ...parseIndexedScene(scene.source, scene.path, scene.identityMap)});
+            ...parseIndexedScene(scene.source, scene.path, scene.identityMap, unsyncedStoryIds)});
         } else {
           cached = scene.document === undefined;
         }
@@ -765,7 +967,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
 
       const snapshot = sceneCache === undefined ? undefined : sceneSnapshot(scene);
       const selected = snapshot === undefined ? undefined :
-        sceneCache?.compiled(context.locale, descriptor.id, snapshot);
+        sceneCache?.compiled(context.locale, descriptor.id, snapshot, labelKey(scene));
       let compiled: StoryCompileResult;
       let stubSourceIds: ReadonlySet<string>;
       if (selected !== undefined) {
@@ -793,8 +995,11 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
           ...(context.portraits === undefined ? {} : {portraits: context.portraits}),
         });
         stubSourceIds = rewritten.stubSourceIds;
-        if (snapshot !== undefined) sceneCache?.remember(context.locale, descriptor.id,
-          snapshot, scene.labels, stubSourceIds, compiled);
+        // Provisional IDs are never kept: a release build must not reuse them.
+        if (snapshot !== undefined && scene.provisionalIds !== true)
+          sceneCache?.remember(context.locale, descriptor.id, {snapshot, labels: scene.labels,
+            stubSourceIds, references: rewritten.references,
+            labelKey: labelKey(scene)(rewritten.references), result: compiled});
       }
       diagnostics.push(...compiled.diagnostics);
       for (const dependency of compiled.resourceDependencies ?? [])

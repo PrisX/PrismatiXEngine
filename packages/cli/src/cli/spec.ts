@@ -497,11 +497,13 @@ export const commands: readonly CommandSpec[] = [
   },
   {
     name: "validate", group: "check", project: "positional",
-    summary: "Check Story, UI, catalog and resources without writing anything",
+    summary: "Check Story, UI, catalog and resources",
     usage: ["prismatix validate [project] [options]"],
     description: [
       "Prints {valid, engineVersion, project, resourceFiles, ...} on stdout when the project is valid;",
       "diagnostics go to stderr. --target also checks the extensions against a build target, as pack does.",
+      "New Story lines without a save ID are a warning here (and in dev); pack and release need them:",
+      "run prismatix ids --sync --write first. It writes only its Story cache under .prismatix/cache.",
     ],
     examples: [["prismatix validate", ""], ["prismatix validate my-game --target android", ""]],
     args: [{name: "project", kind: "dir", optional: true}],
@@ -632,7 +634,8 @@ export const commands: readonly CommandSpec[] = [
     usage: ["prismatix ids [project] [--check | --write]", "prismatix ids [project] --sync [--write] [--accept-removals]"],
     description: [
       "Every executable Story line has a stable ID so saves keep loading across releases. --sync reviews",
-      "the external .pxids.json maps after adding or removing lines (a dry run unless --write).",
+      "the external .pxids.json maps after adding or removing lines (a dry run unless --write). validate and",
+      "dev only warn about lines without IDs; pack and release fail until --sync --write has run.",
     ],
     args: [{name: "project", kind: "dir", optional: true}],
     options: [

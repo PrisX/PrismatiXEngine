@@ -1,4 +1,5 @@
-// `prismatix validate`: checks the whole project without writing anything.
+// `prismatix validate`: checks the whole project. It writes nothing but the
+// local Story cache under .prismatix/cache, which later checks and builds reuse.
 import {ENGINE_VERSION} from "@prismatix/authoring-sdk";
 import {diagnostic, printDiagnostics, storyProgressReporter} from "../cli/diagnostics.js";
 import {invocation, writeStdout} from "../cli/io.js";
@@ -9,13 +10,18 @@ import {parsePlatformList} from "../platform-runtime.js";
 import {object} from "../project/common.js";
 import {JsxAuthoringFailure} from "../project/jsx.js";
 import {compileLoaded, loadProject} from "../project/load.js";
+import {loadStoryCompilationCache, saveStoryCompilationCache} from "../story-disk-cache.js";
 
 export async function validateCommand(options: Options): Promise<number> {
   try {
     invocation().nativeSigningMode = "check";
     const loaded = await loadProject(options.positional[0]);
+    const storyCache = await loadStoryCompilationCache(loaded.root);
+    // Lines without a saved ID yet are a warning here; pack and release
+    // still require them (prismatix ids --sync --write).
     const result = await compileLoaded(loaded, undefined, options.values.get("ui-registry"),
-      options.values.get("runtime"), undefined, storyProgressReporter());
+      options.values.get("runtime"), undefined, storyProgressReporter(), storyCache, false, true);
+    await saveStoryCompilationCache(loaded.root, storyCache);
     // --target checks the extensions against a build target, as pack does.
     const target = options.values.get("target");
     const buildTarget: BuildTarget | undefined = target === undefined ? undefined

@@ -1747,3 +1747,74 @@ test("compileProject publishes a TypeScript extension as its bundled JavaScript"
   const unsafe = compile({[extensionPath]: {entry: "../escape.js", code: ""}});
   assert.ok(unsafe.diagnostics.some((item) => item.code === "PXBUILD1131"));
 });
+
+test("media nothing uses is a warning; Story, UI and character use count", () => {
+  const unusedId = "44444444-4444-4444-8444-444444444444";
+  const usedId = "55555555-5555-4555-8555-555555555555";
+  const uiUsedId = "66666666-6666-4666-8666-666666666666";
+  const authored = {...project,
+    assets: [{id: unusedId, kind: "cg", source: "Assets/CG/unused.png"},
+      {id: usedId, kind: "cg", source: "Assets/CG/used.png"},
+      {id: uiUsedId, kind: "image", source: "Assets/UI/logo.png"},
+      {id: "77777777-7777-4777-8777-777777777777", kind: "license", source: "LICENSE.txt"}],
+    storyAssets: {bg: ["Assets/bg"]}};
+  const source = JSON.stringify(authored, null, 2);
+  const compile = (story: string, extra: Record<string, unknown> = {}) => compileProject({
+    project: {...authored, ...extra}, documentSources: {"project.pxproject": source},
+    documents: {"Story/story.pxindex": storyIndex, "Content/game.pxgame": game,
+      "Content/UI/Title.pxui": {...ui, nodes: [{...ui.nodes[0]!, runtimeType: "TextureButton",
+        runtimeProperties: {normalPath: "Assets/UI/logo.png"}}]}},
+    sourceFiles: {"Story/zh-TW/scene01.pxstory": story},
+    resolveStoryAssetRoot: () => ["Assets/bg/school.png", "Assets/bg/beach.png", "Assets/bg/notes.txt"],
+    resourceExists: () => true,
+  });
+  const result = compile("[bg Assets/CG/used.png]\n[bg school]\n[end]\n");
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  const unused = result.diagnostics.filter((item) => item.code === "PXBUILD1140");
+  assert.deepEqual(unused.map((item) => item.severity), ["warning", "warning"]);
+  assert.match(unused[0]!.message, /^Assets\/CG\/unused\.png is not used .* still ships it$/u);
+  assert.equal(unused[0]!.span?.path, "project.pxproject");
+  assert.equal(source.slice(unused[0]!.span!.start.offset, unused[0]!.span!.end.offset),
+    '"Assets/CG/unused.png"');
+  assert.match(unused[1]!.message, /^Assets\/bg\/beach\.png is not used/u);
+  assert.match(unused[0]!.hint ?? "", /ignoreWarnings/u);
+  // ignoreWarnings turns the check off; errors are never ignored.
+  const quiet = compile("[bg Assets/CG/used.png]\n[bg school]\n[end]\n", {ignoreWarnings: ["PXBUILD1140"]});
+  assert.equal(quiet.valid, true, JSON.stringify(quiet.diagnostics));
+  assert.ok(!quiet.diagnostics.some((item) => item.code === "PXBUILD1140"));
+  const ignoredError = compile("[jump nowhere]\n", {ignoreWarnings: ["PXSTORY1305"]});
+  assert.ok(ignoredError.diagnostics.some((item) => item.code === "PXSTORY1305"));
+  const malformed = compile("[end]\n", {ignoreWarnings: ["unused assets"]});
+  assert.equal(malformed.valid, false);
+  assert.equal(malformed.diagnostics[0]?.code, "PXBUILD1142");
+  // Files in resourceIncludes can be loaded by any name: never reported.
+  const included = compileProject({project: {...authored, resourceIncludes: ["Assets/CG"]},
+    documents: {"Story/story.pxindex": storyIndex, "Content/game.pxgame": game, "Content/UI/Title.pxui": ui},
+    sourceFiles: {"Story/zh-TW/scene01.pxstory": "[end]\n"},
+    resolveResourceInclude: () => ["Assets/CG/unused.png", "Assets/CG/used.png"],
+    resolveStoryAssetRoot: () => [], resourceExists: () => true});
+  assert.equal(included.valid, true, JSON.stringify(included.diagnostics));
+  assert.ok(!included.diagnostics.some((item) => item.message.includes("Assets/CG/")));
+});
+
+test("a Story variable read but never set is a warning", () => {
+  const compile = (story: string, documents: Record<string, unknown> = {}) => compileProject({project,
+    documents: {"Story/story.pxindex": storyIndex, "Content/game.pxgame": game,
+      "Content/UI/Title.pxui": ui, ...documents},
+    sourceFiles: {"Story/zh-TW/scene01.pxstory": story}});
+  const read = compile("Opening.\n[if route == \"aoi\"]\nAoi.\n[endif]\n[end]\n");
+  assert.equal(read.valid, true, JSON.stringify(read.diagnostics));
+  const warning = read.diagnostics.find((item) => item.code === "PXBUILD1141");
+  assert.equal(warning?.severity, "warning");
+  assert.match(warning?.message ?? "", /Story reads route, but nothing sets it, so it is always "common"/u);
+  assert.equal(warning?.span?.start.line, 2);
+  assert.match(warning?.hint ?? "", /\[set route=\.\.\.\]/u);
+  assert.ok(!compile("[set route=\"aoi\"]\n[if route == \"aoi\"]\nAoi.\n[endif]\n[end]\n").diagnostics
+    .some((item) => item.code === "PXBUILD1141"));
+  // Shown text reads a variable as well; a UI behaviour that sets it counts.
+  assert.ok(compile("Route: {route}\n[end]\n").diagnostics.some((item) => item.code === "PXBUILD1141"));
+  const setByUi = {...ui, behaviorGraph: {nodes: [{id: "set", kind: "setVariable", name: "route", value: "aoi"}],
+    links: [], groups: []}};
+  assert.ok(!compile("Route: {route}\n[end]\n", {"Content/UI/Title.pxui": setByUi}).diagnostics
+    .some((item) => item.code === "PXBUILD1141"));
+});

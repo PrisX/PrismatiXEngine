@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileProject, compileStoryProject, externalizeStoryIds,
+import {compileProject, compileStoryProject, externalizeStoryIds, StoryProjectCompilationCache,
   synchronizeAlignedStoryIdentityMap, synchronizeStoryIdentityMap,
   type StoryIdentityMap, type StoryIndexDocument} from "../src/index.js";
 
@@ -179,4 +179,54 @@ test("project compiler uses external ids but does not distribute the sidecar", (
   assert.ok(result.artifact!.dependencies.every(dependency =>
     dependency.logicalPath !== "Story/main.pxstory.pxids.json"));
   assert.ok(result.artifact!.binaryFiles["Runtime/main.pxir"]);
+});
+
+test("provisional ids let an unsynced Story compile with a warning, never in a release build", () => {
+  const converted = externalizeStoryIds("*start\nFirst.\nSecond.\n[end]\n", {path: sourcePath});
+  const edited = "; @prismatix-ids\n*start\nFirst.\nNew line.\nSecond.\n[end]\n";
+  const sourceFiles = {[sourcePath]: edited, [mapPath]: JSON.stringify(converted.map)};
+  const strict = compileStoryProject({storyIndex, locale: "en", sourceFiles});
+  assert.equal(strict.valid, false);
+  assert.equal(strict.diagnostics.find(diagnostic => diagnostic.code === "PXSTORY1405")?.severity, "error");
+
+  const provisional = compileStoryProject({storyIndex, locale: "en", sourceFiles,
+    unsyncedStoryIds: "provisional"});
+  assert.equal(provisional.valid, true, JSON.stringify(provisional.diagnostics));
+  const warning = provisional.diagnostics.find(diagnostic => diagnostic.code === "PXSTORY1405");
+  assert.equal(warning?.severity, "warning");
+  assert.match(warning?.message ?? "", /1 new/u);
+  assert.match(warning?.hint ?? "", /prismatix ids --sync --write/u);
+  assert.equal(warning?.span?.start.line, 4);
+  // The temporary ids are the ones ids --sync --write gives the new line.
+  const synced = synchronizeStoryIdentityMap(edited, converted.map, {path: sourcePath});
+  assert.equal(synced.valid, true, JSON.stringify(synced.diagnostics));
+  const written = compile(edited, synced.map);
+  assert.deepEqual(provisional.runtimeIr, written.runtimeIr);
+
+  // A moved line needs review; it still plays, with the review command in the hint.
+  const moved = compileStoryProject({storyIndex, locale: "en", unsyncedStoryIds: "provisional",
+    sourceFiles: {[sourcePath]: "; @prismatix-ids\n*start\nSecond.\nFirst.\n[end]\n",
+      [mapPath]: JSON.stringify(converted.map)}});
+  assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
+  assert.match(moved.diagnostics.find(diagnostic => diagnostic.code === "PXSTORY1405")?.hint ?? "",
+    /prismatix ids --sync to review/u);
+
+  // A Story that lost its ; @prismatix-ids marker is still an error.
+  const unmarked = compileStoryProject({storyIndex, locale: "en", unsyncedStoryIds: "provisional",
+    sourceFiles: {[sourcePath]: "*start\nFirst.\nNew line.\nSecond.\n[end]\n",
+      [mapPath]: JSON.stringify(converted.map)}});
+  assert.equal(unmarked.valid, false);
+});
+
+test("a shared cache never hands provisional ids to a strict compile", () => {
+  const converted = externalizeStoryIds("*start\nFirst.\n[end]\n", {path: sourcePath});
+  const sourceFiles = {[sourcePath]: "; @prismatix-ids\n*start\nFirst.\nAdded.\n[end]\n",
+    [mapPath]: JSON.stringify(converted.map)};
+  const cache = new StoryProjectCompilationCache();
+  assert.equal(cache.compile({storyIndex, locale: "en", sourceFiles,
+    unsyncedStoryIds: "provisional"}).valid, true);
+  const strict = cache.compile({storyIndex, locale: "en", sourceFiles});
+  assert.equal(strict.valid, false);
+  assert.ok(strict.diagnostics.some(diagnostic =>
+    diagnostic.code === "PXSTORY1405" && diagnostic.severity === "error"));
 });

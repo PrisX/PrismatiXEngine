@@ -266,7 +266,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
       {positional: 0, conflicts: ["image"]}),
     p("preset", enumeration(...storyActorActions), {positional: 1, required: true}),
     p("size", number({min: -4096, max: 4096})),
-    p("time", duration(600_000)),
+    p("duration", duration(600_000), {aliases: ["time"]}),
     p("loop", integer(-1, 1000, {excluded: [0]}), {default: "1",
       description: "-1 repeats until [act ... stop]."}),
     p("ease", {type: "ease", values: [...storyActorEaseAliases, ...storyEaseNames]}),
@@ -291,7 +291,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("intro", asset("bgm"), {description: "Plays once before the looping body; not with loop=false."}),
     volume,
   ]),
-  command("bgm.stop", "audio", "Stops the music.", [p("fade", duration(), {positional: 0})]),
+  command("bgm.stop", "audio", "Stops the music.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
   command("se", "audio", "Plays a sound effect; channel= makes it loop- and fade-capable.", [
     p("asset", asset("se"), {positional: 0, required: true}),
     p("channel", integer(1, 64)),
@@ -300,7 +300,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     volume,
   ]),
   command("se.stop", "audio", "Stops sound effects (one channel with channel=).", [
-    p("fade", duration(), {positional: 0}),
+    p("fade", duration(), {positional: 0, aliases: ["duration"]}),
     p("channel", integer(1, 64)),
   ]),
   command("voice", "audio", "Plays a voice line.", [
@@ -314,7 +314,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("loop", boolean, {default: "true"}),
     volume,
   ]),
-  command("ambience.stop", "audio", "Stops the ambience.", [p("fade", duration(), {positional: 0})]),
+  command("ambience.stop", "audio", "Stops the ambience.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
 
   // Flow -----------------------------------------------------------------------
   command("choice", "flow", "A choice option; a bare [choice] opens a `- text -> label` block.", [
@@ -418,7 +418,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ]),
   command("hud", "system", "Shows or hides the message window and HUD.", [
     p("visible", boolean, {positional: 0, required: true}),
-    p("time", duration(10_000), {positional: 1, default: "200ms"}),
+    p("duration", duration(10_000), {positional: 1, default: "200ms", aliases: ["time"]}),
   ]),
   command("ui", "system", "Opens a Player UI route.", [
     p("route", {type: "route"}, {positional: 0, required: true}),

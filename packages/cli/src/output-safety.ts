@@ -164,6 +164,22 @@ async function saveFingerprintCache(directory: string): Promise<void> {
   } catch { /* The cache is an optimization; publication already succeeded. */ }
 }
 
+/**
+ * A project file's SHA-256, remembered by file identity in `cacheDirectory`
+ * (see cachedFingerprint): an unchanged file is read once per dev session,
+ * and saveRememberedFingerprints keeps the results for the next one. Only
+ * development builds use it; build and release hash every source again.
+ */
+export async function rememberedFingerprint(path: string, cacheDirectory: string): Promise<string> {
+  return cachedFingerprint(path, cacheDirectory);
+}
+
+/** Keeps what rememberedFingerprint read in `cacheDirectory`, created when missing. */
+export async function saveRememberedFingerprints(cacheDirectory: string): Promise<void> {
+  try { await mkdir(cacheDirectory, {recursive: true}); } catch { return; }
+  await saveFingerprintCache(cacheDirectory);
+}
+
 export async function fingerprintFile(path: string, onChunk?: (bytes: number) => void): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) {

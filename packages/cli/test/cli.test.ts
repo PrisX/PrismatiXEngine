@@ -9,6 +9,7 @@ import {gunzipSync, gzipSync} from "node:zlib";
 import test from "node:test";
 import {decodeRuntimeIr} from "@prismatix/authoring-sdk";
 
+import {buildProject} from "../src/project/build.js";
 import {createStarter} from "../src/starter.js";
 import {discoverRuntimeTool, RuntimeDiscoveryFailure} from "../src/runtime-discovery.js";
 
@@ -184,15 +185,27 @@ test("separate CLI builds reuse bounded Story scenes and rebuild a damaged cache
     assert.equal(first.status, 0, first.stderr);
     assert.deepEqual(events(first.stderr).map((event) => event.cached),
       [undefined, undefined]);
-    const cachePath = join(value.root, ".prismatix", "cache", "story-scenes-v1.json.gz");
-    const firstCache = await stat(cachePath);
-    assert.ok(firstCache.size > 0);
+    const cacheRoot = join(value.root, ".prismatix", "cache", "story-scenes-v2");
+    const cacheFiles = async (): Promise<Map<string, number>> => {
+      const files = new Map<string, number>();
+      for (const folder of await readdir(cacheRoot))
+        for (const name of await readdir(join(cacheRoot, folder)))
+          files.set(`${folder}/${name}`, (await stat(join(cacheRoot, folder, name))).mtimeMs);
+      return files;
+    };
+    const firstCache = await cacheFiles();
+    // One shared inputs file and one file per scene.
+    assert.equal(firstCache.size, 3);
 
     const second = build();
     assert.equal(second.status, 0, second.stderr);
     assert.deepEqual(events(second.stderr).map((event) => event.cached), [true, true]);
-    assert.equal((await stat(cachePath)).mtimeMs, firstCache.mtimeMs,
-      "a full cache hit does not recompress or rewrite the cache");
+    assert.deepEqual(await cacheFiles(), firstCache, "a full cache hit rewrites no cache file");
+
+    // validate reads the same cache.
+    const validated = run(["validate", value.project]);
+    assert.equal(validated.status, 0, validated.stderr);
+    assert.deepEqual(events(validated.stderr).map((event) => event.cached), [true, true]);
 
     await write(join(value.root, "Story/main.pxstory"), "Edited dialogue.\n[end]\n");
     const third = build();
@@ -203,23 +216,74 @@ test("separate CLI builds reuse bounded Story scenes and rebuild a damaged cache
       operations: Array<{text: string}>;
     };
     assert.ok(ir.operations.some((operation) => operation.text === "Edited dialogue."));
+    const thirdCache = await cacheFiles();
+    assert.equal([...thirdCache].filter(([name, time]) => firstCache.get(name) !== time).length, 1,
+      "an edit rewrites only the edited scene's file");
 
-    const stale = JSON.parse(gunzipSync(await readFile(cachePath)).toString("utf8")) as {
+    // A damaged scene file costs only that scene.
+    const [folder] = await readdir(cacheRoot);
+    const sceneFiles = (await readdir(join(cacheRoot, folder!))).filter((name) => name !== "inputs.json.gz");
+    assert.equal(sceneFiles.length, 2);
+    await writeFile(join(cacheRoot, folder!, sceneFiles[0]!), "damaged cache");
+    const damaged = build();
+    assert.equal(damaged.status, 0, damaged.stderr);
+    assert.deepEqual(events(damaged.stderr).map((event) => event.cached).sort(), [true, undefined]);
+    assert.equal((await cacheFiles()).size, 3);
+
+    const inputsPath = join(cacheRoot, folder!, "inputs.json.gz");
+    const stale = JSON.parse(gunzipSync(await readFile(inputsPath)).toString("utf8")) as {
       compiler: string;
     };
     stale.compiler = "older compiler";
-    await writeFile(cachePath, gzipSync(JSON.stringify(stale)));
+    await writeFile(inputsPath, gzipSync(JSON.stringify(stale)));
     const staleBuild = build();
     assert.equal(staleBuild.status, 0, staleBuild.stderr);
     assert.deepEqual(events(staleBuild.stderr).map((event) => event.cached),
       [undefined, undefined]);
-
-    await writeFile(cachePath, "damaged cache");
     const fourth = build();
-    assert.equal(fourth.status, 0, fourth.stderr);
-    assert.deepEqual(events(fourth.stderr).map((event) => event.cached),
-      [undefined, undefined]);
-    assert.ok((await stat(cachePath)).size > "damaged cache".length);
+    assert.deepEqual(events(fourth.stderr).map((event) => event.cached), [true, true]);
+  } finally {
+    await rm(value.root, {recursive: true, force: true});
+  }
+});
+
+test("validate warns about unset variables and ignoreWarnings turns warnings off", async () => {
+  const value = await fixture();
+  try {
+    await write(join(value.root, "Story/main.pxstory"), "[if route == \"aoi\"]\nAoi.\n[endif]\n[end]\n");
+    const codes = (stderr: string) => stderr.split(/\r?\n/u).flatMap((line) => {
+      try { return [(JSON.parse(line) as {code?: string; severity?: string})]; } catch { return []; }
+    }).filter((item) => item.severity === "warning").map((item) => item.code);
+    const warned = run(["validate", value.project]);
+    assert.equal(warned.status, 0, warned.stderr);
+    const before = codes(warned.stderr);
+    assert.ok(before.includes("PXBUILD1141"), warned.stderr);
+    const manifest = JSON.parse(await readFile(value.project, "utf8")) as Record<string, unknown>;
+    // Warnings the CLI adds itself follow the same list.
+    const cliWarnings = before.filter((code) => code?.startsWith("PXCLI"));
+    await write(value.project, JSON.stringify({...manifest, ignoreWarnings: ["PXBUILD1141", ...cliWarnings]}));
+    const quiet = run(["validate", value.project]);
+    assert.equal(quiet.status, 0, quiet.stderr);
+    const after = codes(quiet.stderr);
+    assert.ok(!after.includes("PXBUILD1141"), quiet.stderr);
+    for (const code of cliWarnings) assert.ok(!after.includes(code), quiet.stderr);
+  } finally {
+    await rm(value.root, {recursive: true, force: true});
+  }
+});
+
+test("development builds play Story lines without saved IDs; other builds refuse them", async () => {
+  const value = await fixture();
+  try {
+    const sourcePath = join(value.root, "Story", "main.pxstory");
+    assert.equal(run(["ids", value.project, "--external", "--write"]).status, 0);
+    await write(sourcePath, "; @prismatix-ids\nHello.\nInserted.\n[end]\n");
+    const development = await buildProject(value.project, join(value.root, ".prismatix", "dev-build"),
+      1, undefined, undefined, undefined, undefined, undefined, undefined, true);
+    const ir = development.artifact.runtimeIr.operations.map((operation) => operation.text);
+    assert.ok(ir.includes("Inserted."));
+    await assert.rejects(buildProject(value.project, join(value.root, ".prismatix", "release-build")),
+      /validation or compilation failed/u);
   } finally {
     await rm(value.root, {recursive: true, force: true});
   }
@@ -955,7 +1019,12 @@ test("ids --sync previews changes, backs up only sidecars, and preserves publish
   const originalMap = await readFile(mapPath, "utf8");
   const changedSource = "; @prismatix-ids\nHello.\nInserted.\n[end]\n";
   await write(sourcePath, changedSource);
-  assert.equal(run(["validate", value.project]).status, 1);
+  // validate only warns; a build that could ship needs the map written first.
+  const warned = run(["validate", value.project]);
+  assert.equal(warned.status, 0, warned.stderr);
+  assert.match(warned.stderr, /"severity":"warning","code":"PXSTORY1405"/u);
+  assert.equal(run(["build", value.project, "--artifact-only", "--output",
+    join(value.root, "sync-unsynced-artifact")]).status, 1);
 
   const preview = run(["ids", value.project, "--sync"]);
   assert.equal(preview.status, 0, preview.stderr);

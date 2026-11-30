@@ -19,7 +19,7 @@ Start
 
 Develop
   dev             Live Preview that rebuilds and replays the story after every save
-  validate        Check Story, UI, catalog and resources without writing anything
+  validate        Check Story, UI, catalog and resources
   build           Build a playable game folder for this computer (or only the compiled artifact)
   run, play       Build the game and start the real Player (--dev: fast, for this computer)
   test            Run journey scripts against a packaged QA Player

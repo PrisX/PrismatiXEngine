@@ -193,12 +193,13 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
   ]);
 }
 
-/** The candidate within three edits of `value`, for "did you mean" hints. */
-export function closestName(value: string, candidates: Iterable<string>): string | undefined {
+/** The candidate within `maxDistance` edits of `value`, for "did you mean" hints. */
+export function closestName(value: string, candidates: Iterable<string>,
+  maxDistance = 3): string | undefined {
   let best: string | undefined;
   let bestDistance = Infinity;
   for (const candidate of candidates) {
-    if (Math.abs(candidate.length - value.length) > 3) continue;
+    if (Math.abs(candidate.length - value.length) > maxDistance) continue;
     const previous = Array.from({length: candidate.length + 1}, (_, index) => index);
     for (let row = 1; row <= value.length; row += 1) {
       let diagonal = previous[0]!;
@@ -213,7 +214,7 @@ export function closestName(value: string, candidates: Iterable<string>): string
     const distance = previous[candidate.length]!;
     if (distance < bestDistance) { bestDistance = distance; best = candidate; }
   }
-  return bestDistance <= 3 ? best : undefined;
+  return bestDistance <= maxDistance ? best : undefined;
 }
 
 /**

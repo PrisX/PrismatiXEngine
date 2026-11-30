@@ -4,7 +4,8 @@ import {mergeStoryVariables} from "./story-variables.js";
 import type {StoryMacroLibrary} from "./story-macros.js";
 import {canonicalJson} from "./canonical-json.js";
 import {contractDocumentByteLimit, parseDocument, validateDocument} from "./contracts.js";
-import {normalizeProject} from "./project-normalization.js";
+import {ignoredWarningCodes, normalizeProject} from "./project-normalization.js";
+import {unsetVariableWarnings, unusedAssetWarnings} from "./project-lints.js";
 import {validateInputKeyUsage, type InputKeyRegistryMetadata} from "./input-keys.js";
 import {createJsonSourceLocator, jsonPointerSpans} from "./json-source-spans.js";
 import {validateHostActionContract, validateUiActionUsage,
@@ -181,6 +182,13 @@ export interface CompileProjectInput {
    * build is not blocked by translations that have not caught up yet.
    */
   readonly untranslatedLocales?: "error" | "default-locale";
+  /**
+   * Story lines added, removed or moved since a scene's `.pxids.json` map
+   * was written. "error" (the default) fails the build, as a release must;
+   * "provisional" plays them with the IDs `prismatix ids --sync --write`
+   * would give them and reports a PXSTORY1405 warning (checks, playtests).
+   */
+  readonly unsyncedStoryIds?: "error" | "provisional";
   /** Reuse unchanged Story compilation across repeated project builds. */
   readonly storyCompilationCache?: StoryProjectCompilationCache;
   /**
@@ -694,6 +702,14 @@ function satisfiesVersionRange(range: string, actual: Version): boolean | undefi
 }
 
 export function compileProject(input: CompileProjectInput): ProjectCompileResult {
+  const result = compileProjectUnfiltered(input);
+  // prismatix.json `ignoreWarnings` turns warning codes off; never errors.
+  const ignored = ignoredWarningCodes(input.project);
+  return ignored.size === 0 ? result : {...result, diagnostics: result.diagnostics.filter((item) =>
+    item.severity !== "warning" || !ignored.has(item.code))};
+}
+
+function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileResult {
   const diagnostics: AuthoringDiagnostic[] = [];
   const normalized = normalizeProject(input);
   diagnostics.push(...normalized.diagnostics);
@@ -1094,14 +1110,16 @@ export function compileProject(input: CompileProjectInput): ProjectCompileResult
   }
   // Short Story names (`[bg forest]`) resolve only to files the build
   // already packages: resourceIncludes and cataloged asset sources.
+  const storyAssetRootFiles = normalized.value.storyAssets === undefined ? []
+    : Object.values(normalized.value.storyAssets).flat().flatMap((root) =>
+      (input.resolveStoryAssetRoot?.(root) ?? []).filter((path) =>
+        typeof path === "string" && isSafeResourcePath(path) && path.startsWith(`${root}/`) &&
+        !/\.(?:[jt]sx?|mjs|cjs|pxstory|pxui|pxuicomponent|pxproject|pxgame|pxindex|json)$/iu.test(path)));
   const storyAssets = normalized.value.storyAssets === undefined ? undefined
     : createStoryAssetIndex(normalized.value.storyAssets, [
       ...includedResources.map((reference) => reference.value),
       ...resourceAssets.map((asset) => asset.source),
-      ...Object.values(normalized.value.storyAssets).flat().flatMap((root) =>
-        (input.resolveStoryAssetRoot?.(root) ?? []).filter((path) =>
-          typeof path === "string" && isSafeResourcePath(path) && path.startsWith(`${root}/`) &&
-          !/\.(?:[jt]sx?|mjs|cjs|pxstory|pxui|pxuicomponent|pxproject|pxgame|pxindex|json)$/iu.test(path))),
+      ...storyAssetRootFiles,
     ]);
   // Shared macro files are parsed once for every scene and locale.
   let storyMacros: StoryMacroLibrary | undefined;
@@ -1170,6 +1188,7 @@ export function compileProject(input: CompileProjectInput): ProjectCompileResult
       ...(storyAssets === undefined ? {} : {storyAssets}),
       ...(storyMacros === undefined ? {} : {storyMacros}),
       ...(portraits === undefined ? {} : {portraits}),
+      ...(input.unsyncedStoryIds === undefined ? {} : {unsyncedStoryIds: input.unsyncedStoryIds}),
       ...(input.onStoryProgress === undefined ? {} : {onProgress: (event: StoryProjectProgress) => {
         storyProgressCounts[event.phase] += 1;
         input.onStoryProgress?.({...event,
@@ -1716,6 +1735,32 @@ export function compileProject(input: CompileProjectInput): ProjectCompileResult
     })),
   });
   diagnostics.push(...dependencyCollection.diagnostics);
+  // Lints run on a project that otherwise builds; they never fail it.
+  if (!diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
+    const scripted = extensionDocuments.size > 0;
+    let authoredProject: unknown;
+    try {
+      authoredProject = typeof input.project === "string" ? JSON.parse(input.project) as unknown : input.project;
+    } catch { authoredProject = undefined; }
+    // The catalog rows name every asset; only other mentions count as use.
+    const {assets: _assets, ...projectWithoutAssets} =
+      (authoredProject !== null && typeof authoredProject === "object" && !Array.isArray(authoredProject)
+        ? authoredProject : {}) as Record<string, unknown>;
+    diagnostics.push(...unusedAssetWarnings({projectPath, assets: resourceAssets,
+      assetSpan: (index) => locate(projectPath, `/assets/${index}/source`, resourceAssets[index]?.source),
+      storyAssetFiles: [...new Set(storyAssetRootFiles)],
+      references: dependencyReferences.filter((reference) => !(reference.origin ?? "").startsWith("project.assets["))
+        .map((reference) => reference.value),
+      included: new Set(includedResources.map((reference) => reference.value)),
+      characters,
+      documents: [projectWithoutAssets, ...Object.values(documents), ...localeDocuments.values()],
+      scripted}));
+    diagnostics.push(...unsetVariableWarnings({variables: game?.variables ?? [],
+      programs: Object.values(localeArtifacts), sources: sourceFiles,
+      documents: [...uiDocuments.values(), ...uiComponentDocuments.values(),
+        ...saveMigrationDocuments.values()],
+      scripted}));
+  }
   if (input.resourceExists !== undefined) {
     let locationsBySource: Map<string, LocatedResourceReference[]> | undefined;
     const sourceSpans = new Map<string, ReturnType<typeof jsonPointerSpans>>();
@@ -1754,13 +1799,15 @@ export function compileProject(input: CompileProjectInput): ProjectCompileResult
     for (const dependency of dependencyCollection.dependencies) {
       if (!input.resourceExists(dependency.source)) {
         const location = missingLocation(dependency.source);
+        const from = location.span === undefined ? location.origin
+          : `${location.span.path}:${location.span.start.line}`;
         diagnostics.push({...issue("PXBUILD1044",
           `Project dependency source is missing: ${dependency.source}`,
           dependency.source,
           dependency.logicalPath),
           ...(location.span === undefined ? {} : {span: location.span}),
-          ...(location.origin === undefined ? {} :
-            {hint: `Referenced from ${location.origin}`})});
+          hint: `${from === undefined ? "" : `Referenced from ${from}. `}` +
+            "Add the file, or fix the path: it starts at the project folder and its letter case must match"});
       }
     }
   }
