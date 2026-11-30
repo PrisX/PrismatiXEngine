@@ -1517,6 +1517,15 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID FileSource SOURCE Tests/Unit/IO/FileSourceTests.cpp
         NAME PrismatiX.Unit.IO.FileSource LABELS "unit;io;archive;android")
+    # Atomic, flushed replacement and the previous generation every
+    # persistence file keeps (Engine/IO/AtomicFile.h, Engine/Progression/Persist.h).
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID AtomicFile SOURCE Tests/Unit/IO/AtomicFileTests.cpp
+        NAME PrismatiX.Unit.IO.AtomicFile LABELS "unit;io;save")
+    # A crashing child process leaves a crash report (Engine/Platform/CrashHandler.h).
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID CrashHandler SOURCE Tests/Unit/Platform/CrashHandlerTests.cpp
+        NAME PrismatiX.Unit.Platform.CrashHandler LABELS "unit;platform;player")
     if(PRISMATIX_MEDIA_ENCODERS_FOUND)
         prismatix_suite_add_test(PrismatiXUnitTests
             ID MediaTranscoder SOURCE Tests/Unit/Packager/MediaTranscoderTests.cpp

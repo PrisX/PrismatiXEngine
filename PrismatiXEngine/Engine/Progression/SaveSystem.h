@@ -73,6 +73,9 @@ struct SaveSnapshot {
     std::vector<std::uint8_t> thumbnailPng;
     // The player's note on the slot (save.comment); a new save has none.
     std::string comment;
+    // In-memory only: SaveSystem::Load found the slot's file damaged and read
+    // its previous generation.
+    bool fromPreviousGeneration = false;
 };
 
 struct SlotInfo {
@@ -81,6 +84,8 @@ struct SlotInfo {
     std::uint64_t timestamp = 0;
     std::vector<std::uint8_t> thumbnailPng;
     std::string comment;
+    // The slot's file is damaged; this describes its previous generation.
+    bool previousGeneration = false;
 };
 
 // Save migrations are deliberately pure-data transforms. The Player reads

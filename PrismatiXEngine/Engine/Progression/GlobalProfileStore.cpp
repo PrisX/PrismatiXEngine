@@ -19,8 +19,9 @@ bool LoadGlobalProfile(GlobalProfile& profile, const std::string& path,
 PersistLoadStatus LoadGlobalProfileWithFallback(
     GlobalProfile& profile, const std::string& path,
     const crypto::Key* primaryKey,
-    const std::span<const crypto::Key> fallbackKeys) {
+    const std::span<const crypto::Key> fallbackKeys, bool* previousGeneration) {
     auto loaded = LoadJsonWithFallback(path, primaryKey, fallbackKeys);
+    if (previousGeneration) *previousGeneration = loaded.previousGeneration;
     if (loaded.status != PersistLoadStatus::Loaded || !loaded.value)
         return loaded.status;
     GlobalProfile candidate = profile;
@@ -56,7 +57,8 @@ bool SaveGlobalProfilePreservingExisting(
         if (!loaded.Loaded()) return false;
         GlobalProfile existing;
         if (!existing.ApplyJson(*loaded.value)) return false;
-        if (loaded.UsedFallback() && !BackupPersistenceFile(path)) return false;
+        if (!loaded.previousGeneration && loaded.UsedFallback() && !BackupPersistenceFile(path))
+            return false;
     }
     return SaveGlobalProfile(profile, path, primaryKey);
 }

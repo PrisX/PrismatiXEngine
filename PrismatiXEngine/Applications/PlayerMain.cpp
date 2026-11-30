@@ -3,6 +3,7 @@
 #include "Engine/Diagnostics/FrameProfiler.h"
 
 #include "Engine/IO/FileSource.h"
+#include "Engine/Platform/CrashHandler.h"
 #include "Engine/Support/Logger.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/Progression/UserDataLocation.h"
@@ -141,6 +142,9 @@ int InspectSave(int argc, char* argv[]) {
         const std::filesystem::path savePath(std::u8string(saveArgument.begin(), saveArgument.end()));
         auto loaded = px::progress::LoadJsonPathWithFallback(savePath, key ? &*key : nullptr, fallback);
         if (!loaded.Loaded()) throw std::invalid_argument("Save cannot be read with the selected persistence key");
+        if (loaded.previousGeneration)
+            std::cerr << "PXPLAYER-INSPECT-SAVE: the file is unreadable; showing its previous generation ("
+                      << px::PathToUtf8(px::progress::PreviousGenerationPath(savePath)) << ")\n";
         const auto snapshot = px::progress::ParseSaveEnvelope(loaded.value->dump(), argv[2]);
         if (!snapshot) throw std::invalid_argument("Save envelope validation failed");
         const px::progress::Json metadata{
@@ -328,6 +332,8 @@ int main(int argc, char* argv[]) {
         }
     }
     if (!Logger::Initialize("PrismatiXPlayer", logDirectory)) return 1;
+    // A crash leaves a report (and on Windows a minidump) beside the log.
+    px::platform::InstallCrashHandler(logDirectory, "PrismatiXPlayer", Logger::CurrentLogPath());
     if (!profileTrace.empty()) (void)px::diag::FrameProfiler::Instance().StartTrace(profileTrace);
     int result = 1;
     {

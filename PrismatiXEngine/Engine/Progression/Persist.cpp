@@ -39,6 +39,178 @@ std::optional<Json> DecodeJson(const crypto::Bytes& source,
     if (!payload.starts_with(kPersistMagic)) return std::nullopt;
     return ParsePersistenceJson(payload.substr(kPersistMagic.size()));
 }
+
+// Whether a file's current bytes are a complete write of this key: the
+// authenticated decryption proves an encrypted file whole, a plain file has
+// to parse.
+bool StillReadable(const crypto::Bytes& bytes, const std::filesystem::path& path,
+                   const crypto::Key* key) {
+    if (!key) return DecodeJson(bytes, path, nullptr).has_value();
+    const auto filename = path.filename().u8string();
+    const crypto::Bytes plain = crypto::Decrypt(
+        bytes, *key, crypto::DeriveIv(std::string(filename.begin(), filename.end())));
+    return std::string_view(reinterpret_cast<const char*>(plain.data()), plain.size())
+        .starts_with(kPersistMagic);
+}
+
+diag::Diagnostic PersistError(const std::string_view code, std::string message,
+                              const std::string& path, std::string details = {}) {
+    diag::Diagnostic d{.severity = diag::Severity::Error,
+                       .code = std::string(code),
+                       .category = "Persistence",
+                       .message = std::move(message),
+                       .details = std::move(details)};
+    d.source.path = path;
+    return d;
+}
+
+struct FileRead {
+    PersistLoadResult result;
+    std::optional<diag::Diagnostic> failure;
+    // The bytes were read and are not a complete file (empty, cut short,
+    // failing authentication or parsing), as a write interrupted by a crash
+    // or power loss leaves it. An I/O error is no such evidence.
+    bool damaged = false;
+};
+
+FileRead ReadPersistenceFile(const std::filesystem::path& nativePath,
+                             const crypto::Key* primaryKey,
+                             const std::span<const crypto::Key> fallbackKeys) {
+    const auto utf8Path = nativePath.u8string();
+    const std::string path(utf8Path.begin(), utf8Path.end());
+    const auto failed = [&](const std::string_view code, std::string message,
+                            const bool damaged, std::string details = {}) {
+        return FileRead{.result = {.status = PersistLoadStatus::Failed},
+                        .failure = PersistError(code, std::move(message), path,
+                                                std::move(details)),
+                        .damaged = damaged};
+    };
+    // A profile, config, or save slot is optional until the user creates it.
+    // "Not present" is therefore a valid state, while an existing unreadable
+    // file is a visible persistence failure.
+    if (!std::filesystem::exists(nativePath)) {
+        return {.result = {.status = PersistLoadStatus::Missing}};
+    }
+    std::ifstream in(nativePath, std::ios::binary | std::ios::ate);
+    if (!in) return failed("PXPERSIST6001", "Persistence file could not be read: " + path, false);
+    const std::streamsize size = in.tellg();
+    if (size < 0 || static_cast<std::uintmax_t>(size) > kMaxPersistFileSize) {
+        return failed("PXPERSIST6006",
+                      "Persistence file has an invalid or excessive size: " + path, size >= 0);
+    }
+    in.seekg(0, std::ios::beg);
+    crypto::Bytes bytes(static_cast<std::size_t>(size));
+    if (size > 0 && !in.read(reinterpret_cast<char*>(bytes.data()), size))
+        return failed("PXPERSIST6005", "Persistence file could not be fully read: " + path, false);
+
+    if (auto json = DecodeJson(bytes, nativePath, primaryKey)) {
+        return {.result = {.status = PersistLoadStatus::Loaded,
+                           .value = std::move(json),
+                           .readerIndex = 0}};
+    }
+    for (std::size_t index = 0; index < fallbackKeys.size(); ++index) {
+        if (primaryKey && fallbackKeys[index] == *primaryKey) continue;
+        bool duplicate = false;
+        for (std::size_t prior = 0; prior < index; ++prior) {
+            if (fallbackKeys[prior] == fallbackKeys[index]) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) continue;
+        if (auto json = DecodeJson(bytes, nativePath, &fallbackKeys[index])) {
+            return {.result = {.status = PersistLoadStatus::Loaded,
+                               .value = std::move(json),
+                               .readerIndex = index + 1}};
+        }
+    }
+    return failed(
+        "PXPERSIST6007",
+        "Persistence file exists but no configured reader could authenticate it: " + path, true,
+        "The original file was left unchanged. Restore a matching package key or backup before writing.");
+}
+
+std::optional<crypto::Bytes> ReadBoundedBytes(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return std::nullopt;
+    const std::streamsize size = in.tellg();
+    if (size < 0 || static_cast<std::uintmax_t>(size) > kMaxPersistFileSize) return std::nullopt;
+    in.seekg(0, std::ios::beg);
+    crypto::Bytes bytes(static_cast<std::size_t>(size));
+    if (size > 0 && !in.read(reinterpret_cast<char*>(bytes.data()), size)) return std::nullopt;
+    return bytes;
+}
+
+void EmitStatus(const Status& status, const diag::Severity severity) {
+    for (auto diagnostic : status.Diagnostics()) {
+        diagnostic.severity = severity;
+        diag::Emit(std::move(diagnostic));
+    }
+}
+}
+
+std::filesystem::path PreviousGenerationPath(const std::filesystem::path& path) {
+    std::filesystem::path previous = path;
+    previous += ".prev";
+    return previous;
+}
+
+namespace {
+// Makes the file being replaced the previous generation. A hard link costs
+// no copy (its data is already on disk); where links are refused (FAT, the
+// browser's in-memory file system) the bytes are copied. The directory is
+// flushed by the write that follows.
+Status KeepAsPreviousGeneration(const std::filesystem::path& path,
+                                const std::filesystem::path& previous,
+                                const std::optional<crypto::Bytes>& readBytes) {
+    const std::filesystem::path staged = io::AtomicFile::TemporaryPathFor(previous);
+    std::error_code error;
+    std::filesystem::create_hard_link(path, staged, error);
+    if (!error) {
+        const Status renamed =
+            io::AtomicFile::Replace(staged, previous, io::AtomicFile::DirectorySync::Later);
+        if (!renamed) std::filesystem::remove(staged, error);
+        return renamed;
+    }
+    const auto bytes = readBytes ? readBytes : ReadBoundedBytes(path);
+    if (!bytes) {
+        return Status::Fail(PersistError("PXPERSIST6011",
+                                         "Persistence file could not be read to keep it: " +
+                                             PathToUtf8(path),
+                                         PathToUtf8(path)));
+    }
+    return io::AtomicFile::WriteBinary(previous, *bytes, io::AtomicFile::DirectorySync::Later);
+}
+}  // namespace
+
+bool WritePersistenceFile(const std::filesystem::path& path,
+                          const std::span<const std::uint8_t> bytes,
+                          const crypto::Key* key, const ReplacedFile replaced) {
+    const std::filesystem::path previous = PreviousGenerationPath(path);
+    std::error_code error;
+    if (std::filesystem::exists(path, error)) {
+        std::optional<crypto::Bytes> current;
+        bool readable = replaced == ReplacedFile::Readable;
+        if (replaced == ReplacedFile::Check) {
+            current = ReadBoundedBytes(path);
+            readable = current && StillReadable(*current, path, key);
+        }
+        if (readable) {
+            // When this fails the write still goes ahead; the older previous
+            // generation then stays in place.
+            EmitStatus(KeepAsPreviousGeneration(path, previous, current), diag::Severity::Warning);
+        } else if (!BackupPersistenceFile(PathToUtf8(path), "unreadable")) {
+            // A file this build cannot read is never replaced without a copy:
+            // it may be the only one there is.
+            return false;
+        }
+    } else if (!error) {
+        // A previous generation whose file is gone belongs to a deleted file.
+        std::filesystem::remove(previous, error);
+    }
+    const Status status = io::AtomicFile::WriteBinary(path, bytes);
+    if (!status) EmitStatus(status, diag::Severity::Error);
+    return static_cast<bool>(status);
 }
 
 std::optional<Json> ParsePersistenceJson(const std::string_view text) {
@@ -126,12 +298,13 @@ std::vector<std::uint8_t> Base64Decode(const std::string& text) {
     return out;
 }
 
-bool SaveJson(const std::string& path, const Json& json, const crypto::Key* key) {
-    return SaveJsonText(path, json.dump(), key);
+bool SaveJson(const std::string& path, const Json& json, const crypto::Key* key,
+              const ReplacedFile replaced) {
+    return SaveJsonText(path, json.dump(), key, replaced);
 }
 
 bool SaveJsonText(const std::string& path, const std::string_view jsonText,
-                  const crypto::Key* key) {
+                  const crypto::Key* key, const ReplacedFile replaced) {
     std::error_code ec;
     std::filesystem::create_directories(AsPath(path).parent_path(), ec);
 
@@ -143,9 +316,7 @@ bool SaveJsonText(const std::string& path, const std::string_view jsonText,
     if (key) {
         bytes = crypto::Encrypt(bytes, *key, crypto::DeriveIv(AsPath(path).filename().string()));
     }
-    const Status status = io::AtomicFile::WriteBinary(AsPath(path), bytes);
-    if (!status) for (const auto& diagnostic : status.Diagnostics()) diag::Emit(diagnostic);
-    return static_cast<bool>(status);
+    return WritePersistenceFile(AsPath(path), bytes, key, replaced);
 }
 
 std::optional<Json> LoadJson(const std::string& path, const crypto::Key* key) {
@@ -162,88 +333,40 @@ PersistLoadResult LoadJsonWithFallback(
 PersistLoadResult LoadJsonPathWithFallback(
     const std::filesystem::path& nativePath, const crypto::Key* primaryKey,
     const std::span<const crypto::Key> fallbackKeys) {
-    const auto utf8Path = nativePath.u8string();
-    const std::string path(utf8Path.begin(), utf8Path.end());
-    // A profile, config, or save slot is optional until the user creates it.
-    // "Not present" is therefore a valid state, while an existing unreadable
-    // file is a visible persistence failure.
-    if (!std::filesystem::exists(nativePath)) {
-        return {.status = PersistLoadStatus::Missing};
+    FileRead current = ReadPersistenceFile(nativePath, primaryKey, fallbackKeys);
+    if (current.result.status != PersistLoadStatus::Failed) return std::move(current.result);
+    if (!current.damaged) {
+        diag::Emit(std::move(*current.failure));
+        return std::move(current.result);
     }
-    std::ifstream in(nativePath, std::ios::binary | std::ios::ate);
-    if (!in) {
-        diag::Diagnostic d{.severity = diag::Severity::Error,
-                           .code = "PXPERSIST6001",
-                           .category = "Persistence",
-                           .message = "Persistence file could not be read: " + path};
-        d.source.path = path;
-        diag::Emit(d);
-        return {.status = PersistLoadStatus::Failed};
+    // A write cut short (a crash or power loss) can leave the file torn; the
+    // generation before it is then the newest one that reads.
+    const std::filesystem::path previousPath = PreviousGenerationPath(nativePath);
+    FileRead previous = ReadPersistenceFile(previousPath, primaryKey, fallbackKeys);
+    if (previous.result.Loaded()) {
+        diag::Diagnostic d = *current.failure;
+        d.severity = diag::Severity::Warning;
+        d.code = "PXPERSIST6010";
+        d.message = "Persistence file could not be read; its previous generation was loaded: " +
+                    d.source.path;
+        d.details = current.failure->message;
+        diag::Emit(std::move(d));
+        previous.result.previousGeneration = true;
+        return std::move(previous.result);
     }
-    const std::streamsize size = in.tellg();
-    if (size < 0 || static_cast<std::uintmax_t>(size) > kMaxPersistFileSize) {
-        diag::Diagnostic d{.severity = diag::Severity::Error,
-                           .code = "PXPERSIST6006",
-                           .category = "Persistence",
-                           .message = "Persistence file has an invalid or excessive size: " + path};
-        d.source.path = path;
-        diag::Emit(d);
-        return {.status = PersistLoadStatus::Failed};
-    }
-    in.seekg(0, std::ios::beg);
-    crypto::Bytes bytes(static_cast<std::size_t>(size));
-    if (size > 0 && !in.read(reinterpret_cast<char*>(bytes.data()), size)) {
-        diag::Diagnostic d{.severity = diag::Severity::Error,
-                           .code = "PXPERSIST6005",
-                           .category = "Persistence",
-                           .message = "Persistence file could not be fully read: " + path};
-        d.source.path = path;
-        diag::Emit(d);
-        return {.status = PersistLoadStatus::Failed};
-    }
-
-    if (auto json = DecodeJson(bytes, nativePath, primaryKey)) {
-        return {.status = PersistLoadStatus::Loaded,
-                .value = std::move(json),
-                .readerIndex = 0};
-    }
-    for (std::size_t index = 0; index < fallbackKeys.size(); ++index) {
-        if (primaryKey && fallbackKeys[index] == *primaryKey) continue;
-        bool duplicate = false;
-        for (std::size_t prior = 0; prior < index; ++prior) {
-            if (fallbackKeys[prior] == fallbackKeys[index]) {
-                duplicate = true;
-                break;
-            }
-        }
-        if (duplicate) continue;
-        if (auto json = DecodeJson(bytes, nativePath, &fallbackKeys[index])) {
-            return {.status = PersistLoadStatus::Loaded,
-                    .value = std::move(json),
-                    .readerIndex = index + 1};
-        }
-    }
-    diag::Diagnostic d{
-        .severity = diag::Severity::Error,
-        .code = "PXPERSIST6007",
-        .category = "Persistence",
-        .message = "Persistence file exists but no configured reader could authenticate it: " +
-                   path,
-        .details =
-            "The original file was left unchanged. Restore a matching package key or backup before writing."};
-    d.source.path = path;
-    diag::Emit(d);
-    return {.status = PersistLoadStatus::Failed};
+    diag::Emit(std::move(*current.failure));
+    return std::move(current.result);
 }
 
-bool BackupPersistenceFile(const std::string& path) {
+bool BackupPersistenceFile(const std::string& path, const std::string_view reason) {
     const std::filesystem::path source = AsPath(path);
     if (!std::filesystem::is_regular_file(source)) return false;
+    const std::string kind(reason);
     for (std::size_t index = 0; index < 64; ++index) {
         std::filesystem::path backup = source;
         backup += index == 0
-                      ? ".legacy.bak"
-                      : ".legacy." + std::to_string(index) + ".bak";
+                      ? "." + kind + ".bak"
+                      : "." + kind + "." + std::to_string(index) + ".bak";
         std::error_code error;
         if (std::filesystem::exists(backup, error)) {
             if (!error) continue;
@@ -257,7 +380,7 @@ bool BackupPersistenceFile(const std::string& path) {
             .severity = diag::Severity::Error,
             .code = "PXPERSIST6008",
             .category = "Persistence",
-            .message = "Persistence file could not be backed up before key migration: " +
+            .message = "Persistence file could not be backed up before it is replaced: " +
                        path,
             .details = error.message()};
         diagnostic.source.path = path;
@@ -268,7 +391,7 @@ bool BackupPersistenceFile(const std::string& path) {
         .severity = diag::Severity::Error,
         .code = "PXPERSIST6009",
         .category = "Persistence",
-        .message = "Persistence backup limit was reached before key migration: " +
+        .message = "Persistence backup limit was reached before the file could be replaced: " +
                    path};
     diagnostic.source.path = path;
     diag::Emit(std::move(diagnostic));

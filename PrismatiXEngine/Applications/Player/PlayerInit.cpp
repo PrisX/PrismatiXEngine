@@ -205,7 +205,7 @@ bool PlayerApp::ConfigurePersistence() {
     m_saveFallbackKeys = persistenceKeys->fallbacks;
     const auto profileLoad = progress::LoadGlobalProfileWithFallback(
         m_profile, PathToUtf8(m_saveDirectory / "profile.dat"),
-        &m_saveKey, m_saveFallbackKeys);
+        &m_saveKey, m_saveFallbackKeys, &m_profileNoticePending);
     const auto settingsLoad = m_settings.LoadWithInputBindings(
         PathToUtf8(m_saveDirectory / "config.dat"),
         m_runtime.GetInput(), &m_saveKey, m_saveFallbackKeys);

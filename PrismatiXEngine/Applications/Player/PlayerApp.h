@@ -219,6 +219,9 @@ private:
     // Tells the player, calmly, that a game update moved where a loaded save
     // continues or what it shows.
     void ShowUpdatedSaveNotice(progress::SaveResumeKind kind, std::size_t forgottenMedia);
+    // Tells the player a damaged save or profile was replaced by its previous
+    // generation (Persist.h).
+    void ShowPreviousGenerationNotice(bool save);
     bool SaveSlot(int slot, std::vector<std::uint8_t> thumbnail);
     // Writes a snapshot taken earlier (SaveSlot takes it now).
     bool WriteSaveSlot(int slot, progress::SaveSnapshot snapshot);
@@ -340,6 +343,8 @@ private:
     crypto::Key m_saveKey{};
     std::vector<crypto::Key> m_saveFallbackKeys;
     bool m_profileWritable = true;
+    // The profile loaded from its previous generation; the HUD says so once.
+    bool m_profileNoticePending = false;
     bool m_profileTrusted = false;
     bool m_profileDirty = false;
     bool m_profileUrgent = false;

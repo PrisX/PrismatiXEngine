@@ -1,4 +1,5 @@
 #include "Applications/Player/PlayerAppInternal.h"
+#include "Engine/Platform/CrashHandler.h"
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
@@ -119,7 +120,17 @@ void PlayerApp::MainLoop() {
         WaitWebFrame();
 #endif
         FinishBootTimeline();
+        platform::SetCrashActivity(m_appState == AppState::Game    ? "playing the Story"
+                                   : m_appState == AppState::Title ? "on the title screen"
+                                                                   : "showing the boot splash");
+        platform::SetCrashDetail(m_appState == AppState::Game ? std::string_view(m_session->VM().CurrentScript())
+                                                              : std::string_view());
         if (!m_runtime.BeginFrame()) break;
+        if (m_profileNoticePending && m_appState == AppState::Game &&
+            m_ui.CurrentScreen() == ui::GalgameUI::Screen::HUD) {
+            m_profileNoticePending = false;
+            ShowPreviousGenerationNotice(false);
+        }
         m_uiTransitionStartedThisFrame = false;
         UpdateRouteVisualPreload();
         px::Input& input = m_runtime.GetInput();

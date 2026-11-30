@@ -1303,6 +1303,39 @@ void TestSlotManagement() {
           "a swap leaves no temporary file");
     Check(saves.Delete(2) && !saves.Peek(2).exists && saves.Peek(4).exists,
           "delete removes only its slot");
+
+    // A slot keeps its previous generation through every slot operation.
+    const auto main6 = px::PathFromUtf8(saves.SlotPath(6));
+    const auto previousOf = [](const std::filesystem::path& path) {
+        return px::progress::PreviousGenerationPath(path);
+    };
+    snapshot.chapter = "older";
+    Check(saves.Save(6, snapshot), "a slot saves");
+    snapshot.chapter = "newer";
+    Check(saves.Save(6, snapshot) && std::filesystem::exists(previousOf(main6)),
+          "a second save keeps the first as the previous generation");
+    std::filesystem::resize_file(main6, std::filesystem::file_size(main6) / 2);
+    Check(saves.Peek(6).chapter == "older" && saves.Load(6) && saves.Load(6)->chapter == "older",
+          "a torn save loads its previous generation");
+    const std::string torn = ReadBytes(main6);
+    snapshot.chapter = "newest";
+    Check(saves.Save(6, snapshot) && saves.Load(6)->chapter == "newest",
+          "a torn save can be saved over");
+    Check(ReadBytes(saves.SlotPath(6) + ".unreadable.bak") == torn,
+          "the torn save was kept as a backup before it was saved over");
+    const auto kept = px::progress::LoadJsonPathWithFallback(previousOf(main6), &key);
+    Check(kept.Loaded() && kept.value->at("state").value("chapter", std::string{}) == "older",
+          "the torn save did not displace the last good generation");
+    Check(saves.Move(6, 7) && !std::filesystem::exists(previousOf(main6)) &&
+              std::filesystem::exists(previousOf(px::PathFromUtf8(saves.SlotPath(7)))),
+          "a move takes the previous generation along");
+    std::filesystem::resize_file(px::PathFromUtf8(saves.SlotPath(7)), 0);
+    Check(saves.Peek(7).chapter == "older", "the moved previous generation still answers for its save");
+    Check(saves.Copy(7, 4) && saves.Peek(4).chapter == "older",
+          "a copy of a torn save copies the generation that reads");
+    Check(saves.Delete(7) && !std::filesystem::exists(previousOf(px::PathFromUtf8(saves.SlotPath(7)))) &&
+              !saves.Peek(7).exists,
+          "delete removes the previous generation too");
 }
 
 void TestOptionalPackPreferenceAtomicWrite() {

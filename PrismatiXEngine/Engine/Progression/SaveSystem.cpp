@@ -4,6 +4,7 @@
 
 #include "Engine/Progression/Persist.h"
 #include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/IO/AtomicFile.h"
 
 #include <filesystem>
 #include <limits>
@@ -987,6 +988,7 @@ std::string SaveSystem::SlotPath(int slot) const {
 
 bool SaveSystem::Save(int slot, const SaveSnapshot& s) {
     const std::string path = SlotPath(slot);
+    ReplacedFile replaced = ReplacedFile::Check;
     if (std::filesystem::exists(PathFromUtf8(path))) {
         auto existing = LoadJsonWithFallback(
             path, m_encrypt ? &m_key : nullptr, m_fallbackKeys);
@@ -997,11 +999,14 @@ bool SaveSystem::Save(int slot, const SaveSnapshot& s) {
                 "Existing save is unreadable; refusing to overwrite its only copy");
             return false;
         }
-        if (existing.UsedFallback() && !BackupPersistenceFile(path))
-            return false;
+        // A damaged file whose previous generation read is backed up by the
+        // write itself.
+        if (existing.previousGeneration) replaced = ReplacedFile::Unreadable;
+        else if (existing.UsedFallback() && !BackupPersistenceFile(path)) return false;
+        else replaced = ReplacedFile::Readable;
     }
     const auto text = SerializeSaveEnvelope(s, path);
-    return text && SaveJsonText(path, *text, m_encrypt ? &m_key : nullptr);
+    return text && SaveJsonText(path, *text, m_encrypt ? &m_key : nullptr, replaced);
 }
 
 std::optional<std::string> SerializeSaveEnvelope(const SaveSnapshot& s,
@@ -1188,7 +1193,9 @@ std::optional<SaveSnapshot> SaveSystem::Load(int slot) const {
     auto loaded = LoadJsonWithFallback(
         SlotPath(slot), m_encrypt ? &m_key : nullptr, m_fallbackKeys);
     if (!loaded.Loaded()) return std::nullopt;
-    return ParseSaveEnvelope(loaded.value->dump(), SlotPath(slot));
+    auto snapshot = ParseSaveEnvelope(loaded.value->dump(), SlotPath(slot));
+    if (snapshot) snapshot->fromPreviousGeneration = loaded.previousGeneration;
+    return snapshot;
 }
 
 SlotInfo SaveSystem::Peek(int slot) const {
@@ -1222,6 +1229,7 @@ SlotInfo SaveSystem::Peek(int slot) const {
             info.thumbnailPng = Base64Decode(payload["thumb"].get<std::string>());
         }
         info.comment = payload.value("comment", std::string{});
+        info.previousGeneration = loaded.previousGeneration;
         info.exists = true;
     } catch(const std::exception& error) {
         SaveLoadError(path,"Save metadata has invalid field types",error.what());
@@ -1239,54 +1247,98 @@ std::vector<SlotInfo> SaveSystem::List(int count) const {
 }
 
 bool SaveSystem::Delete(int slot) {
+    const auto path = PathFromUtf8(SlotPath(slot));
     std::error_code ec;
-    return std::filesystem::remove(PathFromUtf8(SlotPath(slot)), ec);
+    const bool removed = std::filesystem::remove(path, ec);
+    if (!removed) return false;
+    // A previous generation left behind by a failed removal is never loaded
+    // without its file, and the next write to the slot clears it.
+    std::filesystem::remove(PreviousGenerationPath(path), ec);
+    (void)io::AtomicFile::SyncDirectory(path.parent_path());
+    return true;
 }
 
-// Saves do not record their slot, so a copy or move is a file operation and
-// the bytes (and their encryption) stay exactly as written.
+// A copy goes through the ordinary write, so the target keeps what it held
+// before as its previous generation and the source may have loaded from its
+// own previous generation.
 bool SaveSystem::Copy(const int from, const int to) {
-    if (from == to || !Peek(from).exists) return false;
-    std::error_code ec;
-    std::filesystem::copy_file(PathFromUtf8(SlotPath(from)), PathFromUtf8(SlotPath(to)),
-                               std::filesystem::copy_options::overwrite_existing, ec);
-    if (ec) SaveLoadError(SlotPath(to), "Could not copy the save", ec.message());
-    return !ec;
+    if (from == to) return false;
+    const std::string source = SlotPath(from);
+    auto loaded = LoadJsonWithFallback(source, m_encrypt ? &m_key : nullptr, m_fallbackKeys);
+    if (!loaded.Loaded() || !ParseSaveEnvelope(loaded.value->dump(), source)) return false;
+    if (!SaveJson(SlotPath(to), *loaded.value, m_encrypt ? &m_key : nullptr)) {
+        SaveLoadError(SlotPath(to), "Could not copy the save");
+        return false;
+    }
+    return true;
 }
 
+namespace {
+// Exchanges two existing files through a temporary name; on failure the undo
+// puts both back.
+std::error_code SwapFiles(const std::filesystem::path& first,
+                          const std::filesystem::path& second) {
+    std::error_code ec;
+    auto parked = second;
+    parked += ".swap";
+    std::filesystem::rename(second, parked, ec);
+    if (ec) return ec;
+    std::filesystem::rename(first, second, ec);
+    if (ec) {
+        std::error_code undo;
+        std::filesystem::rename(parked, second, undo);
+        return ec;
+    }
+    std::filesystem::rename(parked, first, ec);
+    if (ec) {
+        std::error_code undo;
+        std::filesystem::rename(second, first, undo);
+        std::filesystem::rename(parked, second, undo);
+    }
+    return ec;
+}
+}  // namespace
+
+// Saves do not record their slot, so a move is a file operation and the
+// bytes stay exactly as written. A move into an empty slot takes the save's
+// previous generation along; an occupied `to` swaps places with `from`, and
+// the two previous generations are dropped first, so no step of the swap can
+// leave a save beside the other one's previous generation.
 bool SaveSystem::Move(const int from, const int to) {
-    if (from == to || !Peek(from).exists) return false;
+    const SlotInfo moved = Peek(from);
+    if (from == to || !moved.exists) return false;
     const auto source = PathFromUtf8(SlotPath(from));
     const auto target = PathFromUtf8(SlotPath(to));
     std::error_code ec;
-    if (!std::filesystem::exists(target, ec)) {
+    const bool occupied = std::filesystem::exists(target, ec);
+    if (ec) {
+        SaveLoadError(SlotPath(to), "Could not move the save", ec.message());
+        return false;
+    }
+    if (occupied && (moved.previousGeneration || Peek(to).previousGeneration)) {
+        // Its previous generation is all that reads of a damaged save.
+        SaveLoadError(SlotPath(to), "A damaged save cannot swap places; save over it first");
+        return false;
+    }
+    std::filesystem::remove(PreviousGenerationPath(target), ec);
+    if (occupied) {
+        std::filesystem::remove(PreviousGenerationPath(source), ec);
+        if (const auto error = SwapFiles(source, target)) {
+            SaveLoadError(SlotPath(to), "Could not swap the saves", error.message());
+            return false;
+        }
+    } else {
         std::filesystem::rename(source, target, ec);
-        if (ec) SaveLoadError(SlotPath(to), "Could not move the save", ec.message());
-        return !ec;
+        if (ec) {
+            SaveLoadError(SlotPath(to), "Could not move the save", ec.message());
+            return false;
+        }
+        // Moved after the save: a previous generation left behind without its
+        // file is never loaded.
+        if (std::filesystem::exists(PreviousGenerationPath(source), ec))
+            std::filesystem::rename(PreviousGenerationPath(source), PreviousGenerationPath(target), ec);
     }
-    // Swap through a temporary name; on failure undo what was done.
-    auto parked = target;
-    parked += ".swap";
-    std::filesystem::rename(target, parked, ec);
-    if (ec) {
-        SaveLoadError(SlotPath(to), "Could not swap the saves", ec.message());
-        return false;
-    }
-    std::filesystem::rename(source, target, ec);
-    if (ec) {
-        std::error_code undo;
-        std::filesystem::rename(parked, target, undo);
-        SaveLoadError(SlotPath(to), "Could not swap the saves", ec.message());
-        return false;
-    }
-    std::filesystem::rename(parked, source, ec);
-    if (ec) {
-        std::error_code undo;
-        std::filesystem::rename(target, source, undo);
-        std::filesystem::rename(parked, target, undo);
-        SaveLoadError(SlotPath(from), "Could not swap the saves", ec.message());
-        return false;
-    }
+    (void)io::AtomicFile::SyncDirectory(target.parent_path());
     return true;
 }
 
@@ -1295,13 +1347,16 @@ bool SaveSystem::SetComment(const int slot, const std::string& comment) {
     const std::string path = SlotPath(slot);
     auto loaded = LoadJsonWithFallback(path, m_encrypt ? &m_key : nullptr, m_fallbackKeys);
     if (!loaded.Loaded() || !ParseSaveEnvelope(loaded.value->dump(), path)) return false;
-    if (loaded.UsedFallback() && !BackupPersistenceFile(path)) return false;
+    const ReplacedFile replaced =
+        loaded.previousGeneration ? ReplacedFile::Unreadable : ReplacedFile::Readable;
+    if (!loaded.previousGeneration && loaded.UsedFallback() && !BackupPersistenceFile(path))
+        return false;
     Json j = std::move(*loaded.value);
     if (comment.empty()) j["state"].erase("comment");
     else j["state"]["comment"] = comment;
     j.erase("integrityHash");
     j["integrityHash"] = crypto::Sha256Hex(j.dump());
-    return SaveJson(path, j, m_encrypt ? &m_key : nullptr);
+    return SaveJson(path, j, m_encrypt ? &m_key : nullptr, replaced);
 }
 
 }

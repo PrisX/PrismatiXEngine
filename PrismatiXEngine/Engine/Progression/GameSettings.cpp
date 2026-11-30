@@ -225,7 +225,8 @@ bool GameSettings::SavePreservingExisting(
             PersistLoadStatus::Loaded) {
             return false;
         }
-        if (loaded.UsedFallback() && !BackupPersistenceFile(path)) return false;
+        if (!loaded.previousGeneration && loaded.UsedFallback() && !BackupPersistenceFile(path))
+            return false;
     }
     return Save(path, primaryKey);
 }

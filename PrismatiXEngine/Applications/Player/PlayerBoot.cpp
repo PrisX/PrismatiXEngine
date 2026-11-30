@@ -6,6 +6,7 @@
 #include "Engine/IO/PackageVerifier.h"
 #include "Engine/Progression/UserDataLocation.h"
 #include "Engine/Package/PackageManifest.h"
+#include "Engine/Platform/CrashHandler.h"
 #include "Engine/Support/Logger.h"
 #include "Engine/Support/Utf8Path.h"
 
@@ -356,6 +357,7 @@ void PlayerApp::FailBoot(const std::size_t firstDiagnostic) {
 
 int PlayerApp::Run(int argc, char* argv[]) {
     WatchOwnerProcess();
+    platform::SetCrashActivity("starting the game");
     const std::size_t firstBootDiagnostic = diag::Global().Snapshot().size();
     bool booted = false;
     try {
@@ -396,6 +398,7 @@ int PlayerApp::Run(int argc, char* argv[]) {
 }
 
 void PlayerApp::Shutdown() {
+    platform::SetCrashActivity("closing the game");
     if (m_routePreloadHold) m_runtime.Renderer().EndPresentationHold();
     if (m_scriptHost) m_scriptHost->Emit("engine.shutdown");
     if (!m_settings.fullscreen) {

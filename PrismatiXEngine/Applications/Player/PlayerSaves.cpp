@@ -1,5 +1,6 @@
 #include "Applications/Player/PlayerAppInternal.h"
 
+#include "Engine/Platform/CrashHandler.h"
 #include "Engine/Platform/PlatformInfo.h"
 #include "Engine/Graphics/Screenshot.h"
 #include "Engine/Diagnostics/Diagnostic.h"
@@ -151,11 +152,13 @@ bool PlayerApp::ApplyFullscreenSetting(bool fullscreen) {
 }
 
 bool PlayerApp::LoadSlot(int slot) {
+    platform::SetCrashActivity("loading a save");
     HarvestBackgroundSave(true);
     auto snap = m_saves.Load(slot);
     if (!snap) {
         return false;
     }
+    const bool fromPreviousGeneration = snap->fromPreviousGeneration;
     m_hudFadeSnap = true;
     // A save taken at the end answers afterStoryEnd again once it is loaded.
     m_storyEndHandled = false;
@@ -301,6 +304,7 @@ bool PlayerApp::LoadSlot(int slot) {
         (void)m_ui.RefreshHUD(DialogueUI());
     if (resume.kind != progress::SaveResumeKind::Exact || forgottenMedia > 0)
         ShowUpdatedSaveNotice(resume.kind, forgottenMedia);
+    if (fromPreviousGeneration) ShowPreviousGenerationNotice(true);
     if (m_scriptHost) m_scriptHost->Emit("save.loaded", VariantObject{{"slot", std::to_string(slot)}});
     PX_LOG_INFO("Loaded slot {}", slot);
     return true;
@@ -334,6 +338,18 @@ void PlayerApp::ShowUpdatedSaveNotice(const progress::SaveResumeKind kind,
         text = kind == progress::SaveResumeKind::Exact
                    ? "The game was updated since this save. Some of the scene may look different."
                    : "The game was updated since this save. The story continues from a little earlier.";
+    m_ui.ShowNotice(text);
+}
+
+void PlayerApp::ShowPreviousGenerationNotice(const bool save) {
+    // A project can word the message for each of its languages.
+    const char* key = save ? "player.saveRestoredPrevious" : "player.profileRestoredPrevious";
+    std::string text;
+    if (const auto localized = m_langTable.find(key); localized != m_langTable.end())
+        text = localized->second;
+    else
+        text = save ? "This save was damaged. Its previous version was loaded."
+                    : "Your game progress was damaged. Its previous version was loaded.";
     m_ui.ShowNotice(text);
 }
 
