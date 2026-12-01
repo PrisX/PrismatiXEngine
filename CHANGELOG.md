@@ -38,13 +38,31 @@ The packages always carry the same version and pin each other exactly.
   renpy` converts `{w}`, `{p}`, `{nw}`, `extend` and a bare `pause`
   ([story-reference.md](docs/story-reference.md#waiting-for-a-click-inside-a-line-and-going-on-in-the-same-message)).
   `storyTextTags` lists every inline tag for editors.
-- A choice option can set something: `[set]` and `[add]` lines under a
-  block option run when it is picked, also with `if ... else disabled`; an
-  option without `->` goes on after the block. `import kag` puts a link's
-  `exp=` on the option and `import renpy` an option body that only assigns
-  variables, instead of a label per option; both now write calculations
-  as `[set x = ...]`
-  ([story-reference.md](docs/story-reference.md#options-that-set-something-and-options-that-go-on)).
+- Choice options with a body, the way to branch: the lines indented under a
+  `- text` option in a `[choice]` block (any lines a scene holds: dialogue,
+  `[set]`, `[if]`, `[for]`, `[call]`, another `[choice]` with bodies of its
+  own) run when it is picked, then the story goes on after `[endchoice]`;
+  `- text -> label` goes to a label after its body, for long branches. The
+  `[set]`/`[add]` lines under an option are simply its body (one
+  mechanism). Indentation is two or more spaces or a tab; a full-width
+  space, one space and tabs mixed so the reading depends on the tab width
+  are `PXSTORY1333`, a line indented less than its body's first the warning
+  `PXSTORY1334`. The likeliest mistakes say what to type: a body not
+  indented (`PXSTORY1330`), the next option indented (`PXSTORY1331`),
+  `[endchoice]` indented (`PXSTORY1332`), an indented line after
+  `[endchoice]` or before the first option (`PXSTORY1335`), a label in a
+  body (`PXSTORY1336`), an `[if]`/`[while]`/`[for]` crossing a body's edge
+  (`PXSTORY1337`). Bodies compile to the labels and jumps the Runtime IR
+  already has, named after the option's own save identity, so body lines
+  keep ordinary identities through edits to other options; saves, rollback,
+  read marks, skip, auto, the backlog and Play from a line (`dev --at`
+  finds the options to pick) work inside them. The editor syntax
+  (`storySyntaxRevision` 3) gives each `StoryChoiceItem` its `body` blocks
+  and `line`, and `StoryChoiceBlock` its `closed`; `StoryNode.choiceBody`
+  replaces `choiceAssignment`, and the `choiceOption` operation no longer
+  carries `set`. `import renpy` writes a `menu:` option's block as its
+  body; `import kag` puts a link's `exp=` in the option's body
+  ([story-reference.md](docs/story-reference.md#scripts-labels-and-choices)).
 - Text that could not be written: `[[` and `{{` show a bracket and a brace,
   `[u]` and `[s]` underline and strike through, `[link=target]` makes a
   link (`tips:`, `action:`, a web address when `player.allowWebLinks` is
@@ -830,6 +848,28 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- The importers no longer write lines that compile but mean something
+  else, or that break the build. `$ a = b` / `[eval exp="f.a = f.b"]`
+  copies the variable; `a or b` used as a value (Python and TJS pick one of
+  the two) and a value of another type than the variable's stay
+  untranslated and reported. Ren'Py: a label's parameters are its own
+  (renamed with `_` when a game variable has the name), call arguments are
+  passed by name or position, `return value` sets `_return`, a jump into or
+  out of a called label (or running into one) calls it and returns, as
+  Ren'Py's `return` does (reported), names in any script are read (`default
+  好感度`, full-width `ＨＰ` as `HP`), `{a=...}` keeps every `=` of an address,
+  `{nw}` in the middle of a line goes on at its end (reported), `extend`
+  lines are translated from `tl/`, and `while` is `[while]`. KAG: text right
+  after `[l]` is `[w]` in the line, each branch of an `[if]` goes on from
+  the message as it stood at the `[if]` (text after `[l]` before `[else]`
+  no longer extends the other branch), a `[s]` whose links all have `cond=`
+  ends the story instead of running on, and full-width labels are read in
+  NFKC (`*ＥＮＤ` is `END`).
+- A translated Story's hidden names (an option body's and a loop's labels,
+  a `[for]` counter) take the default locale's, so translations with option
+  bodies or loops build (`PXBUILD1031`) and a save holds the same counter in
+  every language. `dev --at` finds the way to a line after an option
+  without a target.
 - The release journey (`PrismatiX.SDK.ReleaseJourney`) read the packaged
   Runtime IR as JSON and failed since the compiler writes the binary form.
 - `create-overlay --artifact` refused a base packed without a publisher key.

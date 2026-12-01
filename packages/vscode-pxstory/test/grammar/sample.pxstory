@@ -34,3 +34,15 @@ Prose with an [unknown] tag, and %% percent.
 [if has(所持品, "薬草") && gold - 1 > 0]
 [list.add 所持品 "古い鍵"]
 [endif]
+[choice duration=5s default=2]
+- 撐傘
+  @白音 「一起撐吧。」
+  [set mood = 1]
+  [choice]
+  - 近づく
+    肩が触れた。
+  [endchoice]
+- 淋雨 -> rain if mood > 0 else disabled "まだ"
+- 什麼都不說
+[endchoice]
+雨還在下。

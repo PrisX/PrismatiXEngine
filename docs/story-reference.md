@@ -24,24 +24,101 @@ changing declarations; diagnostics name the line and the code (`PXSTORY…`).
 ## Scripts, labels and choices
 
 ```pxstory
+[var 星=false]
 *start
 @guide
 今天想去哪裡呢？
 
 [choice]
-- 看看星星 -> stars
-- 聽個故事 -> story
+- 看看星星
+  @guide 第一顆星亮起了。
+  [set 星 = true]
+- 聽個故事
+  很久很久以前，有一個小小的願望。
+- 回家 -> home
 [endchoice]
-*stars
-第一顆星亮起了。
-[jump finish]
-*story
-很久很久以前，有一個小小的願望。
-*finish
+@guide 明天見。
+[end]
+
+*home
+回家了。
 [end]
 ```
 
-An empty line ends speaker scope. Labels use `*name`; each `- text -> label` line is one choice (the long form is `[choice text="看看星星" goto=stars]`), and `[jump finish]` is short for `[jump target=finish]`.
+A `[choice]` block lists what the player may pick, one option per line
+starting with `-`. The lines indented under an option are what happens when
+it is picked; then the story goes on after `[endchoice]`. An option with
+nothing under it goes straight on. `- text -> label` goes to a label
+instead: use it when a branch is long, or when several options share it.
+An empty line ends speaker scope, labels use `*name`, and `[jump home]`
+is short for `[jump target=home]`.
+
+### Options and what they do
+
+```pxstory
+[var mood=0]
+[choice]
+- 撐傘
+  @白音 「一起撐吧。」
+  [set mood = 1]
+- 淋雨 -> rain
+- 什麼都不說
+[endchoice]
+雨還在下。
+[end]
+
+*rain
+淋濕了。
+[end]
+```
+
+- **Indent the lines under an option** by two spaces or more, or by a tab,
+  more than the option's `-`. Any line a scene may hold can be there:
+  dialogue, narration, commands, `[set]`, `[if]`, `[for]`, `[call]`,
+  and another `[choice]` with options and lines of its own (indented under
+  its option in turn). Blank lines and comments between them are fine.
+- When the option is picked its lines run, then the story goes on after
+  `[endchoice]`, unless they leave by `[jump]`, `[end]` or `[return]`.
+  An option may have both: `- 淋雨 -> rain` with lines under it runs them,
+  then goes to `*rain`.
+- **The rule for indentation**: the first option's indentation is the
+  options'. A line indented deeper belongs to the option above it; a line
+  at the options' indentation is the next option or `[endchoice]`. Tabs and
+  spaces may be mixed as long as the reading does not depend on how wide a
+  tab is (a tab next to two spaces does, and is `PXSTORY1333`). Write
+  `[endchoice]` lined up with `[choice]`.
+- A full-width space (`　`) as indentation, as a Japanese or Chinese input
+  method types it, is `PXSTORY1333` with the line in half-width spaces;
+  so is a body indented by just one space. A line indented less than the
+  first line under its option still belongs to the option, with the warning
+  `PXSTORY1334`.
+- Inside a subroutine an option's lines see its parameters and
+  `[local]`s. A label cannot be among them (`PXSTORY1336`, nothing may
+  jump into an option): put the label below `[endchoice]` and end the
+  option's lines with `[jump]`. Jumping out is fine. An `[if]`,
+  `[while]` or `[for]` opened under an option closes there
+  (`PXSTORY1337`).
+- Each line under an option is an ordinary Story line: its own save
+  identity in the `.pxids.json` sidecar, read marks, the backlog, skipping,
+  auto mode and rollback work as on any line. A save made there loads
+  there, also after options were added, removed or reordered elsewhere in
+  the choice; Play from a line finds the options to pick on the way.
+- Compiled, a choice with such lines is its options, then each option's
+  lines after a hidden label named after the option's own save identity,
+  ending in a jump on, so it needs no newer Player.
+
+The three likeliest mistakes, and what `validate` says:
+
+| You wrote | Code | It says to write |
+| --- | --- | --- |
+| `- 撐傘` then `@白音 「一起撐吧。」` not indented | `PXSTORY1330` | the line with two spaces before it (or `[endchoice]` above it, if the choice ends there) |
+| `  - 淋雨` indented under the option above | `PXSTORY1331` | `- 淋雨` lined up with the other options |
+| `  [endchoice]` indented under the last option | `PXSTORY1332` | `[endchoice]` lined up with `[choice]` |
+
+An indented line right after `[endchoice]`, or under `[choice]` before its
+first option, is `PXSTORY1335`: move it under the option it belongs to.
+A line in an option's lines that starts with `-` reads as a misplaced
+option (`PXSTORY1331`); start such text another way (`―`, `ー`).
 
 ### Names in any language
 
@@ -116,7 +193,8 @@ to the right-hand column when it meets the left-hand one.
 | `inventory[0]` | `item(inventory, 1)` (the first item is 1) |
 | `len(inventory)` | `count(inventory)` |
 | `for x in inventory:` | `[for x in inventory]` ... `[endfor]` (`x` needs no declaration) |
-| `menu:` / `"Go" if x:` / `jump shop` | `[choice]` / `- Go -> shop if x` / `[endchoice]` |
+| `menu:` / `"Go":` with an indented block | `[choice]` / `- Go` with the lines indented under it / `[endchoice]` |
+| `"Go" if x:` / `jump shop` in the block | `- Go -> shop if x` |
 | `call shop(item="sword")` | `[call shop item="sword"]` |
 | `return count * 10` / `_return` | `[return count * 10]` / `[call shop -> price]` |
 | `label shop(count=1):` | `*shop count=1` |
@@ -133,7 +211,7 @@ to the right-hand column when it meets the left-hand one.
 | `[s]` (stop) | `[end]` (`[s]` is strikethrough and must be closed) |
 | `[waitclick]` | `[wait]` |
 | `[jump target=*a]` | `[jump a]` |
-| `[link target=*a]Go[endlink]` ... `[s]` | `[choice]` / `- Go -> a` / `[endchoice]` |
+| `[link target=*a]Go[endlink]` ... `[s]`, `*a` ... | `[choice]` / `- Go` with `*a`'s lines indented under it / `[endchoice]`, or `- Go -> a` |
 | `[eval exp="f.gold = f.gold + 1"]` | `[set gold = gold + 1]` |
 | `[eval exp="f.name = 'Aoi'"]` | `[set name="Aoi"]` |
 | `[if exp="f.gold > 3"]` | `[if gold > 3]` |
@@ -386,8 +464,9 @@ Press [[Enter] to go on; {{name} is shown as written.
   not a pause in Story text (`PXSTORY1185`, hint `[w 300ms]`). `[wait 500ms]`
   still pauses; a `[wait]` value that is not a time is `PXSTORY1120`.
 - `[w]` and `[nw]` take the place of `{w}` and `{nw}` that an import wrote as
-  separate lines before; `prismatix import kag` writes text after `[l]` in a
-  page as an `[extend]` line, and `[waitclick]` as `[wait]`.
+  separate lines before; `prismatix import kag` writes text right after `[l]`
+  as `[w]` in the line, text after `[l]` and a command as an `[extend]` line,
+  and `[waitclick]` as `[wait]`.
 
 The Player hides any other bracketed text in dialogue; `prismatix validate`
 warns about it (`PXSTORY1180`) and about style tags inside a ruby base, which
@@ -1320,15 +1399,16 @@ ring in the `focus` colour) and `color` its text, placeholder and caret.
   only while the expression is true when the choices appear. The others keep
   their order; if every option is hidden, the Story continues after the
   choices instead of waiting. Saves keep the options that were offered.
-- A `[choice]` block lists one option per line as `- text -> label`. After
-  the label, `scene=id` jumps to another scene (`-> scene=day2` alone jumps
-  to its start, `-> scene=next` to the following scene) and `if <expression>`
-  runs to the end of the line. Quote the
-  text when it contains `->` (`- "A -> B" -> label`). Blank lines and `;`
-  comments are allowed; `[choice.wait]` is not needed. Each option compiles
+- A `[choice]` block lists one option per line, `- text` with the lines
+  under it (above), or `- text -> label`. After the label, `scene=id` jumps
+  to another scene (`-> scene=day2` alone jumps to its start,
+  `-> scene=next` to the following scene) and `if <expression>` runs to the
+  end of the line. Quote the text when it contains `->`
+  (`- "A -> B" -> label`). Blank lines and `;` comments are allowed;
+  `[choice.wait]` is not needed. An option without lines under it compiles
   to exactly the operation of the equivalent `[choice text=... goto=...]`
-  line and is its own entry in the `.pxids.json` sidecar.
-- Block mistakes: a line that is not an option is `PXSTORY1240`, a missing
+  line; every option is its own entry in the `.pxids.json` sidecar.
+- Block mistakes: a malformed option is `PXSTORY1240`, a missing
   `[endchoice]` (or one without a block) is `PXSTORY1241`, and an empty block
   is `PXSTORY1242`. An arrow that only looks like `->` (`=>`, `→`, `- >`,
   `＞`, `ー＞`, `−>`) and `->` without its label are `PXSTORY1240` with the
@@ -1338,9 +1418,9 @@ ring in the `focus` colour) and `color` its text, placeholder and caret.
   language switch). `[w]`, `[nw]`, `[extend]` and `[link]` are
   `PXSTORY1197`: an option is shown whole and clicked.
 - Loading a save made while a choice is up asks the choice again from the
-  current Story: each option's text, condition, greyed-out state, label and
-  `[set]` lines are read anew by its line identity, so an option removed
-  since is no longer offered and an added one is.
+  current Story: each option's text, condition, greyed-out state and label
+  (or lines) are read anew by its line identity, so an option removed since
+  is no longer offered and an added one is.
 
 #### Options that set something, and options that go on
 
@@ -1356,24 +1436,18 @@ ring in the `focus` colour) and `color` its text, placeholder and caret.
 [endchoice]
 ```
 
-- `[set]` and `[add]` lines right under an option run when that option is
-  picked, in order, before the story goes to its label. They take
-  everything `[set]` and `[add]` take (calculations, `random()`), and are
-  checked the same way. The indentation is for reading; a `[set]` before
-  the first option is `PXSTORY1240`.
+- `[set]` and `[add]` lines under an option are its lines like any other:
+  they run when it is picked, before the story goes to its label. Rollback
+  to the choice undoes them like any `[set]`.
 - An option without `->` (or `- text -> if <condition>`) has no label:
-  picking it goes on after the `[endchoice]`. The long form may leave out
-  `goto=` the same way. A timed choice's `default=<n>` may name such an
-  option.
-- The assignments belong to the option's line: they take no save identity
-  of their own. Inside a subroutine they may set its parameters and
-  `[local]`s. Rollback to the choice undoes them like any
-  `[set]`.
-- Only a block's options carry lines; after `[choice text=...]` lines a
+  picking it goes on after the `[endchoice]` (after its lines). The long
+  form may leave out `goto=` the same way. A timed choice's
+  `default=<n>` may name such an option, and its lines run when time runs
+  out.
+- Only a block's options have lines; after `[choice text=...]` lines a
   `[set]` is an ordinary command that ends the choice.
-- Imports use this: a KAG `[link exp=...]` and a Ren'Py menu option whose
-  body only assigns variables (and may end with `jump`) no longer get a
-  label of their own.
+- Imports use this: a Ren'Py `menu:` option's block and a KAG `[link exp=...]`
+  become an option's lines instead of a label of their own.
 
 #### Loops: `[while]`
 

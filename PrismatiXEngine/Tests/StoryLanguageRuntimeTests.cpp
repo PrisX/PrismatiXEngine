@@ -114,6 +114,30 @@ std::vector<px::sdk::RuntimeIrOperation> ForLoop(const std::string& id, const st
     return operations;
 }
 
+// A Runtime IR fixture the authoring SDK wrote, linked as the Player links it.
+std::shared_ptr<const px::vn::Program> LoadIrFixture(const char* fixturePath) {
+    std::ifstream file(fixturePath, std::ios::binary);
+    assert(file.good());
+    std::ostringstream text;
+    text << file.rdbuf();
+    const auto parsed = px::sdk::ParseRuntimeIr(text.str());
+    for (const auto& diagnostic : parsed.diagnostics) std::cerr << diagnostic.code << ' ' << diagnostic.message << '\n';
+    assert(parsed.Valid());
+    px::vn::Program compiled = px::CompileRuntimeIr(parsed.document);
+    for (const auto& error : compiled.errors) std::cerr << error << '\n';
+    assert(compiled.errors.empty());
+    return std::make_shared<const px::vn::Program>(std::move(compiled));
+}
+
+// The code index of the first command shown with `text`.
+int IndexOfText(const px::vn::Program& program, const std::string& text) {
+    for (std::size_t index = 0; index < program.code.size(); ++index)
+        for (const auto& argument : program.code[index].args)
+            if ((argument.key == "value" || argument.key == "text") && argument.value == text)
+                return static_cast<int>(index);
+    return -1;
+}
+
 std::vector<px::sdk::RuntimeIrOperation> Join(std::vector<std::vector<px::sdk::RuntimeIrOperation>> parts) {
     std::vector<px::sdk::RuntimeIrOperation> all;
     for (auto& part : parts)
@@ -172,8 +196,8 @@ int main() {
     };
     vm.SetDefaultTextSpeed(0);
 
-    // Finding 1: a choice [set] on a subroutine's parameter (scope local)
-    // compiles and lands in the call's frame; so does [call ... -> r] into
+    // Finding 1: a [set] in an option's body on a subroutine's parameter
+    // (scope local) lands in the call's frame; so does [call ... -> r] into
     // a local of the calling subroutine.
     {
         const auto program = Compile({
@@ -182,9 +206,13 @@ int main() {
             line("paid", "cost {cost}, qty {qty}"),
             Operation("end", "endStory"),
             Operation("shop", "label", {{"target", "shop"}, {"params", R"([{"name":"qty","value":"1","type":"integer"}])"}}),
-            Operation("two", "choiceOption", {{"text", "Buy two"},
-                {"set", R"([{"name":"qty","value":"2","scope":"local","type":"integer"}])"}}),
+            Operation("two", "choiceOption", {{"text", "Buy two"}, {"target", "pxchoice.two.body"}}),
             Operation("one", "choiceOption", {{"text", "Buy one ({qty})"}}),
+            Operation("two/choice-skip", "jump", {{"target", "pxchoice.two.end"}}),
+            Operation("two/choice-body", "label", {{"target", "pxchoice.two.body"}}),
+            Operation("two-set", "setVariable", {{"name", "qty"}, {"value", "2"}, {"scope", "local"}, {"type", "integer"}}),
+            Operation("two/choice-body-end", "jump", {{"target", "pxchoice.two.end"}}),
+            Operation("two/choice-end", "label", {{"target", "pxchoice.two.end"}}),
             Operation("inner", "callFragment", {{"target", "double"}, {"args", R"({"n":)" + Var("qty") + "}"},
                 {"result", "qty"}, {"resultType", "integer"}, {"resultScope", "local"}}),
             Operation("back", "return", {{"expression", Bin("multiply", Var("qty"), Lit(10))}}),
@@ -299,9 +327,17 @@ int main() {
         const auto program = std::make_shared<const px::vn::Program>(Compile({
             Operation("mood", "setVariable", {{"name", "mood"}, {"value", "0"}, {"scope", "session"}, {"type", "integer"}}),
             Operation("smile", "choiceOption", {{"text", "Smile"}, {"timeout", "5s"}, {"timeoutOption", "2"},
-                {"set", R"([{"name":"mood","value":"1","scope":"session","type":"integer"}])"}}),
-            Operation("quiet", "choiceOption", {{"text", "Stay quiet"},
-                {"set", R"([{"name":"mood","add":"-1","scope":"session"}])"}}),
+                {"target", "pxchoice.smile.body"}}),
+            Operation("quiet", "choiceOption", {{"text", "Stay quiet"}, {"target", "pxchoice.quiet.body"}}),
+            Operation("smile/choice-skip", "jump", {{"target", "pxchoice.smile.end"}}),
+            Operation("smile/choice-body", "label", {{"target", "pxchoice.smile.body"}}),
+            Operation("smile-set", "setVariable", {{"name", "mood"}, {"value", "1"}, {"scope", "session"}, {"type", "integer"}}),
+            Operation("smile/choice-body-end", "jump", {{"target", "pxchoice.smile.end"}}),
+            Operation("quiet/choice-body", "label", {{"target", "pxchoice.quiet.body"}}),
+            Operation("quiet-set", "setVariable", {{"name", "mood"}, {"add", "-1"}, {"scope", "session"}}),
+            Operation("quiet/choice-body-end", "jump", {{"target", "pxchoice.quiet.end"}}),
+            Operation("smile/choice-end", "label", {{"target", "pxchoice.smile.end"}}),
+            Operation("quiet/choice-end", "label", {{"target", "pxchoice.quiet.end"}}),
             line("after", "After {mood}"),
         }));
         px::RuntimeSession session({vfs, audio, renderer, assets});
@@ -662,8 +698,201 @@ int main() {
         assert(vm.State() == px::vn::VMState::WaitingChoice && vm.ChoiceTimer() && vm.ChoiceTimer()->option);
         for (int frame = 0; frame < 80 && vm.State() == px::vn::VMState::WaitingChoice; ++frame) vm.Update(0, 0.25f);
         assert(dialogue.State().fullText == "後で-1、湊さん。");
+        // Options with a body: the body runs (a choice nested in it with
+        // bodies of its own), then the story goes on after the choice.
+        vm.OnAdvance();
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.Choices().size() == 2 &&
+               vm.Choices()[0].text == "傘に入る" && vm.Choices()[1].text == "走る");
+        vm.SelectChoice(0);
+        assert(dialogue.State().fullText == "一緒に入ろう。");
+        const auto inBody = snapshotOf(vm.CaptureState());
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "傘の中は狭い。");
+        vm.OnAdvance();
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.Choices().size() == 2 &&
+               vm.Choices()[0].text == "近づく" && *variables.GetValue("好感度")->TryGet<std::int64_t>() == 0);
+        vm.SelectChoice(0);
+        assert(dialogue.State().fullText == "肩が触れた。少し照れた。" && dialogue.Held());
+        shown = readOn(vm, dialogue);
+        assert(saw("雨音だけが聞こえる。") && shown.back() == "雨はまだ降っている。0");
+        // The save made in the body, loaded after an option was added above
+        // that one (the identities `prismatix ids --sync --write` keeps):
+        // it resumes on its line, and the rest of the body runs; the nested
+        // option with a body and a label goes there after its body.
+        const auto edited = LoadIrFixture(PRISMATIX_STORY_LANGUAGE_GOLDEN_EDITED_IR_PATH);
+        auto resumed = inBody;
+        assert(px::progress::PlaceSaveInProgram(*edited, resumed).kind == px::progress::SaveResumeKind::Exact);
+        variables.SetValue("好感度", px::vn::Value(std::int64_t{-1}));
+        assert(vm.RestoreCompiledState(resumed.vm, edited, 0));
+        dialogue.SetText("", "一緒に入ろう。", 0, {}, {});
+        assert(vm.State() == px::vn::VMState::WaitingClick && vm.CurrentSourceId() == inBody.anchor.sourceId);
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "傘の中は狭い。");
+        vm.OnAdvance();
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.Choices().size() == 2 && vm.Choices()[1].text == "離れる");
+        vm.SelectChoice(1);
+        assert((readOn(vm, dialogue) == std::vector<std::string>{"距離を取った。", "離れたまま歩いた。0"}));
+        // Play from a line inside the nested body: the replay takes the
+        // options on the way (the timed choice runs out).
+        variables.SetValue("所持品", px::vn::Value(px::VariantArray{}));
+        variables.SetValue("回数", px::vn::Value(px::VariantObject{}));
+        variables.SetValue("名前", text_("湊"));
+        variables.SetValue("好感度", px::vn::Value(std::int64_t{0}));
+        assert(vm.LoadCompiledProgram(program, path));
+        assert(vm.RestartAt(0, /*run=*/false));
+        const int nested = IndexOfText(*program, "肩が触れた。[w]少し照れた。");
+        const std::vector<int> picks{0, 1, px::vn::kChoiceTimedOut, 0, 0};
+        assert(nested > 0 && vm.ReplayCompiledProgramAt(nested, picks) == px::vn::ProgramSeekStatus::Applied);
+        assert(dialogue.State().fullText == "肩が触れた。少し照れた。" && *variables.GetValue("好感度")->TryGet<std::int64_t>() == 0);
         variables.SetTextLocale("");
         vm.SetDefaultTextSpeed(28);
+    }
+
+    // Option bodies through the Player's session, save file and rollback
+    // ring: rolling back from a body's first line goes back past the
+    // choice, which can then be picked otherwise; a save in a body loads
+    // there, goes on through a nested choice, and rolls back past that
+    // choice; a save at a [w] hold in a nested body loads held at it.
+    {
+        const auto program = LoadIrFixture(PRISMATIX_STORY_LANGUAGE_GOLDEN_IR_PATH);
+        const auto setUp = [&](px::vn::VariableStore& store) {
+            store.Reset(false);
+            store.SetTextLocale("ja-JP");
+            store.SetValue("所持品", px::vn::Value(px::VariantArray{}));
+            store.SetValue("回数", px::vn::Value(px::VariantObject{}));
+            store.SetValue("名前", px::vn::Value(std::string("湊")));
+            store.SetValue("好感度", px::vn::Value(std::int64_t{0}));
+            store.SetValue("値段", px::vn::Value(std::int64_t{0}));
+            store.SetValue("kids", px::vn::Value(px::VariantArray{px::Variant(std::string("a")), px::Variant(std::string("b"))}));
+            store.SetValue("HP", px::vn::Value(std::int64_t{3}));
+        };
+        std::uint64_t now = 1000;
+        const auto saveOf = [&](px::RuntimeSession& from) {
+            auto captured = from.CaptureState();
+            px::progress::SaveSnapshot save;
+            save.gameId = "bodies";
+            save.packageFingerprint = std::string(64, 'c');
+            save.contentVersion = "v1";
+            save.anchor = {from.VM().CurrentDocumentId(), from.VM().CurrentSourceId(), from.VM().CurrentOperationId()};
+            save.scriptPath = path;
+            save.vm = captured.vm;
+            save.pc = captured.vm.pc;
+            save.typedVariables = captured.typedVariables;
+            save.dialogue = captured.dialogue;
+            return *px::progress::ParseSaveEnvelope(*px::progress::SerializeSaveEnvelope(save));
+        };
+        const auto loadInto = [&](px::RuntimeSession& into, px::progress::SaveSnapshot save,
+                                  const std::shared_ptr<const px::vn::Program>& target) {
+            assert(px::progress::PlaceSaveInProgram(*target, save).kind == px::progress::SaveResumeKind::Exact);
+            px::RuntimeSession::GameState state;
+            state.vm = save.vm;
+            state.typedVariables = save.typedVariables;
+            state.dialogue = save.dialogue;
+            state.runtimeProgram = target;
+            assert(into.RestoreState(state, now));
+        };
+        // A session with the Player's rollback ring (as in finding 3 above).
+        struct Played {
+            px::RuntimeSession session;
+            px::progress::RollbackHistory<px::RuntimeSession::GameState> ring{64};
+            std::uint64_t seen = 0;
+        };
+        const auto record = [](Played& played) {
+            const auto added = played.session.Backlog().EntriesAfter(played.seen);
+            if (added.empty()) return;
+            auto checkpoint = played.session.CaptureState(0, false);
+            const bool flowsOn = checkpoint.dialogue.state.advanceAtEnd;
+            played.ring.Record(std::move(checkpoint), added.front().sequence, added.back().sequence, flowsOn,
+                               !added.front().isChoice);
+            played.seen = played.session.Backlog().LastSequence();
+        };
+        const auto step = [&](Played& played) {
+            now += 250;
+            played.session.Update(now, 0.25f);
+            record(played);
+        };
+        const auto rollback = [&](Played& played) {
+            const auto* target = played.ring.StepBackTarget();
+            assert(target);
+            auto state = target->checkpoint;
+            for (const auto& entry : played.session.Backlog().Entries())
+                if (entry.sequence <= target->backlogSequence) state.backlog.push_back(entry);
+            assert(played.session.RestoreState(state, now));
+            played.ring.StepBack();
+            played.seen = played.session.Backlog().LastSequence();
+            step(played);
+        };
+        const auto text = [](Played& played) { return played.session.Dialogue().State().fullText; };
+        const auto affection = [](Played& played) {
+            return *played.session.Variables().GetValue("好感度")->TryGet<std::int64_t>();
+        };
+        // On through lines and the given picks (a timed choice runs out) until `done`.
+        const auto playUntil = [&](Played& played, std::vector<int> picks, const auto& done) {
+            for (int guard = 0; guard < 2000 && !done(); ++guard) {
+                auto& machine = played.session.VM();
+                if (machine.State() == px::vn::VMState::WaitingClick) played.session.Advance();
+                else if (machine.State() == px::vn::VMState::WaitingChoice && !machine.ChoiceTimer() && !picks.empty()) {
+                    played.session.SelectChoice(picks.front());
+                    picks.erase(picks.begin());
+                }
+                step(played);
+            }
+            assert(done());
+        };
+        Played first{px::RuntimeSession({vfs, audio, renderer, assets})};
+        first.session.VM().SetDefaultTextSpeed(0);
+        setUp(first.session.Variables());
+        assert(first.session.StartPreparedRuntimeIr(program, path, false));
+        record(first);
+        const auto atUmbrella = [&] {
+            const auto& machine = first.session.VM();
+            return machine.State() == px::vn::VMState::WaitingChoice && machine.Choices().size() == 2 &&
+                   machine.Choices()[0].text == "傘に入る";
+        };
+        playUntil(first, {0, 1}, atUmbrella);
+        assert(affection(first) == -1);
+        first.session.SelectChoice(0);
+        step(first);
+        assert(text(first) == "一緒に入ろう。");
+        const auto inBody = saveOf(first.session);
+        // Back from the body's first line: past the choice, to the line before it.
+        rollback(first);
+        assert(text(first) == "後で-1、湊さん。" && affection(first) == -1);
+        playUntil(first, {}, atUmbrella);
+        first.session.SelectChoice(1);
+        step(first);
+        assert(text(first) == "走り出した。");
+        playUntil(first, {}, [&] { return text(first) == "雨はまだ降っている。-1"; });
+
+        // The save in the body, loaded: on through the nested choice into its
+        // body, held at its [w]; a save there; back past the nested choice,
+        // which is then picked otherwise (a body, then its label).
+        Played second{px::RuntimeSession({vfs, audio, renderer, assets})};
+        second.session.VM().SetDefaultTextSpeed(0);
+        setUp(second.session.Variables());
+        loadInto(second.session, inBody, program);
+        record(second);
+        assert(text(second) == "一緒に入ろう。" && affection(second) == -1);
+        playUntil(second, {0}, [&] { return text(second) == "肩が触れた。少し照れた。"; });
+        assert(second.session.Dialogue().Held() && affection(second) == 0);
+        const auto atHold = saveOf(second.session);
+        // Back past the nested choice, to the body line before it (the Player
+        // rolls back to lines shown since the load).
+        rollback(second);
+        assert(text(second) == "傘の中は狭い。" && affection(second) == 0 &&
+               second.session.VM().State() == px::vn::VMState::WaitingClick);
+        playUntil(second, {1}, [&] { return text(second) == "距離を取った。"; });
+        playUntil(second, {}, [&] { return text(second) == "離れたまま歩いた。0"; });
+
+        // The save at the hold loads held there, and reads on.
+        Played third{px::RuntimeSession({vfs, audio, renderer, assets})};
+        third.session.VM().SetDefaultTextSpeed(0);
+        setUp(third.session.Variables());
+        loadInto(third.session, atHold, program);
+        step(third);
+        assert(text(third) == "肩が触れた。少し照れた。" && third.session.Dialogue().Held() &&
+               third.session.Dialogue().State().displayText == "肩が触れた。");
+        playUntil(third, {}, [&] { return text(third) == "雨はまだ降っている。0"; });
     }
 
     std::cout << "Story language runtime tests passed\n";

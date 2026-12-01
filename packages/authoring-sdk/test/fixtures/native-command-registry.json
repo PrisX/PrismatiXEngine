@@ -203,11 +203,6 @@
           "name": "timeoutOption",
           "required": false,
           "type": "integer"
-        },
-        {
-          "name": "set",
-          "required": false,
-          "type": "array"
         }
       ],
       "previewSafe": true,
@@ -1869,10 +1864,6 @@
         "reason": {
           "conversion": "copy",
           "native": "reason"
-        },
-        "set": {
-          "conversion": "transform",
-          "native": "set"
         },
         "target": {
           "conversion": "transform",

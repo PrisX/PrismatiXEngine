@@ -5,6 +5,7 @@
   "fileTypes": ["pxstory"],
   "patterns": [
     {"include": "#comment"},
+    {"include": "#choice-block"},
     {"include": "#label"},
     {"include": "#if-command"},
     {"include": "#macro-command"},
@@ -13,6 +14,48 @@
     {"include": "#prose"}
   ],
   "repository": {
+    "choice-block": {
+      "begin": "^\\s*(\\[)\\s*(choice)((?:\\s+(?!(?:text|goto|target|scene|if)=)[A-Za-z][A-Za-z0-9_-]*=[^\\s\\]]*)*)\\s*(\\])\\s*$",
+      "beginCaptures": {
+        "1": {"name": "punctuation.definition.command.begin.pxstory"},
+        "2": {"name": "keyword.control.flow.pxstory"},
+        "3": {"patterns": [{"include": "#arguments"}]},
+        "4": {"name": "punctuation.definition.command.end.pxstory"}
+      },
+      "end": "^\\s*(\\[)(endchoice)(\\])\\s*$",
+      "endCaptures": {
+        "1": {"name": "punctuation.definition.command.begin.pxstory"},
+        "2": {"name": "keyword.control.flow.pxstory"},
+        "3": {"name": "punctuation.definition.command.end.pxstory"}
+      },
+      "name": "meta.choice-block.pxstory",
+      "patterns": [
+        {"include": "#comment"},
+        {"include": "#choice-option"},
+        {"include": "#choice-block"},
+        {"include": "#label"},
+        {"include": "#if-command"},
+        {"include": "#macro-command"},
+        {"include": "#command"},
+        {"include": "#speaker"},
+        {"include": "#prose"}
+      ]
+    },
+    "choice-option": {
+      "match": "^\\s*(-)(?!>)\\s*((?:\"(?:[^\"\\\\]|\\\\.)*\")|(?:(?!->).)+?)\\s*(?:(->)\\s*((?:(?!\\s+if\\s).)*)(?:\\s+(if)\\s+(.*?)(?:\\s+(else)\\s+(disabled|hide)(?:\\s+(\"(?:[^\"\\\\]|\\\\.)*\"))?)?)?)?\\s*$",
+      "name": "meta.choice-option.pxstory",
+      "captures": {
+        "1": {"name": "punctuation.definition.choice-option.pxstory"},
+        "2": {"name": "string.unquoted.choice-text.pxstory", "patterns": [{"include": "#text"}]},
+        "3": {"name": "keyword.operator.arrow.pxstory"},
+        "4": {"name": "entity.name.function.label.reference.pxstory", "patterns": [{"include": "#arguments"}]},
+        "5": {"name": "keyword.control.conditional.pxstory"},
+        "6": {"patterns": [{"include": "#strings"}, {"include": "#numbers"}, {"include": "#constants"}, {"include": "#expression"}]},
+        "7": {"name": "keyword.control.conditional.pxstory"},
+        "8": {"name": "keyword.other.choice-else.pxstory"},
+        "9": {"name": "string.quoted.double.pxstory"}
+      }
+    },
     "comment": {
       "match": "^\\s*(;).*$",
       "name": "comment.line.semicolon.pxstory",

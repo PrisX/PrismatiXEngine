@@ -282,13 +282,18 @@ export function expandStoryMacros(document: StoryDocument, options: MacroExpansi
         node.macroOrigin === undefined ? "" : ` via ${node.macroOrigin}`}`;
       const atCall = (values: readonly StoryArgument[] | undefined) =>
         values?.map((argument) => ({...argument, span: node.span}));
+      // A line of an option's body in the macro names its option by the new id;
+      // the other lines are where the call is (in a body, that one).
+      const renamed = new Map(parsed.nodes.map((inner, index) => [inner.id, `${base}/m${index}`]));
       const placed = parsed.nodes.map((inner, index): StoryNode => {
         const id = `${base}/m${index}`;
         const args = atCall(inner.arguments);
         const options = atCall(inner.options);
+        const choiceBody = inner.choiceBody === undefined ? node.choiceBody : renamed.get(inner.choiceBody);
         return {...inner, id, externalSourceId: id, span: node.span, macroOrigin: origin,
           ...(args === undefined ? {} : {arguments: args}),
-          ...(options === undefined ? {} : {options})};
+          ...(options === undefined ? {} : {options}),
+          ...(choiceBody === undefined ? {} : {choiceBody})};
       });
       output.push(...expand(placed, depth + 1, [...stack, macro.name]));
     }

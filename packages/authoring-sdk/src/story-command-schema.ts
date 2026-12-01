@@ -328,7 +328,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("ambience.stop", "audio", "Stops the ambience.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
 
   // Flow -----------------------------------------------------------------------
-  command("choice", "flow", "A choice option; a bare [choice] opens a `- text -> label` block, where [set] and [add] lines under an option run when it is picked.", [
+  command("choice", "flow", "A choice option; a bare [choice] opens a block of `- text` options, each with the lines indented under it that run when it is picked (then the story goes on after [endchoice], or to `-> label`).", [
     p("text", text, {required: true}),
     p("goto", {type: "label"}, {positional: 0, aliases: ["target"],
       description: "Where picking it goes. Left out (block: `- text`), the story goes on after the choice."}),
@@ -342,7 +342,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("default", text, {requires: ["duration"],
       description: "What a timed choice takes when time runs out: an option number (1 is the first) or a label."}),
   ], {block: "choice"}),
-  command("endchoice", "flow", "Closes a [choice] block.", [], {closes: "choice", hidden: true}),
+  command("endchoice", "flow", "Closes a [choice] block, lined up with its [choice] line.", [], {closes: "choice", hidden: true}),
   command("choice.wait", "flow", "Waits for the choices written so far.", [], {hidden: true}),
   command("jump", "flow", "Continues at a label, or at another scene with scene=.", [
     p("target", {type: "label"}, {positional: 0, aliases: ["goto"]}),

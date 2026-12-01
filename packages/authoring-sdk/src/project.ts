@@ -617,8 +617,31 @@ function alignLocalizedProgram(
     return undefined;
   }
 
+  // Hidden names the compiler derives from a line's identity (an option
+  // body's labels, a loop's labels and counter) differ between locales,
+  // whose lines have their own identities: the localized program takes the
+  // default locale's names, matched by position, so both name everything
+  // alike (saves hold a loop's counter by name).
+  const generated = /px(?:choice|loop|for)\.[0-9a-f]{16}/gu;
+  const renamed = new Map<string, string>();
+  localized.runtimeIr.operations.forEach((operation, index) => {
+    const canonical = base.runtimeIr.operations[index]!;
+    for (const [key, value] of Object.entries(operation.arguments)) {
+      const other = canonical.arguments[key];
+      if (typeof value !== "string" || typeof other !== "string") continue;
+      const ours = value.match(generated) ?? [];
+      const theirs = other.match(generated) ?? [];
+      if (ours.length !== theirs.length) continue;
+      ours.forEach((name, at) => { if (!renamed.has(name)) renamed.set(name, theirs[at]!); });
+    }
+  });
+  const rename = (operation: RuntimeIrDocument["operations"][number]): RuntimeIrDocument["operations"][number] =>
+    renamed.size === 0 ? operation : {...operation, arguments: Object.fromEntries(Object.entries(operation.arguments)
+      .map(([key, value]) => [key, typeof value === "string"
+        ? value.replace(generated, (name) => renamed.get(name) ?? name) : value]))};
+
   let invalid = false;
-  const operations = localized.runtimeIr.operations.map((operation, index) => {
+  const operations = localized.runtimeIr.operations.map(rename).map((operation, index) => {
     const canonical = base.runtimeIr.operations[index]!;
     if (operation.kind !== canonical.kind ||
         !sameLocalizedArguments(operation, canonical, customResourceParameters)) {

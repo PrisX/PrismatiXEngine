@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync, writeFileSync} from "node:fs";
 import test from "node:test";
 
-import {canonicalJson, compileStory, parseStory, storyCommandCompletions,
-  validateDocument} from "../src/index.js";
+import {applyStoryIdentityMap, canonicalJson, compileStory, externalizeStoryIds, parseStory, storyCommandCompletions,
+  synchronizeStoryIdentityMap, validateDocument} from "../src/index.js";
 import type {CharacterDocument, ExtensionManifest, GameDocument} from "../src/index.js";
 
 const character: CharacterDocument = {
@@ -766,10 +766,30 @@ test("Story compiler golden output remains cross-language stable", () => {
 // CompileRuntimeIr, so the SDK and the Player agree on the IR.
 test("Story language golden output is the IR the Player's tests run", () => {
   const logicalPath = "Contracts/fixtures/story-language-golden.pxstory";
-  const fixture = (name: string): string => readFileSync(new URL(`../../../../Contracts/fixtures/${name}`, import.meta.url), "utf8");
-  const compiled = compileStory(parseStory(fixture("story-language-golden.pxstory"), logicalPath),
-    {documentId: "contract.story-language", committedRevision: 1,
-      game: {format: "PrismatiXGame", schemaRevision: 1, variables: [], gallery: [], unlockables: []}});
+  const url = (name: string) => new URL(`../../../../Contracts/fixtures/${name}`, import.meta.url);
+  const fixture = (name: string): string => readFileSync(url(name), "utf8");
+  const context = {documentId: "contract.story-language", committedRevision: 1,
+    game: {format: "PrismatiXGame" as const, schemaRevision: 1 as const, variables: [], gallery: [], unlockables: []}};
+  const source = fixture("story-language-golden.pxstory");
+  const compiled = compileStory(parseStory(source, logicalPath), context);
   assert.deepEqual(compiled.diagnostics, []);
-  assert.equal(canonicalJson(compiled.runtimeIr!), fixture("story-language-golden.pxir"));
+  // The same Story after an option was added above the one whose body a
+  // save is made in, with the identities `prismatix ids --sync --write`
+  // keeps (the sidecar of the Story as written): the Player's tests load a
+  // save made in the first program into this one.
+  const externalized = externalizeStoryIds(source, {path: logicalPath});
+  assert.equal(externalized.valid, true, JSON.stringify(externalized.diagnostics));
+  const edited = externalized.source!.replace("- 傘に入る\n", "- 待つ\n  しばらく待った。\n- 傘に入る\n");
+  assert.notEqual(edited, externalized.source);
+  const synced = synchronizeStoryIdentityMap(edited, externalized.map!, {path: logicalPath});
+  assert.equal(synced.valid, true, JSON.stringify(synced.diagnostics));
+  assert.equal(synced.added, 2);
+  const recompiled = compileStory(applyStoryIdentityMap(parseStory(edited, logicalPath), synced.map!), context);
+  assert.deepEqual(recompiled.diagnostics, []);
+  const outputs = {"story-language-golden.pxir": canonicalJson(compiled.runtimeIr!),
+    "story-language-golden-edited.pxir": canonicalJson(recompiled.runtimeIr!)};
+  for (const [name, text] of Object.entries(outputs)) {
+    if (process.env.PRISMATIX_UPDATE_GOLDENS === "1") writeFileSync(url(name), text);
+    assert.equal(text, fixture(name), name);
+  }
 });

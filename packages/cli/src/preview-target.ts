@@ -119,8 +119,12 @@ export function previewChoicePaths(artifact: StoryArtifact, operationIndex: numb
         // The options of one [choice] are consecutive; only the first is an entry.
         let end = state.index;
         while (end < operations.length && operations[end]!.kind === "choiceOption") end += 1;
-        for (let option = state.index; option < end; option += 1)
-          next(label(operations[option]!.arguments.target), [...state.path, option - state.index]);
+        // An option without a target goes on after the options (an option
+        // with a body goes to its hidden label, which ends in a jump on).
+        for (let option = state.index; option < end; option += 1) {
+          const target = operations[option]!.arguments.target;
+          next(target === undefined ? end : label(target), [...state.path, option - state.index]);
+        }
         break;
       }
       case "jump": next(label(operation.arguments.target)); break;

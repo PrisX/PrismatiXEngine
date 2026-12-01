@@ -1434,7 +1434,8 @@ copied to `Assets/KAG` with the game's folder layout and short Story names.
   `[font]` (size, colour, bold, italic), `[emb]` of a variable, `[nowait]`;
   labels (`*label|title` adds `[chapter title]`); `jump`/`call`/`return`;
   `link`...`endlink` and `button` followed by `[s]` as a `[choice]` (a link's
-  `exp` runs on a small label before the jump, its `cond` hides the option);
+  `exp` is the option's body, run before the jump, its `cond` hides the
+  option); text right after `[l]` goes on in the line after a `[w]`;
   `if`/`elsif`/`else`/`endif`, `ignore` and `cond=` on any tag; `eval`
   assignments (`f.` session, `sf.` profile, `tf.` session) with types taken
   from how each variable is used, declared with `[var]`; `image`, `freeimage`,
@@ -1451,8 +1452,11 @@ copied to `Assets/KAG` with the game's folder layout and short Story names.
   character expressions (`[show]`); other layers become `[image layerN]`.
   `voiceBuffers`/`voiceTags` play voices with the next line. A message layer
   covering most of the screen (`[position]`) switches to NVL pages.
-- **Approximated** (listed in the report with locations): text after `[l]`
-  inside a page starts a new line; a scroll transition is a wipe; a move along
+- **Approximated** (listed in the report with locations): text after an
+  `[l]` and a command goes on in the message as an `[extend]` line, and text
+  after an `[endif]` that only some branches left after an `[l]` starts a new
+  message; a `[s]` whose links are all hidden by `cond=` ends the story
+  (KAG waits for good); a scroll transition is a wipe; a move along
   several points goes to the last one; left-centre and right-centre positions
   use the nearest slot; `xchgbgm` fades in; `tf.` variables are saved.
 - **Left for you**: `[iscript]` blocks, conditions and assignments that are not
@@ -1473,9 +1477,13 @@ prismatix import renpy ~/projects/mygame/game my-game
 chapter `renpy`, the scene with `label start` is the entry, and the images and
 audio the scripts use are copied to `Assets/RenPy`.
 
-- **Converts**: `label` (local labels too), `jump`, `call`, `return`; `menu`
-  with captions and `if` conditions (each option jumps to its block);
-  `if`/`elif`/`else`; `define`/`default` of `Character(...)` (name, `color`/
+- **Converts**: `label` (local labels too, names in any script), `jump`,
+  `call` with arguments (by name or position), `return` (a returned value
+  goes to `_return`); a label with parameters is a subroutine whose
+  parameters are its own (renamed with `_` when a game variable has the
+  name); `menu` with captions and `if` conditions, each option's block
+  indented under it as its body (a closing `jump` becomes its `-> label`);
+  `while` as `[while]`; `if`/`elif`/`else`; `define`/`default` of `Character(...)` (name, `color`/
   `who_color` as the name colour, `what_prefix`/`what_suffix` written into the
   text, `kind=nvl`, `image=`) and of literal values; `$` assignments and
   `+=`/`-=`; `persistent.x` as profile variables; `scene`/`show`/`hide` with
@@ -1493,15 +1501,21 @@ audio the scripts use are copied to `Assets/RenPy`.
   line by the `# game/file.rpy:line` comment (or the original line quoted
   under it), `translate strings` translate menu options and character names,
   and lines without a usable translation keep the source text and are listed.
-- **Approximated**: `while` is a label, a condition and a jump back; `fade`,
-  `pixellate`, moves and slides are crossfades or wipes; a click wait inside a
-  line (`{w}`, `{p}`) starts a new line; `extend` joins the line before;
+- **Approximated**: a `jump` into a label that is also called, out of a
+  called label, or running into one, calls it and then returns (as Ren'Py's
+  `return` does; more than 256 such jumps in a row without a return stop the
+  story); `{nw}` in the middle of a line goes on once the whole line has
+  shown; `fade`, `pixellate`, moves and slides are crossfades or wipes;
   `queue` plays at once; say attributes of a character not on screen are left
-  out.
+  out; a menu option's block that holds a label keeps a label of its own.
+  `{w}`, `{p}` and `{nw}` are `[w]`, `[w][br]` and `[nw]`, and `extend` is
+  an `[extend]` line (translated from `tl/` like any line).
 - **Left for you**: `python:` blocks, `init python`, screens, transforms and
   ATL, styles and Python that is not a simple assignment stay as
-  `; RENPY UNTRANSLATED` comments with file and lines. `pause` without a time
-  is kept as a comment, since Story has no click wait without text.
+  `; RENPY UNTRANSLATED` comments with file and lines, and so does an
+  assignment that would compile but mean something else (`x = a or b`, which
+  picks a value in Python, or a value of another type than the variable's).
+  `pause` without a time is `[wait]`.
 
 Both importers write `docs/conversion-report.json`: converted lines by kind,
 approximations and untranslated blocks with their locations, unsupported

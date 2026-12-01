@@ -73,8 +73,6 @@ export interface StoryIdentityRemovedOperation {
 
 function observable(node: StoryNode): boolean {
   if (node.kind === "comment" || node.kind === "speaker") return false;
-  // A choice option's [set]/[add] lines run as part of the option.
-  if (node.choiceAssignment === true) return false;
   // A [macro] definition emits nothing itself; its calls are the operations.
   // A [var] declaration only adds to the game catalog.
   return node.kind !== "command" ||
@@ -481,9 +479,11 @@ export function applyStoryIdentityMap(document: StoryDocument, value: unknown,
   const expanded: StoryNode[] = [];
   for (const node of document.nodes) {
     const anchor = anchored.get(node);
+    // An [id] line stands with the line it names, in an option's body too.
     if (anchor?.id !== undefined) expanded.push({id: `story-map-${hash64(`${node.id}:${anchor.id}`)}`,
       kind: "command", name: "id", raw: `[id ${anchor.id}]`, span: node.span,
-      arguments: [{raw: anchor.id, value: anchor.id, span: node.span}]});
+      arguments: [{raw: anchor.id, value: anchor.id, span: node.span}],
+      ...(node.choiceBody === undefined ? {} : {choiceBody: node.choiceBody})});
     expanded.push(anchor?.sourceId === undefined ? node
       : {...node, externalSourceId: anchor.sourceId});
   }

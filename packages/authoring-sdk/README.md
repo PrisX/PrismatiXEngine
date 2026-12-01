@@ -199,7 +199,8 @@ const next = reparseStoryCst({text: source, document}, text); // re-parses only 
 
 Blocks are `blank`, `comment`, `label`, `speaker` (`@alias` and the prose
 under it), `dialogue` (`@alias[options] text`), `narration`, `command` (also
-`[if]`/`[elseif]`, whose argument is the expression as written), `choice`,
+`[if]`/`[elseif]`, whose argument is the expression as written), `choice` (each item an option with its `body`, the blocks indented under
+it, nested choices included, and its `line` in the block),
 and `macro`/`credits` with their raw body. Each keeps its source lines, so a
 re-rendered block changes no other line; `readStoryParam` and
 `writeStoryParam` change one argument and keep the others' spelling and order.

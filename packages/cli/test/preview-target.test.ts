@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type {BuildArtifact} from "@prismatix/authoring-sdk";
+import {compileStory, parseStory, type BuildArtifact} from "@prismatix/authoring-sdk";
 import {previewChoicePaths, resolvePreviewTarget, seekStoryTarget} from "../src/preview-target.js";
 
 const source = "Story/zh-TW/chapter2.pxstory";
@@ -59,6 +59,22 @@ test("dev --at plans the choice paths that reach an operation", () => {
   assert.deepEqual(previewChoicePaths(branching, 17), [[0], [1], [1, 1]]);
   assert.deepEqual(previewChoicePaths(branching, 20), [[1, 0]]);
   assert.deepEqual(previewChoicePaths(branching, 99), []);
+});
+
+test("dev --at reaches lines in an option's body, and after an option without a target", () => {
+  const compiled = compileStory(parseStory([
+    "[choice]", "- 傘", "  一緒に。", "  [choice]", "  - 近く", "    触れた。", "  - 遠く -> far", "  [endchoice]",
+    "- 走る", "[endchoice]", "雨。", "[end]", "*far", "遠い。", "",
+  ].join("\n"), "Story/rain.pxstory"), {documentId: "rain"});
+  assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
+  const operations = compiled.runtimeIr!.operations;
+  const at = (text: string) => operations.findIndex((operation) => operation.text === text);
+  const artifact = {runtimeIr: compiled.runtimeIr} as unknown as BuildArtifact;
+  assert.deepEqual(previewChoicePaths(artifact, at("一緒に。")), [[0]]);
+  assert.deepEqual(previewChoicePaths(artifact, at("触れた。")), [[0, 0]]);
+  assert.deepEqual(previewChoicePaths(artifact, at("遠い。")), [[0, 1]]);
+  // After the choice: the second option has no target, the first's body goes on.
+  assert.deepEqual(previewChoicePaths(artifact, at("雨。")), [[1], [0, 0]]);
 });
 
 test("dev --at tries planned paths until Preview accepts one", async () => {

@@ -103,10 +103,11 @@ export interface StoryNode {
   /** Set on lines expanded from a macro: its name and where it is defined. */
   readonly macroOrigin?: string;
   /**
-   * A `[set]`/`[add]` line inside a `[choice]` block: it runs when the option
-   * after it in the node list (the option written above it) is picked.
+   * A line of a choice option's body: the `id` of the option (the innermost
+   * one, for a nested choice) it is indented under. It runs when that option
+   * is picked; the node list keeps the source order (the option, then its body).
    */
-  readonly choiceAssignment?: boolean;
+  readonly choiceBody?: string;
 }
 
 export interface StoryDocument {

@@ -7,10 +7,13 @@ import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression, parseStoryValueExpression} from "./story-expression.js";
 import {isStoryName, isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter} from "./story-names.js";
-import {isMalformedSpeakerLine, isStoryChoiceAssignment, isStoryProseLine, parseStoryBlockExtents, readStoryChoiceOption,
-  readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyCommandTakesNames, storyInlineTextTagNames,
-  storyLineContinues, tokenizeStoryCommand, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
+import {compareStoryIndentation, isMalformedSpeakerLine, isStoryProseLine, parseStoryBlockExtents,
+  readStoryChoiceOption, readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyCommandTakesNames,
+  storyIndentation, storyInlineTextTagNames, storyLineContinues, tokenizeStoryCommand, type StoryBlock,
+  type StoryChoiceBlock, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
   type StoryToken} from "./story-syntax-parse.js";
+import {choiceBodyBlocks, choiceBodyIndentation, choiceBodyLabel, shownIndented, choiceBodySourceId, choiceEndLabel,
+  layoutChoiceBodies} from "./story-choice-body.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
 import type {
@@ -342,6 +345,15 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
   const lines = sourceLines(syntax);
   const texts = lines.map((line) => line.text);
   let activeSpeaker: ActiveSpeaker | undefined;
+  // While an option's body is read: that option's id (each line's
+  // `choiceBody`) and the end of the body's lines, which a `\` continuation
+  // does not cross.
+  let body: string | undefined;
+  let limit = texts.length;
+  let optionIndentation: string | undefined;
+  const add = (node: StoryNode): void => {
+    nodes.push(body === undefined ? node : {...node, choiceBody: body});
+  };
 
   /**
    * The line at `index`; prose ending in `\` takes the next non-blank lines
@@ -375,7 +387,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
   /** Prose: the active speaker's line, or narration. Returns the last line it took. */
   const proseNode = (index: number): number => {
     const at = logical(index);
-    nodes.push({
+    add({
       id: at.id,
       kind: activeSpeaker === undefined ? "narration" : "dialogue",
       span: at.lineSpan,
@@ -406,10 +418,10 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
       if (options !== undefined) diagnostics.push(error("PXSTORY1018",
         "Speaker options apply to one line; write its text after them", at.lineSpan));
       activeSpeaker = speaker;
-      nodes.push({id: at.id, kind: "speaker", span: at.lineSpan, raw: at.raw, ...speakerFields(speaker)});
+      add({id: at.id, kind: "speaker", span: at.lineSpan, raw: at.raw, ...speakerFields(speaker)});
     } else {
       activeSpeaker = undefined;
-      nodes.push({id: at.id, kind: "dialogue", span: at.lineSpan, raw: at.raw, text: head.rest,
+      add({id: at.id, kind: "dialogue", span: at.lineSpan, raw: at.raw, text: head.rest,
         ...speakerFields(speaker), ...(options === undefined ? {} : {options})});
     }
   };
@@ -428,153 +440,224 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     return {at, name: command!.raw, parsedArguments};
   };
 
-  // The heads the blocks were classified by: the same text read the same way.
-  const heads = syntax.heads;
-  let index = 0;
-  for (let blockIndex = 0; blockIndex < syntax.blocks.length; blockIndex += 1) {
-    const block = syntax.blocks[blockIndex]!;
-    const speakerHead = heads[blockIndex] as StorySpeakerHead | undefined;
-    const head = heads[blockIndex] as StoryCommandHead | undefined;
-    const start = index;
-    index += block.lines.length;
-    switch (block.kind) {
-      case "blank":
+  /** A trimmed line's span, for a diagnostic about the line as a whole. */
+  const lineSpanAt = (index: number): SourceSpan => {
+    const line = lines[index]!;
+    const trimmed = line.text.trim();
+    const column = line.text.indexOf(trimmed) + 1;
+    return span(path, line, column, column + trimmed.length);
+  };
+
+  /** A `[choice]` block: its options, each with the body indented under it. */
+  const readChoice = (block: StoryChoiceBlock, start: number, head: StoryCommandHead | undefined): void => {
+    const command = commandHead(start, head)!;
+    // [choice duration=5s default=2]: the header's settings travel on the
+    // first option, as the long form writes them there.
+    const settings = command.parsedArguments;
+    for (const argument of settings)
+      if (argument.name !== "duration" && argument.name !== "default")
+        diagnostics.push({...error("PXSTORY1017", `Unknown choice block argument: ${argument.name ?? argument.raw}`,
+          argument.span), hint: "A [choice] block line takes duration= and default="});
+    const header = storyIndentation(texts[start]!);
+    const firstOption = block.items.find((item) => texts[start + item.line!]!.trim().startsWith("-"));
+    // The first option's indentation is the options'; a body is indented deeper.
+    const options = firstOption === undefined ? undefined : storyIndentation(texts[start + firstOption.line!]!);
+    let count = 0;
+    let seenOption = false;
+    for (const item of block.items) {
+      const at = start + item.line!;
+      const trimmed = texts[at]!.trim();
+      if (trimmed.length === 0 || trimmed.startsWith(";")) continue;
+      const indentation = storyIndentation(texts[at]!);
+      if (indentation.includes("　"))
+        diagnostics.push({...error("PXSTORY1333", "A full-width space (　) indents this line", lineSpanAt(at)),
+          hint: "Indent with half-width spaces or a tab"});
+      if (options !== undefined && trimmed.startsWith("-")) {
+        seenOption = true;
+        const option = choiceOptionNode(path, lines[at]!, diagnostics);
+        // A line that is not an option has been reported; its body is not read.
+        if (option === undefined) continue;
+        add(count === 0 ? {...option, arguments: [...option.arguments!,
+          ...settings.filter((argument) => argument.name === "duration" || argument.name === "default")]} : option);
+        count += 1;
+        if (item.body === undefined) continue;
+        const outer = body;
+        const outerLimit = limit;
+        const from = nodes.length;
+        const outerOptions = optionIndentation;
+        optionIndentation = options;
+        body = option.id;
+        limit = at + 1 + item.body.reduce((total, inner) => total + inner.lines.length, 0);
         activeSpeaker = undefined;
-        break;
-      case "comment": {
-        const at = logical(start);
-        nodes.push({id: at.id, kind: "comment", span: at.lineSpan, raw: at.raw, text: at.trimmed.slice(1).trim()});
-        break;
-      }
-      case "label": {
-        const at = logical(start);
-        // Labels are names in any language, read in NFC (story-names.ts).
-        // `*name x=1 y=""` is a subroutine with parameters and defaults.
-        const body = at.trimmed.slice(1).trim();
-        const space = body.search(/[ \t]/u);
-        const name = normalizeStoryName(space < 0 ? body : body.slice(0, space));
-        if (!isStoryName(name)) {
-          // KAG's `*start|Title` names a save point; Story names chapters with [chapter].
-          const bar = name.indexOf("|");
-          const invisible = storyNameInvisibleCharacter(name);
-          diagnostics.push({...error("PXSTORY1010", invisible !== undefined
-            ? `Label ${name} holds an invisible character (${invisible.codePoint}) after "${name.slice(0, invisible.index)}"`
-            : `Label must be a name: letters and digits of any language, _, - and . (${name || "empty"})`, at.lineSpan),
-            hint: bar > 0 && isStoryName(name.slice(0, bar))
-              ? `Drop |${name.slice(bar + 1)}: write *${name.slice(0, bar)} (name a chapter with [chapter ${name.slice(bar + 1)}])`
-              : storyNameHint(name)!});
-        }
-        let parameters: StoryArgument[] | undefined;
-        if (space >= 0) {
-          const tokenized = tokenizeStoryCommand(body.slice(space));
-          parameters = parseArguments(path, at.line, tokenized.tokens, diagnostics,
-            at.startColumn + 1 + space);
-        }
-        nodes.push({id: at.id, kind: "label", span: at.lineSpan, raw: at.raw, name,
-          ...(parameters === undefined ? {} : {arguments: parameters})});
-        break;
-      }
-      case "narration":
-        if (isMalformedSpeakerLine(block)) speakerNode(start, speakerHead);
-        else proseNode(start);
-        break;
-      case "dialogue":
-        speakerNode(start, speakerHead);
-        break;
-      case "speaker":
-        speakerNode(start, speakerHead);
-        // After the head's own lines: a `\` continuation may carry it onto the next.
-        for (let line = logical(start).end + 1; line < index; line += 1) line = proseNode(line);
-        break;
-      case "command": {
-        const command = commandHead(start, head);
-        if (command === undefined) break;
-        if (command.name === "endchoice") {
-          diagnostics.push(error("PXSTORY1241", "[endchoice] closes no [choice] block", command.at.lineSpan));
-          break;
-        }
-        if (command.name === "endcredits") {
-          diagnostics.push(error("PXSTORY1270", "[endcredits] closes no [credits] block", command.at.lineSpan));
-          break;
-        }
-        nodes.push({id: command.at.id, kind: "command", span: command.at.lineSpan, raw: command.at.raw,
-          name: command.name, arguments: command.parsedArguments});
-        break;
-      }
-      case "choice": {
-        // [choice] / `- text -> label` lines / [endchoice]: each option is an
-        // ordinary [choice text=... goto=...] node with its own identity.
-        const command = commandHead(start, head)!;
-        const closed = block.lines.at(-1)!.trim() === "[endchoice]";
-        let options = 0;
-        // An option's [set]/[add] lines come before it in the node list, so
-        // the option is compiled with what it sets (see compileStory).
-        let option: StoryNode | undefined;
-        let assignments: StoryNode[] = [];
-        const placeOption = (): void => {
-          if (option === undefined) return;
-          nodes.push(...assignments, options === 0 ? {...option, arguments: [...option.arguments!,
-            ...settings.filter((argument) => argument.name === "duration" || argument.name === "default")]}
-            : option);
-          options += 1;
-          option = undefined;
-          assignments = [];
-        };
-        // [choice duration=5s default=2]: the header's settings travel on the
-        // first option, as the long form writes them there.
-        const settings = command.parsedArguments;
-        for (const argument of settings)
-          if (argument.name !== "duration" && argument.name !== "default")
-            diagnostics.push({...error("PXSTORY1017", `Unknown choice block argument: ${argument.name ?? argument.raw}`,
-              argument.span), hint: "A [choice] block line takes duration= and default="});
-        for (let line = start + 1; line < (closed ? index - 1 : lines.length); line += 1) {
-          const optionText = texts[line]!.trim();
-          if (optionText.length === 0 || optionText.startsWith(";")) continue;
-          if (isStoryChoiceAssignment(optionText)) {
-            const assignment = commandHead(line);
-            if (assignment === undefined) continue;
-            if (option === undefined) {
-              diagnostics.push({...error("PXSTORY1240", `[${assignment.name}] in a [choice] block belongs under an option`,
-                assignment.at.lineSpan), hint: "Write it on the line after the - text -> label it belongs to"});
-              continue;
-            }
-            assignments.push({id: assignment.at.id, kind: "command", span: assignment.at.lineSpan,
-              raw: assignment.at.raw, name: assignment.name, arguments: assignment.parsedArguments,
-              choiceAssignment: true});
-            continue;
-          }
-          placeOption();
-          option = choiceOptionNode(path, lines[line]!, diagnostics);
-        }
-        placeOption();
-        if (!closed)
-          diagnostics.push(error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan));
-        else if (options === 0)
-          diagnostics.push(error("PXSTORY1242", "[choice] block has no options", command.at.lineSpan));
+        readBlocks(item.body, undefined, at + 1);
+        body = outer;
+        limit = outerLimit;
+        optionIndentation = outerOptions;
         activeSpeaker = undefined;
-        break;
+        diagnostics.push(...choiceBodyIndentation(texts, item.body, at + 1, options, lineSpanAt),
+          ...choiceBodyBlocks(nodes.slice(from), option.id));
+        continue;
       }
-      case "macro":
-      case "credits": {
-        // A macro body stays source text; each call parses it after
-        // substitution. A credits body is the roll, one item per line.
-        const command = commandHead(start, head)!;
-        const name = block.kind;
-        const close = `[end${name}]`;
-        const end = block.closed ? index - 1 : lines.length;
-        if (!block.closed)
-          diagnostics.push(error(name === "macro" ? "PXSTORY1190" : "PXSTORY1270",
-            `${name} is missing its ${close}`, command.at.lineSpan));
-        const body = texts.slice(start + 1, end).join("\n");
-        const last = lines[Math.min(end, lines.length - 1)]!;
-        nodes.push({id: command.at.id, kind: "command", raw: command.at.raw, name, arguments: command.parsedArguments,
-          text: body, span: {path, start: command.at.lineSpan.start,
-            end: span(path, last, last.text.length + 1, last.text.length + 1).end}});
-        activeSpeaker = undefined;
-        break;
+      if (!seenOption) {
+        // Before the first option.
+        const head = readStoryCommandHead(trimmed);
+        diagnostics.push(options !== undefined && compareStoryIndentation(indentation, options) === 1
+          ? {...error("PXSTORY1335", "This line is indented under [choice] before its first option", lineSpanAt(at)),
+            hint: "Move it under the option whose body it belongs to, or above [choice]"}
+          : trimmed.startsWith("[") && (head.name === "set" || head.name === "add")
+            ? {...error("PXSTORY1240", `[${head.name}] in a [choice] block belongs under an option`, lineSpanAt(at)),
+              hint: "Indent it under the option it belongs to, on the lines after - text"}
+            : {...error("PXSTORY1240", "A [choice] block holds `- text -> label` lines", lineSpanAt(at)),
+              hint: "Start each option with -: - text, or - text -> label"});
+        continue;
+      }
+      // At the options' indentation but not an option. An unclosed block
+      // runs to the end: its missing [endchoice] is the mistake to report.
+      if (!block.closed) continue;
+      diagnostics.push(compareStoryIndentation(indentation, options!) === undefined
+        ? {...error("PXSTORY1333",
+          "This line mixes tabs and spaces, so whether it is under the option above depends on how wide a tab is",
+          lineSpanAt(at)), hint: "Indent the options and their bodies with spaces only, or tabs only"}
+        : {...error("PXSTORY1330", "This line is not under an option: the lines that run when an option is picked are indented under it",
+          lineSpanAt(at)), hint: `Indent it under the option: ${shownIndented(`${options}  `, trimmed)}; ` +
+            "or, if the choice ends before it, write [endchoice] above it"});
+    }
+    if (!block.closed)
+      diagnostics.push(error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan));
+    else if (count === 0)
+      diagnostics.push(error("PXSTORY1242", "[choice] block has no options", command.at.lineSpan));
+    if (block.closed) {
+      const closing = start + block.lines.length - 1;
+      const closingIndentation = storyIndentation(texts[closing]!);
+      if (options !== undefined && compareStoryIndentation(closingIndentation, options) === 1) {
+        diagnostics.push({...error("PXSTORY1332", "[endchoice] is indented into the last option's body",
+          lineSpanAt(closing)), hint: `Line [endchoice] up with [choice]: ${shownIndented(header, "[endchoice]")}`});
+      } else {
+        // Indented lines right after [endchoice] look like a body that was meant to be above it.
+        let next = closing + 1;
+        while (next < limit && (texts[next]!.trim().length === 0 || texts[next]!.trim().startsWith(";"))) next += 1;
+        if (next < limit && compareStoryIndentation(storyIndentation(texts[next]!), closingIndentation) === 1)
+          diagnostics.push({...error("PXSTORY1335",
+            "This line is indented like an option's body, but it comes after [endchoice]", lineSpanAt(next)),
+            hint: "Move it above [endchoice], under the option it belongs to; or remove the indentation if it comes after the choice"});
       }
     }
-  }
+    activeSpeaker = undefined;
+  };
+
+  /** Reads `blocks`, whose first line is `first`, into nodes. */
+  const readBlocks = (blocks: readonly StoryBlock[],
+    heads: readonly (StoryCommandHead | StorySpeakerHead | undefined)[] | undefined, first: number): void => {
+    let index = first;
+    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
+      const block = blocks[blockIndex]!;
+      // The heads the blocks were classified by: the same text read the same way.
+      const speakerHead = heads?.[blockIndex] as StorySpeakerHead | undefined;
+      const head = heads?.[blockIndex] as StoryCommandHead | undefined;
+      const start = index;
+      index += block.lines.length;
+      switch (block.kind) {
+        case "blank":
+          activeSpeaker = undefined;
+          break;
+        case "comment": {
+          const at = logical(start);
+          add({id: at.id, kind: "comment", span: at.lineSpan, raw: at.raw, text: at.trimmed.slice(1).trim()});
+          break;
+        }
+        case "label": {
+          const at = logical(start);
+          // Labels are names in any language, read in NFC (story-names.ts).
+          // `*name x=1 y=""` is a subroutine with parameters and defaults.
+          const written = at.trimmed.slice(1).trim();
+          const space = written.search(/[ \t]/u);
+          const name = normalizeStoryName(space < 0 ? written : written.slice(0, space));
+          if (!isStoryName(name)) {
+            // KAG's `*start|Title` names a save point; Story names chapters with [chapter].
+            const bar = name.indexOf("|");
+            const invisible = storyNameInvisibleCharacter(name);
+            diagnostics.push({...error("PXSTORY1010", invisible !== undefined
+              ? `Label ${name} holds an invisible character (${invisible.codePoint}) after "${name.slice(0, invisible.index)}"`
+              : `Label must be a name: letters and digits of any language, _, - and . (${name || "empty"})`, at.lineSpan),
+              hint: bar > 0 && isStoryName(name.slice(0, bar))
+                ? `Drop |${name.slice(bar + 1)}: write *${name.slice(0, bar)} (name a chapter with [chapter ${name.slice(bar + 1)}])`
+                : storyNameHint(name)!});
+          }
+          // An option's body runs only when the option is picked: nothing may jump into it.
+          if (body !== undefined)
+            diagnostics.push({...error("PXSTORY1336", `*${name} is inside an option's body; a label cannot be`, at.lineSpan),
+              hint: `Move *${name} out of the choice (below [endchoice]), and end the body with [jump ${name}]`});
+          let parameters: StoryArgument[] | undefined;
+          if (space >= 0) {
+            const tokenized = tokenizeStoryCommand(written.slice(space));
+            parameters = parseArguments(path, at.line, tokenized.tokens, diagnostics,
+              at.startColumn + 1 + space);
+          }
+          add({id: at.id, kind: "label", span: at.lineSpan, raw: at.raw, name,
+            ...(parameters === undefined ? {} : {arguments: parameters})});
+          break;
+        }
+        case "narration": {
+          // `- text` in a body: the next option, indented by mistake.
+          const trimmed = texts[start]!.trim();
+          if (body !== undefined && trimmed.startsWith("-") && !("error" in readStoryChoiceOption(trimmed))) {
+            diagnostics.push({...error("PXSTORY1331", "This option is indented into the body of the option above it",
+              lineSpanAt(start)), hint: `Line it up with the other options: ${shownIndented(optionIndentation ?? "", trimmed)}`});
+            break;
+          }
+          if (isMalformedSpeakerLine(block)) speakerNode(start, speakerHead);
+          else proseNode(start);
+          break;
+        }
+        case "dialogue":
+          speakerNode(start, speakerHead);
+          break;
+        case "speaker":
+          speakerNode(start, speakerHead);
+          // After the head's own lines: a `\` continuation may carry it onto the next.
+          for (let line = logical(start).end + 1; line < index; line += 1) line = proseNode(line);
+          break;
+        case "command": {
+          const command = commandHead(start, head);
+          if (command === undefined) break;
+          if (command.name === "endchoice") {
+            diagnostics.push(error("PXSTORY1241", "[endchoice] closes no [choice] block", command.at.lineSpan));
+            break;
+          }
+          if (command.name === "endcredits") {
+            diagnostics.push(error("PXSTORY1270", "[endcredits] closes no [credits] block", command.at.lineSpan));
+            break;
+          }
+          add({id: command.at.id, kind: "command", span: command.at.lineSpan, raw: command.at.raw,
+            name: command.name, arguments: command.parsedArguments});
+          break;
+        }
+        case "choice":
+          readChoice(block, start, head);
+          break;
+        case "macro":
+        case "credits": {
+          // A macro body stays source text; each call parses it after
+          // substitution. A credits body is the roll, one item per line.
+          const command = commandHead(start, head)!;
+          const name = block.kind;
+          const close = `[end${name}]`;
+          const end = block.closed ? index - 1 : body === undefined ? lines.length : index;
+          if (!block.closed)
+            diagnostics.push(error(name === "macro" ? "PXSTORY1190" : "PXSTORY1270",
+              `${name} is missing its ${close}`, command.at.lineSpan));
+          const text = texts.slice(start + 1, end).join("\n");
+          const last = lines[Math.min(end, lines.length - 1)]!;
+          add({id: command.at.id, kind: "command", raw: command.at.raw, name, arguments: command.parsedArguments,
+            text, span: {path, start: command.at.lineSpan.start,
+              end: span(path, last, last.text.length + 1, last.text.length + 1).end}});
+          activeSpeaker = undefined;
+          break;
+        }
+      }
+    }
+  };
+  readBlocks(syntax.blocks, syntax.heads, 0);
   return {path, nodes, diagnostics};
 }
 
@@ -864,7 +947,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     ...(context.storyMacros === undefined ? {} : {shared: context.storyMacros}),
   });
   diagnostics.push(...expansion.diagnostics);
-  const nodes = expansion.nodes;
+  // Option bodies run after their choice's options: laid out so, with the
+  // hidden labels and jumps they compile to as marker nodes.
+  const choiceLayout = layoutChoiceBodies(expansion.nodes);
+  const nodes = choiceLayout.nodes;
   // Expanded lines report at the call; name the macro definition as well.
   const macroOrigins = new Map<SourceSpan, string>();
   for (const node of nodes)
@@ -1093,16 +1179,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     pendingAuthoredSourceId = undefined;
     return sourceId;
   };
-  // A choice option's [set]/[add] lines are compiled like any [set]/[add],
-  // but what they would emit is kept for the option instead.
-  let optionAssignments: Record<string, string>[] = [];
-  let capturing = false;
   const emit = (node: StoryNode, kind: string, args: Record<string, string>,
     text = node.text ?? node.raw.trim(), sourceId = claimSourceId(node)): void => {
-    if (capturing && kind === "setVariable") {
-      optionAssignments.push(args);
-      return;
-    }
     const operationId = `op-${stableId(`${context.documentId}:${sourceId}:${kind}`)}`;
     operations.push({operationId, sourceId, sourceLine: node.span.start.line, kind, text, arguments: args});
     mappings.push({operationId, sourceId, sourceUri: document.path, startLine: node.span.start.line, startColumn: node.span.start.column, endLine: node.span.end.line, endColumn: node.span.end.column});
@@ -1474,7 +1552,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       if (node.kind === "command" && node.name === "for") fors.push(index);
       forsOf[index] = [...fors];
       if (node.kind === "command" && node.name === "endfor") fors.pop();
-      if (owner !== undefined && !ended && node.kind === "command" && node.choiceAssignment !== true) {
+      // A [return] in an option's body runs only when the option is picked.
+      if (owner !== undefined && !ended && node.kind === "command" && node.choiceBody === undefined) {
         if (node.name === "if" || node.name === "while" || node.name === "for") depth += 1;
         else if (node.name === "endif" || node.name === "endwhile" || node.name === "endfor") depth = Math.max(0, depth - 1);
         else if (node.name === "return" && depth === 0) ended = true;
@@ -1614,7 +1693,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   {
     let group: StoryNode[] = [];
     for (const node of nodes) {
-      if (node.kind === "comment" || node.choiceAssignment === true ||
+      if (node.kind === "comment" ||
           (node.kind === "command" && node.name === "id")) continue;
       if (node.kind === "command" && node.name === "choice") {
         group.push(node);
@@ -1645,8 +1724,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   const reachedFromAbove = (index: number): boolean => {
     for (let before = index - 1; before >= 0; before -= 1) {
       const previous = nodes[before]!;
-      if (previous.kind === "comment" || previous.kind === "speaker" || previous.choiceAssignment === true ||
+      if (previous.kind === "comment" || previous.kind === "speaker" ||
           (previous.kind === "command" && previous.name === "id")) continue;
+      // After a choice with bodies: on, unless every option goes somewhere.
+      const marker = choiceLayout.markers.get(previous);
+      if (marker?.kind === "end")
+        return !marker.options.every((option) => optionTarget(option) !== undefined && !argumentMap(option).has("if"));
       if (previous.kind !== "command") return true;
       if (previous.name === "jump" || previous.name === "return" || previous.name === "end") return false;
       if (previous.name === "choice") {
@@ -1657,11 +1740,43 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     }
     return true;
   };
+  // Where an option with a body goes on after it: its label, when valid.
+  const bodyTargets = new Map<StoryNode, string>();
+  // The source identity an option compiles with: an [id] line before it
+  // (from the sidecar or written), else its own. Generated names come from it.
+  const optionSourceIds = new Map<StoryNode, string>();
+  for (const [index, node] of nodes.entries()) {
+    if (node.kind !== "command" || node.name !== "choice") continue;
+    const before = nodes[index - 1];
+    const pinned = before?.kind === "command" && before.name === "id"
+      ? stringValue(argumentMap(before).get("value") ?? argumentMap(before).get("$0")) : undefined;
+    optionSourceIds.set(node, pinned !== undefined && identifierPattern.test(pinned)
+      ? `story-${stableId(`${context.documentId}:${pinned}`)}` : node.externalSourceId ?? node.id);
+  }
+  const sourceOf = (option: StoryNode): string => optionSourceIds.get(option) ?? option.externalSourceId ?? option.id;
+  // The target an option is compiled with: its body, else its label.
+  const effectiveTarget = (option: StoryNode): string | undefined =>
+    choiceLayout.bodied.has(option) ? choiceBodyLabel(sourceOf(option)) : optionTarget(option);
   for (const [nodeIndex, node] of nodes.entries()) {
     if (node.kind === "comment" || node.kind === "speaker") continue;
     currentOwner = ownerOf[nodeIndex];
-    capturing = node.choiceAssignment === true;
-    if (capturing && node.name !== "set" && node.name !== "add") continue;
+    // The hidden labels and jumps of option bodies, named after the options' identities.
+    const marker = choiceLayout.markers.get(node);
+    if (marker !== undefined) {
+      const text = node.raw.trim();
+      if (marker.kind === "skip")
+        emit(node, "jump", {target: choiceEndLabel(sourceOf(marker.first))}, text,
+          choiceBodySourceId(sourceOf(marker.first), "skip"));
+      else if (marker.kind === "body")
+        emit(node, "label", {target: choiceBodyLabel(sourceOf(marker.option))}, text,
+          choiceBodySourceId(sourceOf(marker.option), "body"));
+      else if (marker.kind === "bodyEnd")
+        emit(node, "jump", {target: bodyTargets.get(marker.option) ?? choiceEndLabel(sourceOf(marker.option))}, text,
+          choiceBodySourceId(sourceOf(marker.option), "body-end"));
+      else for (const option of marker.labels)
+        emit(node, "label", {target: choiceEndLabel(sourceOf(option))}, text, choiceBodySourceId(sourceOf(option), "end"));
+      continue;
+    }
     if (node.kind === "label") {
       const subroutine = node.name === undefined ? undefined : subroutines.get(node.name);
       const parameters = subroutine?.label === node ? subroutine.parameters : undefined;
@@ -2232,9 +2347,6 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "choice": {
-        // What the option's [set]/[add] lines set when it is picked.
-        const sets = optionAssignments;
-        optionAssignments = [];
         // if="expr" hides the option while the expression is false.
         const source = named("if");
         const condition = source === undefined ? undefined
@@ -2304,7 +2416,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
               break;
             }
             const fallbackTarget = position === undefined ? fallback
-              : position >= 1 && position <= group.length ? optionTarget(group[position - 1]!) ?? "" : undefined;
+              : position >= 1 && position <= group.length ? effectiveTarget(group[position - 1]!) ?? "" : undefined;
             if (position !== undefined && fallbackTarget === undefined) {
               diagnostics.push(withHint(error("PXSTORY1247",
                 `choice default=${fallback} names no option; this choice has ${group.length}`, args.get("default")!.span),
@@ -2336,11 +2448,13 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
               "Every option of this choice can be greyed out; when all are, nothing can be chosen and the story goes on after it",
               group[0]!.span), severity: "warning"}, "Leave one option without a condition, or follow the choice with the lines for that case"));
           }
+          // An option with a body goes to it; the body goes on to the label.
+          if (target !== undefined) bodyTargets.set(node, target);
+          const goes = choiceLayout.bodied.has(node) ? choiceBodyLabel(sourceOf(node)) : target;
           emit(node, "choiceOption", {text: shown.text, ...shown.args,
-            ...(target === undefined ? {} : {target}),
+            ...(goes === undefined ? {} : {target: goes}),
             ...(condition?.encoded === undefined ? {} : {condition: condition.encoded}),
-            ...disabledArgs, ...timeoutArgs,
-            ...(sets.length === 0 ? {} : {set: JSON.stringify(sets)})}, named("text")!);
+            ...disabledArgs, ...timeoutArgs}, named("text")!);
         }
         break;
       }

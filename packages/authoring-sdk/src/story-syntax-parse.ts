@@ -92,26 +92,71 @@ export interface StoryChoiceOption {
   reason?: string | null;
 }
 
+/**
+ * One line of a choice block at the options' indentation, with the lines
+ * indented under it. An option's body is what runs when it is picked.
+ */
 export interface StoryChoiceItem {
-  /** A line inside the block that is not an option (blank, comment, assignment or malformed). */
+  /** The line as written when it is not an option: blank, comment, or a line parseStory reports. */
   raw?: string;
   option?: StoryChoiceOption;
-  /** A `[set ...]` or `[add ...]` line: runs when the option above it is picked. */
-  assignment?: boolean;
+  /**
+   * The lines indented under it, as blocks (a nested `[choice]` is a choice
+   * block among them). Under an option this is its body; under any other
+   * line it is a mistake parseStory reports.
+   */
+  body?: StoryBlock[];
+  /**
+   * Where the item's own line is in the block's `lines` (0 is the `[choice]`
+   * line); its body takes the lines after it. Set by the parser.
+   */
+  line?: number;
 }
 
-/** A `[set]` or `[add]` line inside a choice block: part of the option above it. */
-export function isStoryChoiceAssignment(trimmed: string): boolean {
-  return /^\[\s*(?:set|add)\s/u.test(trimmed);
-}
-
-/** `[choice]`, `- text -> label` lines and `[endchoice]`. */
+/** `[choice]`, `- text -> label` lines with the bodies indented under them, and `[endchoice]`. */
 export interface StoryChoiceBlock extends StoryBlockBase {
   kind: "choice";
   items: StoryChoiceItem[];
   /** The header's arguments: `[choice duration=5s default=2]`. */
   args?: StoryArg[];
+  /** The block ends with its own `[endchoice]` line. */
+  closed: boolean;
 }
+
+// Indentation --------------------------------------------------------------------
+
+/**
+ * The leading spaces, tabs and ideographic spaces (`　`, which parseStory
+ * reports as indentation) of a line.
+ */
+export function storyIndentation(line: string): string {
+  return /^[ \t　]*/u.exec(line)![0];
+}
+
+function indentationColumns(indentation: string, tab: number): number {
+  let column = 0;
+  for (const character of indentation)
+    column = character === "\t" ? column + tab - (column % tab) : column + (character === "　" ? 2 : 1);
+  return column;
+}
+
+/**
+ * Compares two indentations: 1 when `a` is deeper than `b`, 0 when they are
+ * the same, -1 when `a` is shallower. Undefined when tabs and spaces are
+ * mixed so that the answer depends on how wide a tab is (as one column or
+ * as up to the next multiple of eight): such a line is read as not deeper,
+ * and parseStory reports it.
+ */
+export function compareStoryIndentation(a: string, b: string): -1 | 0 | 1 | undefined {
+  if (a === b) return 0;
+  if (a.startsWith(b)) return 1;
+  if (b.startsWith(a)) return -1;
+  const narrow = Math.sign(indentationColumns(a, 1) - indentationColumns(b, 1));
+  const wide = Math.sign(indentationColumns(a, 8) - indentationColumns(b, 8));
+  return narrow === wide ? narrow as -1 | 0 | 1 : undefined;
+}
+
+const deeper = (a: string, b: string): boolean => compareStoryIndentation(a, b) === 1;
 
 /** `[macro ...]` / `[credits ...]`: a header, a body of raw lines and a closer. */
 export interface StoryBodyBlock extends StoryBlockBase {
@@ -595,24 +640,115 @@ function dominantEnding(crlf: number, lf: number, first: "" | StoryLineEnding): 
 
 // Blocks -----------------------------------------------------------------------
 
-/** A bare `[choice]` opens a block when its first option line follows. */
-function startsChoiceBlock(lines: readonly string[], from: number, to: number): boolean {
+/**
+ * A `[set]` or `[add]` line: one written under `[choice]` before the first
+ * option still opens the block, so parseStory can say where it belongs.
+ */
+function isAssignmentLine(trimmed: string): boolean {
+  return /^\[\s*(?:set|add)\s/u.test(trimmed);
+}
+
+/** `[choice]` with only a block's settings (`duration=`, `default=`): a block header when options follow. */
+function isChoiceHeader(trimmed: string): boolean {
+  if (!trimmed.startsWith("[") || leadingTextTag.test(trimmed)) return false;
+  const command = readStoryCommandHead(trimmed);
+  return command.error === undefined && command.name === "choice" &&
+    command.tokens.slice(1).every((token) => /^[A-Za-z][A-Za-z0-9_-]*=/u.test(token.raw) &&
+      !/^(?:text|goto|target|scene|if)=/u.test(token.raw));
+}
+
+/**
+ * A bare `[choice]` opens a block when its first option line follows; inside
+ * an option's body (`outside`: that option's indentation) only when the
+ * option line is indented under it too.
+ */
+function startsChoiceBlock(lines: readonly string[], from: number, to: number, outside?: string): boolean {
   for (let index = from; index < to; index += 1) {
     const text = lines[index]!.trim();
-    if (text.length === 0 || text.startsWith(";") || isStoryChoiceAssignment(text)) continue;
-    return text.startsWith("-");
+    if (text.length === 0 || text.startsWith(";") || isAssignmentLine(text)) continue;
+    return text.startsWith("-") && (outside === undefined || deeper(storyIndentation(lines[index]!), outside));
   }
   return false;
 }
 
-function choiceItem(line: string): StoryChoiceItem {
-  const trimmed = line.trim();
-  if (trimmed.length === 0 || trimmed.startsWith(";")) return {raw: line};
-  if (isStoryChoiceAssignment(trimmed)) return {raw: line, assignment: true};
+/**
+ * Where the choice block starting on line `start` ends: after its first
+ * `[endchoice]` that no block nested in an option's body takes, else (not
+ * closed) at `to`, or, for a block inside a body (`outside`: the indentation
+ * of the option that holds it), at the first line not indented under that
+ * option. Blank and comment lines never end a block.
+ */
+function choiceExtent(lines: readonly string[], start: number, to: number,
+  outside?: string): {readonly end: number; readonly closed: boolean} {
+  let options: string | undefined;
+  for (let index = start + 1; index < to; index += 1) {
+    const line = lines[index]!;
+    const trimmed = line.trim();
+    if (trimmed.length === 0 || trimmed.startsWith(";")) continue;
+    const indentation = storyIndentation(line);
+    if (outside !== undefined && !deeper(indentation, outside)) return {end: index, closed: false};
+    if (trimmed === "[endchoice]") return {end: index + 1, closed: true};
+    if (options === undefined) {
+      if (trimmed.startsWith("-")) options = indentation;
+      continue;
+    }
+    if (deeper(indentation, options) && isChoiceHeader(trimmed) && startsChoiceBlock(lines, index + 1, to, options))
+      index = choiceExtent(lines, index, to, options).end - 1;
+  }
+  return {end: to, closed: false};
+}
+
+function choiceOption(trimmed: string): StoryChoiceItem | undefined {
   const option = readStoryChoiceOption(trimmed);
-  return "error" in option ? {raw: line}
+  return "error" in option ? undefined
     : {option: {text: option.text, target: option.target, condition: option.condition ?? null,
       ...(option.disabled ? {disabled: true, reason: option.reason ?? null} : {})}};
+}
+
+/**
+ * The items of the choice block on `lines[start, last)` (`start` is the
+ * `[choice]` line, `last` the `[endchoice]` line or the end). The first
+ * option's indentation is the options'; every line indented deeper than it
+ * belongs to the line above it at that indentation, with the blank and
+ * comment lines between, and a comment indented as deep.
+ */
+function choiceItems(lines: readonly string[], ends: readonly ("" | StoryLineEnding)[], start: number, last: number,
+  eol: StoryLineEnding, extentsOnly: boolean): StoryChoiceItem[] {
+  const items: StoryChoiceItem[] = [];
+  let options: string | undefined;
+  for (let index = start + 1; index < last;) {
+    const line = lines[index]!;
+    const trimmed = line.trim();
+    if (trimmed.length === 0 || trimmed.startsWith(";")) {
+      items.push({raw: line, line: index - start});
+      index += 1;
+      continue;
+    }
+    if (options === undefined && trimmed.startsWith("-")) options = storyIndentation(line);
+    const item: StoryChoiceItem = (options !== undefined && trimmed.startsWith("-") ? choiceOption(trimmed) : undefined) ??
+      {raw: line};
+    item.line = index - start;
+    items.push(item);
+    index += 1;
+    if (options === undefined) continue;
+    let bodyEnd = index;
+    for (let next = index; next < last; next += 1) {
+      const text = lines[next]!.trim();
+      if (text.length === 0) continue;
+      const indentation = storyIndentation(lines[next]!);
+      if (text.startsWith(";")) {
+        if (deeper(indentation, options)) bodyEnd = next + 1;
+        continue;
+      }
+      if (!deeper(indentation, options)) break;
+      bodyEnd = next + 1;
+    }
+    if (bodyEnd > index) {
+      item.body = buildBlocks(lines, ends, index, bodyEnd, eol, undefined, extentsOnly);
+      index = bodyEnd;
+    }
+  }
+  return items;
 }
 
 /**
@@ -620,10 +756,11 @@ function choiceItem(line: string): StoryChoiceItem {
  * is decided by its own lines and the ones after it, never the ones before.
  */
 function buildBlocks(lines: readonly string[], ends: readonly ("" | StoryLineEnding)[], from: number, to: number,
-  eol: StoryLineEnding, heads?: (StoryCommandHead | StorySpeakerHead | undefined)[]): StoryBlock[] {
-  // Given `heads`, only what parseStory reads is built, and the head each
-  // `@` or `[` block was classified by is kept at the block's index.
-  const extentsOnly = heads !== undefined;
+  eol: StoryLineEnding, heads?: (StoryCommandHead | StorySpeakerHead | undefined)[],
+  extentsOnly = heads !== undefined): StoryBlock[] {
+  // Given `heads` (or `extentsOnly`, for an option's body), only what
+  // parseStory reads is built, and the head each `@` or `[` block was
+  // classified by is kept at the block's index.
   const blocks: StoryBlock[] = [];
   const add = <T extends StoryBlock>(block: Omit<T, "id" | "lines">, start: number, end: number): void => {
     const item = block as T;
@@ -690,20 +827,12 @@ function buildBlocks(lines: readonly string[], ends: readonly ("" | StoryLineEnd
       const rest = command.tokens.slice(1);
       // A block header takes only named settings ([choice duration=5s
       // default=2]); a line with text= is an option of its own.
-      if (command.error === undefined && command.name === "choice" &&
-          rest.every((token) => /^[A-Za-z][A-Za-z0-9_-]*=/u.test(token.raw) &&
-            !/^(?:text|goto|target|scene|if)=/u.test(token.raw)) &&
-          startsChoiceBlock(lines, index + 1, to)) {
-        const items: StoryChoiceItem[] = [];
-        let end = index + 1;
-        for (; end < to; end += 1) {
-          if (lines[end]!.trim() === "[endchoice]") break;
-          if (!extentsOnly) items.push(choiceItem(lines[end]!));
-        }
-        const closed = end < to;
-        add<StoryChoiceBlock>({kind: "choice", items,
-          ...(rest.length === 0 || extentsOnly ? {} : {args: storyArgs(rest)})}, index, closed ? end + 1 : end);
-        index = closed ? end : end - 1;
+      if (isChoiceHeader(trimmed) && startsChoiceBlock(lines, index + 1, to)) {
+        const {end, closed} = choiceExtent(lines, index, to);
+        const items = choiceItems(lines, ends, index, closed ? end - 1 : end, eol, extentsOnly);
+        add<StoryChoiceBlock>({kind: "choice", items, closed,
+          ...(rest.length === 0 || extentsOnly ? {} : {args: storyArgs(rest)})}, index, end);
+        index = end - 1;
         continue;
       }
       if (command.error === undefined && (command.name === "macro" || command.name === "credits")) {

@@ -1293,7 +1293,8 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.Runtime.StoryLanguage
         LABELS "runtime;contract;narrative;save;rollback"
         DEFINITIONS
-            "PRISMATIX_STORY_LANGUAGE_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-language-golden.pxir\"")
+            "PRISMATIX_STORY_LANGUAGE_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-language-golden.pxir\""
+            "PRISMATIX_STORY_LANGUAGE_GOLDEN_EDITED_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-language-golden-edited.pxir\"")
 
     prismatix_suite_add_test(PrismatiXContractTests
         ID AssetResolver SOURCE Tests/RuntimeAssetResolverTests.cpp

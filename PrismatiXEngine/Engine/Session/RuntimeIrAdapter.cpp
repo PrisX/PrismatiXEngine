@@ -572,51 +572,6 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 AddArgument(command, "timeoutTarget", LabelTarget(Argument(operation, "timeoutTarget")));
                 AddArgument(command, "timeoutOption", Take(operation, "timeoutOption"));
             }
-            // Story [set]/[add] lines under a block option: what picking it
-            // sets, in the setVariable encoding, as typed entries.
-            if (const std::string_view sets = Argument(operation, "set"); !sets.empty()) {
-                const nlohmann::json entries = ParseJson(sets);
-                VariantArray assignments;
-                bool valid = entries.is_array() && entries.size() <= 256;
-                for (const auto& entry : valid ? entries : nlohmann::json::array()) {
-                    if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string()) {
-                        valid = false;
-                        break;
-                    }
-                    VariantObject assignment;
-                    assignment["name"] = Variant(entry["name"].get<std::string>());
-                    const std::string scope = entry.value("scope", std::string("session"));
-                    const std::string type = entry.value("type", std::string{});
-                    // "local": a parameter or [local] of the subroutine the
-                    // choice is in.
-                    if (scope != "session" && scope != "profile" && scope != "local") { valid = false; break; }
-                    assignment["scope"] = Variant(scope);
-                    if (!type.empty()) assignment["type"] = Variant(type);
-                    if (entry.contains("expression") && entry["expression"].is_string()) {
-                        const auto expression = ParseRuntimeExpression(entry["expression"].get<std::string>());
-                        if (!expression) { valid = false; break; }
-                        assignment["expression"] = vn::ExpressionToValue(*expression);
-                    } else if (entry.contains("add") && entry["add"].is_string()) {
-                        assignment["add"] = ParseLiteral(entry["add"].get<std::string>());
-                    } else if (entry.contains("value") && entry["value"].is_string()) {
-                        auto converted = type.empty()
-                            ? std::optional<Variant>(ParseLiteral(entry["value"].get<std::string>()))
-                            : ParseCatalogLiteral(entry["value"].get<std::string>(), type);
-                        if (!converted) { valid = false; break; }
-                        assignment["value"] = std::move(*converted);
-                    } else {
-                        valid = false;
-                        break;
-                    }
-                    assignments.push_back(Variant(std::move(assignment)));
-                }
-                if (!valid) {
-                    adapterErrors.push_back("invalid choice assignments at Runtime IR operation " +
-                                            std::to_string(index));
-                    continue;
-                }
-                command.typedArgs["set"] = Variant(std::move(assignments));
-            }
         } else if (operation.kind == "background") {
             command.type = "bg";
             AddArgument(command, "file", Take(operation, "asset"));

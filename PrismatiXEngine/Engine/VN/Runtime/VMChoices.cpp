@@ -100,7 +100,8 @@ void VM::RefreshPendingChoice() {
     // A save or checkpoint at a choice keeps the options it offered. Asked
     // again from the program that runs now (by the options' stable IDs, from
     // the start of the block), each option's text, condition, greyed-out
-    // state and reason, target and [set] lines are the current Story's, for
+    // state and reason and target are the current Story's (an option with a
+    // body goes to its body's hidden label), for
     // the variables as loaded. Draws repeat from where the options first drew.
     if (m_state != VMState::WaitingChoice || m_pc < 0 ||
         m_pc >= static_cast<int>(m_program->code.size()) ||
@@ -159,18 +160,6 @@ void VM::SelectChoice(int index) {
                    chosen.operationId);
     m_choices.clear();
     m_choiceTimeout.reset();
-    // What the option sets (Story [set]/[add] lines under it), before the
-    // story goes on; read from the running program, so a save made at the
-    // choice sets what the current Story says.
-    for (const Command& command : m_program->code) {
-        if (command.opcode != CommandOpcode::Choice || command.operationId != chosen.operationId ||
-            command.sourceId != chosen.sourceId)
-            continue;
-        if (const Variant* sets = command.FindTyped("set"); sets && sets->AsArray())
-            for (const Variant& entry : *sets->AsArray())
-                if (const auto* assignment = entry.AsObject()) Assign(*assignment, command);
-        break;
-    }
     // Step past the whole consecutive choice block first; a choice without a
     // target then continues after the block instead of re-prompting the rest.
     SkipChoiceBlock();

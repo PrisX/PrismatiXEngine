@@ -389,3 +389,81 @@
   "[" meta.command.pxstory punctuation.definition.command.begin.pxstory
   "endif" meta.command.pxstory keyword.control.flow.pxstory
   "]" meta.command.pxstory punctuation.definition.command.end.pxstory
+> [choice duration=5s default=2]
+  "[" meta.choice-block.pxstory punctuation.definition.command.begin.pxstory
+  "choice" meta.choice-block.pxstory keyword.control.flow.pxstory
+  " " meta.choice-block.pxstory
+  "duration" meta.choice-block.pxstory variable.parameter.pxstory
+  "=" meta.choice-block.pxstory keyword.operator.assignment.pxstory
+  "5" meta.choice-block.pxstory constant.numeric.pxstory
+  "s" meta.choice-block.pxstory constant.numeric.pxstory keyword.other.unit.pxstory
+  " " meta.choice-block.pxstory
+  "default" meta.choice-block.pxstory variable.parameter.pxstory
+  "=" meta.choice-block.pxstory keyword.operator.assignment.pxstory
+  "2" meta.choice-block.pxstory constant.numeric.pxstory
+  "]" meta.choice-block.pxstory punctuation.definition.command.end.pxstory
+> - 撐傘
+  "-" meta.choice-block.pxstory meta.choice-option.pxstory punctuation.definition.choice-option.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "撐傘" meta.choice-block.pxstory meta.choice-option.pxstory string.unquoted.choice-text.pxstory
+>   @白音 「一起撐吧。」
+  "  " meta.choice-block.pxstory meta.dialogue.pxstory
+  "@" meta.choice-block.pxstory meta.dialogue.pxstory punctuation.definition.speaker.pxstory
+  "白音" meta.choice-block.pxstory meta.dialogue.pxstory entity.name.type.speaker.pxstory
+  " 「一起撐吧。」" meta.choice-block.pxstory meta.dialogue.pxstory
+>   [set mood = 1]
+  "  " meta.choice-block.pxstory meta.command.pxstory
+  "[" meta.choice-block.pxstory meta.command.pxstory punctuation.definition.command.begin.pxstory
+  "set" meta.choice-block.pxstory meta.command.pxstory support.function.command.pxstory
+  " mood = " meta.choice-block.pxstory meta.command.pxstory
+  "1" meta.choice-block.pxstory meta.command.pxstory constant.numeric.pxstory
+  "]" meta.choice-block.pxstory meta.command.pxstory punctuation.definition.command.end.pxstory
+>   [choice]
+  "  " meta.choice-block.pxstory meta.choice-block.pxstory
+  "[" meta.choice-block.pxstory meta.choice-block.pxstory punctuation.definition.command.begin.pxstory
+  "choice" meta.choice-block.pxstory meta.choice-block.pxstory keyword.control.flow.pxstory
+  "]" meta.choice-block.pxstory meta.choice-block.pxstory punctuation.definition.command.end.pxstory
+>   - 近づく
+  "  " meta.choice-block.pxstory meta.choice-block.pxstory meta.choice-option.pxstory
+  "-" meta.choice-block.pxstory meta.choice-block.pxstory meta.choice-option.pxstory punctuation.definition.choice-option.pxstory
+  " " meta.choice-block.pxstory meta.choice-block.pxstory meta.choice-option.pxstory
+  "近づく" meta.choice-block.pxstory meta.choice-block.pxstory meta.choice-option.pxstory string.unquoted.choice-text.pxstory
+>     肩が触れた。
+  "    肩が触れた。" meta.choice-block.pxstory meta.choice-block.pxstory meta.paragraph.text.pxstory
+>   [endchoice]
+  "  " meta.choice-block.pxstory meta.choice-block.pxstory
+  "[" meta.choice-block.pxstory meta.choice-block.pxstory punctuation.definition.command.begin.pxstory
+  "endchoice" meta.choice-block.pxstory meta.choice-block.pxstory keyword.control.flow.pxstory
+  "]" meta.choice-block.pxstory meta.choice-block.pxstory punctuation.definition.command.end.pxstory
+> - 淋雨 -> rain if mood > 0 else disabled "まだ"
+  "-" meta.choice-block.pxstory meta.choice-option.pxstory punctuation.definition.choice-option.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "淋雨" meta.choice-block.pxstory meta.choice-option.pxstory string.unquoted.choice-text.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "->" meta.choice-block.pxstory meta.choice-option.pxstory keyword.operator.arrow.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "rain" meta.choice-block.pxstory meta.choice-option.pxstory entity.name.function.label.reference.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "if" meta.choice-block.pxstory meta.choice-option.pxstory keyword.control.conditional.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "mood" meta.choice-block.pxstory meta.choice-option.pxstory variable.other.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  ">" meta.choice-block.pxstory meta.choice-option.pxstory keyword.operator.comparison.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "0" meta.choice-block.pxstory meta.choice-option.pxstory constant.numeric.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "else" meta.choice-block.pxstory meta.choice-option.pxstory keyword.control.conditional.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "disabled" meta.choice-block.pxstory meta.choice-option.pxstory keyword.other.choice-else.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "\"まだ\"" meta.choice-block.pxstory meta.choice-option.pxstory string.quoted.double.pxstory
+> - 什麼都不說
+  "-" meta.choice-block.pxstory meta.choice-option.pxstory punctuation.definition.choice-option.pxstory
+  " " meta.choice-block.pxstory meta.choice-option.pxstory
+  "什麼都不說" meta.choice-block.pxstory meta.choice-option.pxstory string.unquoted.choice-text.pxstory
+> [endchoice]
+  "[" meta.choice-block.pxstory punctuation.definition.command.begin.pxstory
+  "endchoice" meta.choice-block.pxstory keyword.control.flow.pxstory
+  "]" meta.choice-block.pxstory punctuation.definition.command.end.pxstory
+> 雨還在下。
+  "雨還在下。" meta.paragraph.text.pxstory

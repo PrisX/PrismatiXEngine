@@ -1420,6 +1420,35 @@ test("localized literal Story speakers keep dialogue identity and presentation s
   assert.equal(translated.operationId, base.operationId);
 });
 
+test("a translated Story's option bodies and loops take the default locale's hidden names", () => {
+  const bilingualIndex = {...storyIndex, scenes: [{id: "scene01", sources: {
+    "zh-TW": "Story/zh-TW/scene01.pxstory",
+    "ja-JP": "Story/ja-JP/scene01.pxstory",
+  }}]};
+  const story = (umbrella: string, together: string, item: string) =>
+    `*start\n[var items=["a"]]\n[choice]\n- ${umbrella}\n  ${together}\n  [set route = "rain"]\n- 走\n[endchoice]\n` +
+    `[for it in items]\n${item}{it}\n[endfor]\n[end]\n`;
+  const result = compileProject({
+    project: {...project, supportedLocales: ["zh-TW", "ja-JP"]},
+    documents: {"Story/story.pxindex": bilingualIndex,
+      "Content/game.pxgame": game, "Content/UI/Title.pxui": ui},
+    sourceFiles: {
+      "Story/zh-TW/scene01.pxstory": story("撐傘", "一起撐吧。", "看了"),
+      "Story/ja-JP/scene01.pxstory": story("傘をさす", "一緒に入ろう。", "見た"),
+    },
+    locales: {
+      "zh-TW": {format: "PrismatiXLocale", schemaRevision: 1, locale: "zh-TW", strings: {}},
+      "ja-JP": {format: "PrismatiXLocale", schemaRevision: 1, locale: "ja-JP", strings: {}},
+    },
+  });
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  const names = (locale: string) => result.artifact!.localeArtifacts[locale]!.runtimeIr.operations
+    .flatMap((operation) => Object.values(operation.arguments).flatMap((value) =>
+      typeof value === "string" ? value.match(/px(?:choice|loop|for)\.[0-9a-f]{16}/gu) ?? [] : []));
+  assert.ok(names("zh-TW").length >= 8);
+  assert.deepEqual(names("ja-JP"), names("zh-TW"));
+});
+
 test("compileProject fails closed when cross-document identity is inconsistent", () => {
   const authoredProject = {...project, entry: {story: "missing", ui: "title"}};
   const authoredLocale = {format: "PrismatiXLocale", schemaRevision: 1, locale: "ja-JP", strings: {}};

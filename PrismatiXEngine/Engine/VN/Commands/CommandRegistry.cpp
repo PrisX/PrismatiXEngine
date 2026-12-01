@@ -238,9 +238,7 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                          // A timed choice: milliseconds, then what runs out takes.
                          Param("timeout", VariantType::Integer),
                          Param("timeoutTarget", VariantType::String, false, {}, CommandEditorWidget::Target),
-                         Param("timeoutOption", VariantType::Integer),
-                         // Story [set]/[add] lines under a block option.
-                         Param("set", VariantType::Array)},
+                         Param("timeoutOption", VariantType::Integer)},
                         W::Input, R::Reversible, true),
              {Sample({{"textId", "c1"}, {"text", "Go"}, {"target", "@sample-end"}}),
               Sample({{"textId", "c2"}, {"text", "Wait"}, {"target", "@sample-end"},

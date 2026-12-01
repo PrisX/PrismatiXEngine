@@ -86,10 +86,16 @@ export function renderStoryBlock(block: StoryBlock): string[] {
     case "command":
       return [`${indent}[${[block.name, formatStoryArgs(block.args)].filter(Boolean).join(" ")}]`];
     case "choice":
+      // An option keeps its line's indentation; its body keeps its lines.
       return [
         `${indent}[${["choice", formatStoryArgs(block.args ?? [])].filter(Boolean).join(" ")}]`,
-        ...block.items.map((item) => (item.option ? `${indent}${formatStoryChoiceOption(item.option)}` : item.raw ?? "")),
-        `${indent}[endchoice]`,
+        ...block.items.flatMap((item) => [
+          item.option
+            ? `${item.line === undefined ? indent : indentOf(block.lines[item.line])}${formatStoryChoiceOption(item.option)}`
+            : item.raw ?? "",
+          ...(item.body ?? []).flatMap((inner) => inner.lines),
+        ]),
+        ...(block.closed === false ? [] : [`${indent}[endchoice]`]),
       ];
     case "macro":
     case "credits":

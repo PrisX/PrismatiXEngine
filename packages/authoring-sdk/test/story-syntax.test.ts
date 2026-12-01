@@ -212,6 +212,9 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     /^\s*\[while\s.*=/mu.test(source) ||
     // A line opening with [w], [nw] or [extend] is prose now.
     /^\s*\[(?:w|nw|extend)\]/mu.test(source) ||
+    // Choice blocks read options' bodies by indentation, and report a line
+    // that is not an option as a body not indented (PXSTORY1330).
+    /^\s*\[choice\s*\]\s*$/mu.test(source) ||
     // Options without a target and [set]/[add] lines under an option.
     /^\s*-(?!.*->).*\S/mu.test(source) || /^\s*\[(?:set|add)\s/mu.test(source) ||
     // A line opening with [[, [u], [s], [link=...] or an inline [if]...[/if] is text.
@@ -251,12 +254,23 @@ const pairs = (args: readonly StoryArg[] | readonly {name?: string; raw: string}
   (args ?? []).map((arg) => [arg.name ?? null, arg.raw]);
 const speakerName = (written: string): string => (written.startsWith("\"") ? decodeStoryArgValue(written) : written);
 
+/** Blocks without their (per-parse) identities, an option's body's blocks too. */
+function withoutIds(blocks: readonly StoryBlock[]): unknown[] {
+  return blocks.map(({id: _id, ...rest}) => rest.kind !== "choice" ? rest
+    : {...rest, items: rest.items.map((item) => item.body === undefined ? item : {...item, body: withoutIds(item.body)})});
+}
+
 /** The nodes parseStory reports, read from the blocks an editor shows. */
 function blockView(source: string): ViewNode[] {
-  const document = parseStoryCst(source);
-  const scopes = storySpeakerScopes(document.blocks);
-  const lines = storyBlockLines(document);
-  return document.blocks.flatMap((block, index): ViewNode[] => {
+  return blocksView(parseStoryCst(source).blocks, 1);
+}
+
+/** The view of `blocks`, whose first line is `first` (an option's body is read the same way). */
+function blocksView(blocks: readonly StoryBlock[], first: number): ViewNode[] {
+  const scopes = storySpeakerScopes(blocks);
+  const lines: number[] = [];
+  for (let at = first, index = 0; index < blocks.length; at += blocks[index]!.lines.length, index += 1) lines.push(at);
+  return blocks.flatMap((block, index): ViewNode[] => {
     const line = lines[index]!;
     switch (block.kind) {
       case "blank":
@@ -291,17 +305,18 @@ function blockView(source: string): ViewNode[] {
         return [{kind: "command", line, name: block.kind, args: pairs(block.args), text: block.body.join("\n")}];
       case "choice": {
         // The block's settings travel on its first option.
-        let first = true;
-        return block.items.flatMap((item, at) => {
+        // An option's body follows it.
+        let firstOption = true;
+        return block.items.flatMap((item) => {
           if (!item.option) return [];
           const flow = pairs(parseStoryArgs(item.option.target));
-          const settings = first ? pairs(block.args).filter(([name]) => name === "duration" || name === "default") : [];
-          first = false;
-          return [{kind: "command", line: line + 1 + at, name: "choice", args: [["text", item.option.text] as [string, string],
+          const settings = firstOption ? pairs(block.args).filter(([name]) => name === "duration" || name === "default") : [];
+          firstOption = false;
+          return [{kind: "command", line: line + item.line!, name: "choice", args: [["text", item.option.text] as [string, string],
             ...flow, ...(item.option.condition === null ? [] : [["if", item.option.condition] as [string, string]]),
             ...(item.option.disabled === true ? [["else", "disabled"] as [string, string]] : []),
             ...(typeof item.option.reason === "string" ? [["reason", JSON.stringify(item.option.reason)] as [string, string]] : []),
-            ...settings]}];
+            ...settings]}, ...blocksView(item.body ?? [], line + item.line! + 1)];
         });
       }
     }
@@ -313,8 +328,7 @@ function nodeView(source: string): {nodes: ViewNode[]; errorLines: Set<number>} 
   const errorLines = new Set<number>();
   for (const item of document.diagnostics)
     if (item.severity === "error" && item.span) for (let at = item.span.start.line; at <= item.span.end.line; at += 1) errorLines.add(at);
-  // An option's [set]/[add] lines are raw items of the choice block.
-  const nodes = document.nodes.filter((node) => node.choiceAssignment !== true).map((node): ViewNode => {
+  const nodes = document.nodes.map((node): ViewNode => {
     const line = node.span.start.line;
     switch (node.kind) {
       case "comment":
@@ -374,7 +388,7 @@ test("a scene reads as the blocks an editor shows", () => {
 
 test("the same scene with CRLF, a BOM or no final newline has the same blocks", () => {
   const scene = fixture("scene-lf");
-  const shape = (source: string): unknown[] => parseStoryCst(source).blocks.map(({id: _id, ...rest}) => rest);
+  const shape = (source: string): unknown[] => withoutIds(parseStoryCst(source).blocks);
   assert.deepEqual(shape(withCrlf(scene)), shape(scene));
   assert.deepEqual(shape(withBom(scene)), shape(scene));
   assert.deepEqual(shape(withoutFinalNewline(scene)), shape(scene));
@@ -506,10 +520,11 @@ const vocabulary = [
   "窗外的天空正在變色。", "continued \\", "more prose", "[b]bold[/b] text", "[bg room-dusk]", "[show guide smile center]",
   "[choice]", "- 留下 -> stay", "- \"A -> B\" -> b if x > 1", "[endchoice]", "[choice text=a goto=b]", "[id auto.1]",
   "[macro shout who]", "@%who !", "[endmacro]", "[macro bad']", "[credits]", "# 原畫", "[endcredits]", "[if affection > 2]",
-  "[endif]", "  [jump scene=next]",
+  "[endif]", "  [jump scene=next]", "  @guide 傘を。", "    [set x = 1]", "  [choice]", "  - 内側", "\t- tab", "  [endchoice]",
+  "　全角", " one space",
 ];
 
-const shape = (document: StorySyntaxDocument) => ({...document, blocks: document.blocks.map(({id: _id, ...rest}) => rest)});
+const shape = (document: StorySyntaxDocument) => ({...document, blocks: withoutIds(document.blocks)});
 
 test("an edited Story re-parses exactly as a full parse would, with mixed line endings too", () => {
   let checked = 0;

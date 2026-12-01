@@ -80,8 +80,8 @@ test("L5: each subroutine has its own parameters and [local]s", () => {
   const option = compile("[call shop -> cost]\n[end]\n*shop qty=1\n[choice]\n- Buy two\n  [set qty = 2]\n- Buy one\n" +
     "[endchoice]\n[return qty * 10]\n");
   assert.equal(option.valid, true, JSON.stringify(option.diagnostics));
-  const offered = option.runtimeIr!.operations.find(({kind}) => kind === "choiceOption")!.arguments;
-  assert.equal(JSON.parse(offered.set!)[0].scope, "local");
+  const set = option.runtimeIr!.operations.find(({kind, arguments: args}) => kind === "setVariable" && args.name === "qty")!;
+  assert.equal(set.arguments.scope, "local");
 });
 
 test("L5/L6: a subroutine is entered only by [call] and left by [return]", () => {

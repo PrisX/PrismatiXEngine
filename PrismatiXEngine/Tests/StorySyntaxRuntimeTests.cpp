@@ -995,21 +995,30 @@ int main() {
         vm.SetDefaultTextSpeed(28);
     }
 
-    // A choice option that sets something, and one that goes on after the block.
+    // Options with a body (the SDK's lowering: each option goes to its
+    // body's hidden label, the body ends in a jump on): one that sets
+    // something and goes to a label, and one that goes on after the block.
     {
         const std::string addOne =
             R"({"kind":"binary","op":"add","left":{"kind":"variable","name":"x"},"right":{"kind":"literal","value":1}})";
-        const auto sets = std::string(R"([{"name":"x","expression":)") + "\"" +
-                          [&] { std::string escaped; for (const char c : addOne) { if (c == '"') escaped += '\\'; escaped += c; } return escaped; }() +
-                          R"(","scope":"session","type":"integer"},{"name":"route","value":"park","scope":"session","type":"string"},{"name":"x","add":"10","scope":"session"}])";
         const auto program = [&](const bool timed) {
-            std::unordered_map<std::string, std::string> first{{"text", "Park"}, {"target", "park"}, {"set", sets}};
-            std::unordered_map<std::string, std::string> second{{"text", "Stay"}, {"set",
-                R"([{"name":"route","value":"home","scope":"session","type":"string"}])"}};
+            std::unordered_map<std::string, std::string> first{{"text", "Park"}, {"target", "pxchoice.a.body"}};
+            std::unordered_map<std::string, std::string> second{{"text", "Stay"}, {"target", "pxchoice.b.body"}};
             if (timed) { first["timeout"] = "1s"; first["timeoutOption"] = "2"; }
             return Compile({
                 Operation("a", "choiceOption", std::move(first)),
                 Operation("b", "choiceOption", std::move(second)),
+                Operation("a/choice-skip", "jump", {{"target", "pxchoice.a.end"}}),
+                Operation("a/choice-body", "label", {{"target", "pxchoice.a.body"}}),
+                Operation("a1", "setVariable", {{"name", "x"}, {"expression", addOne}, {"scope", "session"}, {"type", "integer"}}),
+                Operation("a2", "setVariable", {{"name", "route"}, {"value", "park"}, {"scope", "session"}, {"type", "string"}}),
+                Operation("a3", "setVariable", {{"name", "x"}, {"add", "10"}, {"scope", "session"}}),
+                Operation("a/choice-body-end", "jump", {{"target", "park"}}),
+                Operation("b/choice-body", "label", {{"target", "pxchoice.b.body"}}),
+                Operation("b1", "setVariable", {{"name", "route"}, {"value", "home"}, {"scope", "session"}, {"type", "string"}}),
+                Operation("b/choice-body-end", "jump", {{"target", "pxchoice.b.end"}}),
+                Operation("a/choice-end", "label", {{"target", "pxchoice.a.end"}}),
+                Operation("b/choice-end", "label", {{"target", "pxchoice.b.end"}}),
                 Operation("after", "narration", {{"text", "after the choice"}}),
                 Operation("park", "label", {{"target", "park"}}),
                 Operation("there", "narration", {{"text", "at the park"}}),
@@ -1041,10 +1050,6 @@ int main() {
         vm.Update(0, 2.0f);
         assert(*variables.GetValue("route")->TryGet<std::string>() == "home" &&
                dialogue.State().fullText == "after the choice");
-        px::sdk::RuntimeIrDocument bad;
-        bad.documentId = "bad-sets";
-        bad.operations = {Operation("x", "choiceOption", {{"text", "X"}, {"set", "[1]"}})};
-        assert(!px::CompileRuntimeIr(bad).errors.empty());
     }
 
     // [[, {{, [u], [s], [link] and [if x]...[/if] inside a line.
