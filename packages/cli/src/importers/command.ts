@@ -5,6 +5,9 @@ import {ArtemisConfigError} from "./artemis/config.js";
 import {ArtemisSyntaxError} from "./artemis/ast.js";
 import {ImportFailure} from "./publish.js";
 import {importScreenplay} from "./screenplay.js";
+import {ImportSourceError} from "./foreign/errors.js";
+import {importKag, kagSummaryLines} from "./kag/index.js";
+import {importRenpy, renpySummaryLines} from "./renpy/index.js";
 import {writeStderr, writeStdout} from "../cli/io.js";
 
 /**
@@ -53,6 +56,21 @@ const importers: Readonly<Record<string, Importer>> = {
       ]};
     },
   },
+  kag: {
+    async run(source, project, options, log) {
+      const summary = await importKag({data: source, project,
+        ...(options.values.has("config") ? {config: options.values.get("config")!} : {}),
+        ...(options.values.has("encoding") ? {encoding: options.values.get("encoding")!} : {}), log});
+      return {summary, lines: kagSummaryLines(summary)};
+    },
+  },
+  renpy: {
+    async run(source, project, options, log) {
+      const summary = await importRenpy({game: source, project,
+        ...(options.values.has("config") ? {config: options.values.get("config")!} : {}), log});
+      return {summary, lines: renpySummaryLines(summary)};
+    },
+  },
 };
 
 export const importFormats = Object.keys(importers);
@@ -93,6 +111,8 @@ export async function importCommand(options: ImportCommandOptions): Promise<numb
       print(json, [diagnostic("PXCLI1902", error.message, project), ...error.diagnostics.slice(0, 50)]);
     else if (error instanceof ArtemisConfigError)
       print(json, [diagnostic("PXCLI1903", "Invalid import configuration", undefined, error.message)]);
+    else if (error instanceof ImportSourceError)
+      print(json, [diagnostic("PXCLI1904", `${error.format} source could not be read`, source, error.message)]);
     else if (error instanceof ArtemisSyntaxError)
       print(json, [diagnostic("PXCLI1904", "Artemis source could not be read", source, error.message)]);
     else print(json, [diagnostic("PXCLI1902", "Import failed", project,

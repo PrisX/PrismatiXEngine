@@ -1,0 +1,1075 @@
+import {createHash} from "node:crypto";
+
+import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
+
+import {ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, safeIdentifier,
+  type ExpressionNode, type ForeignAssignment, type NameMapper, type VariableTable} from "../foreign/expression.js";
+import {escapeText, storyColor, textLine, token as quote, type Speaker} from "../foreign/prose.js";
+import {labelName} from "../foreign/project.js";
+import type {ImportReport} from "../foreign/report.js";
+import type {KagImportConfig} from "./config.js";
+import type {KagMedia, KagMediaKind} from "./media.js";
+import {attribute, textAttribute, where, type KagAttribute, type KagLocation, type KagMacro, type KagToken} from "./parser.js";
+
+/**
+ * Translates KAG3 tokens into Story lines.
+ *
+ * KAG draws on a front and a back page of layers: scripts prepare the back
+ * page (`[backlay]`, `[image page=back]`) and reveal it with `[trans]`. Story
+ * stages changes without their own fades and reveals them with
+ * `[transition]`, so back-page changes are held until the `[trans]` that
+ * shows them and then written with `transition=false` before it. Front-page
+ * changes show at once, as in KAG.
+ *
+ * Text collects until a click wait (`[l]`, `[p]`) and becomes one Story
+ * line; commands met inside the text run just before that line. Macros are
+ * expanded where they are called. Script blocks, unknown tags and
+ * expressions with no Story equivalent stay in the Story as comments and are
+ * counted in the report.
+ */
+
+export interface KagFile {
+  /** Path below the data folder, with `/`. */
+  readonly path: string;
+  readonly scene: string;
+  readonly tokens: readonly KagToken[];
+}
+
+export interface KagSpeakers {
+  /** Display name -> alias, for characters the import writes. */
+  readonly aliases: Map<string, string>;
+  /** alias -> display name. */
+  readonly names: Map<string, string>;
+  /** alias -> expression -> data-folder image path. */
+  readonly expressions: Map<string, Map<string, string>>;
+}
+
+export interface KagContext {
+  readonly config: KagImportConfig;
+  readonly report: ImportReport;
+  readonly table: VariableTable;
+  readonly media: KagMedia;
+  /** Lowercased file name (and path) -> file. */
+  readonly files: ReadonlyMap<string, KagFile>;
+  /** scene -> KAG label -> Story label. */
+  readonly labels: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  readonly macros: ReadonlyMap<string, KagMacro>;
+  readonly screen: readonly [number, number];
+  readonly speakers: KagSpeakers;
+  /** The first pass only learns variable types and media; its lines are discarded. */
+  readonly collecting: boolean;
+}
+
+interface FontState { size?: number; color?: string; bold?: boolean; italic?: boolean }
+
+interface ChoiceOption {
+  readonly text: string;
+  readonly target?: string;
+  readonly storage?: string;
+  readonly exp?: string;
+  readonly cond?: string;
+  readonly at: KagLocation;
+}
+
+interface LayerState {
+  storage?: string;
+  path?: string;
+  visible?: boolean;
+  x?: number;
+  y?: number;
+  opacity?: number;
+  /** A sprite rule turned the layer into this character. */
+  sprite?: {alias: string; expression: string};
+}
+
+/** Tags that only shape text; `cond=` on them is not honoured. */
+const inlineTags = new Set(["r", "l", "p", "ruby", "font", "resetfont", "emb", "ch", "hch", "nowait", "endnowait",
+  "graph", "endlink", "deffont", "style", "defstyle", "locate", "indent", "endindent", "delay"]);
+
+/** Tags with nothing a Story needs to reproduce; kept as comments. */
+const ignoredTags = new Set(["title", "history", "hr", "showhistory", "rclick", "clickskip", "cancelskip",
+  "cancelautomode", "autowc", "laycount", "current", "defstyle", "style", "locate", "indent", "endindent",
+  "nextskip", "startanchor", "record", "locksnapshot", "unlocksnapshot", "mappfont", "loadplugin", "locklink",
+  "unlocklink", "disablestore", "store", "erasebookmark", "checkbox", "deffont", "wc", "ct", "resetwait",
+  "inlinescript", "stopmove", "stopquake", "stoptrans", "stopse", "openvideo", "preparevideo", "video",
+  "cancelvideoevent", "cancelvideosegloop", "wl", "wf", "wb", "ws", "wv", "wm", "wa", "unlocksnapshot"]);
+
+const positions: Readonly<Record<string, number>> = {
+  l: 0.2, left: 0.2, lc: 0.3, left_center: 0.3, c: 0.5, center: 0.5, rc: 0.7, right_center: 0.7, r: 0.8, right: 0.8,
+};
+const storyPositions: Readonly<Record<string, "left" | "center" | "right">> = {
+  l: "left", left: "left", lc: "left", left_center: "left", c: "center", center: "center",
+  rc: "right", right_center: "right", r: "right", right: "right",
+};
+
+function number(value: string | undefined): number | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function ms(value: number): string { return `${Math.max(0, Math.round(value))}ms`; }
+
+export function kagSpeakerAlias(name: string, config: KagImportConfig): string {
+  const configured = config.speakers.get(name);
+  if (configured !== undefined) return configured;
+  if (/^[A-Za-z][A-Za-z0-9_]*$/u.test(name)) return name.toLowerCase();
+  return `chara-${createHash("sha1").update(name, "utf8").digest("hex").slice(0, 8)}`;
+}
+
+export class KagConverter {
+  private readonly writer: ExpressionWriter;
+  private file!: KagFile;
+  private out: string[] = [];
+  private segment = "";
+  private closers: string[] = [];
+  private held: string[] = [];
+  private voice: string | undefined;
+  private font: FontState = {};
+  private ruby: string | undefined;
+  private pageSpeaker: Speaker | undefined;
+  private pageHasLine = false;
+  private link: {text: string; token: KagToken & {kind: "tag"}} | undefined;
+  private options: ChoiceOption[] = [];
+  private back: string[] = [];
+  private transitionIndex: number | undefined;
+  private layers = new Map<number, LayerState>();
+  private nvl = false;
+  private noWait = false;
+  private guard: string | undefined;
+  private lastQuake = 0;
+  private choiceSerial = 0;
+  private depth = 0;
+  /** Story variables the current file uses (its [var] declarations). */
+  readonly used = new Set<string>();
+
+  constructor(private readonly context: KagContext) {
+    this.writer = new ExpressionWriter(context.table);
+  }
+
+  private get config(): KagImportConfig { return this.context.config; }
+  private get report(): ImportReport { return this.context.report; }
+
+  /** Story lines for one scenario file (without the identity marker). */
+  async convert(file: KagFile): Promise<string[]> {
+    this.file = file;
+    this.out = [`; Imported from ${file.path} by prismatix import kag; untranslated parts stay in comments.`];
+    this.segment = ""; this.closers = []; this.held = []; this.voice = undefined; this.font = {};
+    this.ruby = undefined; this.pageSpeaker = undefined; this.pageHasLine = false; this.link = undefined;
+    this.options = []; this.back = []; this.transitionIndex = undefined; this.layers = new Map();
+    this.nvl = this.config.nvl === true; this.noWait = false; this.guard = undefined; this.choiceSerial = 0;
+    this.used.clear();
+    if (this.nvl) this.out.push("[nvl]");
+    for (const token of file.tokens) await this.token(token);
+    this.flushText();
+    this.flushBack();
+    if (this.options.length > 0) this.emitChoices();
+    const last = [...this.out].reverse().find((line) => !line.startsWith(";"));
+    if (last === undefined || !/^\[(?:jump|return|end)\b/u.test(last)) this.out.push("[end]");
+    return this.out;
+  }
+
+  // ---- output -------------------------------------------------------------
+
+  private at(token: {readonly at: KagLocation}): string { return where(token.at); }
+
+  /** A command line: before the pending text when text is open, else in place. */
+  private command(line: string, kind?: string): void {
+    if (kind !== undefined) this.report.convert(kind);
+    const lines = this.guard === undefined ? [line] : [`[if ${this.guard}]`, line, "[endif]"];
+    if (this.segment !== "" || this.link !== undefined) this.held.push(...lines);
+    else this.out.push(...lines);
+  }
+
+  /** A stage change on the given page: the back page waits for [trans]. */
+  private stage(line: string, page: string | undefined, kind: string): void {
+    this.report.convert(kind);
+    const lines = this.guard === undefined ? [line] : [`[if ${this.guard}]`, line, "[endif]"];
+    if (page === "back") this.back.push(...lines);
+    else if (this.segment !== "") this.held.push(...lines);
+    else this.out.push(...lines);
+  }
+
+  /** Flow lines (labels, jumps, conditions) end the text and the held back page first. */
+  private flow(...lines: string[]): void {
+    this.flushText();
+    this.flushBack();
+    this.transitionIndex = undefined;
+    this.out.push(...lines);
+  }
+
+  private flushBack(): void {
+    if (this.back.length === 0) return;
+    this.out.push(...this.back);
+    this.back = [];
+  }
+
+  private comment(token: KagToken & {kind: "tag"}, why: string): void {
+    const source = token.source.replace(/[\r\n]+/gu, " ");
+    this.command(`; KAG ${source}${token.macro === undefined ? "" : ` (in macro ${token.macro})`} — ${why} (${this.at(token)})`);
+  }
+
+  private untranslated(kind: string, at: KagLocation, lines: readonly string[], why: string): void {
+    this.report.untranslate(kind, where(at), lines);
+    this.flushText();
+    this.out.push(`; KAG UNTRANSLATED ${kind} (${where(at)}) — ${why}; never run:`);
+    for (const line of lines) this.out.push(`; | ${line.replace(/[\r\n]+/gu, " ")}`);
+  }
+
+  // ---- text ---------------------------------------------------------------
+
+  private styleTags(): [string, string[]] {
+    const open: string[] = [];
+    const close: string[] = [];
+    if (this.font.size !== undefined) { open.push(`[size=${Math.min(400, Math.max(1, Math.round(this.font.size)))}]`); close.push("[/size]"); }
+    if (this.font.color !== undefined) { open.push(`[color=${this.font.color}]`); close.push("[/color]"); }
+    if (this.font.bold === true) { open.push("[b]"); close.push("[/b]"); }
+    if (this.font.italic === true) { open.push("[i]"); close.push("[/i]"); }
+    return [open.join(""), close.reverse()];
+  }
+
+  private append(markup: string): void {
+    if (this.link !== undefined) { this.link.text += markup; return; }
+    if (this.segment === "" || this.closers.length === 0) {
+      const [open, close] = this.styleTags();
+      if (this.segment === "" && open !== "") { this.segment = open; this.closers = close; }
+    }
+    this.segment += markup;
+  }
+
+  private restyle(): void {
+    if (this.link !== undefined || this.segment === "") return;
+    this.segment += this.closers.join("");
+    const [open, close] = this.styleTags();
+    this.segment += open;
+    this.closers = close;
+  }
+
+  private text(raw: string): void {
+    let text = raw;
+    if (this.ruby !== undefined && text.length > 0) {
+      const first = Array.from(text)[0]!;
+      this.append(`[ruby=${escapeText(this.ruby)}]${escapeText(first)}[/ruby]`);
+      text = text.slice(first.length);
+      this.ruby = undefined;
+      this.report.convert("text.ruby");
+    }
+    if (text !== "") this.append(escapeText(text));
+  }
+
+  private speaker(name: string): Speaker | undefined {
+    const trimmed = name.trim();
+    if (trimmed === "" || this.config.narrators.has(trimmed)) return undefined;
+    let alias = this.context.speakers.aliases.get(trimmed);
+    if (alias === undefined) {
+      alias = kagSpeakerAlias(trimmed, this.config);
+      this.context.speakers.aliases.set(trimmed, alias);
+      if (!this.context.speakers.names.has(alias)) this.context.speakers.names.set(alias, trimmed);
+    }
+    return {alias, name: this.context.speakers.names.get(alias) ?? trimmed};
+  }
+
+  /** Writes the collected text as one line. `wait` is the click wait that ends it. */
+  private flushText(wait?: KagToken): void {
+    if (this.segment === "" && this.held.length === 0) return;
+    let text = this.segment + this.closers.join("");
+    this.segment = "";
+    this.closers = [];
+    if (this.noWait) text += "[/nowait]";
+    this.out.push(...this.held);
+    this.held = [];
+    // An empty segment (only style tags or breaks) shows nothing.
+    const plain = text.replace(/\[(?:\/?(?:b|i|size|color|font|nowait)(?:=[^\]]*)?|br)\]/gu, "");
+    if (plain.trim() === "") return;
+    text = text.replace(/^(?:\[br\])+/u, "").replace(/(?:\[br\])+$/u, "");
+    if (this.config.namePattern !== undefined) {
+      const match = this.config.namePattern.exec(text);
+      if (match !== null && match[1] !== undefined) {
+        this.pageSpeaker = this.speaker(match[1]);
+        text = text.slice(match.index + match[0].length).replace(/^(?:\[br\])+/u, "");
+        if (this.pageSpeaker === undefined) this.report.convert("text.narratorName");
+      }
+    }
+    if (this.voice !== undefined) { this.out.push(this.voice); this.voice = undefined; }
+    if (this.pageHasLine && !this.nvl && wait !== undefined)
+      this.report.approximate("text.clickWaitInPage",
+        "[l] inside a page: the text after it replaces the message window instead of continuing it", this.at(wait));
+    this.out.push(textLine(this.pageSpeaker, text));
+    this.report.convert(this.pageSpeaker === undefined ? "narration" : "dialogue");
+    this.pageHasLine = true;
+    if (this.noWait) this.segment = "", this.append("[nowait]");
+  }
+
+  private endPage(): void {
+    this.pageSpeaker = undefined;
+    this.pageHasLine = false;
+  }
+
+  // ---- variables and expressions -------------------------------------------
+
+  private readonly names: NameMapper = (name) => {
+    const match = /^(f|sf|tf)\.([\p{L}\p{N}_$]+)$/u.exec(name);
+    if (match === null) return {error: name.includes(".")
+      ? `${name} is engine or script state, which Story cannot read` : `${name} is a script variable, which Story cannot read`};
+    const variable = `${match[1]}_${safeIdentifier(match[2]!)}`;
+    this.used.add(variable);
+    if (match[1] === "sf") this.context.table.declare(variable, "profile");
+    else if (match[1] === "tf") {
+      this.context.table.declare(variable, "session", "tf.");
+    } else this.context.table.declare(variable, "session");
+    return {name: variable};
+  };
+
+  private expression(source: string): ExpressionNode {
+    const node = parseForeignExpression(source.replace(/^&/u, ""), "tjs", this.names);
+    this.context.table.noteExpression(node);
+    return node;
+  }
+
+  /** A Story condition, or undefined (reported) when the TJS has no equivalent. */
+  private condition(source: string, at: KagLocation, kind: string): string | undefined {
+    try { return this.writer.condition(this.expression(source)); }
+    catch (error) {
+      if (!(error instanceof ExpressionError)) throw error;
+      this.untranslated(kind, at, [source], `the condition ${error.message}; written as false`);
+      return undefined;
+    }
+  }
+
+  private assignment(assignment: ForeignAssignment): string | undefined {
+    const table = this.context.table;
+    table.noteAssignment(assignment);
+    const {name, op, value} = assignment;
+    const type = table.type(name);
+    if (op !== "=") {
+      if (value.kind !== "literal" || typeof value.value !== "number" || !Number.isInteger(value.value)) return undefined;
+      return `[add ${name} ${op === "+=" ? value.value : -value.value}]`;
+    }
+    if (value.kind === "literal") {
+      return `[set ${name}=${this.writer.value(value, 0, type)}]`;
+    }
+    if (value.kind === "binary" && (value.op === "+" || value.op === "-") && value.left.kind === "variable" &&
+        value.left.name === name && value.right.kind === "literal" && typeof value.right.value === "number" &&
+        Number.isInteger(value.right.value) && type === "integer")
+      return `[add ${name} ${value.op === "+" ? value.right.value : -value.right.value}]`;
+    return undefined;
+  }
+
+  /** `[eval exp=...]`: one or more simple assignments separated by `;` or `,`. */
+  private evaluate(source: string, at: KagLocation): void {
+    const statements = source.split(/[;,](?=(?:[^"']|"[^"]*"|'[^']*')*$)/u).map((part) => part.trim()).filter(Boolean);
+    const lines: string[] = [];
+    try {
+      for (const statement of statements) {
+        const line = this.assignment(parseForeignAssignment(statement, "tjs", this.names));
+        if (line === undefined) throw new ExpressionError("is a calculation; [set] takes a value and [add] a whole number");
+        lines.push(line);
+      }
+    } catch (error) {
+      if (!(error instanceof ExpressionError)) throw error;
+      this.untranslated("eval", at, [source], `the expression ${error.message}`);
+      return;
+    }
+    for (const line of lines) this.command(line, "variable");
+    for (const statement of statements) if (/^\s*tf\./u.test(statement))
+      this.report.approximate("variable.tf", "tf. variables are temporary in KAG; Story keeps them in saves like f.", where(at));
+  }
+
+  // ---- tokens -------------------------------------------------------------
+
+  private async token(token: KagToken): Promise<void> {
+    switch (token.kind) {
+      case "text": this.text(token.text); return;
+      case "eol":
+        if (this.config.lineBreaks === "newline" && this.segment !== "") this.append("[br]");
+        return;
+      case "comment":
+        if (this.segment === "" && token.text.trim() !== "") this.out.push(`; ${token.text.trim()}`);
+        return;
+      case "script":
+        this.untranslated("iscript", token.at, token.lines, "TJS script");
+        return;
+      case "label": {
+        const label = this.context.labels.get(this.file.scene)?.get(token.name);
+        this.flow(`*${label ?? labelName(token.name)}`);
+        this.endPage();
+        this.report.convert("label");
+        if (token.title !== undefined) {
+          this.out.push(`[chapter ${/^[^\s"\[\]=]+(?: [^\s"\[\]=]+)*$/u.test(token.title) ? token.title
+            : `title=${JSON.stringify(token.title)}`}]`);
+          this.report.convert("chapter");
+        }
+        return;
+      }
+      case "tag": await this.tag(token); return;
+    }
+  }
+
+  private dynamic(token: KagToken & {kind: "tag"}): string | undefined {
+    for (const item of token.attributes)
+      if (typeof item.value === "string" && item.value.startsWith("&") && !["exp", "cond"].includes(item.name)) return item.name;
+    return undefined;
+  }
+
+  private async tag(token: KagToken & {kind: "tag"}): Promise<void> {
+    const name = token.name;
+    if (name === "iscript" || name === "endscript") return;
+    const speakerAttribute = this.config.nameTags.get(name);
+    if (speakerAttribute !== undefined && textAttribute(token, speakerAttribute) !== undefined) {
+      this.flushText();
+      this.pageSpeaker = this.speaker(textAttribute(token, speakerAttribute)!);
+      this.report.convert("speakerTag");
+      return;
+    }
+    const fixedSpeaker = this.config.speakerTags.get(name);
+    if (fixedSpeaker !== undefined) {
+      this.flushText();
+      this.pageSpeaker = this.speaker(fixedSpeaker);
+      this.report.convert("speakerTag");
+      return;
+    }
+    const voiceAttribute = this.config.voiceTags.get(name);
+    if (voiceAttribute !== undefined && textAttribute(token, voiceAttribute) !== undefined) {
+      this.playVoice(textAttribute(token, voiceAttribute)!, token);
+      return;
+    }
+    const macro = this.context.macros.get(name);
+    // A game may redefine a stock tag as a macro; the macro wins, as in KAG.
+    if (macro !== undefined) { await this.expand(macro, token); return; }
+    const cond = textAttribute(token, "cond");
+    if (cond !== undefined && !inlineTags.has(name) && name !== "link" && name !== "button") {
+      const condition = this.condition(cond, token.at, "condition");
+      const previous = this.guard;
+      this.guard = condition === undefined ? "false" : previous === undefined ? condition : `(${previous}) && (${condition})`;
+      try { await this.run(token); } finally { this.guard = previous; }
+      return;
+    }
+    if (cond !== undefined && inlineTags.has(name))
+      this.report.approximate("cond.inline", "cond= on a text tag is not honoured; the tag always applies", this.at(token));
+    await this.run(token);
+  }
+
+  private async expand(macro: KagMacro, call: KagToken & {kind: "tag"}): Promise<void> {
+    if (this.depth > 32) { this.comment(call, "macro calls nest more than 32 deep"); return; }
+    const values = new Map<string, string | true>();
+    for (const item of call.attributes) if (item.name !== "*" && item.name !== "cond") values.set(item.name, item.value);
+    const substitute = (attributes: readonly KagAttribute[]): KagAttribute[] => {
+      const result: KagAttribute[] = [];
+      for (const item of attributes) {
+        if (item.name === "*") { for (const [key, value] of values) result.push({name: key, value}); continue; }
+        if (typeof item.value === "string" && item.value.startsWith("%")) {
+          const [key, fallback] = item.value.slice(1).split("|", 2) as [string, string | undefined];
+          const given = values.get(key.toLowerCase());
+          if (given !== undefined) result.push({name: item.name, value: given});
+          else if (fallback !== undefined) result.push({name: item.name, value: fallback});
+          continue;
+        }
+        result.push(item);
+      }
+      return result;
+    };
+    const cond = textAttribute(call, "cond");
+    const condition = cond === undefined ? undefined : this.condition(cond, call.at, "condition");
+    if (cond !== undefined) this.flow(`[if ${condition ?? "false"}]`);
+    this.report.convert("macroCall");
+    this.depth += 1;
+    try {
+      for (const item of macro.body) {
+        if (item.kind === "tag") {
+          const attributes = substitute(item.attributes);
+          const source = `[${item.name}${attributes.map((entry) => entry.value === true ? ` ${entry.name}`
+            : ` ${entry.name}=${/\s/u.test(entry.value) ? JSON.stringify(entry.value) : entry.value}`).join("")}]`;
+          await this.token({...item, attributes, at: call.at, source, macro: macro.name});
+        } else if (item.kind === "comment") continue;
+        else await this.token({...item, at: call.at} as KagToken);
+      }
+    } finally { this.depth -= 1; }
+    if (cond !== undefined) this.flow("[endif]");
+  }
+
+  private async run(token: KagToken & {kind: "tag"}): Promise<void> {
+    const name = token.name;
+    const value = (key: string) => textAttribute(token, key);
+    const dynamicAttribute = this.dynamic(token);
+    if (dynamicAttribute !== undefined && !["emb", "eval", "if", "elsif", "ignore"].includes(name)) {
+      this.report.unsupported(`dynamic.${name}`, this.at(token), "an &expression attribute is only known while the game runs");
+      this.comment(token, `${dynamicAttribute}= is an &expression, known only while the game runs`);
+      return;
+    }
+    switch (name) {
+      // Text control.
+      case "r": if (this.link === undefined) this.append("[br]"); return;
+      case "l": this.flushText(token); return;
+      case "p":
+        this.flushText(token);
+        if (this.nvl && this.pageHasLine) this.out.push("[nvl.clear]");
+        this.endPage();
+        return;
+      case "cm": case "er": case "ct":
+        this.flushText(token);
+        if (this.nvl && this.pageHasLine) this.out.push("[nvl.clear]");
+        this.endPage();
+        if (name === "ct" || name === "cm") this.font = {};
+        return;
+      case "ruby": {
+        const text = value("text");
+        if (text !== undefined) this.ruby = text;
+        return;
+      }
+      case "font": {
+        const size = number(value("size"));
+        const color = value("color");
+        const next: FontState = {...this.font};
+        if (value("size") === "default") delete next.size; else if (size !== undefined) next.size = size;
+        if (color === "default") delete next.color;
+        else if (color !== undefined) {
+          const converted = storyColor(color);
+          if (converted !== undefined) next.color = converted;
+          else this.report.approximate("font.color", "a font colour Story cannot read was left out", this.at(token));
+        }
+        for (const key of ["bold", "italic"] as const) {
+          const flag = value(key);
+          if (flag === "default" || flag === "false") delete next[key];
+          else if (flag === "true") next[key] = true;
+        }
+        if (value("face") !== undefined || value("shadow") !== undefined || value("edge") !== undefined)
+          this.report.approximate("font.face", "font face, shadow and edge stay the message window's own", this.at(token));
+        this.font = next;
+        this.restyle();
+        this.report.convert("text.font");
+        return;
+      }
+      case "resetfont": this.font = {}; this.restyle(); return;
+      case "nowait": this.append("[nowait]"); this.noWait = true; return;
+      case "endnowait": if (this.noWait) { this.append("[/nowait]"); this.noWait = false; } return;
+      case "ch": case "hch": { const text = value("text"); if (text !== undefined) this.text(text); return; }
+      case "emb": {
+        const exp = value("exp") ?? "";
+        try {
+          const node = this.expression(exp);
+          if (node.kind !== "variable") throw new ExpressionError("is not a single variable");
+          this.append(`{${node.name}}`);
+          this.report.convert("text.embed");
+        } catch (error) {
+          if (!(error instanceof ExpressionError)) throw error;
+          this.report.untranslate("emb", this.at(token), [exp]);
+          this.report.approximate("emb", "an embedded expression that is not one variable was left out of the text", this.at(token));
+        }
+        return;
+      }
+      case "graph":
+        this.report.unsupported("graph", this.at(token), "an inline picture in text; left out");
+        return;
+      case "delay": {
+        const speed = value("speed");
+        if (speed === "nowait") { this.append("[nowait]"); this.noWait = true; }
+        else if (speed === "user" && this.noWait) { this.append("[/nowait]"); this.noWait = false; }
+        else this.report.approximate("delay", "a fixed text speed keeps the player's speed", this.at(token));
+        return;
+      }
+      case "wait": {
+        const time = number(value("time"));
+        if (time === undefined) { this.comment(token, "no time"); return; }
+        if (this.segment !== "" && time <= 60000) { this.append(`[w ${ms(time)}]`); this.report.convert("text.wait"); }
+        else this.command(`[wait ${ms(time)}]`, "wait");
+        return;
+      }
+      case "s": this.stop(token); return;
+      case "link": {
+        if (this.segment !== "") this.flushText(token);
+        this.link = {text: "", token};
+        return;
+      }
+      case "endlink": {
+        if (this.link === undefined) return;
+        const source = this.link.token;
+        this.options.push({text: this.link.text.replace(/\[br\]/gu, "").trim(),
+          ...(textAttribute(source, "target") === undefined ? {} : {target: textAttribute(source, "target")!}),
+          ...(textAttribute(source, "storage") === undefined ? {} : {storage: textAttribute(source, "storage")!}),
+          ...(textAttribute(source, "exp") === undefined ? {} : {exp: textAttribute(source, "exp")!}),
+          ...(textAttribute(source, "cond") === undefined ? {} : {cond: textAttribute(source, "cond")!}),
+          at: source.at});
+        this.link = undefined;
+        return;
+      }
+      case "button": {
+        const graphic = value("graphic");
+        const label = value("hint") ?? (graphic === undefined ? "…" : graphic.replace(/\.[^.]+$/u, ""));
+        this.options.push({text: escapeText(label),
+          ...(value("target") === undefined ? {} : {target: value("target")!}),
+          ...(value("storage") === undefined ? {} : {storage: value("storage")!}),
+          ...(value("exp") === undefined ? {} : {exp: value("exp")!}),
+          ...(value("cond") === undefined ? {} : {cond: value("cond")!}),
+          at: token.at});
+        this.report.approximate("button", "a picture button became a text choice (its hint or file name)", this.at(token));
+        return;
+      }
+      // Flow.
+      case "jump": case "call": {
+        const target = this.transfer(token);
+        if (target === undefined) return;
+        this.flow(`[${name}${target}]`);
+        this.report.convert(name);
+        return;
+      }
+      case "return": this.flow("[return]"); this.report.convert("return"); return;
+      case "if": case "elsif": case "ignore": {
+        const exp = value("exp") ?? "";
+        const condition = this.condition(exp, token.at, "condition") ?? "false";
+        const line = name === "ignore" ? `[if !(${condition})]` : `[${name === "elsif" ? "elseif" : "if"} ${condition}]`;
+        this.flow(line);
+        this.report.convert("condition");
+        return;
+      }
+      case "else": this.flow("[else]"); return;
+      case "endif": case "endignore": this.flow("[endif]"); return;
+      case "eval": this.evaluate(value("exp") ?? "", token.at); return;
+      // Stage.
+      case "backlay": this.report.convert("backlay"); return;
+      case "image": await this.image(token); return;
+      case "freeimage": this.freeImage(token); return;
+      case "layopt": this.layerOptions(token); return;
+      case "trans": this.transition(token); return;
+      case "wt": this.waitTransition(); return;
+      case "move": await this.move(token); return;
+      case "quake": {
+        const time = number(value("time")) ?? 500;
+        const amplitude = Math.round(Math.max(number(value("hmax")) ?? 10, number(value("vmax")) ?? 10));
+        if (value("timemode") === "delay")
+          this.report.approximate("quake.timemode", "a quake timed in text-delay units uses milliseconds", this.at(token));
+        this.lastQuake = time;
+        this.command(`[shake ${ms(time)} ${amplitude}]`, "quake");
+        return;
+      }
+      case "wq": if (this.lastQuake > 0) this.command(`[wait ${ms(this.lastQuake)}]`, "wait"); return;
+      case "position": this.position(token); return;
+      // Sound.
+      case "playbgm": case "fadeinbgm": case "xchgbgm": {
+        const storage = value("storage");
+        const asset = storage === undefined ? undefined : this.asset(storage, "audio", "bgm", token);
+        if (asset === undefined) return;
+        const time = number(value("time"));
+        const loop = value("loop") === "false" ? " loop=false" : "";
+        if (name === "xchgbgm") this.report.approximate("xchgbgm", "a BGM crossfade fades the new track in instead", this.at(token));
+        this.command(`[bgm ${quote(asset)}${name !== "playbgm" && time !== undefined ? ` fade=${ms(time)}` : ""}${loop}]`, "bgm");
+        return;
+      }
+      case "stopbgm": this.command("[bgm.stop]", "bgm"); return;
+      case "fadeoutbgm": {
+        const time = number(value("time"));
+        this.command(time === undefined ? "[bgm.stop]" : `[bgm.stop ${ms(time)}]`, "bgm");
+        return;
+      }
+      case "playse": case "fadeinse": {
+        const storage = value("storage");
+        const buffer = number(value("buf")) ?? 0;
+        if (storage === undefined) { this.comment(token, "no storage"); return; }
+        if (this.config.voiceBuffers.has(buffer)) { this.playVoice(storage, token); return; }
+        const asset = this.asset(storage, "audio", "se", token);
+        if (asset === undefined) return;
+        const time = number(value("time"));
+        this.command(`[se ${quote(asset)} channel=${Math.min(64, buffer + 1)}${value("loop") === "true" ? " loop=true" : ""}${
+          name === "fadeinse" && time !== undefined ? ` fade=${ms(time)}` : ""}]`, "se");
+        return;
+      }
+      case "fadeoutse": {
+        const time = number(value("time"));
+        const buffer = number(value("buf")) ?? 0;
+        if (this.config.voiceBuffers.has(buffer)) { this.command("[voice.stop]", "voice"); return; }
+        this.command(`[se.stop${time === undefined ? "" : ` ${ms(time)}`} channel=${Math.min(64, buffer + 1)}]`, "se");
+        return;
+      }
+      case "playvideo": {
+        const storage = value("storage");
+        if (storage === undefined) { this.comment(token, "plays the video [openvideo] opened; name it with storage="); return; }
+        const asset = this.asset(storage, "video", "video", token);
+        if (asset !== undefined) this.command(`[video ${quote(asset)}]`, "video");
+        return;
+      }
+      case "waitclick":
+        this.report.unsupported("waitclick", this.at(token), "a click wait without text has no Story equivalent; kept as a comment");
+        this.comment(token, "a click wait without text has no Story equivalent");
+        return;
+      case "macro": case "endmacro": case "erasemacro": return;
+    }
+    if (name === "stopse") {
+      const buffer = number(value("buf"));
+      if (buffer !== undefined && this.config.voiceBuffers.has(buffer)) this.command("[voice.stop]", "voice");
+      else this.command(buffer === undefined ? "[se.stop]" : `[se.stop channel=${Math.min(64, buffer + 1)}]`, "se");
+      return;
+    }
+    if (ignoredTags.has(name) || this.config.ignoredTags.has(name)) {
+      this.report.ignored(name, this.at(token));
+      if (this.segment === "") this.comment(token, "ignored");
+      return;
+    }
+    this.report.unsupported(name, this.at(token));
+    this.comment(token, "no Story equivalent");
+  }
+
+  private playVoice(storage: string, token: KagToken & {kind: "tag"}): void {
+    const asset = this.asset(storage, "audio", "voice", token);
+    if (asset === undefined) return;
+    this.voice = `[voice ${quote(asset)}]`;
+    this.report.convert("voice");
+  }
+
+  /** The Story name of a media file, or undefined after reporting why it cannot be used. */
+  private asset(storage: string, kind: KagMediaKind, category: StoryAssetCategory, token: KagToken & {kind: "tag"}): string | undefined {
+    const found = this.context.media.resolve(storage, kind, category);
+    if (found.kind === "missing") {
+      this.report.missingAsset(storage, this.at(token));
+      this.comment(token, `${storage} is not in the data folder`);
+      return undefined;
+    }
+    if (found.kind === "unreadable") {
+      this.report.unreadableAsset(found.path);
+      this.comment(token, `${found.path} needs converting to a format the Player reads`);
+      return undefined;
+    }
+    this.context.media.use(category, found.path);
+    return this.context.collecting ? storage : this.context.media.name(category, found.path);
+  }
+
+  /** ` target scene=...` for jump/call/link, or undefined (reported). */
+  private transfer(token: {readonly at: KagLocation; readonly attributes: readonly KagAttribute[]} & Partial<{source: string}>,
+    target = textAttribute(token, "target"), storage = textAttribute(token, "storage")): string | undefined {
+    let scene: string | undefined;
+    let file = this.file;
+    if (storage !== undefined && storage !== "") {
+      const found = this.context.files.get(storage.toLowerCase()) ?? this.context.files.get(`${storage.toLowerCase()}.ks`);
+      if (found === undefined) {
+        this.report.missingAsset(storage, where(token.at));
+        this.out.push(`; KAG ${token.source ?? "jump"} — ${storage} is not among the imported scenarios (${where(token.at)})`);
+        return undefined;
+      }
+      file = found;
+      if (found.scene !== this.file.scene) scene = found.scene;
+    }
+    let label: string | undefined;
+    if (target !== undefined && target !== "") {
+      const name = target.replace(/^\*/u, "");
+      label = this.context.labels.get(file.scene)?.get(name);
+      if (label === undefined) {
+        this.report.unsupported("jump.unknownLabel", where(token.at), "the label does not exist; kept as a comment");
+        this.out.push(`; KAG ${token.source ?? "jump"} — *${name} is not a label of ${file.path} (${where(token.at)})`);
+        return undefined;
+      }
+    }
+    if (label === undefined && scene === undefined) {
+      // A jump to the start of the same file.
+      const first = this.context.labels.get(file.scene)?.get("\u0000start");
+      if (first !== undefined) return ` ${first}`;
+      return ` scene=${file.scene}`;
+    }
+    return `${label === undefined ? "" : ` ${label}`}${scene === undefined ? "" : ` scene=${scene}`}`;
+  }
+
+  /** `[s]`: the links and buttons so far become a choice; without them the story stops. */
+  private stop(token: KagToken & {kind: "tag"}): void {
+    if (this.link !== undefined) this.link = undefined;
+    if (this.options.length === 0) {
+      this.flow("[end]");
+      this.report.approximate("s.withoutChoice", "[s] without links or buttons waits for an event; the Story ends there", this.at(token));
+      return;
+    }
+    this.emitChoices();
+    this.endPage();
+  }
+
+  private emitChoices(): void {
+    this.flushText();
+    this.flushBack();
+    const options = this.options;
+    this.options = [];
+    const lines = ["[choice]"];
+    const trampolines: string[] = [];
+    for (const option of options) {
+      let target = this.transfer({at: option.at, attributes: [], source: "[link]"}, option.target, option.storage);
+      if (target === undefined) { lines.push(`; KAG choice "${option.text}" has no reachable target`); continue; }
+      if (option.exp !== undefined) {
+        // The link's expression runs after the choice, then the jump.
+        const label = `kag_choice_${this.file.scene}_${++this.choiceSerial}`.replace(/[^A-Za-z0-9_.-]/gu, "_");
+        const saved = this.out;
+        this.out = [];
+        this.evaluate(option.exp, option.at);
+        trampolines.push(`*${label}`, ...this.out, `[jump${target}]`);
+        this.out = saved;
+        target = ` ${label}`;
+      }
+      let condition = "";
+      if (option.cond !== undefined) {
+        const translated = this.condition(option.cond, option.at, "condition");
+        condition = ` if ${translated ?? "false"}`;
+      }
+      const text = option.text === "" ? "…" : option.text;
+      const quoted = text.includes("->") || text.startsWith("\"") ? JSON.stringify(text) : text;
+      lines.push(`- ${quoted} ->${target}${condition}`);
+      this.report.convert("choice");
+    }
+    lines.push("[endchoice]");
+    this.out.push(...lines);
+    if (trampolines.length > 0) {
+      if (options.some((option) => option.cond !== undefined)) this.out.push("[end]");
+      this.out.push(...trampolines);
+    }
+  }
+
+  // ---- layers -------------------------------------------------------------
+
+  private layer(token: KagToken & {kind: "tag"}): "base" | number | "message" | undefined {
+    const value = (textAttribute(token, "layer") ?? "").toLowerCase();
+    if (value === "base") return "base";
+    if (/^message\d*$/u.test(value)) return "message";
+    if (/^\d+$/u.test(value)) return Number(value);
+    return undefined;
+  }
+
+  private layerState(index: number): LayerState {
+    let state = this.layers.get(index);
+    if (state === undefined) this.layers.set(index, state = {});
+    return state;
+  }
+
+  private sprite(storage: string): {alias: string; expression: string} | undefined {
+    const stem = storage.replace(/\.[^.]+$/u, "");
+    for (const rule of this.config.sprites) {
+      const match = rule.match.exec(stem);
+      if (match === null) continue;
+      const expand = (template: string) => template.replace(/\$(\d)/gu, (_text, group: string) => match[Number(group)] ?? "");
+      const alias = expand(rule.character);
+      const expression = expand(rule.expression).replace(/[^A-Za-z0-9._-]/gu, "_");
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(alias) || !/^[A-Za-z0-9]/u.test(expression)) continue;
+      return {alias, expression};
+    }
+    return undefined;
+  }
+
+  private async image(token: KagToken & {kind: "tag"}): Promise<void> {
+    const layer = this.layer(token);
+    const page = textAttribute(token, "page") ?? "fore";
+    const storage = textAttribute(token, "storage");
+    if (layer === undefined || layer === "message" || storage === undefined) {
+      this.report.unsupported("image.layer", this.at(token), "an image on a message layer or without storage; kept as a comment");
+      this.comment(token, "only base and numbered layers are converted");
+      return;
+    }
+    const staged = " transition=false";
+    if (layer === "base") {
+      const asset = this.asset(storage, "image", "bg", token);
+      if (asset === undefined) return;
+      this.stage(`[bg ${quote(asset)}${staged}]`, page, "bg");
+      return;
+    }
+    const state = this.layerState(layer);
+    const sprite = this.sprite(storage);
+    const category: StoryAssetCategory = sprite === undefined ? "bg" : "sprite";
+    const found = this.context.media.resolve(storage, "image", category);
+    const asset = this.asset(storage, "image", category, token);
+    if (asset === undefined || found.kind !== "found") return;
+    await this.context.media.loadSize(found.path);
+    const visible = textAttribute(token, "visible");
+    if (visible === "false") state.visible = false;
+    else if (visible === "true") state.visible = true;
+    state.storage = storage;
+    state.path = found.path;
+    const opacity = number(textAttribute(token, "opacity"));
+    if (opacity !== undefined) state.opacity = opacity;
+    this.place(token, state, found.path);
+    if (sprite !== undefined) {
+      let expressions = this.context.speakers.expressions.get(sprite.alias);
+      if (expressions === undefined) this.context.speakers.expressions.set(sprite.alias, expressions = new Map());
+      expressions.set(sprite.expression, found.path);
+      if (!this.context.speakers.names.has(sprite.alias)) this.context.speakers.names.set(sprite.alias, sprite.alias);
+      if (state.sprite !== undefined && state.sprite.alias !== sprite.alias)
+        this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+      state.sprite = sprite;
+    } else if (state.sprite !== undefined) {
+      this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+      delete state.sprite;
+    }
+    if (state.visible === false) return;
+    this.showLayer(layer, state, page, token);
+  }
+
+  /** KAG `pos=`/`left=`/`top=`: top-left pixels of the layer. */
+  private place(token: KagToken & {kind: "tag"}, state: LayerState, path: string): void {
+    const [screenWidth, screenHeight] = this.context.screen;
+    const size = this.context.media.size(path);
+    const pos = textAttribute(token, "pos")?.toLowerCase();
+    const left = number(textAttribute(token, "left")), top = number(textAttribute(token, "top"));
+    if (pos !== undefined && positions[pos] !== undefined) {
+      if (size === undefined) {
+        this.report.approximate("image.size", "the image size could not be read; the layer is placed at the left edge", this.at(token));
+        state.x = 0; state.y = 0;
+      } else {
+        state.x = Math.round(screenWidth * positions[pos]! - size[0] / 2);
+        state.y = screenHeight - size[1];
+      }
+    }
+    if (left !== undefined) state.x = left;
+    if (top !== undefined) state.y = top;
+  }
+
+  private showLayer(layer: number, state: LayerState, page: string, token: KagToken & {kind: "tag"}): void {
+    if (state.path === undefined) return;
+    if (state.sprite !== undefined) {
+      const pos = textAttribute(token, "pos")?.toLowerCase();
+      const position = pos === undefined ? undefined : storyPositions[pos];
+      if (pos === "lc" || pos === "rc" || pos === "left_center" || pos === "right_center")
+        this.report.approximate("image.position", "left-centre and right-centre positions use the nearest Story slot", this.at(token));
+      if (textAttribute(token, "left") !== undefined || textAttribute(token, "top") !== undefined)
+        this.report.approximate("image.offset", "a character placed by pixels uses its slot; set x= if needed", this.at(token));
+      this.stage(`[show ${state.sprite.alias} ${state.sprite.expression}${position === undefined ? "" : ` ${position}`} transition=false]`,
+        page, "show");
+      return;
+    }
+    const name = this.context.collecting ? state.storage! : this.context.media.name("bg", state.path);
+    const parts = [`[image layer${layer} ${quote(name)}`];
+    if (state.x !== undefined) parts.push(`x=${state.x}`);
+    if (state.y !== undefined) parts.push(`y=${state.y}`);
+    if (state.opacity !== undefined && state.opacity < 255) parts.push(`alpha=${Number((state.opacity / 255).toFixed(3))}`);
+    parts.push(`z=${layer}`);
+    this.stage(`${parts.join(" ")}]`, page, "image");
+  }
+
+  private freeImage(token: KagToken & {kind: "tag"}): void {
+    const layer = this.layer(token);
+    const page = textAttribute(token, "page") ?? "fore";
+    if (layer === "base") {
+      this.report.approximate("freeimage.base", "a freed base layer shows black", this.at(token));
+      this.stage(`[bg ${quote(this.context.media.blackName(this.context.collecting))} transition=false]`, page, "bg");
+      return;
+    }
+    if (typeof layer !== "number") { this.comment(token, "only base and numbered layers are converted"); return; }
+    const state = this.layerState(layer);
+    if (state.sprite !== undefined) this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+    else if (state.path !== undefined) this.stage(`[image.hide layer${layer}]`, page, "image");
+    this.layers.delete(layer);
+  }
+
+  private layerOptions(token: KagToken & {kind: "tag"}): void {
+    const layer = this.layer(token);
+    const page = textAttribute(token, "page") ?? "fore";
+    const visible = textAttribute(token, "visible");
+    if (layer === "message") {
+      if (visible === "false" || visible === "true") this.stage(`[hud ${visible}]`, page, "hud");
+      return;
+    }
+    if (typeof layer !== "number") { this.comment(token, "only numbered and message layers are converted"); return; }
+    const state = this.layerState(layer);
+    const opacity = number(textAttribute(token, "opacity"));
+    if (opacity !== undefined) state.opacity = opacity;
+    const left = number(textAttribute(token, "left")), top = number(textAttribute(token, "top"));
+    if (left !== undefined) state.x = left;
+    if (top !== undefined) state.y = top;
+    if (visible === "false") {
+      state.visible = false;
+      if (state.sprite !== undefined) this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+      else if (state.path !== undefined) this.stage(`[image.hide layer${layer}]`, page, "image");
+      return;
+    }
+    if (visible === "true" || opacity !== undefined || left !== undefined || top !== undefined) {
+      if (visible === "true") state.visible = true;
+      if (state.visible !== false) this.showLayer(layer, state, page, token);
+    }
+  }
+
+  private transition(token: KagToken & {kind: "tag"}): void {
+    this.flushBack();
+    const method = (textAttribute(token, "method") ?? "crossfade").toLowerCase();
+    const time = number(textAttribute(token, "time")) ?? 0;
+    const options: string[] = [];
+    if (method === "universal") {
+      const rule = textAttribute(token, "rule");
+      const asset = rule === undefined ? undefined : this.asset(rule, "image", "rule", token);
+      if (asset !== undefined) {
+        options.push(`rule=${quote(asset)}`);
+        const vague = number(textAttribute(token, "vague"));
+        if (vague !== undefined) options.push(`vague=${Math.min(255, Math.max(0, Math.round(vague)))}`);
+      }
+    } else if (method === "scroll") {
+      const from = (textAttribute(token, "from") ?? "right").toLowerCase();
+      const kind = from === "left" ? "wipe-right" : from === "top" ? "wipe-down" : from === "bottom" ? "wipe-up" : "wipe-left";
+      this.context.media.rule(kind);
+      options.push(`rule=${this.context.collecting ? kind : this.context.media.ruleName(kind)}`, "vague=64");
+      this.report.approximate("trans.scroll", "a scroll transition is a wipe from the same side", this.at(token));
+    } else if (method !== "crossfade") {
+      this.report.approximate(`trans.${method}`, "an unknown transition method is a crossfade", this.at(token));
+    }
+    const line = `[transition ${ms(time)}${options.map((option) => ` ${option}`).join("")} wait=false]`;
+    this.flushText();
+    this.out.push(...(this.guard === undefined ? [line] : [`[if ${this.guard}]`, line, "[endif]"]));
+    this.transitionIndex = this.guard === undefined ? this.out.length - 1 : undefined;
+    this.report.convert("transition");
+  }
+
+  private waitTransition(): void {
+    if (this.transitionIndex === undefined) return;
+    this.out[this.transitionIndex] = this.out[this.transitionIndex]!.replace(/ wait=false\]$/u, "]");
+    this.transitionIndex = undefined;
+  }
+
+  private async move(token: KagToken & {kind: "tag"}): Promise<void> {
+    const layer = this.layer(token);
+    const path = textAttribute(token, "path") ?? "";
+    const points = [...path.matchAll(/\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/gu)]
+      .map((match) => [Number(match[1]), Number(match[2]), Number(match[3])] as const);
+    const time = number(textAttribute(token, "time")) ?? 0;
+    if (typeof layer !== "number" || points.length === 0) { this.comment(token, "only moves of numbered layers along a path are converted"); return; }
+    if (points.length > 1)
+      this.report.approximate("move.path", "a move along several points goes straight to the last one", this.at(token));
+    const [x, y, opacity] = points.at(-1)!;
+    const state = this.layerState(layer);
+    state.x = x; state.y = y; state.opacity = opacity;
+    if (state.sprite !== undefined) {
+      const [screenWidth] = this.context.screen;
+      const size = state.path === undefined ? undefined : this.context.media.size(state.path);
+      const offset = Math.round(x + (size?.[0] ?? 0) / 2 - screenWidth / 2);
+      this.report.approximate("move.character", "a character move becomes an offset from the centre slot", this.at(token));
+      this.command(`[move ${state.sprite.alias} position=center x=${offset} duration=${ms(time)} wait=false]`, "move");
+      return;
+    }
+    if (state.path === undefined) { this.comment(token, "the layer shows no image"); return; }
+    const name = this.context.collecting ? state.storage! : this.context.media.name("bg", state.path);
+    const ease = textAttribute(token, "accel");
+    const easing = ease === undefined || Number(ease) === 0 ? "" : Number(ease) > 0 ? " ease=inQuad" : " ease=outQuad";
+    this.command(`[image layer${layer} ${quote(name)} x=${x} y=${y}${opacity < 255 ? ` alpha=${Number((opacity / 255).toFixed(3))}` : ""} z=${layer} duration=${ms(time)}${easing}]`, "move");
+  }
+
+  /** A message layer covering most of the screen is a novel-style (NVL) page. */
+  private position(token: KagToken & {kind: "tag"}): void {
+    if (this.config.nvl !== "auto") return;
+    const width = number(textAttribute(token, "width")), height = number(textAttribute(token, "height"));
+    if (width === undefined || height === undefined) return;
+    const [screenWidth, screenHeight] = this.context.screen;
+    const full = width >= screenWidth * 0.8 && height >= screenHeight * 0.6;
+    if (full === this.nvl) return;
+    this.flushText();
+    this.nvl = full;
+    this.out.push(full ? "[nvl]" : "[adv]");
+    this.report.convert(full ? "nvl" : "adv");
+  }
+}
+
+/** Every label of a file, mapped to unique Story labels (`\u0000start` names the file's first label). */
+export function kagLabels(file: KagFile, report: ImportReport): Map<string, string> {
+  const labels = new Map<string, string>();
+  const used = new Set<string>();
+  for (const token of file.tokens) {
+    if (token.kind !== "label" || labels.has(token.name)) continue;
+    let name = labelName(token.name);
+    for (let suffix = 2; used.has(name.toLowerCase()); suffix += 1) name = `${labelName(token.name)}-${suffix}`;
+    used.add(name.toLowerCase());
+    labels.set(token.name, name);
+    if (name !== token.name) report.renamed.set(`${file.path}*${token.name}`, name);
+    if (!labels.has("\u0000start") && file.tokens.findIndex((item) => item.kind === "label") === file.tokens.indexOf(token)) {
+      const before = file.tokens.slice(0, file.tokens.indexOf(token))
+        .some((item) => item.kind === "text" || (item.kind === "tag" && item.name !== "iscript"));
+      if (!before) labels.set("\u0000start", name);
+    }
+  }
+  return labels;
+}
+
+export type {KagAttribute};

@@ -1,0 +1,416 @@
+/**
+ * Conditions and assignments of other engines' scripts (TJS for KiriKiri,
+ * Python for Ren'Py) in the PrismatiX expression language. Only the shared
+ * core translates: variables, literals, comparison, arithmetic and logic.
+ * Calls, indexing, attributes of engine objects and every other construct
+ * are refused with a reason; the importer then keeps the source visible as
+ * an untranslated block. Nothing is ever evaluated.
+ *
+ * PrismatiX conditions are typed (an `[if]` needs a boolean, `==` needs
+ * matching types) while TJS and Python are not, so translation runs twice:
+ * a first pass notes how every variable is assigned and compared
+ * (VariableTable.note*), a second emits with the types that settled.
+ */
+
+export type Dialect = "tjs" | "python";
+export type ValueType = "boolean" | "integer" | "number" | "string";
+export type Literal = string | number | boolean | null;
+
+export type ExpressionNode =
+  | {readonly kind: "literal"; readonly value: Literal}
+  | {readonly kind: "variable"; readonly name: string}
+  | {readonly kind: "unary"; readonly op: "not" | "negate"; readonly operand: ExpressionNode}
+  | {readonly kind: "binary"; readonly op: BinaryOp; readonly left: ExpressionNode; readonly right: ExpressionNode};
+
+export type BinaryOp = "or" | "and" | "==" | "!=" | "<" | "<=" | ">" | ">=" | "+" | "-" | "*" | "/" | "%";
+
+/** Maps a source name (`f.flag`, `persistent.seen`, `points`) to a Story variable, or refuses it. */
+export type NameMapper = (name: string) => {readonly name: string} | {readonly error: string};
+
+export class ExpressionError extends Error {}
+
+interface Token {
+  readonly kind: "name" | "number" | "string" | "op" | "(" | ")" | "end";
+  readonly text: string;
+  readonly value?: Literal;
+}
+
+const precedence: Readonly<Record<BinaryOp, number>> = {
+  "or": 1, "and": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
+  "+": 5, "-": 5, "*": 6, "/": 6, "%": 6,
+};
+
+function tokenize(source: string, dialect: Dialect): Token[] {
+  const tokens: Token[] = [];
+  let index = 0;
+  const symbols = dialect === "tjs"
+    ? ["===", "!==", "==", "!=", "<=", ">=", "&&", "||", "!", "<", ">", "+", "-", "*", "/", "%"]
+    : ["==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "%"];
+  while (index < source.length) {
+    const character = source[index]!;
+    if (/\s/u.test(character)) { index += 1; continue; }
+    if (character === "(" || character === ")") { tokens.push({kind: character, text: character}); index += 1; continue; }
+    if (character === "\"" || character === "'") {
+      let value = "";
+      let end = index + 1;
+      for (; end < source.length && source[end] !== character; end += 1) {
+        if (source[end] === "\\" && end + 1 < source.length) {
+          end += 1;
+          value += ({n: "\n", t: "\t", r: "\r"} as Record<string, string>)[source[end]!] ?? source[end]!;
+        } else value += source[end]!;
+      }
+      if (end >= source.length) throw new ExpressionError("unterminated string");
+      tokens.push({kind: "string", text: source.slice(index, end + 1), value});
+      index = end + 1;
+      continue;
+    }
+    const number = /^(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)/u.exec(source.slice(index))?.[0];
+    if (number !== undefined) {
+      tokens.push({kind: "number", text: number, value: Number(number)});
+      index += number.length;
+      continue;
+    }
+    const name = /^[\p{L}_$][\p{L}\p{N}_$]*(?:\s*\.\s*[\p{L}_$][\p{L}\p{N}_$]*)*/u.exec(source.slice(index))?.[0];
+    if (name !== undefined) {
+      tokens.push({kind: "name", text: name.replace(/\s+/gu, "")});
+      index += name.length;
+      continue;
+    }
+    const symbol = symbols.find((candidate) => source.startsWith(candidate, index));
+    if (symbol === undefined) throw new ExpressionError(`'${character}' has no Story equivalent`);
+    tokens.push({kind: "op", text: symbol});
+    index += symbol.length;
+  }
+  tokens.push({kind: "end", text: ""});
+  return tokens;
+}
+
+class Parser {
+  private index = 0;
+  constructor(private readonly tokens: readonly Token[], private readonly dialect: Dialect,
+    private readonly names: NameMapper) {}
+
+  parse(): ExpressionNode {
+    const node = this.binary(1);
+    const rest = this.tokens[this.index]!;
+    if (rest.kind !== "end") throw new ExpressionError(rest.kind === "(" || rest.text === "."
+      ? "calls have no Story equivalent" : `unexpected '${rest.text}'`);
+    return node;
+  }
+
+  private operator(token: Token): BinaryOp | undefined {
+    if (token.kind === "op") {
+      const text = token.text;
+      if (text === "===" ) return "==";
+      if (text === "!==") return "!=";
+      if (text === "&&") return "and";
+      if (text === "||") return "or";
+      if (text in precedence) return text as BinaryOp;
+      return undefined;
+    }
+    if (this.dialect === "python" && token.kind === "name") {
+      if (token.text === "and" || token.text === "or") return token.text;
+      if (token.text === "is") return "==";
+    }
+    return undefined;
+  }
+
+  private binary(minimum: number): ExpressionNode {
+    let left = this.unary();
+    for (;;) {
+      const token = this.tokens[this.index]!;
+      let op = this.operator(token);
+      if (op === undefined || precedence[op] < minimum) return left;
+      this.index += 1;
+      // Python `is not` / `not in`.
+      if (this.dialect === "python" && token.text === "is" && this.tokens[this.index]?.text === "not") {
+        this.index += 1;
+        op = "!=";
+      }
+      const right = this.binary(precedence[op] + 1);
+      left = {kind: "binary", op, left, right};
+    }
+  }
+
+  private unary(): ExpressionNode {
+    const token = this.tokens[this.index]!;
+    if ((token.kind === "op" && token.text === "!") || (this.dialect === "python" && token.kind === "name" && token.text === "not")) {
+      this.index += 1;
+      return {kind: "unary", op: "not", operand: this.unary()};
+    }
+    if (token.kind === "op" && (token.text === "-" || token.text === "+")) {
+      this.index += 1;
+      const operand = this.unary();
+      if (token.text === "+") return operand;
+      if (operand.kind === "literal" && typeof operand.value === "number") return {kind: "literal", value: -operand.value};
+      return {kind: "unary", op: "negate", operand};
+    }
+    return this.primary();
+  }
+
+  private primary(): ExpressionNode {
+    const token = this.tokens[this.index]!;
+    this.index += 1;
+    if (token.kind === "number" || token.kind === "string") return {kind: "literal", value: token.value!};
+    if (token.kind === "(") {
+      const inner = this.binary(1);
+      if (this.tokens[this.index]?.kind !== ")") throw new ExpressionError("missing ')'");
+      this.index += 1;
+      return inner;
+    }
+    if (token.kind === "name") {
+      const literal = this.dialect === "tjs"
+        ? ({true: true, false: false, void: null, null: null} as Record<string, Literal>)[token.text]
+        : ({True: true, False: false, None: null} as Record<string, Literal>)[token.text];
+      if (literal !== undefined) return {kind: "literal", value: literal};
+      if (this.tokens[this.index]?.kind === "(") throw new ExpressionError(`${token.text}(...) is a call; calls have no Story equivalent`);
+      const mapped = this.names(token.text);
+      if ("error" in mapped) throw new ExpressionError(mapped.error);
+      return {kind: "variable", name: mapped.name};
+    }
+    throw new ExpressionError(token.kind === "end" ? "the expression ends early" : `unexpected '${token.text}'`);
+  }
+}
+
+export function parseForeignExpression(source: string, dialect: Dialect, names: NameMapper): ExpressionNode {
+  const trimmed = source.trim();
+  if (trimmed === "") throw new ExpressionError("the expression is empty");
+  return new Parser(tokenize(trimmed, dialect), dialect, names).parse();
+}
+
+/** One assignment statement (`f.a = 1`, `x += 2`, `f.n++`). */
+export interface ForeignAssignment {
+  readonly name: string;
+  readonly op: "=" | "+=" | "-=";
+  readonly value: ExpressionNode;
+}
+
+export function parseForeignAssignment(source: string, dialect: Dialect, names: NameMapper): ForeignAssignment {
+  const text = source.trim().replace(/;$/u, "").trim();
+  const increment = /^(?:(\+\+|--)\s*([\p{L}_$][\p{L}\p{N}_$.]*)|([\p{L}_$][\p{L}\p{N}_$.]*)\s*(\+\+|--))$/u.exec(text);
+  if (increment !== null && dialect === "tjs") {
+    const target = names((increment[2] ?? increment[3])!);
+    if ("error" in target) throw new ExpressionError(target.error);
+    return {name: target.name, op: (increment[1] ?? increment[4]) === "++" ? "+=" : "-=", value: {kind: "literal", value: 1}};
+  }
+  const match = /^([\p{L}_$][\p{L}\p{N}_$]*(?:\s*\.\s*[\p{L}_$][\p{L}\p{N}_$]*)*)\s*(\+=|-=|=)(?!=)\s*(.+)$/su.exec(text);
+  if (match === null) throw new ExpressionError("not a simple assignment");
+  const target = names(match[1]!.replace(/\s+/gu, ""));
+  if ("error" in target) throw new ExpressionError(target.error);
+  return {name: target.name, op: match[2] as "=" | "+=" | "-=", value: parseForeignExpression(match[3]!, dialect, names)};
+}
+
+function literalType(value: Literal): ValueType | undefined {
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "string") return "string";
+  if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
+  return undefined;
+}
+
+interface VariableUse {
+  scope: "session" | "profile";
+  readonly assigned: Set<ValueType>;
+  readonly compared: Set<ValueType>;
+  explicitDefault?: Literal;
+  note?: string;
+}
+
+/** What the importer learned about each Story variable, and the types it settles on. */
+export class VariableTable {
+  private readonly uses = new Map<string, VariableUse>();
+  private frozen = false;
+
+  private use(name: string): VariableUse {
+    let use = this.uses.get(name);
+    if (use === undefined) this.uses.set(name, use = {scope: "session", assigned: new Set(), compared: new Set()});
+    return use;
+  }
+
+  /** Freeze after the first pass: types no longer change. */
+  freeze(): void { this.frozen = true; }
+
+  declare(name: string, scope: "session" | "profile", note?: string): void {
+    const use = this.use(name);
+    if (scope === "profile") use.scope = "profile";
+    if (note !== undefined) use.note = note;
+  }
+
+  setDefault(name: string, value: Literal): void {
+    const use = this.use(name);
+    use.explicitDefault ??= value;
+    const type = literalType(value);
+    if (!this.frozen && type !== undefined) use.assigned.add(type);
+  }
+
+  noteAssignment(assignment: ForeignAssignment): void {
+    const use = this.use(assignment.name);
+    if (this.frozen) return;
+    if (assignment.op !== "=") { use.assigned.add("integer"); return; }
+    const type = this.typeOfNode(assignment.value);
+    if (type !== undefined) use.assigned.add(type);
+  }
+
+  /** Records variables an expression reads and what they are compared with. */
+  noteExpression(node: ExpressionNode): void {
+    if (node.kind === "variable") { this.use(node.name); return; }
+    if (node.kind === "unary") { this.noteExpression(node.operand); return; }
+    if (node.kind === "literal") return;
+    this.noteExpression(node.left);
+    this.noteExpression(node.right);
+    if (this.frozen) return;
+    const pairs: [ExpressionNode, ExpressionNode][] = [[node.left, node.right], [node.right, node.left]];
+    for (const [side, other] of pairs) {
+      if (side.kind !== "variable") continue;
+      const type = other.kind === "literal" ? literalType(other.value) : undefined;
+      if (type !== undefined) this.use(side.name).compared.add(type);
+      else if (["+", "-", "*", "/", "%", "<", "<=", ">", ">="].includes(node.op)) this.use(side.name).compared.add("integer");
+    }
+  }
+
+  has(name: string): boolean { return this.uses.has(name); }
+
+  names(): string[] { return [...this.uses.keys()].sort(); }
+
+  scope(name: string): "session" | "profile" { return this.uses.get(name)?.scope ?? "session"; }
+
+  note(name: string): string | undefined { return this.uses.get(name)?.note; }
+
+  /** The settled type: strings win, then fractions, numbers over booleans (true = 1). */
+  type(name: string): ValueType {
+    const use = this.uses.get(name);
+    if (use === undefined) return "integer";
+    const all = new Set([...use.assigned, ...use.compared]);
+    if (all.has("string")) return "string";
+    if (all.has("number")) return "number";
+    if (all.has("integer")) return "integer";
+    if (all.has("boolean")) return "boolean";
+    return "integer";
+  }
+
+  /** The default, converted to the settled type. */
+  defaultValue(name: string): Literal {
+    const type = this.type(name);
+    const value = this.uses.get(name)?.explicitDefault;
+    return convertLiteral(value ?? null, type);
+  }
+
+  /** `[var name=default ...]`, with type and scope only where they differ from what the default implies. */
+  declaration(name: string): string {
+    const type = this.type(name);
+    const value = this.defaultValue(name);
+    const implied = literalType(value) ?? "string";
+    return `[var ${name}=${literalText(value)}${implied === type ? "" : ` type=${type}`}${
+      this.scope(name) === "profile" ? " scope=profile" : ""}]`;
+  }
+
+  typeOfNode(node: ExpressionNode): ValueType | undefined {
+    switch (node.kind) {
+      case "literal": return literalType(node.value);
+      case "variable": return this.frozen || this.uses.get(node.name)?.assigned.size ? this.type(node.name) : undefined;
+      case "unary": return node.op === "not" ? "boolean" : this.typeOfNode(node.operand);
+      case "binary":
+        if (["or", "and", "==", "!=", "<", "<=", ">", ">="].includes(node.op)) return "boolean";
+        {
+          const left = this.typeOfNode(node.left), right = this.typeOfNode(node.right);
+          if (node.op === "+" && (left === "string" || right === "string")) return "string";
+          if (left === "number" || right === "number" || node.op === "/") return "number";
+          return "integer";
+        }
+    }
+  }
+}
+
+export function convertLiteral(value: Literal, type: ValueType): Literal {
+  switch (type) {
+    case "boolean": return value === null ? false : typeof value === "boolean" ? value
+      : typeof value === "number" ? value !== 0 : value !== "";
+    case "integer": return value === null ? 0 : typeof value === "boolean" ? (value ? 1 : 0)
+      : typeof value === "number" ? Math.trunc(value) : Number.isInteger(Number(value)) ? Number(value) : 0;
+    case "number": return value === null ? 0 : typeof value === "boolean" ? (value ? 1 : 0)
+      : typeof value === "number" ? value : Number.isFinite(Number(value)) ? Number(value) : 0;
+    case "string": return value === null ? "" : String(value);
+  }
+}
+
+export function literalText(value: Literal): string {
+  if (typeof value === "string") return JSON.stringify(value);
+  if (value === null) return "null";
+  return String(value);
+}
+
+const binaryText: Readonly<Record<BinaryOp, string>> = {
+  or: "||", and: "&&", "==": "==", "!=": "!=", "<": "<", "<=": "<=", ">": ">", ">=": ">=",
+  "+": "+", "-": "-", "*": "*", "/": "/", "%": "%",
+};
+
+/** Writes expressions with the settled variable types. */
+export class ExpressionWriter {
+  constructor(private readonly table: VariableTable) {}
+
+  private type(node: ExpressionNode): ValueType {
+    if (node.kind === "literal") return literalType(node.value) ?? "integer";
+    return this.table.typeOfNode(node) ?? "integer";
+  }
+
+  /** A Story condition: always boolean. */
+  condition(node: ExpressionNode): string {
+    return this.boolean(node, 0);
+  }
+
+  private boolean(node: ExpressionNode, parent: number): string {
+    if (node.kind === "unary" && node.op === "not") {
+      const operand = node.operand;
+      const type = this.type(operand);
+      if (type === "boolean") return `!${this.wrapUnary(this.boolean(operand, 7), operand)}`;
+      return this.wrap(`${this.value(operand, 3)} == ${this.zero(type)}`, 3, parent);
+    }
+    if (node.kind === "binary" && (node.op === "and" || node.op === "or")) {
+      const own = precedence[node.op];
+      return this.wrap(`${this.boolean(node.left, own)} ${binaryText[node.op]} ${this.boolean(node.right, own + 1)}`, own, parent);
+    }
+    const type = this.type(node);
+    if (type === "boolean") return this.value(node, parent);
+    if (node.kind === "literal") return String(convertLiteral(node.value, "boolean"));
+    return this.wrap(`${this.value(node, 3)} != ${this.zero(type)}`, 3, parent);
+  }
+
+  private zero(type: ValueType): string { return type === "string" ? "\"\"" : type === "boolean" ? "false" : "0"; }
+
+  private wrap(text: string, own: number, parent: number): string {
+    return own < parent ? `(${text})` : text;
+  }
+
+  private wrapUnary(text: string, node: ExpressionNode): string {
+    return node.kind === "binary" && !text.startsWith("(") ? `(${text})` : text;
+  }
+
+  /** A value expression (compared, computed). */
+  value(node: ExpressionNode, parent = 0, expected?: ValueType): string {
+    switch (node.kind) {
+      case "literal": return literalText(expected === undefined ? (node.value ?? 0) : convertLiteral(node.value, expected));
+      case "variable": return node.name;
+      case "unary":
+        if (node.op === "not") return this.boolean(node, parent);
+        return `-${this.wrapUnary(this.value(node.operand, 7), node.operand)}`;
+      case "binary": {
+        if (node.op === "and" || node.op === "or") return this.boolean(node, parent);
+        const own = precedence[node.op];
+        let left = node.left, right = node.right;
+        let leftExpected: ValueType | undefined, rightExpected: ValueType | undefined;
+        if (["==", "!=", "<", "<=", ">", ">="].includes(node.op)) {
+          // A literal takes the type of the variable it is compared with.
+          if (left.kind === "literal" && right.kind !== "literal") leftExpected = this.type(right);
+          if (right.kind === "literal" && left.kind !== "literal") rightExpected = this.type(left);
+        }
+        return this.wrap(`${this.value(left, own, leftExpected)} ${binaryText[node.op]} ${this.value(right, own + 1, rightExpected)}`, own, parent);
+      }
+    }
+  }
+}
+
+/** Stable identifier spelling of any name: ASCII letters, digits and `_` kept, the rest as `_uXXXX`. */
+export function safeIdentifier(value: string): string {
+  const spelled = Array.from(value, (character) => /^[A-Za-z0-9_]$/u.test(character) ? character
+    : `_u${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join("");
+  return /^[A-Za-z0-9]/u.test(spelled) ? spelled : `v${spelled}`;
+}

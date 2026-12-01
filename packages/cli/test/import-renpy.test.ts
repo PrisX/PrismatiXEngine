@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {dirname, join} from "node:path";
+import test from "node:test";
+import {fileURLToPath} from "node:url";
+
+import {runCommand} from "../src/api.js";
+import {parseRenpyImportConfig} from "../src/importers/renpy/config.js";
+import {parseSay} from "../src/importers/renpy/converter.js";
+import {importRenpy} from "../src/importers/renpy/index.js";
+import {parseRpy, pythonLiteral} from "../src/importers/renpy/parser.js";
+import {renpyText} from "../src/importers/renpy/text.js";
+
+// An original fixture game: a main script with characters, a menu with a
+// condition, NVL text, transitions and audio; an ending with a loop,
+// conditions and Python/screens/ATL left for the author; a layered image;
+// and a Japanese translation in tl/japanese.
+const fixture = fileURLToPath(new URL("../../test/fixtures/import-renpy/", import.meta.url));
+const scenes = ["script", "ending", "layered"];
+const update = process.env.PRISMATIX_UPDATE_GOLDENS === "1";
+
+async function project(): Promise<{root: string; game: string; project: string}> {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
+  const game = join(root, "source", "game");
+  await cp(join(fixture, "game"), game, {recursive: true});
+  const target = join(root, "project");
+  await mkdir(target);
+  await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "Ren'Py Fixture", id: "renpy-fixture",
+    defaultLocale: "en-US", resolution: {width: 1280, height: 720}}));
+  await writeFile(join(target, "renpy-import.json"), await readFile(join(fixture, "renpy-import.json")));
+  return {root, game, project: target};
+}
+
+const read = (root: string, path: string) => readFile(join(root, path), "utf8").then((text) => text.replace(/\r\n/gu, "\n"));
+
+test("Ren'Py source reads into an indentation tree with joined lines and kept comments", () => {
+  const nodes = parseRpy([
+    "# game/script.rpy:3",
+    "label start:",
+    "    e \"A line that",
+    "       goes on.\"  # trailing comment",
+    "    $ x = (1 +",
+    "           2)",
+    "    menu:",
+    "        \"Go\" if x > 1:",
+    "            jump away",
+  ].join("\n"), "a.rpy");
+  assert.equal(nodes.length, 1);
+  assert.deepEqual(nodes[0]!.comments, ["game/script.rpy:3"]);
+  const [say, python, menu] = nodes[0]!.children;
+  assert.equal(say!.text, "e \"A line that\n       goes on.\"");
+  assert.deepEqual([say!.line, say!.endLine], [3, 4]);
+  assert.equal(python!.text, "$ x = (1 + 2)");
+  assert.equal(menu!.children[0]!.children[0]!.text, "jump away");
+  assert.deepEqual(parseSay("e happy \"Hi\" with dissolve"), {who: {variable: "e"}, attributes: ["happy"], what: "Hi", rest: "with dissolve"});
+  assert.deepEqual(parseSay("\"Ann\" \"Hello\""), {who: {literal: "Ann"}, attributes: [], what: "Hello", rest: ""});
+  assert.equal(parseSay("jump start"), undefined);
+  assert.equal(pythonLiteral("_(\"Name\")"), "Name");
+  assert.equal(pythonLiteral("False"), false);
+});
+
+test("Ren'Py text tags become inline Story tags; click waits split the line", () => {
+  const variable = (name: string) => name === "player" ? "player" : undefined;
+  const text = renpyText("{b}Bold{/b} {i}it{/i} {color=#f80}c{/color} {size=*1.5}big{/size} [player] [[x] {{y} " +
+    "{rb}漢{/rb}{rt}かん{/rt}【字｜じ】 wait{w=1.5}{cps=*2}fast{/cps}{w}next {u}under{/u}", {variable, textSize: 33});
+  assert.deepEqual(text.segments, ["[b]Bold[/b] [i]it[/i] [color=#FF8800]c[/color] [size=150%]big[/size] {player} ［x］ ｛y｝ " +
+    "[ruby=かん]漢[/ruby][ruby=じ]字[/ruby] wait[w 1500ms][speed 200%]fast[/speed]", "next under"]);
+  assert.deepEqual(text.notes.map((item) => item[0]), ["text.clickWait", "text.u"]);
+});
+
+test("import config is validated", () => {
+  assert.throws(() => parseRenpyImportConfig({channels: {amb: "radio"}}), /channels\.amb/u);
+  assert.throws(() => parseRenpyImportConfig({assets: "../x"}), /project-relative/u);
+  assert.equal(parseRenpyImportConfig({}).languages.get("japanese"), "ja-JP");
+  assert.equal(parseRenpyImportConfig({languages: {klingon: "tlh"}}).languages.get("klingon"), "tlh");
+});
+
+test("import renpy writes golden Story for every locale, characters and a layered portrait, and the project validates", async () => {
+  const {root, game, project: target} = await project();
+  try {
+    const summary = await importRenpy({game: join(game, ".."), project: target});
+    assert.deepEqual(summary.locales, ["en-US", "ja-JP"]);
+    for (const locale of summary.locales) for (const scene of scenes) {
+      const actual = await read(target, `Story/${locale}/${scene}.pxstory`);
+      const golden = join(fixture, "expected", locale, `${scene}.pxstory`);
+      if (update) { await mkdir(dirname(golden), {recursive: true}); await writeFile(golden, actual); }
+      assert.equal(actual, (await readFile(golden, "utf8")).replace(/\r\n/gu, "\n"), `${locale}/${scene}.pxstory differs from its golden`);
+    }
+    const emi = JSON.parse(await read(target, "Characters/emi.pxcharacter")) as
+      {displayName: string; displayNames: Record<string, string>; aliases: string[]; nameColor: string};
+    assert.deepEqual([emi.displayName, emi.displayNames, emi.aliases, emi.nameColor], ["Emi", {"ja-JP": "エミ"}, ["emi", "e"], "#C8FFC8"]);
+    const portrait = JSON.parse(await read(target, "Assets/RenPy/_portraits/kai/grin.pxportrait")) as {layers: {path: string; role: string}[]};
+    assert.deepEqual(portrait.layers.map((layer) => [layer.path, layer.role]),
+      [["Assets/RenPy/images/kai_base.png", "base"], ["Assets/RenPy/images/kai_face_grin.png", "expression"]]);
+    const manifest = JSON.parse(await read(target, "prismatix.json")) as {supportedLocales: string[]};
+    assert.deepEqual(manifest.supportedLocales, ["en-US", "ja-JP"]);
+    const report = JSON.parse(await read(target, "docs/conversion-report.json")) as {
+      untranslated: {byKind: Record<string, number>}; approximated: Record<string, unknown>;
+      missingAssets: Record<string, unknown>; assetsToConvert: Record<string, {files: string[]}>;
+      translations: Record<string, {translatedLines: number}>};
+    assert.deepEqual(report.untranslated.byKind, {python: 2, define: 1, screen: 2, transform: 1});
+    for (const key of ["while", "with.fade", "text.clickWait", "translation.ja-JP.structure", "translation.ja-JP.missing", "with.moveoutright"])
+      assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
+    assert.deepEqual(Object.keys(report.missingAssets).sort(), ["emi angry", "kai grin happy"]);
+    assert.deepEqual(report.assetsToConvert[".avif"]?.files, ["images/bg old.avif"]);
+    assert.equal(report.translations["ja-JP"]?.translatedLines, 5);
+
+    const validated = await runCommand(["validate", "--json"], {cwd: target});
+    assert.equal(validated.exitCode, 0, validated.stderr);
+
+    // Re-import after an edit: unchanged lines keep their identities in every locale.
+    const again = await importRenpy({game, project: target});
+    assert.equal(again.storyFilesWritten, 0);
+    const mapPath = "Story/en-US/ending.pxstory.pxids.json";
+    const before = JSON.parse(await read(target, mapPath)) as {entries: {sourceId: string}[]};
+    const ending = join(game, "ending.rpy");
+    await writeFile(ending, (await readFile(ending, "utf8")).replace("        \"A good ending.\"\n",
+      "        \"A good ending.\"\n        \"With a new line after it.\"\n"));
+    const edited = await importRenpy({game, project: target});
+    assert.deepEqual(edited.regeneratedIdentities, []);
+    const after = JSON.parse(await read(target, mapPath)) as {entries: {sourceId: string}[]};
+    assert.equal(after.entries.length, before.entries.length + 1);
+    const kept = new Set(after.entries.map((entry) => entry.sourceId));
+    assert.ok(before.entries.every((entry) => kept.has(entry.sourceId)));
+    assert.equal((await runCommand(["validate", "--json"], {cwd: target})).exitCode, 0);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("import renpy refuses a folder with only compiled scripts", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
+  try {
+    await mkdir(join(root, "game"));
+    await writeFile(join(root, "game", "script.rpyc"), "compiled");
+    await writeFile(join(root, "prismatix.json"), JSON.stringify({name: "X", id: "x"}));
+    const result = await runCommand(["import", "renpy", join(root, "game"), root, "--json"]);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /only compiled \.rpyc or \.rpa/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});

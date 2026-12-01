@@ -1,0 +1,63 @@
+; @prismatix-ids
+; Imported from game/script.rpy by prismatix import renpy; untranslated parts stay in comments.
+[var met_taro=false]
+[var name="Emi"]
+[var points=0]
+; RENPY UNTRANSLATED define (game/script.rpy:9-9) — a Python value that is not a literal; never run:
+; | define luck = renpy.random.randint(1, 3)
+*start
+[hide all transition=false]
+[bg "bg room" transition=false]
+[transition 1000ms]
+[bgm theme fade=1000ms]
+[show emi happy left transition=false]
+[transition 500ms]
+@emi Welcome to the [b]fixture[/b] room, {name}.
+[show emi sad transition=false]
+@emi It rains [w 500ms]again.
+@emi Shall we go?
+[color=#FF0000]Red[/color] [size=130%]words[/size] and [ruby=かんじ]漢字[/ruby].
+@t “Hello there.”
+[add points 2]
+[set met_taro=true]
+Where to?
+[choice]
+- The park -> menu1-1 if points > 1
+- Stay home -> menu1-2
+[endchoice]
+[jump menu1-end]
+*menu1-1
+[add points 1]
+[jump park]
+[jump menu1-end]
+*menu1-2
+@emi Fine.
+[jump menu1-end]
+*menu1-end
+[call chores]
+[jump finale scene=ending]
+*chores
+[nvl]
+A page of novel text.
+[nvl.clear]
+Another page. And a second paragraph.
+[return]
+[end]
+*park
+[hide all transition=false]
+[bg "bg park" transition=false]
+[transition 1000ms rule=px-wipe-left vague=64]
+[se door channel=1]
+[adv]
+[voice e001]
+@emi The park is quiet.
+[image cg "cg sky"]
+[transition 1500ms]
+[hide emi transition=false]
+[transition 500ms]
+; RENPY show emi angry — the image cannot be shown (game/script.rpy:51)
+[wait 1000ms]
+[transition 1000ms rule="rain rule" vague=64]
+[jump park.after]
+*park.after
+[jump finale scene=ending]
