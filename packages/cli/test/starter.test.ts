@@ -186,9 +186,9 @@ test("repairLocalLinks points link: dependencies back at their absolute paths", 
     // What pnpm leaves for a checkout on another drive: a link joined onto the project folder.
     const link = join(project, "node_modules", "@prismatix", "cli");
     await symlink(join(project, "C-drive", "engine", "cli"), link, process.platform === "win32" ? "junction" : "dir");
-    assert.deepEqual(await repairLocalLinks(project), ["@prismatix/cli"]);
+    assert.deepEqual(await repairLocalLinks(project, "pinned"), ["@prismatix/cli"]);
     assert.equal(await realpath(link), await realpath(engine));
-    assert.deepEqual(await repairLocalLinks(project), [], "a right link is left alone");
+    assert.deepEqual(await repairLocalLinks(project, "pinned"), [], "a right link is left alone");
     assert.deepEqual(await readdir(kept), [], "a real folder is never replaced");
   } finally { await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
 });

@@ -1,12 +1,13 @@
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, stat, symlink, unlink, writeFile} from "node:fs/promises";
-import {basename, dirname, extname, isAbsolute, join} from "node:path";
+import {basename, dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {externalizeStoryIds, serializeStoryIdentityMap} from "@prismatix/authoring-sdk";
 import {hostPlatform} from "./platform-runtime.js";
 import {splashSource, splashTsx} from "./splash.js";
 import {onStop, writeStderr, resolvePath as resolve} from "./cli/io.js";
+import {delegationDisabled} from "./cli/delegate.js";
 
 export interface StarterOptions {
   readonly name?: string;
@@ -104,13 +105,17 @@ async function npmCommand(): Promise<string[]> {
  * first pnpm on PATH, as a standalone executable, an npm-installed package
  * or a Corepack shim.
  */
-async function pnpmCommand(): Promise<string[]> {
+export async function pnpmCommand(project?: string): Promise<string[]> {
   const launcher = process.env.npm_execpath;
   if (launcher !== undefined && /^pnpm(\.c?js)?$/u.test(basename(launcher)) && await isFile(launcher))
     return extname(launcher) === "" ? [launcher] : [process.execPath, launcher];
   const windows = process.platform === "win32";
+  const projectReal = project === undefined ? undefined : await realpath(project).catch(() => resolve(project));
   for (const directory of (process.env.PATH ?? process.env.Path ?? "").split(windows ? ";" : ":")) {
-    if (!directory) continue;
+    // Never a relative PATH entry (the working folder) or one inside the
+    // project, such as node_modules/.bin that a package script puts on PATH.
+    if (!directory || !isAbsolute(directory)) continue;
+    if (projectReal !== undefined && insideFolder(projectReal, await realpath(directory).catch(() => resolve(directory)))) continue;
     if (windows && await isFile(join(directory, "pnpm.exe"))) return [join(directory, "pnpm.exe")];
     if (!windows && await isFileOrLink(join(directory, "pnpm"))) return [join(directory, "pnpm")];
     const shim = windows ? await isFile(join(directory, "pnpm.cmd")) : false;
@@ -164,11 +169,56 @@ async function runPackageManager(command: string[], args: string[], directory: s
  */
 export async function addProjectDependency(directory: string, manager: PackageManager, args: readonly string[],
   quiet: boolean): Promise<void> {
-  const command = manager === "pnpm" ? await pnpmCommand() : await npmCommand();
-  const extra = manager === "npm" ? ["--ignore-scripts", "--no-audit", "--no-fund"]
-    : ["--ignore-scripts", "--config.confirmModulesPurge=false"];
-  await runPackageManager(command, [...args, ...extra], directory,
+  const hazards = await packageManagerHazards(directory, manager);
+  if (hazards.length > 0)
+    throw new Error(`${directory} has its own package manager settings (${hazards.join(", ")}), which ${manager} would ` +
+      "follow: they can point it at another registry or run code from the project. Review them, then add the package " +
+      `yourself with \`${manager} ${args.join(" ")}\` in the project folder.`);
+  const command = manager === "pnpm" ? await pnpmCommand(directory) : await npmCommand();
+  await runPackageManager(command, [...args, ...safePackageManagerFlags(manager)], directory,
     `${manager} could not add ${args.at(-1) ?? "the package"} to the project; check registry/proxy access and retry`, quiet);
+}
+
+/**
+ * The flags every install the CLI runs passes, so nothing in a project runs:
+ * no lifecycle scripts (`--ignore-scripts`), for pnpm no `.pnpmfile.cjs`
+ * hooks (`--ignore-pnpmfile`) and no switching to the pnpm version a
+ * package.json names (`manage-package-manager-versions=false`, which would
+ * download and start that version). npm has no hook file; its project
+ * `.npmrc` is refused before an install in an existing project
+ * (packageManagerHazards). The CLI never runs yarn.
+ */
+export function safePackageManagerFlags(manager: PackageManager): string[] {
+  return manager === "npm" ? ["--ignore-scripts", "--no-audit", "--no-fund"]
+    : ["--ignore-scripts", "--ignore-pnpmfile", "--config.manage-package-manager-versions=false",
+      "--config.confirmModulesPurge=false"];
+}
+
+/**
+ * Files in an existing project that would make its package manager use
+ * another registry or run the project's code, which no command-line flag
+ * fully overrides: a project `.npmrc` (registry, `pnpmfile`, proxies), a
+ * `.pnpmfile.cjs`/`.pnpmfile.mjs`, and a `pnpm-workspace.yaml` that names
+ * `configDependencies` (pnpm installs and loads those before anything else)
+ * or a `pnpmfile`.
+ */
+export async function packageManagerHazards(directory: string, manager: PackageManager): Promise<string[]> {
+  const found: string[] = [];
+  const exists = (name: string) => lstat(join(directory, name)).then(() => true, () => false);
+  if (await exists(".npmrc")) found.push(".npmrc");
+  if (manager === "pnpm") {
+    for (const name of [".pnpmfile.cjs", ".pnpmfile.mjs"]) if (await exists(name)) found.push(name);
+    const workspace = await readFile(join(directory, "pnpm-workspace.yaml"), "utf8").catch(() => undefined);
+    if (workspace !== undefined && /^\s*["']?(?:configDependencies|pnpmfile)["']?\s*:/mu.test(workspace))
+      found.push("pnpm-workspace.yaml (configDependencies or pnpmfile)");
+  }
+  return found;
+}
+
+/** Whether `path` is `folder` or inside it (both already resolved). */
+function insideFolder(folder: string, path: string): boolean {
+  const rel = relative(folder, path);
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
 }
 
 const preparationFailure = (manager: PackageManager): string =>
@@ -179,9 +229,9 @@ async function installDependencies(directory: string, options: StarterOptions,
   if (options.onInstall) options.onInstall(manager);
   else writeStderr(`Preparing the project's pinned PrismatiX tools with ${manager}…\n`);
   const args = manager === "npm"
-    ? ["install", "--ignore-scripts", "--no-audit", "--no-fund"]
+    ? ["install", ...safePackageManagerFlags("npm")]
     // A project created inside a pnpm workspace is still its own project.
-    : ["install", "--ignore-scripts", "--ignore-workspace", "--config.confirmModulesPurge=false"];
+    : ["install", "--ignore-workspace", ...safePackageManagerFlags("pnpm")];
   if (options.npmRegistry !== undefined) args.push("--registry", options.npmRegistry);
   if (options.npmCache !== undefined) args.push(...manager === "npm"
     ? ["--cache", options.npmCache]
@@ -194,8 +244,7 @@ async function installDependencies(directory: string, options: StarterOptions,
  * from the staging directory breaks; relinking from the store needs no network.
  */
 async function relinkDependencies(directory: string, options: StarterOptions, command: string[]): Promise<void> {
-  const args = ["install", "--offline", "--frozen-lockfile", "--ignore-scripts", "--ignore-workspace",
-    "--config.confirmModulesPurge=false"];
+  const args = ["install", "--offline", "--frozen-lockfile", "--ignore-workspace", ...safePackageManagerFlags("pnpm")];
   if (options.npmCache !== undefined)
     args.push("--store-dir", join(options.npmCache, "pnpm-store"), "--cache-dir", join(options.npmCache, "pnpm-cache"));
   await runPackageManager(command, args, directory,
@@ -210,10 +259,15 @@ async function relinkDependencies(directory: string, options: StarterOptions, co
  * checkout gets `D:/game/C:/engine/...` junctions and no pinned CLI. A fresh
  * install links them right; every later one breaks them again. Returns the
  * packages it relinked. Only replaces links, never a real folder.
+ *
+ * `reason` says whose links these are. "pinned": an existing project's
+ * package.json names them on the way to its pinned CLI, which
+ * PRISMATIX_NO_DELEGATE skips entirely. "create": `create` just wrote that
+ * package.json itself, linking the engine checkout this CLI runs from, so
+ * the links are repaired whether the variable is set or not.
  */
-export async function repairLocalLinks(root: string): Promise<string[]> {
-  // PRISMATIX_NO_DELEGATE=1: no junction to a path a package.json names.
-  if (process.env.PRISMATIX_NO_DELEGATE === "1") return [];
+export async function repairLocalLinks(root: string, reason: "pinned" | "create"): Promise<string[]> {
+  if (reason === "pinned" && delegationDisabled()) return [];
   let manifest: Record<string, unknown>;
   try { manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as Record<string, unknown>; } catch { return []; }
   const specs = {...manifest.dependencies as Record<string, unknown> | undefined,
@@ -416,7 +470,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
         writeStderr(`Warning: ${error instanceof Error ? error.message : String(error)}
 `);
       });
-    if (manager === "pnpm") await repairLocalLinks(target);
+    if (manager === "pnpm") await repairLocalLinks(target, "create");
     return {root: target, project: join(target, "prismatix.json")};
   } catch (error) {
     if (removedEmptyTarget) await mkdir(target).catch(() => {});

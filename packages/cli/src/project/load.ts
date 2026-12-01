@@ -1,7 +1,8 @@
 // Loading a project (manifest, Story, UI, catalog, resources, extensions)
 // and compiling it with the authoring SDK.
 import {existsSync, readdirSync, readFileSync} from "node:fs";
-import {lstat, readdir, readFile, realpath, stat} from "node:fs/promises";
+import {lstat, mkdtemp, readdir, readFile, realpath, rm, stat} from "node:fs/promises";
+import {tmpdir} from "node:os";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {
   type AuthoringDiagnostic, compileProject, type CompileProjectInput, type ExtensionManifest, ignoredWarningCodes,
@@ -16,11 +17,12 @@ import {loadJsxUiCache, saveJsxUiCache} from "../jsx-ui-cache.js";
 import {checkoutRuntimeFile, nativePackageFile} from "../runtime-discovery.js";
 import {typescriptIdentity} from "../typescript.js";
 import {
-  listFiles, listResourceDirectory, object, projectCodeFile, projectFile, readBoundedText, readJson, safeVirtualPath,
+  CodePathRefusal, confineCodePath, listFiles, listResourceDirectory, object, projectCodeFile, projectFile,
+  readBoundedText, readJson, safeVirtualPath,
 } from "./common.js";
 import {
-  canonicalUiPath, collapseRepeatedWarnings, isJsxUiPath, JsxAuthoringFailure, loadJsxUiDocument,
-  withJsxNodeSpans,
+  canonicalUiPath, collapseRepeatedWarnings, evaluateJsxUiJobs, finishJsxUiDocument, isJsxUiPath,
+  JsxAuthoringFailure, type JsxUiDocument, type JsxUiJob, prepareJsxUiDocument, withJsxNodeSpans,
 } from "./jsx.js";
 
 export interface LoadedProject {readonly root: string; readonly projectPath: string; readonly project: unknown; readonly documents: Record<string, unknown>; readonly documentTexts: Readonly<Record<string, string>>; readonly sourceFiles: Record<string, string>; readonly locales: Record<string, unknown>; readonly dependencies: ReadonlySet<string>; readonly includedResources: Readonly<Record<string, readonly string[]>>; readonly storyAssetFiles: Readonly<Record<string, readonly string[]>>; readonly textSnapshots: ReadonlyMap<string, string>; readonly absentTextInputs: ReadonlySet<string>; /** Directories the build listed or looked into, and resource files it read (for `run --dev`'s unchanged check). */ readonly consultedDirectories: Set<string>; readonly readResources: Set<string>; readonly uiNodeSpans: ReadonlyMap<string, ReadonlyMap<number, SourceSpan>>; readonly uiWarnings: readonly AuthoringDiagnostic[]; readonly extensionBuilds: Readonly<Record<string, ExtensionBundle>>; readonly extensionWarnings: readonly AuthoringDiagnostic[]; readonly storyPath?: string; readonly storyIndexSource?: string}
@@ -32,6 +34,37 @@ export async function conventionalStory(root: string): Promise<string | undefine
       .filter((path) => path.toLowerCase().endsWith(".pxstory"));
     return paths.length === 1 ? `Story/${paths[0]}` : undefined;
   } catch { return undefined; }
+}
+
+/**
+ * An extension's `entry`, its `modules` and the files of its native
+ * libraries (`native.libraries.<platform>.path` and `.files[].path`), each
+ * relative to the manifest's folder, are bundled, shipped or loaded by the
+ * Player as code, so they stay in the project's own folders by real path,
+ * like screens (confineCodePath; a library that is not built yet by its
+ * nearest existing folder). Malformed fields are left for the SDK to report.
+ */
+export function confineExtensionFiles(root: string, extensionPath: string, value: unknown): void {
+  const manifest = object(value);
+  if (manifest === undefined) return;
+  const folder = extensionPath.includes("/") ? extensionPath.slice(0, extensionPath.lastIndexOf("/") + 1) : "";
+  const check = (path: unknown, field: string): void => {
+    if (typeof path !== "string" || path === "" || path.includes("\0")) return;
+    try { confineCodePath(root, resolve(root, ...`${folder}${path}`.split("/"))); }
+    catch (error) {
+      if (!(error instanceof CodePathRefusal)) throw error;
+      throw new Error(`${extensionPath} ${field} names ${path}, ${error.reason}; an extension's code and native ` +
+        "libraries live in the extension's own folder in the project");
+    }
+  };
+  check(manifest.entry, "entry");
+  if (Array.isArray(manifest.modules)) manifest.modules.forEach((module, index) => check(module, `modules[${index}]`));
+  for (const [platform, library] of Object.entries(object(object(manifest.native)?.libraries) ?? {})) {
+    check(object(library)?.path, `native.libraries.${platform}.path`);
+    const files = object(library)?.files;
+    if (Array.isArray(files))
+      files.forEach((file, index) => check(object(file)?.path, `native.libraries.${platform}.files[${index}].path`));
+  }
 }
 
 export async function loadProject(projectArgument?: string): Promise<LoadedProject> {
@@ -80,74 +113,92 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     dependencies.add(path);
     documentSources.set(virtualPath, virtualPath);
   };
+  // TSX screens compile in two steps: each is type-checked and emitted here,
+  // in manifest order, then all of them are evaluated together (one child
+  // process for the whole project, jsx-evaluate.ts) by finishJsxDocuments.
+  const jsxTemp = await mkdtemp(join(tmpdir(), "prismatix-jsx-"));
+  const jsxJobs: {readonly job: JsxUiJob; readonly outputPath: string}[] = [];
+  const publishJsx = (outputPath: string, compiled: JsxUiDocument): void => {
+    documents[outputPath] = compiled.value;
+    uiNodeSpans.set(outputPath, compiled.nodeSpans);
+    // Canonical path so withJsxNodeSpans can point at the authored prop.
+    uiWarnings.push(...compiled.warnings.map((item) => ({...item, path: outputPath})));
+  };
   const loadJsxDocument = async (virtualPath: string,
     kind: "scene" | "component"): Promise<string> => {
     const outputPath = canonicalUiPath(virtualPath, kind);
     const owner = documentSources.get(outputPath);
     if (owner === virtualPath) return outputPath;
     if (owner !== undefined) throw new Error(`${outputPath} is already produced by ${owner}`);
-    const compiled = await loadJsxUiDocument(root, virtualPath, kind,
-      dependencies, rememberText, textSnapshots, undefined, jsxCache);
-    documents[outputPath] = compiled.value;
-    uiNodeSpans.set(outputPath, compiled.nodeSpans);
-    // Canonical path so withJsxNodeSpans can point at the authored prop.
-    uiWarnings.push(...compiled.warnings.map((item) => ({...item, path: outputPath})));
+    const prepared = await prepareJsxUiDocument(root, virtualPath, kind, join(jsxTemp, String(jsxJobs.length)),
+      {dependencies, rememberText, sourceTexts: textSnapshots, cache: jsxCache});
+    if ("done" in prepared) publishJsx(outputPath, prepared.done);
+    else jsxJobs.push({job: prepared.job, outputPath});
     documentSources.set(outputPath, virtualPath);
     return outputPath;
   };
-  // `add scene` lists scenes in Story/story.pxindex when the manifest names
-  // no index; the build reads the same conventional file.
-  if (raw.storyIndex === undefined) {
-    const conventional = projectFile(root, "Story/story.pxindex");
-    if (existsSync(conventional)) raw.storyIndex = "Story/story.pxindex";
-    else absentTextInputs.add(resolve(conventional));
-  }
-  await loadDocument(raw.storyIndex);
-  // Likewise the conventional game catalog (input actions, gallery, variables)
-  // that the docs and editors write when the manifest names none.
-  if (raw.gameCatalog === undefined) {
-    const conventional = projectFile(root, "Content/game.pxgame");
-    if (existsSync(conventional)) raw.gameCatalog = "Content/game.pxgame";
-    else absentTextInputs.add(resolve(conventional));
-  }
-  await loadDocument(raw.gameCatalog);
-  // Code and extensions the manifest names stay in the project's own folders.
-  for (const value of Array.isArray(raw.extensions) ? raw.extensions : []) {
-    if (typeof value === "string") projectCodeFile(root, value, "extensions");
-    await loadDocument(value);
-  }
-  const authoredEntryPoints = object(authoredRaw.uiEntryPoints) ?? {};
-  const runtimeEntryPoints = object(raw.uiEntryPoints) ?? {};
-  const uiSourceToRuntime = new Map<string, string>();
-  for (const [id, value] of Object.entries(authoredEntryPoints)) {
-    if (typeof value === "string" && isJsxUiPath(value)) {
-      projectCodeFile(root, value, `uiEntryPoints.${id}`);
-      const runtimeSource = await loadJsxDocument(value, "scene");
-      runtimeEntryPoints[id] = runtimeSource;
-      uiSourceToRuntime.set(value, runtimeSource);
-    } else await loadDocument(value);
-  }
-  // Startup settings may refer to the same TSX source the author put in
-  // uiEntryPoints. Publish its compiled route, never a build-time .tsx path.
-  const runtimeSplashes = object(raw.settings)?.["player.splashes"];
-  if (Array.isArray(runtimeSplashes)) {
-    for (const value of runtimeSplashes) {
-      const splash = object(value);
-      if (typeof splash?.scene !== "string") continue;
-      splash.scene = uiSourceToRuntime.get(splash.scene) ?? splash.scene;
+  const finishJsxDocuments = async (): Promise<void> => {
+    const evaluations = await evaluateJsxUiJobs(jsxJobs.map((item) => item.job), jsxTemp);
+    jsxJobs.forEach((item, index) => publishJsx(item.outputPath, finishJsxUiDocument(item.job, evaluations[index]!)));
+  };
+  try {
+    // `add scene` lists scenes in Story/story.pxindex when the manifest names
+    // no index; the build reads the same conventional file.
+    if (raw.storyIndex === undefined) {
+      const conventional = projectFile(root, "Story/story.pxindex");
+      if (existsSync(conventional)) raw.storyIndex = "Story/story.pxindex";
+      else absentTextInputs.add(resolve(conventional));
     }
-  }
-  for (const value of Array.isArray(raw.characters) ? raw.characters : []) await loadDocument(object(value)?.source);
-  const authoredComponents = Array.isArray(authoredRaw.uiComponents) ? authoredRaw.uiComponents : [];
-  const runtimeComponents = Array.isArray(raw.uiComponents) ? raw.uiComponents : [];
-  for (let index = 0; index < authoredComponents.length; index += 1) {
-    const source = object(authoredComponents[index])?.source;
-    const runtimeDescriptor = object(runtimeComponents[index]);
-    if (typeof source === "string" && isJsxUiPath(source)) {
-      projectCodeFile(root, source, `uiComponents[${index}].source`);
-      const outputPath = await loadJsxDocument(source, "component");
-      if (runtimeDescriptor !== undefined) runtimeDescriptor.source = outputPath;
-    } else await loadDocument(source);
+    await loadDocument(raw.storyIndex);
+    // Likewise the conventional game catalog (input actions, gallery, variables)
+    // that the docs and editors write when the manifest names none.
+    if (raw.gameCatalog === undefined) {
+      const conventional = projectFile(root, "Content/game.pxgame");
+      if (existsSync(conventional)) raw.gameCatalog = "Content/game.pxgame";
+      else absentTextInputs.add(resolve(conventional));
+    }
+    await loadDocument(raw.gameCatalog);
+    // Code and extensions the manifest names stay in the project's own folders.
+    for (const value of Array.isArray(raw.extensions) ? raw.extensions : []) {
+      if (typeof value === "string") projectCodeFile(root, value, "extensions");
+      await loadDocument(value);
+    }
+    const authoredEntryPoints = object(authoredRaw.uiEntryPoints) ?? {};
+    const runtimeEntryPoints = object(raw.uiEntryPoints) ?? {};
+    const uiSourceToRuntime = new Map<string, string>();
+    for (const [id, value] of Object.entries(authoredEntryPoints)) {
+      if (typeof value === "string" && isJsxUiPath(value)) {
+        projectCodeFile(root, value, `uiEntryPoints.${id}`);
+        const runtimeSource = await loadJsxDocument(value, "scene");
+        runtimeEntryPoints[id] = runtimeSource;
+        uiSourceToRuntime.set(value, runtimeSource);
+      } else await loadDocument(value);
+    }
+    // Startup settings may refer to the same TSX source the author put in
+    // uiEntryPoints. Publish its compiled route, never a build-time .tsx path.
+    const runtimeSplashes = object(raw.settings)?.["player.splashes"];
+    if (Array.isArray(runtimeSplashes)) {
+      for (const value of runtimeSplashes) {
+        const splash = object(value);
+        if (typeof splash?.scene !== "string") continue;
+        splash.scene = uiSourceToRuntime.get(splash.scene) ?? splash.scene;
+      }
+    }
+    for (const value of Array.isArray(raw.characters) ? raw.characters : []) await loadDocument(object(value)?.source);
+    const authoredComponents = Array.isArray(authoredRaw.uiComponents) ? authoredRaw.uiComponents : [];
+    const runtimeComponents = Array.isArray(raw.uiComponents) ? raw.uiComponents : [];
+    for (let index = 0; index < authoredComponents.length; index += 1) {
+      const source = object(authoredComponents[index])?.source;
+      const runtimeDescriptor = object(runtimeComponents[index]);
+      if (typeof source === "string" && isJsxUiPath(source)) {
+        projectCodeFile(root, source, `uiComponents[${index}].source`);
+        const outputPath = await loadJsxDocument(source, "component");
+        if (runtimeDescriptor !== undefined) runtimeDescriptor.source = outputPath;
+      } else await loadDocument(source);
+    }
+    await finishJsxDocuments();
+  } finally {
+    await rm(jsxTemp, {recursive: true, force: true});
   }
   await saveJsxUiCache(root, jsxToolIdentity, jsxCache);
   for (const value of Array.isArray(raw.saveMigrations) ? raw.saveMigrations : []) await loadDocument(object(value)?.asset);
@@ -222,6 +273,8 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
   const extensionManifests: Record<string, unknown> = {};
   for (const extensionPath of Array.isArray(raw.extensions) ? raw.extensions : [])
     if (typeof extensionPath === "string") extensionManifests[extensionPath] = documents[extensionPath];
+  for (const [extensionPath, manifest] of Object.entries(extensionManifests))
+    confineExtensionFiles(root, extensionPath, manifest);
   const extensionBuild = await buildTypeScriptExtensions(root, extensionManifests);
   if (extensionBuild.diagnostics.some((item) => item.severity === "error"))
     throw new JsxAuthoringFailure(extensionBuild.diagnostics);

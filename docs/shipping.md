@@ -1377,11 +1377,18 @@ The global command delegates project commands to the exact local CLI pinned in t
 `PRISMATIX_NO_DELEGATE=1` turns the handoff off: the CLI that was started
 runs every command itself, never reads or runs the project's
 `node_modules/@prismatix/cli`, and never creates or follows the junction a
-`link:`/`file:` dependency in the project's package.json would point at
-(also during `create`). `prismatix doctor` says so, and `locateProjectCli`
-in `@prismatix/cli/api` returns nothing. A host that must build with its own
-engine, such as PrismatiX Studio opening a project the user has not
-trusted, sets it.
+`link:`/`file:` dependency in the project's package.json would point at.
+`create` still repairs the links it made itself to the CLI that is running.
+Any value but empty, `0`, `false`, `no` or `off` turns it on, and it is read
+once when the CLI starts. `prismatix doctor` says so, and
+`locateProjectCli` in `@prismatix/cli/api` returns nothing. PrismatiX Studio
+sets it so a project builds with the Studio's engine.
+
+It is not a sandbox. A project's TSX screens still run when it is checked,
+built or played (in a restricted child process), and its journey tests run
+with your permissions, so only open projects you trust.
+[security.md](security.md) says what runs, what the CLI limits and what it
+does not.
 
 If you intentionally link a local Engine checkout with `file:` dependencies
 (`link:` in a pnpm project), run `pnpm run build` in that checkout after editing

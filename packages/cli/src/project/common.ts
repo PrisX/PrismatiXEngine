@@ -1,8 +1,8 @@
 // Small helpers the project pipeline shares: bounded reads, project paths, listings.
 import {createHash} from "node:crypto";
-import {lstatSync, readdirSync, realpathSync} from "node:fs";
+import {closeSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, statSync} from "node:fs";
 import {readdir} from "node:fs/promises";
-import {isAbsolute, join, relative, sep} from "node:path";
+import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {readBoundedUtf8File} from "@prismatix/authoring-sdk";
 import {resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
@@ -57,35 +57,136 @@ export function projectFile(root: string, virtualPath: string): string {
   return target;
 }
 
-/** Folders a manifest may not name code or extensions in: other tools own them. */
-const foreignFolders = new Set(["node_modules", ".git", ".svn", ".hg"]);
+/**
+ * Folders that may not hold project code (screens, the modules they import,
+ * extension entries and modules, native libraries): other tools own them, or
+ * the CLI does (.prismatix).
+ */
+export const foreignCodeFolders: ReadonlySet<string> = new Set(["node_modules", ".git", ".svn", ".hg", ".prismatix"]);
+
+/** A folder name as Windows opens it: trailing dots and spaces are dropped, case is ignored. */
+function folderKey(segment: string): string {
+  return segment.replace(/[. ]+$/u, "").toLowerCase();
+}
+
+/** Why a path is not project code, or undefined when it is. */
+export class CodePathRefusal extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+    this.name = "CodePathRefusal";
+  }
+}
+
+/** `relative(from, to)` leaves `from`: `..`, `../x` or another drive. A folder named `..foo` stays inside. */
+function leaves(rel: string): boolean {
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+}
+
+/**
+ * The real path of `path`, or, while it does not exist yet, the real path of
+ * its nearest existing parent folder followed by the missing names. A link
+ * whose target does not exist yet resolves to where it points, so a junction
+ * to a folder outside the project that is created later is outside now.
+ */
+export function realPathOrNearest(path: string, depth = 0): string {
+  if (depth > 32) throw new CodePathRefusal("which goes through too many links");
+  const missing: string[] = [];
+  let current = resolve(path);
+  for (;;) {
+    try { return join(realpathSync.native(current), ...missing.reverse()); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+      let entry: ReturnType<typeof lstatSync> | undefined;
+      try { entry = lstatSync(current); } catch { entry = undefined; }
+      if (entry?.isSymbolicLink())
+        return join(realPathOrNearest(resolve(dirname(current), readlinkSync(current)), depth + 1), ...missing.reverse());
+      if (entry !== undefined) throw error;
+      const parent = dirname(current);
+      if (parent === current) throw error;
+      missing.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
+ * Confines a path that will be compiled, bundled, loaded or run as project
+ * code: by its letters inside `root` and not under a foreign folder
+ * (node_modules, .git, .svn, .hg, .prismatix, in any case and with trailing
+ * dots or spaces), and by its real path (symlinks, junctions and 8.3 short
+ * names resolved; for a file that does not exist yet, its nearest existing
+ * parent) inside the real root and not under a foreign folder either.
+ * Returns the real path, which is what a caller should open. Throws
+ * CodePathRefusal.
+ */
+export function confineCodePath(root: string, absolute: string): string {
+  const lexical = relative(resolve(root), resolve(absolute));
+  if (lexical === "" || leaves(lexical)) throw new CodePathRefusal("which is outside the project");
+  const foreign = lexical.split(sep).map(folderKey).find((segment) => foreignCodeFolders.has(segment));
+  if (foreign !== undefined) throw new CodePathRefusal(`which is under ${foreign}`);
+  const real = realPathOrNearest(absolute);
+  const inside = relative(realpathSync.native(root), real);
+  if (inside === "" || leaves(inside)) throw new CodePathRefusal("which leads outside the project through a link");
+  const realForeign = inside.split(sep).map(folderKey).find((segment) => foreignCodeFolders.has(segment));
+  if (realForeign !== undefined) throw new CodePathRefusal(`which leads into ${realForeign} through a link`);
+  return real;
+}
+
+/**
+ * Reads a confined code file as UTF-8 (at most maxDocumentBytes), closing the
+ * gap between the check and the read as far as Node allows: the file is
+ * opened by the real path the check returned, and after opening, the path is
+ * resolved and confined again and must name the very file that was opened
+ * (same device and file ID), so a link swapped between the check and the
+ * open is refused. What remains: a hard link inside the project to a file
+ * outside it reads as an ordinary project file (no path check can tell), and
+ * a swap of a parent folder after the open cannot change which file was read.
+ */
+export function readConfinedCode(root: string, absolute: string): {readonly real: string; readonly text: string} {
+  const real = confineCodePath(root, absolute);
+  const descriptor = openSync(real, "r");
+  try {
+    const opened = fstatSync(descriptor, {bigint: true});
+    if (!opened.isFile()) throw new CodePathRefusal("which is not a regular file");
+    if (opened.size > BigInt(maxDocumentBytes)) throw new RangeError(`File exceeds ${maxDocumentBytes} bytes: ${absolute}`);
+    const again = confineCodePath(root, absolute);
+    const now = statSync(again, {bigint: true});
+    if (again !== real || now.dev !== opened.dev || now.ino !== opened.ino)
+      throw new CodePathRefusal("which changed while it was being read");
+    const bytes = Buffer.alloc(Number(opened.size) + 1);
+    let used = 0;
+    for (;;) {
+      if (used === bytes.length) throw new RangeError(`File grew while it was being read: ${absolute}`);
+      const count = readSync(descriptor, bytes, used, bytes.length - used, null);
+      if (count === 0) break;
+      used += count;
+    }
+    return {real, text: new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes.subarray(0, used))};
+  } finally { closeSync(descriptor); }
+}
 
 /**
  * A file the manifest names as code the build compiles and imports (a TSX
  * screen or component) or as an extension manifest: inside the project by
- * its real path (symlinks and junctions followed), and not under
- * node_modules, .git, .svn or .hg. `field` names the manifest field for the
- * error, which says where such files may live.
+ * its real path (symlinks and junctions followed; a missing file by its
+ * nearest existing parent), and not under node_modules, .git, .svn, .hg or
+ * .prismatix. `field` names the manifest field for the error (or the whole
+ * subject, such as "prismatix ui compile", when `owner` is ""), which says
+ * where such files may live. Returns the project path; a caller that reads
+ * it uses readConfinedCode.
  */
-export function projectCodeFile(root: string, virtualPath: string, field: string): string {
+export function projectCodeFile(root: string, virtualPath: string, field: string,
+  owner = "prismatix.json"): string {
   const where = field === "extensions"
     ? "an extension lives in the project's own folders, such as Extensions/<owner>/<name> or Content/Extensions/<id>"
     : "screens and components live in the project's own folders, such as Content/UI";
-  const refuse = (why: string): never => {
-    throw new Error(`prismatix.json ${field} names ${virtualPath}, ${why}; ${where}`);
-  };
   const target = projectFile(root, virtualPath);
-  const segments = virtualPath.split("/").map((segment) => segment.toLowerCase());
-  const foreign = segments.find((segment) => foreignFolders.has(segment));
-  if (foreign !== undefined) refuse(`which is under ${foreign}`);
-  let real: string;
-  try { real = realpathSync.native(target); }
-  catch { return target; }  // A missing file is reported where it is read.
-  const realRoot = realpathSync.native(root);
-  const inside = relative(realRoot, real);
-  if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) refuse("which leads outside the project through a link");
-  const realForeign = inside.split(sep).map((segment) => segment.toLowerCase()).find((segment) => foreignFolders.has(segment));
-  if (realForeign !== undefined) refuse(`which leads into ${realForeign} through a link`);
+  try { confineCodePath(root, target); }
+  catch (error) {
+    if (!(error instanceof CodePathRefusal)) throw error;
+    throw new Error(`${[owner, field].filter(Boolean).join(" ")} names ${virtualPath}, ${error.reason}; ${where}`);
+  }
   return target;
 }
 

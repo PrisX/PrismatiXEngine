@@ -1030,6 +1030,31 @@ The packages always carry the same version and pin each other exactly.
   `0x8`, `8abc`, out of range) is reported with `PXSTYLE3251` instead of
   being dropped silently, or read as another mask.
 
+### Security
+
+- TSX screens run in a child Node process under Node's permission model.
+  They read only the compiled screen and the CLI's own SDK, write only their
+  result, and start no programs, workers or addons. `PRISMATIX_UI_INPROCESS=1`
+  keeps the old in-process evaluation for a trusted project. A screen may
+  import only `@prismatix/authoring-sdk` and the project's own modules
+  (`PXCLIJSX1004`); [security.md](docs/security.md) says what runs and what
+  is limited.
+- Every module a screen imports, `prismatix ui compile`, an extension's
+  `entry` and `modules` and its native library files must be in the
+  project's own folders by real path (`PXCLIJSX1003`). Links count, also to a
+  folder that does not exist yet; `.prismatix` joins `node_modules`, `.git`,
+  `.svn` and `.hg` as a refused folder. A folder named `..foo` is fine.
+- `PRISMATIX_NO_DELEGATE` is read once at start and fails closed: any value
+  but empty, `0`, `false`, `no` or `off` turns delegation off (only `1` did).
+  `create` still repairs its own links while it is set. The docs no longer
+  call it safe for a project you have not trusted: it is not a sandbox.
+- pnpm installs pass `--ignore-pnpmfile` and do not switch pnpm versions.
+  `add web-player` refuses a project with its own `.npmrc`, `.pnpmfile.cjs`
+  or pnpm config dependencies.
+- `pack --target web` no longer runs `spirv-cross` or `naga` from the
+  project's `@prismatix/web-player`, a PATH entry inside the project or the
+  working folder; `doctor` starts its probes from Node's folder.
+
 ## [0.1.0] - 2026-10-21
 
 First public release. See [docs/releases/0.1.0.md](docs/releases/0.1.0.md) for
