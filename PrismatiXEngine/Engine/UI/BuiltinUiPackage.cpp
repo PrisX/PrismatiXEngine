@@ -128,10 +128,19 @@ public:
     }
 
     // The screen title and a hairline across the page.
-    void Heading(const std::string& parent, std::string text) {
-        Label(parent, "Label", "ScreenHeading", Layout(64, 40, 800, 40), std::move(text), 26,
-              kText, "heading");
+    void Heading(const std::string& parent, std::string text, const std::string_view key) {
+        Localized(Label(parent, "Label", "ScreenHeading", Layout(64, 40, 800, 40), std::move(text), 26,
+                        kText, "heading"),
+                  key);
         Box(parent, "HeadingRule", Layout(64, 92, 1152, 1), kLine);
+    }
+
+    // The label shows the stock text `key` in the player's language.
+    static sdk::UiNode& Localized(sdk::UiNode& node, const std::string_view key) {
+        node.bindings.emplace("text", sdk::UiPropertyBinding{"stockText." + std::string(key), {}});
+        // Assistive technology reads the shown, localized words.
+        node.accessibilityLabel.clear();
+        return node;
     }
 
     sdk::UiDocument Finish() {
@@ -167,14 +176,15 @@ sdk::UiDocument Title() {
     screen.Label(id, "Label", "GameTitle", Layout(96, 236, 1000, 70), "PrismatiX", 48, kText,
                  "heading");
     const std::pair<const char*, const char*> entries[]{
-        {"開始遊戲", "game.start"}, {"繼續遊戲", "game.continue"},
-        {"讀取進度", "load.open"}, {"CG 鑑賞", "gallery.open"},
-        {"設定", "settings.open"}, {"結束", "app.quit"}};
+        {"title.start", "game.start"}, {"title.continue", "game.continue"},
+        {"title.load", "load.open"}, {"title.gallery", "gallery.open"},
+        {"title.settings", "settings.open"}, {"title.quit", "app.quit"}};
     const char* names[]{"Start", "Continue", "Load", "Gallery", "Settings", "Quit"};
     for (std::size_t index = 0; index < std::size(entries); ++index)
-        screen.TextButton(id, names[index],
-                          Layout(88, 336.0f + static_cast<float>(index) * 44.0f, 220, 36),
-                          entries[index].first, entries[index].second, 18, true);
+        Screen::Localized(screen.TextButton(id, names[index],
+                                            Layout(88, 336.0f + static_cast<float>(index) * 44.0f, 220, 36),
+                                            names[index], entries[index].second, 18, true),
+                          entries[index].first);
     screen.Label(id, "Label", "Credit", Layout(96, 676, 400, 20), "Made with PrismatiX", 12,
                  kFaint);
     return screen.Finish();
@@ -231,6 +241,22 @@ sdk::UiDocument Hud() {
     timer.bindings.emplace("value", sdk::UiPropertyBinding{"dialogue.choiceTimePercent", {}});
     auto& mode = screen.Label(root, "Label", "ModeState", Layout(1040, 20, 216, 20), "", 12, kMuted);
     mode.runtimeProperties.emplace("horizontalAlignment", std::string("Right"));
+    // Player notices (a refused web link, a save that resumes earlier) and a
+    // new chapter's or song's title: a quiet pill that slides in at the top
+    // for a few seconds (GalgameUI::ShowNotice finds these names).
+    auto& notice = screen.Node(root, sdk::UiNodeKind::Group, "EdgeRevealContainer", "NoticePanel",
+                               Layout(240, 16, 800, 36), "status", "Notice");
+    notice.runtimeProperties.emplace("edge", std::string("Top"));
+    notice.runtimeProperties.emplace("revealTrigger", std::string("Manual"));
+    notice.runtimeProperties.emplace("revealDistance", 24.0);
+    notice.runtimeProperties.emplace("fadeWithReveal", true);
+    auto& pill = screen.Box(notice.id, "NoticePill", Layout(0, 0, 800, 36), kWindowBottom);
+    pill.appearance.cornerRadius = 18.0f;
+    const std::string pillId = pill.id;
+    for (const char* name : {"ChapterNotice", "MusicNotice"}) {
+        auto& label = screen.Label(pillId, "Label", name, Layout(16, 7, 768, 22), "", 15, kText, "status");
+        label.runtimeProperties.emplace("horizontalAlignment", std::string("Center"));
+    }
     // Story [input]: the game dims and a card rises with the prompt, a text
     // field holding the default (selected, so typing replaces it), Cancel
     // (the default, as Escape) and OK (as Enter). The Player needs only the
@@ -267,10 +293,12 @@ sdk::UiDocument Hud() {
     field.appearance.textColor = kText;
     field.appearance.focusColor = "#FFFFFFB3";
     field.runtimeProperties.emplace("fontSize", std::int64_t{22});
-    screen.TextButton(cardId, "TextInputCancel", Layout(268, 150, 104, 40), "Cancel",
-                      "input.cancel", 16);
-    auto& accept = screen.TextButton(cardId, "TextInputAccept", Layout(384, 150, 104, 40), "OK",
-                                     "input.accept", 16, false, "#0C0C0EFF");
+    Screen::Localized(screen.TextButton(cardId, "TextInputCancel", Layout(268, 150, 104, 40), "Cancel",
+                                        "input.cancel", 16),
+                      "input.cancel");
+    auto& accept = Screen::Localized(screen.TextButton(cardId, "TextInputAccept", Layout(384, 150, 104, 40),
+                                                       "OK", "input.accept", 16, false, "#0C0C0EFF"),
+                                     "input.ok");
     accept.appearance.backgroundColor = "#FFFFFFE6";
     accept.appearance.hoverBackgroundColor = "#FFFFFFFF";
     accept.appearance.hoverTextColor = "#000000FF";
@@ -280,13 +308,13 @@ sdk::UiDocument Hud() {
 }
 
 sdk::UiDocument Collection(const int screenNumber, const std::string& documentId,
-                           std::string name, std::string heading,
+                           std::string name, const std::string_view heading,
                            std::string runtimeType, std::string listName,
                            const float columns, const sdk::UiVec2Value extent,
                            const sdk::UiVec2Value gap) {
     Screen screen(screenNumber, documentId, "PrismatiX Builtin " + name);
     const std::string root = screen.Overlay(name + "Root", "dialog", name);
-    screen.Heading(root, std::move(heading));
+    screen.Heading(root, name, heading);
     const auto kind = runtimeType == "ListView" ? sdk::UiNodeKind::Control
                                                 : sdk::UiNodeKind::Grid;
     auto& list = screen.Node(root, kind, std::move(runtimeType), std::move(listName),
@@ -295,43 +323,56 @@ sdk::UiDocument Collection(const int screenNumber, const std::string& documentId
         list.runtimeProperties.emplace("columns", static_cast<double>(columns));
     list.runtimeProperties.emplace("itemExtent", extent);
     list.runtimeProperties.emplace("gap", gap);
-    screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "返回", "overlay.close", 16);
+    Screen::Localized(screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "Back", "overlay.close", 16),
+                      "back");
     return screen.Finish();
 }
 
 sdk::UiDocument Settings() {
     Screen screen(6, "70000000-0000-4000-8000-000000000006", "PrismatiX Builtin Settings");
     const std::string root = screen.Overlay("SettingsRoot", "dialog", "Settings");
-    screen.Heading(root, "設定");
-    screen.Label(root, "Label", "SoundHeading", Layout(64, 120, 400, 20), "聲音與文字", 13, kFaint);
+    screen.Heading(root, "Settings", "settings.title");
+    Screen::Localized(screen.Label(root, "Label", "SoundHeading", Layout(64, 116, 400, 24), "Sound and text", 15,
+                                   kMuted),
+                      "settings.soundText");
     const std::pair<const char*, const char*> sliders[]{
-        {"BGM", "音樂"}, {"SE", "音效"}, {"Voice", "語音"},
-        {"TextSpeed", "文字速度"}, {"TextScale", "文字大小"}};
+        {"BGM", "settings.bgm"}, {"SE", "settings.se"}, {"Voice", "settings.voice"},
+        {"TextSpeed", "settings.textSpeed"}, {"TextScale", "settings.textScale"}};
     for (std::size_t index = 0; index < std::size(sliders); ++index) {
         const float y = 152.0f + static_cast<float>(index) * 56.0f;
-        screen.Label(root, "Label", std::string(sliders[index].first) + "Label",
-                     Layout(64, y, 150, 32), sliders[index].second, 17, kMuted);
+        Screen::Localized(screen.Label(root, "Label", std::string(sliders[index].first) + "Label",
+                                       Layout(64, y, 150, 32), sliders[index].first, 17, kText),
+                          sliders[index].second);
         screen.Node(root, sdk::UiNodeKind::Control, "Slider", sliders[index].first,
-                    Layout(220, y, 420, 32), "slider", sliders[index].second);
+                    Layout(220, y, 420, 32), "slider", sliders[index].first);
     }
-    screen.Label(root, "Label", "DisplayHeading", Layout(720, 120, 400, 20), "顯示與輔助", 13,
-                 kFaint);
-    screen.Label(root, "Label", "LanguageLabel", Layout(720, 152, 180, 32), "語言 / Language", 17,
-                 kMuted);
-    screen.Node(root, sdk::UiNodeKind::Control, "OptionButton", "Language",
-                Layout(908, 148, 308, 40), "combobox", "Language");
+    Screen::Localized(screen.Label(root, "Label", "DisplayHeading", Layout(720, 116, 400, 24),
+                                   "Display and accessibility", 15, kMuted),
+                      "settings.display");
+    Screen::Localized(screen.Label(root, "Label", "LanguageLabel", Layout(720, 152, 180, 32), "Language", 17,
+                                   kText),
+                      "settings.language");
+    auto& language = screen.Node(root, sdk::UiNodeKind::Control, "OptionButton", "Language",
+                                 Layout(908, 148, 308, 40), "combobox", "Language");
+    language.runtimeProperties.emplace("fontSize", std::int64_t{17});
     const std::pair<const char*, const char*> checks[]{
-        {"SkipRead", "只跳過已讀文字"}, {"Fullscreen", "全螢幕"},
-        {"HighContrast", "高對比"}, {"ReducedMotion", "減少動態效果"},
-        {"SelfVoicing", "朗讀文字"}, {"TimedChoices", "限時選項"}};
+        {"SkipRead", "settings.skipRead"}, {"Fullscreen", "settings.fullscreen"},
+        {"HighContrast", "settings.highContrast"}, {"ReducedMotion", "settings.reducedMotion"},
+        {"SelfVoicing", "settings.selfVoicing"}, {"TimedChoices", "settings.timedChoices"}};
     for (std::size_t index = 0; index < std::size(checks); ++index) {
+        // The box at the left, its words after it, as a settings page reads.
         auto& check = screen.Node(root, sdk::UiNodeKind::Button, "CheckBox", checks[index].first,
                                   Layout(716, 208.0f + static_cast<float>(index) * 52.0f, 500, 42),
-                                  "checkbox", checks[index].second);
-        check.text = checks[index].second;
+                                  "checkbox", checks[index].first);
+        check.text = checks[index].first;
+        check.appearance.focusColor = kFocus;
         check.runtimeProperties.emplace("fontSize", std::int64_t{17});
+        check.runtimeProperties.emplace("focusMode", std::string("All"));
+        check.runtimeProperties.emplace("horizontalAlignment", std::string("Left"));
+        Screen::Localized(check, checks[index].second);
     }
-    screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "完成", "overlay.close", 16);
+    Screen::Localized(screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "Done", "overlay.close", 16),
+                      "settings.done");
     return screen.Finish();
 }
 
@@ -384,13 +425,13 @@ std::vector<BuiltinUiEntry> CreateBuiltinUiPackage(const int width, const int he
     std::vector<BuiltinUiEntry> entries{
         {"title", Title()},
         {"hud", Hud()},
-        {"backlog", Collection(3, "70000000-0000-4000-8000-000000000003", "Backlog", "履歷",
+        {"backlog", Collection(3, "70000000-0000-4000-8000-000000000003", "Backlog", "backlog.title",
                                "ListView", "Entries", 1, {1152, 56}, {0, 4})},
-        {"save", Collection(4, "70000000-0000-4000-8000-000000000004", "Save", "存檔",
+        {"save", Collection(4, "70000000-0000-4000-8000-000000000004", "Save", "save.title",
                             "GridView", "Slots", 3, {376, 100}, {12, 12})},
-        {"load", Collection(8, "70000000-0000-4000-8000-000000000008", "Load", "讀取",
+        {"load", Collection(8, "70000000-0000-4000-8000-000000000008", "Load", "load.title",
                             "GridView", "Slots", 3, {376, 100}, {12, 12})},
-        {"gallery", Collection(5, "70000000-0000-4000-8000-000000000005", "Gallery", "CG 鑑賞",
+        {"gallery", Collection(5, "70000000-0000-4000-8000-000000000005", "Gallery", "gallery.title",
                                "GridView", "Items", 4, {279, 160}, {12, 12})},
         {"settings", Settings()},
         {"video", Video()},

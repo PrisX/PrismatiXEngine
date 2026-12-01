@@ -148,6 +148,9 @@ public:
     [[nodiscard]] const vn::VM& VM() const { return m_vm; }
     [[nodiscard]] vn::Stage& Stage() { return m_stage; }
     [[nodiscard]] const vn::Stage& Stage() const { return m_stage; }
+    // Development games: a Story whose catalogued picture is missing still
+    // loads, and the Stage draws a labelled stand-in in its place.
+    void SetMissingPicturesAllowed(const bool allowed) { m_missingPicturesAllowed = allowed; }
     [[nodiscard]] vn::Dialogue& Dialogue() { return m_dialogue; }
     [[nodiscard]] const vn::Dialogue& Dialogue() const { return m_dialogue; }
     [[nodiscard]] vn::VariableStore& Variables() { return m_variables; }
@@ -208,6 +211,7 @@ private:
     vn::VariableStore m_variables;
     vn::Backlog m_backlog;
     vn::Stage m_stage;
+    bool m_missingPicturesAllowed = false;
     vn::VM m_vm;
     ui::UIRouter m_routes;
     animation::TimelinePlayer m_timeline;

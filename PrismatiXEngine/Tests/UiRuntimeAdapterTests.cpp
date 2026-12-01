@@ -1036,8 +1036,7 @@ void TestBuiltinScreensExportAsCanonicalJson() {
                           << " node=" << diagnostic.nodeIndex << '\n';
         Check(parsed.Valid(), "an exported built-in screen must parse as a UI scene");
         Check(px::sdk::WriteUiSceneJson(parsed.document) == written,
-              "exporting a parsed built-in screen must reproduce the same JSON");
-    }
+              "exporting a parsed built-in screen must reproduce the same JSON");    }
 }
 
 int main() {

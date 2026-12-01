@@ -1,7 +1,11 @@
 #include "Applications/Player/PlayerBuiltinText.h"
 #include "Applications/Player/PlayerLocaleText.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/BuiltinUiPackage.h"
+#include "Engine/UI/StockText.h"
 #include "Tests/TestSupport/TestHarness.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <string_view>
@@ -76,6 +80,50 @@ int main() {
         px::vn::Choice open{"Walk", "@walk", "confess", "confess"};
         px::player::RelocalizeChoice(open, command, {{"confess", "散歩"}}, variables);
         suite.Expect(open.text == "散歩" && open.reason.empty(), "an open option has no reason", "");
+    });
+
+    // Wave 3 QA: the stock screens spoke Traditional Chinese in every language,
+    // and the language list showed tags (zh-TW) instead of names.
+    suite.Run("TheStockScreensSpeakEveryShippedLanguage", [&] {
+        for (const auto& entry : px::ui::kStockTexts)
+            for (const auto locale : {"en-US", "zh-TW", "zh-CN", "ja-JP"})
+                suite.Expect(!BuiltinPlayerText("ui." + std::string(entry.key), locale).empty(),
+                             "every stock word in every language", std::string(entry.key) + " " + locale);
+        suite.Expect(BuiltinPlayerText("ui.settings.title", "ja-JP") == "コンフィグ", "Japanese settings title", "");
+        suite.Expect(BuiltinPlayerText("ui.backlog.title", "zh-TW") == "對話紀錄", "Traditional Chinese backlog", "");
+        suite.Expect(px::ui::StockText("save.title", "fr-FR") == "Save", "other languages read English", "");
+    });
+
+    suite.Run("ALanguageListShowsEachLanguageByItsOwnName", [&] {
+        using px::player::LanguageDisplayName;
+        suite.Expect(LanguageDisplayName("zh-TW") == "繁體中文", "zh-TW", "");
+        suite.Expect(LanguageDisplayName("zh-Hans-TW") == "简体中文", "zh-Hans-TW", "");
+        suite.Expect(LanguageDisplayName("ja-JP") == "日本語", "ja-JP", "");
+        suite.Expect(LanguageDisplayName("en_US") == "English", "en_US", "");
+        suite.Expect(LanguageDisplayName("ko-KR") == "한국어", "ko-KR", "");
+        suite.Expect(LanguageDisplayName("tlh") == "tlh", "an unknown language keeps its tag", "");
+    });
+
+    // Wave 3 QA: Player notices (a refused web link, a save that resumes
+    // earlier) were never seen, as the stock HUD had nowhere to show them.
+    suite.Run("TheStockHudShowsPlayerNotices", [&] {
+        for (const auto& entry : px::ui::CreateBuiltinUiPackage(1280, 720)) {
+            if (entry.route != "hud") continue;
+            for (const char* name : {"NoticePanel", "ChapterNotice", "MusicNotice"})
+                suite.Expect(std::ranges::any_of(entry.document.nodes,
+                                                 [&](const auto& node) { return node.name == name; }),
+                             "the stock HUD has the notice control", name);
+        }
+    });
+
+    suite.Run("UiDataPathsTakeNamesInAnyLanguage", [&] {
+        px::ui::ObservableViewModel model;
+        suite.Expect(static_cast<bool>(model.Define("vars.所持品.items", px::Variant(px::VariantArray{}))),
+                     "a Chinese or Japanese variable name is a UI data path", "");
+        suite.Expect(static_cast<bool>(model.Define("strings.1st", px::Variant(std::string{}))),
+                     "a name may start with a digit", "");
+        suite.Expect(!static_cast<bool>(model.Define("vars..x", px::Variant(std::string{}))), "an empty segment is not", "");
+        suite.Expect(!static_cast<bool>(model.Define("vars.a b", px::Variant(std::string{}))), "a space is not", "");
     });
 
     return suite.Finish();

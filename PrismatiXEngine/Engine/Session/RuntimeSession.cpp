@@ -770,7 +770,12 @@ std::optional<vn::Program> RuntimeSession::CompileParsedRuntimeIr(
         auto resolved = ResolveRuntimeAssetReferences(
             std::move(program), manifest.value_or(std::string{}),
             [this](const std::string_view path) {
-                return m_services.vfs.Exists(path);
+                if (m_services.vfs.Exists(path)) return true;
+                // A development game draws a missing picture as a labelled
+                // stand-in (Stage::MissingPicture) rather than refuse its Story.
+                return m_missingPicturesAllowed &&
+                       (path.ends_with(".png") || path.ends_with(".jpg") || path.ends_with(".jpeg") ||
+                        path.ends_with(".webp") || path.ends_with(".avif"));
             },
             sourcePath);
         if (!resolved) {

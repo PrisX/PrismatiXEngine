@@ -517,7 +517,11 @@ private: Color m_color;
 class CheckBox : public Button {
 public:
     using Toggled=std::function<void(bool)>;
-    explicit CheckBox(std::string text={},std::string name="CheckBox") : Button(std::move(text),std::move(name)) {}
+    // Its words start after the box, so they never run under it.
+    explicit CheckBox(std::string text={},std::string name="CheckBox") : Button(std::move(text),std::move(name)) {
+        SetContentPadding({kBoxSpace, 0, 0, 0});
+    }
+    static constexpr float kBoxSpace = 40.0f;
     [[nodiscard]] std::string_view TypeName() const override { return "CheckBox"; }
     void SetChecked(bool value){m_checked=value;SetVisualChecked(value);}
     [[nodiscard]] bool Checked() const{return m_checked;}
@@ -669,8 +673,11 @@ public:
         return {};
     }
     [[nodiscard]] bool HasLinks() const { return !m_linkAreas.empty(); }
+    // The link under the pointer, drawn brighter with a heavier underline.
+    void SetHoveredLink(std::string target) { m_hoveredLink = std::move(target); }
 private:
     std::vector<std::pair<Rect, std::string>> m_linkAreas;
+    std::string m_hoveredLink;
     void DrawStyled(graphics::Renderer2D& renderer, const Theme& theme, int baseSize);
     std::string m_markup;
     // The plain text m_markup parsed to, and the reference markup last set

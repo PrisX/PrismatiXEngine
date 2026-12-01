@@ -57,14 +57,36 @@ void CheckBox::HandleEvent(UIEvent& event) {
     }
     Button::HandleEvent(event);
 }
+// The box reads at a glance on any background: an outline in the text's
+// colour, filled in that colour with a dark tick when checked.
 void CheckBox::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     Button::DrawSelf(renderer, theme);
+    const auto& style = theme.Resolve(*this);
     const Rect r = LayoutRect();
-    const float size = std::min(22.0f, r.h - 10);
-    renderer.DrawRoundedRect({r.x + 8, r.y + (r.h - size) * .5f, size, size}, 3, {20, 23, 30, 255});
-    if (m_checked)
-        renderer.DrawRoundedRect({r.x + 12, r.y + (r.h - size) * .5f + 4, size - 8, size - 8}, 2,
-                                 theme.Resolve(*this).focused.border);
+    const float size = std::max(8.0f, std::min(22.0f, r.h - 12));
+    const Rect box{r.x + std::min(10.0f, r.w * 0.05f), r.y + (r.h - size) * .5f, size, size};
+    Color ink = Enabled() ? style.text : style.textDisabled;
+    const float edge = std::max(1.5f, size / 12.0f);
+    if (m_checked) {
+        renderer.DrawRoundedRect(box, 4, ink);
+        // A tick from two strokes, drawn as short squares along each line.
+        const Color tick{12, 12, 14, 255};
+        const auto stroke = [&](const Vec2 from, const Vec2 to) {
+            const float steps = std::max(std::abs(to.x - from.x), std::abs(to.y - from.y));
+            for (float step = 0; step <= steps; step += 0.5f) {
+                const float t = steps > 0 ? step / steps : 0.0f;
+                renderer.DrawRect({from.x + (to.x - from.x) * t - edge, from.y + (to.y - from.y) * t - edge,
+                                   edge * 2, edge * 2}, tick);
+            }
+        };
+        stroke({box.x + size * 0.24f, box.y + size * 0.52f}, {box.x + size * 0.42f, box.y + size * 0.70f});
+        stroke({box.x + size * 0.42f, box.y + size * 0.70f}, {box.x + size * 0.76f, box.y + size * 0.30f});
+    } else {
+        ink.a = static_cast<std::uint8_t>(ink.a * 0.85f);
+        renderer.DrawRoundedRect(box, 4, ink);
+        renderer.DrawRoundedRect({box.x + edge, box.y + edge, box.w - edge * 2, box.h - edge * 2},
+                                 std::max(1.0f, 4 - edge), {18, 18, 22, 235});
+    }
 }
 
 void Slider::SetRange(double minimum, double maximum, double step) {
@@ -182,6 +204,13 @@ void Slider::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
                                  255);
     else
         renderer.DrawRoundedRect(knob, knobSize * .5f, style.text);
+    // Keyboard and gamepad focus: a ring around the knob, plain to see.
+    if (FocusVisible()) {
+        const float ring = std::max(2.0f, knobSize * 0.12f);
+        renderer.DrawRoundedBorder({knob.x - ring * 2, knob.y - ring * 2, knob.w + ring * 4, knob.h + ring * 4},
+                                   ring, (knobSize + ring * 4) * .5f, style.focused.border.a > 0
+                                       ? style.focused.border : style.text);
+    }
 }
 
 OptionButton::OptionButton(std::string name) : Button({}, std::move(name)) {

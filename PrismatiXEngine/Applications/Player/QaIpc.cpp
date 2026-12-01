@@ -449,10 +449,24 @@ struct QaOps {
             } else if (name.starts_with("option.")) {
                 if (!value->is_number_integer() || !app.SetOption(name.substr(7), value->get<int>()))
                     Fail("PXQA1006", "option " + name.substr(7) + " was not changed");
+            } else if (name == "assumeFocused") {
+                // A journey drives a window that is usually behind others; a
+                // timed choice then counts down as if the window were in front.
+                app.m_qaAssumeFocused = Flag(*value);
+                return app.m_qaAssumeFocused;
             } else {
-                Fail("PXQA1007", "unknown setting '" + name + "'");
+                // Every other setting a screen or an extension may change
+                // (textScale, timedChoices, highContrast, windowWidth...).
+                const Variant converted = value->is_boolean() ? Variant(value->get<bool>())
+                    : value->is_number_integer() ? Variant(value->get<std::int64_t>())
+                    : value->is_number() ? Variant(value->get<double>())
+                    : value->is_string() ? Variant(value->get<std::string>()) : Variant();
+                if (!app.m_scriptServices.updateSetting || !app.m_scriptServices.updateSetting(name, converted))
+                    Fail("PXQA1007", "unknown setting '" + name + "' or a value it does not take");
+                if (!Settings(app).contains(name)) return *value;
             }
         }
+        if (name == "assumeFocused") return app.m_qaAssumeFocused;
         const Json all = Settings(app);
         if (name.starts_with("option.")) {
             if (!app.m_optionSpecs.contains(name.substr(7))) Fail("PXQA1007", "unknown option '" + name.substr(7) + "'");
@@ -554,6 +568,29 @@ struct QaOps {
         };
         const std::uint64_t now = SDL_GetTicks();
         if (op == "state") return State(app, true);
+        if (op == "rollbackStats") {
+            // What keeping the rollback ring in a save would cost: each step's
+            // save envelope (no backlog: the save has its own), and the time
+            // to write and read them all back.
+            Json steps = Json::array();
+            std::uint64_t bytes = 0;
+            std::vector<std::string> texts;
+            const auto start = SDL_GetTicksNS();
+            for (std::size_t index = 0; index < app.m_rollback.size(); ++index) {
+                auto text = progress::SerializeSaveEnvelope(app.m_rollback[index].checkpoint);
+                const std::size_t size = text ? text->size() : 0;
+                bytes += size;
+                steps.push_back(size);
+                if (text) texts.push_back(std::move(*text));
+            }
+            const auto written = SDL_GetTicksNS();
+            std::size_t parsed = 0;
+            for (const auto& text : texts) parsed += progress::ParseSaveEnvelope(text).has_value() ? 1 : 0;
+            const auto read = SDL_GetTicksNS();
+            return Json{{"steps", steps}, {"count", app.m_rollback.size()}, {"bytes", bytes},
+                        {"parsed", parsed}, {"serializeMs", static_cast<double>(written - start) / 1e6},
+                        {"parseMs", static_cast<double>(read - written) / 1e6}};
+        }
         if (op == "controls") {
             Json out = Json::array();
             if (app.m_ui.Root())
@@ -685,6 +722,8 @@ struct QaOps {
                         if (state == vn::VMState::WaitingClick && !app.m_session->Dialogue().Finished())
                             app.m_session->Dialogue().ShowAll();
                         if (!app.m_scriptServices.advanceDialogue()) break;
+                        // Every line a player could roll back to, as clicking does.
+                        app.RecordStorySteps();
                         int noFrames = 0;
                         if (ConditionHolds(app, condition, noFrames)) return done();
                     }

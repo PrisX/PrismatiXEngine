@@ -1,4 +1,5 @@
 #include "Applications/Player/PlayerAppInternal.h"
+#include "Applications/Player/PlayerBuiltinText.h"
 
 #include "Applications/Player/PlayerSupport.h"
 
@@ -250,6 +251,9 @@ ui::SettingsPresentation PlayerApp::SettingsUI() const {
     presentation.timedChoices = m_settings.timedChoices;
     presentation.language = m_settings.language;
     presentation.languages = m_supportedLocales;
+    // Each language by its own name (日本語, English), not its tag.
+    for (const auto& locale : m_supportedLocales)
+        presentation.languageNames.emplace_back(LanguageDisplayName(locale));
     return presentation;
 }
 

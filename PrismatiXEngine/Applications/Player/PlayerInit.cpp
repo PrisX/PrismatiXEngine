@@ -249,6 +249,8 @@ void PlayerApp::ApplyStartupSettings() {
 void PlayerApp::ConnectSessionAndUi() {
     m_session = std::make_unique<RuntimeSession>(RuntimeSession::Services{
         m_runtime.VFS(), m_runtime.Audio(), m_runtime.Renderer(), m_runtime.Assets()});
+    // A development game plays on past a missing picture (a labelled stand-in).
+    m_session->SetMissingPicturesAllowed(m_boot.development);
     m_ui.SetTextRenderer(&m_runtime.Renderer());
     m_session->Variables().SetProfileWriteHandler(
         [this](const std::string_view name, const vn::Value& value) {
@@ -1058,7 +1060,16 @@ bool PlayerApp::LoadGameCatalog() {
             return m_runtime.VFS().ReadText(std::string(uri));
         },
         [this](const std::string_view uri) {
-            return m_runtime.VFS().Exists(std::string(uri));
+            if (m_runtime.VFS().Exists(std::string(uri))) return true;
+            // A development game draws a missing expression picture as a
+            // labelled stand-in (Stage::MissingPicture) instead of refusing to
+            // start; a shipped game was refused it at build time.
+            if (m_boot.development && (uri.ends_with(".png") || uri.ends_with(".jpg") || uri.ends_with(".jpeg") ||
+                                       uri.ends_with(".webp") || uri.ends_with(".avif"))) {
+                PX_LOG_WARN("Player: picture {} is missing; a labelled stand-in shows in its place", uri);
+                return true;
+            }
+            return false;
         },
         characterResourcesDeclared);
     if (!characterResources) return false;

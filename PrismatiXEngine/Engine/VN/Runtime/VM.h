@@ -408,6 +408,14 @@ public:
     void SetFastForward(bool enabled);
     [[nodiscard]] bool FastForward() const { return m_fastForward; }
     [[nodiscard]] VMRunResult LastRunResult() const { return m_lastRunResult; }
+    // The last time the Story stopped itself (PXRUNTIME7311, a loop that
+    // never shows anything), for a development host to show the author.
+    struct StoryStop {
+        std::string code, message, details, path;
+        int line = 0;
+        std::uint64_t serial = 0;
+    };
+    [[nodiscard]] const std::optional<StoryStop>& LastStop() const { return m_lastStop; }
     // The Story's random generator. A new VM seeds it from the system; tests
     // and QA seed it for reproducible draws.
     void SeedRandom(std::uint64_t seed) {
@@ -577,6 +585,7 @@ private:
     std::uint64_t m_instructionsWithoutObservableYield = 0;
     // Where the last jump back went since the story last waited; -1: none.
     int m_loopHead = -1;
+    std::optional<StoryStop> m_lastStop;
     VMRunResult m_lastRunResult{};
     std::function<bool(const Command&, bool)> m_executionSafetyHook;
     std::function<void(diag::Diagnostic&, const Command&)>

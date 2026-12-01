@@ -238,8 +238,9 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
         sourceMapPath,
         runtimeProgram ? runtimeProgram->documentId : std::string{});
 
-    PublishLocaleStrings();
     m_settings.language = std::move(locale);
+    // After the language is set: the stock screens' words follow it.
+    PublishLocaleStrings();
     m_session->VM().SetCharacterLocale(m_settings.language);
     m_script = runtimePath;
     // At boot too: the story loads while the rest of the game boots, once the
@@ -256,6 +257,10 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
     // Controls without a font use the locale's first font unless the project
     // chose one (player.uiFont), so a game need not ship the stock UI font.
     if (!fontChain.empty() && !m_uiFontAuthored) (void)m_ui.SetDefaultFont(fontChain.front());
+    // A development (or QA) game draws a missing picture as a labelled
+    // stand-in; a shipped game never has one (build and pack refuse it).
+    m_session->Stage().SetMissingPicturePlaceholders(m_boot.development || m_qa != nullptr,
+                                                     fontChain.empty() ? std::string{} : fontChain.front());
     m_runtime.Renderer().SetTextLocale(m_settings.language,
                                        std::move(fontChain));
     // Locale and font-chain changes invalidate both render and measurement
@@ -310,6 +315,12 @@ void PlayerApp::PublishLocaleStrings() {
     for (const auto& path : m_uiStringPaths)
         if (!m_langTable.contains(path.substr(std::string_view("strings.").size())))
             (void)m_ui.UpdateUiData(path, Variant(std::string{}));
+    // The stock screens in the player's language; a project's locale string
+    // `ui.<key>` replaces the engine's wording.
+    m_ui.SetStockTextLocale(m_settings.language, [this](const std::string_view key) {
+        const auto found = m_langTable.find("ui." + std::string(key));
+        return found == m_langTable.end() ? std::string{} : found->second;
+    });
 }
 
 }  // namespace px::player

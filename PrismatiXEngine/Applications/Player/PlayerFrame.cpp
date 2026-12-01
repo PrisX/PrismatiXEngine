@@ -256,6 +256,8 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     };
 
     bool advancedByClick = false;
+    // A Story [link] under the pointer lights up.
+    (void)m_ui.HoverTextLink({input.MouseX(), input.MouseY()});
     // A click on a Story [link] in the message follows it instead of going on.
     const auto followedLink = [this, &input]() {
         if (!input.LeftClick()) return false;
@@ -337,6 +339,8 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         for (int line = 0; line < kMaxSkipLinesPerFrame; ++line) {
             if (!m_session->Dialogue().Finished()) m_session->Dialogue().ShowAll();
             advanceDialogue();
+            // Each skipped line is its own rollback step.
+            RecordStorySteps();
             if (!skippableWait() ||
                 !m_session->Routes().CurrentModalRoute().empty() ||
                 SDL_GetTicksNS() - skipStart >= kSkipBudgetNs)
@@ -371,7 +375,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         // for them: the countdown holds while the window is unfocused and
         // while a mobile app is in the background.
         m_session->VM().SetChoiceTimeoutHeld(
-            m_runtime.GetWindow().Presence() != platform::WindowPresence::Focused ||
+            (m_runtime.GetWindow().Presence() != platform::WindowPresence::Focused && !m_qaAssumeFocused) ||
             m_runtime.Lifecycle().Suspended());
         m_session->Update(now, dt);
     }
@@ -389,6 +393,27 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     }
     syncChoiceTexts();
 
+    // A Story that stopped itself (PXRUNTIME7311) says so on screen in a
+    // development or QA game, where the author is the one playing: what, the
+    // line to look at and what to do, instead of an empty message window.
+    const auto& stop = m_session->VM().LastStop();
+    const bool stoppedHere = (m_qa != nullptr || m_boot.development) && stop &&
+                             stop->serial != m_shownStorySerial &&
+                             m_session->VM().State() == vn::VMState::Finished;
+    if (stoppedHere) {
+        m_shownStorySerial = stop->serial;
+        m_storyEndHandled = true;
+        m_storyHudVisible = true;
+        const std::string where = stop->path.empty() ? std::string{}
+            : "  (" + stop->path + (stop->line > 0 ? ":" + std::to_string(stop->line) : std::string{}) + ")";
+        // Shown as written: `[break]` in the advice is text, not a tag.
+        std::string shown = stop->message + where + "\n" + stop->details;
+        for (std::size_t at = shown.find('['); at != std::string::npos; at = shown.find('[', at + 2))
+            shown.insert(at, 1, '[');
+        m_session->Dialogue().SetText(stop->code, shown, 0, {255, 220, 200, 255}, {0, 0, 0, 255});
+        PX_LOG_ERROR("Story stopped: {} {}{}", stop->code, stop->message, where);
+    }
+
     // The Story reached its end: player.navigation.afterStoryEnd decides what
     // follows (by default nothing, and the last line stays on screen).
     if (m_session->VM().State() != vn::VMState::Finished) {
@@ -403,44 +428,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     }
 
     PublishCollectionVariables(false);
-    // New dialogue lines feed the NVL page and the rollback ring.
-    const std::uint64_t backlogSequence = m_session->Backlog().LastSequence();
-    if (backlogSequence > m_lastBacklogSequence) {
-        m_storyHudVisible = true;
-        const vn::BacklogEntry* latestEntry = nullptr;
-        const vn::BacklogEntry* firstEntry = nullptr;
-        for (const vn::BacklogEntry& e :
-             m_session->Backlog().EntriesAfter(m_lastBacklogSequence)) {
-            latestEntry = &e;
-            if (!firstEntry) firstEntry = &e;
-            if (m_nvlMode && !e.isChoice && e.continues && !m_nvlLines.empty()) {
-                // An [extend] line goes on in the page's last line; it is
-                // kept as its own part, so a language switch can rebuild it.
-                m_nvlLines.push_back(e);
-            } else if (m_nvlMode && !e.isChoice) {
-                // A line that no longer fits the page starts the next one.
-                std::vector<std::string> page;
-                for (const auto& line : NvlPageLines(m_nvlLines)) page.push_back(NvlLineText(line.speaker, line.text));
-                page.push_back(NvlLineText(e.speaker, e.text));
-                if (!m_nvlLines.empty() && !m_ui.NvlPageFits(page)) m_nvlLines.clear();
-                m_nvlLines.push_back(e);
-            }
-            if (m_settings.selfVoicing && !e.isChoice)
-                m_speech.Speak(e.speaker.empty() ? e.text : e.speaker + ". " + e.text);
-        }
-        if (latestEntry) {
-            const diag::ScopedFramePhase profiled(diag::FramePhase::Logic);
-            diag::FrameProfiler::Instance().Note("rollback-snapshot");
-            if (auto snapshot = MakeSnapshot(/*includeBacklog=*/false)) {
-                // A line that goes on by itself ([nw]) is one step with the
-                // line it flows into (RollbackHistory).
-                const bool flowsOn = snapshot->dialogue.state.advanceAtEnd;
-                m_rollback.Record(std::move(*snapshot), firstEntry->sequence, latestEntry->sequence,
-                                  flowsOn, !firstEntry->isChoice);
-            }
-        }
-        m_lastBacklogSequence = backlogSequence;
-    }
+    RecordStorySteps();
 
     RenderStageWithScripts();
 
@@ -490,6 +478,47 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         m_saveRequested = false;
     }
 
+}
+
+// New dialogue lines feed the NVL page and the rollback ring. Called after
+// every line skip or a QA advance passes, not only once a frame: each line
+// is its own rollback step however many lines one frame goes through.
+void PlayerApp::RecordStorySteps() {
+    const std::uint64_t backlogSequence = m_session->Backlog().LastSequence();
+    if (backlogSequence <= m_lastBacklogSequence) return;
+    m_storyHudVisible = true;
+    const vn::BacklogEntry* latestEntry = nullptr;
+    const vn::BacklogEntry* firstEntry = nullptr;
+    for (const vn::BacklogEntry& e : m_session->Backlog().EntriesAfter(m_lastBacklogSequence)) {
+        latestEntry = &e;
+        if (!firstEntry) firstEntry = &e;
+        if (m_nvlMode && !e.isChoice && e.continues && !m_nvlLines.empty()) {
+            // An [extend] line goes on in the page's last line; it is
+            // kept as its own part, so a language switch can rebuild it.
+            m_nvlLines.push_back(e);
+        } else if (m_nvlMode && !e.isChoice) {
+            // A line that no longer fits the page starts the next one.
+            std::vector<std::string> page;
+            for (const auto& line : NvlPageLines(m_nvlLines)) page.push_back(NvlLineText(line.speaker, line.text));
+            page.push_back(NvlLineText(e.speaker, e.text));
+            if (!m_nvlLines.empty() && !m_ui.NvlPageFits(page)) m_nvlLines.clear();
+            m_nvlLines.push_back(e);
+        }
+        if (m_settings.selfVoicing && !e.isChoice && !m_session->VM().FastForward())
+            m_speech.Speak(e.speaker.empty() ? e.text : e.speaker + ". " + e.text);
+    }
+    if (latestEntry) {
+        const diag::ScopedFramePhase profiled(diag::FramePhase::Logic);
+        diag::FrameProfiler::Instance().Note("rollback-snapshot");
+        if (auto snapshot = MakeSnapshot(/*includeBacklog=*/false)) {
+            // A line that goes on by itself ([nw]) is one step with the
+            // line it flows into (RollbackHistory).
+            const bool flowsOn = snapshot->dialogue.state.advanceAtEnd;
+            m_rollback.Record(std::move(*snapshot), firstEntry->sequence, latestEntry->sequence,
+                              flowsOn, !firstEntry->isChoice);
+        }
+    }
+    m_lastBacklogSequence = backlogSequence;
 }
 
 }  // namespace px::player

@@ -13,7 +13,11 @@ bool PreviewHost::LoadCharacterCatalog(px::Runtime& runtime, px::vn::GameCatalog
     }
     const auto characterResources = catalog.LoadCharacterResources(
         *projectManifest, [&runtime](const std::string_view uri) { return runtime.VFS().ReadText(std::string(uri)); },
-        [&runtime](const std::string_view uri) { return runtime.VFS().Exists(std::string(uri)); },
+        // The Preview draws a missing expression picture as a labelled stand-in.
+        [&runtime](const std::string_view uri) {
+            return runtime.VFS().Exists(std::string(uri)) || uri.ends_with(".png") || uri.ends_with(".jpg") ||
+                   uri.ends_with(".jpeg") || uri.ends_with(".webp") || uri.ends_with(".avif");
+        },
         characterResourcesDeclared);
     if (!characterResources) {
         m_runtimeStartupErrorCode = characterResources.Diagnostics().empty() ? "invalid-character-resources" : characterResources.Diagnostics().front().code;
@@ -365,7 +369,11 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
             fonts.push_back(font);
         }
     }
+    // The Preview is where an author writes before the art exists: a missing
+    // picture is a labelled stand-in.
+    session->Stage().SetMissingPicturePlaceholders(true, fonts.empty() ? std::string{} : fonts.front());
     runtime->Renderer().SetTextLocale(locale, std::move(fonts));
+    m_hud.SetStockTextLocale(locale);
     session->VM().SetCharacterLocale(locale);
     session->VM().SetTextFilter([strings = std::move(strings)](const std::string& id, const std::string& fallback) {
         const auto found = strings.find(id);

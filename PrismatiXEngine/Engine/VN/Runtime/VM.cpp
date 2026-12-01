@@ -459,6 +459,9 @@ VMRunResult VM::RunSlice(const std::size_t maxInstructions) {
                                     : "Show a line, a choice or a [wait] between these steps, or split the work "
                                       "so that something is shown in between."};
                 ApplyDiagnosticSource(diagnostic, stalled);
+                m_lastStop = StoryStop{diagnostic.code, diagnostic.message, diagnostic.details,
+                                       diagnostic.source.path, diagnostic.source.line,
+                                       m_lastStop ? m_lastStop->serial + 1 : 1};
                 diag::Emit(std::move(diagnostic));
                 m_state = VMState::Finished;
                 return finishSlice(VMRunStatus::Faulted, true);

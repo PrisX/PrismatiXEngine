@@ -134,7 +134,11 @@ void Stage::Render() {
                                       const std::string& path) {
         Rect empty;
         float sourceWidth=0.0f,sourceHeight=0.0f;
-        if(const auto* portrait=ResolveLayeredPortrait(path)){
+        if(MissingPicture(path)){
+            // A standing figure's frame: nine tenths of the stage high.
+            sourceHeight=static_cast<float>(logicalH)*0.9f/std::max(0.01f,actor.scale);
+            sourceWidth=sourceHeight*0.42f;
+        }else if(const auto* portrait=ResolveLayeredPortrait(path)){
             sourceWidth=portrait->width;
             sourceHeight=portrait->height;
         }else{
@@ -267,9 +271,13 @@ void Stage::Render() {
                                      const std::size_t firstLayer = 0,
                                      const std::size_t layerLimit =
                                          (std::numeric_limits<std::size_t>::max)()) {
-        const LayeredPortrait* portrait=ResolveLayeredPortrait(path);
+        const bool missing=MissingPicture(path);
+        const LayeredPortrait* portrait=missing?nullptr:ResolveLayeredPortrait(path);
         float sourceWidth=0.0f,sourceHeight=0.0f;
-        if(portrait){
+        if(missing){
+            sourceHeight=static_cast<float>(logicalH)*0.9f/std::max(0.01f,actor.scale);
+            sourceWidth=sourceHeight*0.42f;
+        }else if(portrait){
             sourceWidth=portrait->width;
             sourceHeight=portrait->height;
         }else{
@@ -334,6 +342,8 @@ void Stage::Render() {
                 drawFrame(layer.blink,BlinkFrame(actor.blinkTime,layer.blink.size()));
                 drawFrame(layer.mouth,actor.mouthFrame);
             }
+        }else if(missing){
+            DrawMissingPicture(local,path,static_cast<std::uint8_t>(combinedAlpha));
         }else{
             m_renderer.DrawImage(path,local,
                 static_cast<std::uint8_t>(combinedAlpha));

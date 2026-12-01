@@ -558,7 +558,13 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
         if (!piece.empty() && run < runs.size()) {
             const float width = clusters[last].bounds.x + clusters[last].bounds.w - head.bounds.x;
             const float left = origin.x + shiftOf(head.line) + head.bounds.x;
-            const Color color = styleRuns[run].style.color.value_or(baseColor);
+            const bool hoveredLink = !styleRuns[run].style.link.empty() && styleRuns[run].style.link == m_hoveredLink;
+            Color color = styleRuns[run].style.color.value_or(baseColor);
+            // A link under the pointer lights up toward white.
+            if (hoveredLink)
+                color = {static_cast<std::uint8_t>(color.r + (255 - color.r) / 2),
+                         static_cast<std::uint8_t>(color.g + (255 - color.g) / 2),
+                         static_cast<std::uint8_t>(color.b + (255 - color.b) / 2), color.a};
             renderer.DrawTextInRect(piece,
                 {left, origin.y + head.bounds.y,
                  width + static_cast<float>(runs[run].size), head.bounds.h},
@@ -573,7 +579,8 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
                 const float thickness = std::max(1.0f, std::round(static_cast<float>(runs[run].size) / 16.0f));
                 const float top = origin.y + head.bounds.y;
                 if (runStyle.underline && shown > 0.0f)
-                    renderer.DrawRect({left, std::round(top + head.bounds.h * 0.92f), shown, thickness}, color);
+                    renderer.DrawRect({left, std::round(top + head.bounds.h * 0.92f), shown,
+                                       hoveredLink ? thickness * 2.0f : thickness}, color);
                 if (runStyle.strike && shown > 0.0f)
                     renderer.DrawRect({left, std::round(top + head.bounds.h * 0.55f), shown, thickness}, color);
                 if (!runStyle.link.empty() && shown > 0.0f)
@@ -582,6 +589,9 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
         }
         first = last + 1;
     }
+    // Where the last reading on each line ends: a reading wider than its base
+    // (ちゅう over 注) moves right rather than run into the one before it.
+    std::vector<float> readingEnd;
     for (const auto& ruby : m_ruby) {
         // A typewriter reveal shows a prefix of the text; a reading is drawn
         // only once its whole base is visible.
@@ -598,8 +608,13 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
                 line = cluster.line;
                 break;
             }
+        float readingLeft = origin.x + shiftOf(line) + base.x + base.w * 0.5f - reading.x * 0.5f;
+        const auto lineIndex = static_cast<std::size_t>(std::max(0, line));
+        if (readingEnd.size() <= lineIndex) readingEnd.resize(lineIndex + 1, -1e9f);
+        readingLeft = std::max(readingLeft, readingEnd[lineIndex] + 1.0f);
+        readingEnd[lineIndex] = readingLeft + reading.x;
         renderer.DrawTextInRect(ruby.reading,
-            {origin.x + shiftOf(line) + base.x + base.w * 0.5f - reading.x * 0.5f,
+            {readingLeft,
              origin.y + base.y - static_cast<float>(rubySize), reading.x + 2.0f,
              static_cast<float>(rubySize) * 1.5f},
             runs[run].fontPath, rubySize, styleRuns[run].style.color.value_or(baseColor),
@@ -607,6 +622,65 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
             255, OutlineSize(), OutlineColor(), false, {}, runEffects(run));
     }
     renderer.PopClip();
+}
+
+void widgets::DrawStyledCaption(graphics::Renderer2D& renderer, const text::RichText& parsed, const Rect area,
+                                const std::string& font, const int size, const Color color,
+                                const HorizontalTextAlignment alignment) {
+    const std::string& plain = parsed.plain;
+    const auto styleRuns = RunsOver(parsed.runs, plain.size());
+    const auto runs = FontRuns(styleRuns, font, size);
+    const auto layout = renderer.LayoutTextRuns(plain, runs, std::max(1, static_cast<int>(std::floor(area.w))));
+    std::vector<float> lineWidth;
+    for (const auto& cluster : layout.Clusters()) {
+        const auto line = static_cast<std::size_t>(cluster.line);
+        if (lineWidth.size() <= line) lineWidth.resize(line + 1, 0.0f);
+        lineWidth[line] = std::max(lineWidth[line], cluster.bounds.x + cluster.bounds.w);
+    }
+    const auto shiftOf = [&](const int line) {
+        const float width = static_cast<std::size_t>(line) < lineWidth.size()
+                                ? lineWidth[static_cast<std::size_t>(line)] : 0.0f;
+        return alignment == HorizontalTextAlignment::Center ? (area.w - width) * 0.5f
+             : alignment == HorizontalTextAlignment::Right ? area.w - width : 0.0f;
+    };
+    const Vec2 origin{area.x, area.y + (area.h - layout.Size().y) * 0.5f +
+                                  renderer.OpticalCenterOffset(plain, font, size)};
+    const auto runAt = [&](const std::size_t byte) {
+        for (std::size_t index = 0; index < styleRuns.size(); ++index)
+            if (byte >= styleRuns[index].byteStart && byte < styleRuns[index].byteStart + styleRuns[index].byteLength)
+                return index;
+        return styleRuns.size() - 1;
+    };
+    const auto& clusters = layout.Clusters();
+    for (std::size_t first = 0; first < clusters.size();) {
+        const std::size_t run = runAt(clusters[first].byteStart);
+        std::size_t last = first;
+        while (last + 1 < clusters.size() && clusters[last + 1].line == clusters[first].line &&
+               runAt(clusters[last + 1].byteStart) == run)
+            ++last;
+        const auto& head = clusters[first];
+        std::string piece = plain.substr(head.byteStart,
+                                         clusters[last].byteStart + clusters[last].byteLength - head.byteStart);
+        std::erase(piece, '\n');
+        if (!piece.empty() && run < runs.size()) {
+            const float width = clusters[last].bounds.x + clusters[last].bounds.w - head.bounds.x;
+            const float left = origin.x + shiftOf(head.line) + head.bounds.x;
+            const float top = origin.y + head.bounds.y;
+            const auto& style = styleRuns[run].style;
+            // A run's own [color] keeps the caption's opacity (a greyed-out option stays greyed).
+            Color ink = color;
+            if (style.color)
+                ink = {style.color->r, style.color->g, style.color->b,
+                       static_cast<std::uint8_t>(style.color->a * color.a / 255)};
+            renderer.DrawTextInRect(piece, {left, top, width + static_cast<float>(runs[run].size), head.bounds.h},
+                                    runs[run].fontPath, runs[run].size, ink, graphics::HorizontalAlignment::Left,
+                                    graphics::VerticalAlignment::Top, false);
+            const float thickness = std::max(1.5f, std::round(static_cast<float>(runs[run].size) / 14.0f));
+            if (style.underline) renderer.DrawRect({left, std::round(top + head.bounds.h * 0.92f), width, thickness}, ink);
+            if (style.strike) renderer.DrawRect({left, std::round(top + head.bounds.h * 0.55f), width, thickness}, ink);
+        }
+        first = last + 1;
+    }
 }
 
 TextEdit::TextEdit(std::string text, std::string name)

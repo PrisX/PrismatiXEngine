@@ -60,10 +60,10 @@ bool IsValidPropertyPath(std::string_view path) {
     for (char c : path) {
         if (c == '.') { if (segmentStart) return false; segmentStart = true; continue; }
         const unsigned char ch = static_cast<unsigned char>(c);
-        if (segmentStart) {
-            if (!(std::isalpha(ch) || c == '_')) return false;
-            segmentStart = false;
-        } else if (!(std::isalnum(ch) || c == '_')) return false;
+        // Story names are words in any language (vars.所持品.items) and may
+        // start with a digit: UTF-8 bytes past ASCII are name characters.
+        if (!(std::isalnum(ch) || c == '_' || ch >= 0x80)) return false;
+        segmentStart = false;
     }
     return !segmentStart;
 }

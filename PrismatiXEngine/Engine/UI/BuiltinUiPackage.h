@@ -19,4 +19,8 @@ struct BuiltinUiEntry {
 [[nodiscard]] std::vector<BuiltinUiEntry> CreateBuiltinUiPackage(int width = 1280,
                                                                  int height = 720);
 
+// The stock screens' words: each label binds its text to `stockText.<key>`
+// (a key of kStockTexts, StockText.h), which GalgameUI::SetStockTextLocale
+// writes in the locale's language.
+
 }  // namespace px::ui

@@ -317,6 +317,8 @@ private:
     // Returns true when it consumed the frame (a movie is on screen).
     bool VideoFrame(float dt);
     void PublishLocaleStrings();
+    // The lines the Story showed since the last call: NVL page and one rollback step each.
+    void RecordStorySteps();
     bool ApplyPlayerSettings(const nlohmann::json& settings);
     // QA IPC (QaIpc.cpp): PrismatiXPlayerQA answers test requests at the
     // start of each frame; both are empty in the shipped Player.
@@ -619,6 +621,10 @@ private:
     std::atomic<bool> m_ownerProcessExited{false};
     std::unique_ptr<platform::ProcessExitWatch> m_ownerProcessWatch;
     std::unique_ptr<QaSession> m_qa;
+    // QA `setting assumeFocused`: a timed choice counts down although the window is behind.
+    bool m_qaAssumeFocused = false;
+    // The VM::LastStop already shown to the author.
+    std::uint64_t m_shownStorySerial = 0;
     // player.framePacing (docs/shipping.md, Frame rate and power).
     platform::FramePacingSettings m_framePacing;
     accessibility::SpeechService m_speech;

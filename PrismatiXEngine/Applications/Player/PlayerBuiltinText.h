@@ -4,18 +4,25 @@
 // ships, chosen by the active locale's language. A project's locale `strings`
 // with the same key replace it (PlayerApp::PlayerText).
 
-#include <algorithm>
+#include "Engine/Text/LanguageTag.h"
+#include "Engine/UI/StockText.h"
+
 #include <array>
-#include <cctype>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace px::player {
 
 namespace builtin_text {
 
-enum Language : std::size_t { kEnglish, kTraditionalChinese, kSimplifiedChinese, kJapanese, kLanguages };
+using Language = px::language::Language;
+using px::language::kEnglish;
+using px::language::kJapanese;
+using px::language::kLanguages;
+using px::language::kSimplifiedChinese;
+using px::language::kTraditionalChinese;
+using px::language::LanguageOf;
+using px::language::Lower;
 
 struct BuiltinText {
     std::string_view key;
@@ -56,50 +63,29 @@ constexpr BuiltinText kTexts[] = {
       "文字以這個速度出現，自動模式會在句尾停留這麼久。",
       "文字以这个速度出现，自动模式会在句尾停留这么久。",
       "文字はこの速さで表示され、オートモードでは文末でこれだけ待ちます。"}},
+    {"player.webLinkBlocked",
+     {"This link opens a web page, which this game does not allow.",
+      "這個連結會開啟網頁，但這款遊戲不允許開啟網頁。",
+      "这个链接会打开网页，但这款游戏不允许打开网页。",
+      "このリンクはウェブページを開きますが、このゲームでは開けません。"}},
+    {"player.webLinkOpened",
+     {"Opened in your browser.", "已在瀏覽器中開啟。", "已在浏览器中打开。", "ブラウザで開きました。"}},
 };
-
-inline std::string Lower(std::string_view value) {
-    std::string result(value);
-    std::ranges::transform(result, result.begin(),
-                           [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    std::ranges::replace(result, '_', '-');
-    return result;
-}
-
-// The language of a BCP 47 tag, as CLDR reads Chinese: the script subtag
-// wins (zh-Hant-*, Traditional; zh-Hans-*, Simplified, even zh-Hans-TW),
-// then the region (TW, HK, MO Traditional; CN, SG and the rest Simplified),
-// and the old Windows names zh-CHT and zh-CHS. Plain zh is Simplified, ja is
-// Japanese, and anything else reads English.
-inline Language LanguageOf(const std::string_view locale) {
-    const std::string tag = Lower(locale);
-    std::vector<std::string_view> parts;
-    for (std::size_t start = 0; start <= tag.size();) {
-        const std::size_t end = std::min(tag.find('-', start), tag.size());
-        parts.emplace_back(std::string_view(tag).substr(start, end - start));
-        start = end + 1;
-    }
-    if (parts.empty()) return kEnglish;
-    if (parts.front() == "ja") return kJapanese;
-    if (parts.front() != "zh") return kEnglish;
-    for (std::size_t index = 1; index < parts.size(); ++index) {
-        if (parts[index] == "hant" || parts[index] == "cht") return kTraditionalChinese;
-        if (parts[index] == "hans" || parts[index] == "chs") return kSimplifiedChinese;
-    }
-    for (std::size_t index = 1; index < parts.size(); ++index)
-        if (parts[index] == "tw" || parts[index] == "hk" || parts[index] == "mo") return kTraditionalChinese;
-    return kSimplifiedChinese;
-}
 
 }  // namespace builtin_text
 
 // The Player's own wording for `key` in the language of `locale` (zh-TW,
-// zh-CN, ja, else English); empty for a key it has none for.
+// zh-CN, ja, else English), the stock screens' words included (ui.<key>);
+// empty for a key it has none for.
 inline std::string_view BuiltinPlayerText(const std::string_view key, const std::string_view locale) {
     using namespace builtin_text;
     for (const auto& entry : kTexts)
         if (entry.key == key) return entry.text[LanguageOf(locale)];
+    if (key.starts_with("ui.")) return ui::StockText(key.substr(3), locale);
     return {};
 }
+
+// What a language list shows for `locale`: 繁體中文, 简体中文, 日本語, English...
+inline std::string LanguageDisplayName(const std::string_view locale) { return px::language::DisplayName(locale); }
 
 }  // namespace px::player

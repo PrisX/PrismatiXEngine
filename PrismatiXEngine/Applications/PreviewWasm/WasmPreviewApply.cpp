@@ -1,6 +1,7 @@
 // WasmPreview: applying and patching a compiled project (px_preview_apply,
 // px_preview_patch) and the performance preview it may carry.
 #include "Applications/PreviewWasm/WasmPreview.h"
+#include "Engine/Text/LanguageTag.h"
 
 namespace px::preview_wasm {
 
@@ -145,7 +146,9 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
         localizationTable = localized.TakeValue();
         m_previewSettings.language = localizationTable->locale;
         m_previewSettings.languages = {localizationTable->locale};
+        m_previewSettings.languageNames = {px::language::DisplayName(localizationTable->locale)};
         m_runtime.Renderer().SetTextLocale(localizationTable->locale);
+        m_hud.SetStockTextLocale(localizationTable->locale);
         m_session->VM().SetCharacterLocale(localizationTable->locale);
         if (!localizationTable->diagnostics.empty()) {
             Json diagnostics = Json::array();
@@ -180,8 +183,10 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
         // locale, its strings and its font chain.
         m_previewSettings.language = presentation.locale;
         m_previewSettings.languages = {presentation.locale};
+        m_previewSettings.languageNames = {px::language::DisplayName(presentation.locale)};
         m_runtime.Renderer().SetTextLocale(presentation.locale,
                                            presentation.fonts);
+        m_hud.SetStockTextLocale(presentation.locale);
         m_session->VM().SetCharacterLocale(presentation.locale);
         m_session->VM().SetTextFilter(
             [strings = presentation.strings](const std::string& id,

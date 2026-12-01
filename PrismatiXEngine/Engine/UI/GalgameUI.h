@@ -133,6 +133,9 @@ struct SettingsPresentation {
     bool timedChoices = true;
     std::string language;
     std::vector<std::string> languages;
+    // What the language list shows for each of `languages` (日本語, English);
+    // the tag itself where empty.
+    std::vector<std::string> languageNames;
 };
 
 class GalgameUI {
@@ -188,6 +191,9 @@ public:
     [[nodiscard]] bool NvlPageFits(const std::vector<std::string>& lines) const;
     // The Story [link=target] under `point` in the message or the NVL page.
     [[nodiscard]] std::string TextLinkAt(Vec2 point) const;
+    // Marks the Story [link] under the pointer as hovered (drawn brighter,
+    // with a heavier underline); returns its target, empty for none.
+    std::string HoverTextLink(Vec2 point);
     // One NVL page: lines separated by an empty line.
     [[nodiscard]] static std::string NvlPageMarkup(const std::vector<std::string>& lines);
     /** Current value and range of a Player option, or nullopt when undeclared. */
@@ -199,6 +205,10 @@ public:
     Status DefineUiData(std::string path, Variant value);
     /** Update host data after boot; declared UI values are checked before commit. */
     Status UpdateUiData(std::string_view path, const Variant& value);
+    // The stock screens' words (StockText.h) in the language of `locale`;
+    // `override` may give a project's own wording for a key (empty: none).
+    void SetStockTextLocale(std::string_view locale,
+                            const std::function<std::string(std::string_view key)>& override = {});
     [[nodiscard]] Result<Variant> ReadUiData(std::string_view path) const {
         return m_viewModel.Read(path);
     }

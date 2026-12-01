@@ -37,6 +37,16 @@ public:
     Stage(graphics::Renderer2D& renderer, graphics::AssetCache& assets);
     ~Stage();
 
+    // Development games and Previews: a background or character picture that
+    // is not there is drawn as a neutral stand-in with its name (in `font`),
+    // where the picture would stand, so staging can be rehearsed before the
+    // art exists. A shipped game never needs it: build and pack refuse a
+    // missing picture.
+    void SetMissingPicturePlaceholders(bool enabled, std::string font) {
+        m_missingPlaceholders = enabled;
+        m_placeholderFont = std::move(font);
+    }
+
     // Explicit framing of an image. `x`,`y` place its top-left corner as if
     // at zoom 1; zoom and rotation (degrees) apply about the anchor, given in
     // image pixels, or about the image centre when not anchored. This is the
@@ -539,6 +549,13 @@ private:
     };
 
     [[nodiscard]] float SlotCenterX(int slot) const;
+    // A picture missing while the author writes (a `PrismatiX-missing/<name>`
+    // reference the compiler kept, or any file that is not there when
+    // placeholders are on): drawn as a stand-in labelled with its name.
+    [[nodiscard]] bool MissingPicture(const std::string& path) const;
+    void DrawMissingPicture(const Rect& area, const std::string& path, std::uint8_t alpha);
+    bool m_missingPlaceholders = false;
+    std::string m_placeholderFont;
     void DrawBackgroundImage(const std::string& path,
                              const std::optional<Placement>& placement,
                              std::uint8_t alpha, const ActorPose* action = nullptr);

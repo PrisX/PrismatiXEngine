@@ -5,6 +5,7 @@
 #include "Engine/UI/GalgameUIInternal.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/BuiltinUiPackage.h"
+#include "Engine/UI/StockText.h"
 #include "Engine/UI/Actions/BuiltInActionProvider.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
@@ -146,9 +147,16 @@ GalgameUI::GalgameUI() {
     // an earlier point after a game update.
     (void)m_viewModel.Define("notice.text", Variant(std::string{}), true);
     (void)m_viewModel.Define("title.confirm.visible", Variant(false), true);
+    // The last text link clicked ([link tips:…] and friends), for a TIPS screen.
+    for (const char* property : {"target", "kind", "value"})
+        (void)m_viewModel.Define(std::string("link.") + property, Variant(std::string{}), true);
     // Story [input]: the HUD's TextInput panel and its prompt.
     (void)m_viewModel.Define("input.visible", Variant(false), true);
     (void)m_viewModel.Define("input.prompt", Variant(std::string{}), true);
+    // The stock screens' words, in English until a host names its locale.
+    for (const auto& entry : kStockTexts)
+        (void)m_viewModel.Define("stockText." + std::string(entry.key), Variant(std::string{}), true);
+    SetStockTextLocale("en");
     for (const char* property : {"visible", "reset", "exit"})
         (void)m_viewModel.Define(
             std::string("system.confirm.") + property, Variant(false), true);
@@ -227,6 +235,15 @@ Status GalgameUI::DefineUiData(std::string path, Variant value) {
     const Status defined = m_viewModel.Define(path, std::move(value), true);
     if (defined) m_hostData.push_back(std::move(path));
     return defined;
+}
+
+void GalgameUI::SetStockTextLocale(const std::string_view locale,
+                                   const std::function<std::string(std::string_view key)>& override) {
+    for (const auto& entry : kStockTexts) {
+        std::string text = override ? override(entry.key) : std::string{};
+        if (text.empty()) text = std::string(StockText(entry.key, locale));
+        (void)m_viewModel.Write("stockText." + std::string(entry.key), Variant(std::move(text)));
+    }
 }
 
 Status GalgameUI::UpdateUiData(const std::string_view path,
@@ -763,6 +780,18 @@ std::string GalgameUI::TextLinkAt(const Vec2 point) const {
         }
     }
     return {};
+}
+
+std::string GalgameUI::HoverTextLink(const Vec2 point) {
+    std::string hovered;
+    for (Label* label : {m_dialogue, m_nvlText}) {
+        auto* rich = dynamic_cast<RichTextLabel*>(label);
+        if (!rich) continue;
+        const std::string link = rich->IsVisibleInTree() && hovered.empty() ? rich->LinkAt(point) : std::string{};
+        rich->SetHoveredLink(link);
+        if (!link.empty()) hovered = link;
+    }
+    return hovered;
 }
 
 bool GalgameUI::NvlPageFits(const std::vector<std::string>& lines) const {

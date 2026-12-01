@@ -154,9 +154,18 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
         --current;
     std::optional<vn::DialogueSnapshot> dialogue;
     std::string dialogueSpeaker;
-    if (current >= 0 && current < static_cast<int>(candidate->code.size()) &&
-        !state.dialogue.state.fullText.empty()) {
-        const auto& command = candidate->code[static_cast<std::size_t>(current)];
+    // While a choice waits the program counter is at the options; the line on
+    // screen above them is the last one the backlog records.
+    const vn::Command* shownLine = nullptr;
+    if (current >= 0 && current < static_cast<int>(candidate->code.size()))
+        shownLine = &candidate->code[static_cast<std::size_t>(current)];
+    if ((!shownLine || shownLine->type != "say") && state.vm.state == vn::VMState::WaitingChoice) {
+        const auto said = std::find_if(entries.rbegin(), entries.rend(),
+                                       [](const vn::BacklogEntry& entry) { return !entry.isChoice; });
+        if (said != entries.rend()) shownLine = FindOperation(*candidate, said->operationId);
+    }
+    if (shownLine && !state.dialogue.state.fullText.empty()) {
+        const auto& command = *shownLine;
         if (command.type == "say") {
             std::vector<const vn::Command*> parts{&command};
             if (state.dialogue.state.extendedFrom > 0) {

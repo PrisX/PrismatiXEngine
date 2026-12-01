@@ -648,15 +648,20 @@ Status GalgameUI::ShowSettings(const SettingsPresentation& s) {
             [this](bool changed) { Emit("set.selfvoicing.value", changed ? "true" : "false"); });
     }
     if (auto* value = galgame::FindNamed<OptionButton>(m_context.Root(), "Language")) {
-        value->SetOptions(s.languages);
+        // The list shows each language by its own name (日本語, English), and
+        // chooses by its tag.
+        std::vector<std::string> shown;
+        for (std::size_t index = 0; index < s.languages.size(); ++index)
+            shown.push_back(index < s.languageNames.size() && !s.languageNames[index].empty()
+                                ? s.languageNames[index] : s.languages[index]);
+        value->SetOptions(std::move(shown));
         const auto selected = std::find(s.languages.begin(), s.languages.end(), s.language);
         value->SetSelected(selected == s.languages.end()
                                ? 0
                                : static_cast<int>(std::distance(s.languages.begin(), selected)));
-        value->SetOnActivated([this, value]() {
-            if (value->Selected() >= 0 &&
-                static_cast<std::size_t>(value->Selected()) < value->Options().size())
-                Emit("set.language.value", value->Options()[static_cast<std::size_t>(value->Selected())]);
+        value->SetOnActivated([this, value, tags = s.languages]() {
+            if (value->Selected() >= 0 && static_cast<std::size_t>(value->Selected()) < tags.size())
+                Emit("set.language.value", tags[static_cast<std::size_t>(value->Selected())]);
         });
     }
     return Status::Ok();

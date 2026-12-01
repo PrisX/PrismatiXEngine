@@ -74,11 +74,11 @@ Result<ProjectAssets> ParseProjectAssets(const std::string_view manifestText) {
     }
     if (manifestText.size() > kMaxProjectManifestBytes) {
         return Result<ProjectAssets>::Failure(ResourceRefError(
-            "PXRUNTIME7311", "project.pxproject exceeds the 16 MiB runtime asset contract limit", "project.pxproject"));
+            "PXRUNTIME7319", "project.pxproject exceeds the 16 MiB runtime asset contract limit", "project.pxproject"));
     }
     const Json manifest = Json::parse(manifestText, nullptr, false);
     if (manifest.is_discarded() || !manifest.is_object()) {
-        return Result<ProjectAssets>::Failure(ResourceRefError("PXRUNTIME7311", "project.pxproject is not valid JSON", "project.pxproject"));
+        return Result<ProjectAssets>::Failure(ResourceRefError("PXRUNTIME7319", "project.pxproject is not valid JSON", "project.pxproject"));
     }
     const auto format = manifest.find("format");
     if (format == manifest.end() || !format->is_string() || format->get_ref<const std::string&>() != "PrismatiXProject" || !IsRevisionOne(manifest)) {

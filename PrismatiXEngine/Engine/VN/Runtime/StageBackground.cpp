@@ -38,7 +38,8 @@ SDL_Surface* CoverStage(SDL_Surface* source, const int width, const int height) 
 }  // namespace
 
 bool Stage::BackgroundSettled(const std::string& path) {
-    if (path.empty() || m_assets.TextureSettled(path)) return true;
+    // A stand-in has nothing to decode.
+    if (path.empty() || path.starts_with("PrismatiX-missing/") || m_assets.TextureSettled(path)) return true;
     m_assets.PreloadTexture(path, graphics::AssetPreloadPriority::Critical);
     return m_assets.TextureSettled(path);
 }
@@ -104,9 +105,54 @@ void Stage::PlaceBackground(std::optional<Placement> placement,
     m_tweens.push_back(std::move(tween));
 }
 
+namespace {
+constexpr std::string_view kMissingPicturePrefix = "PrismatiX-missing/";
+}  // namespace
+
+bool Stage::MissingPicture(const std::string& path) const {
+    if (path.starts_with(kMissingPicturePrefix)) return true;
+    return m_missingPlaceholders && !path.empty() && !path.ends_with(".pxportrait") &&
+           !m_assets.ResourceExists(path);
+}
+
+// Neutral grey with a thin frame, a diagonal, and the picture's name: plainly
+// a stand-in, never mistaken for art.
+void Stage::DrawMissingPicture(const Rect& area, const std::string& path, const std::uint8_t alpha) {
+    const auto scaled = [alpha](const Color color) {
+        return Color{color.r, color.g, color.b, static_cast<std::uint8_t>(color.a * alpha / 255)};
+    };
+    m_renderer.DrawRect(area, scaled({58, 61, 68, 235}));
+    const float edge = std::max(2.0f, std::min(area.w, area.h) * 0.006f);
+    const Color line = scaled({150, 156, 168, 255});
+    m_renderer.DrawRect({area.x, area.y, area.w, edge}, line);
+    m_renderer.DrawRect({area.x, area.y + area.h - edge, area.w, edge}, line);
+    m_renderer.DrawRect({area.x, area.y, edge, area.h}, line);
+    m_renderer.DrawRect({area.x + area.w - edge, area.y, edge, area.h}, line);
+    const float steps = std::max(area.w, area.h) / 6.0f;
+    for (float step = 0; step < steps; step += 1.0f) {
+        const float t = step / steps;
+        m_renderer.DrawRect({area.x + area.w * t - 1.0f, area.y + area.h * t - 1.0f, 3.0f, 3.0f},
+                            scaled({120, 125, 136, 150}));
+    }
+    if (m_placeholderFont.empty()) return;
+    std::string name = path.starts_with(kMissingPicturePrefix) ? path.substr(kMissingPicturePrefix.size()) : path;
+    const int size = std::clamp(static_cast<int>(std::min(area.w, area.h) * 0.07f), 14, 40);
+    const Rect band{area.x + edge * 4, area.y + area.h * 0.42f, area.w - edge * 8, area.h * 0.16f};
+    m_renderer.DrawRect(band, scaled({30, 32, 36, 220}));
+    m_renderer.DrawTextInRect(name, band, m_placeholderFont, size, scaled({240, 240, 244, 255}),
+                              graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center, true);
+}
+
 void Stage::DrawBackgroundImage(const std::string& path,
                                 const std::optional<Placement>& placement,
                                 const std::uint8_t alpha, const ActorPose* action) {
+    if (MissingPicture(path)) {
+        // A stand-in covers the stage where the background would.
+        int width = 0, height = 0;
+        m_renderer.GetLogicalSize(width, height);
+        DrawMissingPicture({0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)}, path, alpha);
+        return;
+    }
     if (!placement) {
         // A fitted background covers the stage, so its action turns about
         // the stage centre.
@@ -291,6 +337,7 @@ void Stage::SetBackgroundRule(const std::string& newBgPath, const std::string& r
 }
 
 graphics::TextureHandle Stage::ReadyTexture(const std::string& path) {
+    if (path.starts_with("PrismatiX-missing/")) return {};
     if (!m_fastForward || m_assets.TextureSettled(path)) return m_assets.Texture(path);
     m_assets.PreloadTexture(path, graphics::AssetPreloadPriority::High);
     return {};

@@ -431,8 +431,15 @@ void PlayerApp::ActivateTextLink(const std::string& target) {
                                                             {"kind", Variant(kind)},
                                                             {"value", Variant(value)}});
     if (web) {
-        if (m_allowWebLinks) (void)SDL_OpenURL(target.c_str());
-        else PX_LOG_WARN("Player: a web link was not opened; set player.allowWebLinks to allow it");
+        // The player always sees what a web link did: opened, or why not.
+        if (!m_allowWebLinks) {
+            m_ui.ShowNotice(PlayerText("player.webLinkBlocked"));
+            PX_LOG_WARN("Player: a web link was not opened; set player.allowWebLinks to allow it");
+        } else if (SDL_OpenURL(target.c_str())) {
+            m_ui.ShowNotice(PlayerText("player.webLinkOpened"));
+        } else {
+            PX_LOG_WARN("Player: the browser could not open {}: {}", target, SDL_GetError());
+        }
     } else if (kind == "action") {
         const auto& handlers = ActionHandlers();
         if (const auto found = handlers.find(value); found != handlers.end())
