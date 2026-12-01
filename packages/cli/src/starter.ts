@@ -20,6 +20,13 @@ export interface StarterOptions {
    * plain title backdrop and a one-line Story to write over.
    */
   readonly empty?: boolean;
+  /**
+   * Start without the sample's art but with the built-in placeholder art
+   * (scripts/generate-placeholder-art.mjs, CC0): three backgrounds (room,
+   * street, sky) and two mannequins with four expressions each, to stage a
+   * story before any art exists. Implies `empty`.
+   */
+  readonly placeholderArt?: boolean;
   readonly npmRegistry?: string;
   readonly npmCache?: string;
   /**
@@ -385,6 +392,64 @@ async function emptyStarter(root: string, locale: string): Promise<void> {
     "`ASSET_PROVENANCE.md` records where the font and the startup screen's logo come from; add a section for each picture or sound you add."), "utf8");
 }
 
+const placeholderRoot = fileURLToPath(new URL("../../templates/placeholder", import.meta.url));
+
+const placeholderNames: Record<string, readonly [string, string]> = {
+  zh: ["人偶甲", "人偶乙"], ja: ["マネキンA", "マネキンB"], en: ["Mannequin A", "Mannequin B"],
+};
+const placeholderStory: Record<string, string> = {
+  zh: "; 還沒有圖也能先排戲：這些是內建的佔位圖，換成自己的圖時，只要改名字就好。\n*開始\n[bg room]\n" +
+    "[show 人偶甲 neutral left]\n@人偶甲 早安。\n[show 人偶乙 happy right]\n@人偶乙 今天也一起加油吧！\n[bg street duration=1s]\n" +
+    "@人偶甲[sad] 外面好像要下雨了……\n[end]\n",
+  ja: "; 絵がまだなくても演出を組めます。これは内蔵の仮素材です。自分の絵に替えるときは名前を変えるだけ。\n*はじまり\n[bg room]\n" +
+    "[show マネキンA neutral left]\n@マネキンA おはよう。\n[show マネキンB happy right]\n@マネキンB 今日もがんばろう！\n[bg street duration=1s]\n" +
+    "@マネキンA[sad] 外は雨になりそう……\n[end]\n",
+  en: "; Stage the story before the art exists: these are built-in placeholders. Swap in your own pictures by name.\n*start\n" +
+    "[bg room]\n[show mannequin_a neutral left]\n@mannequin_a Good morning.\n[show mannequin_b happy right]\n" +
+    "@mannequin_b Let's do our best today!\n[bg street duration=1s]\n@mannequin_a[sad] Looks like rain…\n[end]\n",
+};
+
+/** Adds the built-in placeholder art and a Story that stages it (`create --placeholder-art`). */
+async function placeholderStarter(root: string, locale: string, height: number): Promise<void> {
+  const language = locale.toLowerCase().split("-")[0]!;
+  const names = placeholderNames[language] ?? placeholderNames.en!;
+  const copyTree = async (source: string, destination: string): Promise<void> => {
+    await mkdir(destination, {recursive: true});
+    for (const entry of await readdir(source, {withFileTypes: true})) {
+      if (entry.isDirectory()) await copyTree(join(source, entry.name), join(destination, entry.name));
+      else await copyFile(join(source, entry.name), join(destination, entry.name));
+    }
+  };
+  await copyTree(join(placeholderRoot, "Assets"), join(root, "Assets"));
+  await mkdir(join(root, "Characters"), {recursive: true});
+  const characters = [];
+  for (const [index, alias] of (["mannequin_a", "mannequin_b"] as const).entries()) {
+    const expressions = ["neutral", "happy", "sad", "angry"].map((name) => ({name,
+      aliases: name === "neutral" ? ["default"] : [], assetPath: `Assets/Placeholders/Characters/${alias}/${name}.png`,
+      thumbnailAssetId: null}));
+    await writeFile(join(root, "Characters", `${alias}.pxcharacter`), `${JSON.stringify({format: "PrismatiXCharacter",
+      schemaRevision: 1, revision: 1, displayName: names[index], aliases: [alias],
+      nameColor: index === 0 ? "#AFC2D6" : "#D6B9AF",
+      // The figures are 1400 pixels high and stand at nine tenths of the screen.
+      stage: {scale: Math.max(0.01, Math.round(height * 0.9 / 1400 * 100) / 100)},
+      defaultExpressionId: "neutral", expressions}, null, 2)}\n`, "utf8");
+    characters.push({alias, displayName: names[index], source: `Characters/${alias}.pxcharacter`});
+  }
+  const manifestPath = join(root, "prismatix.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+  manifest.characters = characters;
+  manifest.storyAssets = {bg: ["Assets/Placeholders/Backgrounds", "Assets"]};
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  await writeFile(join(root, "Story", "main.pxstory"), placeholderStory[language] ?? placeholderStory.en!, "utf8");
+  const provenancePath = join(root, "ASSET_PROVENANCE.md");
+  await writeFile(provenancePath, `${(await readFile(provenancePath, "utf8")).trimEnd()}\n\n## Placeholder art\n\n` +
+    "`Assets/Placeholders/` holds three backgrounds (`room`, `street`, `sky`) and two mannequins " +
+    "(`mannequin_a`, `mannequin_b`) with the expressions `neutral`, `happy`, `sad` and `angry`. " +
+    "PrismatiX draws them from shapes and gradients (scripts/generate-placeholder-art.mjs in the engine " +
+    "repository): original work, dedicated to the public domain under CC0 1.0. They are stand-ins: " +
+    "replace them with your own art, keeping the names, before you release the game.\n", "utf8");
+}
+
 /** Prepare everything in a sibling directory and publish only after the install succeeds. */
 export async function createStarter(targetArgument: string, options: StarterOptions = {}): Promise<{root: string; project: string}> {
   const target = resolve(targetArgument);
@@ -437,7 +502,8 @@ export async function createStarter(targetArgument: string, options: StarterOpti
       }
     };
     await copy(templateRoot, staging);
-    if (options.empty === true) await emptyStarter(staging, locale);
+    if (options.empty === true || options.placeholderArt === true) await emptyStarter(staging, locale);
+    if (options.placeholderArt === true) await placeholderStarter(staging, locale, height);
     // The "Made with PrismatiX" startup screen, laid out for this resolution
     // (player.splashes shows it).
     await writeFile(join(staging, splashSource), splashTsx(width, height), "utf8");

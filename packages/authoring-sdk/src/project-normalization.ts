@@ -706,6 +706,11 @@ function normalizeCharacterAuthoring(runtimeSource: ObjectValue,
             ? expression.aliases[0] : typeof expression.name === "string" ? expression.name : String(index);
           nextExpression.id = stableUuid(`${projectId}:expression:${characterId}:${seed}`);
         }
+        // An alias that repeats the expression's name or id (as importers and hand-written
+        // files naturally do) adds nothing, and the Runtime refuses it (PXCHAR1030).
+        if (Array.isArray(expression.aliases))
+          nextExpression.aliases = [...new Set(expression.aliases)].filter((alias) =>
+            alias !== nextExpression.name && alias !== nextExpression.id);
         return nextExpression;
       });
       const expressions = nextCharacter.expressions as unknown[];

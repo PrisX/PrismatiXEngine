@@ -189,6 +189,13 @@ export interface CompileProjectInput {
    * would give them and reports a PXSTORY1405 warning (checks, playtests).
    */
   readonly unsyncedStoryIds?: "error" | "provisional";
+  /**
+   * A background or character picture that does not exist. "error" (the
+   * default) fails the build, as a release must; "placeholder" (dev, run
+   * --dev, Preview) warns with the name and a "did you mean" when a close
+   * file exists, and the Player draws a labelled stand-in in its place.
+   */
+  readonly missingImages?: "error" | "placeholder";
   /** Reuse unchanged Story compilation across repeated project builds. */
   readonly storyCompilationCache?: StoryProjectCompilationCache;
   /**
@@ -485,8 +492,13 @@ function localeRuntimePath(locale: string, extension: "pxir" | "pxmap"): string 
 }
 
 function localizedArgument(kind: string, key: string): boolean {
-  if (key === "text" && (kind === "dialogue" || kind === "narration" ||
+  // Shown text, with the `{…}` calculations it shows: a translation may put
+  // them in another order (`{=N}` in the text indexes `interpolations`).
+  if ((key === "text" || key === "interpolations") && (kind === "dialogue" || kind === "narration" ||
       kind === "choiceOption")) return true;
+  // A greyed-out option's reason, and an [input] prompt, are shown text too.
+  if (key === "reason" && kind === "choiceOption") return true;
+  if (key === "prompt" && kind === "ui") return true;
   // The visible speaker is localized presentation; character is stable identity.
   if (key === "speaker" && kind === "dialogue") return true;
   // A [credits] roll's lines and images may differ per locale.
@@ -837,6 +849,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     ...(input.projectSource === undefined ? {} : {projectSource: input.projectSource}),
     ...(input.documentSources === undefined ? {} : {characterSources: input.documentSources}),
     ...(input.resourceExists === undefined ? {} : {assetExists: input.resourceExists}),
+    ...(input.missingImages === undefined ? {} : {missingImages: input.missingImages}),
   });
   diagnostics.push(...characterGraph.diagnostics);
   const extensions: GameExtensionManifest[] = [];
@@ -1212,6 +1225,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       ...(storyMacros === undefined ? {} : {storyMacros}),
       ...(portraits === undefined ? {} : {portraits}),
       ...(input.unsyncedStoryIds === undefined ? {} : {unsyncedStoryIds: input.unsyncedStoryIds}),
+      ...(input.missingImages === undefined ? {} : {missingImages: input.missingImages}),
       ...(input.onStoryProgress === undefined ? {} : {onProgress: (event: StoryProjectProgress) => {
         storyProgressCounts[event.phase] += 1;
         input.onStoryProgress?.({...event,
@@ -1758,6 +1772,8 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     })),
   });
   diagnostics.push(...dependencyCollection.diagnostics);
+  // Pictures that are missing while missingImages is "placeholder": not packaged.
+  const missingImageSources = new Set<string>();
   // Lints run on a project that otherwise builds; they never fail it.
   if (!diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
     const scripted = extensionDocuments.size > 0;
@@ -1824,6 +1840,19 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
         const location = missingLocation(dependency.source);
         const from = location.span === undefined ? location.origin
           : `${location.span.path}:${location.span.start.line}`;
+        // While writing, a missing picture is a labelled stand-in in the
+        // Player (missingImages "placeholder"); build and pack stay strict.
+        if (input.missingImages === "placeholder" && placeholderImage.test(dependency.source)) {
+          missingImageSources.add(dependency.source);
+          diagnostics.push({...issue("PXBUILD1044",
+            `Picture is missing: ${dependency.source}; a labelled stand-in shows while you play`,
+            dependency.source, dependency.logicalPath), severity: "warning",
+            ...(location.span === undefined ? {} : {span: location.span}),
+            hint: `${from === undefined ? "" : `Referenced from ${from}. `}` +
+              "Add the file, or fix the path (it starts at the project folder, letter case included); " +
+              "build and pack refuse it until then"});
+          continue;
+        }
         diagnostics.push({...issue("PXBUILD1044",
           `Project dependency source is missing: ${dependency.source}`,
           dependency.source,
@@ -1924,9 +1953,13 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       localeArtifacts,
       files,
       binaryFiles,
-      dependencies: dependencyCollection.dependencies,
+      dependencies: missingImageSources.size === 0 ? dependencyCollection.dependencies
+        : dependencyCollection.dependencies.filter((dependency) => !missingImageSources.has(dependency.source)),
     },
     diagnostics,
     valid: true,
   };
 }
+
+/** The pictures a Player can draw a stand-in for: backgrounds, characters, CGs. */
+const placeholderImage = /\.(?:png|jpe?g|webp|avif|bmp|gif|tga|tlg)$/iu;

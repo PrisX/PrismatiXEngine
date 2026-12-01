@@ -65,6 +65,83 @@
       "origin": "Supplied by the project owner (Owen Liu): the portrait of 小春 (Koharu) in the CLI's sample story, also in PrismatiX Studio's new-project cast. AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game.",
       "license": "sample-only",
       "redistribution": "cli-sample-template-and-samples-only"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Backgrounds/room.png",
+      "sha256": "09da21cf173a04c65b9e96b41bd192197ae605e792fbec39782fb05d28bc05c8",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Backgrounds/sky.png",
+      "sha256": "6f5671a593b3bf29b86d8d9a36e0c5b8b72b82ee12ec69a864c3a8a8805b96de",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Backgrounds/street.png",
+      "sha256": "5d5c2ad032ba3b700a81b63b12b92c66ada3435c3d0dc37d4179cbf4a1ae49b2",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_a/angry.png",
+      "sha256": "e91721944f802078c6143037e1ed06e22a40009998dbc87555b969923e555ca8",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_a/happy.png",
+      "sha256": "3b4908625860c83e4b01d593ab0b09f12a988a94a924fb72e2b2d525a3dbeb36",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_a/neutral.png",
+      "sha256": "39afbf0297e318e9a1756ae7cf46f0c94abb11b70cc76e29c99ae3e71753835a",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_a/sad.png",
+      "sha256": "2847d41b7757a833d83eb19bc2352c02d13e88c39c9180ec227670700edc9bae",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_b/angry.png",
+      "sha256": "e9dd21832df37c72e2a934f18cd2aceb356898c296b51cab328e4c3e68c8d9fc",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_b/happy.png",
+      "sha256": "d0856050fe9e08a74a48e7c5451e7aa63fa4e0dff6ffc7559dbd4cb3ba93de3a",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_b/neutral.png",
+      "sha256": "f51a582134468d55372de40137a998607fe6736336b511bab597e96111add7e7",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
+    },
+    {
+      "path": "packages/cli/templates/placeholder/Assets/Placeholders/Characters/mannequin_b/sad.png",
+      "sha256": "fef03dc90af3aafa14bf84bc29779ddc2e20a5cdd4c14ab1e7c2868e76d057ba",
+      "origin": "Drawn procedurally from shapes and gradients by scripts/generate-placeholder-art.mjs (original work of the PrismatiX project): built-in placeholder art for create --placeholder-art",
+      "license": "CC0-1.0",
+      "redistribution": "cli-template-and-authored-packages"
     }
   ],
   "policy": {

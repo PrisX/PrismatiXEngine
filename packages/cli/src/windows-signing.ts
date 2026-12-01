@@ -18,7 +18,10 @@
 import {createHash, X509Certificate} from "node:crypto";
 import {access, chmod, constants, mkdtemp, readdir, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {delimiter, join, relative, sep} from "node:path";
+import {existsSync} from "node:fs";
+import {join, relative, sep} from "node:path";
+import {currentDirectory} from "./cli/io.js";
+import {findProgram} from "./program-path.js";
 
 export type Run = (command: string, args: readonly string[]) => Promise<{code: number; stdout: string; stderr: string}>;
 
@@ -81,15 +84,14 @@ async function executable(path: string, platform: NodeJS.Platform): Promise<bool
   } catch { return false; }
 }
 
+// Only absolute PATH entries outside the project the CLI works in, and only
+// programs started without a shell (program-path.ts): a signing tool dropped
+// into a shared project never runs.
 async function onPath(name: string, environment: NodeJS.ProcessEnv, platform: NodeJS.Platform): Promise<string | undefined> {
-  const names = platform === "win32"
-    ? (environment.PATHEXT ?? ".EXE;.CMD;.BAT").split(";").filter(Boolean).map((extension) => `${name}${extension.toLowerCase()}`)
-    : [name];
-  for (const directory of (environment.PATH ?? environment.Path ?? "").split(platform === "win32" ? ";" : delimiter)) {
-    if (!directory) continue;
-    for (const candidate of names) if (await executable(join(directory, candidate), platform)) return join(directory, candidate);
-  }
-  return undefined;
+  const here = currentDirectory();
+  const found = await findProgram(name, [existsSync(join(here, "prismatix.json")) ? here : undefined],
+    environment, platform);
+  return found !== undefined && await executable(found, platform) ? found : undefined;
 }
 
 /** Windows SDK version folders, newest first ("10.0.26100.0" before "10.0.17134.0"). */

@@ -104,7 +104,7 @@ export interface StoryNode {
   readonly macroOrigin?: string;
   /**
    * A line of a choice option's body: the `id` of the option (the innermost
-   * one, for a nested choice) it is indented under. It runs when that option
+   * one, for a nested choice) whose body it is in. It runs when that option
    * is picked; the node list keeps the source order (the option, then its body).
    */
   readonly choiceBody?: string;
@@ -471,6 +471,12 @@ export interface StoryCompileContext {
   readonly storyMacros?: StoryMacroLibrary;
   /** Layered portrait descriptors for `[face]`; see createStoryPortraitIndex. */
   readonly portraits?: StoryPortraitIndex;
+  /**
+   * A `[bg]` or sprite name no file answers: "error" (the default), or
+   * "placeholder": a PXSTORY1160 warning and the name kept for the Player to
+   * draw a labelled stand-in (development runs only; build and pack refuse it).
+   */
+  readonly missingImages?: "error" | "placeholder";
 }
 
 export interface StoryCompileResult {

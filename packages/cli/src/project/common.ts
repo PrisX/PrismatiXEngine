@@ -167,6 +167,39 @@ export function readConfinedCode(root: string, absolute: string): {readonly real
 }
 
 /**
+ * Reads a file a bundler pulls into project code: the project's own code as
+ * readConfinedCode reads it, or a package the project installed, under its
+ * own node_modules by its real path too (pnpm's .pnpm folder is inside it).
+ * A link that leads out of the project, from its code or from node_modules,
+ * is refused (CodePathRefusal), so an import can never read a file outside.
+ */
+export function readBundledCode(root: string, absolute: string): {readonly real: string; readonly text: string} {
+  const lexical = relative(resolve(root), resolve(absolute));
+  if (lexical === "" || leaves(lexical)) throw new CodePathRefusal("which is outside the project");
+  if (folderKey(lexical.split(sep)[0]!) !== "node_modules") return readConfinedCode(root, absolute);
+  const real = realPathOrNearest(absolute);
+  const modules = realpathSync.native(join(resolve(root), "node_modules"));
+  const inside = relative(realpathSync.native(root), modules);
+  if (inside === "" || leaves(inside)) throw new CodePathRefusal("whose node_modules folder leads outside the project");
+  const within = relative(modules, real);
+  if (within === "" || leaves(within)) throw new CodePathRefusal("which leads outside the project through a link");
+  const descriptor = openSync(real, "r");
+  try {
+    const opened = fstatSync(descriptor, {bigint: true});
+    if (!opened.isFile()) throw new CodePathRefusal("which is not a regular file");
+    if (opened.size > BigInt(maxDocumentBytes)) throw new RangeError(`File exceeds ${maxDocumentBytes} bytes: ${absolute}`);
+    const bytes = Buffer.alloc(Number(opened.size));
+    let used = 0;
+    while (used < bytes.length) {
+      const count = readSync(descriptor, bytes, used, bytes.length - used, null);
+      if (count === 0) break;
+      used += count;
+    }
+    return {real, text: new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes.subarray(0, used))};
+  } finally { closeSync(descriptor); }
+}
+
+/**
  * A file the manifest names as code the build compiles and imports (a TSX
  * screen or component) or as an extension manifest: inside the project by
  * its real path (symlinks and junctions followed; a missing file by its

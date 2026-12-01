@@ -4,6 +4,8 @@
  * line syntax would trim or misread.
  */
 
+import {escapeStoryOptionText} from "@prismatix/authoring-sdk";
+
 /** Literal text: brackets would start tags and `{name}` would show a variable. */
 export function escapeText(text: string): string {
   // Story writes `[[` and `{{` for a bracket or brace shown as text.
@@ -29,8 +31,9 @@ export type Speaker =
 export function textLine(speaker: Speaker | undefined, text: string): string {
   if (speaker === undefined) {
     if (needsLongForm(text)) return `[narrate text=${JSON.stringify(text)}]`;
-    // A leading `*`, `;`, `@` or `-` would make the line a label, comment, speaker or option.
-    return text.replace(/^[*;@-]/u, (first) => ({"*": "＊", ";": "；", "@": "＠", "-": "－"})[first]!);
+    // A leading `*`, `;` or `@` would make the line a label, comment or
+    // speaker; `- ` is written `-- ` (an option inside a choice otherwise).
+    return escapeStoryOptionText(text.replace(/^[*;@]/u, (first) => ({"*": "＊", ";": "；", "@": "＠"})[first]!));
   }
   if ("label" in speaker) {
     if (needsLongForm(text)) return `[say speaker=${JSON.stringify(speaker.label)} text=${JSON.stringify(text)}]`;

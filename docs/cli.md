@@ -26,6 +26,7 @@
 | [`run`, `play`](#prismatix-run) | Build the game and start the real Player (--dev: fast, for this computer) |
 | [`test`](#prismatix-test) | Run journey scripts against a packaged QA Player |
 | [`ids`](#prismatix-ids) | Write or check the stable save identities of Story lines |
+| [`format`](#prismatix-format) | Lay out Story files: indent each choice option's lines under it |
 | [`ui`](#prismatix-ui) | Compile one TSX screen or component the way build does, for editors |
 
 **Ship**
@@ -140,6 +141,7 @@ installed, else npm, or the one --package-manager names.
 | `--height <px>` | Screen height (default 720) |
 | `--template <name>` | adv also copies the stock screens as editable TSX (minimal\|adv; default minimal) |
 | `--empty` | Start without the sample story, character and backgrounds |
+| `--placeholder-art` | No art yet: built-in placeholder backgrounds (room, street, sky) and two mannequins with four expressions |
 | `--package-manager <pm>` | Install the project's tools with pnpm or npm (pnpm\|npm) |
 
 Developer options:
@@ -578,6 +580,34 @@ dev only warn about lines without IDs; pack and release fail until --sync --writ
 | `--external` | Keep identities in .pxids.json maps beside the Story (the default) |
 | `--document-id <id>` | Document id the identities belong to |
 | `--backup <dir>` | Where to keep the replaced files |
+
+### prismatix format
+
+Lay out Story files: indent each choice option's lines under it.
+
+```text
+prismatix format [file-or-folder...] [--check]
+```
+
+```text
+Indentation means nothing to Story; format writes it so the structure shows: the lines of an option's
+body two spaces deeper than the option, everything else at its choice's depth. Only leading whitespace
+changes: text, comments, blank lines and line endings stay, save identities and the compiled game do
+not change, and the .pxids.json sidecars are not touched. Without files: every .pxstory of the project
+in this folder (or --project). --check changes nothing and exits 1 when a file is not formatted.
+```
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `--check` | Change nothing; exit 1 when a file is not formatted |
+
+```bash
+prismatix format
+prismatix format Story/main.pxstory --check
+```
+
+See also: [validate](#prismatix-validate).
 
 ### prismatix ui
 

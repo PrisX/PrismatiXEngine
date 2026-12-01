@@ -492,7 +492,7 @@ export class RenpyConverter {
       this.untranslated("menu", child, "a menu item Story cannot read");
     }
     const prefix = `menu${serial}`;
-    // Each option's block is its body, indented under it; a closing jump is
+    // Each option's block is its body, the lines after it; a closing jump is
     // its `-> label`. Only a block holding a label (nothing may jump into an
     // option's body) keeps a label of its own after the choice.
     const bodies: {lines: string[]; labelled: boolean}[] = [];
@@ -523,8 +523,9 @@ export class RenpyConverter {
         if (jump !== null) { target = ` ${jump[1]}`; lines = lines.slice(0, -1); }
         if (lines.length > 0) this.report.convert("menu.body");
       }
+      // Indented as formatStory writes a body (indentation is only for reading).
       this.out.push(target === "" && condition === "" ? `- ${shown}` : `- ${shown} ->${target}${condition}`,
-        ...lines.map((line) => `  ${line}`));
+        ...lines.map((line) => line.trim() === "" ? "" : `  ${line}`));
       this.report.convert("choice");
     }
     this.out.push("[endchoice]");

@@ -93,17 +93,20 @@ export interface StoryChoiceOption {
 }
 
 /**
- * One line of a choice block at the options' indentation, with the lines
- * indented under it. An option's body is what runs when it is picked.
+ * One line of a choice block: an option with the lines after it up to the
+ * next option (its body, whatever their indentation), or a blank, comment or
+ * misplaced line. An option's body is what runs when it is picked.
  */
 export interface StoryChoiceItem {
   /** The line as written when it is not an option: blank, comment, or a line parseStory reports. */
   raw?: string;
   option?: StoryChoiceOption;
   /**
-   * The lines indented under it, as blocks (a nested `[choice]` is a choice
-   * block among them). Under an option this is its body; under any other
-   * line it is a mistake parseStory reports.
+   * The lines after an option line up to the next option of this choice or
+   * its `[endchoice]` (blank and comment lines at the end excepted), as
+   * blocks; a nested `[choice] … [endchoice]` is a choice block among them.
+   * Also set under an option line that does not read as one (`raw`), so its
+   * lines are still read.
    */
   body?: StoryBlock[];
   /**
@@ -113,7 +116,7 @@ export interface StoryChoiceItem {
   line?: number;
 }
 
-/** `[choice]`, `- text -> label` lines with the bodies indented under them, and `[endchoice]`. */
+/** `[choice]`, `- text -> label` lines each with its body, and `[endchoice]`. */
 export interface StoryChoiceBlock extends StoryBlockBase {
   kind: "choice";
   items: StoryChoiceItem[];
@@ -123,40 +126,39 @@ export interface StoryChoiceBlock extends StoryBlockBase {
   closed: boolean;
 }
 
-// Indentation --------------------------------------------------------------------
+// Options ----------------------------------------------------------------------
+//
+// Indentation never means anything in a Story: inside `[choice] … [endchoice]`
+// a line starting with `-` and a space (after any leading whitespace) begins
+// an option, and every other line up to the next option of the same choice,
+// or its `[endchoice]`, is that option's body. A nested `[choice] …
+// [endchoice]` delimits itself. formatStory indents bodies for reading.
 
 /**
- * The leading spaces, tabs and ideographic spaces (`　`, which parseStory
- * reports as indentation) of a line.
+ * Whether a trimmed line inside a choice block begins an option: `-`, then a
+ * space, a tab, a full-width space or nothing (`-` alone, an option without
+ * text), or `->` (an option missing its text, which parseStory reports).
+ * `-- text` is text that starts with `- ` (isStoryOptionEscape); `-3度` and
+ * `――` are text too.
  */
-export function storyIndentation(line: string): string {
-  return /^[ \t　]*/u.exec(line)![0];
-}
-
-function indentationColumns(indentation: string, tab: number): number {
-  let column = 0;
-  for (const character of indentation)
-    column = character === "\t" ? column + tab - (column % tab) : column + (character === "　" ? 2 : 1);
-  return column;
+export function isStoryOptionLine(trimmed: string): boolean {
+  return /^-(?:[ \t　>]|$)/u.test(trimmed);
 }
 
 /**
- * Compares two indentations: 1 when `a` is deeper than `b`, 0 when they are
- * the same, -1 when `a` is shallower. Undefined when tabs and spaces are
- * mixed so that the answer depends on how wide a tab is (as one column or
- * as up to the next multiple of eight): such a line is read as not deeper,
- * and parseStory reports it.
+ * A text line written `-- text`: the escape for text that starts with `- `
+ * (which in a choice block would start an option), shown with one hyphen
+ * fewer, as `[[` shows `[`; `--- text` shows `-- text`. It means the same
+ * inside and outside a choice, so a line reads alike wherever it moves.
  */
-export function compareStoryIndentation(a: string, b: string): -1 | 0 | 1 | undefined {
-  if (a === b) return 0;
-  if (a.startsWith(b)) return 1;
-  if (b.startsWith(a)) return -1;
-  const narrow = Math.sign(indentationColumns(a, 1) - indentationColumns(b, 1));
-  const wide = Math.sign(indentationColumns(a, 8) - indentationColumns(b, 8));
-  return narrow === wide ? narrow as -1 | 0 | 1 : undefined;
+export function isStoryOptionEscape(trimmed: string): boolean {
+  return /^-{2,}(?:[ \t　]|$)/u.test(trimmed);
 }
 
-const deeper = (a: string, b: string): boolean => compareStoryIndentation(a, b) === 1;
+/** Text as a Story text line writes it so that it is never read as an option (escapeStoryOptionText("- a") is "-- a"). */
+export function escapeStoryOptionText(text: string): string {
+  return /^-+(?:[ \t　]|$)/u.test(text) ? `-${text}` : text;
+}
 
 /** `[macro ...]` / `[credits ...]`: a header, a body of raw lines and a closer. */
 export interface StoryBodyBlock extends StoryBlockBase {
@@ -658,42 +660,62 @@ function isChoiceHeader(trimmed: string): boolean {
 }
 
 /**
- * A bare `[choice]` opens a block when its first option line follows; inside
- * an option's body (`outside`: that option's indentation) only when the
- * option line is indented under it too.
+ * A bare `[choice]` opens a block when an option line follows (or a line
+ * starting with `-` that was meant as one, which parseStory then reports),
+ * or when an option comes before an `[endchoice]` closing it: then the lines
+ * before the first option are mistakes parseStory reports in the block.
  */
-function startsChoiceBlock(lines: readonly string[], from: number, to: number, outside?: string): boolean {
-  for (let index = from; index < to; index += 1) {
+function startsChoiceBlock(lines: readonly string[], from: number, to: number): boolean {
+  const optionLike = (text: string): boolean => text.startsWith("-") && !isStoryOptionEscape(text);
+  let index = from;
+  for (; index < to; index += 1) {
     const text = lines[index]!.trim();
     if (text.length === 0 || text.startsWith(";") || isAssignmentLine(text)) continue;
-    return text.startsWith("-") && (outside === undefined || deeper(storyIndentation(lines[index]!), outside));
+    if (optionLike(text)) return true;
+    break;
+  }
+  for (let seen = false; index < to; index += 1) {
+    const text = lines[index]!.trim();
+    if (text === "[endchoice]") return seen;
+    if (isChoiceHeader(text)) return false;
+    seen ||= isStoryOptionLine(text);
   }
   return false;
 }
 
+/** `[macro ...]` or `[credits ...]` opening a block of raw lines: its closer, else undefined. */
+function rawBlockCloser(trimmed: string): string | undefined {
+  if (!trimmed.startsWith("[") || leadingTextTag.test(trimmed)) return undefined;
+  const command = readStoryCommandHead(trimmed);
+  return command.error === undefined && (command.name === "macro" || command.name === "credits")
+    ? `[end${command.name}]` : undefined;
+}
+
+/**
+ * Where a nested block starting on line `index` (inside a choice) ends, when
+ * it is one that delimits itself: a choice block, or a macro or credits
+ * block, whose raw lines are never options. Undefined for any other line.
+ */
+function nestedBlockEnd(lines: readonly string[], index: number, to: number): number | undefined {
+  const trimmed = lines[index]!.trim();
+  if (isChoiceHeader(trimmed) && startsChoiceBlock(lines, index + 1, to)) return choiceExtent(lines, index, to).end;
+  const closer = rawBlockCloser(trimmed);
+  if (closer === undefined) return undefined;
+  let end = index + 1;
+  while (end < to && lines[end]!.trim() !== closer) end += 1;
+  return end < to ? end + 1 : to;
+}
+
 /**
  * Where the choice block starting on line `start` ends: after its first
- * `[endchoice]` that no block nested in an option's body takes, else (not
- * closed) at `to`, or, for a block inside a body (`outside`: the indentation
- * of the option that holds it), at the first line not indented under that
- * option. Blank and comment lines never end a block.
+ * `[endchoice]` that no block nested in it takes, else (not closed) at `to`.
  */
-function choiceExtent(lines: readonly string[], start: number, to: number,
-  outside?: string): {readonly end: number; readonly closed: boolean} {
-  let options: string | undefined;
+function choiceExtent(lines: readonly string[], start: number, to: number): {readonly end: number; readonly closed: boolean} {
   for (let index = start + 1; index < to; index += 1) {
-    const line = lines[index]!;
-    const trimmed = line.trim();
-    if (trimmed.length === 0 || trimmed.startsWith(";")) continue;
-    const indentation = storyIndentation(line);
-    if (outside !== undefined && !deeper(indentation, outside)) return {end: index, closed: false};
+    const trimmed = lines[index]!.trim();
     if (trimmed === "[endchoice]") return {end: index + 1, closed: true};
-    if (options === undefined) {
-      if (trimmed.startsWith("-")) options = indentation;
-      continue;
-    }
-    if (deeper(indentation, options) && isChoiceHeader(trimmed) && startsChoiceBlock(lines, index + 1, to, options))
-      index = choiceExtent(lines, index, to, options).end - 1;
+    const nested = nestedBlockEnd(lines, index, to);
+    if (nested !== undefined) index = nested - 1;
   }
   return {end: to, closed: false};
 }
@@ -707,15 +729,15 @@ function choiceOption(trimmed: string): StoryChoiceItem | undefined {
 
 /**
  * The items of the choice block on `lines[start, last)` (`start` is the
- * `[choice]` line, `last` the `[endchoice]` line or the end). The first
- * option's indentation is the options'; every line indented deeper than it
- * belongs to the line above it at that indentation, with the blank and
- * comment lines between, and a comment indented as deep.
+ * `[choice]` line, `last` the `[endchoice]` line or the end). Each option
+ * line of this choice starts an item; the lines after it up to the next one
+ * are its body, except blank and comment lines at the body's end, which are
+ * items of their own. Lines before the first option are items parseStory
+ * reports. Indentation plays no part.
  */
 function choiceItems(lines: readonly string[], ends: readonly ("" | StoryLineEnding)[], start: number, last: number,
   eol: StoryLineEnding, extentsOnly: boolean): StoryChoiceItem[] {
   const items: StoryChoiceItem[] = [];
-  let options: string | undefined;
   for (let index = start + 1; index < last;) {
     const line = lines[index]!;
     const trimmed = line.trim();
@@ -724,23 +746,19 @@ function choiceItems(lines: readonly string[], ends: readonly ("" | StoryLineEnd
       index += 1;
       continue;
     }
-    if (options === undefined && trimmed.startsWith("-")) options = storyIndentation(line);
-    const item: StoryChoiceItem = (options !== undefined && trimmed.startsWith("-") ? choiceOption(trimmed) : undefined) ??
-      {raw: line};
+    const isOption = isStoryOptionLine(trimmed);
+    const item: StoryChoiceItem = (isOption ? choiceOption(trimmed) : undefined) ?? {raw: line};
     item.line = index - start;
     items.push(item);
     index += 1;
-    if (options === undefined) continue;
+    if (!isOption) continue;
     let bodyEnd = index;
     for (let next = index; next < last; next += 1) {
       const text = lines[next]!.trim();
-      if (text.length === 0) continue;
-      const indentation = storyIndentation(lines[next]!);
-      if (text.startsWith(";")) {
-        if (deeper(indentation, options)) bodyEnd = next + 1;
-        continue;
-      }
-      if (!deeper(indentation, options)) break;
+      if (text.length === 0 || text.startsWith(";")) continue;
+      if (isStoryOptionLine(text)) break;
+      const nested = nestedBlockEnd(lines, next, last);
+      if (nested !== undefined) next = nested - 1;
       bodyEnd = next + 1;
     }
     if (bodyEnd > index) {
@@ -1183,6 +1201,8 @@ export function reparseStoryCst(previous: StoryParsedText | undefined, text: str
   let first = Math.max(0, floorIndex(starts, Math.min(head, oldLines.length - 1)));
   if (first > 0) first -= 1;
   while (first > 0 && (old.blocks[first]!.kind === "blank" || old.blocks[first]!.kind === "comment")) first -= 1;
+  // A bare [choice] above may become a block once an option and [endchoice] follow it.
+  for (let at = 0; at < first; at += 1) if (bareChoice(old.blocks[at]!)) return parseStoryCst(text);
   const from = starts[first]!;
 
   // Old block starts in the unchanged tail, where the new parse may line up.

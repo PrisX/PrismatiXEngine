@@ -32,6 +32,7 @@ import {
   reusedArchiveInputs, runtimeOutputsMatch, runtimeReplacementFiles, writePackageProvenance,
 } from "../package-retain.js";
 import {debugPackagerHint} from "../package-tool-hint.js";
+import {reuseRecordMatches, writeReuseRecord} from "../reuse-records.js";
 import {
   addPlatformCommand, type DesktopPlatform, hostPlatform, isDesktopPlatform, locatePlatformRuntime,
   platformLabels, platformOs, PlatformRuntimeMissing,
@@ -440,15 +441,16 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
     // edits do not change it: keep it while the request, the tools and the few
     // inputs its manifest reads (the project document, the route scenes and
     // effects) are the same.
-    const looseKeyPath = join(dirname(output), `.${basename(output)}.loose-key`);
     const looseKey = settings.looseContent !== true || suppliedArtifact === undefined ? undefined
       : await packageRetentionKey(packager, player, artifactRoot, {...keyedPlan, externalInputs: undefined,
         inputs: inputs.filter((input) => input.uri === "project.pxproject" ||
           requestPlan.routes.some((route) => route.scene === input.uri) ||
           /\.(?:pxeffect|hlsl|wgsl|spv|dxil|msl|metallib)$/iu.test(input.uri))}, toolCache);
     if (looseKey !== undefined) {
-      const kept = await readFile(looseKeyPath, "utf8").catch(() => undefined);
-      if (kept === looseKey && existsSync(join(output, "Package", "manifest.json")) &&
+      // Kept only when this user's CLI published it with this key and its
+      // inventory is unchanged (reuse-records.ts): a key file or a package
+      // inside the project folder may come from someone else's machine.
+      if (await reuseRecordMatches(output, "loose", looseKey) && existsSync(join(output, "Package", "manifest.json")) &&
           existsSync(join(output, outputOwnershipMarker))) {
         progress({event: "progress", severity: "information", code: "PXCLI1215",
           phase: "retain-package", current: inputs.length, total: inputs.length,
@@ -457,7 +459,6 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       }
       if (settings.keepPackage === true)
         return {output, player: join(output, packagedPlayer), held: true, name: distributionName, ...platformField};
-      await rm(looseKeyPath, {force: true});
     }
     if (settings.keepPackage === true)
       return {output, player: join(output, packagedPlayer), held: true, name: distributionName, ...platformField};
@@ -490,7 +491,8 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
             `${(value.bytes / 1024 ** 2).toFixed(1)} MiB${value.done ? " (done)" : ""}`});
       },
     };
-    if (planKey !== undefined &&
+    // Only a folder this user's CLI published is retained or refreshed in place.
+    if (planKey !== undefined && await reuseRecordMatches(output, "package", planKey) &&
         await retainPackageIfMatching(
       publication, artifactRoot, inputs, planKey,
       () => packageRetentionKey(packager, player, artifactRoot, keyedPlan))) {
@@ -500,8 +502,8 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       await recordLineage();
       return {output, player: join(output, packagedPlayer), retained: true, name: distributionName, ...platformField};
     }
-    if (planKey !== undefined && contentKey !== undefined &&
-        runtimeSources !== undefined && await refreshRuntimePackageIfMatching(
+    if (planKey !== undefined && contentKey !== undefined && runtimeSources !== undefined &&
+        await reuseRecordMatches(output, "content", contentKey) && await refreshRuntimePackageIfMatching(
           publication, artifactRoot, inputs, planKey, contentKey,
           runtimeSources,
           () => packageRetentionKey(packager, player, artifactRoot, keyedPlan),
@@ -509,6 +511,7 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       progress({event: "progress", severity: "information", code: "PXCLI1217",
         phase: "refresh-runtime", current: runtimeSources.size, total: runtimeSources.size,
         message: `Updated Player runtime without rebuilding packaged content: ${output}`});
+      await writeReuseRecord(output, {package: planKey, content: contentKey});
       await recordLineage();
       return {output, player: join(output, packagedPlayer), retained: true, name: distributionName, ...platformField};
     }
@@ -694,7 +697,9 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       else await writePackageProvenance(staging, planKey);
     }
     });
-    if (looseKey !== undefined) await writeFile(looseKeyPath, looseKey, "utf8");
+    // This user's record of what was just published (reuse-records.ts).
+    await writeReuseRecord(output, {...(looseKey === undefined ? {} : {loose: looseKey}),
+      ...(planKey === undefined ? {} : {package: planKey}), ...(contentKey === undefined ? {} : {content: contentKey})});
     await recordLineage();
     return {output, player: join(output, packagedPlayerPath), name: distributionName, ...platformField,
       ...(signature === undefined ? {} : {signature}), ...(notarized ? {notarized} : {}),

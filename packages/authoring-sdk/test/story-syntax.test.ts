@@ -212,9 +212,10 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     /^\s*\[while\s.*=/mu.test(source) ||
     // A line opening with [w], [nw] or [extend] is prose now.
     /^\s*\[(?:w|nw|extend)\]/mu.test(source) ||
-    // Choice blocks read options' bodies by indentation, and report a line
-    // that is not an option as a body not indented (PXSTORY1330).
+    // Choice blocks read options' bodies up to the next option or [endchoice].
     /^\s*\[choice\s*\]\s*$/mu.test(source) ||
+    // Generated identities leave every line's leading whitespace out (formatStory never changes them).
+    /^[^\S\n]+/mu.test(source) ||
     // Options without a target and [set]/[add] lines under an option.
     /^\s*-(?!.*->).*\S/mu.test(source) || /^\s*\[(?:set|add)\s/mu.test(source) ||
     // A line opening with [[, [u], [s], [link=...] or an inline [if]...[/if] is text.
@@ -406,8 +407,10 @@ test("a choice block holds its options and keeps lines it cannot read as raw ite
   assert.equal(choice!.kind, "choice");
   const items = choice!.kind === "choice" ? choice!.items : [];
   // `- no arrow here` is an option without a target (it goes on after the block);
-  // `- text ->` is an arrow missing its label (L6), not an option.
-  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "option", "raw", "option"]);
+  // `- text ->` is an arrow missing its label (L6), not an option; a line
+  // that does not start with `- ` is the body of the option above it.
+  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "option", "option"]);
+  assert.deepEqual(items[3]!.body?.map(({kind}) => kind), ["narration"]);
   assert.deepEqual(kinds(fixture("choice-unclosed")), ["choice"]);
   assert.deepEqual(kinds(fixture("choice-not-a-block")), ["command", "narration", "command", "command"]);
 });
@@ -584,7 +587,7 @@ test("a change of byte order mark, final newline or most-used line ending parses
 // The module an editor bundles ----------------------------------------------------
 
 test("the story-syntax modules are browser-safe and the subpath is exported", () => {
-  for (const file of ["story-syntax.ts", "story-syntax-parse.ts", "story-syntax-edit.ts", "story-names.ts"]) {
+  for (const file of ["story-syntax.ts", "story-syntax-parse.ts", "story-syntax-edit.ts", "story-syntax-format.ts", "story-names.ts"]) {
     const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from\s+"node:|require\(|\bBuffer\b|\bprocess\./u, file);
     for (const match of source.matchAll(/from\s+"([^"]+)"/gu)) assert.match(match[1]!, /^\.\/story-(?:syntax|names)/u, `${file} imports ${match[1]}`);

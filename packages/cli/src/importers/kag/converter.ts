@@ -863,7 +863,7 @@ export class KagConverter {
       let sets: string[] = [];
       if (option.exp !== undefined) {
         // The link's expression runs when it is picked, then the jump: the
-        // option's body, indented under it, then its `-> label`.
+        // option's body (indented as formatStory writes it), then its `-> label`.
         const saved = this.out;
         this.out = [];
         this.evaluate(option.exp, option.at);
@@ -878,7 +878,7 @@ export class KagConverter {
       }
       const text = option.text === "" ? "…" : option.text;
       const quoted = text.includes("->") || text.startsWith("\"") ? JSON.stringify(text) : text;
-      lines.push(`- ${quoted} ->${target}${condition}`, ...sets.map((line) => `  ${line}`));
+      lines.push(`- ${quoted} ->${target}${condition}`, ...sets.map((line) => line.trim() === "" ? "" : `  ${line}`));
       this.report.convert("choice");
     }
     lines.push("[endchoice]");

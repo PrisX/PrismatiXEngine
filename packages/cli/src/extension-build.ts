@@ -12,8 +12,9 @@ import {createHash} from "node:crypto";
 import {existsSync, readFileSync} from "node:fs";
 import {mkdir, readFile, rename, writeFile} from "node:fs/promises";
 import {builtinModules} from "node:module";
-import {dirname, isAbsolute, join, relative, sep} from "node:path";
+import {dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
+import {CodePathRefusal, readBundledCode} from "./project/common.js";
 
 import type {Message, Plugin} from "esbuild";
 import type * as TS from "typescript-compiler";
@@ -184,6 +185,37 @@ function sandboxPlugin(runtimeSources: ReadonlyMap<string, string>): Plugin {
       context.onResolve({filter: new RegExp("^[^./]")}, (args) => nodeBuiltins.has(args.path) ? {
         errors: [{text: `"${args.path}" is a Node.js module. Extensions run in the Player's sandbox, ` +
           "which has no filesystem, network, process or timer modules."}]} : undefined);
+    },
+  };
+}
+
+const loaderFor = (path: string): "ts" | "tsx" | "js" | "jsx" | "json" | "text" => {
+  const extension = extname(path).toLowerCase();
+  return extension === ".ts" || extension === ".mts" || extension === ".cts" ? "ts"
+    : extension === ".tsx" ? "tsx" : extension === ".jsx" ? "jsx" : extension === ".json" ? "json"
+      : extension === ".js" || extension === ".mjs" || extension === ".cjs" ? "js" : "text";
+};
+
+/**
+ * Every file esbuild bundles is read here, by its real path, inside the
+ * project: the extension's own code (readConfinedCode's rules) and the
+ * packages under the project's node_modules. An import that reaches a file
+ * outside the project through a symlink or junction is an error, never read.
+ */
+function confinedSources(root: string): Plugin {
+  return {
+    name: "prismatix-confined-sources",
+    setup(context) {
+      context.onLoad({filter: new RegExp(".*"), namespace: "file"}, (args) => {
+        try {
+          return {contents: readBundledCode(root, args.path).text, loader: loaderFor(args.path)};
+        } catch (error) {
+          if (!(error instanceof CodePathRefusal)) throw error;
+          const shown = relative(root, args.path).split(sep).join("/") || args.path;
+          return {errors: [{text: `${shown} is not read, ${error.reason}: an extension's code and the packages it ` +
+            "imports stay inside the project (its own folders and node_modules)"}]};
+        }
+      });
     },
   };
 }
@@ -464,7 +496,7 @@ export async function buildTypeScriptExtensions(root: string,
         mainFields: ["module", "main"], conditions: ["import", "module", "default"],
         resolveExtensions: [".ts", ".mjs", ".js", ".json"],
         charset: "utf8", legalComments: "eof", logLevel: "silent",
-        plugins: [sandboxPlugin(runtimeSources)],
+        plugins: [sandboxPlugin(runtimeSources), confinedSources(root)],
       });
     } catch (error) {
       const failure = error as {errors?: Message[]};
@@ -552,7 +584,7 @@ export async function bundleStudioEntry(root: string, manifestPath: string,
         context.onResolve({filter: new RegExp("^[^./]")}, (args) => nodeBuiltins.has(args.path) ? {
           errors: [{text: `"${args.path}" is a Node.js module. A Studio side runs in a sandboxed browser frame; ` +
             "it reaches project files only through studio.project with its permissions."}]} : undefined);
-      }}],
+      }}, confinedSources(root)],
     });
   } catch (error) {
     const failure = error as {errors?: Message[]};

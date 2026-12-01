@@ -80,8 +80,10 @@ function observable(node: StoryNode): boolean {
       node.name !== "var");
 }
 
+// Leading whitespace left out of every line: indentation (formatStory's) never changes a fingerprint.
 function fingerprint(node: StoryNode): string {
-  return hash64(`${node.kind}\u0000${node.kind === "command" ? node.name ?? "" : ""}\u0000${node.raw.trim()}`);
+  const text = node.raw.split("\n").map((line) => line.trimStart()).join("\n").trim();
+  return hash64(`${node.kind}\u0000${node.kind === "command" ? node.name ?? "" : ""}\u0000${text}`);
 }
 
 const reviewIdentities = "Saved games find their place by these IDs: run prismatix ids --sync to see the changes, then prismatix ids --sync --write";

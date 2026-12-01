@@ -1,5 +1,6 @@
-// Choice options with a body: the lines indented under an option run when it
-// is picked, then the story goes on after the choice (or to the option's
+// Choice options with a body: the lines after an option, up to the next
+// option or [endchoice] (indentation plays no part), run when it is picked,
+// then the story goes on after the choice (or to the option's
 // `-> label`). parseStory reads a body's lines as ordinary nodes in source
 // order, each marked with its option (`choiceBody`), so their save identities
 // are ordinary line identities. compileStory lays them out with
@@ -8,67 +9,10 @@
 // Every generated name comes from the option's own line identity.
 
 import {fnv1a64 as stableId} from "./fnv1a64.js";
-import {compareStoryIndentation, storyIndentation, type StoryBlock} from "./story-syntax-parse.js";
 import type {AuthoringDiagnostic, SourceSpan, StoryNode} from "./types.js";
 
-function issue(code: string, message: string, span: SourceSpan, hint: string,
-  severity: "error" | "warning" = "error"): AuthoringDiagnostic {
-  return {severity, code, message, path: span.path, span, hint};
-}
-
-/** A line as a hint shows it: its indentation spelled out, so leading spaces are not lost. */
-export function shownIndented(indentation: string, text: string): string {
-  const spaces = [...indentation].filter((character) => character === " ").length;
-  const tabs = indentation.length - spaces;
-  const how = tabs > 0 && spaces === 0 ? `${tabs === 1 ? "a tab" : `${tabs} tabs`}`
-    : spaces > 0 && tabs === 0 ? `${spaces} spaces` : `${spaces} spaces and ${tabs} tab(s)`;
-  return indentation.length === 0 ? text : `${text}   (with ${how} before it)`;
-}
-
-/**
- * Indentation mistakes in one option's body (`body`, whose first line is
- * `first`; the options are indented `options`): a full-width space, one
- * space, tabs and spaces mixed so that the reading depends on the tab width,
- * and a line indented less than the body's first line. A nested choice's
- * own lines are left to its own check.
- */
-export function choiceBodyIndentation(texts: readonly string[], body: readonly StoryBlock[], first: number,
-  options: string, spanOf: (line: number) => SourceSpan): AuthoringDiagnostic[] {
-  const own: number[] = [];
-  let at = first;
-  for (const block of body) {
-    if (block.kind === "choice") own.push(at);
-    else for (let line = at; line < at + block.lines.length; line += 1) {
-      const text = texts[line]!.trim();
-      if (text.length > 0 && !text.startsWith(";")) own.push(line);
-    }
-    at += block.lines.length;
-  }
-  if (own.length === 0) return [];
-  const diagnostics: AuthoringDiagnostic[] = [];
-  const base = storyIndentation(texts[own[0]!]!);
-  if (base.startsWith(options) && base.slice(options.length) === " ")
-    diagnostics.push(issue("PXSTORY1333", "This option's body is indented by one space", spanOf(own[0]!),
-      `Indent the lines under an option by two spaces or a tab: ${shownIndented(`${options}  `, texts[own[0]!]!.trim())}`));
-  for (const line of own) {
-    const indentation = storyIndentation(texts[line]!);
-    const text = texts[line]!.trim();
-    if (indentation.includes("　")) {
-      diagnostics.push(issue("PXSTORY1333", "A full-width space (　) indents this line",
-        spanOf(line), `Indent with half-width spaces or a tab: ${shownIndented(indentation.replaceAll("　", "  "), text)}`));
-      continue;
-    }
-    const compared = compareStoryIndentation(indentation, base);
-    if (compared === undefined)
-      diagnostics.push(issue("PXSTORY1333",
-        "This line mixes tabs and spaces, so whether it lines up with the body depends on how wide a tab is",
-        spanOf(line), `Indent the body with spaces only, or tabs only: ${shownIndented(base, text)}`));
-    else if (compared < 0)
-      diagnostics.push(issue("PXSTORY1334",
-        "This line is indented less than the first line of the option's body; it is still part of the option",
-        spanOf(line), `Line it up with the lines above it: ${shownIndented(base, text)}`, "warning"));
-  }
-  return diagnostics;
+function issue(code: string, message: string, span: SourceSpan, hint: string): AuthoringDiagnostic {
+  return {severity: "error", code, message, path: span.path, span, hint};
 }
 
 const closers: Readonly<Record<string, string>> = {endif: "if", endwhile: "while", endfor: "for"};
@@ -98,7 +42,7 @@ export function choiceBodyBlocks(nodes: readonly StoryNode[], option: string): A
   }
   for (const node of open)
     diagnostics.push(issue("PXSTORY1337", `[${node.name}] opened in an option's body must end in it`, node.span,
-      `Add [end${node.name}] as the body's last line, indented like it, before the next option or [endchoice]`));
+      `Add [end${node.name}] as the body's last line, before the next option or [endchoice]`));
   return diagnostics;
 }
 

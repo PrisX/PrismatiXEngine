@@ -46,12 +46,20 @@ changing declarations; diagnostics name the line and the code (`PXSTORY…`).
 ```
 
 A `[choice]` block lists what the player may pick, one option per line
-starting with `-`. The lines indented under an option are what happens when
-it is picked; then the story goes on after `[endchoice]`. An option with
-nothing under it goes straight on. `- text -> label` goes to a label
-instead: use it when a branch is long, or when several options share it.
-An empty line ends speaker scope, labels use `*name`, and `[jump home]`
-is short for `[jump target=home]`.
+starting with `-` and a space. The lines after an option, up to the next
+option or `[endchoice]`, are what happens when it is picked; then the story
+goes on after `[endchoice]`. An option with no lines after it goes straight
+on. `- text -> label` goes to a label instead: use it when a branch is long,
+or when several options share it. An empty line ends speaker scope, labels
+use `*name`, and `[jump home]` is short for `[jump target=home]`.
+
+**Indentation is for reading only.** No line in a Story needs to be
+indented, and indenting never changes what a line means: the example above
+reads the same with every line starting at the left edge, with tabs, or with
+full-width spaces from a Japanese or Chinese input method. `prismatix format`
+(and the Studio's and VS Code's Format command) indents each option's lines
+two spaces under it for you; it changes nothing else, and no save is
+affected.
 
 ### Options and what they do
 
@@ -72,33 +80,31 @@ is short for `[jump target=home]`.
 [end]
 ```
 
-- **Indent the lines under an option** by two spaces or more, or by a tab,
-  more than the option's `-`. Any line a scene may hold can be there:
-  dialogue, narration, commands, `[set]`, `[if]`, `[for]`, `[call]`,
-  and another `[choice]` with options and lines of its own (indented under
-  its option in turn). Blank lines and comments between them are fine.
+- **An option's lines** are every line after it up to the next line that
+  starts with `-` and a space, or the choice's `[endchoice]`. Any line a
+  scene may hold can be there: dialogue, narration, commands, `[set]`,
+  `[if]`, `[for]`, `[call]`, and another `[choice]` … `[endchoice]` with
+  options and lines of its own: a nested choice ends at its own
+  `[endchoice]`, so nesting needs no indentation either. Blank lines and
+  comments between them are fine; blank lines and comments just before
+  the next option belong to no option.
 - When the option is picked its lines run, then the story goes on after
   `[endchoice]`, unless they leave by `[jump]`, `[end]` or `[return]`.
-  An option may have both: `- 淋雨 -> rain` with lines under it runs them,
+  An option may have both: `- 淋雨 -> rain` with lines after it runs them,
   then goes to `*rain`.
-- **The rule for indentation**: the first option's indentation is the
-  options'. A line indented deeper belongs to the option above it; a line
-  at the options' indentation is the next option or `[endchoice]`. Tabs and
-  spaces may be mixed as long as the reading does not depend on how wide a
-  tab is (a tab next to two spaces does, and is `PXSTORY1333`). Write
-  `[endchoice]` lined up with `[choice]`.
-- A full-width space (`　`) as indentation, as a Japanese or Chinese input
-  method types it, is `PXSTORY1333` with the line in half-width spaces;
-  so is a body indented by just one space. A line indented less than the
-  first line under its option still belongs to the option, with the warning
-  `PXSTORY1334`.
+- **Text that starts with `- `**: inside a choice such a line would be the
+  next option, so write the hyphen twice, as `[[` writes a `[`: `-- 3 is
+  the answer` shows `- 3 is the answer` (`--- ` shows `-- `). It means the
+  same outside a choice, so a line reads alike wherever it moves. A line
+  starting with `-` and no space (`-3度の朝`) or with `―` or `ー` is text as
+  it stands.
 - Inside a subroutine an option's lines see its parameters and
   `[local]`s. A label cannot be among them (`PXSTORY1336`, nothing may
   jump into an option): put the label below `[endchoice]` and end the
   option's lines with `[jump]`. Jumping out is fine. An `[if]`,
-  `[while]` or `[for]` opened under an option closes there
-  (`PXSTORY1337`).
-- Each line under an option is an ordinary Story line: its own save
+  `[while]` or `[for]` opened in an option's lines closes there, before
+  the next option (`PXSTORY1337`).
+- Each of an option's lines is an ordinary Story line: its own save
   identity in the `.pxids.json` sidecar, read marks, the backlog, skipping,
   auto mode and rollback work as on any line. A save made there loads
   there, also after options were added, removed or reordered elsewhere in
@@ -107,18 +113,10 @@ is short for `[jump target=home]`.
   lines after a hidden label named after the option's own save identity,
   ending in a jump on, so it needs no newer Player.
 
-The three likeliest mistakes, and what `validate` says:
-
-| You wrote | Code | It says to write |
-| --- | --- | --- |
-| `- 撐傘` then `@白音 「一起撐吧。」` not indented | `PXSTORY1330` | the line with two spaces before it (or `[endchoice]` above it, if the choice ends there) |
-| `  - 淋雨` indented under the option above | `PXSTORY1331` | `- 淋雨` lined up with the other options |
-| `  [endchoice]` indented under the last option | `PXSTORY1332` | `[endchoice]` lined up with `[choice]` |
-
-An indented line right after `[endchoice]`, or under `[choice]` before its
-first option, is `PXSTORY1335`: move it under the option it belongs to.
-A line in an option's lines that starts with `-` reads as a misplaced
-option (`PXSTORY1331`); start such text another way (`―`, `ー`).
+A line between `[choice]` and its first option is `PXSTORY1240` (move it
+after the option it belongs to, or above `[choice]`), and so is `-text`
+there (an option starts with `-` and a space). A missing `[endchoice]` is
+`PXSTORY1241`: without it the choice would take every line after it.
 
 ### Names in any language
 
@@ -193,7 +191,7 @@ to the right-hand column when it meets the left-hand one.
 | `inventory[0]` | `item(inventory, 1)` (the first item is 1) |
 | `len(inventory)` | `count(inventory)` |
 | `for x in inventory:` | `[for x in inventory]` ... `[endfor]` (`x` needs no declaration) |
-| `menu:` / `"Go":` with an indented block | `[choice]` / `- Go` with the lines indented under it / `[endchoice]` |
+| `menu:` / `"Go":` with an indented block | `[choice]` / `- Go` with its lines after it / `[endchoice]` (no indentation needed) |
 | `"Go" if x:` / `jump shop` in the block | `- Go -> shop if x` |
 | `call shop(item="sword")` | `[call shop item="sword"]` |
 | `return count * 10` / `_return` | `[return count * 10]` / `[call shop -> price]` |
@@ -211,7 +209,7 @@ to the right-hand column when it meets the left-hand one.
 | `[s]` (stop) | `[end]` (`[s]` is strikethrough and must be closed) |
 | `[waitclick]` | `[wait]` |
 | `[jump target=*a]` | `[jump a]` |
-| `[link target=*a]Go[endlink]` ... `[s]`, `*a` ... | `[choice]` / `- Go` with `*a`'s lines indented under it / `[endchoice]`, or `- Go -> a` |
+| `[link target=*a]Go[endlink]` ... `[s]`, `*a` ... | `[choice]` / `- Go` with `*a`'s lines after it / `[endchoice]`, or `- Go -> a` |
 | `[eval exp="f.gold = f.gold + 1"]` | `[set gold = gold + 1]` |
 | `[eval exp="f.name = 'Aoi'"]` | `[set name="Aoi"]` |
 | `[if exp="f.gold > 3"]` | `[if gold > 3]` |
@@ -326,6 +324,21 @@ file name, then a file name without its extension (`kei/k001` or `k001` for
 with no match is `PXSTORY1160` instead of a missing project-root file. Values
 containing `/` or an extension that match no root still work as ordinary
 project paths.
+
+**Pictures you have not drawn yet.** While you write (`prismatix dev`,
+`run --dev`, `run --at`, the Studio's Preview), a background or
+character picture that is not there is a warning, not an error: `PXSTORY1160`
+for a short name (with "Did you mean …?" when a file's name is close) and
+`PXBUILD1044` for a path. The game draws a neutral grey stand-in labelled with
+the name where the picture would be: a background fills the stage, a
+character stands at its position at nine tenths of the screen's height, so
+you can rehearse the staging. `validate`, `build`, `pack` and `release`
+refuse a missing picture, so a game you ship never has a stand-in. To start with placeholder
+art instead of the sample's, `prismatix create my-game --placeholder-art`
+adds three backgrounds (`[bg room]`, `[bg street]`, `[bg sky]`) and two
+mannequins with the expressions `neutral`, `happy`, `sad` and `angry`
+(original pictures under CC0 1.0); replace them with your own art under the
+same names.
 
 ## Text
 

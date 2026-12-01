@@ -56,6 +56,9 @@ test("loop mistakes and loops that can never end", () => {
   assert.deepEqual(issues("[while true]\nx\n[break]\n[endwhile]\n"), []);
   assert.deepEqual(issues("[var n=0]\n[while n < 3]\n[set n = n + 1]\n[endwhile]\n"), []);
   assert.deepEqual(issues("[while chance(50)]\nx\n[endwhile]\n"), []);
+  // Wave 3 QA: [list.add] changes the list its condition counts (and names in any language).
+  assert.deepEqual(issues("[var 大清單=[]]\n[while count(大清單) < 3]\n[list.add 大清單 1]\n[endwhile]\n"), []);
+  assert.deepEqual(issues("[var t={}]\n[while count(t) < 3]\n[table.add t \"a\"]\n[table.set t \"b\" 1]\n[endwhile]\n"), []);
   assert.match(compile("[var n=0]\n[var m=0]\n[while n < 3]\n[add m 1]\n[endwhile]\n").diagnostics[0]!.message, /changes n/u);
 });
 

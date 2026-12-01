@@ -64,6 +64,7 @@ export async function createCommand(options: Options): Promise<number> {
       width: answers?.width ?? integerOption(options, "width", 1280, 1, 16384),
       height: answers?.height ?? integerOption(options, "height", 720, 1, 16384),
       ...(options.flags.has("empty") ? {empty: true} : {}),
+      ...(options.flags.has("placeholder-art") ? {placeholderArt: true} : {}),
       ...(answers ? {packageManager: answers.packageManager}
         : options.values.has("package-manager") ? {packageManager: packageManagerOption(options)} : {}),
       ...(progress ? {quiet: true, onInstall: (manager: PackageManager) =>

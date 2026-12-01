@@ -109,11 +109,12 @@ test("a [choice] block compiles to the same operations as [choice] lines", () =>
 });
 
 test("[choice] block mistakes are reported", () => {
-  // Without [endchoice] the block runs to the end, so the label is lost too;
-  // the missing [endchoice] is the one mistake reported about the block.
-  assert.deepEqual(codes("[choice]\n- a -> x\n*x\n"), ["PXSTORY1241", "PXSTORY1117"]);
-  // A line at the options' indentation that is not an option: a body not indented.
-  assert.deepEqual(codes("[choice]\n- a -> x\nprose\n[endchoice]\n*x\n"), ["PXSTORY1330"]);
+  // Without [endchoice] the block runs to the end, the label too; the
+  // missing [endchoice] is the one mistake reported about the block.
+  assert.deepEqual(codes("[choice]\n- a -> x\n*x\n"), ["PXSTORY1241"]);
+  // A line after an option is its body, however it is indented.
+  assert.deepEqual(codes("[choice]\n- a -> x\nprose\n[endchoice]\n*x\n"), []);
+  assert.deepEqual(codes("[choice]\nprose\n- a -> x\n[endchoice]\n*x\n"), ["PXSTORY1240"]);
   // `- a` is an option without a target: picking it goes on after the block.
   assert.deepEqual(codes("[choice]\n- a\n[endchoice]\n"), []);
   assert.deepEqual(codes("[choice]\n- -> x\n[endchoice]\n*x\n"), ["PXSTORY1240", "PXSTORY1242"]);

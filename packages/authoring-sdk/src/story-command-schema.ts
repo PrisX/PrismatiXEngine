@@ -328,7 +328,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("ambience.stop", "audio", "Stops the ambience.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
 
   // Flow -----------------------------------------------------------------------
-  command("choice", "flow", "A choice option; a bare [choice] opens a block of `- text` options, each with the lines indented under it that run when it is picked (then the story goes on after [endchoice], or to `-> label`).", [
+  command("choice", "flow", "A choice option; a bare [choice] opens a block of `- text` options, each with the lines after it, up to the next option or [endchoice], that run when it is picked (then the story goes on after [endchoice], or to `-> label`).", [
     p("text", text, {required: true}),
     p("goto", {type: "label"}, {positional: 0, aliases: ["target"],
       description: "Where picking it goes. Left out (block: `- text`), the story goes on after the choice."}),

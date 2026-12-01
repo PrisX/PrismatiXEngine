@@ -1449,6 +1449,52 @@ test("a translated Story's option bodies and loops take the default locale's hid
   assert.deepEqual(names("ja-JP"), names("zh-TW"));
 });
 
+// Wave 3 QA: a translation whose greyed-out reason, {…} calculations (in
+// another order) and [input] prompt differ was PXBUILD1031.
+test("a missing picture is a warning and a labelled stand-in while writing, and an error for a build", () => {
+  const input = (missingImages?: "placeholder") => ({project,
+    documents: {"Story/story.pxindex": storyIndex, "Content/game.pxgame": game, "Content/UI/Title.pxui": ui},
+    sourceFiles: {"Story/zh-TW/scene01.pxstory": "[bg Assets/bg/missing-room.png]\nOpening.\n[end]\n"},
+    locales: {"zh-TW": {format: "PrismatiXLocale" as const, schemaRevision: 1 as const, locale: "zh-TW", strings: {}}},
+    resourceExists: (path: string) => !path.includes("/missing-"),
+    ...(missingImages === undefined ? {} : {missingImages})});
+  const strict = compileProject(input());
+  assert.equal(strict.valid, false);
+  assert.equal(strict.diagnostics.find(({code}) => code === "PXBUILD1044")?.severity, "error");
+  const writing = compileProject(input("placeholder"));
+  assert.equal(writing.valid, true, JSON.stringify(writing.diagnostics));
+  const warning = writing.diagnostics.find(({code}) => code === "PXBUILD1044")!;
+  assert.equal(warning.severity, "warning");
+  assert.match(warning.message, /stand-in/u);
+  // Not packaged: there is nothing to package.
+  assert.ok(!writing.artifact!.dependencies.some(({source}) => source.includes("missing-room")));
+});
+
+test("a translation may word a greyed-out reason, reorder {…} and translate an [input] prompt", () => {
+  const bilingualIndex = {...storyIndex, scenes: [{id: "scene01", sources: {
+    "zh-TW": "Story/zh-TW/scene01.pxstory",
+    "ja-JP": "Story/ja-JP/scene01.pxstory",
+  }}]};
+  const result = compileProject({
+    project: {...project, supportedLocales: ["zh-TW", "ja-JP"]},
+    documents: {"Story/story.pxindex": bilingualIndex,
+      "Content/game.pxgame": game, "Content/UI/Title.pxui": ui},
+    sourceFiles: {
+      "Story/zh-TW/scene01.pxstory": '*start\n[var 金=3]\n[var 名="湊"]\n[input var=名 prompt="名字？"]\n' +
+        '我有{金}枚，加倍{金 * 2}枚。\n[choice]\n- 告白 -> start if 金 > 9 else disabled "還不夠（{金}）"\n- 走\n[endchoice]\n[end]\n',
+      "Story/ja-JP/scene01.pxstory": '*start\n[var 金=3]\n[var 名="湊"]\n[input var=名 prompt="名前は？"]\n' +
+        '倍なら{金 * 2}枚、今は{金}枚。\n[choice]\n- 告白する -> start if 金 > 9 else disabled "足りない（{金}）"\n- 行く\n[endchoice]\n[end]\n',
+    },
+    locales: {
+      "zh-TW": {format: "PrismatiXLocale", schemaRevision: 1, locale: "zh-TW", strings: {}},
+      "ja-JP": {format: "PrismatiXLocale", schemaRevision: 1, locale: "ja-JP", strings: {}},
+    },
+  });
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  const option = result.artifact!.localeArtifacts["ja-JP"]!.runtimeIr.operations.find(({kind}) => kind === "choiceOption")!;
+  assert.match(option.arguments.reason ?? "", /^足りない/u);
+});
+
 test("compileProject fails closed when cross-document identity is inconsistent", () => {
   const authoredProject = {...project, entry: {story: "missing", ui: "title"}};
   const authoredLocale = {format: "PrismatiXLocale", schemaRevision: 1, locale: "ja-JP", strings: {}};

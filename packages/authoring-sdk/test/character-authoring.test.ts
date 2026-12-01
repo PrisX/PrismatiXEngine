@@ -72,6 +72,21 @@ test("path shorthand reuses explicit catalog identities and preserves pinned ids
     aliases: ["smile"], assetId});
 });
 
+// Wave 3 QA: imported Ren'Py and KAG games wrote `aliases: ["happy"]` next to
+// `name: "happy"`, and pack refused them (PXCHAR1030).
+test("an expression alias that repeats its name or id is dropped, not refused by the Runtime", () => {
+  const expressionId = "22222222-2222-4222-8222-222222222222";
+  const normalized = normalizeProject({project: {id: "alias-game", name: "Alias",
+    characters: [{source: characterPath, displayName: "Emi"}]},
+    documents: {[characterPath]: {format: "PrismatiXCharacter", schemaRevision: 1,
+      displayName: "Emi", aliases: ["emi"],
+      expressions: [{id: expressionId, name: "happy", aliases: ["happy", "smile", expressionId, "smile"],
+        assetPath: imagePath}]}}});
+  assert.equal(normalized.valid, true, JSON.stringify(normalized.diagnostics));
+  const character = normalized.value!.documents[characterPath] as {expressions: Array<{aliases: string[]}>};
+  assert.deepEqual(character.expressions[0]!.aliases, ["smile"]);
+});
+
 test("assetPath may pin a stable assetId without a handwritten catalog entry", () => {
   const assetId = "33333333-3333-4333-8333-333333333333";
   const normalized = normalizeProject({project: {id: "pinned-asset", name: "Pinned Asset",

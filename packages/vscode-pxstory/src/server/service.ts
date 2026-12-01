@@ -6,7 +6,7 @@ import type {AuthoringDiagnostic, ExtensionCommand, JsonValue, StoryCommandCompl
 import {
   CompletionItemKind, DiagnosticSeverity, FoldingRangeKind, MarkupKind, SymbolKind,
   type CompletionItem, type CompletionList, type Diagnostic, type DocumentSymbol,
-  type FoldingRange, type Hover, type Location, type Position, type Range,
+  type FoldingRange, type Hover, type Location, type Position, type Range, type TextEdit,
 } from "vscode-languageserver";
 import type {TextDocument} from "vscode-languageserver-textdocument";
 
@@ -760,6 +760,46 @@ export class PxstoryService {
         selectionRange: range(macro.line, [start, start + macro.name.length])});
     }
     return symbols.sort((left, right) => left.range.start.line - right.range.start.line);
+  }
+
+  /**
+   * The SDK's formatStory as edits: one edit per line whose leading
+   * whitespace changes (indentation means nothing to Story; it shows the
+   * structure). A project SDK without formatStory formats with the bundled one.
+   */
+  async format(document: TextDocument): Promise<TextEdit[]> {
+    const scope = await this.scope(document);
+    const formatStory = typeof scope.sdk.formatStory === "function" ? scope.sdk.formatStory : bundledSdk.formatStory;
+    const before = document.getText();
+    const after = formatStory(before);
+    if (after === before) return [];
+    const oldLines = before.split("\n");
+    const newLines = after.split("\n");
+    if (oldLines.length !== newLines.length)
+      return [{range: {start: {line: 0, character: 0}, end: document.positionAt(before.length)}, newText: after}];
+    const edits: TextEdit[] = [];
+    oldLines.forEach((line, index) => {
+      const next = newLines[index]!;
+      if (line === next) return;
+      const oldIndent = line.length - line.trimStart().length;
+      edits.push({range: {start: {line: index, character: 0}, end: {line: index, character: oldIndent}},
+        newText: next.slice(0, next.length - next.trimStart().length)});
+    });
+    return edits;
+  }
+
+  /** The indentation a line just started with Enter takes (on-type formatting after "\n"). */
+  async indentAfterEnter(document: TextDocument, position: Position): Promise<TextEdit[]> {
+    const scope = await this.scope(document);
+    const indentationAfter = typeof scope.sdk.storyIndentationAfter === "function"
+      ? scope.sdk.storyIndentationAfter : bundledSdk.storyIndentationAfter;
+    const lines = document.getText().split("\n");
+    const current = lines[position.line] ?? "";
+    const wanted = indentationAfter(document.getText(), position.line - 1);
+    const existing = current.length - current.trimStart().length;
+    if (current.slice(0, existing) === wanted) return [];
+    return [{range: {start: {line: position.line, character: 0}, end: {line: position.line, character: existing}},
+      newText: wanted}];
   }
 
   async foldingRanges(document: TextDocument): Promise<FoldingRange[]> {

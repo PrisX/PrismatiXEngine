@@ -7,12 +7,12 @@ import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression, parseStoryValueExpression} from "./story-expression.js";
 import {isStoryName, isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter} from "./story-names.js";
-import {compareStoryIndentation, isMalformedSpeakerLine, isStoryProseLine, parseStoryBlockExtents,
+import {isMalformedSpeakerLine, isStoryOptionEscape, isStoryOptionLine, isStoryProseLine, parseStoryBlockExtents,
   readStoryChoiceOption, readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyCommandTakesNames,
-  storyIndentation, storyInlineTextTagNames, storyLineContinues, tokenizeStoryCommand, type StoryBlock,
+  storyInlineTextTagNames, storyLineContinues, tokenizeStoryCommand, type StoryBlock,
   type StoryChoiceBlock, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
   type StoryToken} from "./story-syntax-parse.js";
-import {choiceBodyBlocks, choiceBodyIndentation, choiceBodyLabel, shownIndented, choiceBodySourceId, choiceEndLabel,
+import {choiceBodyBlocks, choiceBodyLabel, choiceBodySourceId, choiceEndLabel,
   layoutChoiceBodies} from "./story-choice-body.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
@@ -114,11 +114,23 @@ function validAudioDuration(value: string): boolean {
   return durationMilliseconds(value) !== undefined;
 }
 
+/**
+ * The reference a missing picture compiles to while writing (missingImages
+ * "placeholder"): the Player draws a stand-in labelled with what follows.
+ */
+export const missingImagePrefix = "PrismatiX-missing/";
+
 interface SourceLine {
   readonly text: string;
   readonly line: number;
-  /** Legacy UTF-16 index remains part of generated operation identities. */
+  /** UTF-16 index of the line in the source. */
   readonly offset: number;
+  /**
+   * The offset generated operation identities use: the line's UTF-16 index
+   * in the source with every line's leading whitespace left out, so that
+   * indenting (formatStory) never changes an identity.
+   */
+  readonly identityOffset: number;
   readonly byteOffset: number;
   /** UTF-8 length of `text`: most spans start at its first column or end after its last. */
   readonly bytes: number;
@@ -134,18 +146,20 @@ function sourceLines(syntax: {readonly lines: readonly string[]; readonly ends: 
   const {lines, ends} = syntax;
   const result: SourceLine[] = [];
   let offset = 0;
+  let identityOffset = 0;
   let byteOffset = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const ending = ends[index]!;
     const text = lines[index]!;
     const bytes = Buffer.byteLength(text, "utf8");
     const shown = ending === "" ? text.replace(/\r$/u, "") : text;
-    result.push({text: shown, line: index + 1, offset, byteOffset,
+    result.push({text: shown, line: index + 1, offset, identityOffset, byteOffset,
       bytes: shown === text ? bytes : Buffer.byteLength(shown, "utf8")});
     offset += text.length + ending.length;
+    identityOffset += text.trimStart().length + ending.length;
     byteOffset += bytes + ending.length;
   }
-  if (syntax.finalNewline) result.push({text: "", line: lines.length + 1, offset, byteOffset, bytes: 0});
+  if (syntax.finalNewline) result.push({text: "", line: lines.length + 1, offset, identityOffset, byteOffset, bytes: 0});
   return result;
 }
 
@@ -298,7 +312,7 @@ function choiceOptionNode(path: string, line: SourceLine,
   const expressionColumn = expression === undefined ? 0
     : restColumn + option.rest.lastIndexOf(expression);
   return {
-    id: `story-${stableId(`${path}:${line.offset}:${trimmed}`)}`,
+    id: `story-${stableId(`${path}:${line.identityOffset}:${trimmed}`)}`,
     kind: "command",
     span: lineSpan,
     raw: line.text,
@@ -350,7 +364,6 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
   // does not cross.
   let body: string | undefined;
   let limit = texts.length;
-  let optionIndentation: string | undefined;
   const add = (node: StoryNode): void => {
     nodes.push(body === undefined ? node : {...node, choiceBody: body});
   };
@@ -367,12 +380,14 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     let raw = line.text;
     let prose = trimmed;
     let end = index;
+    let identityText = trimmed;
     if (isStoryProseLine(trimmed) && storyLineContinues(trimmed)) {
       const read = readStoryProse(texts, index);
       end = read.end;
       prose = read.text;
       raw = texts.slice(index, end + 1).join("\n");
       trimmed = raw.trim();
+      identityText = texts.slice(index, end + 1).map((text) => text.trimStart()).join("\n").trim();
       const lastText = lines[end]!.text.trimEnd();
       lineSpan = {path, start: lineSpan.start,
         end: span(path, lines[end]!, lastText.length + 1, lastText.length + 1).end};
@@ -380,7 +395,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     // Deterministic fallback for unannotated source. Published save/seen
     // identity can be pinned independently of path, offset, and prose with
     // an [id ...] directive immediately before an observable operation.
-    const id = `story-${stableId(`${path}:${line.offset}:${trimmed}`)}`;
+    const id = `story-${stableId(`${path}:${line.identityOffset}:${identityText}`)}`;
     return {line, trimmed, prose, raw, startColumn, lineSpan, id, end};
   };
 
@@ -392,7 +407,8 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
       kind: activeSpeaker === undefined ? "narration" : "dialogue",
       span: at.lineSpan,
       raw: at.raw,
-      text: at.prose,
+      // `-- text` is the text `- text` (in a choice, `- ` starts an option), everywhere alike.
+      text: isStoryOptionEscape(at.prose) ? at.prose.slice(1) : at.prose,
       ...(activeSpeaker === undefined ? {} : speakerFields(activeSpeaker)),
     });
     return at.end;
@@ -458,90 +474,53 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
       if (argument.name !== "duration" && argument.name !== "default")
         diagnostics.push({...error("PXSTORY1017", `Unknown choice block argument: ${argument.name ?? argument.raw}`,
           argument.span), hint: "A [choice] block line takes duration= and default="});
-    const header = storyIndentation(texts[start]!);
-    const firstOption = block.items.find((item) => texts[start + item.line!]!.trim().startsWith("-"));
-    // The first option's indentation is the options'; a body is indented deeper.
-    const options = firstOption === undefined ? undefined : storyIndentation(texts[start + firstOption.line!]!);
     let count = 0;
-    let seenOption = false;
     for (const item of block.items) {
       const at = start + item.line!;
       const trimmed = texts[at]!.trim();
       if (trimmed.length === 0 || trimmed.startsWith(";")) continue;
-      const indentation = storyIndentation(texts[at]!);
-      if (indentation.includes("　"))
-        diagnostics.push({...error("PXSTORY1333", "A full-width space (　) indents this line", lineSpanAt(at)),
-          hint: "Indent with half-width spaces or a tab"});
-      if (options !== undefined && trimmed.startsWith("-")) {
-        seenOption = true;
+      if (isStoryOptionLine(trimmed)) {
+        // A line that does not read as an option is reported; its body is still read.
         const option = choiceOptionNode(path, lines[at]!, diagnostics);
-        // A line that is not an option has been reported; its body is not read.
-        if (option === undefined) continue;
-        add(count === 0 ? {...option, arguments: [...option.arguments!,
-          ...settings.filter((argument) => argument.name === "duration" || argument.name === "default")]} : option);
-        count += 1;
+        if (option !== undefined) {
+          add(count === 0 ? {...option, arguments: [...option.arguments!,
+            ...settings.filter((argument) => argument.name === "duration" || argument.name === "default")]} : option);
+          count += 1;
+        }
         if (item.body === undefined) continue;
+        // Without [endchoice] the block runs to the end of the scene: the
+        // missing [endchoice] is the one mistake reported, not its lines'.
+        const reported = diagnostics.length;
         const outer = body;
         const outerLimit = limit;
         const from = nodes.length;
-        const outerOptions = optionIndentation;
-        optionIndentation = options;
-        body = option.id;
+        // Under a line that does not read as an option (reported), its lines are read as they stand.
+        body = option?.id ?? outer;
         limit = at + 1 + item.body.reduce((total, inner) => total + inner.lines.length, 0);
         activeSpeaker = undefined;
         readBlocks(item.body, undefined, at + 1);
         body = outer;
         limit = outerLimit;
-        optionIndentation = outerOptions;
         activeSpeaker = undefined;
-        diagnostics.push(...choiceBodyIndentation(texts, item.body, at + 1, options, lineSpanAt),
-          ...choiceBodyBlocks(nodes.slice(from), option.id));
+        if (!block.closed) diagnostics.splice(reported);
+        else if (option !== undefined) diagnostics.push(...choiceBodyBlocks(nodes.slice(from), option.id));
         continue;
       }
-      if (!seenOption) {
-        // Before the first option.
-        const head = readStoryCommandHead(trimmed);
-        diagnostics.push(options !== undefined && compareStoryIndentation(indentation, options) === 1
-          ? {...error("PXSTORY1335", "This line is indented under [choice] before its first option", lineSpanAt(at)),
-            hint: "Move it under the option whose body it belongs to, or above [choice]"}
-          : trimmed.startsWith("[") && (head.name === "set" || head.name === "add")
-            ? {...error("PXSTORY1240", `[${head.name}] in a [choice] block belongs under an option`, lineSpanAt(at)),
-              hint: "Indent it under the option it belongs to, on the lines after - text"}
-            : {...error("PXSTORY1240", "A [choice] block holds `- text -> label` lines", lineSpanAt(at)),
-              hint: "Start each option with -: - text, or - text -> label"});
-        continue;
-      }
-      // At the options' indentation but not an option. An unclosed block
-      // runs to the end: its missing [endchoice] is the mistake to report.
-      if (!block.closed) continue;
-      diagnostics.push(compareStoryIndentation(indentation, options!) === undefined
-        ? {...error("PXSTORY1333",
-          "This line mixes tabs and spaces, so whether it is under the option above depends on how wide a tab is",
-          lineSpanAt(at)), hint: "Indent the options and their bodies with spaces only, or tabs only"}
-        : {...error("PXSTORY1330", "This line is not under an option: the lines that run when an option is picked are indented under it",
-          lineSpanAt(at)), hint: `Indent it under the option: ${shownIndented(`${options}  `, trimmed)}; ` +
-            "or, if the choice ends before it, write [endchoice] above it"});
+      // Before the first option: every line after one is in an option's body.
+      const head = readStoryCommandHead(trimmed);
+      diagnostics.push(trimmed.startsWith("[") && (head.name === "set" || head.name === "add")
+        ? {...error("PXSTORY1240", `[${head.name}] in a [choice] block belongs to an option`, lineSpanAt(at)),
+          hint: "Move it below the option it belongs to, on the lines after - text"}
+        : trimmed.startsWith("-")
+          ? {...error("PXSTORY1240", "An option starts with - and a space", lineSpanAt(at)),
+            hint: `- ${trimmed.replace(/^-+\s*/u, "")}`}
+          : {...error("PXSTORY1240", "A [choice] block holds `- text -> label` lines", lineSpanAt(at)),
+            hint: "Start each option with - and a space: - text, or - text -> label"});
     }
     if (!block.closed)
       diagnostics.push(error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan));
     else if (count === 0)
       diagnostics.push(error("PXSTORY1242", "[choice] block has no options", command.at.lineSpan));
-    if (block.closed) {
-      const closing = start + block.lines.length - 1;
-      const closingIndentation = storyIndentation(texts[closing]!);
-      if (options !== undefined && compareStoryIndentation(closingIndentation, options) === 1) {
-        diagnostics.push({...error("PXSTORY1332", "[endchoice] is indented into the last option's body",
-          lineSpanAt(closing)), hint: `Line [endchoice] up with [choice]: ${shownIndented(header, "[endchoice]")}`});
-      } else {
-        // Indented lines right after [endchoice] look like a body that was meant to be above it.
-        let next = closing + 1;
-        while (next < limit && (texts[next]!.trim().length === 0 || texts[next]!.trim().startsWith(";"))) next += 1;
-        if (next < limit && compareStoryIndentation(storyIndentation(texts[next]!), closingIndentation) === 1)
-          diagnostics.push({...error("PXSTORY1335",
-            "This line is indented like an option's body, but it comes after [endchoice]", lineSpanAt(next)),
-            hint: "Move it above [endchoice], under the option it belongs to; or remove the indentation if it comes after the choice"});
-      }
-    }
     activeSpeaker = undefined;
   };
 
@@ -598,13 +577,6 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
           break;
         }
         case "narration": {
-          // `- text` in a body: the next option, indented by mistake.
-          const trimmed = texts[start]!.trim();
-          if (body !== undefined && trimmed.startsWith("-") && !("error" in readStoryChoiceOption(trimmed))) {
-            diagnostics.push({...error("PXSTORY1331", "This option is indented into the body of the option above it",
-              lineSpanAt(start)), hint: `Line it up with the other options: ${shownIndented(optionIndentation ?? "", trimmed)}`});
-            break;
-          }
           if (isMalformedSpeakerLine(block)) speakerNode(start, speakerHead);
           else proseNode(start);
           break;
@@ -1115,7 +1087,17 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     } else if (lookup?.kind === "missing" && !authored.includes("/") &&
                !/\.[A-Za-z0-9]+$/u.test(authored)) {
       // A bare name is only meaningful through storyAssets roots; do not
-      // silently reinterpret a typo as a file at the project root.
+      // silently reinterpret a typo as a file at the project root. While
+      // writing (missingImages "placeholder") a picture that is not there yet
+      // is a warning, and the Player draws a stand-in labelled with the name.
+      if (context.missingImages === "placeholder" && (category === "bg" || category === "sprite")) {
+        diagnostics.push({...error("PXSTORY1160",
+          `No ${category} picture named ${authored} under ${lookup.roots.join(", ")}; a labelled stand-in shows while you play`,
+          argumentSpan ?? node.span), severity: "warning", hint: lookup.nearest !== undefined
+          ? `Did you mean ${lookup.nearest}? build and pack refuse a missing picture`
+          : `Put the file in ${lookup.roots.join(" or ")} before you build or pack`});
+        return `${missingImagePrefix}${authored}`;
+      }
       diagnostics.push({...error("PXSTORY1160",
         `No ${category} asset named ${authored} under ${lookup.roots.join(", ")}`,
         argumentSpan ?? node.span), hint: lookup.nearest !== undefined
@@ -3099,9 +3081,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           if (inner.name === "set") {
             const name = stringValue(innerArgs.get("name")) ?? setAssignment(inner)?.name;
             if (name !== undefined) written.add(name);
-          } else if (inner.name === "add") {
-            const name = stringValue(innerArgs.get("name")) ?? stringValue(innerArgs.get("$0"));
-            if (name !== undefined) written.add(name);
+          } else if (inner.name === "add" || inner.name === "input" ||
+              /^(?:list|table)\.(?:add|remove|clear|set)$/u.test(inner.name)) {
+            // [list.add L x] and the rest change their list or table (the first word).
+            const name = stringValue(innerArgs.get("name")) ?? stringValue(innerArgs.get("var")) ??
+              stringValue(innerArgs.get("$0")) ?? inner.arguments?.[0]?.raw;
+            if (name !== undefined) written.add(normalizeStoryName(name));
           }
         }
         const conditionSource = (loop.node.arguments ?? []).map((value) => value.raw).join(" ");

@@ -67,6 +67,21 @@ resolved. A path is refused when it:
   `@prismatix/web-player` supplies data files only.
 - **`doctor`** starts `pnpm`, `npm`, `java` and similar from Node's folder, so
   a program of the same name in the project folder is never picked.
+- **Signing and packaging tools** (`codesign`, `xcrun`, `ditto`, `signtool`,
+  `osslsigncode`, `gradle`, `cmd.exe`): a tool named without a folder is
+  resolved to an absolute path from absolute PATH entries outside the project
+  (a relative entry, the working folder and `node_modules/.bin` are skipped)
+  and started from a neutral folder.
+- **Extension builds**: esbuild reads every file an extension bundles by its
+  real path, inside the project's own folders or its `node_modules`. An
+  import that leads outside through a symlink or junction is an error.
+- **Game folders a project carries**: `dist/<id>` and `.prismatix/run` are
+  reused, refreshed or started (`run`, `run --dev`, `test`) only when a
+  record in your own state folder (`%LOCALAPPDATA%\PrismatiX\cli` on Windows,
+  `~/Library/Application Support/PrismatiX/cli` on macOS,
+  `$XDG_STATE_HOME/prismatix/cli` elsewhere) says your CLI published them as
+  they are. A Player that came with a shared project is never started: the
+  folder is built again.
 
 ## `PRISMATIX_NO_DELEGATE`
 

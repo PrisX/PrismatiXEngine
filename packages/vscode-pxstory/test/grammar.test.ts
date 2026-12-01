@@ -125,3 +125,22 @@ test("a choice block: its options, and each option's body read as Story lines", 
   assert.ok(has(7, "keyword.control.flow.pxstory") && !has(8, "meta.choice-block.pxstory"));
   assert.ok(!has(8, "meta.choice-option.pxstory"));
 });
+
+test("indentation means nothing: an unindented body, nested choices and `-- text`", async () => {
+  const grammar = await loadGrammar();
+  const source = ["[choice]", "- 撐傘", "@白音 「一起撐吧。」", "[choice]", "- 近づく", "-- 三つ目の文", "-3度の朝",
+    "[endchoice]", "　　- 淋雨", "[endchoice]"];
+  let state = textmate.INITIAL;
+  const scopes: string[][] = [];
+  for (const line of source) {
+    const result = grammar.tokenizeLine(line, state);
+    scopes.push(result.tokens.flatMap((token) => token.scopes));
+    state = result.ruleStack;
+  }
+  const has = (line: number, scope: string) => scopes[line]!.includes(scope);
+  assert.ok(has(2, "meta.choice-block.pxstory") && has(2, "entity.name.type.speaker.pxstory"));
+  assert.ok(has(4, "meta.choice-option.pxstory"));
+  assert.ok(has(5, "constant.character.escape.option.pxstory") && !has(5, "meta.choice-option.pxstory"));
+  assert.ok(!has(6, "meta.choice-option.pxstory") && has(6, "meta.paragraph.text.pxstory"));
+  assert.ok(has(8, "meta.choice-option.pxstory") && has(9, "keyword.control.flow.pxstory"));
+});

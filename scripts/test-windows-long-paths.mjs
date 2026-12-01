@@ -155,7 +155,7 @@ try {
       assert.equal(await px.resourceExists(${JSON.stringify(background)}), true, "the deep background is readable");
       assert.equal(await px.resourceExists(${JSON.stringify(portrait)}), true, "the deep portrait is readable");
       // Up to the first choice: the street and both portraits are shown.
-      await px.jump("main:start");
+      await px.jump("main:開始");
       await px.advanceUntil({choices: true});
       await px.screenshot("deep.png");
       await px.save(1);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {existsSync, readFileSync} from "node:fs";
-import {mkdtemp, mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {mkdtemp, mkdir, readFile, rm, rmdir, symlink, unlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -118,6 +118,45 @@ test("extension create --lang js writes an Engine-global script and can skip reg
     await assert.rejects(createExtension(root, "ok", {language: "rust"}), /--lang/u);
     await assert.rejects(createExtension(root, "ok", {directory: "../outside"}), /--dir/u);
   } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("an extension's imports cannot read a file outside the project through a link", async (t) => {
+  const root = await project("*start\nHello.\n[end]\n");
+  const outside = await mkdtemp(join(tmpdir(), "prismatix-outside-"));
+  try {
+    await createExtension(root, "fx-kit", {commands: ["greet"]});
+    const directory = join(root, "Content/Extensions/fx-kit");
+    await write(join(outside, "secret.ts"), "export const secret = \"outside the project\";\n");
+    await write(join(outside, "pkg/package.json"), JSON.stringify({name: "far-away", version: "1.0.0", main: "index.js"}));
+    await write(join(outside, "pkg/index.js"), "exports.far = \"outside the project\";\n");
+    try {
+      await symlink(outside, join(directory, "linked"), "junction");
+      await mkdir(join(root, "node_modules"), {recursive: true});
+      await symlink(join(outside, "pkg"), join(root, "node_modules/far-away"), "junction");
+    } catch (error) {
+      t.skip(`links cannot be made here: ${String(error)}`);
+      return;
+    }
+    const manifest = {"Content/Extensions/fx-kit/fx-kit.pxextension": runtimeManifestSource(root)};
+    for (const [importLine, use] of [["import {secret} from \"./linked/secret\";", "secret"],
+      ["// @ts-expect-error -- untyped\nimport {far} from \"far-away\";", "far"]] as const) {
+      await write(join(directory, "main.ts"), [
+        "import {createPrismatiXContext} from \"@prismatix/runtime\";", importLine,
+        "const ctx = createPrismatiXContext();", `ctx.variables.set("x", ${use});`, ""].join("\n"));
+      const result = await buildTypeScriptExtensions(root, manifest, {cache: false});
+      assert.equal(result.builds["Content/Extensions/fx-kit/fx-kit.pxextension"], undefined, importLine);
+      const refused = result.diagnostics.find(({code}) => code === "PXCLIEXT1001");
+      // esbuild follows the link before loading, so the refusal names the real file outside.
+      assert.match(refused?.message ?? "", /is not read, which (?:is|leads) outside the project/u, importLine);
+      assert.ok(![...result.sources.values()].some((text) => text.includes("outside the project")));
+    }
+  } finally {
+    // The links go first, by themselves, so no removal walks through them.
+    for (const link of [join(root, "Content/Extensions/fx-kit/linked"), join(root, "node_modules/far-away")])
+      await unlink(link).catch(() => rmdir(link)).catch(() => {});
+    await rm(root, {recursive: true, force: true});
+    await rm(outside, {recursive: true, force: true});
+  }
 });
 
 test("build bundles a TypeScript extension into deterministic JavaScript the Player loads", async () => {

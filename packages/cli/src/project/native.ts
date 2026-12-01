@@ -1,9 +1,11 @@
 // Running the native Packager and reading its NDJSON events and diagnostics.
 import {spawn} from "node:child_process";
-import {extname} from "node:path";
+import {existsSync} from "node:fs";
+import {extname, join} from "node:path";
 import type {AuthoringDiagnostic} from "@prismatix/authoring-sdk";
 import {diagnostic, progress} from "../cli/diagnostics.js";
-import {machineOutput, onStop, writeStderr, writeStdout, resolvePath as resolve} from "../cli/io.js";
+import {currentDirectory, machineOutput, onStop, writeStderr, writeStdout, resolvePath as resolve} from "../cli/io.js";
+import {findProgram, isBareProgramName, neutralWorkingFolder} from "../program-path.js";
 import type {Options} from "../cli/parse.js";
 import {
   discoverRuntimeTool, RuntimeDiscoveryFailure, runtimeDiscoveryHint, type RuntimeDiscoveryOptions,
@@ -73,13 +75,34 @@ export function failedPackageDiagnostics(events: readonly Record<string, unknown
   return values.map(packageDiagnostic).filter((value): value is AuthoringDiagnostic => value !== undefined);
 }
 
+/**
+ * Runs a program and collects its output. A tool named without a folder
+ * (`codesign`, `xcrun`, `ditto`) is resolved to an absolute path first, from
+ * absolute PATH entries outside the working folder and `projectRoot`, and
+ * started from a neutral folder unless `cwd` says otherwise, so a same-named
+ * program in a project folder never runs (program-path.ts).
+ */
 export async function runProcess(executable: string, args: readonly string[], input?: string,
-  cwd?: string, stream = false, onStdoutChunk?: (chunk: string) => void): Promise<{code: number; stdout: string; stderr: string}> {
+  cwd?: string, stream = false, onStdoutChunk?: (chunk: string) => void,
+  projectRoot?: string): Promise<{code: number; stdout: string; stderr: string}> {
+  let program = executable;
+  let workingFolder = cwd;
+  if (isBareProgramName(executable)) {
+    // The folder the CLI works in counts as the project when it is one.
+    const here = currentDirectory();
+    const found = await findProgram(executable,
+      [projectRoot, cwd, existsSync(join(here, "prismatix.json")) ? here : undefined]);
+    if (found === undefined)
+      throw Object.assign(new Error(`spawn ${executable} ENOENT: ${executable} was not found on PATH ` +
+        "(folders inside the project and relative PATH entries are not searched)"), {code: "ENOENT"});
+    program = found;
+    workingFolder ??= neutralWorkingFolder();
+  }
   return new Promise((accept, reject) => {
-    const script = [".js", ".mjs", ".cjs"].includes(extname(executable).toLowerCase());
-    const child = spawn(script ? process.execPath : executable,
-      script ? [executable, ...args] : [...args],
-      {cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true});
+    const script = [".js", ".mjs", ".cjs"].includes(extname(program).toLowerCase());
+    const child = spawn(script ? process.execPath : program,
+      script ? [program, ...args] : [...args],
+      {cwd: workingFolder, stdio: ["pipe", "pipe", "pipe"], windowsHide: true});
     let stdout = ""; let stderr = "";
     let outputError: Error | undefined;
     const limit = 16 * 1024 * 1024;

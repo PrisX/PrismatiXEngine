@@ -5,6 +5,7 @@
 
 import {spawn} from "node:child_process";
 import {copyFile, cp, link, lstat, mkdir, open, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
+import {existsSync} from "node:fs";
 import {basename, delimiter, dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 
@@ -302,8 +303,17 @@ export async function stageGradleProject(input: GradleProjectInput): Promise<{as
   return {assets};
 }
 
+// Absolute PATH entries only, and none inside the project the CLI works in
+// (program-path.ts): a gradle.bat planted in a shared project never runs.
 async function executableOnPath(names: readonly string[]): Promise<string | undefined> {
-  for (const directory of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+  const here = resolve(".");
+  const project = existsSync(join(here, "prismatix.json")) ? here : undefined;
+  for (const directory of (process.env.PATH ?? process.env.Path ?? "").split(delimiter).filter(Boolean)) {
+    if (!isAbsolute(directory)) continue;
+    if (project !== undefined) {
+      const rel = relative(project, directory);
+      if (rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`))) continue;
+    }
     for (const name of names) {
       const candidate = join(directory, name);
       if ((await stat(candidate).catch(() => undefined))?.isFile()) return candidate;
@@ -379,8 +389,12 @@ export function runGradle(gradle: string, project: string, tasks: readonly strin
   if ([".js", ".mjs", ".cjs"].includes(extension)) {
     command = process.execPath; commandArgs = [gradle, ...args];
   } else if (process.platform === "win32" && [".bat", ".cmd"].includes(extension)) {
-    // Batch files need cmd.exe; quote every argument ourselves.
-    command = process.env.ComSpec ?? "cmd.exe";
+    // Batch files need cmd.exe; quote every argument ourselves. Always an
+    // absolute cmd.exe: Gradle runs in the project folder, where a bare name
+    // would be looked up first.
+    const comSpec = process.env.ComSpec;
+    command = comSpec !== undefined && isAbsolute(comSpec) ? comSpec
+      : join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
     commandArgs = ["/d", "/s", "/c", `"${[gradle, ...args].map(quoteForCmd).join(" ")}"`];
     verbatim = true;
   } else { command = gradle; commandArgs = args; }

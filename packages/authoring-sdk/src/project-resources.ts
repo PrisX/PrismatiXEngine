@@ -33,6 +33,8 @@ export interface ProjectCharacterResourceValidationOptions {
   readonly projectPath?: string;
   /** Optional VFS/filesystem existence check mirroring CharacterResources. */
   readonly assetExists?: (path: string) => boolean;
+  /** "placeholder": a missing expression picture is a warning (a Player stand-in while writing). */
+  readonly missingImages?: "error" | "placeholder";
   /** Exact author text for project and character source diagnostics. */
   readonly projectSource?: {readonly path: string; readonly text: string};
   readonly characterSources?: Readonly<Record<string, string>>;
@@ -138,12 +140,17 @@ export function validateProjectCharacterResources(
       return;
     }
     if (typeof asset.source === "string" && options.assetExists !== undefined && !options.assetExists(asset.source)) {
-      diagnostics.push(at(diagnostic(
+      const missing = at(diagnostic(
         "PXSDKRES2008",
         `Character expression ${property} asset file is missing`,
         asset.source,
         `${expressionId}:${assetId}`,
-      ), projectPath, `/assets/${index}/source`, asset.source));
+      ), projectPath, `/assets/${index}/source`, asset.source);
+      // While writing, a labelled stand-in shows in its place (missingImages).
+      diagnostics.push(options.missingImages === "placeholder" && property === "assetId"
+        ? {...missing, severity: "warning", message: `${missing.message}; a labelled stand-in shows while you play`,
+          hint: "Add the picture, or fix assetPath in the character file; build and pack refuse it until then"}
+        : missing);
     }
   };
 
@@ -274,7 +281,7 @@ export function validateProjectCharacterResources(
     }
   }
 
-  return diagnostics.length === 0
-    ? {value: true, diagnostics: [], valid: true}
+  return !diagnostics.some(({severity}) => severity === "error")
+    ? {value: true, diagnostics, valid: true}
     : {diagnostics, valid: false};
 }

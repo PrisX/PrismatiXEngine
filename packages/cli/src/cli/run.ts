@@ -21,6 +21,7 @@ const implementations: Readonly<Record<string, () => Promise<Command>>> = {
   run: async () => (await import("../commands/run.js")).runCommand,
   test: async () => (await import("../test-command.js")).testCommand,
   ids: async () => (await import("../commands/ids.js")).idsCommand,
+  format: async () => (await import("../commands/format.js")).formatCommand,
   ui: async () => (await import("../commands/ui.js")).uiCommand,
   release: async () => (await import("../commands/release.js")).releaseCommand,
   pack: async () => (await import("../commands/pack.js")).packCommand,

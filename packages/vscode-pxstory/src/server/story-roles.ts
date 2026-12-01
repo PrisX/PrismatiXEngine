@@ -224,7 +224,7 @@ export const commandSummaries: Readonly<Record<string, string>> = {
   show: "Shows a character; words after the alias are its expression or position.",
   move: "Moves a visible character to a position or offset over a duration.",
   hide: "Fades out a character, or all characters.",
-  choice: "On its own line, opens a choice block: `- text` options with the lines indented under each, run when it is picked. `[choice text=... goto=...]` is one option.",
+  choice: "On its own line, opens a choice block: `- text` options, each followed by the lines that run when it is picked, up to the next option or `[endchoice]`. `[choice text=... goto=...]` is one option.",
   "choice.wait": "Shows the pending choices and waits for the player.",
   jump: "Jumps to a label, or to another scene with `scene=`.",
   call: "Calls a label (or another scene's label) and returns with [return].",

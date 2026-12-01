@@ -285,12 +285,12 @@
     },
     {
       "arguments": {
-        "target": "pxchoice.23e60d1d1355bc63.body",
+        "target": "pxchoice.a44e68f9e496a6a8.body",
         "text": "見るだけ"
       },
       "kind": "choiceOption",
-      "operationId": "op-ecc45330ea96d371",
-      "sourceId": "story-64e2ff7964039348",
+      "operationId": "op-6136be081468b134",
+      "sourceId": "story-8c6c475f58999dda",
       "sourceLine": 31,
       "text": "見るだけ"
     },
@@ -338,11 +338,11 @@
     },
     {
       "arguments": {
-        "target": "pxchoice.23e60d1d1355bc63.body"
+        "target": "pxchoice.a44e68f9e496a6a8.body"
       },
       "kind": "label",
-      "operationId": "op-dade84a1d939ca9e",
-      "sourceId": "story-64e2ff7964039348/choice-body",
+      "operationId": "op-cea4c871088f4699",
+      "sourceId": "story-8c6c475f58999dda/choice-body",
       "sourceLine": 31,
       "text": "- 見るだけ"
     },
@@ -354,18 +354,18 @@
         "type": "string"
       },
       "kind": "setVariable",
-      "operationId": "op-84adaebf97be27f4",
-      "sourceId": "story-705d8f6c9dbb1149",
+      "operationId": "op-374ffe71a72f13ba",
+      "sourceId": "story-636951a12806c927",
       "sourceLine": 32,
       "text": "[set 名前 = 名前 + \"さん\"]"
     },
     {
       "arguments": {
-        "target": "pxchoice.23e60d1d1355bc63.end"
+        "target": "pxchoice.a44e68f9e496a6a8.end"
       },
       "kind": "jump",
-      "operationId": "op-bae833a53805a40c",
-      "sourceId": "story-64e2ff7964039348/choice-body-end",
+      "operationId": "op-22e4d915ac245041",
+      "sourceId": "story-8c6c475f58999dda/choice-body-end",
       "sourceLine": 31,
       "text": "- 見るだけ"
     },
@@ -381,11 +381,11 @@
     },
     {
       "arguments": {
-        "target": "pxchoice.23e60d1d1355bc63.end"
+        "target": "pxchoice.a44e68f9e496a6a8.end"
       },
       "kind": "label",
-      "operationId": "op-b911c10bddfac993",
-      "sourceId": "story-64e2ff7964039348/choice-end",
+      "operationId": "op-0d530fcc084b78b2",
+      "sourceId": "story-8c6c475f58999dda/choice-end",
       "sourceLine": 29,
       "text": "- [b]買う[/b]（{値段 * 2}） -> 買った"
     },
@@ -394,53 +394,53 @@
         "text": "どうする？"
       },
       "kind": "narration",
-      "operationId": "op-a6cfca8dbe93a41f",
-      "sourceId": "story-116e741694121de1",
+      "operationId": "op-ba0bccb737e42d99",
+      "sourceId": "story-a4892f6db7c6fb3c",
       "sourceLine": 34,
       "text": "どうする？"
     },
     {
       "arguments": {
-        "target": "pxchoice.501a43f84ad978d3.body",
+        "target": "pxchoice.2e399c8722571ee4.body",
         "text": "笑う",
         "timeout": "5s",
         "timeoutOption": "2",
-        "timeoutTarget": "pxchoice.638b44b84c83bfa5.body"
+        "timeoutTarget": "pxchoice.5941b1516465e102.body"
       },
       "kind": "choiceOption",
-      "operationId": "op-594ad1b1e06e6921",
-      "sourceId": "story-514a1f2dd7f6347a",
+      "operationId": "op-93b75164ed1f5e28",
+      "sourceId": "story-454619d9b67d7e9e",
       "sourceLine": 36,
       "text": "笑う"
     },
     {
       "arguments": {
-        "target": "pxchoice.638b44b84c83bfa5.body",
+        "target": "pxchoice.5941b1516465e102.body",
         "text": "黙る"
       },
       "kind": "choiceOption",
-      "operationId": "op-6e10391bbc60b5d3",
-      "sourceId": "story-378e263255d66f7e",
+      "operationId": "op-c183c5c7d395a88e",
+      "sourceId": "story-f3cd7429a27ff788",
       "sourceLine": 38,
       "text": "黙る"
     },
     {
       "arguments": {
-        "target": "pxchoice.501a43f84ad978d3.end"
+        "target": "pxchoice.2e399c8722571ee4.end"
       },
       "kind": "jump",
-      "operationId": "op-19a1c8ef8e21c69d",
-      "sourceId": "story-514a1f2dd7f6347a/choice-skip",
+      "operationId": "op-ffbf41f4e85e5dbc",
+      "sourceId": "story-454619d9b67d7e9e/choice-skip",
       "sourceLine": 36,
       "text": "- 笑う"
     },
     {
       "arguments": {
-        "target": "pxchoice.501a43f84ad978d3.body"
+        "target": "pxchoice.2e399c8722571ee4.body"
       },
       "kind": "label",
-      "operationId": "op-b6e254ce13f1834e",
-      "sourceId": "story-514a1f2dd7f6347a/choice-body",
+      "operationId": "op-4575caaabc7f919d",
+      "sourceId": "story-454619d9b67d7e9e/choice-body",
       "sourceLine": 36,
       "text": "- 笑う"
     },
@@ -452,28 +452,28 @@
         "value": "2"
       },
       "kind": "setVariable",
-      "operationId": "op-a9dae0a51f0da678",
-      "sourceId": "story-7c5533513436ae67",
+      "operationId": "op-38991827b5d1e9de",
+      "sourceId": "story-cdbc229827ad698e",
       "sourceLine": 37,
       "text": "[set 好感度 = 2]"
     },
     {
       "arguments": {
-        "target": "pxchoice.501a43f84ad978d3.end"
+        "target": "pxchoice.2e399c8722571ee4.end"
       },
       "kind": "jump",
-      "operationId": "op-8b36611b2a2b9cdc",
-      "sourceId": "story-514a1f2dd7f6347a/choice-body-end",
+      "operationId": "op-b587c37ca67fde05",
+      "sourceId": "story-454619d9b67d7e9e/choice-body-end",
       "sourceLine": 36,
       "text": "- 笑う"
     },
     {
       "arguments": {
-        "target": "pxchoice.638b44b84c83bfa5.body"
+        "target": "pxchoice.5941b1516465e102.body"
       },
       "kind": "label",
-      "operationId": "op-38093b0cd463b848",
-      "sourceId": "story-378e263255d66f7e/choice-body",
+      "operationId": "op-e2ad50e4a882b573",
+      "sourceId": "story-f3cd7429a27ff788/choice-body",
       "sourceLine": 38,
       "text": "- 黙る"
     },
@@ -484,38 +484,38 @@
         "scope": "session"
       },
       "kind": "setVariable",
-      "operationId": "op-0590ee75aae53ec3",
-      "sourceId": "story-22869adb326c75a7",
+      "operationId": "op-c313e01897580003",
+      "sourceId": "story-d1a90803c67b2c27",
       "sourceLine": 39,
       "text": "[add 好感度 -1]"
     },
     {
       "arguments": {
-        "target": "pxchoice.638b44b84c83bfa5.end"
+        "target": "pxchoice.5941b1516465e102.end"
       },
       "kind": "jump",
-      "operationId": "op-82fd4b0859ffcfe6",
-      "sourceId": "story-378e263255d66f7e/choice-body-end",
+      "operationId": "op-4f2e20f4d5e5ab83",
+      "sourceId": "story-f3cd7429a27ff788/choice-body-end",
       "sourceLine": 38,
       "text": "- 黙る"
     },
     {
       "arguments": {
-        "target": "pxchoice.501a43f84ad978d3.end"
+        "target": "pxchoice.2e399c8722571ee4.end"
       },
       "kind": "label",
-      "operationId": "op-e2c51213c8793c83",
-      "sourceId": "story-514a1f2dd7f6347a/choice-end",
+      "operationId": "op-08646a8f3ac743e6",
+      "sourceId": "story-454619d9b67d7e9e/choice-end",
       "sourceLine": 36,
       "text": "- 笑う"
     },
     {
       "arguments": {
-        "target": "pxchoice.638b44b84c83bfa5.end"
+        "target": "pxchoice.5941b1516465e102.end"
       },
       "kind": "label",
-      "operationId": "op-65aac07248282c65",
-      "sourceId": "story-378e263255d66f7e/choice-end",
+      "operationId": "op-d5494d04af36e69c",
+      "sourceId": "story-f3cd7429a27ff788/choice-end",
       "sourceLine": 36,
       "text": "- 笑う"
     },
@@ -524,50 +524,50 @@
         "text": "後で{好感度}、{名前}。"
       },
       "kind": "narration",
-      "operationId": "op-c613b8175def574b",
-      "sourceId": "story-2326868c2fa2d3b6",
+      "operationId": "op-05cafa7677e40d4e",
+      "sourceId": "story-62210c4d57ed9081",
       "sourceLine": 41,
       "text": "後で{好感度}、{名前}。"
     },
     {
       "arguments": {
-        "target": "pxchoice.460c6995319e046f.body",
+        "target": "pxchoice.0cca55bad670292d.body",
         "text": "傘に入る"
       },
       "kind": "choiceOption",
-      "operationId": "op-70af62421de997e5",
-      "sourceId": "story-b6a3e805dda87bec",
+      "operationId": "op-58994cb70f3105ab",
+      "sourceId": "story-cdad5db0372a5e39",
       "sourceLine": 43,
       "text": "傘に入る"
     },
     {
       "arguments": {
-        "target": "pxchoice.931086ec3e7da516.body",
+        "target": "pxchoice.6d3250422303afe4.body",
         "text": "走る"
       },
       "kind": "choiceOption",
-      "operationId": "op-e854afcaf89d6bfa",
-      "sourceId": "story-43964c475e0a5aea",
+      "operationId": "op-1f7aafa2274bb328",
+      "sourceId": "story-88122e06b586c326",
       "sourceLine": 54,
       "text": "走る"
     },
     {
       "arguments": {
-        "target": "pxchoice.460c6995319e046f.end"
+        "target": "pxchoice.0cca55bad670292d.end"
       },
       "kind": "jump",
-      "operationId": "op-8ac8693a517caea1",
-      "sourceId": "story-b6a3e805dda87bec/choice-skip",
+      "operationId": "op-751ab5f8514fd0eb",
+      "sourceId": "story-cdad5db0372a5e39/choice-skip",
       "sourceLine": 43,
       "text": "- 傘に入る"
     },
     {
       "arguments": {
-        "target": "pxchoice.460c6995319e046f.body"
+        "target": "pxchoice.0cca55bad670292d.body"
       },
       "kind": "label",
-      "operationId": "op-b6cc4f6256986b52",
-      "sourceId": "story-b6a3e805dda87bec/choice-body",
+      "operationId": "op-99847b115ab514f0",
+      "sourceId": "story-cdad5db0372a5e39/choice-body",
       "sourceLine": 43,
       "text": "- 傘に入る"
     },
@@ -578,8 +578,8 @@
         "text": "一緒に入ろう。"
       },
       "kind": "dialogue",
-      "operationId": "op-174d79641161882b",
-      "sourceId": "story-a804bf09291762bc",
+      "operationId": "op-93ddf7a7a618f6ef",
+      "sourceId": "story-a77405f1f8988723",
       "sourceLine": 44,
       "text": "一緒に入ろう。"
     },
@@ -590,8 +590,8 @@
         "scope": "session"
       },
       "kind": "setVariable",
-      "operationId": "op-c89cfae5f45e08fd",
-      "sourceId": "story-f22de7aaa46e6b8f",
+      "operationId": "op-53b442939e4d35d9",
+      "sourceId": "story-23b696e31f34706e",
       "sourceLine": 45,
       "text": "[add 好感度 1]"
     },
@@ -600,50 +600,50 @@
         "text": "傘の中は狭い。"
       },
       "kind": "narration",
-      "operationId": "op-fa3c5ff93000c5b6",
-      "sourceId": "story-51cd2e500f3efdee",
+      "operationId": "op-bda566cfe65df921",
+      "sourceId": "story-af2958e9b470a667",
       "sourceLine": 46,
       "text": "傘の中は狭い。"
     },
     {
       "arguments": {
-        "target": "pxchoice.ff109c63a1be5fde.body",
+        "target": "pxchoice.667cf6ab5557f0dd.body",
         "text": "近づく"
       },
       "kind": "choiceOption",
-      "operationId": "op-78de95af1030e452",
-      "sourceId": "story-994644c695f1d414",
+      "operationId": "op-e9f47d672ffb569b",
+      "sourceId": "story-1296598d43aeef7c",
       "sourceLine": 48,
       "text": "近づく"
     },
     {
       "arguments": {
-        "target": "pxchoice.930d45d0c3477f19.body",
+        "target": "pxchoice.f27876f030957258.body",
         "text": "離れる"
       },
       "kind": "choiceOption",
-      "operationId": "op-f729e44774b0585f",
-      "sourceId": "story-883c7e23314d8201",
+      "operationId": "op-9b63034f5341ed64",
+      "sourceId": "story-5c0d98a9cde54229",
       "sourceLine": 50,
       "text": "離れる"
     },
     {
       "arguments": {
-        "target": "pxchoice.ff109c63a1be5fde.end"
+        "target": "pxchoice.667cf6ab5557f0dd.end"
       },
       "kind": "jump",
-      "operationId": "op-defede2fe5316dba",
-      "sourceId": "story-994644c695f1d414/choice-skip",
+      "operationId": "op-945200f9c6b2e45b",
+      "sourceId": "story-1296598d43aeef7c/choice-skip",
       "sourceLine": 48,
       "text": "- 近づく"
     },
     {
       "arguments": {
-        "target": "pxchoice.ff109c63a1be5fde.body"
+        "target": "pxchoice.667cf6ab5557f0dd.body"
       },
       "kind": "label",
-      "operationId": "op-d3c29ccacd405f27",
-      "sourceId": "story-994644c695f1d414/choice-body",
+      "operationId": "op-ee0dfe715806cd20",
+      "sourceId": "story-1296598d43aeef7c/choice-body",
       "sourceLine": 48,
       "text": "- 近づく"
     },
@@ -652,28 +652,28 @@
         "text": "肩が触れた。[w]少し照れた。"
       },
       "kind": "narration",
-      "operationId": "op-d7578b1c36413ecf",
-      "sourceId": "story-c711543ac0970a7d",
+      "operationId": "op-dd576b7072cc91a3",
+      "sourceId": "story-ce3f83a62722aad0",
       "sourceLine": 49,
       "text": "肩が触れた。[w]少し照れた。"
     },
     {
       "arguments": {
-        "target": "pxchoice.ff109c63a1be5fde.end"
+        "target": "pxchoice.667cf6ab5557f0dd.end"
       },
       "kind": "jump",
-      "operationId": "op-c15739c1962009c7",
-      "sourceId": "story-994644c695f1d414/choice-body-end",
+      "operationId": "op-f14a997d3cf0e3ae",
+      "sourceId": "story-1296598d43aeef7c/choice-body-end",
       "sourceLine": 48,
       "text": "- 近づく"
     },
     {
       "arguments": {
-        "target": "pxchoice.930d45d0c3477f19.body"
+        "target": "pxchoice.f27876f030957258.body"
       },
       "kind": "label",
-      "operationId": "op-eacfe4c6753aff74",
-      "sourceId": "story-883c7e23314d8201/choice-body",
+      "operationId": "op-e357aaf8f41cce49",
+      "sourceId": "story-5c0d98a9cde54229/choice-body",
       "sourceLine": 50,
       "text": "- 離れる -> 離れた"
     },
@@ -682,8 +682,8 @@
         "text": "距離を取った。"
       },
       "kind": "narration",
-      "operationId": "op-f884f5fb3c0bb310",
-      "sourceId": "story-4fa7479e67a064e7",
+      "operationId": "op-d92261a10eed1c3a",
+      "sourceId": "story-1a21ecdcca531d22",
       "sourceLine": 51,
       "text": "距離を取った。"
     },
@@ -692,28 +692,28 @@
         "target": "離れた"
       },
       "kind": "jump",
-      "operationId": "op-3cb3958ac0397542",
-      "sourceId": "story-883c7e23314d8201/choice-body-end",
+      "operationId": "op-95016b176f06a711",
+      "sourceId": "story-5c0d98a9cde54229/choice-body-end",
       "sourceLine": 50,
       "text": "- 離れる -> 離れた"
     },
     {
       "arguments": {
-        "target": "pxchoice.ff109c63a1be5fde.end"
+        "target": "pxchoice.667cf6ab5557f0dd.end"
       },
       "kind": "label",
-      "operationId": "op-52c49a7589e63950",
-      "sourceId": "story-994644c695f1d414/choice-end",
+      "operationId": "op-1612586f028d373d",
+      "sourceId": "story-1296598d43aeef7c/choice-end",
       "sourceLine": 48,
       "text": "- 近づく"
     },
     {
       "arguments": {
-        "target": "pxchoice.930d45d0c3477f19.end"
+        "target": "pxchoice.f27876f030957258.end"
       },
       "kind": "label",
-      "operationId": "op-f20f99eedf2d2f41",
-      "sourceId": "story-883c7e23314d8201/choice-end",
+      "operationId": "op-1abb330dc9eed2e2",
+      "sourceId": "story-5c0d98a9cde54229/choice-end",
       "sourceLine": 48,
       "text": "- 近づく"
     },
@@ -722,28 +722,28 @@
         "text": "雨音だけが聞こえる。"
       },
       "kind": "narration",
-      "operationId": "op-601c063ec6059e3b",
-      "sourceId": "story-215488fbf679f7fe",
+      "operationId": "op-95d3a98603759986",
+      "sourceId": "story-cf756f2cc25ea247",
       "sourceLine": 53,
       "text": "雨音だけが聞こえる。"
     },
     {
       "arguments": {
-        "target": "pxchoice.460c6995319e046f.end"
+        "target": "pxchoice.0cca55bad670292d.end"
       },
       "kind": "jump",
-      "operationId": "op-541b08b9cc4bcdb0",
-      "sourceId": "story-b6a3e805dda87bec/choice-body-end",
+      "operationId": "op-6454225a2e49891e",
+      "sourceId": "story-cdad5db0372a5e39/choice-body-end",
       "sourceLine": 43,
       "text": "- 傘に入る"
     },
     {
       "arguments": {
-        "target": "pxchoice.931086ec3e7da516.body"
+        "target": "pxchoice.6d3250422303afe4.body"
       },
       "kind": "label",
-      "operationId": "op-ecd2672da35651ff",
-      "sourceId": "story-43964c475e0a5aea/choice-body",
+      "operationId": "op-d1fa219dd1d6709d",
+      "sourceId": "story-88122e06b586c326/choice-body",
       "sourceLine": 54,
       "text": "- 走る"
     },
@@ -752,38 +752,38 @@
         "text": "走り出した。"
       },
       "kind": "narration",
-      "operationId": "op-3cf22451192dc160",
-      "sourceId": "story-cbcd0c91636c7d6c",
+      "operationId": "op-1f89cf508072b312",
+      "sourceId": "story-39a625e3054a8feb",
       "sourceLine": 55,
       "text": "走り出した。"
     },
     {
       "arguments": {
-        "target": "pxchoice.931086ec3e7da516.end"
+        "target": "pxchoice.6d3250422303afe4.end"
       },
       "kind": "jump",
-      "operationId": "op-ac6f8b23c114002f",
-      "sourceId": "story-43964c475e0a5aea/choice-body-end",
+      "operationId": "op-1605a3e751c8d305",
+      "sourceId": "story-88122e06b586c326/choice-body-end",
       "sourceLine": 54,
       "text": "- 走る"
     },
     {
       "arguments": {
-        "target": "pxchoice.460c6995319e046f.end"
+        "target": "pxchoice.0cca55bad670292d.end"
       },
       "kind": "label",
-      "operationId": "op-7c82bf204f183c37",
-      "sourceId": "story-b6a3e805dda87bec/choice-end",
+      "operationId": "op-0cbade8226d4800d",
+      "sourceId": "story-cdad5db0372a5e39/choice-end",
       "sourceLine": 43,
       "text": "- 傘に入る"
     },
     {
       "arguments": {
-        "target": "pxchoice.931086ec3e7da516.end"
+        "target": "pxchoice.6d3250422303afe4.end"
       },
       "kind": "label",
-      "operationId": "op-92a5e233387bef48",
-      "sourceId": "story-43964c475e0a5aea/choice-end",
+      "operationId": "op-5bf859b1554f68e6",
+      "sourceId": "story-88122e06b586c326/choice-end",
       "sourceLine": 43,
       "text": "- 傘に入る"
     },
@@ -792,16 +792,16 @@
         "text": "雨はまだ降っている。{好感度}"
       },
       "kind": "narration",
-      "operationId": "op-87d03305384688de",
-      "sourceId": "story-3be482e2e6a0725d",
+      "operationId": "op-88d6eb5c5690830d",
+      "sourceId": "story-77622321779d8cf8",
       "sourceLine": 57,
       "text": "雨はまだ降っている。{好感度}"
     },
     {
       "arguments": {},
       "kind": "endStory",
-      "operationId": "op-5fc8032d0f181898",
-      "sourceId": "story-d7f7d82689d40cd7",
+      "operationId": "op-f655726ebc79c141",
+      "sourceId": "story-caf0e94e5e8cacc3",
       "sourceLine": 58,
       "text": "[end]"
     },
@@ -810,8 +810,8 @@
         "target": "離れた"
       },
       "kind": "label",
-      "operationId": "op-14a850b7a4e18186",
-      "sourceId": "story-1da3201f4d6c6c38",
+      "operationId": "op-4e1ff983dce58e93",
+      "sourceId": "story-eeed24497c400c41",
       "sourceLine": 59,
       "text": "*離れた"
     },
@@ -820,16 +820,16 @@
         "text": "離れたまま歩いた。{好感度}"
       },
       "kind": "narration",
-      "operationId": "op-216760045c85dad2",
-      "sourceId": "story-7eb21e1dbb6a5fbd",
+      "operationId": "op-0b39d2831e16d979",
+      "sourceId": "story-2b246418ec6b886a",
       "sourceLine": 60,
       "text": "離れたまま歩いた。{好感度}"
     },
     {
       "arguments": {},
       "kind": "endStory",
-      "operationId": "op-1422c78a3f214921",
-      "sourceId": "story-6834482d580f3663",
+      "operationId": "op-4ecbb22cf35af4de",
+      "sourceId": "story-e506b8c3ac38c870",
       "sourceLine": 61,
       "text": "[end]"
     },
@@ -838,8 +838,8 @@
         "target": "買った"
       },
       "kind": "label",
-      "operationId": "op-576dfed38631c28c",
-      "sourceId": "story-d13a1140e0d15bdc",
+      "operationId": "op-e915e4bfcb785919",
+      "sourceId": "story-7c143decd825af37",
       "sourceLine": 62,
       "text": "*買った"
     },
@@ -848,16 +848,16 @@
         "text": "買った。"
       },
       "kind": "narration",
-      "operationId": "op-c0dcb8578a7fad86",
-      "sourceId": "story-184baa4590b3bb41",
+      "operationId": "op-8c89c67213f85130",
+      "sourceId": "story-fc11f4087fc5a833",
       "sourceLine": 63,
       "text": "買った。"
     },
     {
       "arguments": {},
       "kind": "endStory",
-      "operationId": "op-71ed0e291996e48a",
-      "sourceId": "story-504c5062c92507a9",
+      "operationId": "op-96b5e7b9833623cc",
+      "sourceId": "story-30f6ce2da780da16",
       "sourceLine": 64,
       "text": "[end]"
     },
@@ -867,8 +867,8 @@
         "target": "値段を出す"
       },
       "kind": "label",
-      "operationId": "op-a03e0d652fb5fadd",
-      "sourceId": "story-c914c25ca5e1392f",
+      "operationId": "op-e7a9298659f6f42e",
+      "sourceId": "story-4b3cbc4fdf6f58b1",
       "sourceLine": 65,
       "text": "*値段を出す 品物=\"\" 個数=1"
     },
@@ -880,8 +880,8 @@
         "value": "50"
       },
       "kind": "setVariable",
-      "operationId": "op-8e50e6a813997e66",
-      "sourceId": "story-9ba5967878961b6c",
+      "operationId": "op-9f3215e1fcc2a094",
+      "sourceId": "story-73a644451a06f197",
       "sourceLine": 66,
       "text": "[local 単価=50]"
     },
@@ -890,8 +890,8 @@
         "expression": "{\"kind\":\"binary\",\"op\":\"equal\",\"left\":{\"kind\":\"variable\",\"name\":\"品物\"},\"right\":{\"kind\":\"literal\",\"value\":\"剣\"}}"
       },
       "kind": "condition",
-      "operationId": "op-99f7f2845bae831f",
-      "sourceId": "story-262348334c761d7b",
+      "operationId": "op-173e3cfa94c6bb15",
+      "sourceId": "story-faf31d18605deb32",
       "sourceLine": 67,
       "text": "[if 品物 == \"剣\"]"
     },
@@ -903,27 +903,27 @@
         "value": "120"
       },
       "kind": "setVariable",
-      "operationId": "op-3f3b2824f4b9ed18",
-      "sourceId": "story-725fecdad859a13c",
+      "operationId": "op-f7e4c7870d774f0b",
+      "sourceId": "story-86d72e2251b8704c",
       "sourceLine": 68,
       "text": "[set 単価 = 120]"
     },
     {
       "arguments": {},
       "kind": "endCondition",
-      "operationId": "op-71b32f1fe8c8aca9",
-      "sourceId": "story-e0e5b5c1b54ac476",
+      "operationId": "op-5e90684f91ebffc7",
+      "sourceId": "story-83b3e26b898d8468",
       "sourceLine": 69,
       "text": "[endif]"
     },
     {
       "arguments": {
-        "target": "pxchoice.7c3ad9c68e3df060.body",
+        "target": "pxchoice.d857f4f0158fcad4.body",
         "text": "まける"
       },
       "kind": "choiceOption",
-      "operationId": "op-88431d3437b8d0bc",
-      "sourceId": "story-48dc2db8f3e11ccf",
+      "operationId": "op-af474942b7619e18",
+      "sourceId": "story-625b57caef27e7a1",
       "sourceLine": 71,
       "text": "まける"
     },
@@ -932,28 +932,28 @@
         "text": "そのまま"
       },
       "kind": "choiceOption",
-      "operationId": "op-959f0337b4227263",
-      "sourceId": "story-ae281682cb34b652",
+      "operationId": "op-a7469a162ac4f722",
+      "sourceId": "story-74a985cef2ff8cf2",
       "sourceLine": 73,
       "text": "そのまま"
     },
     {
       "arguments": {
-        "target": "pxchoice.7c3ad9c68e3df060.end"
+        "target": "pxchoice.d857f4f0158fcad4.end"
       },
       "kind": "jump",
-      "operationId": "op-2dd2d8289ef91b30",
-      "sourceId": "story-48dc2db8f3e11ccf/choice-skip",
+      "operationId": "op-013ea1ec4f1242ac",
+      "sourceId": "story-625b57caef27e7a1/choice-skip",
       "sourceLine": 71,
       "text": "- まける"
     },
     {
       "arguments": {
-        "target": "pxchoice.7c3ad9c68e3df060.body"
+        "target": "pxchoice.d857f4f0158fcad4.body"
       },
       "kind": "label",
-      "operationId": "op-d671c6318ba65731",
-      "sourceId": "story-48dc2db8f3e11ccf/choice-body",
+      "operationId": "op-b21582770819984d",
+      "sourceId": "story-625b57caef27e7a1/choice-body",
       "sourceLine": 71,
       "text": "- まける"
     },
@@ -965,28 +965,28 @@
         "value": "1"
       },
       "kind": "setVariable",
-      "operationId": "op-683bc2aca126ce7d",
-      "sourceId": "story-0df326aa7d13aa86",
+      "operationId": "op-9f62dd2cc5f50e69",
+      "sourceId": "story-5c3fce1190b9cb8d",
       "sourceLine": 72,
       "text": "[set 個数 = 1]"
     },
     {
       "arguments": {
-        "target": "pxchoice.7c3ad9c68e3df060.end"
+        "target": "pxchoice.d857f4f0158fcad4.end"
       },
       "kind": "jump",
-      "operationId": "op-1465963d8f5d4409",
-      "sourceId": "story-48dc2db8f3e11ccf/choice-body-end",
+      "operationId": "op-6cceb1240852a755",
+      "sourceId": "story-625b57caef27e7a1/choice-body-end",
       "sourceLine": 71,
       "text": "- まける"
     },
     {
       "arguments": {
-        "target": "pxchoice.7c3ad9c68e3df060.end"
+        "target": "pxchoice.d857f4f0158fcad4.end"
       },
       "kind": "label",
-      "operationId": "op-fd35fc3882c3d16a",
-      "sourceId": "story-48dc2db8f3e11ccf/choice-end",
+      "operationId": "op-03b337dd814c2556",
+      "sourceId": "story-625b57caef27e7a1/choice-end",
       "sourceLine": 71,
       "text": "- まける"
     },
@@ -995,8 +995,8 @@
         "expression": "{\"kind\":\"binary\",\"op\":\"multiply\",\"left\":{\"kind\":\"variable\",\"name\":\"単価\"},\"right\":{\"kind\":\"variable\",\"name\":\"個数\"}}"
       },
       "kind": "return",
-      "operationId": "op-bde3afb0063d2c35",
-      "sourceId": "story-47f363cda8b7fa8a",
+      "operationId": "op-f3be7eec6cd808b6",
+      "sourceId": "story-da2235e3a51c9067",
       "sourceLine": 75,
       "text": "[return 単価 * 個数]"
     },
@@ -1006,66 +1006,66 @@
         "target": "歩く"
       },
       "kind": "label",
-      "operationId": "op-da1710f21ab5e647",
-      "sourceId": "story-11dd6785fd194880",
+      "operationId": "op-f88680703c558f9f",
+      "sourceId": "story-8cef4f6d6dc326f6",
       "sourceLine": 76,
       "text": "*歩く d=0"
     },
     {
       "arguments": {
-        "name": "pxfor.ddc57f27c11c8db8",
+        "name": "pxfor.fe38ab1c9684f77a",
         "scope": "local",
         "type": "integer",
         "value": "0"
       },
       "kind": "setVariable",
-      "operationId": "op-9450d14f31a9b802",
-      "sourceId": "story-2e8d01ce603bc4ef/for",
+      "operationId": "op-48ad3d6a76db59f0",
+      "sourceId": "story-9b4aee4f80589c68/for",
       "sourceLine": 77,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "target": "pxloop.ddc57f27c11c8db8.top"
+        "target": "pxloop.fe38ab1c9684f77a.top"
       },
       "kind": "label",
-      "operationId": "op-d7489887733c32da",
-      "sourceId": "story-2e8d01ce603bc4ef/while",
+      "operationId": "op-10ec1968c5e0cac4",
+      "sourceId": "story-9b4aee4f80589c68/while",
       "sourceLine": 77,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "expression": "{\"kind\":\"binary\",\"op\":\"less\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.ddc57f27c11c8db8\"},\"right\":{\"kind\":\"call\",\"name\":\"count\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"}]}}"
+        "expression": "{\"kind\":\"binary\",\"op\":\"less\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.fe38ab1c9684f77a\"},\"right\":{\"kind\":\"call\",\"name\":\"count\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"}]}}"
       },
       "kind": "condition",
-      "operationId": "op-fca836dab210a483",
-      "sourceId": "story-2e8d01ce603bc4ef",
+      "operationId": "op-06c3e93eef887315",
+      "sourceId": "story-9b4aee4f80589c68",
       "sourceLine": 77,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "expression": "{\"kind\":\"binary\",\"op\":\"add\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.ddc57f27c11c8db8\"},\"right\":{\"kind\":\"literal\",\"value\":1}}",
-        "name": "pxfor.ddc57f27c11c8db8",
+        "expression": "{\"kind\":\"binary\",\"op\":\"add\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.fe38ab1c9684f77a\"},\"right\":{\"kind\":\"literal\",\"value\":1}}",
+        "name": "pxfor.fe38ab1c9684f77a",
         "scope": "local",
         "type": "integer"
       },
       "kind": "setVariable",
-      "operationId": "op-e140db2397adb0aa",
-      "sourceId": "story-2e8d01ce603bc4ef/next",
+      "operationId": "op-28af2723dae2a08c",
+      "sourceId": "story-9b4aee4f80589c68/next",
       "sourceLine": 77,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "expression": "{\"kind\":\"call\",\"name\":\"item\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"},{\"kind\":\"variable\",\"name\":\"pxfor.ddc57f27c11c8db8\"}]}",
+        "expression": "{\"kind\":\"call\",\"name\":\"item\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"},{\"kind\":\"variable\",\"name\":\"pxfor.fe38ab1c9684f77a\"}]}",
         "name": "k",
         "scope": "local"
       },
       "kind": "setVariable",
-      "operationId": "op-f7e62793dfe40384",
-      "sourceId": "story-2e8d01ce603bc4ef/item",
+      "operationId": "op-b4b0d91b7561deda",
+      "sourceId": "story-9b4aee4f80589c68/item",
       "sourceLine": 77,
       "text": "[for k in kids]"
     },
@@ -1074,8 +1074,8 @@
         "expression": "{\"kind\":\"binary\",\"op\":\"less\",\"left\":{\"kind\":\"variable\",\"name\":\"d\"},\"right\":{\"kind\":\"literal\",\"value\":1}}"
       },
       "kind": "condition",
-      "operationId": "op-df874be311a1d5af",
-      "sourceId": "story-93e775ad5e598f77",
+      "operationId": "op-ff1d50eb8b7f9843",
+      "sourceId": "story-616bd5537af47ddf",
       "sourceLine": 78,
       "text": "[if d < 1]"
     },
@@ -1085,16 +1085,16 @@
         "target": "歩く"
       },
       "kind": "callFragment",
-      "operationId": "op-463be318ee89d5bb",
-      "sourceId": "story-16a3ab1ed61e58f1",
+      "operationId": "op-74d0f3da534ed277",
+      "sourceId": "story-d73d786f38682d79",
       "sourceLine": 79,
       "text": "[call 歩く d=d + 1]"
     },
     {
       "arguments": {},
       "kind": "endCondition",
-      "operationId": "op-8e5bf9922b94ddd5",
-      "sourceId": "story-c3b9eee29a9f70e5",
+      "operationId": "op-4cc9863cc1005c05",
+      "sourceId": "story-0e5ddc1b29d96a5d",
       "sourceLine": 80,
       "text": "[endif]"
     },
@@ -1103,44 +1103,44 @@
         "text": "{d}:{k}"
       },
       "kind": "narration",
-      "operationId": "op-19812503efe7416d",
-      "sourceId": "story-1c0ce221a73bccd0",
+      "operationId": "op-38d814250bb739af",
+      "sourceId": "story-cc322bf010bf9d3d",
       "sourceLine": 81,
       "text": "{d}:{k}"
     },
     {
       "arguments": {
-        "target": "pxloop.ddc57f27c11c8db8.top"
+        "target": "pxloop.fe38ab1c9684f77a.top"
       },
       "kind": "jump",
-      "operationId": "op-ce8c948e6f241fab",
-      "sourceId": "story-cfe9f748c506ebc0",
+      "operationId": "op-b6886f2bc0b203cc",
+      "sourceId": "story-feda87c210896e2d",
       "sourceLine": 82,
       "text": "[endfor]"
     },
     {
       "arguments": {},
       "kind": "endCondition",
-      "operationId": "op-b7319631a681a2b2",
-      "sourceId": "story-cfe9f748c506ebc0/endwhile",
+      "operationId": "op-17306d9b87c6c893",
+      "sourceId": "story-feda87c210896e2d/endwhile",
       "sourceLine": 82,
       "text": "[endfor]"
     },
     {
       "arguments": {
-        "target": "pxloop.ddc57f27c11c8db8.end"
+        "target": "pxloop.fe38ab1c9684f77a.end"
       },
       "kind": "label",
-      "operationId": "op-640224b70954d3b7",
-      "sourceId": "story-cfe9f748c506ebc0/break",
+      "operationId": "op-ccc590503a907996",
+      "sourceId": "story-feda87c210896e2d/break",
       "sourceLine": 82,
       "text": "[endfor]"
     },
     {
       "arguments": {},
       "kind": "return",
-      "operationId": "op-d947a72f3c2d3c3c",
-      "sourceId": "story-25f1ecf5fb474322",
+      "operationId": "op-1aa19b26ae7f4f34",
+      "sourceId": "story-b41841a367c0b7aa",
       "sourceLine": 83,
       "text": "[return]"
     }

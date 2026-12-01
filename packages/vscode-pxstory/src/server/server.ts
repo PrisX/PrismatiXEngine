@@ -125,6 +125,9 @@ export function startServer(connection: Connection): void {
         definitionProvider: true,
         documentSymbolProvider: true,
         foldingRangeProvider: true,
+        // Indentation only shows the structure: formatStory writes it, and Enter takes it.
+        documentFormattingProvider: true,
+        documentOnTypeFormattingProvider: {firstTriggerCharacter: "\n"},
       },
       serverInfo: {name: "PrismatiX Story language server", version: "0.1.0"},
     };
@@ -189,6 +192,14 @@ export function startServer(connection: Connection): void {
   connection.onFoldingRanges((params) => {
     const document = documents.get(params.textDocument.uri);
     return document === undefined ? [] : service.foldingRanges(document);
+  });
+  connection.onDocumentFormatting((params) => {
+    const document = documents.get(params.textDocument.uri);
+    return document === undefined ? [] : service.format(document);
+  });
+  connection.onDocumentOnTypeFormatting((params) => {
+    const document = documents.get(params.textDocument.uri);
+    return document === undefined || params.ch !== "\n" ? [] : service.indentAfterEnter(document, params.position);
   });
   connection.onRequest("prismatix/documentInfo", (params: {uri: string}) => service.documentInfo(params.uri));
 

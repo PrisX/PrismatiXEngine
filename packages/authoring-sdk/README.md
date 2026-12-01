@@ -199,9 +199,9 @@ const next = reparseStoryCst({text: source, document}, text); // re-parses only 
 
 Blocks are `blank`, `comment`, `label`, `speaker` (`@alias` and the prose
 under it), `dialogue` (`@alias[options] text`), `narration`, `command` (also
-`[if]`/`[elseif]`, whose argument is the expression as written), `choice` (each item an option with its `body`, the blocks indented under
-it, nested choices included, and its `line` in the block),
-and `macro`/`credits` with their raw body. Each keeps its source lines, so a
+`[if]`/`[elseif]`, whose argument is the expression as written), `choice` (each item an option with its `body`, the blocks
+after it up to the next option or `[endchoice]` whatever their indentation, nested choices included, and its `line` in
+the block), and `macro`/`credits` with their raw body. Each keeps its source lines, so a
 re-rendered block changes no other line; `readStoryParam` and
 `writeStoryParam` change one argument and keep the others' spelling and order.
 `storySpeakerScopes` says whose line each prose block is: after `@alias` the
@@ -210,8 +210,19 @@ and labels. Invalid lines stay editable: a `@` line that names no speaker is
 narration text, a command that does not parse is a `command` block, and a
 `[macro]` or `[credits]` header that does not parse opens no block, exactly as
 `parseStory` recovers. `reparseStoryCst` always returns what a full parse
-would. `storySyntaxSdkVersion` and `storySyntaxRevision` let an editor that
-bundles this module compare it with a project's SDK.
+would. `storySyntaxSdkVersion` and `storySyntaxRevision` (4: choice bodies
+are delimited by option lines and `[endchoice]`, never by indentation) let an
+editor that bundles this module compare it with a project's SDK.
+
+Indentation means nothing to Story. `formatStory(source)` returns the
+canonical layout (an option's lines two spaces under it per nesting level,
+everything else at its choice's depth; only leading whitespace changes, so
+identities, sidecars and the compiled program stay as they are; idempotent,
+and an unclosed `[choice]` leaves the lines after it as written).
+`isStoryFormatted(source)` checks it, and `storyIndentationAfter(source,
+line)` is the indentation an editor gives a new line typed after `line`
+(0-based) on Enter. `isStoryOptionLine` and `escapeStoryOptionText` tell an
+option line from text, and write text starting with `- ` as `-- `.
 
 ## Player presentation crossfades
 

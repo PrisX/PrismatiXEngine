@@ -24,6 +24,7 @@ Develop
   run, play       Build the game and start the real Player (--dev: fast, for this computer)
   test            Run journey scripts against a packaged QA Player
   ids             Write or check the stable save identities of Story lines
+  format          Lay out Story files: indent each choice option's lines under it
   ui              Compile one TSX screen or component the way build does, for editors
 
 Ship

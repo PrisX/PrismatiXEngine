@@ -559,6 +559,8 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
     ...(committedRevision === undefined ? {} : {committedRevision}),
     // Playtests run before every translation has caught up with the Story.
     ...(development ? {untranslatedLocales: "default-locale" as const} : {}),
+    // A picture not drawn yet is a labelled stand-in while writing; build and pack refuse it.
+    ...(development ? {missingImages: "placeholder" as const} : {}),
     ...(provisionalStoryIds ? {unsyncedStoryIds: "provisional" as const} : {}),
     ...(uiTypeRegistry === undefined ? {} : {uiTypeRegistry}),
     ...(inputKeyRegistry === undefined ? {} : {inputKeyRegistry}),

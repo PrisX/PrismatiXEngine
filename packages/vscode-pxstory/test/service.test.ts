@@ -206,3 +206,15 @@ test("shared storyMacros and Story [var] declarations are known to live checks",
   const result = await service.diagnostics(fixtureDocument(scenesRoot, "Story/park.pxstory", text));
   assert.deepEqual(result.diagnostics.map((diagnostic) => diagnostic.code), []);
 });
+
+test("formatting writes the SDK's layout as indentation edits, and Enter takes the body's indentation", async () => {
+  const text = "*start\n[choice]\n- 撐傘\n@白音 一起撐吧。\n\t\t- 淋雨\n    [endchoice]\n";
+  const document = fixtureDocument(scenesRoot, "Story/intro.pxstory", text);
+  const edits = await service.format(document);
+  assert.deepEqual(edits.map(({range, newText}) => [range.start.line, range.end.character, newText]),
+    [[3, 0, "  "], [4, 2, ""], [5, 4, ""]]);
+  assert.deepEqual(await service.format(fixtureDocument(scenesRoot, "Story/intro.pxstory",
+    "*start\n[choice]\n- 撐傘\n  @白音 一起撐吧。\n- 淋雨\n[endchoice]\n")), []);
+  const typing = fixtureDocument(scenesRoot, "Story/intro.pxstory", "*start\n[choice]\n- 撐傘\n\n[endchoice]\n");
+  assert.deepEqual((await service.indentAfterEnter(typing, {line: 3, character: 0})).map(({newText}) => newText), ["  "]);
+});

@@ -1,5 +1,6 @@
-// Choice options with a body: the lines indented under an option run when it
-// is picked, then the story goes on after [endchoice] (or to `-> label`).
+// Choice options with a body: the lines after an option, up to the next option
+// or [endchoice], run when it is picked, then the story goes on after
+// [endchoice] (or to `-> label`). Indentation means nothing.
 // The compiled program uses only labels, jumps and options, every generated
 // name comes from the option's own line identity, and the body's lines are
 // ordinary Story lines with ordinary save identities.
@@ -7,9 +8,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {applyStoryIdentityMap, compileStory, externalizeStoryIds, formatStoryChoiceOption, parseStory, parseStoryCst,
-  printStoryCst, renderStoryBlock, reparseStoryCst, stableSourceIdReport, storyCommandSchema,
-  synchronizeStoryIdentityMap} from "../src/index.js";
+import {applyStoryIdentityMap, compileStory, externalizeStoryIds, formatStory, formatStoryChoiceOption,
+  isStoryFormatted, parseStory, parseStoryCst, printStoryCst, renderStoryBlock, reparseStoryCst, stableSourceIdReport,
+  storyCommandSchema, storyIndentationAfter, synchronizeStoryIdentityMap} from "../src/index.js";
 import type {GameDocument, RuntimeIrOperation, StoryChoiceBlock} from "../src/index.js";
 
 const game: GameDocument = {format: "PrismatiXGame", schemaRevision: 1, gallery: [], unlockables: [],
@@ -205,49 +206,81 @@ test("a macro may be called in a body, and may hold a choice with bodies", () =>
   assert.ok(shown.indexOf("narration 迷った。") < shown.indexOf("narration 終わり。"));
 });
 
-test("the three likeliest mistakes say what to type", () => {
-  const first = (source: string) => compile(source).diagnostics.find(({severity}) => severity === "error")!;
-  // Forgetting to indent the body.
-  const flat = first("[choice]\n- 撐傘\n@白音 「一起撐吧。」\n- 淋雨\n[endchoice]\n");
-  assert.equal(flat.code, "PXSTORY1330");
-  assert.equal(flat.span?.start.line, 3);
-  assert.match(flat.hint ?? "", /@白音 「一起撐吧。」 +\(with 2 spaces before it\)/u);
-  // Indenting the next option.
-  const option = first("[choice]\n- 撐傘\n  @白音 「一起撐吧。」\n  - 淋雨\n[endchoice]\n");
-  assert.equal(option.code, "PXSTORY1331");
-  assert.match(option.hint ?? "", /^Line it up with the other options: - 淋雨$/u);
-  // [endchoice] inside a body.
-  const closing = first("[choice]\n- 撐傘\n  一起撐吧。\n  [endchoice]\n雨還在下。\n");
-  assert.equal(closing.code, "PXSTORY1332");
-  assert.match(closing.hint ?? "", /\[endchoice\]$/u);
-  assert.equal(compile("[choice]\n- 撐傘\n  一起撐吧。\n  [endchoice]\n雨還在下。\n").diagnostics.length, 1);
+/** The compiled program with the source map's places left out: what formatting must never change. */
+function program(source: string): string {
+  const result = compile(source);
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  return JSON.stringify(result.runtimeIr);
+}
+
+test("indentation means nothing: unindented, wildly indented, tabs and full-width spaces read alike", () => {
+  const plain = umbrella.split("\n").map((line) => line.trimStart()).join("\n");
+  const wild = umbrella.split("\n").map((line, index) => line.trim() === "" ? line
+    : `${["", "\t", "      ", "　　", " \t　"][index % 5]}${line.trimStart()}`).join("\n");
+  const expected = program(umbrella);
+  for (const source of [plain, wild, umbrella.replaceAll("  @", "\t@").replaceAll("  [", "　[")]) {
+    assert.deepEqual(compile(source).diagnostics, []);
+    assert.equal(program(source), expected);
+  }
+  // A body line indented less than the option, or [endchoice] indented into the body: still the same choice.
+  assert.equal(program("  [choice]\n    - 撐傘\n@白音 「一起撐吧。」\n [set mood = 1]\n  - 淋雨 -> rain\n      - 什麼都不說\n" +
+    "        [endchoice]\n雨還在下。\n[end]\n*rain\n淋濕了。\n[end]\n"), expected);
 });
 
-test("indentation: tabs or two or more spaces; what is ambiguous or full-width is reported, never guessed", () => {
-  const codes = (source: string) => compile(source).diagnostics.map(({code, severity}) => `${code}${severity === "warning" ? "?" : ""}`);
-  assert.deepEqual(codes("[choice]\n- a\n\tA.\n\t[set mood = 1]\n- b\n    B.\n[endchoice]\n"), []);
-  // Tabs and spaces may mix where the reading does not depend on a tab's
-  // width; a tab beside two spaces does (a tab may be 2 columns wide, or 8).
-  assert.deepEqual(codes("[choice]\n- a\n\tA.\n\t  [set mood = 1]\n[endchoice]\n"), []);
-  assert.deepEqual(codes("[choice]\n- a\n\tA.\n  [set mood = 1]\n[endchoice]\n"), ["PXSTORY1333"]);
-  assert.deepEqual(codes("[choice]\n- a\n  A.\n  \t[set mood = 1]\n[endchoice]\n"), []);
-  assert.deepEqual(codes("\t[choice]\n\t- a\n    A.\n\t- b\n\t[endchoice]\n"), ["PXSTORY1333"]);
-  // A full-width space, one space.
-  const wide = compile("[choice]\n- a\n　A.\n[endchoice]\n").diagnostics;
-  assert.deepEqual(wide.map(({code}) => code), ["PXSTORY1333"]);
-  assert.match(wide[0]!.hint ?? "", /half-width/u);
-  assert.deepEqual(codes("[choice]\n- a\n A.\n[endchoice]\n"), ["PXSTORY1333"]);
-  // Less indented than the body's first line: still the body, with a hint.
-  const less = compile("[choice]\n- a\n    A.\n  B.\n[endchoice]\n");
-  assert.deepEqual(less.diagnostics.map(({code, severity}) => [code, severity]), [["PXSTORY1334", "warning"]]);
-  assert.ok(less.runtimeIr!.operations.some(({text}) => text === "B."));
+test("nested choices need no indentation: [choice] … [endchoice] delimits itself", () => {
+  const nested = ["[choice]", "- 調べる", "[choice]", "- 奥へ", "奥に進んだ。", "- 戻る -> back", "戻った。", "[endchoice]",
+    "探索終わり。", "- 帰る -> back", "[endchoice]", "続き。", "[end]", "*back", "帰った。", "[end]", ""].join("\n");
+  const shown = flow(operations(nested));
+  assert.deepEqual(shown.slice(0, 4), ["choiceOption body1", "choiceOption back", "jump end2", "label body1"]);
+  assert.ok(shown.indexOf("narration 奥に進んだ。") < shown.indexOf("narration 探索終わり。"), shown.join("\n"));
+  assert.equal(shown[shown.indexOf("narration 戻った。") + 1], "jump back");
+  const outer = parseStoryCst(nested).blocks[0] as StoryChoiceBlock;
+  assert.deepEqual(outer.items.filter((item) => item.option).map((item) => [item.option!.text, item.body?.map(({kind}) => kind)]),
+    [["調べる", ["choice", "narration"]], ["帰る", undefined]]);
 });
 
-test("lines that only look like a body are errors with a hint", () => {
+test("`-- text` is text starting with `- `; `-` without a space is text too", () => {
+  const ops = operations("[choice]\n- a\n-- 3 is the answer\n--- two dashes\n-3度の朝。\n- b\n[endchoice]\n-- outside\n");
+  assert.deepEqual(flow(ops).filter((line) => line.startsWith("narration")),
+    ["narration - 3 is the answer", "narration -- two dashes", "narration -3度の朝。", "narration - outside"]);
+  assert.equal(flow(ops).filter((line) => line.startsWith("choiceOption")).length, 2);
+});
+
+test("formatStory indents bodies two spaces per level, keeps everything else, and changes no identity or program", () => {
+  const messy = "; 註解\r\n[var n=0]\r\n\t[choice duration=5s default=2]\r\n  - 一\r\n@白音 甲\\\r\n   乙\r\n\r\n" +
+    "  ; 中間的註解\r\n[choice]\r\n- 內\r\n內文。\r\n[endchoice]\r\n- 二\r\n [set n = 1]\r\n" +
+    "   [endchoice]\r\n　後。  \r\n  [macro m]\r\n   keep  \r\n [endmacro]\r\n";
+  const formatted = formatStory(messy);
+  assert.equal(formatted, "; 註解\r\n[var n=0]\r\n[choice duration=5s default=2]\r\n- 一\r\n  @白音 甲\\\r\n  乙\r\n\r\n" +
+    "  ; 中間的註解\r\n  [choice]\r\n  - 內\r\n    內文。\r\n  [endchoice]\r\n- 二\r\n  [set n = 1]\r\n" +
+    "[endchoice]\r\n後。  \r\n[macro m]\r\n   keep  \r\n[endmacro]\r\n");
+  assert.equal(formatStory(formatted), formatted);
+  assert.equal(isStoryFormatted(formatted), true);
+  assert.equal(program(formatted), program(messy));
+  // Fallback identities and sidecar fingerprints ignore leading whitespace.
+  assert.deepEqual(parseStory(formatted).nodes.map(({id}) => id), parseStory(messy).nodes.map(({id}) => id));
+  const externalized = externalizeStoryIds(messy, {path: "Story/bodies.pxstory"});
+  const reformatted = formatStory(externalized.source!);
+  assert.equal(synchronizeStoryIdentityMap(reformatted, externalized.map!, {path: "Story/bodies.pxstory"}).added, 0);
+  assert.deepEqual(applyStoryIdentityMap(parseStory(reformatted, "Story/bodies.pxstory"), externalized.map!).diagnostics, []);
+  // Safe on mistakes: an unclosed choice leaves the rest as written; nothing is dropped.
+  const broken = "[choice]\n- a\n   A.\n\t- b\n";
+  assert.equal(formatStory(broken), broken);
+  assert.equal(formatStory("   \n\t[choice]\n"), "\n[choice]\n");
+  // An editor's Enter: under an option its body's indentation, after [choice] the options'.
+  assert.equal(storyIndentationAfter(formatted, 3), "  ");
+  assert.equal(storyIndentationAfter(formatted, 2), "");
+  assert.equal(storyIndentationAfter(formatted, 10), "    ");
+});
+
+test("lines that are not options are errors with a hint", () => {
   const code = (source: string) => compile(source).diagnostics.find(({severity}) => severity === "error")?.code;
-  assert.equal(code("[choice]\n- a\n  A.\n[endchoice]\n  B.\n"), "PXSTORY1335");
-  assert.equal(code("[choice]\n  [set mood = 1]\n- a\n[endchoice]\n"), "PXSTORY1335");
+  assert.equal(code("[choice]\n  [set mood = 1]\n- a\n[endchoice]\n"), "PXSTORY1240");
   assert.equal(code("[choice]\n[set mood = 1]\n- a\n[endchoice]\n"), "PXSTORY1240");
+  const before = compile("[choice]\nprose\n- a\n[endchoice]\n").diagnostics[0]!;
+  assert.equal(before.code, "PXSTORY1240");
+  assert.match(before.hint ?? "", /- and a space/u);
+  assert.match(compile("[choice]\n-a\n- b\n[endchoice]\n").diagnostics[0]!.hint ?? "", /^- a$/u);
   // A label in a body (nothing may jump into one), an [if] that leaves it.
   const label = compile("[choice]\n- a\n  *inside\n  A.\n[endchoice]\n[jump inside]\n").diagnostics[0]!;
   assert.equal(label.code, "PXSTORY1336");

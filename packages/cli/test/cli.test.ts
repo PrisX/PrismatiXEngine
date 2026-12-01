@@ -2851,11 +2851,17 @@ test("run --at opens the dev pack at a Story position without building it again"
     const request = JSON.parse(await readFile(seen, "utf8")) as {operation: string; attempts: {from: string}[]};
     assert.equal(typeof request.operation, "string");
     assert.ok(request.attempts.length > 0);
-    // A position that does not exist closes the game.
-    const missing = play("--at", "nowhere:1");
-    assert.equal(missing.status, 1);
-    assert.ok(missing.records.some((record) => record.code === "PXCLI1315"));
-    assert.ok(!missing.records.some((record) => record.code === "PXCLI1310"));
+    // A position that does not exist starts no game (wave 3 QA: a window
+    // opened and closed again within two seconds, "Game exited").
+    for (const position of ["nowhere:1", "main:999"]) {
+      const missing = play("--at", position);
+      assert.equal(missing.status, 1, position);
+      assert.ok(missing.records.some((record) => record.code === "PXCLI1315"), position);
+      assert.ok(!missing.records.some((record) => record.code === "PXCLI1310"), position);
+      assert.ok(!missing.records.some((record) => record.event === "run.player"), `${position} started no game`);
+    }
+    const pastTheEnd = play("--at", "main:999").records.find((record) => record.code === "PXCLI1315");
+    assert.match(String(pastTheEnd?.hint), /its last Story line is line \d+/u);
   } finally { await rm(tools, {recursive: true, force: true}); }
   const help = runHuman(["run", "--help"]);
   assert.match(help.stdout + help.stderr, /skips its splashes and title/u);

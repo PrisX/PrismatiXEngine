@@ -92,6 +92,8 @@ export interface StoryProjectCompileContext {
    * playtests while the author is still writing.
    */
   readonly unsyncedStoryIds?: "error" | "provisional";
+  /** A background or sprite name with no file: an error, or a warning and a Player stand-in (dev). */
+  readonly missingImages?: "error" | "placeholder";
   readonly onProgress?: (event: StoryProjectProgress) => void;
 }
 
@@ -112,7 +114,7 @@ function storyCompilationSnapshot(context: StoryProjectCompileContext): StoryCom
     context.characters, context.game, context.extensions,
     context.resources, context.resourceAssets, context.storyAssets?.fingerprint,
     context.storyMacros?.fingerprint, context.portraits?.fingerprint,
-    context.unsyncedStoryIds ?? "error",
+    context.unsyncedStoryIds ?? "error", context.missingImages ?? "error",
   ]);
   const sources = context.storyIndex.scenes.map((scene) => {
     const path = scene.sources[context.locale] ?? "";
@@ -913,7 +915,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
       documentId, context.locale, context.characters, context.game,
       context.extensions, context.resources, context.resourceAssets,
       context.storyAssets?.fingerprint, context.storyMacros?.fingerprint,
-      context.portraits?.fingerprint,
+      context.portraits?.fingerprint, context.missingImages ?? "error",
     ]),
   };
   const sortedLabels = new Map<string, readonly string[]>();
@@ -1012,6 +1014,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
           ...(context.storyAssets === undefined ? {} : {storyAssets: context.storyAssets}),
           ...(context.storyMacros === undefined ? {} : {storyMacros: context.storyMacros}),
           ...(context.portraits === undefined ? {} : {portraits: context.portraits}),
+          ...(context.missingImages === undefined ? {} : {missingImages: context.missingImages}),
         });
         stubSourceIds = rewritten.stubSourceIds;
         // Provisional IDs are never kept: a release build must not reuse them.

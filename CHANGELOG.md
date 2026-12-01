@@ -38,31 +38,55 @@ The packages always carry the same version and pin each other exactly.
   renpy` converts `{w}`, `{p}`, `{nw}`, `extend` and a bare `pause`
   ([story-reference.md](docs/story-reference.md#waiting-for-a-click-inside-a-line-and-going-on-in-the-same-message)).
   `storyTextTags` lists every inline tag for editors.
-- Choice options with a body, the way to branch: the lines indented under a
-  `- text` option in a `[choice]` block (any lines a scene holds: dialogue,
-  `[set]`, `[if]`, `[for]`, `[call]`, another `[choice]` with bodies of its
+- Choice options with a body, the way to branch: the lines after a
+  `- text` option in a `[choice]` block, up to the next option or
+  `[endchoice]` (any lines a scene holds: dialogue, `[set]`, `[if]`,
+  `[for]`, `[call]`, another `[choice]` … `[endchoice]` with bodies of its
   own) run when it is picked, then the story goes on after `[endchoice]`;
   `- text -> label` goes to a label after its body, for long branches. The
-  `[set]`/`[add]` lines under an option are simply its body (one
-  mechanism). Indentation is two or more spaces or a tab; a full-width
-  space, one space and tabs mixed so the reading depends on the tab width
-  are `PXSTORY1333`, a line indented less than its body's first the warning
-  `PXSTORY1334`. The likeliest mistakes say what to type: a body not
-  indented (`PXSTORY1330`), the next option indented (`PXSTORY1331`),
-  `[endchoice]` indented (`PXSTORY1332`), an indented line after
-  `[endchoice]` or before the first option (`PXSTORY1335`), a label in a
-  body (`PXSTORY1336`), an `[if]`/`[while]`/`[for]` crossing a body's edge
-  (`PXSTORY1337`). Bodies compile to the labels and jumps the Runtime IR
+  `[set]`/`[add]` lines after an option are simply its body (one
+  mechanism). Indentation means nothing anywhere in a Story: an option
+  starts with `-` and a space, a nested choice ends at its own
+  `[endchoice]`, and leading half-width spaces, tabs and full-width spaces
+  are never meaningful and never an error. Text starting with `- ` is
+  written `-- ` (as `[[` writes `[`). A line between `[choice]` and its
+  first option is `PXSTORY1240` with a hint; a label in a body is
+  `PXSTORY1336` and an `[if]`/`[while]`/`[for]` crossing a body's edge
+  `PXSTORY1337`. Bodies compile to the labels and jumps the Runtime IR
   already has, named after the option's own save identity, so body lines
   keep ordinary identities through edits to other options; saves, rollback,
   read marks, skip, auto, the backlog and Play from a line (`dev --at`
   finds the options to pick) work inside them. The editor syntax
-  (`storySyntaxRevision` 3) gives each `StoryChoiceItem` its `body` blocks
+  (`storySyntaxRevision` 4) gives each `StoryChoiceItem` its `body` blocks
   and `line`, and `StoryChoiceBlock` its `closed`; `StoryNode.choiceBody`
   replaces `choiceAssignment`, and the `choiceOption` operation no longer
   carries `set`. `import renpy` writes a `menu:` option's block as its
-  body; `import kag` puts a link's `exp=` in the option's body
+  body; `import kag` puts a link's `exp=` in the option's body; both write
+  exactly what the formatter writes
   ([story-reference.md](docs/story-reference.md#scripts-labels-and-choices)).
+- Pictures you have not drawn yet: while writing (dev, run --dev, Preview,
+  validate) a missing background or character picture is a warning with a
+  "did you mean", and the game draws a neutral stand-in labelled with its
+  name where the picture would stand; build, pack and release still refuse
+  it. `prismatix create --placeholder-art` starts a project with built-in
+  placeholder art (three backgrounds, two mannequins with four expressions;
+  original, CC0, drawn by scripts/generate-placeholder-art.mjs).
+- The starter story branches the way the reference leads: options carry
+  their lines, one long branch keeps its `-> label`, names are Chinese like
+  the story, and it carries no English developer note.
+- QA: `setting assumeFocused` lets a journey's timed choice count down
+  behind other windows, `setting` reaches every setting a screen can change
+  (textScale, timedChoices, ...), and `rollbackStats` reports what the
+  rollback ring would cost in a save.
+- `prismatix format [files] [--check]` and the SDK's `formatStory` lay a
+  Story out canonically: an option's lines two spaces under it per nesting
+  level, everything else at its choice's depth. Only leading whitespace
+  changes (comments, blank lines, line endings and text stay); generated
+  save identities and sidecar fingerprints leave leading whitespace out, so
+  formatting never changes a save identity or a byte of the compiled
+  program. `storyIndentationAfter` gives an editor the indentation for a
+  new line on Enter; the VS Code extension formats documents and indents on
+  Enter with them.
 - Text that could not be written: `[[` and `{{` show a bracket and a brace,
   `[u]` and `[s]` underline and strike through, `[link=target]` makes a
   link (`tips:`, `action:`, a web address when `player.allowWebLinks` is
@@ -848,6 +872,37 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Games made by `import renpy`, `import kag` and `import artemis` would not
+  pack (`PXCHAR1030`): their characters list each expression's name among
+  its aliases. A build now drops an expression alias that repeats the
+  expression's name or id.
+- Player notices (a refused web link, a save that resumes at an earlier
+  point) were never seen with the stock HUD, which had nowhere to show
+  them; it now shows them, and a new chapter's title, in a pill at the top
+  for a few seconds. A text link with no screen to show it no longer logs
+  `PXUI2108` errors: `link.target`, `link.kind` and `link.value` are always
+  UI data.
+- Found on screen (wave 3 QA): the stock screens (title, settings, save,
+  load, backlog, gallery, input card) spoke Traditional Chinese in every
+  language; they now follow the player's language (English, Traditional and
+  Simplified Chinese, Japanese; a locale string `ui.<key>` replaces any
+  word). The language list shows each language by its own name (日本語, not
+  `ja-JP`). Settings check boxes show their state at a glance (filled with a
+  tick, words after the box). A choice option's `[b]`, `[i]`, `[u]`, `[s]`,
+  `[color]` and `[size]` are drawn styled in the stock choice bar instead of
+  showing their tags. Ruby readings wider than their base no longer run into
+  each other. A link under the pointer lights up; a web link the game does
+  not allow tells the player so instead of doing nothing. Switching the
+  language while a choice is up also changes the line above it. Each line
+  skip passes is its own rollback step (skip went back up to twelve lines at
+  once). A Story that stops itself (`PXRUNTIME7311`) shows the message, the
+  line and what to do in a development or QA game instead of an empty
+  window. UI bindings take variable names in any language
+  (`vars.所持品.items`). A translation may word a greyed-out reason, put
+  `{…}` calculations in another order and translate an `[input]` prompt
+  (was PXBUILD1031). `[list.add]` and `[table.*]` count as changing a loop's
+  condition (no false PXSTORY1293). PXRUNTIME7311 meant two things; the
+  project document errors are now PXRUNTIME7319.
 - The importers no longer write lines that compile but mean something
   else, or that break the build. `$ a = b` / `[eval exp="f.a = f.b"]`
   copies the variable; `a or b` used as a value (Python and TJS pick one of
@@ -1032,6 +1087,21 @@ The packages always carry the same version and pin each other exactly.
 
 ### Security
 
+- An extension's TypeScript build reads every file it bundles by its real
+  path inside the project (its own folders and the project's node_modules):
+  an import that reaches a file outside through a symlink or junction is an
+  error (PXCLIEXT1001), never read.
+- Tools the CLI starts by name (codesign, xcrun, ditto, signtool,
+  osslsigncode, gradle, cmd.exe) are resolved to an absolute path first,
+  from absolute PATH entries outside the project, and started from a neutral
+  folder, so a same-named program in a project folder never runs.
+- A game folder in a project (dist/<id>, .prismatix/run) is reused,
+  refreshed in place or started by `prismatix test` only when a record in the
+  user's own state folder says this user's CLI published it with the same
+  key and the same file inventory. Records inside the project (its
+  provenance, its ownership marker, the old loose key file) travel with a
+  shared project and are no longer trusted; without the user's record the
+  folder is staged again.
 - TSX screens run in a child Node process under Node's permission model.
   They read only the compiled screen and the CLI's own SDK, write only their
   result, and start no programs, workers or addons. `PRISMATIX_UI_INPROCESS=1`

@@ -10,8 +10,9 @@
 import {spawn, type ChildProcess} from "node:child_process";
 import {mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {basename, dirname, extname, join} from "node:path";
+import {basename, dirname, extname, isAbsolute, join, relative} from "node:path";
 import {pathToFileURL} from "node:url";
+import {reuseRecordMatches} from "./reuse-records.js";
 
 import {PlayerTestClient, type Journey, type JourneyContext} from "./qa-client.js";
 import {projectExtensionRemapper} from "./extension-build.js";
@@ -94,6 +95,15 @@ async function resolvePlayer(options: TestCommandOptions, projectRoot: string): 
     typeof project?.id === "string" ? join(projectRoot, "dist", project.id) : undefined;
   if (packageDirectory === undefined)
     throw new Error("Name the Player with --player <exe> or the distribution with --package <dir>");
+  // A distribution in the project folder is started only when this user's
+  // CLI built it as it is (reuse-records.ts): a shared project could carry a
+  // prebuilt Player of someone else's.
+  const inside = relative(projectRoot, packageDirectory);
+  if (inside !== "" && !inside.startsWith("..") && !isAbsolute(inside) &&
+      !await reuseRecordMatches(packageDirectory))
+    throw new Error(`${packageDirectory} was not built by prismatix on this computer (or changed since), so its Player ` +
+      "is not started. Build it with `prismatix build --player <build>/PrismatiXPlayerQA" +
+      (process.platform === "win32" ? ".exe" : "") + "`, or name a Player with --player");
   const distribution = project?.distribution as Record<string, unknown> | undefined;
   const suffix = process.platform === "win32" ? ".exe" : "";
   const names = [

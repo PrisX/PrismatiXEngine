@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import test from "node:test";
 import {fileURLToPath} from "node:url";
+import {formatStory} from "@prismatix/authoring-sdk";
 import {createStarter, detectPackageManager, repairLocalLinks, shippedTools} from "../src/starter.js";
 import {hostPlatform} from "../src/platform-runtime.js";
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -19,6 +20,28 @@ const prepared = async (directory: string): Promise<void> => {
   await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
   await symlink(packageRoot, join(directory, "node_modules", "@prismatix", "cli"), process.platform === "win32" ? "junction" : "dir");
 };
+
+test("create --placeholder-art stages a story with the built-in placeholder art", async () => {
+  const root = await mkdtemp(join(tmpdir(), "px-placeholder-"));
+  try {
+    const target = join(root, "還沒有圖");
+    const result = await createStarter(target, {name: "還沒有圖", placeholderArt: true, install: prepared,
+      toolSource: "registry", height: 1080, width: 1920});
+    const manifest = JSON.parse(await readFile(result.project, "utf8")) as {characters: {alias: string; displayName: string}[]};
+    assert.deepEqual(manifest.characters.map(({alias, displayName}) => [alias, displayName]),
+      [["mannequin_a", "人偶甲"], ["mannequin_b", "人偶乙"]]);
+    for (const file of ["Assets/Placeholders/Backgrounds/room.png", "Assets/Placeholders/Backgrounds/street.png",
+      "Assets/Placeholders/Backgrounds/sky.png", "Assets/Placeholders/Characters/mannequin_b/angry.png"])
+      assert.deepEqual(await readFile(join(target, file)), await readFile(join(packageRoot, "templates/placeholder", file)));
+    // No sample art comes along, and the provenance says what the placeholders are.
+    await assert.rejects(readFile(join(target, "Assets/Backgrounds/street.jpg")));
+    assert.match(await readFile(join(target, "ASSET_PROVENANCE.md"), "utf8"), /CC0 1\.0/u);
+    const story = await readFile(join(target, "Story/main.pxstory"), "utf8");
+    assert.match(story, /\[show 人偶甲 neutral left\]/u);
+    const built = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});
+    assert.equal(built.status, 0, built.stdout + built.stderr);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
 
 test("starter prepares a compilable branch story and preserves binary font/image bytes", async () => {
   const root = await mkdtemp(join(tmpdir(), "px-starter-"));
@@ -45,13 +68,20 @@ test("starter prepares a compilable branch story and preserves binary font/image
     assert.match(story, /^; @prismatix-ids\r?\n/u);
     assert.doesNotMatch(story, /\[id\s/u);
     // The starter shows the shortest forms: storyAssets names, a choice
-    // block and positional jump targets.
+    // whose options carry their branch, one long branch as a label, and
+    // positional jump targets; names are Chinese, like the story.
     assert.match(story, /\[bg street duration=1s\]/u);
-    assert.match(story, /\[choice\]\r?\n- 去轉角的麵包店 -> bakery\r?\n/u);
-    assert.match(story, /\[jump finish\]/u);
+    assert.match(story, /\[choice\]\r?\n- 在樹蔭下歇一會兒\r?\n {2}\[bg street /u);
+    assert.match(story, /\r?\n- 去轉角的麵包店 -> 麵包店\r?\n/u);
+    assert.match(story, /\[choice\]\r?\n- 好啊\r?\n {2}@小春 /u);
+    assert.match(story, /\[jump 回家路上\]/u);
+    assert.match(story, /\[var 買了麵包=false\]/u);
+    // No developer notes in English in the author's Story; the identity marker stays.
+    assert.doesNotMatch(story, /Edit dialogue|Preview update|save IDs/u);
+    assert.equal(formatStory(story), story, "the starter is laid out as prismatix format writes it");
     // Its two characters have one expression each, and the story names no other.
-    assert.match(story, /\[show shirone normal left\][\s\S]*\[show koharu normal right\]/u);
-    assert.doesNotMatch(story, /\[show \w+ (?!normal )\w+ /u);
+    assert.match(story, /\[show 白音 normal left\][\s\S]*\[show 小春 normal right\]/u);
+    assert.doesNotMatch(story, /\[show [^\s\]]+ (?!normal )[^\s\]]+ /u);
     assert.equal(identities.format, "PrismatiXStoryIdentityMap");
     assert.ok(identities.entries.length > 5);
     await writeFile(storyPath, story.replace("啊，你來了。我是白音，在這附近的宅邸做女僕。",

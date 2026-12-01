@@ -55,7 +55,11 @@ export function resolvePreviewTarget(artifact: StoryArtifact, target: string): P
     if (start === undefined || start < line) return;
     if (best === undefined || start < best.line) best = {index, line: start};
   });
-  if (best === undefined) throw new Error(`${sourceUri} has no Story operation at or after line ${line}`);
+  if (best === undefined) {
+    const last = Math.max(...lines.values());
+    throw new Error(`${sourceUri} has no Story line at or after line ${line}: its last Story line is line ${last}; ` +
+      `write --at ${head}:${last} or an earlier line, or a label (--at ${head}:<label>)`);
+  }
   const found = best as {index: number; line: number};
   return {operationIndex: found.index, sourceUri, line: found.line};
 }

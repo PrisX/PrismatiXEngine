@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync, writeFileSync} from "node:fs";
 import test from "node:test";
 
-import {applyStoryIdentityMap, canonicalJson, compileStory, externalizeStoryIds, parseStory, storyCommandCompletions,
+import {applyStoryIdentityMap, canonicalJson, compileStory, externalizeStoryIds, formatStory, parseStory,storyCommandCompletions,
   synchronizeStoryIdentityMap, validateDocument} from "../src/index.js";
 import type {CharacterDocument, ExtensionManifest, GameDocument} from "../src/index.js";
 
@@ -791,5 +791,34 @@ test("Story language golden output is the IR the Player's tests run", () => {
   for (const [name, text] of Object.entries(outputs)) {
     if (process.env.PRISMATIX_UPDATE_GOLDENS === "1") writeFileSync(url(name), text);
     assert.equal(text, fixture(name), name);
+  }
+});
+
+// Indentation means nothing: formatStory, and any other indentation, compiles
+// to the same bytes, with or without a sidecar, on the goldens and the samples.
+test("formatting changes no byte of the compiled program, and the sidecars still fit", () => {
+  const root = new URL("../../../../", import.meta.url);
+  const read = (path: string): string => readFileSync(new URL(path, root), "utf8");
+  const sources = [
+    {path: "Contracts/fixtures/story-language-golden.pxstory", map: undefined},
+    {path: "Contracts/fixtures/story-compiler-golden.pxstory", map: undefined},
+    {path: "Samples/Starter/Story/main.pxstory", map: "Samples/Starter/Story/main.pxstory.pxids.json"},
+  ];
+  const context = {documentId: "format", committedRevision: 1,
+    game: {format: "PrismatiXGame" as const, schemaRevision: 1 as const, variables: [], gallery: [], unlockables: []}};
+  for (const {path, map} of sources) {
+    const source = read(path);
+    const compileText = (text: string) => {
+      const parsed = parseStory(text, path);
+      const document = map === undefined ? parsed : applyStoryIdentityMap(parsed, JSON.parse(read(map)) as unknown);
+      const compiled = compileStory(document, context);
+      assert.deepEqual(compiled.diagnostics.filter(({severity}) => severity === "error"), [], path);
+      return canonicalJson(compiled.runtimeIr!);
+    };
+    const expected = compileText(source);
+    const formatted = formatStory(source);
+    assert.equal(formatStory(formatted), formatted, `${path} formats idempotently`);
+    const flat = source.split("\n").map((line) => line.trimStart()).join("\n");
+    for (const variant of [formatted, flat]) assert.equal(compileText(variant), expected, path);
   }
 });

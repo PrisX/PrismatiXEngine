@@ -220,8 +220,7 @@ export async function runCommand(options: Options): Promise<number> {
         throw new Error("--random-seed must be a whole number from 0 to 18446744073709551615");
       environment.PRISMATIX_RANDOM_SEED = randomSeed;
     }
-    // --at: the Player boots while the position is worked out; it waits for
-    // the request file before leaving its boot.
+    // --at: the Player waits for the request file before leaving its boot.
     let startRequestPath: string | undefined;
     if (at !== undefined || development) scratch = await mkdtemp(join(tmpdir(), "prismatix-run-"));
     if (at !== undefined) {
@@ -236,6 +235,19 @@ export async function runCommand(options: Options): Promise<number> {
       environment.PRISMATIX_DEV_SESSION = sessionPortFile;
       environment.PRISMATIX_DEV_SESSION_TOKEN = sessionToken;
       if (keepOpen) environment.PRISMATIX_DEV_SESSION_KEEP = "1";
+    }
+    // --at: the position is worked out before any game starts (it takes
+    // milliseconds), so one that does not exist is an error on its own and
+    // no window opens and closes again.
+    let startPlan: StoryStartPlan | undefined;
+    if (at !== undefined) {
+      try {
+        startPlan = planStart();
+      } catch (error) {
+        printDiagnostics([diagnostic("PXCLI1315", `--at ${at} names no Story position`,
+          options.positional[0], error instanceof Error ? error.message : String(error))]);
+        return 1;
+      }
     }
     const started = Date.now();
     // The Player's output goes through the CLI so extension positions name
@@ -294,19 +306,7 @@ export async function runCommand(options: Options): Promise<number> {
     if (sessionPortFile !== undefined && sessionToken !== undefined && player.pid !== undefined)
       void recordSession(sessionPortFile, sessionToken, player.pid, () => exitCode !== undefined,
         devRoot, keepOpen, result.output).then((recorded) => { sessionRecorded = recorded; });
-    if (at !== undefined && startRequestPath !== undefined) {
-      // A build that was skipped resolves the position from the artifact it
-      // left. A position that does not exist closes the game.
-      let startPlan: StoryStartPlan;
-      try {
-        startPlan = planStart();
-      } catch (error) {
-        player.kill();
-        printDiagnostics([diagnostic("PXCLI1315", `--at ${at} names no Story position`,
-          options.positional[0], error instanceof Error ? error.message : String(error))]);
-        await exited;
-        return 1;
-      }
+    if (startPlan !== undefined && startRequestPath !== undefined) {
       const startOutcomePath = join(scratch!, "start-at.outcome.json");
       await writeFile(`${startRequestPath}.partial`, JSON.stringify({operation: startPlan.operation,
         attempts: startPlan.attempts, result: startOutcomePath}));

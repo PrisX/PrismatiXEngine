@@ -9,6 +9,9 @@ import {fileURLToPath} from "node:url";
 
 import {addProjectDependency, packageManagerHazards, pnpmCommand, safePackageManagerFlags} from "../src/starter.js";
 import {findShaderTool, programOnPath} from "../src/web-export.js";
+import {findProgram, isBareProgramName, neutralWorkingFolder} from "../src/program-path.js";
+import {runProcess} from "../src/project/native.js";
+import {findOsslsigncode, findSigntool} from "../src/windows-signing.js";
 
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
 const cliVersion = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {version: string}).version;
@@ -98,4 +101,43 @@ test("Web export never runs a shader converter from the project, its Web Player 
     assert.equal(await programOnPath("naga", project, {PATH: [bin, tools].join(delimiter)}), join(tools, `naga${exe}`));
     assert.equal(await findShaderTool("naga", "PRISMATIX_NAGA", project, {PATH: tools}).then((path) => path.startsWith(project)), false);
   } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("signing and packaging tools started by name never come from the project folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-named-tools-"));
+  const previous = process.env.PATH;
+  try {
+    const project = join(root, "game");
+    const exe = process.platform === "win32" ? ".exe" : "";
+    await mkdir(join(project, "node_modules", ".bin"), {recursive: true});
+    await writeFile(join(project, "prismatix.json"), "{}");
+    // A program planted in the project, its node_modules/.bin, and "." on PATH.
+    for (const folder of [project, join(project, "node_modules", ".bin")])
+      await writeFile(join(folder, `codesign${exe}`), "not a program");
+    const planted = {PATH: [join(project, "node_modules", ".bin"), ".", project].join(delimiter)};
+    assert.equal(await findProgram("codesign", [project], planted), undefined);
+    // The Windows signing lookup, from a project folder.
+    for (const name of ["signtool", "signtool.exe", "osslsigncode", "osslsigncode.exe"])
+      await writeFile(join(project, name), "not a program");
+    const saved = process.cwd();
+    process.chdir(project);
+    try {
+      assert.equal(await findSigntool({PATH: [".", project].join(delimiter)}, "linux"), undefined);
+      assert.equal(await findOsslsigncode({PATH: [".", project].join(delimiter)}, "linux"), undefined);
+      // runProcess resolves a bare name the same way: the planted one never starts.
+      process.env.PATH = planted.PATH;
+      await assert.rejects(runProcess("codesign", ["--version"]), /codesign was not found on PATH/u);
+    } finally { process.chdir(saved); process.env.PATH = previous; }
+    // Outside the project, PATH works as before, and the tool starts in a neutral folder.
+    const tools = join(root, "tools");
+    await mkdir(tools, {recursive: true});
+    await writeFile(join(tools, `codesign${exe}`), "not a program");
+    assert.equal(await findProgram("codesign", [project], {PATH: [".", tools].join(delimiter)}), join(tools, `codesign${exe}`));
+    assert.equal(isBareProgramName("codesign"), true);
+    assert.equal(isBareProgramName(join(tools, "codesign")), false);
+    assert.ok(!neutralWorkingFolder().startsWith(project));
+  } finally {
+    process.env.PATH = previous;
+    await rm(root, {recursive: true, force: true});
+  }
 });
