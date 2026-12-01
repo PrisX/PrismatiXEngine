@@ -4,7 +4,7 @@ import {join, relative, sep} from "node:path";
 import type {StoryAssetRoots} from "@prismatix/authoring-sdk";
 
 import {ImportSourceError} from "../foreign/errors.js";
-import {VariableTable} from "../foreign/expression.js";
+import {storyNameOf, VariableTable} from "../foreign/expression.js";
 import {storyColor} from "../foreign/prose.js";
 import {isDirectory, listTree, ProjectMedia, publishScenes, readJsonObject, sceneId, updateManifest,
   writeCharacters, type ForeignCharacter, type ForeignScene} from "../foreign/project.js";
@@ -14,6 +14,7 @@ import {ImportFailure, writeIfChanged} from "../publish.js";
 import {resolvePath as resolve} from "../../cli/io.js";
 import {loadRenpyImportConfig, renpyImportConfigFile} from "./config.js";
 import {RenpyConverter, type RenpyContext, type RenpyFile, type RenpyTranslation, type StoryCharacter} from "./converter.js";
+import {renpyFlow} from "./flow.js";
 import {callExpression, pythonLiteral, parseRpy, RpySyntaxError, type RpyNode} from "./parser.js";
 import {parseCharacter, parseImage, parseLayeredImage, RenpyMedia, type LayeredImage, type RenpyCharacter,
   type RenpyImage} from "./project.js";
@@ -136,7 +137,7 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
     let global = "";
     walk(file.nodes, (node) => {
       const at = `${node.file}:${node.line}`;
-      const label = /^label\s+([\w.]+)/u.exec(node.text)?.[1];
+      const label = /^label\s+([\p{ID_Continue}.]+)/u.exec(node.text)?.[1];
       if (label !== undefined) {
         const name = label.startsWith(".") ? `${global}${label}` : label;
         if (!label.includes(".")) global = label;
@@ -147,7 +148,7 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
       if (scene !== undefined && scene !== "onlayer") backgrounds.add(scene);
       if (/^image\s/u.test(node.text)) { const image = parseImage(node, media); if (image !== undefined) addImage(image); }
       if (/^layeredimage\s/u.test(node.text)) layeredNodes.push(node);
-      const define = /^(define|default)\s+(?:-?\d+\s+)?([\w.]+)\s*=\s*(.+)$/su.exec(node.text);
+      const define = /^(define|default)\s+(?:-?\d+\s+)?([\p{ID_Continue}.]+)\s*=\s*(.+)$/su.exec(node.text);
       if (define === null) return;
       const [, kind, name, value] = define as unknown as [string, string, string, string];
       const character = parseCharacter(name, value, at, characters);
@@ -161,9 +162,10 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
       if ((call !== undefined && transitionNames.test(call.name)) || transitions.has(value.trim())) { transitions.set(name, value.trim()); return; }
       if (/^(?:config|gui|build|style|preferences|_?renpy|define)\./u.test(name)) { report.ignored(`${kind} ${name.split(".")[0]}.*`, at); return; }
       const literal = pythonLiteral(value);
-      const persistent = /^persistent\.(\w+)$/u.exec(name);
-      if (literal !== undefined && (persistent !== null || /^[A-Za-z_]\w*$/u.test(name))) {
-        const variable = persistent !== null ? `persistent_${persistent[1]}` : name;
+      const persistent = /^persistent\.([\p{ID_Start}_][\p{ID_Continue}]*)$/u.exec(name);
+      if (literal !== undefined && (persistent !== null || /^[\p{ID_Start}_][\p{ID_Continue}]*$/u.test(name))) {
+        // The Story spelling the converter reads them by (NFKC: ＨＰ is HP).
+        const variable = persistent !== null ? `persistent_${storyNameOf(persistent[1]!)}` : storyNameOf(name);
         table.declare(variable, persistent !== null ? "profile" : "session");
         table.setDefault(variable, literal);
         return;
@@ -178,11 +180,16 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
   }
 
   const storyCharacters = new Map<string, StoryCharacter>();
+  // Which labels Story runs as subroutines, and the game variables a label
+  // parameter may not be named after.
+  const flow = renpyFlow(files);
+  const globals = new Set(table.names());
   const context = (collecting: boolean, into: ImportReport, translation?: RenpyTranslation): RenpyContext => ({config, report: into,
-    table, media, project, characters, images, layered, audio, transitions, labels, backgrounds, storyCharacters, collecting,
+    table, media, project, characters, images, layered, audio, transitions, labels, flow, globals, backgrounds, storyCharacters, collecting,
     ...(translation === undefined ? {} : {translation, translationReport: report})});
   const first = new RenpyConverter(context(true, new ImportReport("renpy")));
   for (const file of files) await first.convert(file);
+  for (const name of first.everUsed) globals.add(name);
   table.freeze();
   await media.copyAll();
   const storyAssets = await projectMedia.finish(manifest.storyAssets as StoryAssetRoots | undefined);

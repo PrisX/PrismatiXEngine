@@ -3,12 +3,13 @@ import {dirname, join} from "node:path";
 
 import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
 
-import {ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, safeIdentifier, storyNameOf,
-  type ExpressionNode, type ForeignAssignment, type NameMapper, type VariableTable} from "../foreign/expression.js";
+import {assignmentLine, ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, safeIdentifier,
+  storyNameOf, type ExpressionNode, type NameMapper, type VariableTable} from "../foreign/expression.js";
 import {escapeText, textLine, token as quote, type Speaker} from "../foreign/prose.js";
 import {labelName} from "../foreign/project.js";
 import type {ImportReport} from "../foreign/report.js";
 import type {RenpyImportConfig} from "./config.js";
+import type {RenpyFlow} from "./flow.js";
 import {collapseSay, lastLine, nodeSource, pythonLiteral, readString, splitArguments, callExpression, type RpyNode} from "./parser.js";
 import {layeredSelection, type LayeredImage, type RenpyCharacter, type RenpyImage, type RenpyMedia} from "./project.js";
 import {renpyText} from "./text.js";
@@ -16,10 +17,10 @@ import {renpyText} from "./text.js";
 /**
  * Translates Ren'Py statements into Story lines. `show`/`scene`/`hide`
  * stage their change without a fade and a `with` reveals everything staged
- * with `[transition]`, as Ren'Py's `with` does. Menus become `[choice]`
- * blocks whose options jump to labelled copies of their blocks; `while`
- * becomes a label, a condition and a jump back. Python, screens, ATL and
- * anything else without a Story equivalent stay as marked comments.
+ * with `[transition]`, as Ren'Py's `with` does. A menu becomes a
+ * `[choice]` block whose options hold their blocks indented under them;
+ * `while` becomes `[while]`. Python, screens, ATL and anything else without
+ * a Story equivalent stay as marked comments.
  */
 
 export interface RenpyFile {
@@ -62,6 +63,10 @@ export interface RenpyContext {
   readonly transitions: ReadonlyMap<string, string>;
   /** label -> scene. */
   readonly labels: ReadonlyMap<string, string>;
+  /** Which labels run as Story subroutines, and their parameters (renpyFlow). */
+  readonly flow: RenpyFlow;
+  /** Game variables the scripts declare (`default`/`define`): a label parameter may not share a name with one. */
+  readonly globals: ReadonlySet<string>;
   /** Tags `scene` shows: backgrounds. */
   readonly backgrounds: ReadonlySet<string>;
   readonly storyCharacters: Map<string, StoryCharacter>;
@@ -70,6 +75,10 @@ export interface RenpyContext {
   /** Where translation findings go while a locale pass discards the rest of its report. */
   readonly translationReport?: ImportReport;
 }
+
+/** A Ren'Py name: letters, digits and `_` of any script. */
+const pyName = "[\\p{ID_Start}_][\\p{ID_Continue}]*";
+const labelWord = "[\\p{ID_Continue}.]+";
 
 const statementKeywords = new Set(["label", "menu", "if", "elif", "else", "while", "jump", "call", "return", "pass",
   "define", "default", "python", "init", "image", "layeredimage", "scene", "show", "hide", "with", "play", "queue",
@@ -98,7 +107,7 @@ export function parseSay(text: string): Say | undefined {
     if (second !== undefined) return {who: {literal: first.value}, attributes: [], what: second.value, rest: rest(text.length - after.length + second.end)};
     return {attributes: [], what: first.value, rest: rest(first.end)};
   }
-  const who = /^([A-Za-z_][\w.]*)((?:\s+[-@]?[\w]+)*)\s+/u.exec(text);
+  const who = /^([\p{ID_Start}_][\p{ID_Continue}.]*)((?:\s+[-@]?[\p{ID_Continue}]+)*)\s+/u.exec(text);
   if (who === null || statementKeywords.has(who[1]!)) return undefined;
   const body = readString(text, who[0].length);
   if (body === undefined) return undefined;
@@ -124,11 +133,16 @@ export class RenpyConverter {
   private menuSerial = 0;
   private loopSerial = 0;
   private globalLabel = "";
+  /** The label whose lines are being converted, and its parameters (Ren'Py name -> Story name). */
+  private currentLabel: string | undefined;
+  private parameters = new Map<string, string>();
   /** Shown characters: tag -> attributes. */
   private shown = new Map<string, string[]>();
   private layers = new Set<string>();
   private lastSay: {index: number; speaker: Speaker | undefined; text: string} | undefined;
   readonly used = new Set<string>();
+  /** Every game variable any converted file used (for label parameters' names after the first pass). */
+  readonly everUsed = new Set<string>();
 
   constructor(private readonly context: RenpyContext) {
     this.writer = new ExpressionWriter(context.table);
@@ -141,6 +155,7 @@ export class RenpyConverter {
     this.file = file;
     this.out = [`; Imported from game/${file.path} by prismatix import renpy; untranslated parts stay in comments.`];
     this.nvl = false; this.voice = undefined; this.menuSerial = 0; this.loopSerial = 0; this.globalLabel = "";
+    this.currentLabel = undefined; this.parameters = new Map();
     this.shown = new Map(); this.layers = new Set(); this.lastSay = undefined; this.used.clear();
     await this.block(file.nodes, true);
     const last = [...this.out].reverse().find((line) => !line.startsWith(";"));
@@ -170,18 +185,22 @@ export class RenpyConverter {
   // ---- names and expressions ---------------------------------------------
 
   private readonly names: NameMapper = (name) => {
-    const persistent = /^persistent\.([A-Za-z_]\w*)$/u.exec(name);
+    const persistent = new RegExp(`^persistent\\.(${pyName})$`, "u").exec(name);
     if (persistent !== null) {
       const variable = `persistent_${storyNameOf(persistent[1]!)}`;
       this.context.table.declare(variable, "profile");
       this.used.add(variable);
       return {name: variable};
     }
-    const plain = /^(?:store\.)?([A-Za-z_]\w*)$/u.exec(name);
+    const plain = new RegExp(`^(?:store\\.)?(${pyName})$`, "u").exec(name);
     if (plain === null) return {error: `${name} is Ren'Py or Python state, which Story cannot read`};
+    // A parameter of the label being converted is the subroutine's own.
+    const parameter = name.startsWith("store.") ? undefined : this.parameters.get(plain[1]!);
+    if (parameter !== undefined) return {name: parameter};
     const variable = storyNameOf(plain[1]!);
     this.context.table.declare(variable, "session");
     this.used.add(variable);
+    this.everUsed.add(variable);
     return {name: variable};
   };
 
@@ -200,23 +219,6 @@ export class RenpyConverter {
     }
   }
 
-  private assignment(assignment: ForeignAssignment): string | undefined {
-    const table = this.context.table;
-    table.noteAssignment(assignment);
-    const {name, op, value} = assignment;
-    const type = table.type(name);
-    if (op !== "=") {
-      if (value.kind !== "literal" || typeof value.value !== "number" || !Number.isInteger(value.value)) return undefined;
-      return `[add ${name} ${op === "+=" ? value.value : -value.value}]`;
-    }
-    if (value.kind === "literal") return `[set ${name}=${this.writer.value(value, 0, type)}]`;
-    if (value.kind === "binary" && (value.op === "+" || value.op === "-") && value.left.kind === "variable" &&
-        value.left.name === name && value.right.kind === "literal" && typeof value.right.value === "number" &&
-        Number.isInteger(value.right.value) && type === "integer")
-      return `[add ${name} ${value.op === "+" ? value.right.value : -value.right.value}]`;
-    // Any other calculation the expression language has: [set x = ...].
-    return `[set ${name} = ${this.writer.value(value, 0, type)}]`;
-  }
 
   private python(code: string, node: RpyNode): void {
     const pause = /^renpy\.pause\(\s*([\d.]*)\s*(?:,.*)?\)$/u.exec(code.trim());
@@ -224,9 +226,7 @@ export class RenpyConverter {
     const lines: string[] = [];
     try {
       for (const statement of code.split(";").map((part) => part.trim()).filter(Boolean)) {
-        const line = this.assignment(parseForeignAssignment(statement, "python", this.names));
-        if (line === undefined) throw new ExpressionError("is a calculation; [set] takes a value and [add] a whole number");
-        lines.push(line);
+        lines.push(assignmentLine(this.context.table, this.writer, parseForeignAssignment(statement, "python", this.names)));
       }
     } catch (error) {
       if (!(error instanceof ExpressionError)) throw error;
@@ -247,12 +247,12 @@ export class RenpyConverter {
       case "menu": return this.menu(node);
       case "while": return this.loop(node);
       case "jump": case "call": return this.transfer(node, word);
-      case "return": this.out.push("[return]", "[end]"); this.report.convert("return"); return;
+      case "return": this.returnStatement(node); return;
       case "pass": return;
       case "$": this.python(text.slice(1).trim(), node); return;
       case "define": case "default": {
         // Characters, audio names, transitions, settings and literal values were read before translation.
-        const define = /^(?:define|default)\s+(?:-?\d+\s+)?([\w.]+)\s*=\s*(.+)$/su.exec(text);
+        const define = /^(?:define|default)\s+(?:-?\d+\s+)?([\p{ID_Continue}.]+)\s*=\s*(.+)$/su.exec(text);
         if (define === null) { this.untranslated(word, node, "a declaration Story cannot read"); return; }
         const [, name, value] = define as unknown as [string, string, string];
         const call = callExpression(value)?.name ?? "";
@@ -315,22 +315,67 @@ export class RenpyConverter {
 
   private storyLabel(name: string): string { return labelName(name); }
 
-  private label(node: RpyNode): Promise<void> {
-    const match = /^label\s+([\w.]+)\s*(\(.*\))?\s*(?:hide\s*)?:$/su.exec(node.text);
-    if (match === null) { this.untranslated("label", node, "a label Story cannot read"); return Promise.resolve(); }
+  /** A label parameter's Story name: its own, or with `_` added while a game variable has that name. */
+  private parameterName(name: string): string {
+    let story = storyNameOf(name);
+    while (this.context.globals.has(story)) story = `${story}_`;
+    return story;
+  }
+
+  /** A jump to, or running into, a label Story runs as a subroutine: it is called, then returns from here (renpyFlow). */
+  private tailCall(label: string, scene: string | undefined, node: RpyNode | undefined): void {
+    this.out.push(`[call ${label}${scene === undefined ? "" : ` scene=${scene}`}]`, "[return]", "[end]");
+    this.report.approximate("jump.subroutine", "a jump to (or into) a label that is also called, or that is jumped to from a called label, " +
+      "calls it and then returns, as Ren'Py's return does; a chain of more than 256 such jumps without a return stops the story (PXVM7604)",
+    node === undefined ? this.file.path : this.where(node));
+  }
+
+  private async label(node: RpyNode): Promise<void> {
+    const match = new RegExp(`^label\\s+(${labelWord})\\s*(\\(.*\\))?\\s*(?:hide\\s*)?:$`, "su").exec(node.text);
+    if (match === null) { this.untranslated("label", node, "a label Story cannot read"); return; }
     let name = match[1]!;
     if (name.startsWith(".")) name = `${this.globalLabel}${name}`;
     else if (!name.includes(".")) this.globalLabel = name;
+    // Running into a subroutine from the line above: call it, as a jump would.
+    if (this.context.flow.subroutines.has(name)) {
+      const last = [...this.out].reverse().find((line) => !line.startsWith(";"));
+      if (last === undefined || !/^\[(?:jump|end|return)\b/u.test(last)) this.tailCall(this.storyLabel(name), undefined, node);
+    }
     // label shop(item="", count=1): a Story subroutine `*shop item="" count=1`
-    // when every parameter has a literal default.
-    const parameters = match[2] === undefined ? [] : storyParameters(match[2].slice(1, -1));
+    // when every parameter has a literal default. Its parameters are its own.
+    const parameters = match[2] === undefined ? [] : storyParameters(match[2].slice(1, -1), (parameter) => this.parameterName(parameter));
     this.out.push(`*${this.storyLabel(name)}${parameters === undefined || parameters.length === 0 ? ""
-      : ` ${parameters.join(" ")}`}`);
+      : ` ${parameters.map((parameter) => parameter.text).join(" ")}`}`);
     this.report.convert("label");
     if (parameters === undefined)
       this.report.approximate("label.parameters", "label parameters without a literal default are not passed; set the variables before the call", this.where(node));
     else if (parameters.length > 0) this.report.convert("label.parameters");
-    return this.block(node.children);
+    const outerLabel = this.currentLabel;
+    const outerParameters = this.parameters;
+    this.currentLabel = name;
+    this.parameters = new Map((parameters ?? []).map((parameter) => [parameter.name, parameter.story]));
+    for (const parameter of parameters ?? []) this.context.table.setDefault(parameter.story, parameter.value);
+    await this.block(node.children);
+    this.currentLabel = outerLabel;
+    this.parameters = outerParameters;
+  }
+
+  /** `return` and `return value`: the value goes to `_return`, which Ren'Py sets and the caller reads. */
+  private returnStatement(node: RpyNode): void {
+    const value = node.text.slice("return".length).trim();
+    if (value !== "") {
+      try {
+        const target = this.names("_return");
+        if ("error" in target) throw new ExpressionError(target.error);
+        this.out.push(assignmentLine(this.context.table, this.writer, {name: target.name, op: "=", value: this.expression(value)}));
+        this.report.convert("return.value");
+      } catch (error) {
+        if (!(error instanceof ExpressionError)) throw error;
+        this.untranslated("return", node, `the returned value ${error.message}; _return is not set`, [value]);
+      }
+    }
+    this.out.push("[return]", "[end]");
+    this.report.convert("return");
   }
 
   private resolveLabel(target: string): {label: string; scene: string | undefined} | undefined {
@@ -341,7 +386,7 @@ export class RenpyConverter {
   }
 
   private transfer(node: RpyNode, kind: "jump" | "call"): void {
-    const match = /^(?:jump|call)\s+(expression\s+.+|screen\s+.+|[\w.]+)\s*(\(.*\))?(?:\s+from\s+\w+)?$/su.exec(node.text);
+    const match = new RegExp(`^(?:jump|call)\\s+(expression\\s+.+|screen\\s+.+|${labelWord})\\s*(\\(.*\\))?(?:\\s+from\\s+\\w+)?$`, "su").exec(node.text);
     if (match === null || /^(?:expression|screen)\s/u.test(match[1]!)) {
       this.untranslated(kind, node, `a ${kind} to a computed label or a screen`);
       return;
@@ -352,14 +397,50 @@ export class RenpyConverter {
       this.out.push(`; RENPY ${node.text} — no label ${match[1]} in the imported scripts (game/${this.where(node)})`);
       return;
     }
-    // call shop(item="sword"): keyword arguments become Story arguments.
-    const callArguments = match[2] === undefined ? [] : storyParameters(match[2].slice(1, -1));
-    if (callArguments === undefined)
-      this.report.approximate("call.arguments", "positional or computed call arguments are not passed; use name=value", this.where(node));
-    else if (callArguments.length > 0) this.report.convert("call.arguments");
+    const full = match[1]!.startsWith(".") ? `${this.globalLabel}${match[1]}` : match[1]!;
+    if (kind === "jump" && this.context.flow.subroutines.has(full) && full !== this.currentLabel) {
+      if (match[2] !== undefined) { this.untranslated(kind, node, "a jump with arguments"); return; }
+      this.tailCall(resolved.label, resolved.scene, node);
+      this.report.convert(kind);
+      return;
+    }
+    // call shop("axe", count=2): arguments by the label's parameter names.
+    let callArguments: string[] = [];
+    if (match[2] !== undefined) {
+      const passed = this.callArguments(match[2].slice(1, -1), this.context.flow.parameters.get(full) ?? []);
+      if ("error" in passed) { this.untranslated(kind, node, `the call's arguments ${passed.error}`); return; }
+      callArguments = passed.arguments;
+      if (callArguments.length > 0) this.report.convert("call.arguments");
+    }
     this.out.push(`[${kind} ${resolved.label}${resolved.scene === undefined ? "" : ` scene=${resolved.scene}`}${
-      kind === "call" && callArguments !== undefined && callArguments.length > 0 ? ` ${callArguments.join(" ")}` : ""}]`);
+      kind === "call" && callArguments.length > 0 ? ` ${callArguments.join(" ")}` : ""}]`);
     this.report.convert(kind);
+  }
+
+  /** `"axe", count=n + 1` as Story `name=value` arguments, positional ones by the label's parameters. */
+  private callArguments(source: string, names: readonly string[]): {arguments: string[]} | {error: string} {
+    const result: string[] = [];
+    const given = new Set<string>();
+    for (const [position, part] of splitArguments(source).entries()) {
+      const named = new RegExp(`^(${pyName})\\s*=(?!=)\\s*(.+)$`, "su").exec(part.trim());
+      const parameter = named?.[1] ?? names[position];
+      if (parameter === undefined || !names.includes(parameter) || given.has(parameter))
+        return {error: parameter === undefined ? "do not match the label's parameters" : `name ${parameter}, which the label does not take`};
+      given.add(parameter);
+      const story = this.parameterName(parameter);
+      const type = this.context.table.type(story);
+      try {
+        const value = this.expression(named?.[2] ?? part);
+        const valueType = this.context.table.typeOfNode(value);
+        if (value.kind !== "literal" && valueType !== undefined && valueType !== type && !(type === "number" && valueType === "integer"))
+          return {error: `pass a ${valueType} value for ${parameter} (${type})`};
+        result.push(`${story}=${this.writer.value(value, 0, type)}`);
+      } catch (error) {
+        if (!(error instanceof ExpressionError)) throw error;
+        return {error: error.message};
+      }
+    }
+    return {arguments: result};
   }
 
   private async conditional(chain: readonly RpyNode[]): Promise<void> {
@@ -376,11 +457,10 @@ export class RenpyConverter {
   private async loop(node: RpyNode): Promise<void> {
     const match = /^while\s+(.+):$/su.exec(node.text);
     if (match === null) { this.untranslated("while", node, "a loop Story cannot read"); return; }
-    const label = `while${++this.loopSerial}`;
-    this.out.push(`*${label}`, `[if ${this.condition(match[1]!, node)}]`);
+    this.out.push(`[while ${this.condition(match[1]!, node)}]`);
     await this.block(node.children);
-    this.out.push(`[jump ${label}]`, "[endif]");
-    this.report.approximate("while", "a while loop is a label, a condition and a jump back", this.where(node));
+    this.out.push("[endwhile]");
+    this.report.convert("while");
   }
 
   private translatedString(value: string): string {
@@ -390,7 +470,7 @@ export class RenpyConverter {
   }
 
   private async menu(node: RpyNode): Promise<void> {
-    const match = /^menu\s*([\w.]*)\s*(\(.*\))?\s*:$/su.exec(node.text);
+    const match = new RegExp(`^menu\\s*((?:${labelWord})?)\\s*(\\(.*\\))?\\s*:$`, "su").exec(node.text);
     if (match === null) { this.untranslated("menu", node, "a menu Story cannot read"); return; }
     if (match[1] !== "") this.out.push(`*${this.storyLabel(match[1]!.startsWith(".") ? `${this.globalLabel}${match[1]}` : match[1]!)}`);
     const serial = ++this.menuSerial;
@@ -412,42 +492,47 @@ export class RenpyConverter {
       this.untranslated("menu", child, "a menu item Story cannot read");
     }
     const prefix = `menu${serial}`;
-    // An option whose body only sets variables (and may end with a jump)
-    // carries the [set]/[add] lines itself; any other body gets a label.
-    const bodies: {lines: string[]; inline?: {sets: string[]; target: string}}[] = [];
+    // Each option's block is its body, indented under it; a closing jump is
+    // its `-> label`. Only a block holding a label (nothing may jump into an
+    // option's body) keeps a label of its own after the choice.
+    const bodies: {lines: string[]; labelled: boolean}[] = [];
     for (const option of options) {
       const saved = this.out;
       this.out = [];
       await this.block(option.node.children);
       const lines = this.out;
       this.out = saved;
-      const jump = lines.length > 0 && /^\[jump [^\]]+\]$/u.test(lines.at(-1)!) ? lines.at(-1)! : undefined;
-      const sets = jump === undefined ? lines : lines.slice(0, -1);
-      bodies.push(sets.every((line) => /^\[(?:set|add) /u.test(line))
-        ? {lines, inline: {sets, target: jump === undefined ? "" : jump.slice("[jump ".length, -1)}} : {lines});
+      bodies.push({lines, labelled: lines.some((line) => /^\s*\*/u.test(line))});
     }
-    const labelled = bodies.some((body) => body.inline === undefined);
+    const labelled = bodies.some((body) => body.labelled);
     this.out.push("[choice]");
     for (const [position, option] of options.entries()) {
       const rendered = renpyText(this.translatedString(option.text), {variable: (expression) => this.textVariable(expression), textSize: this.context.config.textSize});
       const text = rendered.segments.join(" ").trim() || "…";
       const shown = text.includes("->") || text.startsWith("\"") ? JSON.stringify(text) : text;
-      const inline = bodies[position]!.inline;
+      const body = bodies[position]!;
       const condition = option.condition === undefined ? "" : ` if ${option.condition}`;
-      // An option without a jump goes on after the menu: past the labels of the others.
-      const target = inline === undefined ? ` ${prefix}-${position + 1}`
-        : inline.target !== "" ? ` ${inline.target}` : labelled ? ` ${prefix}-end` : "";
+      let lines = body.lines;
+      let target = "";
+      if (body.labelled) {
+        target = ` ${prefix}-${position + 1}`;
+        lines = [];
+        this.report.approximate("menu.label", "an option's block that holds a label stays a label of its own after the choice", this.where(option.node));
+      } else {
+        const jump = /^\[jump ([^\]]+)\]$/u.exec(lines.at(-1) ?? "");
+        if (jump !== null) { target = ` ${jump[1]}`; lines = lines.slice(0, -1); }
+        if (lines.length > 0) this.report.convert("menu.body");
+      }
       this.out.push(target === "" && condition === "" ? `- ${shown}` : `- ${shown} ->${target}${condition}`,
-        ...(inline?.sets ?? []).map((line) => `  ${line}`));
-      if (inline !== undefined && inline.sets.length > 0) this.report.convert("menu.inlineOption");
+        ...lines.map((line) => `  ${line}`));
       this.report.convert("choice");
     }
     this.out.push("[endchoice]");
     if (!labelled) return;
-    // With every option hidden Ren'Py goes on past the menu.
-    if (options.some((option) => option.condition !== undefined)) this.out.push(`[jump ${prefix}-end]`);
+    // The labelled blocks come after the choice; the others go on past them.
+    this.out.push(`[jump ${prefix}-end]`);
     for (const [position, body] of bodies.entries()) {
-      if (body.inline !== undefined) continue;
+      if (!body.labelled) continue;
       this.out.push(`*${prefix}-${position + 1}`, ...body.lines, `[jump ${prefix}-end]`);
     }
     this.out.push(`*${prefix}-end`);
@@ -558,11 +643,31 @@ export class RenpyConverter {
     if (transition !== undefined) this.transition(transition, node);
   }
 
+  /** The translated text of an `extend` line, when the locale has one. */
+  private translatedExtend(node: RpyNode): string | undefined {
+    const translation = this.context.translation;
+    if (translation === undefined) return undefined;
+    const key = `${node.file}:${node.line}`;
+    const block = translation.byLocation.get(key) ?? translation.byOriginal.get(normalize(node.text));
+    const report = this.context.translationReport ?? this.report;
+    if (block === undefined) {
+      report.approximate(`translation.${translation.locale}.missing`, "a line with no translation keeps the source text", this.where(node));
+      return undefined;
+    }
+    translation.used.add(key);
+    const item = block.length === 1 && /^extend\s/u.test(block[0]!.text) ? block[0]! : undefined;
+    const value = item === undefined ? undefined : readString(item.text, item.text.indexOf(" ") + 1)?.value;
+    if (value === undefined) report.approximate(`translation.${translation.locale}.structure`,
+      "a translation that is not one extend line keeps the source text", this.where(node));
+    return value;
+  }
+
   private extend(node: RpyNode): void {
     const value = readString(node.text, node.text.indexOf(" ") + 1);
     if (value === undefined || this.lastSay === undefined) { this.untranslated("extend", node, "extend without a line before it"); return; }
-    const rendered = renpyText(collapseSay(value.value), {variable: (expression) => this.textVariable(expression), textSize: this.context.config.textSize});
-    for (const [key, note] of rendered.notes) this.report.approximate(key, note, this.where(node));
+    const source = this.translatedExtend(node) ?? value.value;
+    const rendered = renpyText(collapseSay(source), {variable: (expression) => this.textVariable(expression), textSize: this.context.config.textSize});
+    if (this.context.translation === undefined) for (const [key, note] of rendered.notes) this.report.approximate(key, note, this.where(node));
     // Story [extend]: the text goes on in the message on screen after a click.
     const text = rendered.segments.join("");
     if (this.voice !== undefined) { this.out.push(this.voice); this.voice = undefined; }
@@ -914,16 +1019,20 @@ export {escapeText};
  * `item="", count=1` as Story `name=value` arguments; undefined when one is
  * not a name with a literal (number, quoted text, True/False) value.
  */
-function storyParameters(source: string): string[] | undefined {
+function storyParameters(source: string, storyName: (name: string) => string):
+  {name: string; story: string; value: string | number | boolean; text: string}[] | undefined {
   if (source.trim() === "") return [];
   const parts = source.split(/,(?=(?:[^"']|"[^"]*"|'[^']*')*$)/u).map((part) => part.trim());
-  const result: string[] = [];
+  const result: {name: string; story: string; value: string | number | boolean; text: string}[] = [];
   for (const part of parts) {
-    const match = /^([A-Za-z_]\w*)\s*=\s*(-?\d+(?:\.\d+)?|"[^"\\]*"|'[^'\\]*'|True|False)$/u.exec(part);
+    const match = new RegExp(`^(${pyName})\\s*=\\s*(-?\\d+(?:\\.\\d+)?|"[^"\\\\]*"|'[^'\\\\]*'|True|False)$`, "u").exec(part);
     if (match === null) return undefined;
-    const value = match[2]!;
-    result.push(`${storyNameOf(match[1]!)}=${value === "True" ? "true" : value === "False" ? "false"
-      : value.startsWith("'") ? JSON.stringify(value.slice(1, -1)) : value}`);
+    const written = match[2]!;
+    const value = written === "True" ? true : written === "False" ? false
+      : /^["']/u.test(written) ? written.slice(1, -1) : Number(written);
+    const story = storyName(match[1]!);
+    result.push({name: match[1]!, story, value,
+      text: `${story}=${typeof value === "string" ? JSON.stringify(value) : String(value)}`});
   }
   return result;
 }

@@ -1,0 +1,50 @@
+; @prismatix-ids
+; Imported from game/flow.rpy by prismatix import renpy; untranslated parts stay in comments.
+[var HP=3]
+[var _return=0]
+[var copied=""]
+[var nick=""]
+[var player_name="Haru"]
+[var stock=0]
+[var 好感度=0]
+*flow_start
+[set copied = player_name]
+; RENPY UNTRANSLATED python (game/flow.rpy:12-12) — Python uses or/and to pick one of two values; a Story calculation's || and && only give true or false; never run:
+; |     $ nick = copied or "Anon"
+[add 好感度 1]
+@emi Love {好感度}, HP {HP}. Half more.[nw]
+@emi [link=https://example.com/?a=1&b=2]site[/link]
+[call shop item="axe" count_=2]
+@emi It cost {_return}.
+[choice]
+- Again
+  @emi Once more.
+  [call shop count_=1]
+- Look around -> 公園
+[endchoice]
+[call shop]
+[return]
+[end]
+*shop item="sword" count_=1
+[set stock = count_]
+@emi Buying {count_} {item}.
+[if count_ > 1]
+[call discount]
+[return]
+[end]
+[endif]
+[set _return = count_ * 10]
+[return]
+[end]
+*discount
+@emi A discount.
+[set _return=5]
+[return]
+[end]
+*公園
+@emi A park.
+[jump EXTRA]
+*EXTRA
+@emi Extra.
+[return]
+[end]

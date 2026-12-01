@@ -16,7 +16,7 @@ import {parseKag} from "../src/importers/kag/parser.js";
 // scenarios in four encodings covering text, macros, layers, sound,
 // choices, conditions, script blocks and media problems.
 const fixture = fileURLToPath(new URL("../../test/fixtures/import-kag/", import.meta.url));
-const scenes = ["first", "macro", "prologue", "ending"];
+const scenes = ["first", "macro", "prologue", "ending", "flow"];
 const update = process.env.PRISMATIX_UPDATE_GOLDENS === "1";
 
 async function project(): Promise<{root: string; data: string; project: string}> {
@@ -102,8 +102,8 @@ test("import kag writes the golden Story, characters, media and report, and the 
   const {root, data, project: target} = await project();
   try {
     const summary = await importKag({data, project: target});
-    assert.deepEqual(summary.encodings, {"utf-8": 2, "utf-16le": 1, "shift_jis": 1});
-    assert.equal(summary.scenes, 4);
+    assert.deepEqual(summary.encodings, {"utf-8": 3, "utf-16le": 1, "shift_jis": 1});
+    assert.equal(summary.scenes, 5);
     for (const scene of scenes) {
       const actual = await read(target, `Story/ja-JP/${scene}.pxstory`);
       const golden = join(fixture, "expected", `${scene}.pxstory`);
@@ -121,20 +121,31 @@ test("import kag writes the golden Story, characters, media and report, and the 
       untranslated: {total: number; blocks: {kind: string; at: string}[]}; unsupported: Record<string, {count: number}>;
       missingAssets: Record<string, unknown>; assetsToConvert: Record<string, {count: number; files: string[]}>;
       approximated: Record<string, {at: string[]}>; converted: Record<string, number>};
-    assert.deepEqual(report.untranslated.blocks.map((block) => [block.kind, block.at]), [["iscript", "scenario/prologue.ks:45"]]);
+    assert.deepEqual(report.untranslated.blocks.map((block) => [block.kind, block.at]), [["eval", "scenario/flow.ks:6"], ["iscript", "scenario/prologue.ks:45"]]);
     assert.deepEqual(Object.keys(report.unsupported), ["sparkle"]);
     assert.deepEqual(Object.keys(report.missingAssets), ["missingbg"]);
     assert.deepEqual(report.assetsToConvert[".tlg"]?.files, ["bgimage/old.tlg"]);
     for (const key of ["trans.scroll", "move.path", "variable.tf"])
       assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
-    // [l] inside a page goes on in the same message ([extend]); no longer approximated.
+    // [l] inside a page: text right after it goes on in the line ([w]); text
+    // after a command, in the same message ([extend]). Neither is approximated.
     assert.equal(report.approximated["text.clickWaitInPage"], undefined);
-    assert.equal(report.converted["text.clickWaitInPage"], 2);
+    assert.equal(report.converted["text.clickWaitInPage"], 1);
+    assert.equal(report.converted["text.clickWait"], 2);
+    // flow.ks (findings 22-30): or as a value stays untranslated; the
+    // branches of an [if] each go on from the message as it stood; a choice
+    // whose links all have cond= ends with [end].
+    assert.ok(report.untranslated.blocks.some((block) => block.kind === "eval" && block.at === "scenario/flow.ks:6"),
+      JSON.stringify(report.untranslated.blocks));
+    for (const key of ["l.branches", "s.allHidden"])
+      assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
     assert.equal(report.unsupported.waitclick, undefined);
     assert.equal(report.converted.macroCall, 2);
 
     const validated = await runCommand(["validate", "--json"], {cwd: target});
     assert.equal(validated.exitCode, 0, validated.stderr);
+    const built = await runCommand(["build", "--artifact-only", "--json"], {cwd: target});
+    assert.equal(built.exitCode, 0, built.stderr);
 
     // A second import changes nothing; an edited scenario keeps the IDs of its unchanged lines.
     const again = await importKag({data, project: target});
@@ -157,7 +168,7 @@ test("prismatix import kag runs from the command line and refuses an unknown enc
   try {
     const result = await runCommand(["import", "kag", data, target, "--json"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((JSON.parse(result.stdout) as {imported: string; scenes: number}).scenes, 4);
+    assert.equal((JSON.parse(result.stdout) as {imported: string; scenes: number}).scenes, 5);
     const refused = await runCommand(["import", "kag", data, target, "--encoding", "klingon", "--json"]);
     assert.equal(refused.exitCode, 1);
     assert.match(refused.stderr, /Unknown text encoding/u);

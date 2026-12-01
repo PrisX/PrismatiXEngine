@@ -10,8 +10,7 @@
 [transition 600ms]
 [bgm theme]
 [nvl]
-春の朝、窓の外は静かだった。
-[extend][br]遠くで鳥が鳴いている。
+春の朝、窓の外は静かだった。[w][br]遠くで鳥が鳴いている。
 [nvl.clear]
 [adv]
 [show aoi smile center transition=false]
@@ -37,6 +36,7 @@
 - 家に帰る -> 家
 - 終わりにする -> end scene=ending if f_score > 5
 [endchoice]
+[end]
 *公園
 [chapter 公園]
 [bg park transition=false]

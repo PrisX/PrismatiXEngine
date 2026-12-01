@@ -1,0 +1,30 @@
+; @prismatix-ids
+; Imported from scenario/flow.ks by prismatix import kag; untranslated parts stay in comments.
+[var f_k=0]
+[var f_s=""]
+[var f_t=""]
+[var f_u=""]
+; Review findings 22-30: a copy, or as a value, [l] before [else], text
+; right after [l], [s] whose links all have cond=, and a full-width label.
+*flow
+[chapter 流れ]
+[set f_s="abc"]
+[set f_t = f_s]
+; KAG UNTRANSLATED eval (scenario/flow.ks:6) — the expression uses or/and to pick one of two values; a Story calculation's || and && only give true or false; never run:
+; | f.u = f.s || 'def'
+Intro.
+[if f_t == "abc"]
+A
+[else]
+B
+[endif]
+C[w]D
+[choice]
+- Go -> END if f_k > 0
+  [set f_k=1]
+- Again -> flow if f_k == 0
+[endchoice]
+[end]
+*END
+The end of flow.
+[jump END]

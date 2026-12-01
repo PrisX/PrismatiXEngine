@@ -15,9 +15,13 @@ import {renpyText} from "../src/importers/renpy/text.js";
 // An original fixture game: a main script with characters, a menu with a
 // condition, NVL text, transitions and audio; an ending with a loop,
 // conditions and Python/screens/ATL left for the author; a layered image;
-// and a Japanese translation in tl/japanese.
+// a Japanese translation in tl/japanese; and flow.rpy with the review's
+// findings 22-30: label parameters and call arguments (positional ones
+// too), a return value read as _return, jumps into and out of called
+// labels, names in any script (full-width ones read in NFKC), a copy of a
+// variable, `or` used as a value, {nw} mid-line and {a=} holding =.
 const fixture = fileURLToPath(new URL("../../test/fixtures/import-renpy/", import.meta.url));
-const scenes = ["script", "ending", "layered"];
+const scenes = ["script", "ending", "layered", "flow"];
 const update = process.env.PRISMATIX_UPDATE_GOLDENS === "1";
 
 async function project(): Promise<{root: string; game: string; project: string}> {
@@ -66,9 +70,12 @@ test("Ren'Py text tags become inline Story tags; click waits stay inside the lin
     "{rb}漢{/rb}{rt}かん{/rt}【字｜じ】 wait{w=1.5}{cps=*2}fast{/cps}{w}next {p}para {u}under{/u}{s}x{/s}{nw} " +
     "{a=https://example.com}site{/a} {a=jump:park}park{/a}", {variable, textSize: 33});
   assert.deepEqual(text.segments, ["[b]Bold[/b] [i]it[/i] [color=#FF8800]c[/color] [size=150%]big[/size] {player} [[x] {{y} " +
-    "[ruby=かん]漢[/ruby][ruby=じ]字[/ruby] wait[w 1500ms][speed 200%]fast[/speed][w]next [w][br]para [u]under[/u][s]x[/s][nw] " +
-    "[link=https://example.com]site[/link] [link=jump:park]park[/link]"]);
-  assert.deepEqual(text.notes.map((item) => item[0]), ["text.a"]);
+    "[ruby=かん]漢[/ruby][ruby=じ]字[/ruby] wait[w 1500ms][speed 200%]fast[/speed][w]next [w][br]para [u]under[/u][s]x[/s] " +
+    "[link=https://example.com]site[/link] [link=jump:park]park[/link][nw]"]);
+  assert.deepEqual(text.notes.map((item) => item[0]), ["text.a", "text.nw"]);
+  // An address keeps every = and gets its spaces and brackets escaped; [[ is a bracket.
+  assert.deepEqual(renpyText("{a=https://x.com/?a=1&b=[[2] c}l{/a}", {variable, textSize: 33}).segments,
+    ["[link=https://x.com/?a=1&b=%5B2%5D%20c]l[/link]"]);
 });
 
 test("import config is validated", () => {
@@ -98,18 +105,24 @@ test("import renpy writes golden Story for every locale, characters and a layere
     const manifest = JSON.parse(await read(target, "prismatix.json")) as {supportedLocales: string[]};
     assert.deepEqual(manifest.supportedLocales, ["en-US", "ja-JP"]);
     const report = JSON.parse(await read(target, "docs/conversion-report.json")) as {
-      untranslated: {byKind: Record<string, number>}; approximated: Record<string, unknown>;
+      untranslated: {byKind: Record<string, number>; blocks: {kind: string; at: string}[]}; approximated: Record<string, unknown>;
       missingAssets: Record<string, unknown>; assetsToConvert: Record<string, {files: string[]}>;
       translations: Record<string, {translatedLines: number}>};
-    assert.deepEqual(report.untranslated.byKind, {python: 2, define: 1, screen: 2, transform: 1});
-    for (const key of ["while", "with.fade", "translation.ja-JP.structure", "translation.ja-JP.missing", "with.moveoutright"])
+    assert.deepEqual(report.untranslated.byKind, {python: 3, define: 1, screen: 2, transform: 1});
+    for (const key of ["with.fade", "translation.ja-JP.structure", "translation.ja-JP.missing", "with.moveoutright",
+      "jump.subroutine", "text.nw"])
       assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
     assert.deepEqual(Object.keys(report.missingAssets).sort(), ["emi angry", "kai grin happy"]);
     assert.deepEqual(report.assetsToConvert[".avif"]?.files, ["images/bg old.avif"]);
-    assert.equal(report.translations["ja-JP"]?.translatedLines, 5);
+    assert.equal(report.translations["ja-JP"]?.translatedLines, 6);
 
+    // Leaving a line untranslated, not changing its meaning: `or` as a value.
+    assert.ok(report.untranslated.blocks.some((block) => block.kind === "python" && block.at === "flow.rpy:12"),
+      JSON.stringify(report.untranslated.blocks));
     const validated = await runCommand(["validate", "--json"], {cwd: target});
     assert.equal(validated.exitCode, 0, validated.stderr);
+    const built = await runCommand(["build", "--artifact-only", "--json"], {cwd: target});
+    assert.equal(built.exitCode, 0, built.stderr);
 
     // Re-import after an edit: unchanged lines keep their identities in every locale.
     const again = await importRenpy({game, project: target});

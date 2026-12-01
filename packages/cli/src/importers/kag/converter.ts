@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 
 import {isStoryName, type StoryAssetCategory} from "@prismatix/authoring-sdk";
 
-import {ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, storyNameOf,
+import {assignmentLine, ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, storyNameSpelling,
   type ExpressionNode, type ForeignAssignment, type NameMapper, type VariableTable} from "../foreign/expression.js";
 import {escapeText, storyColor, textLine, token as quote, type Speaker} from "../foreign/prose.js";
 import {labelName} from "../foreign/project.js";
@@ -120,6 +120,14 @@ export function kagSpeakerAlias(name: string, config: KagImportConfig): string {
   return `chara-${createHash("sha1").update(name, "utf8").digest("hex").slice(0, 8)}`;
 }
 
+/** How the message on screen stands: whether the next text goes on in it after an [l]. */
+interface MessageState {
+  readonly continuing: boolean;
+  readonly pageHasLine: boolean;
+  readonly lineSpeaker: string | undefined;
+  readonly pageSpeaker: Speaker | undefined;
+}
+
 export class KagConverter {
   private readonly writer: ExpressionWriter;
   private file!: KagFile;
@@ -145,8 +153,16 @@ export class KagConverter {
   private noWait = false;
   private guard: string | undefined;
   private lastQuake = 0;
-  private choiceSerial = 0;
   private depth = 0;
+  /** The tokens of the file and where the converter is in them (to look at what follows an [l]). */
+  private tokens: readonly KagToken[] = [];
+  private tokenIndex = 0;
+  /**
+   * Open [if]s: how the message stood when each opened, and how each branch
+   * so far left it. Each branch starts from where the [if] did; after
+   * [endif] the text goes on in the message only when every branch says so.
+   */
+  private branches: {readonly start: MessageState; readonly ends: MessageState[]}[] = [];
   /** Story variables the current file uses (its [var] declarations). */
   readonly used = new Set<string>();
 
@@ -165,10 +181,11 @@ export class KagConverter {
     this.ruby = undefined; this.pageSpeaker = undefined; this.pageHasLine = false; this.link = undefined;
     this.continuing = false; this.lineSpeaker = undefined;
     this.options = []; this.back = []; this.transitionIndex = undefined; this.layers = new Map();
-    this.nvl = this.config.nvl === true; this.noWait = false; this.guard = undefined; this.choiceSerial = 0;
+    this.nvl = this.config.nvl === true; this.noWait = false; this.guard = undefined; this.branches = [];
     this.used.clear();
     if (this.nvl) this.out.push("[nvl]");
-    for (const token of file.tokens) await this.token(token);
+    this.tokens = file.tokens;
+    for (this.tokenIndex = 0; this.tokenIndex < file.tokens.length; this.tokenIndex += 1) await this.token(file.tokens[this.tokenIndex]!);
     this.flushText();
     this.flushBack();
     if (this.options.length > 0) this.emitChoices();
@@ -318,6 +335,38 @@ export class KagConverter {
     if (this.noWait) this.segment = "", this.append("[nowait]");
   }
 
+  private messageState(): MessageState {
+    return {continuing: this.continuing, pageHasLine: this.pageHasLine, lineSpeaker: this.lineSpeaker, pageSpeaker: this.pageSpeaker};
+  }
+
+  private restoreMessage(state: MessageState): void {
+    this.continuing = state.continuing;
+    this.pageHasLine = state.pageHasLine;
+    this.lineSpeaker = state.lineSpeaker;
+    this.pageSpeaker = state.pageSpeaker;
+  }
+
+  /** [if]/[elsif]/[else]/[endif]: each branch goes on from the message as it stood at the [if] (finding 25). */
+  private branch(name: "if" | "elsif" | "else" | "endif", at: KagLocation): void {
+    if (name === "if") { this.branches.push({start: this.messageState(), ends: []}); return; }
+    const open = this.branches.at(-1);
+    if (open === undefined) return;
+    open.ends.push(this.messageState());
+    if (name !== "endif") { this.restoreMessage(open.start); return; }
+    this.branches.pop();
+    // Without [else] the condition may be false, leaving the message as it stood.
+    const ends = this.sawElse.has(open) ? open.ends : [...open.ends, open.start];
+    const same = ends.every((end) => end.continuing === ends[0]!.continuing && end.pageHasLine === ends[0]!.pageHasLine &&
+      end.lineSpeaker === ends[0]!.lineSpeaker);
+    if (same) { this.restoreMessage(ends[0]!); return; }
+    // The branches leave the message differently: the next text starts a new one.
+    this.restoreMessage({...ends[0]!, continuing: false});
+    if (ends.some((end) => end.continuing))
+      this.report.approximate("l.branches", "text after [endif] goes on after an [l] in some branches only; it starts a new message", where(at));
+  }
+
+  private readonly sawElse = new WeakSet<object>();
+
   private endPage(): void {
     this.pageSpeaker = undefined;
     this.pageHasLine = false;
@@ -331,7 +380,7 @@ export class KagConverter {
     const match = /^(f|sf|tf)\.([\p{L}\p{N}_$]+)$/u.exec(name);
     if (match === null) return {error: name.includes(".")
       ? `${name} is engine or script state, which Story cannot read` : `${name} is a script variable, which Story cannot read`};
-    const variable = `${match[1]}_${storyNameOf(match[2]!)}`;
+    const variable = `${match[1]}_${storyNameSpelling(match[2]!)}`;
     this.used.add(variable);
     if (match[1] === "sf") this.context.table.declare(variable, "profile");
     else if (match[1] === "tf") {
@@ -356,25 +405,6 @@ export class KagConverter {
     }
   }
 
-  private assignment(assignment: ForeignAssignment): string | undefined {
-    const table = this.context.table;
-    table.noteAssignment(assignment);
-    const {name, op, value} = assignment;
-    const type = table.type(name);
-    if (op !== "=") {
-      if (value.kind !== "literal" || typeof value.value !== "number" || !Number.isInteger(value.value)) return undefined;
-      return `[add ${name} ${op === "+=" ? value.value : -value.value}]`;
-    }
-    if (value.kind === "literal") {
-      return `[set ${name}=${this.writer.value(value, 0, type)}]`;
-    }
-    if (value.kind === "binary" && (value.op === "+" || value.op === "-") && value.left.kind === "variable" &&
-        value.left.name === name && value.right.kind === "literal" && typeof value.right.value === "number" &&
-        Number.isInteger(value.right.value) && type === "integer")
-      return `[add ${name} ${value.op === "+" ? value.right.value : -value.right.value}]`;
-    // Any other calculation the expression language has: [set x = ...].
-    return `[set ${name} = ${this.writer.value(value, 0, type)}]`;
-  }
 
   /** `[eval exp=...]`: one or more simple assignments separated by `;` or `,`. */
   private evaluate(source: string, at: KagLocation): void {
@@ -382,9 +412,7 @@ export class KagConverter {
     const lines: string[] = [];
     try {
       for (const statement of statements) {
-        const line = this.assignment(parseForeignAssignment(statement, "tjs", this.names));
-        if (line === undefined) throw new ExpressionError("is a calculation; [set] takes a value and [add] a whole number");
-        lines.push(line);
+        lines.push(assignmentLine(this.context.table, this.writer, parseForeignAssignment(statement, "tjs", this.names)));
       }
     } catch (error) {
       if (!(error instanceof ExpressionError)) throw error;
@@ -529,7 +557,21 @@ export class KagConverter {
     switch (name) {
       // Text control.
       case "r": if (this.link === undefined) this.append("[br]"); return;
-      case "l": this.flushText(token); return;
+      case "l": {
+        // Text right after the [l] (past line breaks) goes on in the same
+        // line after a click: Story's [w]. Anything else between ends the line.
+        let next = this.tokenIndex + 1;
+        while (next < this.tokens.length && (this.tokens[next]!.kind === "eol" ||
+          (this.tokens[next]!.kind === "tag" && (this.tokens[next] as {name: string}).name === "r"))) next += 1;
+        const following = this.tokens[next];
+        if (this.depth === 0 && this.link === undefined && this.segment !== "" && following?.kind === "text" && following.text.trim() !== "") {
+          this.append("[w]");
+          this.report.convert("text.clickWait");
+          return;
+        }
+        this.flushText(token);
+        return;
+      }
       case "p":
         this.flushText(token);
         if (this.nvl && this.pageHasLine) this.out.push("[nvl.clear]");
@@ -648,11 +690,16 @@ export class KagConverter {
         const condition = this.condition(exp, token.at, "condition") ?? "false";
         const line = name === "ignore" ? `[if !(${condition})]` : `[${name === "elsif" ? "elseif" : "if"} ${condition}]`;
         this.flow(line);
+        this.branch(name === "elsif" ? "elsif" : "if", token.at);
         this.report.convert("condition");
         return;
       }
-      case "else": this.flow("[else]"); return;
-      case "endif": case "endignore": this.flow("[endif]"); return;
+      case "else":
+        this.flow("[else]");
+        if (this.branches.length > 0) this.sawElse.add(this.branches.at(-1)!);
+        this.branch("else", token.at);
+        return;
+      case "endif": case "endignore": this.flow("[endif]"); this.branch("endif", token.at); return;
       case "eval": this.evaluate(value("exp") ?? "", token.at); return;
       // Stage.
       case "backlay": this.report.convert("backlay"); return;
@@ -810,27 +857,19 @@ export class KagConverter {
     const options = this.options;
     this.options = [];
     const lines = ["[choice]"];
-    const trampolines: string[] = [];
     for (const option of options) {
-      let target = this.transfer({at: option.at, attributes: [], source: "[link]"}, option.target, option.storage);
+      const target = this.transfer({at: option.at, attributes: [], source: "[link]"}, option.target, option.storage);
       if (target === undefined) { lines.push(`; KAG choice "${option.text}" has no reachable target`); continue; }
       let sets: string[] = [];
       if (option.exp !== undefined) {
-        // The link's expression runs when it is picked, then the jump: as
-        // [set]/[add] lines under the option, else through a label of its own.
+        // The link's expression runs when it is picked, then the jump: the
+        // option's body, indented under it, then its `-> label`.
         const saved = this.out;
         this.out = [];
         this.evaluate(option.exp, option.at);
-        const evaluated = this.out;
+        sets = this.out;
         this.out = saved;
-        if (evaluated.every((line) => /^\[(?:set|add) /u.test(line))) {
-          sets = evaluated;
-          this.report.convert("choice.exp");
-        } else {
-          const label = `kag_choice_${this.file.scene}_${++this.choiceSerial}`.replace(/[^A-Za-z0-9_.-]/gu, "_");
-          trampolines.push(`*${label}`, ...evaluated, `[jump${target}]`);
-          target = ` ${label}`;
-        }
+        this.report.convert("choice.exp");
       }
       let condition = "";
       if (option.cond !== undefined) {
@@ -844,9 +883,12 @@ export class KagConverter {
     }
     lines.push("[endchoice]");
     this.out.push(...lines);
-    if (trampolines.length > 0) {
-      if (options.some((option) => option.cond !== undefined)) this.out.push("[end]");
-      this.out.push(...trampolines);
+    // KAG's [s] never goes on: with every link hidden by its cond= it waits
+    // for good, where a Story choice with no option shown goes on after it.
+    if (options.some((option) => option.cond !== undefined)) {
+      this.out.push("[end]");
+      this.report.approximate("s.allHidden", "a choice whose every link is hidden by cond= ends the story, where KAG waits for good",
+        where(options[0]!.at));
     }
   }
 

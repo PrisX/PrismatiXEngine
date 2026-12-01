@@ -73,7 +73,11 @@ export function renpyText(value: string, options: {
     const tag = value.slice(index + 1, end);
     index = end;
     const closing = tag.startsWith("/");
-    const [rawName, tagValue] = (closing ? tag.slice(1) : tag).split("=", 2) as [string, string | undefined];
+    // The value runs to the end of the tag: a web address may hold `=` itself.
+    const body = closing ? tag.slice(1) : tag;
+    const equals = body.indexOf("=");
+    const rawName = equals < 0 ? body : body.slice(0, equals);
+    const tagValue = equals < 0 ? undefined : body.slice(equals + 1);
     const name = rawName.trim().toLowerCase();
     if (name.startsWith("#")) continue;
     switch (name) {
@@ -82,10 +86,15 @@ export function renpyText(value: string, options: {
         // {a=https://...} is a Story [link]; {a=jump:label} and other
         // Ren'Py actions go to extensions as a named link.
         if (closing) { markup("[/link]"); continue; }
-        const target = (tagValue ?? "").trim();
-        if (!/^https?:\/\//u.test(target))
-          note("text.a", "a {a=...} that is not a web address is a link only an extension handles (text.link)");
-        markup(`[link=${target.replace(/[\s\]]/gu, "_") || "link"}]`);
+        // [[ in a tag is Ren'Py's [; a Story link target holds no space or bracket.
+        const target = (tagValue ?? "").trim().replace(/\[\[/gu, "[");
+        if (/^https?:\/\//u.test(target)) {
+          markup(`[link=${target.replace(/[\s[\]]/gu, (character) => `%${character.codePointAt(0)!.toString(16).toUpperCase().padStart(2, "0")}`)}]`);
+          continue;
+        }
+        note("text.a", "a {a=...} that is not a web address is a link only an extension handles (text.link)");
+        if (/[\s[\]]/u.test(target)) note("text.a.name", "spaces and brackets in a {a=...} name become _");
+        markup(`[link=${target.replace(/[\s[\]]/gu, "_") || "link"}]`);
         continue;
       }
       case "color": {
@@ -156,6 +165,14 @@ export function renpyText(value: string, options: {
   flush();
   if (speed > 0) current += "[/speed]".repeat(speed);
   segments.push(current);
+  // {nw} goes on once the line has shown: Story writes [nw] at the end of
+  // the line, so the text after a {nw} in the middle is still shown first.
+  for (const [index, segment] of segments.entries()) {
+    const at = segment.indexOf("[nw]");
+    if (at < 0 || segment.endsWith("[nw]") && at === segment.length - 4) continue;
+    segments[index] = `${segment.replace(/\[nw\]/gu, "").replace(/ +$/u, "")}[nw]`;
+    note("text.nw", "{nw} in the middle of a line goes on once the whole line has shown");
+  }
   // Text split at a click wait loses the space around the wait.
   const trimmed = segments.length > 1 ? segments.map((segment) => segment.replace(/^ +| +$/gu, "")) : segments;
   return {segments: trimmed.filter((segment, index) => segment !== "" || index === 0), notes};

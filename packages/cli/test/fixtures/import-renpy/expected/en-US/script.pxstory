@@ -23,13 +23,9 @@ Where to?
 [choice]
 - The park -> park if points > 1
   [add points 1]
-- Stay home -> menu1-2
+- Stay home
+  @emi Fine.
 [endchoice]
-[jump menu1-end]
-*menu1-2
-@emi Fine.
-[jump menu1-end]
-*menu1-end
 [call chores]
 [jump finale scene=ending]
 *chores

@@ -1,16 +1,14 @@
 ; @prismatix-ids
 ; Imported from game/ending.rpy by prismatix import renpy; untranslated parts stay in comments.
-[var count=0]
+[var count=1]
 [var met_taro=false]
 [var persistent_seen_end=false scope=profile]
 [var points=0]
 *finale
 [set count=0]
-*while1
-[if count < 3]
+[while count < 3]
 [add count 1]
-[jump while1]
-[endif]
+[endwhile]
 [if points >= 3]
 A good ending.
 [elseif met_taro && !persistent_seen_end]

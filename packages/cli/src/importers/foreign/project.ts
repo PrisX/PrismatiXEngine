@@ -338,7 +338,8 @@ export function sceneId(path: string): string {
  * name cannot hold is changed (each such character becomes `_`).
  */
 export function labelName(value: string): string {
-  const name = value.normalize("NFC");
+  // Read in NFKC, as Story reads names: a full-width `ＳＴＡＲＴ` is `START`.
+  const name = value.normalize("NFKC");
   if (isStoryName(name)) return name;
   const spelled = Array.from(name, (character) => nameCharacter(character) ? character : "_").join("");
   if (isStoryName(spelled)) return spelled;

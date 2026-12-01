@@ -12,7 +12,7 @@
  * (VariableTable.note*), a second emits with the types that settled.
  */
 
-import {isStoryName} from "@prismatix/authoring-sdk";
+import {isStoryName, isStoryVariableName} from "@prismatix/authoring-sdk";
 
 export type Dialect = "tjs" | "python";
 export type ValueType = "boolean" | "integer" | "number" | "string";
@@ -311,7 +311,12 @@ export class VariableTable {
       case "variable": return this.frozen || this.uses.get(node.name)?.assigned.size ? this.type(node.name) : undefined;
       case "unary": return node.op === "not" ? "boolean" : this.typeOfNode(node.operand);
       case "binary":
-        if (["or", "and", "==", "!=", "<", "<=", ">", ">="].includes(node.op)) return "boolean";
+        if (["==", "!=", "<", "<=", ">", ">="].includes(node.op)) return "boolean";
+        if (node.op === "or" || node.op === "and") {
+          // Python and TJS give one of the two values, true/false only for true/false ones.
+          const left = this.typeOfNode(node.left), right = this.typeOfNode(node.right);
+          return left === right ? left : left === undefined || right === undefined ? undefined : "boolean";
+        }
         {
           const left = this.typeOfNode(node.left), right = this.typeOfNode(node.right);
           if (node.op === "+" && (left === "string" || right === "string")) return "string";
@@ -344,6 +349,53 @@ const binaryText: Readonly<Record<BinaryOp, string>> = {
   or: "||", and: "&&", "==": "==", "!=": "!=", "<": "<", "<=": "<=", ">": ">", ">=": ">=",
   "+": "+", "-": "-", "*": "*", "/": "/", "%": "%",
 };
+
+function fits(wanted: ValueType, given: ValueType): boolean {
+  return wanted === given || (wanted === "number" && given === "integer");
+}
+
+/** Python's and TJS's `a or b` / `a and b` on values that are not true/false: it picks one of them. */
+function picksValue(node: ExpressionNode, table: VariableTable): boolean {
+  if (node.kind === "unary") return picksValue(node.operand, table);
+  if (node.kind !== "binary") return false;
+  if ((node.op === "or" || node.op === "and") &&
+      (table.typeOfNode(node.left) !== "boolean" || table.typeOfNode(node.right) !== "boolean")) return true;
+  return picksValue(node.left, table) || picksValue(node.right, table);
+}
+
+/**
+ * The Story line for one assignment: `[set x=1]`, `[add x 2]`, or `[set x =
+ * ...]` for any calculation the expression language has. Throws an
+ * ExpressionError (the line is then left untranslated and reported) for
+ * what would compile but mean something else: `a or b` choosing a value,
+ * and a value of another type than the variable's.
+ */
+export function assignmentLine(table: VariableTable, writer: ExpressionWriter, assignment: ForeignAssignment): string {
+  table.noteAssignment(assignment);
+  const {name, op, value} = assignment;
+  const type = table.type(name);
+  if (picksValue(value, table))
+    throw new ExpressionError("uses or/and to pick one of two values; a Story calculation's || and && only give true or false");
+  if (op !== "=") {
+    if (type !== "integer" && type !== "number")
+      throw new ExpressionError(`adds to ${name}, which holds ${type === "string" ? "text" : "true/false"}`);
+    if (value.kind === "literal" && typeof value.value === "number" && Number.isInteger(value.value) && type === "integer")
+      return `[add ${name} ${op === "+=" ? value.value : -value.value}]`;
+    const given = table.typeOfNode(value);
+    if (given !== undefined && !fits(type, given)) throw new ExpressionError(`adds a ${given} value to ${name} (${type})`);
+    return `[set ${name} = ${name} ${op === "+=" ? "+" : "-"} ${writer.value(value, precedence["+"] + 1)}]`;
+  }
+  if (value.kind === "literal") return `[set ${name}=${writer.value(value, 0, type)}]`;
+  const given = table.typeOfNode(value);
+  if (given !== undefined && !fits(type, given))
+    throw new ExpressionError(`gives a ${given} value, but ${name} holds ${type === "string" ? "text" : type}`);
+  if (value.kind === "binary" && (value.op === "+" || value.op === "-") && value.left.kind === "variable" &&
+      value.left.name === name && value.right.kind === "literal" && typeof value.right.value === "number" &&
+      Number.isInteger(value.right.value) && type === "integer")
+    return `[add ${name} ${value.op === "+" ? value.right.value : -value.right.value}]`;
+  // Any other calculation, a copy of another variable included: [set x = y].
+  return `[set ${name} = ${writer.value(value, 0, type)}]`;
+}
 
 /** Writes expressions with the settled variable types. */
 export class ExpressionWriter {
@@ -411,16 +463,25 @@ export class ExpressionWriter {
 }
 
 /**
- * A Story variable or character alias for a foreign name. Story names are
- * written in any language, so letters, marks and digits of every script and
- * `_` are kept (NFC); anything else is spelled `_uXXXX`. ASCII names come
- * out exactly as `safeIdentifier` spells them.
+ * The letters of a foreign name as a Story variable spells them: read in
+ * NFKC as Story reads names (full-width `ＨＰ` is `HP`); letters, marks
+ * and digits of every script and `_` are kept; anything else is spelled
+ * `_uXXXX`. It may start with a digit (put it after a prefix).
  */
-export function storyNameOf(value: string): string {
-  const spelled = Array.from(value.normalize("NFC"), (character) =>
+export function storyNameSpelling(value: string): string {
+  return Array.from(value.normalize("NFKC"), (character) =>
     character !== "." && character !== "-" && isStoryName(`a${character}`) ? character
       : `_u${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join("");
-  return /^[\p{ID_Start}0-9]/u.test(spelled) && isStoryName(spelled) ? spelled : `v${spelled}`;
+}
+
+/**
+ * A Story variable or character alias for a foreign name (storyNameSpelling),
+ * `v`-prefixed when it would not be a variable name (a leading digit).
+ * ASCII names come out exactly as `safeIdentifier` spells them.
+ */
+export function storyNameOf(value: string): string {
+  const spelled = storyNameSpelling(value);
+  return isStoryVariableName(spelled) ? spelled : `v${spelled}`;
 }
 
 /** Stable identifier spelling of any name: ASCII letters, digits and `_` kept, the rest as `_uXXXX`. */

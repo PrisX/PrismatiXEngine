@@ -40,3 +40,9 @@ translate japanese strings:
 
     old "Emi"
     new "エミ"
+
+# game/script.rpy:37
+translate japanese chores_5a6b7c8d:
+
+    # extend " It goes on{nw}"
+    extend "まだ続く{nw}"

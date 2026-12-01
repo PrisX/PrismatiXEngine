@@ -23,19 +23,15 @@
 [choice]
 - 公園 -> park if points > 1
   [add points 1]
-- 家にいる -> menu1-2
+- 家にいる
+  @emi Fine.
 [endchoice]
-[jump menu1-end]
-*menu1-2
-@emi Fine.
-[jump menu1-end]
-*menu1-end
 [call chores]
 [jump finale scene=ending]
 *chores
 [nvl]
 A page of novel text.
-[extend] It goes on[nw]
+[extend]まだ続く[nw]
 [nvl.clear]
 Another page. And a second paragraph.
 [return]
