@@ -4,7 +4,7 @@
 // registry) and says how to fix what is wrong. `--json` is for bug reports.
 import {execFile} from "node:child_process";
 import {readdir, readFile, stat} from "node:fs/promises";
-import {join, relative} from "node:path";
+import {dirname, join, relative} from "node:path";
 
 import {writeStdout, machineOutput, invocation, currentDirectory} from "../cli/io.js";
 import {style} from "../cli/help.js";
@@ -23,6 +23,15 @@ export interface DoctorCheck {
   readonly fix?: string;
   readonly data?: Readonly<Record<string, unknown>>;
 }
+
+/**
+ * The working folder of every program doctor starts: Node's own folder, never
+ * the project. Windows (cmd.exe and CreateProcess alike) looks for a program
+ * named without a path in the working folder before PATH, and pnpm switches to
+ * the version a package.json there names, so a project folder could supply
+ * the `pnpm`, `reg` or `java` that doctor runs.
+ */
+const neutralFolder = dirname(process.execPath);
 
 /** A package manager's version; on Windows they are .cmd shims, which only cmd.exe runs. */
 function packageManagerVersion(name: "pnpm" | "npm"): Promise<string | undefined> {
@@ -56,7 +65,7 @@ function message(error: unknown): string {
 /** Runs a short command for its first output line; undefined when it is missing or fails. */
 function probe(command: string, args: readonly string[], timeout = 8000): Promise<string | undefined> {
   return new Promise((accept) => {
-    execFile(command, [...args], {timeout, windowsHide: true, encoding: "utf8"},
+    execFile(command, [...args], {timeout, windowsHide: true, encoding: "utf8", cwd: neutralFolder},
       (error, stdout, stderr) => {
         const text = `${stdout}${stderr}`.trim().split(/\r?\n/u)[0];
         accept(error === null && text !== undefined && text.length > 0 ? text : undefined);
@@ -98,7 +107,7 @@ async function cliCheck(root: string | undefined): Promise<DoctorCheck> {
   if (delegationDisabled()) {
     data.delegation = "disabled";
     return check("cli", "PrismatiX CLI", "ok",
-      `${cliVersion} (${location}); PRISMATIX_NO_DELEGATE=1, so the project's pinned CLI is not used`, {data});
+      `${cliVersion} (${location}); PRISMATIX_NO_DELEGATE is set, so the project's pinned CLI is not used`, {data});
   }
   try {
     const pinned = await pinnedCli(root);
@@ -278,7 +287,7 @@ export async function dxcCheck(project: Record<string, unknown> | undefined,
 /** Runs a short command for its whole output; undefined when it is missing or fails. */
 function probeAll(command: string, args: readonly string[], timeout = 8000): Promise<string | undefined> {
   return new Promise((accept) => {
-    execFile(command, [...args], {timeout, windowsHide: true, encoding: "utf8"},
+    execFile(command, [...args], {timeout, windowsHide: true, encoding: "utf8", cwd: neutralFolder},
       (error, stdout) => accept(error === null ? stdout : undefined));
   });
 }
@@ -299,7 +308,7 @@ async function diskCheck(output: string): Promise<DoctorCheck> {
 async function longPathsEnabled(): Promise<boolean | undefined> {
   const text = await new Promise<string | undefined>((accept) => {
     execFile("reg", ["query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem", "/v", "LongPathsEnabled"],
-      {timeout: 5000, windowsHide: true, encoding: "utf8"}, (error, stdout) => accept(error === null ? stdout : undefined));
+      {timeout: 5000, windowsHide: true, encoding: "utf8", cwd: neutralFolder}, (error, stdout) => accept(error === null ? stdout : undefined));
   });
   const match = text === undefined ? null : /LongPathsEnabled\s+REG_DWORD\s+0x([0-9a-f]+)/iu.exec(text);
   return match === null ? undefined : Number.parseInt(match[1]!, 16) !== 0;

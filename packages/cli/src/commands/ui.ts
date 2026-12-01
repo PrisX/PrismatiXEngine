@@ -6,7 +6,7 @@ import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
 import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {regularFile, uiProject} from "../cli/project-path.js";
-import {object, projectFile, readJson} from "../project/common.js";
+import {object, projectCodeFile, projectFile, readJson} from "../project/common.js";
 import {
   isJsxUiPath, JsxAuthoringFailure, loadJsxUiDocument, projectSourcePath, sourceSpan, withJsxNodeSpans,
 } from "../project/jsx.js";
@@ -58,8 +58,10 @@ export async function uiCommand(options: Options): Promise<number> {
     const absoluteFile = isAbsolute(file) || !options.values.has("project") || await regularFile(resolve(file))
       ? resolve(file) : join(root, file);
     const virtualPath = projectSourcePath(root, absoluteFile);
-    if (virtualPath === undefined || virtualPath.startsWith("..") || !isJsxUiPath(virtualPath))
+    if (virtualPath === undefined || !isJsxUiPath(virtualPath))
       throw new Error(`${file} is not a .tsx or .jsx file inside ${root}`);
+    // The same rule as a build: by real path in the project's own folders.
+    projectCodeFile(root, virtualPath, "prismatix ui compile", "");
     const requestedKind = options.values.get("kind");
     if (requestedKind !== undefined && requestedKind !== "scene" && requestedKind !== "component")
       throw new Error("--kind must be scene or component");

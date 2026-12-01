@@ -43,14 +43,34 @@ export async function commandProject(spec: CommandSpec, options: Options): Promi
 }
 
 /**
- * `PRISMATIX_NO_DELEGATE=1`: this CLI runs every command itself. It never
+ * Whether a `PRISMATIX_NO_DELEGATE` value turns delegation off. It fails
+ * closed: unset or empty leaves delegation on, `0`, `false`, `no` and `off`
+ * (any case, surrounding spaces ignored) leave it on, and every other value,
+ * `1`, `true`, `yes` or a typo alike, turns it off.
+ */
+export function parseNoDelegate(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  const text = value.trim().toLowerCase();
+  return text !== "" && !["0", "false", "no", "off"].includes(text);
+}
+
+// Read once, when the CLI is loaded: code that runs later in this process
+// (a project's TSX screen in the in-process mode, for example) cannot turn
+// delegation back on by changing process.env.
+const noDelegateAtStart = parseNoDelegate(process.env.PRISMATIX_NO_DELEGATE);
+
+/**
+ * `PRISMATIX_NO_DELEGATE`: this CLI runs every command itself. It never
  * hands a command to the project's pinned `node_modules/@prismatix/cli` and
  * never creates or follows the `link:`/`file:` junction a project's
- * package.json names (a host such as PrismatiX Studio that must build with
- * its own engine sets it before opening a project it has not trusted).
+ * package.json names. A host such as PrismatiX Studio sets it so a project it
+ * trusts builds with the host's own engine. It is not a sandbox: a project's
+ * TSX screens and journey tests are code that runs when the project is
+ * checked, built or played, so only open projects you trust
+ * (docs/security.md).
  */
-export function delegationDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.PRISMATIX_NO_DELEGATE === "1";
+export function delegationDisabled(): boolean {
+  return noDelegateAtStart;
 }
 
 export interface PinnedCli {
@@ -85,7 +105,7 @@ export async function pinnedCli(root: string): Promise<PinnedCli | undefined> {
   // pnpm breaks links to an engine checkout on another drive on every install.
   if (!await regularFile(entry) && localPackage) {
     const {repairLocalLinks} = await import("../starter.js");
-    await repairLocalLinks(root);
+    await repairLocalLinks(root, "pinned");
   }
   if (!await regularFile(entry)) throw new Error(`The project's pinned CLI is missing. Restore dependencies with ${restore} in the project directory.`);
   const installed = await readManifest(join(localRoot, "package.json"));

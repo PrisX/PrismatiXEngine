@@ -4,14 +4,17 @@ import {readFileSync, realpathSync, statSync} from "node:fs";
 import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, isAbsolute, join, relative} from "node:path";
-import {fileURLToPath, pathToFileURL} from "node:url";
-import {type AuthoringDiagnostic, compileJsxUi, type SourceSpan, type UiNodeIdentity} from "@prismatix/authoring-sdk";
+import {fileURLToPath} from "node:url";
+import {type AuthoringDiagnostic, type SourceSpan, type UiNodeIdentity} from "@prismatix/authoring-sdk";
 import type * as TS from "typescript-compiler";
 import {diagnostic} from "../cli/diagnostics.js";
 import type {JsxUiCache, JsxUiCacheEntry, ResolutionProbe} from "../jsx-ui-cache.js";
 import {ts} from "../typescript.js";
-import {projectFile, readBoundedText, sha256Text} from "./common.js";
+import {CodePathRefusal, projectFile, readConfinedCode, sha256Text} from "./common.js";
 import {resolvePath as resolve} from "../cli/io.js";
+import {evaluateInChild, evaluateInProcess, type JsxEvaluation, uiEvaluationInProcess} from "./jsx-evaluate.js";
+
+export type {JsxEvaluation} from "./jsx-evaluate.js";
 
 export class JsxAuthoringFailure extends Error {
   constructor(readonly diagnostics: readonly AuthoringDiagnostic[]) {
@@ -252,13 +255,19 @@ export function sdkDeclarationPath(specifier: SdkModuleSpecifier): string {
   return fileURLToPath(sdkModuleUrl(specifier)).replace(/\.js$/u, ".d.ts");
 }
 
+/**
+ * The only package specifiers a screen may import, each resolved from this
+ * CLI's own location (import.meta.resolve), never from the project.
+ */
+export const sdkSpecifiers = [
+  "@prismatix/authoring-sdk",
+  "@prismatix/authoring-sdk/jsx-runtime",
+  "@prismatix/authoring-sdk/jsx-dev-runtime",
+] as const;
+
 export function rewriteSdkImports(output: string): string {
   let result = output;
-  for (const specifier of [
-    "@prismatix/authoring-sdk",
-    "@prismatix/authoring-sdk/jsx-runtime",
-    "@prismatix/authoring-sdk/jsx-dev-runtime",
-  ] as const) {
+  for (const specifier of sdkSpecifiers) {
     const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     result = result.replace(new RegExp(`(["'])${escaped}\\1`, "gu"),
       JSON.stringify(sdkModuleUrl(specifier)));
@@ -313,11 +322,40 @@ export interface JsxProgram {
   readonly options: TS.CompilerOptions;
   readonly host: TS.CompilerHost;
   readonly sourceFiles: readonly TS.SourceFile[];
+  /** Code files the program wanted but may not read: outside the project or in a foreign folder, with why. */
+  readonly refused: ReadonlyMap<string, string>;
 }
 
+/** A declaration file: types only, never emitted or run. */
+export function isDeclarationPath(path: string): boolean {
+  return /\.d(?:\.[^./\\]+)?\.[cm]?ts$/iu.test(path);
+}
+
+/**
+ * Builds the type-checked program of one screen. Every file that is not a
+ * declaration file (so every file that is emitted and run: the screen and
+ * each module it imports, whatever the import path) is confined to the
+ * project's own folders by its real path (confineCodePath) and read from
+ * that real path when TypeScript reads it; a refused file is left out and
+ * named in `refused`. Declaration files (the SDK's types, TypeScript's
+ * libraries, a package's .d.ts) are read as TypeScript reads them.
+ */
 export function createJsxProgram(root: string, sourcePath: string): JsxProgram {
   const options = jsxCompilerOptions();
   const host = ts.createCompilerHost(options);
+  const refused = new Map<string, string>();
+  const getSourceFile = host.getSourceFile.bind(host);
+  host.getSourceFile = (fileName, languageVersion, onError, shouldCreate) => {
+    if (isDeclarationPath(fileName)) return getSourceFile(fileName, languageVersion, onError, shouldCreate);
+    let text: string;
+    try { text = readConfinedCode(root, fileName).text; }
+    catch (error) {
+      if (error instanceof CodePathRefusal) { refused.set(resolve(fileName), error.reason); return undefined; }
+      onError?.(error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
+    return ts.createSourceFile(fileName, text, languageVersion);
+  };
   const cache = ts.createModuleResolutionCache(root,
     (value) => ts.sys.useCaseSensitiveFileNames ? value : value.toLowerCase(), options);
   host.resolveModuleNames = (names, containingFile) => names.map((name) => {
@@ -331,9 +369,18 @@ export function createJsxProgram(root: string, sourcePath: string): JsxProgram {
     return ts.resolveModuleName(name, containingFile, options, host, cache).resolvedModule;
   });
   const program = ts.createProgram({rootNames: [sourcePath], options, host});
-  const sourceFiles = program.getSourceFiles().filter((source) =>
-    !source.isDeclarationFile && projectSourcePath(root, source.fileName) !== undefined);
-  return {program, options, host, sourceFiles};
+  const sourceFiles = program.getSourceFiles().filter((source) => !source.isDeclarationFile);
+  return {program, options, host, sourceFiles, refused};
+}
+
+/** PXCLIJSX1003 for each code file a screen may not import, or nothing. */
+export function refusedImportDiagnostics(root: string, virtualPath: string, program: JsxProgram): AuthoringDiagnostic[] {
+  return [...program.refused].map(([path, reason]) => ({
+    ...diagnostic("PXCLIJSX1003", "A screen may import code only from the project's own folders", virtualPath),
+    details: `${projectSourcePath(root, path) ?? path}, ${reason}`,
+    hint: "Keep the modules a screen imports in the project's own folders, such as Content/UI, not through a link " +
+      "to another folder and not under node_modules, .git, .svn, .hg or .prismatix.",
+  }));
 }
 
 export function moduleOutputPath(temp: string, root: string, sourcePath: string): string {
@@ -380,6 +427,7 @@ export async function emitJsxProgram(root: string, sourcePath: string, value: Js
       projectSourcePath(root, sourcePath)!, value.program.getSourceFile(sourcePath)?.text ?? "");
     if (emittedDiagnostics.length > 0) throw new JsxAuthoringFailure(emittedDiagnostics);
     let output = rewriteSdkImports(transpiled.outputText);
+    const allowed = new Set(sdkSpecifiers.map((specifier) => sdkModuleUrl(specifier)));
     for (const imported of ts.preProcessFile(source.text, true, true).importedFiles) {
       if (!imported.fileName.startsWith(".")) continue;
       const resolvedModule = ts.resolveModuleName(imported.fileName, source.fileName,
@@ -389,8 +437,23 @@ export async function emitJsxProgram(root: string, sourcePath: string, value: Js
       if (target === undefined) {
         throw new TypeError(`Local authoring import is outside the emitted module graph: ${imported.fileName}`);
       }
-      output = rewriteModuleImport(output, imported.fileName,
-        executableRelativeImport(outputPath, target));
+      const replacement = executableRelativeImport(outputPath, target);
+      output = rewriteModuleImport(output, imported.fileName, replacement);
+      allowed.add(replacement);
+    }
+    // What the emitted module still imports: the CLI's own SDK, by file URL,
+    // and the project modules rewritten above. Nothing else: no other
+    // package, no node: module, no URL.
+    const stray = ts.preProcessFile(output, true, true).importedFiles
+      .map((imported) => imported.fileName).filter((specifier) => !allowed.has(specifier));
+    if (stray.length > 0) {
+      throw new JsxAuthoringFailure(stray.map((specifier) => ({
+        ...diagnostic("PXCLIJSX1004", "A screen may import only @prismatix/authoring-sdk and the project's own modules",
+          projectSourcePath(root, source.fileName) ?? source.fileName),
+        details: `It imports ${specifier}`,
+        hint: "Import from @prismatix/authoring-sdk (or its jsx-runtime) and from relative paths to .ts/.tsx/.js/.jsx " +
+          "files in the project; other packages, node: modules and URLs are not available to screens.",
+      })));
     }
     await mkdir(dirname(outputPath), {recursive: true});
     await writeFile(outputPath, output, "utf8");
@@ -480,7 +543,9 @@ export async function cachedJsxUiDocument(root: string, entry: JsxUiCacheEntry,
   try {
     for (const file of entry.files) {
       const absolute = projectFile(root, file.path);
-      const text = await readBoundedText(absolute);
+      // A module that is now outside the project's own folders is compiled
+      // again, which refuses it with a message.
+      const {text} = readConfinedCode(root, absolute);
       if (sha256Text(text) !== file.sha256) return undefined;
       texts.push([absolute, file.path, text]);
     }
@@ -500,80 +565,138 @@ export async function cachedJsxUiDocument(root: string, entry: JsxUiCacheEntry,
     warnings: structuredClone(entry.warnings) as AuthoringDiagnostic[]};
 }
 
+export interface JsxUiDocument {
+  readonly value: unknown;
+  readonly nodeSpans: ReadonlyMap<number, SourceSpan>;
+  readonly warnings: readonly AuthoringDiagnostic[];
+}
+
+export interface JsxUiOptions {
+  readonly dependencies?: Set<string> | undefined;
+  readonly rememberText?: ((path: string, text: string) => void) | undefined;
+  readonly sourceTexts?: ReadonlyMap<string, string> | undefined;
+  readonly onNodeIdentity?: ((index: number, identity: UiNodeIdentity) => void) | undefined;
+  readonly cache?: JsxUiCache | undefined;
+}
+
+/** A screen that type-checked and was emitted, waiting to be evaluated. */
+export interface JsxUiJob {
+  readonly root: string;
+  readonly virtualPath: string;
+  readonly kind: "scene" | "component";
+  readonly source: string;
+  readonly program: JsxProgram;
+  /** The emitted entry module. */
+  readonly executable: string;
+  readonly options: JsxUiOptions;
+  readonly cacheKey: string;
+}
+
+/**
+ * The first half of compiling a screen: a cached result when every module it
+ * read is unchanged, else type-check it and emit it (into `temp`, a folder
+ * of its own) as a job for evaluateJsxUiJobs. Throws JsxAuthoringFailure.
+ */
+export async function prepareJsxUiDocument(root: string, virtualPath: string, kind: "scene" | "component",
+  temp: string, options: JsxUiOptions = {}): Promise<{readonly done: JsxUiDocument} | {readonly job: JsxUiJob}> {
+  // Node identities come from evaluating the module, which a cached result skips.
+  const usable = options.onNodeIdentity === undefined ? options.cache : undefined;
+  const cacheKey = `${kind}:${virtualPath}`;
+  const entry = usable?.get(cacheKey);
+  if (entry !== undefined) {
+    const cached = await cachedJsxUiDocument(root, entry, options.dependencies, options.rememberText, options.sourceTexts);
+    if (cached !== undefined) {
+      usable!.use(cacheKey);
+      return {done: cached};
+    }
+  }
+  const sourcePath = projectFile(root, virtualPath);
+  let source: string;
+  try { source = readConfinedCode(root, sourcePath).text; }
+  catch (error) {
+    if (!(error instanceof CodePathRefusal)) throw error;
+    throw new Error(`${virtualPath}, ${error.reason}; screens and components live in the project's own folders, such as Content/UI`);
+  }
+  options.rememberText?.(sourcePath, source);
+  const program = createJsxProgram(root, sourcePath);
+  const refused = refusedImportDiagnostics(root, virtualPath, program);
+  if (refused.length > 0) throw new JsxAuthoringFailure(refused);
+  for (const dependency of program.sourceFiles) {
+    const absolute = resolve(dependency.fileName);
+    options.dependencies?.add(absolute);
+    if (projectSourcePath(root, absolute) !== undefined) options.rememberText?.(absolute, dependency.text);
+  }
+  const checked = typescriptDiagnostics(ts.getPreEmitDiagnostics(program.program),
+    root, virtualPath, source);
+  if (checked.length > 0) throw new JsxAuthoringFailure(checked);
+  let executable: string;
+  try { executable = await emitJsxProgram(root, sourcePath, program, temp); }
+  catch (error) {
+    if (error instanceof JsxAuthoringFailure) throw error;
+    throw evaluationFailure(virtualPath, source, String(error));
+  }
+  return {job: {root, virtualPath, kind, source, program, executable, options, cacheKey}};
+}
+
+function evaluationFailure(virtualPath: string, source: string, details: string): JsxAuthoringFailure {
+  return new JsxAuthoringFailure([{
+    ...diagnostic("PXCLIJSX1002", "JSX UI module could not be evaluated", virtualPath),
+    details,
+    span: firstLineSpan(source, virtualPath),
+  }]);
+}
+
+/**
+ * Evaluates emitted screens: each module's default export (called when it
+ * is a function, awaited), lowered with compileJsxUi. By default in one
+ * child Node process under the permission model (jsx-evaluate.ts), so a
+ * screen cannot touch files, start programs or load addons; with
+ * PRISMATIX_UI_INPROCESS=1, inside this process, as before.
+ */
+export async function evaluateJsxUiJobs(jobs: readonly JsxUiJob[], temp: string): Promise<JsxEvaluation[]> {
+  if (jobs.length === 0) return [];
+  const requests = jobs.map((job) => ({entry: job.executable, path: job.virtualPath, kind: job.kind,
+    identities: job.options.onNodeIdentity !== undefined}));
+  return uiEvaluationInProcess() ? evaluateInProcess(requests) : evaluateInChild(requests, temp);
+}
+
+/** The second half: node spans, diagnostics and the cache entry of one evaluated screen. Throws JsxAuthoringFailure. */
+export function finishJsxUiDocument(job: JsxUiJob, evaluation: JsxEvaluation): JsxUiDocument {
+  const {root, virtualPath, options} = job;
+  if (!evaluation.ok) throw evaluationFailure(virtualPath, job.source, evaluation.error);
+  for (const [index, identity] of evaluation.identities) options.onNodeIdentity?.(index, identity);
+  const nodeSources = new Map<number, JsxNodeSource>(evaluation.nodeSources);
+  const nodeSpans = new Map<number, SourceSpan>();
+  for (const [index, location] of nodeSources) {
+    const span = options.sourceTexts === undefined ? undefined :
+      jsxNodeSpan(root, options.sourceTexts, location);
+    if (span !== undefined) nodeSpans.set(index, span);
+  }
+  if (!evaluation.valid || evaluation.value === undefined)
+    throw new JsxAuthoringFailure(withJsxNodeSpans(evaluation.diagnostics,
+      new Map([[virtualPath, nodeSpans]]), root, options.sourceTexts));
+  const warnings = evaluation.diagnostics.filter((item) => item.severity !== "error");
+  const usable = options.onNodeIdentity === undefined ? options.cache : undefined;
+  const cacheEntry = usable === undefined ? undefined
+    : jsxUiCacheEntry(root, job.program, evaluation.value, nodeSources, warnings);
+  if (cacheEntry !== undefined) usable!.set(job.cacheKey, cacheEntry);
+  return {value: evaluation.value, nodeSpans, warnings};
+}
+
+/** Compiles one TSX screen or component to its canonical UI document (prepare, evaluate, finish). */
 export async function loadJsxUiDocument(root: string, virtualPath: string,
   kind: "scene" | "component", dependencies?: Set<string>,
   rememberText?: (path: string, text: string) => void,
   sourceTexts?: ReadonlyMap<string, string>,
   onNodeIdentity?: (index: number, identity: UiNodeIdentity) => void,
-  cache?: JsxUiCache): Promise<{
-    readonly value: unknown;
-    readonly nodeSpans: ReadonlyMap<number, SourceSpan>;
-    readonly warnings: readonly AuthoringDiagnostic[];
-  }> {
-  // Node identities come from evaluating the module, which a cached result skips.
-  const usable = onNodeIdentity === undefined ? cache : undefined;
-  const cacheKey = `${kind}:${virtualPath}`;
-  const entry = usable?.get(cacheKey);
-  if (entry !== undefined) {
-    const cached = await cachedJsxUiDocument(root, entry, dependencies, rememberText, sourceTexts);
-    if (cached !== undefined) {
-      usable!.use(cacheKey);
-      return cached;
-    }
-  }
-  const sourcePath = projectFile(root, virtualPath);
-  const source = await readBoundedText(sourcePath);
-  rememberText?.(sourcePath, source);
-  const program = createJsxProgram(root, sourcePath);
-  for (const dependency of program.sourceFiles) {
-    const absolute = resolve(dependency.fileName);
-    dependencies?.add(absolute);
-    const authoredPath = projectSourcePath(root, absolute);
-    if (authoredPath !== undefined &&
-        !["node_modules", ".prismatix"].includes(authoredPath.split("/")[0]!))
-      rememberText?.(absolute, dependency.text);
-  }
-  const checked = typescriptDiagnostics(ts.getPreEmitDiagnostics(program.program),
-    root, virtualPath, source);
-  if (checked.length > 0) throw new JsxAuthoringFailure(checked);
+  cache?: JsxUiCache): Promise<JsxUiDocument> {
   const temp = await mkdtemp(join(tmpdir(), "prismatix-jsx-"));
   try {
-    const executablePath = await emitJsxProgram(root, sourcePath, program, temp);
-    const module = await import(`${pathToFileURL(executablePath).href}?build=${Date.now()}`) as {
-      readonly default?: unknown;
-    };
-    let authored = module.default;
-    if (typeof authored === "function") authored = (authored as () => unknown)();
-    authored = await Promise.resolve(authored);
-    if (authored === undefined) {
-      throw new TypeError("JSX UI modules must provide a default Scene or Component export");
-    }
-    const nodeSources = new Map<number, JsxNodeSource>();
-    const compiled = compileJsxUi(authored as Parameters<typeof compileJsxUi>[0],
-      {path: virtualPath, kind,
-        onNodeSource: (index, location) => nodeSources.set(index, location),
-        ...(onNodeIdentity === undefined ? {} : {onNodeIdentity})});
-    const nodeSpans = new Map<number, SourceSpan>();
-    for (const [index, location] of nodeSources) {
-      const span = sourceTexts === undefined ? undefined :
-        jsxNodeSpan(root, sourceTexts, location);
-      if (span !== undefined) nodeSpans.set(index, span);
-    }
-    if (!compiled.valid || compiled.value === undefined)
-      throw new JsxAuthoringFailure(withJsxNodeSpans(compiled.diagnostics,
-        new Map([[virtualPath, nodeSpans]]), root, sourceTexts));
-    const warnings = compiled.diagnostics.filter((item) => item.severity !== "error");
-    const cacheEntry = usable === undefined ? undefined
-      : jsxUiCacheEntry(root, program, compiled.value, nodeSources, warnings);
-    if (cacheEntry !== undefined) usable!.set(cacheKey, cacheEntry);
-    return {value: compiled.value, nodeSpans, warnings};
-  } catch (error) {
-    if (error instanceof JsxAuthoringFailure) throw error;
-    throw new JsxAuthoringFailure([{
-      ...diagnostic("PXCLIJSX1002", "JSX UI module could not be evaluated", virtualPath),
-      details: String(error),
-      span: firstLineSpan(source, virtualPath),
-    }]);
+    const prepared = await prepareJsxUiDocument(root, virtualPath, kind, temp,
+      {dependencies, rememberText, sourceTexts, onNodeIdentity, cache});
+    if ("done" in prepared) return prepared.done;
+    const [evaluation] = await evaluateJsxUiJobs([prepared.job], temp);
+    return finishJsxUiDocument(prepared.job, evaluation!);
   } finally {
     await rm(temp, {recursive: true, force: true});
   }

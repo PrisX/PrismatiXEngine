@@ -1,9 +1,9 @@
 import {spawn} from "node:child_process";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {copyFile, mkdir, open, readFile, readdir, stat, writeFile} from "node:fs/promises";
+import {copyFile, mkdir, open, readFile, readdir, realpath, stat, writeFile} from "node:fs/promises";
 import {createRequire} from "node:module";
-import {basename, delimiter, dirname, extname, join, relative} from "node:path";
+import {basename, delimiter, dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {fingerprintFile, publishDirectory} from "./output-safety.js";
 import {readWebShaderArtifact} from "./web-pdx.js";
@@ -203,13 +203,54 @@ export async function locateWebPlayer(projectRoot: string | undefined,
   throw new WebPlayerMissing(await webPlayerInstall(projectRoot), projectRoot, problems);
 }
 
-/** A host shader converter: the environment override, the package's tools/, then PATH. */
-async function shaderTool(name: "spirv-cross" | "naga", variable: string, player: string): Promise<string> {
+/** Whether `path` is `folder` or inside it, by real path where they exist. */
+async function insideFolder(folder: string, path: string): Promise<boolean> {
+  const real = async (value: string) => realpath(value).catch(() => resolve(value));
+  const rel = relative(await real(folder), await real(path));
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+}
+
+/**
+ * A program on PATH, as an absolute path: only absolute PATH entries (a
+ * relative one would mean the working folder, often the project), and none
+ * inside the project (a package script puts the project's node_modules/.bin
+ * first on PATH).
+ */
+export async function programOnPath(name: string, projectRoot: string | undefined,
+  environment: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
+  // What spawn without a shell can start: on Windows a .com or .exe.
+  const suffixes = process.platform === "win32" ? (/\.(?:exe|com)$/iu.test(name) ? [""] : [".com", ".exe"]) : [""];
+  for (const directory of (environment.PATH ?? environment.Path ?? "").split(delimiter)) {
+    if (!directory || !isAbsolute(directory)) continue;
+    if (projectRoot !== undefined && await insideFolder(projectRoot, directory)) continue;
+    for (const suffix of suffixes) {
+      const candidate = join(directory, `${name}${suffix}`);
+      if (await stat(candidate).then(info => info.isFile(), () => false)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A host shader converter: the environment override (PRISMATIX_SPIRV_CROSS,
+ * PRISMATIX_NAGA), else the tools/ folder of a Web Player this CLI itself
+ * resolves (its own @prismatix/web-player, or an engine checkout's build),
+ * else PATH (programOnPath). Never a program from the project's folders: a
+ * project's own @prismatix/web-player supplies data files only.
+ */
+export async function findShaderTool(name: "spirv-cross" | "naga", variable: string, projectRoot: string | undefined,
+  environment: NodeJS.ProcessEnv = process.env): Promise<string> {
   const suffix = process.platform === "win32" ? ".exe" : "";
-  const candidates = [process.env[variable], join(player, "tools", `${name}${suffix}`),
-    ...(process.env.PATH ?? "").split(delimiter).filter(Boolean).map(directory => join(directory, `${name}${suffix}`))];
-  for (const candidate of candidates)
-    if (candidate && await stat(candidate).then(info => info.isFile(), () => false)) return candidate;
+  const isProgram = (path: string) => stat(path).then(info => info.isFile(), () => false);
+  const configured = environment[variable];
+  if (configured && await isProgram(configured)) return resolve(configured);
+  const own = await locateWebPlayer(undefined, environment).catch(() => undefined);
+  if (own !== undefined) {
+    const bundled = join(own.directory, "tools", `${name}${suffix}`);
+    if (await isProgram(bundled) && (projectRoot === undefined || !await insideFolder(projectRoot, bundled))) return bundled;
+  }
+  const found = await programOnPath(name, projectRoot, environment);
+  if (found !== undefined) return found;
   throw new Error(`Custom effects need the ${name} shader converter for Web export: set ${variable}, or put ${name} on PATH ` +
     "(see docs/web-export.md, custom effects)");
 }
@@ -281,7 +322,12 @@ export async function exportWeb(options: WebExportOptions) {
       if (!await stat(encoded).catch(() => undefined)) {
         options.onProgress?.(`Encoding Web video: ${path}`);
         const temporary = join(cache, `${key}.pending.mp4`);
-        await runFfmpeg(options.ffmpeg ?? "ffmpeg", video, temporary);
+        // A bare name is looked up on PATH here, never in the working folder.
+        const ffmpeg = options.ffmpeg === undefined || !/[\\/]/u.test(options.ffmpeg)
+          ? await programOnPath(options.ffmpeg ?? "ffmpeg", options.projectRoot) : resolve(options.ffmpeg);
+        if (ffmpeg === undefined) throw new Error(`Web export transcodes ${path} with ffmpeg, which is not on PATH; ` +
+          "install it or pass its path (docs/web-export.md)");
+        await runFfmpeg(ffmpeg, video, temporary);
         // A failed/partial encoding never becomes a reusable cache entry.
         const {rename} = await import("node:fs/promises");
         await rename(temporary, encoded);
@@ -304,7 +350,8 @@ export async function exportWeb(options: WebExportOptions) {
       const temporary = join(cache, `${artifact.fingerprint}.spv`);
       await writeFile(temporary, bytes);
       const shader = await convertWebShader(temporary, join(cache, artifact.fingerprint),
-        await shaderTool("spirv-cross", "PRISMATIX_SPIRV_CROSS", player), await shaderTool("naga", "PRISMATIX_NAGA", player));
+        await findShaderTool("spirv-cross", "PRISMATIX_SPIRV_CROSS", options.projectRoot),
+        await findShaderTool("naga", "PRISMATIX_NAGA", options.projectRoot));
       // The WebGPU renderer hands the WGSL to SDL_GPU, which binds differently.
       const json = join(cache, `${artifact.fingerprint}.${resolved.renderer}.json`);
       await writeFile(json, JSON.stringify(resolved.renderer === "webgpu" ? {...shader, sdlGpuWgsl: sdlGpuWgsl(shader.wgsl)} : shader));

@@ -33,6 +33,17 @@ export function canonicalArgs(spec: CommandSpec, options: Options): string[] {
   return args;
 }
 
+/**
+ * Whether a command may be handed to the project's pinned CLI at all: only
+ * from the binary, only for a command with a project, and never while
+ * PRISMATIX_NO_DELEGATE is set (then the CLI that was started runs it, and
+ * nothing of the pin is even read).
+ */
+export function delegationWanted(host: Pick<CliHost, "delegate">, spec: Pick<CommandSpec, "project">,
+  disabled: boolean = delegationDisabled()): boolean {
+  return host.delegate && spec.project !== "none" && !disabled;
+}
+
 async function runParsed(parsed: ParsedCommandLine, host: CliHost): Promise<number> {
   if (parsed.kind === "menu") {
     const tui = await import("../tui.js");
@@ -51,8 +62,7 @@ async function runParsed(parsed: ParsedCommandLine, host: CliHost): Promise<numb
   const {spec, options} = parsed;
   if (options.flags.has("help")) { printHelp(spec); return 0; }
   if (launcher.stopRequested) return 130;
-  // PRISMATIX_NO_DELEGATE=1: the CLI that was started runs the command.
-  if (host.delegate && spec.project !== "none" && !delegationDisabled()) {
+  if (delegationWanted(host, spec)) {
     try {
       const root = await commandProject(spec, options);
       const pinned = root === undefined ? undefined : await pinnedCli(root);
