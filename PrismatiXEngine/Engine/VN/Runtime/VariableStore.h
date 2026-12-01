@@ -9,6 +9,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace px::vn {
 
@@ -44,9 +45,31 @@ public:
 
     [[nodiscard]] bool Evaluate(const std::string& name, const std::string& op, int rhs) const;
 
-    [[nodiscard]] std::string Substitute(std::string_view text) const;
-    // How `{name}` shows a list or a table.
-    [[nodiscard]] static std::string CollectionText(const Value& value);
+    // `{=N}` in a line: the value of the line's N-th interpolation, or none
+    // when it has no such entry (or it failed; the caller reports why).
+    using ComputedValue = std::function<std::optional<Value>(std::size_t index)>;
+    // Text with `{name}` (a local of the running call, else a global) and
+    // `{=N}` (from `computed`) filled in; `{{` is a `{` shown as text. A name
+    // no variable has, an N without a value, and anything else in braces
+    // (`{w=300}`) stay as written.
+    // `missing`, when given, is set when a `{name}` or `{=N}` had no value.
+    [[nodiscard]] std::string Substitute(std::string_view text,
+                                         const ComputedValue& computed = {},
+                                         bool* missing = nullptr) const;
+    // How a value shows in text: a list or a table joined by the separator
+    // of the current text language.
+    [[nodiscard]] std::string ValueText(const Value& value) const;
+    // How `{name}` shows a list or a table: items (a table's `key: value`
+    // entries) joined by `separator`.
+    [[nodiscard]] static std::string CollectionText(const Value& value,
+                                                    std::string_view separator = ", ");
+
+    // The language Story text is shown in (a locale such as "ja-JP"). It
+    // decides how a list reads: "、" between items in Japanese and Chinese,
+    // ", " in every other language.
+    void SetTextLocale(std::string locale) { m_textLocale = std::move(locale); }
+    [[nodiscard]] const std::string& TextLocale() const { return m_textLocale; }
+    [[nodiscard]] static std::string_view ListSeparatorFor(std::string_view locale);
 
     void Reset(bool keepPersistent);
 
@@ -69,6 +92,7 @@ private:
     std::set<std::string> m_profileKeys;
     ProfileWriteHandler m_profileWrite;
     std::vector<VariantObject> m_locals;
+    std::string m_textLocale;
 };
 
 }

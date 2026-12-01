@@ -1,6 +1,6 @@
 ; @prismatix-ids
 *start
-[set routeName=choice]
+[set routeName="choice"]
 [choice text="ホームに残る" goto=stay]
 [choice text="灯台へ向かう" goto=leave]
 [choice.wait]

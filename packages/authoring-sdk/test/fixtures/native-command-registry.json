@@ -1770,6 +1770,10 @@
           "conversion": "copy",
           "native": "face"
         },
+        "interpolations": {
+          "conversion": "transform",
+          "native": "interpolations"
+        },
         "outline": {
           "conversion": "copy",
           "native": "outline"
@@ -1804,6 +1808,10 @@
           "conversion": "copy",
           "native": "color"
         },
+        "conditions": {
+          "conversion": "transform",
+          "native": "conditions"
+        },
         "effect": {
           "conversion": "copy",
           "native": "effect"
@@ -1815,6 +1823,10 @@
         "face": {
           "conversion": "copy",
           "native": "face"
+        },
+        "interpolations": {
+          "conversion": "transform",
+          "native": "interpolations"
         },
         "outline": {
           "conversion": "copy",
@@ -1842,9 +1854,17 @@
           "conversion": "transform",
           "native": "condition"
         },
+        "conditions": {
+          "conversion": "transform",
+          "native": "conditions"
+        },
         "else": {
           "conversion": "copy",
           "native": "else"
+        },
+        "interpolations": {
+          "conversion": "transform",
+          "native": "interpolations"
         },
         "reason": {
           "conversion": "copy",

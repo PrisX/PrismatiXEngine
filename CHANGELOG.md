@@ -18,9 +18,15 @@ The packages always carry the same version and pin each other exactly.
 - Names in any language: labels, variables, macros and their parameters,
   character and expression aliases and scene ids may be written in any
   script (`*公園`, `[var 好感度=0]`, `{名前}`, `[macro 叫ぶ 誰]`), read in
-  NFC; spaces, punctuation and full-width ASCII forms are refused with a hint
-  (`PXSTORY1010`, `PXSTORY1121`, `PXSTORY1191`, `PXSTORY1250`). ASCII names
-  and their Runtime IR are unchanged. `prismatix import kag` and `import
+  NFKC as Python and Ren'Py read them (`ＨＰ` is `HP`, `ｶﾈ` is `カネ`). Spaces,
+  punctuation and invisible characters (zero-width joiners, variation
+  selectors, direction marks) are refused with a hint saying what and where
+  (`PXSTORY1010`, `PXSTORY1121`, `PXSTORY1191`, `PXSTORY1250`); two variables
+  that only look alike are the warning `PXSTORY1256`. A name a calculation
+  reads (variables, parameters, `[local]`s, loop variables, macro
+  parameters) has no `-` or `.`, so `hp-1` is subtraction; labels, scene ids
+  and aliases keep them. The `variableName` contract definition says so for
+  `game.pxgame`. `prismatix import kag` and `import
   renpy` keep such labels, variables and aliases instead of spelling them
   out ([story-reference.md](docs/story-reference.md#names-in-any-language)).
 - Click waits inside a line and messages that go on: `[w]` waits for a click
@@ -52,18 +58,50 @@ The packages always carry the same version and pin each other exactly.
   `[list.add]`, `[list.remove]`, `[list.clear]`, `[table.set]`,
   `[table.add]` (a counter), `[table.remove]` and `[table.clear]` change
   them; `count()`, `has()`, `item()`, `get()`, `keys()` and `pick()` read
-  them; `[for item in list]` ... `[endfor]` loops over them; `{list}` and
-  `{list.count}` show them. Saved and rolled back like any variable, at
-  most 10000 items, and published to screens as `vars.<name>.items` /
-  `vars.<name>.count` (`PXSTORY1310`, `PXSTORY1311`)
+  them; `[for item in list]` ... `[endfor]` loops over them with a loop
+  variable it makes itself; `{list}` shows them, joined by the player's
+  language's separator. Text is quoted (`[list.add 所持品 "薬草"]`), a list
+  holds no list, and `[set L = []]` points to `[list.clear L]`. Saved and
+  rolled back like any variable, at most 10000 items, and published to
+  screens as `vars.<name>.items` / `vars.<name>.count` (`PXSTORY1310`,
+  `PXSTORY1311`, `PXSTORY1312`)
   ([story-reference.md](docs/story-reference.md#lists-and-tables)).
 - Subroutines with parameters and results: `*price item="" count=1`
   declares parameters, `[call price item="sword" -> cost]` passes values and
   stores what `[return value]` gives, and `[local x=0]` variables do not
-  leak. Saves and rollback keep calls in progress; calls nest at most 256
-  deep (`PXVM7604`; `PXSTORY1320`-`1322`). `import renpy` converts labels
+  leak. Each subroutine has its own scope and every call starts afresh;
+  arguments and results are type-checked; a subroutine is entered only by
+  `[call]` and left by `[return]`, and a `[for]` inside one keeps its place
+  per call. Saves and rollback keep calls in progress; calls nest at most
+  256 deep (`PXVM7604`; `PXSTORY1320`-`1326`). `import renpy` converts labels
   with literal defaults and keyword call arguments
   ([story-reference.md](docs/story-reference.md#subroutines-call-with-values-and-a-result)).
+- Values in text: `{…}` shows a variable or a calculation in the
+  `[set]`/`[if]` language (`{gold * 2}`, `{count(所持品)}`,
+  `{item(所持品, 1)}`), compiled and checked at build time and worked out by
+  the Player when the line or option is shown. Anything else in braces is
+  shown as written, with a warning and the spelling to use when it looks
+  like a mistake (`PXSTORY1253`)
+  ([story-reference.md](docs/story-reference.md#showing-values-in-text-)).
+- One spelling for each thing, checked: text is always quoted (a bare word
+  is a variable; `PXSTORY1257` shows the quoted line); an arrow that only
+  looks like `->` in a choice or `[call]` is an error with the line as it
+  should be; an unclosed `[s]`, `[u]` or `[link]` is `PXSTORY1189` (`[end]`
+  stops the story); a line of only `[w]` is `PXSTORY1179` (`[wait]`); a
+  speaker on an `[extend]` line is `PXSTORY1186`; `[w]`, `[nw]`, `[extend]`
+  and `[link]` in an option's text are `PXSTORY1197`, while styles, inline
+  `[if]` and `{…}` work there. Hints for the commonest habits from other
+  engines (`len()`, `x in L`, `L[1]`, `L.count`, `*Chapter One`,
+  `*start|Title`), and a "Coming from Ren'Py or KAG" table
+  ([story-reference.md](docs/story-reference.md#coming-from-renpy-or-kag)).
+- Rollback treats a line ending in `[nw]` and the lines it flows into as one
+  step, as Ren'Py does; loading a save at a choice reads every option (text,
+  condition, greyed-out state, label, `[set]` lines) from the current Story;
+  a language switch rebuilds inline `[if]`, `{…}` and `[extend]` messages;
+  Play from a line through `[extend]` no longer replays the first part's
+  waits. Reading a list no longer copies it (a 10,000-item `[for]` went from
+  about 4.8 s to about 10 ms), and `PXRUNTIME7311` says how to fix a loop
+  that runs too long.
 - Several optional packs at once: the Player mounts the base, then
   `Package/updates/update.pdx`, then every enabled pack in ascending ID order;
   a later layer wins a resource or manifest setting both change.

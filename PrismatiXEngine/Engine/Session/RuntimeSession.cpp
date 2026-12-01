@@ -1149,6 +1149,10 @@ Status RuntimeSession::ApplyState(const GameState& state,
                               state.vm.scriptPath);
     }
     m_vm.OverrideCurrentBgm(state.vm.currentBgm);
+    // A choice that is up reads its options from the program that runs now,
+    // with the variables just restored (a load after an update, a language
+    // switch); the same program gives the same options.
+    m_vm.RefreshPendingChoice();
     m_runtimeProgramIdentity = state.runtimeProgram;
     // Full-screen route/effect playbacks are render-time transients. Loading a
     // checkpoint restores the incoming UI/Stage state and retires any direct

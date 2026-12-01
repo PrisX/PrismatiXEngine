@@ -1,0 +1,154 @@
+#include "Engine/VN/Runtime/VM.h"
+
+#include "Engine/Audio/AudioEngine.h"
+#include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/IO/VFS.h"
+#include "Engine/VN/Runtime/Backlog.h"
+#include "Engine/VN/Runtime/Dialogue.h"
+#include "Engine/VN/Runtime/Stage.h"
+#include "Engine/VN/Runtime/VariableStore.h"
+#include "Engine/Support/Logger.h"
+
+#include <algorithm>
+#include <string>
+#include <utility>
+
+// Lines of text: [say]/dialogue and narration, [extend], and a script's
+// own say, as the VM shows them and records them in the backlog.
+
+namespace px::vn {
+
+namespace {
+using K = OperandKey;
+}  // namespace
+
+void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPlayback) {
+    if (m_seenHook) {
+        const std::string source = cmd.sourceId.empty()
+                                       ? std::to_string(cmd.line)
+                                       : cmd.sourceId;
+        const std::string operation = cmd.operationId.empty()
+                                          ? source
+                                          : cmd.operationId;
+        m_currentLineSeen = m_seenHook(
+            m_program->documentId + ":" + source + ":" + operation);
+    }
+    const std::string character = ops.Text({K::character_, K::character});
+    std::string speaker = ops.Has(K::speaker) ? ops.Text(K::speaker) : m_speaker;
+    if (!ops.Has(K::speaker) && !character.empty()) {
+        speaker = m_catalog.CharacterDisplayName(character, m_characterLocale);
+    }
+    if (ops.Has(K::speaker) || !character.empty()) m_speaker = speaker;
+    if (ops.Has(K::color)) m_textColor = ops.ColorOr(K::color, m_textColor);
+
+    // The translation first, then the line's inline [if]s, then {…}: a
+    // translated line is filled in like the source one.
+    const std::string text = ShowText(FilterText(ops.Text({K::value, K::text}), ops.Text(K::textId)), cmd);
+    std::string voice = ops.Text(K::voice);
+    if (voice.empty()) {
+        voice = m_pendingVoice;  // from the preceding [text voice=...] header
+    }
+    m_pendingVoice.clear();
+    if (voice.empty() && !m_voiceDirs.empty()) {
+        // Auto-voice convention: <voiceDir><scriptStem>_<line>.{ogg,wav,mp3}
+        auto it = m_voiceDirs.find(character.empty() ? speaker : character);
+        if (it == m_voiceDirs.end()) it = m_voiceDirs.find(speaker);
+        if (it != m_voiceDirs.end() && !it->second.empty()) {
+            std::string stem = m_scriptPath;
+            if (const std::size_t slash = stem.find_last_of("/\\"); slash != std::string::npos) {
+                stem = stem.substr(slash + 1);
+            }
+            if (const std::size_t dot = stem.rfind('.'); dot != std::string::npos) {
+                stem = stem.substr(0, dot);
+            }
+            std::string dir = it->second;
+            if (!dir.empty() && dir.back() != '/') dir += '/';
+            const std::string base = dir + stem + "_" + std::to_string(cmd.line);
+            for (const char* ext : { ".ogg", ".wav", ".mp3" }) {
+                if (m_vfs.Exists(base + ext)) {
+                    voice = base + ext;
+                    break;
+                }
+            }
+        }
+    }
+    const int speed = ops.Has(K::speed) ? ops.Int(K::speed, m_textSpeed) : m_textSpeed;
+
+    const Operand* effect = ops.Arg(K::effect);
+    // Story [extend]: the line goes on in the message on screen, which keeps
+    // its speaker, colours and face. Without a message it is an ordinary line.
+    const bool extend = ops.Has(K::extend) && !ops.TextIs(K::extend, operand::kFalse) &&
+                        (m_dialogue.Active() || (m_seeking && m_pendingLine));
+    PendingLine line{speaker, text, speed, m_textColor, m_outlineColor, voice,
+                     effect ? ops.Text(effect) : m_textEffect, character, ops.Text(K::face), extend};
+    const std::size_t shownBefore = extend ? m_dialogue.State().fullText.size() : 0;
+    // Lines a seek passes are never shown: only the last one before the
+    // target is. Laying out every passed line (one string per glyph) was most
+    // of the time a seek through a long scene took.
+    if (m_seeking && m_seekTargetPc) {
+        // An [extend] after a passed line goes on in that pending line, as
+        // a part of its own: the passed part's [w] holds and [nw] are done.
+        if (extend && m_pendingLine) m_pendingLine->extensions.push_back({text, speed, voice});
+        else m_pendingLine = std::move(line);
+    } else {
+        m_pendingLine.reset();
+        PresentLine(line);
+    }
+    if (recordPlayback && !m_skipBacklogOnce) {
+        // Use the dialogue's cleaned text: inline tags like {w=300} are
+        // stripped. An [extend] line records the text it adds, marked as
+        // going on in the entry before it; the backlog shows them as one.
+        const std::string& shown = m_dialogue.State().fullText;
+        m_backlog.Push(extend ? m_dialogue.State().speaker : speaker,
+                       extend ? shown.substr(std::min(shownBefore, shown.size())) : shown, voice, false,
+                       cmd.sourceId, cmd.operationId, 0, extend);
+    }
+    m_skipBacklogOnce = false;
+    if (recordPlayback && !voice.empty()) {
+        if (m_fastForward) m_audio.StopVoice();
+        else m_audio.PlayVoice(Resolve(m_config.voiceDir, voice));
+    }
+}
+
+void VM::PresentLine(const PendingLine& line) {
+    if (line.extend && m_dialogue.Active()) {
+        m_dialogue.Extend(line.text, line.speed, line.voice);
+    } else {
+        m_dialogue.SetText(line.speaker, line.text, line.speed, line.textColor, line.outlineColor,
+                           line.voice, line.effect);
+        m_dialogue.SetFace(line.character, line.face);
+    }
+    // The [extend] lines a seek passed after it: each goes on in the
+    // message as it would have, the ones before shown in full.
+    for (const auto& part : line.extensions) m_dialogue.Extend(part.text, part.speed, part.voice);
+}
+
+void VM::PresentPendingLine() {
+    if (!m_pendingLine) return;
+    const PendingLine line = std::move(*m_pendingLine);
+    m_pendingLine.reset();
+    PresentLine(line);
+}
+
+Status VM::PresentScriptSay(const Command& command) {
+    if (command.type != "say" || command.sourceId.empty() ||
+        command.operationId.empty() || m_program->documentId.empty() ||
+        (!command.Has("text") && !command.Has("value")) || m_seeking ||
+        (m_state != VMState::Running && m_state != VMState::WaitingExternal &&
+         m_state != VMState::WaitingClick)) {
+        diag::Diagnostic diagnostic{
+            .severity = diag::Severity::Error,
+            .code = "PXVM7602",
+            .category = "VN.Runtime",
+            .message = "Script say requires a loaded Story, stable identities and text"};
+        ApplyDiagnosticSource(diagnostic, command);
+        diag::Emit(diagnostic);
+        return Status::Fail(std::move(diagnostic));
+    }
+    // A script line is not part of the program: link it on its own.
+    const LinkedCommand linked(command);
+    HandleSay(command, linked.View(command));
+    return Status::Ok();
+}
+
+}  // namespace px::vn

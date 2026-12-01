@@ -83,6 +83,17 @@ test("key constructs get their scopes", async () => {
   assert.ok((await scopesOf("[[note] text", "[[")).includes("constant.character.escape.bracket.pxstory"));
   assert.ok((await scopesOf("a [link=tips:x]b[/link]", "link")).includes("entity.name.tag.pxstory"));
   assert.ok((await scopesOf("[u]a[/u]", "u")).includes("entity.name.tag.pxstory"));
+  // {…} values: a variable or a calculation; {{ is a brace shown as text.
+  assert.ok((await scopesOf("Gold {gold}.", "gold")).includes("variable.other.pxstory"));
+  assert.ok((await scopesOf("Has {count(所持品)} items", "count")).includes("support.function.pxstory"));
+  assert.ok((await scopesOf("Has {count(所持品)} items", "所持品")).includes("variable.other.pxstory"));
+  assert.ok((await scopesOf("Twice {gold * 2}", "*")).includes("keyword.operator.arithmetic.pxstory"));
+  assert.ok((await scopesOf("Shown {{gold}", "{{")).includes("constant.character.escape.bracket.pxstory"));
+  assert.ok(!(await scopesOf("Shown {{gold}", "gold")).includes("variable.other.pxstory"));
+  // A variable name has no `.`: `所持品.count` is not one name.
+  assert.ok(!(await scopesOf("[if 所持品.count > 1]", "count")).includes("variable.other.pxstory") ||
+    !(await scopesOf("[if 所持品.count > 1]", ".")).includes("variable.other.pxstory"));
+  assert.ok((await scopesOf("[if has(所持品, \"鍵\")]", "has")).includes("support.function.pxstory"));
   assert.ok((await scopesOf("[bgm.stop fade=5000ms]", "bgm.stop")).includes("support.function.command.pxstory"));
   assert.ok((await scopesOf("[jump target=x]", "jump")).includes("keyword.control.flow.pxstory"));
   assert.ok((await scopesOf("[wait 1000ms]", "ms")).includes("keyword.other.unit.pxstory"));

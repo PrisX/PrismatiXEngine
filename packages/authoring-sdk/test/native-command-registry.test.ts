@@ -85,7 +85,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   endchoice: ["*t\n[choice]\n- Go -> t\n[endchoice]"],
   "choice.wait": ["*t\n[choice text=Go goto=t]\n[choice.wait {}]"],
   jump: ["*t\n[jump t {}]"],
-  call: ["*t\n[return]\n[call t {}]"],
+  call: ["[call t {}]\n[end]\n*t\n[return]"],
   return: ["[return {}]"],
   end: ["[end {}]"],
   if: ["[var x=1]\n[if x > 0]\nA\n[elseif x > 1]\nB\n[else]\nC\n[endif]"],
@@ -122,12 +122,12 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   macro: ["[macro greet]\nHi\n[endmacro]\n[greet]"],
   endmacro: ["[macro greet]\nHi\n[endmacro]\n[greet]"],
   id: ["[id pinned]\nHello"],
-  "list.add": ["[var x=[]]\n[list.add x a {}]"], "list.remove": ["[var x=[]]\n[list.remove x a {}]"],
+  "list.add": ["[var x=[]]\n[list.add x \"a\" {}]"], "list.remove": ["[var x=[]]\n[list.remove x \"a\" {}]"],
   "list.clear": ["[var x=[]]\n[list.clear x {}]"],
-  "table.set": ["[var x={\"k\":1}]\n[table.set x a 1 {}]"], "table.add": ["[var x={\"k\":1}]\n[table.add x a {}]"],
-  "table.remove": ["[var x={\"k\":1}]\n[table.remove x a {}]"], "table.clear": ["[var x={\"k\":1}]\n[table.clear x {}]"],
-  local: ["*sub n=0\n[local t=1 {}]\n[return t]\n[call sub n=2 -> x]\n[var x=0]"],
-  for: ["[var x=[]]\n[var y=\"\"]\n[for y in x]\n[endfor]"], endfor: ["[var x=[]]\n[var y=\"\"]\n[for y in x]\n[endfor]"],
+  "table.set": ["[var x={\"k\":1}]\n[table.set x \"a\" 1 {}]"], "table.add": ["[var x={\"k\":1}]\n[table.add x \"a\" {}]"],
+  "table.remove": ["[var x={\"k\":1}]\n[table.remove x \"a\" {}]"], "table.clear": ["[var x={\"k\":1}]\n[table.clear x {}]"],
+  local: ["[var x=0]\n[call sub n=2 -> x]\n[end]\n*sub n=0\n[local t=1 {}]\n[return t]"],
+  for: ["[var x=[]]\n[for y in x]\n[endfor]"], endfor: ["[var x=[]]\n[for y in x]\n[endfor]"],
 };
 
 // Parameters the base lines already write (a second `name=` would be a
@@ -135,7 +135,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
 // context.
 const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
   // A scene target needs the project's story index.
-  choice: ["scene", "text", "goto", "duration", "default"], jump: ["scene"], call: ["scene"],
+  choice: ["scene", "text", "goto", "duration", "default"], jump: ["scene"], call: ["scene", "target", "goto"],
   // Written as the block, expression or assignment itself.
   if: ["condition"], elseif: ["condition"], while: ["condition"], chapter: ["title"],
   var: ["type", "scope"], set: ["name", "value"], macro: ["name"], id: ["value"],

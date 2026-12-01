@@ -46,9 +46,24 @@ export function validTextColor(value: string): boolean {
   return /^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/u.test(value);
 }
 
-export function inspectTextMarkup(text: string): TextMarkupReport {
+/** Paired tags that must be closed on their line: an open one is a mistake, not a style to the end. */
+const mustClose: Readonly<Record<string, string>> = {
+  s: "[s] is not closed: to stop the story here use [end]; for strikethrough close it with [/s]",
+  u: "[u] is not closed: close the underline with [/u]",
+  link: "[link=...] is not closed: close the link text with [/link]",
+};
+
+/**
+ * Checks the markup of one line of shown text. `choice` checks an option's
+ * text, which takes style tags and inline [if] but no click waits or links.
+ */
+export function inspectTextMarkup(text: string, options: {readonly choice?: boolean} = {}): TextMarkupReport {
   const issues: TextMarkupIssue[] = [];
   const fonts: string[] = [];
+  // [wait] waits for a click without text; a line of only [w] is that by another spelling.
+  if (!options.choice && /^\[w\]$/u.test(text.trim()))
+    issues.push({code: "PXSTORY1179", severity: "error",
+      message: "A line holding only [w] shows nothing; [wait] waits for a click without text"});
   const open: string[] = [];
   const revealOpen: string[] = [];
   let inRuby = false;
@@ -62,6 +77,11 @@ export function inspectTextMarkup(text: string): TextMarkupReport {
     if (/^if\s/u.test(tag) || tag === "else" || tag === "/if") continue;
     // Reveal tags: [w 500ms], [speed 50%]...[/speed], [nowait]...[/nowait].
     const reveal = revealTag(tag);
+    if (options.choice && (reveal !== undefined || /^\/?link(?:=|$)/u.test(tag))) {
+      issues.push({code: "PXSTORY1197", severity: "error",
+        message: `[${tag}] does not work in a choice option's text: an option is shown whole and clicked`});
+      continue;
+    }
     if (reveal !== undefined) {
       if (tag === "extend") {
         // [extend] says the whole line goes on in the message on screen.
@@ -125,8 +145,8 @@ export function inspectTextMarkup(text: string): TextMarkupReport {
     open.push(name);
   }
   for (const name of new Set([...open, ...revealOpen]))
-    issues.push({code: "PXSTORY1182", severity: "warning",
-      message: `[${name}] is not closed; it lasts to the end of the line`});
+    issues.push(mustClose[name] !== undefined ? {code: "PXSTORY1189", severity: "error", message: mustClose[name]!}
+      : {code: "PXSTORY1182", severity: "warning", message: `[${name}] is not closed; it lasts to the end of the line`});
   return {issues, fonts};
 }
 

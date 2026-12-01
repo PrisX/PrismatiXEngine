@@ -377,14 +377,14 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("continue", "flow", "Goes back to the innermost [while] loop's condition (or [for]'s next item)."),
   command("for", "flow", "Runs the lines up to [endfor] once per item of a list (or name of a table).", [
     p("loop", text, {positional: 0, rest: true, required: true,
-      description: "`item in list`: item (declared with [var]) takes each item of the list or table in turn."}),
+      description: "`item in list`: item takes each item of the list (each name of a table) in turn. The loop makes item itself, for its lines only; it may not be the name of a variable, parameter, [local] or outer loop variable."}),
   ], {expression: true}),
   command("endfor", "flow", "Closes a [for] loop."),
   // Lists and tables (lowered to [set] calculations).
   command("list.add", "flow", "Adds an item at the end of a list.", [
     p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
     p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true,
-      description: "Quoted text, a number or a calculation; a bare word that names no variable is text."}),
+      description: "Quoted text, a number, a variable or a calculation; text is always quoted (a bare word is a variable)."}),
   ]),
   command("list.remove", "flow", "Takes the first equal item out of a list.", [
     p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
@@ -616,32 +616,39 @@ export interface StoryTextTagSchema {
   readonly closes?: string;
   /** `start`: only at the start of a line; `end`: meant for the end. */
   readonly where?: "start" | "end";
+  /** Whether a choice option's text may hold it (PXSTORY1197 otherwise). */
+  readonly inChoice: boolean;
+  /** Whether it must be closed on its line (PXSTORY1189 otherwise). */
+  readonly mustClose?: true;
   readonly description: string;
 }
 
 /** Every inline tag dialogue and narration may hold. */
 export const storyTextTags: readonly StoryTextTagSchema[] = [
-  {name: "b", form: "[b]", closes: "[/b]", description: "Bold."},
-  {name: "i", form: "[i]", closes: "[/i]", description: "Italic."},
-  {name: "size", form: "[size=150%]", closes: "[/size]", description: "Text size: 10%-400% or 1-400 pixels."},
-  {name: "color", form: "[color=#RRGGBB]", closes: "[/color]", description: "Text colour."},
-  {name: "font", form: "[font=path]", closes: "[/font]", description: "A project font file."},
-  {name: "ruby", form: "[ruby=reading]", closes: "[/ruby]", description: "A reading above its base text."},
-  {name: "u", form: "[u]", closes: "[/u]", description: "Underlined."},
-  {name: "s", form: "[s]", closes: "[/s]", description: "Struck through."},
-  {name: "link", form: "[link=tips:entry]", closes: "[/link]",
+  {name: "b", form: "[b]", closes: "[/b]", inChoice: true, description: "Bold."},
+  {name: "i", form: "[i]", closes: "[/i]", inChoice: true, description: "Italic."},
+  {name: "size", form: "[size=150%]", closes: "[/size]", inChoice: true, description: "Text size: 10%-400% or 1-400 pixels."},
+  {name: "color", form: "[color=#RRGGBB]", closes: "[/color]", inChoice: true, description: "Text colour."},
+  {name: "font", form: "[font=path]", closes: "[/font]", inChoice: true, description: "A project font file."},
+  {name: "ruby", form: "[ruby=reading]", closes: "[/ruby]", inChoice: true, description: "A reading above its base text."},
+  {name: "u", form: "[u]", closes: "[/u]", inChoice: true, mustClose: true, description: "Underlined."},
+  {name: "s", form: "[s]", closes: "[/s]", inChoice: true, mustClose: true,
+    description: "Struck through (to stop the story, write [end])."},
+  {name: "link", form: "[link=tips:entry]", closes: "[/link]", inChoice: false, mustClose: true,
     description: "A link: tips:<entry> opens a TIPS entry, action:<id> runs a Player action, an http(s) address opens in the browser when the project allows it; any other name goes to extensions (text.link)."},
-  {name: "if", form: "[if condition]", closes: "[/if]",
+  {name: "if", form: "[if condition]", closes: "[/if]", inChoice: true, mustClose: true,
     description: "Shows the enclosed text only while the condition is true; [else] inside it shows the rest otherwise."},
-  {name: "[[", form: "[[", description: "A [ shown as text (] needs nothing)."},
-  {name: "{{", form: "{{", description: "A { shown as text (} needs nothing)."},
-  {name: "br", form: "[br]", description: "A line break."},
-  {name: "w", form: "[w 500ms]", description: "Pauses the typewriter before the next character (0-60s)."},
-  {name: "w", form: "[w]", description: "Waits for a click inside the line; the line goes on after it."},
-  {name: "speed", form: "[speed 50%]", closes: "[/speed]", description: "Reveals at 10%-1000% of the player's speed."},
-  {name: "nowait", form: "[nowait]", closes: "[/nowait]", description: "Shows the enclosed text at once."},
-  {name: "nw", form: "[nw]", where: "end",
-    description: "Once the whole line is shown, the story goes on without a click."},
-  {name: "extend", form: "[extend]", where: "start",
-    description: "The line goes on in the message on screen instead of replacing it."},
+  {name: "{}", form: "{name}", inChoice: true,
+    description: "Shows a variable's value, or a calculation's: {gold}, {gold * 2}, {count(list)}, {item(list, 1)}."},
+  {name: "[[", form: "[[", inChoice: true, description: "A [ shown as text (] needs nothing)."},
+  {name: "{{", form: "{{", inChoice: true, description: "A { shown as text (} needs nothing)."},
+  {name: "br", form: "[br]", inChoice: true, description: "A line break."},
+  {name: "w", form: "[w 500ms]", inChoice: false, description: "Pauses the typewriter before the next character (0-60s)."},
+  {name: "w", form: "[w]", inChoice: false, description: "Waits for a click inside the line; the line goes on after it (a line of only [w] is [wait])."},
+  {name: "speed", form: "[speed 50%]", closes: "[/speed]", inChoice: false, description: "Reveals at 10%-1000% of the player's speed."},
+  {name: "nowait", form: "[nowait]", closes: "[/nowait]", inChoice: false, description: "Shows the enclosed text at once."},
+  {name: "nw", form: "[nw]", where: "end", inChoice: false,
+    description: "Once the whole line is shown, the story goes on without a click; with the lines it flows into, one rollback step."},
+  {name: "extend", form: "[extend]", where: "start", inChoice: false,
+    description: "The line goes on in the message on screen instead of replacing it; it keeps the speaker, so it names none."},
 ];

@@ -54,3 +54,52 @@ test("[if x]...[else]...[/if] shows part of a line by a condition", () => {
     assert.ok(found?.hint !== undefined);
   }
 });
+
+test("L7: [s], [u], [link] and inline [if] are closed on their line", () => {
+  for (const [source, code] of [["A [s]stop\n", "PXSTORY1189"], ["[s]\n", "PXSTORY1189"], ["A [u]line\n", "PXSTORY1189"],
+    ["A [link=tips:x]word\n", "PXSTORY1189"], ["A [if affection > 1]yes\n", "PXSTORY1188"]] as const) {
+    const found = compile(source).diagnostics.find(({severity}) => severity === "error");
+    assert.equal(found?.code, code, source);
+  }
+  const stop = compile("[s]\n").diagnostics[0]!;
+  assert.match(stop.message, /to stop the story here use \[end\]/u);
+  assert.match(stop.hint ?? "", /\[end\]/u);
+  // Closed, they are fine; [b] may still run to the end of the line (a warning).
+  assert.equal(compile("A [s]old[/s] [u]new[/u].\n").valid, true);
+  assert.equal(compile("A [b]bold\n").valid, true);
+});
+
+test("L8: a line of only [w] is [wait]", () => {
+  const lone = compile("[w]\n").diagnostics[0]!;
+  assert.equal(lone.code, "PXSTORY1179");
+  assert.equal(lone.hint, "[wait]");
+});
+
+test("L11: an option's text takes styles, inline [if] and {…}, worked out when shown", () => {
+  const result = compile("*a\n[choice]\n- Pay [if affection > 3]10 gold[else]what you have[/if] -> a\n" +
+    "- [b]{name}[/b], {affection * 2} -> a\n- Ask [[why] -> a\n[endchoice]\n");
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  const options = result.runtimeIr!.operations.filter(({kind}) => kind === "choiceOption").map(({arguments: a}) => a);
+  assert.equal(options[0]!.text, "Pay [if=0]10 gold[else]what you have[/if]");
+  assert.equal(JSON.parse(options[0]!.conditions!).length, 1);
+  assert.equal(options[1]!.text, "[b]{name}[/b], {=0}");
+  assert.equal(JSON.parse(options[1]!.interpolations!)[0].op, "multiply");
+  // Click waits, [extend] and links do not belong in an option (finding 10).
+  for (const text of ["Wait[w] here", "Go[nw]", "[extend]More", "[link=https://x.com]site[/link]"]) {
+    const found = compile(`*a\n[choice]\n- ${text} -> a\n[endchoice]\n`).diagnostics.find(({severity}) => severity === "error");
+    assert.equal(found?.code, "PXSTORY1197", text);
+    assert.match(found?.hint ?? "", /\[b\] \[i\] \[u\] \[s\]/u, text);
+  }
+  // The editor table says which tags an option takes, and what must be closed.
+  for (const tag of storyTextTags.filter(({form}) => /^\[[a-z]/u.test(form) && !form.includes(" ") && !form.includes("="))) {
+    const text = tag.closes === undefined ? `A ${tag.form} b` : `A ${tag.form}b${tag.closes}`;
+    const inChoice = compile(`*a\n[choice]\n- ${text} -> a\n[endchoice]\n`).diagnostics.every(({code}) => code !== "PXSTORY1197");
+    assert.equal(inChoice, tag.inChoice, tag.form);
+  }
+  assert.deepEqual(storyTextTags.filter(({mustClose}) => mustClose).map(({name}) => name), ["u", "s", "link", "if"]);
+});
+
+test("L5/finding 15 and 16: braces and brackets shown as written stay text", () => {
+  // `{=` written by an author is text, never an interpolation index.
+  assert.equal(args("Show {=0} and [[if=0] literally.\n")[0]!.text, "Show {{=0} and [[if=0] literally.");
+});

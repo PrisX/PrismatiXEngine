@@ -309,10 +309,12 @@ void TestTypedExpressions() {
         px::vn::Expression::Binary(px::vn::ExpressionOperator::GreaterEqual, px::vn::Expression::Variable("affection"), px::vn::Expression::Literal(3)),
         px::vn::Expression::Binary(px::vn::ExpressionOperator::Equal, px::vn::Expression::Variable("route"), px::vn::Expression::Literal("alice"))
     );
-    const auto variables = [](std::string_view name) -> std::optional<px::vn::Value> {
-        if (name == "affection") return px::vn::Value(4);
-        if (name == "route") return px::vn::Value("alice");
-        return std::nullopt;
+    static const px::vn::Value affection(4);
+    static const px::vn::Value route("alice");
+    const auto variables = [](std::string_view name) -> const px::vn::Value* {
+        if (name == "affection") return &affection;
+        if (name == "route") return &route;
+        return nullptr;
     };
     const auto evaluated = px::vn::EvaluateExpression(expression, variables);
     Check(evaluated && evaluated.Value().TryGet<bool>() && *evaluated.Value().TryGet<bool>(),

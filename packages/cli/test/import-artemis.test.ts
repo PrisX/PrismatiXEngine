@@ -238,7 +238,7 @@ test("short Story forms compile to the same operations as the long forms", () =>
     forms.set("f_a", 2), forms.add("f_a", -1), forms.tone("sepia"), forms.stopMusic("bgm.stop", "1000ms"),
     forms.stopSound(3, "500ms"), forms.stopSound(undefined, "500ms"), forms.flash("ffffff", "0.50", "100ms", 1),
     forms.flash("ff0000", "1.00", "80ms", 2), forms.choice("Go", "start"), "[choice.wait]",
-    forms.transfer("jump", undefined, "start"), forms.transfer("call", undefined, "start"), "[end]"]
+    forms.transfer("jump", undefined, "start"), forms.transfer("call", undefined, "sub"), "[end]", "*sub", "[return]"]
     // Importers pin every operation's identity, as the sidecar does.
     .map((line, index) => line === "[choice.wait]" ? line : `[id l${index}]\n${line}`).join("\n");
   const operations = (source: string) => {

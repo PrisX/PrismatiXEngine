@@ -186,9 +186,10 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
     view.textScale=m_settings.textScale;view.reducedMotion=m_settings.reducedMotion;
     view.windowOpacity = m_messageWindowOpacity;
     view.dimReadText = m_dimReadText && m_session->VM().CurrentLineSeen();
-    for (const auto& line : m_nvlLines) view.nvlLines.push_back(NvlLineText(line.speaker, line.text));
+    const auto page = NvlPageLines(m_nvlLines);
+    for (const auto& line : page) view.nvlLines.push_back(NvlLineText(line.speaker, line.text));
     // The newest line types out like ADV text.
-    if (!view.nvlLines.empty() && m_session->Dialogue().State().fullText == m_nvlLines.back().text)
+    if (!view.nvlLines.empty() && m_session->Dialogue().State().fullText == page.back().text)
         view.nvlLines.back() = NvlLineText(m_session->Dialogue().State().speaker,
                                            m_session->Dialogue().State().displayText);
     return view;

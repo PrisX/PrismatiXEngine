@@ -6,7 +6,7 @@ import {buildStoryMacroLibrary, expandStoryMacros, type StoryMacroLibrary} from 
 import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression, parseStoryValueExpression} from "./story-expression.js";
-import {isStoryName, normalizeStoryName, storyNameHint} from "./story-names.js";
+import {isStoryName, isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter} from "./story-names.js";
 import {isMalformedSpeakerLine, isStoryChoiceAssignment, isStoryProseLine, parseStoryBlockExtents, readStoryChoiceOption,
   readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyCommandTakesNames, storyInlineTextTagNames,
   storyLineContinues, tokenizeStoryCommand, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
@@ -283,7 +283,8 @@ function choiceOptionNode(path: string, line: SourceLine,
   const lineSpan = span(path, line, column, column + trimmed.length);
   const option = readStoryChoiceOption(trimmed);
   if ("error" in option) {
-    diagnostics.push(error("PXSTORY1240", option.error, lineSpan));
+    diagnostics.push({...error("PXSTORY1240", option.error, lineSpan),
+      ...(option.hint === undefined ? {} : {hint: option.hint})});
     return undefined;
   }
   const bodyColumn = column + option.bodyStart;
@@ -452,9 +453,17 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
         const body = at.trimmed.slice(1).trim();
         const space = body.search(/[ \t]/u);
         const name = normalizeStoryName(space < 0 ? body : body.slice(0, space));
-        if (!isStoryName(name)) diagnostics.push({...error("PXSTORY1010",
-          `Label must be a name: letters and digits of any language, _, - and . (${name || "empty"})`, at.lineSpan),
-          hint: storyNameHint(name)!});
+        if (!isStoryName(name)) {
+          // KAG's `*start|Title` names a save point; Story names chapters with [chapter].
+          const bar = name.indexOf("|");
+          const invisible = storyNameInvisibleCharacter(name);
+          diagnostics.push({...error("PXSTORY1010", invisible !== undefined
+            ? `Label ${name} holds an invisible character (${invisible.codePoint}) after "${name.slice(0, invisible.index)}"`
+            : `Label must be a name: letters and digits of any language, _, - and . (${name || "empty"})`, at.lineSpan),
+            hint: bar > 0 && isStoryName(name.slice(0, bar))
+              ? `Drop |${name.slice(bar + 1)}: write *${name.slice(0, bar)} (name a chapter with [chapter ${name.slice(bar + 1)}])`
+              : storyNameHint(name)!});
+        }
         let parameters: StoryArgument[] | undefined;
         if (space >= 0) {
           const tokenized = tokenizeStoryCommand(body.slice(space));
@@ -569,34 +578,30 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
   return {path, nodes, diagnostics};
 }
 
-/** `{name}` in shown text: an ASCII word as before, or a name in any script. */
-const interpolationPattern = /(?<!\{)\{([0-9_\p{ID_Start}][\p{ID_Continue}]*)\}/gu;
-
-/** Shown text with each `{name}` in NFC, so the Player finds the variable; unchanged for ASCII. */
-function nfcInterpolations(text: string): string {
-  if (/^[\x00-\x7f]*$/u.test(text)) return text;
-  return text.replace(interpolationPattern, (whole, name: string) => {
-    const normalized = normalizeStoryName(name);
-    return normalized === name ? whole : `{${normalized}}`;
-  });
-}
-
 /**
- * A value written as a command argument: quoted text, a number or a
- * calculation; a bare word that names no variable is text. Encoded as an
- * expression, or the reason it is none.
+ * A value written as a command argument: quoted text, a number, true/false,
+ * a variable or a calculation. Text is always quoted: a bare word that names
+ * no variable is an error (`bare`), never text. Encoded as an expression with
+ * its type, or the reason it is none.
  */
 function storyValueOperand(argument: StoryArgument, variables: readonly GameVariable[] | undefined):
-  {readonly value: unknown} | {readonly error: string} {
+  {readonly value: unknown; readonly type: string} | {readonly error: string; readonly bare?: boolean} {
   const value = argument.value;
   if (typeof value === "number" || typeof value === "boolean" ||
-      (typeof value === "string" && /^["']/u.test(argument.raw)))
-    return {value: {kind: "literal", value}};
+      (typeof value === "string" && /^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/u.test(argument.raw)))
+    return {value: {kind: "literal", value}, type: typeof value === "number"
+      ? Number.isInteger(value) ? "integer" : "number" : typeof value};
   const parsed = parseStoryValueExpression(argument.raw, variables);
-  if (parsed.error === undefined && parsed.encoded !== undefined) return {value: JSON.parse(parsed.encoded) as unknown};
-  if (/^Unknown game variable/u.test(parsed.error ?? "") && /^[^\s"'()+*\/%<>=!&|-]+$/u.test(argument.raw))
-    return {value: {kind: "literal", value: argument.raw}};
-  return {error: parsed.error ?? "invalid value"};
+  if (parsed.error === undefined && parsed.encoded !== undefined)
+    return {value: JSON.parse(parsed.encoded) as unknown, type: parsed.valueType ?? "unknown"};
+  const bare = /^Unknown game variable/u.test(parsed.error ?? "") && /^[^\s"'()+*\/%<>=!&|,-]+$/u.test(argument.raw);
+  return bare ? {error: `${argument.raw} is not a variable; text is written in quotes`, bare: true}
+    : {error: parsed.error ?? "invalid value"};
+}
+
+/** Whether a value of type `given` may go into a variable or parameter of type `wanted`. */
+function typeFits(wanted: string, given: string): boolean {
+  return given === "unknown" || wanted === "unknown" || wanted === given || (wanted === "number" && given === "integer");
 }
 
 /** Shown text and whether it opens with `[extend]` (goes on in the message on screen). */
@@ -613,6 +618,9 @@ const textMarkupHints: Readonly<Record<string, string>> = {
   PXSTORY1184: "Put the tag around [ruby=...]...[/ruby] instead of inside it",
   PXSTORY1185: "[w 500ms] pauses, [w] waits for a click, [speed 50%] slows the reveal",
   PXSTORY1186: "Start the line with [extend] to go on in the message; put [nw] at the very end",
+  PXSTORY1189: "Close it on the same line: [s]crossed out[/s], [u]underlined[/u]; [end] stops the story",
+  PXSTORY1179: "[wait]",
+  PXSTORY1197: "An option's text takes [b] [i] [u] [s], [if x]...[/if] and {values}; put waits and links on the lines after the choice",
 };
 
 function argumentMap(node: StoryNode): Map<string, StoryArgument> {
@@ -826,6 +834,27 @@ export function collectStoryVariableDeclarations(
   return {declarations, diagnostics};
 }
 
+/**
+ * A variable as a line sees it: a game variable, or a subroutine's
+ * parameter or [local] (scope "local"), or a [for] loop's variable (type
+ * "unknown" for a list's items).
+ */
+type ScopedVariable = GameVariable & {
+  readonly role?: "parameter" | "local" | "loop";
+  /** The subroutine a parameter or [local] belongs to. */
+  readonly owner?: string;
+};
+
+/** A label that runs as a subroutine: it has parameters, is [call]ed, or holds [local]s or [return value]. */
+interface Subroutine {
+  readonly label: StoryNode;
+  readonly reason: "parameters" | "call" | "local" | "return";
+  readonly locals: Map<string, ScopedVariable>;
+  readonly parameters: {name: string; value: string; type: string}[];
+  /** What its [return value] lines give ("unknown" when a name hides it). */
+  readonly returnTypes: Set<string>;
+}
+
 export function compileStory(document: StoryDocument, context: StoryCompileContext): StoryCompileResult {
   const diagnostics = [...document.diagnostics];
   const expansion = expandStoryMacros(document, {
@@ -866,14 +895,49 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     diagnostics.push(...merged.diagnostics);
     game = merged.game;
   }
-  const variables = new StoryNameMap<NonNullable<typeof game>["variables"][number]>();
-  for (const value of game?.variables ?? []) variables.set(value.name, value);
-  // The variables expressions may read: the catalog, and while compiling,
-  // the parameters and [local]s of subroutines (scope "local").
-  // Read once the subroutines are known (the main loop), so built once.
+  // The game variables (the catalog with this Story's [var]s).
+  const globals = new StoryNameMap<ScopedVariable>();
+  for (const value of game?.variables ?? []) globals.set(value.name, value);
+  // Each subroutine's parameters and [local]s (scope "local"), the
+  // subroutine the line being compiled belongs to, and the variables of the
+  // [for] loops open around it, innermost last.
+  const subroutines = new StoryNameMap<Subroutine>();
+  let currentOwner: string | undefined;
+  const loopVariables: ScopedVariable[] = [];
+  // What a name reads where the line is: a loop's variable, a parameter or
+  // [local] of the line's own subroutine, else a game variable.
+  const variables = {
+    get(name: string): ScopedVariable | undefined {
+      const wanted = normalizeStoryName(name);
+      for (let index = loopVariables.length - 1; index >= 0; index -= 1)
+        if (loopVariables[index]!.name === wanted) return loopVariables[index];
+      return (currentOwner === undefined ? undefined : subroutines.get(currentOwner)?.locals.get(wanted)) ??
+        globals.get(wanted);
+    },
+    has(name: string): boolean { return this.get(name) !== undefined; },
+    values(): ScopedVariable[] {
+      const seen = new Set<string>();
+      const result: ScopedVariable[] = [];
+      const local = currentOwner === undefined ? [] : [...subroutines.get(currentOwner)?.locals.values() ?? []];
+      for (const variable of [...loopVariables].reverse().concat(local, [...globals.values()]))
+        if (!seen.has(variable.name)) { seen.add(variable.name); result.push(variable); }
+      return result;
+    },
+    keys(): string[] { return this.values().map((variable) => variable.name); },
+  };
+  // The variables expressions may read where the line is; rebuilt when the
+  // subroutine or the open loops change.
   let known: readonly GameVariable[] | undefined;
-  const knownVariables = (): readonly GameVariable[] | undefined =>
-    game === undefined ? undefined : (known ??= [...variables.values()]);
+  let knownScope = "";
+  const knownVariables = (): readonly GameVariable[] | undefined => {
+    if (game === undefined) return undefined;
+    const scope = `${currentOwner ?? ""}|${loopVariables.map((variable) => variable.name).join("|")}`;
+    if (known === undefined || scope !== knownScope) {
+      known = variables.values();
+      knownScope = scope;
+    }
+    return known;
+  };
   // Short fixes for the mistakes beginners make most; shown under the error.
   const characterHint = (alias: string): string => {
     const suggestion = closestName(alias, characters.keys(), 2);
@@ -895,22 +959,41 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     return suggestion !== undefined ? `Did you mean ${suggestion}?`
       : `Add a label line *${target} where the story should continue`;
   };
+  // Loop variables of [for] loops already closed: named after their [endfor].
+  const endedLoopVariables = new Set<string>();
   const variableHint = (name: string): string => {
-    // A name may contain `-`, so `hp-1` is one (unknown) name, not hp - 1.
-    const dash = name.indexOf("-");
-    if (dash > 0 && variables.has(name.slice(0, dash)))
-      return `Put spaces around -: ${name.slice(0, dash)} - ${name.slice(dash + 1)}`;
+    if (endedLoopVariables.has(name) && !variables.has(name))
+      return `${name} is the variable of a [for] loop and exists only between its [for] and [endfor]`;
     const suggestion = closestName(name, variables.keys(), 2);
     return suggestion !== undefined ? `Did you mean ${suggestion}?` : `Declare it with [var ${name}=0]`;
   };
   const withHint = (diagnostic: AuthoringDiagnostic, hint: string): AuthoringDiagnostic =>
     ({...diagnostic, hint});
-  // Under an expression error: the likely fix for the commonest mistakes.
-  const formulaHint = (message: string | undefined): string => {
+  // Under an expression error: the likely fix for the commonest mistakes,
+  // read from the message and, when given, the expression as written.
+  const formulaHint = (message: string | undefined, source?: string): string => {
+    const written = source?.trim() ?? "";
+    const subscript = /([^\s()[\],+*\/%<>=!&|-]+)\s*\[\s*([^\]]+?)\s*\]/u.exec(written);
+    if (subscript !== null && !/^\[/u.test(written)) return `A list's item is item(list, n): item(${subscript[1]}, ${subscript[2]})`;
+    const member = /([^\s()[\],+*\/%<>=!&|.-]+)\s*\.\s*(count|length|size|len)\b/u.exec(written);
+    if (member !== null) return `count(${member[1]}) gives how many items it holds`;
+    const lengthCall = /\b(?:len|length|size)\s*\(\s*([^()]+?)\s*\)/u.exec(written);
+    if (lengthCall !== null) return `count(${lengthCall[1]}) gives how many items it holds`;
+    const membership = /^(.+?)\s+(?:in|not\s+in)\s+([^\s()]+)$/u.exec(written);
+    if (membership !== null)
+      return `has(${membership[2]}, ${membership[1]}) is true when the list holds it${/\bnot\s+in\b/u.test(written)
+        ? `; !has(${membership[2]}, ${membership[1]}) when it does not` : ""}`;
     const unknown = /^Unknown game variable '([^']+)'$/u.exec(message ?? "")?.[1];
-    if (unknown !== undefined) return variableHint(unknown);
+    if (unknown !== undefined) return localElsewhere(unknown) ?? variableHint(unknown);
     if (message === "Division by zero") return "Divide by a number other than 0";
-    if (message?.startsWith("Unknown function")) return "random(1, 6), chance(30), min(a, b), max(a, b), abs(x), floor(x), ceil(x), round(x)";
+    if (message?.startsWith("Unknown function"))
+      return "random(1, 6), chance(30), min(a, b), max(a, b), abs(x), floor(x), ceil(x), round(x), " +
+        "count(list), has(list, x), item(list, 1), get(table, key), keys(table), pick(list)";
+    const collection = /^(count|has|item|get|keys|pick)\(\) needs a (list|table)/u.exec(message ?? "");
+    if (collection !== null)
+      return collection[1] === "count" ? "count(所持品) counts the items of a list or table ([var 所持品=[]]); a number is not counted"
+        : `${collection[1]}() takes a ${collection[2]} first: ${collection[1] === "item" ? "item(所持品, 1)"
+          : collection[1] === "get" ? "get(回数, \"会話\")" : collection[1] === "has" ? "has(所持品, \"薬草\")" : `${collection[1]}(所持品)`}`;
     if (message?.includes("requires a boolean") || message?.includes("must produce a boolean"))
       return "Compare with == != < <= > >=, and join conditions with && or ||";
     return "Use + - * / % ( ), comparisons and && || ! with numbers, variables and quoted text";
@@ -1025,32 +1108,75 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     mappings.push({operationId, sourceId, sourceUri: document.path, startLine: node.span.start.line, startColumn: node.span.start.column, endLine: node.span.end.line, endColumn: node.span.end.column});
   };
 
-  // `{name}` in shown text is replaced by the variable's value; the Player
-  // shows nothing for a name no variable has. Only checked when the catalog
-  // is known (a project build always knows it).
-  const checkInterpolation = (node: StoryNode, text: string): void => {
-    if (game === undefined) return;
+  // `{…}` in shown text: a variable's name (`{gold}`), kept as `{name}`, or
+  // a calculation in the [set]/[if] language (`{count(所持品)}`, `{gold * 2}`),
+  // compiled and written `{=N}`, N indexing the operation's `interpolations`
+  // (a JSON array of encoded expressions) that the Player evaluates. Anything
+  // else is shown as written (`{笑}`), so it is written `{{…}` for the Player;
+  // a warning says when it looks like a name or a calculation gone wrong.
+  const interpolate = (node: StoryNode, text: string, expressions: unknown[]): string => {
+    if (!text.includes("{")) return text;
     const line = node.raw.split("\n", 1)[0]!;
-    let from = 0;
-    for (const match of text.matchAll(interpolationPattern)) {
-      const name = normalizeStoryName(match[1]!);
-      const at = line.indexOf(match[0], from);
-      if (at >= 0) from = at + match[0].length;
-      if (variables.has(name)) continue;
-      // An ASCII name no variable has shows nothing, as it always has; a
-      // name in another script is shown as written (`{笑}` stays text), so
-      // it is only worth a warning when it is one letter off a variable.
-      const ascii = /^[\x00-\x7f]*$/u.test(name);
-      const near = ascii ? undefined : closestName(name, variables.keys(), 1);
-      if (!ascii && near === undefined) continue;
-      diagnostics.push({...error("PXSTORY1253", ascii
-        ? `Text shows {${name}}, but no variable ${name} is declared; the Player shows nothing there`
-        : `Text shows {${name}} as written: no variable ${name} is declared`,
-        at < 0 ? node.span : spanInNode(node, at, match[0].length),
-        `Declare it with [var ${name}=""] or fix the name`), severity: "warning",
-        hint: ascii ? `Declare it with [var ${name}=""] or fix the name`
-          : `Did you mean {${near!}}? Write {{ to show a brace as text`});
+    const warn = (written: string, message: string, hint: string): void => {
+      const at = line.indexOf(written);
+      diagnostics.push(withHint({...error("PXSTORY1253", message,
+        at < 0 ? node.span : spanInNode(node, at, written.length)), severity: "warning"}, hint));
+    };
+    let out = "";
+    for (let index = 0; index < text.length;) {
+      if (text.startsWith("{{", index)) { out += "{{"; index += 2; continue; }
+      const close = text[index] === "{" ? text.indexOf("}", index + 1) : -1;
+      if (close < 0) { out += text[index]!; index += 1; continue; }
+      const written = text.slice(index, close + 1);
+      const content = text.slice(index + 1, close);
+      index = close + 1;
+      const name = normalizeStoryName(content.trim());
+      if (/^w=/u.test(content)) {
+        diagnostics.push(withHint(error("PXSTORY1185", `${written} is not a pause in Story text`, node.span),
+          `[w ${content.slice(2)}ms] pauses there; [w] waits for a click`));
+        out += written;
+        continue;
+      }
+      if (isStoryVariableName(name) && (game === undefined || variables.has(name))) {
+        out += `{${name}}`;
+        continue;
+      }
+      const parsed = content.trim() === "" ? {error: "empty"} : parseStoryValueExpression(content, knownVariables());
+      if (parsed.error === undefined && parsed.encoded !== undefined && parsed.encoded !== JSON.stringify({kind: "literal", value: null})) {
+        const encoded = JSON.parse(parsed.encoded) as {kind: string; name?: string};
+        if (encoded.kind === "variable") out += `{${encoded.name!}}`;
+        else {
+          expressions.push(encoded);
+          out += `{=${expressions.length - 1}}`;
+        }
+        continue;
+      }
+      // Shown as written: `{{` and `[[` keep the Player from reading it.
+      out += `{{${content.replace(/\[/gu, "[[")}}`;
+      if (game === undefined) continue;
+      const subscript = /^\s*([^\s[\].]+)\s*\[\s*(\d+)\s*\]\s*$/u.exec(content);
+      const member = /^\s*([^\s[\].]+)\s*\.\s*(count|length|size|len)\s*$/u.exec(content);
+      const lengthCall = /^\s*(?:len|length|size)\s*\(\s*([^()]+?)\s*\)\s*$/u.exec(content);
+      const elsewhere = isStoryVariableName(name) ? localElsewhere(name) : undefined;
+      if (subscript !== null && variables.has(subscript[1]!))
+        warn(written, `${written} is shown as written: a list's item is item(list, n)`, `{item(${subscript[1]}, ${subscript[2]})}`);
+      else if ((member !== null && variables.has(member[1]!)) || (lengthCall !== null && variables.has(lengthCall[1]!)))
+        warn(written, `${written} is shown as written: count() gives how many items a list or table holds`,
+          `{count(${(member ?? lengthCall)![1]})}`);
+      else if (elsewhere !== undefined)
+        warn(written, `${written} is shown as written here`, elsewhere);
+      else if (isStoryVariableName(name)) {
+        const near = closestName(name, variables.keys(), 1);
+        if (near !== undefined)
+          warn(written, `${written} is shown as written: no variable ${name} is declared`,
+            `Did you mean {${near}}? Write {{ to show a brace as text`);
+      } else if (/[()+*\/%<>=!&|,-]/u.test(content) || variables.keys().some((known) => content.includes(known)))
+        warn(written, `${written} is shown as written: ${parsed.error}`,
+          /[A-Za-z0-9_\p{L}]-[A-Za-z0-9_\p{L}]/u.test(content)
+            ? `Put spaces around - to subtract ({${content.replace(/\s*-\s*/gu, " - ")}}), or write {{ to show a brace as text`
+            : `${formulaHint(parsed.error, content)}; write {{ to show a brace as text`);
     }
+    return out;
   };
 
   // `[if x]...[else]...[/if]` inside a line: each condition is compiled and
@@ -1081,7 +1207,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       open.push(false);
       const parsed = parseStoryExpression(source!, knownVariables());
       if (parsed.error !== undefined || parsed.encoded === undefined) {
-        report(`Invalid condition in the line: ${parsed.error ?? "unknown error"}`, formulaHint(parsed.error));
+        report(`Invalid condition in the line: ${parsed.error ?? "unknown error"}`, formulaHint(parsed.error, source));
         return whole;
       }
       expressions.push(JSON.parse(parsed.encoded) as unknown);
@@ -1091,13 +1217,21 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     return valid ? {text: written, args: {conditions: JSON.stringify(expressions)}} : undefined;
   };
 
-  // Dialogue markup stays in the operation text; the Player reads it.
-  const checkTextMarkup = (node: StoryNode, text: string): void => {
-    checkInterpolation(node, text);
-    const report = inspectTextMarkup(text);
-    for (const issue of report.issues)
-      diagnostics.push({...error(issue.code, issue.message, node.span), severity: issue.severity,
-        ...(textMarkupHints[issue.code] === undefined ? {} : {hint: textMarkupHints[issue.code]})});
+  // Dialogue markup stays in the operation text; the Player reads it. The
+  // `{…}` parts are values, not markup, and are checked by interpolate.
+  const checkTextMarkup = (node: StoryNode, text: string, choice = false): void => {
+    const report = inspectTextMarkup(text.replace(/\{\{|\{[^{}]*\}/gu, (whole) => whole === "{{" ? "{{" : "{}"),
+      {choice});
+    for (const issue of report.issues) {
+      // `Bob: [extend] hi`: a line that names a speaker starts a new message.
+      const speaker = issue.code === "PXSTORY1186" && /\[extend\]/u.test(text) &&
+        (node.kind === "dialogue" || /^[^\s[]+[:：]\s*\[extend\]/u.test(text));
+      diagnostics.push({...error(issue.code, speaker
+        ? "[extend] goes on in the message on screen, which keeps its speaker; a line that names a speaker starts a new message"
+        : issue.message, node.span), severity: issue.severity,
+        ...(speaker ? {hint: `Write the line without its speaker: ${text.slice(text.indexOf("[extend]"))}`}
+          : textMarkupHints[issue.code] === undefined ? {} : {hint: textMarkupHints[issue.code]})});
+    }
     for (const font of report.fonts) {
       const resolved = canonicalResourceReference(font, []);
       if (resolved === undefined || resolved.source !== font)
@@ -1105,6 +1239,23 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           `[font=${font}] must name a font file by its project-relative path`, node.span));
       else rememberResource(resolved.source, node);
     }
+  };
+
+  // Shown text as the Player gets it: markup checked, inline [if] written
+  // [if=N] with its `conditions`, and `{…}` values written with their
+  // `interpolations`. `also` are further texts of the same operation (a
+  // greyed-out option's reason) sharing its interpolations. Undefined after
+  // reporting a mistake.
+  const shownText = (node: StoryNode, text: string, choice = false, also: readonly string[] = []):
+    {readonly text: string; readonly also: readonly string[]; readonly args: Record<string, string>} | undefined => {
+    checkTextMarkup(node, text, choice);
+    const conditional = conditionalText(node, text);
+    if (conditional === undefined) return undefined;
+    const expressions: unknown[] = [];
+    const written = interpolate(node, conditional.text, expressions);
+    const others = also.map((other) => interpolate(node, other, expressions));
+    return {text: written, also: others, args: {...conditional.args,
+      ...(expressions.length === 0 ? {} : {interpolations: JSON.stringify(expressions)})}};
   };
 
   // Layers an [image] in this document shows; [act image=...] warns on others.
@@ -1266,42 +1417,194 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     };
   };
 
-  // Subroutines: each label's parameters (name=default; the type follows
-  // the default) and every [local], visible to the Story as variables of
-  // scope "local". A name a game variable already has is refused.
-  const labelParameters = new StoryNameMap<{name: string; value: string; type: string}[]>();
-  const declareLocal = (declaration: StoryVariableDeclaration, at: StoryNode): void => {
-    const existing = variables.get(declaration.name);
-    if (existing !== undefined && (existing.scope !== "local" as string || existing.type !== declaration.type)) {
-      if (existing.scope !== ("local" as string))
-        diagnostics.push(withHint(error("PXSTORY1321", `${declaration.name} is a game variable; a parameter or [local] needs another name`,
-          at.span), `Rename it, for example ${declaration.name}_`));
-      return;
-    }
-    variables.set(declaration.name, {name: declaration.name, type: declaration.type, default: declaration.default,
-      scope: "local" as unknown as "session"});
+  // Subroutines. A label is one when it has parameters, when this Story
+  // [call]s it, or (for labels another scene calls) when its lines hold a
+  // [local] or a [return value]. Its body runs from its label to its first
+  // [return] outside an [if] or loop; labels before that are inside it, and
+  // a subroutine label always starts a new one. Labels the project build
+  // adds (scene entries, stubs of other scenes' labels) are never one.
+  const synthetic = (node: StoryNode): boolean => node.id.startsWith("story-project-");
+  const flowTargetOf = (node: StoryNode): string | undefined => {
+    const flowArgs = argumentMap(node);
+    const written = stringValue(flowArgs.get("target")) ?? stringValue(flowArgs.get("goto")) ??
+      stringValue(flowArgs.get("$0"));
+    return written === undefined ? undefined : normalizeStoryName(written);
   };
-  for (const node of nodes) {
-    if (node.kind === "label" && node.name !== undefined && node.arguments !== undefined) {
-      const parameters: {name: string; value: string; type: string}[] = [];
-      for (const argument of node.arguments) {
-        const declaration = argument.name === undefined ? undefined
-          : storyVariableDeclaration({...node, kind: "command", name: "var", arguments: [argument]}, []);
-        if (declaration === undefined || declaration.type === "list" || declaration.type === "table") {
-          diagnostics.push(withHint(error("PXSTORY1321", argument.name === undefined
-            ? `Label parameter ${argument.raw} needs a default` : `Label parameter ${argument.raw} is not name=value`,
-            argument.span), "A label has no spaces; a subroutine's parameters are name=default: *shop_price item=\"\" count=1"));
-          continue;
+  const called = new Set<string>();
+  for (const node of nodes)
+    if (node.kind === "command" && node.name === "call" && !argumentMap(node).has("scene")) {
+      const target = flowTargetOf(node);
+      if (target !== undefined) called.add(target);
+    }
+  // The subroutine each line belongs to (undefined: top level), each
+  // label's position, and the [for] lines open around each line.
+  const ownerOf: (string | undefined)[] = new Array<string | undefined>(nodes.length);
+  const forsOf: number[][] = new Array<number[]>(nodes.length);
+  const labelIndex = new StoryNameMap<number>();
+  {
+    let owner: string | undefined;
+    let ended = false;
+    let depth = 0;
+    const fors: number[] = [];
+    for (const [index, node] of nodes.entries()) {
+      if (node.kind === "label" && node.name !== undefined) {
+        if (!labelIndex.has(node.name)) labelIndex.set(node.name, index);
+        const inside = owner !== undefined && !ended;
+        let reason: Subroutine["reason"] | undefined;
+        if (!synthetic(node)) {
+          if (node.arguments?.some((argument) => argument.name !== undefined) === true) reason = "parameters";
+          else if (called.has(node.name)) reason = "call";
+          else if (!inside)
+            for (const later of nodes.slice(index + 1)) {
+              if (later.kind === "label") break;
+              if (later.kind !== "command") continue;
+              if (later.name === "local") { reason = "local"; break; }
+              if (later.name === "return" && (later.arguments ?? []).length > 0) { reason = "return"; break; }
+            }
         }
-        declareLocal(declaration, node);
-        parameters.push({name: declaration.name, value: String(declaration.default), type: declaration.type});
+        if (reason !== undefined && !subroutines.has(node.name)) {
+          subroutines.set(node.name, {label: node, reason, locals: new StoryNameMap<ScopedVariable>(),
+            parameters: [], returnTypes: new Set()});
+          owner = node.name;
+          ended = false;
+          depth = 0;
+        } else if (!inside) owner = undefined;
       }
-      labelParameters.set(node.name, parameters);
-    } else if (node.kind === "command" && node.name === "local") {
-      const declaration = storyVariableDeclaration(node, []);
-      if (declaration !== undefined) declareLocal(declaration, node);
+      ownerOf[index] = owner;
+      if (node.kind === "command" && node.name === "for") fors.push(index);
+      forsOf[index] = [...fors];
+      if (node.kind === "command" && node.name === "endfor") fors.pop();
+      if (owner !== undefined && !ended && node.kind === "command" && node.choiceAssignment !== true) {
+        if (node.name === "if" || node.name === "while" || node.name === "for") depth += 1;
+        else if (node.name === "endif" || node.name === "endwhile" || node.name === "endfor") depth = Math.max(0, depth - 1);
+        else if (node.name === "return" && depth === 0) ended = true;
+      }
     }
   }
+  // A subroutine's name as written (a project build renames labels).
+  const labelShown = (name: string): string => {
+    const label = subroutines.get(name)?.label ?? nodes[labelIndex.get(name) ?? -1];
+    const written = label?.raw.trim().slice(1).trim().split(/[ \t]/u, 1)[0];
+    return written !== undefined && written.length > 0 && !written.includes(":") ? written : name;
+  };
+  // Each subroutine's parameters (name=default; the type follows the
+  // default) and [local]s. A name a game variable has is refused, and one
+  // subroutine may not give one name two types; two subroutines may.
+  const declareLocal = (owner: string, declaration: StoryVariableDeclaration, at: StoryNode,
+    role: "parameter" | "local"): boolean => {
+    const subroutine = subroutines.get(owner)!;
+    if (globals.has(declaration.name)) {
+      diagnostics.push(withHint(error("PXSTORY1321", `${declaration.name} is a game variable; a parameter or [local] needs another name`,
+        at.span), `Rename it, for example ${declaration.name}_`));
+      return false;
+    }
+    const existing = subroutine.locals.get(declaration.name);
+    if (existing !== undefined) {
+      if (existing.type !== declaration.type || existing.role !== role || role === "parameter")
+        diagnostics.push(withHint(error("PXSTORY1322", `${declaration.name} is already ${existing.role === "parameter"
+          ? "a parameter" : "a [local]"} of *${labelShown(owner)} (${existing.type})`, at.span),
+          `Use another name, for example ${declaration.name}2, or give both the same type`));
+      return existing.role === role && existing.type === declaration.type && role === "local";
+    }
+    subroutine.locals.set(declaration.name, {name: declaration.name, type: declaration.type, default: declaration.default,
+      scope: "local" as unknown as "session", role, owner});
+    return true;
+  };
+  for (const [index, node] of nodes.entries()) {
+    if (node.kind === "label" && node.name !== undefined && node.arguments !== undefined) {
+      const subroutine = subroutines.get(node.name);
+      // `*Chapter One` is a label name with a space, not a parameter.
+      if (node.arguments.every((argument) => argument.name === undefined)) {
+        const words = [labelShown(node.name), ...node.arguments.map((argument) => argument.raw)];
+        diagnostics.push(withHint(error("PXSTORY1010", `A label name has no spaces (${words.join(" ")})`, node.span),
+          `*${words.join("_")}   (a subroutine's parameters are name=default: *${words[0]} ${words[1]}=0)`));
+        continue;
+      }
+      if (subroutine === undefined || subroutine.label !== node) continue;
+      for (const argument of node.arguments) {
+        const declaration = argument.name === undefined ? undefined
+          : storyVariableDeclaration({...node, kind: "command", name: "var", arguments: [argument]}, diagnostics);
+        if (declaration === undefined || declaration.type === "list" || declaration.type === "table") {
+          if (argument.name === undefined || declaration !== undefined)
+            diagnostics.push(withHint(error("PXSTORY1321", argument.name === undefined
+              ? `Label parameter ${argument.raw} needs a default` : `Label parameter ${argument.raw} is a list or table`,
+              argument.span), argument.name === undefined
+              ? `A subroutine's parameters are name=default: *${labelShown(node.name)} ${argument.raw}=0`
+              : "A parameter holds a value; pass lists and tables as game variables ([var])"));
+          continue;
+        }
+        if (declareLocal(node.name, declaration, node, "parameter"))
+          subroutine.parameters.push({name: declaration.name, value: String(declaration.default), type: declaration.type});
+      }
+    } else if (node.kind === "command" && node.name === "local") {
+      const owner = ownerOf[index];
+      const declaration = storyVariableDeclaration(node, diagnostics);
+      if (declaration === undefined) continue;
+      if (owner === undefined) {
+        diagnostics.push(withHint(error("PXSTORY1326", `[local] belongs in a subroutine; outside one, ${declaration.name} is a game variable`,
+          node.span), `[var ${declaration.name}=${JSON.stringify(declaration.default)}]`));
+        continue;
+      }
+      if (declaration.type === "list" || declaration.type === "table") continue;
+      declareLocal(owner, declaration, node, "local");
+    }
+  }
+  // What each subroutine's [return value] lines give, for its [call ... -> x].
+  for (const [index, node] of nodes.entries()) {
+    const owner = ownerOf[index];
+    if (owner === undefined || node.kind !== "command" || node.name !== "return" || (node.arguments ?? []).length === 0)
+      continue;
+    const subroutine = subroutines.get(owner)!;
+    const value = parseStoryValueExpression((node.arguments ?? []).map((argument) => argument.raw).join(" "),
+      game === undefined ? undefined : [...globals.values(), ...subroutine.locals.values()]);
+    subroutine.returnTypes.add(value.error === undefined ? value.valueType ?? "unknown" : "unknown");
+  }
+  // Where a parameter or [local] of another subroutine is named: why it is unknown here.
+  const localElsewhere = (name: string): string | undefined => {
+    const wanted = normalizeStoryName(name);
+    for (const [owner, subroutine] of subroutines) {
+      if (owner === currentOwner) continue;
+      const local = subroutine.locals.get(wanted);
+      if (local !== undefined) return `${wanted} is ${local.role === "parameter" ? "a parameter" : "a [local]"} of *${
+        labelShown(owner)} and exists only inside it: pass it in as an argument ([call ${labelShown(owner)} ${
+        wanted}=...]) or bring it out with [return ${wanted}] and [call ... -> variable]`;
+    }
+    return undefined;
+  };
+  // [jump], an option's target and a timed default may not enter a
+  // subroutine (its parameters would not exist: [call] it), leave one (the
+  // call stays open: [return]), or enter a [for] loop (its place in the list
+  // would not be set). Reports why and returns false.
+  const flowAllowed = (index: number, target: string, span: SourceSpan, what: string): boolean => {
+    const at = labelIndex.get(target);
+    if (at === undefined) return true;
+    const from = ownerOf[index];
+    const to = ownerOf[at];
+    if (to !== undefined && to !== from) {
+      const entry = to === target;
+      diagnostics.push(withHint(error("PXSTORY1324", entry
+        ? `${what} goes to *${labelShown(target)}, a subroutine; it runs only through [call]`
+        : `${what} goes into *${labelShown(to)}, a subroutine, at *${labelShown(target)}; it runs only through [call]`, span),
+        `[call ${labelShown(to)}${subroutines.get(to)!.parameters.length === 0 ? ""
+          : ` ${subroutines.get(to)!.parameters.map((parameter) => `${parameter.name}=...`).join(" ")}`}]`));
+      return false;
+    }
+    if (from !== undefined && to !== from) {
+      diagnostics.push(withHint(error("PXSTORY1324",
+        `${what} leaves the subroutine *${labelShown(from)}, whose call would stay open`, span),
+        `Leave a subroutine with [return]; the story goes on after its [call]. Write the jump there`));
+      return false;
+    }
+    const inside = forsOf[at] ?? [];
+    const around = forsOf[index] ?? [];
+    if (inside.some((loop, depth) => around[depth] !== loop)) {
+      diagnostics.push(withHint(error("PXSTORY1324",
+        `${what} goes into a [for] loop at *${labelShown(target)}; the loop would not know its place in the list`, span),
+        "Go to a label before the [for] line, or use [break] and [continue] inside the loop"));
+      return false;
+    }
+    return true;
+  };
 
   // Open [if] chains: how many [elseif] each nested, and whether [else] came.
   const conditions: {elseifs: number; sawElse: boolean}[] = [];
@@ -1329,17 +1632,50 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   // `nodes`, what their condition reads and how many [if]s were open.
   const loops: {readonly node: StoryNode; readonly top: string; readonly end: string; readonly at: number;
     readonly reads: readonly string[] | undefined; readonly ifDepth: number;
-    readonly kind: "while" | "for"}[] = [];
+    readonly kind: "while" | "for";
+    /** A [for] loop's variable, in scope until its [endfor]. */
+    variable?: string}[] = [];
   const loopLabel = (sourceId: string, part: string): string => `pxloop.${stableId(sourceId)}.${part}`;
   // A choice whose every option may be greyed out: when all are, nothing can
   // be chosen and the story goes on after it (warned once per choice).
   const warnedChoices = new Set<StoryNode[]>();
-  for (const node of nodes) {
+  // Whether the story can run on from the line before `index` into it: not
+  // after [jump], [return], [end] or a choice whose every option goes
+  // somewhere; the start of the Story runs into its first line.
+  const reachedFromAbove = (index: number): boolean => {
+    for (let before = index - 1; before >= 0; before -= 1) {
+      const previous = nodes[before]!;
+      if (previous.kind === "comment" || previous.kind === "speaker" || previous.choiceAssignment === true ||
+          (previous.kind === "command" && previous.name === "id")) continue;
+      if (previous.kind !== "command") return true;
+      if (previous.name === "jump" || previous.name === "return" || previous.name === "end") return false;
+      if (previous.name === "choice") {
+        const group = choiceGroups.get(previous) ?? [previous];
+        return !group.every((option) => optionTarget(option) !== undefined && !argumentMap(option).has("if"));
+      }
+      return true;
+    }
+    return true;
+  };
+  for (const [nodeIndex, node] of nodes.entries()) {
     if (node.kind === "comment" || node.kind === "speaker") continue;
+    currentOwner = ownerOf[nodeIndex];
     capturing = node.choiceAssignment === true;
     if (capturing && node.name !== "set" && node.name !== "add") continue;
     if (node.kind === "label") {
-      const parameters = node.name === undefined ? undefined : labelParameters.get(node.name);
+      const subroutine = node.name === undefined ? undefined : subroutines.get(node.name);
+      const parameters = subroutine?.label === node ? subroutine.parameters : undefined;
+      // A subroutine runs only through [call]: the story may not run into it.
+      if (subroutine?.label === node && reachedFromAbove(nodeIndex)) {
+        const local = subroutine.reason === "local"
+          ? nodes.slice(nodeIndex + 1).find((later) => later.kind === "command" && later.name === "local") : undefined;
+        diagnostics.push(withHint(error(local === undefined ? "PXSTORY1324" : "PXSTORY1326", local === undefined
+          ? `The story runs into *${labelShown(node.name!)}, a subroutine, from the line above; it runs only through [call]`
+          : `[local] belongs in a subroutine, but the story runs into *${labelShown(node.name!)} from the line above`,
+          local?.span ?? node.span), local === undefined
+          ? `Put [end] (or [jump] somewhere) on the line before *${labelShown(node.name!)}, and [call ${labelShown(node.name!)}] it`
+          : `Use [var ...] for a game variable, or put [end] before *${labelShown(node.name!)} and [call] it`));
+      }
       if (node.name !== undefined) emit(node, "label", {target: node.name,
         ...(parameters === undefined || parameters.length === 0 ? {}
           : {params: JSON.stringify(parameters.map(({name, value, type}) => ({name, value, type})))})});
@@ -1429,22 +1765,25 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           resolveResource(node, `asset:${faceExpression.faceAssetId}`);
         faceArgument = face === "none" ? "none" : faceExpression?.id ?? face;
       }
-      checkTextMarkup(node, node.text ?? "");
       const spoken = continuedText(node.text ?? "");
-      const spokenShown = conditionalText(node, spoken.text);
-      if (spokenShown === undefined) continue;
-      emit(node, "dialogue", {speaker: localizedName ?? character?.displayName ?? node.name ?? "", character: literal ? "" : character?.id ?? node.name ?? "", text: nfcInterpolations(spokenShown.text),
+      // `@bob [extend] hi` names its speaker; a speaker block's later lines may go on.
+      const namedExtend = spoken.extend && node.raw.trim().startsWith("@");
+      if (namedExtend) diagnostics.push(withHint(error("PXSTORY1186",
+        "[extend] goes on in the message on screen, which keeps its speaker; a line that names a speaker starts a new message",
+        node.span), `Write the line without its speaker: ${node.text ?? ""}`));
+      const spokenShown = shownText(node, spoken.text);
+      if (spokenShown === undefined || namedExtend) continue;
+      emit(node, "dialogue", {speaker: localizedName ?? character?.displayName ?? node.name ?? "", character: literal ? "" : character?.id ?? node.name ?? "", text: spokenShown.text,
         ...spokenShown.args, ...(spoken.extend ? {extend: "true"} : {}),
         ...(resolvedVoice === undefined ? {} : {voice: resolvedVoice}),
         ...(faceArgument === undefined ? {} : {face: faceArgument})}, node.text ?? "", sourceId);
       continue;
     }
     if (node.kind === "narration") {
-      checkTextMarkup(node, node.text ?? "");
       const told = continuedText(node.text ?? "");
-      const toldShown = conditionalText(node, told.text);
+      const toldShown = shownText(node, told.text);
       if (toldShown === undefined) continue;
-      emit(node, "narration", {text: nfcInterpolations(toldShown.text), ...toldShown.args,
+      emit(node, "narration", {text: toldShown.text, ...toldShown.args,
         ...(told.extend ? {extend: "true"} : {})}, node.text ?? "");
       continue;
     }
@@ -1541,7 +1880,6 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             node.span));
           break;
         }
-        checkTextMarkup(node, authoredText);
         if (node.name === "say") {
           const character = typeof authoredCharacter === "string" && authoredCharacter.length > 0
             ? characters.get(authoredCharacter) : undefined;
@@ -1552,14 +1890,14 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             break;
           }
           const said = continuedText(authoredText);
-          const saidShown = conditionalText(node, said.text);
+          const saidShown = shownText(node, said.text);
           if (saidShown === undefined) break;
           emit(node, "dialogue", {speaker: authoredSpeaker as string,
             character: character?.id ?? (authoredCharacter as string | undefined) ?? "",
             text: saidShown.text, ...saidShown.args, ...(said.extend ? {extend: "true"} : {})}, authoredText);
         } else {
           const told = continuedText(authoredText);
-          const toldShown = conditionalText(node, told.text);
+          const toldShown = shownText(node, told.text);
           if (toldShown === undefined) break;
           emit(node, "narration", {text: toldShown.text, ...toldShown.args,
             ...(told.extend ? {extend: "true"} : {})}, authoredText);
@@ -1908,12 +2246,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           diagnostics.push(withHint(error("PXSTORY1133",
             `Invalid choice condition: ${condition.error ?? "unknown error"}`,
             unknownVariableSpan(node, condition.error, args.get("if")?.span, args.get("if")?.span ?? node.span)),
-            formulaHint(condition.error)));
+            formulaHint(condition.error, source)));
         else {
-          checkInterpolation(node, named("text")!);
           // Without a target, picking the option goes on after the choice.
           if (target !== undefined && !labels.has(target)) diagnostics.push(withHint(error("PXSTORY1117",
             `Unknown choice target: ${target}`, node.span), labelHint(target)));
+          else if (target !== undefined && !flowAllowed(nodeIndex, target, node.span, "This option")) break;
           // else=disabled reason="...": greyed out instead of hidden.
           const otherwise = named("else");
           const reason = named("reason");
@@ -1933,10 +2271,13 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
               args.get("reason")!.span), "Write - text -> label if <condition> else disabled \"reason\""));
             break;
           }
-          if (otherwise === "disabled") {
-            if (reason !== undefined) checkInterpolation(node, reason);
-            disabledArgs = {else: "disabled", ...(reason === undefined || reason === "" ? {} : {reason})};
-          }
+          // The text and a greyed-out option's reason take inline [if],
+          // styles and {…} values, shown when the choice is.
+          const shown = shownText(node, named("text")!, true,
+            otherwise === "disabled" && reason !== undefined && reason !== "" ? [reason] : []);
+          if (shown === undefined) break;
+          if (otherwise === "disabled")
+            disabledArgs = {else: "disabled", ...(reason === undefined || reason === "" ? {} : {reason: shown.also[0]!})};
           // [choice duration=5s default=2]: when time runs out, option 2 (or
           // a label) is taken.
           const group = choiceGroups.get(node) ?? [node];
@@ -1975,6 +2316,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
                 args.get("default")!.span), labelHint(fallback)));
               break;
             }
+            if (position === undefined && !flowAllowed(nodeIndex, fallback, args.get("default")!.span, "default=")) break;
             timeoutArgs = {timeout: duration, ...(fallbackTarget === "" ? {} : {timeoutTarget: fallbackTarget!}),
               ...(position === undefined ? {} : {timeoutOption: String(position)})};
             // An option that may be hidden or greyed out is not taken when
@@ -1994,7 +2336,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
               "Every option of this choice can be greyed out; when all are, nothing can be chosen and the story goes on after it",
               group[0]!.span), severity: "warning"}, "Leave one option without a condition, or follow the choice with the lines for that case"));
           }
-          emit(node, "choiceOption", {text: nfcInterpolations(named("text")!),
+          emit(node, "choiceOption", {text: shown.text, ...shown.args,
             ...(target === undefined ? {} : {target}),
             ...(condition?.encoded === undefined ? {} : {condition: condition.encoded}),
             ...disabledArgs, ...timeoutArgs,
@@ -2006,51 +2348,129 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         if (args.has("scene")) diagnostics.push(error("PXSTORY1215", "Cross-scene jump requires compileStoryProject; compileStory only resolves labels in one document", node.span));
         else if (target === undefined || !labels.has(target)) diagnostics.push(withHint(error("PXSTORY1118",
           `Unknown jump target: ${target ?? ""}`, node.span), target === undefined
-          ? "Write the label to jump to: [jump name]" : labelHint(target)));
-        else emit(node, "jump", {target});
+          ? "Write the label to jump to: [jump name]"
+          : target === "end" ? "[end] ends the story; [jump end] needs a label *end" : labelHint(target)));
+        else if (flowAllowed(nodeIndex, target, node.span, "[jump]")) emit(node, "jump", {target});
         break;
       case "call": {
         if (args.has("scene")) { diagnostics.push(error("PXSTORY1215", "Cross-scene call requires compileStoryProject; compileStory only resolves labels in one document", node.span)); break; }
+        // `[call price("sword")]`: a call is written with its arguments by name.
+        const parenthesis = authoredTarget === undefined ? -1 : authoredTarget.indexOf("(");
+        if (parenthesis > 0 && labels.has(normalizeStoryName(authoredTarget!.slice(0, parenthesis)))) {
+          const name = normalizeStoryName(authoredTarget!.slice(0, parenthesis));
+          const first = subroutines.get(name)?.parameters[0]?.name ?? "name";
+          const inner = authoredTarget!.slice(parenthesis + 1).replace(/\)\s*$/u, "").trim();
+          diagnostics.push(withHint(error("PXSTORY1320", `[call] takes its arguments by name, without ( )`, node.span),
+            `[call ${labelShown(name)} ${first}=${inner || "..."}]`));
+          break;
+        }
         if (target === undefined || !labels.has(target)) {
           diagnostics.push(withHint(error("PXSTORY1119", `Unknown call target: ${target ?? ""}`, node.span),
             target === undefined ? "Write the label to call: [call name]" : labelHint(target)));
           break;
         }
         // [call shop_price item="sword" -> price]: arguments by parameter
-        // name, and the variable the [return] value goes to.
-        const parameters = labelParameters.get(target);
+        // name, and the variable the [return] value goes to. Nothing else.
+        const subroutine = subroutines.get(target);
+        const parameters = subroutine?.parameters ?? [];
+        const example = `[call ${labelShown(target)}${parameters.map((entry) => ` ${entry.name}=${
+          entry.type === "string" ? "\"...\"" : entry.type === "boolean" ? "true" : "1"}`).join("")} -> result]`;
         const callArguments: Record<string, unknown> = {};
         let valid = true;
+        // `d=d + 1`: words of a calculation written with spaces belong to
+        // the argument before them.
+        const operatorWord = /^(?:[-+*\/%<>]|[<>=!]=|&&|\|\||and|or|not)$/u;
+        const written: StoryArgument[] = [];
         for (const argument of node.arguments ?? []) {
-          if (argument.name === undefined || ["target", "goto", "scene"].includes(argument.name)) continue;
-          const parameter = normalizeStoryName(argument.name);
-          if (parameters !== undefined && !parameters.some((entry) => entry.name === parameter)) {
-            diagnostics.push(withHint(error("PXSTORY1320", `*${target} has no parameter ${parameter}`, argument.span),
-              parameters.length === 0 ? `Give the label parameters: *${target} ${parameter}=0`
-                : `*${target} takes ${parameters.map((entry) => `${entry.name}=`).join(", ")}`));
+          const previous = written.at(-1);
+          if (previous?.name !== undefined && !["target", "goto", "scene"].includes(previous.name) &&
+              argument.name === undefined && argument.raw !== "->" &&
+              !/^(?:=>|→|⇒|➡|ー[>＞]|[－−][>＞]|＞)$/u.test(argument.raw) &&
+              (operatorWord.test(argument.raw) || operatorWord.test(previous.raw.split(" ").at(-1)!) ||
+               /[-+*\/%<>=!&|(,]$/u.test(previous.raw) || /^[-+*\/%<>=!&|),]/u.test(argument.raw))) {
+            const raw = `${previous.raw} ${argument.raw}`;
+            written[written.length - 1] = {...previous, raw, value: raw,
+              span: {...previous.span, end: argument.span.end}};
+            continue;
+          }
+          written.push(argument);
+        }
+        const targetArgument = args.get("target") ?? args.get("goto") ?? args.get("$0");
+        const arrow = written.findIndex((argument) => argument.name === undefined && argument.raw === "->");
+        const skipped = new Set<number>();
+        for (const [position, argument] of written.entries()) {
+          if (argument === targetArgument || position === arrow || (arrow >= 0 && position === arrow + 1) ||
+              skipped.has(position)) continue;
+          if (argument.name === undefined) {
+            // `→ n`, `=> n`, `- > n`: the result arrow misspelled; `5`: an argument without its name.
+            const misspelled = /^(?:=>|→|⇒|➡|-|ー[>＞]|[－−][>＞]|＞|>)$/u.test(argument.raw);
+            const next = written[position + 1];
+            diagnostics.push(withHint(error("PXSTORY1320", misspelled
+              ? `${argument.raw} is not the result arrow of [call]; write ->`
+              : `[call] takes arguments as name=value; ${argument.raw} has no name`, argument.span),
+              misspelled ? `-> ${next?.raw ?? "result"}`
+                : argument.raw.endsWith(",") ? "Write the arguments without commas: " + example
+                : parameters.length > 0 ? `${parameters[Math.min(position - 1, parameters.length - 1)]!.name}=${argument.raw}   (${example})`
+                : `*${labelShown(target)} takes no arguments: [call ${labelShown(target)}]`));
+            valid = false;
+            if (misspelled && next !== undefined && next.name === undefined) skipped.add(position + 1);
+            continue;
+          }
+          if (["target", "goto"].includes(argument.name)) continue;
+          const parameterName = normalizeStoryName(argument.name);
+          const parameter = parameters.find((entry) => entry.name === parameterName);
+          if (parameter === undefined) {
+            diagnostics.push(withHint(error("PXSTORY1320", `*${labelShown(target)} has no parameter ${parameterName}`, argument.span),
+              parameters.length === 0 ? `Give the label parameters: *${labelShown(target)} ${parameterName}=0`
+                : `*${labelShown(target)} takes ${parameters.map((entry) => `${entry.name}=`).join(", ")}`));
             valid = false;
             continue;
           }
           const encoded = storyValueOperand(argument, knownVariables());
           if ("error" in encoded) {
-            diagnostics.push(withHint(error("PXSTORY1320", `Argument ${parameter}: ${encoded.error}`, argument.span),
-              formulaHint(encoded.error)));
+            diagnostics.push(withHint(error(encoded.bare ? "PXSTORY1257" : "PXSTORY1320",
+              `Argument ${parameterName}: ${encoded.error}`, argument.span),
+              encoded.bare ? `[call ${labelShown(target)} ${parameterName}="${argument.raw}"]` : formulaHint(encoded.error, argument.raw)));
             valid = false;
             continue;
           }
-          callArguments[parameter] = encoded.value;
+          // Checked like [set]: a parameter keeps the type of its default.
+          if (!typeFits(parameter.type, encoded.type)) {
+            diagnostics.push(withHint(error("PXSTORY1123",
+              `Parameter ${parameterName} of *${labelShown(target)} is ${parameter.type}, but the argument gives ${encoded.type}`,
+              argument.span), `${parameterName}=${parameter.type === "string" ? `"${argument.raw.replace(/^["']|["']$/gu, "")}"`
+              : parameter.value}   (its default is ${parameter.type === "string" ? JSON.stringify(parameter.value) : parameter.value})`));
+            valid = false;
+            continue;
+          }
+          callArguments[parameterName] = encoded.value;
         }
-        const arrow = node.arguments?.findIndex((argument) => argument.name === undefined && argument.raw === "->") ?? -1;
-        const resultWritten = arrow < 0 ? undefined : node.arguments?.[arrow + 1];
+        const resultWritten = arrow < 0 ? undefined : written[arrow + 1];
         const result = resultWritten === undefined ? undefined : normalizeStoryName(resultWritten.raw);
         const resultVariable = result === undefined ? undefined : variables.get(result);
+        const returned = [...subroutine?.returnTypes ?? []].filter((type) => type !== "unknown");
         if (arrow >= 0 && result === undefined) {
           diagnostics.push(withHint(error("PXSTORY1320", "-> needs the variable the result goes to", node.span),
-            `[call ${target} -> price]`));
+            `[call ${labelShown(target)} -> price]`));
           valid = false;
         } else if (result !== undefined && game !== undefined && resultVariable === undefined) {
           diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${result}`,
-            resultWritten!.span), variableHint(result)));
+            resultWritten!.span), localElsewhere(result) ?? variableHint(result)));
+          valid = false;
+        } else if (resultVariable?.role === "loop") {
+          diagnostics.push(withHint(error("PXSTORY1312", `${result} is the [for] loop's variable; it takes each item in turn`,
+            resultWritten!.span), `Put the result in another variable: -> ${result}_result`));
+          valid = false;
+        } else if (result !== undefined && subroutine !== undefined && returned.length === 0 &&
+                   !subroutine.returnTypes.has("unknown")) {
+          diagnostics.push(withHint(error("PXSTORY1320", `*${labelShown(target)} returns no value for -> ${result}`,
+            resultWritten!.span), `End *${labelShown(target)} with [return value], or leave out -> ${result}`));
+          valid = false;
+        } else if (resultVariable !== undefined && returned.some((type) => !typeFits(resultVariable.type, type))) {
+          diagnostics.push(withHint(error("PXSTORY1123", `*${labelShown(target)} returns ${returned.join(" or ")}, but ${
+            result} is ${resultVariable.type}`, resultWritten!.span),
+            `Put the result in ${returned[0] === "integer" ? "an" : "a"} ${returned[0]} variable: [var ${result}_value=${returned[0] === "string" ? "\"\""
+              : returned[0] === "boolean" ? "false" : returned[0] === "number" ? "0.0" : "0"}] and -> ${result}_value`));
           valid = false;
         }
         if (!valid) break;
@@ -2064,19 +2484,26 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         // [return value]: what a subroutine gives its [call ... -> name].
         const source = (node.arguments ?? []).map((value) => value.raw).join(" ");
         if (source.trim() === "") { emit(node, "return", {}); break; }
+        if (currentOwner === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1325", "[return value] gives a value back to a [call], but this line is not in a subroutine",
+            node.span), "Put it under a label that is [call]ed (*price ... [return count * 10]); outside one, write [end] or [jump]"));
+          break;
+        }
         const value = parseStoryValueExpression(source, knownVariables());
         if (value.error !== undefined || value.encoded === undefined) {
           diagnostics.push(withHint(error("PXSTORY1320", `Invalid [return] value: ${value.error ?? "unknown error"}`,
-            node.span), formulaHint(value.error)));
+            node.span), localElsewhere(/^Unknown game variable '([^']+)'$/u.exec(value.error ?? "")?.[1] ?? "") ??
+            formulaHint(value.error, source)));
           break;
         }
         emit(node, "return", {expression: value.encoded});
         break;
       }
       case "local": {
-        // [local x=0]: a variable of the running subroutine, gone when it returns.
-        const declaration = storyVariableDeclaration(node, diagnostics);
-        if (declaration === undefined) break;
+        // [local x=0]: a variable of the running subroutine, gone when it
+        // returns. Read before compiling (a [local] outside one is reported there).
+        const declaration = storyVariableDeclaration(node, []);
+        if (declaration === undefined || currentOwner === undefined) break;
         if (declaration.type === "list" || declaration.type === "table") {
           diagnostics.push(withHint(error("PXSTORY1322", "A [local] holds a value, not a list or table", node.span),
             "Declare lists and tables with [var]"));
@@ -2112,9 +2539,11 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           const assignment = setAssignment(node);
           variableName = assignment?.name === undefined ? undefined : normalizeStoryName(assignment.name);
           const single = assignment === undefined ? undefined : singleStoryToken(assignment.value);
-          // [set title=] stores the empty text, as it always has.
+          // [set title=] stores the empty text. One number, true/false or
+          // quoted text is stored as it is; a bare word is a variable to read.
           value = assignment?.value === "" ? "" :
-            single === undefined ? undefined : literalText(decodeValue(single).value);
+            single === undefined || !/^(?:["']|-?\d|true$|false$)/u.test(single) ? undefined
+              : literalText(decodeValue(single).value);
           if (assignment !== undefined && assignment.value.length > 0) calculation = assignment.value;
         }
         const descriptor = variableName === undefined ? undefined : variables.get(variableName);
@@ -2133,24 +2562,30 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             : storyNameHint(variableName)!));
         else if (game !== undefined && descriptor === undefined) diagnostics.push(withHint(error("PXSTORY1122",
           `Unknown game variable: ${variableName}`, variableArgumentSpan(node, variableName)),
-          variableHint(variableName)));
+          localElsewhere(variableName) ?? variableHint(variableName)));
+        else if (descriptor?.role === "loop") diagnostics.push(withHint(error("PXSTORY1312",
+          `${variableName} is the [for] loop's variable; it takes each item in turn`, node.span),
+          `Copy it into another variable: [set ${variableName}_copy = ${variableName}]`));
+        else if ((descriptor?.type === "list" || descriptor?.type === "table") && calculation !== undefined &&
+                 /^\s*(?:\[.*\]|\{.*\})\s*$/u.test(calculation)) {
+          const list = descriptor.type === "list";
+          const empty = /^\s*(?:\[\s*\]|\{\s*\})\s*$/u.test(calculation);
+          diagnostics.push(withHint(error("PXSTORY1254", `[set] does not write a whole ${descriptor.type}`, node.span),
+            empty ? `[${descriptor.type}.clear ${variableName}]`
+              : list ? `[list.clear ${variableName}] then [list.add ${variableName} "item"] for each item`
+              : `[table.clear ${variableName}] then [table.set ${variableName} "key" 1] for each entry`));
+        } else if (descriptor?.type === "list" && calculation !== undefined &&
+                   /\+\s*\[/u.test(calculation)) {
+          const added = /\+\s*\[\s*(.*?)\s*\]\s*$/u.exec(calculation)?.[1] ?? "\"item\"";
+          diagnostics.push(withHint(error("PXSTORY1254", "A list is not added to with +", node.span),
+            `[list.add ${variableName} ${added}]`));
+        }
         else if (literalFits(value) && typeof decodeValue(value!).value === "number" &&
                  Number.isInteger(decodeValue(value!).value) && !Number.isSafeInteger(decodeValue(value!).value))
           // The Player would refuse the program: say so here.
           diagnostics.push(withHint(error("PXSTORY1254", `Whole number ${value} is too large`, node.span),
             `The largest whole number is ${Number.MAX_SAFE_INTEGER}`));
         else if (literalFits(value)) {
-          const literal = singleStoryToken(calculation ?? "");
-          // A word that names variables or calculates is still text for a
-          // string variable, as before; say how to calculate instead.
-          if (descriptor?.type === "string" && literal !== undefined && !/^["']/u.test(literal)) {
-            const reading = parseStoryValueExpression(literal, knownVariables());
-            if (reading.error === undefined && (reading.variables?.length ?? 0) > 0)
-              diagnostics.push(withHint({...error("PXSTORY1255",
-                `[set ${variableName}=${literal}] stores the text "${literal}", not a calculation`, node.span),
-                severity: "warning"}, `Write spaces around it to calculate ([set ${variableName} = (${literal})]), ` +
-                `or quote it to keep the text ([set ${variableName}="${literal}"])`));
-          }
           emit(node, "setVariable", {
             name: variableName,
             value: value!,
@@ -2170,15 +2605,21 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             const words = tokenizeStoryCommand(calculation).tokens.map(({raw}) => raw);
             const extra = words.slice(1).find((word) => /^[A-Za-z_][A-Za-z0-9_.-]*=/u.test(word));
             const plainWords = words.length > 1 && words.every((word) => /^[^\s"'()+*\/%<>=!&|-]+$/u.test(word));
-            const hint = extra?.startsWith("scope=")
+            const bareText = unknown !== undefined && words.length === 1 && !endedLoopVariables.has(unknown) &&
+              (descriptor === undefined || descriptor.type === "string") && /^[^\s"'()+*\/%<>=!&|,.-]+$/u.test(calculation.trim()) &&
+              localElsewhere(unknown) === undefined && closestName(unknown, variables.keys(), 1) === undefined;
+            const hint = bareText ? `Text is written in quotes: [set ${variableName}="${calculation.trim()}"]`
+              : extra?.startsWith("scope=")
               ? `scope belongs on the variable's declaration: [var ${variableName}=... ${extra}]`
               : extra !== undefined ? `One variable per [set]: put [set ${extra}] on its own line`
               : plainWords || (unknown === undefined && descriptor?.type === "string" &&
-                  expression.error?.startsWith("Unexpected") === true)
+                  expression.error?.startsWith("Unexpected") === true &&
+                  !/\[|\.\s*(?:count|length|size|len)\b|\b(?:len|length|size)\s*\(/u.test(calculation))
                 ? `Quote text that has spaces: [set ${variableName}="${plainWords ? words.join(" ") : "..."}"]`
-              : formulaHint(expression.error);
-            diagnostics.push(withHint(error("PXSTORY1254",
-              extra !== undefined ? `[set] sets one variable; ${extra} cannot follow the value`
+              : formulaHint(expression.error, calculation);
+            diagnostics.push(withHint(error(bareText ? "PXSTORY1257" : "PXSTORY1254",
+              bareText ? `${calculation.trim()} is not a variable; text is written in quotes`
+              : extra !== undefined ? `[set] sets one variable; ${extra} cannot follow the value`
                 : `Invalid [set] expression: ${expression.error ?? "unknown error"}`,
               unknownVariableSpan(node, expression.error, undefined, node.span)), hint));
           } else if (expression.encoded === JSON.stringify({kind: "literal", value: null})) {
@@ -2228,13 +2669,36 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         // and every Player see an ordinary variable change.
         const family = node.name.startsWith("list") ? "list" : "table";
         const verb = node.name.slice(family.length + 1);
+        const nameArgument = args.get("name") ?? args.get("$0");
         const written = named("name") ?? positional(0);
         const variableName = written === undefined ? undefined : normalizeStoryName(written);
         const descriptor = variableName === undefined ? undefined : variables.get(variableName);
         const usage = family === "list" ? `[list.${verb} 所持品${verb === "clear" ? "" : " \"薬草\""}]`
-          : `[table.${verb} 回数${verb === "clear" ? "" : verb === "remove" ? " 会話" : verb === "add" ? " 会話 1" : " 会話 3"}]`;
+          : `[table.${verb} 回数${verb === "clear" ? "" : verb === "remove" ? " \"会話\"" : verb === "add" ? " \"会話\" 1" : " \"会話\" 3"}]`;
         if (variableName === undefined) {
           diagnostics.push(withHint(error("PXSTORY1310", `${node.name} needs a ${family} variable`, node.span), usage));
+          break;
+        }
+        // The same line as it should be written: the list first, no commas,
+        // no `=`, text in quotes.
+        const rest = (node.arguments ?? []).filter((argument) => argument !== nameArgument);
+        if (written!.endsWith(",") || rest.some((argument) => argument.raw.endsWith(",") || argument.raw.startsWith(","))) {
+          diagnostics.push(withHint(error("PXSTORY1310", `${node.name} takes its values without commas`, node.span),
+            `[${node.name} ${[written!, ...rest.map((argument) => argument.raw)].map((word) => word.replace(/^,|,$/gu, ""))
+              .filter((word) => word !== "").join(" ")}]`));
+          break;
+        }
+        if (/^["']/u.test(nameArgument?.raw ?? "")) {
+          const other = rest.find((argument) => variables.get(argument.raw)?.type === family);
+          diagnostics.push(withHint(error("PXSTORY1310", `${node.name} names the ${family} first`, node.span),
+            other !== undefined ? `[${node.name} ${other.raw} ${nameArgument!.raw}]` : usage));
+          break;
+        }
+        if (rest.some((argument) => argument.raw === "=" || argument.name !== undefined)) {
+          const words = rest.filter((argument) => argument.raw !== "=").flatMap((argument) =>
+            argument.name === undefined ? [argument.raw] : [argument.name, argument.raw]);
+          diagnostics.push(withHint(error("PXSTORY1310", `${node.name} takes its key and value without =`, node.span),
+            `[${node.name} ${written} ${words.map((word, at) => at === 0 && !/^["'\d-]/u.test(word) ? `"${word}"` : word).join(" ")}]`));
           break;
         }
         if (game !== undefined && descriptor === undefined) {
@@ -2242,28 +2706,44 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             variableArgumentSpan(node, variableName)), `Declare it with [var ${variableName}=${family === "list" ? "[]" : "{}"}]`));
           break;
         }
+        if (descriptor?.role === "loop") {
+          diagnostics.push(withHint(error("PXSTORY1312", `${variableName} is the [for] loop's variable; it takes each item in turn`,
+            node.span), `Name the ${family} the loop goes through: [${node.name} <${family}> ...]`));
+          break;
+        }
         if (descriptor !== undefined && descriptor.type !== family) {
           diagnostics.push(withHint(error("PXSTORY1310", `${node.name} needs a ${family}; ${variableName} is ${descriptor.type}`,
             node.span), `Declare a ${family}: [var ${variableName}=${family === "list" ? "[]" : "{}"}]`));
           break;
         }
-        // A value: quoted text, a number, or a calculation; a bare word that
-        // names no variable is text, as in [list.add 所持品 薬草].
-        const operand = (argument: StoryArgument | undefined, what: string): unknown => {
+        // A value: quoted text, a number, a variable or a calculation. Lists
+        // and tables hold text and numbers (no list in a list), and
+        // [table.add] adds whole numbers.
+        const operand = (argument: StoryArgument | undefined, what: string,
+          accepts: readonly string[] = ["string", "integer", "number"]): unknown => {
           if (argument === undefined) {
             diagnostics.push(withHint(error("PXSTORY1310", `${node.name} needs ${what}`, node.span), usage));
             return undefined;
           }
-          const value = argument.value;
-          if (typeof value === "number" || (typeof value === "string" && /^["']/u.test(argument.raw)))
-            return {kind: "literal", value};
-          const parsed = parseStoryValueExpression(argument.raw, knownVariables());
-          if (parsed.error === undefined && parsed.encoded !== undefined) return JSON.parse(parsed.encoded) as unknown;
-          if (/^Unknown game variable/u.test(parsed.error ?? "") && /^[^\s"'()+*\/%<>=!&|-]+$/u.test(argument.raw))
-            return {kind: "literal", value: argument.raw};
-          diagnostics.push(withHint(error("PXSTORY1310", `${node.name} ${what}: ${parsed.error ?? "invalid"}`,
-            argument.span), formulaHint(parsed.error)));
-          return undefined;
+          const encoded = storyValueOperand(argument, knownVariables());
+          if ("error" in encoded) {
+            const line = (node.arguments ?? []).map((other) => other === argument ? `"${argument.raw}"` : other.raw).join(" ");
+            diagnostics.push(withHint(error(encoded.bare ? "PXSTORY1257" : "PXSTORY1310",
+              `${node.name} ${what}: ${encoded.error}`, argument.span),
+              encoded.bare ? `[${node.name} ${line}]` : formulaHint(encoded.error, argument.raw)));
+            return undefined;
+          }
+          if (!accepts.some((type) => typeFits(type, encoded.type))) {
+            const wanted = accepts.map((type) => type === "string" ? "text" : type === "integer" ? "a whole number" : "a number");
+            diagnostics.push(withHint(error("PXSTORY1123", `${node.name} ${what} must be ${wanted.join(" or ")}; ${argument.raw} is ${encoded.type === "list" || encoded.type === "table"
+              ? `a ${encoded.type}` : encoded.type}`, argument.span),
+              accepts.length === 1 && accepts[0] === "string" ? `Write the key in quotes: [${node.name} ${variableName} "key" ...]`
+                : encoded.type === "list" ? `Add its items one by one: [for x in ${argument.raw}] [${node.name} ${variableName} x] [endfor]`
+                : accepts.length === 1 && accepts[0] === "string" ? `Write the key in quotes: "${argument.raw.replace(/^["']|["']$/gu, "")}"`
+                : accepts.includes("string") ? "Write text in quotes or a number" : `round(${argument.raw}) or a whole number such as 1`));
+            return undefined;
+          }
+          return encoded.value;
         };
         const self = {kind: "variable", name: variableName};
         let call: unknown;
@@ -2273,10 +2753,11 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           if (item !== undefined) call = {kind: "call", name: verb === "add" ? "listAdd" : "listRemove", arguments: [self, item]};
         } else {
           const keyArgument = args.get("key") ?? args.get("$1");
-          const key = operand(keyArgument, "a key");
+          const key = operand(keyArgument, "a key", ["string"]);
           const third = args.get(verb === "add" ? "amount" : "value") ?? args.get("$2");
           const value = verb === "remove" ? undefined
-            : verb === "add" && third === undefined ? {kind: "literal", value: 1} : operand(third, "a value");
+            : verb === "add" && third === undefined ? {kind: "literal", value: 1}
+            : operand(third, verb === "add" ? "an amount" : "a value", verb === "add" ? ["integer"] : undefined);
           if (key !== undefined && (verb === "remove" || value !== undefined))
             call = {kind: "call", name: verb === "set" ? "tablePut" : verb === "add" ? "tableAdd" : "tableRemove",
               arguments: verb === "remove" ? [self, key] : [self, key, value]};
@@ -2297,6 +2778,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         else if (game !== undefined && descriptor === undefined)
           diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${variableName}`,
             variableArgumentSpan(node, variableName)), variableHint(variableName)));
+        else if (descriptor?.role === "loop")
+          diagnostics.push(withHint(error("PXSTORY1312", `${variableName} is the [for] loop's variable; it takes each item in turn`,
+            node.span), `Count in another variable: [var ${variableName}_total=0] and [add ${variableName}_total 1]`));
         else if (descriptor !== undefined && descriptor.type !== "integer")
           diagnostics.push(error("PXSTORY1151", `add requires an integer variable: ${variableName}`, node.span));
         else emit(node, "setVariable", {
@@ -2314,7 +2798,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             "PXSTORY1133",
             `Invalid condition expression: ${expression.error ?? "unknown error"}`,
             unknownVariableSpan(node, expression.error, node.arguments?.[0]?.span, node.span),
-          ), formulaHint(expression.error)));
+          ), formulaHint(expression.error, source)));
         } else {
           emit(node, "condition", {expression: expression.encoded});
         }
@@ -2339,7 +2823,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           diagnostics.push(withHint(error("PXSTORY1133",
             `Invalid condition expression: ${expression.error ?? "unknown error"}`,
             unknownVariableSpan(node, expression.error, node.arguments?.[0]?.span, node.span)),
-            formulaHint(expression.error)));
+            formulaHint(expression.error, source)));
         else {
           const sourceId = claimSourceId(node);
           emit(node, "else", {}, node.raw.trim(), sourceId);
@@ -2387,7 +2871,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           diagnostics.push(withHint(error("PXSTORY1133",
             `Invalid loop condition: ${expression.error ?? "unknown error"}`,
             unknownVariableSpan(node, expression.error, node.arguments?.[0]?.span, node.span)),
-            formulaHint(expression.error)));
+            formulaHint(expression.error, source)));
           break;
         }
         emit(node, "label", {target: loop.top}, node.raw.trim(), `${sourceId}/while`);
@@ -2396,25 +2880,33 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       }
       case "for": {
         // [for item in list]: an index from 1 to count(list), the item in
-        // `item` (declared with [var]) each time round; [endfor] closes it.
+        // `item` each time round; [endfor] closes it. The loop makes `item`
+        // itself, for its lines only. Its place and item live where the line
+        // is: in the running subroutine's call (scope "local"), so a call
+        // into the same subroutine has its own, else in the saved game.
         // It lowers to the operations [while] uses.
         const words = (node.arguments ?? []).map((value) => value.raw);
         const sourceId = claimSourceId(node);
-        const loop = {node, top: loopLabel(sourceId, "top"), end: loopLabel(sourceId, "end"),
+        const loop: (typeof loops)[number] = {node, top: loopLabel(sourceId, "top"), end: loopLabel(sourceId, "end"),
           at: nodes.indexOf(node), reads: undefined, ifDepth: conditions.length, kind: "for" as const};
         loops.push(loop);
         const itemName = words[0] === undefined ? undefined : normalizeStoryName(words[0]);
         const listName = words[2] === undefined ? undefined : normalizeStoryName(words[2]);
         if (words.length !== 3 || words[1] !== "in" || itemName === undefined || listName === undefined) {
           diagnostics.push(withHint(error("PXSTORY1311", "[for] is written [for item in list]", node.span),
-            "[var item=\"\"] then [for item in 所持品] ... [endfor]"));
+            "[for item in 所持品] ... [endfor]"));
+          break;
+        }
+        if (!isStoryVariableName(itemName)) {
+          diagnostics.push(withHint(error("PXSTORY1311", `The loop's variable must be a variable name (${itemName})`,
+            node.span), `[for ${storyNameHint(itemName, true)?.match(/write (\S+)$/u)?.[1] ?? "item"} in ${listName}]`));
           break;
         }
         const list = variables.get(listName);
-        const item = variables.get(itemName);
+        const clash = variables.get(itemName);
         if (game !== undefined && list === undefined) {
           diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${listName}`,
-            variableArgumentSpan(node, listName)), variableHint(listName).replace("=0]", "=[]]")));
+            variableArgumentSpan(node, listName)), localElsewhere(listName) ?? variableHint(listName).replace("=0]", "=[]]")));
           break;
         }
         if (list !== undefined && list.type !== "list" && list.type !== "table") {
@@ -2422,47 +2914,60 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             node.span), `Declare it as a list: [var ${listName}=[]]`));
           break;
         }
-        if (game !== undefined && item === undefined) {
-          diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${itemName}`,
-            variableArgumentSpan(node, itemName)), `Declare the loop's variable first: [var ${itemName}=""]`));
+        if (clash !== undefined) {
+          const what = clash.role === "loop" ? "the variable of the [for] loop around this one"
+            : clash.role === "parameter" ? `a parameter of *${labelShown(clash.owner!)}`
+            : clash.role === "local" ? `a [local] of *${labelShown(clash.owner!)}` : "a game variable ([var])";
+          diagnostics.push(withHint(error("PXSTORY1312", `The loop makes its variable ${itemName} itself, but ${itemName} is already ${what}`,
+            variableArgumentSpan(node, itemName)), clash.role === undefined
+            ? `Remove [var ${itemName}=...] (the loop declares it), or name the loop's variable another way: [for ${itemName}_item in ${listName}]`
+            : `Name the loop's variable another way: [for ${itemName}_item in ${listName}]`));
           break;
         }
+        const scope = currentOwner === undefined ? "session" : "local";
         const index = `pxfor.${stableId(sourceId)}`;
         const variable = (name: string) => ({kind: "variable", name});
         // A table's [for] goes through its names (keys), in their order.
         const items = list?.type === "table" ? {kind: "call", name: "keys", arguments: [variable(listName)]}
           : variable(listName);
-        emit(node, "setVariable", {name: index, value: "0", scope: "session", type: "integer"},
+        emit(node, "setVariable", {name: index, value: "0", scope, type: "integer"},
           node.raw.trim(), `${sourceId}/for`);
         emit(node, "label", {target: loop.top}, node.raw.trim(), `${sourceId}/while`);
         emit(node, "condition", {expression: JSON.stringify({kind: "binary", op: "less", left: variable(index),
           right: {kind: "call", name: "count", arguments: [variable(listName)]}})}, node.raw.trim(), sourceId);
         emit(node, "setVariable", {name: index, expression: JSON.stringify({kind: "binary", op: "add",
-          left: variable(index), right: {kind: "literal", value: 1}}), scope: "session", type: "integer"},
+          left: variable(index), right: {kind: "literal", value: 1}}), scope, type: "integer"},
           node.raw.trim(), `${sourceId}/next`);
         emit(node, "setVariable", {name: itemName, expression: JSON.stringify({kind: "call", name: "item",
-          arguments: [items, variable(index)]}),
-          ...(item === undefined ? {} : {scope: item.scope, type: item.type})}, node.raw.trim(), `${sourceId}/item`);
+          arguments: [items, variable(index)]}), scope,
+          ...(list?.type === "table" ? {type: "string"} : {})}, node.raw.trim(), `${sourceId}/item`);
+        loopVariables.push({name: itemName, type: (list?.type === "table" ? "string" : "unknown") as GameVariable["type"],
+          default: "", scope: scope as "session", role: "loop", ...(currentOwner === undefined ? {} : {owner: currentOwner})});
+        loop.variable = itemName;
         break;
       }
       case "endfor":
       case "endwhile": {
+        const closeLoop = (): void => {
+          const closed = loops.pop();
+          if (closed?.variable !== undefined) endedLoopVariables.add(loopVariables.pop()!.name);
+        };
         const loop = loops.at(-1);
         if (loop === undefined || (loop.kind === "for") !== (node.name === "endfor")) {
           diagnostics.push(withHint(error("PXSTORY1290", loop === undefined ? `[${node.name}] closes no loop`
             : `[${node.name}] closes a [${loop.kind}] loop`, node.span),
             loop === undefined ? "Start the loop with [while <condition>] or [for item in list]"
               : `Close it with [end${loop.kind}]`));
-          if (loop !== undefined) loops.pop();
+          if (loop !== undefined) closeLoop();
           break;
         }
         if (conditions.length !== loop.ifDepth) {
           diagnostics.push(withHint(error("PXSTORY1290", "[endwhile] comes before the [endif] of an [if] inside the loop",
             node.span), "Close the [if] with [endif] before [endwhile]"));
-          loops.pop();
+          closeLoop();
           break;
         }
-        loops.pop();
+        closeLoop();
         const sourceId = claimSourceId(node);
         emit(node, "jump", {target: loop.top}, node.raw.trim(), sourceId);
         emit(node, "endCondition", {}, node.raw.trim(), `${sourceId}/endwhile`);

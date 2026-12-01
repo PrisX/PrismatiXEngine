@@ -217,7 +217,9 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     // A line opening with [[, [u], [s], [link=...] or an inline [if]...[/if] is text.
     /^\s*\[(?:\[|\/?[us]\]|\/?link|if\s[^\]]*\].*\[\/if\])/mu.test(source) ||
     // `*name x=1` is a subroutine label with parameters; [return value].
-    /^[^\S\n]*\*[ \t]*[^ \t\n]+[ \t]+[^ \t\n]/mu.test(source) || /^\s*\[return\s+\S/mu.test(source);
+    /^[^\S\n]*\*[ \t]*[^ \t\n]+[ \t]+[^ \t\n]/mu.test(source) || /^\s*\[return\s+\S/mu.test(source) ||
+    // Names are read in NFKC now (`…` is `...`, `ＡＢＣ` is `ABC`).
+    source.split("\n").some((line) => /^\s*[*@]/u.test(line) && line.normalize("NFKC") !== line.normalize("NFC"));
   // Labels became names in any language after the freeze (PXSTORY1010 now
   // reports what isStoryName refuses, with a hint): compared on their own.
   const withoutLabelRule = (diagnostics: readonly {code: string}[]) =>
@@ -389,8 +391,9 @@ test("a choice block holds its options and keeps lines it cannot read as raw ite
   const [choice] = parseStoryCst(fixture("choice-malformed-options")).blocks;
   assert.equal(choice!.kind, "choice");
   const items = choice!.kind === "choice" ? choice!.items : [];
-  // `- no arrow here` is an option without a target (it goes on after the block).
-  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "option", "option", "raw", "option"]);
+  // `- no arrow here` is an option without a target (it goes on after the block);
+  // `- text ->` is an arrow missing its label (L6), not an option.
+  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "option", "raw", "option"]);
   assert.deepEqual(kinds(fixture("choice-unclosed")), ["choice"]);
   assert.deepEqual(kinds(fixture("choice-not-a-block")), ["command", "narration", "command", "command"]);
 });

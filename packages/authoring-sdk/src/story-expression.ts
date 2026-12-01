@@ -418,6 +418,8 @@ class Parser {
     return type === "integer" || type === "number";
   }
 
+  // Text is always quoted: a bare word must name a variable (no word is
+  // read as text because no variable has that name).
   private resolveLegacyStringLiterals(node: ExpressionNode): ExpressionNode {
     if (node.kind === "unary") {
       return {...node, operand: this.resolveLegacyStringLiterals(node.operand)};
@@ -425,24 +427,14 @@ class Parser {
     if (node.kind === "call") {
       return {...node, arguments: node.arguments.map((argument) => this.resolveLegacyStringLiterals(argument))};
     }
-    if (node.kind !== "binary") {
-      if (node.kind === "variable" && node.unresolved) {
-        throw new Error(`Unknown game variable '${node.name}'`);
-      }
-      return node;
+    if (node.kind === "binary") {
+      return {...node, left: this.resolveLegacyStringLiterals(node.left),
+        right: this.resolveLegacyStringLiterals(node.right)};
     }
-    let left = this.resolveChild(node.left, node.right, node.op);
-    let right = this.resolveChild(node.right, left, node.op);
-    left = this.resolveLegacyStringLiterals(left);
-    right = this.resolveLegacyStringLiterals(right);
-    return {...node, left, right};
-  }
-
-  private resolveChild(candidate: ExpressionNode, peer: ExpressionNode, op: BinaryNode["op"]): ExpressionNode {
-    if (candidate.kind !== "variable" || !candidate.unresolved ||
-        !["equal", "not-equal", "less", "less-equal", "greater", "greater-equal"].includes(op) ||
-        peer.valueType !== "string") return candidate;
-    return {kind: "literal", value: candidate.name, valueType: "string"};
+    if (node.kind === "variable" && node.unresolved) {
+      throw new Error(`Unknown game variable '${node.name}'`);
+    }
+    return node;
   }
 }
 

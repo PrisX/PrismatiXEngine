@@ -216,7 +216,7 @@ bool PlayerApp::LoadSlot(int slot) {
     state.playtimeMs = snap->playtimeMs;
     state.runtimeProgram = runtimeProgram;
     if (!RelocalizeRuntimeState(state, runtimeProgram, candidateScript,
-                                m_langTable, m_session->Variables())) {
+                                m_langTable, m_session->Variables(), m_settings.language)) {
         diag::Emit(diag::Diagnostic{
             .severity = diag::Severity::Error,
             .code = "PXSAVE6114",
@@ -283,7 +283,8 @@ bool PlayerApp::LoadSlot(int slot) {
     RuntimeSession::GameState nvlState = state;
     nvlState.backlog = snap->nvlLines;
     if (RelocalizeRuntimeState(nvlState, runtimeProgram, candidateScript,
-                               m_langTable, m_session->Variables()))
+                               m_langTable, m_session->Variables(), m_settings.language,
+                               &state.backlog))
         m_nvlLines = std::move(nvlState.backlog);
     else
         m_nvlLines = snap->nvlLines;
@@ -454,7 +455,7 @@ bool PlayerApp::WriteSaveSlot(const int slot, progress::SaveSnapshot snap) {
 }
 
 bool PlayerApp::ApplyRollback(const RollbackEntry& entry) {
-    const progress::SaveSnapshot& s = entry.snap;
+    const progress::SaveSnapshot& s = entry.checkpoint;
     RuntimeSession::GameState state;
     state.vm = s.vm;
     state.dialogue = s.dialogue;
@@ -525,25 +526,21 @@ bool PlayerApp::ApplyRollback(const RollbackEntry& entry) {
 }
 
 void PlayerApp::RollbackOneLine() {
-    if (m_rollback.size() < 2) {
-        return;  // back() is the line currently on screen
-    }
-    const RollbackEntry target = m_rollback[m_rollback.size() - 2];
-    if (ApplyRollback(target)) m_rollback.pop_back();
+    // The newest entry is the step on screen; an [nw] line and what it
+    // flowed into are one step (RollbackHistory).
+    const RollbackEntry* target = m_rollback.StepBackTarget();
+    if (!target) return;
+    const RollbackEntry copy = *target;
+    if (ApplyRollback(copy)) m_rollback.StepBack();
 }
 
 bool PlayerApp::RollbackToBacklogSequence(const std::uint64_t sequence) {
-    for (std::size_t i = m_rollback.size(); i > 0; --i) {
-        const RollbackEntry& entry = m_rollback[i - 1];
-        if (entry.backlogSequence == sequence) {
-            const RollbackEntry target = entry;
-            if (!ApplyRollback(target)) return false;
-            m_rollback.erase(m_rollback.begin() + static_cast<std::ptrdiff_t>(i),
-                             m_rollback.end());
-            return true;
-        }
-    }
-    return false;  // line is older than the rollback window
+    const auto index = m_rollback.Find(sequence);
+    if (!index) return false;  // line is older than the rollback window
+    const RollbackEntry target = m_rollback[*index];
+    if (!ApplyRollback(target)) return false;
+    m_rollback.TruncateAfter(*index);
+    return true;
 }
 
 }  // namespace px::player

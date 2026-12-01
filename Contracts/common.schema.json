@@ -4,7 +4,8 @@
   "$defs": {
     "uuid": {"type":"string","pattern":"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"},
     "identifier": {"type":"string","minLength":1,"maxLength":256,"pattern":"^[A-Za-z0-9][A-Za-z0-9._-]*$"},
-    "storyName": {"type":"string","minLength":1,"maxLength":256,"pattern":"^(?![^\uFF01-\uFF5E]*[\uFF01-\uFF5E])[\\p{ID_Start}0-9_][\\p{ID_Continue}.\\-]*$"},
+    "storyName": {"type":"string","minLength":1,"maxLength":256,"pattern":"^(?![^\uFF01-\uFF5E]*[\uFF01-\uFF5E])(?!.*[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8])[\\p{ID_Start}0-9_][\\p{ID_Continue}.\\-]*$"},
+    "variableName": {"type":"string","minLength":1,"maxLength":256,"pattern":"^(?![^\uFF01-\uFF5E]*[\uFF01-\uFF5E])(?!.*[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8])[\\p{ID_Start}_][\\p{ID_Continue}]*$"},
     "safePath": {"type":"string","minLength":1,"maxLength":4096,"pattern":"^(?!asset:)(?![A-Za-z]:)(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$"},
     "locale": {"type":"string","minLength":2,"maxLength":35,"pattern":"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"},
     "resourceRef": {

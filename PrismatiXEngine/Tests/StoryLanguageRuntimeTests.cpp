@@ -1,0 +1,671 @@
+// The Story language as the 2026-12 language review settled it, on the
+// Player side: subroutine frames, choice assignments, timed choices through
+// a real load, rollback over [nw], language switches, Play from a line,
+// list display and the SDK's own golden IR run end to end.
+#include "Engine/Audio/AudioEngine.h"
+#include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/Graphics/AssetCache.h"
+#include "Engine/Graphics/Renderer2D.h"
+#include "Engine/IO/VFS.h"
+#include "Engine/Progression/RollbackHistory.h"
+#include "Engine/Progression/SaveResume.h"
+#include "Engine/Progression/SaveSystem.h"
+#include "Engine/SDK/RuntimeIr.h"
+#include "Engine/Session/RuntimeIrAdapter.h"
+#include "Engine/Session/RuntimeSession.h"
+#include "Engine/Session/StoryRelocalize.h"
+#include "Engine/Text/Typography.h"
+#include "Engine/VN/Expression/Expression.h"
+#include "Engine/VN/Runtime/Backlog.h"
+#include "Engine/VN/Runtime/Dialogue.h"
+#include "Engine/VN/Runtime/Stage.h"
+#include "Engine/VN/Runtime/VariableStore.h"
+#include "Engine/VN/Runtime/VM.h"
+
+#include <algorithm>
+#include <cassert>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace {
+
+px::sdk::RuntimeIrOperation Operation(
+    std::string id, std::string kind,
+    std::unordered_map<std::string, std::string> arguments = {}) {
+    return {id, id, 1, std::move(kind), {}, std::move(arguments)};
+}
+
+std::string Greater(const std::string& name, const int value) {
+    return R"({"kind":"binary","op":"greater","left":{"kind":"variable","name":")" + name +
+           R"("},"right":{"kind":"literal","value":)" + std::to_string(value) + "}}";
+}
+
+px::vn::Program Compile(std::vector<px::sdk::RuntimeIrOperation> operations) {
+    px::sdk::RuntimeIrDocument document;
+    document.documentId = "story-syntax";
+    document.committedRevision = 1;
+    document.operations = std::move(operations);
+    px::vn::Program program = px::CompileRuntimeIr(document);
+    for (const auto& error : program.errors) std::cerr << error << '\n';
+    assert(program.errors.empty());
+    return program;
+}
+
+px::sdk::RuntimeIrOperation SetAffection(const int value) {
+    return Operation("set", "setVariable", {{"name", "affection"},
+        {"value", std::to_string(value)}, {"scope", "session"}, {"type", "integer"}});
+}
+
+// Encoded expressions, as the SDK writes them.
+std::string Var(const std::string& name) { return R"({"kind":"variable","name":")" + name + R"("})"; }
+std::string Lit(const long long value) { return R"({"kind":"literal","value":)" + std::to_string(value) + "}"; }
+std::string Text(const std::string& value) { return R"({"kind":"literal","value":")" + value + R"("})"; }
+std::string Bin(const std::string& op, const std::string& left, const std::string& right) {
+    return R"({"kind":"binary","op":")" + op + R"(","left":)" + left + R"(,"right":)" + right + "}";
+}
+std::string Fn(const std::string& name, const std::string& arguments) {
+    return R"({"kind":"call","name":")" + name + R"(","arguments":[)" + arguments + "]}";
+}
+// A JSON string holding `json` (for an argument such as `set`).
+std::string Quoted(const std::string& json) {
+    std::string out = "\"";
+    for (const char c : json) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+
+px::sdk::RuntimeIrOperation Assign(std::string id, std::string name, std::string expression,
+                                   std::string scope, std::string type = {}) {
+    std::unordered_map<std::string, std::string> arguments{{"name", std::move(name)},
+        {"expression", std::move(expression)}, {"scope", std::move(scope)}};
+    if (!type.empty()) arguments["type"] = std::move(type);
+    return Operation(std::move(id), "setVariable", std::move(arguments));
+}
+
+// The SDK's lowering of [for item in list] ... [endfor]: a hidden counter
+// and the loop variable in `scope` ("local" inside a subroutine).
+std::vector<px::sdk::RuntimeIrOperation> ForLoop(const std::string& id, const std::string& item,
+                                                 const std::string& list, const std::string& scope,
+                                                 std::vector<px::sdk::RuntimeIrOperation> body) {
+    const std::string counter = "pxfor." + id;
+    const std::string top = "pxloop." + id + ".top";
+    std::vector<px::sdk::RuntimeIrOperation> operations{
+        Operation(id + "/for", "setVariable", {{"name", counter}, {"value", "0"}, {"scope", scope}, {"type", "integer"}}),
+        Operation(id + "/top", "label", {{"target", top}}),
+        Operation(id, "condition", {{"expression", Bin("less", Var(counter), Fn("count", Var(list)))}}),
+        Assign(id + "/next", counter, Bin("add", Var(counter), Lit(1)), scope, "integer"),
+        Assign(id + "/item", item, Fn("item", Var(list) + "," + Var(counter)), scope),
+    };
+    for (auto& operation : body) operations.push_back(std::move(operation));
+    operations.push_back(Operation(id + "/back", "jump", {{"target", top}}));
+    operations.push_back(Operation(id + "/endfor", "endCondition"));
+    operations.push_back(Operation(id + "/end", "label", {{"target", "pxloop." + id + ".end"}}));
+    return operations;
+}
+
+std::vector<px::sdk::RuntimeIrOperation> Join(std::vector<std::vector<px::sdk::RuntimeIrOperation>> parts) {
+    std::vector<px::sdk::RuntimeIrOperation> all;
+    for (auto& part : parts)
+        for (auto& operation : part) all.push_back(std::move(operation));
+    return all;
+}
+
+}  // namespace
+
+int main() {
+    px::io::VFS vfs;
+    px::audio::AudioEngine audio(vfs);
+    px::graphics::AssetCache assets(nullptr, vfs);
+    px::graphics::Renderer2D renderer(nullptr, assets);
+    px::vn::Stage stage(renderer, assets);
+    px::vn::Dialogue dialogue;
+    px::vn::VariableStore variables;
+    px::vn::Backlog backlog;
+    px::vn::VM vm(vfs, audio, stage, dialogue, variables, backlog);
+    constexpr const char* path = "memory://story-language.pxir";
+
+    // ---- Review wave 3 (Player side) ----
+    const auto line = [](std::string id, std::string text, const bool extend = false) {
+        std::unordered_map<std::string, std::string> arguments{{"text", std::move(text)}};
+        if (extend) arguments["extend"] = "true";
+        return Operation(std::move(id), "narration", std::move(arguments));
+    };
+    const auto indexOf = [](const px::vn::Program& program, const std::string& sourceId) {
+        return static_cast<int>(std::ranges::find_if(program.code, [&](const auto& command) {
+            return command.sourceId == sourceId;
+        }) - program.code.begin());
+    };
+    // The lines a story shows, clicking on (text speed 0).
+    const auto readOn = [&](px::vn::VM& machine, px::vn::Dialogue& shown, int limit = 64) {
+        std::vector<std::string> lines;
+        while (machine.State() == px::vn::VMState::WaitingClick && limit-- > 0) {
+            lines.push_back(shown.State().fullText);
+            machine.OnAdvance();
+        }
+        return lines;
+    };
+    const auto snapshotOf = [&](const px::vn::VMRuntimeState& state) {
+        px::progress::SaveSnapshot save;
+        save.gameId = "wave3";
+        save.packageFingerprint = std::string(64, 'c');
+        save.contentVersion = "v1";
+        save.anchor = {vm.CurrentDocumentId(), vm.CurrentSourceId(), vm.CurrentOperationId()};
+        save.scriptPath = path;
+        save.vm = state;
+        save.pc = state.pc;
+        for (const auto& [name, entry] : variables.Values())
+            if (entry.scope == px::vn::VariableScope::Session) save.typedVariables.emplace(name, entry.value.Clone());
+        const auto parsed = px::progress::ParseSaveEnvelope(*px::progress::SerializeSaveEnvelope(save));
+        assert(parsed);
+        return *parsed;
+    };
+    vm.SetDefaultTextSpeed(0);
+
+    // Finding 1: a choice [set] on a subroutine's parameter (scope local)
+    // compiles and lands in the call's frame; so does [call ... -> r] into
+    // a local of the calling subroutine.
+    {
+        const auto program = Compile({
+            Operation("go", "callFragment", {{"target", "shop"}, {"result", "cost"}, {"resultType", "integer"},
+                {"resultScope", "session"}}),
+            line("paid", "cost {cost}, qty {qty}"),
+            Operation("end", "endStory"),
+            Operation("shop", "label", {{"target", "shop"}, {"params", R"([{"name":"qty","value":"1","type":"integer"}])"}}),
+            Operation("two", "choiceOption", {{"text", "Buy two"},
+                {"set", R"([{"name":"qty","value":"2","scope":"local","type":"integer"}])"}}),
+            Operation("one", "choiceOption", {{"text", "Buy one ({qty})"}}),
+            Operation("inner", "callFragment", {{"target", "double"}, {"args", R"({"n":)" + Var("qty") + "}"},
+                {"result", "qty"}, {"resultType", "integer"}, {"resultScope", "local"}}),
+            Operation("back", "return", {{"expression", Bin("multiply", Var("qty"), Lit(10))}}),
+            Operation("double", "label", {{"target", "double"}, {"params", R"([{"name":"n","value":"0","type":"integer"}])"}}),
+            Operation("twice", "return", {{"expression", Bin("multiply", Var("n"), Lit(2))}}),
+        });
+        variables.Reset(false);
+        variables.SetValue("cost", px::vn::Value(std::int64_t{0}));
+        assert(vm.LoadCompiledProgram(program, path) && vm.State() == px::vn::VMState::WaitingChoice);
+        assert(vm.Choices()[1].text == "Buy one (1)");
+        vm.SelectChoice(0);
+        // qty 2 in the frame, doubled by the inner call into the same local: 40.
+        assert(dialogue.State().fullText == "cost 40, qty {qty}");
+        assert(!variables.GetValue("qty"));
+    }
+
+    // L5 / finding 13: every [call] starts a fresh frame; a plain [call]
+    // neither sees nor changes the caller's locals; a missing target pops
+    // the frame it pushed.
+    {
+        auto program = Compile({
+            Operation("go", "callFragment", {{"target", "outer"}}),
+            Operation("end", "endStory"),
+            Operation("outer", "label", {{"target", "outer"}}),
+            Operation("secret", "setVariable", {{"name", "secret"}, {"value", "1"}, {"scope", "local"}, {"type", "integer"}}),
+            Operation("peek-call", "callFragment", {{"target", "peek"}}),
+            line("outer-line", "outer {secret}"),
+            Operation("lost", "callFragment", {{"target", "outer"}}),
+            line("after-lost", "still {secret}"),
+            Operation("outer-back", "return"),
+            Operation("peek", "label", {{"target", "peek"}}),
+            line("peek-line", "peek {secret}"),
+            Operation("own", "setVariable", {{"name", "secret"}, {"value", "9"}, {"scope", "local"}, {"type", "integer"}}),
+            Operation("peek-back", "return"),
+        });
+        // A cross-script target that has gone missing.
+        const auto lost = static_cast<std::size_t>(indexOf(program, "lost"));
+        for (auto& argument : program.code[lost].args)
+            if (argument.key == "target") argument.value = "Content/Scenario/missing.pxscenario#gone";
+        program.branch[lost] = -1;
+        variables.Reset(false);
+        assert(vm.LoadCompiledProgram(program, path));
+        assert(dialogue.State().fullText == "peek {secret}" && vm.CaptureState().callStack.size() == 2);
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "outer 1");
+        vm.OnAdvance();
+        // The [call] to a label that does not exist went on, its frame gone.
+        assert(dialogue.State().fullText == "still 1" && vm.CaptureState().callStack.size() == 1 &&
+               variables.LocalFrames().size() == 1);
+        // [local] outside any call is a session variable (saved).
+        px::vn::VariableStore top;
+        top.SetValue("x", px::vn::Value(std::int64_t{1}), px::vn::VariableScope::Local);
+        assert(top.Values().at("x").scope == px::vn::VariableScope::Session);
+    }
+
+    // L5: a recursive subroutine with a [for] (its counter and item local)
+    // visits every item at every depth; a save and a rollback inside the
+    // recursion resume exactly.
+    {
+        // *walk d=0 / [for k in kids] / [if d < 1] [call walk d=d+1] [endif] / {d}:{k} / [endfor] / [return]
+        const auto program = Compile(Join({
+            {Operation("go", "callFragment", {{"target", "walk"}, {"args", R"({"d":)" + Lit(0) + "}"}}),
+             line("done", "done"),
+             Operation("end", "endStory"),
+             Operation("walk", "label", {{"target", "walk"}, {"params", R"([{"name":"d","value":"0","type":"integer"}])"}})},
+            ForLoop("w1", "k", "kids", "local", {
+                Operation("w1/if", "condition", {{"expression", Bin("less", Var("d"), Lit(1))}}),
+                Operation("w1/call", "callFragment", {{"target", "walk"}, {"args", R"({"d":)" + Bin("add", Var("d"), Lit(1)) + "}"}}),
+                Operation("w1/endif", "endCondition"),
+                line("w1/line", "{d}:{k}"),
+            }),
+            {Operation("walk-back", "return")},
+        }));
+        const auto start = [&] {
+            variables.Reset(false);
+            variables.SetValue("kids", px::vn::Value(px::VariantArray{px::Variant(std::string("a")), px::Variant(std::string("b"))}));
+            assert(vm.LoadCompiledProgram(program, path));
+        };
+        const std::vector<std::string> expected{"1:a", "1:b", "0:a", "1:a", "1:b", "0:b", "done"};
+        start();
+        assert(readOn(vm, dialogue) == expected);
+        assert(!variables.GetValue("k") && !variables.GetValue("pxfor.w1"));
+        // A save at the third line ("0:a", one call deep), through the save
+        // file, and a checkpoint at the fifth ("1:b", two calls deep).
+        start();
+        vm.OnAdvance();
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "0:a");
+        const auto saved = snapshotOf(vm.CaptureState());
+        assert(saved.vm.callStack.size() == 1 && saved.vm.callStack[0].locals.at("k") == px::Variant(std::string("a")));
+        vm.OnAdvance();
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "1:b" && vm.CaptureState().callStack.size() == 2);
+        const auto checkpoint = vm.CaptureState();
+        const std::vector<std::string> afterCheckpoint{"1:b", "0:b", "done"};
+        assert(readOn(vm, dialogue) == afterCheckpoint);
+        assert(vm.RestoreCompiledState(checkpoint, program, 0));
+        dialogue.SetText("", "1:b", 0, {}, {});
+        assert(readOn(vm, dialogue) == afterCheckpoint);
+        auto loaded = saved;
+        assert(px::progress::PlaceSaveInProgram(program, loaded).kind == px::progress::SaveResumeKind::Exact);
+        assert(vm.RestoreCompiledState(loaded.vm, program, 0));
+        dialogue.SetText("", "0:a", 0, {}, {});
+        assert((readOn(vm, dialogue) == std::vector<std::string>{"0:a", "1:a", "1:b", "0:b", "done"}));
+    }
+
+    // Finding 2: a save at a timed choice whose default=<n> names an option
+    // without a target, loaded the way the Player loads it (save file,
+    // PlaceSaveInProgram, RuntimeSession restore): the countdown goes on and
+    // takes option n.
+    {
+        const auto program = std::make_shared<const px::vn::Program>(Compile({
+            Operation("mood", "setVariable", {{"name", "mood"}, {"value", "0"}, {"scope", "session"}, {"type", "integer"}}),
+            Operation("smile", "choiceOption", {{"text", "Smile"}, {"timeout", "5s"}, {"timeoutOption", "2"},
+                {"set", R"([{"name":"mood","value":"1","scope":"session","type":"integer"}])"}}),
+            Operation("quiet", "choiceOption", {{"text", "Stay quiet"},
+                {"set", R"([{"name":"mood","add":"-1","scope":"session"}])"}}),
+            line("after", "After {mood}"),
+        }));
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        session.VM().SetDefaultTextSpeed(0);
+        assert(session.StartPreparedRuntimeIr(program, path));
+        assert(session.VM().State() == px::vn::VMState::WaitingChoice && session.VM().ChoiceTimer());
+        for (int frame = 0; frame < 4; ++frame) session.Update(0, 0.25f);
+        assert(session.VM().ChoiceTimer()->remainingMs == 4000);
+        auto captured = session.CaptureState();
+        px::progress::SaveSnapshot save;
+        save.gameId = "wave3";
+        save.packageFingerprint = std::string(64, 'c');
+        save.contentVersion = "v1";
+        save.anchor = {session.VM().CurrentDocumentId(), session.VM().CurrentSourceId(), session.VM().CurrentOperationId()};
+        save.scriptPath = path;
+        save.vm = captured.vm;
+        save.pc = captured.vm.pc;
+        save.typedVariables = captured.typedVariables;
+        save.dialogue = captured.dialogue;
+        auto loaded = *px::progress::ParseSaveEnvelope(*px::progress::SerializeSaveEnvelope(save));
+        px::RuntimeSession other({vfs, audio, renderer, assets});
+        other.VM().SetDefaultTextSpeed(0);
+        assert(px::progress::PlaceSaveInProgram(*program, loaded).kind == px::progress::SaveResumeKind::Exact);
+        px::RuntimeSession::GameState state;
+        state.vm = loaded.vm;
+        state.typedVariables = loaded.typedVariables;
+        state.dialogue = loaded.dialogue;
+        state.runtimeProgram = program;
+        assert(other.RestoreState(state, 0));
+        assert(other.VM().State() == px::vn::VMState::WaitingChoice && other.VM().ChoiceTimer() &&
+               other.VM().ChoiceTimer()->option && other.VM().ChoiceTimer()->remainingMs == 4000);
+        for (int frame = 0; frame < 40 && other.VM().State() == px::vn::VMState::WaitingChoice; ++frame)
+            other.Update(0, 0.25f);
+        assert(other.Dialogue().State().fullText == "After -1");
+    }
+
+    // L9: a save at a choice reads each option again from the current Story
+    // by its stable ID: text, condition, target and [set] lines; an option
+    // added before the saved first one is offered too.
+    {
+        const auto version = [&](const bool updated) {
+            std::vector<px::sdk::RuntimeIrOperation> operations{
+                Operation("gold", "setVariable", {{"name", "gold"}, {"value", "5"}, {"scope", "session"}, {"type", "integer"}})};
+            if (updated) operations.push_back(Operation("new", "choiceOption", {{"text", "New"}, {"target", "a"}}));
+            operations.push_back(Operation("a-option", "choiceOption", {{"text", updated ? "Leave [if=0]now[/if]" : "Go"},
+                {"target", "a"}, {"conditions", "[" + Bin("greater", Var("gold"), Lit(3)) + "]"}}));
+            operations.push_back(Operation("b-option", "choiceOption", {{"text", "Pay {=0}"}, {"target", "a"},
+                {"interpolations", "[" + Bin("multiply", Var("gold"), Lit(2)) + "]"},
+                {"condition", Bin(updated ? "greater" : "less", Var("gold"), Lit(3))}}));
+            operations.push_back(Operation("a", "label", {{"target", "a"}}));
+            operations.push_back(line("a-line", "chosen"));
+            return std::make_shared<const px::vn::Program>(Compile(std::move(operations)));
+        };
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        assert(session.StartPreparedRuntimeIr(version(false), path));
+        assert(session.VM().Choices().size() == 1 && session.VM().Choices()[0].text == "Go");
+        px::progress::SaveSnapshot save;
+        save.anchor = {session.VM().CurrentDocumentId(), session.VM().CurrentSourceId(), session.VM().CurrentOperationId()};
+        auto captured = session.CaptureState();
+        save.vm = captured.vm;
+        save.typedVariables = captured.typedVariables;
+        const auto updated = version(true);
+        assert(px::progress::PlaceSaveInProgram(*updated, save).kind == px::progress::SaveResumeKind::Exact);
+        px::RuntimeSession::GameState state;
+        state.vm = save.vm;
+        state.typedVariables = save.typedVariables;
+        state.runtimeProgram = updated;
+        assert(session.RestoreState(state, 0));
+        const auto& offered = session.VM().Choices();
+        assert(offered.size() == 3 && offered[0].text == "New" && offered[1].text == "Leave now" &&
+               offered[2].text == "Pay 10" && offered[2].operationId == "b-option");
+    }
+
+    // Finding 3 / L10: X[nw] and the [extend] line it flows into are one
+    // rollback step, at normal text speed, through the Player's rollback
+    // ring and session restore: rolling back from Y lands before X. A [w]
+    // line rolls back to itself, held at its wait.
+    {
+        const auto program = std::make_shared<const px::vn::Program>(Compile({
+            line("w", "Before."),
+            line("x", "X goes[nw]"),
+            line("y", " on.", true),
+            line("z", "A[w]B"),
+            line("after", "After."),
+        }));
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        session.VM().SetDefaultTextSpeed(28);
+        px::progress::RollbackHistory<px::RuntimeSession::GameState> ring;
+        std::uint64_t seen = 0;
+        std::uint64_t now = 1000;
+        // What PlayerFrame does after each frame.
+        const auto record = [&] {
+            const auto added = session.Backlog().EntriesAfter(seen);
+            if (added.empty()) return;
+            auto checkpoint = session.CaptureState(0, false);
+            const bool flowsOn = checkpoint.dialogue.state.advanceAtEnd;
+            ring.Record(std::move(checkpoint), added.front().sequence, added.back().sequence, flowsOn,
+                        !added.front().isChoice);
+            seen = session.Backlog().LastSequence();
+        };
+        const auto frames = [&](const int count) {
+            for (int frame = 0; frame < count; ++frame) {
+                now += 16;
+                session.Update(now, 0.016f);
+                record();
+            }
+        };
+        // What PlayerApp::RollbackOneLine does.
+        const auto rollback = [&] {
+            const auto* target = ring.StepBackTarget();
+            assert(target);
+            auto state = target->checkpoint;
+            for (const auto& entry : session.Backlog().Entries())
+                if (entry.sequence <= target->backlogSequence) state.backlog.push_back(entry);
+            assert(session.RestoreState(state, now));
+            ring.StepBack();
+            seen = session.Backlog().LastSequence();
+        };
+        assert(session.StartPreparedRuntimeIr(program, path));
+        record();
+        frames(60);
+        assert(session.Dialogue().State().fullText == "Before." && session.Dialogue().Finished());
+        session.Advance();
+        record();
+        frames(120);  // X types, goes on by itself into Y, Y types
+        assert(session.Dialogue().State().fullText == "X goes on." && session.Dialogue().Finished());
+        assert(ring.size() == 2);
+        rollback();
+        frames(240);
+        assert(session.Dialogue().State().fullText == "Before." && session.Dialogue().Finished() &&
+               session.VM().State() == px::vn::VMState::WaitingClick);
+        // On again to the [w] line, then the next; back lands at the [w]
+        // line, which rests at its wait.
+        session.Advance();
+        record();
+        frames(120);
+        session.Advance();
+        record();
+        frames(60);
+        assert(session.Dialogue().State().fullText == "AB" && session.Dialogue().Held());
+        session.Advance();
+        frames(60);
+        session.Advance();
+        record();
+        frames(60);
+        assert(session.Dialogue().State().fullText == "After.");
+        rollback();
+        frames(120);
+        assert(session.Dialogue().State().fullText == "AB" && session.Dialogue().Held() &&
+               session.Dialogue().State().displayText == "A");
+        // Back again from the [w] line: before X, not X.
+        rollback();
+        frames(240);
+        assert(session.Dialogue().State().fullText == "X goes on." && session.Dialogue().Finished());
+        rollback();
+        frames(240);
+        assert(session.Dialogue().State().fullText == "Before.");
+        // A backlog jump to X's entry finds the step X is part of.
+        const auto ringOf = [](std::uint64_t first, std::uint64_t last, bool flows) {
+            px::progress::RollbackHistory<int> history;
+            history.Record(1, 1, 1, false, true);
+            history.Record(2, first, first, flows, true);
+            history.Record(3, last, last, false, true);
+            return history;
+        };
+        const auto grouped = ringOf(2, 3, true);
+        assert(grouped.size() == 2 && grouped.Find(2) == std::optional<std::size_t>(1));
+        assert(ringOf(2, 3, false).size() == 3);
+    }
+
+    // Finding 11: Play from a line past `X[w] more[nw]` / `[extend]Y`: the
+    // message is whole, holds at no [w] and does not go on by itself.
+    {
+        const auto program = Compile({
+            line("x", "X[w] more[nw]"),
+            line("y", "Y", true),
+            Operation("pause", "wait", {{"click", "true"}}),
+            line("z", "Z"),
+        });
+        for (const int speed : {0, 28}) {
+            vm.SetDefaultTextSpeed(speed);
+            assert(vm.LoadCompiledProgramAt(program, path, indexOf(program, "pause")) ==
+                   px::vn::ProgramSeekStatus::Applied);
+            for (int frame = 0; frame < 60; ++frame) vm.Update(5000 + frame * 16, 0.016f);
+            assert(dialogue.State().fullText == "X moreY" && dialogue.State().displayText == "X moreY" &&
+                   !dialogue.Held() && !dialogue.State().advanceAtEnd);
+            assert(vm.State() == px::vn::VMState::WaitingClick && vm.CurrentSourceId() == "pause");
+        }
+        vm.SetDefaultTextSpeed(0);
+    }
+
+    // Finding 15, 16, L12: [[if=0] is text; unknown names and {=N} without
+    // an entry stay as written; a list joins by the language.
+    {
+        variables.Reset(false);
+        assert(vm.LoadCompiledProgram(Compile({line("l", "Show [[if=0] literally {=3} {missing}.")}), path));
+        assert(dialogue.State().fullText == "Show [[if=0] literally {=3} {missing}.");
+        px::vn::VariableStore listed;
+        listed.SetValue("L", px::vn::Value(px::VariantArray{px::Variant(std::string("a")), px::Variant(std::string("b"))}));
+        listed.SetValue("ring", px::vn::Value(px::VariantArray{px::Variant(std::string("Lily’s ring")), px::Variant(std::string("5€"))}));
+        listed.SetTextLocale("en-US");
+        assert(listed.Substitute("{L}") == "a, b" && listed.Substitute("{ring}") == "Lily’s ring, 5€");
+        listed.SetTextLocale("ja-JP");
+        assert(listed.Substitute("{L}") == "a、b");
+        listed.SetTextLocale("zh_TW");
+        assert(listed.Substitute("{L}") == "a、b");
+        listed.SetTextLocale("ko-KR");
+        assert(listed.Substitute("{L}") == "a, b");
+        // The adapter takes conditions and interpolations on options too,
+        // and refuses malformed ones.
+        px::sdk::RuntimeIrDocument bad;
+        bad.documentId = "bad-interpolations";
+        bad.operations = {Operation("x", "choiceOption", {{"text", "{=0}"}, {"interpolations", "{}"}})};
+        assert(!px::CompileRuntimeIr(bad).errors.empty());
+    }
+
+    // Finding 9 / L11 / L12: a language switch rebuilds the line on screen
+    // with its inline [if]s and {=N}, an [extend]ed message from all its
+    // parts, the backlog per part, choices with their [if]s, and lists with
+    // the new language's separator.
+    {
+        const std::string countL = "[" + Fn("count", Var("L")) + "]";
+        const std::string isBig = "[" + Bin("greater", Var("gold"), Lit(3)) + "]";
+        const auto program = [&](const bool japanese) {
+            return std::make_shared<const px::vn::Program>(Compile({
+                Operation("first", "narration", {{"text", japanese ? "あ[if=0]はい[else]いいえ[/if] {L}[nw]"
+                                                                   : "A [if=0]yes[else]no[/if] {L}[nw]"},
+                    {"conditions", isBig}}),
+                Operation("second", "narration", {{"text", japanese ? "+{=0}件" : " +{=0}"}, {"extend", "true"},
+                    {"interpolations", countL}}),
+                Operation("pick", "choiceOption", {{"text", japanese ? "[if=0]買う[/if]" : "[if=0]Buy[/if]"},
+                    {"conditions", isBig}, {"target", "end"}}),
+                Operation("end", "label", {{"target", "end"}}),
+            }));
+        };
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        session.VM().SetDefaultTextSpeed(0);
+        session.Variables().SetTextLocale("en-US");
+        session.Variables().SetValue("gold", px::vn::Value(std::int64_t{5}));
+        session.Variables().SetValue("L", px::vn::Value(px::VariantArray{px::Variant(std::string("a")), px::Variant(std::string("b"))}));
+        assert(session.StartPreparedRuntimeIr(program(false), path, false));
+        session.Update(100, 0.016f);
+        assert(session.Dialogue().State().fullText == "A yes a, b +2");
+        session.Advance();
+        assert(session.VM().State() == px::vn::VMState::WaitingChoice && session.VM().Choices()[0].text == "Buy");
+        // The message as it was before the choice, rebuilt in Japanese.
+        auto state = session.CaptureState();
+        state.vm.state = px::vn::VMState::WaitingClick;
+        state.vm.choices.clear();
+        state.vm.pc = indexOf(*state.runtimeProgram, "second") + 1;
+        assert(px::RelocalizeRuntimeState(state, program(true), path, {}, session.Variables(), "ja-JP"));
+        assert(state.dialogue.state.fullText == "あはい a、b+2件" && state.dialogue.state.finished &&
+               !state.dialogue.state.advanceAtEnd);
+        assert(state.backlog.size() == 2 && state.backlog[0].text == "あはい a、b" &&
+               state.backlog[1].text == "+2件" && state.backlog[1].continues);
+        // The choice itself, through the session's restore, in Japanese.
+        auto atChoice = session.CaptureState();
+        assert(px::RelocalizeRuntimeState(atChoice, program(true), path, {}, session.Variables(), "ja-JP"));
+        assert(atChoice.vm.choices[0].text == "買う");
+        session.Variables().SetTextLocale("ja-JP");
+        assert(session.RestoreState(atChoice, 200));
+        assert(session.VM().Choices()[0].text == "買う");
+        // A translation goes through the same pipeline as the source text.
+        px::vn::Command translated;
+        translated.type = "say";
+        translated.sourceId = "t";
+        translated.args = {{"value", "x"}, {"textId", "t"}};
+        assert(px::LocalizedCommandText(translated, "value", {{"t", "{gold}枚 {{"}}, session.Variables()) == "5枚 {");
+    }
+
+    // A [for] over 10,000 items runs to the end without copying the list on
+    // every pass (finding 12): the time is printed for the record.
+    {
+        px::VariantArray numbers;
+        for (int index = 1; index <= 10'000; ++index) numbers.push_back(px::Variant(std::int64_t{index}));
+        variables.Reset(false);
+        variables.SetValue("numbers", px::vn::Value(std::move(numbers)));
+        variables.SetValue("total", px::vn::Value(std::int64_t{0}));
+        auto operations = ForLoop("big", "n", "numbers", "session",
+            {Assign("big/add", "total", Bin("add", Var("total"), Var("n")), "session", "integer")});
+        operations.push_back(Operation("big/done", "narration", {{"text", "total {total}"}}));
+        const auto program = Compile(std::move(operations));
+        vm.SetDefaultTextSpeed(0);
+        const auto started = std::chrono::steady_clock::now();
+        (void)vm.LoadCompiledProgram(program, path);
+        int frames = 1;
+        for (; vm.State() == px::vn::VMState::Running && frames < 1000; ++frames) vm.Update(0, 0.016f);
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started);
+        assert(dialogue.State().fullText == "total 50005000");
+        std::cout << "10,000-item [for]: " << elapsed.count() << " ms over " << frames << " frame(s)\n";
+        vm.SetDefaultTextSpeed(28);
+    }
+
+    // Finding 1 (end to end): the authoring SDK's own output for every new
+    // construct (Contracts/fixtures/story-language-golden.pxir, which a
+    // TypeScript test keeps equal to what compileStory writes) loads through
+    // CompileRuntimeIr and plays: names in NFKC, [w]/[nw]/[extend]/[wait],
+    // literal brackets, inline [if], lists and tables with {…} values and a
+    // [for], a subroutine with a choice [set] on its parameter, a recursive
+    // subroutine with a [for], choice text with markup and values, and a
+    // timed choice whose default names an option without a target, saved
+    // and loaded through PlaceSaveInProgram.
+    {
+        std::ifstream file(PRISMATIX_STORY_LANGUAGE_GOLDEN_IR_PATH, std::ios::binary);
+        assert(file.good());
+        std::ostringstream text;
+        text << file.rdbuf();
+        const auto parsed = px::sdk::ParseRuntimeIr(text.str());
+        for (const auto& diagnostic : parsed.diagnostics) std::cerr << diagnostic.code << ' ' << diagnostic.message << '\n';
+        assert(parsed.Valid());
+        px::vn::Program compiled = px::CompileRuntimeIr(parsed.document);
+        for (const auto& error : compiled.errors) std::cerr << error << '\n';
+        assert(compiled.errors.empty());
+        const auto program = std::make_shared<const px::vn::Program>(std::move(compiled));
+        const auto text_ = [](const char* value) { return px::vn::Value(std::string(value)); };
+        variables.Reset(false);
+        variables.SetTextLocale("ja-JP");
+        variables.SetValue("所持品", px::vn::Value(px::VariantArray{}));
+        variables.SetValue("回数", px::vn::Value(px::VariantObject{}));
+        variables.SetValue("名前", text_("湊"));
+        variables.SetValue("好感度", px::vn::Value(std::int64_t{0}));
+        variables.SetValue("値段", px::vn::Value(std::int64_t{0}));
+        variables.SetValue("kids", px::vn::Value(px::VariantArray{px::Variant(std::string("a")), px::Variant(std::string("b"))}));
+        variables.SetValue("HP", px::vn::Value(std::int64_t{3}));
+        vm.SetDefaultTextSpeed(0);
+        assert(vm.LoadCompiledProgram(program, path));
+        std::vector<std::string> shown = readOn(vm, dialogue);
+        const auto saw = [&shown](const std::string& wanted) {
+            return std::ranges::any_of(shown, [&wanted](const std::string& line) {
+                return line.find(wanted) != std::string::npos; });
+        };
+        assert(saw("こんにちは、湊。HPは3。"));
+        assert(saw("待って……なんでもない。そう言って笑った。"));
+        assert(saw("Press [[Enter]; {名前} is text."));
+        assert(saw("ふつうです。"));
+        assert(saw("持ち物は薬草、古い鍵、2個、最初は薬草。"));
+        assert(saw("薬草を確かめた。"));
+        assert(saw("古い鍵を確かめた。"));
+        // In the subroutine: its choice sets its own parameter.
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.Choices().size() == 2 &&
+               vm.Choices()[0].text == "まける");
+        vm.SelectChoice(0);
+        shown = readOn(vm, dialogue);
+        assert(!shown.empty() && shown.front() == "値段は120。");
+        const std::vector<std::string> walked{"1:a", "1:b", "0:a", "1:a", "1:b", "0:b"};
+        assert(std::vector<std::string>(shown.begin() + 1, shown.end()) == walked);
+        assert(!variables.GetValue("個数") && !variables.GetValue("単価") && !variables.GetValue("k"));
+        // Option text with markup and a value, worked out when shown.
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.Choices().size() == 2);
+        assert(vm.Choices()[0].text == "[b]買う[/b]（240）");
+        vm.SelectChoice(1);
+        assert(readOn(vm, dialogue) == std::vector<std::string>{"どうする？"});
+        // The timed choice, saved and loaded the way the Player does.
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.ChoiceTimer() && vm.ChoiceTimer()->option);
+        auto loaded = snapshotOf(vm.CaptureState());
+        assert(px::progress::PlaceSaveInProgram(*program, loaded).kind == px::progress::SaveResumeKind::Exact);
+        assert(vm.RestoreCompiledState(loaded.vm, program, 0));
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.ChoiceTimer() && vm.ChoiceTimer()->option);
+        for (int frame = 0; frame < 80 && vm.State() == px::vn::VMState::WaitingChoice; ++frame) vm.Update(0, 0.25f);
+        assert(dialogue.State().fullText == "後で-1、湊さん。");
+        variables.SetTextLocale("");
+        vm.SetDefaultTextSpeed(28);
+    }
+
+    std::cout << "Story language runtime tests passed\n";
+    return 0;
+}

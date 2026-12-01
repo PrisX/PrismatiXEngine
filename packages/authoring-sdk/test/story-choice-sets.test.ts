@@ -74,3 +74,33 @@ test("the syntax keeps assignment lines and prints options without a target", ()
   assert.equal(formatStoryChoiceOption(block.items[2]!.option!), "- b");
   assert.equal(formatStoryChoiceOption({text: "c", target: "", condition: "x > 1"}), "- c -> if x > 1");
 });
+
+test("L6/finding 5: an arrow typo in an option is an error with the line as it should be", () => {
+  for (const [line, arrow] of [["- Go => shop", "=>"], ["- Go → shop", "→"], ["- Go - > shop", "- >"],
+    ["- 行く ー＞ shop", "ー＞"], ["- 行く ＞ shop", "＞"], ["- Go −> shop", "−>"]] as const) {
+    const found = compile(`[choice]\n${line}\n[endchoice]\nafter\n*shop\n[end]\n`).diagnostics[0]!;
+    assert.equal(found.code, "PXSTORY1240", line);
+    assert.match(found.message, new RegExp(`^${arrow.replace(/[.*+?^${}()|[\]\-]/gu, "\$&")} is not the arrow`, "u"), line);
+    assert.match(found.hint ?? "", / -> shop/u, line);
+  }
+  const missing = compile("[choice]\n- Go ->\n[endchoice]\n").diagnostics[0]!;
+  assert.equal(missing.code, "PXSTORY1240");
+  assert.match(missing.hint ?? "", /^- Go -> label, or - Go \(without ->\)/u);
+  // `->` written without a space still works; a quoted text may hold an arrow.
+  assert.equal(compile("[choice]\n- Go ->shop\n- \"A → B\"\n[endchoice]\n*shop\n[end]\n").valid, true);
+});
+
+test("finding 19: first mistakes get the spelling to write", () => {
+  const first = (source: string) => compile(source).diagnostics.find(({severity}) => severity === "error")!;
+  const local = first("[end]\n*s\n[local x]\n[return]\n");
+  assert.equal(local.code, "PXSTORY1250");
+  assert.match(local.hint ?? "", /\[local x=0\]/u);
+  const end = first("[jump end]\n");
+  assert.equal(end.code, "PXSTORY1118");
+  assert.match(end.hint ?? "", /\[end\] ends the story/u);
+  // A label may share a command's name.
+  assert.equal(compile("[jump if]\n*if\n[end]\n").valid, true);
+  const twice = first("[end]\n*s n=1\n[local n=\"x\"]\n[return]\n");
+  assert.equal(twice.code, "PXSTORY1322");
+  assert.match(twice.hint ?? "", /n2/u);
+});

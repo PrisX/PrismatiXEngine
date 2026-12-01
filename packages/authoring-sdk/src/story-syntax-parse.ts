@@ -483,7 +483,12 @@ export function splitStoryChoiceCondition(source: string):
  * `if <expression>` after the target. Quote the text (`- "a -> b" -> x`)
  * when it contains `->`.
  */
-export function readStoryChoiceOption(trimmed: string): StoryChoiceOptionSyntax | {readonly error: string} {
+// Arrows that look like `->` but are not (`=>`, `→`, `- >`, full-width and
+// long-vowel forms), before one word at the end of an option line.
+const lookalikeArrow = /\s*(=>|⇒|→|➡|➔|- +>|ー\s*[＞>]|[－−‐–—]\s*[＞>]|[-－]\s*＞|＞)\s*([^\s"'=<>＞→⇒➡➔]+)\s*$/u;
+
+export function readStoryChoiceOption(trimmed: string):
+  StoryChoiceOptionSyntax | {readonly error: string; readonly hint?: string} {
   if (!trimmed.startsWith("-")) return {error: "A [choice] block holds `- text -> label` lines"};
   const body = trimmed.slice(1).trimStart();
   const bodyStart = trimmed.length - body.length;
@@ -507,6 +512,13 @@ export function readStoryChoiceOption(trimmed: string): StoryChoiceOptionSyntax 
       if (trimmed.startsWith("->")) return {error: "A choice option needs text before ->"};
       text = body.trim();
       if (text.length === 0) return {error: "A choice option needs text: `- text -> label` or `- text`"};
+      // `- Go => shop`: a typo for the arrow, not text that goes on after the block.
+      const typo = lookalikeArrow.exec(text);
+      if (typo !== null) {
+        const shown = text.slice(0, typo.index).trim();
+        return {error: `${typo[1]!.trim()} is not the arrow of a choice option; write -> (a hyphen and >)`,
+          hint: `- ${shown || "text"} -> ${typo[2]!}   (quote the text if ${typo[1]!.trim()} is part of it: - "${text}")`};
+      }
       return {text, bodyStart, arrow: body.length, target: "", restStart: bodyStart + body.length, rest: "",
         targetTokens: [], condition: undefined, disabled: false, reason: undefined};
     }
@@ -515,6 +527,9 @@ export function readStoryChoiceOption(trimmed: string): StoryChoiceOptionSyntax 
   if (text.length === 0) return {error: "A choice option needs text before ->"};
   const after = body.slice(arrow + 2);
   const rest = after.trimStart();
+  if (rest.length === 0)
+    return {error: "-> needs the label to go to after it",
+      hint: `- ${text} -> label, or - ${text} (without ->) to go on after the choice`};
   const restStart = bodyStart + arrow + 2 + after.length - rest.length;
   // `if` starts the condition, which runs to the end of the line.
   const condition = /(?:^|\s)if\s+(\S.*)$/u.exec(rest);

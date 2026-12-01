@@ -34,6 +34,9 @@ void VM::CollectChoices() {
     m_choices.clear();
     m_choiceTimeout.reset();
     m_skipChoiceFrame = false;
+    // What the generator was before the options drew (a random condition or
+    // {=N}): asking them again from there repeats the same draws.
+    const std::uint64_t randomBefore = m_randomState;
     const Program& program = *m_program;
     const auto& code = program.code;
     int i = m_pc;
@@ -66,7 +69,8 @@ void VM::CollectChoices() {
                                       : EvaluateExpression(*code[index].FindTyped("condition"), code[index]));
             const bool greyed = !offered && ops.Text(K::otherwise) == "disabled";
             if (offered || greyed) {
-                Choice choice{FilterText(m_vars.Substitute(ops.Text({K::text, K::value})), ops.Text(K::textId)),
+                // The translation, then inline [if]s, then {…}, as for a line.
+                Choice choice{ShowText(FilterText(ops.Text({K::text, K::value}), ops.Text(K::textId)), code[index]),
                               ops.Text(K::target), code[index].sourceId, code[index].operationId};
                 if (greyed) {
                     choice.disabled = true;
@@ -89,6 +93,36 @@ void VM::CollectChoices() {
         break;
     }
     m_choiceTimeout = std::move(timeout);
+    m_choiceRandomState = m_randomState != randomBefore ? std::optional(randomBefore) : std::nullopt;
+}
+
+void VM::RefreshPendingChoice() {
+    // A save or checkpoint at a choice keeps the options it offered. Asked
+    // again from the program that runs now (by the options' stable IDs, from
+    // the start of the block), each option's text, condition, greyed-out
+    // state and reason, target and [set] lines are the current Story's, for
+    // the variables as loaded. Draws repeat from where the options first drew.
+    if (m_state != VMState::WaitingChoice || m_pc < 0 ||
+        m_pc >= static_cast<int>(m_program->code.size()) ||
+        m_program->code[static_cast<std::size_t>(m_pc)].opcode != CommandOpcode::Choice)
+        return;
+    const auto saved = m_choiceTimeout;
+    const bool skipFrame = m_skipChoiceFrame;
+    if (m_choiceRandomState) m_randomState = *m_choiceRandomState;
+    CollectChoices();
+    m_skipChoiceFrame = skipFrame;
+    // The countdown keeps the time it had; a choice that is timed only now
+    // starts its own.
+    if (saved && m_choiceTimeout) m_choiceTimeout->remainingMs = std::min(saved->remainingMs, m_choiceTimeout->totalMs);
+    // Nothing left to pick (and no countdown): the story goes on after the
+    // choice, as when it is first reached.
+    if (!AnyChoiceSelectable() && !(m_choiceTimeout && m_choiceTimeoutsEnabled)) {
+        m_choices.clear();
+        m_choiceTimeout.reset();
+        m_choiceRandomState.reset();
+        SkipChoiceBlock();
+        m_state = VMState::Running;
+    }
 }
 
 bool VM::AnyChoiceSelectable() const {

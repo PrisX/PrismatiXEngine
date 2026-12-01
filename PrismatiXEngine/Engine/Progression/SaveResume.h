@@ -46,9 +46,10 @@ struct SaveResume {
 // ships now, by the save's stable line identity instead of its instruction
 // index (an update moves every index after an edit).
 //
-// Exact: the saved anchor is found; the VM resumes there as it was, with a
-// pending choice's options and the fragment call stack checked against the
-// current program. Otherwise, or when those no longer fit, the save resumes
+// Exact: the saved anchor is found; the VM resumes there as it was, with the
+// fragment call stack checked against the current program. A pending choice
+// resumes at the start of its block; restoring it (RuntimeSession, or
+// VM::RefreshPendingChoice) asks its options again from the current program. Otherwise, or when those no longer fit, the save resumes
 // at an earlier safe point (see SaveResumeKind): `snapshot` is changed to
 // start running from there with no line on screen, no pending choice, timer,
 // voice, call stack or extension await. Variables, read flags, the Stage,

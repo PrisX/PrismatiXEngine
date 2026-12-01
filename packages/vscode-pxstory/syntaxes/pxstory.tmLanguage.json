@@ -41,10 +41,26 @@
         {"include": "#numbers"},
         {"include": "#constants"},
         {"include": "#macro-parameter"},
-        {"match": "==|!=|<=|>=|<|>|&&|\\|\\||!", "name": "keyword.operator.comparison.pxstory"},
-        {"match": "[()]", "name": "punctuation.section.parens.pxstory"},
-        {"match": "[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}.]*", "name": "variable.other.pxstory"}
+        {"include": "#expression"}
       ]
+    },
+    "expression": {
+      "patterns": [
+        {"match": "==|!=|<=|>=|<|>|&&|\\|\\||!", "name": "keyword.operator.comparison.pxstory"},
+        {"match": "[-+*/%]", "name": "keyword.operator.arithmetic.pxstory"},
+        {"match": "[(),]", "name": "punctuation.section.parens.pxstory"},
+        {"match": "(?<![\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}])(?:random|chance|min|max|abs|floor|ceil|round|count|has|item|get|keys|pick)(?=\\s*\\()", "name": "support.function.pxstory"},
+        {"match": "[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}]*", "name": "variable.other.pxstory"}
+      ]
+    },
+    "interpolation": {
+      "match": "(\\{)(?!\\{)([^{}]*)(\\})",
+      "name": "meta.interpolation.pxstory",
+      "captures": {
+        "1": {"name": "punctuation.definition.interpolation.begin.pxstory"},
+        "2": {"patterns": [{"include": "#strings"}, {"include": "#numbers"}, {"include": "#constants"}, {"include": "#expression"}]},
+        "3": {"name": "punctuation.definition.interpolation.end.pxstory"}
+      }
     },
     "macro-command": {
       "begin": "^\\s*(\\[)\\s*(macro)(?=[\\s\\]])\\s*([^\\s\\]]+)?",
@@ -195,6 +211,7 @@
           "match": "\\[\\[|\\{\\{",
           "name": "constant.character.escape.bracket.pxstory"
         },
+        {"include": "#interpolation"},
         {
           "match": "(\\[)(/?)(b|i|u|s|br|else)(\\])",
           "name": "meta.tag.inline.pxstory",

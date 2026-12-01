@@ -183,12 +183,12 @@ function story(locale, version) {
   op("choice.long", `[choice text="${text.long}" goto=long-night]`);
   out.push("[choice.wait]", "");
   op("walk", "*walk");
-  op("walk.set", `[set ${choice}=walk]`);
+  op("walk.set", `[set ${choice}="walk"]`);
   op("walk.line", text.walked);
   op("walk.jump", "[jump target=ending]");
   out.push("");
   op("long", "*long-night");
-  op("long.set", `[set ${choice}=long-night]`);
+  op("long.set", `[set ${choice}="long-night"]`);
   for (let page = 1; page <= pages; page += 1) op(`long.page.${page}`, text.page(page));
   op("long.jump", "[jump target=ending]");
   out.push("");

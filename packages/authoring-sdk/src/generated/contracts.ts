@@ -702,7 +702,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       "storyName": {
         "maxLength": 256,
         "minLength": 1,
-        "pattern": "^(?![^！-～]*[！-～])[\\p{ID_Start}0-9_][\\p{ID_Continue}.\\-]*$",
+        "pattern": "^(?![^！-～]*[！-～])(?!.*[­͏؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￸])[\\p{ID_Start}0-9_][\\p{ID_Continue}.\\-]*$",
         "type": "string"
       },
       "track": {
@@ -784,6 +784,12 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       },
       "uuid": {
         "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+        "type": "string"
+      },
+      "variableName": {
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^(?![^！-～]*[！-～])(?!.*[­͏؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￸])[\\p{ID_Start}_][\\p{ID_Continue}]*$",
         "type": "string"
       }
     },
@@ -2685,7 +2691,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "type": "string"
             },
             "name": {
-              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/variableName"
             },
             "scope": {
               "enum": [

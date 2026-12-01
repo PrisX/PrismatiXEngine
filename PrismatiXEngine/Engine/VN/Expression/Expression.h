@@ -57,7 +57,9 @@ struct Expression {
     [[nodiscard]] static Expression Call(std::string function, std::vector<Expression> arguments);
 };
 
-using VariableResolver = std::function<std::optional<Value>(std::string_view)>;
+// Where a variable's value is kept, or null when there is no such variable.
+// The evaluator reads it in place and copies only what it returns.
+using VariableResolver = std::function<const Value*(std::string_view)>;
 
 // What the functions that are not pure need. `nextRandom` returns 64 random
 // bits for random() and chance(); left empty, those calls fail (PXEXPR7224).

@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 
 import {fnv1a64 as stableId} from "./fnv1a64.js";
 import {isSafeResourcePath} from "./resources.js";
-import {normalizeStoryName, storyNameHint} from "./story-names.js";
+import {isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter} from "./story-names.js";
 import type {AuthoringDiagnostic, StoryArgument, StoryDocument, StoryNode} from "./types.js";
 
 /**
@@ -22,8 +22,6 @@ import type {AuthoringDiagnostic, StoryArgument, StoryDocument, StoryNode} from 
 // Names in any language (story-names.ts): a macro name has no `.` (commands
 // with dots are built-in families), a parameter neither `.` nor `-`.
 const macroNamePattern = /^[\p{ID_Start}][\p{ID_Continue}-]*$/u;
-const parameterPattern = /^[\p{ID_Start}_][\p{ID_Continue}]*$/u;
-const fullwidthAscii = /[！-～]/u;
 const maximumDepth = 16;
 const maximumMacroFiles = 64;
 
@@ -120,7 +118,7 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
     const nameArgument = node.arguments?.find((argument) => argument.name === undefined);
     const written = nameArgument === undefined ? undefined : text(nameArgument);
     const name = written === undefined ? undefined : normalizeStoryName(written);
-    if (name === undefined || !macroNamePattern.test(name) || fullwidthAscii.test(name)) {
+    if (name === undefined || !macroNamePattern.test(name) || storyNameInvisibleCharacter(name) !== undefined) {
       diagnostics.push({...issue("PXSTORY1191", "macro needs a name: letters and digits of any language, _ and -", node),
         hint: name === undefined ? "[macro name param other=default] ... [endmacro]"
           : storyNameHint(name) ?? "Start the name with a letter and leave out ."});
@@ -140,10 +138,11 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
       if (argument === nameArgument) continue;
       const writtenParameter = argument.name ?? text(argument);
       const parameter = writtenParameter === undefined ? undefined : normalizeStoryName(writtenParameter);
-      if (parameter === undefined || !parameterPattern.test(parameter) || fullwidthAscii.test(parameter) ||
+      if (parameter === undefined || !isStoryVariableName(parameter) ||
           parameters.some((existingParameter) => existingParameter.name === parameter)) {
-        diagnostics.push(issue("PXSTORY1192",
-          `macro ${name} parameter ${argument.raw} must be a unique identifier`, node));
+        diagnostics.push({...issue("PXSTORY1192",
+          `macro ${name} parameter ${argument.raw} must be a unique identifier`, node),
+          ...(parameter === undefined || isStoryVariableName(parameter) ? {} : {hint: storyNameHint(parameter, true)!})});
         valid = false;
         continue;
       }

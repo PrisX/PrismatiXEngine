@@ -337,6 +337,28 @@ std::optional<vn::Expression> ParseRuntimeExpression(const std::string_view text
                       : std::nullopt;
 }
 
+// A line's or an option's text expressions: `conditions` (Story inline
+// [if x], read as [if=N]) and `interpolations` (Story {=N}), each a JSON list
+// of at most 1024 encoded expressions. False when one is malformed.
+template <typename AnyOperation>
+bool TextExpressions(const AnyOperation& operation, vn::Command& command) {
+    for (const char* name : {"conditions", "interpolations"}) {
+        const std::string_view text = Argument(operation, name);
+        if (text.empty()) continue;
+        const nlohmann::json list = ParseJson(text);
+        if (!list.is_array() || list.size() > 1024) return false;
+        VariantArray expressions;
+        expressions.reserve(list.size());
+        for (const auto& item : list) {
+            const auto expression = ParseRuntimeExpression(item.dump());
+            if (!expression) return false;
+            expressions.push_back(vn::ExpressionToValue(*expression));
+        }
+        command.typedArgs[std::string(name)] = Variant(std::move(expressions));
+    }
+    return true;
+}
+
 std::string DurationMilliseconds(const std::string_view value) {
     std::string_view number = value;
     double scale = 1.0;
@@ -502,28 +524,24 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             AddArgument(command, "face", Take(operation, "face"));
             // Story [extend]: goes on in the message on screen.
             AddArgument(command, "extend", Take(operation, "extend"));
-            // Story [if x]...[/if] in the line: `[if=N]` reads conditions[N].
-            if (const std::string_view conditions = Argument(operation, "conditions"); !conditions.empty()) {
-                const nlohmann::json list = ParseJson(conditions);
-                VariantArray expressions;
-                bool valid = list.is_array() && list.size() <= 1024;
-                for (const auto& item : valid ? list : nlohmann::json::array()) {
-                    const auto expression = ParseRuntimeExpression(item.dump());
-                    if (!expression) { valid = false; break; }
-                    expressions.push_back(vn::ExpressionToValue(*expression));
-                }
-                if (!valid) {
-                    adapterErrors.push_back("invalid text conditions at Runtime IR operation " +
-                                            std::to_string(index));
-                    continue;
-                }
-                command.typedArgs["conditions"] = Variant(std::move(expressions));
+            // Story [if x]...[/if] in the line (`[if=N]` reads conditions[N])
+            // and {=N} (interpolations[N]).
+            if (!TextExpressions(operation, command)) {
+                adapterErrors.push_back("invalid text conditions or interpolations at Runtime IR operation " +
+                                        std::to_string(index));
+                continue;
             }
             AddArgument(command, "textId", std::string(operation.sourceId));
         } else if (operation.kind == "choiceOption") {
             command.type = "choice";
             AddArgument(command, "text", Take(operation, "text"));
             AddArgument(command, "textId", std::string(operation.sourceId));
+            // Inline [if]s and {=N} in the option's text, as in a line.
+            if (!TextExpressions(operation, command)) {
+                adapterErrors.push_back("invalid text conditions or interpolations at Runtime IR operation " +
+                                        std::to_string(index));
+                continue;
+            }
             AddArgument(command, "target", LabelTarget(Argument(operation, "target")));
             // An optional condition hides the option while it is false.
             if (const auto condition = operation.arguments.find("condition");
@@ -569,7 +587,9 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                     assignment["name"] = Variant(entry["name"].get<std::string>());
                     const std::string scope = entry.value("scope", std::string("session"));
                     const std::string type = entry.value("type", std::string{});
-                    if (scope != "session" && scope != "profile") { valid = false; break; }
+                    // "local": a parameter or [local] of the subroutine the
+                    // choice is in.
+                    if (scope != "session" && scope != "profile" && scope != "local") { valid = false; break; }
                     assignment["scope"] = Variant(scope);
                     if (!type.empty()) assignment["type"] = Variant(type);
                     if (entry.contains("expression") && entry["expression"].is_string()) {

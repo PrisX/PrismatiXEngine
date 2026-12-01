@@ -1,0 +1,64 @@
+; Every Story construct the language review settled, compiled by the authoring
+; SDK into story-language-golden.pxir; PrismatiXContractTests runs that IR.
+[var 所持品=[]]
+[var 回数={}]
+[var 名前="湊"]
+[var 好感度=0]
+[var 値段=0]
+[var kids=["a", "b"]]
+[var ＨＰ=3]
+*開始
+@湊 こんにちは、{名前}。HPは{HP}。
+待って[w]……なんでもない。[nw]
+[extend]そう言って笑った。
+[wait]
+Press [[Enter]; {{名前} is text. [u]下線[/u] [s]取り消し[/s] [link=tips:蒼月]蒼月[/link]
+[if 好感度 > 0]好き[else]ふつう[/if]です。
+[list.add 所持品 "薬草"]
+[list.add 所持品 "古い鍵"]
+[table.add 回数 "会話"]
+[table.set 回数 "ルート" 2]
+持ち物は{所持品}、{count(所持品)}個、最初は{item(所持品, 1)}。
+[for もの in 所持品]
+{もの}を確かめた。
+[endfor]
+[call 値段を出す 品物="剣" 個数=2 -> 値段]
+値段は{値段}。
+[call 歩く d=0]
+[choice]
+- [b]買う[/b]（{値段 * 2}） -> 買った
+  [add 好感度 1]
+- 見るだけ
+  [set 名前 = 名前 + "さん"]
+[endchoice]
+どうする？
+[choice duration=5s default=2]
+- 笑う
+  [set 好感度 = 2]
+- 黙る
+  [add 好感度 -1]
+[endchoice]
+後で{好感度}、{名前}。
+[end]
+*買った
+買った。
+[end]
+*値段を出す 品物="" 個数=1
+[local 単価=50]
+[if 品物 == "剣"]
+[set 単価 = 120]
+[endif]
+[choice]
+- まける
+  [set 個数 = 1]
+- そのまま
+[endchoice]
+[return 単価 * 個数]
+*歩く d=0
+[for k in kids]
+[if d < 1]
+[call 歩く d=d + 1]
+[endif]
+{d}:{k}
+[endfor]
+[return]

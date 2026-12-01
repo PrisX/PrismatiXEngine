@@ -190,6 +190,7 @@ void Dialogue::Extend(const std::string& text, const int speedMs, const std::str
     // What the message shows stays, complete; the new text types after it.
     m_state.displayText = m_state.fullText;
     m_state.currentChar = m_state.totalChars;
+    m_state.extendedFrom = m_state.totalChars;
     m_state.stopsPassed = static_cast<int>(m_state.clickStops.size());
     m_state.held = false;
     m_state.advanceAtEnd = AppendGlyphs(text);
@@ -269,35 +270,80 @@ bool Dialogue::Continue() {
 }
 
 void Dialogue::Relocalize(const std::string& speaker, const std::string& text) {
+    Relocalize(speaker, std::vector<std::string>{text});
+}
+
+void Dialogue::Relocalize(const std::string& speaker, const std::vector<std::string>& parts) {
+    if (parts.empty()) return;
     const DialogueState previous = m_state;
-    const int previousTotal = std::max(1, previous.totalChars);
+    // Progress is kept within the part being read (the last); the parts
+    // before it are shown in full, their `[w]`s clicked past.
+    const int previousFrom = parts.size() > 1 ? std::clamp(previous.extendedFrom, 0, previous.totalChars) : 0;
+    const int previousEarlierStops = static_cast<int>(std::ranges::count_if(
+        previous.clickStops, [previousFrom](const int stop) { return stop < previousFrom; }));
+    const int previousTotal = std::max(1, previous.totalChars - previousFrom);
     const float progress = previous.finished && !previous.held
                                ? 1.0f
                                : std::clamp(
-                                     static_cast<float>(previous.currentChar) /
+                                     static_cast<float>(previous.currentChar - previousFrom) /
                                          static_cast<float>(previousTotal),
                                      0.0f, 1.0f);
-    SetText(speaker, text, m_speedMs, previous.textColor,
+    std::string earlier;
+    for (std::size_t index = 0; index + 1 < parts.size(); ++index) earlier += WithoutRevealTags(parts[index]);
+    SetText(speaker, parts.size() > 1 ? earlier : parts.front(), m_speedMs, previous.textColor,
             previous.outlineColor, previous.voice, previous.effect);
+    if (parts.size() > 1) {
+        m_state.extendedFrom = m_state.totalChars;
+        m_state.advanceAtEnd = AppendGlyphs(parts.back());
+    }
     m_state.effectProgress = previous.effectProgress;
     SetFace(previous.faceCharacter, previous.faceExpression);
+    const int from = m_state.extendedFrom;
     // The translation waits at its own `[w]`s: keep the ones clicked past.
-    m_state.stopsPassed = std::min(previous.stopsPassed,
-                                   static_cast<int>(m_state.clickStops.size()));
+    m_state.stopsPassed = std::clamp(previous.stopsPassed - previousEarlierStops, 0,
+                                     static_cast<int>(m_state.clickStops.size()));
     const int visible = previous.finished && !previous.held
                             ? m_state.totalChars
                             : previous.held && m_state.stopsPassed <
                                                    static_cast<int>(m_state.clickStops.size())
                                 ? m_state.clickStops[static_cast<std::size_t>(m_state.stopsPassed)]
-                                : std::clamp(static_cast<int>(
-                                                 std::lround(progress * m_state.totalChars)),
-                                             0, m_state.totalChars);
+                                : std::clamp(from + static_cast<int>(std::lround(
+                                                        progress * static_cast<float>(m_state.totalChars - from))),
+                                             from, m_state.totalChars);
     m_state.displayText.clear();
     for (int index = 0; index < visible; ++index)
         m_state.displayText += m_glyphs[static_cast<std::size_t>(index)];
     m_state.currentChar = visible;
     m_state.finished = visible >= m_state.totalChars;
+    m_state.held = false;
     if (!m_state.finished && previous.held) StopsBeforeNext();
+}
+
+std::string Dialogue::WithoutRevealTags(const std::string& text) {
+    // The same reading as AppendGlyphs: a reveal tag at any position, `[[`
+    // as a bracket shown as text, `{w=ms}` as a pause.
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size();) {
+        if (const auto reveal = ReadRevealTag(std::string_view(text).substr(i))) {
+            i += reveal->length;
+            continue;
+        }
+        if (text.compare(i, 2, "[[") == 0) {
+            out += "[[";
+            i += 2;
+            continue;
+        }
+        if (text[i] == '{') {
+            const std::size_t close = text.find('}', i);
+            if (close != std::string::npos && close > i + 3 && text.compare(i + 1, 2, "w=") == 0) {
+                i = close + 1;
+                continue;
+            }
+        }
+        out += text[i++];
+    }
+    return out;
 }
 
 void Dialogue::RestoreState(const DialogueSnapshot& snapshot) {

@@ -1,40 +1,46 @@
 #include "Engine/VN/Runtime/VariableStore.h"
 
 #include <algorithm>
+#include <charconv>
 #include <sstream>
 #include <vector>
 #include <string>
 
 namespace px::vn {
 
-void VariableStore::SetValue(const std::string& name, Value value, const VariableScope scope) {
+void VariableStore::SetValue(const std::string& name, Value value, VariableScope scope) {
     if (name.empty()) return;
     // A local of the running subroutine (a parameter or [local]).
     if (!m_locals.empty() && (scope == VariableScope::Local || m_locals.back().contains(name))) {
         m_locals.back().insert_or_assign(name, std::move(value));
         return;
     }
-    m_typedValues[name] = {value.Clone(), scope};
+    // Outside any call there is no frame: such a variable is the session's,
+    // saved and rolled back like any other.
+    if (scope == VariableScope::Local) scope = VariableScope::Session;
+    auto& entry = m_typedValues[name];
+    entry.value = std::move(value);
+    entry.scope = scope;
     if (scope == VariableScope::Profile) m_profileKeys.insert(name);
     else m_profileKeys.erase(name);
-    if (scope == VariableScope::Profile && m_profileWrite)
-        m_profileWrite(name, m_typedValues.at(name).value);
+    if (scope == VariableScope::Profile && m_profileWrite) m_profileWrite(name, entry.value);
 }
 
 const Value* VariableStore::GetValue(const std::string_view name) const {
+    const std::string key(name);
     if (!m_locals.empty())
-        if (const auto local = m_locals.back().find(std::string(name)); local != m_locals.back().end())
+        if (const auto local = m_locals.back().find(key); local != m_locals.back().end())
             return &local->second;
-    const auto found = m_typedValues.find(std::string(name));
+    const auto found = m_typedValues.find(key);
     return found == m_typedValues.end() ? nullptr : &found->second.value;
 }
 
 Result<Value> VariableStore::Evaluate(const Expression& expression,
                                       const ExpressionFunctions* functions) const {
-    return EvaluateExpression(expression, [this](const std::string_view name) -> std::optional<Value> {
-        const Value* value = GetValue(name);
-        return value ? std::optional<Value>(value->Clone()) : std::nullopt;
-    }, functions);
+    // Variables are read where they are kept: a list is not copied to be
+    // counted or indexed.
+    return EvaluateExpression(expression, [this](const std::string_view name) { return GetValue(name); },
+                              functions);
 }
 
 void VariableStore::Set(const std::string& name, const int value,
@@ -89,26 +95,42 @@ std::string ItemText(const Value& value) {
 }
 }  // namespace
 
-std::string VariableStore::CollectionText(const Value& value) {
-    // A list shows its items, a table its `key: value` entries, joined by
-    // ", " or by "、" when an item is written in a non-Latin script.
-    std::vector<std::string> parts;
-    if (const auto* list = value.AsArray())
-        for (const auto& item : *list) parts.push_back(ItemText(item));
-    else if (const auto* table = value.AsObject())
-        for (const auto& [key, item] : *table) parts.push_back(key + ": " + ItemText(item));
-    const bool wide = std::ranges::any_of(parts, [](const std::string& part) {
-        return std::ranges::any_of(part, [](const char c) { return static_cast<unsigned char>(c) >= 0xE0; });
-    });
+std::string_view VariableStore::ListSeparatorFor(const std::string_view locale) {
+    // Japanese and Chinese list items with the ideographic comma; every other
+    // language (Korean too, in modern text) with a comma and a space.
+    const auto language = locale.substr(0, std::min(locale.find_first_of("-_"), locale.size()));
+    const auto is = [&language](const std::string_view code) {
+        return language.size() == code.size() &&
+               std::equal(language.begin(), language.end(), code.begin(), [](const char a, const char b) {
+                   return (a >= 'A' && a <= 'Z' ? static_cast<char>(a - 'A' + 'a') : a) == b;
+               });
+    };
+    return is("ja") || is("zh") ? std::string_view("、") : std::string_view(", ");
+}
+
+std::string VariableStore::CollectionText(const Value& value, const std::string_view separator) {
+    // A list shows its items, a table its `key: value` entries.
     std::string out;
-    for (std::size_t index = 0; index < parts.size(); ++index) {
-        if (index > 0) out += wide ? "、" : ", ";
-        out += parts[index];
-    }
+    bool first = true;
+    const auto add = [&](const std::string& part) {
+        if (!first) out += separator;
+        first = false;
+        out += part;
+    };
+    if (const auto* list = value.AsArray())
+        for (const auto& item : *list) add(ItemText(item));
+    else if (const auto* table = value.AsObject())
+        for (const auto& [key, item] : *table) add(key + ": " + ItemText(item));
     return out;
 }
 
-std::string VariableStore::Substitute(std::string_view text) const {
+std::string VariableStore::ValueText(const Value& value) const {
+    if (value.AsArray() || value.AsObject()) return CollectionText(value, ListSeparatorFor(m_textLocale));
+    return ItemText(value);
+}
+
+std::string VariableStore::Substitute(const std::string_view text, const ComputedValue& computed,
+                                     bool* missing) const {
     // An ASCII word, or a Story name in any script (any byte of a multi-byte
     // UTF-8 character counts; the compiler has checked the name).
     const auto isIdentifier = [](std::string_view key) {
@@ -119,11 +141,6 @@ std::string VariableStore::Substitute(std::string_view text) const {
                             (c >= '0' && c <= '9') || c == '_' || byte >= 0x80;
             if (!ok) return false;
         }
-        return true;
-    };
-    const auto isAscii = [](std::string_view key) {
-        for (const char c : key)
-            if (static_cast<unsigned char>(c) >= 0x80) return false;
         return true;
     };
 
@@ -139,39 +156,29 @@ std::string VariableStore::Substitute(std::string_view text) const {
         if (text[i] == '{') {
             const std::size_t close = text.find('}', i);
             if (close != std::string_view::npos) {
-                const std::string key(text.substr(i + 1, close - i - 1));
-                // {list.count}: how many items a list or table holds.
-                if (key.ends_with(".count") && !GetValue(key)) {
-                    const Value* collection = GetValue(std::string_view(key).substr(0, key.size() - 6));
-                    if (collection && (collection->AsArray() || collection->AsObject())) {
-                        out += std::to_string(collection->AsArray() ? collection->AsArray()->size()
-                                                                    : collection->AsObject()->size());
+                const std::string_view key = text.substr(i + 1, close - i - 1);
+                // {=N}: the line's N-th calculation.
+                if (key.size() > 1 && key[0] == '=' && computed) {
+                    std::size_t index = 0;
+                    const auto parsed = std::from_chars(key.data() + 1, key.data() + key.size(), index);
+                    if (parsed.ec == std::errc{} && parsed.ptr == key.data() + key.size()) {
+                        if (const auto value = computed(index)) {
+                            out += ValueText(*value);
+                            i = close + 1;
+                            continue;
+                        }
+                        if (missing) *missing = true;
+                    }
+                }
+                // {name}: a variable. Anything else (an inline tag such as
+                // {w=300}, a name no variable has) stays as written.
+                if (isIdentifier(key)) {
+                    if (const Value* value = GetValue(key)) {
+                        out += ValueText(*value);
                         i = close + 1;
                         continue;
                     }
-                }
-                // Only substitute identifier-like keys; anything else (inline
-                // tags like {w=300}, literal braces) passes through untouched.
-                // A name in another script that no variable has stays text
-                // (`{笑}`); an unknown ASCII name shows nothing, as before.
-                if (isIdentifier(key) && (isAscii(key) || GetValue(key))) {
-                    if (const Value* value = GetValue(key)) {
-                        if (const auto* integer = value->TryGet<std::int64_t>()) {
-                            out += std::to_string(*integer);
-                        } else if (const auto* number = value->TryGet<double>()) {
-                            std::ostringstream stream;
-                            stream << *number;
-                            out += stream.str();
-                        } else if (const auto* boolean = value->TryGet<bool>()) {
-                            out += *boolean ? "true" : "false";
-                        } else if (const auto* string = value->TryGet<std::string>()) {
-                            out += *string;
-                        } else if (value->AsArray() || value->AsObject()) {
-                            out += CollectionText(*value);
-                        }
-                    }
-                    i = close + 1;
-                    continue;
+                    if (missing) *missing = true;
                 }
             }
         }

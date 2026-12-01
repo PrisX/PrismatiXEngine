@@ -408,16 +408,19 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     if (backlogSequence > m_lastBacklogSequence) {
         m_storyHudVisible = true;
         const vn::BacklogEntry* latestEntry = nullptr;
+        const vn::BacklogEntry* firstEntry = nullptr;
         for (const vn::BacklogEntry& e :
              m_session->Backlog().EntriesAfter(m_lastBacklogSequence)) {
             latestEntry = &e;
+            if (!firstEntry) firstEntry = &e;
             if (m_nvlMode && !e.isChoice && e.continues && !m_nvlLines.empty()) {
-                // An [extend] line goes on in the page's last line.
-                m_nvlLines.back().text += e.text;
+                // An [extend] line goes on in the page's last line; it is
+                // kept as its own part, so a language switch can rebuild it.
+                m_nvlLines.push_back(e);
             } else if (m_nvlMode && !e.isChoice) {
                 // A line that no longer fits the page starts the next one.
                 std::vector<std::string> page;
-                for (const auto& line : m_nvlLines) page.push_back(NvlLineText(line.speaker, line.text));
+                for (const auto& line : NvlPageLines(m_nvlLines)) page.push_back(NvlLineText(line.speaker, line.text));
                 page.push_back(NvlLineText(e.speaker, e.text));
                 if (!m_nvlLines.empty() && !m_ui.NvlPageFits(page)) m_nvlLines.clear();
                 m_nvlLines.push_back(e);
@@ -429,11 +432,11 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
             const diag::ScopedFramePhase profiled(diag::FramePhase::Logic);
             diag::FrameProfiler::Instance().Note("rollback-snapshot");
             if (auto snapshot = MakeSnapshot(/*includeBacklog=*/false)) {
-                RollbackEntry entry;
-                entry.snap = std::move(*snapshot);
-                entry.backlogSequence = latestEntry->sequence;
-                m_rollback.push_back(std::move(entry));
-                if (m_rollback.size() > 64) m_rollback.pop_front();
+                // A line that goes on by itself ([nw]) is one step with the
+                // line it flows into (RollbackHistory).
+                const bool flowsOn = snapshot->dialogue.state.advanceAtEnd;
+                m_rollback.Record(std::move(*snapshot), firstEntry->sequence, latestEntry->sequence,
+                                  flowsOn, !firstEntry->isChoice);
             }
         }
         m_lastBacklogSequence = backlogSequence;

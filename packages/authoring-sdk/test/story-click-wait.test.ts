@@ -27,11 +27,17 @@ test("[w] waits for a click inside the line and [nw] goes on without one", () =>
 });
 
 test("[extend] goes on in the message on screen", () => {
-  assert.deepEqual(operations("@aoi Hello,[nw]\n[extend] world.\n@aoi [extend] Again.\n"), [
+  assert.deepEqual(operations("@aoi Hello,[nw]\n[extend] world.\n"), [
     {kind: "dialogue", speaker: "aoi", character: "aoi", text: "Hello,[nw]"},
     {kind: "narration", text: " world.", extend: "true"},
-    {kind: "dialogue", speaker: "aoi", character: "aoi", text: " Again.", extend: "true"},
   ]);
+  // Finding 21: [extend] keeps the speaker on screen, so it takes none.
+  for (const source of ["@aoi [extend] Again.\n", "Bob: [extend] hi\n"]) {
+    const named = compile(source).diagnostics[0]!;
+    assert.equal(named.code, "PXSTORY1186", source);
+    assert.match(named.message, /keeps its speaker/u, source);
+    assert.match(named.hint ?? "", /: \[extend\] /u, source);
+  }
   // Inside a speaker block too.
   assert.deepEqual(operations("@aoi\nOne\n[extend] two\n").map(({extend}) => extend), [undefined, "true"]);
   const misplaced = compile("text [extend] more\n").diagnostics;

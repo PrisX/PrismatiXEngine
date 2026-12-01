@@ -5,6 +5,7 @@
 // surface.
 
 #include "Applications/Player/PlayerApp.h"
+#include "Engine/Session/StoryRelocalize.h"
 
 #include <SDL3/SDL_video.h>
 
@@ -12,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace px::player {
 
@@ -24,6 +26,17 @@ bool ShowWindowed(SDL_Window* window, int width, int height);
 // kernel's creation time, so loading the executable and its libraries
 // counts; elsewhere since the first call, early in Init).
 double MillisecondsSinceProcessStart();
+
+// The NVL page's lines: an [extend] part (an entry that `continues`) goes
+// on in the line before it.
+inline std::vector<vn::BacklogEntry> NvlPageLines(const std::vector<vn::BacklogEntry>& parts) {
+    std::vector<vn::BacklogEntry> lines;
+    for (const auto& part : parts) {
+        if (part.continues && !lines.empty()) lines.back().text += part.text;
+        else lines.push_back(part);
+    }
+    return lines;
+}
 
 // One line of the NVL page: the speaker in brackets, then the text.
 inline std::string NvlLineText(const std::string& speaker, const std::string& text) {
@@ -47,12 +60,7 @@ inline std::string ProductText(
 }
 
 // Re-points a saved or running game state at the same Story in another
-// locale's compiled program; false when the two programs do not line up.
-bool RelocalizeRuntimeState(
-    RuntimeSession::GameState& state,
-    std::shared_ptr<const vn::Program> candidate,
-    const std::string& candidatePath,
-    const std::unordered_map<std::string, std::string>& translations,
-    const vn::VariableStore& currentVariables);
+// locale's compiled program (Engine/Session/StoryRelocalize.h).
+using px::RelocalizeRuntimeState;
 
 }  // namespace px::player

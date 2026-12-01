@@ -17,144 +17,6 @@
 
 namespace px::player {
 
-namespace {
-const vn::Command* FindOperation(const vn::Program& program,
-                                 const std::string_view operationId) {
-    const auto found = std::ranges::find_if(
-        program.code, [operationId](const vn::Command& command) {
-            return command.operationId == operationId;
-        });
-    return found == program.code.end() ? nullptr : &*found;
-}
-
-bool LocaleProgramsAlign(const vn::Program& current,
-                         const vn::Program& candidate) {
-    if (current.documentId != candidate.documentId ||
-        current.code.size() != candidate.code.size())
-        return false;
-    for (std::size_t index = 0; index < current.code.size(); ++index) {
-        const auto& before = current.code[index];
-        const auto& after = candidate.code[index];
-        if (before.operationId != after.operationId ||
-            before.sourceId != after.sourceId || before.type != after.type)
-            return false;
-    }
-    return true;
-}
-}  // namespace
-
-bool RelocalizeRuntimeState(
-    RuntimeSession::GameState& state,
-    std::shared_ptr<const vn::Program> candidate,
-    const std::string& candidatePath,
-    const std::unordered_map<std::string, std::string>& translations,
-    const vn::VariableStore& currentVariables) {
-    if (!state.runtimeProgram || !candidate ||
-        !LocaleProgramsAlign(*state.runtimeProgram, *candidate))
-        return false;
-
-    vn::VariableStore variables;
-    for (const auto& [name, entry] : currentVariables.Values())
-        if (entry.scope == vn::VariableScope::Profile)
-            variables.SetValue(name, entry.value.Clone(), entry.scope);
-    for (const auto& [name, value] : state.typedVariables)
-        variables.SetValue(name, value.Clone(), vn::VariableScope::Session);
-
-    const auto replacePath = [](std::string& value,
-                                const std::string_view before,
-                                const std::string_view after) {
-        if (!before.empty() && value == before) value = after;
-    };
-    for (std::size_t index = 0; index < state.runtimeProgram->code.size();
-         ++index) {
-        const auto& before = state.runtimeProgram->code[index];
-        const auto& after = candidate->code[index];
-        if (before.type == "bg") {
-            const std::string oldPath = before.Get("file");
-            const std::string newPath = after.Get("file", oldPath);
-            replacePath(state.stage.background, oldPath, newPath);
-            replacePath(state.stage.previousBackground, oldPath, newPath);
-            replacePath(state.stage.ruleOldBackground, oldPath, newPath);
-            replacePath(state.stage.ruleNewBackground, oldPath, newPath);
-        } else if (before.type == "char") {
-            const std::string oldPath = before.Get("file");
-            const std::string newPath = after.Get("file", oldPath);
-            for (auto& actor : state.stage.actors) {
-                replacePath(actor.imagePath, oldPath, newPath);
-                replacePath(actor.previousImagePath, oldPath, newPath);
-            }
-            for (auto& layer : state.stage.layers)
-                replacePath(layer.imagePath, oldPath, newPath);
-        } else if (before.type == "bgm") {
-            const std::string oldPath = before.Get("file");
-            const std::string newPath = after.Get("file", oldPath);
-            replacePath(state.audio.music.path, oldPath, newPath);
-            replacePath(state.audio.pendingMusicLoop, oldPath, newPath);
-        } else if (before.type == "se") {
-            const std::string oldPath = before.Get("file");
-            const std::string newPath = after.Get("file", oldPath);
-            for (auto& channel : state.audio.seChannels)
-                replacePath(channel.track.path, oldPath, newPath);
-        } else if (before.type == "voice") {
-            const std::string oldPath = before.Get("file");
-            const std::string newPath = after.Get("file", oldPath);
-            replacePath(state.audio.voice.path, oldPath, newPath);
-            for (auto& entry : state.backlog)
-                replacePath(entry.voice, oldPath, newPath);
-        }
-    }
-
-    for (auto& choice : state.vm.choices) {
-        const vn::Command* command = FindOperation(*candidate,
-                                                   choice.operationId);
-        if (!command || command->type != "choice") return false;
-        // The text, and a greyed-out option's reason, in the new language.
-        RelocalizeChoice(choice, *command, translations, variables);
-    }
-    // A line a game update removed (or turned into another kind of command)
-    // keeps the text the save recorded: the backlog is a record of what the
-    // player read.
-    for (auto& entry : state.backlog) {
-        if (entry.operationId.empty()) continue;  // pre-release development save
-        const vn::Command* command = FindOperation(*candidate,
-                                                   entry.operationId);
-        if (!command) continue;
-        if (entry.isChoice && command->type == "choice") {
-            entry.text = LocalizedCommandText(*command, "text", translations,
-                                              variables);
-        } else if (!entry.isChoice && command->type == "say") {
-            entry.speaker = command->Get("speaker");
-            entry.text = LocalizedCommandText(*command, "value", translations,
-                                              variables);
-        }
-    }
-
-    int current = state.vm.pc;
-    if ((state.vm.state == vn::VMState::WaitingClick ||
-         state.vm.state == vn::VMState::WaitingTimer ||
-         state.vm.state == vn::VMState::WaitingVideo ||
-         state.vm.state == vn::VMState::WaitingExternal) &&
-        current > 0)
-        --current;
-    if (current >= 0 && current < static_cast<int>(candidate->code.size())) {
-        const auto& command = candidate->code[static_cast<std::size_t>(current)];
-        if (command.type == "say" && !state.dialogue.state.fullText.empty()) {
-            vn::Dialogue localizedDialogue;
-            localizedDialogue.RestoreState(state.dialogue);
-            const std::string speaker = command.Get("speaker",
-                                                    state.dialogue.state.speaker);
-            localizedDialogue.Relocalize(
-                speaker, LocalizedCommandText(command, "value", translations,
-                                              variables));
-            state.dialogue = localizedDialogue.CaptureState();
-            state.vm.speaker = speaker;
-        }
-    }
-    state.runtimeProgram = std::move(candidate);
-    state.vm.scriptPath = candidatePath;
-    return true;
-}
-
 bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
     if (std::find(m_supportedLocales.begin(), m_supportedLocales.end(), locale) ==
         m_supportedLocales.end()) {
@@ -287,11 +149,11 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
 
     std::optional<RuntimeSession::PreparedRestore> preparedRuntime;
     std::vector<vn::BacklogEntry> localizedNvl;
-    std::deque<RollbackEntry> localizedRollback = m_rollback;
+    auto localizedRollback = m_rollback;
     if (replacingRunningProgram) {
         auto state = m_session->CaptureState();
         if (!RelocalizeRuntimeState(state, runtimeProgram, runtimePath,
-                                    candidate, m_session->Variables())) {
+                                    candidate, m_session->Variables(), locale)) {
             diag::Emit(diag::Diagnostic{
                 .severity = diag::Severity::Error,
                 .code = "PXPLAYER5018",
@@ -303,11 +165,12 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
         auto nvlState = state;
         nvlState.backlog = m_nvlLines;
         if (!RelocalizeRuntimeState(nvlState, runtimeProgram, runtimePath,
-                                    candidate, m_session->Variables()))
+                                    candidate, m_session->Variables(), locale))
             return false;
         localizedNvl = std::move(nvlState.backlog);
+        const auto& liveBacklog = m_session->Backlog().Entries();
         for (auto& rollback : localizedRollback) {
-            auto& snapshot = rollback.snap;
+            auto& snapshot = rollback.checkpoint;
             RuntimeSession::GameState rollbackState;
             rollbackState.vm = snapshot.vm;
             rollbackState.dialogue = snapshot.dialogue;
@@ -320,9 +183,14 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
             rollbackState.animationClips = snapshot.animationClips;
             rollbackState.ui = snapshot.ui;
             rollbackState.runtimeProgram = snapshot.runtimeProgram;
+            // A checkpoint keeps no backlog: an [extend]ed message on it is
+            // rebuilt from the backlog lines up to its own.
+            std::vector<vn::BacklogEntry> history;
+            for (const auto& entry : liveBacklog)
+                if (entry.sequence <= rollback.backlogSequence) history.push_back(entry);
             if (!RelocalizeRuntimeState(rollbackState, runtimeProgram,
                                         runtimePath, candidate,
-                                        m_session->Variables())) {
+                                        m_session->Variables(), locale, &history)) {
                 diag::Emit(diag::Diagnostic{
                     .severity = diag::Severity::Error,
                     .code = "PXPLAYER5019",
@@ -341,7 +209,7 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
             rollbackNvl.backlog = snapshot.nvlLines;
             if (!RelocalizeRuntimeState(rollbackNvl, runtimeProgram,
                                         runtimePath, candidate,
-                                        m_session->Variables()))
+                                        m_session->Variables(), locale, &history))
                 return false;
             snapshot.nvlLines = std::move(rollbackNvl.backlog);
         }
@@ -355,14 +223,21 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
         preparedRuntime = prepared.TakeValue();
     }
 
+    // The new language's strings and list separator are in place before the
+    // restore, which asks a pending choice again in it.
+    std::swap(m_langTable, candidate);
+    const std::string previousTextLocale = m_session->Variables().TextLocale();
+    m_session->Variables().SetTextLocale(locale);
     if (preparedRuntime &&
-        !m_session->CommitRestore(std::move(*preparedRuntime)))
+        !m_session->CommitRestore(std::move(*preparedRuntime))) {
+        std::swap(m_langTable, candidate);
+        m_session->Variables().SetTextLocale(previousTextLocale);
         return false;
+    }
     m_session->DeferSourceMap(
         sourceMapPath,
         runtimeProgram ? runtimeProgram->documentId : std::string{});
 
-    m_langTable = std::move(candidate);
     PublishLocaleStrings();
     m_settings.language = std::move(locale);
     m_session->VM().SetCharacterLocale(m_settings.language);

@@ -148,6 +148,10 @@ struct VMRuntimeState {
     std::optional<std::uint64_t> randomState;
     // A timed choice that is up, with the time it has left.
     std::optional<ChoiceTimeout> choiceTimeout;
+    // At a choice whose options drew from the generator (a random condition
+    // or {=N}): the generator before they drew, so asking them again
+    // (VM::RefreshPendingChoice) draws the same.
+    std::optional<std::uint64_t> choiceRandomState;
 };
 
 struct VMConfig {
@@ -301,6 +305,12 @@ public:
     // external await/advance checkpoint.
     [[nodiscard]] Status PresentScriptSay(const Command& command);
     void SelectChoice(int index);
+    // At a choice (after a load, a rollback or a language switch): asks its
+    // options again from the running program and the current variables, so
+    // their text, conditions, reasons, targets and [set] lines are the
+    // current Story's. A countdown keeps the time it had. When nothing can be
+    // picked any more, the story goes on after the choice (Running).
+    void RefreshPendingChoice();
     void Resume();
 
     // --- Debugger ---
@@ -441,8 +451,9 @@ private:
     // One assignment in the setVariable encoding (name, scope, type and
     // value, add or expression): what a chosen option's [set]/[add] does.
     void Assign(const VariantObject& assignment, const Command& cmd);
-    // Keeps the parts of a line its Story [if x]...[/if] fragments show.
-    [[nodiscard]] std::string ResolveConditionalText(std::string_view text, const Command& cmd) const;
+    // Story text as shown (StoryText.h, ShowStoryText): `text` is already in
+    // the player's language; inline [if=N] and {name}/{=N} are filled in.
+    [[nodiscard]] std::string ShowText(std::string_view text, const Command& cmd) const;
     Step ExecuteShake(const Command& cmd, const Operands& ops);
     Step ExecuteActorAction(const Command& cmd, const Operands& ops);
     Step ExecuteCredits(const Operands& ops);
@@ -464,6 +475,13 @@ private:
         std::string face;
         // Story [extend]: goes on in the message on screen.
         bool extend = false;
+        // [extend] lines a seek passed after this one, in order.
+        struct Part {
+            std::string text;
+            int speed = 0;
+            std::string voice;
+        };
+        std::vector<Part> extensions{};
     };
     void PresentLine(const PendingLine& line);
     void PresentPendingLine();
@@ -528,6 +546,7 @@ private:
 
     std::vector<Choice> m_choices;
     std::optional<ChoiceTimeout> m_choiceTimeout;
+    std::optional<std::uint64_t> m_choiceRandomState;
     bool m_choiceTimeoutsEnabled = true;
     bool m_choiceTimeoutHeld = false;
     bool m_skipChoiceFrame = false;

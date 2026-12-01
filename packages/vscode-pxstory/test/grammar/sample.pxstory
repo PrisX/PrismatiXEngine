@@ -28,3 +28,9 @@ Prose with an [unknown] tag, and %% percent.
 @%who [size=%volume]%line[/size]
 [endmacro]
 [scream 直哉 「ぎゃああああ」]
+[var gold=3]
+[var 所持品=["薬草"]]
+@guide {gold}ゴールド、{count(所持品)}個、倍なら{gold * 2}。{{gold} は文字。
+[if has(所持品, "薬草") && gold - 1 > 0]
+[list.add 所持品 "古い鍵"]
+[endif]

@@ -200,7 +200,26 @@ std::optional<std::string> KeyText(const Value& value) {
     return std::nullopt;
 }
 
-Result<Value> CollectionCall(const std::string& function, const std::vector<Value>& arguments,
+// A call's argument values. A variable argument is read where it is stored,
+// not copied: count(L) and item(L, i) in a [for] over a long list would
+// otherwise copy the whole list on every pass.
+struct Operand {
+    const Value* borrowed = nullptr;
+    Value owned;
+    [[nodiscard]] const Value& Get() const { return borrowed ? *borrowed : owned; }
+};
+
+class Arguments {
+public:
+    explicit Arguments(const std::vector<Operand>& values) : m_values(values) {}
+    [[nodiscard]] const Value& operator[](const std::size_t index) const { return m_values[index].Get(); }
+    [[nodiscard]] std::size_t size() const { return m_values.size(); }
+
+private:
+    const std::vector<Operand>& m_values;
+};
+
+Result<Value> CollectionCall(const std::string& function, const Arguments& arguments,
                              const ExpressionFunctions* functions);
 
 std::string ArityText(const std::size_t fewest, const std::size_t most) {
@@ -219,7 +238,7 @@ std::optional<std::int64_t> WholeInteger(const double value) {
     return static_cast<std::int64_t>(value);
 }
 
-Result<Value> EvaluateCall(const std::string& function, const std::vector<Value>& arguments,
+Result<Value> EvaluateCall(const std::string& function, const Arguments& arguments,
                            const ExpressionFunctions* functions) {
     if (function == "count" || function == "has" || function == "item" || function == "get" || function == "keys" ||
         function == "pick" || function.starts_with("list") || function.starts_with("table"))
@@ -256,9 +275,9 @@ Result<Value> EvaluateCall(const std::string& function, const std::vector<Value>
         bool integral = true;
         double best = 0.0;
         std::int64_t bestInteger = 0;
-        for (const auto& argument : arguments)
-            if (!NumberValue(argument)) return FunctionError(function, "needs numbers");
-            else integral = integral && argument.TryGet<std::int64_t>();
+        for (std::size_t index = 0; index < arguments.size(); ++index)
+            if (!NumberValue(arguments[index])) return FunctionError(function, "needs numbers");
+            else integral = integral && arguments[index].TryGet<std::int64_t>();
         // Whole numbers compare as whole numbers: a double cannot hold every
         // 64-bit integer exactly.
         for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -431,7 +450,7 @@ Expression Expression::Call(std::string function, std::vector<Expression> argume
 }
 
 namespace {
-Result<Value> CollectionCall(const std::string& function, const std::vector<Value>& arguments,
+Result<Value> CollectionCall(const std::string& function, const Arguments& arguments,
                              const ExpressionFunctions* functions) {
     const VariantArray* list = arguments[0].AsArray();
     const VariantObject* table = arguments[0].AsObject();
@@ -553,13 +572,33 @@ bool IsExpressionFunction(const std::string_view name) {
     return false;
 }
 
+namespace {
+// Evaluates `expression` into `out`; a variable is borrowed, not copied.
+Result<Value> EvaluateOperand(const Expression& expression, const VariableResolver& variables,
+                              const ExpressionFunctions* functions, Operand& out) {
+    if (expression.kind == ExpressionKind::Variable) {
+        if (const Value* value = variables(expression.variable)) {
+            out.borrowed = value;
+            return Result<Value>::Success(Value{});
+        }
+        return Result<Value>::Failure(ExpressionError(
+            "PXEXPR7203", "Unknown variable '" + expression.variable + "'"));
+    }
+    auto value = EvaluateExpression(expression, variables, functions);
+    if (!value) return value;
+    out.borrowed = nullptr;
+    out.owned = value.TakeValue();
+    return Result<Value>::Success(Value{});
+}
+}  // namespace
+
 Result<Value> EvaluateExpression(const Expression& expression, const VariableResolver& variables,
                                  const ExpressionFunctions* functions) {
     if (expression.kind == ExpressionKind::Literal) {
         return Result<Value>::Success(expression.literal.Clone());
     }
     if (expression.kind == ExpressionKind::Variable) {
-        if (auto value = variables(expression.variable)) {
+        if (const Value* value = variables(expression.variable)) {
             return Result<Value>::Success(value->Clone());
         }
         return Result<Value>::Failure(ExpressionError(
@@ -567,44 +606,44 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
     }
     if (expression.kind == ExpressionKind::Call) {
         // Arguments left to right, then the call: draws happen in that order.
-        std::vector<Value> values;
-        values.reserve(expression.arguments.size());
-        for (const auto& argument : expression.arguments) {
+        std::vector<Operand> values(expression.arguments.size());
+        for (std::size_t index = 0; index < expression.arguments.size(); ++index) {
+            const auto& argument = expression.arguments[index];
             if (!argument) {
                 return Result<Value>::Failure(
                     ExpressionError("PXEXPR7206", "Expression is missing a function argument"));
             }
-            auto value = EvaluateExpression(*argument, variables, functions);
-            if (!value) return value;
-            values.push_back(value.TakeValue());
+            if (auto evaluated = EvaluateOperand(*argument, variables, functions, values[index]); !evaluated)
+                return evaluated;
         }
         const auto [fewest, most] = FunctionArity(expression.variable);
         if (!IsExpressionFunction(expression.variable) || values.size() < fewest || values.size() > most)
             return Result<Value>::Failure(ExpressionError(
                 "PXEXPR7220", "Expression function call is invalid: " + expression.variable));
-        return EvaluateCall(expression.variable, values, functions);
+        return EvaluateCall(expression.variable, Arguments(values), functions);
     }
     if (!expression.left) {
         return Result<Value>::Failure(
             ExpressionError("PXEXPR7204", "Expression is missing its left operand"));
     }
-    auto left = EvaluateExpression(*expression.left, variables, functions);
-    if (!left) return left;
+    Operand left;
+    if (auto evaluated = EvaluateOperand(*expression.left, variables, functions, left); !evaluated)
+        return evaluated;
     if (expression.kind == ExpressionKind::Unary) {
         if (expression.op == ExpressionOperator::Not) {
-            const auto* value = left.Value().TryGet<bool>();
+            const auto* value = left.Get().TryGet<bool>();
             return value ? Result<Value>::Success(Value(!*value))
                          : TypeError(expression.op, "a boolean operand");
         }
         if (expression.op == ExpressionOperator::Negate) {
-            if (const auto* value = left.Value().TryGet<std::int64_t>()) {
+            if (const auto* value = left.Get().TryGet<std::int64_t>()) {
                 if (*value == (std::numeric_limits<std::int64_t>::min)()) {
                     return Result<Value>::Failure(
                         ExpressionError("PXEXPR7205", "Integer negation overflow"));
                 }
                 return Result<Value>::Success(Value(-*value));
             }
-            if (const auto* value = left.Value().TryGet<double>()) {
+            if (const auto* value = left.Get().TryGet<double>()) {
                 return Result<Value>::Success(Value(-*value));
             }
         }
@@ -612,7 +651,7 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
     }
 
     if (expression.op == ExpressionOperator::And || expression.op == ExpressionOperator::Or) {
-        const auto* leftBoolean = left.Value().TryGet<bool>();
+        const auto* leftBoolean = left.Get().TryGet<bool>();
         if (!leftBoolean) return TypeError(expression.op, "boolean operands");
         if (expression.op == ExpressionOperator::And && !*leftBoolean) {
             return Result<Value>::Success(Value(false));
@@ -625,14 +664,15 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
         return Result<Value>::Failure(
             ExpressionError("PXEXPR7206", "Expression is missing its right operand"));
     }
-    auto right = EvaluateExpression(*expression.right, variables, functions);
-    if (!right) return right;
+    Operand right;
+    if (auto evaluated = EvaluateOperand(*expression.right, variables, functions, right); !evaluated)
+        return evaluated;
     if (expression.op == ExpressionOperator::And || expression.op == ExpressionOperator::Or) {
-        const auto* rightBoolean = right.Value().TryGet<bool>();
+        const auto* rightBoolean = right.Get().TryGet<bool>();
         return rightBoolean ? Result<Value>::Success(Value(*rightBoolean))
                             : TypeError(expression.op, "boolean operands");
     }
-    return EvaluateBinary(expression.op, left.Value(), right.Value());
+    return EvaluateBinary(expression.op, left.Get(), right.Get());
 }
 
 Value ExpressionToValue(const Expression& expression) {

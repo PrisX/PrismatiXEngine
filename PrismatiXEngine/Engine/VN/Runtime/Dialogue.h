@@ -33,6 +33,9 @@ struct DialogueState {
     bool held = false;
     // Story `[nw]`: once the whole line is shown the Story goes on by itself.
     bool advanceAtEnd = false;
+    // Story `[extend]`: the glyph the message's last part starts at (0 for a
+    // message of one line). The parts before it are shown in full.
+    int extendedFrom = 0;
 };
 
 struct DialogueSnapshot {
@@ -63,8 +66,16 @@ public:
         return m_state.advanceAtEnd && m_state.finished && !m_state.held;
     }
     // Rebuilds shaping/typewriter input for another locale while retaining the
-    // user's visible progress through the current line.
+    // user's visible progress through the current line. An [extend]ed message
+    // passes its parts in order (the lines since the last one that was not an
+    // [extend]): the earlier ones are shown in full and their `[w]` and `[nw]`
+    // are done; progress carries over in the last.
     void Relocalize(const std::string& speaker, const std::string& text);
+    void Relocalize(const std::string& speaker, const std::vector<std::string>& parts);
+    // `text` without its reveal tags ([w], [w 300ms], [nw], [speed N%],
+    // [nowait], {w=300}): what a line shows once it is fully revealed, as
+    // the backlog records it.
+    [[nodiscard]] static std::string WithoutRevealTags(const std::string& text);
     [[nodiscard]] DialogueSnapshot CaptureState() const { return {m_state, m_speedMs}; }
     void RestoreState(const DialogueSnapshot& snapshot);
 

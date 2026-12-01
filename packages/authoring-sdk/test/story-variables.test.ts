@@ -107,14 +107,32 @@ test("an unknown variable is reported on its name, so editors can underline it",
   assert.deepEqual(at("*top\n[choice]\n- 行く -> top if nobody\n[endchoice]\n"), [["PXSTORY1133", 3, 16, 22]]);
 });
 
-test("{name} in shown text warns when no variable has that name", () => {
+test("{…} in shown text is a variable or a calculation; anything else is shown as written", () => {
   const issues = (source: string, withGame = true) => compile(source, withGame).diagnostics
     .map(({code, severity, span}) => [code, severity, span?.start.line, span?.start.column, span?.end.column]);
-  assert.deepEqual(issues("{route}と{nobody}。\n"), [["PXSTORY1253", "warning", 1, 9, 17]]);
-  assert.deepEqual(issues("  @hero {nobody}さん\n"), [["PXSTORY1253", "warning", 1, 9, 17]]);
-  assert.deepEqual(issues("*top\n[choice]\n- {nobody}へ -> top\n[endchoice]\n"), [["PXSTORY1253", "warning", 3, 3, 11]]);
-  // A declaration in the Story counts; tags and non-identifiers are not names.
-  assert.deepEqual(issues("[var hero=\"\" type=string]\n{hero}{w=300}{ }{あ}\n", false), []);
+  // One letter off a declared name: a warning on it (L3).
+  assert.deepEqual(issues("{route}と{routes}。\n"), [["PXSTORY1253", "warning", 1, 9, 17]]);
+  assert.deepEqual(issues("  @hero {rout}さん\n"), [["PXSTORY1253", "warning", 1, 9, 15]]);
+  assert.deepEqual(issues("*top\n[choice]\n- {rout}へ -> top\n[endchoice]\n"), [["PXSTORY1253", "warning", 3, 3, 9]]);
+  // A name far from any variable is shown as written, without a warning.
+  assert.deepEqual(issues("{nobody}\n"), []);
+  const text = (source: string) => compile(source).runtimeIr!.operations.at(-1)!.arguments;
+  assert.deepEqual(text("{nobody} {{x}\n"), {text: "{{nobody} {{x}"});
+  // A declaration in the Story counts; {w=300} is no pause in Story text.
+  assert.deepEqual(issues("[var hero=\"\" type=string]\n{hero}{ }{あ}\n", false), []);
+  assert.equal(compile("{w=300}\n").diagnostics[0]!.code, "PXSTORY1185");
+  assert.equal(compile("{w=300}\n").diagnostics[0]!.hint, "[w 300ms] pauses there; [w] waits for a click");
+  // Calculations are compiled to {=N} with the operation's interpolations (L3).
+  const shown = text("[var gold=3]\n[var bag=[]]\nGold {gold * 2}, {count(bag)} items, {item(bag, 1)}.\n");
+  assert.equal(shown.text, "Gold {=0}, {=1} items, {=2}.");
+  assert.deepEqual(JSON.parse(shown.interpolations!).map(({kind}: {kind: string}) => kind), ["binary", "call", "call"]);
+  // `{ gold }` is the variable.
+  assert.equal(text("[var gold=3]\n{ gold }\n").text, "{gold}");
+  // An attempted calculation that does not compile says what to write.
+  const hint = (source: string) => compile(source).diagnostics[0]!.hint;
+  assert.equal(hint("[var bag=[]]\n{bag[1]}\n"), "{item(bag, 1)}");
+  assert.equal(hint("[var bag=[]]\n{bag.count}\n"), "{count(bag)}");
+  assert.match(hint("[var count=2]\n{count-x}\n") ?? "", /\{count - x\}/u);
   // Without a catalog (a lone Story) the names cannot be checked.
   assert.deepEqual(issues("{nobody}\n", false), []);
 });
@@ -127,8 +145,8 @@ test("[set] calculates with the condition grammar and keeps plain values as they
     assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
     return result.runtimeIr!.operations.map(({arguments: args}) => args);
   };
-  // Plain values compile exactly as before, spaces or not.
-  assert.deepEqual(ops("[set gold=3]\n[set gold = 3]\n[set name=common]\n[set name=\"a b\"]\n[set rich=true]\n"), [
+  // Plain values compile exactly as before, spaces or not; text is quoted.
+  assert.deepEqual(ops("[set gold=3]\n[set gold = 3]\n[set name=\"common\"]\n[set name=\"a b\"]\n[set rich=true]\n"), [
     {name: "gold", value: "3", scope: "session", type: "integer"},
     {name: "gold", value: "3", scope: "session", type: "integer"},
     {name: "name", value: "common", scope: "session", type: "string"},
@@ -167,14 +185,16 @@ test("[set] mistakes name the problem and how to fix it", () => {
   assert.match(issues("[set gold = gold / 0]\n")[0]!.hint!, /other than 0/u);
   assert.equal(issues("[set rich = gold + 1]\n")[0]!.code, "PXSTORY1123");
   assert.equal(issues("[set gold = nobody + 1]\n")[0]!.code, "PXSTORY1254");
-  assert.equal(issues("[set gold = gold-1]\n")[0]!.hint, "Put spaces around -: gold - 1");
+  // `gold-1` is gold minus 1 (no name has a -).
+  assert.deepEqual(issues("[set gold = gold-1]\n"), []);
   assert.equal(issues("[set gold = (gold + 1]\n")[0]!.code, "PXSTORY1254");
   assert.equal(issues("[set gold = null]\n")[0]!.code, "PXSTORY1254");
   assert.equal(issues("[set = 3]\n")[0]!.code, "PXSTORY1121");
-  // A one-word string that names variables is still text, with a warning.
-  assert.deepEqual(issues("[set name=first]\n"), [{code: "PXSTORY1255", severity: "warning",
-    hint: "Write spaces around it to calculate ([set name = (first)]), or quote it to keep the text ([set name=\"first\"])"}]);
+  // L4: a bare word is a variable to read, never text.
+  assert.deepEqual(issues("[set name=first]\n"), []);
   assert.deepEqual(issues("[set name=\"first\"]\n"), []);
+  assert.deepEqual(issues("[set name=Hello]\n"), [{code: "PXSTORY1257", severity: "error",
+    hint: "Text is written in quotes: [set name=\"Hello\"]"}]);
 });
 
 test("random(), chance() and the other functions type-check like operators", () => {

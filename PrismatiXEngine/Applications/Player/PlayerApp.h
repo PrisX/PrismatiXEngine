@@ -3,6 +3,7 @@
 #include "Applications/Player/DevSession.h"
 #include "Applications/Player/PlayerNavigation.h"
 #include "Applications/Player/QaIpc.h"
+#include "Engine/Progression/RollbackHistory.h"
 #include "Engine/Progression/GameSettings.h"
 #include "Engine/Progression/GlobalProfile.h"
 #include "Engine/Progression/ProfileRules.h"
@@ -229,11 +230,8 @@ private:
         bool includeBacklog);
     bool LoadLocale(std::string locale, bool refreshPresentation);
 
-    // --- Rollback (per-line snapshot ring) ---
-    struct RollbackEntry {
-        progress::SaveSnapshot snap;
-        std::uint64_t backlogSequence = 0;
-    };
+    // --- Rollback (per-step snapshot ring, Engine/Progression/RollbackHistory.h) ---
+    using RollbackEntry = progress::RollbackHistory<progress::SaveSnapshot>::Entry;
     [[nodiscard]] bool ApplyRollback(const RollbackEntry& entry);
     void RollbackOneLine();
     bool RollbackToBacklogSequence(std::uint64_t sequence);
@@ -577,7 +575,7 @@ private:
 
     bool m_nvlMode = false;
     std::vector<vn::BacklogEntry> m_nvlLines;
-    std::deque<RollbackEntry> m_rollback;
+    progress::RollbackHistory<progress::SaveSnapshot> m_rollback;
     std::uint64_t m_lastBacklogSequence = 0;
 
     bool m_slotSaveMode = false;

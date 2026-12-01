@@ -306,3 +306,86 @@
   "scream" meta.command.pxstory entity.name.function.command.pxstory
   " 直哉 「ぎゃああああ」" meta.command.pxstory
   "]" meta.command.pxstory punctuation.definition.command.end.pxstory
+> [var gold=3]
+  "[" meta.command.pxstory punctuation.definition.command.begin.pxstory
+  "var" meta.command.pxstory entity.name.function.command.pxstory
+  " " meta.command.pxstory
+  "gold" meta.command.pxstory variable.parameter.pxstory
+  "=" meta.command.pxstory keyword.operator.assignment.pxstory
+  "3" meta.command.pxstory constant.numeric.pxstory
+  "]" meta.command.pxstory punctuation.definition.command.end.pxstory
+> [var 所持品=["薬草"]]
+  "[" meta.command.pxstory punctuation.definition.command.begin.pxstory
+  "var" meta.command.pxstory entity.name.function.command.pxstory
+  " " meta.command.pxstory
+  "所持品" meta.command.pxstory variable.parameter.pxstory
+  "=" meta.command.pxstory keyword.operator.assignment.pxstory
+  "[" meta.command.pxstory meta.structure.array.pxstory
+  "\"" meta.command.pxstory meta.structure.array.pxstory string.quoted.double.pxstory
+  "薬草" meta.command.pxstory meta.structure.array.pxstory string.quoted.double.pxstory
+  "\"" meta.command.pxstory meta.structure.array.pxstory string.quoted.double.pxstory
+  "]" meta.command.pxstory meta.structure.array.pxstory
+  "]" meta.command.pxstory punctuation.definition.command.end.pxstory
+> @guide {gold}ゴールド、{count(所持品)}個、倍なら{gold * 2}。{{gold} は文字。
+  "@" meta.dialogue.pxstory punctuation.definition.speaker.pxstory
+  "guide" meta.dialogue.pxstory entity.name.type.speaker.pxstory
+  " " meta.dialogue.pxstory
+  "{" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.definition.interpolation.begin.pxstory
+  "gold" meta.dialogue.pxstory meta.interpolation.pxstory variable.other.pxstory
+  "}" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.definition.interpolation.end.pxstory
+  "ゴールド、" meta.dialogue.pxstory
+  "{" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.definition.interpolation.begin.pxstory
+  "count" meta.dialogue.pxstory meta.interpolation.pxstory support.function.pxstory
+  "(" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.section.parens.pxstory
+  "所持品" meta.dialogue.pxstory meta.interpolation.pxstory variable.other.pxstory
+  ")" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.section.parens.pxstory
+  "}" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.definition.interpolation.end.pxstory
+  "個、倍なら" meta.dialogue.pxstory
+  "{" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.definition.interpolation.begin.pxstory
+  "gold" meta.dialogue.pxstory meta.interpolation.pxstory variable.other.pxstory
+  " " meta.dialogue.pxstory meta.interpolation.pxstory
+  "*" meta.dialogue.pxstory meta.interpolation.pxstory keyword.operator.arithmetic.pxstory
+  " " meta.dialogue.pxstory meta.interpolation.pxstory
+  "2" meta.dialogue.pxstory meta.interpolation.pxstory constant.numeric.pxstory
+  "}" meta.dialogue.pxstory meta.interpolation.pxstory punctuation.definition.interpolation.end.pxstory
+  "。" meta.dialogue.pxstory
+  "{{" meta.dialogue.pxstory constant.character.escape.bracket.pxstory
+  "gold} は文字。" meta.dialogue.pxstory
+> [if has(所持品, "薬草") && gold - 1 > 0]
+  "[" meta.command.if.pxstory punctuation.definition.command.begin.pxstory
+  "if" meta.command.if.pxstory keyword.control.conditional.pxstory
+  " " meta.command.if.pxstory
+  "has" meta.command.if.pxstory support.function.pxstory
+  "(" meta.command.if.pxstory punctuation.section.parens.pxstory
+  "所持品" meta.command.if.pxstory variable.other.pxstory
+  "," meta.command.if.pxstory punctuation.section.parens.pxstory
+  " " meta.command.if.pxstory
+  "\"" meta.command.if.pxstory string.quoted.double.pxstory
+  "薬草" meta.command.if.pxstory string.quoted.double.pxstory
+  "\"" meta.command.if.pxstory string.quoted.double.pxstory
+  ")" meta.command.if.pxstory punctuation.section.parens.pxstory
+  " " meta.command.if.pxstory
+  "&&" meta.command.if.pxstory keyword.operator.comparison.pxstory
+  " " meta.command.if.pxstory
+  "gold" meta.command.if.pxstory variable.other.pxstory
+  " " meta.command.if.pxstory
+  "-" meta.command.if.pxstory keyword.operator.arithmetic.pxstory
+  " " meta.command.if.pxstory
+  "1" meta.command.if.pxstory constant.numeric.pxstory
+  " " meta.command.if.pxstory
+  ">" meta.command.if.pxstory keyword.operator.comparison.pxstory
+  " " meta.command.if.pxstory
+  "0" meta.command.if.pxstory constant.numeric.pxstory
+  "]" meta.command.if.pxstory punctuation.definition.command.end.pxstory
+> [list.add 所持品 "古い鍵"]
+  "[" meta.command.pxstory punctuation.definition.command.begin.pxstory
+  "list.add" meta.command.pxstory entity.name.function.command.pxstory
+  " 所持品 " meta.command.pxstory
+  "\"" meta.command.pxstory string.quoted.double.pxstory
+  "古い鍵" meta.command.pxstory string.quoted.double.pxstory
+  "\"" meta.command.pxstory string.quoted.double.pxstory
+  "]" meta.command.pxstory punctuation.definition.command.end.pxstory
+> [endif]
+  "[" meta.command.pxstory punctuation.definition.command.begin.pxstory
+  "endif" meta.command.pxstory keyword.control.flow.pxstory
+  "]" meta.command.pxstory punctuation.definition.command.end.pxstory

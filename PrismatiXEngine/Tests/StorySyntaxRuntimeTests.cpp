@@ -5,9 +5,13 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/VFS.h"
+#include "Engine/Progression/RollbackHistory.h"
 #include "Engine/Progression/SaveResume.h"
 #include "Engine/Progression/SaveSystem.h"
+#include "Engine/SDK/RuntimeIr.h"
 #include "Engine/Session/RuntimeIrAdapter.h"
+#include "Engine/Session/RuntimeSession.h"
+#include "Engine/Session/StoryRelocalize.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/VN/Expression/Expression.h"
 #include "Engine/VN/Runtime/Backlog.h"
@@ -18,11 +22,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <random>
 #include <set>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -55,6 +61,62 @@ px::vn::Program Compile(std::vector<px::sdk::RuntimeIrOperation> operations) {
 px::sdk::RuntimeIrOperation SetAffection(const int value) {
     return Operation("set", "setVariable", {{"name", "affection"},
         {"value", std::to_string(value)}, {"scope", "session"}, {"type", "integer"}});
+}
+
+// Encoded expressions, as the SDK writes them.
+std::string Var(const std::string& name) { return R"({"kind":"variable","name":")" + name + R"("})"; }
+std::string Lit(const long long value) { return R"({"kind":"literal","value":)" + std::to_string(value) + "}"; }
+std::string Text(const std::string& value) { return R"({"kind":"literal","value":")" + value + R"("})"; }
+std::string Bin(const std::string& op, const std::string& left, const std::string& right) {
+    return R"({"kind":"binary","op":")" + op + R"(","left":)" + left + R"(,"right":)" + right + "}";
+}
+std::string Fn(const std::string& name, const std::string& arguments) {
+    return R"({"kind":"call","name":")" + name + R"(","arguments":[)" + arguments + "]}";
+}
+// A JSON string holding `json` (for an argument such as `set`).
+std::string Quoted(const std::string& json) {
+    std::string out = "\"";
+    for (const char c : json) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+
+px::sdk::RuntimeIrOperation Assign(std::string id, std::string name, std::string expression,
+                                   std::string scope, std::string type = {}) {
+    std::unordered_map<std::string, std::string> arguments{{"name", std::move(name)},
+        {"expression", std::move(expression)}, {"scope", std::move(scope)}};
+    if (!type.empty()) arguments["type"] = std::move(type);
+    return Operation(std::move(id), "setVariable", std::move(arguments));
+}
+
+// The SDK's lowering of [for item in list] ... [endfor]: a hidden counter
+// and the loop variable in `scope` ("local" inside a subroutine).
+std::vector<px::sdk::RuntimeIrOperation> ForLoop(const std::string& id, const std::string& item,
+                                                 const std::string& list, const std::string& scope,
+                                                 std::vector<px::sdk::RuntimeIrOperation> body) {
+    const std::string counter = "pxfor." + id;
+    const std::string top = "pxloop." + id + ".top";
+    std::vector<px::sdk::RuntimeIrOperation> operations{
+        Operation(id + "/for", "setVariable", {{"name", counter}, {"value", "0"}, {"scope", scope}, {"type", "integer"}}),
+        Operation(id + "/top", "label", {{"target", top}}),
+        Operation(id, "condition", {{"expression", Bin("less", Var(counter), Fn("count", Var(list)))}}),
+        Assign(id + "/next", counter, Bin("add", Var(counter), Lit(1)), scope, "integer"),
+        Assign(id + "/item", item, Fn("item", Var(list) + "," + Var(counter)), scope),
+    };
+    for (auto& operation : body) operations.push_back(std::move(operation));
+    operations.push_back(Operation(id + "/back", "jump", {{"target", top}}));
+    operations.push_back(Operation(id + "/endfor", "endCondition"));
+    operations.push_back(Operation(id + "/end", "label", {{"target", "pxloop." + id + ".end"}}));
+    return operations;
+}
+
+std::vector<px::sdk::RuntimeIrOperation> Join(std::vector<std::vector<px::sdk::RuntimeIrOperation>> parts) {
+    std::vector<px::sdk::RuntimeIrOperation> all;
+    for (auto& part : parts)
+        for (auto& operation : part) all.push_back(std::move(operation));
+    return all;
 }
 
 }  // namespace
@@ -763,13 +825,19 @@ int main() {
             save.vm.choiceTimeout = px::vn::ChoiceTimeout{5000, 3000, -1, "@" + oldLate, false};
             return save;
         };
-        auto renamed = saveAt("late");
-        (void)px::progress::PlaceSaveInProgram(version("too_late"), renamed);
-        assert(renamed.vm.choiceTimeout && renamed.vm.choiceTimeout->target == "@too_late" &&
-               renamed.vm.choiceTimeout->remainingMs == 3000);
-        auto untimed = saveAt("late");
-        (void)px::progress::PlaceSaveInProgram(version(""), untimed);
-        assert(untimed.vm.state == px::vn::VMState::WaitingChoice && !untimed.vm.choiceTimeout);
+        // Restored as the session restores it: the choice is asked again
+        // from the program that runs now.
+        const auto load = [&](px::progress::SaveSnapshot save, const px::vn::Program& program) {
+            save.vm.scriptPath = path;
+            (void)px::progress::PlaceSaveInProgram(program, save);
+            assert(vm.RestoreCompiledState(save.vm, program, 0));
+            vm.RefreshPendingChoice();
+        };
+        load(saveAt("late"), version("too_late"));
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.ChoiceTimer() &&
+               vm.ChoiceTimer()->target == "@too_late" && vm.ChoiceTimer()->remainingMs == 3000);
+        load(saveAt("late"), version(""));
+        assert(vm.State() == px::vn::VMState::WaitingChoice && !vm.ChoiceTimer() && vm.Choices().size() == 2);
     }
 
     // A seek through a loop that shows a line a hundred times still arrives:
@@ -816,8 +884,8 @@ int main() {
         assert(vm.RestoreCompiledState(saved, unicode, 0));
         vm.OnAdvance();
         vm.OnAdvance();
-        // An unknown ASCII name still shows nothing, as before.
-        assert(dialogue.State().fullText == "fin");
+        // A name no variable has is shown as written, in any script.
+        assert(dialogue.State().fullText == "{nobody}fin");
         assert(variables.Substitute("{好感度}点") == "7点");
     }
 
@@ -1037,7 +1105,9 @@ int main() {
             Operation("e", "jump", {{"target", "for.top"}}),
             Operation("e/endwhile", "endCondition"),
             Operation("e/break", "label", {{"target", "for.end"}}),
-            Operation("end", "narration", {{"text", "{bag} / {bag.count} / {counts}"}}),
+            // count(bag) in text is {=0}; {bag.count} is not a name.
+            Operation("end", "narration", {{"text", "{bag} / {=0} / {counts} {bag.count}"},
+                {"interpolations", "[" + call("count", bag) + "]"}}),
         });
         variables.Reset(false);
         variables.SetValue("bag", px::vn::Value(px::VariantArray{}));
@@ -1052,7 +1122,7 @@ int main() {
         vm.OnAdvance();
         assert(dialogue.State().fullText == "3");
         vm.OnAdvance();
-        assert(dialogue.State().fullText == "herb, 3 / 2 / route: aoi, talk: 3");
+        assert(dialogue.State().fullText == "herb, 3 / 2 / route: aoi, talk: 3 {bag.count}");
         assert(vm.RestoreCompiledState(atFirst, program, 0));
         variables.SetValue("pxfor.1", indexThen.Clone());
         vm.OnAdvance();

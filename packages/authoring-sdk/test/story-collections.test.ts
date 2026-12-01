@@ -17,6 +17,8 @@ function operations(source: string): Record<string, string>[] {
   return result.runtimeIr!.operations.map(({kind, arguments: args}) => ({kind, ...args}));
 }
 
+const firstError = (source: string) => compile(source).diagnostics.find(({severity}) => severity === "error")!;
+
 test("[var x=[]] declares a list and [var x={}] a table", () => {
   const result = compile("");
   assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
@@ -31,9 +33,9 @@ test("[var x=[]] declares a list and [var x={}] a table", () => {
 });
 
 test("list and table commands lower to [set] calculations", () => {
-  const ops = operations("[list.add 所持品 薬草]\n[list.add 所持品 \"古い鍵\"]\n[list.remove 所持品 n]\n" +
-    "[list.clear 所持品]\n[table.set 回数 ルート \"葵\"]\n[table.add 回数 会話]\n[table.add 回数 会話 n + 2]\n" +
-    "[table.remove 回数 会話]\n[table.clear 回数]\n");
+  const ops = operations("[list.add 所持品 \"薬草\"]\n[list.add 所持品 \"古い鍵\"]\n[list.remove 所持品 n]\n" +
+    "[list.clear 所持品]\n[table.set 回数 \"ルート\" \"葵\"]\n[table.add 回数 \"会話\"]\n[table.add 回数 \"会話\" n + 2]\n" +
+    "[table.remove 回数 \"会話\"]\n[table.clear 回数]\n");
   const calls = ops.map((op) => JSON.parse(op.expression!) as {name: string; arguments: unknown[]});
   assert.deepEqual(calls.map(({name}) => name), ["listAdd", "listAdd", "listRemove", "listClear", "tablePut",
     "tableAdd", "tableAdd", "tableRemove", "tableClear"]);
@@ -44,6 +46,33 @@ test("list and table commands lower to [set] calculations", () => {
   assert.ok(ops.every((op) => op.kind === "setVariable" && op.type === (op.name === "所持品" ? "list" : "table")));
 });
 
+test("text in list and table commands is quoted; their values are checked", () => {
+  // L4: a bare word is a variable, never text.
+  const bare = firstError("[list.add 所持品 薬草]\n");
+  assert.equal(bare.code, "PXSTORY1257");
+  assert.equal(bare.hint, "[list.add 所持品 \"薬草\"]");
+  assert.equal(firstError("[list.add 所持品 hp]\n").hint, "[list.add 所持品 \"hp\"]");
+  assert.equal(firstError("[table.add 回数 会話 1]\n").hint, "[table.add 回数 \"会話\" 1]");
+  // Finding 19: commas, order, `=`.
+  assert.equal(firstError("[list.add 所持品, \"薬草\"]\n").hint, "[list.add 所持品 \"薬草\"]");
+  assert.equal(firstError("[list.add \"薬草\" 所持品]\n").hint, "[list.add 所持品 \"薬草\"]");
+  assert.equal(firstError("[table.set 回数 会話 = 3]\n").hint, "[table.set 回数 \"会話\" 3]");
+  // Finding 20: no list in a list, table.add adds whole numbers, keys are text.
+  const nested = firstError("[var E=[]]\n[list.add E 所持品]\n");
+  assert.equal(nested.code, "PXSTORY1123");
+  assert.match(nested.hint ?? "", /\[for x in 所持品\]/u);
+  const fraction = firstError("[table.add 回数 \"会話\" 1.5]\n");
+  assert.equal(fraction.code, "PXSTORY1123");
+  assert.match(fraction.hint ?? "", /round\(1\.5\)/u);
+  assert.equal(firstError("[table.set 回数 n 1]\n").code, "PXSTORY1123");
+  // L8: one way to empty a list or table.
+  const cleared = firstError("[set 所持品 = []]\n");
+  assert.equal(cleared.code, "PXSTORY1254");
+  assert.equal(cleared.hint, "[list.clear 所持品]");
+  assert.equal(firstError("[set 回数 = {}]\n").hint, "[table.clear 回数]");
+  assert.equal(firstError("[set 所持品 = 所持品 + [\"x\"]]\n").hint, "[list.add 所持品 \"x\"]");
+});
+
 test("functions read lists and tables, type-checked", () => {
   assert.ok(storyExpressionFunctions.includes("has"));
   const [condition] = operations("[if has(所持品, \"鍵\") && count(回数) > get(回数, \"会話\", 0)]\nx\n[endif]\n");
@@ -51,17 +80,29 @@ test("functions read lists and tables, type-checked", () => {
   operations("[set 持ち物 = pick(所持品)]\n[set n = count(keys(回数))]\n[set 持ち物 = item(所持品, 1)]\n");
   const wrong = compile("[if has(n, 1)]\nx\n[endif]\n").diagnostics[0]!;
   assert.match(wrong.message, /has\(\) needs a list or a table/u);
+  // Finding 19: the spellings of other languages point to the function.
+  assert.equal(firstError("[if \"薬草\" in 所持品]\nx\n[endif]\n").hint, "has(所持品, \"薬草\") is true when the list holds it");
+  assert.match(firstError("[set n = len(所持品)]\n").hint ?? "", /count\(所持品\)/u);
+  assert.match(firstError("[set n = 所持品.count]\n").hint ?? "", /count\(所持品\)/u);
+  assert.match(firstError("[set 持ち物 = 所持品[1]]\n").hint ?? "", /item\(所持品, 1\)/u);
+  assert.match(firstError("[set n = count(n)]\n").hint ?? "", /count\(所持品\)/u);
 });
 
 test("[for item in list] lowers to a counted loop", () => {
-  const ops = operations("[for 持ち物 in 所持品]\n{持ち物}\n[if 持ち物 == \"鍵\"]\n[break]\n[endif]\n[endfor]\n");
+  const ops = operations("[for もの in 所持品]\n{もの}\n[if もの == \"鍵\"]\n[break]\n[endif]\n[endfor]\n");
   assert.deepEqual(ops.map(({kind}) => kind), ["setVariable", "label", "condition", "setVariable", "setVariable",
     "narration", "condition", "jump", "endCondition", "jump", "endCondition", "label"]);
   assert.match(ops[0]!.name!, /^pxfor\./u);
   assert.equal(JSON.parse(ops[4]!.expression!).name, "item");
+  // At the top level the loop's place and item are saved game state.
+  assert.ok(ops.filter(({kind}) => kind === "setVariable").every(({scope}) => scope === "session"));
   // A table's loop goes through its names.
-  const table = operations("[for 持ち物 in 回数]\n[endfor]\n");
+  const table = operations("[for もの in 回数]\n[endfor]\n");
   assert.equal(JSON.parse(table[4]!.expression!).arguments[0].name, "keys");
+  // L5: the loop makes its variable itself, for its lines only.
+  const after = firstError("[for もの in 所持品]\n[endfor]\n[set 持ち物 = もの]\n");
+  assert.equal(after.code, "PXSTORY1254");
+  assert.match(after.hint ?? "", /only between its \[for\] and \[endfor\]/u);
 });
 
 test("mistakes are reported with hints", () => {
@@ -70,8 +111,13 @@ test("mistakes are reported with hints", () => {
   assert.match(first("[list.add nobody 1]\n").hint ?? "", /\[var nobody=\[\]\]/u);
   assert.equal(first("[list.add 所持品]\n").code, "PXSTORY1310");
   assert.equal(first("[for 持ち物 of 所持品]\n[endfor]\n").code, "PXSTORY1311");
-  assert.match(first("[for x in 所持品]\n[endfor]\n").hint ?? "", /\[var x=""\]/u);
-  assert.equal(first("[for 持ち物 in n]\n[endfor]\n").code, "PXSTORY1311");
-  assert.equal(first("[for 持ち物 in 所持品]\n[endwhile]\n").code, "PXSTORY1290");
+  // L5: a loop variable that is already a game variable, a loop's or one the loop changes.
+  const clash = first("[for 持ち物 in 所持品]\n[endfor]\n");
+  assert.equal(clash.code, "PXSTORY1312");
+  assert.match(clash.hint ?? "", /\[for 持ち物_item in 所持品\]/u);
+  assert.equal(first("[for x in 所持品]\n[for x in 所持品]\n[endfor]\n[endfor]\n").code, "PXSTORY1312");
+  assert.equal(first("[for x in 所持品]\n[set x = \"a\"]\n[endfor]\n").code, "PXSTORY1312");
+  assert.equal(first("[for x in n]\n[endfor]\n").code, "PXSTORY1311");
+  assert.equal(first("[for x in 所持品]\n[endwhile]\n").code, "PXSTORY1290");
   assert.equal(first("[var big=[1,true]]\n").code, "PXSTORY1250");
 });

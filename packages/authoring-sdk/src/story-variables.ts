@@ -1,5 +1,5 @@
 import {canonicalJson} from "./canonical-json.js";
-import {isStoryName, normalizeStoryName, storyNameHint} from "./story-names.js";
+import {confusableStoryNames, isStoryVariableName, normalizeStoryName, storyNameHint} from "./story-names.js";
 import type {AuthoringDiagnostic, GameDocument, GameVariable, JsonPrimitive, JsonValue, SourceSpan,
   StoryNode} from "./types.js";
 
@@ -33,7 +33,10 @@ function inferredType(value: GameVariable["default"]): GameVariable["type"] {
 /** Reads one `[var name=default scope=... type=...]` node. */
 export function storyVariableDeclaration(node: StoryNode,
   diagnostics: AuthoringDiagnostic[]): StoryVariableDeclaration | undefined {
-  const invalid = (message: string, span = node.span, hint = "[var affection=0], [var met=false scope=profile], [var hero=\"湊\"]"): undefined => {
+  // [var] and [local] are read alike; the hints show the command written.
+  const command = node.name === "local" ? "local" : "var";
+  const invalid = (message: string, span = node.span, hint = command === "local" ? "[local count=0], [local name=\"\"]"
+    : "[var affection=0], [var met=false scope=profile], [var hero=\"湊\"]"): undefined => {
     diagnostics.push({...issue("PXSTORY1250", message, span), hint});
     return undefined;
   };
@@ -44,15 +47,17 @@ export function storyVariableDeclaration(node: StoryNode,
     if (argument.name === "scope") scope = String(argument.value);
     else if (argument.name === "type") type = String(argument.value);
     else if (argument.name === undefined)
-      return invalid("var takes name=default, for example [var affection=0]", argument.span);
+      return invalid(`${command} takes name=default`, argument.span,
+        `Give it a starting value: [${command} ${isStoryVariableName(argument.raw) ? argument.raw : "count"}=0]` +
+        (isStoryVariableName(argument.raw) ? ` or [${command} ${argument.raw}=""]` : ""));
     else if (variable !== undefined)
-      return invalid("Declare one variable per [var]", argument.span);
+      return invalid(`Declare one variable per [${command}]`, argument.span);
     else variable = {name: normalizeStoryName(argument.name), raw: argument.raw, value: argument.value, span: argument.span};
   }
-  if (variable === undefined) return invalid("var needs name=default, for example [var affection=0]");
-  if (!isStoryName(variable.name))
-    return invalid(`Variable name must be a name: letters and digits of any language, _, - and . (${variable.name})`,
-      node.span, storyNameHint(variable.name));
+  if (variable === undefined) return invalid(`${command} needs name=default, for example [${command} count=0]`);
+  if (!isStoryVariableName(variable.name))
+    return invalid(`Variable name must be letters and digits of any language and _ (${variable.name})`,
+      node.span, storyNameHint(variable.name, true));
   if (scope !== undefined && !(variableScopes as readonly string[]).includes(scope))
     return invalid("var scope must be session or profile");
   if (type !== undefined && !(variableTypes as readonly string[]).includes(type))
@@ -109,6 +114,13 @@ export function mergeStoryVariables(game: GameDocument, declarations: readonly S
   gameCatalogPath = "Content/game.pxgame"): {readonly game: GameDocument;
     readonly diagnostics: readonly AuthoringDiagnostic[]} {
   const diagnostics: AuthoringDiagnostic[] = [];
+  // Story reads names in NFKC and the Player matches them exactly, so a
+  // catalog name must already be in that form (`ｶﾈ` would never be found).
+  for (const variable of game.variables)
+    if (normalizeStoryName(variable.name) !== variable.name)
+      diagnostics.push({severity: "error", code: "PXSTORY1250", path: gameCatalogPath,
+        message: `Variable ${variable.name} in ${gameCatalogPath} is not written the way Story reads it`,
+        hint: `Write it ${normalizeStoryName(variable.name)} (full-width and half-width forms are read as one name)`});
   const catalog = new Map(game.variables.map((variable) => [variable.name, variable]));
   const declared = new Map<string, StoryVariableDeclaration>();
   const added: GameVariable[] = [];
@@ -132,6 +144,26 @@ export function mergeStoryVariables(game: GameDocument, declarations: readonly S
       added.push({name: declaration.name, type: declaration.type,
         default: declaration.default, scope: declaration.scope});
     declared.set(declaration.name, earlier ?? declaration);
+  }
+  // Two names that look alike but are different variables ([var xа] with a
+  // Cyrillic а beside [var xa]): warned at the later one, naming both.
+  const where = (variable: GameVariable): string => {
+    const span = declared.get(variable.name)?.span;
+    return span === undefined ? gameCatalogPath : `${span.path}:${span.start.line}`;
+  };
+  for (const [first, second] of confusableStoryNames([...game.variables, ...added])) {
+    // Only pairs this merge adds to: a project build merges every
+    // declaration once, and each scene's compile then adds nothing.
+    if (!added.includes(first) && !added.includes(second)) continue;
+    const span = declared.get(second.name)?.span ?? declared.get(first.name)?.span;
+    if (span === undefined) continue;
+    const points = (name: string) => [...name].filter((character) => character.codePointAt(0)! > 0x7f)
+      .map((character) => `${character} U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`)
+      .join(", ");
+    diagnostics.push({...issue("PXSTORY1256",
+      `Variables ${first.name} (${where(first)}) and ${second.name} (${where(second)}) look the same but are different names`,
+      span, `${first.name}: ${points(first.name) || "ASCII only"}; ${second.name}: ${points(second.name) || "ASCII only"}`),
+      severity: "warning", hint: `Use one spelling; retype ${second.name} with the same letters as ${first.name}, or rename one`});
   }
   return {game: added.length === 0 ? game : {...game, variables: [...game.variables, ...added]},
     diagnostics};

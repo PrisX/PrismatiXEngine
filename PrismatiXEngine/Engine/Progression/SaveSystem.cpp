@@ -160,12 +160,15 @@ Json VMStateToJson(const vn::VMRuntimeState& state) {
             {"currentBgm", state.currentBgm},
             {"timerRemainingMs", state.timerRemainingMs},
             {"currentLineSeen", state.currentLineSeen}};
-    // The Story random generator, as hex like an extension's saved ctx.random.
-    if (state.randomState) {
-        char hex[17]{};
-        (void)std::to_chars(hex, hex + 16, *state.randomState, 16);
-        json["random"] = std::string(hex);
-    }
+    // The Story random generator, as hex like an extension's saved ctx.random;
+    // at a choice whose options drew, also the generator before they drew.
+    const auto hex = [](const std::uint64_t value) {
+        char text[17]{};
+        (void)std::to_chars(text, text + 16, value, 16);
+        return std::string(text);
+    };
+    if (state.randomState) json["random"] = hex(*state.randomState);
+    if (state.choiceRandomState) json["choiceRandom"] = hex(*state.choiceRandomState);
     // A timed choice that is up: the time it has left and what it takes.
     if (state.choiceTimeout) {
         json["choiceTimeout"] = {{"totalMs", state.choiceTimeout->totalMs},
@@ -177,15 +180,15 @@ Json VMStateToJson(const vn::VMRuntimeState& state) {
     return json;
 }
 
-std::optional<std::uint64_t> ReadRandomState(const Json& json) {
-    const auto found = json.find("random");
+std::optional<std::uint64_t> ReadRandomState(const Json& json, const char* key = "random") {
+    const auto found = json.find(key);
     if (found == json.end()) return std::nullopt;
     const std::string text = found->is_string() ? found->get<std::string>() : std::string{};
     std::uint64_t value = 0;
     if (text.empty() || text.size() > 16 ||
         std::from_chars(text.data(), text.data() + text.size(), value, 16).ptr !=
             text.data() + text.size())
-        throw std::invalid_argument("vm.random is not a generator state");
+        throw std::invalid_argument(std::string("vm.") + key + " is not a generator state");
     return value;
 }
 
@@ -237,6 +240,7 @@ vn::VMRuntimeState VMStateFromJson(const Json& json) {
     state.timerRemainingMs = IntegerField<std::uint64_t>(json, "timerRemainingMs");
     state.currentLineSeen = json.value("currentLineSeen", true);
     state.randomState = ReadRandomState(json);
+    state.choiceRandomState = ReadRandomState(json, "choiceRandom");
     if (const auto timeout = json.find("choiceTimeout"); timeout != json.end()) {
         if (!timeout->is_object()) throw std::invalid_argument("vm.choiceTimeout must be an object");
         vn::ChoiceTimeout value;
@@ -281,6 +285,8 @@ Json DialogueWithRevealToJson(const vn::DialogueSnapshot& snapshot) {
         json["held"] = state.held;
     }
     if (state.advanceAtEnd) json["advanceAtEnd"] = true;
+    // An [extend]ed message: where its last part starts.
+    if (state.extendedFrom > 0) json["extendedFrom"] = state.extendedFrom;
     return json;
 }
 
@@ -973,8 +979,9 @@ vn::DialogueSnapshot DialogueFromJson(const Json& json) {
             throw std::invalid_argument("dialogue stopsPassed is out of range");
     }
     state.advanceAtEnd = json.value("advanceAtEnd", false);
+    state.extendedFrom = json.value("extendedFrom", 0);
     if (state.currentChar < 0 || state.totalChars < 0 || state.currentChar > state.totalChars ||
-        snapshot.speedMs < 0) {
+        state.extendedFrom < 0 || state.extendedFrom > state.totalChars || snapshot.speedMs < 0) {
         throw std::invalid_argument("dialogue progress is invalid");
     }
     return snapshot;

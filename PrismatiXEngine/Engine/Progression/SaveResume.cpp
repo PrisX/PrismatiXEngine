@@ -79,53 +79,26 @@ std::optional<int> FindLine(const vn::Program& program, const int end,
     return std::nullopt;
 }
 
-// A pending choice keeps its options' targets. An update can rename the label
-// an option jumps to, so each option takes its target from the option command
-// that still has its stable ID. False when an option is gone or leads nowhere.
-bool RefreshChoices(const vn::Program& program, std::vector<vn::Choice>& choices) {
-    for (auto& choice : choices) {
-        if (!choice.sourceId.empty()) {
-            const auto line = FindLine(program, static_cast<int>(program.code.size()),
-                                       choice.sourceId, choice.operationId);
-            if (!line ||
-                program.code[static_cast<std::size_t>(*line)].opcode != CommandOpcode::Choice)
-                return false;
-            choice.target = program.code[static_cast<std::size_t>(*line)].Get("target");
-        }
-        // "@label" targets this program; anything else names another script.
-        if (choice.target.starts_with('@') && program.LabelIndex(choice.target) < 0)
-            return false;
-    }
-    return true;
-}
-
-// A saved countdown after an update: its default label is read again from
-// the choice; without one (or with a label that is gone) the countdown is
-// dropped and the choice stays open. default=<n> finds its option again.
-void RefreshChoiceTimeout(const vn::Program& program, const int anchorPc, vn::VMRuntimeState& vm) {
-    auto& timeout = *vm.choiceTimeout;
+// A choice block starts at its first option: a save at a choice is anchored
+// there, but an update may have put options before it. The VM asks the
+// block again from its start (VM::RefreshPendingChoice).
+int ChoiceBlockStart(const vn::Program& program, int index) {
     const auto& code = program.code;
-    const auto first = static_cast<std::size_t>(anchorPc);
-    if (first >= code.size() || code[first].opcode != CommandOpcode::Choice ||
-        code[first].Get("timeoutTarget").empty() ||
-        program.LabelIndex(code[first].Get("timeoutTarget")) < 0) {
-        vm.choiceTimeout.reset();
-        return;
-    }
-    timeout.target = code[first].Get("timeoutTarget");
-    const std::string option = code[first].Get("timeoutOption");
-    timeout.option = !option.empty();
-    timeout.choice = -1;
-    if (!timeout.option) return;
-    // The n-th option of the block, among the options the save offered.
-    int written = 0;
-    for (std::size_t index = first; index < code.size() && code[index].opcode == CommandOpcode::Choice; ++index) {
-        if (std::to_string(++written) != option) continue;
-        for (std::size_t offered = 0; offered < vm.choices.size(); ++offered)
-            if (vm.choices[offered].operationId == code[index].operationId && !vm.choices[offered].disabled)
-                timeout.choice = static_cast<int>(offered);
+    const auto isChoice = [&code](const int at) {
+        return at >= 0 && code[static_cast<std::size_t>(at)].opcode == CommandOpcode::Choice;
+    };
+    while (index > 0) {
+        if (isChoice(index - 1)) { --index; continue; }
+        // A Scenario statement label before an option shares its source.
+        const auto& label = code[static_cast<std::size_t>(index - 1)];
+        if (label.opcode == CommandOpcode::Label && label.sourceId == code[static_cast<std::size_t>(index)].sourceId &&
+            isChoice(index - 2)) {
+            index -= 2;
+            continue;
+        }
         break;
     }
+    return index;
 }
 
 // A fragment's return address is the instruction after its [call]. After an
@@ -267,15 +240,22 @@ SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot
                 continue;
             if (!CallStackFits(program, snapshot)) break;
             auto& vm = snapshot.vm;
-            const int anchorPc = static_cast<int>(index);
-            if (vm.state == vn::VMState::WaitingChoice && !RefreshChoices(program, vm.choices)) {
-                // The choice is still here; ask it again with today's options.
-                vm.choices.clear();
-                vm.choiceTimeout.reset();
-                vm.state = vn::VMState::Running;
+            int anchorPc = static_cast<int>(index);
+            // A pending choice is asked again from today's Story when the
+            // save is restored (VM::RefreshPendingChoice): every option's
+            // text, condition, reason, target and [set] lines by its stable
+            // ID; an option the update removed is no longer offered, one it
+            // added is. The countdown keeps its time.
+            if (vm.state == vn::VMState::WaitingChoice) {
+                if (code[index].opcode != CommandOpcode::Choice) {
+                    vm.choices.clear();
+                    vm.choiceTimeout.reset();
+                    vm.choiceRandomState.reset();
+                    vm.state = vn::VMState::Running;
+                } else {
+                    anchorPc = ChoiceBlockStart(program, anchorPc);
+                }
             }
-            if (vm.state == vn::VMState::WaitingChoice && vm.choiceTimeout)
-                RefreshChoiceTimeout(program, anchorPc, vm);
             const bool resumesAfterAnchor = vm.state == vn::VMState::WaitingClick ||
                                             vm.state == vn::VMState::WaitingTimer ||
                                             vm.state == vn::VMState::WaitingVideo ||

@@ -2,6 +2,7 @@
 
 #include "Engine/VN/Runtime/Dialogue.h"
 #include "Engine/VN/Runtime/Stage.h"
+#include "Engine/VN/Runtime/VariableStore.h"
 
 #include <algorithm>
 #include <set>

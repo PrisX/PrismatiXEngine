@@ -760,3 +760,16 @@ test("Story compiler golden output remains cross-language stable", () => {
   assert.equal(canonicalJson(compiled.runtimeIr!), fixture("story-compiler-golden.pxir"));
   assert.equal(canonicalJson(compiled.sourceMap!), fixture("story-compiler-golden.pxmap"));
 });
+
+// The language golden: every construct settled by the 2026-12 language review,
+// compiled here and run by PrismatiXContractTests (StoryLanguage) through
+// CompileRuntimeIr, so the SDK and the Player agree on the IR.
+test("Story language golden output is the IR the Player's tests run", () => {
+  const logicalPath = "Contracts/fixtures/story-language-golden.pxstory";
+  const fixture = (name: string): string => readFileSync(new URL(`../../../../Contracts/fixtures/${name}`, import.meta.url), "utf8");
+  const compiled = compileStory(parseStory(fixture("story-language-golden.pxstory"), logicalPath),
+    {documentId: "contract.story-language", committedRevision: 1,
+      game: {format: "PrismatiXGame", schemaRevision: 1, variables: [], gallery: [], unlockables: []}});
+  assert.deepEqual(compiled.diagnostics, []);
+  assert.equal(canonicalJson(compiled.runtimeIr!), fixture("story-language-golden.pxir"));
+});

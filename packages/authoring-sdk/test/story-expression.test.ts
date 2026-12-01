@@ -44,8 +44,9 @@ test("Story expressions lower precedence and parentheses to typed runtime AST", 
   });
 });
 
-test("Story expressions preserve the legacy unquoted comparison string", () => {
-  const parsed = parseStoryExpression("route == rin", variables);
+test("Story expressions read a bare word as a variable, never as text (L4)", () => {
+  assert.equal(parseStoryExpression("route == rin", variables).error, "Unknown game variable 'rin'");
+  const parsed = parseStoryExpression("route == \"rin\"", variables);
   assert.equal(parsed.error, undefined);
   assert.deepEqual(JSON.parse(parsed.encoded!), {
     kind: "binary",

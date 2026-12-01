@@ -2,6 +2,7 @@
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/VN/Expression/Expression.h"
+#include "Engine/VN/Runtime/StoryText.h"
 #include "Engine/VN/Runtime/VariableStore.h"
 
 #include <charconv>
@@ -148,49 +149,12 @@ void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
     }
 }
 
-std::string VM::ResolveConditionalText(const std::string_view text, const Command& cmd) const {
-    // Story `[if x]...[else]...[/if]` in a line, compiled to `[if=N]` with
-    // the conditions in the operation's `conditions`.
-    if (text.find("[if=") == std::string_view::npos) return std::string(text);
-    const Variant* conditions = cmd.FindTyped("conditions");
-    const VariantArray* list = conditions ? conditions->AsArray() : nullptr;
-    struct Open { bool condition = false; bool otherwise = false; };
-    std::vector<Open> open;
-    const auto shown = [&open] {
-        return std::ranges::all_of(open, [](const Open& entry) { return entry.condition != entry.otherwise; });
-    };
-    std::string out;
-    out.reserve(text.size());
-    for (std::size_t index = 0; index < text.size();) {
-        const std::string_view rest = text.substr(index);
-        if (rest.starts_with("[if=")) {
-            const std::size_t close = rest.find(']');
-            std::size_t number = 0;
-            const auto parsed = std::from_chars(rest.data() + 4, rest.data() + (close == std::string_view::npos ? 4 : close), number);
-            if (close != std::string_view::npos && parsed.ec == std::errc{}) {
-                bool value = false;
-                if (list && number < list->size()) {
-                    auto expression = ExpressionFromValue((*list)[number], m_scriptPath);
-                    if (expression) {
-                        const auto result = m_vars.Evaluate(expression.Value(), ExpressionContext());
-                        if (result) {
-                            if (const bool* boolean = result.Value().TryGet<bool>()) value = *boolean;
-                        } else {
-                            for (const auto& diagnostic : result.Diagnostics()) diag::Emit(diagnostic);
-                        }
-                    }
-                }
-                open.push_back({value, false});
-                index += close + 1;
-                continue;
-            }
-        }
-        if (!open.empty() && rest.starts_with("[else]")) { open.back().otherwise = true; index += 6; continue; }
-        if (!open.empty() && rest.starts_with("[/if]")) { open.pop_back(); index += 5; continue; }
-        if (shown()) out += text[index];
-        ++index;
-    }
-    return out;
+std::string VM::ShowText(const std::string_view text, const Command& cmd) const {
+    return ShowStoryText(text, cmd, m_vars, ExpressionContext(), m_scriptPath,
+                         [this, &cmd](diag::Diagnostic diagnostic) {
+                             ApplyDiagnosticSource(diagnostic, cmd);
+                             diag::Emit(std::move(diagnostic));
+                         });
 }
 
 void VM::Assign(const VariantObject& assignment, const Command& cmd) {
@@ -201,7 +165,12 @@ void VM::Assign(const VariantObject& assignment, const Command& cmd) {
     };
     const std::string name = text("name");
     if (name.empty()) return;
-    const VariableScope scope = text("scope") == "profile" ? VariableScope::Profile : VariableScope::Session;
+    // "local": a parameter or [local] of the running subroutine (a [set] under
+    // a choice option inside it, a [call ... -> r] made from it).
+    const std::string scopeName = text("scope");
+    const VariableScope scope = scopeName == "profile" ? VariableScope::Profile
+                                : scopeName == "local" ? VariableScope::Local
+                                                       : VariableScope::Session;
     std::string problem;
     std::optional<Value> stored;
     if (const auto expression = assignment.find("expression"); expression != assignment.end()) {
