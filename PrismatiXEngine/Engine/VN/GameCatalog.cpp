@@ -17,6 +17,19 @@ diag::Diagnostic CatalogError(std::string code,std::string message,const std::st
     return d;
 }
 Value CatalogScalar(const sdk::GameCatalogVariable& variable) {
+    const auto item = [](const sdk::GameCatalogVariable::Item& value) {
+        return std::visit([](const auto& entry) -> Value { return Value(entry); }, value);
+    };
+    if (variable.type == sdk::GameCatalogVariable::Type::List) {
+        VariantArray list;
+        for (const auto& entry : variable.listDefault) list.push_back(item(entry));
+        return Value(std::move(list));
+    }
+    if (variable.type == sdk::GameCatalogVariable::Type::Table) {
+        VariantObject table;
+        for (const auto& [key, entry] : variable.tableDefault) table.emplace(key, item(entry));
+        return Value(std::move(table));
+    }
     return std::visit([](const auto& value) -> Value { return Value(value); },
                       variable.typedDefault);
 }

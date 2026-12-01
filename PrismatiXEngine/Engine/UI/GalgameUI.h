@@ -186,6 +186,8 @@ public:
     [[nodiscard]] bool HasControlNamed(std::string_view name) const;
     // Whether these NVL lines fit the HUD's NVLText box at its font size.
     [[nodiscard]] bool NvlPageFits(const std::vector<std::string>& lines) const;
+    // The Story [link=target] under `point` in the message or the NVL page.
+    [[nodiscard]] std::string TextLinkAt(Vec2 point) const;
     // One NVL page: lines separated by an empty line.
     [[nodiscard]] static std::string NvlPageMarkup(const std::vector<std::string>& lines);
     /** Current value and range of a Player option, or nullopt when undeclared. */

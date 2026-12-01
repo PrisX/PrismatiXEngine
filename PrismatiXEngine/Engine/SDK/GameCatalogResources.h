@@ -36,12 +36,17 @@ struct GameCatalogVariable {
     std::string name;
     int defaultValue = 0;
     bool persistent = false;
-    enum class Type : std::uint8_t { Boolean, Integer, Number, String };
+    // List and Table: Story [var x=[]] and [var x={}].
+    enum class Type : std::uint8_t { Boolean, Integer, Number, String, List, Table };
     enum class Scope : std::uint8_t { Session, Profile };
     Type type = Type::Integer;
     Scope scope = Scope::Session;
     std::variant<bool, std::int64_t, double, std::string> typedDefault =
         std::int64_t{0};
+    // A list's items or a table's entries (by key), each text or a number.
+    using Item = std::variant<std::int64_t, double, std::string>;
+    std::vector<Item> listDefault;
+    std::vector<std::pair<std::string, Item>> tableDefault;
 };
 
 struct GameCatalogAssetReference {

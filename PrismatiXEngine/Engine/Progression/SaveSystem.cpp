@@ -112,10 +112,26 @@ vn::VMState VMExecutionStateFromJson(const Json& json) {
     throw std::invalid_argument("unknown VM state: " + value);
 }
 
+Json RuntimeValueToJson(const vn::Value& value, int depth);
+vn::Value RuntimeValueFromJson(const Json& json, int depth);
+
 Json VMStateToJson(const vn::VMRuntimeState& state) {
     Json callStack = Json::array();
     for (const auto& frame : state.callStack) {
-        callStack.push_back({{"script", frame.script}, {"pc", frame.pc}});
+        Json saved = {{"script", frame.script}, {"pc", frame.pc}};
+        // A Story subroutine's locals and where its result goes; only a
+        // [call] with parameters or a result writes them.
+        if (!frame.locals.empty()) {
+            Json locals = Json::object();
+            for (const auto& [name, value] : frame.locals) locals[name] = RuntimeValueToJson(value, 0);
+            saved["locals"] = std::move(locals);
+        }
+        if (!frame.result.empty()) {
+            saved["result"] = frame.result;
+            saved["resultType"] = frame.resultType;
+            saved["resultScope"] = frame.resultScope;
+        }
+        callStack.push_back(std::move(saved));
     }
     Json choices = Json::array();
     for (const auto& choice : state.choices) {
@@ -185,8 +201,17 @@ vn::VMRuntimeState VMStateFromJson(const Json& json) {
     }
     for (const auto& frame : stack) {
         if (!frame.is_object()) throw std::invalid_argument("VM call frame must be an object");
-        state.callStack.push_back(
-            {frame.value("script", std::string{}), IntegerField<int>(frame, "pc")});
+        vn::VMCallFrameState restored{frame.value("script", std::string{}), IntegerField<int>(frame, "pc")};
+        if (const auto locals = frame.find("locals"); locals != frame.end()) {
+            if (!locals->is_object() || locals->size() > kMaxSaveCollectionItems)
+                throw std::invalid_argument("VM call frame locals must be a bounded object");
+            for (auto local = locals->begin(); local != locals->end(); ++local)
+                restored.locals.emplace(local.key(), RuntimeValueFromJson(local.value(), 0));
+        }
+        restored.result = frame.value("result", std::string{});
+        restored.resultType = frame.value("resultType", std::string{});
+        restored.resultScope = frame.value("resultScope", std::string{});
+        state.callStack.push_back(std::move(restored));
     }
     const Json& choices = json.value("choices", Json::array());
     if (!choices.is_array() || choices.size() > kMaxSaveCollectionItems) {
@@ -246,6 +271,19 @@ Json DialogueToJson(const vn::DialogueSnapshot& snapshot) {
             {"speedMs", snapshot.speedMs}};
 }
 
+// Story [w] stops and [nw], written only by lines that have them.
+Json DialogueWithRevealToJson(const vn::DialogueSnapshot& snapshot) {
+    Json json = DialogueToJson(snapshot);
+    const auto& state = snapshot.state;
+    if (!state.clickStops.empty()) {
+        json["clickStops"] = state.clickStops;
+        json["stopsPassed"] = state.stopsPassed;
+        json["held"] = state.held;
+    }
+    if (state.advanceAtEnd) json["advanceAtEnd"] = true;
+    return json;
+}
+
 Json RouteStateToJson(const ui::RouteState& state) {
     return {{"stack", state.stack}, {"modals", state.modals}};
 }
@@ -267,7 +305,7 @@ ui::RouteState RouteStateFromJson(const Json& json) {
     return state;
 }
 
-Json RuntimeValueToJson(const vn::Value& value, const int depth = 0) {
+Json RuntimeValueToJson(const vn::Value& value, const int depth) {
     if (depth > 64) throw std::invalid_argument("variable value nesting exceeds 64 levels");
     switch (value.Type()) {
         case VariantType::Null: return nullptr;
@@ -300,7 +338,7 @@ Json RuntimeValueToJson(const vn::Value& value, const int depth = 0) {
     }
 }
 
-vn::Value RuntimeValueFromJson(const Json& json, const int depth = 0) {
+vn::Value RuntimeValueFromJson(const Json& json, const int depth) {
     if (depth > 64) throw std::invalid_argument("variable value nesting exceeds 64 levels");
     if (json.is_null()) return vn::Value{};
     if (json.is_boolean()) return vn::Value(json.get<bool>());
@@ -921,6 +959,20 @@ vn::DialogueSnapshot DialogueFromJson(const Json& json) {
     state.faceCharacter = json.value("faceCharacter", std::string{});
     state.faceExpression = json.value("faceExpression", std::string{});
     snapshot.speedMs = json.value("speedMs", 30);
+    if (const auto stops = json.find("clickStops"); stops != json.end()) {
+        if (!stops->is_array() || stops->size() > kMaxSaveCollectionItems)
+            throw std::invalid_argument("dialogue clickStops must be a bounded array");
+        for (const auto& stop : *stops) {
+            if (!stop.is_number_integer() || stop.get<int>() < 0 || stop.get<int>() > state.totalChars)
+                throw std::invalid_argument("dialogue clickStops are out of range");
+            state.clickStops.push_back(stop.get<int>());
+        }
+        state.stopsPassed = json.value("stopsPassed", 0);
+        state.held = json.value("held", false);
+        if (state.stopsPassed < 0 || state.stopsPassed > static_cast<int>(state.clickStops.size()))
+            throw std::invalid_argument("dialogue stopsPassed is out of range");
+    }
+    state.advanceAtEnd = json.value("advanceAtEnd", false);
     if (state.currentChar < 0 || state.totalChars < 0 || state.currentChar > state.totalChars ||
         snapshot.speedMs < 0) {
         throw std::invalid_argument("dialogue progress is invalid");
@@ -998,6 +1050,8 @@ Json BacklogToJson(const std::vector<vn::BacklogEntry>& log) {
                         { "sourceId", e.sourceId },
                         { "operationId", e.operationId },
                         { "sequence", e.sequence } });
+        // Only an [extend] line writes it, so other saves keep their bytes.
+        if (e.continues) arr.back()["continues"] = true;
     }
     return arr;
 }
@@ -1012,7 +1066,8 @@ std::vector<vn::BacklogEntry> BacklogFromJson(const Json& arr) {
                                         j.value("choice", false),
                                         j.value("sourceId", std::string{}),
                                         j.value("operationId", std::string{}),
-                                        j.value("sequence", std::uint64_t{0}) });
+                                        j.value("sequence", std::uint64_t{0}),
+                                        j.value("continues", false) });
     }
     return out;
 }
@@ -1090,10 +1145,10 @@ std::optional<std::string> SerializeSaveEnvelope(const SaveSnapshot& s,
     state["variables"] = s.variables;
     Json typedVariables = Json::object();
     for (const auto& [name, value] : s.typedVariables)
-        typedVariables[name] = RuntimeValueToJson(value);
+        typedVariables[name] = RuntimeValueToJson(value, 0);
     state["values"] = std::move(typedVariables);
     state["vm"] = VMStateToJson(s.vm);
-    state["dialogue"] = DialogueToJson(s.dialogue);
+    state["dialogue"] = DialogueWithRevealToJson(s.dialogue);
     state["routes"] = RouteStateToJson(s.routes);
     state["timelines"] = TimelinesToJson(s.timelines);
     state["animationClips"] = AnimationClipsToJson(s.animationClips);
@@ -1199,7 +1254,7 @@ std::optional<SaveSnapshot> ParseSaveEnvelope(
             return std::nullopt;
         }
         for (auto value = payload["values"].begin(); value != payload["values"].end(); ++value)
-            s.typedVariables.emplace(value.key(), RuntimeValueFromJson(value.value()));
+            s.typedVariables.emplace(value.key(), RuntimeValueFromJson(value.value(), 0));
         if (!payload.contains("vm") || !payload.contains("dialogue") || !payload.contains("routes") ||
             !payload.contains("timelines") || !payload.contains("animationClips") || !payload.contains("stage") || !payload.contains("audio") ||
             !payload.contains("scriptPending") || !payload.contains("scriptActions") ||

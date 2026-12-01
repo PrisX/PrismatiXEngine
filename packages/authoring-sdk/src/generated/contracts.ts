@@ -294,7 +294,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
     "properties": {
       "aliases": {
         "items": {
-          "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+          "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
         },
         "minItems": 1,
         "type": "array",
@@ -333,7 +333,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "properties": {
             "aliases": {
               "items": {
-                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
               },
               "type": "array",
               "uniqueItems": true
@@ -698,6 +698,12 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "endOffset"
         ],
         "type": "object"
+      },
+      "storyName": {
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^(?![^！-～]*[！-～])[\\p{ID_Start}0-9_][\\p{ID_Continue}.\\-]*$",
+        "type": "string"
       },
       "track": {
         "additionalProperties": false,
@@ -2679,7 +2685,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "type": "string"
             },
             "name": {
-              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
             },
             "scope": {
               "enum": [
@@ -2692,7 +2698,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                 "boolean",
                 "integer",
                 "number",
-                "string"
+                "string",
+                "list",
+                "table"
               ]
             }
           },
@@ -3526,7 +3534,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "additionalProperties": false,
           "properties": {
             "alias": {
-              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
             },
             "displayName": {
               "maxLength": 512,
@@ -3844,6 +3852,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "roots"
             ],
             "type": "object"
+          },
+          "player.allowWebLinks": {
+            "type": "boolean"
           },
           "player.choiceLayout": {
             "additionalProperties": false,
@@ -4992,11 +5003,11 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "additionalProperties": false,
           "properties": {
             "id": {
-              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
             },
             "scenes": {
               "items": {
-                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
               },
               "type": "array",
               "uniqueItems": true
@@ -5017,7 +5028,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "type": "array"
       },
       "entryScene": {
-        "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+        "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
       },
       "format": {
         "const": "PrismatiXStoryIndex"
@@ -5030,7 +5041,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "additionalProperties": false,
           "properties": {
             "id": {
-              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
             },
             "identityNamespace": {
               "maxLength": 256,
@@ -5039,7 +5050,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             },
             "requiredLabels": {
               "items": {
-                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/storyName"
               },
               "type": "array",
               "uniqueItems": true

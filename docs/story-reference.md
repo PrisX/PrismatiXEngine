@@ -42,6 +42,44 @@ changing declarations; diagnostics name the line and the code (`PXSTORY…`).
 
 An empty line ends speaker scope. Labels use `*name`; each `- text -> label` line is one choice (the long form is `[choice text="看看星星" goto=stars]`), and `[jump finish]` is short for `[jump target=finish]`.
 
+### Names in any language
+
+Labels, variables, macros and their parameters, character and expression
+aliases and scene ids are names, and a name may be written in any language:
+
+```pxstory
+[var 好感度=0]
+[macro 叫ぶ 誰 台詞]
+@%誰 [size=150%]%台詞[/size]
+[endmacro]
+
+*公園
+[set 好感度 = 好感度 + 1]
+[叫ぶ 湊 「待って！」]
+@湊 今の好感度は{好感度}。
+[jump 合流 scene=第二章]
+```
+
+- A name starts with a letter of any script (Unicode `ID_Start`), an ASCII
+  digit or `_`, and goes on with letters, marks and digits of any script
+  (`ID_Continue`, which includes `_`), `.` and `-`. A macro name takes no
+  `.`; a macro parameter and a `{name}` in text take neither `.` nor `-`.
+- Names are read in Unicode normalisation form C, so `が` typed as one
+  character or as `か` plus a combining mark is the same name.
+- Spaces (also the ideographic space `　`) and punctuation other than
+  `_ . -` (`、。「」` and full-width brackets) are text, not name characters:
+  `*公園　夜` is `PXSTORY1010` with the hint to write `公園_夜`.
+- Full-width ASCII forms (`ＡＢＣ１２３`) are refused with a hint to write them
+  half-width, so `ａ` and `a` can never be two different names.
+- Every ASCII name that was valid before is unchanged, so an existing Story
+  compiles to the same Runtime IR. Line identities never depend on names.
+- `{名前}` in text shows the variable `名前`. A brace pair around a name in
+  another script that no variable has is shown as written (`（{笑}）`), and
+  `validate` only warns (`PXSTORY1253`) when it is one letter off a variable;
+  an unknown ASCII name shows nothing, as before.
+- A speaker `@湊` speaks as the character whose alias or display name is
+  `湊`, and is a plain label otherwise, as it always was.
+
 A generated project's adjacent `.pxids.json` keeps save identities without `[id ...]` in the prose. Prose rewrites retain their identities. Added or removed lines are only a warning (`PXSTORY1405`) in `validate` and `dev`, which play them with temporary IDs; before `pack` or `release`, which fail until it is done, review `prismatix ids <project> --sync` and then run `--sync --write`. For CI,
 `prismatix validate --strict-ids` makes them the error `pack` reports; a
 tool previewing the Story (PrismatiX Studio) builds with `build --artifact-only
@@ -179,6 +217,9 @@ to `[ruby=...]` and `[br]`:
 | `[font=path]` | a font file by its project-relative path; the build packages it |
 | `[b]`, `[i]` | bold and italic, synthesized when the font has no such face |
 
+| `[u]`, `[s]` | underlined and struck through, a line in the text's colour |
+| `[link=target]` | a link (below); drawn underlined |
+
 Each tag ends at its `[/size]`, `[/color]`, `[/font]`, `[/b]` or `[/i]`, or at
 the end of the line when left open (`PXSTORY1182`). Closing tags need not nest
 strictly: `[/b]` ends the most recent `[b]`. Runs on one line share a
@@ -202,10 +243,88 @@ Three more tags only time the typewriter:
 
 The Player removes them from the text it shows, so the backlog, NVL pages
 and saves hold the plain line, and a click still shows the whole line at
-once. Instant text speed ignores them. A malformed pause or speed is
+once (up to its next `[w]`, below). Instant text speed ignores them. A malformed pause or speed is
 `PXSTORY1185`; an unclosed `[speed]` or `[nowait]` lasts to the end of the
 line (`PXSTORY1182`). A line may open with one of them and still be prose.
 They are not yet supported inside a ruby base (`PXSTORY1184`).
+
+### Brackets, links and conditional text
+
+```pxstory
+Press [[Enter] to go on; {{name} is shown as written.
+[link=tips:蒼月]蒼月[/link]のことは、まだ知らない。
+@湊「[if 好感度 > 3]ずっと一緒にいたい[else]……またね[/if]」
+```
+
+- `[[` shows a `[` and `{{` shows a `{`; `]` and `}` need nothing. A line
+  may open with `[[` and still be text. This is how KAG and Ren'Py write
+  them, and `import kag` / `import renpy` now write these instead of
+  full-width brackets.
+- `[link=target]text[/link]` makes the text a link, underlined. A click on
+  it does not advance the story; instead:
+  - `tips:<entry>` sets the UI data `link.kind` (`tips`), `link.value`
+    (the entry) and `link.target`, and opens the project's `tips` screen if
+    it has one, which binds those to show the entry;
+  - `action:<id>` runs that [Player action](ui-reference.md#player-actions)
+    (`action:mode.auto`, `action:backlog.open`, ...);
+  - an `http://` or `https://` address opens in the browser only when
+    `prismatix.json` sets `"player.allowWebLinks": true`; otherwise it is
+    logged and ignored;
+  - every click, whatever the target, is the `text.link` event for
+    extensions (`ctx.events.on("text.link", ({kind, value}) => ...)`), so
+    any other name (`[link=myFx.open]`) is for an extension to handle.
+  A target with a space or bracket is `PXSTORY1187`.
+- `[if <condition>]...[/if]` shows its text only while the condition is
+  true when the line is shown, and `[else]` inside it shows the rest
+  otherwise. The condition is the one `[if]` lines take; it may nest. A
+  bad condition, an `[else]` or `[/if]` without its `[if]` and a missing
+  `[/if]` are `PXSTORY1188`. The backlog and saves keep the text as shown.
+  A line that opens with `[if ...]` is the `[if]` command unless the same
+  line holds its `[/if]`. `import kag` writes `[ch]` and `[emb]` with
+  `cond=` this way.
+
+### Waiting for a click inside a line, and going on in the same message
+
+```pxstory
+@湊「待って[w]……やっぱり、なんでもない。」
+@湊「行こうか。」[nw]
+[extend]と言いかけて、彼は黙った。
+[wait]
+```
+
+| Tag | Effect | KAG / Ren'Py |
+| --- | --- | --- |
+| `[w]` | waits for a click there; the line goes on after it in the same message | `[l]` in a page, `{w}` |
+| `[w][br]` | waits, then goes on on a new line of the message | `{p}` |
+| `[nw]` at the end of a line | once the whole line is shown, the story goes on without a click | `{nw}` |
+| `[extend]` opening a line | the line goes on in the message on screen instead of replacing it | text after `[l]`, `extend` |
+| `[wait]` (no time) | a click wait without text; what is on screen stays | `[waitclick]`, `pause` |
+
+- A click while the line types shows the text up to the next `[w]`, never
+  past it; the click indicator shows at a `[w]` as at the end of a line.
+  With instant text speed each click shows the next part at once.
+- One line with `[w]`s is one Story line: one save identity, one backlog
+  entry with its whole text, one read mark and one rollback step (rolling
+  back goes to the start of the line). Its voice starts with the line and
+  keeps playing through the waits.
+- Auto mode waits its usual time at each `[w]` and goes on; skipping passes
+  the waits like the end of a line, and stops at an unread line as usual.
+- An `[extend]` line is a line of its own for saves, read marks, skipping
+  and rollback (rolling back from it shows the message as it was before it).
+  It keeps the message's speaker, name colour and face, types on after the
+  text already shown, and plays its own voice if it has one. The backlog
+  shows the message once, with the whole text; an NVL page puts it on the
+  same paragraph. With no message on screen (after a choice, say) it is an
+  ordinary line. `@alias [extend] text` and `[say ... text="[extend]..."]`
+  work as well; the speaker is the message's.
+- A save made at a `[w]` loads at that `[w]`. `[nw]` is not for a line that
+  waits for the player's reading: auto and skip treat it as already read.
+- `[extend]` anywhere but at the start of a line is `PXSTORY1186` (an
+  error); `[nw]` before the end is a `PXSTORY1186` warning. `[wait 500ms]`
+  still pauses; a `[wait]` value that is not a time is `PXSTORY1120`.
+- `[w]` and `[nw]` take the place of `{w}` and `{nw}` that an import wrote as
+  separate lines before; `prismatix import kag` writes text after `[l]` in a
+  page as an `[extend]` line, and `[waitclick]` as `[wait]`.
 
 The Player hides any other bracketed text in dialogue; `prismatix validate`
 warns about it (`PXSTORY1180`) and about style tags inside a ruby base, which
@@ -891,6 +1010,110 @@ checked, since a script can set any variable.
 
 Use `session` for story state that belongs to a checkpoint; use `profile` intentionally for cross-session progression. Do not treat profile unlocks or preferences as ordinary rollback variables.
 
+### Subroutines: `[call]` with values and a result
+
+A label followed by `name=default` pairs is a subroutine: a `[call]` passes
+values to it by name and may take what its `[return]` gives back.
+
+```pxstory
+[var 値段=0]
+[var 所持金=500]
+[call 値段を出す 品物="剣" 個数=2 -> 値段]
+@店主 {値段}ゴールドになります。
+[jump 店を出る]
+
+*値段を出す 品物="" 個数=1
+[local 単価=50]
+[if 品物 == "剣"]
+[set 単価 = 120]
+[endif]
+[return 単価 * 個数]
+```
+
+- The parameters' defaults give their types, as in `[var]`; a `[call]`
+  that leaves one out passes the default. A name that is not a parameter is
+  `PXSTORY1320` with the parameters listed.
+- Parameters and `[local name=value]` variables belong to the running call:
+  they hide a variable of the same name while it runs and are gone after
+  `[return]`, so nothing leaks. A parameter or local may not reuse a game
+  variable's name (`PXSTORY1321`); a local holds a value, not a list
+  (`PXSTORY1322`).
+- `[return value]` takes any calculation; `-> name` stores it in a declared
+  variable of the caller, checked like `[set]`. A `[call]` without `->`
+  ignores the value; a plain `[call]`/`[return]` compiles exactly as before.
+- A save or rollback in the middle of a call keeps every active call's
+  values and where its result goes. Calls nest at most 256 deep; a
+  subroutine that keeps calling itself stops the story with `PXVM7604`.
+- `prismatix import renpy` turns `label shop(item="", count=1):` and
+  `call shop(item="sword")` into these when the values are literals.
+
+### Lists and tables
+
+A list holds items in order; a table holds a value (a number or text) for
+each name, so it also counts things. Both are variables like any other:
+saved, rolled back and seen by screens and extensions.
+
+```pxstory
+[var 所持品=[]]
+[var 回数={}]
+[var 持ち物=""]
+
+[list.add 所持品 薬草]
+[list.add 所持品 "古い鍵"]
+[table.add 回数 会話]
+[table.set 回数 ルート "葵"]
+
+[if has(所持品, "古い鍵") && count(所持品) >= 2]
+鍵を使った。持っているのは{所持品}（{所持品.count}個）。
+[list.remove 所持品 "古い鍵"]
+[endif]
+
+[for 持ち物 in 所持品]
+@guide {持ち物}を確かめた。
+[endfor]
+[set 持ち物 = pick(所持品)]
+```
+
+| Command | Does |
+| --- | --- |
+| `[list.add L item]`, `[list.remove L item]` | adds at the end; takes out the first equal item |
+| `[list.clear L]`, `[table.clear T]` | empties it |
+| `[table.set T name value]` | sets that name's value |
+| `[table.add T name]`, `[table.add T name 5]` | counts up by 1 (or the amount); a new name starts at 0 |
+| `[table.remove T name]` | takes the name out |
+| `[for x in L]` ... `[endfor]` | runs the lines once per item (a table: per name, in order), with the item in `x` |
+
+| Function | Gives |
+| --- | --- |
+| `count(x)` | how many items (or names) |
+| `has(x, item)` | whether the list holds the item (the table the name) |
+| `item(L, n)` | the n-th item, the first being 1 |
+| `get(T, name)`, `get(T, name, default)` | the value, or the default (else 0) for a name it does not have |
+| `keys(T)` | the names, as a list |
+| `pick(L)` | an item at random, from the game's saved generator like `random()` |
+
+- `[var x=[]]` declares a list and `[var x={}]` a table; a default may hold
+  items (`[var 所持品=["薬草"]]`). Items and values are text or numbers.
+- An item or value is quoted text, a number or a calculation; a bare word
+  that names no variable is text (`[list.add 所持品 薬草]`).
+- `{L}` in text shows the items joined by `, ` (by `、` when an item is in
+  a non-Latin script); a table shows `name: value` pairs. `{L.count}` shows
+  how many.
+- `[for]` needs its variable declared (`[var 持ち物=""]`); `[break]` and
+  `[continue]` work as in `[while]`. Items added during the loop are reached
+  too. It lowers to the operations `[while]` uses plus a counter variable
+  (`pxfor.<id>`), so a save in the middle of a loop resumes at the same item.
+- A list or table holds at most 10000 items; adding more leaves it as it was
+  and logs `PXVM7603`. Order is the order items were added (a table's names
+  in sorted order), the same after loading.
+- Errors: a command on a variable that is not a list or table, or without
+  its item, is `PXSTORY1310`; a malformed `[for]` is `PXSTORY1311`; an
+  unknown variable is `PXSTORY1122` with the declaration to add.
+- Screens bind `vars.<name>.items` (one item each, with `key`, `text` and
+  `value`, for a list control such as `ItemsPlaced`) and `vars.<name>.count`;
+  the Player writes them again whenever the variable changes. Extensions
+  read and write them as arrays and objects (`ctx.variables.get("所持品")`).
+
 ### Asking for a name: `[input]`
 
 ```pxstory
@@ -973,6 +1196,39 @@ ring in the `focus` colour) and `color` its text, placeholder and caret.
 - Block mistakes: a line that is not an option is `PXSTORY1240`, a missing
   `[endchoice]` (or one without a block) is `PXSTORY1241`, and an empty block
   is `PXSTORY1242`.
+
+#### Options that set something, and options that go on
+
+```pxstory
+[choice]
+- 公園へ行く -> park
+  [set route = "park"]
+  [add 好感度 1]
+- 告白する -> confess if 好感度 > 3 else disabled "もう少し仲良くなってから"
+  [set confessed = true]
+- 何もしない
+  [add 好感度 -1]
+[endchoice]
+```
+
+- `[set]` and `[add]` lines right under an option run when that option is
+  picked, in order, before the story goes to its label. They take
+  everything `[set]` and `[add]` take (calculations, `random()`), and are
+  checked the same way. The indentation is for reading; a `[set]` before
+  the first option is `PXSTORY1240`.
+- An option without `->` (or `- text -> if <condition>`) has no label:
+  picking it goes on after the `[endchoice]`. The long form may leave out
+  `goto=` the same way. A timed choice's `default=<n>` may name such an
+  option.
+- The assignments belong to the option's line: they take no save identity
+  of their own, and a save made while the choice is up sets, on loading,
+  what the current Story says. Rollback to the choice undoes them like any
+  `[set]`.
+- Only a block's options carry lines; after `[choice text=...]` lines a
+  `[set]` is an ordinary command that ends the choice.
+- Imports use this: a KAG `[link exp=...]` and a Ren'Py menu option whose
+  body only assigns variables (and may end with `jump`) no longer get a
+  label of their own.
 
 #### Loops: `[while]`
 

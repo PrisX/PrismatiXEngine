@@ -73,6 +73,8 @@ export interface StoryIdentityRemovedOperation {
 
 function observable(node: StoryNode): boolean {
   if (node.kind === "comment" || node.kind === "speaker") return false;
+  // A choice option's [set]/[add] lines run as part of the option.
+  if (node.choiceAssignment === true) return false;
   // A [macro] definition emits nothing itself; its calls are the operations.
   // A [var] declaration only adds to the game catalog.
   return node.kind !== "command" ||

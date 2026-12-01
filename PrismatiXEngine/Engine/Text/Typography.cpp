@@ -79,8 +79,10 @@ std::optional<StyleTag> ReadStyleTag(const std::string_view text) {
     const auto equals = body.find('=');
     tag.name = body.substr(0, equals);
     if (equals != std::string_view::npos) tag.value = body.substr(equals + 1);
-    const bool valued = tag.name == "font" || tag.name == "size" || tag.name == "color";
-    if (!valued && tag.name != "b" && tag.name != "i") return std::nullopt;
+    const bool valued = tag.name == "font" || tag.name == "size" || tag.name == "color" ||
+                        tag.name == "link";
+    if (!valued && tag.name != "b" && tag.name != "i" && tag.name != "u" && tag.name != "s")
+        return std::nullopt;
     if (tag.closing ? equals != std::string_view::npos
                     : valued != (equals != std::string_view::npos))
         return std::nullopt;
@@ -100,6 +102,9 @@ std::optional<Color> ParseHexColor(const std::string_view value) {
 void ApplyStyleTag(TextRunStyle& style, const StyleTag& tag) {
     if (tag.name == "b") style.bold = true;
     else if (tag.name == "i") style.italic = true;
+    else if (tag.name == "u") style.underline = true;
+    else if (tag.name == "s") style.strike = true;
+    else if (tag.name == "link") { style.link = std::string(tag.value); style.underline = true; }
     else if (tag.name == "font") { if (!tag.value.empty()) style.font = std::string(tag.value); }
     else if (tag.name == "color") { if (const auto color = ParseHexColor(tag.value)) style.color = color; }
     else if (tag.name == "size") {
@@ -145,6 +150,7 @@ RichText ParseRubyMarkup(std::string_view markup) {
     };
     for (std::size_t index = 0; index < markup.size();) {
         const auto rest = markup.substr(index);
+        if (rest.starts_with("[[")) { result.plain += '['; index += 2; continue; }
         if (rest.starts_with("[br]")) { result.plain += '\n'; index += 4; continue; }
         if (rest.starts_with("[ruby=")) {
             const auto header = markup.find(']', index);

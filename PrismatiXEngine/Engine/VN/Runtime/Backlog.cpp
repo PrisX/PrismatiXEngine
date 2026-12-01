@@ -10,7 +10,7 @@ std::uint64_t Backlog::Push(
     const std::string& speaker, const std::string& text,
     const std::string& voice, const bool isChoice,
     const std::string& sourceId, const std::string& operationId,
-    std::uint64_t sequence) {
+    std::uint64_t sequence, const bool continues) {
     if (sequence == 0) {
         if (m_lastSequence == std::numeric_limits<std::uint64_t>::max()) {
             throw std::overflow_error("backlog sequence space exhausted");
@@ -20,7 +20,7 @@ std::uint64_t Backlog::Push(
         m_lastSequence = std::max(m_lastSequence, sequence);
     }
     m_entries.push_back(BacklogEntry{
-        speaker, text, voice, isChoice, sourceId, operationId, sequence});
+        speaker, text, voice, isChoice, sourceId, operationId, sequence, continues});
     if (m_entries.size() > m_capacity) {
         m_entries.erase(m_entries.begin(),
                         m_entries.begin() + (m_entries.size() - m_capacity));

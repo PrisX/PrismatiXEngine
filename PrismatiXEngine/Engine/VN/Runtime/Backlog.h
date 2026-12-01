@@ -20,6 +20,9 @@ struct BacklogEntry {
     // Runtime-assigned append identity. Unlike a physical vector index this
     // remains stable when the bounded backlog evicts older entries.
     std::uint64_t sequence = 0;
+    // A Story `[extend]` line: it goes on in the message of the entry before
+    // it, and the backlog shows the two as one.
+    bool continues = false;
 };
 
 class Backlog {
@@ -28,7 +31,8 @@ public:
         const std::string& speaker, const std::string& text,
         const std::string& voice = "", bool isChoice = false,
         const std::string& sourceId = {},
-        const std::string& operationId = {}, std::uint64_t sequence = 0);
+        const std::string& operationId = {}, std::uint64_t sequence = 0,
+        bool continues = false);
     void Clear() { m_entries.clear(); }
     // Drops entries past `size` (rollback rewinds the log in place).
     void Truncate(std::size_t size) {

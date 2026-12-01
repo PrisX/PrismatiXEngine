@@ -416,6 +416,33 @@ void PlayerApp::SyncTextInput() {
     m_sdlTextInputActive = wanted;
 }
 
+void PlayerApp::ActivateTextLink(const std::string& target) {
+    const bool web = target.starts_with("http://") || target.starts_with("https://");
+    const auto colon = target.find(':');
+    const std::string kind = web ? "web" : colon == std::string::npos ? "name" : target.substr(0, colon);
+    const std::string value = web || colon == std::string::npos ? target : target.substr(colon + 1);
+    PX_LOG_INFO("Player text link kind={} value={}", kind, value);
+    // A TIPS screen (or any screen) binds these to show the entry.
+    (void)m_ui.UpdateUiData("link.target", Variant(target));
+    (void)m_ui.UpdateUiData("link.kind", Variant(kind));
+    (void)m_ui.UpdateUiData("link.value", Variant(value));
+    if (m_scriptHost)
+        (void)m_scriptHost->Emit("text.link", VariantObject{{"target", Variant(target)},
+                                                            {"kind", Variant(kind)},
+                                                            {"value", Variant(value)}});
+    if (web) {
+        if (m_allowWebLinks) (void)SDL_OpenURL(target.c_str());
+        else PX_LOG_WARN("Player: a web link was not opened; set player.allowWebLinks to allow it");
+    } else if (kind == "action") {
+        const auto& handlers = ActionHandlers();
+        if (const auto found = handlers.find(value); found != handlers.end())
+            found->second(*this, ui::GalgameAction{value, {}});
+        else PX_LOG_WARN("Player: [link=action:{}] names no Player action", value);
+    } else if (kind == "tips" && m_boot.routeScenes.contains("tips")) {
+        OpenScreen("tips");
+    }
+}
+
 // One handler per action in ui::kPlayerActions. Init registers exactly the
 // Player-owned ids of that table and fails if this map and the table differ,
 // so a TSX action can never install fine and then do nothing when clicked.

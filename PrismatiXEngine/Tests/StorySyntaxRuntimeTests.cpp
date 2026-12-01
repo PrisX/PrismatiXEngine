@@ -6,7 +6,9 @@
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/Progression/SaveResume.h"
+#include "Engine/Progression/SaveSystem.h"
 #include "Engine/Session/RuntimeIrAdapter.h"
+#include "Engine/Text/Typography.h"
 #include "Engine/VN/Expression/Expression.h"
 #include "Engine/VN/Runtime/Backlog.h"
 #include "Engine/VN/Runtime/Dialogue.h"
@@ -790,6 +792,349 @@ int main() {
         variables.SetValue("laps", px::vn::Value(std::int64_t{0}));
         assert(vm.LoadCompiledProgramAt(counted, path, target) == px::vn::ProgramSeekStatus::Applied);
         assert(*variables.GetValue("laps")->TryGet<std::int64_t>() == 100);
+    }
+
+    // Names in any language: labels, variables and {name} in text work as
+    // ASCII ones do, and a save keeps the variable by its name.
+    {
+        const auto unicode = Compile({
+            Operation("set", "setVariable", {{"name", "好感度"}, {"value", "3"},
+                {"scope", "session"}, {"type", "integer"}}),
+            Operation("go", "jump", {{"target", "公園"}}),
+            Operation("skipped", "narration", {{"text", "never"}}),
+            Operation("park", "label", {{"target", "公園"}}),
+            Operation("line", "narration", {{"text", "好感度は{好感度}。{笑}"}}),
+            Operation("after", "narration", {{"text", "{nobody}fin"}}),
+        });
+        variables.Reset(false);
+        assert(vm.LoadCompiledProgram(unicode, path));
+        // A name in another script that no variable has stays text.
+        assert(dialogue.State().fullText == "好感度は3。{笑}");
+        assert(vm.RestartAtLabel("@公園"));
+        const auto saved = vm.CaptureState();
+        variables.SetValue("好感度", px::vn::Value(std::int64_t{7}));
+        assert(vm.RestoreCompiledState(saved, unicode, 0));
+        vm.OnAdvance();
+        vm.OnAdvance();
+        // An unknown ASCII name still shows nothing, as before.
+        assert(dialogue.State().fullText == "fin");
+        assert(variables.Substitute("{好感度}点") == "7点");
+    }
+
+    // [w] inside a line, [nw], [extend] and [wait] without a time.
+    {
+        // The typewriter rests at a [w]; a click goes on; a click while it
+        // types shows the text up to the wait, never past it.
+        px::vn::Dialogue local;
+        local.SetText("", "AB[w]CD[w]EF", 10, {}, {});
+        local.Update(1);
+        local.Update(1000);
+        assert(local.State().displayText == "AB" && local.Held() && local.Finished());
+        assert(local.State().fullText == "ABCDEF");
+        assert(local.Continue() && !local.Finished());
+        local.ShowAll();
+        assert(local.State().displayText == "ABCD" && local.Held());
+        assert(local.Continue());
+        local.Update(2000);
+        local.Update(3000);
+        assert(local.State().displayText == "ABCDEF" && local.Finished() && !local.Held());
+        assert(!local.Continue());
+        // Instant text speed shows up to each wait at once.
+        local.SetText("", "[w]X[w]Y", 0, {}, {});
+        assert(local.State().displayText.empty() && local.Held());
+        assert(local.Continue() && local.State().displayText == "X" && local.Held());
+        assert(local.Continue() && local.State().displayText == "XY" && !local.Held());
+        // A [w] at the very end is the line's own end.
+        local.SetText("", "Z[w]", 0, {}, {});
+        assert(local.State().clickStops.empty() && !local.Held());
+
+        const auto line = [](std::string id, std::string text, bool extend = false) {
+            std::unordered_map<std::string, std::string> arguments{{"text", std::move(text)}};
+            if (extend) arguments["extend"] = "true";
+            return Operation(std::move(id), "narration", std::move(arguments));
+        };
+        const auto program = Compile({
+            Operation("speaker", "dialogue", {{"speaker", "Aoi"}, {"text", "Wait[w] for it"}}),
+            line("more", " and then[nw]", true),
+            line("again", " more.", true),
+            Operation("pause", "wait", {{"click", "true"}}),
+            line("fresh", "New message."),
+        });
+        variables.Reset(false);
+        backlog.Clear();
+        vm.SetDefaultTextSpeed(0);
+        assert(vm.LoadCompiledProgram(program, path));
+        assert(vm.State() == px::vn::VMState::WaitingClick && dialogue.Held() &&
+               dialogue.State().displayText == "Wait");
+        const std::size_t entries = backlog.Entries().size();
+        vm.OnAdvance();  // past the [w]: still the same line, no new backlog entry
+        assert(vm.State() == px::vn::VMState::WaitingClick && !dialogue.Held() &&
+               dialogue.State().displayText == "Wait for it" && backlog.Entries().size() == entries);
+        vm.OnAdvance();  // [extend] goes on in the same message with [nw]
+        assert(dialogue.State().speaker == "Aoi" && dialogue.State().fullText == "Wait for it and then");
+        assert(backlog.Entries().back().continues && backlog.Entries().back().text == " and then" &&
+               backlog.Entries().back().speaker == "Aoi");
+        // [nw]: the shown line goes on by itself on the next update.
+        vm.Update(5000, 0.0f);
+        assert(dialogue.State().fullText == "Wait for it and then more." &&
+               vm.State() == px::vn::VMState::WaitingClick);
+
+        // A save at the [w] keeps where the reveal rests.
+        assert(vm.LoadCompiledProgram(program, path));
+        px::progress::SaveSnapshot save;
+        save.gameId = "story-syntax";
+        save.packageFingerprint = std::string(64, 'c');
+        save.contentVersion = "v1";
+        save.anchor = {vm.CurrentDocumentId(), vm.CurrentSourceId(), vm.CurrentOperationId()};
+        save.scriptPath = path;
+        save.vm = vm.CaptureState();
+        save.pc = save.vm.pc;
+        save.dialogue = dialogue.CaptureState();
+        save.backlog = backlog.Entries();
+        save.backlog.back().continues = true;
+        const auto envelope = px::progress::SerializeSaveEnvelope(save);
+        assert(envelope);
+        const auto loaded = px::progress::ParseSaveEnvelope(*envelope);
+        assert(loaded && loaded->dialogue.state.held && loaded->dialogue.state.clickStops == std::vector<int>{4} &&
+               loaded->dialogue.state.stopsPassed == 0 && loaded->backlog.back().continues);
+        dialogue.Clear();
+        dialogue.RestoreState(loaded->dialogue);
+        assert(vm.RestoreCompiledState(loaded->vm, program, 0));
+        vm.OnAdvance();
+        assert(dialogue.State().displayText == "Wait for it");
+        // A line without [w] or [nw] writes the dialogue exactly as before.
+        px::progress::SaveSnapshot plain = save;
+        plain.dialogue = {};
+        for (auto& entry : plain.backlog) entry.continues = false;
+        assert(px::progress::SerializeSaveEnvelope(plain)->find("clickStops") == std::string::npos);
+        assert(px::progress::SerializeSaveEnvelope(plain)->find("continues") == std::string::npos);
+
+        // Rollback is a state like a save: back to the first part of the message.
+        const auto beforeExtend = std::pair{vm.CaptureState(), dialogue.CaptureState()};
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "Wait for it and then");
+        assert(vm.RestoreCompiledState(beforeExtend.first, program, 0));
+        dialogue.RestoreState(beforeExtend.second);
+        assert(dialogue.State().fullText == "Wait for it");
+
+        // [wait] without a time waits for a click and keeps the message.
+        assert(vm.RestartAt(static_cast<int>(std::ranges::find_if(program.code, [](const auto& command) {
+            return command.sourceId == "pause";
+        }) - program.code.begin())));
+        assert(vm.State() == px::vn::VMState::WaitingClick);
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "New message.");
+        vm.SetDefaultTextSpeed(28);
+    }
+
+    // A choice option that sets something, and one that goes on after the block.
+    {
+        const std::string addOne =
+            R"({"kind":"binary","op":"add","left":{"kind":"variable","name":"x"},"right":{"kind":"literal","value":1}})";
+        const auto sets = std::string(R"([{"name":"x","expression":)") + "\"" +
+                          [&] { std::string escaped; for (const char c : addOne) { if (c == '"') escaped += '\\'; escaped += c; } return escaped; }() +
+                          R"(","scope":"session","type":"integer"},{"name":"route","value":"park","scope":"session","type":"string"},{"name":"x","add":"10","scope":"session"}])";
+        const auto program = [&](const bool timed) {
+            std::unordered_map<std::string, std::string> first{{"text", "Park"}, {"target", "park"}, {"set", sets}};
+            std::unordered_map<std::string, std::string> second{{"text", "Stay"}, {"set",
+                R"([{"name":"route","value":"home","scope":"session","type":"string"}])"}};
+            if (timed) { first["timeout"] = "1s"; first["timeoutOption"] = "2"; }
+            return Compile({
+                Operation("a", "choiceOption", std::move(first)),
+                Operation("b", "choiceOption", std::move(second)),
+                Operation("after", "narration", {{"text", "after the choice"}}),
+                Operation("park", "label", {{"target", "park"}}),
+                Operation("there", "narration", {{"text", "at the park"}}),
+            });
+        };
+        const auto untimed = program(false);
+        variables.Reset(false);
+        variables.SetValue("x", px::vn::Value(std::int64_t{1}));
+        assert(vm.LoadCompiledProgram(untimed, path) && vm.State() == px::vn::VMState::WaitingChoice);
+        const auto atChoice = vm.CaptureState();
+        vm.SelectChoice(0);
+        assert(*variables.GetValue("x")->TryGet<std::int64_t>() == 12 &&
+               *variables.GetValue("route")->TryGet<std::string>() == "park" &&
+               dialogue.State().fullText == "at the park");
+        // A save at the choice: picking after loading sets the same.
+        variables.SetValue("x", px::vn::Value(std::int64_t{1}));
+        assert(vm.RestoreCompiledState(atChoice, untimed, 0) && vm.State() == px::vn::VMState::WaitingChoice);
+        vm.SelectChoice(1);
+        assert(*variables.GetValue("route")->TryGet<std::string>() == "home" &&
+               *variables.GetValue("x")->TryGet<std::int64_t>() == 1 &&
+               dialogue.State().fullText == "after the choice");
+        // A timed default that names an option without a target takes it.
+        assert(vm.LoadCompiledProgram(program(true), path) && vm.ChoiceTimer());
+        variables.SetValue("route", px::vn::Value(std::string("")));
+        vm.Update(0, 2.0f);
+        vm.Update(0, 2.0f);
+        vm.Update(0, 2.0f);
+        vm.Update(0, 2.0f);
+        vm.Update(0, 2.0f);
+        assert(*variables.GetValue("route")->TryGet<std::string>() == "home" &&
+               dialogue.State().fullText == "after the choice");
+        px::sdk::RuntimeIrDocument bad;
+        bad.documentId = "bad-sets";
+        bad.operations = {Operation("x", "choiceOption", {{"text", "X"}, {"set", "[1]"}})};
+        assert(!px::CompileRuntimeIr(bad).errors.empty());
+    }
+
+    // [[, {{, [u], [s], [link] and [if x]...[/if] inside a line.
+    {
+        variables.Reset(false);
+        variables.SetValue("affection", px::vn::Value(std::int64_t{5}));
+        const auto conditional = Compile({
+            Operation("line", "narration", {{"text", "a[if=0]B[else]C[/if]d[if=1]E[/if] [[x] {{y}"},
+                {"conditions", R"([{"kind":"binary","op":"greater","left":{"kind":"variable","name":"affection"},"right":{"kind":"literal","value":3}},{"kind":"literal","value":false}])"}}),
+        });
+        vm.SetDefaultTextSpeed(0);
+        assert(vm.LoadCompiledProgram(conditional, path));
+        assert(dialogue.State().fullText == "aBd [[x] {y}");
+        assert(backlog.Entries().back().text == "aBd [[x] {y}");
+        assert(px::text::ParseRubyMarkup(dialogue.State().fullText).plain == "aBd [x] {y}");
+        variables.SetValue("affection", px::vn::Value(std::int64_t{1}));
+        assert(vm.LoadCompiledProgram(conditional, path));
+        assert(dialogue.State().fullText == "aCd [[x] {y}");
+        vm.SetDefaultTextSpeed(28);
+        const auto styled = px::text::ParseRubyMarkup("[u]u[/u][s]s[/s][link=tips:apple]L[/link]");
+        assert(styled.plain == "usL" && styled.runs.size() == 3 && styled.runs[0].style.underline &&
+               styled.runs[1].style.strike && styled.runs[2].style.link == "tips:apple" &&
+               styled.runs[2].style.underline);
+        px::sdk::RuntimeIrDocument bad;
+        bad.documentId = "bad-conditions";
+        bad.operations = {Operation("x", "narration", {{"text", "[if=0]x[/if]"}, {"conditions", "{}"}})};
+        assert(!px::CompileRuntimeIr(bad).errors.empty());
+    }
+
+    // Lists and tables: the commands' calculations, [for], text, saves.
+    {
+        const auto call = [](const std::string& name, const std::string& arguments) {
+            return R"({"kind":"call","name":")" + name + R"(","arguments":[)" + arguments + "]}";
+        };
+        const std::string bag = R"({"kind":"variable","name":"bag"})";
+        const std::string counts = R"({"kind":"variable","name":"counts"})";
+        const auto set = [](std::string id, std::string name, std::string expression, std::string type) {
+            return Operation(std::move(id), "setVariable", {{"name", std::move(name)},
+                {"expression", std::move(expression)}, {"scope", "session"}, {"type", std::move(type)}});
+        };
+        const std::string index = R"({"kind":"variable","name":"pxfor.1"})";
+        const auto program = Compile({
+            set("a1", "bag", call("listAdd", bag + R"(,{"kind":"literal","value":"herb"})"), "list"),
+            set("a2", "bag", call("listAdd", bag + R"(,{"kind":"literal","value":"key"})"), "list"),
+            set("a3", "bag", call("listAdd", bag + R"(,{"kind":"literal","value":3})"), "list"),
+            set("r1", "bag", call("listRemove", bag + R"(,{"kind":"literal","value":"key"})"), "list"),
+            set("t1", "counts", call("tableAdd", counts + R"(,{"kind":"literal","value":"talk"},{"kind":"literal","value":1})"), "table"),
+            set("t2", "counts", call("tableAdd", counts + R"(,{"kind":"literal","value":"talk"},{"kind":"literal","value":2})"), "table"),
+            set("t3", "counts", call("tablePut", counts + R"(,{"kind":"literal","value":"route"},{"kind":"literal","value":"aoi"})"), "table"),
+            // [for item in bag]: the SDK's lowering.
+            Operation("f/for", "setVariable", {{"name", "pxfor.1"}, {"value", "0"}, {"scope", "session"}, {"type", "integer"}}),
+            Operation("f/while", "label", {{"target", "for.top"}}),
+            Operation("f", "condition", {{"expression", R"({"kind":"binary","op":"less","left":)" + index +
+                R"(,"right":)" + call("count", bag) + "}"}}),
+            set("f/next", "pxfor.1", R"({"kind":"binary","op":"add","left":)" + index + R"(,"right":{"kind":"literal","value":1}})", "integer"),
+            Operation("f/item", "setVariable", {{"name", "item"}, {"expression", call("item", bag + "," + index)}, {"scope", "session"}}),
+            Operation("line", "narration", {{"text", "{item}"}}),
+            Operation("e", "jump", {{"target", "for.top"}}),
+            Operation("e/endwhile", "endCondition"),
+            Operation("e/break", "label", {{"target", "for.end"}}),
+            Operation("end", "narration", {{"text", "{bag} / {bag.count} / {counts}"}}),
+        });
+        variables.Reset(false);
+        variables.SetValue("bag", px::vn::Value(px::VariantArray{}));
+        variables.SetValue("counts", px::vn::Value(px::VariantObject{}));
+        vm.SetDefaultTextSpeed(0);
+        assert(vm.LoadCompiledProgram(program, path));
+        assert(dialogue.State().fullText == "herb");
+        // A save in the middle of the loop resumes at the same item.
+        const auto atFirst = vm.CaptureState();
+        const auto bagThen = variables.GetValue("bag")->Clone();
+        const auto indexThen = variables.GetValue("pxfor.1")->Clone();
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "3");
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "herb, 3 / 2 / route: aoi, talk: 3");
+        assert(vm.RestoreCompiledState(atFirst, program, 0));
+        variables.SetValue("pxfor.1", indexThen.Clone());
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "3");
+        // The list is saved as a list and read back the same.
+        px::progress::SaveSnapshot save;
+        save.gameId = "lists";
+        save.packageFingerprint = std::string(64, 'c');
+        save.contentVersion = "v1";
+        save.anchor = {vm.CurrentDocumentId(), vm.CurrentSourceId(), vm.CurrentOperationId()};
+        save.scriptPath = path;
+        save.vm = vm.CaptureState();
+        save.typedVariables.emplace("bag", bagThen.Clone());
+        save.typedVariables.emplace("counts", variables.GetValue("counts")->Clone());
+        const auto loaded = px::progress::ParseSaveEnvelope(*px::progress::SerializeSaveEnvelope(save));
+        assert(loaded && loaded->typedVariables.at("bag") == bagThen &&
+               loaded->typedVariables.at("counts").AsObject()->at("talk") == px::Variant(std::int64_t{3}));
+        // Limits and mistakes leave the variable as it was.
+        px::VariantArray full(10'000, px::Variant(std::int64_t{1}));
+        variables.SetValue("bag", px::vn::Value(std::move(full)));
+        const auto tooMany = Compile({set("x", "bag", call("listAdd", bag + R"(,{"kind":"literal","value":1})"), "list")});
+        assert(vm.LoadCompiledProgram(tooMany, path));
+        assert(variables.GetValue("bag")->AsArray()->size() == 10'000);
+        assert(variables.Substitute("{笑}{{x}") == "{笑}{x}");
+        vm.SetDefaultTextSpeed(28);
+    }
+
+    // Subroutines: [call price item="sword" -> cost], parameters, [local],
+    // [return value], recursion, a save in the middle of a call.
+    {
+        const std::string count = R"({"kind":"variable","name":"count"})";
+        const auto program = Compile({
+            Operation("call", "callFragment", {{"target", "price"}, {"args", R"({"count":{"kind":"literal","value":3}})"},
+                {"result", "cost"}, {"resultType", "integer"}, {"resultScope", "session"}}),
+            Operation("shown", "narration", {{"text", "cost {cost}, count {count}"}}),
+            Operation("end", "endStory"),
+            Operation("price", "label", {{"target", "price"},
+                {"params", R"([{"name":"count","value":"1","type":"integer"},{"name":"each","value":"50","type":"integer"}])"}}),
+            Operation("local", "setVariable", {{"name", "total"}, {"value", "0"}, {"scope", "local"}, {"type", "integer"}}),
+            Operation("sum", "setVariable", {{"name", "total"}, {"expression",
+                R"({"kind":"binary","op":"multiply","left":)" + count + R"(,"right":{"kind":"variable","name":"each"}})"},
+                {"scope", "local"}, {"type", "integer"}}),
+            Operation("inside", "narration", {{"text", "total {total}"}}),
+            Operation("back", "return", {{"expression", R"({"kind":"variable","name":"total"})"}}),
+        });
+        variables.Reset(false);
+        variables.SetValue("cost", px::vn::Value(std::int64_t{0}));
+        variables.SetValue("count", px::vn::Value(std::int64_t{99}));
+        vm.SetDefaultTextSpeed(0);
+        assert(vm.LoadCompiledProgram(program, path));
+        assert(dialogue.State().fullText == "total 150");
+        // A save inside the call keeps its locals and where the result goes.
+        const auto inside = vm.CaptureState();
+        assert(inside.callStack.size() == 1 && inside.callStack[0].result == "cost" &&
+               inside.callStack[0].locals.at("total") == px::Variant(std::int64_t{150}));
+        px::progress::SaveSnapshot save;
+        save.gameId = "calls";
+        save.packageFingerprint = std::string(64, 'c');
+        save.contentVersion = "v1";
+        save.anchor = {vm.CurrentDocumentId(), vm.CurrentSourceId(), vm.CurrentOperationId()};
+        save.scriptPath = path;
+        save.vm = inside;
+        const auto loaded = px::progress::ParseSaveEnvelope(*px::progress::SerializeSaveEnvelope(save));
+        assert(loaded && loaded->vm.callStack[0].locals.at("each") == px::Variant(std::int64_t{50}) &&
+               loaded->vm.callStack[0].resultType == "integer");
+        vm.OnAdvance();
+        // The locals are gone; the caller's count is its own again.
+        assert(dialogue.State().fullText == "cost 150, count 99" && !variables.GetValue("total"));
+        variables.SetValue("cost", px::vn::Value(std::int64_t{0}));
+        assert(vm.RestoreCompiledState(loaded->vm, program, 0));
+        vm.OnAdvance();
+        assert(dialogue.State().fullText == "cost 150, count 99");
+
+        // A subroutine that never stops calling itself stops at the limit.
+        const auto endless = Compile({
+            Operation("go", "callFragment", {{"target", "again"}}),
+            Operation("again", "label", {{"target", "again"}}),
+            Operation("self", "callFragment", {{"target", "again"}}),
+        });
+        assert(vm.LoadCompiledProgram(endless, path));
+        assert(vm.State() == px::vn::VMState::Finished && vm.CaptureState().callStack.size() == px::vn::kMaxCallDepth);
+        vm.SetDefaultTextSpeed(28);
     }
 
     std::cout << "Story syntax runtime tests passed\n";

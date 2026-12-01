@@ -21,6 +21,10 @@ struct TextRunStyle {
     std::optional<Color> color;
     bool bold = false;
     bool italic = false;
+    // Story [u] and [s], and [link=target] (drawn underlined).
+    bool underline = false;
+    bool strike = false;
+    std::string link;
     [[nodiscard]] bool operator==(const TextRunStyle&) const = default;
     [[nodiscard]] bool Plain() const { return *this == TextRunStyle{}; }
 };
@@ -37,9 +41,9 @@ struct BidiLayoutInfo {
     std::vector<BidiDirection> directions;
 };
 // Reads `[br]`, `[ruby=reading]base[/ruby]` and the style tags `[font=path]`,
-// `[size=N]`/`[size=N%]`, `[color=#RRGGBB(AA)]`, `[b]` and `[i]` (each closed
-// by `[/name]`, unclosed ones last to the end). Other bracketed tags are
-// hidden.
+// `[size=N]`/`[size=N%]`, `[color=#RRGGBB(AA)]`, `[b]`, `[i]`, `[u]`, `[s]`
+// and `[link=target]` (each closed by `[/name]`, unclosed ones last to the
+// end). `[[` is a `[` shown as text. Other bracketed tags are hidden.
 [[nodiscard]] RichText ParseRubyMarkup(std::string_view markup);
 // Length of the style tag (open or close) at the start of `text`, else 0.
 [[nodiscard]] std::size_t StyleTagLength(std::string_view text);

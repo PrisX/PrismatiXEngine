@@ -71,7 +71,7 @@ export type StoryValueKind =
    */
   | {readonly type: "formula"; readonly functions: readonly string[]}
   /** A game variable, optionally of one type. */
-  | {readonly type: "variable"; readonly varType?: "boolean" | "integer" | "number" | "string"}
+  | {readonly type: "variable"; readonly varType?: "boolean" | "integer" | "number" | "string" | "list" | "table"}
   | {readonly type: "text"; readonly multiline?: boolean}
   /** Two numbers written `x,y`. */
   | {readonly type: "vec2"}
@@ -134,6 +134,11 @@ export interface StoryCommandSchema {
   readonly assignment?: boolean;
   /** Further unnamed or name=default arguments declare macro parameters. */
   readonly variadic?: boolean;
+  /**
+   * `[call]`: further `name=value` arguments are the called label's
+   * parameters, and `-> name` says where its [return] value goes.
+   */
+  readonly subroutine?: boolean;
   /** Not offered in insert menus: legacy, internal or written by another form. */
   readonly hidden?: boolean;
   /** Declared by a .pxextension manifest. */
@@ -323,9 +328,10 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("ambience.stop", "audio", "Stops the ambience.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
 
   // Flow -----------------------------------------------------------------------
-  command("choice", "flow", "A choice option; a bare [choice] opens a `- text -> label` block.", [
+  command("choice", "flow", "A choice option; a bare [choice] opens a `- text -> label` block, where [set] and [add] lines under an option run when it is picked.", [
     p("text", text, {required: true}),
-    p("goto", {type: "label"}, {positional: 0, aliases: ["target"]}),
+    p("goto", {type: "label"}, {positional: 0, aliases: ["target"],
+      description: "Where picking it goes. Left out (block: `- text`), the story goes on after the choice."}),
     p("scene", {type: "scene", values: ["next"]}),
     p("if", {type: "condition"}, {description: "Hides the option while false."}),
     p("else", enumeration("hide", "disabled"), {default: "hide", requires: ["if"],
@@ -335,18 +341,25 @@ const builtinSchema: readonly StoryCommandSchema[] = [
       description: "A timed choice: how long it waits. Written on the block's [choice] line or the first option."}),
     p("default", text, {requires: ["duration"],
       description: "What a timed choice takes when time runs out: an option number (1 is the first) or a label."}),
-  ], {block: "choice", requiresAnyOf: ["goto", "scene"]}),
+  ], {block: "choice"}),
   command("endchoice", "flow", "Closes a [choice] block.", [], {closes: "choice", hidden: true}),
   command("choice.wait", "flow", "Waits for the choices written so far.", [], {hidden: true}),
   command("jump", "flow", "Continues at a label, or at another scene with scene=.", [
     p("target", {type: "label"}, {positional: 0, aliases: ["goto"]}),
     p("scene", {type: "scene", values: ["next"]}),
   ], {requiresAnyOf: ["target", "scene"]}),
-  command("call", "flow", "Runs a label (or scene) and comes back at its [return].", [
+  command("call", "flow", "Runs a label (or scene) and comes back at its [return]: [call shop_price item=\"sword\" -> price].", [
     p("target", {type: "label"}, {positional: 0, aliases: ["goto"]}),
     p("scene", {type: "scene", values: ["next"]}),
-  ], {requiresAnyOf: ["target", "scene"]}),
-  command("return", "flow", "Returns from a [call]."),
+  ], {requiresAnyOf: ["target", "scene"], subroutine: true}),
+  command("return", "flow", "Returns from a [call]; [return value] gives the call its result.", [
+    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 0, rest: true,
+      description: "What the [call ... -> name] stores."}),
+  ], {expression: true}),
+  command("local", "system", "Declares a variable of the running subroutine: [local total=0].", [
+    p("type", enumeration("boolean", "integer", "number", "string"),
+      {description: "Inferred from the default when left out."}),
+  ], {assignment: true}),
   command("end", "flow", "Ends the story."),
   command("if", "flow", "Runs the following lines while the condition holds.", [
     p("condition", {type: "condition"}, {positional: 0, rest: true, required: true}),
@@ -361,12 +374,48 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ], {expression: true}),
   command("endwhile", "flow", "Closes a [while] loop."),
   command("break", "flow", "Leaves the innermost [while] loop."),
-  command("continue", "flow", "Goes back to the innermost [while] loop's condition."),
+  command("continue", "flow", "Goes back to the innermost [while] loop's condition (or [for]'s next item)."),
+  command("for", "flow", "Runs the lines up to [endfor] once per item of a list (or name of a table).", [
+    p("loop", text, {positional: 0, rest: true, required: true,
+      description: "`item in list`: item (declared with [var]) takes each item of the list or table in turn."}),
+  ], {expression: true}),
+  command("endfor", "flow", "Closes a [for] loop."),
+  // Lists and tables (lowered to [set] calculations).
+  command("list.add", "flow", "Adds an item at the end of a list.", [
+    p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
+    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true,
+      description: "Quoted text, a number or a calculation; a bare word that names no variable is text."}),
+  ]),
+  command("list.remove", "flow", "Takes the first equal item out of a list.", [
+    p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
+    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true}),
+  ]),
+  command("list.clear", "flow", "Empties a list.", [
+    p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
+  ]),
+  command("table.set", "flow", "Sets the value of a name in a table.", [
+    p("name", {type: "variable", varType: "table"}, {positional: 0, required: true}),
+    p("key", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true}),
+    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 2, required: true}),
+  ]),
+  command("table.add", "flow", "Counts a name in a table up (a new name starts at 0).", [
+    p("name", {type: "variable", varType: "table"}, {positional: 0, required: true}),
+    p("key", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true}),
+    p("amount", {type: "formula", functions: storyExpressionFunctions}, {positional: 2, default: "1"}),
+  ]),
+  command("table.remove", "flow", "Takes a name out of a table.", [
+    p("name", {type: "variable", varType: "table"}, {positional: 0, required: true}),
+    p("key", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true}),
+  ]),
+  command("table.clear", "flow", "Empties a table.", [
+    p("name", {type: "variable", varType: "table"}, {positional: 0, required: true}),
+  ]),
   command("chapter", "flow", "Starts a chapter; every word is the title.", [
     p("title", text, {positional: 0, rest: true, required: true}),
   ]),
-  command("wait", "flow", "Pauses the story.", [
-    p("duration", duration(), {positional: 0, required: true}),
+  command("wait", "flow", "Pauses the story; without a duration it waits for a click.", [
+    p("duration", duration(), {positional: 0,
+      description: "How long to pause. Left out, the story waits for a click (what is on screen stays)."}),
   ]),
 
   // Effect ---------------------------------------------------------------------
@@ -417,7 +466,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
 
   // System ---------------------------------------------------------------------
   command("var", "system", "Declares a game variable: [var affection=0 scope=profile].", [
-    p("type", enumeration("boolean", "integer", "number", "string"),
+    p("type", enumeration("boolean", "integer", "number", "string", "list", "table"),
       {description: "Inferred from the default when left out."}),
     p("scope", enumeration("session", "profile"), {default: "session"}),
   ], {assignment: true}),
@@ -556,3 +605,43 @@ export function storyCommandCompletions(extensions: readonly ExtensionCommand[] 
     }),
   }));
 }
+
+/** One inline text tag, for editors that offer them inside dialogue. */
+export interface StoryTextTagSchema {
+  /** The tag as written, `[name]` or `[name=value]` or `[name value]`. */
+  readonly name: string;
+  /** How it is written, for an insert menu. */
+  readonly form: string;
+  /** The closing tag, when it has one. */
+  readonly closes?: string;
+  /** `start`: only at the start of a line; `end`: meant for the end. */
+  readonly where?: "start" | "end";
+  readonly description: string;
+}
+
+/** Every inline tag dialogue and narration may hold. */
+export const storyTextTags: readonly StoryTextTagSchema[] = [
+  {name: "b", form: "[b]", closes: "[/b]", description: "Bold."},
+  {name: "i", form: "[i]", closes: "[/i]", description: "Italic."},
+  {name: "size", form: "[size=150%]", closes: "[/size]", description: "Text size: 10%-400% or 1-400 pixels."},
+  {name: "color", form: "[color=#RRGGBB]", closes: "[/color]", description: "Text colour."},
+  {name: "font", form: "[font=path]", closes: "[/font]", description: "A project font file."},
+  {name: "ruby", form: "[ruby=reading]", closes: "[/ruby]", description: "A reading above its base text."},
+  {name: "u", form: "[u]", closes: "[/u]", description: "Underlined."},
+  {name: "s", form: "[s]", closes: "[/s]", description: "Struck through."},
+  {name: "link", form: "[link=tips:entry]", closes: "[/link]",
+    description: "A link: tips:<entry> opens a TIPS entry, action:<id> runs a Player action, an http(s) address opens in the browser when the project allows it; any other name goes to extensions (text.link)."},
+  {name: "if", form: "[if condition]", closes: "[/if]",
+    description: "Shows the enclosed text only while the condition is true; [else] inside it shows the rest otherwise."},
+  {name: "[[", form: "[[", description: "A [ shown as text (] needs nothing)."},
+  {name: "{{", form: "{{", description: "A { shown as text (} needs nothing)."},
+  {name: "br", form: "[br]", description: "A line break."},
+  {name: "w", form: "[w 500ms]", description: "Pauses the typewriter before the next character (0-60s)."},
+  {name: "w", form: "[w]", description: "Waits for a click inside the line; the line goes on after it."},
+  {name: "speed", form: "[speed 50%]", closes: "[/speed]", description: "Reveals at 10%-1000% of the player's speed."},
+  {name: "nowait", form: "[nowait]", closes: "[/nowait]", description: "Shows the enclosed text at once."},
+  {name: "nw", form: "[nw]", where: "end",
+    description: "Once the whole line is shown, the story goes on without a click."},
+  {name: "extend", form: "[extend]", where: "start",
+    description: "The line goes on in the message on screen instead of replacing it."},
+];

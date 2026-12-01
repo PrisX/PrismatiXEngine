@@ -754,6 +754,17 @@ std::string GalgameUI::NvlPageMarkup(const std::vector<std::string>& lines) {
     return text;
 }
 
+std::string GalgameUI::TextLinkAt(const Vec2 point) const {
+    for (Label* label : {m_dialogue, m_nvlText}) {
+        const auto* rich = dynamic_cast<const RichTextLabel*>(label);
+        if (rich && rich->IsVisibleInTree()) {
+            std::string link = rich->LinkAt(point);
+            if (!link.empty()) return link;
+        }
+    }
+    return {};
+}
+
 bool GalgameUI::NvlPageFits(const std::vector<std::string>& lines) const {
     if (!m_nvlText || lines.empty()) return true;
     const Rect bounds = m_nvlText->LayoutRect();

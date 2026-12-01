@@ -86,6 +86,11 @@ std::vector<ui::GalgameItem> PlayerApp::BacklogItems() {
     items.reserve(entries.size());
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
+        // An [extend] line is part of the message before it: one item.
+        if (entry.continues && !entry.isChoice && !items.empty() && i > 0 && !entries[i - 1].isChoice) {
+            items.back().title += entry.text;
+            continue;
+        }
         const std::string speaker = entry.isChoice
                                         ? PlayerText("player.backlog.choice")
                                         : entry.speaker;
@@ -103,11 +108,22 @@ std::vector<ui::BacklogEntryPresentation> PlayerApp::BacklogEntries() {
     std::vector<ui::BacklogEntryPresentation> entries;
     const auto& lines = m_session->Backlog().Entries();
     entries.reserve(lines.size());
-    for (const auto& entry : lines)
+    for (const auto& entry : lines) {
+        // An [extend] line is part of the message before it: one entry,
+        // which replays the voice of the part that has one.
+        if (entry.continues && !entry.isChoice && !entries.empty() && !entries.back().choice) {
+            entries.back().text += entry.text;
+            if (!entry.voice.empty() && !entries.back().voice) {
+                entries.back().voice = true;
+                entries.back().sequence = entry.sequence;
+            }
+            continue;
+        }
         entries.push_back({entry.sequence,
                            entry.isChoice ? PlayerText("player.backlog.choice")
                                           : entry.speaker,
                            entry.text, !entry.voice.empty(), entry.isChoice});
+    }
     return entries;
 }
 

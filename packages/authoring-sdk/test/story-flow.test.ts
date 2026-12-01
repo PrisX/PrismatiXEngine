@@ -112,7 +112,8 @@ test("[choice] block mistakes are reported", () => {
   // Without [endchoice] the block runs to the end, so the label is lost too.
   assert.deepEqual(codes("[choice]\n- a -> x\n*x\n"), ["PXSTORY1240", "PXSTORY1241", "PXSTORY1117"]);
   assert.deepEqual(codes("[choice]\n- a -> x\nprose\n[endchoice]\n*x\n"), ["PXSTORY1240"]);
-  assert.deepEqual(codes("[choice]\n- a\n[endchoice]\n"), ["PXSTORY1240", "PXSTORY1242"]);
+  // `- a` is an option without a target: picking it goes on after the block.
+  assert.deepEqual(codes("[choice]\n- a\n[endchoice]\n"), []);
   assert.deepEqual(codes("[choice]\n- -> x\n[endchoice]\n*x\n"), ["PXSTORY1240", "PXSTORY1242"]);
   assert.deepEqual(codes("[endchoice]\n"), ["PXSTORY1241"]);
   assert.deepEqual(codes("[choice]\n- a -> missing\n[endchoice]\n"), ["PXSTORY1117"]);

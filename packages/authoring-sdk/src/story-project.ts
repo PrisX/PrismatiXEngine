@@ -1,5 +1,6 @@
 import {compileStory, parseStory} from "./story.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
+import {normalizeStoryName} from "./story-names.js";
 import {applyStoryIdentityMap, storyRequiresIdentityMap,
   synchronizeStoryIdentityMap} from "./story-external-identity.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
@@ -540,6 +541,12 @@ function argumentText(argument: StoryArgument | undefined): string | undefined {
   return String(argument.value);
 }
 
+/** A label or scene name as written in a flow argument, read in NFC like the labels. */
+function flowName(argument: StoryArgument | undefined): string | undefined {
+  const text = argumentText(argument);
+  return text === undefined ? undefined : normalizeStoryName(text);
+}
+
 interface FlowArguments {
   readonly scene: StoryArgument | undefined;
   readonly target: StoryArgument | undefined;
@@ -648,7 +655,7 @@ function rewriteScene(
     let node = authored;
     const fallback = node.kind === "command" && node.name === "choice"
       ? node.arguments?.find((argument) => argument.name === "default") : undefined;
-    const fallbackLabel = argumentText(fallback);
+    const fallbackLabel = flowName(fallback);
     if (fallback !== undefined && fallbackLabel !== undefined && !/^\d+$/u.test(fallbackLabel) &&
         scenesById.get(scene.descriptor.id)?.labels.has(fallbackLabel)) {
       const renamed = sceneLabelTarget(scene.descriptor.id, fallbackLabel);
@@ -670,7 +677,7 @@ function rewriteScene(
     }
 
     const flow = flowArguments(node);
-    let targetSceneId = argumentText(flow.scene) ?? scene.descriptor.id;
+    let targetSceneId = flowName(flow.scene) ?? scene.descriptor.id;
     if (flow.scene !== undefined) references.add(targetSceneId);
     // scene=next follows the story index, unless a scene is really named so.
     if (flow.scene !== undefined && targetSceneId === nextScene && !scenesById.has(nextScene)) {
@@ -705,7 +712,7 @@ function rewriteScene(
       continue;
     }
 
-    const authoredTarget = argumentText(flow.target);
+    const authoredTarget = flowName(flow.target);
     if (authoredTarget === undefined && flow.scene === undefined) {
       // Let the ordinary per-document compiler report its established
       // missing-target diagnostic for local choice/jump/call syntax.

@@ -46,7 +46,8 @@ void VM::CollectChoices() {
         const auto index = static_cast<std::size_t>(i);
         if (code[index].opcode == CommandOpcode::Choice) {
             const Operands ops = program.OperandsAt(index);
-            if (!inBlock && ops.Has(K::timeout) && !ops.Text(K::timeoutTarget).empty()) {
+            if (!inBlock && ops.Has(K::timeout) &&
+                (!ops.Text(K::timeoutTarget).empty() || ops.Int(K::timeoutOption, 0) > 0)) {
                 timeout = ChoiceTimeout{};
                 timeout->totalMs = timeout->remainingMs =
                     static_cast<std::uint64_t>(std::max(0, ops.Int(K::timeout, 0)));
@@ -124,6 +125,18 @@ void VM::SelectChoice(int index) {
                    chosen.operationId);
     m_choices.clear();
     m_choiceTimeout.reset();
+    // What the option sets (Story [set]/[add] lines under it), before the
+    // story goes on; read from the running program, so a save made at the
+    // choice sets what the current Story says.
+    for (const Command& command : m_program->code) {
+        if (command.opcode != CommandOpcode::Choice || command.operationId != chosen.operationId ||
+            command.sourceId != chosen.sourceId)
+            continue;
+        if (const Variant* sets = command.FindTyped("set"); sets && sets->AsArray())
+            for (const Variant& entry : *sets->AsArray())
+                if (const auto* assignment = entry.AsObject()) Assign(*assignment, command);
+        break;
+    }
     // Step past the whole consecutive choice block first; a choice without a
     // target then continues after the block instead of re-prompting the rest.
     SkipChoiceBlock();

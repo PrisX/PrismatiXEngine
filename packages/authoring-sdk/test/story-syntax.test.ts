@@ -12,7 +12,7 @@ import {readdirSync, readFileSync} from "node:fs";
 import test from "node:test";
 
 import {
-  decodeStoryArgValue, isMalformedSpeakerLine, parseStory, parseStoryArgs, parseStoryCst, printStoryCst, readStoryParam,
+  decodeStoryArgValue, isMalformedSpeakerLine, isStoryName, parseStory, parseStoryArgs, parseStoryCst, printStoryCst, readStoryParam,
   renderStoryBlock, reparseStoryCst, storyBlockLines, storySpeakerScopes, storySyntaxRevision, storySyntaxSdkVersion,
   unknownStoryArgs, withStoryBlockChanges, writeStoryParam,
 } from "../src/index.js";
@@ -209,12 +209,27 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     /^\s*\[choice\s+[A-Za-z]+=/mu.test(source) && !/^\s*\[choice\s+text=/mu.test(source) ||
     /^\s*-.*->.*\sif\s.*\selse\s+(?:disabled|hide)\b/mu.test(source) ||
     // [while] takes an expression like [if], not name=value arguments.
-    /^\s*\[while\s.*=/mu.test(source);
+    /^\s*\[while\s.*=/mu.test(source) ||
+    // A line opening with [w], [nw] or [extend] is prose now.
+    /^\s*\[(?:w|nw|extend)\]/mu.test(source) ||
+    // Options without a target and [set]/[add] lines under an option.
+    /^\s*-(?!.*->).*\S/mu.test(source) || /^\s*\[(?:set|add)\s/mu.test(source) ||
+    // A line opening with [[, [u], [s], [link=...] or an inline [if]...[/if] is text.
+    /^\s*\[(?:\[|\/?[us]\]|\/?link|if\s[^\]]*\].*\[\/if\])/mu.test(source) ||
+    // `*name x=1` is a subroutine label with parameters; [return value].
+    /^[^\S\n]*\*[ \t]*[^ \t\n]+[ \t]+[^ \t\n]/mu.test(source) || /^\s*\[return\s+\S/mu.test(source);
+  // Labels became names in any language after the freeze (PXSTORY1010 now
+  // reports what isStoryName refuses, with a hint): compared on their own.
+  const withoutLabelRule = (diagnostics: readonly {code: string}[]) =>
+    JSON.stringify(diagnostics.filter((item) => item.code !== "PXSTORY1010"));
   const check = (name: string, source: string, path?: string): void => {
     if (newerGrammar(source)) return;
     const now = parseStory(source, path);
     const before = legacyParseStory(source, path);
-    if (comparable(now.nodes) !== comparable(before.nodes) || JSON.stringify(now.diagnostics) !== JSON.stringify(before.diagnostics))
+    const badLabels = now.nodes.filter((node) => node.kind === "label" && !isStoryName(node.name ?? "")).length;
+    if (comparable(now.nodes) !== comparable(before.nodes) ||
+        withoutLabelRule(now.diagnostics) !== withoutLabelRule(before.diagnostics) ||
+        now.diagnostics.filter((item) => item.code === "PXSTORY1010").length !== badLabels)
       failed.push(`${name}: ${preview(source)}`);
   };
   for (const item of corpus()) for (const variant of [item, ...variants(item)]) check(variant.name, variant.source, "Story/x.pxstory");
@@ -247,7 +262,8 @@ function blockView(source: string): ViewNode[] {
       case "comment":
         return [{kind: "comment", line, text: block.text}];
       case "label":
-        return [{kind: "label", line, name: block.name}];
+        // `*name x=1`: parseStory reads the parameters as the label's arguments.
+        return [{kind: "label", line, name: block.name.split(/[ \t]/u, 1)[0]!}];
       case "narration": {
         const speaker = scopes[index];
         return [speaker === null || speaker === undefined || isMalformedSpeakerLine(block)
@@ -295,7 +311,8 @@ function nodeView(source: string): {nodes: ViewNode[]; errorLines: Set<number>} 
   const errorLines = new Set<number>();
   for (const item of document.diagnostics)
     if (item.severity === "error" && item.span) for (let at = item.span.start.line; at <= item.span.end.line; at += 1) errorLines.add(at);
-  const nodes = document.nodes.map((node): ViewNode => {
+  // An option's [set]/[add] lines are raw items of the choice block.
+  const nodes = document.nodes.filter((node) => node.choiceAssignment !== true).map((node): ViewNode => {
     const line = node.span.start.line;
     switch (node.kind) {
       case "comment":
@@ -372,7 +389,8 @@ test("a choice block holds its options and keeps lines it cannot read as raw ite
   const [choice] = parseStoryCst(fixture("choice-malformed-options")).blocks;
   assert.equal(choice!.kind, "choice");
   const items = choice!.kind === "choice" ? choice!.items : [];
-  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["raw", "raw", "option", "option", "raw", "option"]);
+  // `- no arrow here` is an option without a target (it goes on after the block).
+  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "option", "option", "raw", "option"]);
   assert.deepEqual(kinds(fixture("choice-unclosed")), ["choice"]);
   assert.deepEqual(kinds(fixture("choice-not-a-block")), ["command", "narration", "command", "command"]);
 });
@@ -548,10 +566,10 @@ test("a change of byte order mark, final newline or most-used line ending parses
 // The module an editor bundles ----------------------------------------------------
 
 test("the story-syntax modules are browser-safe and the subpath is exported", () => {
-  for (const file of ["story-syntax.ts", "story-syntax-parse.ts", "story-syntax-edit.ts"]) {
+  for (const file of ["story-syntax.ts", "story-syntax-parse.ts", "story-syntax-edit.ts", "story-names.ts"]) {
     const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from\s+"node:|require\(|\bBuffer\b|\bprocess\./u, file);
-    for (const match of source.matchAll(/from\s+"([^"]+)"/gu)) assert.match(match[1]!, /^\.\/story-syntax/u, `${file} imports ${match[1]}`);
+    for (const match of source.matchAll(/from\s+"([^"]+)"/gu)) assert.match(match[1]!, /^\.\/story-(?:syntax|names)/u, `${file} imports ${match[1]}`);
   }
   const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as
     {version: string; exports: Record<string, {import: string}>};

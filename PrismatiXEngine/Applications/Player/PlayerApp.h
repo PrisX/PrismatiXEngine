@@ -561,6 +561,15 @@ private:
     bool m_autoMode = false;
     bool m_skipMode = false;
     bool m_hudHidden = false;
+    // player.allowWebLinks: a Story [link=https://...] may open the browser.
+    bool m_allowWebLinks = false;
+    // Story list and table variables as UI data (vars.<name>.items/.count),
+    // written again when they change.
+    std::unordered_map<std::string, Variant> m_publishedCollections;
+    void PublishCollectionVariables(bool define);
+    // A Story [link=...] in the message was clicked: tips:, action:, a web
+    // address or a name; every one is also the `text.link` script event.
+    void ActivateTextLink(const std::string& target);
     bool m_storyHudVisible = true;
     std::uint64_t m_autoTimerStart = 0;
     std::uint64_t m_playtimeBaseMs = 0;

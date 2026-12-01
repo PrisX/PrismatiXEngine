@@ -13,12 +13,13 @@
 namespace px::vn {
 namespace {
 
-// Story reveal tags: `[w 500ms]` pauses before the next glyph, `[speed 50%]`
-// ... `[/speed]` scales the reveal rate and `[nowait]` ... `[/nowait]` shows
-// its text at once. They are consumed here and never reach the visible text,
-// the backlog or saves.
+// Story reveal tags: `[w 500ms]` pauses before the next glyph, `[w]` waits
+// for a click there, `[speed 50%]` ... `[/speed]` scales the reveal rate,
+// `[nowait]` ... `[/nowait]` shows its text at once and `[nw]` lets the Story
+// go on without a click once the line is shown. They are consumed here and
+// never reach the visible text, the backlog or saves.
 struct RevealTag {
-    enum class Kind { Wait, Speed, SpeedEnd, NoWait, NoWaitEnd };
+    enum class Kind { Wait, ClickWait, Speed, SpeedEnd, NoWait, NoWaitEnd, NoClick };
     Kind kind = Kind::Wait;
     std::uint64_t waitMs = 0;
     int percent = 100;
@@ -41,6 +42,8 @@ std::optional<RevealTag> ReadRevealTag(const std::string_view text) {
     if (body == "/speed") { tag.kind = RevealTag::Kind::SpeedEnd; return tag; }
     if (body == "nowait") { tag.kind = RevealTag::Kind::NoWait; return tag; }
     if (body == "/nowait") { tag.kind = RevealTag::Kind::NoWaitEnd; return tag; }
+    if (body == "w") { tag.kind = RevealTag::Kind::ClickWait; return tag; }
+    if (body == "nw") { tag.kind = RevealTag::Kind::NoClick; return tag; }
     if (body.starts_with("w ")) {
         std::string_view value = body.substr(2);
         double scale = 1.0;
@@ -64,29 +67,20 @@ std::optional<RevealTag> ReadRevealTag(const std::string_view text) {
 
 }  // namespace
 
-void Dialogue::SetText(const std::string& speaker, const std::string& text, int speedMs,
-                       Color textColor, Color outlineColor, const std::string& voice,
-                       const std::string& effect) {
-    m_state = DialogueState{};
-    m_state.speaker = speaker;
-    m_state.voice = voice;
-    m_state.textColor = textColor;
-    m_state.outlineColor = outlineColor;
-    m_state.effect = effect;
-
+bool Dialogue::AppendGlyphs(const std::string& text) {
     // Split into observable grapheme/rich-text tokens, consuming inline
     // {w=ms} pauses. Ruby markup is one atomic token so an incomplete tag is
     // never exposed by the typewriter and then interpreted as visible text.
     // Style tags take no typewriter step: an opening tag rides on the next
     // glyph and a closing tag on the previous one, so revealed text always
     // carries its style and never shows a half-typed tag.
-    m_glyphs.clear();
-    m_extraDelayMs.clear();
-    m_speedPercent.clear();
+    const std::size_t first = m_glyphs.size();
     std::uint64_t carry = 0;
     std::string pendingTags;
     std::vector<int> speeds;
     int instant = 0;
+    bool noClick = false;
+    std::vector<int> stops;
     const auto push = [&](std::string glyph) {
         m_glyphs.push_back(std::move(pendingTags) + std::move(glyph));
         pendingTags.clear();
@@ -99,6 +93,8 @@ void Dialogue::SetText(const std::string& speaker, const std::string& text, int 
         if (const auto reveal = ReadRevealTag(std::string_view(text).substr(i))) {
             switch (reveal->kind) {
             case RevealTag::Kind::Wait: carry += reveal->waitMs; break;
+            case RevealTag::Kind::ClickWait: stops.push_back(static_cast<int>(m_glyphs.size())); break;
+            case RevealTag::Kind::NoClick: noClick = true; break;
             case RevealTag::Kind::Speed: speeds.push_back(reveal->percent); break;
             case RevealTag::Kind::SpeedEnd: if (!speeds.empty()) speeds.pop_back(); break;
             case RevealTag::Kind::NoWait: ++instant; break;
@@ -108,7 +104,7 @@ void Dialogue::SetText(const std::string& speaker, const std::string& text, int 
             continue;
         }
         if (const std::size_t tag = text::StyleTagLength(std::string_view(text).substr(i))) {
-            if (text[i + 1] == '/' && !m_glyphs.empty() && pendingTags.empty())
+            if (text[i + 1] == '/' && m_glyphs.size() > first && pendingTags.empty())
                 m_glyphs.back() += text.substr(i, tag);
             else
                 pendingTags += text.substr(i, tag);
@@ -138,6 +134,12 @@ void Dialogue::SetText(const std::string& speaker, const std::string& text, int 
                 continue;
             }
         }
+        // `[[`: a bracket shown as text, one glyph (the renderer reads it).
+        if (text.compare(i, 2, "[[") == 0) {
+            push("[[");
+            i += 2;
+            continue;
+        }
         if (text.compare(i, 4, "[br]") == 0) {
             push("[br]");
             i += 4;
@@ -151,14 +153,30 @@ void Dialogue::SetText(const std::string& speaker, const std::string& text, int 
     }
     // Tags after the last glyph (or a line of tags only) still belong to it.
     if (!pendingTags.empty()) {
-        if (m_glyphs.empty()) push({});
+        if (m_glyphs.size() == first) push({});
         else m_glyphs.back() += pendingTags;
     }
-
-    for (const std::string& glyph : m_glyphs) {
-        m_state.fullText += glyph;
-    }
+    for (std::size_t index = first; index < m_glyphs.size(); ++index) m_state.fullText += m_glyphs[index];
     m_state.totalChars = static_cast<int>(m_glyphs.size());
+    // A `[w]` with no text after it is the line's own end.
+    for (const int stop : stops)
+        if (stop < m_state.totalChars) m_state.clickStops.push_back(stop);
+    return noClick;
+}
+
+void Dialogue::SetText(const std::string& speaker, const std::string& text, int speedMs,
+                       Color textColor, Color outlineColor, const std::string& voice,
+                       const std::string& effect) {
+    m_state = DialogueState{};
+    m_state.speaker = speaker;
+    m_state.voice = voice;
+    m_state.textColor = textColor;
+    m_state.outlineColor = outlineColor;
+    m_state.effect = effect;
+    m_glyphs.clear();
+    m_extraDelayMs.clear();
+    m_speedPercent.clear();
+    m_state.advanceAtEnd = AppendGlyphs(text);
     m_speedMs = speedMs;
     m_lastStepMs = 0;
     m_effectStartMs = 0;
@@ -166,6 +184,29 @@ void Dialogue::SetText(const std::string& speaker, const std::string& text, int 
     if (speedMs <= 0) {
         ShowAll();
     }
+}
+
+void Dialogue::Extend(const std::string& text, const int speedMs, const std::string& voice) {
+    // What the message shows stays, complete; the new text types after it.
+    m_state.displayText = m_state.fullText;
+    m_state.currentChar = m_state.totalChars;
+    m_state.stopsPassed = static_cast<int>(m_state.clickStops.size());
+    m_state.held = false;
+    m_state.advanceAtEnd = AppendGlyphs(text);
+    if (!voice.empty()) m_state.voice = voice;
+    m_state.finished = m_state.currentChar >= m_state.totalChars;
+    m_speedMs = speedMs;
+    m_lastStepMs = 0;
+    if (speedMs <= 0) ShowAll();
+}
+
+bool Dialogue::StopsBeforeNext() {
+    const auto passed = static_cast<std::size_t>(std::max(0, m_state.stopsPassed));
+    if (passed >= m_state.clickStops.size() || m_state.clickStops[passed] > m_state.currentChar)
+        return false;
+    m_state.held = true;
+    m_state.finished = true;
+    return true;
 }
 
 void Dialogue::Update(std::uint64_t nowMs) {
@@ -179,6 +220,7 @@ void Dialogue::Update(std::uint64_t nowMs) {
     }
     const std::uint64_t step = static_cast<std::uint64_t>(std::max(1, m_speedMs));
     while (m_state.currentChar < m_state.totalChars) {
+        if (StopsBeforeNext()) return;
         const std::size_t idx = static_cast<std::size_t>(m_state.currentChar);
         // [speed N%] scales the step; [nowait] (0%) reveals without one.
         const int percent = idx < m_speedPercent.size() ? m_speedPercent[idx] : 100;
@@ -199,15 +241,37 @@ void Dialogue::Update(std::uint64_t nowMs) {
 }
 
 void Dialogue::ShowAll() {
-    m_state.displayText = m_state.fullText;
-    m_state.currentChar = m_state.totalChars;
+    // Up to the next `[w]`: a click while the line types shows the text the
+    // player would see before that wait, never past it.
+    const auto passed = static_cast<std::size_t>(std::max(0, m_state.stopsPassed));
+    const int end = passed < m_state.clickStops.size()
+                        ? std::max(m_state.currentChar, m_state.clickStops[passed])
+                        : m_state.totalChars;
+    if (end >= m_state.totalChars) {
+        m_state.displayText = m_state.fullText;
+    } else {
+        for (int index = m_state.currentChar; index < end; ++index)
+            m_state.displayText += m_glyphs[static_cast<std::size_t>(index)];
+    }
+    m_state.currentChar = std::min(end, m_state.totalChars);
     m_state.finished = true;
+    m_state.held = end < m_state.totalChars;
+}
+
+bool Dialogue::Continue() {
+    if (!m_state.held) return false;
+    m_state.held = false;
+    ++m_state.stopsPassed;
+    m_state.finished = m_state.currentChar >= m_state.totalChars;
+    m_lastStepMs = 0;
+    if (m_speedMs <= 0) ShowAll();
+    return true;
 }
 
 void Dialogue::Relocalize(const std::string& speaker, const std::string& text) {
     const DialogueState previous = m_state;
     const int previousTotal = std::max(1, previous.totalChars);
-    const float progress = previous.finished
+    const float progress = previous.finished && !previous.held
                                ? 1.0f
                                : std::clamp(
                                      static_cast<float>(previous.currentChar) /
@@ -217,21 +281,29 @@ void Dialogue::Relocalize(const std::string& speaker, const std::string& text) {
             previous.outlineColor, previous.voice, previous.effect);
     m_state.effectProgress = previous.effectProgress;
     SetFace(previous.faceCharacter, previous.faceExpression);
-    const int visible = previous.finished
+    // The translation waits at its own `[w]`s: keep the ones clicked past.
+    m_state.stopsPassed = std::min(previous.stopsPassed,
+                                   static_cast<int>(m_state.clickStops.size()));
+    const int visible = previous.finished && !previous.held
                             ? m_state.totalChars
-                            : std::clamp(static_cast<int>(
-                                             std::lround(progress * m_state.totalChars)),
-                                         0, m_state.totalChars);
+                            : previous.held && m_state.stopsPassed <
+                                                   static_cast<int>(m_state.clickStops.size())
+                                ? m_state.clickStops[static_cast<std::size_t>(m_state.stopsPassed)]
+                                : std::clamp(static_cast<int>(
+                                                 std::lround(progress * m_state.totalChars)),
+                                             0, m_state.totalChars);
     m_state.displayText.clear();
     for (int index = 0; index < visible; ++index)
         m_state.displayText += m_glyphs[static_cast<std::size_t>(index)];
     m_state.currentChar = visible;
     m_state.finished = visible >= m_state.totalChars;
+    if (!m_state.finished && previous.held) StopsBeforeNext();
 }
 
 void Dialogue::RestoreState(const DialogueSnapshot& snapshot) {
     // Rebuild glyph boundaries through the normal parser, then restore the
-    // exact visible/typewriter state captured by the session.
+    // exact visible/typewriter state captured by the session, including the
+    // `[w]` stops (the saved text no longer has its tags).
     SetText(snapshot.state.speaker, snapshot.state.fullText, std::max(1, snapshot.speedMs),
             snapshot.state.textColor, snapshot.state.outlineColor, snapshot.state.voice,
             snapshot.state.effect);

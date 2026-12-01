@@ -658,6 +658,19 @@ private:
     // Styled and ruby text uses the run layout (UAX #14 with 禁則), which
     // places readings over their bases; plain text uses Label's reflow.
     [[nodiscard]] bool UsesRunLayout() const { return !m_vertical && (!m_runs.empty() || !m_ruby.empty()); }
+public:
+    // The Story [link=target] drawn at `point` (screen coordinates) when the
+    // label was last drawn; empty when there is none.
+    [[nodiscard]] std::string LinkAt(Vec2 point) const {
+        for (const auto& [area, link] : m_linkAreas)
+            if (point.x >= area.x && point.x <= area.x + area.w && point.y >= area.y &&
+                point.y <= area.y + area.h)
+                return link;
+        return {};
+    }
+    [[nodiscard]] bool HasLinks() const { return !m_linkAreas.empty(); }
+private:
+    std::vector<std::pair<Rect, std::string>> m_linkAreas;
     void DrawStyled(graphics::Renderer2D& renderer, const Theme& theme, int baseSize);
     std::string m_markup;
     // The plain text m_markup parsed to, and the reference markup last set

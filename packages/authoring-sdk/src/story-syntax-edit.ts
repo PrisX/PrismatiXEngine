@@ -53,7 +53,10 @@ export function formatStoryChoiceOption(option: StoryChoiceOption): string {
   const text = option.text.includes("->") || option.text.startsWith("\"") ? JSON.stringify(option.text) : option.text;
   const otherwise = option.condition && option.disabled
     ? ` else disabled${option.reason ? ` ${JSON.stringify(option.reason)}` : ""}` : "";
-  return `- ${text} -> ${option.target}${option.condition ? ` if ${option.condition}${otherwise}` : ""}`;
+  // No target: picking it goes on after the block (`- text`, `- text -> if x`).
+  if (option.target === "" && !option.condition) return `- ${text}`;
+  const target = option.target === "" ? "" : ` ${option.target}`;
+  return `- ${text} ->${target}${option.condition ? ` if ${option.condition}${otherwise}` : ""}`;
 }
 
 export function formatStorySpeakerHead(speaker: string, options: readonly StoryArg[] | null): string {

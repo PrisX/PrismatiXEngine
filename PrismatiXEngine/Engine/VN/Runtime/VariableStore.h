@@ -12,7 +12,8 @@
 
 namespace px::vn {
 
-enum class VariableScope : std::uint8_t { Profile, Session, Temporary };
+// Local: a subroutine's parameter or [local] variable, in the innermost call.
+enum class VariableScope : std::uint8_t { Profile, Session, Temporary, Local };
 
 struct VariableEntry {
     Value value;
@@ -44,6 +45,8 @@ public:
     [[nodiscard]] bool Evaluate(const std::string& name, const std::string& op, int rhs) const;
 
     [[nodiscard]] std::string Substitute(std::string_view text) const;
+    // How `{name}` shows a list or a table.
+    [[nodiscard]] static std::string CollectionText(const Value& value);
 
     void Reset(bool keepPersistent);
 
@@ -54,10 +57,18 @@ public:
         return m_profileKeys;
     }
 
+    // Story subroutines ([call name x=1 -> result]): one frame of locals per
+    // call; the innermost shadows the other variables while it runs.
+    void PushLocals(VariantObject locals) { m_locals.push_back(std::move(locals)); }
+    void PopLocals() { if (!m_locals.empty()) m_locals.pop_back(); }
+    [[nodiscard]] const std::vector<VariantObject>& LocalFrames() const { return m_locals; }
+    void SetLocalFrames(std::vector<VariantObject> frames) { m_locals = std::move(frames); }
+
 private:
     std::unordered_map<std::string, VariableEntry> m_typedValues;
     std::set<std::string> m_profileKeys;
     ProfileWriteHandler m_profileWrite;
+    std::vector<VariantObject> m_locals;
 };
 
 }

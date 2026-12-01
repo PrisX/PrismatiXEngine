@@ -632,6 +632,12 @@ export interface EngineEventMap {
   "save.written": {readonly slot: string};
   /** A Timeline marker crossed during playback. */
   "timeline.marker": TimelineMarkerEvent;
+  /**
+   * The player clicked a Story `[link=target]` in the message. `kind` is
+   * `tips`, `action`, `web` (an http(s) address) or `name` (anything else,
+   * for an extension to handle); `value` is the target without its `kind:`.
+   */
+  "text.link": {readonly target: string; readonly kind: string; readonly value: string};
 }
 
 export type EngineEventName = keyof EngineEventMap;

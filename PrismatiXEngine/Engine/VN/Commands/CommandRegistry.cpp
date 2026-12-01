@@ -200,7 +200,9 @@ std::vector<CommandDescriptor> MakeBuiltins() {
             Param("speed", VariantType::Integer),
             Param("color", VariantType::String),
             Param("outline", VariantType::String),
-            Param("effect", VariantType::String)};
+            Param("effect", VariantType::String),
+            // Story [extend]: the line goes on in the message on screen.
+            Param("extend", VariantType::Bool)};
     };
     add(With(Descriptor("say", Say, H::Vm, "Dialogue", textParams(), W::Input),
              {Sample({{"speaker", "Aoi"},
@@ -236,14 +238,18 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                          // A timed choice: milliseconds, then what runs out takes.
                          Param("timeout", VariantType::Integer),
                          Param("timeoutTarget", VariantType::String, false, {}, CommandEditorWidget::Target),
-                         Param("timeoutOption", VariantType::Integer)},
+                         Param("timeoutOption", VariantType::Integer),
+                         // Story [set]/[add] lines under a block option.
+                         Param("set", VariantType::Array)},
                         W::Input, R::Reversible, true),
              {Sample({{"textId", "c1"}, {"text", "Go"}, {"target", "@sample-end"}}),
               Sample({{"textId", "c2"}, {"text", "Wait"}, {"target", "@sample-end"},
                       {"timeout", "5000"}, {"timeoutTarget", "@sample-end"}, {"timeoutOption", "1"}})}));
     add(With(Descriptor("label", Label, H::Vm, "Flow",
                         {Param("name", VariantType::String, true, {}, CommandEditorWidget::Target),
-                         Param("alias", VariantType::String)},
+                         Param("alias", VariantType::String),
+                         // A subroutine's parameters with their defaults.
+                         Param("params", VariantType::Array)},
                         W::Immediate, R::Reversible, false),
              {Sample({{"name", "@sample-label"}, {"alias", "sample"}})}));
     add(With(Descriptor("jump", Jump, H::Vm, "Flow",
@@ -251,10 +257,16 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                         W::Immediate, R::Reversible, true),
              {Sample({{"target", "@sample-end"}})}));
     add(With(Descriptor("call", Call, H::Vm, "Flow",
-                        {Param("target", VariantType::String, false, {}, CommandEditorWidget::Target)},
+                        {Param("target", VariantType::String, false, {}, CommandEditorWidget::Target),
+                         // A subroutine call: arguments and where the result goes.
+                         Param("args", VariantType::Object), Param("result", VariantType::String),
+                         Param("resultType", VariantType::String), Param("resultScope", VariantType::String)},
                         W::Immediate, R::Reversible, true),
              {Sample({{"target", "@sample-end"}})}));
-    add(With(Descriptor("return", Return, H::Vm, "Flow", {}, W::Immediate, R::Reversible, false),
+    // [return value]: a subroutine's result.
+    add(With(Descriptor("return", Return, H::Vm, "Flow",
+                        {Param("expression", VariantType::Object, false, {}, CommandEditorWidget::Expression)},
+                        W::Immediate, R::Reversible, false),
              {Sample({})}));
     add(With(Descriptor("branch", Branch, H::Vm, "Logic",
                         {Param("expression", VariantType::Object, true, {}, CommandEditorWidget::Expression),
@@ -267,13 +279,13 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                         {Param("name", VariantType::String, true), Param("value", VariantType::Null),
                          Param("add", VariantType::Number),
                          Param("scope", VariantType::String, false, Variant("session"),
-                               CommandEditorWidget::Default, {"session", "profile"}),
+                               CommandEditorWidget::Default, {"session", "profile", "local"}),
                          // Story [set x = a + b]: computed when it runs,
                          // instead of value or add.
                          Param("expression", VariantType::Object, false, {},
                                CommandEditorWidget::Expression),
                          Param("type", VariantType::String, false, {}, CommandEditorWidget::Default,
-                               {"boolean", "integer", "number", "string"})},
+                               {"boolean", "integer", "number", "string", "list", "table"})},
                         W::Immediate, R::Reversible, false),
              {Sample({{"name", "affection"}}, {{"add", Variant(std::int64_t{2})}}),
               Sample({{"name", "route"}}, {{"value", Str("aoi")}, {"scope", Str("session")}}),
@@ -400,8 +412,10 @@ std::vector<CommandDescriptor> MakeBuiltins() {
     add(With(Descriptor("quake", Quake, H::Vm, "Animation",
                         {Param("time", VariantType::Integer), Param("power", VariantType::Number)}),
              {Sample({{"time", "300"}, {"power", "4"}})}));
-    add(With(Descriptor("wait", Wait, H::Vm, "Flow", {Param("ms", VariantType::Integer, true)}, W::Timer),
-             {Sample({{"ms", "250"}})}));
+    // `click`: Story [wait] without a time, a click wait without text.
+    add(With(Descriptor("wait", Wait, H::Vm, "Flow",
+                        {Param("ms", VariantType::Integer), Param("click", VariantType::Bool)}, W::Timer),
+             {Sample({{"ms", "250"}}), Sample({{"click", "true"}})}));
     add(With(Descriptor("bgm", Bgm, H::Vm, "Audio",
                         {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
                          Param("intro", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
@@ -732,7 +746,8 @@ Status CommandRegistry::Validate(const Command& command, const std::string& sour
                 status.Add(SchemaError("PXSCHEMA7007",
                                        "Unknown typed parameter '" + name + "' for " + command.type,
                                        sourcePath, command.line, name));
-    if((command.type=="choice"||command.type=="jump"||command.type=="call")&&
+    // A choice without a target goes on after its block.
+    if((command.type=="jump"||command.type=="call")&&
        !command.Has("target")&&
        !(command.FindTyped("targetScenario")&&command.FindTyped("targetEntry")))
         status.Add(SchemaError("PXSCHEMA7005", "Command requires an explicit target", sourcePath,

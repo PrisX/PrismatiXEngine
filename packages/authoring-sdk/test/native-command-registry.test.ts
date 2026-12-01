@@ -122,6 +122,12 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   macro: ["[macro greet]\nHi\n[endmacro]\n[greet]"],
   endmacro: ["[macro greet]\nHi\n[endmacro]\n[greet]"],
   id: ["[id pinned]\nHello"],
+  "list.add": ["[var x=[]]\n[list.add x a {}]"], "list.remove": ["[var x=[]]\n[list.remove x a {}]"],
+  "list.clear": ["[var x=[]]\n[list.clear x {}]"],
+  "table.set": ["[var x={\"k\":1}]\n[table.set x a 1 {}]"], "table.add": ["[var x={\"k\":1}]\n[table.add x a {}]"],
+  "table.remove": ["[var x={\"k\":1}]\n[table.remove x a {}]"], "table.clear": ["[var x={\"k\":1}]\n[table.clear x {}]"],
+  local: ["*sub n=0\n[local t=1 {}]\n[return t]\n[call sub n=2 -> x]\n[var x=0]"],
+  for: ["[var x=[]]\n[var y=\"\"]\n[for y in x]\n[endfor]"], endfor: ["[var x=[]]\n[var y=\"\"]\n[for y in x]\n[endfor]"],
 };
 
 // Parameters the base lines already write (a second `name=` would be a
@@ -137,6 +143,10 @@ const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
   hide: ["image"], move: ["character", "x"], face: ["character", "face"],
   act: ["character", "preset", "image"], camera: ["x", "value"], se: ["channel"],
   shake: ["dir"], input: ["var"],
+  "list.add": ["name", "value"], "list.remove": ["name", "value"], "list.clear": ["name"],
+  "table.set": ["name", "key", "value"], "table.add": ["name", "key", "amount"],
+  "table.remove": ["name", "key"], "table.clear": ["name"], for: ["loop"], local: ["type"],
+  return: ["value"],
 };
 
 // [face] needs a layered portrait character (as in story-face.test.ts).

@@ -72,6 +72,17 @@ test("key constructs get their scopes", async () => {
     return token?.scopes ?? [];
   };
   assert.ok((await scopesOf("*start", "start")).includes("entity.name.function.label.pxstory"));
+  // Names in any language (story-reference.md, Names in any language).
+  assert.ok((await scopesOf("*公園", "公園")).includes("entity.name.function.label.pxstory"));
+  assert.ok((await scopesOf("*公園　夜", "夜")).includes("invalid.illegal.label.pxstory"));
+  assert.ok((await scopesOf("[if 好感度 > 2]", "好感度")).includes("variable.other.pxstory"));
+  // Click waits and [extend] are text tags, also opening a line.
+  assert.ok((await scopesOf("[extend]そして", "extend")).includes("entity.name.tag.pxstory"));
+  assert.ok((await scopesOf("待って[w]……", "w")).includes("entity.name.tag.pxstory"));
+  assert.ok((await scopesOf("行こう。[nw]", "nw")).includes("entity.name.tag.pxstory"));
+  assert.ok((await scopesOf("[[note] text", "[[")).includes("constant.character.escape.bracket.pxstory"));
+  assert.ok((await scopesOf("a [link=tips:x]b[/link]", "link")).includes("entity.name.tag.pxstory"));
+  assert.ok((await scopesOf("[u]a[/u]", "u")).includes("entity.name.tag.pxstory"));
   assert.ok((await scopesOf("[bgm.stop fade=5000ms]", "bgm.stop")).includes("support.function.command.pxstory"));
   assert.ok((await scopesOf("[jump target=x]", "jump")).includes("keyword.control.flow.pxstory"));
   assert.ok((await scopesOf("[wait 1000ms]", "ms")).includes("keyword.other.unit.pxstory"));

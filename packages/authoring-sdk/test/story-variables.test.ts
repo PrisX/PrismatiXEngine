@@ -39,7 +39,7 @@ test("malformed and conflicting declarations are errors", () => {
   const codes = (source: string) => compile(source).diagnostics.map(({code}) => code);
   for (const source of ["[var]", "[var affection]", "[var a=1 b=2]", "[var a=1 scope=world]",
     "[var a=1 type=list]", "[var a=1.5 type=integer]", "[var a=yes type=boolean]",
-    "[var a=[1] ]", "[var a=null]"])
+    "[var a=[true] ]", "[var a={\"k\":null}]", "[var a=[1] type=table]", "[var a=null]"])
     assert.deepEqual(codes(`${source}\n`), ["PXSTORY1250"], source);
   assert.deepEqual(codes("[var route=\"common\"]\n[var route=common]\n"), [],
     "an identical redeclaration is allowed");

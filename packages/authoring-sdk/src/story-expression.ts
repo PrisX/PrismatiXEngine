@@ -1,4 +1,8 @@
+import {normalizeStoryName, storyExpressionNameSource} from "./story-names.js";
 import type {GameVariable, JsonPrimitive, JsonValue} from "./types.js";
+
+/** `$name` or a name in any script (story-names.ts); ASCII names read as before. */
+const identifierToken = new RegExp(`^\\$?${storyExpressionNameSource}`, "u");
 
 type ExpressionType = GameVariable["type"] | "unknown";
 
@@ -44,7 +48,8 @@ type ExpressionNode = LiteralNode | VariableNode | UnaryNode | BinaryNode | Call
  * The functions a Story expression may call. random() and chance() draw from
  * the game's saved random generator, so a load or rollback repeats a draw.
  */
-export const storyExpressionFunctions = ["random", "chance", "min", "max", "abs", "floor", "ceil", "round"] as const;
+export const storyExpressionFunctions = ["random", "chance", "min", "max", "abs", "floor", "ceil", "round",
+  "count", "has", "item", "get", "keys", "pick"] as const;
 export type StoryExpressionFunction = (typeof storyExpressionFunctions)[number];
 
 interface Token {
@@ -155,7 +160,7 @@ function tokenize(source: string): Token[] {
       offset += number.length;
       continue;
     }
-    const identifier = source.slice(offset).match(/^\$?[A-Za-z_][A-Za-z0-9._-]*/u)?.[0];
+    const identifier = source.slice(offset).match(identifierToken)?.[0];
     if (identifier !== undefined) {
       const normalized = identifier.startsWith("$") ? identifier.slice(1) : identifier;
       if (normalized === "true" || normalized === "false") {
@@ -165,7 +170,7 @@ function tokenize(source: string): Token[] {
       } else if (["and", "or", "not"].includes(normalized)) {
         tokens.push({kind: "operator", text: normalized, offset});
       } else {
-        tokens.push({kind: "identifier", text: normalized, prefixed: identifier.startsWith("$"), offset});
+        tokens.push({kind: "identifier", text: normalizeStoryName(normalized), prefixed: identifier.startsWith("$"), offset});
       }
       offset += identifier.length;
       continue;
@@ -283,7 +288,8 @@ class Parser {
   }
 
   private call(name: StoryExpressionFunction, args: readonly ExpressionNode[]): CallNode {
-    const count = name === "random" ? [2, 2] : name === "min" || name === "max" ? [2, 16] : [1, 1];
+    const count = name === "random" || name === "has" || name === "item" ? [2, 2]
+      : name === "get" ? [2, 3] : name === "min" || name === "max" ? [2, 16] : [1, 1];
     if (args.length < count[0]! || args.length > count[1]!) {
       throw new Error(`${name}() takes ${count[0] === count[1] ? count[0] : `${count[0]} or more`} ${
         count[0] === 1 && count[1] === 1 ? "value" : "values"}, separated by commas`);
@@ -297,7 +303,33 @@ class Parser {
       node.kind === "literal" && typeof node.value === "number" ? node.value
         : node.kind === "unary" && node.op === "negate" && node.operand.kind === "literal" &&
           typeof node.operand.value === "number" ? -node.operand.value : undefined;
+    // Lists and tables: count(x), has(x, item or key), item(list, n) (n from
+    // 1), get(table, key[, default]) and pick(list), which draws like random().
+    const collection = (node: ExpressionNode, kinds: readonly string[]): void => {
+      if (node.valueType !== "unknown" && !kinds.includes(node.valueType))
+        throw new Error(`${name}() needs a ${kinds.join(" or a ")}`);
+    };
     switch (name) {
+      case "count":
+        collection(args[0]!, ["list", "table"]);
+        return {kind: "call", name, arguments: args, valueType: "integer"};
+      case "has":
+        collection(args[0]!, ["list", "table"]);
+        return {kind: "call", name, arguments: args, valueType: "boolean"};
+      case "item":
+        collection(args[0]!, ["list"]);
+        if (args[1]!.valueType !== "integer" && args[1]!.valueType !== "unknown")
+          throw new Error("item() needs a whole number: item(list, 1) is the first item");
+        return {kind: "call", name, arguments: args, valueType: "unknown"};
+      case "get":
+        collection(args[0]!, ["table"]);
+        return {kind: "call", name, arguments: args, valueType: args[2]?.valueType ?? "unknown"};
+      case "keys":
+        collection(args[0]!, ["table"]);
+        return {kind: "call", name, arguments: args, valueType: "list"};
+      case "pick":
+        collection(args[0]!, ["list"]);
+        return {kind: "call", name, arguments: args, valueType: "unknown"};
       case "random": {
         for (const argument of args)
           if (argument.valueType !== "integer" && argument.valueType !== "unknown")

@@ -1097,7 +1097,51 @@ bool PlayerApp::LoadGameCatalog() {
     return true;
 }
 
+namespace {
+// What a screen binds for a Story list or table: `items` (each with `key`,
+// `text` and `value`, for an ItemsPlaced/list control) and `count`.
+Variant CollectionUiItems(const Variant& value) {
+    VariantArray items;
+    if (const auto* list = value.AsArray()) {
+        for (std::size_t index = 0; index < list->size(); ++index)
+            items.push_back(Variant(VariantObject{{"key", Variant(static_cast<std::int64_t>(index + 1))},
+                                                  {"text", Variant(vn::VariableStore::CollectionText(
+                                                               Variant(VariantArray{(*list)[index].Clone()})))},
+                                                  {"value", (*list)[index].Clone()}}));
+    } else if (const auto* table = value.AsObject()) {
+        for (const auto& [key, entry] : *table)
+            items.push_back(Variant(VariantObject{{"key", Variant(key)},
+                                                  {"text", Variant(key)},
+                                                  {"value", entry.Clone()}}));
+    }
+    return Variant(std::move(items));
+}
+}  // namespace
+
+void PlayerApp::PublishCollectionVariables(const bool define) {
+    // Story lists and tables as UI data: vars.<name>.items / vars.<name>.count.
+    for (const auto& variable : m_catalog.Variables()) {
+        if (!variable.typedDefault.AsArray() && !variable.typedDefault.AsObject()) continue;
+        const Variant* current = m_session ? m_session->Variables().GetValue(variable.name) : nullptr;
+        const Variant& value = current ? *current : variable.typedDefault;
+        auto& published = m_publishedCollections[variable.name];
+        if (!define && published == value) continue;
+        published = value.Clone();
+        const std::size_t count = value.AsArray() ? value.AsArray()->size()
+                                  : value.AsObject() ? value.AsObject()->size() : 0;
+        const std::string root = "vars." + variable.name;
+        if (define) {
+            (void)m_ui.DefineUiData(root + ".items", CollectionUiItems(value));
+            (void)m_ui.DefineUiData(root + ".count", Variant(static_cast<std::int64_t>(count)));
+        } else {
+            (void)m_ui.UpdateUiData(root + ".items", CollectionUiItems(value));
+            (void)m_ui.UpdateUiData(root + ".count", Variant(static_cast<std::int64_t>(count)));
+        }
+    }
+}
+
 bool PlayerApp::DefineUiDataModel() {
+    PublishCollectionVariables(true);
     for (const auto& variable : m_catalog.Variables()) {
         if (variable.scope != vn::CatalogVariable::Scope::Profile) continue;
         const Variant* stored = m_profile.Variable(variable.name);

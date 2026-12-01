@@ -44,6 +44,11 @@
           "name": "effect",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "extend",
+          "required": false,
+          "type": "boolean"
         }
       ],
       "previewSafe": true,
@@ -94,6 +99,11 @@
           "name": "effect",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "extend",
+          "required": false,
+          "type": "boolean"
         }
       ],
       "previewSafe": true,
@@ -193,6 +203,11 @@
           "name": "timeoutOption",
           "required": false,
           "type": "integer"
+        },
+        {
+          "name": "set",
+          "required": false,
+          "type": "array"
         }
       ],
       "previewSafe": true,
@@ -213,6 +228,11 @@
           "name": "alias",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "params",
+          "required": false,
+          "type": "array"
         }
       ],
       "previewSafe": true,
@@ -243,6 +263,26 @@
           "name": "target",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "args",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "name": "result",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "resultType",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "resultScope",
+          "required": false,
+          "type": "string"
         }
       ],
       "previewSafe": true,
@@ -253,7 +293,13 @@
       "allowAdditionalParameters": false,
       "host": "vm",
       "id": "return",
-      "parameters": [],
+      "parameters": [
+        {
+          "name": "expression",
+          "required": false,
+          "type": "object"
+        }
+      ],
       "previewSafe": true,
       "rollbackSafe": true,
       "seekSafe": true
@@ -307,7 +353,8 @@
           "name": "scope",
           "options": [
             "session",
-            "profile"
+            "profile",
+            "local"
           ],
           "required": false,
           "type": "string"
@@ -323,7 +370,9 @@
             "boolean",
             "integer",
             "number",
-            "string"
+            "string",
+            "list",
+            "table"
           ],
           "required": false,
           "type": "string"
@@ -982,8 +1031,13 @@
       "parameters": [
         {
           "name": "ms",
-          "required": true,
+          "required": false,
           "type": "integer"
+        },
+        {
+          "name": "click",
+          "required": false,
+          "type": "boolean"
         }
       ],
       "previewSafe": true,
@@ -1641,6 +1695,22 @@
     },
     {
       "arguments": {
+        "args": {
+          "conversion": "transform",
+          "native": "args"
+        },
+        "result": {
+          "conversion": "copy",
+          "native": "result"
+        },
+        "resultScope": {
+          "conversion": "copy",
+          "native": "resultScope"
+        },
+        "resultType": {
+          "conversion": "copy",
+          "native": "resultType"
+        },
         "target": {
           "conversion": "transform",
           "native": "target"
@@ -1660,7 +1730,12 @@
       "kind": "fragment"
     },
     {
-      "arguments": {},
+      "arguments": {
+        "expression": {
+          "conversion": "transform",
+          "native": "expression"
+        }
+      },
       "command": "return",
       "kind": "return"
     },
@@ -1679,9 +1754,17 @@
           "conversion": "copy",
           "native": "color"
         },
+        "conditions": {
+          "conversion": "transform",
+          "native": "conditions"
+        },
         "effect": {
           "conversion": "copy",
           "native": "effect"
+        },
+        "extend": {
+          "conversion": "copy",
+          "native": "extend"
         },
         "face": {
           "conversion": "copy",
@@ -1725,6 +1808,10 @@
           "conversion": "copy",
           "native": "effect"
         },
+        "extend": {
+          "conversion": "copy",
+          "native": "extend"
+        },
         "face": {
           "conversion": "copy",
           "native": "face"
@@ -1762,6 +1849,10 @@
         "reason": {
           "conversion": "copy",
           "native": "reason"
+        },
+        "set": {
+          "conversion": "transform",
+          "native": "set"
         },
         "target": {
           "conversion": "transform",
@@ -2267,6 +2358,10 @@
     },
     {
       "arguments": {
+        "params": {
+          "conversion": "transform",
+          "native": "params"
+        },
         "target": {
           "conversion": "transform",
           "native": "name"
@@ -2284,6 +2379,19 @@
       },
       "command": "jump",
       "kind": "jump"
+    },
+    {
+      "arguments": {
+        "click": {
+          "conversion": "copy",
+          "native": "click"
+        }
+      },
+      "command": "wait",
+      "kind": "wait",
+      "when": {
+        "click": "*"
+      }
     },
     {
       "arguments": {

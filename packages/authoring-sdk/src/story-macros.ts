@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 
 import {fnv1a64 as stableId} from "./fnv1a64.js";
 import {isSafeResourcePath} from "./resources.js";
+import {normalizeStoryName, storyNameHint} from "./story-names.js";
 import type {AuthoringDiagnostic, StoryArgument, StoryDocument, StoryNode} from "./types.js";
 
 /**
@@ -18,8 +19,11 @@ import type {AuthoringDiagnostic, StoryArgument, StoryDocument, StoryNode} from 
  * definitions and comments, so it emits no operation of its own.
  */
 
-const macroNamePattern = /^[A-Za-z][A-Za-z0-9_-]*$/u;
-const parameterPattern = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+// Names in any language (story-names.ts): a macro name has no `.` (commands
+// with dots are built-in families), a parameter neither `.` nor `-`.
+const macroNamePattern = /^[\p{ID_Start}][\p{ID_Continue}-]*$/u;
+const parameterPattern = /^[\p{ID_Start}_][\p{ID_Continue}]*$/u;
+const fullwidthAscii = /[！-～]/u;
 const maximumDepth = 16;
 const maximumMacroFiles = 64;
 
@@ -53,9 +57,21 @@ export interface MacroExpansionOptions {
   readonly shared?: StoryMacroLibrary;
 }
 
+/** What to do about each macro mistake, shown under the error. */
+const macroHints: Readonly<Record<string, string>> = {
+  PXSTORY1190: "Close the macro with a line that is exactly [endmacro]",
+  PXSTORY1191: "Pick another name: built-in commands, extension commands and text tags are taken",
+  PXSTORY1192: "Parameters are names (any language), each once: [macro greet who line=\"...\"]",
+  PXSTORY1193: "Put labels and [id] outside the macro, before the call",
+  PXSTORY1194: "A macro cannot call itself, directly or through another macro",
+  PXSTORY1195: "Pass each parameter once, in order or as name=value",
+  PXSTORY1196: "Move these lines into a scene; a storyMacros file only defines macros",
+};
+
 function issue(code: string, message: string, node: StoryNode, details?: string): AuthoringDiagnostic {
   return {severity: "error", code, message, path: node.span.path, span: node.span,
-    ...(details === undefined ? {} : {details})};
+    ...(details === undefined ? {} : {details}),
+    ...(macroHints[code] === undefined ? {} : {hint: macroHints[code]})};
 }
 
 function text(argument: StoryArgument): string | undefined {
@@ -69,10 +85,26 @@ function where(definition: StoryMacroDefinition): string {
     : `${definition.origin}:${definition.node.span.start.line}`;
 }
 
-/** Replaces `%name` with the bound value and `%%` with `%`; other `%` stay. */
+/**
+ * Replaces `%name` with the bound value and `%%` with `%`; other `%` stay.
+ * The name is the longest run of name characters after `%`. When that run is
+ * no parameter but starts with one that a non-ASCII character follows
+ * (`%who様`), that parameter is meant, as it always was for ASCII names.
+ */
 export function substituteMacroParameters(body: string, values: ReadonlyMap<string, string>): string {
-  return body.replace(/%%|%([A-Za-z_][A-Za-z0-9_]*)/gu, (match, name: string | undefined) =>
-    name === undefined ? "%" : values.get(name) ?? match);
+  const names = [...values.keys()].sort((left, right) => right.length - left.length);
+  return body.replace(/%%|%([\p{ID_Start}_][\p{ID_Continue}]*)/gu, (match, written: string | undefined) => {
+    if (written === undefined) return "%";
+    const name = normalizeStoryName(written);
+    const exact = values.get(name);
+    if (exact !== undefined) return exact;
+    for (const candidate of names) {
+      if (!name.startsWith(candidate) || name.length === candidate.length) continue;
+      if (/^[\x00-\x7f]$/u.test(name[candidate.length]!)) continue;
+      return `${values.get(candidate)!}${name.slice(candidate.length)}`;
+    }
+    return match;
+  });
 }
 
 /** Collects the `[macro]` definitions of one parsed Story or macro file. */
@@ -86,9 +118,12 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
   for (const node of document.nodes) {
     if (node.kind !== "command" || node.name !== "macro") continue;
     const nameArgument = node.arguments?.find((argument) => argument.name === undefined);
-    const name = nameArgument === undefined ? undefined : text(nameArgument);
-    if (name === undefined || !macroNamePattern.test(name)) {
-      diagnostics.push(issue("PXSTORY1191", "macro needs a name: letters, digits, _ and -", node));
+    const written = nameArgument === undefined ? undefined : text(nameArgument);
+    const name = written === undefined ? undefined : normalizeStoryName(written);
+    if (name === undefined || !macroNamePattern.test(name) || fullwidthAscii.test(name)) {
+      diagnostics.push({...issue("PXSTORY1191", "macro needs a name: letters and digits of any language, _ and -", node),
+        hint: name === undefined ? "[macro name param other=default] ... [endmacro]"
+          : storyNameHint(name) ?? "Start the name with a letter and leave out ."});
       continue;
     }
     const existing = into.get(name) ?? options.shared?.macros.get(name);
@@ -103,8 +138,9 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
     let valid = true;
     for (const argument of node.arguments ?? []) {
       if (argument === nameArgument) continue;
-      const parameter = argument.name ?? text(argument);
-      if (parameter === undefined || !parameterPattern.test(parameter) ||
+      const writtenParameter = argument.name ?? text(argument);
+      const parameter = writtenParameter === undefined ? undefined : normalizeStoryName(writtenParameter);
+      if (parameter === undefined || !parameterPattern.test(parameter) || fullwidthAscii.test(parameter) ||
           parameters.some((existingParameter) => existingParameter.name === parameter)) {
         diagnostics.push(issue("PXSTORY1192",
           `macro ${name} parameter ${argument.raw} must be a unique identifier`, node));
@@ -185,7 +221,7 @@ export function expandStoryMacros(document: StoryDocument, options: MacroExpansi
         continue;
       }
       const macro = node.kind === "command" && node.name !== undefined &&
-        !options.reserved.has(node.name) ? find(node.name) : undefined;
+        !options.reserved.has(node.name) ? find(normalizeStoryName(node.name)) : undefined;
       if (macro === undefined) {
         output.push(node);
         continue;
@@ -201,7 +237,7 @@ export function expandStoryMacros(document: StoryDocument, options: MacroExpansi
       for (const argument of node.arguments ?? []) {
         const value = text(argument);
         const parameter = argument.name === undefined ? macro.parameters[position++]
-          : macro.parameters.find((candidate) => candidate.name === argument.name);
+          : macro.parameters.find((candidate) => candidate.name === normalizeStoryName(argument.name!));
         if (parameter === undefined || value === undefined || values.has(parameter.name)) {
           diagnostics.push(issue("PXSTORY1195", argument.name === undefined
             ? `macro ${macro.name} takes ${macro.parameters.length} value(s)`

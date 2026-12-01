@@ -594,6 +594,22 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
             } else if (type == "string" && value.is_string()) {
                 variable.type = GameCatalogVariable::Type::String;
                 variable.typedDefault = value.get<std::string>();
+            } else if ((type == "list" && value.is_array()) || (type == "table" && value.is_object())) {
+                // Items and values are text or numbers; at most 10000.
+                const auto item = [](const Json& entry) -> std::optional<GameCatalogVariable::Item> {
+                    if (entry.is_number_integer()) return entry.get<std::int64_t>();
+                    if (entry.is_number()) return entry.get<double>();
+                    if (entry.is_string()) return entry.get<std::string>();
+                    return std::nullopt;
+                };
+                variable.type = type == "list" ? GameCatalogVariable::Type::List : GameCatalogVariable::Type::Table;
+                valid = value.size() <= 10'000;
+                for (auto entry = value.begin(); valid && entry != value.end(); ++entry) {
+                    const auto converted = item(*entry);
+                    if (!converted) valid = false;
+                    else if (type == "list") variable.listDefault.push_back(*converted);
+                    else variable.tableDefault.emplace_back(entry.key(), *converted);
+                }
             } else {
                 valid = false;
             }

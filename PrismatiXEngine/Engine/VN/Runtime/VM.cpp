@@ -148,7 +148,7 @@ bool VM::LoadProgram(const std::string& scriptPath) {
 }
 
 bool VM::LoadScript(const std::string& scriptPath) {
-    m_callStack.clear();
+    m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();
     if (!LoadProgram(scriptPath)) {
         m_state = VMState::Finished;
@@ -160,7 +160,7 @@ bool VM::LoadScript(const std::string& scriptPath) {
 }
 
 bool VM::LoadScenarioText(const std::string_view text, const std::string& scriptPath) {
-    m_callStack.clear();
+    m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();
     auto document = scenario::ParseScenario(text, scriptPath);
     if (!document) {
@@ -188,7 +188,7 @@ bool VM::LoadCompiledProgram(Program program, const std::string& scriptPath) {
 
 bool VM::LoadCompiledProgram(std::shared_ptr<const Program> program,
                              const std::string& scriptPath) {
-    m_callStack.clear();
+    m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();
     m_seekTargetPc.reset();
     m_seeking = false;
@@ -213,7 +213,7 @@ bool VM::RestartAtLabel(const std::string_view label) {
 
 bool VM::RestartAt(const int target, const bool run) {
     if (target < 0 || target >= static_cast<int>(m_program->code.size())) return false;
-    m_callStack.clear();
+    m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();
     m_seekTargetPc.reset();
     m_seeking = false;
@@ -301,7 +301,7 @@ ProgramPatchStatus VM::PatchCompiledProgram(std::shared_ptr<const Program> progr
 }
 
 void VM::SeekTo(const std::string& scriptPath, int pc) {
-    m_callStack.clear();
+    m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();
     if (LoadProgram(scriptPath)) {
         m_pc = pc;
@@ -317,7 +317,18 @@ void VM::SeekTo(const std::string& scriptPath, int pc) {
 VMRuntimeState VM::CaptureState() const {
     VMRuntimeState state;
     state.scriptPath=m_scriptPath;state.pc=m_pc;state.state=m_state;state.choices=m_choices;
-    state.callStack.reserve(m_callStack.size());for(const auto& frame:m_callStack)state.callStack.push_back({frame.script,frame.pc});
+    state.callStack.reserve(m_callStack.size());
+    const auto& locals = m_vars.LocalFrames();
+    for (std::size_t index = 0; index < m_callStack.size(); ++index) {
+        const auto& frame = m_callStack[index];
+        VMCallFrameState saved{frame.script, frame.pc};
+        if (index < locals.size())
+            for (const auto& [name, value] : locals[index]) saved.locals.emplace(name, value.Clone());
+        saved.result = frame.result;
+        saved.resultType = frame.resultType;
+        saved.resultScope = frame.resultScope;
+        state.callStack.push_back(std::move(saved));
+    }
     state.speaker=m_speaker;state.pendingVoice=m_pendingVoice;state.textColor=m_textColor;
     state.outlineColor=m_outlineColor;state.textSpeed=m_textSpeed;state.textEffect=m_textEffect;
     state.chapter=m_chapter;state.currentBgm=m_currentBgm;state.currentLineSeen=m_currentLineSeen;
@@ -352,7 +363,15 @@ bool VM::RestoreCompiledState(const VMRuntimeState& state,
     if(state.pc<0||state.pc>static_cast<int>(m_program->code.size()))return false;
     m_scriptPath = state.scriptPath;
     m_pc=state.pc;m_state=state.state;m_choices=state.choices;m_callStack.clear();
-    m_callStack.reserve(state.callStack.size());for(const auto& frame:state.callStack)m_callStack.push_back({frame.script,frame.pc});
+    m_callStack.reserve(state.callStack.size());
+    std::vector<VariantObject> localFrames;
+    for (const auto& frame : state.callStack) {
+        m_callStack.push_back({frame.script, frame.pc, frame.result, frame.resultType, frame.resultScope});
+        VariantObject locals;
+        for (const auto& [name, value] : frame.locals) locals.emplace(name, value.Clone());
+        localFrames.push_back(std::move(locals));
+    }
+    m_vars.SetLocalFrames(std::move(localFrames));
     m_speaker=state.speaker;m_pendingVoice=state.pendingVoice;m_textColor=state.textColor;
     m_outlineColor=state.outlineColor;m_textSpeed=state.textSpeed;m_textEffect=state.textEffect;
     m_chapter=state.chapter;m_currentBgm=state.currentBgm;m_currentLineSeen=state.currentLineSeen;
@@ -525,6 +544,12 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             return ExecuteCredits(ops);
         case CommandOpcode::Wait:
             ++m_pc;
+            // Story [wait] without a time: a click wait without text
+            // (KAG [waitclick], Ren'Py `pause`). What is on screen stays.
+            if (ops.Has(K::click) && !ops.TextIs(K::click, operand::kFalse) && !m_passWaits) {
+                m_state = VMState::WaitingClick;
+                return Step::Await;
+            }
             return StartTimer(static_cast<std::uint64_t>(ops.Int(K::ms, 800)));
         case CommandOpcode::Camera:
             return ExecuteCamera(cmd, ops);
@@ -548,6 +573,7 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             return Step::Continue;
         }
         case CommandOpcode::Label:
+            ApplyLabelParameters(cmd);
             ++m_pc;
             return Step::Continue;
         case CommandOpcode::Jump: {
@@ -568,7 +594,41 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             return Step::Continue;
         }
         case CommandOpcode::Call: {
-            m_callStack.push_back(CallFrame{m_scriptPath, m_pc + 1});
+            // Story subroutines: arguments, evaluated here, are the callee's
+            // locals; `result` is where its [return] value goes.
+            if (m_callStack.size() >= kMaxCallDepth) {
+                diag::Diagnostic diagnostic{.severity = diag::Severity::Fatal, .code = "PXVM7604",
+                    .category = "VN.Runtime",
+                    .message = "Subroutine calls nest more than " + std::to_string(kMaxCallDepth) + " deep",
+                    .details = "A subroutine that calls itself needs a condition that stops it."};
+                ApplyDiagnosticSource(diagnostic, cmd);
+                diag::Emit(std::move(diagnostic));
+                m_state = VMState::Finished;
+                return Step::Finish;
+            }
+            const Variant* arguments = cmd.FindTyped("args");
+            const bool subroutine = arguments || cmd.Has("result");
+            VariantObject locals;
+            if (const auto* entries = arguments ? arguments->AsObject() : nullptr) {
+                for (const auto& [name, encoded] : *entries) {
+                    auto expression = ExpressionFromValue(encoded, m_scriptPath);
+                    auto value = expression ? m_vars.Evaluate(expression.Value(), ExpressionContext())
+                                            : Result<Value>::Failure(expression.Diagnostics());
+                    if (!value) {
+                        for (auto diagnostic : value.Diagnostics()) {
+                            ApplyDiagnosticSource(diagnostic, cmd);
+                            diag::Emit(std::move(diagnostic));
+                        }
+                        continue;
+                    }
+                    locals.insert_or_assign(name, value.TakeValue());
+                }
+            }
+            m_callStack.push_back(CallFrame{m_scriptPath, m_pc + 1, cmd.Get("result"),
+                                            cmd.Get("resultType"), cmd.Get("resultScope")});
+            // A plain [call] keeps the variables it always saw.
+            if (subroutine) m_vars.PushLocals(std::move(locals));
+            else m_vars.PushLocals(m_vars.LocalFrames().empty() ? VariantObject{} : m_vars.LocalFrames().back());
             if (m_program->branch[static_cast<std::size_t>(m_pc)] >= 0) {
                 m_pc = m_program->branch[static_cast<std::size_t>(m_pc)];
                 return Step::Continue;
@@ -587,7 +647,29 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
         case CommandOpcode::Return:
             if (!m_callStack.empty()) {
                 const CallFrame frame = m_callStack.back();
+                // [return value]: computed with the callee's locals.
+                std::optional<Value> returned;
+                if (const Expression* expression = ops.ExpressionOf(K::expression)) {
+                    auto result = m_vars.Evaluate(*expression, ExpressionContext());
+                    if (result) returned = result.TakeValue();
+                    else for (auto diagnostic : result.Diagnostics()) {
+                        ApplyDiagnosticSource(diagnostic, cmd);
+                        diag::Emit(std::move(diagnostic));
+                    }
+                }
                 m_callStack.pop_back();
+                m_vars.PopLocals();
+                if (!frame.result.empty() && returned) {
+                    VariantObject assignment{{"name", Variant(frame.result)}, {"value", returned->Clone()},
+                                             {"scope", Variant(frame.resultScope)}};
+                    if (!frame.resultType.empty()) {
+                        // Checked like [set]: the caller's variable keeps its type.
+                        assignment.erase("value");
+                        assignment["expression"] = ExpressionToValue(Expression::Literal(returned->Clone()));
+                        assignment["type"] = Variant(frame.resultType);
+                    }
+                    Assign(assignment, cmd);
+                }
                 if (frame.script != m_scriptPath && !LoadProgram(frame.script)) {
                     m_state = VMState::Finished;
                     return Step::Finish;
@@ -1145,8 +1227,8 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
     if (ops.Has(K::speaker) || !character.empty()) m_speaker = speaker;
     if (ops.Has(K::color)) m_textColor = ops.ColorOr(K::color, m_textColor);
 
-    const std::string text = FilterText(m_vars.Substitute(ops.Text({K::value, K::text})),
-                                        ops.Text(K::textId));
+    const std::string text = ResolveConditionalText(
+        FilterText(m_vars.Substitute(ops.Text({K::value, K::text})), ops.Text(K::textId)), cmd);
     std::string voice = ops.Text(K::voice);
     if (voice.empty()) {
         voice = m_pendingVoice;  // from the preceding [text voice=...] header
@@ -1178,21 +1260,32 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
     const int speed = ops.Has(K::speed) ? ops.Int(K::speed, m_textSpeed) : m_textSpeed;
 
     const Operand* effect = ops.Arg(K::effect);
+    // Story [extend]: the line goes on in the message on screen, which keeps
+    // its speaker, colours and face. Without a message it is an ordinary line.
+    const bool extend = ops.Has(K::extend) && !ops.TextIs(K::extend, operand::kFalse) &&
+                        (m_dialogue.Active() || (m_seeking && m_pendingLine));
     PendingLine line{speaker, text, speed, m_textColor, m_outlineColor, voice,
-                     effect ? ops.Text(effect) : m_textEffect, character, ops.Text(K::face)};
+                     effect ? ops.Text(effect) : m_textEffect, character, ops.Text(K::face), extend};
+    const std::size_t shownBefore = extend ? m_dialogue.State().fullText.size() : 0;
     // Lines a seek passes are never shown: only the last one before the
     // target is. Laying out every passed line (one string per glyph) was most
     // of the time a seek through a long scene took.
     if (m_seeking && m_seekTargetPc) {
-        m_pendingLine = std::move(line);
+        // An [extend] after a passed line goes on in that pending line.
+        if (extend && m_pendingLine) m_pendingLine->text += text;
+        else m_pendingLine = std::move(line);
     } else {
         m_pendingLine.reset();
         PresentLine(line);
     }
     if (recordPlayback && !m_skipBacklogOnce) {
-        // Use the dialogue's cleaned text: inline tags like {w=300} are stripped.
-        m_backlog.Push(speaker, m_dialogue.State().fullText, voice, false,
-                       cmd.sourceId, cmd.operationId);
+        // Use the dialogue's cleaned text: inline tags like {w=300} are
+        // stripped. An [extend] line records the text it adds, marked as
+        // going on in the entry before it; the backlog shows them as one.
+        const std::string& shown = m_dialogue.State().fullText;
+        m_backlog.Push(extend ? m_dialogue.State().speaker : speaker,
+                       extend ? shown.substr(std::min(shownBefore, shown.size())) : shown, voice, false,
+                       cmd.sourceId, cmd.operationId, 0, extend);
     }
     m_skipBacklogOnce = false;
     if (recordPlayback && !voice.empty()) {
@@ -1202,6 +1295,10 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
 }
 
 void VM::PresentLine(const PendingLine& line) {
+    if (line.extend && m_dialogue.Active()) {
+        m_dialogue.Extend(line.text, line.speed, line.voice);
+        return;
+    }
     m_dialogue.SetText(line.speaker, line.text, line.speed, line.textColor, line.outlineColor,
                        line.voice, line.effect);
     m_dialogue.SetFace(line.character, line.face);
@@ -1342,9 +1439,13 @@ void VM::SetFastForward(const bool enabled) {
 
 void VM::OnAdvance() {
     if (m_state == VMState::WaitingClick) {
-        if (!m_dialogue.Finished()) {
+        // A seek shows no line, so the one on screen is not the one passed.
+        if (m_seeking) {
+            Run();
+        } else if (!m_dialogue.Finished()) {
             m_dialogue.ShowAll();
-        } else {
+        } else if (!m_dialogue.Continue()) {
+            // Held at a [w] click wait, Continue reveals on; else the line is done.
             Run();
         }
     } else if (m_state == VMState::WaitingTimer) {
@@ -1370,6 +1471,10 @@ void VM::Update(std::uint64_t nowMs, float dt) {
     } else if (m_state == VMState::WaitingClick ||
                m_state == VMState::WaitingExternal) {
         m_dialogue.Update(nowMs);
+        // [nw]: a line shown in full goes on without a click.
+        if (m_state == VMState::WaitingClick && m_dialogue.AdvancesByItself() && m_pc > 0 &&
+            m_program->instructions[static_cast<std::size_t>(m_pc - 1)].sayLike)
+            Run();
     } else if (m_state == VMState::WaitingTimer) {
         if (nowMs - m_timerStart >= m_timerMs && !(m_timerHold && m_timerHold())) {
             EndTimerWait();

@@ -169,8 +169,39 @@ struct Arity {
 Arity FunctionArity(const std::string_view name) {
     if (name == "random") return {2, 2};
     if (name == "min" || name == "max") return {2, 16};
-    return {1, 1};  // chance, abs, floor, ceil, round
+    // Lists and tables (Story [var x=[]], [var x={}]).
+    if (name == "has" || name == "item" || name == "listAdd" || name == "listRemove" ||
+        name == "tableRemove")
+        return {2, 2};
+    if (name == "get") return {2, 3};
+    if (name == "tablePut" || name == "tableAdd") return {3, 3};
+    return {1, 1};  // chance, abs, floor, ceil, round, count, keys, pick, listClear, tableClear
 }
+
+// The most items a Story list or table holds; more is an error, not a stall.
+constexpr std::size_t kMaxCollectionItems = 10'000;
+
+// A list item or table value: text or a number.
+bool CollectionValue(const Value& value) {
+    return value.TryGet<std::string>() || value.TryGet<std::int64_t>() || value.TryGet<double>();
+}
+
+bool SameItem(const Value& left, const Value& right) {
+    const auto leftNumber = NumberValue(left);
+    const auto rightNumber = NumberValue(right);
+    if (leftNumber && rightNumber) return *leftNumber == *rightNumber;
+    return left == right;
+}
+
+// Text a table key is written as: text as it is, a whole number as digits.
+std::optional<std::string> KeyText(const Value& value) {
+    if (const auto* text = value.TryGet<std::string>()) return *text;
+    if (const auto* integer = value.TryGet<std::int64_t>()) return std::to_string(*integer);
+    return std::nullopt;
+}
+
+Result<Value> CollectionCall(const std::string& function, const std::vector<Value>& arguments,
+                             const ExpressionFunctions* functions);
 
 std::string ArityText(const std::size_t fewest, const std::size_t most) {
     if (fewest == most) return std::to_string(fewest) + (fewest == 1 ? " value" : " values");
@@ -190,6 +221,9 @@ std::optional<std::int64_t> WholeInteger(const double value) {
 
 Result<Value> EvaluateCall(const std::string& function, const std::vector<Value>& arguments,
                            const ExpressionFunctions* functions) {
+    if (function == "count" || function == "has" || function == "item" || function == "get" || function == "keys" ||
+        function == "pick" || function.starts_with("list") || function.starts_with("table"))
+        return CollectionCall(function, arguments, functions);
     if (function == "random") {
         const auto* low = arguments[0].TryGet<std::int64_t>();
         const auto* high = arguments[1].TryGet<std::int64_t>();
@@ -396,8 +430,125 @@ Expression Expression::Call(std::string function, std::vector<Expression> argume
     return result;
 }
 
+namespace {
+Result<Value> CollectionCall(const std::string& function, const std::vector<Value>& arguments,
+                             const ExpressionFunctions* functions) {
+    const VariantArray* list = arguments[0].AsArray();
+    const VariantObject* table = arguments[0].AsObject();
+    if (function == "count") {
+        if (list) return Result<Value>::Success(Value(static_cast<std::int64_t>(list->size())));
+        if (table) return Result<Value>::Success(Value(static_cast<std::int64_t>(table->size())));
+        return FunctionError(function, "needs a list or a table");
+    }
+    if (function == "has") {
+        if (list)
+            return Result<Value>::Success(Value(std::ranges::any_of(*list, [&](const Value& entry) {
+                return SameItem(entry, arguments[1]);
+            })));
+        const auto key = KeyText(arguments[1]);
+        if (table && key) return Result<Value>::Success(Value(table->contains(*key)));
+        return FunctionError(function, "needs a list or a table, and an item or key");
+    }
+    if (function == "item") {
+        // The n-th item, counting from 1, as people count.
+        const auto* index = arguments[1].TryGet<std::int64_t>();
+        if (!list || !index) return FunctionError(function, "needs a list and a whole number");
+        if (*index < 1 || static_cast<std::uint64_t>(*index) > list->size())
+            return FunctionError(function, "the list has " + std::to_string(list->size()) +
+                                               " items, so there is no item " + std::to_string(*index));
+        return Result<Value>::Success((*list)[static_cast<std::size_t>(*index - 1)].Clone());
+    }
+    if (function == "get") {
+        // A table's value for a key; a key it does not have gives the
+        // default (third value), else 0.
+        const auto key = KeyText(arguments[1]);
+        if (!table || !key) return FunctionError(function, "needs a table and a key");
+        if (const auto found = table->find(*key); found != table->end())
+            return Result<Value>::Success(found->second.Clone());
+        return Result<Value>::Success(arguments.size() > 2 ? arguments[2].Clone() : Value(std::int64_t{0}));
+    }
+    if (function == "pick") {
+        if (!list || list->empty()) return FunctionError(function, "needs a list with items");
+        if (!functions || !functions->nextRandom)
+            return Result<Value>::Failure(ExpressionError("PXEXPR7224", "pick() has no generator here"));
+        const std::uint64_t span = list->size();
+        std::uint64_t bits = functions->nextRandom();
+        const std::uint64_t threshold = (0 - span) % span;
+        while (bits < threshold) bits = functions->nextRandom();
+        return Result<Value>::Success((*list)[static_cast<std::size_t>(bits % span)].Clone());
+    }
+    if (function == "keys") {
+        // A table's names, in their (sorted) order, as a list.
+        if (!table) return FunctionError(function, "needs a table");
+        VariantArray names;
+        for (const auto& [key, _] : *table) names.push_back(Value(key));
+        return Result<Value>::Success(Value(std::move(names)));
+    }
+    if (function == "listClear") {
+        if (!list) return FunctionError("list.clear", "needs a list");
+        return Result<Value>::Success(Value(VariantArray{}));
+    }
+    if (function == "tableClear") {
+        if (!table) return FunctionError("table.clear", "needs a table");
+        return Result<Value>::Success(Value(VariantObject{}));
+    }
+    if (function == "listAdd" || function == "listRemove") {
+        if (!list || !CollectionValue(arguments[1]))
+            return FunctionError(function == "listAdd" ? "list.add" : "list.remove", "needs a list and text or a number");
+        VariantArray next;
+        next.reserve(list->size() + 1);
+        bool removed = false;
+        for (const Value& entry : *list) {
+            // list.remove takes out the first equal item.
+            if (function == "listRemove" && !removed && SameItem(entry, arguments[1])) {
+                removed = true;
+                continue;
+            }
+            next.push_back(entry.Clone());
+        }
+        if (function == "listAdd") {
+            if (next.size() >= kMaxCollectionItems)
+                return FunctionError("list.add", "a list holds at most " + std::to_string(kMaxCollectionItems) + " items");
+            next.push_back(arguments[1].Clone());
+        }
+        return Result<Value>::Success(Value(std::move(next)));
+    }
+    if (function == "tablePut" || function == "tableAdd" || function == "tableRemove") {
+        const char* name = function == "tablePut" ? "table.set" : function == "tableAdd" ? "table.add" : "table.remove";
+        const auto key = KeyText(arguments[1]);
+        if (!table || !key || key->empty()) return FunctionError(name, "needs a table and a key");
+        VariantObject next;
+        for (const auto& [entryKey, entryValue] : *table) next.emplace(entryKey, entryValue.Clone());
+        if (function == "tableRemove") {
+            next.erase(*key);
+            return Result<Value>::Success(Value(std::move(next)));
+        }
+        if (!next.contains(*key) && next.size() >= kMaxCollectionItems)
+            return FunctionError(name, "a table holds at most " + std::to_string(kMaxCollectionItems) + " entries");
+        if (function == "tablePut") {
+            if (!CollectionValue(arguments[2])) return FunctionError(name, "a table value is text or a number");
+            next.insert_or_assign(*key, arguments[2].Clone());
+        } else {
+            // A counter: adds to the number there (0 when the key is new).
+            const auto found = next.find(*key);
+            const auto* base = found == next.end() ? nullptr : found->second.TryGet<std::int64_t>();
+            const auto* amount = arguments[2].TryGet<std::int64_t>();
+            if (!amount || (found != next.end() && !base))
+                return FunctionError(name, "adds a whole number to a whole number");
+            const auto sum = CheckedInteger(ExpressionOperator::Add, base ? *base : 0, *amount);
+            if (!sum) return IntegerOverflow();
+            next.insert_or_assign(*key, Value(*sum));
+        }
+        return Result<Value>::Success(Value(std::move(next)));
+    }
+    return FunctionError(function, "is not a function");
+}
+}  // namespace
+
 bool IsExpressionFunction(const std::string_view name) {
-    for (const std::string_view known : {"random", "chance", "min", "max", "abs", "floor", "ceil", "round"})
+    for (const std::string_view known : {"random", "chance", "min", "max", "abs", "floor", "ceil", "round",
+                                         "count", "has", "item", "get", "keys", "pick", "listAdd", "listRemove",
+                                         "listClear", "tablePut", "tableAdd", "tableRemove", "tableClear"})
         if (name == known) return true;
     return false;
 }

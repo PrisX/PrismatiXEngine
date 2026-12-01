@@ -19,7 +19,7 @@
       "captures": {"1": {"name": "punctuation.definition.comment.pxstory"}}
     },
     "label": {
-      "match": "^\\s*(\\*)\\s*([A-Za-z0-9][A-Za-z0-9._-]*)?(.*?)\\s*$",
+      "match": "^\\s*(\\*)\\s*([\\p{L}\\p{Nl}0-9_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}.\\-]*)?(.*?)\\s*$",
       "name": "meta.label.pxstory",
       "captures": {
         "1": {"name": "punctuation.definition.label.pxstory"},
@@ -43,7 +43,7 @@
         {"include": "#macro-parameter"},
         {"match": "==|!=|<=|>=|<|>|&&|\\|\\||!", "name": "keyword.operator.comparison.pxstory"},
         {"match": "[()]", "name": "punctuation.section.parens.pxstory"},
-        {"match": "[A-Za-z_][A-Za-z0-9_.]*", "name": "variable.other.pxstory"}
+        {"match": "[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}.]*", "name": "variable.other.pxstory"}
       ]
     },
     "macro-command": {
@@ -58,7 +58,7 @@
       "name": "meta.command.macro.pxstory",
       "patterns": [
         {
-          "match": "([A-Za-z_][A-Za-z0-9_-]*)(=)",
+          "match": "([\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}\\-]*)(=)",
           "captures": {
             "1": {"name": "variable.parameter.pxstory"},
             "2": {"name": "keyword.operator.assignment.pxstory"}
@@ -67,11 +67,11 @@
         {"include": "#strings"},
         {"include": "#numbers"},
         {"include": "#constants"},
-        {"match": "[A-Za-z_][A-Za-z0-9_-]*", "name": "variable.parameter.pxstory"}
+        {"match": "[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}\\-]*", "name": "variable.parameter.pxstory"}
       ]
     },
     "command": {
-      "begin": "^\\s*(\\[)(?!(?:/?[bi]|br|/(?:font|size|color|ruby)|(?:font|size|color|ruby)=[^\\]]*)\\])\\s*([^\\s\\]]*)",
+      "begin": "^\\s*(\\[)(?!\\[|if\\s[^\\]]*\\].*\\[/if\\]|(?:/?[bisu]|br|/(?:font|size|color|ruby|link)|(?:font|size|color|ruby|link)=[^\\]]*|w|w [^\\]]*|speed [^\\]]*|/speed|/?nowait|nw|extend)\\])\\s*([^\\s\\]]*)",
       "beginCaptures": {
         "1": {"name": "punctuation.definition.command.begin.pxstory"},
         "2": {"patterns": [{"include": "#command-name"}]}
@@ -98,7 +98,7 @@
     "arguments": {
       "patterns": [
         {
-          "match": "([A-Za-z_][A-Za-z0-9_.-]*)(=)",
+          "match": "([\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}.\\-]*)(=)",
           "captures": {
             "1": {"name": "variable.parameter.pxstory"},
             "2": {"name": "keyword.operator.assignment.pxstory"}
@@ -164,7 +164,7 @@
     "macro-parameter": {
       "patterns": [
         {"match": "%%", "name": "constant.character.escape.percent.pxstory"},
-        {"match": "%[A-Za-z_][A-Za-z0-9_-]*", "name": "variable.other.macro-parameter.pxstory"}
+        {"match": "%[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}]*", "name": "variable.other.macro-parameter.pxstory"}
       ]
     },
     "speaker": {
@@ -192,7 +192,11 @@
         {"match": "\\\\\\\\", "name": "constant.character.escape.backslash.pxstory"},
         {"match": "\\\\$", "name": "constant.character.escape.line-continuation.pxstory"},
         {
-          "match": "(\\[)(/?)(b|i|br)(\\])",
+          "match": "\\[\\[|\\{\\{",
+          "name": "constant.character.escape.bracket.pxstory"
+        },
+        {
+          "match": "(\\[)(/?)(b|i|u|s|br|else)(\\])",
           "name": "meta.tag.inline.pxstory",
           "captures": {
             "1": {"name": "punctuation.definition.tag.begin.pxstory"},
@@ -202,7 +206,7 @@
           }
         },
         {
-          "match": "(\\[)(/)(font|size|color|ruby)(\\])",
+          "match": "(\\[)(/)(font|size|color|ruby|link)(\\])",
           "name": "meta.tag.inline.pxstory",
           "captures": {
             "1": {"name": "punctuation.definition.tag.begin.pxstory"},
@@ -212,13 +216,24 @@
           }
         },
         {
-          "match": "(\\[)(font|size|color|ruby)(=)([^\\]]*)(\\])",
+          "match": "(\\[)(font|size|color|ruby|link)(=)([^\\]]*)(\\])",
           "name": "meta.tag.inline.pxstory",
           "captures": {
             "1": {"name": "punctuation.definition.tag.begin.pxstory"},
             "2": {"name": "entity.name.tag.pxstory"},
             "3": {"name": "punctuation.separator.key-value.pxstory"},
             "4": {"name": "string.unquoted.attribute-value.pxstory", "patterns": [{"include": "#macro-parameter"}]},
+            "5": {"name": "punctuation.definition.tag.end.pxstory"}
+          }
+        },
+        {
+          "match": "(\\[)(/?)(w|nw|extend|nowait|speed|if)((?: [^\\]]*)?)(\\])",
+          "name": "meta.tag.inline.pxstory",
+          "captures": {
+            "1": {"name": "punctuation.definition.tag.begin.pxstory"},
+            "2": {"name": "punctuation.definition.tag.close.pxstory"},
+            "3": {"name": "entity.name.tag.pxstory"},
+            "4": {"name": "string.unquoted.attribute-value.pxstory"},
             "5": {"name": "punctuation.definition.tag.end.pxstory"}
           }
         },

@@ -22,7 +22,7 @@ ProgramSeekStatus VM::LoadCompiledProgramAt(Program program,
         return ProgramSeekStatus::InvalidOperation;
     }
 
-    m_callStack.clear();
+    m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();
     InstallProgram(std::move(program));
     m_scriptPath = scriptPath;

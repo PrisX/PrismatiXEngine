@@ -52,7 +52,8 @@ std::optional<Value> AssignableValue(Value value, const std::string& type, std::
         return std::nullopt;
     }
     if ((type == "boolean" && value.TryGet<bool>()) ||
-        (type == "string" && value.TryGet<std::string>()))
+        (type == "string" && value.TryGet<std::string>()) ||
+        (type == "list" && value.AsArray()) || (type == "table" && value.AsObject()))
         return value;
     problem = "a " + type + " variable cannot hold this value";
     return std::nullopt;
@@ -100,7 +101,12 @@ std::uint64_t VM::NextRandom() {
 void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
     const std::string& name = ops.Text(K::name);
     const Operand* scopeOperand = ops.Find(K::scope);
-    const VariableScope scope = scopeOperand && scopeOperand->Is(operand::kProfile)
+    const Variant* typedScope = cmd.FindTyped("scope");
+    // [local x=0]: a variable of the running subroutine.
+    const bool local = typedScope && typedScope->TryGet<std::string>() &&
+                       *typedScope->TryGet<std::string>() == "local";
+    const VariableScope scope = local ? VariableScope::Local
+                                : scopeOperand && scopeOperand->Is(operand::kProfile)
                                     ? VariableScope::Profile
                                     : VariableScope::Session;
     if (const Operand* calculated = ops.Find(K::expression);
@@ -139,6 +145,105 @@ void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
         m_vars.Add(name, add->side, scope);
     } else if (const Variant* value = ops.ValueOf(K::value)) {
         m_vars.SetValue(name, value->Clone(), scope);
+    }
+}
+
+std::string VM::ResolveConditionalText(const std::string_view text, const Command& cmd) const {
+    // Story `[if x]...[else]...[/if]` in a line, compiled to `[if=N]` with
+    // the conditions in the operation's `conditions`.
+    if (text.find("[if=") == std::string_view::npos) return std::string(text);
+    const Variant* conditions = cmd.FindTyped("conditions");
+    const VariantArray* list = conditions ? conditions->AsArray() : nullptr;
+    struct Open { bool condition = false; bool otherwise = false; };
+    std::vector<Open> open;
+    const auto shown = [&open] {
+        return std::ranges::all_of(open, [](const Open& entry) { return entry.condition != entry.otherwise; });
+    };
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t index = 0; index < text.size();) {
+        const std::string_view rest = text.substr(index);
+        if (rest.starts_with("[if=")) {
+            const std::size_t close = rest.find(']');
+            std::size_t number = 0;
+            const auto parsed = std::from_chars(rest.data() + 4, rest.data() + (close == std::string_view::npos ? 4 : close), number);
+            if (close != std::string_view::npos && parsed.ec == std::errc{}) {
+                bool value = false;
+                if (list && number < list->size()) {
+                    auto expression = ExpressionFromValue((*list)[number], m_scriptPath);
+                    if (expression) {
+                        const auto result = m_vars.Evaluate(expression.Value(), ExpressionContext());
+                        if (result) {
+                            if (const bool* boolean = result.Value().TryGet<bool>()) value = *boolean;
+                        } else {
+                            for (const auto& diagnostic : result.Diagnostics()) diag::Emit(diagnostic);
+                        }
+                    }
+                }
+                open.push_back({value, false});
+                index += close + 1;
+                continue;
+            }
+        }
+        if (!open.empty() && rest.starts_with("[else]")) { open.back().otherwise = true; index += 6; continue; }
+        if (!open.empty() && rest.starts_with("[/if]")) { open.pop_back(); index += 5; continue; }
+        if (shown()) out += text[index];
+        ++index;
+    }
+    return out;
+}
+
+void VM::Assign(const VariantObject& assignment, const Command& cmd) {
+    const auto text = [&assignment](const char* key) -> std::string {
+        const auto found = assignment.find(key);
+        const auto* value = found == assignment.end() ? nullptr : found->second.TryGet<std::string>();
+        return value ? *value : std::string{};
+    };
+    const std::string name = text("name");
+    if (name.empty()) return;
+    const VariableScope scope = text("scope") == "profile" ? VariableScope::Profile : VariableScope::Session;
+    std::string problem;
+    std::optional<Value> stored;
+    if (const auto expression = assignment.find("expression"); expression != assignment.end()) {
+        auto parsed = ExpressionFromValue(expression->second, m_scriptPath);
+        auto result = parsed ? m_vars.Evaluate(parsed.Value(), ExpressionContext())
+                             : Result<Value>::Failure(parsed.Diagnostics());
+        if (!result) problem = result.Diagnostics().empty() ? "the expression is invalid"
+                                                            : result.Diagnostics().front().message;
+        else stored = AssignableValue(result.TakeValue(), text("type"), problem);
+    } else if (const auto add = assignment.find("add"); add != assignment.end()) {
+        const auto* integer = add->second.TryGet<std::int64_t>();
+        m_vars.Add(name, integer ? static_cast<int>(*integer) : 0, scope);
+        return;
+    } else if (const auto value = assignment.find("value"); value != assignment.end()) {
+        stored = value->second.Clone();
+    }
+    if (!stored) {
+        diag::Diagnostic diagnostic{.severity = diag::Severity::Error,
+                                    .code = "PXVM7603",
+                                    .category = "VN.Runtime",
+                                    .message = "[set] left " + name + " unchanged: " + problem};
+        ApplyDiagnosticSource(diagnostic, cmd);
+        diag::Emit(std::move(diagnostic));
+        return;
+    }
+    m_vars.SetValue(name, std::move(*stored), scope);
+}
+
+void VM::ApplyLabelParameters(const Command& label) {
+    // A subroutine's parameters (Story `*name x=1 y=""`): the ones the
+    // [call] left out take their defaults, in the innermost call only.
+    const Variant* parameters = label.FindTyped("params");
+    const auto* entries = parameters ? parameters->AsArray() : nullptr;
+    if (!entries || m_vars.LocalFrames().empty()) return;
+    for (const Variant& entry : *entries) {
+        const auto* fields = entry.AsObject();
+        const auto name = fields ? fields->find("name") : VariantObject::const_iterator{};
+        const auto value = fields ? fields->find("value") : VariantObject::const_iterator{};
+        if (!fields || name == fields->end() || value == fields->end()) continue;
+        const auto* text = name->second.TryGet<std::string>();
+        if (!text || m_vars.LocalFrames().back().contains(*text)) continue;
+        m_vars.SetValue(*text, value->second.Clone(), VariableScope::Local);
     }
 }
 

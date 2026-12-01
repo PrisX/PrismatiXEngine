@@ -243,9 +243,10 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     const bool nonKeyboardAdvance =
         input.ActionPressedWithoutKeyboard(InputAction::Advance);
     const auto advanceDialogue = [this] {
+        // A click at a [w] inside the line keeps its voice playing.
         if (!m_settings.continueVoiceOnAdvance &&
             m_session->VM().State() == vn::VMState::WaitingClick &&
-            m_session->Dialogue().Finished())
+            m_session->Dialogue().Finished() && !m_session->Dialogue().Held())
             m_runtime.Audio().StopVoice();
         const std::uint64_t started = SDL_GetTicksNS();
         m_session->Advance();
@@ -255,6 +256,14 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     };
 
     bool advancedByClick = false;
+    // A click on a Story [link] in the message follows it instead of going on.
+    const auto followedLink = [this, &input]() {
+        if (!input.LeftClick()) return false;
+        const std::string link = m_ui.TextLinkAt({input.MouseX(), input.MouseY()});
+        if (link.empty()) return false;
+        ActivateTextLink(link);
+        return true;
+    };
     if (locked) {
         // Keep the presentation current; the section advances by itself.
         if (m_ui.CurrentScreen() == ui::GalgameUI::Screen::HUD)
@@ -286,7 +295,9 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
             RenderUIWithScripts();
             return;
         }
-        if (!uiConsumed && !m_textInput && (input.LeftClick() || advanceKey || nonKeyboardAdvance) &&
+        if (!uiConsumed && !m_textInput && followedLink()) {
+            advancedByClick = true;
+        } else if (!uiConsumed && !m_textInput && (input.LeftClick() || advanceKey || nonKeyboardAdvance) &&
                m_session->VM().State() != vn::VMState::WaitingChoice) {
             advanceDialogue();
             advancedByClick = true;
@@ -391,6 +402,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         }
     }
 
+    PublishCollectionVariables(false);
     // New dialogue lines feed the NVL page and the rollback ring.
     const std::uint64_t backlogSequence = m_session->Backlog().LastSequence();
     if (backlogSequence > m_lastBacklogSequence) {
@@ -399,7 +411,10 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         for (const vn::BacklogEntry& e :
              m_session->Backlog().EntriesAfter(m_lastBacklogSequence)) {
             latestEntry = &e;
-            if (m_nvlMode && !e.isChoice) {
+            if (m_nvlMode && !e.isChoice && e.continues && !m_nvlLines.empty()) {
+                // An [extend] line goes on in the page's last line.
+                m_nvlLines.back().text += e.text;
+            } else if (m_nvlMode && !e.isChoice) {
                 // A line that no longer fits the page starts the next one.
                 std::vector<std::string> page;
                 for (const auto& line : m_nvlLines) page.push_back(NvlLineText(line.speaker, line.text));

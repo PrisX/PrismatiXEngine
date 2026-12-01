@@ -15,6 +15,55 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Names in any language: labels, variables, macros and their parameters,
+  character and expression aliases and scene ids may be written in any
+  script (`*公園`, `[var 好感度=0]`, `{名前}`, `[macro 叫ぶ 誰]`), read in
+  NFC; spaces, punctuation and full-width ASCII forms are refused with a hint
+  (`PXSTORY1010`, `PXSTORY1121`, `PXSTORY1191`, `PXSTORY1250`). ASCII names
+  and their Runtime IR are unchanged. `prismatix import kag` and `import
+  renpy` keep such labels, variables and aliases instead of spelling them
+  out ([story-reference.md](docs/story-reference.md#names-in-any-language)).
+- Click waits inside a line and messages that go on: `[w]` waits for a click
+  in the middle of a line, `[nw]` lets a fully shown line go on by itself, a
+  line opening with `[extend]` goes on in the message on screen, and
+  `[wait]` without a time waits for a click without text. The backlog shows
+  an extended message as one entry; saves keep where the reveal rests.
+  `import kag` converts `[l]` inside a page and `[waitclick]`, `import
+  renpy` converts `{w}`, `{p}`, `{nw}`, `extend` and a bare `pause`
+  ([story-reference.md](docs/story-reference.md#waiting-for-a-click-inside-a-line-and-going-on-in-the-same-message)).
+  `storyTextTags` lists every inline tag for editors.
+- A choice option can set something: `[set]` and `[add]` lines under a
+  block option run when it is picked, also with `if ... else disabled`; an
+  option without `->` goes on after the block. `import kag` puts a link's
+  `exp=` on the option and `import renpy` an option body that only assigns
+  variables, instead of a label per option; both now write calculations
+  as `[set x = ...]`
+  ([story-reference.md](docs/story-reference.md#options-that-set-something-and-options-that-go-on)).
+- Text that could not be written: `[[` and `{{` show a bracket and a brace,
+  `[u]` and `[s]` underline and strike through, `[link=target]` makes a
+  link (`tips:`, `action:`, a web address when `player.allowWebLinks` is
+  set, or a name for extensions through the new `text.link` event), and
+  `[if x]...[else]...[/if]` shows part of a line by a condition
+  (`PXSTORY1187`, `PXSTORY1188`). The importers write `[[`/`{{` instead of
+  full-width brackets, Ren'Py `{u}`, `{s}` and `{a=...}`, and KAG `cond=`
+  on `[ch]`/`[emb]`
+  ([story-reference.md](docs/story-reference.md#brackets-links-and-conditional-text)).
+- Lists and tables: `[var 所持品=[]]` and `[var 回数={}]` declare them;
+  `[list.add]`, `[list.remove]`, `[list.clear]`, `[table.set]`,
+  `[table.add]` (a counter), `[table.remove]` and `[table.clear]` change
+  them; `count()`, `has()`, `item()`, `get()`, `keys()` and `pick()` read
+  them; `[for item in list]` ... `[endfor]` loops over them; `{list}` and
+  `{list.count}` show them. Saved and rolled back like any variable, at
+  most 10000 items, and published to screens as `vars.<name>.items` /
+  `vars.<name>.count` (`PXSTORY1310`, `PXSTORY1311`)
+  ([story-reference.md](docs/story-reference.md#lists-and-tables)).
+- Subroutines with parameters and results: `*price item="" count=1`
+  declares parameters, `[call price item="sword" -> cost]` passes values and
+  stores what `[return value]` gives, and `[local x=0]` variables do not
+  leak. Saves and rollback keep calls in progress; calls nest at most 256
+  deep (`PXVM7604`; `PXSTORY1320`-`1322`). `import renpy` converts labels
+  with literal defaults and keyword call arguments
+  ([story-reference.md](docs/story-reference.md#subroutines-call-with-values-and-a-result)).
 - Several optional packs at once: the Player mounts the base, then
   `Package/updates/update.pdx`, then every enabled pack in ascending ID order;
   a later layer wins a resource or manifest setting both change.

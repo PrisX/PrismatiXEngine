@@ -113,7 +113,16 @@ inline constexpr std::uint64_t kChoiceTimeoutAfterLoadMs = 1500;
 struct VMCallFrameState {
     std::string script;
     int pc = 0;
+    // A Story subroutine call: its parameters and [local] variables, and the
+    // variable its [return] value goes to (with that variable's type and scope).
+    VariantObject locals{};
+    std::string result{};
+    std::string resultType{};
+    std::string resultScope{};
 };
+
+// How deep Story subroutine calls may nest before the story stops (PXVM7604).
+inline constexpr std::size_t kMaxCallDepth = 256;
 
 struct VMRuntimeState {
     std::string scriptPath;
@@ -429,6 +438,11 @@ private:
     void ExecuteBgm(const Operands& ops);
     void ExecuteSe(const Operands& ops);
     void ExecuteVar(const Command& cmd, const Operands& ops);
+    // One assignment in the setVariable encoding (name, scope, type and
+    // value, add or expression): what a chosen option's [set]/[add] does.
+    void Assign(const VariantObject& assignment, const Command& cmd);
+    // Keeps the parts of a line its Story [if x]...[/if] fragments show.
+    [[nodiscard]] std::string ResolveConditionalText(std::string_view text, const Command& cmd) const;
     Step ExecuteShake(const Command& cmd, const Operands& ops);
     Step ExecuteActorAction(const Command& cmd, const Operands& ops);
     Step ExecuteCredits(const Operands& ops);
@@ -448,6 +462,8 @@ private:
         std::string effect;
         std::string character;
         std::string face;
+        // Story [extend]: goes on in the message on screen.
+        bool extend = false;
     };
     void PresentLine(const PendingLine& line);
     void PresentPendingLine();
@@ -501,7 +517,14 @@ private:
     struct CallFrame {
         std::string script;  // script the [call] lives in, so [return] crosses files
         int pc = 0;
+        // Where a [return] value goes (empty: nowhere), its type and scope.
+        std::string result{};
+        std::string resultType{};
+        std::string resultScope{};
     };
+    // A [call] with arguments: they become the callee's locals; the label it
+    // goes to supplies defaults for the parameters left out.
+    void ApplyLabelParameters(const Command& label);
 
     std::vector<Choice> m_choices;
     std::optional<ChoiceTimeout> m_choiceTimeout;

@@ -481,6 +481,7 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
 // another line as it appears.
 void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& theme,
                                const int baseSize) {
+    m_linkAreas.clear();
     const auto& style = theme.Resolve(*this);
     const std::string& baseFont = FontPath().empty() ? style.font : FontPath();
     const Color baseColor = HasColor() ? GetColor() : (Enabled() ? style.text : style.textDisabled);
@@ -556,12 +557,28 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
         }
         if (!piece.empty() && run < runs.size()) {
             const float width = clusters[last].bounds.x + clusters[last].bounds.w - head.bounds.x;
+            const float left = origin.x + shiftOf(head.line) + head.bounds.x;
+            const Color color = styleRuns[run].style.color.value_or(baseColor);
             renderer.DrawTextInRect(piece,
-                {origin.x + shiftOf(head.line) + head.bounds.x, origin.y + head.bounds.y,
+                {left, origin.y + head.bounds.y,
                  width + static_cast<float>(runs[run].size), head.bounds.h},
-                runs[run].fontPath, runs[run].size, styleRuns[run].style.color.value_or(baseColor),
+                runs[run].fontPath, runs[run].size, color,
                 graphics::HorizontalAlignment::Left, graphics::VerticalAlignment::Top, false,
                 255, OutlineSize(), OutlineColor(), false, {}, runEffects(run), reveal);
+            // [u], [s] and [link]: a line under or through what is shown.
+            const auto& runStyle = styleRuns[run].style;
+            if (runStyle.underline || runStyle.strike || !runStyle.link.empty()) {
+                const float shown = reveal == std::string::npos ? width
+                    : renderer.MeasureText(piece.substr(0, reveal), runs[run].fontPath, runs[run].size).x;
+                const float thickness = std::max(1.0f, std::round(static_cast<float>(runs[run].size) / 16.0f));
+                const float top = origin.y + head.bounds.y;
+                if (runStyle.underline && shown > 0.0f)
+                    renderer.DrawRect({left, std::round(top + head.bounds.h * 0.92f), shown, thickness}, color);
+                if (runStyle.strike && shown > 0.0f)
+                    renderer.DrawRect({left, std::round(top + head.bounds.h * 0.55f), shown, thickness}, color);
+                if (!runStyle.link.empty() && shown > 0.0f)
+                    m_linkAreas.push_back({{left, top, shown, head.bounds.h}, runStyle.link});
+            }
         }
         first = last + 1;
     }

@@ -1,4 +1,6 @@
-import type {AuthoringDiagnostic, GameDocument, GameVariable, JsonPrimitive, SourceSpan,
+import {canonicalJson} from "./canonical-json.js";
+import {isStoryName, normalizeStoryName, storyNameHint} from "./story-names.js";
+import type {AuthoringDiagnostic, GameDocument, GameVariable, JsonPrimitive, JsonValue, SourceSpan,
   StoryNode} from "./types.js";
 
 /**
@@ -8,8 +10,9 @@ import type {AuthoringDiagnostic, GameDocument, GameVariable, JsonPrimitive, Sou
  * catalog, exactly as if it had been written in the `.pxgame` file.
  */
 
-const variableNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
-const variableTypes = ["boolean", "integer", "number", "string"] as const;
+const variableTypes = ["boolean", "integer", "number", "string", "list", "table"] as const;
+/** The most items a list or table holds (the Player refuses more). */
+export const storyCollectionLimit = 10_000;
 const variableScopes = ["session", "profile"] as const;
 
 export interface StoryVariableDeclaration extends GameVariable {
@@ -21,16 +24,17 @@ function issue(code: string, message: string, span: SourceSpan, details?: string
     ...(details === undefined ? {} : {details})};
 }
 
-function inferredType(value: JsonPrimitive): GameVariable["type"] {
-  return typeof value === "boolean" ? "boolean"
+function inferredType(value: GameVariable["default"]): GameVariable["type"] {
+  return Array.isArray(value) ? "list" : value !== null && typeof value === "object" ? "table"
+    : typeof value === "boolean" ? "boolean"
     : typeof value === "number" ? Number.isInteger(value) ? "integer" : "number" : "string";
 }
 
 /** Reads one `[var name=default scope=... type=...]` node. */
 export function storyVariableDeclaration(node: StoryNode,
   diagnostics: AuthoringDiagnostic[]): StoryVariableDeclaration | undefined {
-  const invalid = (message: string, span = node.span): undefined => {
-    diagnostics.push(issue("PXSTORY1250", message, span));
+  const invalid = (message: string, span = node.span, hint = "[var affection=0], [var met=false scope=profile], [var hero=\"湊\"]"): undefined => {
+    diagnostics.push({...issue("PXSTORY1250", message, span), hint});
     return undefined;
   };
   let scope: string | undefined;
@@ -43,17 +47,37 @@ export function storyVariableDeclaration(node: StoryNode,
       return invalid("var takes name=default, for example [var affection=0]", argument.span);
     else if (variable !== undefined)
       return invalid("Declare one variable per [var]", argument.span);
-    else variable = {name: argument.name, raw: argument.raw, value: argument.value, span: argument.span};
+    else variable = {name: normalizeStoryName(argument.name), raw: argument.raw, value: argument.value, span: argument.span};
   }
   if (variable === undefined) return invalid("var needs name=default, for example [var affection=0]");
-  if (!variableNamePattern.test(variable.name))
-    return invalid(`Variable name must be an identifier: ${variable.name}`);
+  if (!isStoryName(variable.name))
+    return invalid(`Variable name must be a name: letters and digits of any language, _, - and . (${variable.name})`,
+      node.span, storyNameHint(variable.name));
   if (scope !== undefined && !(variableScopes as readonly string[]).includes(scope))
     return invalid("var scope must be session or profile");
   if (type !== undefined && !(variableTypes as readonly string[]).includes(type))
     return invalid("var type must be boolean, integer, number or string");
-  if (variable.value === null || typeof variable.value === "object")
-    return invalid("var default must be a boolean, number or string", variable.span);
+  // [var 所持品=[]] is a list, [var 回数={}] a table: of text and numbers.
+  if (variable.value !== null && typeof variable.value === "object") {
+    const entries = Array.isArray(variable.value) ? variable.value : Object.values(variable.value);
+    if (!entries.every((entry) => typeof entry === "string" || (typeof entry === "number" && Number.isFinite(entry))))
+      return invalid("A list or table holds text and numbers", variable.span,
+        "[var 所持品=[]], [var 所持品=[\"薬草\", \"鍵\"]], [var 回数={}]");
+    if (entries.length > storyCollectionLimit)
+      return invalid(`A list or table holds at most ${storyCollectionLimit} items`, variable.span,
+        "Split it into several variables");
+    if (type !== undefined && type !== (Array.isArray(variable.value) ? "list" : "table"))
+      return invalid(`Default for ${variable.name} does not match ${type}`, variable.span,
+        "A list's default is written [ ] and a table's { }");
+    return {name: variable.name, type: Array.isArray(variable.value) ? "list" : "table",
+      default: variable.value as GameVariable["default"],
+      scope: (scope ?? "session") as GameVariable["scope"], span: node.span};
+  }
+  if (variable.value === null)
+    return invalid("var default must be a boolean, number, string, list [ ] or table { }", variable.span);
+  if (type === "list" || type === "table")
+    return invalid(`Default for ${variable.name} does not match ${type}`, variable.span,
+      "A list's default is written [ ] and a table's { }");
   let value = variable.value as JsonPrimitive;
   // An explicit string type keeps an unquoted default as written.
   if (type === "string" && typeof value !== "string") value = variable.raw;
@@ -67,7 +91,9 @@ export function storyVariableDeclaration(node: StoryNode,
 }
 
 function same(left: GameVariable, right: GameVariable): boolean {
-  return left.type === right.type && left.scope === right.scope && left.default === right.default;
+  return left.type === right.type && left.scope === right.scope &&
+    (left.default === right.default ||
+      canonicalJson(left.default as JsonValue, false) === canonicalJson(right.default as JsonValue, false));
 }
 
 function describe(variable: GameVariable): string {

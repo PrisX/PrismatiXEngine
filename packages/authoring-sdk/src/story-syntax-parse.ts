@@ -93,9 +93,16 @@ export interface StoryChoiceOption {
 }
 
 export interface StoryChoiceItem {
-  /** A line inside the block that is not an option (blank, comment or malformed). */
+  /** A line inside the block that is not an option (blank, comment, assignment or malformed). */
   raw?: string;
   option?: StoryChoiceOption;
+  /** A `[set ...]` or `[add ...]` line: runs when the option above it is picked. */
+  assignment?: boolean;
+}
+
+/** A `[set]` or `[add]` line inside a choice block: part of the option above it. */
+export function isStoryChoiceAssignment(trimmed: string): boolean {
+  return /^\[\s*(?:set|add)\s/u.test(trimmed);
 }
 
 /** `[choice]`, `- text -> label` lines and `[endchoice]`. */
@@ -262,12 +269,14 @@ export function storyLineContinues(trimmed: string): boolean {
 }
 
 /** Inline dialogue text tags; no command or macro may take these names. */
-export const storyInlineTextTagNames = ["b", "i", "br", "font", "size", "color", "ruby",
-  "w", "speed", "nowait"] as const;
+export const storyInlineTextTagNames = ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link",
+  "w", "speed", "nowait", "nw", "extend"] as const;
 
 // Inline text tags no command shares a name with: a line opening with one is
-// prose (`[b]Loud[/b] she said.`), not a command.
-const leadingTextTag = /^\[(?:\/?[bi]|br|\/(?:font|size|color|ruby)|(?:font|size|color|ruby)=[^\]]*|w [^\]]*|speed [^\]]*|\/speed|\/?nowait)\]/u;
+// prose (`[b]Loud[/b] she said.`, `[extend]and then...`), not a command.
+// `[[` is a bracket shown as text, and `[if x]...[/if]` on one line is text
+// shown only while x is true (an [if] command line never holds `[/if]`).
+const leadingTextTag = /^(?:\[\[|\[(?:\/?[bisu]|br|\/(?:font|size|color|ruby|link)|(?:font|size|color|ruby|link)=[^\]]*|w|w [^\]]*|speed [^\]]*|\/speed|\/?nowait|nw|extend)\]|\[if\s[^\]]*\].*\[\/if\])/u;
 
 /** A trimmed line that is not a comment, label or command (a speaker line counts). */
 export function isStoryProseLine(trimmed: string): boolean {
@@ -417,7 +426,7 @@ export function readStoryCommandHead(trimmed: string): StoryCommandHead {
 
 /** `if`, `elseif` and `while` take an expression, not `name=value` arguments. */
 export function storyCommandTakesNames(name: string): boolean {
-  return name !== "if" && name !== "elseif" && name !== "while";
+  return name !== "if" && name !== "elseif" && name !== "while" && name !== "for" && name !== "return";
 }
 
 export interface StoryChoiceOptionSyntax {
@@ -484,12 +493,23 @@ export function readStoryChoiceOption(trimmed: string): StoryChoiceOptionSyntax 
     let end = 1;
     while (end < body.length && body[end] !== "\"") end += body[end] === "\\" ? 2 : 1;
     try { text = JSON.parse(body.slice(0, end + 1)) as string; } catch { text = undefined; }
+    if (text !== undefined && text.length > 0 && body.slice(end + 1).trim() === "")
+      return {text, bodyStart, arrow: end + 1, target: "", restStart: bodyStart + body.length, rest: "",
+        targetTokens: [], condition: undefined, disabled: false, reason: undefined};
     if (text === undefined || !body.slice(end + 1).trimStart().startsWith("->"))
       return {error: "A quoted choice text must be followed by -> label"};
     arrow = body.indexOf("->", end + 1);
   } else {
     arrow = body.indexOf("->");
-    if (arrow < 0) return {error: "A choice option needs -> and a label: `- text -> label`"};
+    // `- text` alone: picking it goes on after the choice block.
+    if (arrow < 0) {
+      // `-> label` is an arrow without text, not the text `> label`.
+      if (trimmed.startsWith("->")) return {error: "A choice option needs text before ->"};
+      text = body.trim();
+      if (text.length === 0) return {error: "A choice option needs text: `- text -> label` or `- text`"};
+      return {text, bodyStart, arrow: body.length, target: "", restStart: bodyStart + body.length, rest: "",
+        targetTokens: [], condition: undefined, disabled: false, reason: undefined};
+    }
     text = body.slice(0, arrow).trim();
   }
   if (text.length === 0) return {error: "A choice option needs text before ->"};
@@ -564,7 +584,7 @@ function dominantEnding(crlf: number, lf: number, first: "" | StoryLineEnding): 
 function startsChoiceBlock(lines: readonly string[], from: number, to: number): boolean {
   for (let index = from; index < to; index += 1) {
     const text = lines[index]!.trim();
-    if (text.length === 0 || text.startsWith(";")) continue;
+    if (text.length === 0 || text.startsWith(";") || isStoryChoiceAssignment(text)) continue;
     return text.startsWith("-");
   }
   return false;
@@ -573,6 +593,7 @@ function startsChoiceBlock(lines: readonly string[], from: number, to: number): 
 function choiceItem(line: string): StoryChoiceItem {
   const trimmed = line.trim();
   if (trimmed.length === 0 || trimmed.startsWith(";")) return {raw: line};
+  if (isStoryChoiceAssignment(trimmed)) return {raw: line, assignment: true};
   const option = readStoryChoiceOption(trimmed);
   return "error" in option ? {raw: line}
     : {option: {text: option.text, target: option.target, condition: option.condition ?? null,
@@ -618,6 +639,7 @@ function buildBlocks(lines: readonly string[], ends: readonly ("" | StoryLineEnd
       continue;
     }
     if (first === "*") {
+      // `name` is the text after `*`: a subroutine's `name x=1` keeps its parameters.
       add<StoryLabelBlock>({kind: "label", name: trimmed.slice(1).trim()}, index, index + 1);
       continue;
     }

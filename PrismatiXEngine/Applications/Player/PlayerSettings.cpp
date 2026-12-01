@@ -499,6 +499,10 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
             }
         }
     }
+    // Story [link=https://...] opens the browser only when the game allows it.
+    if (const auto webLinks = settings->find("player.allowWebLinks");
+        webLinks != settings->end() && webLinks->is_boolean())
+        m_allowWebLinks = webLinks->get<bool>();
     if (const auto navigation = settings->find("player.navigation");
         navigation != settings->end()) {
         const auto parsed = ParseNavigationSettings(*navigation, [this](const std::string_view route) {

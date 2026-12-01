@@ -19,8 +19,8 @@ export interface TextMarkupReport {
   readonly fonts: readonly string[];
 }
 
-const styleTags = new Set(["font", "size", "color", "b", "i"]);
-const valuedTags = new Set(["font", "size", "color"]);
+const styleTags = new Set(["font", "size", "color", "b", "i", "u", "s", "link"]);
+const valuedTags = new Set(["font", "size", "color", "link"]);
 
 /** `N` logical pixels (1..400) or `N%` of the enclosing size (10..400). */
 export function validTextSize(value: string): boolean {
@@ -28,6 +28,18 @@ export function validTextSize(value: string): boolean {
   if (match === null) return false;
   const amount = Number(match[1]);
   return match[2] === "%" ? amount >= 10 && amount <= 400 : amount >= 1 && amount <= 400;
+}
+
+/**
+ * A `[link=...]` target: `tips:<entry>` opens a TIPS/glossary entry,
+ * `action:<id>` runs a Player action, an `http(s)://` address opens in the
+ * browser when the project allows it, and any other name is left to the
+ * project's extensions (the `text.link` event).
+ */
+export function validTextLink(value: string): boolean {
+  if (/^https?:\/\/\S+$/u.test(value)) return true;
+  if (/^(?:tips|action):\S+$/u.test(value)) return true;
+  return /^[^\s\[\]]+$/u.test(value);
 }
 
 export function validTextColor(value: string): boolean {
@@ -41,12 +53,25 @@ export function inspectTextMarkup(text: string): TextMarkupReport {
   const revealOpen: string[] = [];
   let inRuby = false;
   for (let index = text.indexOf("["); index >= 0; index = text.indexOf("[", index + 1)) {
+    // `[[` is a bracket shown as text.
+    if (text.startsWith("[[", index)) { index += 1; continue; }
     const close = text.indexOf("]", index);
     if (close < 0) break;
     const tag = text.slice(index + 1, close);
+    // [if x]...[else]...[/if]: compileStory reads the conditions.
+    if (/^if\s/u.test(tag) || tag === "else" || tag === "/if") continue;
     // Reveal tags: [w 500ms], [speed 50%]...[/speed], [nowait]...[/nowait].
     const reveal = revealTag(tag);
     if (reveal !== undefined) {
+      if (tag === "extend") {
+        // [extend] says the whole line goes on in the message on screen.
+        if (index !== 0) issues.push({code: "PXSTORY1186", severity: "error",
+          message: "[extend] goes at the start of the line it continues"});
+        continue;
+      }
+      if (tag === "nw" && text.slice(close + 1).replace(/\[\/(?:b|i|size|color|font|speed|nowait)\]/gu, "").trim() !== "")
+        issues.push({code: "PXSTORY1186", severity: "warning",
+          message: "[nw] lets the story go on once the whole line is shown; write it at the end of the line"});
       if (reveal.error !== undefined) {
         issues.push({code: "PXSTORY1185", severity: "error", message: reveal.error});
       } else if (inRuby) {
@@ -94,6 +119,9 @@ export function inspectTextMarkup(text: string): TextMarkupReport {
     else if (name === "font" && value!.trim() === "")
       issues.push({code: "PXSTORY1181", severity: "error", message: "[font=] needs a font file"});
     else if (name === "font") fonts.push(value!);
+    else if (name === "link" && !validTextLink(value!))
+      issues.push({code: "PXSTORY1187", severity: "error",
+        message: `[link=${value}] needs a target: tips:<entry>, action:<player action>, an http(s) address or a name an extension handles`});
     open.push(name);
   }
   for (const name of new Set([...open, ...revealOpen]))
@@ -105,6 +133,9 @@ export function inspectTextMarkup(text: string): TextMarkupReport {
 /** `[w 500ms]` (up to 60s), `[speed N%]` (10%-1000%), `[/speed]`, `[nowait]`, `[/nowait]`. */
 function revealTag(tag: string): {readonly opens?: string; readonly closes?: string;
   readonly error?: string} | undefined {
+  // [w] waits for a click there, [nw] goes on without one at the end of the
+  // line, and a line opening with [extend] goes on in the message on screen.
+  if (tag === "w" || tag === "nw" || tag === "extend") return {};
   if (tag === "nowait") return {opens: "nowait"};
   if (tag === "/nowait") return {closes: "nowait"};
   if (tag === "/speed") return {closes: "speed"};

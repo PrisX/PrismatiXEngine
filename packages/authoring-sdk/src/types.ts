@@ -102,6 +102,11 @@ export interface StoryNode {
   readonly options?: readonly StoryArgument[];
   /** Set on lines expanded from a macro: its name and where it is defined. */
   readonly macroOrigin?: string;
+  /**
+   * A `[set]`/`[add]` line inside a `[choice]` block: it runs when the option
+   * after it in the node list (the option written above it) is picked.
+   */
+  readonly choiceAssignment?: boolean;
 }
 
 export interface StoryDocument {
@@ -416,8 +421,10 @@ export interface CharacterStage {
 
 export interface GameVariable {
   readonly name: string;
-  readonly type: "boolean" | "integer" | "number" | "string";
-  readonly default: JsonPrimitive;
+  /** `list`: ordered items; `table`: name -> value entries (text or numbers). */
+  readonly type: "boolean" | "integer" | "number" | "string" | "list" | "table";
+  /** A list's default is an array, a table's an object, of text and numbers. */
+  readonly default: JsonPrimitive | readonly (string | number)[] | {readonly [key: string]: string | number};
   readonly scope: "session" | "profile";
 }
 

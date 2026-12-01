@@ -450,8 +450,39 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "callFragment") {
             command.type = "call";
             AddArgument(command, "target", LabelTarget(Argument(operation, "target")));
+            // A Story subroutine call: arguments (encoded expressions by
+            // parameter name) and where the [return] value goes.
+            if (const std::string_view arguments = Argument(operation, "args"); !arguments.empty()) {
+                const nlohmann::json values = ParseJson(arguments);
+                VariantObject encoded;
+                bool valid = values.is_object() && values.size() <= 256;
+                if (valid) {
+                    for (const auto& [name, value] : values.items()) {
+                        const auto parsed = ParseRuntimeExpression(value.dump());
+                        if (!parsed) { valid = false; break; }
+                        encoded.emplace(name, vn::ExpressionToValue(*parsed));
+                    }
+                }
+                if (!valid) {
+                    adapterErrors.push_back("invalid call arguments at Runtime IR operation " + std::to_string(index));
+                    continue;
+                }
+                command.typedArgs["args"] = Variant(std::move(encoded));
+            }
+            AddArgument(command, "result", Take(operation, "result"));
+            AddArgument(command, "resultType", Take(operation, "resultType"));
+            AddArgument(command, "resultScope", Take(operation, "resultScope"));
         } else if (operation.kind == "return") {
             command.type = "return";
+            // [return value]: the subroutine's result.
+            if (const std::string_view value = Argument(operation, "expression"); !value.empty()) {
+                const auto expression = ParseRuntimeExpression(value);
+                if (!expression) {
+                    adapterErrors.push_back("invalid return value at Runtime IR operation " + std::to_string(index));
+                    continue;
+                }
+                command.typedArgs["expression"] = vn::ExpressionToValue(*expression);
+            }
         } else if (operation.kind == "endStory") {
             command.type = "jump";
             AddArgument(command, "target", "@document-end");
@@ -469,6 +500,25 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             AddArgument(command, "effect", Take(operation, "effect"));
             AddArgument(command, "voice", Take(operation, "voice"));
             AddArgument(command, "face", Take(operation, "face"));
+            // Story [extend]: goes on in the message on screen.
+            AddArgument(command, "extend", Take(operation, "extend"));
+            // Story [if x]...[/if] in the line: `[if=N]` reads conditions[N].
+            if (const std::string_view conditions = Argument(operation, "conditions"); !conditions.empty()) {
+                const nlohmann::json list = ParseJson(conditions);
+                VariantArray expressions;
+                bool valid = list.is_array() && list.size() <= 1024;
+                for (const auto& item : valid ? list : nlohmann::json::array()) {
+                    const auto expression = ParseRuntimeExpression(item.dump());
+                    if (!expression) { valid = false; break; }
+                    expressions.push_back(vn::ExpressionToValue(*expression));
+                }
+                if (!valid) {
+                    adapterErrors.push_back("invalid text conditions at Runtime IR operation " +
+                                            std::to_string(index));
+                    continue;
+                }
+                command.typedArgs["conditions"] = Variant(std::move(expressions));
+            }
             AddArgument(command, "textId", std::string(operation.sourceId));
         } else if (operation.kind == "choiceOption") {
             command.type = "choice";
@@ -493,7 +543,9 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             // option `timeoutOption` (1-based) or the label is taken.
             if (const std::string_view timeout = Argument(operation, "timeout"); !timeout.empty()) {
                 const std::string ms = DurationMilliseconds(timeout);
-                if (ms.empty() || Argument(operation, "timeoutTarget").empty()) {
+                // An option without a target is taken by its number alone.
+                if (ms.empty() || (Argument(operation, "timeoutTarget").empty() &&
+                                   Argument(operation, "timeoutOption").empty())) {
                     adapterErrors.push_back("invalid choice timeout at Runtime IR operation " +
                                             std::to_string(index));
                     continue;
@@ -501,6 +553,49 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 AddArgument(command, "timeout", ms);
                 AddArgument(command, "timeoutTarget", LabelTarget(Argument(operation, "timeoutTarget")));
                 AddArgument(command, "timeoutOption", Take(operation, "timeoutOption"));
+            }
+            // Story [set]/[add] lines under a block option: what picking it
+            // sets, in the setVariable encoding, as typed entries.
+            if (const std::string_view sets = Argument(operation, "set"); !sets.empty()) {
+                const nlohmann::json entries = ParseJson(sets);
+                VariantArray assignments;
+                bool valid = entries.is_array() && entries.size() <= 256;
+                for (const auto& entry : valid ? entries : nlohmann::json::array()) {
+                    if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string()) {
+                        valid = false;
+                        break;
+                    }
+                    VariantObject assignment;
+                    assignment["name"] = Variant(entry["name"].get<std::string>());
+                    const std::string scope = entry.value("scope", std::string("session"));
+                    const std::string type = entry.value("type", std::string{});
+                    if (scope != "session" && scope != "profile") { valid = false; break; }
+                    assignment["scope"] = Variant(scope);
+                    if (!type.empty()) assignment["type"] = Variant(type);
+                    if (entry.contains("expression") && entry["expression"].is_string()) {
+                        const auto expression = ParseRuntimeExpression(entry["expression"].get<std::string>());
+                        if (!expression) { valid = false; break; }
+                        assignment["expression"] = vn::ExpressionToValue(*expression);
+                    } else if (entry.contains("add") && entry["add"].is_string()) {
+                        assignment["add"] = ParseLiteral(entry["add"].get<std::string>());
+                    } else if (entry.contains("value") && entry["value"].is_string()) {
+                        auto converted = type.empty()
+                            ? std::optional<Variant>(ParseLiteral(entry["value"].get<std::string>()))
+                            : ParseCatalogLiteral(entry["value"].get<std::string>(), type);
+                        if (!converted) { valid = false; break; }
+                        assignment["value"] = std::move(*converted);
+                    } else {
+                        valid = false;
+                        break;
+                    }
+                    assignments.push_back(Variant(std::move(assignment)));
+                }
+                if (!valid) {
+                    adapterErrors.push_back("invalid choice assignments at Runtime IR operation " +
+                                            std::to_string(index));
+                    continue;
+                }
+                command.typedArgs["set"] = Variant(std::move(assignments));
             }
         } else if (operation.kind == "background") {
             command.type = "bg";
@@ -612,7 +707,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             AddArgument(command, "name", Take(operation, "name"));
             const std::string_view scope = Argument(operation, "scope");
             if (!scope.empty()) {
-                if (scope != "session" && scope != "profile") {
+                if (scope != "session" && scope != "profile" && scope != "local") {
                     adapterErrors.push_back(
                         "invalid variable scope at Runtime IR operation " +
                         std::to_string(index));
@@ -625,7 +720,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             const auto calculated = operation.arguments.find("expression");
             const std::string_view type = Argument(operation, "type");
             if (!type.empty() && type != "boolean" && type != "integer" && type != "number" &&
-                type != "string") {
+                type != "string" && type != "list" && type != "table") {
                 adapterErrors.push_back("invalid variable type at Runtime IR operation " +
                                         std::to_string(index));
                 continue;
@@ -697,6 +792,27 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "label") {
             command.type = "label";
             AddArgument(command, "name", LabelTarget(Argument(operation, "target")));
+            // A subroutine's parameters: [{name, value, type}], the defaults.
+            if (const std::string_view parameters = Argument(operation, "params"); !parameters.empty()) {
+                const nlohmann::json entries = ParseJson(parameters);
+                VariantArray defaults;
+                bool valid = entries.is_array() && entries.size() <= 64;
+                for (const auto& entry : valid ? entries : nlohmann::json::array()) {
+                    if (!entry.is_object() || !entry.contains("name") || !entry["name"].is_string() ||
+                        !entry.contains("value") || !entry["value"].is_string()) { valid = false; break; }
+                    const std::string type = entry.value("type", std::string{});
+                    auto value = type.empty() ? std::optional<Variant>(ParseLiteral(entry["value"].get<std::string>()))
+                                              : ParseCatalogLiteral(entry["value"].get<std::string>(), type);
+                    if (!value) { valid = false; break; }
+                    defaults.push_back(Variant(VariantObject{{"name", Variant(entry["name"].get<std::string>())},
+                                                             {"value", std::move(*value)}}));
+                }
+                if (!valid) {
+                    adapterErrors.push_back("invalid label parameters at Runtime IR operation " + std::to_string(index));
+                    continue;
+                }
+                command.typedArgs["params"] = Variant(std::move(defaults));
+            }
             // Runtime IR uses stable hashed targets for control flow, while
             // replay/flowchart UIs are naturally authored against the public
             // Story label. Preserve that source spelling as a second lookup
@@ -713,6 +829,8 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "wait") {
             command.type = "wait";
             AddArgument(command, "ms", DurationMilliseconds(Argument(operation, "duration")));
+            // Story [wait] without a time waits for a click.
+            AddArgument(command, "click", Take(operation, "click"));
         } else if (operation.kind == "timeline") {
             if (Argument(operation, "mode") == "stage-motion") {
                 command.type = "stage_motion";

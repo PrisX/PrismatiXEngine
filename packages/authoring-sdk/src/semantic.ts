@@ -63,6 +63,15 @@ function variableDefaultMatches(variable: ObjectValue): boolean {
     case "integer": return typeof value === "number" && Number.isInteger(value);
     case "number": return typeof value === "number" && Number.isFinite(value);
     case "string": return typeof value === "string";
+    // Story lists and tables: at most 10000 items of text and numbers.
+    case "list":
+    case "table": {
+      const list = variable.type === "list";
+      if (list !== Array.isArray(value) || value === null || typeof value !== "object") return false;
+      const entries = Array.isArray(value) ? value : Object.values(value);
+      return entries.length <= 10_000 && entries.every((entry) =>
+        typeof entry === "string" || (typeof entry === "number" && Number.isFinite(entry)));
+    }
     default: return false;
   }
 }

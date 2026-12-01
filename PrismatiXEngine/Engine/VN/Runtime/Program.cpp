@@ -90,7 +90,8 @@ void LinkProgram(Program& program) {
     program.operands.shrink_to_fit();
     const auto draws = [](const auto& self, const Expression& expression) -> bool {
         if (expression.kind == ExpressionKind::Call &&
-            (expression.variable == "random" || expression.variable == "chance"))
+            (expression.variable == "random" || expression.variable == "chance" ||
+             expression.variable == "pick"))
             return true;
         for (const auto& child : {expression.left, expression.right})
             if (child && self(self, *child)) return true;
