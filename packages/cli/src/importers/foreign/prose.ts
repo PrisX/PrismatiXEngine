@@ -6,8 +6,8 @@
 
 /** Literal text: brackets would start tags and `{name}` would show a variable. */
 export function escapeText(text: string): string {
-  return text.replace(/\[/gu, "［").replace(/\]/gu, "］")
-    .replace(/\{([A-Za-z0-9_]+)\}/gu, "｛$1｝")
+  // Story writes `[[` and `{{` for a bracket or brace shown as text.
+  return text.replace(/\[/gu, "[[").replace(/\{/gu, "{{")
     .replace(/[\r\n]+/gu, " ");
 }
 

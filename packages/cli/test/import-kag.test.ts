@@ -125,8 +125,12 @@ test("import kag writes the golden Story, characters, media and report, and the 
     assert.deepEqual(Object.keys(report.unsupported), ["sparkle"]);
     assert.deepEqual(Object.keys(report.missingAssets), ["missingbg"]);
     assert.deepEqual(report.assetsToConvert[".tlg"]?.files, ["bgimage/old.tlg"]);
-    for (const key of ["trans.scroll", "move.path", "text.clickWaitInPage", "variable.tf"])
+    for (const key of ["trans.scroll", "move.path", "variable.tf"])
       assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
+    // [l] inside a page goes on in the same message ([extend]); no longer approximated.
+    assert.equal(report.approximated["text.clickWaitInPage"], undefined);
+    assert.equal(report.converted["text.clickWaitInPage"], 2);
+    assert.equal(report.unsupported.waitclick, undefined);
     assert.equal(report.converted.macroCall, 2);
 
     const validated = await runCommand(["validate", "--json"], {cwd: target});

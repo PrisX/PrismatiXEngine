@@ -1,8 +1,8 @@
 import {createHash} from "node:crypto";
 
-import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
+import {isStoryName, type StoryAssetCategory} from "@prismatix/authoring-sdk";
 
-import {ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, safeIdentifier,
+import {ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, storyNameOf,
   type ExpressionNode, type ForeignAssignment, type NameMapper, type VariableTable} from "../foreign/expression.js";
 import {escapeText, storyColor, textLine, token as quote, type Speaker} from "../foreign/prose.js";
 import {labelName} from "../foreign/project.js";
@@ -114,6 +114,9 @@ export function kagSpeakerAlias(name: string, config: KagImportConfig): string {
   const configured = config.speakers.get(name);
   if (configured !== undefined) return configured;
   if (/^[A-Za-z][A-Za-z0-9_]*$/u.test(name)) return name.toLowerCase();
+  // Aliases are names in any language: `湊` stays `湊`.
+  const spelled = name.normalize("NFC");
+  if (isStoryName(spelled) && !/[.-]/u.test(spelled)) return spelled;
   return `chara-${createHash("sha1").update(name, "utf8").digest("hex").slice(0, 8)}`;
 }
 
@@ -129,6 +132,10 @@ export class KagConverter {
   private ruby: string | undefined;
   private pageSpeaker: Speaker | undefined;
   private pageHasLine = false;
+  /** An [l] ended the last line of the page: the next text goes on in its message. */
+  private continuing = false;
+  /** Who spoke the page's last line (an alias, or undefined for narration). */
+  private lineSpeaker: string | undefined;
   private link: {text: string; token: KagToken & {kind: "tag"}} | undefined;
   private options: ChoiceOption[] = [];
   private back: string[] = [];
@@ -156,6 +163,7 @@ export class KagConverter {
     this.out = [`; Imported from ${file.path} by prismatix import kag; untranslated parts stay in comments.`];
     this.segment = ""; this.closers = []; this.held = []; this.voice = undefined; this.font = {};
     this.ruby = undefined; this.pageSpeaker = undefined; this.pageHasLine = false; this.link = undefined;
+    this.continuing = false; this.lineSpeaker = undefined;
     this.options = []; this.back = []; this.transitionIndex = undefined; this.layers = new Map();
     this.nvl = this.config.nvl === true; this.noWait = false; this.guard = undefined; this.choiceSerial = 0;
     this.used.clear();
@@ -281,8 +289,13 @@ export class KagConverter {
     // An empty segment (only style tags or breaks) shows nothing.
     const plain = text.replace(/\[(?:\/?(?:b|i|size|color|font|nowait)(?:=[^\]]*)?|br)\]/gu, "");
     if (plain.trim() === "") return;
-    text = text.replace(/^(?:\[br\])+/u, "").replace(/(?:\[br\])+$/u, "");
-    if (this.config.namePattern !== undefined) {
+    // After an [l] the text goes on in the same message (Story [extend]),
+    // keeping a line break it starts with; a new speaker starts a new one.
+    const extend = this.continuing && this.pageHasLine &&
+      speakerKey(this.pageSpeaker) === this.lineSpeaker;
+    this.continuing = false;
+    text = (extend ? text : text.replace(/^(?:\[br\])+/u, "")).replace(/(?:\[br\])+$/u, "");
+    if (!extend && this.config.namePattern !== undefined) {
       const match = this.config.namePattern.exec(text);
       if (match !== null && match[1] !== undefined) {
         this.pageSpeaker = this.speaker(match[1]);
@@ -291,18 +304,25 @@ export class KagConverter {
       }
     }
     if (this.voice !== undefined) { this.out.push(this.voice); this.voice = undefined; }
-    if (this.pageHasLine && !this.nvl && wait !== undefined)
-      this.report.approximate("text.clickWaitInPage",
-        "[l] inside a page: the text after it replaces the message window instead of continuing it", this.at(wait));
-    this.out.push(textLine(this.pageSpeaker, text));
-    this.report.convert(this.pageSpeaker === undefined ? "narration" : "dialogue");
+    if (extend) {
+      this.out.push(textLine(undefined, `[extend]${text}`));
+      this.report.convert("text.clickWaitInPage");
+    } else {
+      this.out.push(textLine(this.pageSpeaker, text));
+      this.report.convert(this.pageSpeaker === undefined ? "narration" : "dialogue");
+      this.lineSpeaker = speakerKey(this.pageSpeaker);
+    }
     this.pageHasLine = true;
+    // [l] waits for a click and the page goes on; [p] and the rest end it.
+    this.continuing = wait?.kind === "tag" && wait.name === "l";
     if (this.noWait) this.segment = "", this.append("[nowait]");
   }
 
   private endPage(): void {
     this.pageSpeaker = undefined;
     this.pageHasLine = false;
+    this.continuing = false;
+    this.lineSpeaker = undefined;
   }
 
   // ---- variables and expressions -------------------------------------------
@@ -311,7 +331,7 @@ export class KagConverter {
     const match = /^(f|sf|tf)\.([\p{L}\p{N}_$]+)$/u.exec(name);
     if (match === null) return {error: name.includes(".")
       ? `${name} is engine or script state, which Story cannot read` : `${name} is a script variable, which Story cannot read`};
-    const variable = `${match[1]}_${safeIdentifier(match[2]!)}`;
+    const variable = `${match[1]}_${storyNameOf(match[2]!)}`;
     this.used.add(variable);
     if (match[1] === "sf") this.context.table.declare(variable, "profile");
     else if (match[1] === "tf") {
@@ -352,7 +372,8 @@ export class KagConverter {
         value.left.name === name && value.right.kind === "literal" && typeof value.right.value === "number" &&
         Number.isInteger(value.right.value) && type === "integer")
       return `[add ${name} ${value.op === "+" ? value.right.value : -value.right.value}]`;
-    return undefined;
+    // Any other calculation the expression language has: [set x = ...].
+    return `[set ${name} = ${this.writer.value(value, 0, type)}]`;
   }
 
   /** `[eval exp=...]`: one or more simple assignments separated by `;` or `,`. */
@@ -442,6 +463,15 @@ export class KagConverter {
       const previous = this.guard;
       this.guard = condition === undefined ? "false" : previous === undefined ? condition : `(${previous}) && (${condition})`;
       try { await this.run(token); } finally { this.guard = previous; }
+      return;
+    }
+    // Text a condition shows only while it holds: Story [if x]...[/if].
+    if (cond !== undefined && (name === "ch" || name === "emb" || name === "hch")) {
+      const condition = this.condition(cond, token.at, "condition");
+      this.append(`[if ${condition ?? "false"}]`);
+      await this.run(token);
+      this.append("[/if]");
+      this.report.convert("text.condition");
       return;
     }
     if (cond !== undefined && inlineTags.has(name))
@@ -686,10 +716,7 @@ export class KagConverter {
         if (asset !== undefined) this.command(`[video ${quote(asset)}]`, "video");
         return;
       }
-      case "waitclick":
-        this.report.unsupported("waitclick", this.at(token), "a click wait without text has no Story equivalent; kept as a comment");
-        this.comment(token, "a click wait without text has no Story equivalent");
-        return;
+      case "waitclick": this.command("[wait]", "waitclick"); return;
       case "macro": case "endmacro": case "erasemacro": return;
     }
     if (name === "stopse") {
@@ -787,15 +814,23 @@ export class KagConverter {
     for (const option of options) {
       let target = this.transfer({at: option.at, attributes: [], source: "[link]"}, option.target, option.storage);
       if (target === undefined) { lines.push(`; KAG choice "${option.text}" has no reachable target`); continue; }
+      let sets: string[] = [];
       if (option.exp !== undefined) {
-        // The link's expression runs after the choice, then the jump.
-        const label = `kag_choice_${this.file.scene}_${++this.choiceSerial}`.replace(/[^A-Za-z0-9_.-]/gu, "_");
+        // The link's expression runs when it is picked, then the jump: as
+        // [set]/[add] lines under the option, else through a label of its own.
         const saved = this.out;
         this.out = [];
         this.evaluate(option.exp, option.at);
-        trampolines.push(`*${label}`, ...this.out, `[jump${target}]`);
+        const evaluated = this.out;
         this.out = saved;
-        target = ` ${label}`;
+        if (evaluated.every((line) => /^\[(?:set|add) /u.test(line))) {
+          sets = evaluated;
+          this.report.convert("choice.exp");
+        } else {
+          const label = `kag_choice_${this.file.scene}_${++this.choiceSerial}`.replace(/[^A-Za-z0-9_.-]/gu, "_");
+          trampolines.push(`*${label}`, ...evaluated, `[jump${target}]`);
+          target = ` ${label}`;
+        }
       }
       let condition = "";
       if (option.cond !== undefined) {
@@ -804,7 +839,7 @@ export class KagConverter {
       }
       const text = option.text === "" ? "…" : option.text;
       const quoted = text.includes("->") || text.startsWith("\"") ? JSON.stringify(text) : text;
-      lines.push(`- ${quoted} ->${target}${condition}`);
+      lines.push(`- ${quoted} ->${target}${condition}`, ...sets.map((line) => `  ${line}`));
       this.report.convert("choice");
     }
     lines.push("[endchoice]");
@@ -1073,3 +1108,8 @@ export function kagLabels(file: KagFile, report: ImportReport): Map<string, stri
 }
 
 export type {KagAttribute};
+
+/** Who a line is said by, for telling whether the next line may go on in its message. */
+function speakerKey(speaker: Speaker | undefined): string | undefined {
+  return speaker === undefined ? undefined : "alias" in speaker ? speaker.alias : `"${speaker.label}`;
+}

@@ -60,13 +60,15 @@ test("Ren'Py source reads into an indentation tree with joined lines and kept co
   assert.equal(pythonLiteral("False"), false);
 });
 
-test("Ren'Py text tags become inline Story tags; click waits split the line", () => {
+test("Ren'Py text tags become inline Story tags; click waits stay inside the line", () => {
   const variable = (name: string) => name === "player" ? "player" : undefined;
   const text = renpyText("{b}Bold{/b} {i}it{/i} {color=#f80}c{/color} {size=*1.5}big{/size} [player] [[x] {{y} " +
-    "{rb}漢{/rb}{rt}かん{/rt}【字｜じ】 wait{w=1.5}{cps=*2}fast{/cps}{w}next {u}under{/u}", {variable, textSize: 33});
-  assert.deepEqual(text.segments, ["[b]Bold[/b] [i]it[/i] [color=#FF8800]c[/color] [size=150%]big[/size] {player} ［x］ ｛y｝ " +
-    "[ruby=かん]漢[/ruby][ruby=じ]字[/ruby] wait[w 1500ms][speed 200%]fast[/speed]", "next under"]);
-  assert.deepEqual(text.notes.map((item) => item[0]), ["text.clickWait", "text.u"]);
+    "{rb}漢{/rb}{rt}かん{/rt}【字｜じ】 wait{w=1.5}{cps=*2}fast{/cps}{w}next {p}para {u}under{/u}{s}x{/s}{nw} " +
+    "{a=https://example.com}site{/a} {a=jump:park}park{/a}", {variable, textSize: 33});
+  assert.deepEqual(text.segments, ["[b]Bold[/b] [i]it[/i] [color=#FF8800]c[/color] [size=150%]big[/size] {player} [[x] {{y} " +
+    "[ruby=かん]漢[/ruby][ruby=じ]字[/ruby] wait[w 1500ms][speed 200%]fast[/speed][w]next [w][br]para [u]under[/u][s]x[/s][nw] " +
+    "[link=https://example.com]site[/link] [link=jump:park]park[/link]"]);
+  assert.deepEqual(text.notes.map((item) => item[0]), ["text.a"]);
 });
 
 test("import config is validated", () => {
@@ -100,7 +102,7 @@ test("import renpy writes golden Story for every locale, characters and a layere
       missingAssets: Record<string, unknown>; assetsToConvert: Record<string, {files: string[]}>;
       translations: Record<string, {translatedLines: number}>};
     assert.deepEqual(report.untranslated.byKind, {python: 2, define: 1, screen: 2, transform: 1});
-    for (const key of ["while", "with.fade", "text.clickWait", "translation.ja-JP.structure", "translation.ja-JP.missing", "with.moveoutright"])
+    for (const key of ["while", "with.fade", "translation.ja-JP.structure", "translation.ja-JP.missing", "with.moveoutright"])
       assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
     assert.deepEqual(Object.keys(report.missingAssets).sort(), ["emi angry", "kai grin happy"]);
     assert.deepEqual(report.assetsToConvert[".avif"]?.files, ["images/bg old.avif"]);

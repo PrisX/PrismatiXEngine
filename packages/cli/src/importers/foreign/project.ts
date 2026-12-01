@@ -8,7 +8,7 @@
 import {copyFile, mkdir, readdir, readFile, stat} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
-import {canonicalJson, createStoryAssetIndex, validateDocument,
+import {canonicalJson, createStoryAssetIndex, isStoryName, validateDocument,
   type StoryAssetCategory, type StoryAssetIndex, type StoryAssetRoots} from "@prismatix/authoring-sdk";
 
 import {encodePng} from "../images.js";
@@ -315,18 +315,33 @@ export async function publishScenes(project: string, manifest: Json, options: {
   return {files: files.size, written, regenerated};
 }
 
-/** A scene id from a script path: `chapter 1/a.ks` -> `chapter_u00201_a`. */
-export function sceneId(path: string): string {
-  const stem = path.replace(/\.[^./]+$/u, "");
-  const spelled = Array.from(stem, (character) => /^[A-Za-z0-9._-]$/u.test(character) ? character
-    : character === "/" ? "_" : `_u${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join("");
-  return /^[A-Za-z0-9]/u.test(spelled) ? spelled : `s${spelled}`;
+/** Whether `character` may go on a Story name (letters and digits of any script, `_ . -`). */
+function nameCharacter(character: string): boolean {
+  return isStoryName(`a${character}`);
 }
 
-/** A Story label from any source label: identifiers are kept, other names spelled out. */
+/**
+ * A scene id from a script path: letters and digits of any script are kept
+ * (`第一章/公園.ks` -> `第一章_公園`); `/` becomes `_` and other characters
+ * are spelled `_uXXXX` (`chapter 1/a.ks` -> `chapter_u00201_a`).
+ */
+export function sceneId(path: string): string {
+  const stem = path.replace(/\.[^./]+$/u, "").normalize("NFC");
+  const spelled = Array.from(stem, (character) => nameCharacter(character) ? character
+    : character === "/" ? "_" : `_u${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join("");
+  return isStoryName(spelled) && !spelled.startsWith("_") ? spelled : `s${spelled}`;
+}
+
+/**
+ * A Story label from any source label. Story labels are names in any
+ * language, so `*公園` stays `公園`; only a name with spaces or signs a
+ * name cannot hold is changed (each such character becomes `_`).
+ */
 export function labelName(value: string): string {
-  if (/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(value)) return value;
-  const spelled = Array.from(value, (character) => /^[A-Za-z0-9._-]$/u.test(character) ? character
-    : `_${character.codePointAt(0)!.toString(16)}`).join("");
-  return `L${spelled}`;
+  const name = value.normalize("NFC");
+  if (isStoryName(name)) return name;
+  const spelled = Array.from(name, (character) => nameCharacter(character) ? character : "_").join("");
+  if (isStoryName(spelled)) return spelled;
+  return `L${Array.from(name, (character) => /^[A-Za-z0-9._-]$/u.test(character) ? character
+    : `_${character.codePointAt(0)!.toString(16)}`).join("")}`;
 }

@@ -14,21 +14,17 @@
 [transition 500ms]
 @emi [b]テスト[/b]の部屋へようこそ、{name}。
 [show emi sad transition=false]
-@emi また[w 500ms]雨。
-@emi 行く？
+@emi また[w 500ms]雨。[w]行く？
 [color=#FF0000]Red[/color] [size=130%]words[/size] and [ruby=かんじ]漢字[/ruby].
 @t “やあ。”
 [add points 2]
 [set met_taro=true]
 どこへ？
 [choice]
-- 公園 -> menu1-1 if points > 1
+- 公園 -> park if points > 1
+  [add points 1]
 - 家にいる -> menu1-2
 [endchoice]
-[jump menu1-end]
-*menu1-1
-[add points 1]
-[jump park]
 [jump menu1-end]
 *menu1-2
 @emi Fine.
@@ -39,6 +35,7 @@
 *chores
 [nvl]
 A page of novel text.
+[extend] It goes on[nw]
 [nvl.clear]
 Another page. And a second paragraph.
 [return]
@@ -55,7 +52,7 @@ Another page. And a second paragraph.
 [transition 1500ms]
 [hide emi transition=false]
 [transition 500ms]
-; RENPY show emi angry — the image cannot be shown (game/script.rpy:51)
+; RENPY show emi angry — the image cannot be shown (game/script.rpy:52)
 [wait 1000ms]
 [transition 1000ms rule="rain rule" vague=64]
 [jump park.after]

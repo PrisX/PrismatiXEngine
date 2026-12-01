@@ -11,14 +11,14 @@
 [bgm theme]
 [nvl]
 春の朝、窓の外は静かだった。
-遠くで鳥が鳴いている。
+[extend][br]遠くで鳥が鳴いている。
 [nvl.clear]
 [adv]
 [show aoi smile center transition=false]
 @葵 「おはよう。[w 300ms]今日は[ruby=はや]早[/ruby][ruby=い]い[/ruby]……」
 @陽太 「{f_name}、待って！」
 [se door channel=2]
-@陽太 「ドアの音だ。」
+[extend]「ドアの音だ。」
 [size=32][color=#FF8040]大きな声[/color][/size]で叫んだ。
 [set f_name="ハル"]
 [add f_score 2]
@@ -32,15 +32,12 @@
 [endif]
 どこへ行く？
 [choice]
-- 公園へ -> kag_choice_prologue_1
-- 家に帰る -> L_5bb6
+- 公園へ -> 公園
+  [set f_route=1]
+- 家に帰る -> 家
 - 終わりにする -> end scene=ending if f_score > 5
 [endchoice]
-[end]
-*kag_choice_prologue_1
-[set f_route=1]
-[jump L_516c_5712]
-*L_516c_5712
+*公園
 [chapter 公園]
 [bg park transition=false]
 [show aoi sad left transition=false]
@@ -59,13 +56,13 @@
 ; KAG [sparkle density=3] — no Story equivalent (scenario/prologue.ks:49)
 ; KAG [image layer=base storage=old] — bgimage/old.tlg needs converting to a format the Player reads (scenario/prologue.ks:50)
 ; KAG [image layer=base storage=missingbg] — missingbg is not in the data folder (scenario/prologue.ks:51)
-[jump L_5408_6d41]
-*L_5bb6
+[jump 合流]
+*家
 [hide aoi transition=false]
 [transition 500ms rule=px-wipe-right vague=64]
 [se door channel=3 loop=true]
 [se.stop channel=3]
 家に帰った。
-*L_5408_6d41
+*合流
 [video op]
 [jump scene=ending]

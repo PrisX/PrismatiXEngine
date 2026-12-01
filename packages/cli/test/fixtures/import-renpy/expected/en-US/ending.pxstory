@@ -29,7 +29,7 @@ A quiet ending.
 ; |     show screen credits_overlay
 [bgm.stop 2000ms]
 [hud false]
-; RENPY pause — a click wait without text has no Story equivalent (game/ending.rpy:19)
+[wait]
 [hud true]
 [ruby=おわ]終[/ruby]り
 [return]

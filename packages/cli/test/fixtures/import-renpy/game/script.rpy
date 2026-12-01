@@ -34,6 +34,7 @@ label start:
 
 label chores:
     n "A page of novel text."
+    extend " It goes on{nw}"
     nvl clear
     n """Another page.
 

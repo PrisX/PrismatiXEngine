@@ -4,9 +4,8 @@ import {escapeText, storyColor} from "../foreign/prose.js";
  * Ren'Py dialogue text in Story markup: `{b}`, `{i}`, `{color}`, `{size}`,
  * `{w=t}`, `{p=t}`, `{cps=*n}`, `{rb}`/`{rt}` and `【base｜reading】` ruby
  * become inline tags, `[name]` interpolation becomes `{name}`. A click wait
- * (`{w}`, `{p}`) splits the text into lines, since Story has no click wait
- * inside a line. Tags with no Story equivalent are dropped (their text is
- * kept) and noted.
+ * `{w}` is Story's `[w]`, `{p}` is `[w][br]` and `{nw}` is `[nw]`. Tags with
+ * no Story equivalent are dropped (their text is kept) and noted.
  */
 export interface RenpyText {
   readonly segments: readonly string[];
@@ -14,8 +13,8 @@ export interface RenpyText {
   readonly notes: readonly (readonly [string, string])[];
 }
 
-const dropped = new Set(["a", "u", "s", "plain", "alpha", "k", "outlinecolor", "font", "art", "image", "space",
-  "vspace", "fast", "done", "clear", "noalt", "alt", "shader", "nw"]);
+const dropped = new Set(["plain", "alpha", "k", "outlinecolor", "font", "art", "image", "space",
+  "vspace", "fast", "done", "clear", "noalt", "alt", "shader"]);
 
 export function renpyText(value: string, options: {
   readonly variable: (expression: string) => string | undefined;
@@ -78,7 +77,17 @@ export function renpyText(value: string, options: {
     const name = rawName.trim().toLowerCase();
     if (name.startsWith("#")) continue;
     switch (name) {
-      case "b": case "i": markup(`[${closing ? "/" : ""}${name}]`); continue;
+      case "b": case "i": case "u": case "s": markup(`[${closing ? "/" : ""}${name}]`); continue;
+      case "a": {
+        // {a=https://...} is a Story [link]; {a=jump:label} and other
+        // Ren'Py actions go to extensions as a named link.
+        if (closing) { markup("[/link]"); continue; }
+        const target = (tagValue ?? "").trim();
+        if (!/^https?:\/\//u.test(target))
+          note("text.a", "a {a=...} that is not a web address is a link only an extension handles (text.link)");
+        markup(`[link=${target.replace(/[\s\]]/gu, "_") || "link"}]`);
+        continue;
+      }
       case "color": {
         if (closing) { markup("[/color]"); continue; }
         const color = tagValue === undefined ? undefined : storyColor(tagValue);
@@ -107,8 +116,12 @@ export function renpyText(value: string, options: {
           if (name === "p") markup("[br]");
           continue;
         }
-        split();
-        note("text.clickWait", "a click wait inside a line ({w}, {p}) starts a new line; the earlier text is not kept on screen");
+        // A click wait inside the line, which stays on screen.
+        markup(name === "p" ? "[w][br]" : "[w]");
+        continue;
+      }
+      case "nw": {
+        if (!closing) markup("[nw]");
         continue;
       }
       case "cps": {
@@ -135,8 +148,7 @@ export function renpyText(value: string, options: {
         }
         continue;
       default:
-        if (name === "nw") note("text.nw", "{nw} (go on without a click) waits for a click");
-        else if (dropped.has(name)) note(`text.${name}`, `the {${name}} text tag has no Story equivalent; its text is kept`);
+        if (dropped.has(name)) note(`text.${name}`, `the {${name}} text tag has no Story equivalent; its text is kept`);
         else note(`text.${name}`, `the {${name}} text tag is unknown; its text is kept`);
     }
   }

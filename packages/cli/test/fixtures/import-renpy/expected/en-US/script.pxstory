@@ -14,21 +14,17 @@
 [transition 500ms]
 @emi Welcome to the [b]fixture[/b] room, {name}.
 [show emi sad transition=false]
-@emi It rains [w 500ms]again.
-@emi Shall we go?
+@emi It rains [w 500ms]again.[w] Shall we go?
 [color=#FF0000]Red[/color] [size=130%]words[/size] and [ruby=かんじ]漢字[/ruby].
 @t “Hello there.”
 [add points 2]
 [set met_taro=true]
 Where to?
 [choice]
-- The park -> menu1-1 if points > 1
+- The park -> park if points > 1
+  [add points 1]
 - Stay home -> menu1-2
 [endchoice]
-[jump menu1-end]
-*menu1-1
-[add points 1]
-[jump park]
 [jump menu1-end]
 *menu1-2
 @emi Fine.
@@ -39,6 +35,7 @@ Where to?
 *chores
 [nvl]
 A page of novel text.
+[extend] It goes on[nw]
 [nvl.clear]
 Another page. And a second paragraph.
 [return]
@@ -55,7 +52,7 @@ Another page. And a second paragraph.
 [transition 1500ms]
 [hide emi transition=false]
 [transition 500ms]
-; RENPY show emi angry — the image cannot be shown (game/script.rpy:51)
+; RENPY show emi angry — the image cannot be shown (game/script.rpy:52)
 [wait 1000ms]
 [transition 1000ms rule="rain rule" vague=64]
 [jump park.after]

@@ -12,6 +12,8 @@
  * (VariableTable.note*), a second emits with the types that settled.
  */
 
+import {isStoryName} from "@prismatix/authoring-sdk";
+
 export type Dialect = "tjs" | "python";
 export type ValueType = "boolean" | "integer" | "number" | "string";
 export type Literal = string | number | boolean | null;
@@ -406,6 +408,19 @@ export class ExpressionWriter {
       }
     }
   }
+}
+
+/**
+ * A Story variable or character alias for a foreign name. Story names are
+ * written in any language, so letters, marks and digits of every script and
+ * `_` are kept (NFC); anything else is spelled `_uXXXX`. ASCII names come
+ * out exactly as `safeIdentifier` spells them.
+ */
+export function storyNameOf(value: string): string {
+  const spelled = Array.from(value.normalize("NFC"), (character) =>
+    character !== "." && character !== "-" && isStoryName(`a${character}`) ? character
+      : `_u${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join("");
+  return /^[\p{ID_Start}0-9]/u.test(spelled) && isStoryName(spelled) ? spelled : `v${spelled}`;
 }
 
 /** Stable identifier spelling of any name: ASCII letters, digits and `_` kept, the rest as `_uXXXX`. */

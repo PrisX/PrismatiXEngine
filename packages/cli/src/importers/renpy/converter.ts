@@ -3,7 +3,7 @@ import {dirname, join} from "node:path";
 
 import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
 
-import {ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, safeIdentifier,
+import {ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, safeIdentifier, storyNameOf,
   type ExpressionNode, type ForeignAssignment, type NameMapper, type VariableTable} from "../foreign/expression.js";
 import {escapeText, textLine, token as quote, type Speaker} from "../foreign/prose.js";
 import {labelName} from "../foreign/project.js";
@@ -172,14 +172,14 @@ export class RenpyConverter {
   private readonly names: NameMapper = (name) => {
     const persistent = /^persistent\.([A-Za-z_]\w*)$/u.exec(name);
     if (persistent !== null) {
-      const variable = `persistent_${safeIdentifier(persistent[1]!)}`;
+      const variable = `persistent_${storyNameOf(persistent[1]!)}`;
       this.context.table.declare(variable, "profile");
       this.used.add(variable);
       return {name: variable};
     }
     const plain = /^(?:store\.)?([A-Za-z_]\w*)$/u.exec(name);
     if (plain === null) return {error: `${name} is Ren'Py or Python state, which Story cannot read`};
-    const variable = safeIdentifier(plain[1]!);
+    const variable = storyNameOf(plain[1]!);
     this.context.table.declare(variable, "session");
     this.used.add(variable);
     return {name: variable};
@@ -214,7 +214,8 @@ export class RenpyConverter {
         value.left.name === name && value.right.kind === "literal" && typeof value.right.value === "number" &&
         Number.isInteger(value.right.value) && type === "integer")
       return `[add ${name} ${value.op === "+" ? value.right.value : -value.right.value}]`;
-    return undefined;
+    // Any other calculation the expression language has: [set x = ...].
+    return `[set ${name} = ${this.writer.value(value, 0, type)}]`;
   }
 
   private python(code: string, node: RpyNode): void {
@@ -282,8 +283,9 @@ export class RenpyConverter {
       case "pause": {
         const time = seconds(text.slice(5).trim() || undefined);
         if (time !== undefined) { this.out.push(`[wait ${ms(time)}]`); this.report.convert("wait"); return; }
-        this.report.unsupported("pause", this.where(node), "a click wait without text has no Story equivalent; kept as a comment");
-        this.out.push(`; RENPY ${text} — a click wait without text has no Story equivalent (game/${this.where(node)})`);
+        // A bare pause waits for a click.
+        this.out.push("[wait]");
+        this.report.convert("wait");
         return;
       }
       case "window": {
@@ -319,10 +321,15 @@ export class RenpyConverter {
     let name = match[1]!;
     if (name.startsWith(".")) name = `${this.globalLabel}${name}`;
     else if (!name.includes(".")) this.globalLabel = name;
-    this.out.push(`*${this.storyLabel(name)}`);
+    // label shop(item="", count=1): a Story subroutine `*shop item="" count=1`
+    // when every parameter has a literal default.
+    const parameters = match[2] === undefined ? [] : storyParameters(match[2].slice(1, -1));
+    this.out.push(`*${this.storyLabel(name)}${parameters === undefined || parameters.length === 0 ? ""
+      : ` ${parameters.join(" ")}`}`);
     this.report.convert("label");
-    if (match[2] !== undefined && match[2].replace(/\s/gu, "") !== "()")
-      this.report.approximate("label.parameters", "label parameters are not passed; set the variables before the call", this.where(node));
+    if (parameters === undefined)
+      this.report.approximate("label.parameters", "label parameters without a literal default are not passed; set the variables before the call", this.where(node));
+    else if (parameters.length > 0) this.report.convert("label.parameters");
     return this.block(node.children);
   }
 
@@ -345,9 +352,13 @@ export class RenpyConverter {
       this.out.push(`; RENPY ${node.text} — no label ${match[1]} in the imported scripts (game/${this.where(node)})`);
       return;
     }
-    if (match[2] !== undefined && match[2].replace(/\s/gu, "") !== "()")
-      this.report.approximate("call.arguments", "call arguments are not passed", this.where(node));
-    this.out.push(`[${kind} ${resolved.label}${resolved.scene === undefined ? "" : ` scene=${resolved.scene}`}]`);
+    // call shop(item="sword"): keyword arguments become Story arguments.
+    const callArguments = match[2] === undefined ? [] : storyParameters(match[2].slice(1, -1));
+    if (callArguments === undefined)
+      this.report.approximate("call.arguments", "positional or computed call arguments are not passed; use name=value", this.where(node));
+    else if (callArguments.length > 0) this.report.convert("call.arguments");
+    this.out.push(`[${kind} ${resolved.label}${resolved.scene === undefined ? "" : ` scene=${resolved.scene}`}${
+      kind === "call" && callArguments !== undefined && callArguments.length > 0 ? ` ${callArguments.join(" ")}` : ""}]`);
     this.report.convert(kind);
   }
 
@@ -401,21 +412,43 @@ export class RenpyConverter {
       this.untranslated("menu", child, "a menu item Story cannot read");
     }
     const prefix = `menu${serial}`;
+    // An option whose body only sets variables (and may end with a jump)
+    // carries the [set]/[add] lines itself; any other body gets a label.
+    const bodies: {lines: string[]; inline?: {sets: string[]; target: string}}[] = [];
+    for (const option of options) {
+      const saved = this.out;
+      this.out = [];
+      await this.block(option.node.children);
+      const lines = this.out;
+      this.out = saved;
+      const jump = lines.length > 0 && /^\[jump [^\]]+\]$/u.test(lines.at(-1)!) ? lines.at(-1)! : undefined;
+      const sets = jump === undefined ? lines : lines.slice(0, -1);
+      bodies.push(sets.every((line) => /^\[(?:set|add) /u.test(line))
+        ? {lines, inline: {sets, target: jump === undefined ? "" : jump.slice("[jump ".length, -1)}} : {lines});
+    }
+    const labelled = bodies.some((body) => body.inline === undefined);
     this.out.push("[choice]");
     for (const [position, option] of options.entries()) {
       const rendered = renpyText(this.translatedString(option.text), {variable: (expression) => this.textVariable(expression), textSize: this.context.config.textSize});
       const text = rendered.segments.join(" ").trim() || "…";
       const shown = text.includes("->") || text.startsWith("\"") ? JSON.stringify(text) : text;
-      this.out.push(`- ${shown} -> ${prefix}-${position + 1}${option.condition === undefined ? "" : ` if ${option.condition}`}`);
+      const inline = bodies[position]!.inline;
+      const condition = option.condition === undefined ? "" : ` if ${option.condition}`;
+      // An option without a jump goes on after the menu: past the labels of the others.
+      const target = inline === undefined ? ` ${prefix}-${position + 1}`
+        : inline.target !== "" ? ` ${inline.target}` : labelled ? ` ${prefix}-end` : "";
+      this.out.push(target === "" && condition === "" ? `- ${shown}` : `- ${shown} ->${target}${condition}`,
+        ...(inline?.sets ?? []).map((line) => `  ${line}`));
+      if (inline !== undefined && inline.sets.length > 0) this.report.convert("menu.inlineOption");
       this.report.convert("choice");
     }
     this.out.push("[endchoice]");
+    if (!labelled) return;
     // With every option hidden Ren'Py goes on past the menu.
     if (options.some((option) => option.condition !== undefined)) this.out.push(`[jump ${prefix}-end]`);
-    for (const [position, option] of options.entries()) {
-      this.out.push(`*${prefix}-${position + 1}`);
-      await this.block(option.node.children);
-      this.out.push(`[jump ${prefix}-end]`);
+    for (const [position, body] of bodies.entries()) {
+      if (body.inline !== undefined) continue;
+      this.out.push(`*${prefix}-${position + 1}`, ...body.lines, `[jump ${prefix}-end]`);
     }
     this.out.push(`*${prefix}-end`);
   }
@@ -451,7 +484,7 @@ export class RenpyConverter {
   characterFor(character: RenpyCharacter): StoryCharacter {
     const tag = character.image ?? (this.context.images.has(character.variable) || this.context.layered.has(character.variable)
       ? character.variable : undefined);
-    const alias = safeIdentifier(tag ?? character.variable);
+    const alias = storyNameOf(tag ?? character.variable);
     let story = this.context.storyCharacters.get(alias);
     if (story === undefined) {
       story = {alias, displayName: alias, aliases: new Set(), expressions: new Map()};
@@ -529,10 +562,13 @@ export class RenpyConverter {
     const value = readString(node.text, node.text.indexOf(" ") + 1);
     if (value === undefined || this.lastSay === undefined) { this.untranslated("extend", node, "extend without a line before it"); return; }
     const rendered = renpyText(collapseSay(value.value), {variable: (expression) => this.textVariable(expression), textSize: this.context.config.textSize});
-    const text = `${this.lastSay.text}${rendered.segments.join("")}`;
-    this.out[this.lastSay.index] = textLine(this.lastSay.speaker, text);
-    this.lastSay = {...this.lastSay, text};
-    this.report.approximate("extend", "extend joins its text to the line before (shown at once, not after a click)", this.where(node));
+    for (const [key, note] of rendered.notes) this.report.approximate(key, note, this.where(node));
+    // Story [extend]: the text goes on in the message on screen after a click.
+    const text = rendered.segments.join("");
+    if (this.voice !== undefined) { this.out.push(this.voice); this.voice = undefined; }
+    this.out.push(textLine(undefined, `[extend]${text}`));
+    this.lastSay = {...this.lastSay, text: `${this.lastSay.text}${text}`};
+    this.report.convert("extend");
   }
 
   // ---- stage --------------------------------------------------------------
@@ -688,7 +724,7 @@ export class RenpyConverter {
     const linked = [...this.context.characters.values()].find((character) => character.image === tag) ??
       this.context.characters.get(tag);
     if (linked !== undefined && linked.name !== null) return this.characterFor(linked);
-    const alias = safeIdentifier(tag);
+    const alias = storyNameOf(tag);
     let story = this.context.storyCharacters.get(alias);
     if (story === undefined) {
       story = {alias, displayName: tag, aliases: new Set(), expressions: new Map()};
@@ -873,3 +909,21 @@ export class RenpyConverter {
 }
 
 export {escapeText};
+
+/**
+ * `item="", count=1` as Story `name=value` arguments; undefined when one is
+ * not a name with a literal (number, quoted text, True/False) value.
+ */
+function storyParameters(source: string): string[] | undefined {
+  if (source.trim() === "") return [];
+  const parts = source.split(/,(?=(?:[^"']|"[^"]*"|'[^']*')*$)/u).map((part) => part.trim());
+  const result: string[] = [];
+  for (const part of parts) {
+    const match = /^([A-Za-z_]\w*)\s*=\s*(-?\d+(?:\.\d+)?|"[^"\\]*"|'[^'\\]*'|True|False)$/u.exec(part);
+    if (match === null) return undefined;
+    const value = match[2]!;
+    result.push(`${storyNameOf(match[1]!)}=${value === "True" ? "true" : value === "False" ? "false"
+      : value.startsWith("'") ? JSON.stringify(value.slice(1, -1)) : value}`);
+  }
+  return result;
+}
