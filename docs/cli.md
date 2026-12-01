@@ -327,13 +327,15 @@ prismatix validate [project] [options]
 Prints {valid, engineVersion, project, resourceFiles, ...} on stdout when the project is valid;
 diagnostics go to stderr. --target also checks the extensions against a build target, as pack does.
 New Story lines without a save ID are a warning here (and in dev); pack and release need them:
-run prismatix ids --sync --write first. It writes only its Story cache under .prismatix/cache.
+run prismatix ids --sync --write first. --strict-ids makes them an error, as pack does (for CI).
+It writes only its Story cache under .prismatix/cache.
 ```
 
 | Option | Description |
 | --- | --- |
 | `-t, --target <target>` | What to build for (desktop\|android\|ios\|web; default desktop) |
 | `--platform <list>` | With --target desktop: the desktop platforms to check native extensions for (repeatable; needs --target desktop) |
+| `--strict-ids` | Story lines without a saved ID are errors, as in pack and release |
 
 Developer options:
 
@@ -345,6 +347,7 @@ Developer options:
 ```bash
 prismatix validate
 prismatix validate my-game --target android
+prismatix validate my-game --strict-ids
 ```
 
 See also: [dev](#prismatix-dev), [build](#prismatix-build).
@@ -363,7 +366,8 @@ prismatix build [project] --artifact-only [--output <dir>]
 ```text
 Writes a desktop distribution (Player, game content and its libraries) in dist/<project id>; players
 need neither Node.js nor the SDK. --artifact-only writes just the compiled game (default
-.prismatix/build) for a later pack --artifact.
+.prismatix/build) for a later pack --artifact. With --provisional-ids, Story lines without a
+saved ID get temporary ones (a warning) for a Preview; pack refuses that artifact.
 
 With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
 Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
@@ -374,6 +378,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | Option | Description |
 | --- | --- |
 | `--artifact-only` | Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key) |
+| `--provisional-ids` | With --artifact-only: temporary save IDs for unsynced Story lines (development only) (needs --artifact-only) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
@@ -454,6 +459,7 @@ starts one: it exits with 3 instead. --keep-open: closing the window hides the g
 | --- | --- |
 | `--dev` | Fast build for this computer in .prismatix/run; media stays in the project |
 | `--at <scene:line>` | Open the game at a Story position (implies --dev) |
+| `--random-seed <n>` | Start random() and chance() (and extensions' ctx.random) from this seed, for a reproducible run |
 | `--pack-media` | With --dev: pack media into archives as a distribution does |
 | `--prepare` | With --dev: build without starting the game |
 | `--reuse` | With --dev: reload the game a dev run left open instead of starting one |

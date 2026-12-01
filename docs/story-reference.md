@@ -42,7 +42,11 @@ changing declarations; diagnostics name the line and the code (`PXSTORY…`).
 
 An empty line ends speaker scope. Labels use `*name`; each `- text -> label` line is one choice (the long form is `[choice text="看看星星" goto=stars]`), and `[jump finish]` is short for `[jump target=finish]`.
 
-A generated project's adjacent `.pxids.json` keeps save identities without `[id ...]` in the prose. Prose rewrites retain their identities. Added or removed lines are only a warning (`PXSTORY1405`) in `validate` and `dev`, which play them with temporary IDs; before `pack` or `release`, which fail until it is done, review `prismatix ids <project> --sync` and then run `--sync --write`. Removing an old operation requires `--accept-removals` when writing the sidecar, after reviewing old saves and migration. Do not delete the Story's `; @prismatix-ids` marker or the sidecar. Changing routes, resources or variable schemas still requires a deliberate migration test against old saves. Identity stability does not by itself prove compatibility.
+A generated project's adjacent `.pxids.json` keeps save identities without `[id ...]` in the prose. Prose rewrites retain their identities. Added or removed lines are only a warning (`PXSTORY1405`) in `validate` and `dev`, which play them with temporary IDs; before `pack` or `release`, which fail until it is done, review `prismatix ids <project> --sync` and then run `--sync --write`. For CI,
+`prismatix validate --strict-ids` makes them the error `pack` reports; a
+tool previewing the Story (PrismatiX Studio) builds with `build --artifact-only
+--provisional-ids`, whose artifact `pack` and `create-overlay` refuse
+(`PXCLI1150`). Removing an old operation requires `--accept-removals` when writing the sidecar, after reviewing old saves and migration. Do not delete the Story's `; @prismatix-ids` marker or the sidecar. Changing routes, resources or variable schemas still requires a deliberate migration test against old saves. Identity stability does not by itself prove compatibility.
 
 ## Keeping saves working while you edit
 
@@ -804,8 +808,81 @@ creating:
 [endif]
 ```
 
-`[set]` takes a value, not a calculation: `[set affection=3]`. To count up or
-down, use `[add affection 1]` or `[add affection -1]`.
+`[set]` stores a value or a calculation. After `=` comes either a value
+(`[set affection=3]`, `[set route="aoi"]`) or an expression in the grammar
+conditions use:
+
+```pxstory
+[var gold=100]
+[var price=30]
+[var hero="湊"]
+[var title=""]
+[var rich=false]
+[set gold = gold - price * 2]
+[set title = hero + "さん"]
+[set rich = gold >= 1000]
+[set gold = max(gold, 0)]
+```
+
+- `+ - * / %`, comparisons, `&& || !` and parentheses work as in `[if]`;
+  `+` also joins text. Write spaces around `-`: a variable name may contain
+  `-`, so `gold-1` is one (unknown) name.
+- The result must fit the variable: `PXSTORY1123` otherwise. `/` always
+  gives a fraction, so an integer variable needs `round()`, `floor()` or
+  `ceil()` around a division (`[set half = floor(gold / 2)]`). A division by
+  a literal `0` is `PXSTORY1254`, like any other expression mistake.
+- When the Player meets a calculation that fails (a variable whose type the
+  compiler could not see, a division by zero at run time), it logs
+  `PXVM7603` and leaves the variable unchanged. An integer variable takes a
+  whole result such as `4.0` as `4` and refuses `2.5`.
+- One word after `=` that the variable's type accepts is still a plain value,
+  exactly as before: `[set route=common]` stores the text `common`. When
+  that word names a variable, `validate` warns (`PXSTORY1255`); write
+  `[set route = (common)]` to copy the variable, or quote the text.
+  `[set title=]` stores the empty text.
+- One `[set]` sets one variable to one value. Words left over are an error
+  (`PXSTORY1254`) instead of being dropped: quote text with spaces (`[set
+  title="Hello World"]`), give a second variable its own `[set]`, and write
+  `scope=` on the `[var]` declaration.
+- To count up or down, `[add affection 1]` or `[add affection -1]` still
+  works.
+
+#### Functions and random numbers
+
+Expressions, in `[set]`, `[if]`, `[elseif]` and choice conditions, may call
+these functions:
+
+| Function | Gives |
+| --- | --- |
+| `random(min, max)` | a whole number from `min` to `max`, both included: `random(1, 6)` is a die |
+| `chance(percent)` | `true` that percentage of the time: `chance(30)` |
+| `min(a, b, ...)`, `max(a, b, ...)` | the smallest or largest of two or more numbers |
+| `abs(x)` | `x` without its sign |
+| `floor(x)`, `ceil(x)`, `round(x)` | a whole number: down, up, or to the nearest (halves away from 0, `round(2.5)` is 3) |
+
+```pxstory
+[set dice = random(1, 6)]
+[if chance(20)]
+黒猫が横切った。
+[endif]
+[choice]
+- 宝箱を開ける -> chest if random(1, 10) > 3
+[endchoice]
+```
+
+Random numbers come from the game's own generator, which is saved with the
+game and taken back by rollback: rolling back past a `[set dice =
+random(1, 6)]` and reading on gives the same number, and so does loading a
+save. A Story that calls `random()` or `chance()` saves the generator from
+the start, so even a save made before the first draw goes on with the same
+numbers. A new game starts the generator from a fresh seed; set the
+environment variable `PRISMATIX_RANDOM_SEED` to a number (or `prismatix run
+--random-seed <n>`) for the same numbers in every run, in QA journeys, Play
+from here and the Preview hosts. A whole-number calculation that would pass
+±9223372036854775807 fails (`PXEXPR7207` at run time, `PXSTORY1254` when the
+compiler sees it), and so does a whole-number literal past 9007199254740991.
+An unknown function
+or a wrong number of arguments is `PXSTORY1133` (`PXSTORY1254` in `[set]`).
 
 A variable a Story reads (in `[if]`, a choice `if=` or `{name}`) that no
 `[set]`, `[add]`, `[input]` or screen ever sets is the warning `PXBUILD1141`:
@@ -896,6 +973,116 @@ ring in the `focus` colour) and `color` its text, placeholder and caret.
 - Block mistakes: a line that is not an option is `PXSTORY1240`, a missing
   `[endchoice]` (or one without a block) is `PXSTORY1241`, and an empty block
   is `PXSTORY1242`.
+
+#### Loops: `[while]`
+
+`[while <condition>]` runs the lines up to its `[endwhile]` again and again
+while the condition holds. `[break]` leaves the loop at once and
+`[continue]` goes back to the condition:
+
+```pxstory
+[var tries=0]
+[var found=false]
+[while tries < 3 && !found]
+[add tries 1]
+@guide 探してみる…（{tries}回目）
+[set found = chance(40)]
+[endwhile]
+[if !found]
+見つからなかった。
+[endif]
+```
+
+- The condition is the one `[if]` takes. A loop may hold any lines,
+  choices, `[if]` blocks and other loops; `[break]` and `[continue]` act on
+  the innermost loop, also from inside an `[if]`.
+- It compiles to the same labels, conditions and jumps `[if]` and `[jump]`
+  use, so it needs no newer Player, and every line inside it keeps its own
+  save identity like any other line.
+- A loop that goes round a million steps without showing a line, a choice or
+  a `[wait]` is stopped by the Player (`PXRUNTIME7311`), which names the
+  loop's `[while]` line. `validate` warns (`PXSTORY1293`) when nothing in a
+  loop changes a variable its condition reads and nothing leaves it, since
+  such a loop never ends once it starts.
+- A missing `[endwhile]` (or one without a `[while]`, or crossing an
+  `[if]`, including an `[else]` or `[elseif]` inside the loop for an `[if]`
+  opened before it) is `PXSTORY1290`; `[break]` or `[continue]` outside a loop is
+  `PXSTORY1292`; a bad condition is `PXSTORY1133`.
+
+#### Greyed-out options
+
+An option whose condition ends with `else disabled` is shown greyed out
+instead of hidden while the condition is false, with an optional reason:
+
+```pxstory
+[choice]
+- 告白する -> confess if affection > 3 else disabled "もう少し仲良くなってから"
+- 一緒に帰る -> walk
+[endchoice]
+```
+
+- The long form is `[choice text=告白する goto=confess if="affection > 3"
+  else=disabled reason="..."]`; `else=hide` (the default) hides it as before.
+  The reason may show variables (`{name}`).
+- The player sees the option but cannot pick it: clicks, keys and gamepad
+  focus pass it by. The stock choice bar shows the reason after the text; a
+  HUD's own choice template gets `enabled`, `disabled` and `reason` for each
+  item (UI reference, Where choices appear).
+- When every option is hidden or greyed out, an untimed choice is passed by
+  and the Story goes on after it, as it always has; `validate` warns
+  (`PXSTORY1249`) about a choice whose every option can be greyed out. A
+  timed choice stays up with its countdown and then follows its `default`.
+- `else` without `if`, an `else` other than `disabled`/`hide`, or a `reason`
+  without `else=disabled` is `PXSTORY1248`. A Player from before this feature
+  hides such an option instead.
+
+#### Timed choices
+
+`duration=` on the block's `[choice]` line gives the player that long to
+choose; `default=` says what happens when time runs out: an option number
+(1 is the first) taken as if the player had picked it, or a label to go to
+without choosing:
+
+```pxstory
+[choice duration=5s default=2]
+- 手を伸ばす -> reach
+- 何もしない -> freeze
+[endchoice]
+
+[choice duration=8s default=too_late]
+- 「待って！」 -> wait
+- 見送る -> leave
+[endchoice]
+```
+
+- `duration` is 500ms to 600s. A timed choice needs `default=`
+  (`PXSTORY1247`, also for an option number the choice does not have or an
+  unknown label); `duration` and `default` go on the block line, or on the
+  first `[choice text=...]` of the long form (`PXSTORY1246`).
+- If the default option is hidden or greyed out when time runs out, nothing
+  is chosen and the Story goes on after the choice, so waiting never gets
+  past an option's condition; `validate` warns (`PXSTORY1284`) when
+  `default=<n>` names an option with `if`. A `default=<label>` always goes
+  to its label.
+- The time counts only while the story itself runs: it stops while a menu,
+  the backlog or a confirmation is open, while the game window is not in
+  front and while a phone or tablet app is in the background, so a player
+  who switches away never comes back to a choice made for them. A frame
+  never counts more than a quarter of a second, so a stall cannot run it
+  out. Skip and auto stop at a timed choice as at any choice, and the
+  countdown runs at its normal speed. Rollback and seeking never run it out.
+- A save made while it is up (the choice autosave, for one) keeps the time it
+  had left. Loading it gives the player at least 1.5 s, and the frame the
+  load took is not counted. After a game update the default label is read
+  again from the Story; if it is gone, the choice waits without a countdown.
+- Each `[choice]` block is its own choice, also when only a label stands
+  between two blocks.
+- Players who need more time can turn timed choices off in the settings
+  (`settings.timedChoices`, the stock Config screen's 限時選項 box): the
+  choice then waits like any other.
+- The HUD shows a countdown from `dialogue.choiceTimed`,
+  `dialogue.choiceTimeLeft` (1 down to 0) and `dialogue.choiceSecondsLeft`;
+  the stock HUD draws a thin bar above the options (UI reference).
 
 ## Scenes and the story index
 
@@ -1403,7 +1590,8 @@ Each command has a `family` (`text`, `stage`, `audio`, `flow`, `effect`,
 `closes` on their end tags), and its parameters. A parameter has a value
 `kind` (an asset category, a resource with extensions, a character,
 expression, stage position, label, scene, duration with `minMs`/`maxMs`,
-number or integer with its range, boolean, enum, colour, condition, variable,
+number or integer with its range, boolean, enum, colour, condition, formula (a
+`[set]` value or calculation, with the functions it may call), variable,
 text, `x,y` pair, easing name, image layer, UI route or identifier), its
 `default`, `aliases` such as `goto` for `target`, and `requires`/`conflicts`
 with other arguments. `positional` says where the short form writes it

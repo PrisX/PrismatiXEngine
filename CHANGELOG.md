@@ -409,6 +409,83 @@ The packages always carry the same version and pin each other exactly.
   sleeping off for a run (docs/shipping.md, Frame rate and power). An idle
   Starter title or dialogue line went from 5-11% of a core to under 1%.
 
+- `[set]` calculates: `[set gold = gold - price * 2]`, `[set title = hero +
+  "さん"]`, in the grammar `[if]` uses. The result is checked against the
+  variable's type (`PXSTORY1123`, with a `round()`/`floor()` hint for a
+  division into an integer); other mistakes are `PXSTORY1254`. One word the
+  type accepts still compiles to the same plain value as before (a word that
+  names a variable warns, `PXSTORY1255`), so existing Stories keep their IR.
+  The Runtime IR carries it as the `setVariable` argument `expression`; the
+  Player logs `PXVM7603` and leaves the variable unchanged when a calculation
+  fails at run time. Words left over after the value (`[set x=1 y=2]`,
+  `[set title=Hello World]`), which were silently dropped, are now an error
+  with a hint. `storyCommandSchema()` describes the value as kind
+  `formula` (docs/story-reference.md, Variables and conditions).
+- Functions in Story expressions: `random(min, max)`, `chance(percent)`,
+  `min`, `max`, `abs`, `floor`, `ceil` and `round`, in `[set]`, `[if]`,
+  `[elseif]` and choice conditions. Random numbers come from the Story's own
+  generator (SplitMix64, like an extension's `ctx.random`), which saves and
+  rollback checkpoints keep from the start in a Story that calls `random()`
+  or `chance()` (other Stories keep saving the same bytes), so rolling back
+  and reading on, or loading, gives the same numbers. `PRISMATIX_RANDOM_SEED`
+  (or `prismatix run --random-seed <n>`) seeds it, and extensions'
+  `ctx.random`, for reproducible QA, Play from here and Preview runs. Whole-
+  number arithmetic is checked: overflow is `PXEXPR7207` at run time and a
+  compile error when the compiler sees it. `storyExpressionFunctions` lists
+  the names for editors.
+- Timed choices: `[choice duration=5s default=2]` (or `default=<label>`)
+  takes option 2, or goes to the label, when time runs out; a default option
+  that is hidden or greyed out then is not taken and the Story goes on after
+  the choice (`PXSTORY1284` warns). The countdown stops while a menu, the
+  backlog or a dialog is open, while the window is not in front and while a
+  mobile app is in the background, never runs out during rollback or a seek,
+  and is saved with the choice (a load gives at least 1.5 s). HUDs read
+  `dialogue.choiceTimed`, `dialogue.choiceTimeLeft`,
+  `dialogue.choiceTimePercent` and `dialogue.choiceSecondsLeft`; the stock HUD
+  draws a bar (`ChoiceTimer`), and a `ProgressBar` takes its track and fill
+  colours from `background` and `focus`. Extensions see `disabled`,
+  `reason`, `timed`, `timeLeftMs` and `timeTotalMs` on `ctx.session.choices()`.
+  The Preview records a timed-out choice as `-1` in its branch path, refuses
+  greyed-out options (`PXPREVIEW1005`) and draws both like the Player. Each
+  `[choice]` block is now its own choice also when a label stands between two.
+  A new accessibility setting, `settings.timedChoices` (`set.timedchoices.*`,
+  a check box on the stock Config screen, `timedChoices` for scripts), lets
+  players turn timed choices off. Mistakes are `PXSTORY1246`/`PXSTORY1247`
+  (docs/story-reference.md, Timed choices).
+- Greyed-out options: `- text -> label if <condition> else disabled "reason"`
+  (long form `else=disabled reason=...`) shows the option greyed out and
+  unselectable while the condition is false. Items of `dialogue.choices` gain
+  `enabled`, `disabled` and `reason`; the stock choice bar shows the reason
+  and focus skips the option. When every option is hidden or greyed out the
+  Story goes on after the choice; `validate` warns about such a choice
+  (`PXSTORY1249`) and reports misuse (`PXSTORY1248`). The CST's
+  `StoryChoiceOption` gains `disabled`/`reason` and `StoryChoiceBlock` the
+  header's `args`.
+- Loops: `[while <condition>] ... [endwhile]`, with `[break]` and
+  `[continue]`. They compile to the label, condition and jump operations
+  `[if]` and `[jump]` already use, so they need no newer Player, and lines
+  inside keep their save identities. An endless loop is stopped as before
+  (`PXRUNTIME7311`), now naming the loop's `[while]` line; `validate` warns
+  about a loop whose condition nothing inside it changes (`PXSTORY1293`).
+  Mistakes are `PXSTORY1290` (also an `[else]`/`[elseif]` inside a loop for
+  an `[if]` opened before it) and `PXSTORY1292` (docs/story-reference.md,
+  Loops). A seek or Play from here through a long loop no longer gives up.
+- `prismatix validate --strict-ids` reports Story lines without a saved ID as
+  errors, as `pack` does, for CI. `prismatix build --artifact-only
+  --provisional-ids` gives them temporary IDs (a `PXSTORY1405` warning) for a
+  Preview build; the artifact carries `Runtime/provisional-ids.json`, and
+  `pack --artifact` and `create-overlay --artifact` refuse it (`PXCLI1150`).
+  The flag needs `--artifact-only`.
+- The Player's own notices and stock labels (`player.saveUpdated`,
+  `player.saveResumedEarlier`, `player.saveRestoredPrevious`,
+  `player.profileRestoredPrevious`, the backlog, gallery, save-slot and
+  settings-preview strings) come in Traditional Chinese, Simplified Chinese,
+  Japanese and English, chosen by the active locale's language, so a game
+  whose locales leave `strings` empty no longer shows English notices to
+  Chinese or Japanese players (or Chinese labels to English ones). A locale's
+  own `strings` still win (docs/ui-reference.md). Chinese is read as CLDR
+  does: the script subtag first (`zh-Hans-TW` is Simplified), then the region.
+
 ### Changed
 
 - Text without an outline or effects is drawn from a glyph atlas: each glyph is

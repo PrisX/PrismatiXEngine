@@ -329,6 +329,44 @@ near is controlled the same way: put an invisible control named `DockArea` in
 the HUD. The older `player.choiceLayout` and `player.dockArea` settings still
 work, and `validate` suggests moving them.
 
+Each item of `dialogue.choices` has `key`, `text`, `rect`, and for a Story
+option written `else disabled` (greyed out while its condition is false)
+`enabled: false`, `disabled: true` and its `reason` (`""` without one). Bind
+the template's button to them; a disabled control takes no clicks and
+keyboard and gamepad focus skip it:
+
+```tsx
+<Button name="ChoiceButton" bind={{text: "item.text", enabled: "item.enabled"}}
+  action={actions.choice.select("$key")} position={[0, 0]} size={[960, 72]}
+  style={{disabledOpacity: 0.45}} />
+<Text name="ChoiceReason" bind={{text: "item.reason", visible: "item.disabled"}}
+  position={[0, 72]} size={[960, 28]} fontSize={18} />
+```
+
+A timed choice (`[choice duration=5s default=1]`) publishes
+`dialogue.choiceTimed` (true while one is up and counting),
+`dialogue.choiceTimeLeft` (the share of its time left, 1 down to 0), the same
+as `dialogue.choiceTimePercent` (100 down to 0, the range a `ProgressBar`
+shows) and `dialogue.choiceSecondsLeft` (whole seconds, rounded up). The countdown stops
+while a menu, the backlog or a dialog is open, while the window is not in
+front and while a mobile app is in the background. The stock HUD draws a
+`ProgressBar` named `ChoiceTimer` above the options (a `ProgressBar` draws
+its track in the `background` colour and its fill in the `focus` colour); in
+your own HUD:
+
+```tsx
+<Control name="ChoiceTimer" runtimeType="ProgressBar" visibleWhen="dialogue.choiceTimed"
+  bind={{value: "dialogue.choiceTimePercent"}} position={[480, 600]} size={[960, 6]}
+  style={{background: "#00000080", focus: "#FFFFFFE6"}} />
+<Text name="ChoiceSeconds" visibleWhen="dialogue.choiceTimed"
+  bind={{text: "dialogue.choiceSecondsLeft"}} position={[1450, 590]} size={[60, 28]} />
+```
+
+`settings.timedChoices` is the player's setting (true unless turned off);
+`set.timedchoices.value`, `.on` and `.off` change it, and the stock Config
+screen has a check box for it (`TimedChoices`). Turned off, timed choices
+wait like any other, for players who need more time to read.
+
 ### Screens that change with progress
 
 Title buttons that unlock as the player clears routes are rules over the
@@ -492,18 +530,35 @@ A failed operation shows `saveLoad.error.visible`.
 
 When a game update changed the Story since a save was made, loading it shows
 a short message in `notice.text` (and, on a HUD with a `NoticePanel`, in its
-`ChapterNotice` label for a few seconds). The locale strings
-`player.saveResumedEarlier` (the save continues a little earlier) and
-`player.saveUpdated` (it continues at its line, but an image or sound it
-showed is gone) replace the English wording.
+`ChapterNotice` label for a few seconds): `player.saveResumedEarlier` when
+the save continues a little earlier, `player.saveUpdated` when it continues
+at its line but an image or sound it showed is gone. The same notice tells
+the player when a damaged file was replaced by its previous version (see
+[user data](shipping.md#packaged-player-user-data)):
+`player.saveRestoredPrevious` for a save and `player.profileRestoredPrevious`
+for the game progress.
 
-The same notice tells the player when a damaged file was replaced by its
-previous version (see [user data](shipping.md#packaged-player-user-data)):
-`player.saveRestoredPrevious` for a save ("This save was damaged. Its
-previous version was loaded.") and `player.profileRestoredPrevious` for the
-game progress ("Your game progress was damaged. Its previous version was
-loaded."). Like the strings above, they are optional; a locale that leaves
-them out shows the English wording.
+The Player has its own wording for these and for the other text it shows
+itself, in Traditional Chinese, Simplified Chinese, Japanese and English,
+picked by the active locale's language (`zh-TW`, `zh-HK`, `zh-Hant`: 繁體;
+other `zh`: 简体; `ja`: 日本語; anything else: English). A locale's own
+`strings` entry with the same key replaces it:
+
+| Key | Shown | English wording |
+| --- | --- | --- |
+| `player.saveUpdated` | loading a save the update changed at its line | The game was updated after this save. Parts of the scene may look different. |
+| `player.saveResumedEarlier` | loading a save that continues earlier | The game was updated after this save. The story picks up a little earlier. |
+| `player.saveRestoredPrevious` | a damaged save replaced by its previous version | This save was damaged, so its previous version was loaded. |
+| `player.profileRestoredPrevious` | damaged game progress replaced likewise | Your game progress was damaged, so its previous version was loaded. |
+| `player.backlog.choice` | the speaker of a choice in the backlog | ▶ Choice |
+| `player.backlog.replayVoice` | the stock backlog's voice button | ♪ Replay voice |
+| `player.gallery.locked`, `player.gallery.unlocked`, `player.gallery.lockedTitle` | stock gallery items | Locked, Unlocked, ??? |
+| `player.save.untitled` | a save slot without a chapter | Untitled |
+| `player.settings.preview` | the settings screen's sample line | Text appears at this speed, and auto mode waits this long at the end of a line. |
+
+```json
+{"strings": {"player.saveResumedEarlier": "物語が更新されたため、少し前から再開します。"}}
+```
 
 ## Sound settings
 

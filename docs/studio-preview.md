@@ -85,6 +85,10 @@ Preview protocol (`Engine/Preview/PreviewProtocol.h`):
    `continue`, `advance`, `selectChoice`, `input` (`pointerClick` in logical
    coordinates; the pointer hovers for one frame before it presses, as a mouse
    does) and the rest of the commands in `PreviewWasm/WasmPreviewControl.cpp`.
+   A `branchPath` lists the option chosen at each choice; `-1` stands for a
+   timed choice (`[choice duration=...]`) that ran out, which checkpoints
+   record the same way. `selectChoice` refuses a greyed-out option
+   (`PXPREVIEW1005`).
 4. `px_preview_drain_events` after each call: `state`, `runtimeFocus`,
    `diagnostics`, `output`, `debug`, `crashed`.
 
