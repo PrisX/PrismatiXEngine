@@ -288,6 +288,8 @@ Convert another engine's game or a writers' Markdown draft into Story.
 ```text
 prismatix import artemis <extracted-game> [project] [--config <file>] [--long-forms]
 prismatix import screenplay <draft.md | https://...> [project] [--config <file>]
+prismatix import kag <data-folder> [project] [--config <file>] [--encoding <name>]
+prismatix import renpy <game-folder> [project] [--config <file>]
 ```
 
 ```text
@@ -303,17 +305,28 @@ screenplay: a heading per scene, a speaker tag before what someone says, ~~cut p
 Names map to character aliases and staging is inserted before the line whose text it names; both
 come from <project>/screenplay-import.json. Each scene ends with [jump scene=next]. Re-import after
 the writers edit the draft: a save on an unchanged line keeps resuming.
+
+kag: <data-folder> is a KiriKiri game's extracted data folder (scenario/*.ks, bgimage/, fgimage/,
+bgm/, ...). Scripts may be Shift_JIS, UTF-8 or UTF-16; --encoding overrides the guess. Macros are
+expanded, the media the scripts name are copied to Assets/KAG, speakers become characters.
+renpy: <game-folder> is a Ren'Py project's game/ folder with its .rpy sources (no .rpyc or .rpa).
+Labels, menus, characters, images, audio and tl/<language> translations become scenes and locales.
+Both keep TJS/Python they cannot translate as marked comments and list it, with approximations and
+missing or unreadable media, in the conversion report. Settings: <project>/<format>-import.json.
 ```
 
 | Subcommand | What it does |
 | --- | --- |
 | `artemis <extracted-game> [project]` | Convert an extracted Artemis game |
 | `screenplay <draft> [project]` | Turn a writers' Markdown draft into scenes |
+| `kag <data-folder> [project]` | Convert a KiriKiri KAG3 game's scenarios and media |
+| `renpy <game-folder> [project]` | Convert a Ren'Py game's .rpy scripts, images and translations |
 
 | Option | Description |
 | --- | --- |
 | `--config <file>` | Import settings (default <project>/<format>-import.json) |
 | `--long-forms` | artemis: spell every command argument by name |
+| `--encoding <name>` | kag: script encoding (shift_jis, utf-8, utf-16le; default: detected) |
 
 ### prismatix validate
 

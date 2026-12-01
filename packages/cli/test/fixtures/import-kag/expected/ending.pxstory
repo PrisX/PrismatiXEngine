@@ -1,0 +1,12 @@
+; @prismatix-ids
+; Imported from scenario/ending.ks by prismatix import kag; untranslated parts stay in comments.
+[var sf_cleared=false scope=profile]
+[var tf_temp=0]
+*end
+[chapter 終章]
+[bgm.stop]
+[set sf_cleared=true]
+[set tf_temp=3]
+[bg room transition=false]
+The end.
+[jump start scene=first]

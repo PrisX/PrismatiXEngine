@@ -1,0 +1,43 @@
+; @prismatix-ids
+; Imported from game/ending.rpy by prismatix import renpy; untranslated parts stay in comments.
+[var count=0]
+[var met_taro=false]
+[var persistent_seen_end=false scope=profile]
+[var points=0]
+*finale
+[set count=0]
+*while1
+[if count < 3]
+[add count 1]
+[jump while1]
+[endif]
+[if points >= 3]
+A good ending.
+[elseif met_taro && !persistent_seen_end]
+A friendly ending.
+[else]
+A quiet ending.
+[endif]
+[set persistent_seen_end=true]
+; RENPY UNTRANSLATED python (game/ending.rpy:12-12) — Python not a simple assignment; never run:
+; |     $ renpy.notify("The end")
+; RENPY UNTRANSLATED python (game/ending.rpy:13-15) — a Python block; never run:
+; |     python:
+; |         import random
+; |         roll = random.randint(1, 6)
+; RENPY UNTRANSLATED screen (game/ending.rpy:16-16) — a screen or layer statement; never run:
+; |     show screen credits_overlay
+[bgm.stop 2000ms]
+[hud false]
+; RENPY pause — a click wait without text has no Story equivalent (game/ending.rpy:19)
+[hud true]
+[ruby=おわ]終[/ruby]り
+[return]
+[end]
+; RENPY UNTRANSLATED screen (game/ending.rpy:24-25) — a screen in screen language; rebuild it as a TSX screen; never run:
+; | screen credits_overlay():
+; |     text "Thanks"
+; RENPY UNTRANSLATED transform (game/ending.rpy:27-29) — an ATL transform; never run:
+; | transform wobble:
+; |     xoffset 0
+; |     linear 0.5 xoffset 10

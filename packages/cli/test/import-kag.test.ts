@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {dirname, join} from "node:path";
+import test from "node:test";
+import {fileURLToPath} from "node:url";
+
+import {runCommand} from "../src/api.js";
+import {ExpressionWriter, parseForeignAssignment, parseForeignExpression, VariableTable} from "../src/importers/foreign/expression.js";
+import {decodeScript} from "../src/importers/foreign/text-decode.js";
+import {parseKagImportConfig} from "../src/importers/kag/config.js";
+import {importKag} from "../src/importers/kag/index.js";
+import {parseKag} from "../src/importers/kag/parser.js";
+
+// An original fixture game (no other game's script or assets): four
+// scenarios in four encodings covering text, macros, layers, sound,
+// choices, conditions, script blocks and media problems.
+const fixture = fileURLToPath(new URL("../../test/fixtures/import-kag/", import.meta.url));
+const scenes = ["first", "macro", "prologue", "ending"];
+const update = process.env.PRISMATIX_UPDATE_GOLDENS === "1";
+
+async function project(): Promise<{root: string; data: string; project: string}> {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-kag-"));
+  const data = join(root, "data");
+  await cp(join(fixture, "data"), data, {recursive: true});
+  const target = join(root, "game");
+  await mkdir(target);
+  await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "KAG Fixture", id: "kag-fixture",
+    defaultLocale: "ja-JP", resolution: {width: 1280, height: 720}}));
+  await writeFile(join(target, "kag-import.json"), await readFile(join(fixture, "kag-import.json")));
+  return {root, data, project: target};
+}
+
+const read = (root: string, path: string) => readFile(join(root, path), "utf8").then((text) => text.replace(/\r\n/gu, "\n"));
+
+test("KAG scenarios parse into tags, text, labels, macros and kept script blocks", () => {
+  const parsed = parseKag([
+    "; a comment",
+    "*top|The title",
+    "\t@image storage=bg01 layer=base",
+    "Hello [[world][r]next[font size=30 color=\"0xff0000\"][l]",
+    "[macro name=greet][ch text=%who|you][endmacro]",
+    "[iscript]",
+    "var x = [1, 2];",
+    "[endscript]",
+    "[link target=*a exp=\"f.x = 1\"]Go[endlink]",
+  ].join("\r\n"), "a.ks");
+  assert.deepEqual(parsed.macros.map((macro) => [macro.name, macro.body.map((token) => token.kind)]), [["greet", ["tag"]]]);
+  const shape = parsed.tokens.filter((token) => token.kind !== "eol").map((token) =>
+    token.kind === "tag" ? `[${token.name} ${token.attributes.map((item) => `${item.name}=${String(item.value)}`).join(" ")}]`
+      : token.kind === "text" ? token.text : token.kind === "label" ? `*${token.name}|${token.title}`
+        : token.kind === "script" ? `script:${token.lines.join("/")}` : `;${token.text}`);
+  assert.deepEqual(shape, ["; a comment", "*top|The title", "[image storage=bg01 layer=base]", "Hello [world]",
+    "[r ]", "next", "[font size=30 color=0xff0000]", "[l ]", "[iscript ]", "script:var x = [1, 2];",
+    "[link target=*a exp=f.x = 1]", "Go", "[endlink ]"]);
+  assert.throws(() => parseKag("[macro name=x]\nnever closed\n", "b.ks"), /without \[endmacro\]/u);
+});
+
+test("script encodings are detected, and an explicit one wins", () => {
+  const text = "こんにちは[p]";
+  assert.equal(decodeScript(Buffer.from(`﻿${text}`, "utf8")).encoding, "utf-8");
+  assert.deepEqual(decodeScript(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")])),
+    {text, encoding: "utf-16le"});
+  assert.equal(decodeScript(Buffer.from(text, "utf16le")).encoding, "utf-16le");
+  // こんにちは in Shift_JIS.
+  const sjis = Buffer.from([0x82, 0xb1, 0x82, 0xf1, 0x82, 0xc9, 0x82, 0xbf, 0x82, 0xcd]);
+  assert.deepEqual(decodeScript(sjis), {text: "こんにちは", encoding: "shift_jis"});
+  assert.equal(decodeScript(Buffer.from("plain ascii", "utf8"), "sjis").encoding, "shift_jis");
+  assert.throws(() => decodeScript(sjis, "klingon"), /Unknown text encoding/u);
+});
+
+test("TJS conditions and assignments translate with settled types or are refused", () => {
+  const table = new VariableTable();
+  const names = (name: string) => /^f\.(\w+)$/u.test(name) ? {name: `f_${name.slice(2)}`} : {error: `${name} is engine state`};
+  const flag = parseForeignAssignment("f.flag = true", "tjs", names);
+  table.noteAssignment(flag);
+  const count = parseForeignAssignment("f.count++", "tjs", names);
+  table.noteAssignment(count);
+  const condition = parseForeignExpression("f.count === 2 && !f.flag || f.other", "tjs", names);
+  table.noteExpression(condition);
+  table.freeze();
+  const writer = new ExpressionWriter(table);
+  assert.equal(writer.condition(condition), "f_count == 2 && !f_flag || f_other != 0");
+  assert.equal(table.declaration("f_flag"), "[var f_flag=false]");
+  assert.deepEqual([count.op, count.value], ["+=", {kind: "literal", value: 1}]);
+  assert.throws(() => parseForeignExpression("kag.fore.base", "tjs", names), /engine state/u);
+  assert.throws(() => parseForeignExpression("Math.random() > 0.5", "tjs", names), /engine state|call/u);
+  assert.throws(() => parseForeignExpression("f.a ? 1 : 2", "tjs", names), /no Story equivalent/u);
+});
+
+test("import config is validated", () => {
+  assert.throws(() => parseKagImportConfig({lineBreaks: "keep"}), /lineBreaks/u);
+  assert.throws(() => parseKagImportConfig({speakers: {"太郎": "not an alias!"}}), /stable identifier/u);
+  assert.throws(() => parseKagImportConfig({bogus: 1}), /bogus is not a known setting/u);
+  assert.throws(() => parseKagImportConfig({voiceBuffers: [-1]}), /voiceBuffers/u);
+  const config = parseKagImportConfig({nameTags: {NM: "T"}});
+  assert.equal(config.nameTags.get("nm"), "t");
+  assert.equal(config.assets, "Assets/KAG");
+});
+
+test("import kag writes the golden Story, characters, media and report, and the project validates", async () => {
+  const {root, data, project: target} = await project();
+  try {
+    const summary = await importKag({data, project: target});
+    assert.deepEqual(summary.encodings, {"utf-8": 2, "utf-16le": 1, "shift_jis": 1});
+    assert.equal(summary.scenes, 4);
+    for (const scene of scenes) {
+      const actual = await read(target, `Story/ja-JP/${scene}.pxstory`);
+      const golden = join(fixture, "expected", `${scene}.pxstory`);
+      if (update) { await mkdir(dirname(golden), {recursive: true}); await writeFile(golden, actual); }
+      assert.equal(actual, (await readFile(golden, "utf8")).replace(/\r\n/gu, "\n"), `${scene}.pxstory differs from its golden`);
+    }
+    const manifest = JSON.parse(await read(target, "prismatix.json")) as
+      {characters: {alias: string; displayName: string}[]; storyAssets: Record<string, string[]>};
+    assert.deepEqual(manifest.characters.map((entry) => [entry.alias, entry.displayName]), [["aoi", "葵"], ["hinata", "陽太"]]);
+    assert.deepEqual(manifest.storyAssets.rule, ["Assets/KAG/_rules", "Assets/KAG/rule"]);
+    const aoi = JSON.parse(await read(target, "Characters/aoi.pxcharacter")) as {expressions: {aliases: string[]; assetPath: string}[]};
+    assert.deepEqual(aoi.expressions.map((item) => [item.aliases[0], item.assetPath]),
+      [["sad", "Assets/KAG/fgimage/ch_aoi_sad.png"], ["smile", "Assets/KAG/fgimage/ch_aoi_smile.png"]]);
+    const report = JSON.parse(await read(target, "docs/conversion-report.json")) as {
+      untranslated: {total: number; blocks: {kind: string; at: string}[]}; unsupported: Record<string, {count: number}>;
+      missingAssets: Record<string, unknown>; assetsToConvert: Record<string, {count: number; files: string[]}>;
+      approximated: Record<string, {at: string[]}>; converted: Record<string, number>};
+    assert.deepEqual(report.untranslated.blocks.map((block) => [block.kind, block.at]), [["iscript", "scenario/prologue.ks:45"]]);
+    assert.deepEqual(Object.keys(report.unsupported), ["sparkle"]);
+    assert.deepEqual(Object.keys(report.missingAssets), ["missingbg"]);
+    assert.deepEqual(report.assetsToConvert[".tlg"]?.files, ["bgimage/old.tlg"]);
+    for (const key of ["trans.scroll", "move.path", "text.clickWaitInPage", "variable.tf"])
+      assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
+    assert.equal(report.converted.macroCall, 2);
+
+    const validated = await runCommand(["validate", "--json"], {cwd: target});
+    assert.equal(validated.exitCode, 0, validated.stderr);
+
+    // A second import changes nothing; an edited scenario keeps the IDs of its unchanged lines.
+    const again = await importKag({data, project: target});
+    assert.equal(again.storyFilesWritten, 0);
+    const mapPath = "Story/ja-JP/ending.pxstory.pxids.json";
+    const before = JSON.parse(await read(target, mapPath)) as {entries: {sourceId: string}[]};
+    const ending = join(data, "scenario", "ending.ks");
+    await writeFile(ending, (await readFile(ending, "utf8")).replace("The end.[p]", "A new line.[p]\nThe end.[p]"));
+    const edited = await importKag({data, project: target});
+    assert.deepEqual(edited.regeneratedIdentities, []);
+    const after = JSON.parse(await read(target, mapPath)) as {entries: {sourceId: string}[]};
+    assert.equal(after.entries.length, before.entries.length + 1);
+    const kept = new Set(after.entries.map((entry) => entry.sourceId));
+    assert.ok(before.entries.every((entry) => kept.has(entry.sourceId)));
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("prismatix import kag runs from the command line and refuses an unknown encoding", async () => {
+  const {root, data, project: target} = await project();
+  try {
+    const result = await runCommand(["import", "kag", data, target, "--json"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal((JSON.parse(result.stdout) as {imported: string; scenes: number}).scenes, 4);
+    const refused = await runCommand(["import", "kag", data, target, "--encoding", "klingon", "--json"]);
+    assert.equal(refused.exitCode, 1);
+    assert.match(refused.stderr, /Unknown text encoding/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});

@@ -1407,6 +1407,101 @@ with an earlier import still load. The output uses the short Story forms; pass
 `--long-forms` to spell every argument by name. The importer does not copy the
 original media into the project.
 
+### KiriKiri (KAG3) games
+
+<!-- doc-test: skip — needs a KAG game's extracted data folder -->
+```bash
+prismatix import kag ~/extracted/mygame/data my-game
+```
+
+`<data-folder>` is the game's data folder after you have extracted it
+(`scenario/*.ks`, `bgimage/`, `fgimage/`, `bgm/`, ...); the importer reads no
+`.xp3` archive. Scenarios may be Shift_JIS, UTF-8 or UTF-16 (detected per
+file; `--encoding` or `"encoding"` forces one). Each `.ks` becomes a scene in
+the chapter `kag` (`first.ks` is the entry), and the media the scripts name are
+copied to `Assets/KAG` with the game's folder layout and short Story names.
+
+- **Converts**: text with `[r]`, `[l]`, `[p]`, `[cm]`, `[er]`, `[ruby]`,
+  `[font]` (size, colour, bold, italic), `[emb]` of a variable, `[nowait]`;
+  labels (`*label|title` adds `[chapter title]`); `jump`/`call`/`return`;
+  `link`...`endlink` and `button` followed by `[s]` as a `[choice]` (a link's
+  `exp` runs on a small label before the jump, its `cond` hides the option);
+  `if`/`elsif`/`else`/`endif`, `ignore` and `cond=` on any tag; `eval`
+  assignments (`f.` session, `sf.` profile, `tf.` session) with types taken
+  from how each variable is used, declared with `[var]`; `image`, `freeimage`,
+  `layopt`, `move`, `backlay`/`trans`/`wt` (crossfade, universal with its rule,
+  scroll as a wipe); `quake`/`wq`; `playbgm`, `fadeinbgm`, `fadeoutbgm`,
+  `stopbgm`, `playse` (buffer *n* is channel *n*+1), `fadeinse`, `stopse`,
+  `wait`, `playvideo`. Macros are expanded at each call (`%attr|default` and
+  `*` included). The back page is collapsed: back-page changes are staged with
+  `transition=false` and revealed by the `[transition]` of their `[trans]`.
+- **Speakers**: a `【name】` prefix (`namePattern`), a name tag such as
+  `[nm t=name]` (`nameTags`) or a tag that always means one speaker
+  (`speakerTags`) start a page's speaker, and every speaker becomes a character
+  (`speakers` maps names to aliases). `sprites` rules turn layer images into
+  character expressions (`[show]`); other layers become `[image layerN]`.
+  `voiceBuffers`/`voiceTags` play voices with the next line. A message layer
+  covering most of the screen (`[position]`) switches to NVL pages.
+- **Approximated** (listed in the report with locations): text after `[l]`
+  inside a page starts a new line; a scroll transition is a wipe; a move along
+  several points goes to the last one; left-centre and right-centre positions
+  use the nearest slot; `xchgbgm` fades in; `tf.` variables are saved.
+- **Left for you**: `[iscript]` blocks, conditions and assignments that are not
+  simple TJS, tags with `&expression` attributes and unknown tags stay as
+  `; KAG` comments with file and line. Media in formats the Player cannot read
+  (`.tlg`, `.mid`, ...) are listed with their count: convert them under the
+  same name and import again. Missing files are listed too.
+
+### Ren'Py games
+
+<!-- doc-test: skip — needs a Ren'Py game's source folder -->
+```bash
+prismatix import renpy ~/projects/mygame/game my-game
+```
+
+`<game-folder>` is a Ren'Py project's `game/` folder with its `.rpy` sources;
+`.rpyc` and `.rpa` files are not read. Each `.rpy` file becomes a scene in the
+chapter `renpy`, the scene with `label start` is the entry, and the images and
+audio the scripts use are copied to `Assets/RenPy`.
+
+- **Converts**: `label` (local labels too), `jump`, `call`, `return`; `menu`
+  with captions and `if` conditions (each option jumps to its block);
+  `if`/`elif`/`else`; `define`/`default` of `Character(...)` (name, `color`/
+  `who_color` as the name colour, `what_prefix`/`what_suffix` written into the
+  text, `kind=nvl`, `image=`) and of literal values; `$` assignments and
+  `+=`/`-=`; `persistent.x` as profile variables; `scene`/`show`/`hide` with
+  `at left|right|center` and `with` (dissolve and `Dissolve`, wipes and iris as
+  rule transitions, `ImageDissolve` with its image, `vpunch`, `hpunch`,
+  `flash`); `play`/`stop`/`queue` on music, sound, voice and audio with
+  fades, `voice`, `pause <time>`, `window show|hide`, NVL characters and
+  `nvl clear`; text tags (`{b}`, `{i}`, `{color}`, `{size}`, `{w=t}`, `{p=t}`,
+  `{cps=*n}`, `{rb}`/`{rt}`, `【base｜reading】`) and `[name]` interpolation.
+  Image statements and automatic images (`images/eileen happy.png`) give each
+  character its expressions; a simple `layeredimage` (always, groups,
+  attributes, defaults) gives `.pxportrait` expressions.
+- **Translations**: `tl/<language>/` files become locales (`languages` maps
+  language folders to locales). Each translated line is matched to its source
+  line by the `# game/file.rpy:line` comment (or the original line quoted
+  under it), `translate strings` translate menu options and character names,
+  and lines without a usable translation keep the source text and are listed.
+- **Approximated**: `while` is a label, a condition and a jump back; `fade`,
+  `pixellate`, moves and slides are crossfades or wipes; a click wait inside a
+  line (`{w}`, `{p}`) starts a new line; `extend` joins the line before;
+  `queue` plays at once; say attributes of a character not on screen are left
+  out.
+- **Left for you**: `python:` blocks, `init python`, screens, transforms and
+  ATL, styles and Python that is not a simple assignment stay as
+  `; RENPY UNTRANSLATED` comments with file and lines. `pause` without a time
+  is kept as a comment, since Story has no click wait without text.
+
+Both importers write `docs/conversion-report.json`: converted lines by kind,
+approximations and untranslated blocks with their locations, unsupported
+commands, missing media and media to convert. Their settings live in
+`kag-import.json` or `renpy-import.json` beside `prismatix.json` (or
+`--config <file>`). The imported project passes `prismatix validate`; a
+re-import after the source changed keeps the save IDs of unchanged lines, as
+the screenplay importer does.
+
 ### Writing your own importer
 
 The Authoring SDK provides the output side of a story importer. A format

@@ -1,0 +1,3 @@
+# Scenario fixtures are byte-exact: Shift_JIS, UTF-16LE and UTF-8 inputs.
+data/** binary
+expected/** text eol=lf

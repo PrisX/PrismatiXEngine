@@ -1,0 +1,11 @@
+; @prismatix-ids
+; Imported from scenario/first.ks by prismatix import kag; untranslated parts stay in comments.
+[var f_route=0]
+[var sf_played=0 scope=profile]
+; Opening scenario of the fixture game.
+*start
+[chapter はじまり]
+[call scene=macro]
+[add sf_played 1]
+[set f_route=0]
+[jump opening scene=prologue]

@@ -1,0 +1,8 @@
+{
+  "format": "PrismatiXKagImport", "schemaRevision": 1,
+  "chapter": {"id": "kag", "title": "Fixture"},
+  "speakers": {"葵": "aoi", "陽太": "hinata"},
+  "narrators": ["Narrator"],
+  "sprites": [{"match": "^ch_([a-z]+)_(.+)$", "character": "$1", "expression": "$2"}],
+  "voiceBuffers": [3]
+}

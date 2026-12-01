@@ -1,0 +1,71 @@
+; @prismatix-ids
+; Imported from scenario/prologue.ks by prismatix import kag; untranslated parts stay in comments.
+[var f_met=false]
+[var f_name=""]
+[var f_route=0]
+[var f_score=0]
+*opening
+[chapter 序章]
+[bg room transition=false]
+[transition 600ms]
+[bgm theme]
+[nvl]
+春の朝、窓の外は静かだった。
+遠くで鳥が鳴いている。
+[nvl.clear]
+[adv]
+[show aoi smile center transition=false]
+@葵 「おはよう。[w 300ms]今日は[ruby=はや]早[/ruby][ruby=い]い[/ruby]……」
+@陽太 「{f_name}、待って！」
+[se door channel=2]
+@陽太 「ドアの音だ。」
+[size=32][color=#FF8040]大きな声[/color][/size]で叫んだ。
+[set f_name="ハル"]
+[add f_score 2]
+[set f_met=true]
+[if f_score >= 2 && f_met]
+二人は笑った。
+[elseif f_score == 1]
+少しだけ笑った。
+[else]
+誰も笑わなかった。
+[endif]
+どこへ行く？
+[choice]
+- 公園へ -> kag_choice_prologue_1
+- 家に帰る -> L_5bb6
+- 終わりにする -> end scene=ending if f_score > 5
+[endchoice]
+[end]
+*kag_choice_prologue_1
+[set f_route=1]
+[jump L_516c_5712]
+*L_516c_5712
+[chapter 公園]
+[bg park transition=false]
+[show aoi sad left transition=false]
+[image layer1 glow x=100 y=50 alpha=0.502 z=1]
+[transition 1000ms rule=swirl vague=64]
+[shake 400ms 8]
+[wait 400ms]
+[image layer1 glow x=200 y=80 alpha=0.784 z=1 duration=800ms]
+[voice aoi001]
+@葵 「ここ、好き。」
+[image.hide layer1]
+[bgm.stop 1500ms]
+; KAG UNTRANSLATED iscript (scenario/prologue.ks:45) — TJS script; never run:
+; | f.random = intrandom(1, 6);
+; | kag.fore.messages[0].visible = true;
+; KAG [sparkle density=3] — no Story equivalent (scenario/prologue.ks:49)
+; KAG [image layer=base storage=old] — bgimage/old.tlg needs converting to a format the Player reads (scenario/prologue.ks:50)
+; KAG [image layer=base storage=missingbg] — missingbg is not in the data folder (scenario/prologue.ks:51)
+[jump L_5408_6d41]
+*L_5bb6
+[hide aoi transition=false]
+[transition 500ms rule=px-wipe-right vague=64]
+[se door channel=3 loop=true]
+[se.stop channel=3]
+家に帰った。
+*L_5408_6d41
+[video op]
+[jump scene=ending]

@@ -135,7 +135,7 @@ export const groupTitles: Readonly<Record<CommandGroup, string>> = {
 };
 
 export const desktopPlatformNames = ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"] as const;
-export const importFormatNames = ["artemis", "screenplay"] as const;
+export const importFormatNames = ["artemis", "screenplay", "kag", "renpy"] as const;
 export const webRendererNames = ["webgl2", "webgpu"] as const;
 export const builtinRouteNames = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video"] as const;
 export const completionShells = ["bash", "zsh", "fish", "powershell"] as const;
@@ -468,6 +468,8 @@ export const commands: readonly CommandSpec[] = [
     usage: [
       "prismatix import artemis <extracted-game> [project] [--config <file>] [--long-forms]",
       "prismatix import screenplay <draft.md | https://...> [project] [--config <file>]",
+      "prismatix import kag <data-folder> [project] [--config <file>] [--encoding <name>]",
+      "prismatix import renpy <game-folder> [project] [--config <file>]",
     ],
     description: [
       "artemis: <extracted-game> holds script/*.ast and system/table/list_windows.tbl. The project's",
@@ -482,17 +484,30 @@ export const commands: readonly CommandSpec[] = [
       "Names map to character aliases and staging is inserted before the line whose text it names; both",
       "come from <project>/screenplay-import.json. Each scene ends with [jump scene=next]. Re-import after",
       "the writers edit the draft: a save on an unchanged line keeps resuming.",
+      "",
+      "kag: <data-folder> is a KiriKiri game's extracted data folder (scenario/*.ks, bgimage/, fgimage/,",
+      "bgm/, ...). Scripts may be Shift_JIS, UTF-8 or UTF-16; --encoding overrides the guess. Macros are",
+      "expanded, the media the scripts name are copied to Assets/KAG, speakers become characters.",
+      "renpy: <game-folder> is a Ren'Py project's game/ folder with its .rpy sources (no .rpyc or .rpa).",
+      "Labels, menus, characters, images, audio and tl/<language> translations become scenes and locales.",
+      "Both keep TJS/Python they cannot translate as marked comments and list it, with approximations and",
+      "missing or unreadable media, in the conversion report. Settings: <project>/<format>-import.json.",
     ],
     subcommands: [
       {name: "artemis", summary: "Convert an extracted Artemis game",
         args: [{name: "extracted-game", kind: "dir"}, {name: "project", kind: "dir", optional: true}]},
       {name: "screenplay", summary: "Turn a writers' Markdown draft into scenes",
         args: [{name: "draft", kind: "path"}, {name: "project", kind: "dir", optional: true}]},
+      {name: "kag", summary: "Convert a KiriKiri KAG3 game's scenarios and media",
+        args: [{name: "data-folder", kind: "dir"}, {name: "project", kind: "dir", optional: true}]},
+      {name: "renpy", summary: "Convert a Ren'Py game's .rpy scripts, images and translations",
+        args: [{name: "game-folder", kind: "dir"}, {name: "project", kind: "dir", optional: true}]},
     ],
     usageError: "Use prismatix import <format> <source> [project]; quote paths containing spaces",
     options: [
       {name: "config", kind: "path", placeholder: "<file>", description: "Import settings (default <project>/<format>-import.json)"},
       {name: "long-forms", kind: "flag", description: "artemis: spell every command argument by name"},
+      {name: "encoding", kind: "string", placeholder: "<name>", description: "kag: script encoding (shift_jis, utf-8, utf-16le; default: detected)"},
     ],
   },
   {
