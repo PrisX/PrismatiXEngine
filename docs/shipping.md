@@ -1374,6 +1374,15 @@ export default async function tour(px: PrismatixTestClient) {
 
 The global command delegates project commands to the exact local CLI pinned in the game's package.json. Commit that manifest and its lock. A missing or mismatched local CLI is diagnosed instead of silently using the global version. After preparation, dev/build use local packages and bundled runtime offline. Upgrade tool versions deliberately in a branch, reinstall the pinned dependencies, and test old saves and the packaged Player before distributing an update.
 
+`PRISMATIX_NO_DELEGATE=1` turns the handoff off: the CLI that was started
+runs every command itself, never reads or runs the project's
+`node_modules/@prismatix/cli`, and never creates or follows the junction a
+`link:`/`file:` dependency in the project's package.json would point at
+(also during `create`). `prismatix doctor` says so, and `locateProjectCli`
+in `@prismatix/cli/api` returns nothing. A host that must build with its own
+engine, such as PrismatiX Studio opening a project the user has not
+trusted, sets it.
+
 If you intentionally link a local Engine checkout with `file:` dependencies
 (`link:` in a pnpm project), run `pnpm run build` in that checkout after editing
 CLI or Authoring SDK source. A missing or stale pinned CLI names the restore

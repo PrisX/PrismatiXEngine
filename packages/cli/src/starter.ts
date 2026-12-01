@@ -212,6 +212,8 @@ async function relinkDependencies(directory: string, options: StarterOptions, co
  * packages it relinked. Only replaces links, never a real folder.
  */
 export async function repairLocalLinks(root: string): Promise<string[]> {
+  // PRISMATIX_NO_DELEGATE=1: no junction to a path a package.json names.
+  if (process.env.PRISMATIX_NO_DELEGATE === "1") return [];
   let manifest: Record<string, unknown>;
   try { manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as Record<string, unknown>; } catch { return []; }
   const specs = {...manifest.dependencies as Record<string, unknown> | undefined,

@@ -16,7 +16,7 @@ import {loadJsxUiCache, saveJsxUiCache} from "../jsx-ui-cache.js";
 import {checkoutRuntimeFile, nativePackageFile} from "../runtime-discovery.js";
 import {typescriptIdentity} from "../typescript.js";
 import {
-  listFiles, listResourceDirectory, object, projectFile, readBoundedText, readJson, safeVirtualPath,
+  listFiles, listResourceDirectory, object, projectCodeFile, projectFile, readBoundedText, readJson, safeVirtualPath,
 } from "./common.js";
 import {
   canonicalUiPath, collapseRepeatedWarnings, isJsxUiPath, JsxAuthoringFailure, loadJsxUiDocument,
@@ -111,12 +111,17 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     else absentTextInputs.add(resolve(conventional));
   }
   await loadDocument(raw.gameCatalog);
-  for (const value of Array.isArray(raw.extensions) ? raw.extensions : []) await loadDocument(value);
+  // Code and extensions the manifest names stay in the project's own folders.
+  for (const value of Array.isArray(raw.extensions) ? raw.extensions : []) {
+    if (typeof value === "string") projectCodeFile(root, value, "extensions");
+    await loadDocument(value);
+  }
   const authoredEntryPoints = object(authoredRaw.uiEntryPoints) ?? {};
   const runtimeEntryPoints = object(raw.uiEntryPoints) ?? {};
   const uiSourceToRuntime = new Map<string, string>();
   for (const [id, value] of Object.entries(authoredEntryPoints)) {
     if (typeof value === "string" && isJsxUiPath(value)) {
+      projectCodeFile(root, value, `uiEntryPoints.${id}`);
       const runtimeSource = await loadJsxDocument(value, "scene");
       runtimeEntryPoints[id] = runtimeSource;
       uiSourceToRuntime.set(value, runtimeSource);
@@ -139,6 +144,7 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     const source = object(authoredComponents[index])?.source;
     const runtimeDescriptor = object(runtimeComponents[index]);
     if (typeof source === "string" && isJsxUiPath(source)) {
+      projectCodeFile(root, source, `uiComponents[${index}].source`);
       const outputPath = await loadJsxDocument(source, "component");
       if (runtimeDescriptor !== undefined) runtimeDescriptor.source = outputPath;
     } else await loadDocument(source);

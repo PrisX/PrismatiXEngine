@@ -42,6 +42,17 @@ export async function commandProject(spec: CommandSpec, options: Options): Promi
   }
 }
 
+/**
+ * `PRISMATIX_NO_DELEGATE=1`: this CLI runs every command itself. It never
+ * hands a command to the project's pinned `node_modules/@prismatix/cli` and
+ * never creates or follows the `link:`/`file:` junction a project's
+ * package.json names (a host such as PrismatiX Studio that must build with
+ * its own engine sets it before opening a project it has not trusted).
+ */
+export function delegationDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.PRISMATIX_NO_DELEGATE === "1";
+}
+
 export interface PinnedCli {
   /** The pinned CLI's entry script. */
   readonly entry: string;
@@ -56,6 +67,8 @@ export interface PinnedCli {
  * undefined for a project without a pin (older projects keep the CLI that runs them).
  */
 export async function pinnedCli(root: string): Promise<PinnedCli | undefined> {
+  // Not even read: a pinned CLI (or the link to it) is not followed.
+  if (delegationDisabled()) return undefined;
   const manifestPath = join(root, "package.json");
   if (!await regularFile(manifestPath)) return undefined;
   const manifest = await readManifest(manifestPath);

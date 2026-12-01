@@ -3,7 +3,7 @@
 // CLI, then load and run the one command asked for. The binary (src/cli.ts)
 // and the programmatic API (src/api.ts) both run through here.
 import {diagnostic, printDiagnostics} from "./diagnostics.js";
-import {commandProject, pinnedCli, runPinnedCli} from "./delegate.js";
+import {commandProject, delegationDisabled, pinnedCli, runPinnedCli} from "./delegate.js";
 import {processInvocation, runInvocation, type Invocation} from "./io.js";
 import {parseCommandLine, wantsJson, type Options, type ParsedCommandLine} from "./parse.js";
 import {printHelp, printVersion, reportUsageError, runCommand} from "./run.js";
@@ -51,7 +51,8 @@ async function runParsed(parsed: ParsedCommandLine, host: CliHost): Promise<numb
   const {spec, options} = parsed;
   if (options.flags.has("help")) { printHelp(spec); return 0; }
   if (launcher.stopRequested) return 130;
-  if (host.delegate && spec.project !== "none") {
+  // PRISMATIX_NO_DELEGATE=1: the CLI that was started runs the command.
+  if (host.delegate && spec.project !== "none" && !delegationDisabled()) {
     try {
       const root = await commandProject(spec, options);
       const pinned = root === undefined ? undefined : await pinnedCli(root);

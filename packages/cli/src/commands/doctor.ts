@@ -9,7 +9,7 @@ import {join, relative} from "node:path";
 import {writeStdout, machineOutput, invocation, currentDirectory} from "../cli/io.js";
 import {style} from "../cli/help.js";
 import type {Options} from "../cli/parse.js";
-import {pinnedCli} from "../cli/delegate.js";
+import {delegationDisabled, pinnedCli} from "../cli/delegate.js";
 import {regularFile, resolveProjectPath} from "../cli/project-path.js";
 import {cliPackageRoot, cliVersion, sdkPackageRoot} from "../cli/version.js";
 
@@ -95,6 +95,11 @@ async function cliCheck(root: string | undefined): Promise<DoctorCheck> {
   const location = cliPackageRoot.replace(/[\\/]$/u, "");
   const data: Record<string, unknown> = {version: cliVersion, path: location, sdk: sdkPackageRoot() ?? null};
   if (root === undefined) return check("cli", "PrismatiX CLI", "ok", `${cliVersion} (${location})`, {data});
+  if (delegationDisabled()) {
+    data.delegation = "disabled";
+    return check("cli", "PrismatiX CLI", "ok",
+      `${cliVersion} (${location}); PRISMATIX_NO_DELEGATE=1, so the project's pinned CLI is not used`, {data});
+  }
   try {
     const pinned = await pinnedCli(root);
     if (pinned === undefined)

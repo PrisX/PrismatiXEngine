@@ -57,6 +57,38 @@ export function projectFile(root: string, virtualPath: string): string {
   return target;
 }
 
+/** Folders a manifest may not name code or extensions in: other tools own them. */
+const foreignFolders = new Set(["node_modules", ".git", ".svn", ".hg"]);
+
+/**
+ * A file the manifest names as code the build compiles and imports (a TSX
+ * screen or component) or as an extension manifest: inside the project by
+ * its real path (symlinks and junctions followed), and not under
+ * node_modules, .git, .svn or .hg. `field` names the manifest field for the
+ * error, which says where such files may live.
+ */
+export function projectCodeFile(root: string, virtualPath: string, field: string): string {
+  const where = field === "extensions"
+    ? "an extension lives in the project's own folders, such as Extensions/<owner>/<name> or Content/Extensions/<id>"
+    : "screens and components live in the project's own folders, such as Content/UI";
+  const refuse = (why: string): never => {
+    throw new Error(`prismatix.json ${field} names ${virtualPath}, ${why}; ${where}`);
+  };
+  const target = projectFile(root, virtualPath);
+  const segments = virtualPath.split("/").map((segment) => segment.toLowerCase());
+  const foreign = segments.find((segment) => foreignFolders.has(segment));
+  if (foreign !== undefined) refuse(`which is under ${foreign}`);
+  let real: string;
+  try { real = realpathSync.native(target); }
+  catch { return target; }  // A missing file is reported where it is read.
+  const realRoot = realpathSync.native(root);
+  const inside = relative(realRoot, real);
+  if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) refuse("which leads outside the project through a link");
+  const realForeign = inside.split(sep).map((segment) => segment.toLowerCase()).find((segment) => foreignFolders.has(segment));
+  if (realForeign !== undefined) refuse(`which leads into ${realForeign} through a link`);
+  return target;
+}
+
 export async function readBoundedText(path: string): Promise<string> {
   return readBoundedUtf8File(path, maxDocumentBytes);
 }
