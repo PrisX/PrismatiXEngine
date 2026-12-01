@@ -32,12 +32,12 @@ Vec2 ProgressBar::MeasureOverride(Vec2) {
 }
 void ProgressBar::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     const auto& style = theme.Resolve(*this);
-    renderer.DrawRoundedRect(LayoutRect(), LayoutRect().h * 0.5f, style.normal.background);
+    renderer.DrawRoundedRect(LayoutRect(), LayoutRect().h * 0.5f, m_track.value_or(style.normal.background));
     const double range = m_maximum - m_minimum;
     const float ratio = range > 0.0 ? static_cast<float>((m_value - m_minimum) / range) : 0.0f;
     Rect fill = LayoutRect();
     fill.w *= ratio;
-    renderer.DrawRoundedRect(fill, LayoutRect().h * 0.5f, style.focused.border);
+    renderer.DrawRoundedRect(fill, LayoutRect().h * 0.5f, m_fill.value_or(style.focused.border));
 }
 
 void ColorRect::DrawSelf(graphics::Renderer2D& renderer, const Theme&) {

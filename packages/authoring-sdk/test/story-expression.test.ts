@@ -61,3 +61,15 @@ test("Story expressions fail during authoring for invalid variables, syntax, and
   assert.match(parseStoryExpression("(unlocked", variables).error ?? "", /Expected '\)'/u);
   assert.match(parseStoryExpression("route + 1 == 2", variables).error ?? "", /numeric operands/u);
 });
+
+test("function calls encode as call nodes with their arguments in order", () => {
+  const parsed = parseStoryExpression("chance(25) || random(1, affection + 1) > max(2, 3, 4)", variables);
+  assert.equal(parsed.error, undefined);
+  const encoded = JSON.parse(parsed.encoded!);
+  assert.deepEqual(encoded.left, {kind: "call", name: "chance", arguments: [{kind: "literal", value: 25}]});
+  assert.deepEqual(encoded.right.left.arguments[1], {kind: "binary", op: "add",
+    left: {kind: "variable", name: "affection"}, right: {kind: "literal", value: 1}});
+  assert.equal(encoded.right.right.arguments.length, 3);
+  // A $-prefixed name before parentheses is not a call.
+  assert.match(parseStoryExpression("$random(1, 2)", variables).error!, /Unexpected/u);
+});

@@ -99,6 +99,35 @@ bool RefreshChoices(const vn::Program& program, std::vector<vn::Choice>& choices
     return true;
 }
 
+// A saved countdown after an update: its default label is read again from
+// the choice; without one (or with a label that is gone) the countdown is
+// dropped and the choice stays open. default=<n> finds its option again.
+void RefreshChoiceTimeout(const vn::Program& program, const int anchorPc, vn::VMRuntimeState& vm) {
+    auto& timeout = *vm.choiceTimeout;
+    const auto& code = program.code;
+    const auto first = static_cast<std::size_t>(anchorPc);
+    if (first >= code.size() || code[first].opcode != CommandOpcode::Choice ||
+        code[first].Get("timeoutTarget").empty() ||
+        program.LabelIndex(code[first].Get("timeoutTarget")) < 0) {
+        vm.choiceTimeout.reset();
+        return;
+    }
+    timeout.target = code[first].Get("timeoutTarget");
+    const std::string option = code[first].Get("timeoutOption");
+    timeout.option = !option.empty();
+    timeout.choice = -1;
+    if (!timeout.option) return;
+    // The n-th option of the block, among the options the save offered.
+    int written = 0;
+    for (std::size_t index = first; index < code.size() && code[index].opcode == CommandOpcode::Choice; ++index) {
+        if (std::to_string(++written) != option) continue;
+        for (std::size_t offered = 0; offered < vm.choices.size(); ++offered)
+            if (vm.choices[offered].operationId == code[index].operationId && !vm.choices[offered].disabled)
+                timeout.choice = static_cast<int>(offered);
+        break;
+    }
+}
+
 // A fragment's return address is the instruction after its [call]. After an
 // update it must still be one, in this program.
 bool CallStackFits(const vn::Program& program, const SaveSnapshot& snapshot) {
@@ -116,6 +145,7 @@ void ResumeRunningAt(SaveSnapshot& snapshot, const vn::Program& program, const i
     vm.pc = pc;
     vm.state = vn::VMState::Running;
     vm.choices.clear();
+    vm.choiceTimeout.reset();
     vm.callStack.clear();
     vm.pendingVoice.clear();
     vm.timerRemainingMs = 0;
@@ -241,8 +271,11 @@ SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot
             if (vm.state == vn::VMState::WaitingChoice && !RefreshChoices(program, vm.choices)) {
                 // The choice is still here; ask it again with today's options.
                 vm.choices.clear();
+                vm.choiceTimeout.reset();
                 vm.state = vn::VMState::Running;
             }
+            if (vm.state == vn::VMState::WaitingChoice && vm.choiceTimeout)
+                RefreshChoiceTimeout(program, anchorPc, vm);
             const bool resumesAfterAnchor = vm.state == vn::VMState::WaitingClick ||
                                             vm.state == vn::VMState::WaitingTimer ||
                                             vm.state == vn::VMState::WaitingVideo ||

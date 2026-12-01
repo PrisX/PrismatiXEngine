@@ -6,6 +6,7 @@
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/IO/AtomicFile.h"
 
+#include <charconv>
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
@@ -118,11 +119,17 @@ Json VMStateToJson(const vn::VMRuntimeState& state) {
     }
     Json choices = Json::array();
     for (const auto& choice : state.choices) {
-        choices.push_back({{"text", choice.text}, {"target", choice.target},
-                           {"sourceId", choice.sourceId},
-                           {"operationId", choice.operationId}});
+        Json saved = {{"text", choice.text}, {"target", choice.target},
+                      {"sourceId", choice.sourceId},
+                      {"operationId", choice.operationId}};
+        // A greyed-out option (Story else=disabled); left out otherwise.
+        if (choice.disabled) {
+            saved["disabled"] = true;
+            if (!choice.reason.empty()) saved["reason"] = choice.reason;
+        }
+        choices.push_back(std::move(saved));
     }
-    return {{"scriptPath", state.scriptPath},
+    Json json = {{"scriptPath", state.scriptPath},
             {"pc", state.pc},
             {"state", VMStateName(state.state)},
             {"callStack", std::move(callStack)},
@@ -137,6 +144,33 @@ Json VMStateToJson(const vn::VMRuntimeState& state) {
             {"currentBgm", state.currentBgm},
             {"timerRemainingMs", state.timerRemainingMs},
             {"currentLineSeen", state.currentLineSeen}};
+    // The Story random generator, as hex like an extension's saved ctx.random.
+    if (state.randomState) {
+        char hex[17]{};
+        (void)std::to_chars(hex, hex + 16, *state.randomState, 16);
+        json["random"] = std::string(hex);
+    }
+    // A timed choice that is up: the time it has left and what it takes.
+    if (state.choiceTimeout) {
+        json["choiceTimeout"] = {{"totalMs", state.choiceTimeout->totalMs},
+                                 {"remainingMs", state.choiceTimeout->remainingMs},
+                                 {"choice", state.choiceTimeout->choice},
+                                 {"target", state.choiceTimeout->target},
+                                 {"option", state.choiceTimeout->option}};
+    }
+    return json;
+}
+
+std::optional<std::uint64_t> ReadRandomState(const Json& json) {
+    const auto found = json.find("random");
+    if (found == json.end()) return std::nullopt;
+    const std::string text = found->is_string() ? found->get<std::string>() : std::string{};
+    std::uint64_t value = 0;
+    if (text.empty() || text.size() > 16 ||
+        std::from_chars(text.data(), text.data() + text.size(), value, 16).ptr !=
+            text.data() + text.size())
+        throw std::invalid_argument("vm.random is not a generator state");
+    return value;
 }
 
 vn::VMRuntimeState VMStateFromJson(const Json& json) {
@@ -163,7 +197,8 @@ vn::VMRuntimeState VMStateFromJson(const Json& json) {
         state.choices.push_back(
             {choice.value("text", std::string{}), choice.value("target", std::string{}),
              choice.value("sourceId", std::string{}),
-             choice.value("operationId", std::string{})});
+             choice.value("operationId", std::string{}), choice.value("disabled", false),
+             choice.value("reason", std::string{})});
     }
     state.speaker = json.value("speaker", std::string{});
     state.pendingVoice = json.value("pendingVoice", std::string{});
@@ -176,6 +211,20 @@ vn::VMRuntimeState VMStateFromJson(const Json& json) {
     state.currentBgm = json.value("currentBgm", std::string{});
     state.timerRemainingMs = IntegerField<std::uint64_t>(json, "timerRemainingMs");
     state.currentLineSeen = json.value("currentLineSeen", true);
+    state.randomState = ReadRandomState(json);
+    if (const auto timeout = json.find("choiceTimeout"); timeout != json.end()) {
+        if (!timeout->is_object()) throw std::invalid_argument("vm.choiceTimeout must be an object");
+        vn::ChoiceTimeout value;
+        value.totalMs = IntegerField<std::uint64_t>(*timeout, "totalMs");
+        value.remainingMs = IntegerField<std::uint64_t>(*timeout, "remainingMs");
+        value.choice = IntegerField<int>(*timeout, "choice");
+        value.target = timeout->value("target", std::string{});
+        value.option = timeout->value("option", false);
+        if (value.remainingMs > value.totalMs || value.choice < -1 ||
+            value.choice >= static_cast<int>(state.choices.size()))
+            throw std::invalid_argument("vm.choiceTimeout is not a valid countdown");
+        state.choiceTimeout = std::move(value);
+    }
     return state;
 }
 

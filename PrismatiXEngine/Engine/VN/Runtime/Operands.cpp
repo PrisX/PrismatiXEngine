@@ -106,6 +106,7 @@ bool NumericKey(const OperandKey key) {
         case OperandKey::loop: case OperandKey::volume: case OperandKey::channel:
         case OperandKey::amp: case OperandKey::power: case OperandKey::count:
         case OperandKey::size: case OperandKey::speed: case OperandKey::duration:
+        case OperandKey::timeout: case OperandKey::timeoutOption:
             return true;
         default:
             return false;

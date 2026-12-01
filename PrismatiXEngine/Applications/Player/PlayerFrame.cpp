@@ -353,6 +353,15 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
 
     {
         const diag::ScopedFramePhase profiled(diag::FramePhase::Logic);
+        // A timed choice counts down here only: menus, the backlog and
+        // dialogs return before this, so they pause it.
+        m_session->VM().SetChoiceTimeoutsEnabled(m_settings.timedChoices);
+        // A player who switches away does not come back to a choice made
+        // for them: the countdown holds while the window is unfocused and
+        // while a mobile app is in the background.
+        m_session->VM().SetChoiceTimeoutHeld(
+            m_runtime.GetWindow().Presence() != platform::WindowPresence::Focused ||
+            m_runtime.Lifecycle().Suspended());
         m_session->Update(now, dt);
     }
     const std::string& storyBgm = m_session->VM().CurrentBgm();

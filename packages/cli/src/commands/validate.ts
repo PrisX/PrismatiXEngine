@@ -18,9 +18,11 @@ export async function validateCommand(options: Options): Promise<number> {
     const loaded = await loadProject(options.positional[0]);
     const storyCache = await loadStoryCompilationCache(loaded.root);
     // Lines without a saved ID yet are a warning here; pack and release
-    // still require them (prismatix ids --sync --write).
+    // still require them (prismatix ids --sync --write). --strict-ids makes
+    // them the error pack reports, for CI.
     const result = await compileLoaded(loaded, undefined, options.values.get("ui-registry"),
-      options.values.get("runtime"), undefined, storyProgressReporter(), storyCache, false, true);
+      options.values.get("runtime"), undefined, storyProgressReporter(), storyCache, false,
+      !options.flags.has("strict-ids"));
     await saveStoryCompilationCache(loaded.root, storyCache);
     // --target checks the extensions against a build target, as pack does.
     const target = options.values.get("target");

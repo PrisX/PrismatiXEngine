@@ -88,10 +88,16 @@ PreviewSession::PreviewSession(RuntimeSession& runtime, PreviewSessionOptions op
         [this](const vn::Command& command, const bool seeking) {
             return OperationIsSafe(command, seeking);
         });
+    // A timed choice that runs out is a step of the branch path, so later
+    // checkpoints and SeekStory replay it (vn::kChoiceTimedOut).
+    m_runtime.VM().SetChoiceTimeoutHook([this] {
+        if (!m_replaying) m_branchPath.push_back(vn::kChoiceTimedOut);
+    });
 }
 
 PreviewSession::~PreviewSession() {
     m_runtime.VM().SetExecutionSafetyHook({});
+    m_runtime.VM().SetChoiceTimeoutHook({});
 }
 
 sdk::PreviewApplyResult PreviewSession::Apply(
@@ -190,6 +196,10 @@ sdk::PreviewCommandResult PreviewSession::SelectChoice(const int index) {
         return Failure(sdk::PreviewSessionStatus::InvalidArgument,
                        "PXPREVIEW1004",
                        "Choice index does not identify a current choice.");
+    if (m_runtime.VM().Choices()[static_cast<std::size_t>(index)].disabled)
+        return Failure(sdk::PreviewSessionStatus::InvalidArgument,
+                       "PXPREVIEW1005",
+                       "The choice is greyed out: its condition is false.");
     m_branchPath.push_back(index);
     m_runtime.SelectChoice(index);
     if (m_safetyBlocked)

@@ -1,6 +1,7 @@
 import type {JsonValue, ExtensionCommand, ExtensionOptionsFrom, ExtensionParameter} from "./types.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {storyActorActions} from "./story.js";
+import {storyExpressionFunctions} from "./story-expression.js";
 
 /**
  * A typed description of every built-in Story command, for editors: which
@@ -64,6 +65,11 @@ export type StoryValueKind =
   | {readonly type: "color"; readonly alpha: boolean}
   /** A Story condition expression (`affection >= 3 && met_aoi`). */
   | {readonly type: "condition"}
+  /**
+   * A value or a calculation (`gold + bonus * 2`, `random(1, 6)`): the
+   * condition grammar with any result type. `functions` lists what it may call.
+   */
+  | {readonly type: "formula"; readonly functions: readonly string[]}
   /** A game variable, optionally of one type. */
   | {readonly type: "variable"; readonly varType?: "boolean" | "integer" | "number" | "string"}
   | {readonly type: "text"; readonly multiline?: boolean}
@@ -322,6 +328,13 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("goto", {type: "label"}, {positional: 0, aliases: ["target"]}),
     p("scene", {type: "scene", values: ["next"]}),
     p("if", {type: "condition"}, {description: "Hides the option while false."}),
+    p("else", enumeration("hide", "disabled"), {default: "hide", requires: ["if"],
+      description: "disabled shows the option greyed out while its condition is false (block: `if <condition> else disabled \"reason\"`)."}),
+    p("reason", text, {requires: ["else"], description: "Shown with the greyed-out option."}),
+    p("duration", duration(600_000, 500), {requires: ["default"],
+      description: "A timed choice: how long it waits. Written on the block's [choice] line or the first option."}),
+    p("default", text, {requires: ["duration"],
+      description: "What a timed choice takes when time runs out: an option number (1 is the first) or a label."}),
   ], {block: "choice", requiresAnyOf: ["goto", "scene"]}),
   command("endchoice", "flow", "Closes a [choice] block.", [], {closes: "choice", hidden: true}),
   command("choice.wait", "flow", "Waits for the choices written so far.", [], {hidden: true}),
@@ -343,6 +356,12 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ], {expression: true}),
   command("else", "flow", "The lines run when no condition of the [if] held."),
   command("endif", "flow", "Closes an [if]."),
+  command("while", "flow", "Repeats the lines up to [endwhile] while the condition holds.", [
+    p("condition", {type: "condition"}, {positional: 0, rest: true, required: true}),
+  ], {expression: true}),
+  command("endwhile", "flow", "Closes a [while] loop."),
+  command("break", "flow", "Leaves the innermost [while] loop."),
+  command("continue", "flow", "Goes back to the innermost [while] loop's condition."),
   command("chapter", "flow", "Starts a chapter; every word is the title.", [
     p("title", text, {positional: 0, rest: true, required: true}),
   ]),
@@ -402,9 +421,10 @@ const builtinSchema: readonly StoryCommandSchema[] = [
       {description: "Inferred from the default when left out."}),
     p("scope", enumeration("session", "profile"), {default: "session"}),
   ], {assignment: true}),
-  command("set", "system", "Sets a variable: [set affection=3].", [
+  command("set", "system", "Sets a variable to a value or a calculation: [set gold = gold + random(1, 6)].", [
     p("name", {type: "variable"}),
-    p("value", text),
+    p("value", {type: "formula", functions: storyExpressionFunctions},
+      {description: "A value, or a calculation with + - * / % ( ) and random(), chance(), min(), max(), abs(), floor(), ceil(), round()."}),
   ], {assignment: true}),
   command("add", "system", "Adds to an integer variable.", [
     p("name", {type: "variable", varType: "integer"}, {positional: 0, required: true}),

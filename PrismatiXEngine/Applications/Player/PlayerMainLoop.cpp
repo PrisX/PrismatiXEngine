@@ -82,7 +82,10 @@ Runtime::FrameActivity PlayerApp::FrameActivity() {
                input.KeyDown(SDL_SCANCODE_LCTRL) || input.KeyDown(SDL_SCANCODE_RCTRL) ||
                state == vn::VMState::Running || state == vn::VMState::WaitingTimer ||
                state == vn::VMState::WaitingVideo || state == vn::VMState::WaitingExternal ||
-               !m_session->Dialogue().Finished();
+               !m_session->Dialogue().Finished() ||
+               // A timed choice counts down on the frames, drawn or not.
+               (state == vn::VMState::WaitingChoice && m_session->VM().ChoiceTimer().has_value() &&
+                m_session->VM().ChoiceTimeoutsEnabled());
     }
 #if PRISMATIX_QA_HOOKS
     busy = busy || (m_qa && (m_qa->pending || !m_qa->queue.empty()));

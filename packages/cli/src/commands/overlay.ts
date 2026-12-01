@@ -1,5 +1,6 @@
 // `prismatix create-overlay | verify-overlay | overlay-keygen`: PDX update overlays
 // and optional packs, signed when the game pins a publisher key.
+import {existsSync} from "node:fs";
 import {lstat, mkdtemp, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -9,6 +10,7 @@ import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {distributionDataRoot} from "../distribution-layout.js";
 import {publishedInputs} from "../output-safety.js";
+import {provisionalIdsMarker} from "../project/build.js";
 import {object, projectFile, readJson} from "../project/common.js";
 import {
   discoveryDiagnostic, failedPackageDiagnostics, packageEvents, packageOutputObserver, PackagerFailure,
@@ -35,6 +37,14 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
       ? "create-overlay requires --base, --output, and exactly one of --target or --artifact (omit --output only with --artifact --check)"
       : "verify-overlay requires --base and --patch")]);
     return 2;
+  }
+  // An artifact with temporary Story save IDs never ships, as an update either.
+  if (command === "create-overlay" && artifact !== undefined &&
+      existsSync(projectFile(resolve(artifact), provisionalIdsMarker))) {
+    printDiagnostics([diagnostic("PXCLI1150",
+      "This artifact was built with --provisional-ids: some Story lines have temporary save IDs",
+      artifact, "Run prismatix ids --sync --write, then build the artifact again without --provisional-ids")]);
+    return 1;
   }
   if (updateOption !== undefined && command === "create-overlay" &&
       (artifact === undefined || optionalId === undefined)) {

@@ -20,9 +20,12 @@ export async function buildCommand(options: Options): Promise<number> {
     }
   }
   try {
+    // --provisional-ids: a Preview build of a Story whose new lines have no
+    // saved ID yet; pack refuses the artifact it writes.
     const built = await buildProject(options.positional[0], options.values.get("output"),
       undefined, options.values.get("ui-registry"), options.values.get("runtime"),
-      undefined, undefined, undefined, transcodeToolFor(options));
+      undefined, undefined, undefined, transcodeToolFor(options), false, false,
+      options.flags.has("provisional-ids"));
     writeStdout(machineOutput() ? `${JSON.stringify({built: true, output: built.output,
       runtimeIr: built.artifact.runtimeIrPath, sourceMap: built.artifact.sourceMapPath})}\n` : `Built Runtime artifact: ${built.output}\n`);
     return 0;

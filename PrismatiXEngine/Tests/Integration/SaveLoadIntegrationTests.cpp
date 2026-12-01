@@ -206,9 +206,12 @@ void TestSaveValidation() {
     snapshot.vm.state = px::vn::VMState::WaitingChoice;
     snapshot.vm.callStack.push_back({ "Content/Scenario/prologue.pxscenario", 12 });
     snapshot.vm.choices.push_back({ "Stay", "stay" });
+    snapshot.vm.choices.push_back({ "Confess", "confess", "", "", true, "Not yet" });
+    snapshot.vm.choiceTimeout = px::vn::ChoiceTimeout{5000, 1200, 0, "stay"};
     snapshot.vm.speaker = "Alice";
     snapshot.vm.textEffect = "pulse";
     snapshot.vm.timerRemainingMs = 250;
+    snapshot.vm.randomState = 0xfedcba9876543210ULL;
     snapshot.dialogue.state.speaker = "Alice";
     // Inline style markup is part of the dialogue text and must survive.
     snapshot.dialogue.state.fullText = "[size=150%]He[/size]llo";
@@ -437,8 +440,15 @@ void TestSaveValidation() {
               loaded->stage.motion->speed == 1.25 &&
               loaded->stage.motion->awaiting,
           "Stage motion position and await survive save serialization");
+    Check(loaded && loaded->vm.randomState == 0xfedcba9876543210ULL,
+          "the Story random generator survives save serialization");
+    Check(loaded && loaded->vm.choiceTimeout && loaded->vm.choiceTimeout->remainingMs == 1200 &&
+              loaded->vm.choiceTimeout->totalMs == 5000 && loaded->vm.choiceTimeout->choice == 0 &&
+              loaded->vm.choices.size() == 2 && !loaded->vm.choices[0].disabled &&
+              loaded->vm.choices[1].disabled && loaded->vm.choices[1].reason == "Not yet",
+          "a timed choice and a greyed-out option survive save serialization");
     Check(loaded && loaded->vm.state == px::vn::VMState::WaitingChoice && loaded->vm.callStack.size() == 1 &&
-              loaded->vm.choices.size() == 1 && loaded->dialogue.state.displayText == "[size=150%]He[/size]l" &&
+              loaded->vm.choices.size() == 2 && loaded->dialogue.state.displayText == "[size=150%]He[/size]l" &&
               loaded->dialogue.state.fullText == "[size=150%]He[/size]llo" &&
               loaded->dialogue.state.faceCharacter == "alice" && loaded->stage.shakeAxis == 'v' &&
               loaded->stage.shakeCount == 10 && loaded->storyAuto && loaded->storyAutoSpeedMs == 20 &&

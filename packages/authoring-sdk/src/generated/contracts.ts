@@ -4548,6 +4548,11 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                 "properties": {
                   "arguments": {
                     "properties": {
+                      "expression": {
+                        "description": "Story [set x = a + b]: the value to store, as a JSON-encoded expression in the encoding of condition and choiceOption expressions (literal, variable, unary, binary, call). Used instead of value and add. A Player older than this field skips the operation; a package records its exact engineVersion (PXPKG1405) and an overlay must match its base's Player, so packaged content never reaches one.",
+                        "minLength": 2,
+                        "type": "string"
+                      },
                       "scope": {
                         "enum": [
                           "session",

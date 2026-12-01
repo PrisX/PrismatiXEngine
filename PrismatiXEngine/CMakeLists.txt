@@ -436,6 +436,7 @@ set(PRISMATIX_PLAYER_COMMON_SOURCES
     Applications/PlayerMain.cpp
     Applications/Player/PlayerLocale.cpp
     Applications/Player/PlayerSaves.cpp
+    Applications/Player/PlayerBuiltinText.cpp
     Applications/Player/PlayerStartup.cpp
     Applications/Player/PlayerScreens.cpp
     Applications/Player/PlayerViewModels.cpp
@@ -921,6 +922,7 @@ extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
         Applications/Player/PlayerInit.cpp
         Applications/Player/PlayerLocale.cpp
         Applications/Player/PlayerSaves.cpp
+        Applications/Player/PlayerBuiltinText.cpp
         Applications/Player/PlayerStartup.cpp
         Applications/Player/PlayerScreens.cpp
         Applications/Player/PlayerViewModels.cpp
@@ -1547,6 +1549,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID PlayerNavigation SOURCE Tests/Unit/Runtime/PlayerNavigationTests.cpp
         NAME PrismatiX.Unit.Player.Navigation LABELS "unit;player;settings")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID PlayerBuiltinText SOURCE Tests/Unit/Runtime/PlayerBuiltinTextTests.cpp
+        NAME PrismatiX.Unit.Player.BuiltinText LABELS "unit;player;localization")
     # The development session of `prismatix run --dev` (Applications/Player/
     # DevSession.h): opens only for a development package, refuses requests
     # without its secret.

@@ -152,6 +152,10 @@ inline constexpr PlayerActionSpec kPlayerActions[] = {
     detail::Plain("set.reducedmotion.on", "Accessibility"),
     detail::Plain("set.reducedmotion.off", "Accessibility"),
     detail::With("set.selfvoicing.value", "value", detail::Boolean, "Accessibility"),
+    // Off: timed Story choices wait like any other.
+    detail::With("set.timedchoices.value", "value", detail::Boolean, "Accessibility"),
+    detail::Plain("set.timedchoices.on", "Accessibility"),
+    detail::Plain("set.timedchoices.off", "Accessibility"),
     detail::Plain("settings.reset", "Settings"),
     // A control that exists only for looks; activating it does nothing.
     detail::Plain("settings.noop", "Settings"),

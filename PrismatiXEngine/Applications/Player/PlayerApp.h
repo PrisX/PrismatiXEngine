@@ -436,6 +436,10 @@ private:
     struct DockArea { float x = 0, y = 0, width = 0, height = 0; bool valid = false; } m_dockArea;
     bool m_dockShown = true;
     void PublishDock();
+    void PublishTimedChoicesSetting();
+    // A Player string: the locale's `strings` entry, else the Player's own
+    // wording in the locale's language (PlayerBuiltinText.cpp).
+    [[nodiscard]] std::string PlayerText(std::string_view key) const;
     // `settings.preview`: while the settings screen is open, a sample line
     // types at the chosen text speed, holds for the auto-advance wait and
     // starts again (`settings.previewWaiting` during the hold).

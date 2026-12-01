@@ -289,14 +289,17 @@ int main() {
             return diagnostic.code == "PXRUNTIME7311";
         });
     assert(mappedFatal != emitted.end());
+    // The fatal names the loop: it is reported at the label the jump goes
+    // back to (a Story [while] line), mapped through the source map.
     assert(mappedFatal->source.path == "Story/Loop.pxstory");
-    assert(mappedFatal->source.line == 77);
-    assert(mappedFatal->source.column == 3);
-    assert(mappedFatal->source.endLine == 77);
-    assert(mappedFatal->source.endColumn == 14);
+    assert(mappedFatal->source.line == 6);
+    assert(mappedFatal->source.column == 1);
+    assert(mappedFatal->source.endLine == 6);
+    assert(mappedFatal->source.endColumn == 7);
     assert(mappedFatal->documentId == "loop-document");
-    assert(mappedFatal->sourceId == "jump-source");
-    assert(mappedFatal->operationId == "jump-operation");
+    assert(mappedFatal->sourceId == "label-source");
+    assert(mappedFatal->operationId == "label-operation");
+    assert(mappedFatal->message.find("loop starting at line 6") != std::string::npos);
 
     // The same story and source map in their binary form (what the compiler
     // writes): the session compiles the IR from views of its bytes, checks it
@@ -348,8 +351,8 @@ int main() {
             });
         assert(binaryFatal != binaryEmitted.end());
         assert(binaryFatal->source.path == "Story/Loop.pxstory");
-        assert(binaryFatal->source.line == 77 && binaryFatal->source.column == 3);
-        assert(binaryFatal->operationId == "jump-operation");
+        assert(binaryFatal->source.line == 6 && binaryFatal->source.column == 1);
+        assert(binaryFatal->operationId == "label-operation");
 
         // A map that disagrees with the binary IR is refused as with JSON.
         auto wrongLine = parsedMap.document;

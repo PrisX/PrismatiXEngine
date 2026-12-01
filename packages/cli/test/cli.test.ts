@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {writeFileSync} from "node:fs";
+import {existsSync, writeFileSync} from "node:fs";
 import {chmod, copyFile, link, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, utimes, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
@@ -1025,6 +1025,27 @@ test("ids --sync previews changes, backs up only sidecars, and preserves publish
   assert.match(warned.stderr, /"severity":"warning","code":"PXSTORY1405"/u);
   assert.equal(run(["build", value.project, "--artifact-only", "--output",
     join(value.root, "sync-unsynced-artifact")]).status, 1);
+  // CI: --strict-ids makes the unsynced line the error pack reports.
+  const strict = run(["validate", value.project, "--strict-ids"]);
+  assert.equal(strict.status, 1, strict.stderr);
+  assert.match(strict.stderr, /"severity":"error","code":"PXSTORY1405"|PXSTORY14\d\d/u);
+  // A Preview build may play it with a temporary ID; nothing ships from it.
+  const provisionalArtifact = join(value.root, "sync-provisional-artifact");
+  const provisional = run(["build", value.project, "--artifact-only", "--provisional-ids",
+    "--output", provisionalArtifact]);
+  assert.equal(provisional.status, 0, provisional.stderr);
+  assert.match(provisional.stderr, /PXSTORY1405/u);
+  assert.equal(existsSync(join(provisionalArtifact, "Runtime", "provisional-ids.json")), true);
+  const packed = run(["pack", value.project, "--artifact", provisionalArtifact, "--output",
+    join(value.root, "sync-provisional-dist")]);
+  assert.equal(packed.status, 1);
+  assert.match(packed.stderr, /PXCLI1150/u);
+  const overlay = run(["create-overlay", "--base", beforeArtifact, "--artifact", provisionalArtifact,
+    "--output", join(value.root, "sync-provisional-overlay")]);
+  assert.equal(overlay.status, 1);
+  assert.match(overlay.stderr, /PXCLI1150/u);
+  assert.equal(run(["build", value.project, "--provisional-ids"]).status, 2,
+    "a distribution build refuses --provisional-ids");
 
   const preview = run(["ids", value.project, "--sync"]);
   assert.equal(preview.status, 0, preview.stderr);

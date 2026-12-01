@@ -78,7 +78,10 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   "voice.stop": ["[voice.stop {}]"],
   ambience: ["[ambience Assets/ambience/a.ogg {}]"],
   "ambience.stop": ["[ambience.stop {}]"],
-  choice: ["*t\n[choice text=Go goto=t {}]"],
+  choice: ["*t\n[choice text=Go goto=t {}]", "*t\n[choice text=Go goto=t if=true {}]",
+    "*t\n[choice text=Go goto=t if=true else=disabled {}]",
+    // A timed choice needs both; this line carries them.
+    "*t\n[choice text=Go goto=t duration=1s default=1 {}]"],
   endchoice: ["*t\n[choice]\n- Go -> t\n[endchoice]"],
   "choice.wait": ["*t\n[choice text=Go goto=t]\n[choice.wait {}]"],
   jump: ["*t\n[jump t {}]"],
@@ -89,6 +92,11 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   elseif: ["[var x=1]\n[if x > 0]\nA\n[elseif x > 1]\nB\n[endif]"],
   else: ["[var x=1]\n[if x > 0]\nA\n[else]\nC\n[endif]"],
   endif: ["[var x=1]\n[if x > 0]\nA\n[endif]"],
+  // One loop serves [while], [endwhile], [break] and [continue].
+  while: ["[var x=1]\n[while x < 3]\n[add x 1]\n[if x == 2]\n[continue]\n[endif]\n[break]\n[endwhile]"],
+  endwhile: ["[var x=1]\n[while x < 3]\n[add x 1]\n[if x == 2]\n[continue]\n[endif]\n[break]\n[endwhile]"],
+  break: ["[var x=1]\n[while x < 3]\n[add x 1]\n[if x == 2]\n[continue]\n[endif]\n[break]\n[endwhile]"],
+  continue: ["[var x=1]\n[while x < 3]\n[add x 1]\n[if x == 2]\n[continue]\n[endif]\n[break]\n[endwhile]"],
   chapter: ["[chapter One {}]"],
   wait: ["[wait 500ms {}]"],
   transition: ["[transition {}]"],
@@ -121,9 +129,9 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
 // context.
 const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
   // A scene target needs the project's story index.
-  choice: ["scene", "text", "goto"], jump: ["scene"], call: ["scene"],
+  choice: ["scene", "text", "goto", "duration", "default"], jump: ["scene"], call: ["scene"],
   // Written as the block, expression or assignment itself.
-  if: ["condition"], elseif: ["condition"], chapter: ["title"],
+  if: ["condition"], elseif: ["condition"], while: ["condition"], chapter: ["title"],
   var: ["type", "scope"], set: ["name", "value"], macro: ["name"], id: ["value"],
   say: ["speaker", "text"], narrate: ["text"],
   hide: ["image"], move: ["character", "x"], face: ["character", "face"],
@@ -207,6 +215,8 @@ function accepts(command: StoryCommandSchema, parameter: StoryCommandParameter, 
   const positional = own.trim().split(/\s+/u).filter((word) => word !== "" && word !== "{}" && !word.includes("="));
   if (conflicts.includes("character") && positional.length > 0 && command.name !== "camera") return false;
   if (parameter.requires?.includes("image") === true && !own.includes("image=")) return false;
+  if (command.name === "choice" && parameter.requires?.some((name) => !own.includes(`${name}=`)) === true)
+    return false;
   if (conflicts.some((name) => own.includes(`${name}=`))) return false;
   if (command.name === "camera" && parameter.name === "value") return !own.includes("x=");
   return true;

@@ -461,6 +461,15 @@ export interface ChoiceModel {
   readonly target: string;
   readonly sourceId: string;
   readonly operationId: string;
+  /** Story `else disabled`: shown greyed out; selectChoice refuses it. */
+  readonly disabled: boolean;
+  /** Why it is greyed out ("" without a reason). */
+  readonly reason: string;
+  /** A timed choice ([choice duration=5s]) is counting down. */
+  readonly timed: boolean;
+  /** Milliseconds the timed choice has left, and its whole duration (0 untimed). */
+  readonly timeLeftMs: number;
+  readonly timeTotalMs: number;
 }
 
 export interface BacklogEntryModel {
@@ -490,6 +499,8 @@ export interface SettingsModel {
   readonly highContrast: boolean;
   readonly reducedMotion: boolean;
   readonly selfVoicing: boolean;
+  /** Timed Story choices count down; off, they wait like any other. */
+  readonly timedChoices: boolean;
   readonly supportedLocales: readonly string[];
   readonly custom?: Readonly<Record<string, RuntimeValue>>;
 }

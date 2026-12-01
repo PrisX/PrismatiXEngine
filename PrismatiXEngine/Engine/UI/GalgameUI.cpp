@@ -113,6 +113,14 @@ GalgameUI::GalgameUI() {
     (void)m_viewModel.Define("dialogue.speakerPlate", Variant(std::string{}), true);
     (void)m_viewModel.Define("dialogue.hasSpeakerPlate", Variant(false), true);
     (void)m_viewModel.Define("dialogue.waiting", Variant(false), true);
+    // A timed Story choice: up or not, the share of time left (1 to 0) and
+    // the whole seconds left, for a countdown bar or number.
+    (void)m_viewModel.Define("dialogue.choiceTimed", Variant(false), true);
+    (void)m_viewModel.Define("dialogue.choiceTimeLeft", Variant(0.0), true);
+    // The same share as 0 to 100, the range a ProgressBar shows.
+    (void)m_viewModel.Define("dialogue.choiceTimePercent", Variant(0.0), true);
+    (void)m_viewModel.Define("dialogue.choiceSecondsLeft", Variant(std::int64_t{0}), true);
+    (void)m_viewModel.Define("settings.timedChoices", Variant(true), true);
     (void)m_viewModel.Define("hud.auto", Variant(false), true);
     (void)m_viewModel.Define("hud.skip", Variant(false), true);
     (void)m_viewModel.Define("backlog.entries", Variant(VariantArray{}), true);

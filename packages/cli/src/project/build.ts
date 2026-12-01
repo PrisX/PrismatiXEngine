@@ -347,6 +347,12 @@ export function protectedInputs(loaded: LoadedProject, artifact: BuildArtifact):
     ...artifact.dependencies.map((dependency) => projectFile(loaded.root, dependency.source))])];
 }
 
+/**
+ * In an artifact built with temporary Story save IDs (`build --artifact-only
+ * --provisional-ids`); pack --artifact refuses such an artifact.
+ */
+export const provisionalIdsMarker = "Runtime/provisional-ids.json";
+
 export async function buildProject(projectArgument: string | undefined, outputArgument: string | undefined,
   committedRevision?: number, registryOverride?: string, runtimeHint?: string,
   packagerPath?: string, storyCompilationCache?: StoryProjectCompilationCache,
@@ -357,7 +363,14 @@ export async function buildProject(projectArgument: string | undefined, outputAr
    * resources whose package path differs from their project path; the Player
    * reads the rest from the project folder (PRISMATIX_CONTENT_FALLBACK).
    */
-  looseMedia = false): Promise<BuildResult> {
+  looseMedia = false,
+  /**
+   * Story lines not yet in their .pxids.json map get temporary IDs (a
+   * PXSTORY1405 warning) instead of failing: development builds, and
+   * `build --artifact-only --provisional-ids` for a Studio Preview. Such an
+   * artifact carries provisionalIdsMarker and pack refuses it.
+   */
+  provisionalStoryIds = development): Promise<BuildResult> {
   const startedAt = Date.now();
   buildProgress("load", 0, 1);
   const loaded = await loadProject(projectArgument);
@@ -386,7 +399,8 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   const effectiveStoryCompilationCache = storyCompilationCache ??
     await loadStoryCompilationCache(loaded.root);
   const compiled = await compileLoaded(loaded, committedRevision, registryOverride,
-    runtimeHint, packagerPath, storyProgressReporter(), effectiveStoryCompilationCache, development);
+    runtimeHint, packagerPath, storyProgressReporter(), effectiveStoryCompilationCache, development,
+    provisionalStoryIds);
   printDiagnostics(compiled.diagnostics);
   if (!compiled.valid || compiled.artifact === undefined) throw new Error("Project validation or compilation failed");
   buildProgress("compile", 1, 1, 0, true);
@@ -401,8 +415,13 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   // What goes into the artifact folder: everything, or for a loose run only
   // the resources the project folder cannot serve under their package path.
   const loose = looseMedia ? looseMediaPaths(compiled.artifact) : new Set<string>();
-  const published: BuildArtifact = !looseMedia ? compiled.artifact : {...compiled.artifact,
-    dependencies: compiled.artifact.dependencies.filter((dependency) =>
+  const unshippable = provisionalStoryIds && !development;
+  const marked: BuildArtifact = !unshippable ? compiled.artifact : {...compiled.artifact,
+    files: {...compiled.artifact.files, [provisionalIdsMarker]: `${JSON.stringify({
+      format: "PrismatiXProvisionalIds", schemaRevision: 1,
+      note: "Built with --provisional-ids: some Story lines have temporary save IDs. Not for pack or release."})}\n`}};
+  const published: BuildArtifact = !looseMedia ? marked : {...marked,
+    dependencies: marked.dependencies.filter((dependency) =>
       !loose.has(dependency.logicalPath) || transcoded?.has(dependency.logicalPath) === true)};
   if (looseMedia)
     progress({severity: "information", code: "PXCLI1313", phase: "loose-media",

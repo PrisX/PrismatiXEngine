@@ -328,29 +328,16 @@ void PlayerApp::ShowUpdatedSaveNotice(const progress::SaveResumeKind kind,
                        ? std::string{}
                        : std::to_string(forgottenMedia) +
                              " image or sound reference(s) the game no longer has were left out"});
-    // A project can word the message for each of its languages.
+    // The Player words it in the locale's language; a project's strings win.
     const char* key = kind == progress::SaveResumeKind::Exact ? "player.saveUpdated"
                                                                : "player.saveResumedEarlier";
-    std::string text;
-    if (const auto localized = m_langTable.find(key); localized != m_langTable.end())
-        text = localized->second;
-    else
-        text = kind == progress::SaveResumeKind::Exact
-                   ? "The game was updated since this save. Some of the scene may look different."
-                   : "The game was updated since this save. The story continues from a little earlier.";
-    m_ui.ShowNotice(text);
+    m_ui.ShowNotice(PlayerText(key));
 }
 
 void PlayerApp::ShowPreviousGenerationNotice(const bool save) {
-    // A project can word the message for each of its languages.
+    // The Player words it in the locale's language; a project's strings win.
     const char* key = save ? "player.saveRestoredPrevious" : "player.profileRestoredPrevious";
-    std::string text;
-    if (const auto localized = m_langTable.find(key); localized != m_langTable.end())
-        text = localized->second;
-    else
-        text = save ? "This save was damaged. Its previous version was loaded."
-                    : "Your game progress was damaged. Its previous version was loaded.";
-    m_ui.ShowNotice(text);
+    m_ui.ShowNotice(PlayerText(key));
 }
 
 std::optional<progress::SaveSnapshot> PlayerApp::MakeSnapshot(

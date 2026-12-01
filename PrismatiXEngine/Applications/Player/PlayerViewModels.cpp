@@ -17,15 +17,9 @@ std::vector<ui::GalgameItem> PlayerApp::GalleryItems() {
             m_langTable, "gallery." + cg.id + ".title", cg.title);
         items.push_back({cg.id,
                          unlocked ? title
-                                  : ProductText(m_langTable,
-                                                "player.gallery.lockedTitle",
-                                                "？？？"),
-                         unlocked ? ProductText(m_langTable,
-                                                "player.gallery.unlocked",
-                                                "已解鎖")
-                                  : ProductText(m_langTable,
-                                                "player.gallery.locked",
-                                                "尚未解鎖"),
+                                  : PlayerText("player.gallery.lockedTitle"),
+                         unlocked ? PlayerText("player.gallery.unlocked")
+                                  : PlayerText("player.gallery.locked"),
                          unlocked ? thumb : "", !unlocked, "cg.view", cg.image});
     }
     return items;
@@ -40,8 +34,7 @@ std::vector<ui::GalgameItem> PlayerApp::SaveItems(bool saveMode) {
         std::string image;
         if (info.exists) {
             label = info.chapter.empty()
-                        ? ProductText(m_langTable, "player.save.untitled",
-                                      "未命名章節")
+                        ? PlayerText("player.save.untitled")
                         : info.chapter;
             if (info.timestamp != 0) {
                 const std::time_t t = static_cast<std::time_t>(info.timestamp);
@@ -94,16 +87,12 @@ std::vector<ui::GalgameItem> PlayerApp::BacklogItems() {
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         const std::string speaker = entry.isChoice
-                                        ? ProductText(m_langTable,
-                                                      "player.backlog.choice",
-                                                      "▶ 選擇")
+                                        ? PlayerText("player.backlog.choice")
                                         : entry.speaker;
         items.push_back({"backlog-" + std::to_string(entry.sequence), speaker.empty() ? entry.text : speaker + "　" + entry.text,
                          entry.voice.empty()
                              ? ""
-                             : ProductText(m_langTable,
-                                           "player.backlog.replayVoice",
-                                           "♪ 點擊重播語音"), "", false,
+                             : PlayerText("player.backlog.replayVoice"), "", false,
                          entry.voice.empty() ? "backlog.rollback" : "backlog.voice",
                          std::to_string(entry.sequence)});
     }
@@ -116,8 +105,7 @@ std::vector<ui::BacklogEntryPresentation> PlayerApp::BacklogEntries() {
     entries.reserve(lines.size());
     for (const auto& entry : lines)
         entries.push_back({entry.sequence,
-                           entry.isChoice ? ProductText(m_langTable, "player.backlog.choice",
-                                                        "▶ 選擇")
+                           entry.isChoice ? PlayerText("player.backlog.choice")
                                           : entry.speaker,
                            entry.text, !entry.voice.empty(), entry.isChoice});
     return entries;
@@ -157,6 +145,19 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
     view.effect = m_session->Dialogue().State().effect;
     view.effectProgress = m_session->Dialogue().State().effectProgress;
     view.choices = m_choiceTexts;
+    if (!m_choiceTexts.empty()) {
+        const auto& vm = m_session->VM();
+        for (const auto& choice : vm.Choices()) {
+            view.choiceDisabled.push_back(choice.disabled);
+            view.choiceReasons.push_back(choice.reason);
+        }
+        // A timed choice counts down only while the setting allows it.
+        if (const auto& timer = vm.ChoiceTimer(); timer && vm.ChoiceTimeoutsEnabled() && timer->totalMs > 0) {
+            view.choiceTimed = true;
+            view.choiceTimeLeft = static_cast<float>(timer->remainingMs) / static_cast<float>(timer->totalMs);
+            view.choiceSecondsLeft = static_cast<int>((timer->remainingMs + 999) / 1000);
+        }
+    }
     view.nvlMode = m_nvlMode;
     view.face = MessageFacePath();
     if (!view.speaker.empty() && !dialogue.faceCharacter.empty())
@@ -229,9 +230,16 @@ ui::SettingsPresentation PlayerApp::SettingsUI() const {
     presentation.highContrast = m_settings.highContrast;
     presentation.reducedMotion = m_settings.reducedMotion;
     presentation.selfVoicing = m_settings.selfVoicing;
+    presentation.timedChoices = m_settings.timedChoices;
     presentation.language = m_settings.language;
     presentation.languages = m_supportedLocales;
     return presentation;
+}
+
+// The Player setting that turns timed Story choices off.
+void PlayerApp::PublishTimedChoicesSetting() {
+    m_session->VM().SetChoiceTimeoutsEnabled(m_settings.timedChoices);
+    (void)m_ui.UpdateUiData("settings.timedChoices", Variant(m_settings.timedChoices));
 }
 
 }  // namespace px::player

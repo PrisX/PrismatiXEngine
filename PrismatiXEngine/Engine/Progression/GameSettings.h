@@ -40,6 +40,9 @@ struct GameSettings {
     bool highContrast = false;
     bool reducedMotion = false;
     bool selfVoicing = false;
+    // Off: a timed Story choice ([choice duration=5s]) waits like any other,
+    // for players who need more time to read.
+    bool timedChoices = true;
     // Optional keyboard overrides. Empty means engine defaults; unknown
     // action names remain available for scripts that register them later.
     std::map<std::string, std::vector<int>, std::less<>> keyboardBindings;

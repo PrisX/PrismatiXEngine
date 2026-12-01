@@ -155,7 +155,8 @@ const stop = ctx.session.observeDialogue((dialogue) => {
 });
 
 const choices = ctx.session.choices();
-if (choices.length > 0) ctx.session.selectChoice(choices[0].index);
+const open = choices.find((choice) => !choice.disabled);
+if (open !== undefined) ctx.session.selectChoice(open.index);
 
 const entry = ctx.backlog.entries().at(-1);
 if (entry?.voice) ctx.backlog.replayVoice(entry.sequence);
@@ -163,6 +164,12 @@ if (entry?.voice) ctx.backlog.replayVoice(entry.sequence);
 ctx.settings.set("textScale", 1.25);
 stop();
 ```
+
+A choice the Story greys out (`else disabled`) is listed with `disabled:
+true` and its `reason`; `selectChoice` refuses it. A timed choice
+(`[choice duration=5s]`) gives every option `timed: true`, `timeLeftMs` and
+`timeTotalMs`; the countdown stops while menus are open and while the game
+is in the background.
 
 Backlog actions use stable `sequence` identities rather than physical array
 indices, so bounded-log eviction does not retarget replay or rollback actions.

@@ -97,6 +97,8 @@ PersistLoadStatus GameSettings::LoadWithFallback(
             j.value("reducedMotion", candidate.reducedMotion);
         candidate.selfVoicing =
             j.value("selfVoicing", candidate.selfVoicing);
+        candidate.timedChoices =
+            j.value("timedChoices", candidate.timedChoices);
         candidate.keyboardBindings.clear();
         if (j.contains("keyboardBindings")) {
             const auto& rawBindings = j.at("keyboardBindings");
@@ -189,6 +191,8 @@ bool GameSettings::Save(const std::string& path, const crypto::Key* key) const {
     j["highContrast"] = highContrast;
     j["reducedMotion"] = reducedMotion;
     j["selfVoicing"] = selfVoicing;
+    // Written only when turned off, so existing settings files keep their bytes.
+    if (!timedChoices) j["timedChoices"] = false;
     if (!keyboardBindings.empty()) j["keyboardBindings"] = keyboardBindings;
     if (!wheelBindings.empty()) {
         if (wheelBindings.size() > 1'024) return false;

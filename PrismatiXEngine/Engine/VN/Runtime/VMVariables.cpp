@@ -1,0 +1,177 @@
+#include "Engine/VN/Runtime/VM.h"
+
+#include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/VN/Expression/Expression.h"
+#include "Engine/VN/Runtime/VariableStore.h"
+
+#include <charconv>
+#include <chrono>
+#include <cstdlib>
+#include <cmath>
+#include <optional>
+#include <random>
+#include <string>
+#include <string_view>
+#include <utility>
+
+// Story variables and expressions: [set], [add], conditions and the Story's
+// random generator.
+
+namespace px::vn {
+
+namespace {
+using K = OperandKey;
+
+// What a [set x = ...] result becomes in a variable of `type` (empty: as it
+// is). An integer variable takes a whole number, also a whole fraction such
+// as 4.0; any other fraction is refused rather than silently cut.
+std::optional<Value> AssignableValue(Value value, const std::string& type, std::string& problem) {
+    const auto* integer = value.TryGet<std::int64_t>();
+    const auto* number = value.TryGet<double>();
+    if (type.empty()) {
+        if (value.Type() == VariantType::Null) {
+            problem = "the expression gave no value";
+            return std::nullopt;
+        }
+        return value;
+    }
+    if (type == "integer") {
+        if (integer) return value;
+        if (number && std::isfinite(*number) && std::trunc(*number) == *number &&
+            *number >= -9.2233720368547758e18 && *number < 9.2233720368547758e18)
+            return Value(static_cast<std::int64_t>(*number));
+        problem = number ? "an integer variable cannot hold " + std::to_string(*number) +
+                               "; use round(), floor() or ceil()"
+                         : "an integer variable needs a number";
+        return std::nullopt;
+    }
+    if (type == "number") {
+        if (integer) return Value(static_cast<double>(*integer));
+        if (number) return value;
+        problem = "a number variable needs a number";
+        return std::nullopt;
+    }
+    if ((type == "boolean" && value.TryGet<bool>()) ||
+        (type == "string" && value.TryGet<std::string>()))
+        return value;
+    problem = "a " + type + " variable cannot hold this value";
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<std::uint64_t> RandomSeedSetting() {
+    // PRISMATIX_RANDOM_SEED (`prismatix run --random-seed`, QA runs, Preview
+    // hosts): every new session draws the same numbers.
+#if defined(_MSC_VER)
+    char* buffer = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&buffer, &length, "PRISMATIX_RANDOM_SEED") != 0 || !buffer) return std::nullopt;
+    const std::string text(buffer);
+    std::free(buffer);
+#else
+    const char* found = std::getenv("PRISMATIX_RANDOM_SEED");
+    const std::string text = found ? found : "";
+#endif
+    if (text.empty()) return std::nullopt;
+    std::uint64_t value = 0;
+    const std::string_view view(text);
+    if (std::from_chars(view.data(), view.data() + view.size(), value).ptr != view.data() + view.size())
+        return std::nullopt;
+    return value;
+}
+
+std::uint64_t VM::SystemSeed() {
+    if (const auto seed = RandomSeedSetting()) return *seed;
+    std::random_device device;
+    return (static_cast<std::uint64_t>(device()) << 32) ^ device() ^
+           static_cast<std::uint64_t>(
+               std::chrono::steady_clock::now().time_since_epoch().count());
+}
+
+std::uint64_t VM::NextRandom() {
+    m_randomUsed = true;
+    std::uint64_t value = (m_randomState += 0x9e3779b97f4a7c15ULL);
+    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+    return value ^ (value >> 31);
+}
+
+void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
+    const std::string& name = ops.Text(K::name);
+    const Operand* scopeOperand = ops.Find(K::scope);
+    const VariableScope scope = scopeOperand && scopeOperand->Is(operand::kProfile)
+                                    ? VariableScope::Profile
+                                    : VariableScope::Session;
+    if (const Operand* calculated = ops.Find(K::expression);
+        calculated && calculated->Is(operand::kInTyped)) {
+        // Story [set x = a + b]. A failure (division by zero, a value the
+        // variable cannot hold) leaves the variable as it was.
+        auto result = [&]() -> Result<Value> {
+            if (const Expression* compiled = ops.ExpressionOf(K::expression))
+                return m_vars.Evaluate(*compiled, ExpressionContext());
+            // It did not parse when linked: parse again for the diagnostics.
+            auto parsed = ExpressionFromValue(*cmd.FindTyped("expression"), m_scriptPath);
+            if (!parsed) return Result<Value>::Failure(parsed.Diagnostics());
+            return m_vars.Evaluate(parsed.Value(), ExpressionContext());
+        }();
+        std::optional<Value> stored;
+        std::string problem;
+        if (!result) {
+            problem = result.Diagnostics().empty() ? "the expression is invalid"
+                                                   : result.Diagnostics().front().message;
+        } else {
+            stored = AssignableValue(result.TakeValue(), ops.Text(K::type), problem);
+        }
+        if (!stored) {
+            diag::Diagnostic diagnostic{.severity = diag::Severity::Error,
+                                        .code = "PXVM7603",
+                                        .category = "VN.Runtime",
+                                        .message = "[set] left " + name + " unchanged: " + problem};
+            ApplyDiagnosticSource(diagnostic, cmd);
+            diag::Emit(std::move(diagnostic));
+            return;
+        }
+        m_vars.SetValue(name, std::move(*stored), scope);
+        return;
+    }
+    if (const Operand* add = ops.Find(K::add); add && add->Is(operand::kDelta)) {
+        m_vars.Add(name, add->side, scope);
+    } else if (const Variant* value = ops.ValueOf(K::value)) {
+        m_vars.SetValue(name, value->Clone(), scope);
+    }
+}
+
+bool VM::EvaluateCondition(const Command& cmd, const Operands& ops) const {
+    const Operand* expression = ops.Find(K::expression);
+    if (!expression || !expression->Is(operand::kInTyped)) return false;
+    if (const Expression* compiled = ops.ExpressionOf(K::expression))
+        return EvaluateCompiled(*compiled, cmd);
+    // It did not parse when linked: parse again for the diagnostics.
+    return EvaluateExpression(*cmd.FindTyped("expression"), cmd);
+}
+
+bool VM::EvaluateExpression(const Variant& encoded, const Command& cmd) const {
+    const auto expression = ExpressionFromValue(encoded, m_scriptPath);
+    if (!expression) {
+        for (const auto& diagnostic : expression.Diagnostics()) diag::Emit(diagnostic);
+        return false;
+    }
+    return EvaluateCompiled(expression.Value(), cmd);
+}
+
+bool VM::EvaluateCompiled(const Expression& expression, const Command& cmd) const {
+    const auto result = m_vars.Evaluate(expression, ExpressionContext());
+    if (!result) {
+        for (const auto& diagnostic : result.Diagnostics()) diag::Emit(diagnostic);
+        return false;
+    }
+    if (const bool* boolean = result.Value().TryGet<bool>()) return *boolean;
+    diag::Diagnostic diagnostic{.severity=diag::Severity::Error,.code="PXVM7601",
+                                .category="VN.Runtime",
+                                .message="If expression did not evaluate to bool"};
+    ApplyDiagnosticSource(diagnostic, cmd);
+    diag::Emit(std::move(diagnostic));return false;
+}
+
+}  // namespace px::vn

@@ -196,10 +196,11 @@ int WasmPreview::Control(const char* envelopeUtf8) {
                 return 0;
             }
             for (const auto& choice : *encodedPath) {
-                if (!choice.is_number_integer() || choice.get<int>() < 0) {
+                // -1 (vn::kChoiceTimedOut): a timed choice ran out.
+                if (!choice.is_number_integer() || choice.get<int>() < px::vn::kChoiceTimedOut) {
                     EmitControlDiagnostic(
                         "PXWASM-OP-SEEK-004",
-                        "Story seek branchPath must contain non-negative choice indices.");
+                        "Story seek branchPath must contain choice indices, or -1 for a timed choice that ran out.");
                     return 0;
                 }
                 branchPath.push_back(choice.get<int>());

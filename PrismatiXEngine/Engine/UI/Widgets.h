@@ -489,11 +489,19 @@ public:
     [[nodiscard]] double Value() const { return m_value; }
     [[nodiscard]] double Minimum() const { return m_minimum; }
     [[nodiscard]] double Maximum() const { return m_maximum; }
+    // Authored track and fill colours (a node's background and focus
+    // colour); unset keeps the theme's.
+    void SetColors(std::optional<Color> track, std::optional<Color> fill) {
+        m_track = track;
+        m_fill = fill;
+    }
 protected:
     Vec2 MeasureOverride(Vec2 available) override;
     void DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) override;
 private:
     double m_minimum = 0.0, m_maximum = 100.0, m_value = 0.0;
+    std::optional<Color> m_track;
+    std::optional<Color> m_fill;
 };
 
 class ColorRect : public Control {

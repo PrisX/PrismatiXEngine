@@ -30,7 +30,9 @@ public:
     void SetValue(const std::string& name, Value value,
                   VariableScope scope = VariableScope::Session);
     [[nodiscard]] const Value* GetValue(std::string_view name) const;
-    [[nodiscard]] Result<Value> Evaluate(const Expression& expression) const;
+    // `functions` supplies random() and chance(); without it they fail.
+    [[nodiscard]] Result<Value> Evaluate(const Expression& expression,
+                                         const ExpressionFunctions* functions = nullptr) const;
 
     void Set(const std::string& name, int value,
              VariableScope scope = VariableScope::Session);

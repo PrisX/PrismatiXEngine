@@ -228,9 +228,19 @@ std::vector<CommandDescriptor> MakeBuiltins() {
     add(With(Descriptor("choice", Choice, H::Vm, "Flow",
                         {Param("textId", VariantType::String, true),
                          Param("text", VariantType::String, true, {}, CommandEditorWidget::Multiline),
-                         Param("target", VariantType::String, false, {}, CommandEditorWidget::Target)},
+                         Param("target", VariantType::String, false, {}, CommandEditorWidget::Target),
+                         // Shown greyed out while `condition` is false.
+                         Param("else", VariantType::String, false, {}, CommandEditorWidget::Default,
+                               {"hide", "disabled"}),
+                         Param("reason", VariantType::String),
+                         // A timed choice: milliseconds, then what runs out takes.
+                         Param("timeout", VariantType::Integer),
+                         Param("timeoutTarget", VariantType::String, false, {}, CommandEditorWidget::Target),
+                         Param("timeoutOption", VariantType::Integer)},
                         W::Input, R::Reversible, true),
-             {Sample({{"textId", "c1"}, {"text", "Go"}, {"target", "@sample-end"}})}));
+             {Sample({{"textId", "c1"}, {"text", "Go"}, {"target", "@sample-end"}}),
+              Sample({{"textId", "c2"}, {"text", "Wait"}, {"target", "@sample-end"},
+                      {"timeout", "5000"}, {"timeoutTarget", "@sample-end"}, {"timeoutOption", "1"}})}));
     add(With(Descriptor("label", Label, H::Vm, "Flow",
                         {Param("name", VariantType::String, true, {}, CommandEditorWidget::Target),
                          Param("alias", VariantType::String)},
@@ -257,10 +267,20 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                         {Param("name", VariantType::String, true), Param("value", VariantType::Null),
                          Param("add", VariantType::Number),
                          Param("scope", VariantType::String, false, Variant("session"),
-                               CommandEditorWidget::Default, {"session", "profile"})},
+                               CommandEditorWidget::Default, {"session", "profile"}),
+                         // Story [set x = a + b]: computed when it runs,
+                         // instead of value or add.
+                         Param("expression", VariantType::Object, false, {},
+                               CommandEditorWidget::Expression),
+                         Param("type", VariantType::String, false, {}, CommandEditorWidget::Default,
+                               {"boolean", "integer", "number", "string"})},
                         W::Immediate, R::Reversible, false),
              {Sample({{"name", "affection"}}, {{"add", Variant(std::int64_t{2})}}),
-              Sample({{"name", "route"}}, {{"value", Str("aoi")}, {"scope", Str("session")}})}));
+              Sample({{"name", "route"}}, {{"value", Str("aoi")}, {"scope", Str("session")}}),
+              Sample({{"name", "affection"}, {"type", "integer"}},
+                     {{"expression", ExpressionToValue(Expression::Binary(
+                         ExpressionOperator::Add, Expression::Variable("affection"),
+                         Expression::Literal(Variant(std::int64_t{1}))))}})}));
     add(With(Descriptor("bg", Bg, H::Vm, "Stage",
                         {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
                          Param("rule", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),

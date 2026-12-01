@@ -12,6 +12,7 @@
 #include "Engine/Support/Logger.h"
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
 namespace px::vn {
@@ -86,6 +87,8 @@ VM::VM(io::VFS& vfs, audio::AudioEngine& audio, Stage& stage, Dialogue& dialogue
     : m_vfs(vfs), m_audio(audio), m_stage(stage), m_dialogue(dialogue), m_vars(vars),
       m_backlog(backlog), m_program(EmptyProgram()) {
     m_textSpeed = m_config.defaultTextSpeed;
+    m_randomInitial = m_randomState = SystemSeed();
+    m_functions.nextRandom = [this] { return NextRandom(); };
 }
 
 void VM::InstallProgram(Program program) {
@@ -216,7 +219,7 @@ bool VM::RestartAt(const int target, const bool run) {
     m_seeking = false;
     m_safetyRejected = false;
     m_pendingVoice.clear();
-    m_choices.clear();
+    m_choices.clear(); m_choiceTimeout.reset();
     m_pc = target;
     m_state = VMState::Idle;
     m_skipBacklogOnce = false;
@@ -226,128 +229,6 @@ bool VM::RestartAt(const int target, const bool run) {
     m_textSpeed = m_config.defaultTextSpeed;
     if (run) Run();
     return true;
-}
-
-ProgramSeekStatus VM::LoadCompiledProgramAt(Program program,
-                                            const std::string& scriptPath,
-                                            const int operationIndex) {
-    if (!program.errors.empty()) return ProgramSeekStatus::InvalidProgram;
-    if (operationIndex < 0 ||
-        operationIndex >= static_cast<int>(program.code.size())) {
-        return ProgramSeekStatus::InvalidOperation;
-    }
-
-    m_callStack.clear();
-    m_debugResumeState.reset();
-    InstallProgram(std::move(program));
-    m_scriptPath = scriptPath;
-    m_pc = 0;
-    m_pendingVoice.clear();
-    m_choices.clear();
-    m_textSpeed = m_config.defaultTextSpeed;
-    m_state = VMState::Idle;
-    m_skipBacklogOnce = false;
-    m_skipBreakOnce = false;
-    m_stepping = false;
-    m_stepBudget = 0;
-    m_safetyRejected = false;
-
-    return ReplayCompiledProgramAt(operationIndex);
-}
-
-ProgramSeekStatus VM::ReplayCompiledProgramAt(
-    const int operationIndex, const std::span<const int> branchPath,
-    std::size_t* choicesConsumed) {
-    if (operationIndex < 0 ||
-        operationIndex >= static_cast<int>(m_program->code.size())) {
-        return ProgramSeekStatus::InvalidOperation;
-    }
-    std::size_t consumedChoices = 0;
-    if (choicesConsumed) *choicesConsumed = 0;
-    if (m_state == VMState::WaitingVideo ||
-        (m_state == VMState::WaitingExternal && !m_safetyRejected)) {
-        return ProgramSeekStatus::UnsupportedBlockingState;
-    }
-
-    m_seekTargetPc = operationIndex;
-    m_seeking = true;
-    m_safetyRejected = false;
-    // A seek is a skip: backgrounds, characters and tweens crossed on the way
-    // (and the target's own) land in their final state at once. Otherwise a
-    // seek that stops paused, which does not tick the stage, would keep the
-    // previous background and a character faded in at zero opacity.
-    m_stage.SetFastForward(true);
-
-    std::set<int> retainedBreakpoints = std::move(m_breakpoints);
-    m_breakpoints.clear();
-    ProgramSeekStatus result = ProgramSeekStatus::Unreachable;
-    const int budgetLimit =
-        std::max(16, static_cast<int>(m_program->code.size()) * 4);
-
-    Run();
-    for (int budget = 0; budget < budgetLimit; ++budget) {
-        if (m_state == VMState::Paused && m_pc == operationIndex) {
-            m_seekTargetPc.reset();
-            PresentPendingLine();
-            DebugStep();
-            result = m_safetyRejected ? ProgramSeekStatus::UnsafeOperation
-                                      : ProgramSeekStatus::Applied;
-            break;
-        }
-        if (m_safetyRejected) {
-            result = ProgramSeekStatus::UnsafeOperation;
-            break;
-        }
-        if (m_state == VMState::WaitingClick) {
-            m_dialogue.ShowAll();
-            OnAdvance();
-            continue;
-        }
-        if (m_state == VMState::WaitingTimer) {
-            EndTimerWait();
-            m_state = VMState::Idle;
-            Run();
-            continue;
-        }
-        if (m_state == VMState::WaitingChoice) {
-            if (consumedChoices >= branchPath.size()) {
-                result = ProgramSeekStatus::ChoicePathRequired;
-                break;
-            }
-            const int choice = branchPath[consumedChoices];
-            if (choice < 0 || choice >= static_cast<int>(m_choices.size())) {
-                result = ProgramSeekStatus::ChoicePathRequired;
-                break;
-            }
-            SelectChoice(choice);
-            ++consumedChoices;
-            if (choicesConsumed) *choicesConsumed = consumedChoices;
-            continue;
-        }
-        if (m_state == VMState::WaitingExternal && m_passWaits && !m_safetyRejected &&
-            m_settleExternal && m_settleExternal()) {
-            m_state = VMState::Idle;
-            Run();
-            continue;
-        }
-        if (m_state == VMState::WaitingVideo ||
-            m_state == VMState::WaitingExternal) {
-            result = ProgramSeekStatus::UnsupportedBlockingState;
-            break;
-        }
-        if (m_state == VMState::Finished || m_state == VMState::Paused) break;
-        Run();
-    }
-
-    m_breakpoints = std::move(retainedBreakpoints);
-    m_seekTargetPc.reset();
-    PresentPendingLine();
-    m_seeking = false;
-    m_stepping = false;
-    m_stepBudget = 0;
-    m_stage.SetFastForward(m_fastForward);
-    if (result == ProgramSeekStatus::Applied) m_stage.SettleTransitions();
-    return result;
 }
 
 std::optional<ProgramPatchStatus> VM::PatchRefusal(
@@ -388,7 +269,13 @@ void VM::ResumePatchedProgram(const int activeIndex) {
         if (m_program->instructions[index].sayLike)
             HandleSay(m_program->code[index], m_program->OperandsAt(index), false);
     } else if (m_state == VMState::WaitingChoice) {
+        // A patch shows the options again but keeps the time a timed choice has left.
+        // Asking the conditions again must not draw from the generator.
+        const auto remaining = m_choiceTimeout;
+        const auto random = std::pair{m_randomState, m_randomUsed};
         CollectChoices();
+        std::tie(m_randomState, m_randomUsed) = random;
+        if (remaining && m_choiceTimeout) m_choiceTimeout->remainingMs = remaining->remainingMs;
     }
 }
 
@@ -434,6 +321,10 @@ VMRuntimeState VM::CaptureState() const {
     state.speaker=m_speaker;state.pendingVoice=m_pendingVoice;state.textColor=m_textColor;
     state.outlineColor=m_outlineColor;state.textSpeed=m_textSpeed;state.textEffect=m_textEffect;
     state.chapter=m_chapter;state.currentBgm=m_currentBgm;state.currentLineSeen=m_currentLineSeen;
+    // A story that can draw saves the generator from the start, so a save
+    // made before its first draw goes on with the same numbers.
+    if (m_randomUsed || m_program->usesRandom) state.randomState = m_randomState;
+    if (m_state == VMState::WaitingChoice) state.choiceTimeout = m_choiceTimeout;
     if (m_state == VMState::WaitingTimer) {
         const std::uint64_t elapsed = m_nowMs >= m_timerStart ? m_nowMs - m_timerStart : 0;
         state.timerRemainingMs = elapsed >= m_timerMs ? 0 : m_timerMs - elapsed;
@@ -466,6 +357,16 @@ bool VM::RestoreCompiledState(const VMRuntimeState& state,
     m_outlineColor=state.outlineColor;m_textSpeed=state.textSpeed;m_textEffect=state.textEffect;
     m_chapter=state.chapter;m_currentBgm=state.currentBgm;m_currentLineSeen=state.currentLineSeen;
     m_nowMs=nowMs;m_timerStart=nowMs;m_timerMs=state.timerRemainingMs;m_skipBacklogOnce=false;
+    m_randomState = state.randomState.value_or(m_randomInitial);
+    m_randomUsed = state.randomState.has_value();
+    m_choiceTimeout = m_state == VMState::WaitingChoice ? state.choiceTimeout : std::nullopt;
+    // After a load the player gets a moment to see the choice again, and the
+    // frame the load took is not counted.
+    if (m_choiceTimeout) {
+        m_choiceTimeout->remainingMs = std::max(
+            m_choiceTimeout->remainingMs, std::min<std::uint64_t>(kChoiceTimeoutAfterLoadMs, m_choiceTimeout->totalMs));
+        m_skipChoiceFrame = true;
+    }
     // A roll is not saved with the Stage: a save made during [credits]
     // resumes after it.
     m_creditsWait=false;m_timerUnskippable=false;
@@ -491,7 +392,10 @@ VMRunResult VM::RunSlice(const std::size_t maxInstructions) {
     m_waitRequested = false;
     const auto finishSlice = [this, &executed](const VMRunStatus status,
                                                const bool observableYield) {
-        if (observableYield) m_instructionsWithoutObservableYield = 0;
+        if (observableYield) {
+            m_instructionsWithoutObservableYield = 0;
+            m_loopHead = -1;
+        }
         m_lastRunResult = {status, executed};
         return m_lastRunResult;
     };
@@ -503,13 +407,23 @@ VMRunResult VM::RunSlice(const std::size_t maxInstructions) {
             m_instructionsWithoutObservableYield += executed;
             if (m_instructionsWithoutObservableYield >=
                 m_config.maxInstructionsWithoutYield) {
-                const Command& stalled = program.code[static_cast<std::size_t>(m_pc)];
+                // Name the loop that keeps going: the place the last jump
+                // back went to (a [while] line), else where it stopped.
+                const bool loop = m_loopHead >= 0 &&
+                                  m_loopHead < static_cast<int>(program.code.size());
+                const Command& stalled =
+                    program.code[static_cast<std::size_t>(loop ? m_loopHead : m_pc)];
                 diag::Diagnostic diagnostic{
                     .severity = diag::Severity::Fatal,
                     .code = "PXRUNTIME7311",
                     .category = "Runtime.VM",
-                    .message = "Scenario exceeded the execution limit without yielding",
-                    .details = "Add a dialogue, wait, choice, video, or asynchronous command to the loop."};
+                    .message = loop ? "The loop starting at line " + std::to_string(stalled.line) +
+                                          " ran " + std::to_string(m_config.maxInstructionsWithoutYield) +
+                                          " steps without showing a line or waiting"
+                                    : "Scenario exceeded the execution limit without yielding",
+                    .details = loop ? "Make sure its condition becomes false (or [break] out of it), "
+                                      "or show a line, a choice or a [wait] inside it."
+                                    : "Add a dialogue, wait, choice, video, or asynchronous command to the loop."};
                 ApplyDiagnosticSource(diagnostic, stalled);
                 diag::Emit(std::move(diagnostic));
                 m_state = VMState::Finished;
@@ -595,8 +509,13 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             return Step::Await;
         case CommandOpcode::Choice:
             CollectChoices();
-            // Every option hidden by its condition: there is nothing to ask.
-            if (m_choices.empty()) {
+            // Every option hidden or greyed out by its condition: there is
+            // nothing to ask, so the story goes on after the choice.
+            // A timed choice stays up with its countdown (unless the player
+            // turned timed choices off) and then takes its default.
+            if (!AnyChoiceSelectable() && !(m_choiceTimeout && m_choiceTimeoutsEnabled)) {
+                m_choices.clear();
+                m_choiceTimeout.reset();
                 SkipChoiceBlock();
                 return Step::Continue;
             }
@@ -632,17 +551,20 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             ++m_pc;
             return Step::Continue;
         case CommandOpcode::Jump: {
+            const int from = m_pc;
+            const Program* program = m_program.get();
             if (m_program->branch[static_cast<std::size_t>(m_pc)] >= 0) {
                 m_pc = m_program->branch[static_cast<std::size_t>(m_pc)];
-                return Step::Continue;
-            }
-            const Operand* target = ops.First({K::target, K::name});
-            if (target && target->key == K::target && target->Is(operand::kLabel) &&
-                target->side >= 0) {
+            } else if (const Operand* target = ops.First({K::target, K::name});
+                       target && target->key == K::target && target->Is(operand::kLabel) &&
+                       target->side >= 0) {
                 m_pc = target->side;
             } else if (!JumpToTarget(ops.Text(target))) {
                 ++m_pc;
             }
+            // A jump back (a Story [while] loop) remembers where the loop
+            // starts, so an endless one is reported at its first line.
+            if (m_pc <= from && program == m_program.get()) m_loopHead = m_pc;
             return Step::Continue;
         }
         case CommandOpcode::Call: {
@@ -722,7 +644,7 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
                 m_audio.PlayVoice(Resolve(m_config.voiceDir, ops.Text({K::file, K::value})));
             return Step::Next;
         case CommandOpcode::Var:
-            ExecuteVar(ops);
+            ExecuteVar(cmd, ops);
             return Step::Next;
         case CommandOpcode::Chapter:
             m_chapter = ops.Text({K::title, K::value});
@@ -1148,19 +1070,6 @@ void VM::ExecuteSe(const Operands& ops) {
         m_audio.PlaySE(file, CueGain(ops));
 }
 
-void VM::ExecuteVar(const Operands& ops) {
-    const std::string& name = ops.Text(K::name);
-    const Operand* scopeOperand = ops.Find(K::scope);
-    const VariableScope scope = scopeOperand && scopeOperand->Is(operand::kProfile)
-                                    ? VariableScope::Profile
-                                    : VariableScope::Session;
-    if (const Operand* add = ops.Find(K::add); add && add->Is(operand::kDelta)) {
-        m_vars.Add(name, add->side, scope);
-    } else if (const Variant* value = ops.ValueOf(K::value)) {
-        m_vars.SetValue(name, value->Clone(), scope);
-    }
-}
-
 VM::Step VM::ExecuteShake(const Command& cmd, const Operands& ops) {
     // The message window belongs to the host UI; hosts without one
     // ignore a window shake instead of shaking the Stage.
@@ -1326,85 +1235,6 @@ Status VM::PresentScriptSay(const Command& command) {
     return Status::Ok();
 }
 
-void VM::CollectChoices() {
-    m_choices.clear();
-    const Program& program = *m_program;
-    const auto& code = program.code;
-    int i = m_pc;
-    bool inBlock = false;
-    while (i < static_cast<int>(code.size())) {
-        const auto index = static_cast<std::size_t>(i);
-        if (code[index].opcode == CommandOpcode::Choice) {
-            inBlock = true;
-            const Operands ops = program.OperandsAt(index);
-            // A conditional option (Story `if=`) is offered only while true.
-            const Operand* condition = ops.Find(K::condition);
-            const bool offered = !condition || !condition->Is(operand::kInTyped) ||
-                                 (ops.ExpressionOf(K::condition)
-                                      ? EvaluateCompiled(*ops.ExpressionOf(K::condition), code[index])
-                                      : EvaluateExpression(*code[index].FindTyped("condition"), code[index]));
-            if (offered)
-                m_choices.push_back(
-                    Choice{ FilterText(m_vars.Substitute(ops.Text({K::text, K::value})),ops.Text(K::textId)),
-                            ops.Text(K::target), code[index].sourceId,
-                            code[index].operationId });
-            ++i;
-            continue;
-        }
-        // Scenario IR emits a stable statement label before every command.
-        // Labels between linked Choice nodes are metadata, not a block break.
-        if (inBlock && code[index].opcode == CommandOpcode::Label &&
-            i + 1 < static_cast<int>(code.size()) && code[index + 1].opcode == CommandOpcode::Choice) {
-            ++i;
-            continue;
-        }
-        break;
-    }
-}
-
-void VM::SkipChoiceBlock() {
-    const auto& code = m_program->code;
-    while (m_pc < static_cast<int>(code.size())) {
-        const auto index = static_cast<std::size_t>(m_pc);
-        if (code[index].opcode == CommandOpcode::Choice) { ++m_pc; continue; }
-        if (code[index].opcode == CommandOpcode::Label && m_pc + 1 < static_cast<int>(code.size()) &&
-            code[index + 1].opcode == CommandOpcode::Choice) { ++m_pc; continue; }
-        break;
-    }
-}
-
-bool VM::EvaluateCondition(const Command& cmd, const Operands& ops) const {
-    const Operand* expression = ops.Find(K::expression);
-    if (!expression || !expression->Is(operand::kInTyped)) return false;
-    if (const Expression* compiled = ops.ExpressionOf(K::expression))
-        return EvaluateCompiled(*compiled, cmd);
-    // It did not parse when linked: parse again for the diagnostics.
-    return EvaluateExpression(*cmd.FindTyped("expression"), cmd);
-}
-
-bool VM::EvaluateExpression(const Variant& encoded, const Command& cmd) const {
-    const auto expression = ExpressionFromValue(encoded, m_scriptPath);
-    if (!expression) {
-        for (const auto& diagnostic : expression.Diagnostics()) diag::Emit(diagnostic);
-        return false;
-    }
-    return EvaluateCompiled(expression.Value(), cmd);
-}
-
-bool VM::EvaluateCompiled(const Expression& expression, const Command& cmd) const {
-    const auto result = m_vars.Evaluate(expression);
-    if (!result) {
-        for (const auto& diagnostic : result.Diagnostics()) diag::Emit(diagnostic);
-        return false;
-    }
-    if (const bool* boolean = result.Value().TryGet<bool>()) return *boolean;
-    diag::Diagnostic diagnostic{.severity=diag::Severity::Error,.code="PXVM7601",
-                                .category="VN.Runtime",
-                                .message="If expression did not evaluate to bool"};
-    ApplyDiagnosticSource(diagnostic, cmd);
-    diag::Emit(std::move(diagnostic));return false;
-}
-
 bool VM::JumpToTarget(std::string target) {
     if (target.empty()) {
         return false;
@@ -1426,31 +1256,6 @@ bool VM::JumpToTarget(std::string target) {
         return true;
     }
     return false;
-}
-
-void VM::SelectChoice(int index) {
-    if (m_state != VMState::WaitingChoice || index < 0 ||
-        index >= static_cast<int>(m_choices.size())) {
-        return;
-    }
-    const Choice chosen = m_choices[index];
-    if (m_choiceSeenHook) {
-        const std::string source = chosen.sourceId.empty()
-                                       ? std::to_string(index)
-                                       : chosen.sourceId;
-        const std::string operation = chosen.operationId.empty()
-                                          ? source
-                                          : chosen.operationId;
-        m_choiceSeenHook(m_program->documentId + ":" + source + ":" + operation);
-    }
-    m_backlog.Push("", chosen.text, "", /*isChoice=*/true, chosen.sourceId,
-                   chosen.operationId);
-    m_choices.clear();
-    // Step past the whole consecutive choice block first; a choice without a
-    // target then continues after the block instead of re-prompting the rest.
-    SkipChoiceBlock();
-    JumpToTarget(chosen.target);
-    Run();
 }
 
 void VM::Resume() {
@@ -1570,6 +1375,8 @@ void VM::Update(std::uint64_t nowMs, float dt) {
             EndTimerWait();
             Run();
         }
+    } else if (m_state == VMState::WaitingChoice) {
+        UpdateChoiceTimeout(dt);
     }
 }
 

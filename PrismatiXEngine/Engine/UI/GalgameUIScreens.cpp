@@ -210,6 +210,10 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
     (void)m_viewModel.Write("dialogue.face", Variant(p.face));
     (void)m_viewModel.Write("dialogue.hasSpeaker", Variant(!p.speaker.empty() && !p.nvlMode));
     (void)m_viewModel.Write("dialogue.waiting", Variant(p.waiting));
+    (void)m_viewModel.Write("dialogue.choiceTimed", Variant(p.choiceTimed));
+    (void)m_viewModel.Write("dialogue.choiceTimeLeft", Variant(static_cast<double>(p.choiceTimeLeft)));
+    (void)m_viewModel.Write("dialogue.choiceTimePercent", Variant(static_cast<double>(p.choiceTimeLeft) * 100.0));
+    (void)m_viewModel.Write("dialogue.choiceSecondsLeft", Variant(static_cast<std::int64_t>(p.choiceSecondsLeft)));
     (void)m_viewModel.Write("hud.auto", Variant(p.autoMode));
     (void)m_viewModel.Write("hud.skip", Variant(p.skipMode));
     if (auto* face = galgame::FindNamed<TextureRect>(m_context.Root(), "Face")) {
@@ -234,7 +238,15 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
     if (m_mode) m_mode->SetText(std::string(p.autoMode ? "● AUTO  " : "") + (p.skipMode ? "▶▶ SKIP" : ""));
     if (auto* toolbar = galgame::FindNamed<EdgeRevealContainer>(m_context.Root(), "EdgeToolbar"))
         toolbar->SetReducedMotion(p.reducedMotion);
-    if (m_choiceList && p.choices != m_presentedChoices) {
+    const auto disabledAt = [&p](const std::size_t index) {
+        return index < p.choiceDisabled.size() && p.choiceDisabled[index];
+    };
+    const auto reasonAt = [&p](const std::size_t index) {
+        return index < p.choiceReasons.size() ? p.choiceReasons[index] : std::string{};
+    };
+    const bool choicesChanged = p.choices != m_presentedChoices ||
+                                p.choiceDisabled != m_presentedChoiceDisabled;
+    if (m_choiceList && choicesChanged) {
         // An authored ChoiceList draws the buttons from this data.
         VariantArray items;
         const auto count = p.choices.size();
@@ -255,6 +267,10 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
             items.emplace_back(VariantObject{
                 {"key", Variant(static_cast<std::int64_t>(i))},
                 {"text", Variant(p.choices[i])},
+                // Story else=disabled: shown, greyed out and not selectable.
+                {"enabled", Variant(!disabledAt(i))},
+                {"disabled", Variant(disabledAt(i))},
+                {"reason", Variant(reasonAt(i))},
                 {"rect", Variant(VariantObject{
                     {"x", Variant(static_cast<double>(layout.x))},
                     {"y", Variant(static_cast<double>(layout.y) +
@@ -264,7 +280,8 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
         }
         (void)m_viewModel.Write("dialogue.choices", Variant(std::move(items)));
         m_presentedChoices = p.choices;
-    } else if (m_choices && !m_choiceList && p.choices != m_presentedChoices) {
+        m_presentedChoiceDisabled = p.choiceDisabled;
+    } else if (m_choices && !m_choiceList && choicesChanged) {
         for (std::size_t i = 0; i < p.choices.size(); ++i) {
             Button* button = i < m_choices->Children().size()
                                  ? dynamic_cast<Button*>(m_choices->Children()[i].get())
@@ -291,12 +308,26 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
                     Emit("choice.select", std::to_string(i));
                 });
             }
-            if (button) button->SetVisibility(Visibility::Visible);
+            if (button) {
+                // A greyed-out option says why after its text; focus and
+                // clicks pass it by.
+                const std::string reason = reasonAt(i);
+                button->SetText(disabledAt(i) && !reason.empty() ? p.choices[i] + " — " + reason
+                                                                  : p.choices[i]);
+                button->SetEnabled(!disabledAt(i));
+                if (const auto& box = button->GetBoxDecoration(); box) {
+                    BoxDecoration decoration = *box;
+                    decoration.disabledOpacity = 0.45f;
+                    button->SetBoxDecoration(decoration);
+                }
+                button->SetVisibility(Visibility::Visible);
+            }
         }
         for (std::size_t i = p.choices.size(); i < m_choices->Children().size(); ++i)
             if (auto* button = dynamic_cast<Button*>(m_choices->Children()[i].get()))
                 button->SetVisibility(Visibility::Collapsed);
         m_presentedChoices = p.choices;
+        m_presentedChoiceDisabled = p.choiceDisabled;
         m_choices->InvalidateLayout();
     }
     return Status::Ok();
@@ -605,6 +636,12 @@ Status GalgameUI::ShowSettings(const SettingsPresentation& s) {
         value->SetOnToggled(
             [this](bool changed) { Emit("set.reducedmotion.value", changed ? "true" : "false"); });
     }
+    if (auto* value = galgame::FindNamed<CheckBox>(m_context.Root(), "TimedChoices")) {
+        value->SetChecked(s.timedChoices);
+        value->SetOnToggled(
+            [this](bool changed) { Emit("set.timedchoices.value", changed ? "true" : "false"); });
+    }
+    (void)m_viewModel.Write("settings.timedChoices", Variant(s.timedChoices));
     if (auto* value = galgame::FindNamed<CheckBox>(m_context.Root(), "SelfVoicing")) {
         value->SetChecked(s.selfVoicing);
         value->SetOnToggled(

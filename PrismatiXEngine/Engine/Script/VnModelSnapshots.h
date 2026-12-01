@@ -46,6 +46,9 @@ inline Variant BuildChoiceModels(const vn::VM& vm) {
     VariantArray values;
     const auto& choices = vm.Choices();
     values.reserve(choices.size());
+    // A timed choice's countdown, the same on every option of it.
+    const auto& timer = vm.ChoiceTimer();
+    const bool timed = timer.has_value() && vm.ChoiceTimeoutsEnabled();
     for (std::size_t index = 0; index < choices.size(); ++index) {
         const auto& choice = choices[index];
         values.emplace_back(VariantObject{
@@ -53,7 +56,12 @@ inline Variant BuildChoiceModels(const vn::VM& vm) {
             {"text", Variant(choice.text)},
             {"target", Variant(choice.target)},
             {"sourceId", Variant(choice.sourceId)},
-            {"operationId", Variant(choice.operationId)}});
+            {"operationId", Variant(choice.operationId)},
+            {"disabled", Variant(choice.disabled)},
+            {"reason", Variant(choice.reason)},
+            {"timed", Variant(timed)},
+            {"timeLeftMs", Variant(static_cast<std::int64_t>(timed ? timer->remainingMs : 0))},
+            {"timeTotalMs", Variant(static_cast<std::int64_t>(timed ? timer->totalMs : 0))}});
     }
     return Variant(std::move(values));
 }

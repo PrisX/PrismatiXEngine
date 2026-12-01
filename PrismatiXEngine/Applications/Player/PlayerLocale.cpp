@@ -1,5 +1,6 @@
 #include "Applications/Player/PlayerAppInternal.h"
 
+#include "Applications/Player/PlayerLocaleText.h"
 #include "Applications/Player/PlayerSupport.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
@@ -24,17 +25,6 @@ const vn::Command* FindOperation(const vn::Program& program,
             return command.operationId == operationId;
         });
     return found == program.code.end() ? nullptr : &*found;
-}
-
-std::string LocalizedCommandText(
-    const vn::Command& command, const std::string_view field,
-    const std::unordered_map<std::string, std::string>& translations,
-    const vn::VariableStore& variables) {
-    const std::string textId = command.Get("textId", command.sourceId);
-    const auto translated = translations.find(textId);
-    return variables.Substitute(translated == translations.end()
-                                    ? command.Get(field)
-                                    : translated->second);
 }
 
 bool LocaleProgramsAlign(const vn::Program& current,
@@ -118,8 +108,8 @@ bool RelocalizeRuntimeState(
         const vn::Command* command = FindOperation(*candidate,
                                                    choice.operationId);
         if (!command || command->type != "choice") return false;
-        choice.text = LocalizedCommandText(*command, "text", translations,
-                                           variables);
+        // The text, and a greyed-out option's reason, in the new language.
+        RelocalizeChoice(choice, *command, translations, variables);
     }
     // A line a game update removed (or turned into another kind of command)
     // keeps the text the save recorded: the backlog is a record of what the

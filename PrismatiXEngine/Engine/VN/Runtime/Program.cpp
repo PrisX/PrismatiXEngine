@@ -1,5 +1,9 @@
 #include "Engine/VN/Runtime/Program.h"
 
+#include "Engine/VN/Expression/Expression.h"
+
+#include <algorithm>
+
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/VN/Commands/CommandRegistry.h"
 
@@ -84,6 +88,19 @@ void LinkProgram(Program& program) {
         program.instructions.push_back(instruction);
     }
     program.operands.shrink_to_fit();
+    const auto draws = [](const auto& self, const Expression& expression) -> bool {
+        if (expression.kind == ExpressionKind::Call &&
+            (expression.variable == "random" || expression.variable == "chance"))
+            return true;
+        for (const auto& child : {expression.left, expression.right})
+            if (child && self(self, *child)) return true;
+        for (const auto& argument : expression.arguments)
+            if (argument && self(self, *argument)) return true;
+        return false;
+    };
+    program.usesRandom = std::ranges::any_of(program.expressions, [&draws](const auto& expression) {
+        return expression && draws(draws, *expression);
+    });
 }
 
 }  // namespace px::vn

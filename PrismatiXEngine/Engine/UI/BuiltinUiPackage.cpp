@@ -220,6 +220,15 @@ sdk::UiDocument Hud() {
     auto& choices = screen.Node(root, sdk::UiNodeKind::VBox, "VBoxContainer", "Choices",
                                 Layout(340, 180, 600, 300), "listbox", "Choices");
     choices.runtimeProperties.emplace("separation", std::int64_t{10});
+    // A timed choice's countdown: a thin bar just above the options that
+    // empties as the time runs out.
+    auto& timer = screen.Node(root, sdk::UiNodeKind::Control, "ProgressBar", "ChoiceTimer",
+                              Layout(340, 164, 600, 6), "progressbar", "Time left");
+    timer.visible = false;
+    timer.appearance.backgroundColor = "#00000080";
+    timer.appearance.focusColor = std::string("#FFFFFFE6");
+    timer.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.choiceTimed", {}});
+    timer.bindings.emplace("value", sdk::UiPropertyBinding{"dialogue.choiceTimePercent", {}});
     auto& mode = screen.Label(root, "Label", "ModeState", Layout(1040, 20, 216, 20), "", 12, kMuted);
     mode.runtimeProperties.emplace("horizontalAlignment", std::string("Right"));
     // Story [input]: the game dims and a card rises with the prompt, a text
@@ -314,7 +323,7 @@ sdk::UiDocument Settings() {
     const std::pair<const char*, const char*> checks[]{
         {"SkipRead", "只跳過已讀文字"}, {"Fullscreen", "全螢幕"},
         {"HighContrast", "高對比"}, {"ReducedMotion", "減少動態效果"},
-        {"SelfVoicing", "朗讀文字"}};
+        {"SelfVoicing", "朗讀文字"}, {"TimedChoices", "限時選項"}};
     for (std::size_t index = 0; index < std::size(checks); ++index) {
         auto& check = screen.Node(root, sdk::UiNodeKind::Button, "CheckBox", checks[index].first,
                                   Layout(716, 208.0f + static_cast<float>(index) * 52.0f, 500, 42),

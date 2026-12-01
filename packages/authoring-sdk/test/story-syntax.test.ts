@@ -202,7 +202,16 @@ const comparable = (nodes: readonly StoryNode[]) => JSON.stringify(nodes);
 
 test("parseStory equals the parser it replaced over the corpus, its variants and random soups", () => {
   const failed: string[] = [];
+  // Grammar added after the freeze, which the old parser cannot read: timed
+  // choice blocks ([choice duration=5s default=1]) and greyed-out options
+  // (`- a -> b if x else disabled`). story-choice-timing.test.ts covers them.
+  const newerGrammar = (source: string): boolean =>
+    /^\s*\[choice\s+[A-Za-z]+=/mu.test(source) && !/^\s*\[choice\s+text=/mu.test(source) ||
+    /^\s*-.*->.*\sif\s.*\selse\s+(?:disabled|hide)\b/mu.test(source) ||
+    // [while] takes an expression like [if], not name=value arguments.
+    /^\s*\[while\s.*=/mu.test(source);
   const check = (name: string, source: string, path?: string): void => {
+    if (newerGrammar(source)) return;
     const now = parseStory(source, path);
     const before = legacyParseStory(source, path);
     if (comparable(now.nodes) !== comparable(before.nodes) || JSON.stringify(now.diagnostics) !== JSON.stringify(before.diagnostics))
@@ -262,13 +271,21 @@ function blockView(source: string): ViewNode[] {
       case "macro":
       case "credits":
         return [{kind: "command", line, name: block.kind, args: pairs(block.args), text: block.body.join("\n")}];
-      case "choice":
+      case "choice": {
+        // The block's settings travel on its first option.
+        let first = true;
         return block.items.flatMap((item, at) => {
           if (!item.option) return [];
           const flow = pairs(parseStoryArgs(item.option.target));
+          const settings = first ? pairs(block.args).filter(([name]) => name === "duration" || name === "default") : [];
+          first = false;
           return [{kind: "command", line: line + 1 + at, name: "choice", args: [["text", item.option.text] as [string, string],
-            ...flow, ...(item.option.condition === null ? [] : [["if", item.option.condition] as [string, string]])]}];
+            ...flow, ...(item.option.condition === null ? [] : [["if", item.option.condition] as [string, string]]),
+            ...(item.option.disabled === true ? [["else", "disabled"] as [string, string]] : []),
+            ...(typeof item.option.reason === "string" ? [["reason", JSON.stringify(item.option.reason)] as [string, string]] : []),
+            ...settings]}];
         });
+      }
     }
   });
 }

@@ -51,7 +51,9 @@ function indentOf(line: string | undefined): string {
 
 export function formatStoryChoiceOption(option: StoryChoiceOption): string {
   const text = option.text.includes("->") || option.text.startsWith("\"") ? JSON.stringify(option.text) : option.text;
-  return `- ${text} -> ${option.target}${option.condition ? ` if ${option.condition}` : ""}`;
+  const otherwise = option.condition && option.disabled
+    ? ` else disabled${option.reason ? ` ${JSON.stringify(option.reason)}` : ""}` : "";
+  return `- ${text} -> ${option.target}${option.condition ? ` if ${option.condition}${otherwise}` : ""}`;
 }
 
 export function formatStorySpeakerHead(speaker: string, options: readonly StoryArg[] | null): string {
@@ -82,7 +84,7 @@ export function renderStoryBlock(block: StoryBlock): string[] {
       return [`${indent}[${[block.name, formatStoryArgs(block.args)].filter(Boolean).join(" ")}]`];
     case "choice":
       return [
-        `${indent}[choice]`,
+        `${indent}[${["choice", formatStoryArgs(block.args ?? [])].filter(Boolean).join(" ")}]`,
         ...block.items.map((item) => (item.option ? `${indent}${formatStoryChoiceOption(item.option)}` : item.raw ?? "")),
         `${indent}[endchoice]`,
       ];

@@ -441,6 +441,8 @@ void PlayerApp::ConfigureScriptHostServices() {
     PX_LOG_DEBUG("Player boot: constructing video player");
     m_video = std::make_unique<video::VideoPlayer>(
         m_runtime.GetWindow().Renderer(), m_runtime.VFS());
+    // PRISMATIX_RANDOM_SEED makes extensions' ctx.random reproducible too.
+    if (const auto seed = vn::RandomSeedSetting()) m_scriptServices.randomSeed = *seed;
     m_scriptServices.vfs = &m_runtime.VFS();
     m_scriptServices.renderer = &m_runtime.Renderer();
     m_scriptServices.audio = &m_runtime.Audio();
@@ -562,6 +564,7 @@ void PlayerApp::ConfigureScriptStoryServices() {
             {"highContrast", Variant(m_settings.highContrast)},
             {"reducedMotion", Variant(m_settings.reducedMotion)},
             {"selfVoicing", Variant(m_settings.selfVoicing)},
+            {"timedChoices", Variant(m_settings.timedChoices)},
             {"supportedLocales", Variant(std::move(locales))}});
     };
     m_scriptServices.advanceDialogue = [this] {
@@ -578,7 +581,8 @@ void PlayerApp::ConfigureScriptStoryServices() {
     m_scriptServices.selectChoice = [this](const int index) {
         const auto& choices = m_session->VM().Choices();
         if (m_session->VM().State() != vn::VMState::WaitingChoice ||
-            index < 0 || static_cast<std::size_t>(index) >= choices.size())
+            index < 0 || static_cast<std::size_t>(index) >= choices.size() ||
+            choices[static_cast<std::size_t>(index)].disabled)
             return false;
         m_session->SelectChoice(index);
         return true;
@@ -682,6 +686,10 @@ void PlayerApp::ConfigureScriptSettingUpdates() {
                     return ApplyFullscreenSetting(*v);
                 } else if (name == "highContrast") m_settings.highContrast = *v;
                 else if (name == "reducedMotion") m_settings.reducedMotion = *v;
+                else if (name == "timedChoices") {
+                    m_settings.timedChoices = *v;
+                    PublishTimedChoicesSetting();
+                }
                 else if (name == "selfVoicing") {
                     m_settings.selfVoicing = *v;
                     if (!*v) m_speech.Stop();

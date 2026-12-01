@@ -2,6 +2,7 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/VFS.h"
+#include "Engine/Preview/PreviewRuntime.h"
 #include "Engine/Preview/PreviewSession.h"
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/Platform/Input.h"
@@ -997,6 +998,53 @@ int main() {
         suite.Expect(!rejected.accepted && preview->State().operationCount == 2 &&
                          preview->State().revision == 3,
                      "a program that does not build leaves the applied one in place");
+    });
+
+    suite.Run("TimedAndGreyedOutChoicesKeepTheBranchPath", [&] {
+        RuntimeFixture fixture;
+        auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime);
+        const std::string falseCondition = R"({"kind":"literal","value":false})";
+        const std::string timed = Document(
+            "timed", 1,
+            Json::array({
+                Operation("intro", "narration", {{"text", "Choose"}}),
+                Operation("locked", "choiceOption",
+                          {{"text", "Locked"}, {"target", "left"}, {"condition", falseCondition},
+                           {"else", "disabled"}, {"reason", "Not yet"}, {"timeout", "1s"},
+                           {"timeoutTarget", "late"}}),
+                Operation("open", "choiceOption", {{"text", "Open"}, {"target", "left"}}),
+                Operation("left-label", "label", {{"target", "left"}}),
+                Operation("left-line", "narration", {{"text", "Left"}}),
+                Operation("left-end", "endStory"),
+                Operation("late-label", "label", {{"target", "late"}}),
+                Operation("late-line", "narration", {{"text", "Late"}}),
+            }));
+        suite.Require(preview->Apply({"timed", 1, timed}).accepted, "timed Runtime IR applies");
+        for (int step = 0; step < 4 && fixture.runtime.VM().State() != px::vn::VMState::WaitingChoice; ++step) {
+            if (fixture.runtime.VM().State() == px::vn::VMState::WaitingClick) (void)preview->Advance();
+            else (void)preview->Play();
+        }
+        suite.Require(fixture.runtime.VM().State() == px::vn::VMState::WaitingChoice,
+                      "the timed choice is up");
+        const auto view = px::preview::DialogueView(fixture.runtime,
+                                                    px::preview::CurrentChoices(fixture.runtime), nullptr);
+        suite.Expect(view.choiceDisabled == std::vector<bool>{true, false} &&
+                         view.choiceReasons.front() == "Not yet" && view.choiceTimed &&
+                         view.choiceSecondsLeft == 1,
+                     "the Preview HUD gets greyed-out options, reasons and the countdown");
+        const auto refused = preview->SelectChoice(0);
+        suite.Expect(!refused.accepted && fixture.runtime.VM().State() == px::vn::VMState::WaitingChoice,
+                     "a greyed-out option is refused and not recorded");
+        for (int frame = 0; frame < 8; ++frame) (void)preview->Tick(static_cast<std::uint64_t>(frame), 0.25f);
+        suite.Expect(fixture.runtime.Dialogue().State().fullText == "Late",
+                     "the countdown runs out to its label");
+        const auto checkpoint = preview->CaptureCheckpoint();
+        suite.Expect(checkpoint.checkpoint &&
+                         checkpoint.checkpoint->branchPath == std::vector<int>{px::vn::kChoiceTimedOut},
+                     "a timeout is a step of the branch path");
+        const auto replayed = preview->SeekStory({7, {px::vn::kChoiceTimedOut}});
+        suite.Expect(replayed.accepted && fixture.runtime.Dialogue().State().fullText == "Late",
+                     "seek replays a timed-out choice");
     });
 
     suite.Run("BranchAwareStorySeekAndUnsafeReplay", [&] {

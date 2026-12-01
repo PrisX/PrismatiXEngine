@@ -236,8 +236,14 @@ struct QaOps {
         Json choices = Json::array();
         if (session.VM().State() == vn::VMState::WaitingChoice) {
             int index = 0;
-            for (const auto& choice : session.VM().Choices())
-                choices.push_back({{"index", index++}, {"text", choice.text}});
+            for (const auto& choice : session.VM().Choices()) {
+                Json entry{{"index", index++}, {"text", choice.text}};
+                if (choice.disabled) {
+                    entry["disabled"] = true;
+                    entry["reason"] = choice.reason;
+                }
+                choices.push_back(std::move(entry));
+            }
         }
         Json busy = Busy(app);
         Json state{
@@ -258,6 +264,10 @@ struct QaOps {
                           {"finished", dialogue.finished},
                           {"voice", dialogue.voice}}},
             {"choices", choices},
+            {"choiceTimer", session.VM().ChoiceTimer()
+                ? Json{{"remainingMs", session.VM().ChoiceTimer()->remainingMs},
+                       {"totalMs", session.VM().ChoiceTimer()->totalMs}}
+                : Json()},
             {"modes", {{"auto", app.m_autoMode}, {"skip", app.m_skipMode},
                        {"hudHidden", app.m_hudHidden}}},
             {"dialog", app.m_dialog ? Json(app.m_dialog->kind) : Json(nullptr)},
@@ -691,6 +701,8 @@ struct QaOps {
                 Fail("PXQA1013", "no choice is waiting");
             if (index < 0 || static_cast<std::size_t>(index) >= choices.size())
                 Fail("PXQA1001", std::format("choice {} is outside 0..{}", index, choices.size() - 1));
+            if (choices[static_cast<std::size_t>(index)].disabled)
+                Fail("PXQA1013", std::format("choice {} is greyed out", index));
             const std::string text = choices[static_cast<std::size_t>(index)].text;
             // The presented choice button first, like a click; the script
             // service when the HUD has not laid the choices out.

@@ -41,7 +41,7 @@ import {
   releaseLineageFile, saveMigrationHint,
 } from "../release-lineage.js";
 import {discoverRuntimeBundle, discoverRuntimeTool, RuntimeDiscoveryFailure} from "../runtime-discovery.js";
-import {buildProject, transcodeToolFor} from "./build.js";
+import {buildProject, provisionalIdsMarker, transcodeToolFor} from "./build.js";
 import {object, pathWithin, projectFile, readJson} from "./common.js";
 import {
   discoveryDiagnostic, failedPackageDiagnostics, packageEvents, packageOutputObserver, PackagerFailure,
@@ -291,6 +291,11 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       const location = await resolveProjectPath(options.positional[0]);
       root = location.root;
       artifactRoot = resolve(suppliedArtifact);
+      // An artifact with temporary Story save IDs never ships.
+      if (existsSync(projectFile(artifactRoot, provisionalIdsMarker)))
+        throw new PackagerFailure([diagnostic("PXCLI1150",
+          "This artifact was built with --provisional-ids: some Story lines have temporary save IDs",
+          artifactRoot, "Run prismatix ids --sync --write, then build the artifact again without --provisional-ids")]);
       const validated = validateDocument<ProjectDocument>("project",
         await readJson(projectFile(artifactRoot, "project.pxproject")),
         "project.pxproject");

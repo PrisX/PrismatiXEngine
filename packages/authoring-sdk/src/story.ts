@@ -5,10 +5,10 @@ import {assetIdFromReference, canonicalResourceReference} from "./resources.js";
 import {buildStoryMacroLibrary, expandStoryMacros, type StoryMacroLibrary} from "./story-macros.js";
 import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
-import {parseStoryExpression} from "./story-expression.js";
+import {parseStoryExpression, parseStoryValueExpression} from "./story-expression.js";
 import {isMalformedSpeakerLine, isStoryProseLine, parseStoryBlockExtents, readStoryChoiceOption,
   readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyCommandTakesNames, storyInlineTextTagNames,
-  storyLineContinues, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
+  storyLineContinues, tokenizeStoryCommand, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
   type StoryToken} from "./story-syntax-parse.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
@@ -53,7 +53,7 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   hide: ["character", "transition", "image", "duration"],
   face: ["character", "face", "transition"],
   credits: ["duration", "skippable", "size", "color", "font"],
-  choice: ["text", "goto", "target", "scene", "if"],
+  choice: ["text", "goto", "target", "scene", "if", "else", "reason", "duration", "default"],
   jump: ["goto", "target", "scene"],
   call: ["goto", "target", "scene"],
   return: [], end: [], wait: ["duration"],
@@ -77,7 +77,7 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   effect: ["value", "duration"], shake: ["duration", "amplitude", "target", "dir", "count"],
   flash: ["color", "alpha", "duration", "loop"], tone: ["mode"],
   camera: ["value", "x", "y", "zoom", "duration", "ease", "wait"],
-  else: [], endif: [],
+  else: [], endif: [], endwhile: [], break: [], continue: [],
 };
 
 function durationMilliseconds(value: string): number | undefined {
@@ -179,7 +179,8 @@ function spanInNode(node: StoryNode, index: number, length: number): SourceSpan 
 
 /** Where `name` is written as a whole word in a node's first line, from `from` on. */
 function wordSpan(node: StoryNode, name: string, from: number, fallback: SourceSpan): SourceSpan {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\-]/gu, "\\$&");
+  // `-` needs no escape outside a class (and may not have one with /u).
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const pattern = new RegExp(`(?<![A-Za-z0-9_.$-])${escaped}(?![A-Za-z0-9_.-])`, "gu");
   pattern.lastIndex = from;
   const match = pattern.exec(node.raw.split("\n", 1)[0]!);
@@ -239,7 +240,7 @@ function decodeValue(raw: string): DecodedValue {
 
 function parseArguments(path: string, line: SourceLine, tokens: readonly StoryToken[],
   diagnostics: AuthoringDiagnostic[], argumentBaseColumn: number,
-  namedArguments = true): StoryArgument[] {
+  namedArguments = true, uniqueNames = true): StoryArgument[] {
   const seenNames = new Set<string>();
   return tokens.map((token) => {
     // `if` is an expression, not a command's name=value argument list.
@@ -249,7 +250,8 @@ function parseArguments(path: string, line: SourceLine, tokens: readonly StoryTo
     const raw = equals > 0 ? token.raw.slice(equals + 1) : token.raw;
     const start = argumentBaseColumn + token.start + (equals > 0 ? equals + 1 : 0);
     const argumentSpan = span(path, line, start, start + raw.length);
-    if (name !== undefined) {
+    // `[set ok = hp>=1 && hp>=0]` repeats `hp>`: words of an expression.
+    if (name !== undefined && uniqueNames) {
       if (seenNames.has(name)) diagnostics.push(error("PXSTORY1016",
         `Duplicate command argument: ${name}`, argumentSpan));
       seenNames.add(name);
@@ -294,6 +296,10 @@ function choiceOptionNode(path: string, line: SourceLine,
       ...flowArguments,
       ...(expression === undefined ? [] : [{name: "if", raw: expression, value: expression,
         span: span(path, line, expressionColumn, expressionColumn + expression.length)}]),
+      // `else disabled "reason"`: the long form's else=disabled reason="...".
+      ...(option.disabled ? [{name: "else", raw: "disabled", value: "disabled", span: lineSpan}] : []),
+      ...(option.reason === undefined ? [] : [{name: "reason", raw: JSON.stringify(option.reason),
+        value: option.reason, span: lineSpan}]),
     ],
   };
 }
@@ -409,7 +415,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     }
     const [command, ...argumentTokens] = head.tokens;
     const parsedArguments = parseArguments(path, at.line, argumentTokens, diagnostics,
-      at.startColumn + head.textStart, storyCommandTakesNames(command!.raw));
+      at.startColumn + head.textStart, storyCommandTakesNames(command!.raw), command!.raw !== "set");
     return {at, name: command!.raw, parsedArguments};
   };
 
@@ -470,12 +476,21 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
         const command = commandHead(start, head)!;
         const closed = block.lines.at(-1)!.trim() === "[endchoice]";
         let options = 0;
+        // [choice duration=5s default=2]: the header's settings travel on the
+        // first option, as the long form writes them there.
+        const settings = command.parsedArguments;
+        for (const argument of settings)
+          if (argument.name !== "duration" && argument.name !== "default")
+            diagnostics.push({...error("PXSTORY1017", `Unknown choice block argument: ${argument.name ?? argument.raw}`,
+              argument.span), hint: "A [choice] block line takes duration= and default="});
         for (let line = start + 1; line < (closed ? index - 1 : lines.length); line += 1) {
           const optionText = texts[line]!.trim();
           if (optionText.length === 0 || optionText.startsWith(";")) continue;
           const option = choiceOptionNode(path, lines[line]!, diagnostics);
           if (option !== undefined) {
-            nodes.push(option);
+            nodes.push(options === 0 ? {...option, arguments: [...option.arguments!,
+              ...settings.filter((argument) => argument.name === "duration" || argument.name === "default")]}
+              : option);
             options += 1;
           }
         }
@@ -523,6 +538,40 @@ function argumentMap(node: StoryNode): Map<string, StoryArgument> {
 function stringValue(argument: StoryArgument | undefined): string | undefined {
   if (argument === undefined || argument.value === null || typeof argument.value === "object") return undefined;
   return String(argument.value);
+}
+
+/** A decoded argument value as stringValue gives it. */
+function literalText(value: JsonValue): string | undefined {
+  return value === null || typeof value === "object" ? undefined : String(value);
+}
+
+/** What [set] accepts as a variable name; `_flag` too, as it always did. */
+const setVariablePattern = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/u;
+
+/** `text` when it is exactly one command argument token, else undefined. */
+function singleStoryToken(text: string): string | undefined {
+  const tokenized = tokenizeStoryCommand(text);
+  return tokenized.error === undefined && tokenized.tokens.length === 1 ? tokenized.tokens[0]!.raw : undefined;
+}
+
+/**
+ * `[set name=value]` / `[set name = a + b]`: the variable and the text after
+ * the assignment `=` (not one of `==`, `!=`, `<=`, `>=`), outside quotes.
+ */
+function setAssignment(node: StoryNode): {readonly name: string; readonly value: string} | undefined {
+  const text = (node.arguments ?? []).map((argument) =>
+    argument.name === undefined ? argument.raw : `${argument.name}=${argument.raw}`).join(" ");
+  let quote = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index]!;
+    if (quote !== "") {
+      if (character === "\\") index += 1;
+      else if (character === quote) quote = "";
+    } else if (character === "\"" || character === "'") quote = character;
+    else if (character === "=" && !"!<>=".includes(text[index - 1] ?? "") && text[index + 1] !== "=")
+      return {name: text.slice(0, index).trim(), value: text.slice(index + 1).trim()};
+  }
+  return undefined;
 }
 
 /**
@@ -745,11 +794,25 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       : `Add a label line *${target} where the story should continue`;
   };
   const variableHint = (name: string): string => {
+    // A name may contain `-`, so `hp-1` is one (unknown) name, not hp - 1.
+    const dash = name.indexOf("-");
+    if (dash > 0 && variables.has(name.slice(0, dash)))
+      return `Put spaces around -: ${name.slice(0, dash)} - ${name.slice(dash + 1)}`;
     const suggestion = closestName(name, variables.keys(), 2);
     return suggestion !== undefined ? `Did you mean ${suggestion}?` : `Declare it with [var ${name}=0]`;
   };
   const withHint = (diagnostic: AuthoringDiagnostic, hint: string): AuthoringDiagnostic =>
     ({...diagnostic, hint});
+  // Under an expression error: the likely fix for the commonest mistakes.
+  const formulaHint = (message: string | undefined): string => {
+    const unknown = /^Unknown game variable '([^']+)'$/u.exec(message ?? "")?.[1];
+    if (unknown !== undefined) return variableHint(unknown);
+    if (message === "Division by zero") return "Divide by a number other than 0";
+    if (message?.startsWith("Unknown function")) return "random(1, 6), chance(30), min(a, b), max(a, b), abs(x), floor(x), ceil(x), round(x)";
+    if (message?.includes("requires a boolean") || message?.includes("must produce a boolean"))
+      return "Compare with == != < <= > >=, and join conditions with && or ||";
+    return "Use + - * / % ( ), comparisons and && || ! with numbers, variables and quoted text";
+  };
   const extensions = new Map<string, ExtensionCommand>();
   for (const extension of context.extensions ?? []) for (const command of extension.commands ?? []) extensions.set(command.id, command);
   const operations: RuntimeIrOperation[] = [];
@@ -1047,6 +1110,32 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
 
   // Open [if] chains: how many [elseif] each nested, and whether [else] came.
   const conditions: {elseifs: number; sawElse: boolean}[] = [];
+  // Consecutive options form one choice (a block, or [choice] lines in a
+  // row); a timeout and its default belong to the first.
+  const choiceGroups = new Map<StoryNode, StoryNode[]>();
+  {
+    let group: StoryNode[] = [];
+    for (const node of nodes) {
+      if (node.kind === "comment" || (node.kind === "command" && node.name === "id")) continue;
+      if (node.kind === "command" && node.name === "choice") {
+        group.push(node);
+        choiceGroups.set(node, group);
+      } else group = [];
+    }
+  }
+  const optionTarget = (option: StoryNode): string | undefined => {
+    const optionArgs = argumentMap(option);
+    return stringValue(optionArgs.get("target")) ?? stringValue(optionArgs.get("goto")) ??
+      stringValue(optionArgs.get("$0"));
+  };
+  // Open [while] loops, innermost last: their labels, where they start in
+  // `nodes`, what their condition reads and how many [if]s were open.
+  const loops: {readonly node: StoryNode; readonly top: string; readonly end: string; readonly at: number;
+    readonly reads: readonly string[] | undefined; readonly ifDepth: number}[] = [];
+  const loopLabel = (sourceId: string, part: string): string => `pxloop.${stableId(sourceId)}.${part}`;
+  // A choice whose every option may be greyed out: when all are, nothing can
+  // be chosen and the story goes on after it (warned once per choice).
+  const warnedChoices = new Set<StoryNode[]>();
   for (const node of nodes) {
     if (node.kind === "comment" || node.kind === "speaker") continue;
     if (node.kind === "label") {
@@ -1589,15 +1678,97 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         if (args.has("scene")) diagnostics.push(error("PXSTORY1215", "Cross-scene choice requires compileStoryProject; compileStory only resolves labels in one document", node.span));
         else if (target === undefined || named("text") === undefined) diagnostics.push(error("PXSTORY1116", "choice requires text and goto", node.span));
         else if (condition !== undefined && (condition.error !== undefined || condition.encoded === undefined))
-          diagnostics.push(error("PXSTORY1133",
+          diagnostics.push(withHint(error("PXSTORY1133",
             `Invalid choice condition: ${condition.error ?? "unknown error"}`,
-            unknownVariableSpan(node, condition.error, args.get("if")?.span, args.get("if")?.span ?? node.span)));
+            unknownVariableSpan(node, condition.error, args.get("if")?.span, args.get("if")?.span ?? node.span)),
+            formulaHint(condition.error)));
         else {
           checkInterpolation(node, named("text")!);
           if (!labels.has(target)) diagnostics.push(withHint(error("PXSTORY1117",
             `Unknown choice target: ${target}`, node.span), labelHint(target)));
+          // else=disabled reason="...": greyed out instead of hidden.
+          const otherwise = named("else");
+          const reason = named("reason");
+          let disabledArgs: Record<string, string> = {};
+          if (otherwise !== undefined && otherwise !== "disabled" && otherwise !== "hide") {
+            diagnostics.push(withHint(error("PXSTORY1248", `choice else must be disabled or hide, not ${otherwise}`,
+              args.get("else")!.span), "else disabled shows the option greyed out while its condition is false"));
+            break;
+          }
+          if (otherwise !== undefined && condition === undefined) {
+            diagnostics.push(withHint(error("PXSTORY1248", "choice else= needs an if condition", node.span),
+              "Write - text -> label if <condition> else disabled"));
+            break;
+          }
+          if (reason !== undefined && otherwise !== "disabled") {
+            diagnostics.push(withHint(error("PXSTORY1248", "choice reason= is shown only with else=disabled",
+              args.get("reason")!.span), "Write - text -> label if <condition> else disabled \"reason\""));
+            break;
+          }
+          if (otherwise === "disabled") {
+            if (reason !== undefined) checkInterpolation(node, reason);
+            disabledArgs = {else: "disabled", ...(reason === undefined || reason === "" ? {} : {reason})};
+          }
+          // [choice duration=5s default=2]: when time runs out, option 2 (or
+          // a label) is taken.
+          const group = choiceGroups.get(node) ?? [node];
+          const duration = named("duration");
+          const fallback = named("default");
+          let timeoutArgs: Record<string, string> = {};
+          if (duration !== undefined || fallback !== undefined) {
+            const durationMs = duration === undefined ? undefined : durationMilliseconds(duration);
+            const position = fallback !== undefined && /^\d+$/u.test(fallback) ? Number(fallback) : undefined;
+            if (group[0] !== node) {
+              diagnostics.push(withHint(error("PXSTORY1246", "duration= and default= go on the first option of a choice",
+                node.span), "Write them on the block's line: [choice duration=5s default=1]"));
+              break;
+            }
+            if (duration === undefined || durationMs === undefined || durationMs < 500 || durationMs > 600_000) {
+              diagnostics.push(withHint(error("PXSTORY1246",
+                duration === undefined ? "choice default= needs duration=" : "choice duration must be 500ms to 600s",
+                (args.get("duration") ?? args.get("default"))!.span), "[choice duration=5s default=1]"));
+              break;
+            }
+            if (fallback === undefined) {
+              diagnostics.push(withHint(error("PXSTORY1247", "A timed choice needs default=", args.get("duration")!.span),
+                "default= is the option number (1 is the first) or a label to go to when time runs out"));
+              break;
+            }
+            const fallbackTarget = position === undefined ? fallback
+              : position >= 1 && position <= group.length ? optionTarget(group[position - 1]!) : undefined;
+            if (position !== undefined && fallbackTarget === undefined) {
+              diagnostics.push(withHint(error("PXSTORY1247",
+                `choice default=${fallback} names no option; this choice has ${group.length}`, args.get("default")!.span),
+                `Write a number from 1 to ${group.length}, or a label`));
+              break;
+            }
+            if (position === undefined && !labels.has(fallback)) {
+              diagnostics.push(withHint(error("PXSTORY1247", `Unknown choice default label: ${fallback}`,
+                args.get("default")!.span), labelHint(fallback)));
+              break;
+            }
+            timeoutArgs = {timeout: duration, timeoutTarget: fallbackTarget!,
+              ...(position === undefined ? {} : {timeoutOption: String(position)})};
+            // An option that may be hidden or greyed out is not taken when
+            // time runs out then: the story goes on after the choice.
+            if (position !== undefined && argumentMap(group[position - 1]!).has("if"))
+              diagnostics.push(withHint({...error("PXSTORY1284",
+                `default=${position} names an option with a condition; when it is false at the end, ` +
+                "the story goes on after the choice instead", args.get("default")!.span), severity: "warning"},
+                "Make the default an option without if, or a label (default=<label>) for that case"));
+          }
+          if (!warnedChoices.has(group) && group.length > 0 &&
+              group.every((option) => argumentMap(option).has("if") &&
+                stringValue(argumentMap(option).get("else")) === "disabled")) {
+            warnedChoices.add(group);
+            const timed = argumentMap(group[0]!).has("duration");
+            if (!timed) diagnostics.push(withHint({...error("PXSTORY1249",
+              "Every option of this choice can be greyed out; when all are, nothing can be chosen and the story goes on after it",
+              group[0]!.span), severity: "warning"}, "Leave one option without a condition, or follow the choice with the lines for that case"));
+          }
           emit(node, "choiceOption", {text: named("text")!, target,
-            ...(condition?.encoded === undefined ? {} : {condition: condition.encoded})}, named("text")!);
+            ...(condition?.encoded === undefined ? {} : {condition: condition.encoded}),
+            ...disabledArgs, ...timeoutArgs}, named("text")!);
         }
         break;
       }
@@ -1624,25 +1795,100 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "set": {
-        let variableName = named("name");
-        let value = named("value");
-        if (variableName === undefined) {
-          const authored = [...args.entries()].find(([name]) => !name.startsWith("$"));
-          variableName = authored?.[0];
-          value = authored === undefined ? undefined : stringValue(authored[1]);
+        // [set x=3] stores a value; [set x = a + b * 2] calculates one with
+        // the condition grammar. A right-hand side that is one word the
+        // variable's type accepts stays a plain value, so it compiles exactly
+        // as it did before [set] took expressions.
+        // The long form needs both: [set name=gold value=3]. A variable that
+        // is itself called `name` is set by the short form.
+        const longForm = named("name") !== undefined && named("value") !== undefined;
+        let variableName = longForm ? named("name") : undefined;
+        let value = longForm ? named("value") : undefined;
+        let calculation = longForm ? args.get("value")!.raw : undefined;
+        if (!longForm) {
+          const assignment = setAssignment(node);
+          variableName = assignment?.name;
+          const single = assignment === undefined ? undefined : singleStoryToken(assignment.value);
+          // [set title=] stores the empty text, as it always has.
+          value = assignment?.value === "" ? "" :
+            single === undefined ? undefined : literalText(decodeValue(single).value);
+          if (assignment !== undefined && assignment.value.length > 0) calculation = assignment.value;
         }
         const descriptor = variableName === undefined ? undefined : variables.get(variableName);
-        if (variableName === undefined || value === undefined) diagnostics.push(error("PXSTORY1121", "set requires a variable and value", node.span));
+        const literalFits = (text: string | undefined): boolean => {
+          if (text === undefined) return false;
+          const parsed = decodeValue(text).value;
+          return descriptor === undefined || (descriptor.type === "integer"
+            ? typeof parsed === "number" && Number.isInteger(parsed) : typeof parsed === descriptor.type);
+        };
+        if (variableName === undefined || (value === undefined && calculation === undefined))
+          diagnostics.push(withHint(error("PXSTORY1121", "set requires a variable and value", node.span),
+            "Write [set name=value] or [set name = expression]"));
+        else if (!setVariablePattern.test(variableName))
+          diagnostics.push(withHint(error("PXSTORY1121", `set needs a variable name before =, not ${variableName}`,
+            node.span), "Write [set name=value] or [set name = expression]"));
         else if (game !== undefined && descriptor === undefined) diagnostics.push(withHint(error("PXSTORY1122",
           `Unknown game variable: ${variableName}`, variableArgumentSpan(node, variableName)),
           variableHint(variableName)));
-        else {
-          const parsed = decodeValue(value).value;
-          const matches = descriptor === undefined || (descriptor.type === "integer" ? typeof parsed === "number" && Number.isInteger(parsed) : typeof parsed === descriptor.type);
-          if (!matches) diagnostics.push(error("PXSTORY1123", `Value for ${variableName} does not match ${descriptor!.type}`, node.span));
-          else emit(node, "setVariable", {
+        else if (literalFits(value) && typeof decodeValue(value!).value === "number" &&
+                 Number.isInteger(decodeValue(value!).value) && !Number.isSafeInteger(decodeValue(value!).value))
+          // The Player would refuse the program: say so here.
+          diagnostics.push(withHint(error("PXSTORY1254", `Whole number ${value} is too large`, node.span),
+            `The largest whole number is ${Number.MAX_SAFE_INTEGER}`));
+        else if (literalFits(value)) {
+          const literal = singleStoryToken(calculation ?? "");
+          // A word that names variables or calculates is still text for a
+          // string variable, as before; say how to calculate instead.
+          if (descriptor?.type === "string" && literal !== undefined && !/^["']/u.test(literal)) {
+            const reading = parseStoryValueExpression(literal, game?.variables);
+            if (reading.error === undefined && (reading.variables?.length ?? 0) > 0)
+              diagnostics.push(withHint({...error("PXSTORY1255",
+                `[set ${variableName}=${literal}] stores the text "${literal}", not a calculation`, node.span),
+                severity: "warning"}, `Write spaces around it to calculate ([set ${variableName} = (${literal})]), ` +
+                `or quote it to keep the text ([set ${variableName}="${literal}"])`));
+          }
+          emit(node, "setVariable", {
             name: variableName,
-            value,
+            value: value!,
+            ...(descriptor === undefined ? {} : {scope: descriptor.scope, type: descriptor.type}),
+          });
+        } else if (calculation === undefined) {
+          diagnostics.push(error("PXSTORY1123", `Value for ${variableName} does not match ${descriptor!.type}`, node.span));
+        } else {
+          const expression = parseStoryValueExpression(calculation, game?.variables);
+          const type = expression.valueType;
+          const fits = type === undefined || type === "unknown" || descriptor === undefined ||
+            type === descriptor.type || (descriptor.type === "number" && type === "integer");
+          if (expression.error !== undefined || expression.encoded === undefined) {
+            const unknown = /^Unknown game variable '([^']+)'$/u.exec(expression.error ?? "")?.[1];
+            // [set x=1 y=2], [set x=1 scope=profile] and [set title=Hello World]
+            // once dropped everything after the first word without a word.
+            const words = tokenizeStoryCommand(calculation).tokens.map(({raw}) => raw);
+            const extra = words.slice(1).find((word) => /^[A-Za-z_][A-Za-z0-9_.-]*=/u.test(word));
+            const plainWords = words.length > 1 && words.every((word) => /^[^\s"'()+*\/%<>=!&|-]+$/u.test(word));
+            const hint = extra?.startsWith("scope=")
+              ? `scope belongs on the variable's declaration: [var ${variableName}=... ${extra}]`
+              : extra !== undefined ? `One variable per [set]: put [set ${extra}] on its own line`
+              : plainWords || (unknown === undefined && descriptor?.type === "string" &&
+                  expression.error?.startsWith("Unexpected") === true)
+                ? `Quote text that has spaces: [set ${variableName}="${plainWords ? words.join(" ") : "..."}"]`
+              : formulaHint(expression.error);
+            diagnostics.push(withHint(error("PXSTORY1254",
+              extra !== undefined ? `[set] sets one variable; ${extra} cannot follow the value`
+                : `Invalid [set] expression: ${expression.error ?? "unknown error"}`,
+              unknownVariableSpan(node, expression.error, undefined, node.span)), hint));
+          } else if (expression.encoded === JSON.stringify({kind: "literal", value: null})) {
+            diagnostics.push(withHint(error("PXSTORY1254", "Invalid [set] expression: a variable cannot hold null",
+              node.span), `Write a value ${variableName} can hold`));
+          } else if (!fits) {
+            diagnostics.push(withHint(error("PXSTORY1123",
+              `${variableName} is ${descriptor!.type}, but the expression gives ${type}`, node.span),
+              descriptor!.type === "integer" && type === "number"
+                ? `${variableName} holds whole numbers: write round(${calculation}) or floor(${calculation})`
+                : `Calculate a ${descriptor!.type} value, or declare ${variableName} with another type`));
+          } else emit(node, "setVariable", {
+            name: variableName,
+            expression: expression.encoded,
             ...(descriptor === undefined ? {} : {scope: descriptor.scope, type: descriptor.type}),
           });
         }
@@ -1693,11 +1939,11 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const source = (node.arguments ?? []).map((value) => value.raw).join(" ");
         const expression = parseStoryExpression(source, game?.variables);
         if (expression.error !== undefined || expression.encoded === undefined) {
-          diagnostics.push(error(
+          diagnostics.push(withHint(error(
             "PXSTORY1133",
             `Invalid condition expression: ${expression.error ?? "unknown error"}`,
             unknownVariableSpan(node, expression.error, node.arguments?.[0]?.span, node.span),
-          ));
+          ), formulaHint(expression.error)));
         } else {
           emit(node, "condition", {expression: expression.encoded});
         }
@@ -1710,14 +1956,19 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const open = conditions.at(-1);
         const source = (node.arguments ?? []).map((value) => value.raw).join(" ");
         const expression = parseStoryExpression(source, game?.variables);
-        if (open === undefined)
+        if (open !== undefined && loops.length > 0 && conditions.length === loops.at(-1)!.ifDepth)
+          diagnostics.push(withHint(error("PXSTORY1290",
+            "[elseif] inside a [while] belongs to an [if] opened before the loop", node.span),
+            "Close the loop with [endwhile] first, or open an [if] inside the loop"));
+        else if (open === undefined)
           diagnostics.push(error("PXSTORY1243", "[elseif] needs an open [if]", node.span));
         else if (open.sawElse)
           diagnostics.push(error("PXSTORY1244", "[elseif] cannot follow [else] in the same [if]", node.span));
         else if (expression.error !== undefined || expression.encoded === undefined)
-          diagnostics.push(error("PXSTORY1133",
+          diagnostics.push(withHint(error("PXSTORY1133",
             `Invalid condition expression: ${expression.error ?? "unknown error"}`,
-            unknownVariableSpan(node, expression.error, node.arguments?.[0]?.span, node.span)));
+            unknownVariableSpan(node, expression.error, node.arguments?.[0]?.span, node.span)),
+            formulaHint(expression.error)));
         else {
           const sourceId = claimSourceId(node);
           emit(node, "else", {}, node.raw.trim(), sourceId);
@@ -1728,15 +1979,105 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "else":
+        // An [else] in a loop would pair with the loop's own condition.
+        if (loops.length > 0 && conditions.length === loops.at(-1)!.ifDepth) {
+          diagnostics.push(withHint(error("PXSTORY1290",
+            "[else] inside a [while] belongs to an [if] opened before the loop", node.span),
+            "Close the loop with [endwhile] first, or open an [if] inside the loop"));
+          break;
+        }
         if (conditions.length > 0) conditions.at(-1)!.sawElse = true;
         emit(node, "else", {});
         break;
       case "endif": {
+        if (loops.length > 0 && conditions.length === loops.at(-1)!.ifDepth) {
+          diagnostics.push(withHint(error("PXSTORY1290", "[endif] inside a [while] closes an [if] opened before the loop",
+            node.span), "Close the loop with [endwhile] first"));
+          break;
+        }
         const closed = conditions.pop();
         const sourceId = claimSourceId(node);
         emit(node, "endCondition", {}, node.raw.trim(), sourceId);
         for (let index = 1; index <= (closed?.elseifs ?? 0); index += 1)
           emit(node, "endCondition", {}, node.raw.trim(), `${sourceId}/elseif${index}`);
+        break;
+      }
+      // [while c] ... [endwhile] is a label, a condition and a jump back:
+      // the operations [if] and [jump] use, so older Players run it.
+      case "while": {
+        const source = (node.arguments ?? []).map((value) => value.raw).join(" ");
+        const expression = parseStoryExpression(source, game?.variables);
+        const sourceId = claimSourceId(node);
+        const loop = {node, top: loopLabel(sourceId, "top"), end: loopLabel(sourceId, "end"),
+          at: nodes.indexOf(node), reads: parseStoryValueExpression(source, game?.variables).variables,
+          ifDepth: conditions.length};
+        loops.push(loop);
+        if (expression.error !== undefined || expression.encoded === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1133",
+            `Invalid loop condition: ${expression.error ?? "unknown error"}`,
+            unknownVariableSpan(node, expression.error, node.arguments?.[0]?.span, node.span)),
+            formulaHint(expression.error)));
+          break;
+        }
+        emit(node, "label", {target: loop.top}, node.raw.trim(), `${sourceId}/while`);
+        emit(node, "condition", {expression: expression.encoded}, node.raw.trim(), sourceId);
+        break;
+      }
+      case "endwhile": {
+        const loop = loops.at(-1);
+        if (loop === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1290", "[endwhile] closes no [while]", node.span),
+            "Start the loop with [while <condition>]"));
+          break;
+        }
+        if (conditions.length !== loop.ifDepth) {
+          diagnostics.push(withHint(error("PXSTORY1290", "[endwhile] comes before the [endif] of an [if] inside the loop",
+            node.span), "Close the [if] with [endif] before [endwhile]"));
+          loops.pop();
+          break;
+        }
+        loops.pop();
+        const sourceId = claimSourceId(node);
+        emit(node, "jump", {target: loop.top}, node.raw.trim(), sourceId);
+        emit(node, "endCondition", {}, node.raw.trim(), `${sourceId}/endwhile`);
+        emit(node, "label", {target: loop.end}, node.raw.trim(), `${sourceId}/break`);
+        // A loop that cannot end once entered: its condition reads nothing
+        // the body changes, and nothing in the body leaves it.
+        const body = nodes.slice(loop.at + 1, nodes.indexOf(node));
+        const written = new Set<string>();
+        let leaves = loop.reads === undefined;
+        for (const inner of body) {
+          if (inner.kind !== "command" || inner.name === undefined) continue;
+          const innerArgs = argumentMap(inner);
+          if (["break", "jump", "call", "return", "end", "choice", "input"].includes(inner.name) ||
+              extensions.has(inner.name)) leaves = true;
+          if (inner.name === "set") {
+            const name = stringValue(innerArgs.get("name")) ?? setAssignment(inner)?.name;
+            if (name !== undefined) written.add(name);
+          } else if (inner.name === "add") {
+            const name = stringValue(innerArgs.get("name")) ?? stringValue(innerArgs.get("$0"));
+            if (name !== undefined) written.add(name);
+          }
+        }
+        const conditionSource = (loop.node.arguments ?? []).map((value) => value.raw).join(" ");
+        const random = /\b(?:random|chance)\s*\(/u.test(conditionSource);
+        if (!leaves && !random && !(loop.reads ?? []).some((name) => written.has(name)))
+          diagnostics.push(withHint({...error("PXSTORY1293",
+            (loop.reads ?? []).length === 0 ? "This loop's condition never changes, so once it starts it never ends"
+              : `Nothing in this loop changes ${loop.reads!.join(" or ")}, so once it starts it never ends`,
+            loop.node.span), severity: "warning"},
+            "Change the condition's variables inside the loop with [set] or [add], or leave it with [break]"));
+        break;
+      }
+      case "break":
+      case "continue": {
+        const loop = loops.at(-1);
+        if (loop === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1292", `[${node.name}] is only allowed inside a [while] loop`,
+            node.span), node.name === "break" ? "Use [jump label] to go elsewhere" : "Start a loop with [while <condition>]"));
+          break;
+        }
+        emit(node, "jump", {target: node.name === "break" ? loop.end : loop.top});
         break;
       }
       case "voice":
@@ -2096,6 +2437,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     }
   }
 
+  for (const loop of loops)
+    diagnostics.push(withHint(error("PXSTORY1290", "[while] is missing its [endwhile]", loop.node.span),
+      "Add [endwhile] after the lines the loop repeats"));
+
   if (pendingAuthoredSourceId !== undefined) {
     diagnostics.push(error(
       "PXSTORY1213",
@@ -2143,4 +2488,4 @@ function playerDecodesAudio(reference: string): boolean {
   return dot <= reference.lastIndexOf("/") || playerAudioExtensions.includes(reference.slice(dot).toLowerCase());
 }
 
-const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input"];
+const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue"];

@@ -642,7 +642,19 @@ function rewriteScene(
     syntheticLabel(scene.descriptor.id, sceneEntryTarget(scene.descriptor.id), "entry", firstSpan),
   ];
 
-  for (const node of document.nodes) {
+  for (const authored of document.nodes) {
+    // A timed choice's default= label is a label of this scene, renamed
+    // like the labels themselves; a number names an option.
+    let node = authored;
+    const fallback = node.kind === "command" && node.name === "choice"
+      ? node.arguments?.find((argument) => argument.name === "default") : undefined;
+    const fallbackLabel = argumentText(fallback);
+    if (fallback !== undefined && fallbackLabel !== undefined && !/^\d+$/u.test(fallbackLabel) &&
+        scenesById.get(scene.descriptor.id)?.labels.has(fallbackLabel)) {
+      const renamed = sceneLabelTarget(scene.descriptor.id, fallbackLabel);
+      node = {...node, arguments: node.arguments!.map((argument) => argument === fallback
+        ? {...argument, raw: renamed, value: renamed} : argument)};
+    }
     if (node.kind === "label" && node.name !== undefined) {
       // RuntimeIrAdapter exposes label operation text as a second VM lookup
       // alias. Only repeated author labels need a scene prefix, preserving

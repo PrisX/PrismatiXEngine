@@ -270,8 +270,7 @@ void PlayerApp::UpdateSettingsPreview(const std::uint64_t now) {
         m_previewStart = 0;
         return;
     }
-    const std::string sample = ProductText(m_langTable, "player.settings.preview",
-        "文字以這個速度出現，自動模式會在句尾停留這麼久。");
+    const std::string sample = PlayerText("player.settings.preview");
     std::vector<std::size_t> ends;  // byte end of each code point
     for (std::size_t index = 0; index < sample.size(); ++index)
         if (index + 1 == sample.size() ||

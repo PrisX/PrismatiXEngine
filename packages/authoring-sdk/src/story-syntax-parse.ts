@@ -86,6 +86,10 @@ export interface StoryChoiceOption {
   /** Label, or the flow arguments after `->` (`scene=day2`, `label scene=x`). */
   target: string;
   condition: string | null;
+  /** `else disabled`: shown greyed out while the condition is false, instead of hidden. */
+  disabled?: boolean;
+  /** `else disabled "reason"`: why, shown with the greyed option. */
+  reason?: string | null;
 }
 
 export interface StoryChoiceItem {
@@ -98,6 +102,8 @@ export interface StoryChoiceItem {
 export interface StoryChoiceBlock extends StoryBlockBase {
   kind: "choice";
   items: StoryChoiceItem[];
+  /** The header's arguments: `[choice duration=5s default=2]`. */
+  args?: StoryArg[];
 }
 
 /** `[macro ...]` / `[credits ...]`: a header, a body of raw lines and a closer. */
@@ -409,9 +415,9 @@ export function readStoryCommandHead(trimmed: string): StoryCommandHead {
   return {name, tokens: tokenized.tokens, textStart: 1 + leading, error};
 }
 
-/** `if` and `elseif` take an expression, not `name=value` arguments. */
+/** `if`, `elseif` and `while` take an expression, not `name=value` arguments. */
 export function storyCommandTakesNames(name: string): boolean {
-  return name !== "if" && name !== "elseif";
+  return name !== "if" && name !== "elseif" && name !== "while";
 }
 
 export interface StoryChoiceOptionSyntax {
@@ -428,8 +434,39 @@ export interface StoryChoiceOptionSyntax {
   /** The text after `->`, whitespace skipped. */
   readonly rest: string;
   readonly targetTokens: readonly StoryToken[];
-  /** The expression after `if`. */
+  /** The expression after `if`, without an `else disabled` ending. */
   readonly condition: string | undefined;
+  /** `if <expression> else disabled`: shown greyed out while false. */
+  readonly disabled: boolean;
+  /** `else disabled "reason"`. */
+  readonly reason: string | undefined;
+}
+
+/**
+ * Splits `affection > 3 else disabled "Not yet"` into the expression and its
+ * `else` ending, found outside quotes; undefined when the ending is malformed.
+ */
+export function splitStoryChoiceCondition(source: string):
+  {readonly condition: string; readonly otherwise?: string; readonly reason?: string} | undefined {
+  let quote = "";
+  let at = -1;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]!;
+    if (quote !== "") {
+      if (character === "\\") index += 1;
+      else if (character === quote) quote = "";
+    } else if (character === "\"" || character === "'") quote = character;
+    else if (/\s/u.test(character) && /^\selse(?![A-Za-z0-9_])/u.test(source.slice(index))) at = index;
+  }
+  if (at < 0) return {condition: source.trim()};
+  const ending = /^\s+else\s+([A-Za-z]+)(?:\s+("(?:[^"\\]|\\.)*"))?\s*$/u.exec(source.slice(at));
+  if (ending === null) return undefined;
+  let reason: string | undefined;
+  if (ending[2] !== undefined) {
+    try { reason = JSON.parse(ending[2]) as string; } catch { return undefined; }
+  }
+  return {condition: source.slice(0, at).trim(), otherwise: ending[1]!,
+    ...(reason === undefined ? {} : {reason})};
 }
 
 /**
@@ -464,8 +501,13 @@ export function readStoryChoiceOption(trimmed: string): StoryChoiceOptionSyntax 
   const target = condition === null ? rest : rest.slice(0, condition.index).trimEnd();
   const tokenized = tokenizeStoryCommand(target);
   if (tokenized.error !== undefined) return {error: tokenized.error};
+  const split = condition === null ? undefined : splitStoryChoiceCondition(condition[1]!);
+  if (condition !== null && split === undefined)
+    return {error: "An option's condition ends with `else disabled` or `else disabled \"reason\"`"};
+  if (split?.otherwise !== undefined && split.otherwise !== "disabled" && split.otherwise !== "hide")
+    return {error: `else ${split.otherwise}: write else disabled (shown greyed out) or else hide`};
   return {text, bodyStart, arrow, target, restStart, rest, targetTokens: tokenized.tokens,
-    condition: condition?.[1]?.trim()};
+    condition: split?.condition, disabled: split?.otherwise === "disabled", reason: split?.reason};
 }
 
 /** Lines splits the source into, with the endings kept apart. */
@@ -533,7 +575,8 @@ function choiceItem(line: string): StoryChoiceItem {
   if (trimmed.length === 0 || trimmed.startsWith(";")) return {raw: line};
   const option = readStoryChoiceOption(trimmed);
   return "error" in option ? {raw: line}
-    : {option: {text: option.text, target: option.target, condition: option.condition ?? null}};
+    : {option: {text: option.text, target: option.target, condition: option.condition ?? null,
+      ...(option.disabled ? {disabled: true, reason: option.reason ?? null} : {})}};
 }
 
 /**
@@ -608,7 +651,11 @@ function buildBlocks(lines: readonly string[], ends: readonly ("" | StoryLineEnd
       const command = readStoryCommandHead(trimmed);
       if (heads) heads[blocks.length] = command;
       const rest = command.tokens.slice(1);
-      if (command.error === undefined && command.name === "choice" && rest.length === 0 &&
+      // A block header takes only named settings ([choice duration=5s
+      // default=2]); a line with text= is an option of its own.
+      if (command.error === undefined && command.name === "choice" &&
+          rest.every((token) => /^[A-Za-z][A-Za-z0-9_-]*=/u.test(token.raw) &&
+            !/^(?:text|goto|target|scene|if)=/u.test(token.raw)) &&
           startsChoiceBlock(lines, index + 1, to)) {
         const items: StoryChoiceItem[] = [];
         let end = index + 1;
@@ -617,7 +664,8 @@ function buildBlocks(lines: readonly string[], ends: readonly ("" | StoryLineEnd
           if (!extentsOnly) items.push(choiceItem(lines[end]!));
         }
         const closed = end < to;
-        add<StoryChoiceBlock>({kind: "choice", items}, index, closed ? end + 1 : end);
+        add<StoryChoiceBlock>({kind: "choice", items,
+          ...(rest.length === 0 || extentsOnly ? {} : {args: storyArgs(rest)})}, index, closed ? end + 1 : end);
         index = closed ? end : end - 1;
         continue;
       }

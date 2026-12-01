@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
+#include <string_view>
 
 namespace px::vn {
 namespace {
@@ -47,6 +49,34 @@ std::optional<ExpressionOperator> OperatorFromString(const std::string& value) {
     return std::nullopt;
 }
 
+constexpr std::int64_t kMaxInteger = (std::numeric_limits<std::int64_t>::max)();
+constexpr std::int64_t kMinInteger = (std::numeric_limits<std::int64_t>::min)();
+
+// Whole-number arithmetic that reports overflow instead of wrapping.
+std::optional<std::int64_t> CheckedInteger(const ExpressionOperator op, const std::int64_t a,
+                                           const std::int64_t b) {
+    switch (op) {
+        case ExpressionOperator::Add:
+            if ((b > 0 && a > kMaxInteger - b) || (b < 0 && a < kMinInteger - b)) return std::nullopt;
+            return a + b;
+        case ExpressionOperator::Subtract:
+            if ((b < 0 && a > kMaxInteger + b) || (b > 0 && a < kMinInteger + b)) return std::nullopt;
+            return a - b;
+        case ExpressionOperator::Multiply:
+            if (a == 0 || b == 0) return 0;
+            if (a > 0 ? (b > 0 ? a > kMaxInteger / b : b < kMinInteger / a)
+                      : (b > 0 ? a < kMinInteger / b : b < kMaxInteger / a))
+                return std::nullopt;
+            return a * b;
+        default: return std::nullopt;
+    }
+}
+
+Result<Value> IntegerOverflow() {
+    return Result<Value>::Failure(
+        ExpressionError("PXEXPR7207", "Whole number is too large (integer overflow)"));
+}
+
 Result<Value> EvaluateBinary(const ExpressionOperator op, const Value& lhs, const Value& rhs) {
     if (op == ExpressionOperator::Equal || op == ExpressionOperator::NotEqual) {
         bool equal = false;
@@ -87,20 +117,20 @@ Result<Value> EvaluateBinary(const ExpressionOperator op, const Value& lhs, cons
     switch (op) {
         case ExpressionOperator::Add:
             if (IsInteger(lhs) && IsInteger(rhs)) {
-                return Result<Value>::Success(Value(*lhs.TryGet<std::int64_t>() +
-                                                    *rhs.TryGet<std::int64_t>()));
+                const auto value = CheckedInteger(op, *lhs.TryGet<std::int64_t>(), *rhs.TryGet<std::int64_t>());
+                return value ? Result<Value>::Success(Value(*value)) : IntegerOverflow();
             }
             return Result<Value>::Success(Value(*left + *right));
         case ExpressionOperator::Subtract:
             if (IsInteger(lhs) && IsInteger(rhs)) {
-                return Result<Value>::Success(Value(*lhs.TryGet<std::int64_t>() -
-                                                    *rhs.TryGet<std::int64_t>()));
+                const auto value = CheckedInteger(op, *lhs.TryGet<std::int64_t>(), *rhs.TryGet<std::int64_t>());
+                return value ? Result<Value>::Success(Value(*value)) : IntegerOverflow();
             }
             return Result<Value>::Success(Value(*left - *right));
         case ExpressionOperator::Multiply:
             if (IsInteger(lhs) && IsInteger(rhs)) {
-                return Result<Value>::Success(Value(*lhs.TryGet<std::int64_t>() *
-                                                    *rhs.TryGet<std::int64_t>()));
+                const auto value = CheckedInteger(op, *lhs.TryGet<std::int64_t>(), *rhs.TryGet<std::int64_t>());
+                return value ? Result<Value>::Success(Value(*value)) : IntegerOverflow();
             }
             return Result<Value>::Success(Value(*left * *right));
         case ExpressionOperator::Divide:
@@ -117,6 +147,8 @@ Result<Value> EvaluateBinary(const ExpressionOperator op, const Value& lhs, cons
                 return Result<Value>::Failure(
                     ExpressionError("PXEXPR7202", "Modulo by zero"));
             }
+            // INT64_MIN % -1 traps on some machines; any x % -1 is 0.
+            if (*rightInteger == -1) return Result<Value>::Success(Value(std::int64_t{0}));
             return Result<Value>::Success(Value(*leftInteger % *rightInteger));
         }
         case ExpressionOperator::Less: return Result<Value>::Success(Value(*left < *right));
@@ -127,6 +159,104 @@ Result<Value> EvaluateBinary(const ExpressionOperator op, const Value& lhs, cons
             return Result<Value>::Success(Value(*left >= *right));
         default: return TypeError(op, "compatible operands");
     }
+}
+
+struct Arity {
+    std::size_t fewest;
+    std::size_t most;
+};
+
+Arity FunctionArity(const std::string_view name) {
+    if (name == "random") return {2, 2};
+    if (name == "min" || name == "max") return {2, 16};
+    return {1, 1};  // chance, abs, floor, ceil, round
+}
+
+std::string ArityText(const std::size_t fewest, const std::size_t most) {
+    if (fewest == most) return std::to_string(fewest) + (fewest == 1 ? " value" : " values");
+    return std::to_string(fewest) + " or more values";
+}
+
+Result<Value> FunctionError(const std::string& function, const std::string& problem) {
+    return Result<Value>::Failure(ExpressionError("PXEXPR7222", function + "(): " + problem));
+}
+
+// A whole double as an integer, when it fits.
+std::optional<std::int64_t> WholeInteger(const double value) {
+    if (!std::isfinite(value) || value < -9.2233720368547758e18 || value >= 9.2233720368547758e18)
+        return std::nullopt;
+    return static_cast<std::int64_t>(value);
+}
+
+Result<Value> EvaluateCall(const std::string& function, const std::vector<Value>& arguments,
+                           const ExpressionFunctions* functions) {
+    if (function == "random") {
+        const auto* low = arguments[0].TryGet<std::int64_t>();
+        const auto* high = arguments[1].TryGet<std::int64_t>();
+        if (!low || !high) return FunctionError(function, "needs two whole numbers");
+        if (*low > *high) return FunctionError(function, "the first value is larger than the second");
+        if (!functions || !functions->nextRandom)
+            return Result<Value>::Failure(ExpressionError("PXEXPR7224", "random() has no generator here"));
+        // Uniform over [low, high]: reject the draws that would favour the
+        // low end, so every value is equally likely.
+        const std::uint64_t span = static_cast<std::uint64_t>(*high) - static_cast<std::uint64_t>(*low) + 1;
+        std::uint64_t bits = functions->nextRandom();
+        if (span != 0) {
+            const std::uint64_t threshold = (0 - span) % span;
+            while (bits < threshold) bits = functions->nextRandom();
+            bits %= span;
+        }
+        return Result<Value>::Success(
+            Value(static_cast<std::int64_t>(static_cast<std::uint64_t>(*low) + bits)));
+    }
+    if (function == "chance") {
+        const auto percent = NumberValue(arguments[0]);
+        if (!percent) return FunctionError(function, "needs a percentage");
+        if (!functions || !functions->nextRandom)
+            return Result<Value>::Failure(ExpressionError("PXEXPR7224", "chance() has no generator here"));
+        // Always one draw, so what follows does not depend on the percentage.
+        const double unit = static_cast<double>(functions->nextRandom() >> 11) * 0x1.0p-53;
+        return Result<Value>::Success(Value(unit * 100.0 < *percent));
+    }
+    if (function == "min" || function == "max") {
+        bool integral = true;
+        double best = 0.0;
+        std::int64_t bestInteger = 0;
+        for (const auto& argument : arguments)
+            if (!NumberValue(argument)) return FunctionError(function, "needs numbers");
+            else integral = integral && argument.TryGet<std::int64_t>();
+        // Whole numbers compare as whole numbers: a double cannot hold every
+        // 64-bit integer exactly.
+        for (std::size_t index = 0; index < arguments.size(); ++index) {
+            if (integral) {
+                const std::int64_t value = *arguments[index].TryGet<std::int64_t>();
+                if (index == 0 || (function == "min" ? value < bestInteger : value > bestInteger))
+                    bestInteger = value;
+            } else {
+                const double value = *NumberValue(arguments[index]);
+                if (index == 0 || (function == "min" ? value < best : value > best)) best = value;
+            }
+        }
+        return Result<Value>::Success(integral ? Value(bestInteger) : Value(best));
+    }
+    const auto number = NumberValue(arguments[0]);
+    if (!number) return FunctionError(function, "needs a number");
+    if (function == "abs") {
+        if (const auto* integer = arguments[0].TryGet<std::int64_t>()) {
+            if (*integer == (std::numeric_limits<std::int64_t>::min)())
+                return FunctionError(function, "the value is too large");
+            return Result<Value>::Success(Value(*integer < 0 ? -*integer : *integer));
+        }
+        return Result<Value>::Success(Value(std::fabs(*number)));
+    }
+    if (arguments[0].TryGet<std::int64_t>()) return Result<Value>::Success(arguments[0].Clone());
+    // floor, ceil, round give a whole number; round takes halves away from 0.
+    const double rounded = function == "floor" ? std::floor(*number)
+                         : function == "ceil"  ? std::ceil(*number)
+                                               : std::round(*number);
+    const auto whole = WholeInteger(rounded);
+    if (!whole) return FunctionError(function, "the value is too large");
+    return Result<Value>::Success(Value(*whole));
 }
 
 Result<Expression> ParseExpression(const Value& value, const std::string& path, const int depth) {
@@ -160,6 +290,32 @@ Result<Expression> ParseExpression(const Value& value, const std::string& path, 
                 ExpressionError("PXEXPR7214", "Variable name is missing", path));
         }
         return Result<Expression>::Success(Expression::Variable(*found->second.TryGet<std::string>()));
+    }
+    if (kind == "call") {
+        const auto name = object->find("name");
+        const auto* function = name == object->end() ? nullptr : name->second.TryGet<std::string>();
+        if (!function || !IsExpressionFunction(*function)) {
+            return Result<Expression>::Failure(
+                ExpressionError("PXEXPR7220", "Expression function is unknown", path));
+        }
+        const auto arguments = object->find("arguments");
+        const ValueList* list = arguments == object->end() ? nullptr : arguments->second.AsArray();
+        if (!list || list->size() > 16) {
+            return Result<Expression>::Failure(
+                ExpressionError("PXEXPR7221", "Function arguments must be a list of at most 16", path));
+        }
+        const auto [fewest, most] = FunctionArity(*function);
+        if (list->size() < fewest || list->size() > most) {
+            return Result<Expression>::Failure(ExpressionError(
+                "PXEXPR7221", *function + "() takes " + ArityText(fewest, most), path));
+        }
+        std::vector<Expression> parsed;
+        for (const Value& argument : *list) {
+            auto child = ParseExpression(argument, path, depth + 1);
+            if (!child) return child;
+            parsed.push_back(child.TakeValue());
+        }
+        return Result<Expression>::Success(Expression::Call(*function, std::move(parsed)));
     }
     const auto opIt = object->find("op");
     if (opIt == object->end() || !opIt->second.TryGet<std::string>()) {
@@ -231,7 +387,23 @@ Expression Expression::Binary(const ExpressionOperator op, Expression lhs, Expre
     return result;
 }
 
-Result<Value> EvaluateExpression(const Expression& expression, const VariableResolver& variables) {
+Expression Expression::Call(std::string function, std::vector<Expression> arguments) {
+    Expression result;
+    result.kind = ExpressionKind::Call;
+    result.variable = std::move(function);
+    for (auto& argument : arguments)
+        result.arguments.push_back(std::make_shared<Expression>(std::move(argument)));
+    return result;
+}
+
+bool IsExpressionFunction(const std::string_view name) {
+    for (const std::string_view known : {"random", "chance", "min", "max", "abs", "floor", "ceil", "round"})
+        if (name == known) return true;
+    return false;
+}
+
+Result<Value> EvaluateExpression(const Expression& expression, const VariableResolver& variables,
+                                 const ExpressionFunctions* functions) {
     if (expression.kind == ExpressionKind::Literal) {
         return Result<Value>::Success(expression.literal.Clone());
     }
@@ -242,11 +414,30 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
         return Result<Value>::Failure(ExpressionError(
             "PXEXPR7203", "Unknown variable '" + expression.variable + "'"));
     }
+    if (expression.kind == ExpressionKind::Call) {
+        // Arguments left to right, then the call: draws happen in that order.
+        std::vector<Value> values;
+        values.reserve(expression.arguments.size());
+        for (const auto& argument : expression.arguments) {
+            if (!argument) {
+                return Result<Value>::Failure(
+                    ExpressionError("PXEXPR7206", "Expression is missing a function argument"));
+            }
+            auto value = EvaluateExpression(*argument, variables, functions);
+            if (!value) return value;
+            values.push_back(value.TakeValue());
+        }
+        const auto [fewest, most] = FunctionArity(expression.variable);
+        if (!IsExpressionFunction(expression.variable) || values.size() < fewest || values.size() > most)
+            return Result<Value>::Failure(ExpressionError(
+                "PXEXPR7220", "Expression function call is invalid: " + expression.variable));
+        return EvaluateCall(expression.variable, values, functions);
+    }
     if (!expression.left) {
         return Result<Value>::Failure(
             ExpressionError("PXEXPR7204", "Expression is missing its left operand"));
     }
-    auto left = EvaluateExpression(*expression.left, variables);
+    auto left = EvaluateExpression(*expression.left, variables, functions);
     if (!left) return left;
     if (expression.kind == ExpressionKind::Unary) {
         if (expression.op == ExpressionOperator::Not) {
@@ -283,7 +474,7 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
         return Result<Value>::Failure(
             ExpressionError("PXEXPR7206", "Expression is missing its right operand"));
     }
-    auto right = EvaluateExpression(*expression.right, variables);
+    auto right = EvaluateExpression(*expression.right, variables, functions);
     if (!right) return right;
     if (expression.op == ExpressionOperator::And || expression.op == ExpressionOperator::Or) {
         const auto* rightBoolean = right.Value().TryGet<bool>();
@@ -301,6 +492,13 @@ Value ExpressionToValue(const Expression& expression) {
     } else if (expression.kind == ExpressionKind::Variable) {
         object["kind"] = "variable";
         object["name"] = expression.variable;
+    } else if (expression.kind == ExpressionKind::Call) {
+        object["kind"] = "call";
+        object["name"] = expression.variable;
+        ValueList arguments;
+        for (const auto& argument : expression.arguments)
+            arguments.push_back(argument ? ExpressionToValue(*argument) : Value{});
+        object["arguments"] = Value(std::move(arguments));
     } else if (expression.kind == ExpressionKind::Unary) {
         object["kind"] = "unary";
         object["op"] = ToString(expression.op);

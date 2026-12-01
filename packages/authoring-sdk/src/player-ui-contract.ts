@@ -85,7 +85,7 @@ const itemFields: Readonly<Record<string, readonly string[]>> = {
     "comment", "pending", "enabled"],
   "gallery.items": ["key", "title", "image", "enabled", "locked"],
   "backlog.entries": ["key", "speaker", "text", "voice", "choice"],
-  "dialogue.choices": ["key", "text", "rect"],
+  "dialogue.choices": ["key", "text", "rect", "enabled", "disabled", "reason"],
 };
 
 const reservedRoots = new Set(["dialogue", "chapter", "music", "saveLoad", "gallery", "backlog",
@@ -175,6 +175,7 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
     ...(input.profileVariables ?? []).map((name) => `profileFlags.${name}`),
     ...(input.localeStrings ?? []).map((key) => `strings.${key}`),
     "dialogue.nvl", "dialogue.face", "dialogue.hasSpeaker", "dialogue.waiting",
+    "dialogue.choiceTimed", "dialogue.choiceTimeLeft", "dialogue.choiceTimePercent", "dialogue.choiceSecondsLeft", "settings.timedChoices",
     "dialogue.speakerPlate", "dialogue.hasSpeakerPlate",
     "hud.auto", "hud.skip", "dialog.visible", "dialog.skipNext", "platform.touch",
     "platform.os", "platform.mobile", "platform.desktop",

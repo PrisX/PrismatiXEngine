@@ -104,7 +104,8 @@ function expressionVariables(encoded: string | undefined, into: Set<string>): vo
     if (depth > 256 || node === null || typeof node !== "object") return;
     const record = node as Record<string, unknown>;
     if (record.kind === "variable" && typeof record.name === "string") into.add(record.name);
-    for (const child of [record.operand, record.left, record.right]) visit(child, depth + 1);
+    for (const child of [record.operand, record.left, record.right,
+      ...(Array.isArray(record.arguments) ? record.arguments : [])]) visit(child, depth + 1);
   };
   visit(value, 0);
 }
@@ -136,7 +137,8 @@ export function unsetVariableWarnings(input: UnsetVariableLintInput): AuthoringD
     else if (operation.kind === "ui" && args.operation === "input" && typeof args.variable === "string")
       written.add(args.variable);
     const reads = new Set<string>();
-    if (operation.kind === "condition") expressionVariables(args.expression, reads);
+    if (operation.kind === "condition" || operation.kind === "setVariable")
+      expressionVariables(args.expression, reads);
     if (operation.kind === "choiceOption") expressionVariables(args.condition, reads);
     if (operation.kind === "dialogue" || operation.kind === "narration" || operation.kind === "choiceOption")
       for (const match of (args.text ?? "").matchAll(/\{([A-Za-z0-9_]+)\}/gu)) reads.add(match[1]!);

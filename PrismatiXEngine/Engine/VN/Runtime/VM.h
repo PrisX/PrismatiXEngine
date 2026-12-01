@@ -81,7 +81,34 @@ struct Choice {
     std::string target;
     std::string sourceId{};
     std::string operationId{};
+    // Story `else=disabled`: shown greyed out, with `reason`, and not
+    // selectable while its condition is false.
+    bool disabled = false;
+    std::string reason{};
 };
+
+// A timed choice ([choice duration=5s default=2]) while it is up.
+struct ChoiceTimeout {
+    std::uint64_t totalMs = 0;
+    std::uint64_t remainingMs = 0;
+    // What running out takes. With `option` (default=<n>): that option when
+    // it can be picked (`choice`, an index into the choices), else the story
+    // goes on after the choice. Without (default=<label>): a jump to `target`.
+    int choice = -1;
+    std::string target;
+    bool option = false;
+};
+
+// A branch path entry (Preview, Play from here) for a timed choice that ran
+// out instead of being answered.
+inline constexpr int kChoiceTimedOut = -1;
+
+// The least time a loaded save's timed choice still has.
+inline constexpr std::uint64_t kChoiceTimeoutAfterLoadMs = 1500;
+
+// PRISMATIX_RANDOM_SEED as a number, when it is set: reproducible random()
+// draws for QA, Play from here and Preview.
+[[nodiscard]] std::optional<std::uint64_t> RandomSeedSetting();
 
 struct VMCallFrameState {
     std::string script;
@@ -104,6 +131,14 @@ struct VMRuntimeState {
     std::string currentBgm;
     std::uint64_t timerRemainingMs = 0;
     bool currentLineSeen = true;
+    // The Story's random generator (random(), chance()) once the Story has
+    // drawn from it; saved, and part of every rollback checkpoint, so the
+    // same draws follow a load or rollback. Unset (also in saves from before
+    // it existed) restores the generator to this session's first state, so
+    // stories that never draw keep saving the same bytes.
+    std::optional<std::uint64_t> randomState;
+    // A timed choice that is up, with the time it has left.
+    std::optional<ChoiceTimeout> choiceTimeout;
 };
 
 struct VMConfig {
@@ -276,6 +311,23 @@ public:
     // A bare file name resolves under `dir`; a path is used as written.
     [[nodiscard]] std::string Resolve(const std::string& dir, const std::string& file) const;
     [[nodiscard]] const std::vector<Choice>& Choices() const { return m_choices; }
+    // The countdown of a timed choice that is up; nullopt otherwise.
+    [[nodiscard]] const std::optional<ChoiceTimeout>& ChoiceTimer() const { return m_choiceTimeout; }
+    // Player setting: off, timed choices wait like any other (accessibility).
+    void SetChoiceTimeoutsEnabled(bool enabled) { m_choiceTimeoutsEnabled = enabled; }
+    [[nodiscard]] bool ChoiceTimeoutsEnabled() const { return m_choiceTimeoutsEnabled; }
+    // Holds the countdown (an unfocused window, a backgrounded app). The
+    // first frame after the hold ends, a load or a resume is not counted.
+    void SetChoiceTimeoutHeld(bool held) {
+        if (m_choiceTimeoutHeld && !held) m_skipChoiceFrame = true;
+        m_choiceTimeoutHeld = held;
+    }
+    // Called when a timed choice runs out, before its default is taken (the
+    // Preview records it in its branch path).
+    void SetChoiceTimeoutHook(std::function<void()> hook) { m_choiceTimeoutHook = std::move(hook); }
+    // Runs the waiting timed choice out now (a replayed kChoiceTimedOut);
+    // false when no timed choice is up.
+    bool TimeOutChoice();
     [[nodiscard]] const std::string& Chapter() const { return m_chapter; }
     [[nodiscard]] const std::string& CurrentBgm() const { return m_currentBgm; }
     // Rollback restores audio outside the VM; keep the bookkeeping in sync.
@@ -337,6 +389,13 @@ public:
     void SetFastForward(bool enabled);
     [[nodiscard]] bool FastForward() const { return m_fastForward; }
     [[nodiscard]] VMRunResult LastRunResult() const { return m_lastRunResult; }
+    // The Story's random generator. A new VM seeds it from the system; tests
+    // and QA seed it for reproducible draws.
+    void SeedRandom(std::uint64_t seed) {
+        m_randomInitial = m_randomState = seed;
+        m_randomUsed = false;
+    }
+    [[nodiscard]] std::uint64_t RandomState() const { return m_randomState; }
 
 private:
     // What an executed instruction asks of the run loop.
@@ -369,7 +428,7 @@ private:
     void ExecuteCharacterFace(const Command& cmd, const Operands& ops);
     void ExecuteBgm(const Operands& ops);
     void ExecuteSe(const Operands& ops);
-    void ExecuteVar(const Operands& ops);
+    void ExecuteVar(const Command& cmd, const Operands& ops);
     Step ExecuteShake(const Command& cmd, const Operands& ops);
     Step ExecuteActorAction(const Command& cmd, const Operands& ops);
     Step ExecuteCredits(const Operands& ops);
@@ -445,6 +504,17 @@ private:
     };
 
     std::vector<Choice> m_choices;
+    std::optional<ChoiceTimeout> m_choiceTimeout;
+    bool m_choiceTimeoutsEnabled = true;
+    bool m_choiceTimeoutHeld = false;
+    bool m_skipChoiceFrame = false;
+    std::function<void()> m_choiceTimeoutHook;
+    // Takes a timed choice's default (item rules in ChoiceTimeout).
+    void ExpireChoice();
+    // Counts a timed choice down by the frame time; at zero takes its default.
+    void UpdateChoiceTimeout(float dt);
+    // Some offered option is not greyed out.
+    [[nodiscard]] bool AnyChoiceSelectable() const;
     std::vector<CallFrame> m_callStack;
     std::set<int> m_breakpoints;
     bool m_skipBacklogOnce = false;  // set when a load re-executes the saved say
@@ -463,6 +533,8 @@ private:
     std::function<bool()> m_timerHold;
     bool m_safetyRejected = false;
     std::uint64_t m_instructionsWithoutObservableYield = 0;
+    // Where the last jump back went since the story last waited; -1: none.
+    int m_loopHead = -1;
     VMRunResult m_lastRunResult{};
     std::function<bool(const Command&, bool)> m_executionSafetyHook;
     std::function<void(diag::Diagnostic&, const Command&)>
@@ -479,6 +551,16 @@ private:
     std::string m_textEffect;
     std::string m_chapter;
     std::string m_currentBgm;
+
+    // SplitMix64, like an extension's ctx.random; random() and chance() in
+    // Story expressions draw from it through m_functions.
+    std::uint64_t m_randomState = 0;
+    std::uint64_t m_randomInitial = 0;
+    bool m_randomUsed = false;
+    ExpressionFunctions m_functions;
+    std::uint64_t NextRandom();
+    static std::uint64_t SystemSeed();
+    [[nodiscard]] const ExpressionFunctions* ExpressionContext() const { return &m_functions; }
 
     std::uint64_t m_timerStart = 0;
     std::uint64_t m_timerMs = 0;

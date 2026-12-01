@@ -164,6 +164,35 @@
           "name": "target",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "else",
+          "options": [
+            "hide",
+            "disabled"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "timeout",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "timeoutTarget",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "timeoutOption",
+          "required": false,
+          "type": "integer"
         }
       ],
       "previewSafe": true,
@@ -279,6 +308,22 @@
           "options": [
             "session",
             "profile"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "expression",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "name": "type",
+          "options": [
+            "boolean",
+            "integer",
+            "number",
+            "string"
           ],
           "required": false,
           "type": "string"
@@ -1710,6 +1755,14 @@
           "conversion": "transform",
           "native": "condition"
         },
+        "else": {
+          "conversion": "copy",
+          "native": "else"
+        },
+        "reason": {
+          "conversion": "copy",
+          "native": "reason"
+        },
         "target": {
           "conversion": "transform",
           "native": "target"
@@ -1717,6 +1770,18 @@
         "text": {
           "conversion": "copy",
           "native": "text"
+        },
+        "timeout": {
+          "conversion": "duration",
+          "native": "timeout"
+        },
+        "timeoutOption": {
+          "conversion": "copy",
+          "native": "timeoutOption"
+        },
+        "timeoutTarget": {
+          "conversion": "transform",
+          "native": "timeoutTarget"
         }
       },
       "command": "choice",
@@ -2134,6 +2199,31 @@
       "kind": "setVariable",
       "when": {
         "add": "*"
+      }
+    },
+    {
+      "arguments": {
+        "expression": {
+          "conversion": "transform",
+          "native": "expression"
+        },
+        "name": {
+          "conversion": "copy",
+          "native": "name"
+        },
+        "scope": {
+          "conversion": "transform",
+          "native": "scope"
+        },
+        "type": {
+          "conversion": "copy",
+          "native": "type"
+        }
+      },
+      "command": "var",
+      "kind": "setVariable",
+      "when": {
+        "expression": "*"
       }
     },
     {

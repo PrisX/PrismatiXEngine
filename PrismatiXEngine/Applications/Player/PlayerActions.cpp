@@ -810,6 +810,17 @@ PlayerApp::ActionHandlers() {
         };
         on("set.reducedmotion.on", reducedMotion);
         on("set.reducedmotion.off", reducedMotion);
+        // Timed choices count down unless the player turned them off.
+        on("set.timedchoices.value", [](PlayerApp& app, A action) {
+            app.m_settings.timedChoices = action.argument == "true";
+            app.PublishTimedChoicesSetting();
+        });
+        const auto timedChoices = [](PlayerApp& app, A action) {
+            app.m_settings.timedChoices = action.command.ends_with(".on");
+            app.PublishTimedChoicesSetting();
+        };
+        on("set.timedchoices.on", timedChoices);
+        on("set.timedchoices.off", timedChoices);
         on("set.selfvoicing.value", [](PlayerApp& app, A action) {
             app.m_settings.selfVoicing = action.argument == "true";
             if (!app.m_settings.selfVoicing) app.m_speech.Stop();

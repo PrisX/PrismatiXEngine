@@ -72,8 +72,10 @@ void PreviewHost::Handle(const Json& request) {
                 return;
             }
             for (const auto& choice : *encoded) {
-                if (!choice.is_number_integer() || choice.get<int>() < 0) {
-                    Write(Error(request, "invalid-story-seek", "seekStory branchPath must contain non-negative choice indices"));
+                // -1 (vn::kChoiceTimedOut): a timed choice ran out.
+                if (!choice.is_number_integer() || choice.get<int>() < px::vn::kChoiceTimedOut) {
+                    Write(Error(request, "invalid-story-seek",
+                                "seekStory branchPath must contain choice indices, or -1 for a timed choice that ran out"));
                     return;
                 }
                 branchPath.push_back(choice.get<int>());

@@ -486,6 +486,22 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 }
                 command.typedArgs["condition"] = vn::ExpressionToValue(*expression);
             }
+            // else=disabled: shown greyed out (with a reason) while false.
+            AddArgument(command, "else", Take(operation, "else"));
+            AddArgument(command, "reason", Take(operation, "reason"));
+            // A timed choice (on its first option): when time runs out,
+            // option `timeoutOption` (1-based) or the label is taken.
+            if (const std::string_view timeout = Argument(operation, "timeout"); !timeout.empty()) {
+                const std::string ms = DurationMilliseconds(timeout);
+                if (ms.empty() || Argument(operation, "timeoutTarget").empty()) {
+                    adapterErrors.push_back("invalid choice timeout at Runtime IR operation " +
+                                            std::to_string(index));
+                    continue;
+                }
+                AddArgument(command, "timeout", ms);
+                AddArgument(command, "timeoutTarget", LabelTarget(Argument(operation, "timeoutTarget")));
+                AddArgument(command, "timeoutOption", Take(operation, "timeoutOption"));
+            }
         } else if (operation.kind == "background") {
             command.type = "bg";
             AddArgument(command, "file", Take(operation, "asset"));
@@ -606,8 +622,26 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             }
             const auto add = operation.arguments.find("add");
             const auto value = operation.arguments.find("value");
+            const auto calculated = operation.arguments.find("expression");
             const std::string_view type = Argument(operation, "type");
-            if (add != operation.arguments.end()) {
+            if (!type.empty() && type != "boolean" && type != "integer" && type != "number" &&
+                type != "string") {
+                adapterErrors.push_back("invalid variable type at Runtime IR operation " +
+                                        std::to_string(index));
+                continue;
+            }
+            if (calculated != operation.arguments.end()) {
+                // Story [set x = a + b]: evaluated when the operation runs;
+                // `type` says what the variable may hold.
+                const auto expression = ParseRuntimeExpression(calculated->second);
+                if (!expression) {
+                    adapterErrors.push_back("invalid variable expression at Runtime IR operation " +
+                                            std::to_string(index));
+                    continue;
+                }
+                command.typedArgs["expression"] = vn::ExpressionToValue(*expression);
+                AddArgument(command, "type", std::string(type));
+            } else if (add != operation.arguments.end()) {
                 command.typedArgs["add"] = ParseLiteral(add->second);
             } else if (value != operation.arguments.end()) {
                 if (type.empty()) {

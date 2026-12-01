@@ -213,6 +213,13 @@ export async function runCommand(options: Options): Promise<number> {
       // artifact, then the media left in the project folder.
       ...(looseArtifact !== undefined
         ? {PRISMATIX_CONTENT_FALLBACK: [looseArtifact, location.root].join(delimiter)} : {})};
+    // --random-seed: the same random() draws every run (PRISMATIX_RANDOM_SEED).
+    const randomSeed = options.values.get("random-seed");
+    if (randomSeed !== undefined) {
+      if (!/^\d{1,19}$/u.test(randomSeed) || BigInt(randomSeed) > 18446744073709551615n)
+        throw new Error("--random-seed must be a whole number from 0 to 18446744073709551615");
+      environment.PRISMATIX_RANDOM_SEED = randomSeed;
+    }
     // --at: the Player boots while the position is worked out; it waits for
     // the request file before leaving its boot.
     let startRequestPath: string | undefined;

@@ -76,6 +76,14 @@ struct DialoguePresentation {
     std::string effect;
     float effectProgress = 0.0f;
     std::vector<std::string> choices;
+    // Per choice: greyed out (Story else=disabled) and why.
+    std::vector<bool> choiceDisabled;
+    std::vector<std::string> choiceReasons;
+    // A timed choice: whether one is up, the share of its time left (1 to 0)
+    // and the whole seconds left, for a countdown.
+    bool choiceTimed = false;
+    float choiceTimeLeft = 0.0f;
+    int choiceSecondsLeft = 0;
     std::vector<std::string> nvlLines;
     bool nvlMode = false;
     // Message-window face image; empty hides the Face control.
@@ -122,6 +130,7 @@ struct SettingsPresentation {
     bool highContrast = false;
     bool reducedMotion = false;
     bool selfVoicing = false;
+    bool timedChoices = true;
     std::string language;
     std::vector<std::string> languages;
 };
@@ -393,6 +402,7 @@ private:
     Label* m_nvlText = nullptr;
     VBoxContainer* m_choices = nullptr;
     std::vector<std::string> m_presentedChoices;
+    std::vector<bool> m_presentedChoiceDisabled;
     Label* m_mode = nullptr;
     Label* m_chapterNotice = nullptr;
     Label* m_musicNotice = nullptr;

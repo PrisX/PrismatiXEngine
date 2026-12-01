@@ -118,3 +118,109 @@ test("{name} in shown text warns when no variable has that name", () => {
   // Without a catalog (a lone Story) the names cannot be checked.
   assert.deepEqual(issues("{nobody}\n", false), []);
 });
+
+test("[set] calculates with the condition grammar and keeps plain values as they were", () => {
+  const declarations = "[var gold=10]\n[var bonus=2]\n[var ratio=0.5]\n[var name=\"湊\"]\n" +
+    "[var first=\"A\"]\n[var rich=false]\n";
+  const ops = (source: string) => {
+    const result = compile(declarations + source);
+    assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+    return result.runtimeIr!.operations.map(({arguments: args}) => args);
+  };
+  // Plain values compile exactly as before, spaces or not.
+  assert.deepEqual(ops("[set gold=3]\n[set gold = 3]\n[set name=common]\n[set name=\"a b\"]\n[set rich=true]\n"), [
+    {name: "gold", value: "3", scope: "session", type: "integer"},
+    {name: "gold", value: "3", scope: "session", type: "integer"},
+    {name: "name", value: "common", scope: "session", type: "string"},
+    {name: "name", value: "a b", scope: "session", type: "string"},
+    {name: "rich", value: "true", scope: "session", type: "boolean"},
+  ]);
+  // A calculation is an expression in the condition encoding.
+  const [sum] = ops("[set gold = gold + bonus * 2]\n");
+  assert.deepEqual(JSON.parse(sum!.expression!), {kind: "binary", op: "add",
+    left: {kind: "variable", name: "gold"},
+    right: {kind: "binary", op: "multiply", left: {kind: "variable", name: "bonus"},
+      right: {kind: "literal", value: 2}}});
+  assert.equal(sum!.value, undefined);
+  assert.equal(sum!.type, "integer");
+  // Written without spaces, and strings, booleans and number variables.
+  assert.equal(JSON.parse(ops("[set gold=gold+1]\n")[0]!.expression!).op, "add");
+  assert.equal(JSON.parse(ops("[set name = first + \"さん\"]\n")[0]!.expression!).op, "add");
+  assert.equal(JSON.parse(ops("[set rich = gold >= 100 && !rich]\n")[0]!.expression!).op, "and");
+  assert.equal(JSON.parse(ops("[set ratio = gold / 3]\n")[0]!.expression!).op, "divide");
+  assert.equal(JSON.parse(ops("[set ratio = gold]\n")[0]!.expression!).kind, "variable");
+  assert.equal(JSON.parse(ops("[set gold = round(gold / 3)]\n")[0]!.expression!).kind, "call");
+  // `>=` inside unquoted words is not taken for a second assignment.
+  assert.equal(JSON.parse(ops("[set rich = gold>=1 && gold>=2]\n")[0]!.expression!).op, "and");
+  // [add] is unchanged.
+  assert.deepEqual(ops("[add gold -1]\n")[0], {name: "gold", add: "-1", scope: "session"});
+});
+
+test("[set] mistakes name the problem and how to fix it", () => {
+  const declarations = "[var gold=10]\n[var name=\"湊\"]\n[var rich=false]\n[var first=\"A\"]\n";
+  const issues = (source: string) => compile(declarations + source).diagnostics
+    .map(({code, severity, hint}) => ({code, severity, hint}));
+  const [fraction] = issues("[set gold = gold / 3]\n");
+  assert.equal(fraction!.code, "PXSTORY1123");
+  assert.match(fraction!.hint!, /round\(gold \/ 3\)/u);
+  assert.equal(issues("[set gold = gold / 0]\n")[0]!.code, "PXSTORY1254");
+  assert.match(issues("[set gold = gold / 0]\n")[0]!.hint!, /other than 0/u);
+  assert.equal(issues("[set rich = gold + 1]\n")[0]!.code, "PXSTORY1123");
+  assert.equal(issues("[set gold = nobody + 1]\n")[0]!.code, "PXSTORY1254");
+  assert.equal(issues("[set gold = gold-1]\n")[0]!.hint, "Put spaces around -: gold - 1");
+  assert.equal(issues("[set gold = (gold + 1]\n")[0]!.code, "PXSTORY1254");
+  assert.equal(issues("[set gold = null]\n")[0]!.code, "PXSTORY1254");
+  assert.equal(issues("[set = 3]\n")[0]!.code, "PXSTORY1121");
+  // A one-word string that names variables is still text, with a warning.
+  assert.deepEqual(issues("[set name=first]\n"), [{code: "PXSTORY1255", severity: "warning",
+    hint: "Write spaces around it to calculate ([set name = (first)]), or quote it to keep the text ([set name=\"first\"])"}]);
+  assert.deepEqual(issues("[set name=\"first\"]\n"), []);
+});
+
+test("random(), chance() and the other functions type-check like operators", () => {
+  const issues = (source: string) => compile("[var gold=10]\n[var lucky=false]\n[var ratio=0.5]\n" + source)
+    .diagnostics.map(({code, message}) => `${code} ${message}`);
+  assert.deepEqual(issues("[set gold = random(1, 6)]\n[set lucky = chance(30)]\n" +
+    "[set gold = max(gold - 5, 0)]\n[set ratio = min(ratio, 1)]\n[set gold = abs(gold)]\n" +
+    "[set gold = floor(ratio * 10) + ceil(ratio) + round(ratio)]\n[if chance(50) && random(1, 3) == 2]\nx\n[endif]\n"), []);
+  for (const [source, expected] of [
+    ["[set gold = random(1)]\n", /random\(\) takes 2 values/u],
+    ["[set gold = random(6, 1)]\n", /smaller number first/u],
+    ["[set gold = random(1, 2.5)]\n", /two whole numbers/u],
+    ["[set lucky = chance(150)]\n", /from 0 to 100/u],
+    ["[set gold = dice(6)]\n", /Unknown function 'dice'/u],
+    ["[set gold = max(gold)]\n", /takes 2 or more values/u],
+    ["[set gold = abs(\"x\")]\n", /needs numbers/u],
+    ["[set gold = random(1, 6) / 2]\n", /gives number/u],
+    ["[if random(1, 6)]\nx\n[endif]\n", /must produce a boolean/u],
+  ] as const) {
+    const found = issues(source);
+    assert.equal(found.length, 1, `${source}: ${found.join("; ")}`);
+    assert.match(found[0]!, expected, source);
+  }
+});
+
+test("[set] keeps empty text, underscore names, and reports leftover words with a precise hint", () => {
+  const empty = compile("[var title=\"x\"]\n[set title=]\n");
+  assert.equal(empty.valid, true, JSON.stringify(empty.diagnostics));
+  assert.deepEqual(empty.runtimeIr!.operations[0]!.arguments, {name: "title", value: "", scope: "session", type: "string"});
+  // An untyped Story (no catalog) may set _flag as it always could.
+  const untyped = compileStory(parseStory("[set _flag=1]\n", "Story/vars.pxstory"), {documentId: "vars"});
+  assert.equal(untyped.valid, true, JSON.stringify(untyped.diagnostics));
+  assert.deepEqual(untyped.runtimeIr!.operations[0]!.arguments, {name: "_flag", value: "1"});
+  const hint = (source: string) => {
+    const found = compile(`[var x=0]\n[var y=0]\n[var title=""]\n${source}\n`).diagnostics;
+    assert.equal(found[0]?.code, "PXSTORY1254", JSON.stringify(found));
+    return found[0]!.hint!;
+  };
+  assert.match(hint("[set x=1 y=2]"), /One variable per \[set\]: put \[set y=2\] on its own line/u);
+  assert.match(hint("[set x=1 scope=profile]"), /scope belongs on the variable's declaration: \[var x=\.\.\. scope=profile\]/u);
+  assert.match(hint("[set title=Hello World]"), /Quote text that has spaces: \[set title="Hello World"\]/u);
+});
+
+test("whole-number literals the Player could not hold are compile errors", () => {
+  const codes = (source: string) => compile(`[var x=0]\n${source}\n`).diagnostics.map(({code, message}) => `${code} ${message}`);
+  assert.match(codes("[set x = 9223372036854775807]")[0]!, /too large/u);
+  assert.match(codes("[set x = 9007199254740991 * 9007199254740991]")[0]!, /integer overflow/u);
+  assert.deepEqual(codes("[set x = 9007199254740991 - 1]"), []);
+});

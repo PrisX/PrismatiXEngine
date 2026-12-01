@@ -19,11 +19,12 @@ const Value* VariableStore::GetValue(const std::string_view name) const {
     return found == m_typedValues.end() ? nullptr : &found->second.value;
 }
 
-Result<Value> VariableStore::Evaluate(const Expression& expression) const {
+Result<Value> VariableStore::Evaluate(const Expression& expression,
+                                      const ExpressionFunctions* functions) const {
     return EvaluateExpression(expression, [this](const std::string_view name) -> std::optional<Value> {
         const Value* value = GetValue(name);
         return value ? std::optional<Value>(value->Clone()) : std::nullopt;
-    });
+    }, functions);
 }
 
 void VariableStore::Set(const std::string& name, const int value,

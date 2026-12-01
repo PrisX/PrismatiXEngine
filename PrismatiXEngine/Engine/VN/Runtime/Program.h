@@ -37,6 +37,9 @@ struct Program {
     std::vector<Operand> operands;
     std::vector<std::shared_ptr<const Expression>> expressions;
     std::vector<Variant> values;
+    // Some expression calls random() or chance(): saves keep the generator
+    // from the start (set by LinkProgram).
+    bool usesRandom = false;
 
     [[nodiscard]] int LabelIndex(const std::string& name) const {
         if (!name.empty() && name.front() == '*') {

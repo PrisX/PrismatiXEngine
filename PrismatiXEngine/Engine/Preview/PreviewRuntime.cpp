@@ -114,7 +114,8 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
     m_services.selectChoice = [this](const int index) {
         const auto& choices = m_session->VM().Choices();
         if (m_session->VM().State() != vn::VMState::WaitingChoice || index < 0 ||
-            static_cast<std::size_t>(index) >= choices.size())
+            static_cast<std::size_t>(index) >= choices.size() ||
+            choices[static_cast<std::size_t>(index)].disabled)
             return false;
         m_session->SelectChoice(index);
         return true;
@@ -376,6 +377,20 @@ ui::DialoguePresentation DialogueView(const RuntimeSession& session,
     view.chapterTitle = session.VM().Chapter();
     view.musicTitle = session.VM().CurrentBgm();
     view.choices = choices;
+    // Greyed-out options, their reasons and a timed choice's countdown, as
+    // the Player shows them.
+    if (!choices.empty() && session.VM().Choices().size() == choices.size()) {
+        for (const auto& choice : session.VM().Choices()) {
+            view.choiceDisabled.push_back(choice.disabled);
+            view.choiceReasons.push_back(choice.reason);
+        }
+        if (const auto& timer = session.VM().ChoiceTimer();
+            timer && session.VM().ChoiceTimeoutsEnabled() && timer->totalMs > 0) {
+            view.choiceTimed = true;
+            view.choiceTimeLeft = static_cast<float>(timer->remainingMs) / static_cast<float>(timer->totalMs);
+            view.choiceSecondsLeft = static_cast<int>((timer->remainingMs + 999) / 1000);
+        }
+    }
     view.effect = dialogue.effect;
     view.effectProgress = dialogue.effectProgress;
     view.waiting = dialogue.finished && !dialogue.fullText.empty() && choices.empty();

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {Group, Image, ItemsGrid, Scene, Slider, Text, TextureButton, compileJsxUi, playerUiDataPaths,
-  validatePlayerUiContract} from "../src/index.js";
+import {Button, Control, Group, Image, ItemsGrid, ItemsPlaced, Scene, Slider, Text, TextureButton, actions,
+  compileJsxUi, playerUiDataPaths, validatePlayerUiContract} from "../src/index.js";
 import {jsx, jsxs, type UiElement} from "../src/jsx-runtime.js";
 
 function document(children: readonly UiElement[]) {
@@ -214,4 +214,27 @@ test("a HUD can bind the speaking character's name plate", () => {
     new Map([["Content/UI/HUD.pxui", hud as never]]));
   assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100").map((item) => item.message),
     ["The Player publishes no UI data at dialogue.speakerPlat; did you mean dialogue.speakerPlate?"]);
+});
+
+test("a HUD may bind greyed-out options, the choice countdown and the timed-choices setting", () => {
+  const hud = document([
+    jsx(ItemsPlaced, {name: "ChoiceList", position: [0, 0], size: [640, 300],
+      items: {path: "dialogue.choices", key: "key", placement: "rect"},
+      children: jsxs(Group, {name: "ChoiceCell", size: [640, 60], children: [
+        jsx(Button, {name: "ChoiceButton", position: [0, 0], size: [640, 40],
+          bind: {text: "item.text", enabled: "item.enabled"}, action: actions.choice.select("$key"),
+          style: {disabledOpacity: 0.45}}),
+        jsx(Text, {name: "ChoiceReason", text: "", position: [0, 40], size: [640, 20],
+          bind: {text: "item.reason", visible: "item.disabled"}}),
+      ]})}),
+    jsx(Control, {name: "ChoiceTimer", runtimeType: "ProgressBar", visibleWhen: "dialogue.choiceTimed",
+      bind: {value: "dialogue.choiceTimePercent"}, position: [0, 310], size: [640, 6],
+      style: {background: "#00000080", focus: "#FFFFFFE6"}}),
+    jsx(Text, {name: "ChoiceShare", text: "", bind: {text: "dialogue.choiceTimeLeft"},
+      position: [0, 340], size: [60, 20]}),
+    jsx(Text, {name: "ChoiceSeconds", text: "", visibleWhen: "settings.timedChoices",
+      bind: {text: "dialogue.choiceSecondsLeft"}, position: [0, 320], size: [60, 20]}),
+  ]);
+  assert.deepEqual(validatePlayerUiContract({uiEntryPoints: {hud: "Content/UI/HUD.tsx"}},
+    new Map([["Content/UI/HUD.pxui", hud as never]])).filter(({code}) => code !== "PXBUILD1108"), []);
 });

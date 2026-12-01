@@ -754,6 +754,13 @@ std::unique_ptr<Control> CreateControl(
         if (node.appearance.focusColor)
             line->SetFocusColor(ParseColor(*node.appearance.focusColor));
     }
+    // A progress bar draws its track and fill in the authored colours.
+    if (auto* bar = dynamic_cast<ProgressBar*>(control.get())) {
+        const Color track = ParseColor(node.appearance.backgroundColor);
+        bar->SetColors(track.a > 0 ? std::optional<Color>(track) : std::nullopt,
+                       node.appearance.focusColor ? std::optional<Color>(ParseColor(*node.appearance.focusColor))
+                                                  : std::nullopt);
+    }
     auto decoration = DecorationFor(node.appearance);
     // A plain Control (JSX <Group style={{background}}>, an editor-made panel) has
     // no drawing of its own: its flat background is a box fill, or the

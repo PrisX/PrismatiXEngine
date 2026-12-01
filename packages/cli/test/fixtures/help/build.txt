@@ -7,7 +7,8 @@ Usage
 
   Writes a desktop distribution (Player, game content and its libraries) in dist/<project id>; players
   need neither Node.js nor the SDK. --artifact-only writes just the compiled game (default
-  .prismatix/build) for a later pack --artifact.
+  .prismatix/build) for a later pack --artifact. With --provisional-ids, Story lines without a
+  saved ID get temporary ones (a warning) for a Preview; pack refuses that artifact.
 
   With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
   Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
@@ -16,6 +17,7 @@ Usage
 
 Options
       --artifact-only         Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key)
+      --provisional-ids       With --artifact-only: temporary save IDs for unsynced Story lines (development only) (needs --artifact-only)
   -o, --output <dir>          Where to write the game
       --artifact <dir>        Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry)
       --compression <level>   Archive compression (default from prismatix.json distribution) (none|fast|balanced|maximum; default balanced)
