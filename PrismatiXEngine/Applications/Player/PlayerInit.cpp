@@ -25,7 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fmt/format.h>
+#include <spdlog/fmt/fmt.h>
 #include <limits>
 #include <optional>
 #include <set>

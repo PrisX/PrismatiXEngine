@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fmt/format.h>
+#include <spdlog/fmt/fmt.h>
 #include <fstream>
 #include <filesystem>
 #include <optional>

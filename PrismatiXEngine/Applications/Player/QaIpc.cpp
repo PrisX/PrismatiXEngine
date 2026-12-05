@@ -17,7 +17,7 @@
 #include <array>
 #include <cstdio>
 #include <filesystem>
-#include <fmt/format.h>
+#include <spdlog/fmt/fmt.h>
 #include <fstream>
 #include <map>
 
