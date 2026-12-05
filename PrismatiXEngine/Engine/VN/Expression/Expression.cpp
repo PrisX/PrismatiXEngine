@@ -1,5 +1,6 @@
 #include "Engine/VN/Expression/Expression.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>

@@ -10,6 +10,7 @@
 #include "Engine/Progression/UserDataLocation.h"
 #include "Engine/SDK/Packager.h"
 #include "Engine/Package/PackageManifest.h"
+#include "Engine/Support/Utf8Path.h"
 #include "Tests/TestSupport/TestHarness.h"
 
 #if defined(_WIN32)
