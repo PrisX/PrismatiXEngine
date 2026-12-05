@@ -240,12 +240,29 @@ export async function packProject(options: Options, settings: {
   }
 }
 
+/** An artifact with temporary Story save IDs or stand-in pictures never ships
+ * (a development pack, run --dev, is not shipped and plays it). */
+function refuseUnshippableArtifact(artifactRoot: string): void {
+  if (existsSync(projectFile(artifactRoot, provisionalIdsMarker)))
+    throw new PackagerFailure([diagnostic("PXCLI1150",
+      "This artifact is a development build or was built with --provisional-ids: Story lines may have temporary save IDs",
+      artifactRoot, "Run prismatix ids --sync --write, then prismatix build --artifact-only (without --provisional-ids)")]);
+  if (existsSync(projectFile(artifactRoot, placeholderImagesMarker)))
+    throw new PackagerFailure([diagnostic("PXCLI1151",
+      "This artifact is a development build or was built with --placeholder-images: missing pictures may be stand-ins",
+      artifactRoot, "Add any missing pictures, then prismatix build --artifact-only (without --placeholder-images)")]);
+}
+
 async function packProjectSigned(options: Options, settings: Parameters<typeof packProject>[1] & object,
   branding: PackageBranding, signingPlan: {windows?: WindowsSigningPlan; macIdentity?: string}):
   ReturnType<typeof packProject> {
   let packager: string;
   let player: string;
   const foreign = settings.platform !== undefined && settings.platform !== hostPlatform;
+  // A supplied artifact that never ships is refused before the Runtime tools
+  // are looked for: the fix is in the artifact, whatever is installed.
+  const supplied = settings.prebuilt === undefined ? options.values.get("artifact") : undefined;
+  if (supplied !== undefined && settings.development !== true) refuseUnshippableArtifact(resolve(supplied));
   try {
     if (foreign) {
       packager = (await discoverRuntimeTool("packager", runtimeOptions(options))).path;
@@ -308,17 +325,6 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       const location = await resolveProjectPath(options.positional[0]);
       root = location.root;
       artifactRoot = resolve(suppliedArtifact);
-      // An artifact with temporary Story save IDs never ships (a development
-      // pack, run --dev, is not shipped and plays it).
-      if (settings.development !== true && existsSync(projectFile(artifactRoot, provisionalIdsMarker)))
-        throw new PackagerFailure([diagnostic("PXCLI1150",
-          "This artifact is a development build or was built with --provisional-ids: Story lines may have temporary save IDs",
-          artifactRoot, "Run prismatix ids --sync --write, then prismatix build --artifact-only (without --provisional-ids)")]);
-      // Nor does one whose missing pictures are stand-ins.
-      if (settings.development !== true && existsSync(projectFile(artifactRoot, placeholderImagesMarker)))
-        throw new PackagerFailure([diagnostic("PXCLI1151",
-          "This artifact is a development build or was built with --placeholder-images: missing pictures may be stand-ins",
-          artifactRoot, "Add any missing pictures, then prismatix build --artifact-only (without --placeholder-images)")]);
       const validated = validateDocument<ProjectDocument>("project",
         await readJson(projectFile(artifactRoot, "project.pxproject")),
         "project.pxproject");
