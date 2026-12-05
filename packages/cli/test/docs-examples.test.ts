@@ -37,7 +37,8 @@
 //
 // Lines that need the native tools (dev: the PreviewHost; build without
 // --artifact-only, pack, release: the Packager and Player; patches and
-// overlays: distributions the Packager packed) run when
+// overlays: distributions the Packager packed; eject and create --template
+// adv: the Player's built-in screens; doctor: all three) run when
 // PRISMATIX_NATIVE_PACKAGER, PRISMATIX_NATIVE_PLAYER and
 // PRISMATIX_NATIVE_PREVIEW_HOST name them (ctest's PrismatiX.Docs.Examples
 // does) and are listed as not run otherwise. Native tools run on SDL's dummy
@@ -233,6 +234,14 @@ function nativeNeeds(args: readonly string[]): ("packager" | "player" | "preview
   const command = args[0];
   if (args.includes("--help") || args.includes("-h")) return [];
   if (command === "dev") return ["previewHost"];
+  // doctor fails while any Runtime tool is missing.
+  if (command === "doctor") return ["packager", "player", "previewHost"];
+  // The built-in screens are copied from beside the Player (eject.ts), as
+  // the adv template's are.
+  if (command === "eject") return ["player"];
+  if (command === "create" &&
+      (args[args.indexOf("--template") + 1] === "adv" || args.includes("--template=adv")))
+    return ["player"];
   if (command === "build" && !args.includes("--artifact-only")) return ["packager", "player"];
   if (command === "pack" && args.includes("--check")) return ["packager"];
   if (command === "pack" || command === "release") return ["packager", "player"];

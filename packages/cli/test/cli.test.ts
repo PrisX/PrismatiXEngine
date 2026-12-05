@@ -2933,10 +2933,14 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
   try {
     const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
     await standInPlayer(player);
+    // Like the native Packager, it writes the package manifest: the CLI
+    // records a kept package's provenance beside it.
     const packager = `${mockPlacePlayer}
-      import {readFile} from "node:fs/promises";
+      import {mkdir, readFile, writeFile} from "node:fs/promises";
       import {basename, join} from "node:path";
       const request = JSON.parse(await readFile(process.argv.at(-1), "utf8"));
+      await mkdir(join(request.outputDir, "Package"), {recursive: true});
+      await writeFile(join(request.outputDir, "Package", "manifest.json"), JSON.stringify({gameId: request.gameId}));
       await placePlayer(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
       process.stdout.write(JSON.stringify({protocolVersion: 1, event: "completed",
         requestId: request.requestId}) + "\\n");

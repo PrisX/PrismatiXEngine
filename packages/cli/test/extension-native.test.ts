@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync} from "node:fs";
-import {mkdir, mkdtemp, readdir, readFile, stat, writeFile} from "node:fs/promises";
+import {chmod, mkdir, mkdtemp, readdir, readFile, stat, writeFile} from "node:fs/promises";
 import {createServer, type Server} from "node:http";
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
@@ -291,6 +291,8 @@ test("Android: android-arm64 native packs, --platform android-arm64, and the APK
     "process.stdout.write(JSON.stringify({protocolVersion: 1, event: \"completed\", requestId: request.requestId}) + \"\\n\");", ""].join("\n"));
   const player = join(tools, process.platform === "win32" ? "Player.exe" : "Player");
   await write(player, "desktop player");
+  // Runtime discovery takes only an executable Player.
+  await chmod(player, 0o755);
   const gradle = join(tools, "mock-gradle.mjs");
   await write(gradle, [
     "import {mkdir, readdir, writeFile} from \"node:fs/promises\";",
