@@ -26,6 +26,9 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+// The environment the crashing child starts with (unistd.h declares it on
+// glibc only).
+extern char** environ;
 #define PX_TEST_CRASH_REPORTS 1
 #endif
 #endif
@@ -63,6 +66,24 @@ bool RunCrashingChild(const char* program, const std::filesystem::path& director
     return finished && exitCode != 0;
 #else
     const std::string directoryText = directory.string();
+    // Under AddressSanitizer the crash handler hands the signal on to the
+    // sanitizer's own handler, which ends the process with an exit code
+    // instead of the signal. The child leaves SIGSEGV to the crash handler
+    // and the default action, as in a shipped Player. Built before fork():
+    // the child only calls async-signal-safe functions.
+    std::vector<std::string> environment;
+    std::string sanitizerOptions = "handle_segv=0";
+    for (char** entry = environ; entry != nullptr && *entry != nullptr; ++entry) {
+        const std::string_view text(*entry);
+        if (text.starts_with("ASAN_OPTIONS="))
+            sanitizerOptions = std::string(text.substr(13)) + ":handle_segv=0";
+        else
+            environment.emplace_back(text);
+    }
+    environment.push_back("ASAN_OPTIONS=" + sanitizerOptions);
+    std::vector<char*> envp;
+    for (auto& entry : environment) envp.push_back(entry.data());
+    envp.push_back(nullptr);
     const pid_t child = fork();
     if (child < 0) return false;
     if (child == 0) {
@@ -70,7 +91,7 @@ bool RunCrashingChild(const char* program, const std::filesystem::path& director
         rlimit noCore{0, 0};
         setrlimit(RLIMIT_CORE, &noCore);
         const char* arguments[] = {program, "CrashHandler", "--crash", directoryText.c_str(), nullptr};
-        execv(program, const_cast<char* const*>(arguments));
+        execve(program, const_cast<char* const*>(arguments), envp.data());
         _exit(127);
     }
     int status = 0;
