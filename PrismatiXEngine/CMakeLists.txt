@@ -580,6 +580,21 @@ function(prismatix_add_player target qa_hooks)
         # section count, so use MSVC's extended object format.
         target_compile_options(${target} PRIVATE /bigobj)
     endif()
+    # A packed game ships the libraries its Player loads (the Packager reads
+    # the Player's imports, Engine/SDK/RuntimeLibraries.cpp). The Player links
+    # PrismatiXSDK for package verification, and with it the Packager's shader
+    # compilers (SDL_shadercross, dxcompiler), which it never calls. Keep only
+    # the libraries it uses in every configuration: MSVC drops unreferenced
+    # imports only with /OPT:REF (off by default in Debug and RelWithDebInfo),
+    # an ELF link records every shared library it is given unless --as-needed,
+    # and a Mach-O link every dylib unless -dead_strip_dylibs.
+    if(MSVC)
+        target_link_options(${target} PRIVATE /OPT:REF /INCREMENTAL:NO)
+    elseif(APPLE AND NOT IOS)
+        target_link_options(${target} PRIVATE LINKER:-dead_strip_dylibs)
+    elseif(UNIX AND NOT ANDROID)
+        target_link_options(${target} PRIVATE LINKER:--as-needed)
+    endif()
     if(WIN32)
         # ws2_32: the loopback channels (QA IPC, development session).
         target_link_libraries(${target} PRIVATE sapi ws2_32)
