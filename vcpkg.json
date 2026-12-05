@@ -28,6 +28,11 @@
       "name": "sdl3-mixer",
       "features": ["libvorbis", "opusfile", "libflac"]
     },
+    {
+      "name": "dbus",
+      "default-features": false,
+      "platform": "linux"
+    },
     "nlohmann-json",
     "utf8proc",
     "fribidi",
