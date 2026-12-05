@@ -146,6 +146,10 @@ test("overlay CLI plans an update and optional packs from a published artifact",
     await writeFile(player, "fixture player");
     await chmod(player, 0o755);
     const packager = join(root, "packager.js");
+    // The CLI hands the Packager real paths (on macOS the temporary folder
+    // is under /var, a link to /private/var).
+    const realArtifact = await realpath(artifact);
+    const realBase = await realpath(base);
     const argsFile = join(root, "native-args.json");
     await writeFile(packager,
       "const fs=require('node:fs');\n" +
@@ -154,8 +158,8 @@ test("overlay CLI plans an update and optional packs from a published artifact",
       "if(!['--create-overlay-from-request','--plan-overlay-from-request','--verify-overlay'].includes(args[0]))process.exit(40);\n" +
       "if(args[0]==='--verify-overlay'){process.stdout.write(JSON.stringify({event:'overlay-verified',changedResources:1,removedResources:0,changedRawBytes:7})+'\\n');process.exit(0);}\n" +
       "const request=JSON.parse(fs.readFileSync(args[1],'utf8'));\n" +
-      `if(request.projectRoot!==${JSON.stringify(artifact)}||` +
-      `request.cacheSourceDir!==${JSON.stringify(base)}||` +
+      `if(request.projectRoot!==${JSON.stringify(realArtifact)}||` +
+      `request.cacheSourceDir!==${JSON.stringify(realBase)}||` +
       "'publisherPublicKey' in request||" +
       "request.archiveShards!==4||request.inputs.length===0)process.exit(41);\n" +
       "if(args[0].startsWith('--plan-overlay-')){process.stdout.write(JSON.stringify({event:'overlay-planned',changedResources:1,removedResources:0,changedRawBytes:7})+'\\n');process.exit(0);}\n" +
@@ -172,7 +176,7 @@ test("overlay CLI plans an update and optional packs from a published artifact",
     const created = createOverlay("--output", update);
     assert.equal(created.status, 0, created.stderr);
     assert.equal(await readFile(update, "utf8"), "overlay");
-    assert.deepEqual((await nativeArgs()).slice(2), [base, update]);
+    assert.deepEqual((await nativeArgs()).slice(2), [realBase, update]);
     const planned = createOverlay("--check");
     assert.equal(planned.status, 0, planned.stderr);
     assert.deepEqual(JSON.parse(planned.stdout), {overlayPlanned: true,
@@ -186,7 +190,7 @@ test("overlay CLI plans an update and optional packs from a published artifact",
     const pack = createOverlay("--optional-id", "dlc", "--update", update, "--output", dlc);
     assert.equal(pack.status, 0, pack.stderr);
     assert.deepEqual((await nativeArgs()).slice(2),
-      [base, dlc, "--update", update, "--optional-id", "dlc"]);
+      [realBase, dlc, "--update", update, "--optional-id", "dlc"]);
     const verified = spawnSync(process.execPath, [cli, "verify-overlay", "--base", base,
       "--patch", dlc, "--update", update, "--packager", packager, "--json"], {encoding: "utf8"});
     assert.equal(verified.status, 0, verified.stderr);
