@@ -320,6 +320,14 @@ VMRuntimeState VM::CaptureState() const {
     for (std::size_t index = 0; index < m_callStack.size(); ++index) {
         const auto& frame = m_callStack[index];
         VMCallFrameState saved{frame.script, frame.pc};
+        // The [call] it returns after, by its stable identity.
+        if (frame.script == m_scriptPath && frame.pc > 0 && frame.pc <= static_cast<int>(m_program->code.size())) {
+            const Command& call = m_program->code[static_cast<std::size_t>(frame.pc - 1)];
+            if (call.opcode == CommandOpcode::Call) {
+                saved.callSourceId = call.sourceId;
+                saved.callOperationId = call.operationId;
+            }
+        }
         if (index < locals.size())
             for (const auto& [name, value] : locals[index]) saved.locals.emplace(name, value.Clone());
         saved.result = frame.result;
@@ -341,6 +349,8 @@ VMRuntimeState VM::CaptureState() const {
         const std::uint64_t elapsed = m_nowMs >= m_timerStart ? m_nowMs - m_timerStart : 0;
         state.timerRemainingMs = elapsed >= m_timerMs ? 0 : m_timerMs - elapsed;
     }
+    // Inside an option's lines (not at a menu, which is anchored on itself).
+    if (m_state != VMState::WaitingChoice) state.optionBody = OptionBodyResumeAt(*m_program, CurrentOperationIndex());
     return state;
 }
 

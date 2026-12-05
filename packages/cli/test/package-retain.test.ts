@@ -148,7 +148,7 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   await mkdir(projectRoot);
   await mkdir(packagerRoot);
   await mkdir(playerRoot, {recursive: true});
-  await mkdir(join(share, "licenses"), {recursive: true});
+  await mkdir(join(share, "licenses", "codec"), {recursive: true});
   const packager = join(packagerRoot, process.platform === "win32" ? "Packager.exe" : "Packager");
   const player = join(playerRoot, process.platform === "win32" ? "Player.exe" : "Player");
   const libraryName = process.platform === "win32" ? "codec.dll" :
@@ -163,7 +163,15 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   await writeFile(join(playerRoot, process.platform === "win32" ? "dxcompiler.dll" : "libdxcompiler.so"),
     syntheticElf([]));
   await writeFile(join(share, "LICENSE"), "license-v1");
-  await writeFile(join(share, "licenses", "component.txt"), "notice-v1");
+  await writeFile(join(share, "licenses", "codec", "component.txt"), "notice-v1");
+  // Without a notice map nothing says which licences ship: no fast path.
+  assert.equal(await runtimeReplacementFiles(player), undefined, "a runtime without a notice map is not reused");
+  await writeFile(join(share, "notice-map.json"), JSON.stringify({format: "PrismatiXNoticeMap", schemaRevision: 1,
+    libraries: {[libraryName]: ["codec"]}, player: [], lgpl: ["codec"]}));
+  await writeFile(join(share, "NOTICE.txt"), "credits");
+  await writeFile(join(share, "LGPL-SOURCE.txt"), "- codec 1.0#1: codec");
+  await mkdir(join(share, "lgpl-source", "codec"), {recursive: true});
+  await writeFile(join(share, "lgpl-source", "codec", "codec-1.0.tar.gz"), "codec source");
   await publishDirectory({output: artifact, projectRoot, protectedPaths: []}, async stage => {
     await writeFile(join(stage, "asset.bin"), "asset-v1");
   });
@@ -189,8 +197,8 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   await writeFile(player, playerImage("player-v2"));
   await writeFile(library, libraryImage("library-v2"));
   await writeFile(join(share, "LICENSE"), "license-v2");
-  await rm(join(share, "licenses", "component.txt"));
-  await writeFile(join(share, "licenses", "new-component.txt"), "notice-v2");
+  await rm(join(share, "licenses", "codec", "component.txt"));
+  await writeFile(join(share, "licenses", "codec", "new-component.txt"), "notice-v2");
   const newSources = (await runtimeReplacementFiles(player))!;
   assert.deepEqual([...newSources.keys()].filter(uri => !uri.startsWith("Notices/")).sort(),
     [process.platform === "win32" ? "Player.exe" : "Player", libraryName].sort(),
@@ -208,8 +216,10 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   assert.deepEqual(await readFile(join(output, process.platform === "win32" ? "Player.exe" : "Player")), playerImage("player-v2"));
   assert.deepEqual(await readFile(join(output, libraryName)), libraryImage("library-v2"));
   assert.equal(await readFile(join(output, "Notices", "LICENSE"), "utf8"), "license-v2");
-  assert.equal(await readFile(join(output, "Notices", "licenses", "new-component.txt"), "utf8"), "notice-v2");
-  await assert.rejects(readFile(join(output, "Notices", "licenses", "component.txt")), /ENOENT/u);
+  assert.equal(await readFile(join(output, "Notices", "licenses", "codec", "new-component.txt"), "utf8"), "notice-v2");
+  await assert.rejects(readFile(join(output, "Notices", "licenses", "codec", "component.txt")), /ENOENT/u);
+  assert.equal(await readFile(join(output, "Notices", "lgpl-source", "codec", "codec-1.0.tar.gz"), "utf8"), "codec source",
+    "the LGPL library's source ships with it");
   assert.equal(await retainPackageIfMatching(publication, artifact, inputs, newPlan,
     () => packageRetentionKey(packager, player, artifact, request)), true);
 

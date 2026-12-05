@@ -269,9 +269,13 @@ FixturePaths BuildFixture(const std::filesystem::path& base) {
     Write(fixture.root / "share/PrismatiX/LICENSE", "engine licence");
     Write(fixture.root / "share/PrismatiX/NOTICE.txt", "credits");
     Write(fixture.root / "share/PrismatiX/licenses/runtime-fixture/copyright", "runtime fixture licence");
+    // The ports compiled into every Player (the Packager's notice audit asks for them).
+    for (const char* port : {"libunibreak", "mbedtls", "nlohmann-json", "quickjs-ng"})
+        Write(fixture.root / "share/PrismatiX/licenses" / port / "LICENSE", "licence");
     Write(fixture.root / "share/PrismatiX/notice-map.json",
           R"({"format":"PrismatiXNoticeMap","schemaRevision":1,"libraries":{"runtime-fixture.dll":["runtime-fixture"],)"
-          R"("libruntime-fixture.dylib":["runtime-fixture"],"libruntime-fixture.so":["runtime-fixture"]},"player":[],"lgpl":[]})");
+          R"("libruntime-fixture.dylib":["runtime-fixture"],"libruntime-fixture.so":["runtime-fixture"]},)"
+          R"("player":["libunibreak","mbedtls","nlohmann-json","quickjs-ng"],"lgpl":[]})");
     std::ranges::sort(fixture.inputs);
     fixture.inputs.erase(std::unique(fixture.inputs.begin(), fixture.inputs.end()),
                          fixture.inputs.end());

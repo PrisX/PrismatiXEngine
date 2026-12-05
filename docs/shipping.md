@@ -516,12 +516,24 @@ archive to finish before showing progress.
 
 Every package carries `Notices/`: the engine's MIT licence, `NOTICE.txt`
 (credits and the codec note) and, under `licenses/`, the licence of exactly
-the libraries that game's Player loads and the code they carry compiled in.
-FFmpeg and FriBidi are under the LGPL and ship as separate shared libraries a
-player may replace; `LGPL-SOURCE.txt` says where their exact source is and
-how. Players read it all on the Licenses screen, which the stock title and
-settings open. Keep your fonts' licences (`Content/Fonts/OFL-1.1.txt`) as
-project assets: they ship in the game data. Some audio and video
+the libraries that game's Player loads and the code they carry compiled in
+(with the notices of code bundled inside them). FFmpeg and FriBidi are under
+the LGPL and ship as separate shared libraries a player may replace;
+`LGPL-SOURCE.txt` names them and `lgpl-source/` holds their complete source
+(about 19 MB: the upstream archives, the vcpkg ports with their patches, how
+to rebuild), so you need not host it yourself. The Packager refuses a runtime
+without its notice map (`PXPKG1332`) and checks the notices against the
+libraries the game really holds (`PXPKG1333`).
+
+Your own licences go in too: every asset of kind `license` in
+`prismatix.json` (your fonts' OFL text, an art pack's terms) and the
+`LICENSE`/`COPYING`/`NOTICE` file next to a native extension's manifest are
+copied into `Notices/licenses/project/` (the extension's also beside its
+libraries in `Plugins/<id>/`). `release` warns (`PXCLI1233`) for each shipped
+font with no licence next to it that names it, and says what the font's own
+name table claims (licence, copyright holder); it warns (`PXCLI1234`) for a
+native extension without a licence file. Players read it all on the Licenses
+screen, which the stock title and settings open. Some audio and video
 formats the Player can decode (H.264, HEVC, AAC, AC-3 and others) may need
 patent licences in some countries; checking that is the game author's
 responsibility, and WebM movies (VP9 or AV1 video with Opus or Vorbis audio)
@@ -831,22 +843,40 @@ A save records its position by the stable IDs of the Story line it was on (see
 not by an instruction number, so edits elsewhere in the Story do not move it.
 `validate` and `dev` only warn (`PXSTORY1405`) about lines that have no ID
 yet; `pack` and `release` stop until you run `prismatix ids --sync --write`.
-When an update removed that line, the save continues a little earlier:
+A save made inside a subroutine (`[call]`) records each call by the stable
+ID of its `[call]` line too, so lines added or removed above a call do not
+stop it loading. When an update removed that line, the save continues where
+it can without running again what already ran:
 
-1. If the last thing the player read was a choice, at the label it led to.
-2. Otherwise at a label passed right after the last line the player read that
-   still exists (the label just before the removed line).
-3. Otherwise at the nearest label before that line, or the start of its scene
-   if that is nearer.
-4. If no line the save read still exists, at the start of the story.
+- **Inside a subroutine** whose saved line, or one of whose `[call]` lines,
+  is gone: at the outermost `[call]`, which runs the subroutine again with
+  fresh parameters and locals. A save never resumes in a subroutine's lines
+  without its call.
+- **Inside an option's lines** (see the
+  [Story reference](story-reference.md#a-save-inside-an-options-lines)): at
+  the nearest following line of those lines that is still there; else, when
+  nothing before the saved line in them changed a variable, at the choice
+  itself; else after the choice.
+- **Anywhere else**, a little earlier:
+  1. If the last thing the player read was a choice, at the label it led to.
+  2. Otherwise at a label passed right after the last line the player read that
+     still exists (the label just before the removed line).
+  3. Otherwise at the nearest label before that line, or the start of its scene
+     if that is nearer.
+  4. If no line the save read still exists, at the start of the story.
 
-The same happens when its scene was deleted, or a fragment call it was inside
-no longer fits. A pending choice takes its options' targets from the current
+The same happens when its scene was deleted. A save at a choice one of whose
+options the update removed loads at that choice, without the option. A pending choice takes its options' targets from the current
 Story, so renamed labels keep working. Images and sounds the update removed are
 left out of the restored scene. Variables, read flags and the backlog come back
 as saved (a removed line keeps the text the player read). The player sees a
 short notice (`notice.text`; see the [UI reference](ui-reference.md)) and the
 log records `PXSAVE6116`.
+
+Rollback does not cross a load from disk: after loading a save, the player
+can roll back only from the lines read since. The one exception is a
+quick-load of the save the running game just made, into the same Story: it
+keeps the rollback steps that led to that save.
 
 When the package declares a [save migration](#save-migration-anchors) from the
 save's content/save version, it runs first: it is how you say that Story
@@ -1456,11 +1486,16 @@ copied to `Assets/KAG` with the game's folder layout and short Story names.
   `[font]` (size, colour, bold, italic), `[emb]` of a variable, `[nowait]`;
   labels (`*label|title` adds `[chapter title]`); `jump`/`call`/`return`;
   `link`...`endlink` and `button` followed by `[s]` as a `[choice]` (a link's
-  `exp` is the option's body, run before the jump, its `cond` hides the
-  option); text right after `[l]` goes on in the line after a `[w]`;
-  `if`/`elsif`/`else`/`endif`, `ignore` and `cond=` on any tag; `eval`
+  `exp` is the option's body, run before the jump; its `cond`, and the
+  `[if]`/`[elsif]`/`[else]` branch it sits in, hide the option); text right
+  after `[l]` goes on in the line after a `[w]`;
+  `if`/`elsif`/`else`/`endif`, `ignore` and `cond=` on any tag (on `[jump]`,
+  `[call]`, `[return]` and `[s]` too; a `[s]` its `cond=` skips leaves its
+  links for the next one); `eval`
   assignments (`f.` session, `sf.` profile, `tf.` session) with types taken
-  from how each variable is used, declared with `[var]`; `image`, `freeimage`,
+  from how each variable is used, declared with `[var]` (two names Story
+  would read as one, such as `f.ＨＰ` and `f.HP`, stay two variables: the one
+  not written as Story spells it gets a suffix, listed under `renamed`); `image`, `freeimage`,
   `layopt`, `move`, `backlay`/`trans`/`wt` (crossfade, universal with its rule,
   scroll as a wipe); `quake`/`wq`; `playbgm`, `fadeinbgm`, `fadeoutbgm`,
   `stopbgm`, `playse` (buffer *n* is channel *n*+1), `fadeinse`, `stopse`,
@@ -1478,7 +1513,8 @@ copied to `Assets/KAG` with the game's folder layout and short Story names.
   `[l]` and a command goes on in the message as an `[extend]` line, and text
   after an `[endif]` that only some branches left after an `[l]` starts a new
   message; a `[s]` whose links are all hidden by `cond=` ends the story
-  (KAG waits for good); a scroll transition is a wipe; a move along
+  (KAG waits for good); a link's `[if]` branch is tested when the choice
+  shows, so an `[eval]` between the link and its `[s]` is listed; a scroll transition is a wipe; a move along
   several points goes to the last one; left-centre and right-centre positions
   use the nearest slot; `xchgbgm` fades in; `tf.` variables are saved.
 - **Left for you**: `[iscript]` blocks, conditions and assignments that are not
@@ -1504,8 +1540,11 @@ audio the scripts use are copied to `Assets/RenPy`.
   goes to `_return`); a label with parameters is a subroutine whose
   parameters are its own (renamed with `_` when a game variable has the
   name); `menu` with captions and `if` conditions, each option's block
-  indented under it as its body (a closing `jump` becomes its `-> label`);
-  `while` as `[while]`; `if`/`elif`/`else`; `define`/`default` of `Character(...)` (name, `color`/
+  indented under it as its body (a closing `jump` becomes its `-> label`;
+  `menu name:` is a label jumps may go to; a menu with no option goes on
+  past it, as in Ren'Py);
+  `while` as `[while]`; `if`/`elif`/`else`, with chained comparisons
+  (`1 < x < 5` is `1 < x && x < 5`); `define`/`default` of `Character(...)` (name, `color`/
   `who_color` as the name colour, `what_prefix`/`what_suffix` written into the
   text, `kind=nvl`, `image=`) and of literal values; `$` assignments and
   `+=`/`-=`; `persistent.x` as profile variables; `scene`/`show`/`hide` with
@@ -1523,10 +1562,16 @@ audio the scripts use are copied to `Assets/RenPy`.
   line by the `# game/file.rpy:line` comment (or the original line quoted
   under it), `translate strings` translate menu options and character names,
   and lines without a usable translation keep the source text and are listed.
-- **Approximated**: a `jump` into a label that is also called, out of a
+- **Approximated**: labels a called label goes on to by `jump` (or by
+  running into them) run inside its call: when they come right after it in
+  the file and are reached from nowhere else they are plain labels inside the
+  subroutine, so a hub its menus jump away from and back to loops by
+  `[jump]`; otherwise a `jump` into a label that is also called, out of a
   called label, or running into one, calls it and then returns (as Ren'Py's
   `return` does; more than 256 such jumps in a row without a return stop the
-  story); `{nw}` in the middle of a line goes on once the whole line has
+  story); `None` is the empty value of the variable's type (`0`, `""`,
+  `false`), which tests false as `None` does; a menu with no option to show
+  shows its caption as a line; `{nw}` in the middle of a line goes on once the whole line has
   shown; `fade`, `pixellate`, moves and slides are crossfades or wipes;
   `queue` plays at once; say attributes of a character not on screen are left
   out; a menu option's block that holds a label keeps a label of its own.
@@ -1536,7 +1581,10 @@ audio the scripts use are copied to `Assets/RenPy`.
   ATL, styles and Python that is not a simple assignment stay as
   `; RENPY UNTRANSLATED` comments with file and lines, and so does an
   assignment that would compile but mean something else (`x = a or b`, which
-  picks a value in Python, or a value of another type than the variable's).
+  picks a value in Python, or a value of another type than the variable's),
+  a comparison with `None` (`if x is None:`, written as false), and a `jump`
+  into the middle of a called label (to a `menu name:` inside it) from
+  outside its call.
   `pause` without a time is `[wait]`.
 
 Both importers write `docs/conversion-report.json`: converted lines by kind,

@@ -8,7 +8,7 @@ import {
   serializeStoryIdentityMap, stableSourceIdReport, synchronizeStoryIdentityMap,
 } from "@prismatix/authoring-sdk";
 import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
-import {writeStdout, resolvePath as resolve} from "../cli/io.js";
+import {writeStderr, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {regularFile} from "../cli/project-path.js";
 import {object, projectFile, readBoundedText} from "../project/common.js";
@@ -67,7 +67,8 @@ export async function syncExternalIdsCommand(collection: Awaited<ReturnType<type
   const plans: Array<{value: StoryIdentitySource; mapPath: string; beforeHash: string;
     updatedText?: string; preserved: number; added: number; removed: readonly string[];
     addedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["addedOperations"];
-    removedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["removedOperations"]}> = [];
+    removedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["removedOperations"];
+    movedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["movedOperations"]}> = [];
   const diagnostics: AuthoringDiagnostic[] = [];
   for (const value of collection.sources) {
     const mapPath = `${value.absolutePath}.pxids.json`;
@@ -97,7 +98,8 @@ export async function syncExternalIdsCommand(collection: Awaited<ReturnType<type
     plans.push({value, mapPath, beforeHash: digest(source),
       ...(changed ? {updatedText: serializeStoryIdentityMap(synced.map)} : {}),
       preserved: synced.preserved, added: synced.added, removed: synced.removed,
-      addedOperations: synced.addedOperations, removedOperations: synced.removedOperations});
+      addedOperations: synced.addedOperations, removedOperations: synced.removedOperations,
+      movedOperations: synced.movedOperations});
   }
   printDiagnostics(diagnostics);
   if (diagnostics.some((item) => item.severity === "error")) {
@@ -155,12 +157,22 @@ export async function syncExternalIdsCommand(collection: Awaited<ReturnType<type
     addedOperations: plans.flatMap((plan) => plan.addedOperations.map((operation) =>
       ({path: plan.value.virtualPath, ...operation}))),
     removedOperations,
+    // Lines that kept their save identity in another place: reordered
+    // options (each with its body) and moved lines.
+    movedOperations: plans.flatMap((plan) => plan.movedOperations.map((operation) =>
+      ({path: plan.value.virtualPath, ...operation}))),
     ...(backup === undefined ? {} : {backup}),
     reports: changes.map((plan) => ({path: plan.value.virtualPath,
       preserved: plan.preserved, added: plan.added, removed: plan.removed,
       addedOperations: plan.addedOperations,
-      removedOperations: plan.removedOperations})),
+      removedOperations: plan.removedOperations,
+      movedOperations: plan.movedOperations})),
   };
+  const movedCount = result.movedOperations.length;
+  if (movedCount > 0)
+    writeStderr(`${write ? "Kept" : "Would keep"} the save IDs of ${movedCount} moved line${movedCount === 1 ? "" : "s"} ` +
+      `(${result.movedOperations.slice(0, 5).map((operation) => `${operation.path}:${operation.line}`).join(", ")}` +
+      `${movedCount > 5 ? ", ..." : ""}).\n`);
   writeStdout(`${JSON.stringify(result, null, 2)}\n`);
   return options.flags.has("check") && !write && changes.length > 0 ? 1 : 0;
 }

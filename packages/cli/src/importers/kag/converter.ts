@@ -58,6 +58,13 @@ export interface KagContext {
   readonly speakers: KagSpeakers;
   /** The first pass only learns variable types and media; its lines are discarded. */
   readonly collecting: boolean;
+  /**
+   * Story variable -> each KAG name read as it (`f.ＨＰ` and `f.HP` are both
+   * `f_HP`: Story reads names in NFKC), with where it was first used.
+   */
+  readonly spellings: Map<string, Map<string, string>>;
+  /** KAG names renamed because another KAG name reads as the same Story variable (kagVariableRenames). */
+  readonly renames: ReadonlyMap<string, string>;
 }
 
 interface FontState { size?: number; color?: string; bold?: boolean; italic?: boolean }
@@ -68,7 +75,25 @@ interface ChoiceOption {
   readonly storage?: string;
   readonly exp?: string;
   readonly cond?: string;
+  /** The open [if] branches the link was in, as one Story condition. */
+  readonly context?: string;
   readonly at: KagLocation;
+}
+
+/** An open [if] (or [ignore], or a macro call with cond=): its branch's condition and those of the branches before it. */
+interface OpenCondition {
+  current: string | undefined;
+  readonly previous: string[];
+}
+
+/** A condition as one operand of &&: bracketed when it holds || (which binds looser). */
+function conjunct(condition: string): string {
+  return condition.includes("||") ? `(${condition})` : condition;
+}
+
+/** A condition negated: `!name`, or `!(...)`. */
+function negate(condition: string): string {
+  return /^[\p{L}\p{N}_.]+$/u.test(condition) ? `!${condition}` : `!(${condition})`;
 }
 
 interface LayerState {
@@ -163,6 +188,10 @@ export class KagConverter {
    * [endif] the text goes on in the message only when every branch says so.
    */
   private branches: {readonly start: MessageState; readonly ends: MessageState[]}[] = [];
+  /** Open conditions around the current token: a link inside them is shown only while they hold. */
+  private conditions: OpenCondition[] = [];
+  /** Where the current token is (for the report). */
+  private location = "";
   /** Story variables the current file uses (its [var] declarations). */
   readonly used = new Set<string>();
 
@@ -181,7 +210,7 @@ export class KagConverter {
     this.ruby = undefined; this.pageSpeaker = undefined; this.pageHasLine = false; this.link = undefined;
     this.continuing = false; this.lineSpeaker = undefined;
     this.options = []; this.back = []; this.transitionIndex = undefined; this.layers = new Map();
-    this.nvl = this.config.nvl === true; this.noWait = false; this.guard = undefined; this.branches = [];
+    this.nvl = this.config.nvl === true; this.noWait = false; this.guard = undefined; this.branches = []; this.conditions = [];
     this.used.clear();
     if (this.nvl) this.out.push("[nvl]");
     this.tokens = file.tokens;
@@ -213,6 +242,11 @@ export class KagConverter {
     if (page === "back") this.back.push(...lines);
     else if (this.segment !== "") this.held.push(...lines);
     else this.out.push(...lines);
+  }
+
+  /** Lines a tag's cond= guards: `[if cond]` ... `[endif]` around them. */
+  private guarded(...lines: string[]): string[] {
+    return this.guard === undefined ? lines : [`[if ${this.guard}]`, ...lines, "[endif]"];
   }
 
   /** Flow lines (labels, jumps, conditions) end the text and the held back page first. */
@@ -380,7 +414,12 @@ export class KagConverter {
     const match = /^(f|sf|tf)\.([\p{L}\p{N}_$]+)$/u.exec(name);
     if (match === null) return {error: name.includes(".")
       ? `${name} is engine or script state, which Story cannot read` : `${name} is a script variable, which Story cannot read`};
-    const variable = `${match[1]}_${storyNameSpelling(match[2]!)}`;
+    const source = `${match[1]}.${match[2]}`;
+    const spelled = `${match[1]}_${storyNameSpelling(match[2]!)}`;
+    const variable = this.context.renames.get(source) ?? spelled;
+    let spellings = this.context.spellings.get(spelled);
+    if (spellings === undefined) this.context.spellings.set(spelled, spellings = new Map());
+    if (!spellings.has(source)) spellings.set(source, this.location);
     this.used.add(variable);
     if (match[1] === "sf") this.context.table.declare(variable, "profile");
     else if (match[1] === "tf") {
@@ -420,6 +459,9 @@ export class KagConverter {
       return;
     }
     for (const line of lines) this.command(line, "variable");
+    // A link's [if] is tested where KAG met the link; Story tests it when the choice shows.
+    if (lines.length > 0 && this.options.some((option) => option.context !== undefined))
+      this.report.approximate("link.ifThenEval", "a link inside [if] shows by its condition as it stands at [s], after this [eval]", where(at));
     for (const statement of statements) if (/^\s*tf\./u.test(statement))
       this.report.approximate("variable.tf", "tf. variables are temporary in KAG; Story keeps them in saves like f.", where(at));
   }
@@ -427,6 +469,7 @@ export class KagConverter {
   // ---- tokens -------------------------------------------------------------
 
   private async token(token: KagToken): Promise<void> {
+    this.location = where(token.at);
     switch (token.kind) {
       case "text": this.text(token.text); return;
       case "eol":
@@ -528,7 +571,10 @@ export class KagConverter {
     };
     const cond = textAttribute(call, "cond");
     const condition = cond === undefined ? undefined : this.condition(cond, call.at, "condition");
-    if (cond !== undefined) this.flow(`[if ${condition ?? "false"}]`);
+    if (cond !== undefined) {
+      this.flow(`[if ${condition ?? "false"}]`);
+      this.conditions.push({current: condition ?? "false", previous: []});
+    }
     this.report.convert("macroCall");
     this.depth += 1;
     try {
@@ -542,7 +588,20 @@ export class KagConverter {
         else await this.token({...item, at: call.at} as KagToken);
       }
     } finally { this.depth -= 1; }
-    if (cond !== undefined) this.flow("[endif]");
+    if (cond !== undefined) {
+      this.flow("[endif]");
+      this.conditions.pop();
+    }
+  }
+
+  /** The open conditions a link here is shown under, as one Story condition (undefined: none). */
+  private openCondition(): string | undefined {
+    const parts: string[] = [];
+    for (const level of this.conditions) {
+      for (const earlier of level.previous) parts.push(negate(earlier));
+      if (level.current !== undefined) parts.push(conjunct(level.current));
+    }
+    return parts.length === 0 ? undefined : parts.join(" && ");
   }
 
   private async run(token: KagToken & {kind: "tag"}): Promise<void> {
@@ -660,7 +719,7 @@ export class KagConverter {
           ...(textAttribute(source, "storage") === undefined ? {} : {storage: textAttribute(source, "storage")!}),
           ...(textAttribute(source, "exp") === undefined ? {} : {exp: textAttribute(source, "exp")!}),
           ...(textAttribute(source, "cond") === undefined ? {} : {cond: textAttribute(source, "cond")!}),
-          at: source.at});
+          ...this.linkContext(), at: source.at});
         this.link = undefined;
         return;
       }
@@ -672,34 +731,43 @@ export class KagConverter {
           ...(value("storage") === undefined ? {} : {storage: value("storage")!}),
           ...(value("exp") === undefined ? {} : {exp: value("exp")!}),
           ...(value("cond") === undefined ? {} : {cond: value("cond")!}),
-          at: token.at});
+          ...this.linkContext(), at: token.at});
         this.report.approximate("button", "a picture button became a text choice (its hint or file name)", this.at(token));
         return;
       }
       // Flow.
+      // cond= on a jump, call, return or [s]: it runs only while the condition holds.
       case "jump": case "call": {
         const target = this.transfer(token);
         if (target === undefined) return;
-        this.flow(`[${name}${target}]`);
+        this.flow(...this.guarded(`[${name}${target}]`));
         this.report.convert(name);
         return;
       }
-      case "return": this.flow("[return]"); this.report.convert("return"); return;
+      case "return": this.flow(...this.guarded("[return]")); this.report.convert("return"); return;
       case "if": case "elsif": case "ignore": {
         const exp = value("exp") ?? "";
         const condition = this.condition(exp, token.at, "condition") ?? "false";
         const line = name === "ignore" ? `[if !(${condition})]` : `[${name === "elsif" ? "elseif" : "if"} ${condition}]`;
         this.flow(line);
         this.branch(name === "elsif" ? "elsif" : "if", token.at);
+        const open = this.conditions.at(-1);
+        if (name === "elsif" && open !== undefined) {
+          if (open.current !== undefined) open.previous.push(open.current);
+          open.current = condition;
+        } else if (name !== "elsif") this.conditions.push({current: name === "ignore" ? negate(condition) : condition, previous: []});
         this.report.convert("condition");
         return;
       }
-      case "else":
+      case "else": {
         this.flow("[else]");
         if (this.branches.length > 0) this.sawElse.add(this.branches.at(-1)!);
         this.branch("else", token.at);
+        const open = this.conditions.at(-1);
+        if (open?.current !== undefined) { open.previous.push(open.current); open.current = undefined; }
         return;
-      case "endif": case "endignore": this.flow("[endif]"); this.branch("endif", token.at); return;
+      }
+      case "endif": case "endignore": this.flow("[endif]"); this.branch("endif", token.at); this.conditions.pop(); return;
       case "eval": this.evaluate(value("exp") ?? "", token.at); return;
       // Stage.
       case "backlay": this.report.convert("backlay"); return;
@@ -839,16 +907,34 @@ export class KagConverter {
     return `${label === undefined ? "" : ` ${label}`}${scene === undefined ? "" : ` scene=${scene}`}`;
   }
 
+  /** A link or button inside [if] branches is shown only while they hold (finding 18). */
+  private linkContext(): {context?: string} {
+    const context = this.openCondition();
+    return context === undefined ? {} : {context};
+  }
+
   /** `[s]`: the links and buttons so far become a choice; without them the story stops. */
   private stop(token: KagToken & {kind: "tag"}): void {
     if (this.link !== undefined) this.link = undefined;
     if (this.options.length === 0) {
-      this.flow("[end]");
+      this.flow(...this.guarded("[end]"));
       this.report.approximate("s.withoutChoice", "[s] without links or buttons waits for an event; the Story ends there", this.at(token));
       return;
     }
-    this.emitChoices();
-    this.endPage();
+    if (this.guard === undefined) {
+      this.emitChoices();
+      this.endPage();
+      return;
+    }
+    // [s cond=...]: the choice shows only while the condition holds; when it
+    // does not, KAG goes on and the links wait for the next [s].
+    const guard = this.guard;
+    const options = this.options;
+    this.flow(`[if ${guard}]`);
+    this.guard = undefined;
+    try { this.emitChoices(); } finally { this.guard = guard; }
+    this.out.push("[endif]");
+    this.options = options;
   }
 
   private emitChoices(): void {
@@ -871,11 +957,10 @@ export class KagConverter {
         this.out = saved;
         this.report.convert("choice.exp");
       }
-      let condition = "";
-      if (option.cond !== undefined) {
-        const translated = this.condition(option.cond, option.at, "condition");
-        condition = ` if ${translated ?? "false"}`;
-      }
+      // Shown while the [if] branches around the link and its own cond= hold.
+      const conditions = option.context === undefined ? [] : [option.context];
+      if (option.cond !== undefined) conditions.push(this.condition(option.cond, option.at, "condition") ?? "false");
+      const condition = conditions.length === 0 ? "" : ` if ${conditions.length === 1 ? conditions[0]! : conditions.map(conjunct).join(" && ")}`;
       const text = option.text === "" ? "…" : option.text;
       const quoted = text.includes("->") || text.startsWith("\"") ? JSON.stringify(text) : text;
       lines.push(`- ${quoted} ->${target}${condition}`, ...sets.map((line) => line.trim() === "" ? "" : `  ${line}`));
@@ -885,7 +970,7 @@ export class KagConverter {
     this.out.push(...lines);
     // KAG's [s] never goes on: with every link hidden by its cond= it waits
     // for good, where a Story choice with no option shown goes on after it.
-    if (options.some((option) => option.cond !== undefined)) {
+    if (options.some((option) => option.cond !== undefined || option.context !== undefined)) {
       this.out.push("[end]");
       this.report.approximate("s.allHidden", "a choice whose every link is hidden by cond= ends the story, where KAG waits for good",
         where(options[0]!.at));
@@ -1147,6 +1232,32 @@ export function kagLabels(file: KagFile, report: ImportReport): Map<string, stri
     }
   }
   return labels;
+}
+
+/**
+ * KAG names that would share a Story variable with another (`f.ＨＰ` and
+ * `f.HP` are both `f_HP`, since Story reads names in NFKC; `f.a$` and
+ * `f.a_u0024` spell alike) -> a Story variable of their own. The name
+ * written as Story spells it keeps the variable; each other one gets
+ * `_` and six hex digits of its own hash, so the choice does not depend on
+ * which file uses it first. Reported under `renamed`, with where each was
+ * first used.
+ */
+export function kagVariableRenames(spellings: ReadonlyMap<string, ReadonlyMap<string, string>>, report: ImportReport): Map<string, string> {
+  const renames = new Map<string, string>();
+  for (const [variable, names] of spellings) {
+    if (names.size < 2) continue;
+    for (const name of [...names.keys()].sort()) {
+      const dot = name.indexOf(".");
+      if (`${name.slice(0, dot)}_${name.slice(dot + 1)}` === variable) continue;
+      const renamed = `${variable}_${createHash("sha1").update(name, "utf8").digest("hex").slice(0, 6)}`;
+      renames.set(name, renamed);
+      report.renamed.set(name, renamed);
+      report.approximate("variable.sameStoryName", "KAG variables whose names differ only in width or form read as one Story name; " +
+        "each but the one written as Story spells it gets a variable of its own (see renamed)", names.get(name)!);
+    }
+  }
+  return renames;
 }
 
 export type {KagAttribute};

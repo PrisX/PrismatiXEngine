@@ -384,24 +384,28 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("list.add", "flow", "Adds an item at the end of a list.", [
     p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
     p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true,
-      description: "Quoted text, a number, a variable or a calculation; text is always quoted (a bare word is a variable)."}),
+      description: "Quoted text, a number, a variable or a calculation; text is always quoted (a bare word is a variable). Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."}),
   ]),
   command("list.remove", "flow", "Takes the first equal item out of a list.", [
     p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
-    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true}),
+    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true,
+      description: "The item to take out: quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."}),
   ]),
   command("list.clear", "flow", "Empties a list.", [
     p("name", {type: "variable", varType: "list"}, {positional: 0, required: true}),
   ]),
   command("table.set", "flow", "Sets the value of a name in a table.", [
     p("name", {type: "variable", varType: "table"}, {positional: 0, required: true}),
-    p("key", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true}),
-    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 2, required: true}),
+    p("key", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true,
+      description: "One word: quoted text or a variable holding text."}),
+    p("value", {type: "formula", functions: storyExpressionFunctions}, {positional: 2, required: true,
+      description: "Quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.set T \"k\" n + 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."}),
   ]),
   command("table.add", "flow", "Counts a name in a table up (a new name starts at 0).", [
     p("name", {type: "variable", varType: "table"}, {positional: 0, required: true}),
     p("key", {type: "formula", functions: storyExpressionFunctions}, {positional: 1, required: true}),
-    p("amount", {type: "formula", functions: storyExpressionFunctions}, {positional: 2, default: "1"}),
+    p("amount", {type: "formula", functions: storyExpressionFunctions}, {positional: 2, default: "1",
+      description: "A whole number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.add T \"k\" n * 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."}),
   ]),
   command("table.remove", "flow", "Takes a name out of a table.", [
     p("name", {type: "variable", varType: "table"}, {positional: 0, required: true}),

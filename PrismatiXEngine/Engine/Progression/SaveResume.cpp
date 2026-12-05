@@ -101,16 +101,48 @@ int ChoiceBlockStart(const vn::Program& program, int index) {
     return index;
 }
 
-// A fragment's return address is the instruction after its [call]. After an
-// update it must still be one, in this program.
-bool CallStackFits(const vn::Program& program, const SaveSnapshot& snapshot) {
-    for (const auto& frame : snapshot.vm.callStack) {
-        if (frame.script != snapshot.vm.scriptPath || frame.pc <= 0 ||
-            frame.pc > static_cast<int>(program.code.size()) ||
+// A call frame's return address is the instruction after its [call]. A
+// frame that names its [call] by stable identity is placed after that [call]
+// in this program, wherever lines added or removed above it moved it; one
+// from an older save must still be right after a [call]. Returns the first
+// (outermost) frame that cannot be placed, or none when all are.
+std::optional<std::size_t> RelocateCallStack(const vn::Program& program, SaveSnapshot& snapshot) {
+    auto& frames = snapshot.vm.callStack;
+    for (std::size_t index = 0; index < frames.size(); ++index) {
+        auto& frame = frames[index];
+        if (frame.script != snapshot.vm.scriptPath) return index;
+        if (!frame.callSourceId.empty()) {
+            const auto call = std::ranges::find_if(program.code, [&frame](const vn::Command& command) {
+                return command.opcode == CommandOpcode::Call && command.sourceId == frame.callSourceId &&
+                       command.operationId == frame.callOperationId;
+            });
+            if (call == program.code.end()) return index;
+            frame.pc = static_cast<int>(call - program.code.begin()) + 1;
+            continue;
+        }
+        if (frame.pc <= 0 || frame.pc > static_cast<int>(program.code.size()) ||
             program.code[static_cast<std::size_t>(frame.pc - 1)].opcode != CommandOpcode::Call)
-            return false;
+            return index;
     }
-    return true;
+    return std::nullopt;
+}
+
+// The labels a [call] goes to: a subroutine's lines run only with its frame.
+std::set<std::string> SubroutineLabels(const vn::Program& program) {
+    std::set<std::string> labels;
+    for (const auto& command : program.code)
+        if (command.opcode == CommandOpcode::Call) labels.insert(command.Get("target"));
+    return labels;
+}
+
+// Whether `index` lies in a subroutine's lines: the nearest authored label at
+// or before it is one a [call] goes to.
+bool InSubroutine(const vn::Program& program, const std::set<std::string>& subroutines, const int index) {
+    for (int at = index; at >= 0; --at) {
+        const auto& command = program.code[static_cast<std::size_t>(at)];
+        if (IsAuthoredLabel(command)) return subroutines.contains(command.Get("name"));
+    }
+    return false;
 }
 
 void ResumeRunningAt(SaveSnapshot& snapshot, const vn::Program& program, const int pc) {
@@ -125,6 +157,7 @@ void ResumeRunningAt(SaveSnapshot& snapshot, const vn::Program& program, const i
     vm.currentLineSeen = true;
     if (const std::string title = SceneTitleAt(program, pc + 1); !title.empty())
         vm.chapter = title;
+    vm.optionBody.reset();
     snapshot.pc = pc;
     snapshot.chapter = vm.chapter;
     // The line on screen belonged to the old position.
@@ -218,6 +251,16 @@ std::size_t ForgetMissingMedia(SaveSnapshot& snapshot,
     return dropped;
 }
 
+bool SameProgramLines(const vn::Program& left, const vn::Program& right) {
+    if (left.documentId != right.documentId || left.code.size() != right.code.size()) return false;
+    for (std::size_t index = 0; index < left.code.size(); ++index)
+        if (left.code[index].sourceId != right.code[index].sourceId ||
+            left.code[index].operationId != right.code[index].operationId ||
+            left.code[index].opcode != right.code[index].opcode)
+            return false;
+    return true;
+}
+
 std::string SceneTitleAt(const vn::Program& program, const int pc) {
     const int end = std::min(pc, static_cast<int>(program.code.size()));
     for (int index = end - 1; index >= 0; --index) {
@@ -238,7 +281,9 @@ SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot
             if (command.sourceId != anchor.sourceId ||
                 command.operationId != anchor.operationId)
                 continue;
-            if (!CallStackFits(program, snapshot)) break;
+            // Inside a subroutine whose frames cannot all be placed: it starts
+            // again from its outermost [call] (below), never without its frame.
+            if (RelocateCallStack(program, snapshot)) break;
             auto& vm = snapshot.vm;
             int anchorPc = static_cast<int>(index);
             // A pending choice is asked again from today's Story when the
@@ -266,20 +311,69 @@ SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot
         }
     }
 
+    const int mainEnd = FragmentRegionStart(program);
+    // Saved inside a subroutine and the saved line or a frame is gone: the
+    // subroutine runs again from the outermost [call], with fresh parameters
+    // and locals (its frames' saved state is discarded).
+    if (!snapshot.vm.callStack.empty()) {
+        const auto& outermost = snapshot.vm.callStack.front();
+        const auto call = std::ranges::find_if(program.code, [&outermost](const vn::Command& command) {
+            return command.opcode == CommandOpcode::Call && !outermost.callSourceId.empty() &&
+                   command.sourceId == outermost.callSourceId && command.operationId == outermost.callOperationId;
+        });
+        if (call != program.code.end()) {
+            const int at = static_cast<int>(call - program.code.begin());
+            ResumeRunningAt(snapshot, program, at);
+            return {SaveResumeKind::CallStart, at};
+        }
+    }
+    // Saved inside an option's lines and the saved line is gone: on without
+    // running again what already ran (docs/story-reference.md, "A save inside
+    // an option's lines").
+    else if (const auto body = snapshot.vm.optionBody) {
+        // The nearest following line of the option's lines that is still there...
+        for (const auto& line : body->following)
+            if (const auto found = FindLine(program, static_cast<int>(code.size()), line.sourceId, line.operationId)) {
+                ResumeRunningAt(snapshot, program, *found);
+                return {SaveResumeKind::NextLine, *found};
+            }
+        // ...or the menu itself, when nothing in the option's lines before the
+        // save changed a variable (the variables as saved are the menu's)...
+        if (!body->effectsBefore) {
+            const auto option = std::ranges::find_if(program.code, [&body](const vn::Command& command) {
+                return command.opcode == CommandOpcode::Choice && command.sourceId == body->optionSourceId;
+            });
+            if (option != program.code.end()) {
+                const int at = ChoiceBlockStart(program, static_cast<int>(option - program.code.begin()));
+                ResumeRunningAt(snapshot, program, at);
+                return {SaveResumeKind::Menu, at};
+            }
+        }
+        // ...or where the option's lines go on: after the choice.
+        if (const int after = body->after.empty() ? -1 : program.LabelIndex(body->after); after >= 0) {
+            ResumeRunningAt(snapshot, program, after);
+            return {SaveResumeKind::AfterChoice, after};
+        }
+    }
+
     // The saved line is gone. The backlog lists the lines the player read, in
     // order, by the same stable IDs: the newest one that still exists marks
-    // how far the save got in this version of the story.
-    const int mainEnd = FragmentRegionStart(program);
+    // how far the save got in this version of the story. A point in a
+    // subroutine's lines is never one: they run only with their frame.
+    const auto subroutines = SubroutineLabels(program);
     std::optional<int> lastRead;
     for (auto entry = snapshot.backlog.rbegin(); entry != snapshot.backlog.rend() && !lastRead;
-         ++entry)
+         ++entry) {
         lastRead = FindLine(program, mainEnd, entry->sourceId, entry->operationId);
+        if (lastRead && !snapshot.vm.callStack.empty() && InSubroutine(program, subroutines, *lastRead))
+            lastRead.reset();
+    }
     if (lastRead) {
         const auto& read = code[static_cast<std::size_t>(*lastRead)];
         // The last thing read was a choice: the player went to its target.
         if (read.opcode == CommandOpcode::Choice) {
             const int target = program.LabelIndex(read.Get("target"));
-            if (target >= 0 && target < mainEnd) {
+            if (target >= 0 && target < mainEnd && !subroutines.contains(read.Get("target"))) {
                 ResumeRunningAt(snapshot, program, target);
                 return {SaveResumeKind::Label, target};
             }
@@ -291,7 +385,9 @@ SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot
         for (int index = *lastRead + 1;
              index < mainEnd && PassesStraightOn(code[static_cast<std::size_t>(index)].opcode);
              ++index)
-            if (IsAuthoredLabel(code[static_cast<std::size_t>(index)])) passed = index;
+            if (IsAuthoredLabel(code[static_cast<std::size_t>(index)]) &&
+                !subroutines.contains(code[static_cast<std::size_t>(index)].Get("name")))
+                passed = index;
         if (passed) {
             ResumeRunningAt(snapshot, program, *passed);
             return {SaveResumeKind::Label, *passed};

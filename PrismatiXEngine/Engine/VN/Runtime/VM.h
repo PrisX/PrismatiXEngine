@@ -113,6 +113,12 @@ inline constexpr std::uint64_t kChoiceTimeoutAfterLoadMs = 1500;
 struct VMCallFrameState {
     std::string script;
     int pc = 0;
+    // The [call] the frame returns after, by its stable line identity, so a
+    // save made inside a subroutine finds its way back after lines were added
+    // or removed above the call (progress::PlaceSaveInProgram). Empty in
+    // saves from before it was recorded: `pc` is used as it is.
+    std::string callSourceId{};
+    std::string callOperationId{};
     // A Story subroutine call: its parameters and [local] variables, and the
     // variable its [return] value goes to (with that variable's type and scope).
     VariantObject locals{};
@@ -123,6 +129,26 @@ struct VMCallFrameState {
 
 // How deep Story subroutine calls may nest before the story stops (PXVM7604).
 inline constexpr std::size_t kMaxCallDepth = 256;
+
+// Where a save inside an option's lines (Story `- text` with lines under it)
+// may go on when the saved line is gone, without running again what already
+// ran (an [add] would add twice).
+struct OptionBodyResume {
+    struct Line {
+        std::string sourceId;
+        std::string operationId;
+    };
+    // The option's stable identity (its body label is named after it).
+    std::string optionSourceId;
+    // The lines after the saved one, to the end of the option's lines.
+    std::vector<Line> following;
+    // Whether anything before the saved line in the option's lines may have
+    // changed a variable: when nothing did, the variables as saved are the
+    // ones the menu was answered with.
+    bool effectsBefore = true;
+    // Where the option's lines go on: after the choice, or the option's target.
+    std::string after;
+};
 
 struct VMRuntimeState {
     std::string scriptPath;
@@ -152,7 +178,14 @@ struct VMRuntimeState {
     // or {=N}): the generator before they drew, so asking them again
     // (VM::RefreshPendingChoice) draws the same.
     std::optional<std::uint64_t> choiceRandomState;
+    // Saved inside an option's lines: where a load may go on when a game
+    // update removed the saved line (progress::PlaceSaveInProgram).
+    std::optional<OptionBodyResume> optionBody;
 };
+
+// The OptionBodyResume of a save at `anchor` (the saved line's index), when
+// that line is inside an option's lines.
+[[nodiscard]] std::optional<OptionBodyResume> OptionBodyResumeAt(const Program& program, int anchor);
 
 struct VMConfig {
     std::string bgDir = "Content/Images/Background/";

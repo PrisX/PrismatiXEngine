@@ -9,6 +9,7 @@ import {runCommand} from "../src/api.js";
 import {parseRenpyImportConfig} from "../src/importers/renpy/config.js";
 import {parseSay} from "../src/importers/renpy/converter.js";
 import {emptyStory} from "../src/empty-story.js";
+import {parseForeignExpression} from "../src/importers/foreign/expression.js";
 import {importRenpy} from "../src/importers/renpy/index.js";
 import {parseRpy, pythonLiteral} from "../src/importers/renpy/parser.js";
 import {renpyText} from "../src/importers/renpy/text.js";
@@ -239,6 +240,195 @@ test("import renpy follows no link in the source game and reports each", async (
     assert.match(text, /images\/linked/u);
     if (fileLink) assert.match(text, /images\/bg other\.png/u);
   } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+interface MiniReport {
+  approximated: Record<string, {at: string[]}>;
+  untranslated: {blocks: {kind: string; at: string}[]};
+  unsupported: Record<string, unknown>;
+}
+
+/** Imports one script.rpy into a new project: its Story (without the identity marker), report, and whether it validates. */
+async function importScript(script: string): Promise<{story: string; report: MiniReport; validated: {exitCode: number; output: string}}> {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
+  try {
+    const game = join(root, "source", "game");
+    await mkdir(game, {recursive: true});
+    await writeFile(join(game, "script.rpy"), script);
+    const target = join(root, "project");
+    await mkdir(target, {recursive: true});
+    await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "Mini", id: "mini",
+      defaultLocale: "en-US", resolution: {width: 1280, height: 720}}));
+    await importRenpy({game, project: target});
+    const story = (await read(target, "Story/en-US/script.pxstory")).split("\n").filter((line) => !line.startsWith(";")).join("\n");
+    const report = JSON.parse(await read(target, "docs/conversion-report.json")) as MiniReport;
+    const result = await runCommand(["validate", "--json"], {cwd: target});
+    return {story, report, validated: {exitCode: result.exitCode, output: result.stdout + result.stderr}};
+  } finally { await rm(root, {recursive: true, force: true}); }
+}
+
+test("import renpy: a menu with no choices goes on past it instead of aborting the import (finding 19a)", async () => {
+  const {story, report, validated} = await importScript([
+    "label start:",
+    "    menu:",
+    "        \"Only a caption.\"",
+    "    \"After the menu.\"",
+    "    return",
+    ""].join("\n"));
+  assert.doesNotMatch(story, /\[choice\]|\[endchoice\]/u);
+  assert.match(story, /Only a caption\.\nAfter the menu\./u);
+  assert.deepEqual(report.approximated["menu.empty"]?.at, ["script.rpy:2"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("Python chained comparisons read as and; TJS ones stay left to right (finding 19b)", async () => {
+  const names = (name: string) => ({name});
+  const chained = parseForeignExpression("1 < x <= y == 3", "python", names);
+  assert.deepEqual(chained, {kind: "binary", op: "and",
+    left: {kind: "binary", op: "and",
+      left: {kind: "binary", op: "<", left: {kind: "literal", value: 1}, right: {kind: "variable", name: "x"}},
+      right: {kind: "binary", op: "<=", left: {kind: "variable", name: "x"}, right: {kind: "variable", name: "y"}}},
+    right: {kind: "binary", op: "==", left: {kind: "variable", name: "y"}, right: {kind: "literal", value: 3}}});
+  const tjs = parseForeignExpression("1 < x < 5", "tjs", names);
+  assert.equal(tjs.kind === "binary" ? tjs.op : "", "<");
+  const {story, validated} = await importScript([
+    "default x = 7",
+    "label start:",
+    "    if 1 < x < 5:",
+    "        \"In range.\"",
+    "    return",
+    ""].join("\n"));
+  assert.match(story, /^\[if 1 < x && x < 5\]$/mu);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: None is never read as 0; comparing with it stays untranslated (finding 19c)", async () => {
+  assert.throws(() => parseForeignExpression("y is None", "python", (name) => ({name})), /None/u);
+  assert.throws(() => parseForeignExpression("y is not None", "python", (name) => ({name})), /None/u);
+  const {story, report, validated} = await importScript([
+    "default y = None",
+    "label start:",
+    "    if y is None:",
+    "        \"Unset.\"",
+    "    $ y = 0",
+    "    $ y = None",
+    "    if y:",
+    "        \"Set.\"",
+    "    return",
+    ""].join("\n"));
+  assert.doesNotMatch(story, /\[if y == 0\]/u);
+  assert.match(story, /^\[if false\]\nUnset\.$/mu);
+  assert.match(story, /^\[if y != 0\]$/mu, "None tests false like 0");
+  assert.ok(report.untranslated.blocks.some((block) => block.kind === "condition" && block.at === "script.rpy:3"),
+    JSON.stringify(report.untranslated.blocks));
+  assert.deepEqual(report.approximated["value.none"]?.at, ["script.rpy:1", "script.rpy:6"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: hub loops are jumps, not calls that pile up (finding 19d)", async () => {
+  // A called label ending in a menu every option of which leaves does not
+  // run into the next label; the hub after it loops by [jump].
+  const top = await importScript([
+    "default hops = 0",
+    "label start:",
+    "    call shop_loop",
+    "    jump hub_a",
+    "label shop_loop:",
+    "    menu:",
+    "        \"Buy again\":",
+    "            $ hops += 1",
+    "            jump shop_loop",
+    "        \"Leave\":",
+    "            return",
+    "label hub_a:",
+    "    $ hops += 1",
+    "    if hops >= 300:",
+    "        return",
+    "    jump hub_b",
+    "label hub_b:",
+    "    jump hub_a",
+    ""].join("\n"));
+  assert.doesNotMatch(top.story, /\[call hub_/u);
+  assert.match(top.story, /^\*hub_b\n\[jump hub_a\]$/mu);
+  assert.equal(top.validated.exitCode, 0, top.validated.output);
+  // A called hub whose options jump to labels that jump back to it: they
+  // run inside its call, so the loop adds nothing to the call stack.
+  const called = await importScript([
+    "default rounds = 0",
+    "label start:",
+    "    call town",
+    "    \"Back home.\"",
+    "    jump epilogue",
+    "label town:",
+    "    menu:",
+    "        \"Shop\":",
+    "            jump shop",
+    "        \"Leave\":",
+    "            return",
+    "label shop:",
+    "    $ rounds += 1",
+    "    jump town",
+    "label epilogue:",
+    "    \"The end.\"",
+    "    return",
+    ""].join("\n"));
+  assert.doesNotMatch(called.story, /\[call (?:town|shop)\]\n\[return\]/u);
+  assert.match(called.story, /^- Shop -> shop$/mu);
+  assert.match(called.story, /^\*shop\n\[add rounds 1\]\n\[jump town\]$/mu);
+  assert.equal(called.report.approximated["jump.subroutine"], undefined);
+  assert.equal(called.validated.exitCode, 0, called.validated.output);
+});
+
+test("import renpy: jumps to a `menu name:` label are kept (finding 19e)", async () => {
+  const {story, report, validated} = await importScript([
+    "label start:",
+    "    menu choose:",
+    "        \"Again\":",
+    "            jump choose",
+    "        \"Done\":",
+    "            pass",
+    "    call sub",
+    "    jump later",
+    "label later:",
+    "    jump choose",
+    "label sub:",
+    "    menu pick:",
+    "        \"Ok\":",
+    "            return",
+    "label elsewhere:",
+    "    jump pick",
+    ""].join("\n"));
+  assert.match(story, /^\*choose\n\[choice\]\n- Again -> choose$/mu);
+  assert.match(story, /^\*later\n\[jump choose\]$/mu);
+  assert.equal(report.unsupported["jump.unknownLabel"], undefined);
+  // Into the middle of a label Story runs as a subroutine: left untranslated, with where.
+  assert.ok(report.untranslated.blocks.some((block) => block.kind === "jump" && block.at === "script.rpy:16"),
+    JSON.stringify(report.untranslated.blocks));
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: a parameter renamed after a game variable keeps its own type (finding 19f)", async () => {
+  const {story, validated} = await importScript([
+    "label start:",
+    "    call greet(\"Bob\")",
+    "    call scale(1.5)",
+    "    return",
+    "label greet(who=\"nobody\"):",
+    "    \"Hi [who].\"",
+    "    return",
+    "label scale(r=0.5):",
+    "    \"Ratio [r].\"",
+    "    return",
+    "label other:",
+    "    $ who = \"someone\"",
+    "    $ r = 2",
+    "    return",
+    ""].join("\n"));
+  assert.match(story, /^\[call greet who_="Bob"\]$/mu);
+  assert.match(story, /^\[call scale r_=1\.5\]$/mu);
+  assert.match(story, /^\[var who=""\]$/mu, "the game variable does not take the parameter's default");
+  assert.match(story, /^\[var r=0\]$/mu);
+  assert.equal(validated.exitCode, 0, validated.output);
 });
 
 test("import renpy keeps a story the author wrote in Story/main.pxstory as a scene", async () => {

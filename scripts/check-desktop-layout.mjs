@@ -27,6 +27,8 @@ import {dirname, join, resolve} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {inflateRawSync} from "node:zlib";
 
+import {checkPackageNotices} from "./check-package-notices.mjs";
+
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argument = (name) => {
   const index = process.argv.indexOf(`--${name}`);
@@ -67,6 +69,9 @@ async function pack(distribution, output) {
   await writeFile(manifestPath, `${JSON.stringify({...manifest, distribution}, null, 2)}\n`);
   run(process.execPath, [join(repository, "packages", "cli", "dist", "src", "cli.js"), "pack", project,
     "--packager", packager, "--player", player, "--output", output], {cwd: repository});
+  // Every platform's game carries a notice map that matches the libraries it
+  // ships (the Linux and macOS runtimes used to write none).
+  await checkPackageNotices(output);
   return output;
 }
 

@@ -160,6 +160,52 @@ up online. Linux binaries are not code-signed; `SHA256SUMS` and npm provenance
 identify them. Keep the secrets in an environment limited to `v*` tags if
 other workflows should not read them.
 
+## Licences and notices
+
+Every runtime build writes `share/PrismatiX/` on Windows, Linux and macOS
+(`cmake/PrismatiXRuntimeNotices.cmake`; the Linux and macOS paths are not yet
+proven by a run: the quality gate's `check-desktop-layout.mjs` step packs the
+Starter there and `scripts/check-package-notices.mjs` fails it without a
+notice map or with one that does not match the shipped libraries). It holds:
+
+- `notice-map.json`, `licenses/<port>/` and `NOTICE.txt`: the licences of
+  exactly what the executables load, plus the texts in
+  `cmake/bundled-notices/` for code bundled inside those libraries.
+- `LGPL-SOURCE.txt` and `lgpl-source/<port>/`: the complete corresponding
+  source of FFmpeg and FriBidi, which every game then ships (about 19 MB:
+  FFmpeg's upstream archive 16.9 MB, FriBidi's 2.1 MB, the vcpkg ports, the
+  triplet, `BUILD.txt`). The upstream archive comes from vcpkg's download
+  cache (`VCPKG_DOWNLOADS` or `<vcpkg root>/downloads`), else from GitHub,
+  checked against the SHA-512 in the port's `vcpkg.spdx.json`; the port's
+  files from vcpkg's registry cache (checked against the SBOM's SHA-256). A
+  build restored entirely from a binary cache needs network access once, or
+  stops with a message.
+- `release-inventory.json`, written at build time: `engineCommit` is the
+  commit the binaries were built from and `engineTreeClean` says whether
+  tracked files were changed; `LGPL-SOURCE.txt` repeats both. A release
+  runtime must say `true` (CI builds from a clean checkout).
+
+**When a dependency is upgraded** (vcpkg baseline, an overlay port, the
+pinned Web sources): repeat the bundled-code audit. In each shipped library's
+source tree, search for `Copyright`, `Permission is hereby granted`,
+`Redistribution and use` and `SPDX-License-Identifier` outside the project's
+own holder, keep what the build compiles (the port's `build.ninja` or config
+log) and what the port's own `copyright` file does not already reproduce, and
+update `cmake/bundled-notices/` (the JSON names, per text, the native port
+and the Web component it belongs to; a name the build does not have stops it).
+
+**Build-machine paths.** GCC, Clang and Emscripten builds of the engine and of
+the dependencies it fetches map the checkout and build folders away
+(`-ffile-prefix-map`, top-level `CMakeLists.txt`); MSVC Release builds of the
+engine's own executables embed none. The vcpkg-built libraries still carry
+the build machine's vcpkg path (FFmpeg's DLLs about 200 times: `__FILE__` in
+its asserts and the PDB path). To remove it, CI must build the ports with a
+triplet that sets `VCPKG_C_FLAGS`/`VCPKG_CXX_FLAGS` to
+`-ffile-prefix-map=<vcpkg root>/=vcpkg/` (Linux, macOS) or
+`/d1trimfile:<vcpkg root>\` with `VCPKG_LINKER_FLAGS` `/PDBALTPATH:%_PDB%`
+(Windows), which rebuilds every port; release runners use a neutral path such
+as `D:\a\vcpkg` either way.
+
 ## Each release
 
 1. Update the version everywhere it is stated (the CLI's `package.json` is the

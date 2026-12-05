@@ -14,6 +14,7 @@ import {isMalformedSpeakerLine, isStoryOptionEscape, isStoryOptionLine, isStoryP
   type StoryToken} from "./story-syntax-parse.js";
 import {choiceBodyBlocks, choiceBodyLabel, choiceBodySourceId, choiceEndLabel, choiceMenuLabel,
   layoutChoiceBodies} from "./story-choice-body.js";
+import {calculationArgument, leftoverDiagnostic, splitTopLevelCommas} from "./story-collection-args.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
 import type {
@@ -156,7 +157,8 @@ function sourceLines(syntax: {readonly lines: readonly string[]; readonly ends: 
     result.push({text: shown, line: index + 1, offset, identityOffset, byteOffset,
       bytes: shown === text ? bytes : Buffer.byteLength(shown, "utf8")});
     offset += text.length + ending.length;
-    identityOffset += text.trimStart().length + ending.length;
+    // Neither line endings (LF or CRLF) nor trailing spaces change an identity.
+    identityOffset += text.trim().length + 1;
     byteOffset += bytes + ending.length;
   }
   if (syntax.finalNewline) result.push({text: "", line: lines.length + 1, offset, identityOffset, byteOffset, bytes: 0});
@@ -330,6 +332,25 @@ function choiceOptionNode(path: string, line: SourceLine,
   };
 }
 
+/**
+ * A line an input method changed: `－ 雨` or `— 雨` (a dash that is not the
+ * hyphen of an option, inside a choice) or `［endchoice］` / `［set x = 1］`
+ * (full-width brackets around a command). Read as text, it would change the
+ * story silently, so it is warned with the line as it was meant.
+ */
+function inputMethodSlip(trimmed: string, inChoice: boolean): {readonly message: string; readonly hint: string} | undefined {
+  const dash = /^([－‐‑‒–—―−])[\s　]+(\S.*)$/u.exec(trimmed);
+  if (inChoice && dash !== null)
+    return {message: `This line starts with ${dash[1]}, not the hyphen of an option, so it is text in the option above`,
+      hint: `- ${dash[2]}`};
+  if (!trimmed.startsWith("［")) return undefined;
+  const ascii = trimmed.replace(/［/gu, "[").replace(/］/gu, "]");
+  const name = readStoryCommandHead(ascii).name.normalize("NFKC");
+  if (!ascii.endsWith("]") || !(builtinStoryCommands as readonly string[]).includes(name)) return undefined;
+  return {message: "This command is written with full-width brackets ［ ］, so it is shown as text",
+    hint: ascii.replace(/^\[[^\s\]]+/u, `[${name}`)};
+}
+
 interface ActiveSpeaker {
   readonly name: string;
   readonly literal: boolean;
@@ -353,7 +374,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     diagnostics.push(error("PXSTORY1001", "Story exceeds the 16 MiB limit"));
     return {path, nodes, diagnostics};
   }
-  if (text.startsWith("﻿")) diagnostics.push(error("PXSTORY1002", "Story must be UTF-8 without a BOM"));
+  // A UTF-8 BOM is read past: offsets and identities start after it (story-syntax-parse.ts).
 
   const syntax = parseStoryBlockExtents(text);
   const lines = sourceLines(syntax);
@@ -382,7 +403,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     let end = index;
     let identityText = trimmed;
     if (isStoryProseLine(trimmed) && storyLineContinues(trimmed)) {
-      const read = readStoryProse(texts, index);
+      const read = readStoryProse(texts, index, limit);
       end = read.end;
       prose = read.text;
       raw = texts.slice(index, end + 1).join("\n");
@@ -402,6 +423,9 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
   /** Prose: the active speaker's line, or narration. Returns the last line it took. */
   const proseNode = (index: number): number => {
     const at = logical(index);
+    const slip = inputMethodSlip(at.trimmed, body !== undefined);
+    if (slip !== undefined)
+      diagnostics.push({...error("PXSTORY1294", slip.message, at.lineSpan), severity: "warning", hint: slip.hint});
     add({
       id: at.id,
       kind: activeSpeaker === undefined ? "narration" : "dialogue",
@@ -516,11 +540,21 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
         : trimmed.startsWith("-")
           ? {...error("PXSTORY1240", "An option starts with - and a space", lineSpanAt(at)),
             hint: `- ${trimmed.replace(/^-+\s*/u, "")}`}
+        : inputMethodSlip(trimmed, true) !== undefined
+          ? {...error("PXSTORY1240", inputMethodSlip(trimmed, true)!.message, lineSpanAt(at)),
+            hint: inputMethodSlip(trimmed, true)!.hint}
           : {...error("PXSTORY1240", "A [choice] block holds `- text -> label` lines", lineSpanAt(at)),
             hint: "Start each option with - and a space: - text, or - text -> label"});
     }
-    if (!block.closed)
-      diagnostics.push(error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan));
+    if (!block.closed) {
+      // `［endchoice］` (full-width brackets) does not end the block: say so at that line.
+      let slipped = -1;
+      for (let at = start + 1; at < texts.length && slipped < 0; at += 1)
+        if (inputMethodSlip(texts[at]!.trim(), true)?.hint === "[endchoice]") slipped = at;
+      diagnostics.push(slipped < 0 ? error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan)
+        : {...error("PXSTORY1241", `[choice] block is missing its [endchoice]; line ${slipped + 1} writes it with ` +
+          "full-width brackets ［ ］", lineSpanAt(slipped)), hint: "[endchoice]"});
+    }
     else if (count === 0)
       diagnostics.push(error("PXSTORY1242", "[choice] block has no options", command.at.lineSpan));
     activeSpeaker = undefined;
@@ -2334,19 +2368,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "choice": {
-        // Right after another choice's options, a choice starts with a
-        // hidden label: the Player gathers the options in a row up to a label
-        // of their own, so the two blocks stay two menus, one after the other.
-        {
-          let before = nodeIndex - 1;
-          while (before >= 0 && (nodes[before]!.kind === "comment" || nodes[before]!.kind === "speaker" ||
-            (nodes[before]!.kind === "command" && nodes[before]!.name === "id"))) before -= 1;
-          const previous = before >= 0 ? nodes[before]! : undefined;
-          if (previous !== undefined && previous.kind === "command" && previous.name === "choice" &&
-              choiceGroups.get(previous) !== choiceGroups.get(node))
-            emit(node, "label", {target: choiceMenuLabel(sourceOf(node))}, node.raw.trim(),
-              choiceBodySourceId(sourceOf(node), "menu"));
-        }
+        // The first option of a choice starts with a hidden label whenever
+        // the operation compiled just before it is another choice's option:
+        // the Player gathers the options in a row up to a label of their own,
+        // so the two blocks stay two menus, one after the other, whatever
+        // lines that compile to nothing ([var], comments, [id], a speaker)
+        // stand between them.
+        if ((choiceGroups.get(node) ?? [node])[0] === node && operations.at(-1)?.kind === "choiceOption")
+          emit(node, "label", {target: choiceMenuLabel(sourceOf(node))}, node.raw.trim(),
+            choiceBodySourceId(sourceOf(node), "menu"));
         // if="expr" hides the option while the expression is false.
         const source = named("if");
         const condition = source === undefined ? undefined
@@ -2796,11 +2826,19 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         // The same line as it should be written: the list first, no commas,
         // no `=`, text in quotes.
         const rest = (node.arguments ?? []).filter((argument) => argument !== nameArgument);
-        if (written!.endsWith(",") || rest.some((argument) => argument.raw.endsWith(",") || argument.raw.startsWith(","))) {
-          diagnostics.push(withHint(error("PXSTORY1310", `${node.name} takes its values without commas`, node.span),
-            `[${node.name} ${[written!, ...rest.map((argument) => argument.raw)].map((word) => word.replace(/^,|,$/gu, ""))
-              .filter((word) => word !== "").join(" ")}]`));
-          break;
+        // Commas count only outside parentheses and quotes: max(1, 2) is
+        // one calculation; `所持品, "薬草"` is a list of values.
+        {
+          const restText = rest.map((argument) => argument.raw).join(" ");
+          const parts = splitTopLevelCommas(restText.replace(/^\s*,/u, "")).map((part) => part.trim())
+            .filter((part) => part !== "");
+          if (written!.endsWith(",") || /^\s*,/u.test(restText) || parts.length > 1) {
+            const name = written!.replace(/,$/u, "");
+            diagnostics.push(withHint(error("PXSTORY1310", `${node.name} takes its values without commas`, node.span),
+              family === "list" && parts.length > 1 ? parts.map((item) => `[${node.name} ${name} ${item}]`).join(" ")
+                : `[${node.name} ${[name, ...parts].join(" ")}]`));
+            break;
+          }
         }
         if (/^["']/u.test(nameArgument?.raw ?? "")) {
           const other = rest.find((argument) => variables.get(argument.raw)?.type === family);
@@ -2863,12 +2901,29 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         let call: unknown;
         if (verb === "clear") call = {kind: "call", name: `${family}Clear`, arguments: [self]};
         else if (family === "list") {
-          const item = operand(args.get("value") ?? args.get("$1"), "an item");
+          // Everything after the list is one calculation: [list.add L a + 3].
+          const itemArgument = calculationArgument(args.get("value") ?? args.get("$1"), rest.slice(1));
+          if (itemArgument === "leftover") {
+            diagnostics.push(leftoverDiagnostic(node, written!, rest, 0, "an item"));
+            break;
+          }
+          const item = operand(itemArgument, "an item");
           if (item !== undefined) call = {kind: "call", name: verb === "add" ? "listAdd" : "listRemove", arguments: [self, item]};
         } else {
           const keyArgument = args.get("key") ?? args.get("$1");
           const key = operand(keyArgument, "a key", ["string"]);
-          const third = args.get(verb === "add" ? "amount" : "value") ?? args.get("$2");
+          // After the key, everything is one calculation: [table.add T "k" n + 2].
+          const third = verb === "remove" ? args.get("$2")
+            : calculationArgument(args.get(verb === "add" ? "amount" : "value") ?? args.get("$2"), rest.slice(2));
+          if (verb === "remove" && third !== undefined) {
+            diagnostics.push(withHint(error("PXSTORY1310", `table.remove takes only a key; ${rest.slice(1)
+              .map((word) => word.raw).join(" ")} is left over`, node.span), `[table.remove ${written} ${rest[0]!.raw}]`));
+            break;
+          }
+          if (third === "leftover") {
+            diagnostics.push(leftoverDiagnostic(node, written!, rest, 1, verb === "add" ? "an amount" : "a value"));
+            break;
+          }
           const value = verb === "remove" ? undefined
             : verb === "add" && third === undefined ? {kind: "literal", value: 1}
             : operand(third, verb === "add" ? "an amount" : "a value", verb === "add" ? ["integer"] : undefined);

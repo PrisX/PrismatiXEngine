@@ -163,6 +163,103 @@ test("import kag writes the golden Story, characters, media and report, and the 
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
+/** Imports one scenario/first.ks into a new project: its Story (without comments), report, and whether it validates. */
+async function importScenario(scenario: string): Promise<{story: string; report: {renamed?: Record<string, string>;
+  approximated: Record<string, {at: string[]}>}; validated: {exitCode: number; output: string}}> {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-kag-"));
+  try {
+    const data = join(root, "data");
+    await mkdir(join(data, "scenario"), {recursive: true});
+    await writeFile(join(data, "scenario", "first.ks"), scenario);
+    const target = join(root, "game");
+    await mkdir(target);
+    await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "Mini", id: "mini",
+      defaultLocale: "ja-JP", resolution: {width: 1280, height: 720}}));
+    await importKag({data, project: target});
+    const story = (await read(target, "Story/ja-JP/first.pxstory")).split("\n").filter((line) => !line.startsWith(";")).join("\n");
+    const report = JSON.parse(await read(target, "docs/conversion-report.json")) as {renamed?: Record<string, string>;
+      approximated: Record<string, {at: string[]}>};
+    const result = await runCommand(["validate", "--json"], {cwd: target});
+    return {story, report, validated: {exitCode: result.exitCode, output: result.stdout + result.stderr}};
+  } finally { await rm(root, {recursive: true, force: true}); }
+}
+
+test("import kag: cond= on [jump], [call], [return] and [s] runs them only while it holds (finding 18)", async () => {
+  const {story, validated} = await importScenario([
+    "*start",
+    "[eval exp=\"f.x = 0\"]",
+    "Start.[p]",
+    "[jump target=*skipped cond=\"f.x == 1\"]",
+    "[call target=*sub cond=\"f.x == 1\"]",
+    "[s cond=\"f.x == 1\"]",
+    "[link target=*a]A[endlink]",
+    "[s cond=\"f.x == 2\"]",
+    "Not stopped.[p]",
+    "[s]",
+    "*a",
+    "In a.[p]",
+    "[s]",
+    "*skipped",
+    "Skipped.[p]",
+    "[s]",
+    "*sub",
+    "[return cond=\"f.x == 0\"]",
+    "Not returned.[p]",
+    "[return]",
+    ""].join("\n"));
+  assert.match(story, /^\[if f_x == 1\]\n\[jump skipped\]\n\[endif\]$/mu);
+  assert.match(story, /^\[if f_x == 1\]\n\[call sub\]\n\[endif\]$/mu);
+  assert.match(story, /^\[if f_x == 1\]\n\[end\]\n\[endif\]$/mu);
+  assert.match(story, /^\[if f_x == 0\]\n\[return\]\n\[endif\]\nNot returned\.$/mu);
+  // A skipped [s] leaves its links for the next one, as in KAG.
+  assert.match(story, /^\[if f_x == 2\]\n\[choice\]\n- A -> a\n\[endchoice\]\n\[endif\]\nNot stopped\.\n\[choice\]\n- A -> a\n\[endchoice\]$/mu);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: a link inside [if]/[elsif]/[else] shows only in its branch (finding 18)", async () => {
+  const {story, validated} = await importScenario([
+    "*start",
+    "[eval exp=\"f.x = 1\"]",
+    "[if exp=\"f.x == 0\"]",
+    "[link target=*a]A[endlink]",
+    "[elsif exp=\"f.x == 1\"]",
+    "[link target=*b]B[endlink]",
+    "[else]",
+    "[link target=*c cond=\"f.y || f.z\"]C[endlink]",
+    "[endif]",
+    "[link target=*d]D[endlink]",
+    "[s]",
+    "*a",
+    "[s]",
+    "*b",
+    "[s]",
+    "*c",
+    "[s]",
+    "*d",
+    "[s]",
+    ""].join("\n"));
+  const options = story.split("\n").filter((line) => line.startsWith("- "));
+  assert.deepEqual(options, ["- A -> a if f_x == 0", "- B -> b if !(f_x == 0) && f_x == 1",
+    "- C -> c if !(f_x == 0) && !(f_x == 1) && (f_y != 0 || f_z != 0)", "- D -> d"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: f.ＨＰ and f.HP stay two variables, the rename reported (finding 18)", async () => {
+  const {story, report, validated} = await importScenario([
+    "*start",
+    "[eval exp=\"f.ＨＰ = 10\"]",
+    "[eval exp=\"f.HP = 3\"]",
+    "[emb exp=\"f.ＨＰ\"]/[emb exp=\"f.HP\"][p]",
+    "[s]",
+    ""].join("\n"));
+  const renamed = report.renamed?.["f.ＨＰ"];
+  assert.match(renamed ?? "", /^f_HP_[0-9a-f]{6}$/u);
+  assert.equal(report.renamed?.["f.HP"], undefined, "the name written as Story spells it keeps it");
+  assert.match(story, new RegExp(`^\\[set ${renamed}=10\\]\\n\\[set f_HP=3\\]\\n\\{${renamed}\\}/\\{f_HP\\}$`, "mu"));
+  assert.deepEqual(report.approximated["variable.sameStoryName"]?.at, ["scenario/first.ks:2"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
 test("prismatix import kag runs from the command line and refuses an unknown encoding", async () => {
   const {root, data, project: target} = await project();
   try {

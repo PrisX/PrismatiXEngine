@@ -136,12 +136,22 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
         }
     }
 
-    for (auto& choice : state.vm.choices) {
+    // An option a game update removed is dropped: the menu is asked again
+    // from today's Story when the state is restored (VM::RefreshPendingChoice).
+    std::vector<vn::Choice> kept;
+    int timedChoice = -1;
+    for (std::size_t index = 0; index < state.vm.choices.size(); ++index) {
+        auto& choice = state.vm.choices[index];
         const vn::Command* command = FindOperation(*candidate, choice.operationId);
-        if (!command || command->type != "choice") return false;
+        if (!command || command->type != "choice") continue;
         // The text, and a greyed-out option's reason, in the new language.
         RelocalizeChoice(choice, *command, translations, variables, &functions);
+        if (state.vm.choiceTimeout && state.vm.choiceTimeout->choice == static_cast<int>(index))
+            timedChoice = static_cast<int>(kept.size());
+        kept.push_back(std::move(choice));
     }
+    state.vm.choices = std::move(kept);
+    if (state.vm.choiceTimeout) state.vm.choiceTimeout->choice = timedChoice;
 
     // The line on screen, read before the backlog changes: an [extend]ed
     // message is rebuilt from its parts, the backlog entries since the last
@@ -223,6 +233,10 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
         state.vm.speaker = dialogueSpeaker;
     }
     state.runtimeProgram = std::move(candidate);
+    // Every call frame of the old language's program returns into the new
+    // one's: a [return] after the switch must not load the old program.
+    for (auto& frame : state.vm.callStack)
+        if (frame.script == state.vm.scriptPath) frame.script = candidatePath;
     state.vm.scriptPath = candidatePath;
     return true;
 }

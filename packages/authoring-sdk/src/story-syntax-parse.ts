@@ -541,7 +541,9 @@ export function splitStoryChoiceCondition(source: string):
  */
 // Arrows that look like `->` but are not (`=>`, `→`, `- >`, full-width and
 // long-vowel forms), before one word at the end of an option line.
-const lookalikeArrow = /\s*(=>|⇒|→|➡|➔|- +>|ー\s*[＞>]|[－−‐–—]\s*[＞>]|[-－]\s*＞|＞)\s*([^\s"'=<>＞→⇒➡➔]+)\s*$/u;
+// The word may be followed by the option's condition: `- 行く → shop if 星`.
+const lookalikeArrow =
+  /\s*(=>|⇒|→|➡|➔|- +>|ー\s*[＞>]|[－−‐–—]\s*[＞>]|[-－]\s*＞|＞)\s*([^\s"'=<>＞→⇒➡➔]+)(\s+if\s+\S.*)?\s*$/u;
 
 export function readStoryChoiceOption(trimmed: string):
   StoryChoiceOptionSyntax | {readonly error: string; readonly hint?: string} {
@@ -573,7 +575,8 @@ export function readStoryChoiceOption(trimmed: string):
       if (typo !== null) {
         const shown = text.slice(0, typo.index).trim();
         return {error: `${typo[1]!.trim()} is not the arrow of a choice option; write -> (a hyphen and >)`,
-          hint: `- ${shown || "text"} -> ${typo[2]!}   (quote the text if ${typo[1]!.trim()} is part of it: - "${text}")`};
+          hint: `- ${shown || "text"} -> ${typo[2]!}${typo[3] === undefined ? "" : ` ${typo[3].trim()}`}` +
+            `   (quote the text if ${typo[1]!.trim()} is part of it: - "${text}")`};
       }
       return {text, bodyStart, arrow: body.length, target: "", restStart: bodyStart + body.length, rest: "",
         targetTokens: [], condition: undefined, disabled: false, reason: undefined};
@@ -592,6 +595,16 @@ export function readStoryChoiceOption(trimmed: string):
   const target = condition === null ? rest : rest.slice(0, condition.index).trimEnd();
   const tokenized = tokenizeStoryCommand(target);
   if (tokenized.error !== undefined) return {error: tokenized.error};
+  // After `->`: the label and scene=, then if <condition>; any other word is
+  // a mistake, never ignored (`- yes -> x else disabled` has no condition).
+  const leftover = tokenized.tokens.filter((token) => !/^[A-Za-z_]+=/u.test(token.raw)).slice(1);
+  if (leftover.length > 0) {
+    const words = leftover.map((token) => token.raw).join(" ");
+    const label = target.slice(0, leftover[0]!.start).trimEnd();
+    return {error: `${words} after the label is not part of an option; after -> come the label and if <condition>`,
+      hint: /^else(?![A-Za-z0-9_])/u.test(words) ? `- ${text} -> ${label} if <condition> ${words}`
+        : `- ${text} -> ${label}${condition === null ? "" : ` if ${condition[1]!}`}`};
+  }
   const split = condition === null ? undefined : splitStoryChoiceCondition(condition[1]!);
   if (condition !== null && split === undefined)
     return {error: "An option's condition ends with `else disabled` or `else disabled \"reason\"`"};

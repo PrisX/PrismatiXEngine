@@ -42,15 +42,15 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
   if (command === "create-overlay" && artifact !== undefined &&
       existsSync(projectFile(resolve(artifact), provisionalIdsMarker))) {
     printDiagnostics([diagnostic("PXCLI1150",
-      "This artifact was built with --provisional-ids: some Story lines have temporary save IDs",
-      artifact, "Run prismatix ids --sync --write, then build the artifact again without --provisional-ids")]);
+      "This artifact is a development build or was built with --provisional-ids: Story lines may have temporary save IDs",
+      artifact, "Run prismatix ids --sync --write, then prismatix build --artifact-only (without --provisional-ids)")]);
     return 1;
   }
   if (command === "create-overlay" && artifact !== undefined &&
       existsSync(projectFile(resolve(artifact), placeholderImagesMarker))) {
     printDiagnostics([diagnostic("PXCLI1151",
-      "This artifact was built with --placeholder-images: missing pictures are stand-ins",
-      artifact, "Add the missing pictures, then build the artifact again without --placeholder-images")]);
+      "This artifact is a development build or was built with --placeholder-images: missing pictures may be stand-ins",
+      artifact, "Add any missing pictures, then prismatix build --artifact-only (without --placeholder-images)")]);
     return 1;
   }
   if (updateOption !== undefined && command === "create-overlay" &&

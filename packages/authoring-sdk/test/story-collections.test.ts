@@ -121,3 +121,26 @@ test("mistakes are reported with hints", () => {
   assert.equal(first("[for x in 所持品]\n[endwhile]\n").code, "PXSTORY1290");
   assert.equal(first("[var big=[1,true]]\n").code, "PXSTORY1250");
 });
+
+test("after the list (and the key) everything is one calculation; leftovers are an error", () => {
+  const ops = operations("[var a=1]\n[list.add 所持品 a + 3]\n[list.add 所持品 max(1, 2)]\n[list.remove 所持品 n * 2]\n" +
+    "[table.set 回数 \"会話\" n + 2]\n[table.add 回数 \"会話\" max(n, 1) - 1]\n");
+  const calls = ops.map((op) => JSON.parse(op.expression!) as {name: string; arguments: unknown[]});
+  assert.deepEqual(calls[0]!.arguments[1], {kind: "binary", op: "add", left: {kind: "variable", name: "a"},
+    right: {kind: "literal", value: 3}});
+  assert.deepEqual(calls[1]!.arguments[1], {kind: "call", name: "max",
+    arguments: [{kind: "literal", value: 1}, {kind: "literal", value: 2}]});
+  assert.equal((calls[2]!.arguments[1] as {kind: string}).kind, "binary");
+  assert.equal((calls[3]!.arguments[2] as {kind: string}).kind, "binary");
+  assert.equal((calls[4]!.arguments[2] as {kind: string}).kind, "binary");
+  // Words left over after a whole calculation.
+  const two = firstError("[list.add 所持品 \"a\" \"b\"]\n");
+  assert.equal(two.code, "PXSTORY1310");
+  assert.match(two.message, /"b" is left over/u);
+  assert.equal(two.hint, "[list.add 所持品 \"a\"] [list.add 所持品 \"b\"]");
+  assert.match(firstError("[table.add 回数 \"会話\" 1 2]\n").hint ?? "", /^\[table\.add 回数 "会話" 1\]/u);
+  assert.equal(firstError("[table.remove 回数 \"会話\" n]\n").hint, "[table.remove 回数 \"会話\"]");
+  // Commas count only outside parentheses and quotes.
+  assert.equal(firstError("[list.add 所持品 \"a\", \"b\"]\n").hint, "[list.add 所持品 \"a\"] [list.add 所持品 \"b\"]");
+  assert.equal(compile("[list.add 所持品 \"a, b\"]\n").valid, true);
+});

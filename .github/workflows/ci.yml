@@ -34,6 +34,8 @@ jobs:
         run: node scripts/verify-release-version.mjs
       - name: Check schemas, generated contracts, TypeScript, and golden tests
         run: pnpm run check
+      - name: Licence statements, Web notices and the package notice check agree with what ships
+        run: node --test scripts/test-licence-consistency.mjs scripts/test-web-files.mjs
 
   sdk-architecture:
     runs-on: ubuntu-latest
@@ -81,7 +83,10 @@ jobs:
         with:
           build-dir: out/ci/sdk-clang
           prefix: out/ci/runtime-linux
-      - name: Pack the Starter sample and check the Linux layout (lib/, .desktop, icons, ldd)
+      # check-desktop-layout also runs check-package-notices on each pack: it
+      # fails when the runtime wrote no notice-map.json or the map does not
+      # match the libraries the game ships (lib/*.so*).
+      - name: Pack the Starter sample and check the Linux layout (lib/, .desktop, icons, ldd) and its notices
         if: matrix.sanitizers == 'OFF'
         run: >-
           node scripts/check-desktop-layout.mjs
@@ -250,7 +255,7 @@ jobs:
         with:
           build-dir: out/ci/sdk-apple-clang
           prefix: out/ci/runtime-macos
-      - name: Pack the Starter sample and check the .app bundle (Info.plist, icns, codesign)
+      - name: Pack the Starter sample and check the .app bundle (Info.plist, icns, codesign) and its notices
         run: >-
           node scripts/check-desktop-layout.mjs
           --packager out/ci/runtime-macos/bin/PrismatiXPackager

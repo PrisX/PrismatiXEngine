@@ -9,7 +9,9 @@
 // (share/PrismatiX/notice-map.json, written by
 // cmake/PrismatiXRuntimeNotices.cmake) only the licences of the ports its
 // libraries and its Player carry are copied, LGPL-SOURCE.txt only when an
-// LGPL library ships; every shipped library must be in the map.
+// LGPL library ships (with its source, lgpl-source/<port>/); every shipped
+// library must be in the map. A runtime without a map is refused
+// (PXPKG1332) unless `requireMap` is false (a development run's loose package).
 namespace px::sdk::detail {
 
 struct PackageNoticesResult {
@@ -25,6 +27,6 @@ struct PackageNoticesResult {
 // (file names, as the Packager copies them).
 [[nodiscard]] PackageNoticesResult CopyPackageNotices(
     const std::filesystem::path& runtimeShare, const std::filesystem::path& notices,
-    const std::vector<std::filesystem::path>& libraries);
+    const std::vector<std::filesystem::path>& libraries, bool requireMap = true);
 
 }  // namespace px::sdk::detail

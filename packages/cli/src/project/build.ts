@@ -428,15 +428,17 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   // What goes into the artifact folder: everything, or for a loose run only
   // the resources the project folder cannot serve under their package path.
   const loose = looseMedia ? looseMediaPaths(compiled.artifact) : new Set<string>();
+  // A development build (prismatix dev, the Studio's Play) may have both, so
+  // its artifact always carries both markers and pack --artifact refuses it.
   const markers: Record<string, string> = {};
-  if (provisionalStoryIds && !development)
+  if (provisionalStoryIds || development)
     markers[provisionalIdsMarker] = `${JSON.stringify({
       format: "PrismatiXProvisionalIds", schemaRevision: 1,
-      note: "Built with --provisional-ids: some Story lines have temporary save IDs. Not for pack or release."})}\n`;
-  if (placeholderImages && !development)
+      note: "A development build, or built with --provisional-ids: Story lines may have temporary save IDs. Not for pack or release."})}\n`;
+  if (placeholderImages || development)
     markers[placeholderImagesMarker] = `${JSON.stringify({
       format: "PrismatiXPlaceholderImages", schemaRevision: 1,
-      note: "Built with --placeholder-images: missing pictures are labelled stand-ins. Not for pack or release."})}\n`;
+      note: "A development build, or built with --placeholder-images: missing pictures may be labelled stand-ins. Not for pack or release."})}\n`;
   const marked: BuildArtifact = Object.keys(markers).length === 0 ? compiled.artifact
     : {...compiled.artifact, files: {...compiled.artifact.files, ...markers}};
   const published: BuildArtifact = !looseMedia ? marked : {...marked,

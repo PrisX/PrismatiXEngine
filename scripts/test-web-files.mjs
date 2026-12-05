@@ -95,3 +95,31 @@ test("the Web package's notices cover exactly the libraries the build fetched", 
   without.delete("SDL3_SOURCE_DIR");
   assert.throws(() => checkWebNoticeCoverage(without), /notice for SDL3, which the Web build does not fetch/u);
 });
+
+test("the Web package's bundled-code notices name components it collects, and IJG only with libjpeg", async () => {
+  const {checkWebBundledNotices, webBundledNotices, webUsesLibjpeg} = await import("./collect-web-notices.mjs");
+  await checkWebBundledNotices();
+  const bundled = await webBundledNotices();
+  for (const [component, file] of [["SDL", "sdl3-yuv2rgb.txt"], ["HarfBuzz", "harfbuzz-ms-use.txt"], ["FriBidi", "fribidi-AUTHORS.txt"]])
+    assert.ok(bundled.some(([c, f]) => c === component && f === file), `${component} carries ${file}`);
+  // The Web build decodes JPEG with stb_image: no IJG notice or sentence.
+  assert.equal(webUsesLibjpeg(new Map([["SDLIMAGE_JPG", "ON"], ["SDLIMAGE_BACKEND_STB", "ON"]])), false);
+  assert.equal(webUsesLibjpeg(new Map([["SDLIMAGE_JPG", "ON"], ["SDLIMAGE_BACKEND_STB", "OFF"]])), true);
+});
+
+test("RuntimeSource.tar.gz packs git-tracked files only", async () => {
+  const {mkdtemp, writeFile, rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {execFileSync} = await import("node:child_process");
+  const {runtimeSourceFiles} = await import("./archive-web-runtime-source.mjs");
+  const checkout = await mkdtemp(join(tmpdir(), "px-runtime-source-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {cwd: checkout});
+    git("init", "-q");
+    await writeFile(join(checkout, "LICENSE"), "licence");
+    await writeFile(join(checkout, "untracked.wav"), "test media");
+    git("add", "LICENSE");
+    assert.deepEqual(await runtimeSourceFiles(checkout, ["LICENSE", "untracked.wav"]), ["LICENSE"]);
+  } finally { await rm(checkout, {recursive: true, force: true}); }
+});

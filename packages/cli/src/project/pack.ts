@@ -20,6 +20,7 @@ import {
   distributionDataRoot, finishMacAppBundle, machOCodeSignature, machOForeignDependencies, machOSlices,
 } from "../distribution-layout.js";
 import {type BuildTarget, platformFindings, resolveNativeUserFiles, stageNativePlugins} from "../extension-native.js";
+import {fontLicenceWarnings, stageProjectLicences} from "../project-licenses.js";
 import {projectExtensions} from "../extension-scaffold.js";
 import {macSigningCredentials, macSigningIdentity, signMacAppBundle, signMacAppWithIdentity} from "../macos-signing.js";
 import {
@@ -307,16 +308,17 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       const location = await resolveProjectPath(options.positional[0]);
       root = location.root;
       artifactRoot = resolve(suppliedArtifact);
-      // An artifact with temporary Story save IDs never ships.
-      if (existsSync(projectFile(artifactRoot, provisionalIdsMarker)))
+      // An artifact with temporary Story save IDs never ships (a development
+      // pack, run --dev, is not shipped and plays it).
+      if (settings.development !== true && existsSync(projectFile(artifactRoot, provisionalIdsMarker)))
         throw new PackagerFailure([diagnostic("PXCLI1150",
-          "This artifact was built with --provisional-ids: some Story lines have temporary save IDs",
-          artifactRoot, "Run prismatix ids --sync --write, then build the artifact again without --provisional-ids")]);
+          "This artifact is a development build or was built with --provisional-ids: Story lines may have temporary save IDs",
+          artifactRoot, "Run prismatix ids --sync --write, then prismatix build --artifact-only (without --provisional-ids)")]);
       // Nor does one whose missing pictures are stand-ins.
-      if (existsSync(projectFile(artifactRoot, placeholderImagesMarker)))
+      if (settings.development !== true && existsSync(projectFile(artifactRoot, placeholderImagesMarker)))
         throw new PackagerFailure([diagnostic("PXCLI1151",
-          "This artifact was built with --placeholder-images: missing pictures are stand-ins",
-          artifactRoot, "Add the missing pictures, then build the artifact again without --placeholder-images")]);
+          "This artifact is a development build or was built with --placeholder-images: missing pictures may be stand-ins",
+          artifactRoot, "Add any missing pictures, then prismatix build --artifact-only (without --placeholder-images)")]);
       const validated = validateDocument<ProjectDocument>("project",
         await readJson(projectFile(artifactRoot, "project.pxproject")),
         "project.pxproject");
@@ -647,6 +649,19 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
         progress({severity: "information", code: "PXCLI1280",
           message: `Copied ${copied.length} native extension file(s) for ${platform}`});
       }
+    }
+    // The game's own licences (its fonts', its native extensions') go where
+    // the Licenses screen reads them; a font without one is a warning.
+    {
+      const nativeExtensions = (await sealedArtifactExtensions(root, artifactRoot, project))
+        .filter((item) => item.manifest.native !== undefined);
+      const licences = await stageProjectLicences(root, project, await distributionDataRoot(staging), nativeExtensions);
+      if (licences.copied.length > 0)
+        progress({severity: "information", code: "PXCLI1235",
+          message: `Copied ${licences.copied.length} licence file(s) of the project into Notices/licenses/project`});
+      if (settings.development !== true)
+        for (const message of [...await fontLicenceWarnings(root, project), ...licences.warnings])
+          progress({severity: "warning", code: message.includes("native extension") ? "PXCLI1234" : "PXCLI1233", message});
     }
     // Script stand-ins for the Packager (tests) produce no real bundle for codesign.
     const app = targetOs === "darwin" && !(scriptTool && process.platform === "darwin")

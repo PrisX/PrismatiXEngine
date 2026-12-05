@@ -72,11 +72,17 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/install/runtime-manifest.json"
     @ONLY
 )
-configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/PrismatiXReleaseInventory.json.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
-    @ONLY
-)
+# release-inventory.json names the commit the binaries were built from:
+# written at build time (cmake/PrismatiXReleaseInventory.cmake), every build.
+add_custom_target(PrismatiXReleaseInventory ALL
+    COMMAND ${CMAKE_COMMAND} "-DPX_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DPX_TEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/PrismatiXReleaseInventory.json.in"
+        "-DPX_OUTPUT=${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
+        "-DPRISMATIX_ENGINE_VERSION=${PRISMATIX_ENGINE_VERSION}" "-DPRISMATIX_TARGET_TRIPLE=${PRISMATIX_TARGET_TRIPLE}"
+        -P "${CMAKE_SOURCE_DIR}/cmake/PrismatiXReleaseInventory.cmake"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
+    COMMENT "Recording the engine commit in release-inventory.json"
+    VERBATIM)
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/PreviewContractManifest.json.in"
     "${CMAKE_CURRENT_BINARY_DIR}/preview-contract.json"
@@ -143,6 +149,7 @@ add_library(PrismatiXSDK STATIC
     Engine/SDK/PackagerCommon.cpp
     Engine/SDK/PackagerEffects.cpp
     Engine/SDK/PackagerHints.cpp
+    Engine/SDK/PackagerNoticeAudit.cpp
     Engine/SDK/PackagerNotices.cpp
     Engine/SDK/PackagerRequest.cpp
     Engine/SDK/PackagerValidation.cpp
@@ -766,28 +773,78 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/docs/releases
     COMPONENT PrismatiXRuntime
 )
-if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
-    # Windows: exactly the DLLs the Player, Packager and Preview host load
+if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+    # Exactly the libraries the Player, Packager and Preview host load
     # (imports and delay-loads, through each other) and the notices of the
-    # code they carry, from cmake/PrismatiXRuntimeNotices.cmake. The build
-    # tree gets the same share/PrismatiX beside its executables' folder, so a
-    # pack from it writes the same Notices/ as one from an installed runtime.
+    # code they carry, from cmake/PrismatiXRuntimeNotices.cmake, on every
+    # desktop platform (Linux and macOS: UNVERIFIED, written on Windows; CI's
+    # check-package-notices step packs a game there and fails without a map).
+    # The build tree gets the same share/PrismatiX beside its executables'
+    # folder, so a pack from it writes the same Notices/ as one from an
+    # installed runtime.
     file(READ "${PROJECT_SOURCE_DIR}/vcpkg-configuration.json" _PRISMATIX_VCPKG_CONFIGURATION)
     string(JSON PRISMATIX_VCPKG_BASELINE GET "${_PRISMATIX_VCPKG_CONFIGURATION}" default-registry baseline)
-    get_filename_component(_PRISMATIX_LINKER_DIR "${CMAKE_LINKER}" DIRECTORY)
-    find_program(PRISMATIX_DUMPBIN dumpbin HINTS "${_PRISMATIX_LINKER_DIR}" REQUIRED)
-    # vcpkg ports compiled into the Player itself (no DLL of their own).
+    if(WIN32)
+        set(_PRISMATIX_NOTICE_PLATFORM windows)
+        get_filename_component(_PRISMATIX_LINKER_DIR "${CMAKE_LINKER}" DIRECTORY)
+        find_program(PRISMATIX_DUMPBIN dumpbin HINTS "${_PRISMATIX_LINKER_DIR}" REQUIRED)
+        # Windows installs the libraries itself; Linux and macOS through the
+        # runtime dependency set above.
+        set(_PRISMATIX_NOTICE_INSTALL_BIN "\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}")
+    elseif(APPLE)
+        set(_PRISMATIX_NOTICE_PLATFORM macos)
+        set(PRISMATIX_DUMPBIN "")
+        set(_PRISMATIX_NOTICE_INSTALL_BIN "")
+    else()
+        set(_PRISMATIX_NOTICE_PLATFORM linux)
+        set(PRISMATIX_DUMPBIN "")
+        set(_PRISMATIX_NOTICE_INSTALL_BIN "")
+    endif()
+    if(DEFINED Z_VCPKG_ROOT_DIR)
+        set(_PRISMATIX_VCPKG_ROOT "${Z_VCPKG_ROOT_DIR}")
+    else()
+        set(_PRISMATIX_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
+    endif()
+    # vcpkg ports compiled into the Player itself on every platform (no
+    # library of their own); on Linux and macOS every port the manifest names
+    # but the LGPL ones links statically too (PX_PLAYER_PORTS).
     set(PRISMATIX_PLAYER_STATIC_PORTS libunibreak mbedtls nlohmann-json)
     # Ports under the LGPL: shared libraries a player can replace (LGPL-SOURCE.txt).
     set(PRISMATIX_LGPL_PORTS ffmpeg fribidi)
+    file(READ "${PROJECT_SOURCE_DIR}/vcpkg.json" _PRISMATIX_VCPKG_MANIFEST)
+    string(JSON _PRISMATIX_DEPENDENCY_COUNT LENGTH "${_PRISMATIX_VCPKG_MANIFEST}" dependencies)
+    math(EXPR _PRISMATIX_DEPENDENCY_LAST "${_PRISMATIX_DEPENDENCY_COUNT} - 1")
+    set(PRISMATIX_PLAYER_PORTS)
+    foreach(_PRISMATIX_INDEX RANGE 0 ${_PRISMATIX_DEPENDENCY_LAST})
+        string(JSON _PRISMATIX_KIND TYPE "${_PRISMATIX_VCPKG_MANIFEST}" dependencies ${_PRISMATIX_INDEX})
+        if(_PRISMATIX_KIND STREQUAL "STRING")
+            string(JSON _PRISMATIX_PORT GET "${_PRISMATIX_VCPKG_MANIFEST}" dependencies ${_PRISMATIX_INDEX})
+        else()
+            string(JSON _PRISMATIX_PORT GET "${_PRISMATIX_VCPKG_MANIFEST}" dependencies ${_PRISMATIX_INDEX} name)
+            # A host tool (SDL_shadercross) builds shaders; it never ships.
+            string(JSON _PRISMATIX_HOST ERROR_VARIABLE _PRISMATIX_NO_HOST
+                GET "${_PRISMATIX_VCPKG_MANIFEST}" dependencies ${_PRISMATIX_INDEX} host)
+            if(_PRISMATIX_HOST STREQUAL "ON")
+                continue()
+            endif()
+        endif()
+        list(APPEND PRISMATIX_PLAYER_PORTS "${_PRISMATIX_PORT}")
+    endforeach()
     list(JOIN PRISMATIX_PLAYER_STATIC_PORTS "$<SEMICOLON>" _PRISMATIX_STATIC_ARG)
+    list(JOIN PRISMATIX_PLAYER_PORTS "$<SEMICOLON>" _PRISMATIX_PORTS_ARG)
     list(JOIN PRISMATIX_LGPL_PORTS "$<SEMICOLON>" _PRISMATIX_LGPL_ARG)
     set(_PRISMATIX_NOTICE_ARGS
-        "-DPX_PLAYER_STATIC=${_PRISMATIX_STATIC_ARG}" "-DPX_LGPL_PORTS=${_PRISMATIX_LGPL_ARG}"
+        "-DPX_PLATFORM=${_PRISMATIX_NOTICE_PLATFORM}"
+        "-DPX_PLAYER_STATIC=${_PRISMATIX_STATIC_ARG}" "-DPX_PLAYER_PORTS=${_PRISMATIX_PORTS_ARG}"
+        "-DPX_LGPL_PORTS=${_PRISMATIX_LGPL_ARG}"
         "-DPX_VCPKG_INSTALLED=${VCPKG_INSTALLED_DIR}" "-DPX_TRIPLET=${VCPKG_TARGET_TRIPLET}"
+        "-DPX_VCPKG_ROOT=${_PRISMATIX_VCPKG_ROOT}"
         "-DPX_BASELINE=${PRISMATIX_VCPKG_BASELINE}" "-DPX_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+        "-DPX_INVENTORY=${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
+        "-DPX_WORK_DIR=${PROJECT_BINARY_DIR}/notice-work"
         "-DPX_QUICKJS_DIR=${quickjs_ng_SOURCE_DIR}" "-DPX_DUMPBIN=${PRISMATIX_DUMPBIN}")
     set(_PRISMATIX_BUILD_SHARE "${PROJECT_BINARY_DIR}/share/PrismatiX")
+    file(GLOB _PRISMATIX_BUNDLED_NOTICES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/cmake/bundled-notices/*")
     add_custom_target(PrismatiXRuntimeNotices ALL
         COMMAND ${CMAKE_COMMAND} ${_PRISMATIX_NOTICE_ARGS}
             "-DPX_EXECUTABLES=$<TARGET_FILE:PrismatiXPlayer>$<SEMICOLON>$<TARGET_FILE:PrismatiXPackager>$<SEMICOLON>$<TARGET_FILE:PrismatiXPreviewHost>"
@@ -799,72 +856,37 @@ if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
             "${_PRISMATIX_BUILD_SHARE}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${PROJECT_SOURCE_DIR}/docs/releases/delivery-contract.md" "${_PRISMATIX_BUILD_SHARE}/docs/releases/delivery-contract.md"
-        DEPENDS "${PROJECT_SOURCE_DIR}/cmake/PrismatiXRuntimeNotices.cmake"
+        DEPENDS "${PROJECT_SOURCE_DIR}/cmake/PrismatiXRuntimeNotices.cmake" ${_PRISMATIX_BUNDLED_NOTICES}
         COMMENT "Collecting the runtime libraries' notices"
         VERBATIM)
-    add_dependencies(PrismatiXRuntimeNotices PrismatiXPlayer PrismatiXPackager PrismatiXPreviewHost)
+    add_dependencies(PrismatiXRuntimeNotices PrismatiXPlayer PrismatiXPackager PrismatiXPreviewHost
+        PrismatiXReleaseInventory)
+    set(_PRISMATIX_INSTALLED_BIN "\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}")
+    set(_PRISMATIX_EXE "${CMAKE_EXECUTABLE_SUFFIX}")
+    string(CONCAT _PRISMATIX_INSTALLED_EXECUTABLES
+        "${_PRISMATIX_INSTALLED_BIN}/PrismatiXPlayer${_PRISMATIX_EXE};"
+        "${_PRISMATIX_INSTALLED_BIN}/PrismatiXPackager${_PRISMATIX_EXE};"
+        "${_PRISMATIX_INSTALLED_BIN}/PrismatiXPreviewHost${_PRISMATIX_EXE}")
     install(CODE "
-        set(PX_EXECUTABLES \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPlayer.exe;\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPackager.exe;\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPreviewHost.exe\")
-        set(PX_PLAYER \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPlayer.exe\")
+        set(PX_PLATFORM \"${_PRISMATIX_NOTICE_PLATFORM}\")
+        set(PX_EXECUTABLES \"${_PRISMATIX_INSTALLED_EXECUTABLES}\")
+        set(PX_PLAYER \"${_PRISMATIX_INSTALLED_BIN}/PrismatiXPlayer${_PRISMATIX_EXE}\")
         set(PX_SHARE \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/PrismatiX\")
-        set(PX_BIN \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+        set(PX_BIN \"${_PRISMATIX_NOTICE_INSTALL_BIN}\")
         set(PX_VCPKG_INSTALLED \"${VCPKG_INSTALLED_DIR}\")
         set(PX_TRIPLET \"${VCPKG_TARGET_TRIPLET}\")
+        set(PX_VCPKG_ROOT \"${_PRISMATIX_VCPKG_ROOT}\")
         set(PX_BASELINE \"${PRISMATIX_VCPKG_BASELINE}\")
         set(PX_SOURCE_DIR \"${PROJECT_SOURCE_DIR}\")
+        set(PX_INVENTORY \"${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json\")
+        set(PX_WORK_DIR \"${PROJECT_BINARY_DIR}/notice-work\")
         set(PX_QUICKJS_DIR \"${quickjs_ng_SOURCE_DIR}\")
         set(PX_DUMPBIN \"${PRISMATIX_DUMPBIN}\")
         set(PX_PLAYER_STATIC \"${PRISMATIX_PLAYER_STATIC_PORTS}\")
+        set(PX_PLAYER_PORTS \"${PRISMATIX_PLAYER_PORTS}\")
         set(PX_LGPL_PORTS \"${PRISMATIX_LGPL_PORTS}\")
         include(\"${PROJECT_SOURCE_DIR}/cmake/PrismatiXRuntimeNotices.cmake\")
     " COMPONENT PrismatiXRuntime)
-elseif(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
-    install(FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Fonts/OFL-1.1.txt"
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/licenses/fonts
-        COMPONENT PrismatiXRuntime
-    )
-    # Linux and macOS install their libraries through the runtime dependency
-    # set above; collect that installation's notices.
-    file(GLOB _PRISMATIX_DEPENDENCY_NOTICES CONFIGURE_DEPENDS
-        "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/*/copyright")
-    foreach(_PRISMATIX_NOTICE IN LISTS _PRISMATIX_DEPENDENCY_NOTICES)
-        get_filename_component(_PRISMATIX_NOTICE_DIRECTORY "${_PRISMATIX_NOTICE}" DIRECTORY)
-        get_filename_component(_PRISMATIX_NOTICE_PACKAGE "${_PRISMATIX_NOTICE_DIRECTORY}" NAME)
-        install(FILES
-            "${_PRISMATIX_NOTICE}"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/PrismatiX/licenses/${_PRISMATIX_NOTICE_PACKAGE}"
-            COMPONENT PrismatiXRuntime
-        )
-    endforeach()
-    file(GLOB _PRISMATIX_QUICKJS_NOTICES CONFIGURE_DEPENDS
-        "${quickjs_ng_SOURCE_DIR}/LICENSE*" "${quickjs_ng_SOURCE_DIR}/COPYING*")
-    install(FILES ${_PRISMATIX_QUICKJS_NOTICES}
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/PrismatiX/licenses/quickjs-ng"
-        COMPONENT PrismatiXRuntime)
-    # The build tree's share/PrismatiX, as installed, so a pack from it has
-    # its Notices/ too (the Packager refuses a release without them).
-    set(_PRISMATIX_BUILD_SHARE "${PROJECT_BINARY_DIR}/share/PrismatiX")
-    set(_PRISMATIX_STAGE_COMMANDS
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
-            "${PROJECT_SOURCE_DIR}/ASSET_PROVENANCE.json" "${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
-            "${_PRISMATIX_BUILD_SHARE}"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${PROJECT_SOURCE_DIR}/Resources/Fonts/OFL-1.1.txt" "${_PRISMATIX_BUILD_SHARE}/licenses/fonts/OFL-1.1.txt"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_PRISMATIX_QUICKJS_NOTICES}
-            "${_PRISMATIX_BUILD_SHARE}/licenses/quickjs-ng")
-    foreach(_PRISMATIX_NOTICE IN LISTS _PRISMATIX_DEPENDENCY_NOTICES)
-        get_filename_component(_PRISMATIX_NOTICE_DIRECTORY "${_PRISMATIX_NOTICE}" DIRECTORY)
-        get_filename_component(_PRISMATIX_NOTICE_PACKAGE "${_PRISMATIX_NOTICE_DIRECTORY}" NAME)
-        list(APPEND _PRISMATIX_STAGE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${_PRISMATIX_NOTICE}" "${_PRISMATIX_BUILD_SHARE}/licenses/${_PRISMATIX_NOTICE_PACKAGE}/copyright")
-    endforeach()
-    add_custom_target(PrismatiXRuntimeNotices ALL
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${_PRISMATIX_BUILD_SHARE}/licenses/quickjs-ng"
-        ${_PRISMATIX_STAGE_COMMANDS}
-        COMMENT "Staging the runtime's notices in the build tree"
-        VERBATIM)
 endif()
 endif()  # NOT ANDROID AND NOT IOS
 endif()
@@ -1365,6 +1387,11 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         DEFINITIONS
             "PRISMATIX_STORY_LANGUAGE_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-language-golden.pxir\""
             "PRISMATIX_STORY_LANGUAGE_GOLDEN_EDITED_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-language-golden-edited.pxir\"")
+
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID SaveResumeUpdate SOURCE Tests/SaveResumeUpdateTests.cpp
+        NAME PrismatiX.Runtime.SaveResumeUpdate
+        LABELS "runtime;contract;narrative;save")
 
     prismatix_suite_add_test(PrismatiXContractTests
         ID AssetResolver SOURCE Tests/RuntimeAssetResolverTests.cpp

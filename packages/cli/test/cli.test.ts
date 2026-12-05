@@ -1132,10 +1132,22 @@ test("ids --sync previews changes, backs up only sidecars, and preserves publish
   assert.deepEqual(afterIds.filter(id => beforeIds.includes(id)), beforeIds);
 
   const updatedMap = await readFile(mapPath, "utf8");
+  // A reorder keeps every identity, and ids says which lines moved.
   await write(sourcePath, "; @prismatix-ids\nInserted.\nHello.\n[end]\n");
+  const reordered = run(["ids", value.project, "--sync"]);
+  assert.equal(reordered.status, 0, reordered.stderr);
+  const reorderReport = JSON.parse(reordered.stdout) as {preserved: number; added: number;
+    movedOperations: Array<{path: string; line: number; preview: string}>};
+  assert.deepEqual([reorderReport.preserved, reorderReport.added], [3, 0]);
+  assert.deepEqual(reorderReport.movedOperations.map(({path, line, preview}) => ({path, line, preview})),
+    [{path: "Story/main.pxstory", line: 3, preview: "Hello."}]);
+  assert.match(reordered.stderr, /Would keep the save IDs of 1 moved line \(Story\/main\.pxstory:3\)/u);
+  // A line that cannot be told from another is refused, naming both.
+  await write(sourcePath, "; @prismatix-ids\nHello.\nInserted.\nHello.\n[end]\n");
   const ambiguous = run(["ids", value.project, "--sync", "--write"]);
   assert.equal(ambiguous.status, 1);
-  assert.match(ambiguous.stderr, /PXSTORY1413/u);
+  assert.match(ambiguous.stderr, /PXSTORY1416/u);
+  assert.match(ambiguous.stderr, /Line 4 reads the same as line 2/u);
   assert.equal(await readFile(mapPath, "utf8"), updatedMap);
 
   await write(sourcePath, "; @prismatix-ids\nHello.\n[end]\n");
@@ -2718,7 +2730,9 @@ test("pack --target android stages the Gradle template and collects the APK and 
     let seen = JSON.parse(await readFile(record, "utf8")) as GradleRecord;
     assert.deepEqual(seen.tasks, ["assembleDebug"]);
     assert.deepEqual(seen.jni, ["libavcodec.so", "libmain.so"]);
-    assert.deepEqual(seen.assets, ["Content.pdx", "Notices/LICENSE", "Package/manifest.json"],
+    // The game's own licence files (its fonts') travel with it.
+    assert.deepEqual(seen.assets, ["Content.pdx", "Notices/LICENSE", "Notices/licenses/project/NOTICE.md",
+      "Notices/licenses/project/OFL-1.1.txt", "Package/manifest.json"],
       "the desktop Player and its libraries stay out of the APK");
     assert.match(seen.properties, /^applicationId=com\.example\.androidsample$/mu);
     assert.match(seen.properties, /^versionCode=4$/mu);
@@ -3154,5 +3168,46 @@ test("dev patches the running Preview in place when only Story text changed, and
     dev.kill();
     await new Promise((accept) => dev.exitCode !== null ? accept(undefined) : dev.once("exit", accept));
     await rm(value.root, {recursive: true, force: true, maxRetries: 20, retryDelay: 100});
+  }
+});
+
+test("ids --sync --write keeps every save ID when options with repeated texts are reordered", async () => {
+  const value = await fixture();
+  try {
+    const sourcePath = join(value.root, "Story", "main.pxstory");
+    const scene = (second: string) => ["[var 好感度=0]", "始まり。", "[choice]", "- はい", "  [add 好感度 1]",
+      "- いいえ", "[endchoice]", "間。", "[choice]", second, "[endchoice]",
+      "[choice]", "- 待つ", "  そうか。", "- 待つ", "  [add 好感度 1]", "[endchoice]", "[end]", ""].join("\n");
+    await write(sourcePath, scene("- いいえ\n- はい\n  [add 好感度 1]"));
+    assert.equal(run(["ids", value.project, "--external", "--write"]).status, 0);
+    const before = join(value.root, "reorder-before");
+    assert.equal(run(["build", value.project, "--artifact-only", "--output", before]).status, 0);
+    // The second choice's options swap; the third's two 待つ options too.
+    const marked = await readFile(sourcePath, "utf8");
+    const edited = marked.replace("- いいえ\n- はい\n  [add 好感度 1]", "- はい\n  [add 好感度 1]\n- いいえ")
+      .replace("- 待つ\n  そうか。\n- 待つ\n  [add 好感度 1]", "- 待つ\n  [add 好感度 1]\n- 待つ\n  そうか。");
+    assert.notEqual(edited, marked);
+    await write(sourcePath, edited);
+    const synced = run(["ids", value.project, "--sync", "--write"]);
+    assert.equal(synced.status, 0, synced.stderr);
+    const report = JSON.parse(synced.stdout) as {preserved: number; added: number; removed: unknown[];
+      movedOperations: Array<{line: number}>};
+    assert.deepEqual([report.added, report.removed.length], [0, 0], synced.stdout);
+    assert.equal(report.preserved, 13);
+    assert.ok(report.movedOperations.length >= 2, synced.stdout);
+    assert.match(synced.stderr, /Kept the save IDs of \d+ moved lines/u);
+    const after = join(value.root, "reorder-after");
+    assert.equal(run(["build", value.project, "--artifact-only", "--output", after]).status, 0);
+    // Every operation keeps its ID, and each ID now names the same line text.
+    const operations = async (root: string) => new Map((decodeRuntimeIr(await readFile(join(root, "Runtime/main.pxir"))) as
+      unknown as {operations: Array<{operationId: string; kind: string; text: string; sourceId: string}>}).operations
+      .filter((operation) => operation.kind !== "label" && operation.kind !== "jump")
+      .map((operation) => [operation.operationId, operation.text]));
+    const beforeOps = await operations(before);
+    const afterOps = await operations(after);
+    assert.deepEqual([...afterOps.keys()].sort(), [...beforeOps.keys()].sort());
+    for (const [id, text] of afterOps) assert.equal(text, beforeOps.get(id), id);
+  } finally {
+    await rm(value.root, {recursive: true, force: true});
   }
 });

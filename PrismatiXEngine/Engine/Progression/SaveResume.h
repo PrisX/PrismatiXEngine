@@ -34,6 +34,17 @@ enum class SaveResumeKind {
     SceneStart,
     // ...or, when no line it read still exists, at the start of the story.
     StoryStart,
+    // Saved inside a subroutine whose saved line or [call] frames are gone:
+    // the outermost [call] runs again, with fresh parameters and locals.
+    CallStart,
+    // Saved inside an option's lines and that line is gone: the nearest
+    // following line of the option's lines that is still there...
+    NextLine,
+    // ...or the menu itself, when nothing before the saved line in the
+    // option's lines changed a variable...
+    Menu,
+    // ...or where the option's lines go on (after the choice).
+    AfterChoice,
 };
 
 struct SaveResume {
@@ -46,8 +57,8 @@ struct SaveResume {
 // ships now, by the save's stable line identity instead of its instruction
 // index (an update moves every index after an edit).
 //
-// Exact: the saved anchor is found; the VM resumes there as it was, with the
-// fragment call stack checked against the current program. A pending choice
+// Exact: the saved anchor is found; the VM resumes there as it was, with each
+// call frame placed after its [call] by the [call]'s stable identity. A pending choice
 // resumes at the start of its block; restoring it (RuntimeSession, or
 // VM::RefreshPendingChoice) asks its options again from the current program. Otherwise, or when those no longer fit, the save resumes
 // at an earlier safe point (see SaveResumeKind): `snapshot` is changed to
@@ -66,6 +77,13 @@ struct SaveResume {
 // references were dropped.
 std::size_t ForgetMissingMedia(SaveSnapshot& snapshot,
                                const std::function<bool(std::string_view)>& exists);
+
+// Whether two compiled programs have the same lines in the same places (the
+// same stable identities at every instruction): rollback steps recorded in
+// one restore into the other. A quick-load of the save this run of the Player
+// just made keeps its rollback steps only then; rollback never crosses a load
+// from disk otherwise.
+[[nodiscard]] bool SameProgramLines(const vn::Program& left, const vn::Program& right);
 
 // The scene title that is current at instruction `pc`: the last [chapter]
 // (Story scene) before it, or empty.

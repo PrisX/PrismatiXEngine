@@ -161,6 +161,22 @@ endif()
 
 add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
 
+# Shipped binaries name no build-machine path: __FILE__ and debug info name
+# sources relative to the checkout (GCC, Clang and Emscripten, for our code
+# and the dependencies fetched and built here). MSVC Release builds of our
+# own targets embed none (no PDB path, no __FILE__ in shipped code);
+# vcpkg-built libraries need their own triplet flags (RELEASING.md).
+if(NOT MSVC)
+    add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
+    cmake_path(IS_PREFIX CMAKE_SOURCE_DIR "${CMAKE_BINARY_DIR}" NORMALIZE _PRISMATIX_BUILD_IN_SOURCE)
+    if(NOT _PRISMATIX_BUILD_IN_SOURCE)
+        add_compile_options("-ffile-prefix-map=${CMAKE_BINARY_DIR}/=build/")
+    endif()
+    if(EMSCRIPTEN AND DEFINED EMSCRIPTEN_ROOT_PATH)
+        add_compile_options("-ffile-prefix-map=${EMSCRIPTEN_ROOT_PATH}/=emscripten/")
+    endif()
+endif()
+
 # The NDK r27 libc++ (LLVM 18) and Apple's libc++ still ship std::jthread and
 # std::stop_token as experimental. -fexperimental-library enables them and
 # links libc++experimental.a (the NDK's, or the Xcode toolchain's); both are

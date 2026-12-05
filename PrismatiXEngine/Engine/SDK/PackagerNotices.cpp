@@ -56,7 +56,8 @@ void ListFiles(const std::filesystem::path& root, std::vector<std::string>& file
 
 PackageNoticesResult CopyPackageNotices(const std::filesystem::path& runtimeShare,
                                         const std::filesystem::path& notices,
-                                        const std::vector<std::filesystem::path>& libraries) {
+                                        const std::vector<std::filesystem::path>& libraries,
+                                        const bool requireMap) {
     std::error_code error;
     std::filesystem::create_directories(notices, error);
     if (error) return Failure("PXPKG1319", "Release notice directory could not be created");
@@ -72,10 +73,11 @@ PackageNoticesResult CopyPackageNotices(const std::filesystem::path& runtimeShar
 
     const auto mapPath = runtimeShare / "notice-map.json";
     if (!std::filesystem::is_regular_file(mapPath, error)) {
-        // A runtime without a map (Linux and macOS for now): every notice it has.
-        if (std::filesystem::is_directory(runtimeShare / "licenses", error) &&
-            !Copy(runtimeShare / "licenses", notices / "licenses"))
-            return Failure("PXPKG1319", "Release inventory could not be copied: licenses");
+        // Without a map nothing says which licences the libraries need: a
+        // release is refused; a development run's loose package goes without.
+        if (requireMap)
+            return Failure("PXPKG1332", "The runtime has no notice-map.json (share/PrismatiX), so the game's "
+                                        "libraries cannot be matched with their licences");
         PackageNoticesResult result;
         ListFiles(notices, result.files);
         return result;
@@ -120,6 +122,17 @@ PackageNoticesResult CopyPackageNotices(const std::filesystem::path& runtimeShar
     if (map.contains("lgpl") && map["lgpl"].is_array())
         for (const auto& port : map["lgpl"])
             if (port.is_string() && selected.contains(port.get<std::string>())) lgpl = true;
+    // Each shipped LGPL library's complete corresponding source.
+    if (map.contains("lgpl") && map["lgpl"].is_array())
+        for (const auto& port : map["lgpl"]) {
+            if (!port.is_string() || !selected.contains(port.get<std::string>())) continue;
+            const auto source = runtimeShare / "lgpl-source" / px::PathFromUtf8(port.get<std::string>());
+            if (!std::filesystem::is_directory(source, error))
+                return Failure("PXPKG1330", "The runtime has no source for " + port.get<std::string>() +
+                                                " (share/PrismatiX/lgpl-source), an LGPL library the game ships");
+            if (!Copy(source, notices / "lgpl-source" / px::PathFromUtf8(port.get<std::string>())))
+                return Failure("PXPKG1319", "Release notice could not be copied: lgpl-source/" + port.get<std::string>());
+        }
     for (const char* name : {"NOTICE.txt", "LGPL-SOURCE.txt"}) {
         if (std::string_view(name) == "LGPL-SOURCE.txt" && !lgpl) continue;
         if (!std::filesystem::is_regular_file(runtimeShare / name, error))

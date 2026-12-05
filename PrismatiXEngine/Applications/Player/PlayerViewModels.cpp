@@ -95,7 +95,9 @@ std::vector<ui::GalgameItem> PlayerApp::LicenseLines() const {
     std::vector<std::string> files;
     for (const char* name : {"LICENSE", "NOTICE.txt", "LGPL-SOURCE.txt"})
         if (source->IsFile(std::string("Notices/") + name)) files.push_back(std::string("Notices/") + name);
-    std::set<std::string> ports;
+    // Notices/licenses/project/: the licences of the game's own fonts and
+    // native extensions, which `prismatix release` copies there.
+    std::set<std::string> ports{"project"};
     if (const auto map = io::ReadTextFile(*source, "Notices/notice-map.json", 1024 * 1024)) {
         const auto parsed = nlohmann::json::parse(*map, nullptr, false);
         if (parsed.is_object()) {

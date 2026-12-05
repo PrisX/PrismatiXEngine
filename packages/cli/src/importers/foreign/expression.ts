@@ -42,6 +42,8 @@ const precedence: Readonly<Record<BinaryOp, number>> = {
   "+": 5, "-": 5, "*": 6, "/": 6, "%": 6,
 };
 
+const comparisons: ReadonlySet<BinaryOp> = new Set(["==", "!=", "<", "<=", ">", ">="]);
+
 function tokenize(source: string, dialect: Dialect): Token[] {
   const tokens: Token[] = [];
   let index = 0;
@@ -117,20 +119,52 @@ class Parser {
     return undefined;
   }
 
+  /** Python's comparisons share one precedence (and chain); TJS's follow C. */
+  private rank(op: BinaryOp): number {
+    return this.dialect === "python" && comparisons.has(op) ? precedence["=="] : precedence[op];
+  }
+
+  /** The operator at the current token (consumed), with Python's `is not` read as one. */
+  private take(token: Token, op: BinaryOp): BinaryOp {
+    this.index += 1;
+    if (this.dialect === "python" && token.text === "is" && this.tokens[this.index]?.text === "not") {
+      this.index += 1;
+      return "!=";
+    }
+    return op;
+  }
+
+  private node(op: BinaryOp, left: ExpressionNode, right: ExpressionNode): ExpressionNode {
+    // Python's None is no value Story has: `x is None` would become `x == 0`.
+    if (this.dialect === "python" && [left, right].some((side) => side.kind === "literal" && side.value === null))
+      throw new ExpressionError("uses None, which has no Story equivalent");
+    return {kind: "binary", op, left, right};
+  }
+
   private binary(minimum: number): ExpressionNode {
     let left = this.unary();
     for (;;) {
       const token = this.tokens[this.index]!;
-      let op = this.operator(token);
-      if (op === undefined || precedence[op] < minimum) return left;
-      this.index += 1;
-      // Python `is not` / `not in`.
-      if (this.dialect === "python" && token.text === "is" && this.tokens[this.index]?.text === "not") {
-        this.index += 1;
-        op = "!=";
+      const found = this.operator(token);
+      if (found === undefined || this.rank(found) < minimum) return left;
+      const op = this.take(token, found);
+      const right = this.binary(this.rank(op) + 1);
+      if (this.dialect !== "python" || !comparisons.has(op)) { left = this.node(op, left, right); continue; }
+      // Python chains comparisons: `1 < x < 5` is `1 < x and x < 5` (the
+      // middle operand is read once there; here it has no side effects,
+      // since calls are refused).
+      let chain = this.node(op, left, right);
+      let middle = right;
+      for (;;) {
+        const next = this.tokens[this.index]!;
+        const nextFound = this.operator(next);
+        if (nextFound === undefined || !comparisons.has(nextFound)) break;
+        const nextOp = this.take(next, nextFound);
+        const operand = this.binary(this.rank(nextOp) + 1);
+        chain = this.node("and", chain, this.node(nextOp, middle, operand));
+        middle = operand;
       }
-      const right = this.binary(precedence[op] + 1);
-      left = {kind: "binary", op, left, right};
+      left = chain;
     }
   }
 

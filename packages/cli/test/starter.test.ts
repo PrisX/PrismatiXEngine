@@ -59,6 +59,18 @@ test("create --locale ja-JP: Noto Sans JP, a Japanese sample and title menu, and
     assert.equal(checked.status, 0, checked.stdout + checked.stderr);
     // The release refused this before (PXPKG1268: 帰 and Chinese sample text in a Chinese font).
     assert.doesNotMatch(checked.stdout + checked.stderr, /PXCLI1060/u);
+    // The title menu follows the player's language: each label is bound to
+    // the Player's words for it (a game made in Japanese, played in English,
+    // shows English), the Japanese written only until they load.
+    const out = join(root, "artifact");
+    const built = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "build", target, "--artifact-only",
+      "--output", out], {encoding: "utf8"});
+    assert.equal(built.status, 0, built.stdout + built.stderr);
+    const files = (await readdir(out, {recursive: true})).map(String).filter((name) => /Title.*\.pxui$/u.test(name));
+    assert.ok(files.length > 0, "the title screen is compiled");
+    const title = await readFile(join(out, files[0]!), "utf8");
+    for (const key of ["title.start", "title.continue", "title.load", "title.settings", "title.quit", "licenses.title"])
+      assert.match(title, new RegExp(`"stockText\\.${key.replace(".", "\\.")}"`, "u"), key);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 

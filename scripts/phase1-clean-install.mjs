@@ -435,7 +435,9 @@ await writeFile(join(process.cwd(), "phase1-artifact-launched.json"),
         property("verticalAlignment", "string"), property("fontPath", "string"), ...showTransition]},
       {runtimeType: "RichTextLabel", properties: [property("fontSize", "number"), property("wrap", "boolean")]},
       {runtimeType: "Button", properties: [property("focusMode", "string"), property("horizontalAlignment", "string"),
-        property("fontSize", "number"), property("mouseFilter", "string"), property("fontPath", "string")]},
+        property("fontSize", "number"), property("mouseFilter", "string"), property("fontPath", "string"),
+        // The starter's title binds each label to the Player's words (stockText.*), as the real registry allows.
+        property("text", "string")]},
       // What the starter's TSX title writes (packages/cli/templates/minimal).
       {runtimeType: "TextureRect", properties: [property("path", "string"),
         property("scaleMode", "string"), property("mouseFilter", "string"), ...showTransition]},
@@ -578,7 +580,7 @@ async function main() {
       for (const relative of [
         "runtime-manifest.json", "PrismatiXUiTypeRegistry.json", "release-inventory.json", "LICENSE",
         "THIRD_PARTY_NOTICES.md", "ASSET_PROVENANCE.json",
-        join("licenses", "fonts", "OFL-1.1.txt"),
+        "notice-map.json", "NOTICE.txt",
         join("docs", "releases", "delivery-contract.md"),
       ]) assert.ok(await exists(join(share, relative)),
         `Runtime release inventory is missing ${relative}`);
@@ -810,7 +812,7 @@ async function main() {
       const notices = join(await packageDataRoot(packageOutput), "Notices");
       for (const relative of [
         "LICENSE", "THIRD_PARTY_NOTICES.md", "ASSET_PROVENANCE.json",
-        "release-inventory.json", join("licenses", "fonts", "OFL-1.1.txt"),
+        "release-inventory.json", "notice-map.json", "NOTICE.txt",
         join("docs", "releases", "delivery-contract.md"),
       ]) assert.ok(await exists(join(notices, relative)),
         `Packaged Player notice inventory is missing ${relative}`);

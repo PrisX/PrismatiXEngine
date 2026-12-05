@@ -109,7 +109,19 @@ affected.
   identity in the `.pxids.json` sidecar, read marks, the backlog, skipping,
   auto mode and rollback work as on any line. A save made there loads
   there, also after options were added, removed or reordered elsewhere in
-  the choice; Play from a line finds the options to pick on the way.
+  the choice (once `prismatix ids --sync --write` has recorded the edit);
+  Play from a line finds the options to pick on the way.
+- <a id="a-save-inside-an-options-lines"></a>**A save inside an option's
+  lines** whose line a game update deleted goes on without running again
+  what already ran (an `[add]` would add twice): at the nearest following
+  line of the option's lines that is still there; else, when nothing before
+  the saved line in the option's lines changed a variable (no `[set]`,
+  `[add]`, list or table command, `[call]` or `[input]`), at the choice
+  itself, asked again with the variables as saved, which are the ones it
+  was answered with; else where the option's lines go on (after the choice,
+  or the option's `-> label`). The save records which lines follow it and
+  whether anything before it changed a variable, so the rule needs only the
+  save and today's Story.
 - Compiled, a choice with such lines is its options, then each option's
   lines after a hidden label named after the option's own save identity,
   ending in a jump on, so it needs no newer Player.
@@ -118,6 +130,22 @@ A line between `[choice]` and its first option is `PXSTORY1240` (move it
 after the option it belongs to, or above `[choice]`), and so is `-text`
 there (an option starts with `-` and a space). A missing `[endchoice]` is
 `PXSTORY1241`: without it the choice would take every line after it.
+
+- Two choice blocks are two menus, one after the other, whatever stands
+  between them: a `[var]`, a comment or nothing at all.
+- A `\` at the end of an option's last line never continues onto the next
+  option or `[endchoice]`: the line ends there.
+- After `-> label` come only `scene=` and `if <condition>`; other words are
+  `PXSTORY1240` (`- yes -> x else disabled` hints
+  `- yes -> x if <condition> else disabled`). An arrow look-alike (`→`, `=>`,
+  `ー＞`) is `PXSTORY1240` with the line as meant, its `if` kept:
+  `- 行く → shop if 星` hints `- 行く -> shop if 星`.
+- Slips of an input method are warned (`PXSTORY1294`) with the line as
+  meant, never accepted silently: in an option's lines, a line starting with
+  a dash that is not the hyphen (`－ 雨`, `— 雨`) is text, and the warning
+  hints `- 雨`; anywhere, a command in full-width brackets (`［set x = 1］`)
+  is shown as text, and the warning hints `[set x = 1]`. `［endchoice］`
+  leaves the block open, so the `PXSTORY1241` error names its line.
 
 ### Names in any language
 
@@ -234,10 +262,24 @@ your edit; if the preserved/added/removed operations match your intent, use
 `--sync --write` to update only the sidecars with a backup. When old anchors
 were removed, the write is refused until you review their effect on old saves;
 then pass `--sync --write --accept-removals` to acknowledge those removals.
-This flag does not migrate saves or prove compatibility. Reorders and ambiguous duplicate lines require manual identity
-review. For a rewrite immediately beside an insertion, sync the rewrite first,
-then insert and sync again; a combined edit cannot always be safely matched
-because the sidecar stores fingerprints, not the old prose. Test existing saves
+This flag does not migrate saves or prove compatibility.
+
+What `--sync` guarantees: a line keeps its save identity when it can be
+told which line it was. Options are matched as units, an option with its
+lines, within their choice (by the option's text and its lines, then by its
+text, the earlier one first), so reordering options, also options with the
+same text, keeps every identity; so does moving any line whose text occurs
+once, or a block of lines around such a line. The report's
+`movedOperations` lists every line that kept its identity in another place,
+and `--sync --write` writes them. Its one limit: a line whose text repeats
+(two `[add 好感度 1]` outside options, two equal narration lines) cannot be
+told from its twin when it moves or is rewritten in the same edit as lines
+around it; `--sync` then refuses with `PXSTORY1413`, `PXSTORY1414` or
+`PXSTORY1416`, naming the lines. Make that edit in two steps, syncing in
+between (for a rewrite beside an insertion: sync the rewrite first, then
+insert and sync again), because the sidecar stores fingerprints, not the old
+prose. An editor that knows what it moved passes the moves to
+`synchronizeStoryIdentityMap` (`moves`, a block as one entry with `lines`). Test existing saves
 before shipping a revised story. For explicit cross-version anchor changes,
 see [save migration anchors](shipping.md#save-migration-anchors), including the sparse
 `map-or-preserve` policy for large Stories.
@@ -281,7 +323,11 @@ save identities and the Runtime IR do not depend on which spelling you use.
   line. Expression and position require a registered character alias.
 - A prose line ending in `\` continues on the next line; both lines are shown
   in one advance with a line break. Write `\\` for a literal trailing
-  backslash.
+  backslash. In a choice, a continuation stops at the next option or
+  `[endchoice]`.
+- A Story file is UTF-8, with or without a byte order mark (BOM); `format`
+  keeps the one it read. Line endings (LF or CRLF), indentation and spaces
+  at the end of a line change no line's save identity.
 - An expression is addressed by its name or any of its aliases
   (`[show kei smile]` for an expression named `smile`).
 - Command arguments are separated by ASCII spaces only, so a CJK title keeps
@@ -1306,7 +1352,13 @@ saved, rolled back and seen by screens and extensions.
   calculation. A bare word is a variable: `[list.add 所持品 薬草]` is
   `PXSTORY1257` with the hint `[list.add 所持品 "薬草"]`. The list comes
   first, without commas or `=` (`PXSTORY1310` shows the line as it should
-  be). A list or table holds text and numbers, not a list (`PXSTORY1123`);
+  be).
+- A key is one word. After the list (and the key), everything is one
+  calculation, spaces and all: `[list.add 所持品 a + 3]` adds `a + 3`,
+  `[list.add 所持品 max(1, 2)]` adds 2 and `[table.add 回数 "会話" n * 2]`
+  counts up by `n * 2`. Commas count only outside parentheses and quotes.
+  Words left over after a whole calculation are `PXSTORY1310`:
+  `[list.add 所持品 "a" "b"]` hints `[list.add 所持品 "a"] [list.add 所持品 "b"]`. A list or table holds text and numbers, not a list (`PXSTORY1123`);
   a table key is text; `[table.add]` adds whole numbers.
 - `count(L)` is the one way to get a size, in text too (`{count(L)}`).
   `[set L = []]` is `PXSTORY1254` pointing to `[list.clear L]` (and

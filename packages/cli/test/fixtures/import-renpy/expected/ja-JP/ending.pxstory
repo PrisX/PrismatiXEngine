@@ -1,6 +1,6 @@
 ; @prismatix-ids
 ; Imported from game/ending.rpy by prismatix import renpy; untranslated parts stay in comments.
-[var count=1]
+[var count=0]
 [var met_taro=false]
 [var persistent_seen_end=false scope=profile]
 [var points=0]

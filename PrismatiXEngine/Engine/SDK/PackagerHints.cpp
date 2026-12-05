@@ -64,6 +64,13 @@ std::string_view PackagerHint(const std::string_view code) {
         case 1330:
             return "The runtime's notices do not cover a library it ships: reinstall the PrismatiX runtime "
                    "(prismatix doctor says how), or rebuild it so cmake/PrismatiXRuntimeNotices.cmake maps it.";
+        case 1332:
+            return "The runtime was built without its notice map: rebuild it (the PrismatiXRuntimeNotices target "
+                   "writes share/PrismatiX/notice-map.json on every platform) or reinstall it (prismatix doctor "
+                   "says how).";
+        case 1333:
+            return "The notices do not match the libraries the game ships: rebuild the runtime so "
+                   "cmake/PrismatiXRuntimeNotices.cmake writes them again, and never edit notice-map.json by hand.";
         case 1331:
             return "Pack with an installed PrismatiX runtime (prismatix doctor finds it), or build the engine's "
                    "PrismatiXRuntimeNotices target so its build tree has share/PrismatiX.";

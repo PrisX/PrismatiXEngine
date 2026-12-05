@@ -223,7 +223,14 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     // `*name x=1` is a subroutine label with parameters; [return value].
     /^[^\S\n]*\*[ \t]*[^ \t\n]+[ \t]+[^ \t\n]/mu.test(source) || /^\s*\[return\s+\S/mu.test(source) ||
     // Names are read in NFKC now (`…` is `...`, `ＡＢＣ` is `ABC`).
-    source.split("\n").some((line) => /^\s*[*@]/u.test(line) && line.normalize("NFKC") !== line.normalize("NFC"));
+    source.split("\n").some((line) => /^\s*[*@]/u.test(line) && line.normalize("NFKC") !== line.normalize("NFC")) ||
+    // Identities no longer depend on line endings or trailing spaces, and a
+    // BOM is read past (the identity normalization test covers them).
+    /[^\S\n](?:\n|$)/u.test(source) || source.startsWith("﻿") ||
+    // Input-method slips are warned (PXSTORY1294): full-width brackets and dashes.
+    /^\s*［|^\s*[－‐‑‒–—―−][\s　]/mu.test(source) ||
+    // Words after an option's label are an error, not ignored.
+    /^\s*-[^\n]*->[ \t]*[^\s=]+[ \t]+(?!if\b|scene=)\S/mu.test(source);
   // Labels became names in any language after the freeze (PXSTORY1010 now
   // reports what isStoryName refuses, with a hint): compared on their own.
   const withoutLabelRule = (diagnostics: readonly {code: string}[]) =>
@@ -309,7 +316,8 @@ function blocksView(blocks: readonly StoryBlock[], first: number): ViewNode[] {
         // An option's body follows it.
         let firstOption = true;
         return block.items.flatMap((item) => {
-          if (!item.option) return [];
+          // A line that does not read as an option is reported; its body is still read.
+          if (!item.option) return blocksView(item.body ?? [], line + item.line! + 1);
           const flow = pairs(parseStoryArgs(item.option.target));
           const settings = firstOption ? pairs(block.args).filter(([name]) => name === "duration" || name === "default") : [];
           firstOption = false;
@@ -409,7 +417,8 @@ test("a choice block holds its options and keeps lines it cannot read as raw ite
   // `- no arrow here` is an option without a target (it goes on after the block);
   // `- text ->` is an arrow missing its label (L6), not an option; a line
   // that does not start with `- ` is the body of the option above it.
-  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "option", "option"]);
+  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "raw", "option"]);
+  // `- text -> a b c`: words after the label are a mistake, not an option.
   assert.deepEqual(items[3]!.body?.map(({kind}) => kind), ["narration"]);
   assert.deepEqual(kinds(fixture("choice-unclosed")), ["choice"]);
   assert.deepEqual(kinds(fixture("choice-not-a-block")), ["command", "narration", "command", "command"]);

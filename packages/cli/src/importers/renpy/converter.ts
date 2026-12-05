@@ -136,6 +136,13 @@ export class RenpyConverter {
   /** The label whose lines are being converted, and its parameters (Ren'Py name -> Story name). */
   private currentLabel: string | undefined;
   private parameters = new Map<string, string>();
+  /** The file's lines (menus collect option bodies elsewhere while they convert them). */
+  private main: string[] = [];
+  /** The subroutine whose lines are being written (RenpyFlow.regions), and where its label is in `main`. */
+  private region: string | undefined;
+  private regionStart = -1;
+  /** How far storyRegion has read `main` from regionStart. */
+  private regionScan = {start: -1, next: 0, depth: 0, ended: false};
   /** Shown characters: tag -> attributes. */
   private shown = new Map<string, string[]>();
   private layers = new Set<string>();
@@ -156,6 +163,8 @@ export class RenpyConverter {
     this.out = [`; Imported from game/${file.path} by prismatix import renpy; untranslated parts stay in comments.`];
     this.nvl = false; this.voice = undefined; this.menuSerial = 0; this.loopSerial = 0; this.globalLabel = "";
     this.currentLabel = undefined; this.parameters = new Map();
+    this.main = this.out; this.region = undefined; this.regionStart = -1;
+    this.regionScan = {start: -1, next: 0, depth: 0, ended: false};
     this.shown = new Map(); this.layers = new Set(); this.lastSay = undefined; this.used.clear();
     await this.block(file.nodes, true);
     const last = [...this.out].reverse().find((line) => !line.startsWith(";"));
@@ -220,13 +229,20 @@ export class RenpyConverter {
   }
 
 
+  /** `x = None`: Story has no None; the variable gets the empty value of its type (reported). */
+  private noteNone(value: ExpressionNode, node: RpyNode): void {
+    if (value.kind === "literal" && value.value === null) reportNone(this.report, this.where(node));
+  }
+
   private python(code: string, node: RpyNode): void {
     const pause = /^renpy\.pause\(\s*([\d.]*)\s*(?:,.*)?\)$/u.exec(code.trim());
     if (pause !== null && pause[1] !== "") { this.out.push(`[wait ${ms(Number(pause[1]))}]`); this.report.convert("wait"); return; }
     const lines: string[] = [];
     try {
       for (const statement of code.split(";").map((part) => part.trim()).filter(Boolean)) {
-        lines.push(assignmentLine(this.context.table, this.writer, parseForeignAssignment(statement, "python", this.names)));
+        const assignment = parseForeignAssignment(statement, "python", this.names);
+        this.noteNone(assignment.value, node);
+        lines.push(assignmentLine(this.context.table, this.writer, assignment));
       }
     } catch (error) {
       if (!(error instanceof ExpressionError)) throw error;
@@ -243,7 +259,7 @@ export class RenpyConverter {
     const text = node.text;
     const word = /^(\$|[A-Za-z_]\w*)/u.exec(text)?.[1] ?? "";
     switch (word) {
-      case "label": return this.label(node);
+      case "label": return this.label(node, top);
       case "menu": return this.menu(node);
       case "while": return this.loop(node);
       case "jump": case "call": return this.transfer(node, word);
@@ -330,22 +346,60 @@ export class RenpyConverter {
     node === undefined ? this.file.path : this.where(node));
   }
 
-  private async label(node: RpyNode): Promise<void> {
+  /**
+   * The subroutine whose lines the next line is in, as Story reads them:
+   * none once a [return] outside an [if], loop or choice has ended them.
+   */
+  private storyRegion(): string | undefined {
+    if (this.region === undefined) return undefined;
+    // `main` only grows: read on from where the last call stopped.
+    const scan = this.regionScan;
+    if (scan.start !== this.regionStart) Object.assign(scan, {start: this.regionStart, next: this.regionStart + 1, depth: 0, ended: false});
+    for (; !scan.ended && scan.next < this.main.length; scan.next += 1) {
+      const line = this.main[scan.next]!;
+      // Option bodies are indented; they run only when the option is picked.
+      if (line.startsWith(" ") || line.startsWith(";")) continue;
+      if (/^\[(?:if|while|for)\b/u.test(line)) scan.depth += 1;
+      else if (/^\[(?:endif|endwhile|endfor)\]/u.test(line)) scan.depth = Math.max(0, scan.depth - 1);
+      else if (scan.depth === 0 && /^\[return\b/u.test(line)) scan.ended = true;
+    }
+    return scan.ended ? undefined : this.region;
+  }
+
+  /** The subroutine a label's lines belong to (RenpyFlow.regions), or undefined at the top level. */
+  private regionOf(label: string): string | undefined {
+    const flow = this.context.flow;
+    if (flow.subroutines.has(label)) return label;
+    const region = flow.regions.get(flow.inner.get(label) ?? label);
+    // A label defined twice is laid out where it was first defined.
+    return region !== undefined && this.context.labels.get(region) === this.file.scene ? region : undefined;
+  }
+
+  private async label(node: RpyNode, top = false): Promise<void> {
     const match = new RegExp(`^label\\s+(${labelWord})\\s*(\\(.*\\))?\\s*(?:hide\\s*)?:$`, "su").exec(node.text);
     if (match === null) { this.untranslated("label", node, "a label Story cannot read"); return; }
     let name = match[1]!;
     if (name.startsWith(".")) name = `${this.globalLabel}${name}`;
     else if (!name.includes(".")) this.globalLabel = name;
+    const last = [...this.out].reverse().find((line) => !line.startsWith(";"));
+    const subroutine = this.context.flow.subroutines.has(name);
     // Running into a subroutine from the line above: call it, as a jump would.
-    if (this.context.flow.subroutines.has(name)) {
-      const last = [...this.out].reverse().find((line) => !line.startsWith(";"));
-      if (last === undefined || !/^\[(?:jump|end|return)\b/u.test(last)) this.tailCall(this.storyLabel(name), undefined, node);
-    }
+    if (subroutine && (last === undefined || !/^\[(?:jump|end|return)\b/u.test(last))) this.tailCall(this.storyLabel(name), undefined, node);
+    const region = top ? this.regionOf(name) : undefined;
+    // The lines above never run on into a label outside their subroutine
+    // (RenpyFlow): a [return] there ends the subroutine's lines for Story.
+    const open = top ? this.storyRegion() : undefined;
+    if (open !== undefined && region !== open) this.out.push("[return]");
     // label shop(item="", count=1): a Story subroutine `*shop item="" count=1`
     // when every parameter has a literal default. Its parameters are its own.
     const parameters = match[2] === undefined ? [] : storyParameters(match[2].slice(1, -1), (parameter) => this.parameterName(parameter));
     this.out.push(`*${this.storyLabel(name)}${parameters === undefined || parameters.length === 0 ? ""
       : ` ${parameters.map((parameter) => parameter.text).join(" ")}`}`);
+    if (top) {
+      if (region === name) { this.region = name; this.regionStart = this.out.length - 1; }
+      // A label inside a subroutine whose lines Story has already ended is at the top level.
+      else this.region = region === open ? region : undefined;
+    }
     this.report.convert("label");
     if (parameters === undefined)
       this.report.approximate("label.parameters", "label parameters without a literal default are not passed; set the variables before the call", this.where(node));
@@ -367,7 +421,9 @@ export class RenpyConverter {
       try {
         const target = this.names("_return");
         if ("error" in target) throw new ExpressionError(target.error);
-        this.out.push(assignmentLine(this.context.table, this.writer, {name: target.name, op: "=", value: this.expression(value)}));
+        const returned = this.expression(value);
+        this.noteNone(returned, node);
+        this.out.push(assignmentLine(this.context.table, this.writer, {name: target.name, op: "=", value: returned}));
         this.report.convert("return.value");
       } catch (error) {
         if (!(error instanceof ExpressionError)) throw error;
@@ -398,16 +454,27 @@ export class RenpyConverter {
       return;
     }
     const full = match[1]!.startsWith(".") ? `${this.globalLabel}${match[1]}` : match[1]!;
-    if (kind === "jump" && this.context.flow.subroutines.has(full) && full !== this.currentLabel) {
-      if (match[2] !== undefined) { this.untranslated(kind, node, "a jump with arguments"); return; }
-      this.tailCall(resolved.label, resolved.scene, node);
-      this.report.convert(kind);
+    // A jump stays a [jump] within one subroutine's lines (or between top-level
+    // labels); to a subroutine elsewhere it calls it and returns (RenpyFlow).
+    const here = this.storyRegion();
+    const there = resolved.scene === undefined ? this.regionOf(full) : this.context.flow.subroutines.has(full) ? full
+      : this.context.flow.regions.get(this.context.flow.inner.get(full) ?? full);
+    if (kind === "jump" && there !== here) {
+      if (this.context.flow.subroutines.has(full)) {
+        if (match[2] !== undefined) { this.untranslated(kind, node, "a jump with arguments"); return; }
+        this.tailCall(resolved.label, resolved.scene, node);
+        this.report.convert(kind);
+        return;
+      }
+      this.untranslated(kind, node, there === undefined
+        ? `a jump from inside the subroutine *${here} to ${full}; Story leaves a subroutine only by [return]`
+        : `a jump to ${full}, inside the subroutine *${there}, which Story enters only by [call] at its start`);
       return;
     }
     // call shop("axe", count=2): arguments by the label's parameter names.
     let callArguments: string[] = [];
     if (match[2] !== undefined) {
-      const passed = this.callArguments(match[2].slice(1, -1), this.context.flow.parameters.get(full) ?? []);
+      const passed = this.callArguments(match[2].slice(1, -1), this.context.flow.parameters.get(full) ?? [], node);
       if ("error" in passed) { this.untranslated(kind, node, `the call's arguments ${passed.error}`); return; }
       callArguments = passed.arguments;
       if (callArguments.length > 0) this.report.convert("call.arguments");
@@ -418,7 +485,7 @@ export class RenpyConverter {
   }
 
   /** `"axe", count=n + 1` as Story `name=value` arguments, positional ones by the label's parameters. */
-  private callArguments(source: string, names: readonly string[]): {arguments: string[]} | {error: string} {
+  private callArguments(source: string, names: readonly string[], node: RpyNode): {arguments: string[]} | {error: string} {
     const result: string[] = [];
     const given = new Set<string>();
     for (const [position, part] of splitArguments(source).entries()) {
@@ -431,6 +498,7 @@ export class RenpyConverter {
       const type = this.context.table.type(story);
       try {
         const value = this.expression(named?.[2] ?? part);
+        this.noteNone(value, node);
         const valueType = this.context.table.typeOfNode(value);
         if (value.kind !== "literal" && valueType !== undefined && valueType !== type && !(type === "number" && valueType === "integer"))
           return {error: `pass a ${valueType} value for ${parameter} (${type})`};
@@ -490,6 +558,11 @@ export class RenpyConverter {
       const say = parseSay(child.text);
       if (say !== undefined) { await this.say(say, child); continue; }
       this.untranslated("menu", child, "a menu item Story cannot read");
+    }
+    // Ren'Py goes on past a menu with no choice to show; a Story choice needs one.
+    if (options.length === 0) {
+      this.report.approximate("menu.empty", "a menu with no choices goes on past it, as Ren'Py does; its caption waits for a click", this.where(node));
+      return;
     }
     const prefix = `menu${serial}`;
     // Each option's block is its body, the lines after it; a closing jump is
@@ -1015,6 +1088,12 @@ export class RenpyConverter {
 }
 
 export {escapeText};
+
+/** A variable set to (or starting as) Python's None, which Story has no value for. */
+export function reportNone(report: ImportReport, at: string): void {
+  report.approximate("value.none", "None has no Story equivalent: the variable holds the empty value of its type " +
+    "(0, \"\" or false), which tests false as None does; a comparison with None is left untranslated", at);
+}
 
 /**
  * `item="", count=1` as Story `name=value` arguments; undefined when one is

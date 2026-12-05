@@ -15,6 +15,35 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Every desktop runtime (Windows, Linux, macOS) writes its notice map,
+  `NOTICE.txt` and `LGPL-SOURCE.txt`. The Packager refuses a runtime without
+  a map (`PXPKG1332`) and checks the notices against the library files the
+  game really ships (`PXPKG1333`). Linux and macOS are written but not yet
+  built here; CI packs a game on each and fails on a missing or stale map.
+- Games ship FFmpeg's and FriBidi's complete source (`Notices/lgpl-source/`,
+  about 19 MB) and their copyright holders. `LGPL-SOURCE.txt` names the vcpkg
+  port version and the commit the binaries were built from, recorded at build
+  time.
+- Notices for third-party code bundled inside shipped libraries (SDL's
+  yuv2rgb and hidapi, QOI, HarfBuzz's Microsoft USE data, FreeType's BDF/PCF,
+  FFmpeg's BSD/MIT/ISC/IJG files, Unicode data and more) come from one list
+  (`cmake/bundled-notices/`) shared by the native and Web builds.
+- `release` ships the game's own licence files (fonts, art, native
+  extensions) in `Notices/licenses/project/` and on the Licences screen. It
+  warns for a font without a licence, quoting its name table (`PXCLI1233`),
+  and for a native extension without a LICENSE (`PXCLI1234`). An extension's
+  LICENSE also goes beside its libraries.
+- `prismatix ids --sync` reports `movedOperations` (lines that kept their save
+  ID in another place) and says how many it kept.
+- `synchronizeStoryIdentityMap` takes a block move as one entry
+  (`moves: [{from, to, lines}]`) and honours moves even when the moved lines
+  read the same.
+- Story warns `PXSTORY1294` for input-method slips that would change the story
+  silently: a line in an option's lines starting with a dash that is not the
+  hyphen (`－ 雨`, `— 雨`; hint `- 雨`), and a command in full-width brackets
+  (`［set x = 1］`; hint `[set x = 1]`).
+- The SDK tests run the independent review's differential oracle: random
+  Stories, interpreted from their source and walked as compiled, must agree.
 - Every game ships a `Notices/` folder made for what it ships: the licence
   of each library its Player loads (and of what those libraries carry
   compiled in), `NOTICE.txt` (the engine's MIT licence holder, the FreeType
@@ -944,6 +973,64 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- A save made inside a `[call]` loads after lines were added or removed above
+  the call: each call frame records its `[call]` by stable identity and is
+  placed after it. When a frame or the saved line is gone, the subroutine runs
+  again from the outermost `[call]`; a save never resumes inside a subroutine
+  without its frame (was `PXEXPR7203 Unknown variable 'pxfor.…'` and the end
+  of the game).
+- Switching language inside a `[call]` no longer ends the story at the next
+  `[return]`: every call frame moves to the new language's program (also for a
+  save made in another language, and rollback after a switch).
+- A save at a menu loads after an update removed one of its options (was
+  `PXSAVE6114`): the option is dropped and the menu asked again.
+- A save inside an option's lines whose line an update deleted no longer runs
+  the option's `[add]` again: it goes on at the next surviving line of those
+  lines, else at the menu (when nothing before the save changed a variable),
+  else after the choice (`docs/story-reference.md`).
+- Right after loading the save the running game just made (a quick-load, same
+  Story), rollback goes back past the load; it still does not cross a load
+  from disk otherwise.
+- Story: a `[var]` (or a comment, or anything that compiles to nothing) between
+  two choice blocks no longer merges them into one menu.
+- Story: `[list.add]`, `[list.remove]`, `[table.set]` and `[table.add]` take
+  everything after the list (and the key) as one calculation (`[list.add L a +
+  3]`, `[list.add L max(1, 2)]`); words left over are `PXSTORY1310` with a hint
+  (they were dropped silently).
+- Story: a `\` on the last line of an option's lines no longer swallows the
+  next option or `[endchoice]`.
+- Story: words after an option's label (`- yes -> x else disabled`) and an
+  arrow look-alike before `if` (`- 行く → shop if 星`) are `PXSTORY1240` with
+  the line as meant (they were accepted or misread).
+- Story: a file with a UTF-8 BOM compiles (was `PXSTORY1002`), and line
+  endings, a BOM and trailing spaces no longer change any line's save identity.
+- `pack --artifact` refuses a development build's artifact (`PXCLI1150`,
+  `PXCLI1151`): development artifacts always carry the temporary-ID and
+  stand-in markers.
+- `prismatix ids --sync --write` keeps every identity when options are
+  reordered, also options with the same text in one or several choices:
+  options are matched as units within their choice. Moving a line into an
+  option's lines keeps the option's identity. Ambiguous edits (`PXSTORY1413`,
+  `PXSTORY1414`, `PXSTORY1416`) name the lines in their hint; `PXSTORY1415`
+  and `PXSTORY1417` have hints too.
+- The starter's title menu follows the player's language (it was fixed in the
+  language the project was created in).
+- import kag: `cond=` on `[jump]`, `[call]`, `[return]` and `[s]` is honoured
+  (it was dropped). A link inside `[if]`/`[elsif]`/`[else]` shows only in its
+  branch. KAG variables that Story would read as one name (`f.ＨＰ`, `f.HP`)
+  stay separate, and the rename is listed in the report.
+- import renpy: a menu with no choices no longer aborts the import.
+  `1 < x < 5` is translated as `1 < x && x < 5`. A comparison with `None` is
+  left untranslated and reported instead of becoming `== 0`, and `None`
+  defaults are reported. Hub loops are `[jump]`s and no longer stop after
+  about 128 rounds. Jumps to `menu name:` labels are kept. A label parameter
+  renamed after a game variable keeps its type.
+- Licences: no font licence ships without its font, the Web package no longer
+  carries IJG without libjpeg and its `LGPL-SOURCE.txt` paths are right, the
+  starter art is CC0 in `ASSET_PROVENANCE.json`, the CLI's licence field names
+  the logo's terms and the Zlib Android files, `RuntimeSource.tar.gz` packs
+  only tracked files, and GCC, Clang and Emscripten builds map build paths out
+  of the binaries.
 - Two `[choice]` blocks with nothing (or only blank lines or comments)
   between them were one menu, and a second timed block was refused
   (`PXSTORY1246`): each block is now its own menu, shown one after the other.

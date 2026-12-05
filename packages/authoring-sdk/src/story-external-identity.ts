@@ -2,6 +2,7 @@ import {canonicalJson} from "./canonical-json.js";
 import {parseStory} from "./story.js";
 import {fnv1a64 as hash64} from "./fnv1a64.js";
 import {stableSourceIdReport} from "./story-identity.js";
+import {hasIdentityStructure, matchOptionUnits, storyIdentityStructure} from "./story-identity-units.js";
 import type {AuthoringDiagnostic, Result, StoryDocument, StoryNode, StoryNodeKind} from "./types.js";
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -20,6 +21,10 @@ export interface StoryIdentityMapEntry {
   readonly command?: string;
   /** FNV-1a of the original kind, command and trimmed source line. */
   readonly fingerprint: string;
+  /** On a choice option: the operation index of its choice's first option (story-identity-units.ts). */
+  readonly choice?: number;
+  /** On a line of an option's body: the operation index of that option. */
+  readonly in?: number;
 }
 
 /** Author-only sidecar next to a .pxstory source: `<source>.pxids.json`. */
@@ -47,8 +52,22 @@ export interface SynchronizeStoryIdsResult {
   readonly removed: readonly string[];
   /** Removed anchors in their original Story operation order. */
   readonly removedOperations: readonly StoryIdentityRemovedOperation[];
+  /** Operations that kept their identity in another place (reordered options, moved lines). */
+  readonly movedOperations: readonly StoryIdentityMovedOperation[];
   readonly diagnostics: readonly AuthoringDiagnostic[];
   readonly valid: boolean;
+}
+
+export interface StoryIdentityMovedOperation {
+  /** One-based executable-operation index in the previous sidecar. */
+  readonly oldOperation: number;
+  /** One-based executable-operation index in the edited Story. */
+  readonly operation: number;
+  /** One-based source line in the edited Story. */
+  readonly line: number;
+  readonly identity: string;
+  /** Short source excerpt for human review. */
+  readonly preview: string;
 }
 
 export interface StoryIdentityAddedOperation {
@@ -87,6 +106,10 @@ function fingerprint(node: StoryNode): string {
 }
 
 const reviewIdentities = "Saved games find their place by these IDs: run prismatix ids --sync to see the changes, then prismatix ids --sync --write";
+
+function withHint(diagnostic: AuthoringDiagnostic, hint: string): AuthoringDiagnostic {
+  return {...diagnostic, hint};
+}
 
 function issue(code: string, message: string, path: string, node?: StoryNode): AuthoringDiagnostic {
   return {severity: "error", code, message, path,
@@ -134,6 +157,12 @@ export function validateStoryIdentityMap(value: unknown,
       diagnostics.push(issue("PXSTORY1406", `Invalid Story identity entry ${index}`, mapPath));
       continue;
     }
+    const position = (field: unknown) => field === undefined ||
+      (typeof field === "number" && Number.isInteger(field) && field >= 0 && field < entries.length);
+    if (!position(anchor.choice) || !position(anchor.in)) {
+      diagnostics.push(issue("PXSTORY1406", `Invalid Story identity entry ${index}`, mapPath));
+      continue;
+    }
     const identity = hasId ? `id:${anchor.id}` : `source:${anchor.sourceId}`;
     if (seen.has(identity)) diagnostics.push(issue("PXSTORY1407",
       `Duplicate Story identity map id: ${identity}`, mapPath));
@@ -159,7 +188,9 @@ export function externalizeStoryIds(source: string, options: {
   const removedLines = new Set(document.nodes.filter((node) =>
     node.kind === "command" && node.name === "id").map((node) => node.span.start.line));
   const newline = source.includes("\r\n") ? "\r\n" : "\n";
-  const cleanSource = source.split(/\r\n|\n/u).filter((_, index) =>
+  // A BOM stays the file's first character, before the marker line.
+  const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const cleanSource = source.slice(bom.length).split(/\r\n|\n/u).filter((_, index) =>
     !removedLines.has(index + 1)).join(newline);
   const cleanDocument = parseStory(cleanSource, path);
   const nodes = cleanDocument.nodes.filter(observable);
@@ -168,34 +199,43 @@ export function externalizeStoryIds(source: string, options: {
       "Removing inline ids changed Story operation topology", path), ...cleanDocument.diagnostics], valid: false};
 
   let assigned = 0;
+  const structure = storyIdentityStructure(nodes);
   const entries = nodes.map((node, index): StoryIdentityMapEntry => {
     const previous = report.entries[index]!;
     if (previous.authoredId === undefined) assigned += 1;
     return {...(previous.authoredId === undefined
       ? {sourceId: previous.sourceId} : {id: previous.authoredId}), kind: node.kind,
       ...(node.kind === "command" ? {command: node.name} : {}),
-      fingerprint: fingerprint(node)};
+      fingerprint: fingerprint(node), ...structure[index]};
   });
-  return {source: `${storyIdentityMapMarker}${newline}${cleanSource}`,
+  return {source: `${bom}${storyIdentityMapMarker}${newline}${cleanSource}`,
     map: {format: "PrismatiXStoryIdentityMap", schemaRevision: 1, entries},
     assigned, diagnostics: [], valid: true};
 }
 
 /** Reconcile an edited Story against its existing sidecar without changing
  * identities of operations that can be matched unambiguously. Never writes.
- * With `renew`, operations that cannot be matched (moved, rewritten into
- * another kind, ambiguous overlaps) lose their old identity and get a new
- * one instead of failing, which is what an editor saving on every edit
- * needs; the removed identities are still reported for review. */
+ *
+ * Options are matched as units within their choice first (an option with its
+ * body, story-identity-units.ts), then lines one by one: a line whose text
+ * occurs once in each version is the same line wherever it went, and lines
+ * next to a matched line that moved with it are too. Reordered options and
+ * moved lines keep their identity and are reported in movedOperations. What
+ * cannot be told apart (a line whose text repeats, moved and edited at once)
+ * is an error naming the lines; with `renew`, those lines get new identities
+ * instead of failing, which is what an editor saving on every edit needs.
+ * The removed identities are still reported for review. */
 export function synchronizeStoryIdentityMap(source: string, value: unknown, options: {
   readonly path?: string; readonly mapPath?: string; readonly renew?: boolean;
   /**
    * Lines a caller knows it moved (an editor dragging an option, say): each
    * `from` line of `previousSource` (the Story the sidecar was written for)
    * is the same operation as the `to` line of `source`, and keeps its
-   * identity wherever it went.
+   * identity wherever it went. With `lines`, the block of that many source
+   * lines starting at `from` moved to `to` as one: each operation in it keeps
+   * its offset from the block's first line.
    */
-  readonly moves?: readonly {readonly from: number; readonly to: number}[];
+  readonly moves?: readonly {readonly from: number; readonly to: number; readonly lines?: number}[];
   readonly previousSource?: string;
 } = {}): SynchronizeStoryIdsResult {
   const renew = options.renew === true;
@@ -203,7 +243,7 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
   const mapPath = options.mapPath ?? `${path}.pxids.json`;
   const failed = (diagnostics: readonly AuthoringDiagnostic[]): SynchronizeStoryIdsResult =>
     ({preserved: 0, added: 0, addedOperations: [], removed: [],
-      removedOperations: [], diagnostics, valid: false});
+      removedOperations: [], movedOperations: [], diagnostics, valid: false});
   if (!storyRequiresIdentityMap(source)) return failed([issue("PXSTORY1412",
     "Story must declare ; @prismatix-ids before its sidecar can be synchronized", path)]);
   const document = parseStory(source, path);
@@ -217,14 +257,18 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
   const oldMap = validated.value;
   const nodes = document.nodes.filter(observable);
   const current = nodes.map(fingerprint);
+  const structure = storyIdentityStructure(nodes);
   const old = oldMap.entries;
   const sameShape = (oldIndex: number, newIndex: number) =>
     old[oldIndex]!.kind === nodes[newIndex]!.kind &&
     (old[oldIndex]!.kind !== "command" || old[oldIndex]!.command === nodes[newIndex]!.name);
-  if (old.length === nodes.length && old.every((entry, index) =>
+  const explicit = options.moves !== undefined && options.moves.length > 0;
+  // Nothing changed (a caller's moves are honoured even when the lines read
+  // the same: two equal lines swapped).
+  if (!explicit && old.length === nodes.length && old.every((entry, index) =>
     sameShape(index, index) && entry.fingerprint === current[index])) {
     return {map: oldMap, preserved: old.length, added: 0,
-      addedOperations: [], removed: [], removedOperations: [],
+      addedOperations: [], removed: [], removedOperations: [], movedOperations: [],
       diagnostics: [], valid: true};
   }
 
@@ -242,30 +286,45 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
     positions.push(index);
     newPositions.set(key, positions);
   }
-  // Operations known to be the same: lines the caller moved, then every
-  // operation whose fingerprint occurs once in each version.
+  const lineOf = (index: number) => nodes[index]!.span.start.line;
+  // Operations known to be the same: lines the caller moved, options matched
+  // as units, then every operation whose fingerprint occurs once in each version.
   const pairs = new Map<number, number>();
   const pairedNew = new Set<number>();
-  const explicit = options.moves !== undefined && options.moves.length > 0;
   if (explicit) {
-    if (options.previousSource === undefined) return failed([issue("PXSTORY1417",
-      "Moved lines need the Story the sidecar was written for (previousSource)", path)]);
+    if (options.previousSource === undefined) return failed([withHint(issue("PXSTORY1417",
+      "Moved lines need the Story the sidecar was written for (previousSource)", path),
+      "Pass the Story as it was when the sidecar was last written, with the moves made since")]);
     const previousNodes = parseStory(options.previousSource, path).nodes.filter(observable);
     if (previousNodes.length !== old.length ||
         previousNodes.some((node, index) => fingerprint(node) !== old[index]!.fingerprint))
-      return failed([issue("PXSTORY1417", "previousSource is not the Story this sidecar was written for", path)]);
-    const atLine = (list: readonly StoryNode[], line: number) =>
-      list.findIndex((node) => node.span.start.line === line);
+      return failed([withHint(issue("PXSTORY1417", "previousSource is not the Story this sidecar was written for", path),
+        "Pass the Story as it was when the sidecar was last written; run prismatix ids --sync --write after each save")]);
     for (const move of options.moves!) {
-      const oldIndex = atLine(previousNodes, move.from);
-      const newIndex = atLine(nodes, move.to);
-      if (oldIndex < 0 || newIndex < 0 || pairs.has(oldIndex) || pairedNew.has(newIndex) ||
-          !sameShape(oldIndex, newIndex))
-        return failed([issue("PXSTORY1417", `Moved line ${move.from} -> ${move.to} names no matching operation`, path)]);
+      const count = Math.max(1, move.lines ?? 1);
+      const movedOld = previousNodes.flatMap((node, index) =>
+        node.span.start.line >= move.from && node.span.start.line < move.from + count ? [index] : []);
+      const bad = () => failed([withHint(issue("PXSTORY1417",
+        `Moved line ${move.from} -> ${move.to}${count > 1 ? ` (${count} lines)` : ""} names no matching operation`, path),
+        "from is a line of previousSource and to the line it is on now; a block's lines keep their order")]);
+      if (movedOld.length === 0) return bad();
+      for (const oldIndex of movedOld) {
+        const line = move.to + previousNodes[oldIndex]!.span.start.line - move.from;
+        const newIndex = nodes.findIndex((node) => node.span.start.line === line);
+        if (newIndex < 0 || pairs.has(oldIndex) || pairedNew.has(newIndex) || !sameShape(oldIndex, newIndex)) return bad();
+        pairs.set(oldIndex, newIndex);
+        pairedNew.add(newIndex);
+      }
+    }
+  }
+  if (hasIdentityStructure(old, structure.filter((entry) => entry.choice !== undefined).length))
+    for (const [oldIndex, newIndex] of matchOptionUnits(
+      {fingerprints: old.map((entry) => entry.fingerprint), structure: old},
+      {fingerprints: current, structure}, sameShape)) {
+      if (pairs.has(oldIndex) || pairedNew.has(newIndex)) continue;
       pairs.set(oldIndex, newIndex);
       pairedNew.add(newIndex);
     }
-  }
   for (let index = 0; index < old.length; index += 1) {
     const key = old[index]!.fingerprint;
     const matching = newPositions.get(key);
@@ -277,8 +336,7 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
   }
   // The longest run of them that kept its order anchors the alignment (a
   // greedy run would keep a block that moved down and lose every line it
-  // passed). The others moved: without renew or a caller's moves that is an
-  // error to review; otherwise they keep their identity where they went.
+  // passed). The others moved and keep their identity where they went.
   const ordered = [...pairs.entries()].sort(([left], [right]) => left - right)
     .map(([oldIndex, newIndex]) => ({oldIndex, newIndex}));
   const tails: number[] = [];
@@ -298,10 +356,6 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
   for (let at = tails.length === 0 ? -1 : tails.at(-1)!; at >= 0; at = parent[at]!) inOrder.add(at);
   const sequenced = ordered.filter((_, index) => inOrder.has(index));
   const moved = ordered.filter((_, index) => !inOrder.has(index));
-  if (moved.length > 0 && !renew && !explicit)
-    return failed([issue("PXSTORY1413",
-      "Story operations were reordered; review their saved identities manually", path,
-      nodes[moved[0]!.newIndex])]);
   // A moved line's neighbours that moved with it (a body's [add x 1], which
   // occurs elsewhere too) are the same lines as well.
   const fixedOld = new Set<number>();
@@ -314,18 +368,21 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
     fixedOld.add(pair.oldIndex);
     fixedNew.add(pair.newIndex);
   }
-  // Forward from every known line first (a line that repeats belongs to the
+  // Forward from every moved line first (a line that repeats belongs to the
   // block it follows: an option's [add x 1] after its own text), then back.
-  // Without renew or a caller's moves, repeats stay for the strict alignment
-  // below, which refuses what it cannot prove.
-  if (renew || explicit) for (const step of [1, -1]) for (const pair of ordered) {
-    if (!moved.includes(pair) && step === -1) continue;
+  // With renew or a caller's moves, forward from every known line too;
+  // without, repeats next to lines that stayed are left to the strict
+  // alignment below, which refuses what it cannot prove.
+  const extended: Array<{oldIndex: number; newIndex: number}> = [];
+  for (const step of [1, -1]) for (const pair of ordered) {
+    if (!moved.includes(pair) && (step === -1 || !(renew || explicit))) continue;
     for (let oldIndex = pair.oldIndex + step, newIndex = pair.newIndex + step;
       oldIndex >= 0 && newIndex >= 0 && oldIndex < old.length && newIndex < nodes.length &&
       !taken(oldIndex, newIndex) && old[oldIndex]!.fingerprint === current[newIndex] &&
       sameShape(oldIndex, newIndex);
       oldIndex += step, newIndex += step) {
       fixed.push({oldIndex, newIndex});
+      if (moved.includes(pair)) extended.push({oldIndex, newIndex});
       fixedOld.add(oldIndex);
       fixedNew.add(newIndex);
     }
@@ -342,18 +399,30 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
   const removed: string[] = [];
   const addedOperations: StoryIdentityAddedOperation[] = [];
   const removedOperations: StoryIdentityRemovedOperation[] = [];
-  const identities = new Set(old.map((entry) => entry.id === undefined
-    ? `source:${entry.sourceId}` : `id:${entry.id}`));
+  const movedOperations: StoryIdentityMovedOperation[] = [];
+  const identityOf = (entry: StoryIdentityMapEntry) => entry.id === undefined ? `source:${entry.sourceId}` : `id:${entry.id}`;
+  const identities = new Set(old.map(identityOf));
+  const preview = (index: number) => Array.from(nodes[index]!.raw.trim()).slice(0, 120).join("");
   let preserved = 0;
   let added = 0;
   const keep = (oldIndex: number, newIndex: number) => {
-    next[newIndex] = {...old[oldIndex]!, fingerprint: current[newIndex]!};
+    const {choice: _choice, in: _in, ...entry} = old[oldIndex]!;
+    next[newIndex] = {...entry, fingerprint: current[newIndex]!, ...structure[newIndex]};
     preserved += 1;
   };
   for (const {oldIndex, newIndex} of fixed) keep(oldIndex, newIndex);
+  for (const {oldIndex, newIndex} of [...moved, ...extended])
+    movedOperations.push({oldOperation: oldIndex + 1, operation: newIndex + 1, line: lineOf(newIndex),
+      identity: identityOf(old[oldIndex]!), preview: preview(newIndex)});
   // Ranges below are positions in oldIndexes and newIndexes.
   const O = (position: number): number => oldIndexes[position]!;
   const N = (position: number): number => newIndexes[position]!;
+  // Lines that are not settled yet: neither matched nor moved.
+  const openNew = (index: number) => !fixedNew.has(index) && !pairedNew.has(index);
+  const openOld = (index: number) => !fixedOld.has(index) && !pairs.has(index);
+  const sameText = (lines: readonly number[]) => `Lines ${lines.join(" and ")} read the same, so it cannot be told ` +
+    "which one moved or changed. Undo the move, run prismatix ids --sync --write, then move the line again " +
+    "with no other edit (or change one of the lines so they differ)";
   const reconcile = (oldStart: number, oldEnd: number,
     newStart: number, newEnd: number): AuthoringDiagnostic | undefined => {
     while (oldStart < oldEnd && newStart < newEnd &&
@@ -382,16 +451,16 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
       const node = nodes[index]!;
       next[index] = {sourceId: identity, kind: node.kind,
         ...(node.kind === "command" ? {command: node.name} : {}),
-        fingerprint: current[index]!};
+        fingerprint: current[index]!, ...structure[index]};
       addedOperations.push({operation: index + 1, line: node.span.start.line,
         kind: node.kind,
         ...(node.kind === "command" ? {command: node.name} : {}),
-        sourceId: identity, preview: Array.from(node.raw.trim()).slice(0, 120).join("")});
+        sourceId: identity, preview: preview(index)});
       added += 1;
     };
     const remove = (index: number) => {
       const entry = old[index]!;
-      const identity = entry.id === undefined ? `source:${entry.sourceId}` : `id:${entry.id}`;
+      const identity = identityOf(entry);
       removed.push(identity);
       removedOperations.push({oldOperation: index + 1, identity,
         kind: entry.kind,
@@ -399,37 +468,52 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
     };
     // Elsewhere than this position, among the lines still to align.
     const elsewhere = (key: string, newIndex: number) =>
-      (newPositions.get(key) ?? []).some((position) => position !== newIndex && !fixedNew.has(position));
+      (newPositions.get(key) ?? []).filter((position) => position !== newIndex && openNew(position));
+    const firstLine = () => lineOf(N(newStart));
     let problem: AuthoringDiagnostic | undefined;
     if (oldCount > 0 && newCount > 0 && oldCount !== newCount)
-      problem = issue("PXSTORY1414",
+      problem = withHint(issue("PXSTORY1414",
         "Story edits are ambiguous: changed and inserted/removed operations overlap. If possible, sync the prose rewrite first, then add/remove lines and sync again; otherwise review old save identities manually",
-        path, nodes[N(newStart)]);
+        path, nodes[N(newStart)]), `Lines ${firstLine()} to ${lineOf(N(newEnd - 1))} were both rewritten and ` +
+        "added or removed. Sync the rewrite first (prismatix ids --sync --write), then add or remove lines and sync again");
     else if (oldCount > 0 && newCount > 0) {
       for (let offset = 0; offset < oldCount && problem === undefined; offset += 1) {
         const oldIndex = O(oldStart + offset);
         const newIndex = N(newStart + offset);
-        if (!sameShape(oldIndex, newIndex)) problem = issue("PXSTORY1415",
+        const others = elsewhere(old[oldIndex]!.fingerprint, newIndex);
+        if (!sameShape(oldIndex, newIndex)) problem = withHint(issue("PXSTORY1415",
           "Story operation changed kind or command; review its saved identity manually",
-          path, nodes[newIndex]);
-        else if (elsewhere(old[oldIndex]!.fingerprint, newIndex)) problem = issue("PXSTORY1413",
+          path, nodes[newIndex]), `Line ${lineOf(newIndex)} was ${old[oldIndex]!.kind === "command"
+            ? `[${old[oldIndex]!.command}]` : old[oldIndex]!.kind} and is now ${nodes[newIndex]!.kind === "command"
+            ? `[${nodes[newIndex]!.name}]` : nodes[newIndex]!.kind}: a save made there cannot resume on it. ` +
+            "If that is intended, run prismatix validate (it gives the line a new ID), then prismatix ids --sync --write");
+        else if (others.length > 0) problem = withHint(issue("PXSTORY1413",
           "Story operation appears to have moved; review its saved identity manually",
-          path, nodes[newIndex]);
+          path, nodes[newIndex]), sameText([lineOf(newIndex), ...others.map(lineOf)]));
       }
       if (problem === undefined)
         for (let offset = 0; offset < oldCount; offset += 1) keep(O(oldStart + offset), N(newStart + offset));
     } else if (newCount > 0) {
-      for (let position = newStart; position < newEnd && problem === undefined; position += 1)
-        if (!renew && oldPositions.get(current[N(position)]!)?.some((index) => !fixedOld.has(index)))
-          problem = issue("PXSTORY1416",
+      for (let position = newStart; position < newEnd && problem === undefined; position += 1) {
+        const twins = (oldPositions.get(current[N(position)]!) ?? []).filter(openOld);
+        if (!renew && twins.length > 0)
+          problem = withHint(issue("PXSTORY1416",
             "Inserted Story operation duplicates an existing operation; review identities manually",
-            path, nodes[N(position)]);
+            path, nodes[N(position)]), `Line ${lineOf(N(position))} reads the same as ${
+              (newPositions.get(current[N(position)]!) ?? []).filter((index) => index !== N(position))
+                .map((index) => `line ${lineOf(index)}`).join(" and ") || "a line that was removed"}, so it cannot ` +
+            "be told which one is new. Add it in a separate step: undo, sync, add it, sync again");
+      }
       if (problem === undefined) for (let position = newStart; position < newEnd; position += 1) add(N(position));
     } else {
-      for (let position = oldStart; position < oldEnd && problem === undefined; position += 1)
-        if (!renew && (newPositions.get(old[O(position)]!.fingerprint) ?? []).some((index) => !fixedNew.has(index)))
-          problem = issue("PXSTORY1413",
-            "Removed Story operation appears elsewhere; review its saved identity manually", path);
+      for (let position = oldStart; position < oldEnd && problem === undefined; position += 1) {
+        const twins = (newPositions.get(old[O(position)]!.fingerprint) ?? []).filter(openNew);
+        if (!renew && twins.length > 0)
+          problem = withHint(issue("PXSTORY1413",
+            "Removed Story operation appears elsewhere; review its saved identity manually", path, nodes[twins[0]!]),
+            `Operation ${O(position) + 1} of the sidecar is gone from its place and reads the same as line ` +
+            `${twins.map(lineOf).join(" and ")}. ${sameText(twins.map(lineOf))}`);
+      }
       if (problem === undefined) for (let position = oldStart; position < oldEnd; position += 1) remove(O(position));
     }
     if (problem === undefined) return undefined;
@@ -439,7 +523,7 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
       const oldIndex = O(oldStart + offset);
       const newIndex = N(newStart + offset);
       if (oldCount === newCount && sameShape(oldIndex, newIndex) &&
-          !elsewhere(old[oldIndex]!.fingerprint, newIndex))
+          elsewhere(old[oldIndex]!.fingerprint, newIndex).length === 0)
         keep(oldIndex, newIndex);
       else {
         remove(oldIndex);
@@ -467,8 +551,9 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
   const applied = applyStoryIdentityMap(document, map, mapPath);
   if (applied.diagnostics.some((diagnostic) => diagnostic.severity === "error"))
     return failed(applied.diagnostics);
+  movedOperations.sort((left, right) => left.operation - right.operation);
   return {map, preserved, added, addedOperations, removed,
-    removedOperations, diagnostics: [], valid: true};
+    removedOperations, movedOperations, diagnostics: [], valid: true};
 }
 
 /** Preserve sidecar identities when an importer can prove that every edited
@@ -486,7 +571,7 @@ export function synchronizeAlignedStoryIdentityMap(
   const mapPath = options.mapPath ?? `${path}.pxids.json`;
   const failed = (diagnostics: readonly AuthoringDiagnostic[]): SynchronizeStoryIdsResult =>
     ({preserved: 0, added: 0, addedOperations: [], removed: [],
-      removedOperations: [], diagnostics, valid: false});
+      removedOperations: [], movedOperations: [], diagnostics, valid: false});
   if (!storyRequiresIdentityMap(previousSource) || !storyRequiresIdentityMap(source))
     return failed([issue("PXSTORY1412", "Both Story sources must declare an external identity map", path)]);
   const previous = parseStory(previousSource, path);
@@ -525,7 +610,7 @@ export function synchronizeAlignedStoryIdentityMap(
   if (applied.diagnostics.some((diagnostic) => diagnostic.severity === "error"))
     return failed(applied.diagnostics);
   return {map, preserved: entries.length, added: 0, addedOperations: [],
-    removed: [], removedOperations: [], diagnostics: [], valid: true};
+    removed: [], removedOperations: [], movedOperations: [], diagnostics: [], valid: true};
 }
 
 /** Materialize sidecar ids as non-executable synthetic directives so the

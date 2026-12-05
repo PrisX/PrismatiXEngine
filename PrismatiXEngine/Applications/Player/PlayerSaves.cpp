@@ -200,6 +200,10 @@ bool PlayerApp::LoadSlot(int slot) {
         *snap, [this](const std::string_view path) {
             return m_runtime.VFS().Exists(path);
         });
+    // The call frames return into the program the save now runs in (a save
+    // made in another language than the one shown now).
+    for (auto& frame : snap->vm.callStack)
+        if (frame.script == snap->vm.scriptPath) frame.script = candidateScript;
     snap->vm.scriptPath = candidateScript;
     RuntimeSession::GameState state;
     state.vm = snap->vm;
@@ -288,7 +292,16 @@ bool PlayerApp::LoadSlot(int slot) {
         m_nvlLines = std::move(nvlState.backlog);
     else
         m_nvlLines = snap->nvlLines;
-    m_rollback.clear();
+    // Rollback does not cross a load from disk, except a quick-load: the save
+    // this run last made, loaded unchanged into the same program at its line,
+    // keeps the steps that led to it.
+    if (m_savedRollback && m_savedRollback->slot == slot && m_savedRollback->timestamp == snap->timestamp &&
+        m_savedRollback->playtimeMs == snap->playtimeMs && resume.kind == progress::SaveResumeKind::Exact &&
+        forgottenMedia == 0 && m_savedRollback->program &&
+        progress::SameProgramLines(*m_savedRollback->program, *runtimeProgram))
+        m_rollback = m_savedRollback->steps;
+    else
+        m_rollback.clear();
     m_lastBacklogSequence = m_session->Backlog().LastSequence();
     m_playtimeBaseMs = snap->playtimeMs;
     m_playtimeStartedAtMs = m_runtime.GetClock().NowMs();
@@ -319,6 +332,10 @@ void PlayerApp::ShowUpdatedSaveNotice(const progress::SaveResumeKind kind,
         case progress::SaveResumeKind::Label: where = "at the nearest earlier label"; break;
         case progress::SaveResumeKind::SceneStart: where = "at the start of the scene"; break;
         case progress::SaveResumeKind::StoryStart: where = "at the start of the story"; break;
+        case progress::SaveResumeKind::CallStart: where = "at the subroutine call it was in"; break;
+        case progress::SaveResumeKind::NextLine: where = "at the next line"; break;
+        case progress::SaveResumeKind::Menu: where = "at the choice"; break;
+        case progress::SaveResumeKind::AfterChoice: where = "after the choice"; break;
     }
     diag::Emit(diag::Diagnostic{
         .severity = diag::Severity::Info,
@@ -440,7 +457,10 @@ bool PlayerApp::SaveSlot(int slot, std::vector<std::uint8_t> thumbnail) {
     auto captured = MakeSnapshot(/*includeBacklog=*/true);
     if (!captured) return false;
     captured->thumbnailPng = std::move(thumbnail);
-    return WriteSaveSlot(slot, std::move(*captured));
+    SavedRollback steps{slot, captured->timestamp, captured->playtimeMs, captured->runtimeProgram, m_rollback};
+    if (!WriteSaveSlot(slot, std::move(*captured))) return false;
+    m_savedRollback = std::move(steps);
+    return true;
 }
 
 bool PlayerApp::WriteSaveSlot(const int slot, progress::SaveSnapshot snap) {

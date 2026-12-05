@@ -1,4 +1,5 @@
 #include "Engine/SDK/PackagerInternal.h"
+#include "Engine/SDK/PackagerNoticeAudit.h"
 #include "Engine/SDK/PackagerNotices.h"
 
 // Planning and running a package request: inputs, save identity, the
@@ -702,8 +703,15 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
                     "Runtime release inventory could not be inspected", true);
     }
     if (runtimeShareExists) {
-        const auto copied = detail::CopyPackageNotices(runtimeShare, staging / "Notices", libraries);
+        const auto copied = detail::CopyPackageNotices(runtimeShare, staging / "Notices", libraries,
+                                                       !request.looseContent);
         if (!copied.Valid()) return Fail(request, eventSink, copied.code, copied.message);
+        // What ships, from the files themselves, against the notices
+        // (PackagerNoticeAudit.cpp): the map is not trusted.
+        if (!request.looseContent) {
+            const auto audited = detail::AuditPackageNotices(staging);
+            if (!audited.Valid()) return Fail(request, eventSink, audited.code, audited.message);
+        }
     } else if (!request.looseContent) {
         return Fail(request, eventSink, "PXPKG1331",
                     "The Player has no licence notices beside it (share/PrismatiX), so the game "

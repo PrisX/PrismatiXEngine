@@ -67,6 +67,44 @@ export function checkWebNoticeCoverage(cache){
   if(stale.length>0)throw new Error(`collect-web-notices.mjs lists a notice for ${stale.join(', ')}, which the Web build does not fetch`);
 }
 
+/**
+ * The notices of third-party code bundled inside a Web component
+ * (cmake/bundled-notices/bundled-notices.json, which the native runtime's
+ * notices read too): [component, file] pairs, a file under cmake/bundled-notices.
+ */
+export async function webBundledNotices(){
+  const data=JSON.parse(await readFile(join(root,'cmake/bundled-notices/bundled-notices.json'),'utf8'));
+  if(data.format!=='PrismatiXBundledNotices'||!Array.isArray(data.notices))throw new Error('cmake/bundled-notices/bundled-notices.json is not a bundled-notices list');
+  return data.notices.flatMap(({file,web})=>(web??[]).map(component=>[component,file]));
+}
+async function copyBundledNotices(destination,components){
+  const files=[],known=new Set(components.map(([name])=>name)),renderer=known.has('SDL');
+  for(const [component,file] of await webBundledNotices()){
+    // SDL's notices belong to each renderer's build (collectRendererNotices),
+    // everything else to the shared notices.
+    if((component==='SDL')!==renderer)continue;
+    if(!known.has(component))throw new Error(`bundled-notices.json names Web component ${component}, which collect-web-notices.mjs does not collect`);
+    const output=`Notices/${component}/${file}`;
+    await mkdir(join(destination,'Notices',component),{recursive:true});
+    await copyFile(join(root,'cmake/bundled-notices',file),join(destination,output));files.push(output);
+  }
+  return files;
+}
+/** Every Web component a bundled notice names is one the Web build collects. */
+export async function checkWebBundledNotices(){
+  const collected=new Set([...webNoticeSources.values(),'libunibreak','FriBidi']);
+  const unknown=(await webBundledNotices()).filter(([component])=>!collected.has(component));
+  if(unknown.length>0)throw new Error(`bundled-notices.json names Web components the build does not collect: ${unknown.map(([c,f])=>`${c} (${f})`).join(', ')}`);
+}
+/**
+ * SDL_image decodes JPEG with stb_image (public domain or MIT-0, no notice)
+ * unless SDLIMAGE_BACKEND_STB is off: only then is the IJG's libjpeg linked,
+ * with its licence and its credit sentence.
+ */
+export function webUsesLibjpeg(cache){
+  return cache.get('SDLIMAGE_JPG')==='ON'&&cache.get('SDLIMAGE_BACKEND_STB')==='OFF';
+}
+
 /** Notices shared by both renderers; returns paths relative to destination. */
 export async function collectSharedNotices(build,destination){
   build=resolve(build);destination=resolve(destination);
@@ -76,7 +114,8 @@ export async function collectSharedNotices(build,destination){
     if(!directory)throw new Error(`Missing ${name} dependency source in CMakeCache.txt`);
     return directory;
   };
-  const files=await copyNotices(destination,[
+  const libjpeg=webUsesLibjpeg(cache);
+  const components=[
     ['SDL_image',source('SDL3_image'),['LICENSE.txt']],
     ['SDL_ttf',source('SDL3_ttf'),['LICENSE.txt']],
     ['SDL_mixer',source('SDL3_mixer'),['LICENSE.txt']],
@@ -84,7 +123,7 @@ export async function collectSharedNotices(build,destination){
     ['HarfBuzz',source('harfbuzz'),['COPYING']],
     ['libpng',source('libpng'),['LICENSE']],
     ['zlib',source('zlib'),['LICENSE']],
-    ['IJG-JPEG',join(source('SDL3_image'),'external/jpeg'),['COPYING']],
+    ...libjpeg?[['IJG-JPEG',join(source('SDL3_image'),'external/jpeg'),['COPYING']]]:[],
     ['WebP',source('WebP'),['COPYING','PATENTS']],
     ['Opus',source('Opus'),['COPYING']],
     ['OpusFile',source('OpusFile'),['COPYING']],
@@ -101,7 +140,8 @@ export async function collectSharedNotices(build,destination){
     ['FriBidi',join(build,'wasm-deps/fribidi-build/src/prismatix_fribidi_external'),['COPYING']],
     // The C and C++ runtime Emscripten links into the module.
     ...emscriptenRuntime(cache),
-  ]);
+  ];
+  const files=[...await copyNotices(destination,components),...await copyBundledNotices(destination,components)];
   // Every library the build fetched has a notice here, and every notice a library.
   checkWebNoticeCoverage(cache);
   for(const name of ['LICENSE','THIRD_PARTY_NOTICES.md']){
@@ -111,11 +151,12 @@ export async function collectSharedNotices(build,destination){
   // source ships beside it (FriBidiSource.tar.gz) and the engine's source
   // (RuntimeSource.tar.gz) relinks it, as LGPL 2.1 section 6 asks.
   await writeFile(join(destination,'Notices/LGPL-SOURCE.txt'),
-    'LGPL library in this game: FriBidi 1.0.16 (Notices/FriBidi/COPYING)\n'+
-    '==================================================================\n\n'+
-    'The Web runtime links FriBidi into prismatix-player.wasm. Its complete source is\n'+
-    'FriBidiSource.tar.gz beside this folder (upstream: https://github.com/fribidi/fribidi/releases/tag/v1.0.16).\n'+
-    'RuntimeSource.tar.gz holds the engine source and the build script\n'+
+    'LGPL library in this game: FriBidi 1.0.16\n'+
+    '=========================================\n\n'+
+    'The Web runtime links FriBidi into prismatix-player.wasm. Its licence is FriBidi/COPYING\n'+
+    'among these notices. Its complete source is FriBidiSource.tar.gz at the root of this Web\n'+
+    'export (next to index.html; upstream: https://github.com/fribidi/fribidi/releases/tag/v1.0.16).\n'+
+    'RuntimeSource.tar.gz, next to it, holds the engine source and the build script\n'+
     '(scripts/build-wasm-player.mjs) that link it: build FriBidi from your changed source,\n'+
     'run the script against it and replace prismatix-player.mjs and prismatix-player.wasm.\n\n'+
     'Written offer: for at least three years after this engine version was released, Owen Liu\n'+
@@ -124,15 +165,14 @@ export async function collectSharedNotices(build,destination){
   files.push('Notices/LGPL-SOURCE.txt');
   await writeFile(join(destination,'Notices/NOTICE.txt'),
     'This game runs on the PrismatiX engine, Copyright (c) 2026 Owen Liu, under the MIT licence (LICENSE).\n'+
-    'Each library it ships has its licence under Notices/<library>/.\n\n'+
+    'Each library it ships has its licence, and the notices of code it includes from others, under Notices/<library>/.\n\n'+
     'Portions of this software are copyright (c) 2026 The FreeType Project (https://freetype.org). All rights reserved.\n'+
-    'This software is based in part on the work of the Independent JPEG Group.\n\n'+
+    (libjpeg?'This software is based in part on the work of the Independent JPEG Group.\n':'')+'\n'+
     'Video and audio codecs (for example H.264 and AAC) may be covered by patents in some countries; '+
     'licensing them for a game that uses them is the game author\'s responsibility.\n');
   files.push('Notices/NOTICE.txt');
   await writeFile(join(destination,'Notices/WEB-RUNTIME.txt'),
-    'This Web runtime is based in part on the work of the Independent JPEG Group.\n'+
-    'It uses the source-built browser dependencies recorded in CMakeCache.txt.\n'+
+    'This Web runtime uses the source-built browser dependencies recorded in CMakeCache.txt.\n'+
     'Build and relink from the accompanying PrismatiXEngine source and scripts/build-wasm-player.mjs.\n'+
     'The WebGL2 renderer uses SDL 3.4.10 (https://github.com/libsdl-org/SDL).\n'+
     'The experimental WebGPU renderer uses the SDL WebGPU backend proposed in\n'+
@@ -157,7 +197,7 @@ export async function collectRendererNotices(build,destination,{dawnPackage}={})
   if(!sdl)throw new Error('Missing SDL3 dependency source in CMakeCache.txt');
   const components=[['SDL',sdl,['LICENSE.txt']]];
   if(dawnPackage)components.push(['Dawn',join(dawnPackage,'webgpu/src'),['LICENSE']]);
-  return copyNotices(destination,components);
+  return [...await copyNotices(destination,components),...await copyBundledNotices(destination,components)];
 }
 
 /**

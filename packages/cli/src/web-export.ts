@@ -282,9 +282,10 @@ export async function exportWeb(options: WebExportOptions) {
   }
   // The native package's Notices/ describe its desktop libraries: the Web
   // game carries the Web Player's notices instead (below), and keeps only
-  // the fonts' licences from the native set.
+  // the game's own licences (its fonts' and extensions', licenses/project/)
+  // from the native set.
   const inputs = [...await regularFiles(source)].filter(path => path.startsWith("Notices/")
-    ? path.startsWith("Notices/licenses/fonts/")
+    ? path.startsWith("Notices/licenses/project/")
     : path.startsWith("Package/") || ![".exe", ".dll", ".so", ".dylib", ".pdb", ".map"].includes(extname(path)));
   for (const archive of packageManifest.archives)
     if (!safePath(archive.file) || !inputs.includes(archive.file)) throw new Error(`Missing packaged archive: ${archive.file}`);
@@ -322,7 +323,7 @@ export async function exportWeb(options: WebExportOptions) {
     // The Web Player's notices also go where the game's Licenses screen reads
     // them (Notices/, Notices/licenses/<component>/ named by notice-map.json).
     const packageOf = new Map(resolved.files);
-    const components = new Set<string>(["fonts"]);
+    const components = new Set<string>(["project"]);
     for (const notice of resolved.notices) {
       const from = packageOf.get(notice);
       if (from === undefined || !notice.startsWith("Notices/")) continue;

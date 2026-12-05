@@ -183,6 +183,11 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
     "hud.auto", "hud.skip", "dialog.visible", "dialog.skipNext", "platform.touch",
     "platform.os", "platform.mobile", "platform.desktop",
     "input.visible", "input.prompt",
+    // The stock screens' words in the player's language (a project's locale
+    // string ui.<key> replaces one), for screens written in TSX.
+    ...["title.start", "title.continue", "title.load", "title.gallery", "title.settings", "title.quit",
+      "licenses.title", "back", "save.title", "load.title", "settings.title", "backlog.title", "gallery.title"]
+      .map((key) => `stockText.${key}`),
     ...playerDialogKinds(settings).map((kind) => `dialog.kind.${kind}`),
     ...["master", "bgm", "se", "voice"].map((bus) => `settings.muted.${bus}`),
     ...(Array.isArray(voiceProfiles) ? voiceProfiles : [])

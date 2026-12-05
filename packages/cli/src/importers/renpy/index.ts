@@ -13,7 +13,7 @@ import {decodeScript} from "../foreign/text-decode.js";
 import {ImportFailure, writeIfChanged} from "../publish.js";
 import {resolvePath as resolve} from "../../cli/io.js";
 import {loadRenpyImportConfig, renpyImportConfigFile} from "./config.js";
-import {RenpyConverter, type RenpyContext, type RenpyFile, type RenpyTranslation, type StoryCharacter} from "./converter.js";
+import {RenpyConverter, reportNone, type RenpyContext, type RenpyFile, type RenpyTranslation, type StoryCharacter} from "./converter.js";
 import {renpyFlow} from "./flow.js";
 import {callExpression, pythonLiteral, parseRpy, RpySyntaxError, type RpyNode} from "./parser.js";
 import {parseCharacter, parseImage, parseLayeredImage, RenpyMedia, type LayeredImage, type RenpyCharacter,
@@ -139,10 +139,12 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
     let global = "";
     walk(file.nodes, (node) => {
       const at = `${node.file}:${node.line}`;
-      const label = /^label\s+([\p{ID_Continue}.]+)/u.exec(node.text)?.[1];
+      // `menu name:` is a label too: jumps may go to it.
+      const labelMatch = /^(label|menu)\s+([\p{ID_Continue}.]+)/u.exec(node.text);
+      const label = labelMatch?.[2];
       if (label !== undefined) {
         const name = label.startsWith(".") ? `${global}${label}` : label;
-        if (!label.includes(".")) global = label;
+        if (!label.includes(".") && labelMatch![1] === "label") global = label;
         if (labels.has(name)) report.approximate("label.duplicate", "a label defined twice: jumps go to the first", at);
         else labels.set(name, file.scene);
       }
@@ -170,6 +172,7 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
         const variable = persistent !== null ? `persistent_${storyNameOf(persistent[1]!)}` : storyNameOf(name);
         table.declare(variable, persistent !== null ? "profile" : "session");
         table.setDefault(variable, literal);
+        if (literal === null) reportNone(report, at);
         return;
       }
     });
@@ -189,9 +192,14 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
   const context = (collecting: boolean, into: ImportReport, translation?: RenpyTranslation): RenpyContext => ({config, report: into,
     table, media, project, characters, images, layered, audio, transitions, labels, flow, globals, backgrounds, storyCharacters, collecting,
     ...(translation === undefined ? {} : {translation, translationReport: report})});
+  // Which game variables the scripts use, so a label parameter of the same
+  // name is renamed (`who` -> `who_`) before the first pass learns its type
+  // under the name the Story gives it. Its types are discarded.
+  const names = new RenpyConverter({...context(true, new ImportReport("renpy")), table: new VariableTable()});
+  for (const file of files) await names.convert(file);
+  for (const name of names.everUsed) globals.add(name);
   const first = new RenpyConverter(context(true, new ImportReport("renpy")));
   for (const file of files) await first.convert(file);
-  for (const name of first.everUsed) globals.add(name);
   table.freeze();
   await media.copyAll();
   for (const link of [...links, ...projectMedia.skippedLinks])

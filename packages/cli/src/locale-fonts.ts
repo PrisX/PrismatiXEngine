@@ -66,7 +66,8 @@ export async function fontProvenance(present: readonly StockFont[], folder = sto
     lines.push(`\`Content/Fonts/${font.file}\` is ${font.name} (${font.script}), the variable Noto Sans CJK ` +
       `2.004 from https://github.com/notofonts/noto-cjk, under SIL Open Font License 1.1. SHA-256 ` +
       `\`${await sha256(join(folder, font.file))}\`.`);
-  lines.push("Keep `Content/Fonts/OFL-1.1.txt` with the fonts; every package also carries this licence in Notices/licenses/fonts.");
+  lines.push("Keep `Content/Fonts/OFL-1.1.txt` with the fonts: `prismatix release` ships it in the game's " +
+    "Notices/licenses/project/ and the Licenses screen shows it.");
   return lines.join("\n\n");
 }
 

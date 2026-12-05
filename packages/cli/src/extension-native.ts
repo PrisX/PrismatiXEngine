@@ -11,8 +11,8 @@
 
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, type KeyObject} from "node:crypto";
 import {existsSync} from "node:fs";
-import {chmod, copyFile, mkdir, readFile, rm, rmdir, stat, writeFile} from "node:fs/promises";
-import {delimiter, dirname, join} from "node:path";
+import {chmod, copyFile, mkdir, readdir, readFile, rm, rmdir, stat, writeFile} from "node:fs/promises";
+import {basename, delimiter, dirname, join} from "node:path";
 
 import {
   isNativeExtensionPlatform,
@@ -264,6 +264,14 @@ export function platformFindings(extensions: readonly {readonly manifestPath: st
   return findings;
 }
 
+/** An extension's licence and notice files: LICENSE, LICENCE, COPYING or NOTICE (any extension) beside its manifest. */
+export async function extensionLicenceFiles(root: string, manifestPath: string): Promise<string[]> {
+  const folder = projectPath(root, manifestPath, ".");
+  const names = await readdir(folder, {withFileTypes: true}).catch(() => []);
+  return names.filter((entry) => entry.isFile() && /^(?:licen[cs]e|copying|notice)(?:[._-].*)?$/iu.test(entry.name))
+    .map((entry) => join(folder, entry.name)).sort();
+}
+
 /**
  * Copies every native extension's files for `platform` into
  * `<dataRoot>/Plugins/<extension id>/` (flat, by file name), checking each
@@ -386,6 +394,10 @@ export async function stageNativePlugins(root: string, extensions: readonly {rea
       if (found === undefined) throw new Error(`${manifest.id} needs ${userFile.name} for ${platform}, which was not found`);
       await place(found.source, userFile.name);
     }
+    // Its licence travels with its libraries (and to the Licenses screen,
+    // project-licenses.ts).
+    for (const licence of await extensionLicenceFiles(root, manifestPath))
+      await place(licence, basename(licence));
   }
   // Folders that held only managed files go too (deepest first); a folder
   // with anything else in it stays.

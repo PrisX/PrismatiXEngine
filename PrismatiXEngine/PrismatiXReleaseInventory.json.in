@@ -3,6 +3,7 @@
   "schemaRevision": 1,
   "version": "@PRISMATIX_ENGINE_VERSION@",
   "engineCommit": "@PRISMATIX_ENGINE_COMMIT@",
+  "engineTreeClean": @PRISMATIX_ENGINE_TREE_CLEAN@,
   "target": "@PRISMATIX_TARGET_TRIPLE@",
   "archiveFormat": "PDX5",
   "runtimeManifest": "runtime-manifest.json",
@@ -10,7 +11,11 @@
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "ASSET_PROVENANCE.json",
-    "licenses/"
+    "NOTICE.txt",
+    "notice-map.json",
+    "LGPL-SOURCE.txt",
+    "licenses/",
+    "lgpl-source/"
   ],
   "documentation": ["docs/releases/delivery-contract.md"],
   "shipping": {

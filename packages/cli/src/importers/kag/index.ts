@@ -12,7 +12,7 @@ import {decodeScript, EncodingError, encodingName} from "../foreign/text-decode.
 import {ImportFailure, writeIfChanged} from "../publish.js";
 import {resolvePath as resolve} from "../../cli/io.js";
 import {kagImportConfigFile, loadKagImportConfig} from "./config.js";
-import {KagConverter, kagLabels, type KagContext, type KagFile, type KagSpeakers} from "./converter.js";
+import {KagConverter, kagLabels, kagVariableRenames, type KagContext, type KagFile, type KagSpeakers} from "./converter.js";
 import {KagMedia} from "./media.js";
 import {KagSyntaxError, parseKag, where, type KagMacro} from "./parser.js";
 
@@ -115,15 +115,24 @@ export async function importKag(options: KagImportOptions): Promise<KagImportSum
       typeof (manifest.resolution as {height?: unknown})?.height === "number" ? (manifest.resolution as {height: number}).height : 600];
   const projectMedia = new ProjectMedia(project, data);
   const media = new KagMedia(data, all.filter((path) => !/\.(?:ks|tjs)$/iu.test(path)), config.assets, projectMedia);
-  const table = new VariableTable();
+  let table = new VariableTable();
   const speakers: KagSpeakers = {aliases: new Map(), names: new Map(), expressions: new Map()};
   for (const [name, alias] of config.speakers) { speakers.aliases.set(name, alias); speakers.names.set(alias, name); }
+  const spellings = new Map<string, Map<string, string>>();
+  let renames = new Map<string, string>();
   const context = (collecting: boolean, into: ImportReport): KagContext => ({config, report: into, table, media,
-    files: byName, labels, macros, screen, speakers, collecting});
+    files: byName, labels, macros, screen, speakers, collecting, spellings, renames});
 
   // First pass: variable types and the media to copy. Its lines are discarded.
   const first = new KagConverter(context(true, new ImportReport("kag")));
   for (const file of files) await first.convert(file);
+  // Two KAG names read as one Story variable: rename one and learn the types again.
+  renames = kagVariableRenames(spellings, report);
+  if (renames.size > 0) {
+    table = new VariableTable();
+    const again = new KagConverter(context(true, new ImportReport("kag")));
+    for (const file of files) await again.convert(file);
+  }
   table.freeze();
   await media.copyAll();
   for (const link of [...links, ...projectMedia.skippedLinks])

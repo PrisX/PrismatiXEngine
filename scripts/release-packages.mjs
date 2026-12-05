@@ -115,7 +115,7 @@ export async function checkRuntimeBundle(runtimeRoot, platformId, version) {
       assert.ok(manifest.target === platform.triple || manifest.target === platform.id,
         `${platformId} runtime targets ${manifest.target}`);
     for (const relative of ["LICENSE", "THIRD_PARTY_NOTICES.md", "ASSET_PROVENANCE.json", "release-inventory.json",
-      join("licenses", "fonts", "OFL-1.1.txt"), join("docs", "releases", "delivery-contract.md")])
+      "notice-map.json", "NOTICE.txt", join("docs", "releases", "delivery-contract.md")])
       assert.ok(await exists(join(runtimeRoot, "share", "PrismatiX", relative)), `${platformId} runtime is missing ${relative}`);
   }
   const bin = resolve(dirname(manifestPath), manifest.binDir);
@@ -183,7 +183,8 @@ export function bundledLicensesText(kind) {
     ? ["`Notices/` (shared) and `webgl2/Notices/`, `webgpu/Notices/` (per renderer) hold every licence text;",
       "`RuntimeSource.tar.gz` and `FriBidiSource.tar.gz` are the corresponding sources."]
     : ["`share/PrismatiX/THIRD_PARTY_NOTICES.md` lists every component and `share/PrismatiX/licenses/` holds",
-      "every licence text; `share/PrismatiX/licenses/LGPL-SOURCE.txt` says where the LGPL sources are."];
+      "every licence text; `share/PrismatiX/LGPL-SOURCE.txt` names the LGPL libraries and",
+      "`share/PrismatiX/lgpl-source/` holds their complete corresponding source."];
   return [
     "# Licences",
     "",

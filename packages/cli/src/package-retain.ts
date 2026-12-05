@@ -145,15 +145,15 @@ export async function runtimeReplacementFiles(player: string): Promise<Map<strin
       }
       return true;
     };
-    // As the Packager selects them (Engine/SDK/PackagerNotices.cpp): with a
-    // notice map, the licences of the ports the shipped libraries and the
-    // Player carry, NOTICE.txt, LGPL-SOURCE.txt when an LGPL port ships and
-    // the map itself; without one, every licence.
+    // As the Packager selects them (Engine/SDK/PackagerNotices.cpp): the
+    // licences of the ports the shipped libraries and the Player carry,
+    // NOTICE.txt, LGPL-SOURCE.txt and lgpl-source/<port>/ when an LGPL port
+    // ships, and the map itself. A runtime without a map packs no release.
     let map: {libraries?: Record<string, unknown>; player?: unknown; lgpl?: unknown} | undefined;
     try { map = JSON.parse(await readFile(join(share, "notice-map.json"), "utf8")) as typeof map; }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined; }
     const directories: string[] = ["docs/releases"];
-    if (map === undefined) directories.push("licenses");
+    if (map === undefined) return undefined;
     else {
       if (map.libraries === undefined || typeof map.libraries !== "object") return undefined;
       const carried = new Map(Object.entries(map.libraries).map(([name, ports]) => [name.toLowerCase(), ports]));
@@ -167,7 +167,13 @@ export async function runtimeReplacementFiles(player: string): Promise<Map<strin
         if (!port || /[\/:]/u.test(port) || port === "." || port === "..") return undefined;
         directories.push(`licenses/${port}`);
       }
-      const lgpl = Array.isArray(map.lgpl) && map.lgpl.some((port) => typeof port === "string" && selected.has(port));
+      const lgplPorts = Array.isArray(map.lgpl) ? map.lgpl.filter((port): port is string =>
+        typeof port === "string" && selected.has(port)) : [];
+      const lgpl = lgplPorts.length > 0;
+      for (const port of lgplPorts) {
+        if (!port || /[\/:]/u.test(port) || port === "." || port === "..") return undefined;
+        directories.push(`lgpl-source/${port}`);
+      }
       for (const name of ["NOTICE.txt", "notice-map.json", ...lgpl ? ["LGPL-SOURCE.txt"] : []])
         if (!await addNotice(join(share, name)).catch(() => false)) return undefined;
     }
@@ -177,7 +183,8 @@ export async function runtimeReplacementFiles(player: string): Promise<Map<strin
         const info = await lstat(source);
         if (!info.isDirectory() || info.isSymbolicLink() || !await visit(source)) return undefined;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT" || name.startsWith("licenses/")) return undefined;
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT" || name.startsWith("licenses/") ||
+          name.startsWith("lgpl-source/")) return undefined;
       }
     }
   }

@@ -1,0 +1,33 @@
+{
+  "format": "PrismatiXBundledNotices",
+  "schemaRevision": 1,
+  "about": [
+    "Third-party code compiled inside a shipped library whose licence asks for its own notice, and which that",
+    "library's own licence file does not reproduce. cmake/PrismatiXRuntimeNotices.cmake copies each file into",
+    "licenses/<port>/ of every listed vcpkg port the runtime ships (native); scripts/collect-web-notices.mjs",
+    "copies it into Notices/<component>/ of every listed Web component. A port or component listed here that",
+    "the build does not have stops it. Audited for the versions in vcpkg.json's baseline and",
+    "cmake/PrismatiXWasmDependencies.cmake (RELEASING.md says how to repeat the audit on an upgrade)."
+  ],
+  "notices": [
+    {"file": "sdl3-yuv2rgb.txt", "native": ["sdl3"], "web": ["SDL"]},
+    {"file": "sdl3-hidapi.txt", "native": ["sdl3"], "web": []},
+    {"file": "sdl3-image-qoi.txt", "native": ["sdl3-image"], "web": []},
+    {"file": "sdl3-image-gif.txt", "native": ["sdl3-image"], "web": []},
+    {"file": "harfbuzz-ms-use.txt", "native": ["harfbuzz"], "web": ["HarfBuzz"]},
+    {"file": "harfbuzz-fasthash.txt", "native": ["harfbuzz"], "web": ["HarfBuzz"]},
+    {"file": "freetype-bdf.txt", "native": ["freetype"], "web": ["FreeType"]},
+    {"file": "freetype-pcf.txt", "native": ["freetype"], "web": ["FreeType"]},
+    {"file": "opus-contributors.txt", "native": ["opus"], "web": ["Opus"]},
+    {"file": "libvorbis-lpc.txt", "native": ["libvorbis"], "web": []},
+    {"file": "zstd-divsufsort.txt", "native": ["zstd"], "web": ["Zstandard"]},
+    {"file": "spdlog-fmt.txt", "native": [], "web": ["spdlog"]},
+    {"file": "nlohmann-json-parts.txt", "native": ["nlohmann-json"], "web": ["nlohmann-json"]},
+    {"file": "nlohmann-json-Apache-2.0.txt", "native": ["nlohmann-json"], "web": ["nlohmann-json"]},
+    {"file": "unicode-data.txt", "native": ["harfbuzz", "fribidi", "libunibreak", "quickjs-ng"],
+     "web": ["HarfBuzz", "FriBidi", "libunibreak", "QuickJS-NG"]},
+    {"file": "ffmpeg-AUTHORS.txt", "native": ["ffmpeg"], "web": []},
+    {"file": "ffmpeg-bundled.txt", "native": ["ffmpeg"], "web": []},
+    {"file": "fribidi-AUTHORS.txt", "native": ["fribidi"], "web": ["FriBidi"]}
+  ]
+}

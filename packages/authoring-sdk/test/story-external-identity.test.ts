@@ -98,18 +98,33 @@ test("sidecar sync reports deletions for save migration review", () => {
   assert.equal(compile(changed, synced.map).valid, true);
 });
 
-test("sidecar sync rejects reordered, duplicated, or overlapping ambiguous edits", () => {
+test("sidecar sync rejects duplicated, ambiguous moves, or overlapping ambiguous edits, naming the lines", () => {
   const converted = externalizeStoryIds("*start\nFirst.\nSecond.\n[end]\n", {path: sourcePath});
-  for (const [changed, code] of [
-    ["; @prismatix-ids\n*start\nSecond.\nFirst.\n[end]\n", "PXSTORY1413"],
-    ["; @prismatix-ids\n*start\nFirst.\nFirst.\nSecond.\n[end]\n", "PXSTORY1416"],
-    ["; @prismatix-ids\n*start\nChanged.\nInserted.\nSecond.\n[end]\n", "PXSTORY1414"],
+  const repeated = externalizeStoryIds("*start\nA.\nB.\nA.\n[end]\n", {path: sourcePath});
+  for (const [changed, map, code, hint] of [
+    // Which A. moved? Both read the same.
+    ["; @prismatix-ids\n*start\nB.\nA.\nA.\n[end]\n", repeated.map, "PXSTORY1413", /Lines 4 and 5 read the same/u],
+    ["; @prismatix-ids\n*start\nFirst.\nFirst.\nSecond.\n[end]\n", converted.map, "PXSTORY1416", /Line 4 reads the same as line 3/u],
+    ["; @prismatix-ids\n*start\nChanged.\nInserted.\nSecond.\n[end]\n", converted.map, "PXSTORY1414", /Lines 3 to 4/u],
   ] as const) {
-    const result = synchronizeStoryIdentityMap(changed, converted.map, {path: sourcePath});
+    const result = synchronizeStoryIdentityMap(changed, map, {path: sourcePath});
     assert.equal(result.valid, false, changed);
-    assert.ok(result.diagnostics.some(diagnostic => diagnostic.code === code),
-      JSON.stringify(result.diagnostics));
+    const found = result.diagnostics.find(diagnostic => diagnostic.code === code);
+    assert.ok(found, JSON.stringify(result.diagnostics));
+    assert.match(found.hint ?? "", hint);
   }
+});
+
+test("sidecar sync keeps lines that moved and says which", () => {
+  const converted = externalizeStoryIds("*start\nFirst.\nSecond.\n[end]\n", {path: sourcePath});
+  const changed = "; @prismatix-ids\n*start\nSecond.\nFirst.\n[end]\n";
+  const result = synchronizeStoryIdentityMap(changed, converted.map, {path: sourcePath});
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual([result.preserved, result.added, result.removed.length], [4, 0, 0]);
+  assert.equal(result.movedOperations.length, 1);
+  const entries = converted.map!.entries;
+  assert.deepEqual(result.map!.entries.map(entry => entry.sourceId),
+    [entries[0]!.sourceId, entries[2]!.sourceId, entries[1]!.sourceId, entries[3]!.sourceId]);
 });
 
 test("sidecar sync with renew gives unmatched operations new identities instead of failing", () => {
@@ -203,12 +218,21 @@ test("provisional ids let an unsynced Story compile with a warning, never in a r
   const written = compile(edited, synced.map);
   assert.deepEqual(provisional.runtimeIr, written.runtimeIr);
 
-  // A moved line needs review; it still plays, with the review command in the hint.
+  // A moved line keeps its identity once ids --sync --write records it.
   const moved = compileStoryProject({storyIndex, locale: "en", unsyncedStoryIds: "provisional",
     sourceFiles: {[sourcePath]: "; @prismatix-ids\n*start\nSecond.\nFirst.\n[end]\n",
       [mapPath]: JSON.stringify(converted.map)}});
   assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
   assert.match(moved.diagnostics.find(diagnostic => diagnostic.code === "PXSTORY1405")?.hint ?? "",
+    /prismatix ids --sync --write/u);
+  // One that cannot be told apart from another needs review; it still plays,
+  // with the review command in the hint.
+  const repeated = externalizeStoryIds("*start\nA.\nB.\nA.\n[end]\n", {path: sourcePath});
+  const ambiguous = compileStoryProject({storyIndex, locale: "en", unsyncedStoryIds: "provisional",
+    sourceFiles: {[sourcePath]: "; @prismatix-ids\n*start\nB.\nA.\nA.\n[end]\n",
+      [mapPath]: JSON.stringify(repeated.map)}});
+  assert.equal(ambiguous.valid, true, JSON.stringify(ambiguous.diagnostics));
+  assert.match(ambiguous.diagnostics.find(diagnostic => diagnostic.code === "PXSTORY1405")?.hint ?? "",
     /prismatix ids --sync to review/u);
 
   // A Story that lost its ; @prismatix-ids marker is still an error.

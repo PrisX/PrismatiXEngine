@@ -119,6 +119,11 @@ Json VMStateToJson(const vn::VMRuntimeState& state) {
     Json callStack = Json::array();
     for (const auto& frame : state.callStack) {
         Json saved = {{"script", frame.script}, {"pc", frame.pc}};
+        // The [call] it returns after, by stable identity (relocated on load).
+        if (!frame.callSourceId.empty()) {
+            saved["callSourceId"] = frame.callSourceId;
+            saved["callOperationId"] = frame.callOperationId;
+        }
         // A Story subroutine's locals and where its result goes; only a
         // [call] with parameters or a result writes them.
         if (!frame.locals.empty()) {
@@ -169,6 +174,8 @@ Json VMStateToJson(const vn::VMRuntimeState& state) {
     };
     if (state.randomState) json["random"] = hex(*state.randomState);
     if (state.choiceRandomState) json["choiceRandom"] = hex(*state.choiceRandomState);
+    // Saved inside an option's lines: where a load goes on if the line is gone.
+    if (state.optionBody) json["optionBody"] = save_json::OptionBodyToJson(*state.optionBody);
     // A timed choice that is up: the time it has left and what it takes.
     if (state.choiceTimeout) {
         json["choiceTimeout"] = {{"totalMs", state.choiceTimeout->totalMs},
@@ -205,6 +212,8 @@ vn::VMRuntimeState VMStateFromJson(const Json& json) {
     for (const auto& frame : stack) {
         if (!frame.is_object()) throw std::invalid_argument("VM call frame must be an object");
         vn::VMCallFrameState restored{frame.value("script", std::string{}), IntegerField<int>(frame, "pc")};
+        restored.callSourceId = frame.value("callSourceId", std::string{});
+        restored.callOperationId = frame.value("callOperationId", std::string{});
         if (const auto locals = frame.find("locals"); locals != frame.end()) {
             if (!locals->is_object() || locals->size() > kMaxSaveCollectionItems)
                 throw std::invalid_argument("VM call frame locals must be a bounded object");
@@ -254,6 +263,8 @@ vn::VMRuntimeState VMStateFromJson(const Json& json) {
             throw std::invalid_argument("vm.choiceTimeout is not a valid countdown");
         state.choiceTimeout = std::move(value);
     }
+    if (const auto body = json.find("optionBody"); body != json.end())
+        state.optionBody = save_json::OptionBodyFromJson(*body);
     return state;
 }
 

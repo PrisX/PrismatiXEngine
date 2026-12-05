@@ -580,6 +580,17 @@ private:
     bool m_nvlMode = false;
     std::vector<vn::BacklogEntry> m_nvlLines;
     progress::RollbackHistory<progress::SaveSnapshot> m_rollback;
+    // The rollback steps at the last save this run of the Player made: loading
+    // that save again, unchanged and in the same program (a quick-load), keeps
+    // them. Rollback never crosses a load from disk otherwise.
+    struct SavedRollback {
+        int slot = -1;
+        std::uint64_t timestamp = 0;
+        std::uint64_t playtimeMs = 0;
+        std::shared_ptr<const vn::Program> program;
+        progress::RollbackHistory<progress::SaveSnapshot> steps;
+    };
+    std::optional<SavedRollback> m_savedRollback;
     std::uint64_t m_lastBacklogSequence = 0;
 
     bool m_slotSaveMode = false;
