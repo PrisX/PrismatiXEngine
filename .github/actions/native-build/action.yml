@@ -47,6 +47,9 @@ inputs:
   sanitizers:
     description: PRISMATIX_ENABLE_SANITIZERS (ON or OFF).
     default: "OFF"
+  warnings-as-errors:
+    description: PRISMATIX_WARNINGS_AS_ERRORS (ON or OFF).
+    default: "ON"
   vcpkg-install-root:
     description: Where vcpkg installs the dependencies, relative to the workspace.
     required: true
@@ -245,9 +248,9 @@ runs:
       uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
       with:
         path: ${{ steps.ccache-setup.outputs.dir }}
-        key: ${{ steps.ccache-setup.outputs.tool }}-${{ runner.os }}-${{ inputs.triplet }}-${{ inputs.build-type }}-${{ inputs.sanitizers }}-${{ github.sha }}
+        key: ${{ steps.ccache-setup.outputs.tool }}-${{ runner.os }}-${{ inputs.triplet }}-${{ inputs.cxx-compiler || 'default' }}-${{ inputs.build-type }}-${{ inputs.sanitizers }}-${{ github.sha }}
         restore-keys: |
-          ${{ steps.ccache-setup.outputs.tool }}-${{ runner.os }}-${{ inputs.triplet }}-${{ inputs.build-type }}-${{ inputs.sanitizers }}-
+          ${{ steps.ccache-setup.outputs.tool }}-${{ runner.os }}-${{ inputs.triplet }}-${{ inputs.cxx-compiler || 'default' }}-${{ inputs.build-type }}-${{ inputs.sanitizers }}-
     - name: Configure
       if: runner.os != 'Windows'
       shell: bash
@@ -277,7 +280,7 @@ runs:
           -DVCPKG_INSTALLED_DIR="${{ github.workspace }}/${{ inputs.vcpkg-install-root }}" \
           -DBUILD_TESTING=ON \
           -DPRISMATIX_ENABLE_SANITIZERS="${{ inputs.sanitizers }}" \
-          -DPRISMATIX_WARNINGS_AS_ERRORS=ON
+          -DPRISMATIX_WARNINGS_AS_ERRORS="${{ inputs.warnings-as-errors }}"
     # PowerShell on Windows: Git Bash puts its own link.exe ahead of MSVC's.
     - name: Configure
       if: runner.os == 'Windows'
@@ -316,7 +319,7 @@ runs:
           "-DVCPKG_INSTALLED_DIR=$env:GITHUB_WORKSPACE/${{ inputs.vcpkg-install-root }}" `
           -DBUILD_TESTING=ON `
           "-DPRISMATIX_ENABLE_SANITIZERS=${{ inputs.sanitizers }}" `
-          -DPRISMATIX_WARNINGS_AS_ERRORS=ON
+          "-DPRISMATIX_WARNINGS_AS_ERRORS=${{ inputs.warnings-as-errors }}"
         if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
     # Ninja -k 0 keeps compiling after a failure, so one run reports every
     # broken translation unit (and the compiler cache keeps the ones that did build).
@@ -347,4 +350,4 @@ runs:
       uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
       with:
         path: ${{ steps.ccache-setup.outputs.dir }}
-        key: ${{ steps.ccache-setup.outputs.tool }}-${{ runner.os }}-${{ inputs.triplet }}-${{ inputs.build-type }}-${{ inputs.sanitizers }}-${{ github.sha }}
+        key: ${{ steps.ccache-setup.outputs.tool }}-${{ runner.os }}-${{ inputs.triplet }}-${{ inputs.cxx-compiler || 'default' }}-${{ inputs.build-type }}-${{ inputs.sanitizers }}-${{ github.sha }}

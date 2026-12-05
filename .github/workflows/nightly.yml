@@ -5,35 +5,38 @@ on:
     - cron: "23 18 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   CTEST_OUTPUT_ON_FAILURE: "1"
 
+# The quality gate builds Linux with Clang; this builds and tests the same
+# tree with GCC. It uses the quality gate's build and test actions, so it
+# builds every target the tests run (the Packager, Player, PreviewHost and
+# test programs) and runs them as the gate does: under Xvfb with the dummy
+# audio driver, GPU tests on Mesa lavapipe. GCC's warnings are not errors
+# here: the gate's Clang and MSVC builds hold that line.
 jobs:
   gcc-sdk-correctness:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           submodules: recursive
-      - run: bash .github/scripts/install-linux-dependencies.sh
-      - uses: lukka/get-cmake@80ed063af494e28dd56b85fb7a630f2f8f55ceed
-      - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2
+      - uses: ./.github/actions/setup-js
+      - uses: ./.github/actions/native-build
         with:
-          vcpkgDirectory: ${{ runner.temp }}/vcpkg
-      - run: >-
-          "$VCPKG_ROOT/vcpkg" install --triplet x64-linux
-          --x-install-root="${{ github.workspace }}/out/ci/vcpkg/gcc"
-      - name: Configure GCC SDK-only build
-        run: |
-          cmake -S . -B out/ci/sdk-gcc -G Ninja \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
-            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_TARGET_TRIPLET=x64-linux \
-            -DVCPKG_INSTALLED_DIR="${{ github.workspace }}/out/ci/vcpkg/gcc" \
-            -DBUILD_TESTING=ON \
-            -DPRISMATIX_WARNINGS_AS_ERRORS=OFF
-      - run: cmake --build out/ci/sdk-gcc --target PrismatiXSDKTests --parallel
-      - run: >-
-          ctest --test-dir out/ci/sdk-gcc -L "runtime|contract|sdk"
-          --output-on-failure --timeout 300 --no-tests=error
+          triplet: x64-linux-prismatix
+          build-dir: out/ci/sdk-gcc
+          build-type: RelWithDebInfo
+          c-compiler: gcc
+          cxx-compiler: g++
+          warnings-as-errors: "OFF"
+          vcpkg-install-root: out/ci/vcpkg/gcc
+      - uses: ./.github/actions/native-tests
+        with:
+          build-dir: out/ci/sdk-gcc
+          visual-output-dir: out/ci/visual/linux-gcc
+          gpu-adapter: llvmpipe
