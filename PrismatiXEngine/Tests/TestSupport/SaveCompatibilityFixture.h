@@ -136,6 +136,34 @@ inline bool AdvanceTo(RuntimeSession& session, const int point) {
 
 inline constexpr int kSavePoints = 4;
 
+// Where a written file first differs from the committed one, with the text
+// around it from both (bytes outside printable ASCII as \xNN), so a failing
+// comparison on another platform says what changed.
+inline std::string DescribeDifference(const std::string_view written,
+                                      const std::string_view committed) {
+    std::size_t at = 0;
+    while (at < written.size() && at < committed.size() && written[at] == committed[at]) ++at;
+    const auto excerpt = [at](const std::string_view text) {
+        const std::size_t begin = at > 60 ? at - 60 : 0;
+        std::string out;
+        for (std::size_t index = begin; index < text.size() && index < at + 100; ++index) {
+            const auto byte = static_cast<unsigned char>(text[index]);
+            if (byte >= 0x20 && byte < 0x7f) {
+                out += static_cast<char>(byte);
+            } else {
+                static constexpr char kHex[] = "0123456789abcdef";
+                out += "\\x";
+                out += kHex[byte >> 4];
+                out += kHex[byte & 0x0f];
+            }
+        }
+        return out;
+    };
+    return "first difference at byte " + std::to_string(at) + " of " +
+           std::to_string(written.size()) + " written / " + std::to_string(committed.size()) +
+           " committed\n    written:   " + excerpt(written) + "\n    committed: " + excerpt(committed);
+}
+
 inline std::filesystem::path FixtureDirectory(const std::filesystem::path& sourceRoot) {
     return sourceRoot / "Tests" / "Fixtures" / "Saves" / "vm-registry-v0.1.0";
 }

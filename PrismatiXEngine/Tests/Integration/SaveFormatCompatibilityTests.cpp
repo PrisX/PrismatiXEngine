@@ -591,9 +591,12 @@ void TestGuard(px::test::Suite& suite, const fs::path& root, const fs::path& ass
         const auto& save = formats.at("PrismatiXSave");
         for (const auto& file : save.revisions.at(save.current).files) {
             const fs::path again = written.path / (file.encrypted ? "encrypted" : "plain") / file.path.filename();
-            suite.Expect(ReadFile(again) == ReadFile(file.path),
+            const std::string writtenBytes = ReadFile(again);
+            const std::string committedBytes = ReadFile(file.path);
+            suite.Expect(writtenBytes == committedBytes,
                          "the story saved at the choice today is the committed save",
-                         px::PathToUtf8(file.path));
+                         px::PathToUtf8(file.path) + ": " +
+                             px::test::savecompat::DescribeDifference(writtenBytes, committedBytes));
         }
     });
 }

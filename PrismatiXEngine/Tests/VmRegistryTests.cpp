@@ -533,8 +533,10 @@ void TestSaveCompatibility(px::test::Suite& suite, const std::filesystem::path& 
         suite.Require(savecompat::WriteSaves(root, written.path), "current engine writes saves");
         for (int slot = 1; slot <= savecompat::kSavePoints; ++slot) {
             const std::string name = "save_" + std::to_string(slot) + ".pxsav";
-            suite.Expect(ReadFile(written.path / name) == ReadFile(fixtures / name),
-                         "save matches the one the previous engine wrote", name);
+            const std::string again = ReadFile(written.path / name);
+            const std::string committed = ReadFile(fixtures / name);
+            suite.Expect(again == committed, "save matches the one the previous engine wrote",
+                         name + ": " + savecompat::DescribeDifference(again, committed));
         }
     });
 
