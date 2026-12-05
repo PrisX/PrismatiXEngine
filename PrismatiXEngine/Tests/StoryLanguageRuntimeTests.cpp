@@ -44,11 +44,6 @@ px::sdk::RuntimeIrOperation Operation(
     return {id, id, 1, std::move(kind), {}, std::move(arguments)};
 }
 
-std::string Greater(const std::string& name, const int value) {
-    return R"({"kind":"binary","op":"greater","left":{"kind":"variable","name":")" + name +
-           R"("},"right":{"kind":"literal","value":)" + std::to_string(value) + "}}";
-}
-
 px::vn::Program Compile(std::vector<px::sdk::RuntimeIrOperation> operations) {
     px::sdk::RuntimeIrDocument document;
     document.documentId = "story-syntax";
@@ -60,29 +55,14 @@ px::vn::Program Compile(std::vector<px::sdk::RuntimeIrOperation> operations) {
     return program;
 }
 
-px::sdk::RuntimeIrOperation SetAffection(const int value) {
-    return Operation("set", "setVariable", {{"name", "affection"},
-        {"value", std::to_string(value)}, {"scope", "session"}, {"type", "integer"}});
-}
-
 // Encoded expressions, as the SDK writes them.
 std::string Var(const std::string& name) { return R"({"kind":"variable","name":")" + name + R"("})"; }
 std::string Lit(const long long value) { return R"({"kind":"literal","value":)" + std::to_string(value) + "}"; }
-std::string Text(const std::string& value) { return R"({"kind":"literal","value":")" + value + R"("})"; }
 std::string Bin(const std::string& op, const std::string& left, const std::string& right) {
     return R"({"kind":"binary","op":")" + op + R"(","left":)" + left + R"(,"right":)" + right + "}";
 }
 std::string Fn(const std::string& name, const std::string& arguments) {
     return R"({"kind":"call","name":")" + name + R"(","arguments":[)" + arguments + "]}";
-}
-// A JSON string holding `json` (for an argument such as `set`).
-std::string Quoted(const std::string& json) {
-    std::string out = "\"";
-    for (const char c : json) {
-        if (c == '"' || c == '\\') out += '\\';
-        out += c;
-    }
-    return out + "\"";
 }
 
 px::sdk::RuntimeIrOperation Assign(std::string id, std::string name, std::string expression,

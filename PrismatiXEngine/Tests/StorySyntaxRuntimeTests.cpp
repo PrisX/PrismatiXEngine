@@ -63,62 +63,6 @@ px::sdk::RuntimeIrOperation SetAffection(const int value) {
         {"value", std::to_string(value)}, {"scope", "session"}, {"type", "integer"}});
 }
 
-// Encoded expressions, as the SDK writes them.
-std::string Var(const std::string& name) { return R"({"kind":"variable","name":")" + name + R"("})"; }
-std::string Lit(const long long value) { return R"({"kind":"literal","value":)" + std::to_string(value) + "}"; }
-std::string Text(const std::string& value) { return R"({"kind":"literal","value":")" + value + R"("})"; }
-std::string Bin(const std::string& op, const std::string& left, const std::string& right) {
-    return R"({"kind":"binary","op":")" + op + R"(","left":)" + left + R"(,"right":)" + right + "}";
-}
-std::string Fn(const std::string& name, const std::string& arguments) {
-    return R"({"kind":"call","name":")" + name + R"(","arguments":[)" + arguments + "]}";
-}
-// A JSON string holding `json` (for an argument such as `set`).
-std::string Quoted(const std::string& json) {
-    std::string out = "\"";
-    for (const char c : json) {
-        if (c == '"' || c == '\\') out += '\\';
-        out += c;
-    }
-    return out + "\"";
-}
-
-px::sdk::RuntimeIrOperation Assign(std::string id, std::string name, std::string expression,
-                                   std::string scope, std::string type = {}) {
-    std::unordered_map<std::string, std::string> arguments{{"name", std::move(name)},
-        {"expression", std::move(expression)}, {"scope", std::move(scope)}};
-    if (!type.empty()) arguments["type"] = std::move(type);
-    return Operation(std::move(id), "setVariable", std::move(arguments));
-}
-
-// The SDK's lowering of [for item in list] ... [endfor]: a hidden counter
-// and the loop variable in `scope` ("local" inside a subroutine).
-std::vector<px::sdk::RuntimeIrOperation> ForLoop(const std::string& id, const std::string& item,
-                                                 const std::string& list, const std::string& scope,
-                                                 std::vector<px::sdk::RuntimeIrOperation> body) {
-    const std::string counter = "pxfor." + id;
-    const std::string top = "pxloop." + id + ".top";
-    std::vector<px::sdk::RuntimeIrOperation> operations{
-        Operation(id + "/for", "setVariable", {{"name", counter}, {"value", "0"}, {"scope", scope}, {"type", "integer"}}),
-        Operation(id + "/top", "label", {{"target", top}}),
-        Operation(id, "condition", {{"expression", Bin("less", Var(counter), Fn("count", Var(list)))}}),
-        Assign(id + "/next", counter, Bin("add", Var(counter), Lit(1)), scope, "integer"),
-        Assign(id + "/item", item, Fn("item", Var(list) + "," + Var(counter)), scope),
-    };
-    for (auto& operation : body) operations.push_back(std::move(operation));
-    operations.push_back(Operation(id + "/back", "jump", {{"target", top}}));
-    operations.push_back(Operation(id + "/endfor", "endCondition"));
-    operations.push_back(Operation(id + "/end", "label", {{"target", "pxloop." + id + ".end"}}));
-    return operations;
-}
-
-std::vector<px::sdk::RuntimeIrOperation> Join(std::vector<std::vector<px::sdk::RuntimeIrOperation>> parts) {
-    std::vector<px::sdk::RuntimeIrOperation> all;
-    for (auto& part : parts)
-        for (auto& operation : part) all.push_back(std::move(operation));
-    return all;
-}
-
 }  // namespace
 
 int main() {

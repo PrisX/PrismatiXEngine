@@ -60,7 +60,6 @@ void Check(bool condition, const char* message) {
               << "  Expected: " << message << '\n'
               << "  Actual: predicate evaluated false\n";
 }
-void Check(const px::Status& status, const char* message) { Check(static_cast<bool>(status), message); }
 
 void Run(const std::string_view name, void (*test)()) {
     g_currentTest = name;

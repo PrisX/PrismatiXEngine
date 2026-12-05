@@ -2017,7 +2017,7 @@ int main() {
         suite.Require(video != videoIndex.at("entries").end(),
                       "video fixture is present in the content index");
         const auto videoArchivePath = shardedOutput /
-            video->at("archive").get<std::string>();
+            video->at("archive").template get<std::string>();
         px::io::Archive videoArchive;
         suite.Require(videoArchive.Open(videoArchivePath.string()),
                       "video fixture archive mounts");
@@ -2094,7 +2094,7 @@ int main() {
                                  manifest.manifest.archives,
                                  [&](const auto& archive) {
                                      return archive.file ==
-                                            indexed->at("archive").get<std::string>();
+                                            indexed->at("archive").template get<std::string>();
                                  }),
                          "content index binds source fingerprint to a mounted shard",
                          input.uri);
@@ -2635,7 +2635,7 @@ int main() {
             });
         suite.Require(corrupted != currentCache.at("entries").end(),
                       "replacement output keeps the cache record");
-        const auto offset = corrupted->at("offset").get<std::uint64_t>();
+        const auto offset = corrupted->at("offset").template get<std::uint64_t>();
         {
             std::fstream previous(cachedOutput / "Content.pdx",
                                   std::ios::binary | std::ios::in | std::ios::out);
