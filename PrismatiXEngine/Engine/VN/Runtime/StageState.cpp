@@ -85,6 +85,9 @@ std::vector<Stage::SavedActor> Stage::Snapshot() const {
             CopyActorPlacement(actor, out.back());
         }
     }
+    // By name, not in the hash table's order: the same stage saves the same
+    // bytes with every standard library.
+    std::ranges::sort(out, {}, &SavedActor::name);
     return out;
 }
 
@@ -129,6 +132,7 @@ std::vector<Stage::SavedLayer> Stage::SnapshotLayers() const {
                                   layer.anchored, layer.anchorX, layer.anchorY,
                                   layer.action.request, layer.action.elapsed });
     }
+    std::ranges::sort(out, {}, &SavedLayer::name);
     return out;
 }
 

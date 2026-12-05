@@ -969,6 +969,9 @@ RuntimeSession::GameState RuntimeSession::CaptureState(const std::uint64_t playt
     state.routes = m_routes.CaptureState();
     state.timelines = m_timeline.CaptureState();
     for (const auto& [_, clip] : m_timeline.RegisteredClips()) state.animationClips.push_back(clip);
+    // In id order, not the hash table's: the same story then saves the same
+    // bytes with every standard library (MSVC's, libstdc++, libc++).
+    std::ranges::sort(state.animationClips, {}, &animation::AnimationClip::id);
     if (m_captureUIState) state.ui = m_captureUIState();
     state.playtimeMs = playtimeMs;
     return state;
