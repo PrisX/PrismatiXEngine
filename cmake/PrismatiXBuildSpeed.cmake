@@ -183,6 +183,12 @@ function(prismatix_unity_build target)
             UNITY_BUILD ON
             UNITY_BUILD_MODE BATCH
             UNITY_BUILD_BATCH_SIZE ${PRISMATIX_UNITY_BATCH_SIZE})
+        if(MSVC)
+            # A batch is several translation units in one object. With debug
+            # info embedded in the object (/Z7, the CI compiler cache) a batch
+            # of the runtime core passes COFF's 65,279-section limit (C1128).
+            target_compile_options(${target} PRIVATE /bigobj)
+        endif()
     endif()
 endfunction()
 

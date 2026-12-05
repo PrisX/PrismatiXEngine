@@ -1173,9 +1173,9 @@ int main() {
         {
             variables.SetValue("bag", px::vn::Value(px::VariantArray{}));
             std::vector<px::sdk::RuntimeIrOperation> adds;
-            for (int index = 0; index < 10'000; ++index)
-                adds.push_back(set("add" + std::to_string(index), "bag",
-                                   call("listAdd", bag + R"(,{"kind":"literal","value":)" + std::to_string(index) + "}"), "list"));
+            for (int addIndex = 0; addIndex < 10'000; ++addIndex)
+                adds.push_back(set("add" + std::to_string(addIndex), "bag",
+                                   call("listAdd", bag + R"(,{"kind":"literal","value":)" + std::to_string(addIndex) + "}"), "list"));
             const auto many = Compile(std::move(adds));
             const auto started = std::chrono::steady_clock::now();
             assert(vm.LoadCompiledProgram(many, path));
