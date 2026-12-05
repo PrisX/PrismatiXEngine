@@ -668,6 +668,9 @@ jobs:
         with:
           path: out/ci/ccache
           key: ccache-wasm-preview-6.0.5-${{ github.sha }}
+      # test-wasm-preview.mjs encodes binary Runtime IR with the built
+      # authoring SDK (packages/authoring-sdk/dist).
+      - uses: ./.github/actions/setup-js
       - name: Verify Preview artifacts
         run: |
           module="$(find out/ci/wasm-preview -type f -name 'prismatix-preview.mjs' -print -quit)"
