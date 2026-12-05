@@ -1,5 +1,6 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
+#include "Engine/Graphics/SurfaceTexture.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/VN/Runtime/Stage.h"
 #include "Engine/UI/Theme.h"
@@ -570,6 +571,48 @@ int main() {
         }
         SDL_DestroyRenderer(native);
         SDL_DestroySurface(surface);
+    });
+
+    // SDL's software renderer run-length encodes a static texture on its
+    // first draw, and a later scaled draw inside a clip rectangle lost the
+    // encoded surface's pixels (SDL_BlitSurfaceClippedScaled): the texture
+    // drew nothing from then on and its pixels leaked (LeakSanitizer).
+    suite.Run("SoftwareTexturesSurviveAScaledDrawInsideAClip", [&] {
+        SDL_Surface* target = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
+        suite.Require(target != nullptr, "target surface initializes");
+        SDL_Renderer* native = SDL_CreateSoftwareRenderer(target);
+        suite.Require(native != nullptr, "software renderer initializes");
+        SDL_Surface* image = SDL_CreateSurface(16, 16, SDL_PIXELFORMAT_RGBA32);
+        suite.Require(image != nullptr &&
+                          SDL_FillSurfaceRect(image, nullptr,
+                                              SDL_MapSurfaceRGBA(image, 230, 30, 40, 255)),
+                      "image surface initializes");
+        SDL_Texture* texture = px::graphics::CreateTextureFromSurface(native, image);
+        SDL_DestroySurface(image);
+        suite.Require(texture != nullptr, "the image uploads");
+        const auto draw = [&](const SDL_FRect& where, const SDL_Rect* clip) {
+            (void)SDL_SetRenderClipRect(native, nullptr);
+            (void)SDL_SetRenderDrawColor(native, 0, 0, 0, 255);
+            (void)SDL_RenderClear(native);
+            (void)SDL_SetRenderClipRect(native, clip);
+            (void)SDL_RenderTexture(native, texture, nullptr, &where);
+            (void)SDL_FlushRenderer(native);
+        };
+        const SDL_Rect clip{8, 8, 40, 40};
+        draw({0, 0, 16, 16}, nullptr);
+        suite.Expect(ReadPixel(target, 8, 8).r > 200, "the image draws");
+        draw({0, 0, 64, 64}, &clip);
+        suite.Expect(ReadPixel(target, 20, 20).r > 200 && ReadPixel(target, 4, 4).r < 20,
+                     "a scaled draw inside a clip rectangle draws the clipped image");
+        draw({0, 0, 16, 16}, nullptr);
+        suite.Expect(ReadPixel(target, 8, 8).r > 200,
+                     "the image still draws after a scaled draw inside a clip rectangle");
+        draw({0, 0, 64, 64}, &clip);
+        suite.Expect(ReadPixel(target, 20, 20).r > 200,
+                     "and a second scaled draw inside the clip rectangle draws it too");
+        SDL_DestroyTexture(texture);
+        SDL_DestroyRenderer(native);
+        SDL_DestroySurface(target);
     });
 
     suite.Run("ActorsLayersAndParticlesShareOneGlobalOrder", [&] {

@@ -1,4 +1,5 @@
 #include "Engine/Graphics/Screenshot.h"
+#include "Engine/Graphics/SurfaceTexture.h"
 
 #include "Engine/Support/Logger.h"
 
@@ -17,7 +18,7 @@ SDL_Texture* UploadCapturedSurface(SDL_Renderer* renderer, SDL_Surface* surface)
 #if defined(PRISMATIX_WEB_GL_EFFECTS)
     return CreateWebTextureFromSurface(renderer, surface);
 #else
-    return SDL_CreateTextureFromSurface(renderer, surface);
+    return CreateTextureFromSurface(renderer, surface);
 #endif
 }
 }

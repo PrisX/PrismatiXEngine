@@ -1,5 +1,6 @@
 // Renderer2D: text rasterising, caching, layout and drawing.
 #include "Engine/Graphics/Renderer2D.h"
+#include "Engine/Graphics/SurfaceTexture.h"
 #include "Engine/Graphics/Renderer2DInternal.h"
 #include "Engine/Graphics/WebBackend.h"
 #include "Engine/Diagnostics/FrameProfiler.h"
@@ -307,7 +308,7 @@ const Renderer2D::CachedText* Renderer2D::AcquireText(const std::string& text, c
 #if defined(PRISMATIX_WEB_GL_EFFECTS)
     entry.texture = CreateWebTextureFromSurface(m_renderer, surface);
 #else
-    entry.texture = SDL_CreateTextureFromSurface(m_renderer, surface);
+    entry.texture = CreateTextureFromSurface(m_renderer, surface);
 #endif
     const std::size_t bytes =
         static_cast<std::size_t>(surface->w) * static_cast<std::size_t>(surface->h) * 4u;

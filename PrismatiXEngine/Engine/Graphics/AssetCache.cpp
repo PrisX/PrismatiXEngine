@@ -1,4 +1,5 @@
 #include "Engine/Graphics/AssetCache.h"
+#include "Engine/Graphics/SurfaceTexture.h"
 #include "Engine/Diagnostics/FrameProfiler.h"
 
 #include "Engine/Support/Logger.h"
@@ -38,12 +39,12 @@ SDL_Texture* UploadSurface(SDL_Renderer* renderer, SDL_Surface* surface) {
         !SDL_ISPIXELFORMAT_INDEXED(surface->format) &&
         !SDL_ISPIXELFORMAT_FOURCC(surface->format)) {
         if (SDL_Surface* opaque = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32)) {
-            SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, opaque);
+            SDL_Texture* texture = CreateTextureFromSurface(renderer, opaque);
             SDL_DestroySurface(opaque);
             if (texture) return texture;
         }
     }
-    return SDL_CreateTextureFromSurface(renderer, surface);
+    return CreateTextureFromSurface(renderer, surface);
 #endif
 }
 

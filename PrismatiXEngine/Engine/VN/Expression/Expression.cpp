@@ -204,7 +204,7 @@ std::optional<std::string> KeyText(const Value& value) {
 // A call's argument values. A variable argument is read where it is stored,
 // not copied: count(L) and item(L, i) in a [for] over a long list would
 // otherwise copy the whole list on every pass.
-struct Operand {
+struct EvaluatedOperand {
     const Value* borrowed = nullptr;
     Value owned;
     [[nodiscard]] const Value& Get() const { return borrowed ? *borrowed : owned; }
@@ -212,12 +212,12 @@ struct Operand {
 
 class Arguments {
 public:
-    explicit Arguments(const std::vector<Operand>& values) : m_values(values) {}
+    explicit Arguments(const std::vector<EvaluatedOperand>& values) : m_values(values) {}
     [[nodiscard]] const Value& operator[](const std::size_t index) const { return m_values[index].Get(); }
     [[nodiscard]] std::size_t size() const { return m_values.size(); }
 
 private:
-    const std::vector<Operand>& m_values;
+    const std::vector<EvaluatedOperand>& m_values;
 };
 
 Result<Value> CollectionCall(const std::string& function, const Arguments& arguments,
@@ -576,7 +576,7 @@ bool IsExpressionFunction(const std::string_view name) {
 namespace {
 // Evaluates `expression` into `out`; a variable is borrowed, not copied.
 Result<Value> EvaluateOperand(const Expression& expression, const VariableResolver& variables,
-                              const ExpressionFunctions* functions, Operand& out) {
+                              const ExpressionFunctions* functions, EvaluatedOperand& out) {
     if (expression.kind == ExpressionKind::Variable) {
         if (const Value* value = variables(expression.variable)) {
             out.borrowed = value;
@@ -607,7 +607,7 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
     }
     if (expression.kind == ExpressionKind::Call) {
         // Arguments left to right, then the call: draws happen in that order.
-        std::vector<Operand> values(expression.arguments.size());
+        std::vector<EvaluatedOperand> values(expression.arguments.size());
         for (std::size_t index = 0; index < expression.arguments.size(); ++index) {
             const auto& argument = expression.arguments[index];
             if (!argument) {
@@ -627,7 +627,7 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
         return Result<Value>::Failure(
             ExpressionError("PXEXPR7204", "Expression is missing its left operand"));
     }
-    Operand left;
+    EvaluatedOperand left;
     if (auto evaluated = EvaluateOperand(*expression.left, variables, functions, left); !evaluated)
         return evaluated;
     if (expression.kind == ExpressionKind::Unary) {
@@ -665,7 +665,7 @@ Result<Value> EvaluateExpression(const Expression& expression, const VariableRes
         return Result<Value>::Failure(
             ExpressionError("PXEXPR7206", "Expression is missing its right operand"));
     }
-    Operand right;
+    EvaluatedOperand right;
     if (auto evaluated = EvaluateOperand(*expression.right, variables, functions, right); !evaluated)
         return evaluated;
     if (expression.op == ExpressionOperator::And || expression.op == ExpressionOperator::Or) {

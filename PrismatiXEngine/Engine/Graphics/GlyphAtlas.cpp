@@ -1,4 +1,5 @@
 #include "Engine/Graphics/GlyphAtlas.h"
+#include "Engine/Graphics/SurfaceTexture.h"
 
 #include "Engine/Diagnostics/FrameProfiler.h"
 
@@ -62,7 +63,7 @@ std::size_t GlyphAtlas::UsedBytes() const {
 bool GlyphAtlas::CreatePage() {
     if (!m_renderer) return false;
     SDL_Texture* texture = SDL_CreateTexture(m_renderer, static_cast<SDL_PixelFormat>(m_format),
-                                             SDL_TEXTUREACCESS_STATIC, kPageSize, kPageSize);
+                                             UploadedTextureAccess(m_renderer), kPageSize, kPageSize);
     if (!texture) return false;
     (void)SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     (void)SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
