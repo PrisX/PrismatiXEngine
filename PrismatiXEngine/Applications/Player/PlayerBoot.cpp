@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <format>
+#include <fmt/format.h>
 #include <fstream>
 #include <filesystem>
 #include <optional>
@@ -69,7 +69,7 @@ void PlayerApp::FinishBootTimeline() {
     for (const auto& mark : m_bootTimeline) {
         const double ms = mark.ms - base;
         timeline.push_back({{"step", mark.step}, {"ms", std::lround(ms * 10.0) / 10.0}});
-        line += std::format(" {}={:.0f}(+{:.0f})", mark.step, ms, mark.ms - previous);
+        line += fmt::format(" {}={:.0f}(+{:.0f})", mark.step, ms, mark.ms - previous);
         previous = mark.ms;
     }
     PX_LOG_INFO("Player {} timeline ms since {}:{}", base > 0 ? "reload" : "boot",

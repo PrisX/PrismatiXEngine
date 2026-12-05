@@ -17,7 +17,7 @@
 #include <array>
 #include <cstdio>
 #include <filesystem>
-#include <format>
+#include <fmt/format.h>
 #include <fstream>
 #include <map>
 
@@ -104,7 +104,7 @@ std::string Fnv1a64(const std::string_view text) {
         hash ^= byte;
         hash *= 0x100000001b3ull;
     }
-    return std::format("{:016x}", hash);
+    return fmt::format("{:016x}", hash);
 }
 
 // A Story project compiles scene `s` to the label pxscene.entry.<hash> and its
@@ -766,10 +766,10 @@ struct QaOps {
                     if (!app.m_session->Routes().CurrentModalRoute().empty()) return std::nullopt;
                     auto& vm = app.m_session->VM();
                     if (vm.State() == vn::VMState::Finished || vm.State() == vn::VMState::Idle)
-                        Fail("PXQA1013", std::format("the story ended after {} line(s) and the "
+                        Fail("PXQA1013", fmt::format("the story ended after {} line(s) and the "
                                                      "condition does not hold", *lines));
                     if (vm.State() == vn::VMState::WaitingChoice)
-                        Fail("PXQA1013", std::format("a choice is waiting after {} line(s) and the "
+                        Fail("PXQA1013", fmt::format("a choice is waiting after {} line(s) and the "
                                                      "condition does not hold; choose first", *lines));
                     // A few lines per frame, checking the condition after
                     // each so a matching line is never clicked past.
@@ -777,7 +777,7 @@ struct QaOps {
                         const auto state = vm.State();
                         if (state != vn::VMState::WaitingClick && state != vn::VMState::WaitingTimer) break;
                         if (++*lines > maxLines)
-                            Fail("PXQA1013", std::format("the condition did not hold within {} lines",
+                            Fail("PXQA1013", fmt::format("the condition did not hold within {} lines",
                                                          maxLines));
                         if (state == vn::VMState::WaitingClick && !app.m_session->Dialogue().Finished())
                             app.m_session->Dialogue().ShowAll();
@@ -799,9 +799,9 @@ struct QaOps {
             if (app.m_session->VM().State() != vn::VMState::WaitingChoice)
                 Fail("PXQA1013", "no choice is waiting");
             if (index < 0 || static_cast<std::size_t>(index) >= choices.size())
-                Fail("PXQA1001", std::format("choice {} is outside 0..{}", index, choices.size() - 1));
+                Fail("PXQA1001", fmt::format("choice {} is outside 0..{}", index, choices.size() - 1));
             if (choices[static_cast<std::size_t>(index)].disabled)
-                Fail("PXQA1013", std::format("choice {} is greyed out", index));
+                Fail("PXQA1013", fmt::format("choice {} is greyed out", index));
             const std::string text = choices[static_cast<std::size_t>(index)].text;
             // The presented choice button first, like a click; the script
             // service when the HUD has not laid the choices out.
@@ -816,12 +816,12 @@ struct QaOps {
             // A batch is one frame: save its state at once, without a
             // thumbnail (the frame is not drawn yet).
             if (!pending) {
-                if (!app.SaveSlot(slot, {})) Fail("PXQA1014", std::format("slot {} was not saved", slot));
+                if (!app.SaveSlot(slot, {})) Fail("PXQA1014", fmt::format("slot {} was not saved", slot));
                 return Json::object();
             }
             if (app.m_qa->stageRendered) Fail("PXQA1014", "another save is waiting for its frame");
             auto snapshot = app.MakeSnapshot(/*includeBacklog=*/true);
-            if (!snapshot) Fail("PXQA1014", std::format("slot {} has no state to save", slot));
+            if (!snapshot) Fail("PXQA1014", fmt::format("slot {} has no state to save", slot));
             auto written = std::make_shared<std::optional<bool>>();
             app.m_qa->stageRendered = [&app, slot, written,
                                        state = std::make_shared<progress::SaveSnapshot>(
@@ -834,7 +834,7 @@ struct QaOps {
                 .deadline = now + 10'000,
                 .poll = [written, slot]() -> std::optional<Json> {
                     if (!*written) return std::nullopt;
-                    if (!**written) Fail("PXQA1014", std::format("slot {} was not saved", slot));
+                    if (!**written) Fail("PXQA1014", fmt::format("slot {} was not saved", slot));
                     return Json{{"thumbnail", true}};
                 },
                 .timeoutMessage = "no Stage frame was drawn to save with"};
@@ -842,7 +842,7 @@ struct QaOps {
         }
         if (op == "load") {
             const int slot = Integer(request, "slot");
-            if (!app.LoadSlot(slot)) Fail("PXQA1014", std::format("slot {} was not loaded", slot));
+            if (!app.LoadSlot(slot)) Fail("PXQA1014", fmt::format("slot {} was not loaded", slot));
             return Json::object();
         }
         if (op == "setting") {
@@ -937,7 +937,7 @@ struct QaOps {
                 const auto summary = graphics::CaptureFrameSummary(renderer);
                 Json captured{{"width", width}, {"height", height},
                               {"sampledColors", summary.sampledColors},
-                              {"hash", std::format("{:016x}", summary.hash)},
+                              {"hash", fmt::format("{:016x}", summary.hash)},
                               {"valid", summary.Valid()}};
                 if (!path.empty()) {
                     const auto png = graphics::CaptureThumbnailPng(renderer, width, height);
@@ -981,7 +981,7 @@ struct QaOps {
                         const Json now = State(app, false);
                         std::string busy;
                         for (const auto& [reason, flag] : now["busy"].items()) busy += (busy.empty() ? "" : ",") + reason;
-                        throw QaError{"PXQA1100", std::format(
+                        throw QaError{"PXQA1100", fmt::format(
                             "timed out: {} (appState={} route={} modal={} ui={} vm={} busy=[{}])",
                             pending.timeoutMessage, now["appState"].get<std::string>(),
                             now["route"].get<std::string>(), now["modal"].get<std::string>(),

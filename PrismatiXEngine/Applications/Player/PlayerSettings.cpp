@@ -33,7 +33,6 @@
 #include <ctime>
 #include <fstream>
 #include <filesystem>
-#include <format>
 #include <iterator>
 #include <limits>
 #include <optional>

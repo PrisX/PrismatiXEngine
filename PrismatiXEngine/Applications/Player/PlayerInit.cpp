@@ -25,7 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <format>
+#include <fmt/format.h>
 #include <limits>
 #include <optional>
 #include <set>
@@ -1175,7 +1175,7 @@ bool PlayerApp::DefineUiDataModel() {
         }
     }
     for (int number = 1; number <= 24; ++number) {
-        const std::string id = std::format("scene{:02}", number);
+        const std::string id = fmt::format("scene{:02}", number);
         if (const Status defined =
                 m_ui.DefineUiData("sceneUnlocked." + id, Variant(m_profile.SceneUnlocked(id)));
             !defined) {
