@@ -49,6 +49,19 @@ foreach(_required PX_PLATFORM PX_EXECUTABLES PX_PLAYER PX_SHARE PX_VCPKG_INSTALL
     endif()
 endforeach()
 
+# `cmake --install --prefix out/ci/runtime` hands the install step a relative
+# prefix. Paths from it are made absolute against the working directory:
+# file(GET_RUNTIME_DEPENDENCIES) resolves @loader_path and $ORIGIN from the
+# executable's own path and refuses a relative result.
+foreach(_path_variable PX_EXECUTABLES PX_PLAYER PX_SHARE PX_BIN)
+    set(_absolute)
+    foreach(_path IN LISTS ${_path_variable})
+        get_filename_component(_path "${_path}" ABSOLUTE)
+        list(APPEND _absolute "${_path}")
+    endforeach()
+    set(${_path_variable} "${_absolute}")
+endforeach()
+
 set(_triplet_root "${PX_VCPKG_INSTALLED}/${PX_TRIPLET}")
 if(PX_PLATFORM STREQUAL "windows")
     if(NOT PX_DUMPBIN)
