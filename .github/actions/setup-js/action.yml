@@ -27,9 +27,19 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
     # pnpm at the version package.json pins, through Node's Corepack.
+    # Corepack downloads the pinned pnpm from the npm registry, which now and
+    # then refuses a request (HTTP 403 or 5xx); a few attempts with a pause
+    # ride that out instead of failing the job on the next pnpm command.
     - name: Enable pnpm
       shell: bash
-      run: corepack enable pnpm
+      run: |
+        corepack enable pnpm
+        for attempt in 1 2 3 4; do
+          if corepack install; then exit 0; fi
+          echo "::warning::corepack could not download pnpm (attempt $attempt of 4)"
+          sleep $((attempt * 20))
+        done
+        exit 1
     - name: Locate the pnpm store
       id: pnpm-store
       shell: bash
