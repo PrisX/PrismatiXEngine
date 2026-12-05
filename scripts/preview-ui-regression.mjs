@@ -17,7 +17,7 @@ manifest.uiEntryPoints = {}; manifest.extensions = [];
 await writeFile(join(root,'project.pxproject'), JSON.stringify(manifest));
 await mkdir(join(root,'Content/Localization'),{recursive:true});
 await mkdir(join(root,'Content/Fonts'),{recursive:true});
-await cp(join(repo,'packages/cli/templates/minimal/Content/Fonts/NotoSansTC-Bold.ttf'),join(root,'Content/Fonts/NotoSansTC-Bold.ttf'));
+await cp(join(repo,'Resources/Fonts/NotoSansTC-Bold.ttf'),join(root,'Content/Fonts/NotoSansTC-Bold.ttf'));
 await writeFile(join(root,'Content/Localization/en.json'),JSON.stringify({format:'PrismatiXLocale',schemaRevision:1,locale:'en',strings:{},fontChain:['Content/Fonts/NotoSansTC-Bold.ttf']}));
 let transcript = '', errors = '', sequence = 0;
 function session() {
@@ -67,9 +67,9 @@ async function boot(s) {
 let active;
 try {
   active=session(); const title=await boot(active);
-  await active.activate(title,'開始遊戲');
+  await active.activate(title,'New Game');
   const initial=await active.route('hud');
-  await active.activate(initial,'SAVE');
+  await active.activate(initial,'Save');
   const save=await active.route('save');
   await delay(180); assert.equal((await active.request('capture')).uiRoute,'save','save modal survives frames');
   await active.activate(save,'#1  Preview checkpoint 1'); await active.route('hud');
@@ -78,7 +78,7 @@ try {
   let changed=await active.request('capture');
   if(changed.choiceCount>0) {await active.request('selectChoice',{index:0});await delay(50);changed=await active.request('capture');}
   assert.notEqual(changed.sourceId,initial.sourceId,'story progressed after save');
-  await active.activate(changed,'LOAD');
+  await active.activate(changed,'Load');
   const load=await active.route('load');
   await delay(180);assert.equal((await active.request('capture')).uiRoute,'load','load modal survives frames');
   await active.activate(load,'#1  Preview checkpoint 1');
@@ -89,15 +89,15 @@ try {
   await writeFile(join(root,'rebuilt.pxir'),JSON.stringify(rebuilt));
   await active.request('applyRuntimeIr',{projectRoot:root,revision:2,committedRevision:2,irPath:'rebuilt.pxir'});
   await active.request('play');
-  await active.activate(await active.route('hud'),'LOAD');
+  await active.activate(await active.route('hud'),'Load');
   const rebuiltLoad = await active.route('load');
   const rebuiltSlots = rebuiltLoad.uiControls.filter(c=>c.text?.includes('Preview checkpoint'));
   assert.equal(rebuiltSlots.length,4);
   assert.ok(rebuiltSlots.every(c=>!c.enabled),'structural rebuild clears Preview slots');
   await active.request('shutdown',{documentId:'',revision:0});active.child.stdin.end();
   active=session();await boot(active);
-  const title2=await active.request('capture');await active.activate(title2,'開始遊戲');
-  await active.activate(await active.route('hud'),'LOAD');
+  const title2=await active.request('capture');await active.activate(title2,'New Game');
+  await active.activate(await active.route('hud'),'Load');
   const empty=await active.route('load');
   const slots=empty.uiControls.filter(c=>c.text?.includes('Preview checkpoint'));
   assert.equal(slots.length,4);assert.ok(slots.every(c=>!c.enabled),'new Host has no persistent Preview slots');
