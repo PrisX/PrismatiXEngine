@@ -586,13 +586,14 @@ function(prismatix_add_player target qa_hooks)
     # compilers (SDL_shadercross, dxcompiler), which it never calls. Keep only
     # the libraries it uses in every configuration: MSVC drops unreferenced
     # imports only with /OPT:REF (off by default in Debug and RelWithDebInfo),
-    # an ELF link records every shared library it is given unless --as-needed,
-    # and a Mach-O link every dylib unless -dead_strip_dylibs.
+    # and an ELF link records every shared library it is given unless
+    # --as-needed. On macOS the shader compilers are static libraries (no
+    # DXC), so nothing is to drop; -dead_strip_dylibs also dropped libavcodec
+    # and libavutil from the Player's load commands, and the LGPL check
+    # (scripts/check-lgpl-linkage.mjs) requires the Player to load each.
     if(MSVC)
         target_link_options(${target} PRIVATE /OPT:REF /INCREMENTAL:NO)
-    elseif(APPLE AND NOT IOS)
-        target_link_options(${target} PRIVATE LINKER:-dead_strip_dylibs)
-    elseif(UNIX AND NOT ANDROID)
+    elseif(UNIX AND NOT APPLE AND NOT ANDROID)
         target_link_options(${target} PRIVATE LINKER:--as-needed)
     endif()
     if(WIN32)
