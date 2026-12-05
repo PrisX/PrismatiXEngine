@@ -55,10 +55,15 @@ runs:
         case "$RUNNER_OS" in
           Linux)
             # mesa-vulkan-drivers (.github/scripts/install-linux-dependencies.sh)
-            # installs lvp_icd.<arch>.json; only lavapipe is offered to Vulkan.
-            icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd.*.json' -print -quit 2>/dev/null || true)"
+            # installs lavapipe's ICD as lvp_icd.<arch>.json or, in some Mesa
+            # packages, lvp_icd.json; only lavapipe is offered to Vulkan.
+            icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit 2>/dev/null || true)"
             if [[ -z "$icd" ]]; then
-              echo "::error::Mesa lavapipe is not installed (no /usr/share/vulkan/icd.d/lvp_icd.*.json)"
+              echo "Vulkan ICDs installed:"
+              ls -l /usr/share/vulkan/icd.d 2>&1 || true
+              dpkg -L mesa-vulkan-drivers 2>/dev/null | grep -Ei 'icd|lvp' || true
+              find /usr /etc -name '*lvp*' 2>/dev/null | head -20 || true
+              echo "::error::Mesa lavapipe is not installed (no /usr/share/vulkan/icd.d/lvp_icd*.json)"
               exit 1
             fi
             {
