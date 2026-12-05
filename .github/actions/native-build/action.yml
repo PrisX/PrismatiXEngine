@@ -67,6 +67,12 @@ runs:
       if: runner.os == 'macOS'
       shell: bash
       run: brew install autoconf automake libtool nasm pkg-config
+    # The build is never a cross build (checked below), so the host triplet
+    # is the target triplet. sdl3-shadercross is a host dependency
+    # (vcpkg.json) whose library the Packager links: with vcpkg's default
+    # host triplet (x64-linux for an x64-linux-prismatix target) it would be
+    # installed beside the wrong triplet and find_package(SDL3_shadercross)
+    # would fail.
     - name: Check the runner architecture matches the triplet
       shell: bash
       run: |
@@ -133,13 +139,14 @@ runs:
       shell: bash
       run: >-
         "$VCPKG_ROOT/vcpkg" install --triplet "${{ inputs.triplet }}"
+        --host-triplet "${{ inputs.triplet }}"
         --x-install-root="${{ github.workspace }}/${{ inputs.vcpkg-install-root }}"
     - name: Resolve dependencies
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
         $installRoot = Join-Path $env:GITHUB_WORKSPACE "${{ inputs.vcpkg-install-root }}"
-        & "$env:VCPKG_ROOT/vcpkg.exe" install --triplet "${{ inputs.triplet }}" "--x-install-root=$installRoot"
+        & "$env:VCPKG_ROOT/vcpkg.exe" install --triplet "${{ inputs.triplet }}" --host-triplet "${{ inputs.triplet }}" "--x-install-root=$installRoot"
         if ($LASTEXITCODE -ne 0) { throw "vcpkg dependency resolution failed" }
     # Saved right after the install, even if the install itself failed: the
     # ports that did build are kept. Nothing is saved when every port came
@@ -266,6 +273,7 @@ runs:
           "${compilers[@]}" \
           -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
           -DVCPKG_TARGET_TRIPLET="${{ inputs.triplet }}" \
+          -DVCPKG_HOST_TRIPLET="${{ inputs.triplet }}" \
           -DVCPKG_INSTALLED_DIR="${{ github.workspace }}/${{ inputs.vcpkg-install-root }}" \
           -DBUILD_TESTING=ON \
           -DPRISMATIX_ENABLE_SANITIZERS="${{ inputs.sanitizers }}" \
@@ -304,6 +312,7 @@ runs:
           @compilers `
           "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
           "-DVCPKG_TARGET_TRIPLET=${{ inputs.triplet }}" `
+          "-DVCPKG_HOST_TRIPLET=${{ inputs.triplet }}" `
           "-DVCPKG_INSTALLED_DIR=$env:GITHUB_WORKSPACE/${{ inputs.vcpkg-install-root }}" `
           -DBUILD_TESTING=ON `
           "-DPRISMATIX_ENABLE_SANITIZERS=${{ inputs.sanitizers }}" `
