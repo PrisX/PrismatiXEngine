@@ -181,10 +181,14 @@ endif()
 # std::stop_token as experimental. -fexperimental-library enables them and
 # links libc++experimental.a (the NDK's, or the Xcode toolchain's); both are
 # header-level facilities used only inside our own binaries, so the unstable
-# ABI never crosses a library boundary.
+# ABI never crosses a library boundary. Xcode ships libc++experimental.a for
+# macOS only: an iOS link given the flag fails ("library 'c++experimental'
+# not found"), and jthread and stop_token need nothing from it.
 if(ANDROID OR APPLE)
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-fexperimental-library>")
-    add_link_options(-fexperimental-library)
+    if(NOT IOS)
+        add_link_options(-fexperimental-library)
+    endif()
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
