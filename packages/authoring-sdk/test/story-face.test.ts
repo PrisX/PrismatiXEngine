@@ -35,7 +35,7 @@ function compile(source: string, withPortraits = true) {
 }
 
 test("[face] lists, per body, the expression that shows the face", () => {
-  const result = compile("[show 藍 z1e0700_e0022 center]\n[face 藍 e0023]\n[face aix z1e0000_e0022 transition=false]\n");
+  const result = compile("[show 藍 z1e0700_e0022 center]\n[face 藍 e0023]\n[face aix z1e0000_e0022 transition=none]\n");
   assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
   const [, byStem, byExpression] = result.runtimeIr!.operations;
   assert.equal(byStem!.kind, "showCharacter");
@@ -47,7 +47,7 @@ test("[face] lists, per body, the expression that shows the face", () => {
   // Naming an expression uses its face on whatever body is on stage.
   assert.deepEqual(JSON.parse(byExpression!.arguments.faces!).map((entry: {sprite: string}) => entry.sprite),
     [`asset:${uuid(200)}`, `asset:${uuid(202)}`, `asset:${uuid(204)}`]);
-  assert.equal(byExpression!.arguments.transition, "false");
+  assert.equal(byExpression!.arguments.transition, "none");
   assert.ok(result.resourceDependencies!.includes("Assets/Portraits/aix/z2e0100_e0022.pxportrait"));
 });
 
@@ -57,7 +57,7 @@ test("[face] mistakes are reported", () => {
   assert.deepEqual(codes("[face 藍]"), ["PXSTORY1260"]);
   assert.deepEqual(codes("[face nobody e0023]"), ["PXSTORY1113"]);
   assert.deepEqual(codes("[face 藍 e9999]"), ["PXSTORY1262"]);
-  assert.deepEqual(codes("[face 藍 e0023 transition=slow]"), ["PXSTORY1145"]);
+  assert.deepEqual(codes("[face 藍 e0023 transition=slow]"), ["PXSTORY1285"]);
   assert.deepEqual(codes("[face 藍 e0023]", false), ["PXSTORY1261"]);
 });
 

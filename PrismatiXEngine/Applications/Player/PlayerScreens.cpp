@@ -9,6 +9,8 @@
 #include "Engine/UI/Layout.h"
 #include "Engine/UI/Widgets.h"
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -194,6 +196,26 @@ void PlayerApp::FinishRouteVisualPreload(const std::string_view route) {
 }
 
 void PlayerApp::UpdateRouteVisualPreload() {
+    // A transition into the game reveals the Stage: it starts once the
+    // Stage's pictures are decoded, never revealing one partway through.
+    auto& renderer = m_runtime.Renderer();
+    if (m_stageHoldEffect != 0) {
+        constexpr std::uint64_t kMaxHoldNs = 3'000'000'000ull;
+        if (!renderer.ScreenEffectPlaying(m_stageHoldEffect) || m_session->Stage().IncomingImagesSettled() ||
+            SDL_GetTicksNS() - m_stageHoldSinceNs >= kMaxHoldNs) {
+            if (!m_routePreloadBatch || m_routePreloadEffect != m_stageHoldEffect)
+                (void)renderer.PauseScreenEffect(m_stageHoldEffect, false);
+            m_stageHoldEffect = 0;
+        }
+    } else if (const auto& transition = m_session->Routes().ActiveTransition();
+               transition && m_appState == AppState::Game && renderer.ScreenEffectPlaying(transition->handle)) {
+        const auto active = renderer.ActiveScreenEffect();
+        if (active && active->handle == transition->handle && active->elapsedSeconds <= 0.0f &&
+            !m_session->Stage().IncomingImagesSettled() && renderer.PauseScreenEffect(transition->handle, true)) {
+            m_stageHoldEffect = transition->handle;
+            m_stageHoldSinceNs = SDL_GetTicksNS();
+        }
+    }
     if (!m_routePreloadBatch) return;
     if ((m_routePreloadEffect &&
          !m_runtime.Renderer().ScreenEffectPlaying(m_routePreloadEffect)) ||
@@ -207,7 +229,7 @@ void PlayerApp::UpdateRouteVisualPreload() {
     }
     const auto progress = m_runtime.Assets().TexturePreloadProgress(m_routePreloadBatch);
     if (progress.valid && !progress.Finished()) return;
-    if (m_routePreloadEffect)
+    if (m_routePreloadEffect && m_routePreloadEffect != m_stageHoldEffect)
         (void)m_runtime.Renderer().PauseScreenEffect(m_routePreloadEffect, false);
     if (m_routePreloadHold) m_runtime.Renderer().EndPresentationHold();
     PX_LOG_INFO("Player route visuals ready loaded={} failed={}",

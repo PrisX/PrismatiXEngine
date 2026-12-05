@@ -15,6 +15,35 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Transitions: `dissolve`, `fade` through a colour (`color=`, `hold=`),
+  `slide-` and `push-left/right/up/down`, `wipe-left/right/up/down`, `wipe`
+  through a rule image (`rule=`, `softness=`, `reverse=`), `pixellate` and
+  `none`, on `[transition]` and on `[bg]`, `[show]`, `[hide]` and `[face]`
+  (`transition=`). Every Player carries seven original CC0 rule images
+  (`horizontal`, `vertical`, `diagonal`, `iris`, `blinds`, `checker`, `noise`,
+  made by `scripts/generate-rule-images.mjs`). `[transition.default]` sets
+  what later `[bg]` lines use. They run on every graphics tier, web basic
+  included; skipping finishes them; a save made during one loads the finished
+  picture.
+- Positions: `far-left`, `left`, `center-left`, `center`, `center-right`,
+  `right`, `far-right`, `offstage-left`, `offstage-right`, placed by the
+  character's `stage.anchor`. Characters shown without a position share the
+  stage evenly and make room when others come and go (`[arrange off]` /
+  `[arrange on]`); `z=` and `flip=` on `[show]`; `[move name position]` with
+  `duration=` and `ease=`. Saves and rollback keep moves in progress.
+- Music: `[bgm intro then loop]` plays tracks back to back with no gap;
+  loop points from `LOOPSTART`/`LOOPEND`/`LOOPLENGTH` comments (Ogg Vorbis,
+  Opus, FLAC) or a WAV `smpl` loop, or `loop-start=`/`loop-end=` on the line,
+  sample-accurate; `[bgm.queue]`, `[bgm.queue.clear]`, `[bgm.next]`,
+  `[bgm.pause]`, `[bgm.resume]`. Saves keep the queue, loop points and pause;
+  a loaded save starts an intro over or the loop from its start, and rollback
+  returns to the exact sample. Distribution transcoding keeps music with loop
+  points as authored.
+- Typed macro parameters (`name:text`, `number`, `flag`, `character`,
+  `position`, `transition`, an asset kind, or `a|b|c`): a wrong call is
+  `PXSTORY1198` whose hint is the corrected call. The comment above `[macro]`
+  is its description, and `storyCommandSchema(commands, {macros})` lists
+  author-defined commands for editors (`collectStoryMacros`).
 - Every diagnostic says what to type. Each `PXSTORY`, `PXBUILD` and `PXCLI`
   code has a hint in a catalogue (`diagnosticHints` from
   `@prismatix/authoring-sdk/diagnostic-hints`; the CLI's own codes in the
@@ -709,6 +738,24 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- A whole-screen transition (and the fade into the game after a jump or a
+  load) starts once every new picture is decoded and uploaded, showing the
+  frame before the change until then, and advances on real time: a slow
+  frame is one larger step, not a pause that also makes it end late. Before,
+  a cold 4K background let a push run on the old picture for 150 ms and then
+  pop in. Without worker threads (the WASM preview) read-ahead decoding waits
+  for a running transition to end instead of stalling it.
+- The QA Player's `frames` request records per-frame times, phases, notes
+  (decode, upload, rule build, audio start, saves) and the transition drawn.
+- `transition=false` is `transition=none`; `[show]` takes any transition
+  style (`transition=auto` stays for faces). `[move]` takes the position as
+  its second word and moves over `duration=` (600 ms) with `ease=`; a
+  `[move]` of 0 ms is instant.
+- Characters shown without a position are arranged instead of all going to
+  the centre. The Ren'Py and KAG importers write `center` where those engines
+  would, and map `fade`, `Fade`, `pixellate`, `wipe*`, `slide*`, `push*`,
+  `iris*`, `ImageDissolve` and KAG `universal`/`scroll` to the new styles
+  instead of approximating them; `pos=lc`/`rc` become `center-left`/`right`.
 - A default written with a decimal point is a number: `[var speed=1.0]`, a
   subroutine parameter `rate=0.0` and `[local]` take fractions (they were
   integers).
@@ -947,6 +994,9 @@ The packages always carry the same version and pin each other exactly.
 
 ### Removed
 
+- `vague=` (use `softness=`, 0–1), `rule=` on `[bg]` without
+  `transition=wipe`, and `[bgm intro=]` (write `[bgm intro then loop]`). The
+  importers no longer generate rule images.
 - `prismatix create-patch` and `apply-patch`, the whole-file update bundle:
   both fail with "was removed; use create-overlay" in this release line.
 - Overlay update chains: `create-overlay --updates-dir` and

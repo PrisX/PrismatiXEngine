@@ -171,15 +171,17 @@ ScreenEffectHandle Renderer2D::PlayScreenEffect(const std::string_view id,
 }
 
 ScreenEffectHandle Renderer2D::PlayRuleScreenTransition(
-    const std::string& rulePath, const float durationSeconds, const int vague) {
+    const std::string& rulePath, const float durationSeconds, const int vague, const bool reverse) {
     if (!std::isfinite(durationSeconds) || durationSeconds <= 0.0f ||
         m_logicalW <= 0 || m_logicalH <= 0)
         return PlayScreenEffect("crossfade", durationSeconds);
     const int width = m_logicalW;
     const int height = m_logicalH;
-    if (!m_ruleScreen || m_ruleScreen->path != rulePath ||
+    if (!m_ruleScreen || m_ruleScreen->path != rulePath || m_ruleScreen->reverse != reverse ||
         m_ruleScreen->width != width || m_ruleScreen->height != height) {
-        SDL_Surface* rule = m_assets.LoadSurface(rulePath);
+        if (diag::FrameProfiler::Instance().Enabled())
+            diag::FrameProfiler::Instance().Note("rule-build:" + rulePath);
+        SDL_Surface* rule = LoadRuleSurface(rulePath);
         if (!rule) return PlayScreenEffect("crossfade", durationSeconds);
         SDL_Surface* scaled = rule->w == width && rule->h == height
             ? rule : SDL_ScaleSurface(rule, width, height, SDL_SCALEMODE_LINEAR);
@@ -187,6 +189,7 @@ ScreenEffectHandle Renderer2D::PlayRuleScreenTransition(
         if (!scaled) return PlayScreenEffect("crossfade", durationSeconds);
         RuleScreenTransition built;
         built.path = rulePath;
+        built.reverse = reverse;
         built.width = width;
         built.height = height;
         built.values.resize(static_cast<std::size_t>(width) * height);
@@ -199,7 +202,8 @@ ScreenEffectHandle Renderer2D::PlayRuleScreenTransition(
             std::uint8_t* out = built.values.data() + static_cast<std::size_t>(row) * width;
             std::uint8_t low = 255, high = 0;
             for (int col = 0; col < width; ++col) {
-                const std::uint8_t value = line[col * 4];  // R of RGBA32
+                // R of RGBA32; reversed, light parts change first.
+                const std::uint8_t value = reverse ? static_cast<std::uint8_t>(255 - line[col * 4]) : line[col * 4];
                 out[col] = value;
                 low = std::min(low, value);
                 high = std::max(high, value);
@@ -298,7 +302,8 @@ void Renderer2D::RenderRuleScreenTransition(const float progress) {
 void Renderer2D::DestroyRuleScreenTargets() {
     if (m_ruleScreenMask) SDL_DestroyTexture(m_ruleScreenMask);
     if (m_ruleScreenMasked) SDL_DestroyTexture(m_ruleScreenMasked);
-    m_ruleScreenMask = m_ruleScreenMasked = nullptr;
+    if (m_pixellateTarget) SDL_DestroyTexture(m_pixellateTarget);
+    m_ruleScreenMask = m_ruleScreenMasked = m_pixellateTarget = nullptr;
     m_ruleScreen.reset();
 }
 
@@ -400,6 +405,7 @@ void Renderer2D::PresentScreenFrame() {
         (operation == "fade" || operation == "crossfade" ||
          operation == "slide-left" || operation == "slide-right"))
         progress = progress * progress * (3.0f - 2.0f * progress);
+    diag::FrameProfiler::Instance().MarkTransition(m_activeScreenEffect->effect, progress);
     RenderScreenEffect(definition->second, progress);
 }
 
@@ -428,10 +434,22 @@ void Renderer2D::RenderScreenEffect(const ScreenEffectDefinition& definition,
         return;
     }
     if (definition.operation == "fade") {
-        if (progress < 0.5f)
-            drawAlpha(m_outgoingTarget, 1.0f - progress * 2.0f, viewport);
-        else
-            drawAlpha(m_frameTarget, progress * 2.0f - 1.0f, viewport);
+        // Out to the colour, hold on it, in from it (black and no hold
+        // unless a Story transition says otherwise).
+        const Color color = m_activeScreenEffect ? m_activeScreenEffect->color : Color{0, 0, 0, 255};
+        const float hold = m_activeScreenEffect ? m_activeScreenEffect->holdFraction : 0.0f;
+        const float half = (1.0f - hold) * 0.5f;
+        SDL_SetRenderDrawColor(m_renderer, color.r, color.g, color.b, 255);
+        SDL_RenderFillRect(m_renderer, &viewport);
+        if (progress < half)
+            drawAlpha(m_outgoingTarget, 1.0f - progress / std::max(0.0001f, half), viewport);
+        else if (progress > half + hold)
+            drawAlpha(m_frameTarget, (progress - half - hold) / std::max(0.0001f, half), viewport);
+        return;
+    }
+    if (definition.operation == "slide" || definition.operation == "push" ||
+        definition.operation == "pixellate") {
+        RenderStoryTransition(definition.operation, progress);
         return;
     }
     if (definition.operation == "crossfade") {

@@ -153,12 +153,12 @@ test("aligned sidecar sync preserves repeated show commands after a proven argum
   assert.equal(converted.valid, true);
   const changed = converted.source!.replace(
     "[show character=hero asset=Assets/hero.pxportrait]",
-    "[show character=hero asset=Assets/hero.pxportrait transition=false]");
+    "[show character=hero asset=Assets/hero.pxportrait transition=none]");
   assert.equal(synchronizeStoryIdentityMap(changed, converted.map,
     {path: sourcePath}).valid, false,
   "fingerprint-only matching cannot prove which repeated show was edited");
   const allowed = (before: string, after: string, _kind: string, command?: string) =>
-    command === "show" && after.replace(" transition=false]", "]") === before;
+    command === "show" && after.replace(" transition=none]", "]") === before;
   const synced = synchronizeAlignedStoryIdentityMap(converted.source!, changed,
     converted.map, {path: sourcePath, isAllowedEdit: allowed});
   assert.equal(synced.valid, true, JSON.stringify(synced.diagnostics));

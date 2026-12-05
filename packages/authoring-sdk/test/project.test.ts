@@ -703,13 +703,13 @@ test("missing Story media keeps its authored command location through scene cach
     /Invalid Story scene cache entry/u);
 });
 
-test("compileProject packages both halves of an authored intro-loop BGM", () => {
+test("compileProject packages every track of a music list", () => {
   const result = compileProject({project, documents: {
     "Story/story.pxindex": storyIndex,
     "Content/game.pxgame": game,
     "Content/UI/Title.pxui": ui,
   }, sourceFiles: {"Story/zh-TW/scene01.pxstory":
-    "[bgm Assets/Audio/theme-loop.ogg intro=Assets/Audio/theme-intro.ogg fade=0.5s]\n[end]\n"},
+    "[bgm Assets/Audio/theme-intro.ogg then Assets/Audio/theme-loop.ogg fade=0.5s]\n[end]\n"},
   locales: {"zh-TW": {format: "PrismatiXLocale", schemaRevision: 1,
     locale: "zh-TW", strings: {}}}});
   assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
@@ -1759,7 +1759,7 @@ test("Story plays project effects: [effect id duration uniforms], [effect none] 
   assert.ok(codes("[effect dream amount=bright]\n[end]\n").includes("PXSTORY1280"));
   assert.ok(codes("[transition 1s effect=ink-wipe rule=wipe]\n[end]\n").includes("PXSTORY1282"));
   // Without effect=, [transition] keeps its closed argument list.
-  assert.ok(codes("[transition 1s softness=0.2]\n[end]\n").includes("PXSTORY1017"));
+  assert.ok(codes("[transition 1s strength=0.2]\n[end]\n").includes("PXSTORY1017"));
 });
 
 test("compileProject declares every hover.<name> a UI binds as Player UI data", () => {

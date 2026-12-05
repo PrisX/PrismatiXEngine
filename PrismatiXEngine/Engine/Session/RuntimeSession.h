@@ -60,6 +60,12 @@ public:
         std::vector<animation::AnimationClip> animationClips;
         ui::UIRuntimeState ui;
         std::uint64_t playtimeMs = 0;
+        // Loaded from a save file: fades in progress end at once (a save made
+        // during a transition loads to its end state) and music starts by the
+        // load policy. Otherwise (rollback, a language switch) the state comes
+        // back exactly and music already playing the saved track plays on.
+        // Never saved.
+        bool loadedFromSave = false;
     };
 
     struct PreparedRestore {
@@ -227,6 +233,12 @@ private:
     std::function<Status(const ui::UIRuntimeState&)> m_restoreUIState;
     std::function<Status(const ui::UIRuntimeState&)> m_validateUIState;
     std::optional<animation::PlaybackHandle> m_awaitingTimeline;
+    // A whole-screen transition held on its first frame (the last frame
+    // before the change) until the Stage's new pictures are decoded.
+    std::uint64_t m_transitionAwaitingImages = 0;
+    std::uint64_t m_transitionHeldSinceNs = 0;
+    // Set by a load until the Story's next step: transitions land at once.
+    bool m_landOnEndState = false;
     bool m_awaitingStageMotion = false;
     bool m_externalResumePending = false;
     std::vector<diag::Diagnostic> m_lastStartDiagnostics;

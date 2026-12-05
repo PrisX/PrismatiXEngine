@@ -3,12 +3,12 @@
 *start
 [bg street duration=1s]
 The main street in the afternoon. The shade of the roadside trees runs all the way to the crossing.
-[show 白音 normal left]
+[show 白音 normal]
 @白音
 Oh, you came. I'm Shirone. I work as a maid at a mansion near here.
 Today is shopping day. Koharu said she'd come too, but...
 
-[show 小春 normal right]
+[show 小春 normal]
 @小春 S-sorry, I'm late!
 @白音 A scarf, in this heat?
 @小春 Th-this is my favourite one...
@@ -17,7 +17,8 @@ Today is shopping day. Koharu said she'd come too, but...
 [choice]
 - Rest in the shade for a while
   [bg street zoom=1.25 anchor=1360,560 duration=2s]
-  [move 白音 position=center duration=600ms]
+  [move 白音 center-left duration=600ms]
+  [move 小春 center-right duration=600ms]
   @白音 Good idea. The shopping can wait; let's catch our breath.
   @小春[act=nod] ...Mm. To be honest, I'm a little tired.
 - Go to the bakery on the corner -> bakery
@@ -27,7 +28,6 @@ Today is shopping day. Koharu said she'd come too, but...
 *bakery
 [set bought_bread=true]
 [hide 白音]
-[move 小春 position=center duration=600ms]
 [bg street zoom=1.2 anchor=960,620 duration=2s]
 @小春
 Over here! The cream buns at the corner shop come out of the oven at three.

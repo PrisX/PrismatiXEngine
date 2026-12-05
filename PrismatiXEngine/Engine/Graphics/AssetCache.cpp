@@ -493,8 +493,11 @@ void AssetCache::HarvestPendingTextures() {
         }
 
         SDL_Texture* nativeTexture = nullptr;
-        if (currentSession && requested && decoded.surface && m_renderer)
+        if (currentSession && requested && decoded.surface && m_renderer) {
+            if (diag::FrameProfiler::Instance().Enabled())
+                diag::FrameProfiler::Instance().Note("texture-upload:" + iterator->path);
             nativeTexture = UploadSurface(m_renderer, decoded.surface);
+        }
         if (decoded.surface) SDL_DestroySurface(decoded.surface);
         TextureResource texture = TextureResource::Adopt(
             TextureBackend::SdlRenderer, nativeTexture, decoded.width,

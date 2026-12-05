@@ -28,7 +28,7 @@ inline std::string StoryRuntimeIr() {
 "documentId":"save-compatibility-story","committedRevision":3,"operations":[
 {"operationId":"o1","sourceId":"s1","sourceLine":1,"kind":"scene","text":"","arguments":{"title":"Chapter One"}},
 {"operationId":"o2","sourceId":"s2","sourceLine":2,"kind":"background","text":"","arguments":{"asset":"Content/Images/room.png","duration":"0ms","zoom":"1.25","x":"-12","anchor":"640,360"}},
-{"operationId":"o3","sourceId":"s3","sourceLine":3,"kind":"showCharacter","text":"","arguments":{"character":"aoi","sprite":"Content/Images/aoi.png","position":"1","x":"24","scale":"1.1","transition":"false"}},
+{"operationId":"o3","sourceId":"s3","sourceLine":3,"kind":"showCharacter","text":"","arguments":{"character":"aoi","sprite":"Content/Images/aoi.png","position":"1","x":"24","scale":"1.1","transition":"none"}},
 {"operationId":"o4","sourceId":"s4","sourceLine":4,"kind":"image","text":"","arguments":{"name":"sign","asset":"Content/Images/sign.png","x":"100","y":"40","alpha":"200","z":"2","duration":"0ms"}},
 {"operationId":"o5","sourceId":"s5","sourceLine":5,"kind":"setVariable","text":"","arguments":{"name":"affection","value":"2","type":"integer"}},
 {"operationId":"o6","sourceId":"s6","sourceLine":6,"kind":"setVariable","text":"","arguments":{"name":"affection","add":"3"}},

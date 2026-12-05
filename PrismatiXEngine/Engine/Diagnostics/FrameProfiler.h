@@ -31,6 +31,20 @@ enum class FramePhase : std::uint8_t {
     Count,
 };
 
+// One frame as the recorder keeps it (QA IPC `frames`): when it started,
+// how long it took, its phases, its notes and the transition it drew.
+struct FrameRecord {
+    std::uint64_t startNs = 0;
+    std::uint64_t totalNs = 0;
+    std::uint64_t workNs = 0;
+    std::array<std::uint64_t, 8> phaseNs{};
+    std::string notes;
+    // The whole-screen transition or Stage fade drawn this frame, if any,
+    // and its progress (0..1) as drawn.
+    std::string transition;
+    float progress = -1.0f;
+};
+
 class FrameProfiler {
 public:
     static FrameProfiler& Instance();
@@ -58,6 +72,15 @@ public:
     void Counter(const char* name, double value);
     // Frames the loop skipped because nothing changed (logged per second).
     void CountIdleFrame() { if (m_enabled) ++m_windowIdleWakes; }
+    // Keeps the last `capacity` frames (and enables the profiler) until
+    // StopRecording; TakeRecording returns them and starts a new list.
+    void StartRecording(std::size_t capacity);
+    void StopRecording();
+    [[nodiscard]] bool Recording() const { return m_recordCapacity > 0; }
+    [[nodiscard]] std::vector<FrameRecord> TakeRecording();
+    // What this frame drew as a transition (see FrameRecord).
+    void MarkTransition(std::string_view name, float progress);
+    [[nodiscard]] static std::string_view PhaseName(std::size_t phase);
 
 private:
     FrameProfiler();
@@ -88,6 +111,10 @@ private:
         bool everTraced = false;
     };
     std::vector<CounterValue> m_counters;
+    std::vector<FrameRecord> m_records;
+    std::size_t m_recordCapacity = 0;
+    std::string m_frameTransition;
+    float m_frameProgress = -1.0f;
     std::FILE* m_trace = nullptr;
     std::string m_traceBuffer;
     bool m_traceFirstEvent = true;

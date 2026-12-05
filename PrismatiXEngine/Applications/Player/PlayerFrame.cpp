@@ -379,7 +379,10 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
             m_runtime.Lifecycle().Suspended());
         m_session->Update(now, dt);
     }
-    const std::string& storyBgm = m_session->VM().CurrentBgm();
+    // What the music bus plays, also a queued track it went on to: a track
+    // counts as heard for the music room once it plays.
+    const std::string& playingBgm = m_runtime.Audio().CurrentMusicPath();
+    const std::string& storyBgm = playingBgm.empty() ? m_session->VM().CurrentBgm() : playingBgm;
     if (storyBgm != m_lastStoryBgm) {
         m_lastStoryBgm = storyBgm;
         if (!storyBgm.empty() &&

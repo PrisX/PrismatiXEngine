@@ -408,14 +408,14 @@ const placeholderNames: Record<string, readonly [string, string]> = {
 };
 const placeholderStory: Record<string, string> = {
   zh: "; 還沒有圖也能先排戲：這些是內建的佔位圖，換成自己的圖時，只要改名字就好。\n*開始\n[bg room]\n" +
-    "[show 人偶甲 neutral left]\n@人偶甲 早安。\n[show 人偶乙 happy right]\n@人偶乙 今天也一起加油吧！\n[bg street duration=1s]\n" +
-    "@人偶甲[sad] 外面好像要下雨了……\n[bg sky duration=1s]\n@人偶乙 雲散開了，看得到天空。\n[end]\n",
+    "[show 人偶甲 neutral]\n@人偶甲 早安。\n[show 人偶乙 happy]\n@人偶乙 今天也一起加油吧！\n[bg street duration=1s]\n" +
+    "@人偶甲[sad] 外面好像要下雨了……\n[bg sky transition=fade duration=1.5s]\n@人偶乙 雲散開了，看得到天空。\n[end]\n",
   ja: "; 絵がまだなくても演出を組めます。これは内蔵の仮素材です。自分の絵に替えるときは名前を変えるだけ。\n*はじまり\n[bg room]\n" +
-    "[show マネキンA neutral left]\n@マネキンA おはよう。\n[show マネキンB happy right]\n@マネキンB 今日もがんばろう！\n[bg street duration=1s]\n" +
-    "@マネキンA[sad] 外は雨になりそう……\n[bg sky duration=1s]\n@マネキンB 雲が切れて、空が見えてきた。\n[end]\n",
+    "[show マネキンA neutral]\n@マネキンA おはよう。\n[show マネキンB happy]\n@マネキンB 今日もがんばろう！\n[bg street duration=1s]\n" +
+    "@マネキンA[sad] 外は雨になりそう……\n[bg sky transition=fade duration=1.5s]\n@マネキンB 雲が切れて、空が見えてきた。\n[end]\n",
   en: "; Stage the story before the art exists: these are built-in placeholders. Swap in your own pictures by name.\n*start\n" +
-    "[bg room]\n[show mannequin_a neutral left]\n@mannequin_a Good morning.\n[show mannequin_b happy right]\n" +
-    "@mannequin_b Let's do our best today!\n[bg street duration=1s]\n@mannequin_a[sad] Looks like rain…\n[bg sky duration=1s]\n" +
+    "[bg room]\n[show mannequin_a neutral]\n@mannequin_a Good morning.\n[show mannequin_b happy]\n" +
+    "@mannequin_b Let's do our best today!\n[bg street duration=1s]\n@mannequin_a[sad] Looks like rain…\n[bg sky transition=fade duration=1.5s]\n" +
     "@mannequin_b The clouds are opening up.\n[end]\n",
 };
 

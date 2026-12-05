@@ -36,10 +36,14 @@
   " " meta.command.if.pxstory
   "true" meta.command.if.pxstory constant.language.pxstory
   "]" meta.command.if.pxstory punctuation.definition.command.end.pxstory
-> [bg street rule=083r duration=1000ms vague=40 anchor=960,563 x=-23]
+> [bg street transition=wipe rule=083r duration=1000ms softness=0.16 anchor=960,563 x=-23]
   "[" meta.command.pxstory punctuation.definition.command.begin.pxstory
   "bg" meta.command.pxstory support.function.command.pxstory
   " street " meta.command.pxstory
+  "transition" meta.command.pxstory variable.parameter.pxstory
+  "=" meta.command.pxstory keyword.operator.assignment.pxstory
+  "wipe" meta.command.pxstory string.unquoted.value.pxstory
+  " " meta.command.pxstory
   "rule" meta.command.pxstory variable.parameter.pxstory
   "=" meta.command.pxstory keyword.operator.assignment.pxstory
   "083r" meta.command.pxstory string.unquoted.value.pxstory
@@ -49,9 +53,9 @@
   "1000" meta.command.pxstory constant.numeric.pxstory
   "ms" meta.command.pxstory constant.numeric.pxstory keyword.other.unit.pxstory
   " " meta.command.pxstory
-  "vague" meta.command.pxstory variable.parameter.pxstory
+  "softness" meta.command.pxstory variable.parameter.pxstory
   "=" meta.command.pxstory keyword.operator.assignment.pxstory
-  "40" meta.command.pxstory constant.numeric.pxstory
+  "0.16" meta.command.pxstory constant.numeric.pxstory
   " " meta.command.pxstory
   "anchor" meta.command.pxstory variable.parameter.pxstory
   "=" meta.command.pxstory keyword.operator.assignment.pxstory

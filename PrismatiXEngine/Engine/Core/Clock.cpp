@@ -16,6 +16,7 @@ void Clock::Tick() {
         m_lastNs = nowNs;
     }
     float delta = static_cast<float>(static_cast<double>(nowNs - m_lastNs) / 1e9);
+    m_realDelta = delta;
     if (delta > kMaxDelta) {
         delta = kMaxDelta;
     }

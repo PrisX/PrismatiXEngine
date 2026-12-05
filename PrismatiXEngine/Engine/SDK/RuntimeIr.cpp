@@ -41,6 +41,7 @@ bool ExecutableOperationKind(const std::string_view kind) {
         "timeline",      "effect",         "shake",          "ui",
         "hudVisibility", "image",        "hideImage",      "transition", "actorAction",   "stopSoundEffect", "stopVoice",
         "unlock",        "customNode",     "camera",         "textMode",       "autoMode",       "skipControl",
+        "musicControl",
     };
     for (const auto candidate : kinds)
         if (candidate == kind) return true;

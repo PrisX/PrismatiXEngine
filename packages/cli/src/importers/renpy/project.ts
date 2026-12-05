@@ -3,7 +3,7 @@ import {join} from "node:path";
 import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
 
 import {readImageHeader} from "../images.js";
-import {playerReads, ProjectMedia, ruleImage, solidImage} from "../foreign/project.js";
+import {playerReads, ProjectMedia, solidImage} from "../foreign/project.js";
 import {callExpression, pythonLiteral, readString, splitArguments, type RpyNode} from "./parser.js";
 
 /**
@@ -101,12 +101,6 @@ export class RenpyMedia {
     return this.sizes.get(path);
   }
 
-  rule(kind: Parameters<typeof ruleImage>[0]): string {
-    const path = `${this.assets}/_rules/px-${kind}.png`;
-    this.generated.set(path, {category: "rule", bytes: () => ruleImage(kind)});
-    return path;
-  }
-
   solid(color: string): string {
     const path = `${this.assets}/_solid/${color.replace(/^#/u, "").toLowerCase()}.png`;
     this.generated.set(path, {category: "bg", bytes: () => solidImage(color)});
@@ -128,7 +122,8 @@ export class RenpyMedia {
   readable(category: StoryAssetCategory, path: string): boolean { return playerReads(category, path); }
 }
 
-function keyword(args: readonly string[], name: string): string | undefined {
+/** `name=value` among call arguments. */
+export function keyword(args: readonly string[], name: string): string | undefined {
   for (const arg of args) {
     const match = new RegExp(`^${name}\\s*=\\s*(.+)$`, "su").exec(arg);
     if (match !== null) return match[1]!.trim();

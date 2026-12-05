@@ -3,7 +3,7 @@ import {join} from "node:path";
 import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
 
 import {readImageHeader} from "../images.js";
-import {playerReads, ProjectMedia, ruleImage, solidImage} from "../foreign/project.js";
+import {playerReads, ProjectMedia, solidImage} from "../foreign/project.js";
 
 /**
  * KAG's storage lookup: a `storage=` name is found by file name anywhere
@@ -38,7 +38,6 @@ export class KagMedia {
   private readonly byStem = new Map<string, string[]>();
   private readonly used = new Map<string, {readonly category: StoryAssetCategory; readonly path: string}>();
   private readonly sizes = new Map<string, readonly [number, number] | undefined>();
-  private readonly rules = new Set<string>();
   private black = false;
 
   constructor(private readonly data: string, files: readonly string[], private readonly assets: string,
@@ -96,12 +95,6 @@ export class KagMedia {
 
   size(path: string): readonly [number, number] | undefined { return this.sizes.get(path); }
 
-  /** A generated rule image standing in for a transition Story has no rule for. */
-  rule(kind: Parameters<typeof ruleImage>[0]): string {
-    this.rules.add(kind);
-    return `${this.assets}/_rules/px-${kind}.png`;
-  }
-
   /** A generated black background (a freed base layer). */
   blackName(collecting: boolean): string {
     this.black = true;
@@ -112,16 +105,10 @@ export class KagMedia {
     if (this.black) await this.project.generate("bg", `${this.assets}/_px/black.png`, solidImage("#000000"));
     for (const {category, path} of this.used.values())
       await this.project.add(category, join(this.data, ...path.split("/")), this.projectPath(path));
-    for (const kind of this.rules)
-      await this.project.generate("rule", `${this.assets}/_rules/px-${kind}.png`, ruleImage(kind as Parameters<typeof ruleImage>[0]));
   }
 
   /** The Story name of a used file. */
   name(category: StoryAssetCategory, path: string): string {
     return this.project.short(category, this.projectPath(path));
-  }
-
-  ruleName(kind: Parameters<typeof ruleImage>[0]): string {
-    return this.project.short("rule", this.rule(kind));
   }
 }

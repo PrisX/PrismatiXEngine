@@ -13,7 +13,7 @@ import type {ImportReport} from "../foreign/report.js";
 import type {RenpyImportConfig} from "./config.js";
 import type {RenpyFlow} from "./flow.js";
 import {collapseSay, lastLine, nodeSource, pythonLiteral, readString, splitArguments, callExpression, type RpyNode} from "./parser.js";
-import {layeredSelection, type LayeredImage, type RenpyCharacter, type RenpyImage, type RenpyMedia} from "./project.js";
+import {keyword, layeredSelection, type LayeredImage, type RenpyCharacter, type RenpyImage, type RenpyMedia} from "./project.js";
 import {renpyText} from "./text.js";
 import type {LabelParameter, RenpyFacts} from "./labels.js";
 
@@ -98,9 +98,9 @@ const statementKeywords = new Set(["label", "menu", "if", "elif", "else", "while
   "stop", "voice", "pause", "window", "nvl", "screen", "transform", "style", "translate", "extend", "camera",
   "testcase", "rpy", "early", "$", "for", "try", "renpy"]);
 
-const positions: Readonly<Record<string, "left" | "center" | "right">> = {
+const positions: Readonly<Record<string, string>> = {
   left: "left", right: "right", center: "center", truecenter: "center", topleft: "left", topright: "right",
-  offscreenleft: "left", offscreenright: "right",
+  offscreenleft: "offstage-left", offscreenright: "offstage-right",
 };
 
 interface Say {
@@ -949,7 +949,7 @@ export class RenpyConverter {
   private scene(node: RpyNode): void {
     const parsed = this.parseShow(node.text);
     if (parsed.onlayer !== undefined && parsed.onlayer !== "master") { this.untranslated("scene", node, `a scene on layer ${parsed.onlayer}`); return; }
-    this.out.push("[hide all transition=false]");
+    this.out.push("[hide all transition=none]");
     if (this.layers.size > 0) { this.out.push("[image.hide all]"); this.layers.clear(); }
     this.shown.clear();
     let name: string | undefined;
@@ -961,7 +961,7 @@ export class RenpyConverter {
       if (found === undefined) { this.out.push(`; RENPY ${node.text} — the image cannot be shown (game/${this.where(node)})`); }
       name = found?.name;
     }
-    if (name !== undefined) { this.out.push(`[bg ${quote(name)} transition=false]`); this.report.convert("scene"); }
+    if (name !== undefined) { this.out.push(`[bg ${quote(name)} transition=none]`); this.report.convert("scene"); }
     if (parsed.at !== undefined) this.report.approximate("scene.at", "a transform on a background is left out", this.where(node));
     if (node.children.length > 0) this.untranslated("atl", node, "an ATL block", node.children.flatMap(nodeSource));
     if (parsed.with !== undefined) this.transition(parsed.with, node);
@@ -979,7 +979,7 @@ export class RenpyConverter {
       if (value !== undefined) this.report.approximate(`show.${key}`, `show ... ${key} is left out`, this.where(node));
     if (this.context.backgrounds.has(tag) && !this.context.config.imageLayers.has(tag)) {
       const found = this.stageImage(tag, attributes, node);
-      if (found !== undefined) { this.out.push(`[bg ${quote(found.name)} transition=false]`); this.report.convert("show"); }
+      if (found !== undefined) { this.out.push(`[bg ${quote(found.name)} transition=none]`); this.report.convert("show"); }
       else this.out.push(`; RENPY ${node.text} — the image cannot be shown (game/${this.where(node)})`);
     } else if (this.context.config.imageLayers.has(tag)) {
       const found = this.stageImage(tag, attributes, node);
@@ -1042,8 +1042,11 @@ export class RenpyConverter {
         path: this.context.media.projectPath(image.file)};
     }
     story.expressions.set(expression.alias, {name: expression.name, path: expression.path});
+    // Ren'Py puts a character shown without `at` in the centre; Story would
+    // arrange it with the others.
+    const placed = position ?? (this.shown.has(tag) ? undefined : "center");
     this.shown.set(tag, attributes);
-    this.out.push(`[show ${story.alias} ${expression.alias}${position === undefined ? "" : ` ${position}`}${staged ? " transition=false" : ""}]`);
+    this.out.push(`[show ${story.alias} ${expression.alias}${placed === undefined ? "" : ` ${placed}`}${staged ? " transition=none" : ""}]`);
     this.report.convert("show");
   }
 
@@ -1088,7 +1091,7 @@ export class RenpyConverter {
     if (this.layers.has(tag)) { this.out.push(`[image.hide ${safeIdentifier(tag)}]`); this.layers.delete(tag); }
     else if (this.context.backgrounds.has(tag)) this.report.approximate("hide.background", "hiding a background leaves it on screen", this.where(node));
     else {
-      this.out.push(`[hide ${this.storyCharacter(tag).alias} transition=false]`);
+      this.out.push(`[hide ${this.storyCharacter(tag).alias} transition=none]`);
       this.shown.delete(tag);
     }
     this.report.convert("hide");
@@ -1104,39 +1107,58 @@ export class RenpyConverter {
     const call = callExpression(text);
     const args = call === undefined ? [] : splitArguments(call.args);
     const approximate = (note: string) => this.report.approximate(`with.${call?.name ?? text}`, note, this.where(node));
-    const rule = (kind: Parameters<RenpyMedia["rule"]>[0], time: number) => {
-      const path = this.context.media.rule(kind);
-      this.out.push(`[transition ${ms(time)} rule=${this.context.collecting ? kind : this.context.media.generatedName("rule", path)} vague=64]`);
-    };
-    const crossfade = (time: number) => this.out.push(`[transition ${ms(time)}]`);
+    // Ren'Py's built-in transitions and our styles share their directions:
+    // slideleft moves the new scene leftwards, wipeleft reveals it from the
+    // right edge, irisout opens from the centre.
+    const style = (chosen: string, time: number, extra = "") => this.out.push(`[transition ${chosen} ${ms(time)}${extra}]`);
+    const positional = (index: number, argument: string) => keyword(args, argument) ?? (args[index]?.includes("=") ? undefined : args[index]);
     this.report.convert("transition");
-    switch (call?.name ?? text) {
-      case "dissolve": crossfade(0.5); return;
-      case "Dissolve": crossfade(seconds(args[0]) ?? 0.5); return;
-      case "fade": crossfade(1); approximate("fading through black is a crossfade of the same length"); return;
-      case "Fade": crossfade((seconds(args[0]) ?? 0.5) + (seconds(args[1]) ?? 0) + (seconds(args[2]) ?? 0.5));
-        approximate("fading through a colour is a crossfade of the same length"); return;
-      case "pixellate": crossfade(1); approximate("pixellate is a crossfade"); return;
-      case "wipeleft": rule("wipe-left", 1); return;
-      case "wiperight": rule("wipe-right", 1); return;
-      case "wipeup": rule("wipe-up", 1); return;
-      case "wipedown": rule("wipe-down", 1); return;
-      case "slideleft": case "slideawayleft": case "pushleft": rule("wipe-left", 1); approximate("a slide or push is a wipe in the same direction"); return;
-      case "slideright": case "slideawayright": case "pushright": rule("wipe-right", 1); approximate("a slide or push is a wipe in the same direction"); return;
-      case "slideup": case "slideawayup": case "pushup": rule("wipe-up", 1); approximate("a slide or push is a wipe in the same direction"); return;
-      case "slidedown": case "slideawaydown": case "pushdown": rule("wipe-down", 1); approximate("a slide or push is a wipe in the same direction"); return;
-      case "irisout": rule("iris-out", 1); return;
-      case "irisin": rule("iris-in", 1); return;
+    const name = call?.name ?? text;
+    switch (name) {
+      case "dissolve": style("dissolve", 0.5); return;
+      case "Dissolve": style("dissolve", seconds(positional(0, "time")) ?? 0.5); return;
+      case "fade": style("fade", 1); return;
+      case "Fade": {
+        const out = seconds(positional(0, "out_time")) ?? 0.5;
+        const hold = seconds(positional(1, "hold_time")) ?? 0;
+        const into = seconds(positional(2, "in_time")) ?? 0.5;
+        const color = pythonLiteral(keyword(args, "color") ?? "");
+        const hex = typeof color === "string" ? /^#?([0-9a-f]{6}|[0-9a-f]{3})$/iu.exec(color)?.[1] : undefined;
+        const six = hex === undefined ? undefined : hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
+        style("fade", out + hold + into, `${hold > 0 ? ` hold=${ms(hold)}` : ""}${six === undefined || /^0{6}$/u.test(six) ? "" : ` color=#${six.toUpperCase()}`}`);
+        if (Math.abs(out - into) > 0.001) approximate("the fade out and the fade in take the same time");
+        if (keyword(args, "color") !== undefined && six === undefined) approximate("a fade colour that is not #RRGGBB fades through black");
+        return;
+      }
+      case "pixellate": style("pixellate", 1); return;
+      case "Pixellate": style("pixellate", seconds(positional(0, "time")) ?? 1);
+        if (positional(1, "steps") !== undefined) approximate("pixellate takes its own number of steps");
+        return;
+      case "wipeleft": case "wiperight": case "wipeup": case "wipedown":
+        style(`wipe-${name.slice(4)}`, 1); return;
+      case "slideleft": case "slideright": case "slideup": case "slidedown":
+        style(`slide-${name.slice(5)}`, 1); return;
+      case "pushleft": case "pushright": case "pushup": case "pushdown":
+        style(`push-${name.slice(4)}`, 1); return;
+      case "slideawayleft": case "slideawayright": case "slideawayup": case "slideawaydown":
+        style(`push-${name.slice(9)}`, 1); approximate("sliding the old scene away is a push: the new scene moves in with it"); return;
+      case "irisout": style("wipe", 1, " rule=iris"); return;
+      case "irisin": style("wipe", 1, " rule=iris reverse=true"); return;
       case "ImageDissolve": {
-        const image = pythonLiteral(args[0] ?? "");
+        const image = pythonLiteral(positional(0, "image") ?? "");
         const file = typeof image === "string" ? this.context.media.find(image, ["images/"]) : undefined;
+        const time = seconds(positional(1, "time")) ?? 1;
         if (file !== undefined && this.context.media.readable("rule", file)) {
           this.context.media.use("rule", file);
-          this.out.push(`[transition ${ms(seconds(args[1]) ?? 1)} rule=${quote(this.context.collecting ? file : this.context.media.name("rule", file))} vague=64]`);
+          // Ren'Py's ramp is the soft edge out of 256 levels (8 by default).
+          const ramp = Number(positional(2, "ramp") ?? 8);
+          const softness = Number.isFinite(ramp) ? Math.min(1, Math.max(0, ramp / 256)) : 8 / 256;
+          const reverse = keyword(args, "reverse") === "True" ? " reverse=true" : "";
+          style("wipe", time, ` rule=${quote(this.context.collecting ? file : this.context.media.name("rule", file))} softness=${Number(softness.toFixed(2))}${reverse}`);
           return;
         }
-        crossfade(seconds(args[1]) ?? 1);
-        approximate("an image dissolve whose image is not a file is a crossfade");
+        style("dissolve", time);
+        approximate("an image dissolve whose image is not a file is a dissolve");
         return;
       }
       case "vpunch": this.out.push("[shake 275ms 10 dir=v count=3]"); return;
@@ -1146,10 +1168,10 @@ export class RenpyConverter {
       case "moveoutleft": case "moveoutright": case "moveouttop": case "moveoutbottom": case "easeinleft": case "easeinright":
       case "easeintop": case "easeinbottom": case "easeoutleft": case "easeoutright": case "easeouttop": case "easeoutbottom":
       case "MoveTransition":
-        crossfade(0.5); approximate("a moving transition is a crossfade; characters do not slide"); return;
+        style("dissolve", 0.5); approximate("a moving transition is a dissolve; characters do not slide"); return;
       default:
-        crossfade(seconds(args[0]) ?? 0.5);
-        approximate("an unknown transition is a crossfade");
+        style("dissolve", seconds(args[0]) ?? 0.5);
+        approximate("an unknown transition is a dissolve");
     }
   }
 

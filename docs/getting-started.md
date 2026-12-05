@@ -123,12 +123,16 @@ and two characters, 白音 (`shirone`) and 小春 (`koharu`):
 
 ```pxstory
 [bg street]
-[show shirone normal left]
-[show koharu normal right]
+[show shirone normal]
+[show koharu normal]
 @白音 這裡就是新的背景。
-[move koharu position=center duration=400]
+[move koharu center-right duration=400ms]
 [hide shirone]
 ```
+
+Characters shown without a position share the stage evenly and make room when
+someone arrives or leaves; a position such as `left` or `center-right` puts one
+exactly there.
 
 Variables need no setup beyond a declaration:
 

@@ -6,14 +6,14 @@
 [var f_score=0]
 *opening
 [chapter 序章]
-[bg room transition=false]
-[transition 600ms]
+[bg room transition=none]
+[transition dissolve 600ms]
 [bgm theme]
 [nvl]
 春の朝、窓の外は静かだった。[w][br]遠くで鳥が鳴いている。
 [nvl.clear]
 [adv]
-[show aoi smile center transition=false]
+[show aoi smile center transition=none]
 @葵 「おはよう。[w 300ms]今日は[ruby=はや]早[/ruby][ruby=い]い[/ruby]……」
 @陽太 「{f_name}、待って！」
 [se door channel=2]
@@ -39,10 +39,10 @@
 [end]
 *公園
 [chapter 公園]
-[bg park transition=false]
-[show aoi sad left transition=false]
+[bg park transition=none]
+[show aoi sad left transition=none]
 [image layer1 glow x=100 y=50 alpha=0.502 z=1]
-[transition 1000ms rule=swirl vague=64]
+[transition wipe 1000ms rule=swirl softness=0.25]
 [shake 400ms 8]
 [wait 400ms]
 [image layer1 glow x=200 y=80 alpha=0.784 z=1 duration=800ms]
@@ -58,8 +58,8 @@
 ; KAG [image layer=base storage=missingbg] — missingbg is not in the data folder (scenario/prologue.ks:51)
 [jump 合流]
 *家
-[hide aoi transition=false]
-[transition 500ms rule=px-wipe-right vague=64]
+[hide aoi transition=none]
+[transition push-right 500ms]
 [se door channel=3 loop=true]
 [se.stop channel=3]
 家に帰った。

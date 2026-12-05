@@ -20,6 +20,8 @@ constexpr int kSaveSchemaRevision = 1;
 using save_json::kMaxSaveCollectionItems;
 using save_json::StageFromJson;
 using save_json::StageToJson;
+using save_json::AudioFromJson;
+using save_json::AudioToJson;
 
 template<class T>
 T IntegerField(const Json& object, const char* key, T fallback = T{}) {
@@ -996,66 +998,6 @@ vn::DialogueSnapshot DialogueFromJson(const Json& json) {
         throw std::invalid_argument("dialogue progress is invalid");
     }
     return snapshot;
-}
-
-Json AudioTrackToJson(const audio::AudioEngine::TrackState& state) {
-    Json json = {{"path", state.path}, {"loop", state.loop}, {"playing", state.playing},
-                 {"playbackFrame", state.playbackFrame}, {"paused", state.paused},
-                 {"handle", state.handle}};
-    // Older saves never carry a cue level; leave the common case unchanged.
-    if (state.gain != 1.0f) json["gain"] = state.gain;
-    return json;
-}
-
-audio::AudioEngine::TrackState AudioTrackFromJson(const Json& json) {
-    if (!json.is_object()) throw std::invalid_argument("audio track must be an object");
-    return {.path = json.at("path").get<std::string>(),
-            .loop = json.at("loop").get<bool>(),
-            .playing = json.at("playing").get<bool>(),
-            .playbackFrame = json.at("playbackFrame").get<std::int64_t>(),
-            .paused = json.value("paused", false),
-            .handle = json.value("handle", std::uint64_t{0}),
-            .gain = json.value("gain", 1.0f)};
-}
-
-Json AudioToJson(const audio::AudioEngine::RuntimeState& state) {
-    Json json = {{"music", AudioTrackToJson(state.music)}, {"voice", AudioTrackToJson(state.voice)},
-            {"ambience", AudioTrackToJson(state.ambience)},
-            {"pendingMusicLoop", state.pendingMusicLoop}, {"mainVolume", state.mainVolume},
-            {"musicVolume", state.musicVolume}, {"voiceVolume", state.voiceVolume},
-            {"sfxVolume", state.sfxVolume}, {"ambienceVolume", state.ambienceVolume}};
-    // Looping sound effect channels; absent in saves without any.
-    if (!state.seChannels.empty()) {
-        Json channels = Json::array();
-        for (const auto& channel : state.seChannels)
-            channels.push_back({{"channel", channel.channel},
-                                {"track", AudioTrackToJson(channel.track)}});
-        json["seChannels"] = std::move(channels);
-    }
-    return json;
-}
-
-audio::AudioEngine::RuntimeState AudioFromJson(const Json& json) {
-    if (!json.is_object()) throw std::invalid_argument("audio must be an object");
-    audio::AudioEngine::RuntimeState state;
-    state.music = AudioTrackFromJson(json.at("music"));
-    state.voice = AudioTrackFromJson(json.at("voice"));
-    state.ambience = AudioTrackFromJson(json.at("ambience"));
-    state.pendingMusicLoop = json.at("pendingMusicLoop").get<std::string>();
-    state.mainVolume = json.at("mainVolume").get<int>();
-    state.musicVolume = json.at("musicVolume").get<int>();
-    state.voiceVolume = json.at("voiceVolume").get<int>();
-    state.sfxVolume = json.at("sfxVolume").get<int>();
-    state.ambienceVolume = json.at("ambienceVolume").get<int>();
-    if (const auto channels = json.find("seChannels"); channels != json.end()) {
-        if (!channels->is_array()) throw std::invalid_argument("seChannels must be an array");
-        for (const auto& channel : *channels) {
-            if (!channel.is_object()) throw std::invalid_argument("seChannels entry must be an object");
-            state.seChannels.push_back({channel.at("channel").get<int>(),
-                                        AudioTrackFromJson(channel.at("track"))});
-        }
-    }
-    return state;
 }
 
 Json BacklogToJson(const std::vector<vn::BacklogEntry>& log) {

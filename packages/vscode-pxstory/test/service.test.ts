@@ -75,7 +75,7 @@ test("command names, macros and inline tags complete after [", async () => {
   for (const expected of ["bg", "show", "bgm.stop", "choice.wait", "greet", "b", "ruby="])
     assert.ok(names.includes(expected), `missing ${expected}`);
   const bg = list.items.find((item) => item.label === "bg")!;
-  assert.match(bg.detail!, /^\[bg asset=… rule\?/u);
+  assert.match(bg.detail!, /^\[bg asset=… transition\? duration\?/u);
 });
 
 test("storyAssets short names complete per kind using the SDK resolution rules", async () => {
@@ -86,7 +86,8 @@ test("storyAssets short names complete per kind using the SDK resolution rules",
   assert.equal(street.detail, "Assets/bg/night/street.png");
   assert.ok(labels(bg.items).includes("rule="));
   const rule = await complete("[bg street rule=");
-  assert.deepEqual(labels(rule.items), ["wipe-left"]);
+  // The project's rules, then the ones every Player carries.
+  assert.deepEqual(labels(rule.items), ["wipe-left", "horizontal", "vertical", "diagonal", "iris", "blinds", "checker", "noise"]);
   const bgm = await complete("[bgm th");
   assert.ok(labels(bgm.items).includes("theme"));
   assert.deepEqual(bgm.items.find((item) => item.label === "theme")!.textEdit,

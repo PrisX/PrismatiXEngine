@@ -746,13 +746,21 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             ExecuteCharacterFace(cmd, ops);
             return Step::Next;
         case CommandOpcode::CharClear:
+            m_stage.SetCharacterFade(ops.Text({K::name, K::id}), ops.Int(K::fade, 0));
             m_stage.ClearCharacter(ops.Text({K::name, K::id}), TruthyFlag(ops));
             return Step::Next;
         case CommandOpcode::CharClearAll:
+            for (const auto& actor : m_stage.ActorViews()) m_stage.SetCharacterFade(actor.name, ops.Int(K::fade, 0));
             m_stage.ClearCharacters(TruthyFlag(ops));
             return Step::Next;
         case CommandOpcode::Bgm:
             ExecuteBgm(ops);
+            return Step::Next;
+        case CommandOpcode::BgmControl:
+            ExecuteBgmControl(ops);
+            return Step::Next;
+        case CommandOpcode::Arrange:
+            m_stage.SetAutoArrange(ops.Text(K::mode) != "off");
             return Step::Next;
         case CommandOpcode::StopBgm:
             m_currentBgm.clear();
@@ -922,10 +930,6 @@ VM::Step VM::ExecuteCamera(const Command& cmd, const Operands& ops) {
 
 VM::Step VM::ExecuteMove(const Command& cmd, const Operands& ops) {
     const std::string& target = ops.Text({K::name, K::id});
-    if (ops.Has(K::slot) || ops.Has(K::pos)) {
-        const Operand* slot = ops.First({K::slot, K::pos});
-        m_stage.MoveCharacter(target, Operands::Int(slot, 2));
-    }
     Stage::TweenSpec spec;
     if (ops.Has(K::x)) { spec.hasX = true; spec.x = ops.Float(K::x, 0.0f); }
     if (ops.Has(K::y)) { spec.hasY = true; spec.y = ops.Float(K::y, 0.0f); }
@@ -941,6 +945,10 @@ VM::Step VM::ExecuteMove(const Command& cmd, const Operands& ops) {
     static const std::string kOutCubic = "outCubic";
     const Operand* ease = ops.Arg(K::ease);
     spec.ease = ease ? ops.Text(ease) : kOutCubic;
+    // A named position moves the character there with the same time and ease.
+    if (ops.Has(K::slot) || ops.Has(K::pos))
+        m_stage.MoveCharacter(target, Operands::Int(ops.First({K::slot, K::pos}), 2),
+                              m_fastForward ? 0 : spec.durationMs, spec.ease);
     if ((spec.hasX || spec.hasY || spec.hasScale || spec.hasRotation) &&
         !m_stage.Animate(target, spec)) {
         PX_LOG_WARN("VM: [move] target '{}' not found (line {})", target, cmd.line);
@@ -1006,13 +1014,9 @@ void VM::ExecuteTextHeader(const Operands& ops) {
 void VM::ExecuteBackground(const Operands& ops) {
     const std::string file = Resolve(m_config.bgDir, ops.Text({K::file, K::value}));
     const int durationMs = Operands::Int(ops.First({K::time, K::ms}), 0);
-    if (ops.Has(K::rule)) {
-        m_stage.SetBackgroundRule(file, Resolve(m_config.ruleDir, ops.Text(K::rule)),
-                                  durationMs > 0 ? durationMs : 600,
-                                  ops.Int(K::vague, 64));
-    } else {
-        m_stage.SetBackground(file, TruthyFlag(ops), durationMs);
-    }
+    // Other transitions than its own crossfade play over the whole screen
+    // (a screen_transition the Runtime IR adapter adds after this command).
+    m_stage.SetBackground(file, TruthyFlag(ops), durationMs);
     // Framing applies to a new background at once and pans or zooms an
     // unchanged one over the same duration.
     if (const auto placement = ParsePlacement(ops, m_stage.BackgroundPlacement())) {
@@ -1111,6 +1115,8 @@ void VM::ExecuteCharacter(const Command& cmd, const Operands& ops) {
     const bool placed = ops.Has(K::slot) || ops.Has(K::pos);
     const auto current = placed ? std::nullopt : m_stage.FindCharacterPlacement(name);
     Stage::CharacterPlacement fresh;
+    // A newcomer without a position joins the arranged characters.
+    fresh.slot = Stage::kSlotArranged;
     fresh.scale = ops.Float(K::defaultScale, 1.0f);
     fresh.offsetY = ops.Float(K::defaultY, 0.0f);
     const Stage::CharacterPlacement keep = current.value_or(fresh);
@@ -1121,10 +1127,13 @@ void VM::ExecuteCharacter(const Command& cmd, const Operands& ops) {
     const float scale = Operands::Float(ops.First({K::scale, K::zoom}), keep.scale);
     const float rotation = ops.Float(K::rotate, keep.rotation);
     const auto imagePath=Resolve(m_config.charDir, file);
+    // The character's own anchor before it is placed (offstage depends on it).
+    ApplyCharacterLook(name, ops, true);
     if(ops.TextIs(K::transitionMode, operand::kAuto))
         m_stage.SetCharacterAuto(name,imagePath,slot,ox,oy,scale);
     else
         m_stage.SetCharacter(name,imagePath,slot,TruthyFlag(ops),ox,oy,scale);
+    ApplyCharacterLook(name, ops, false);
     // An expression change keeps a turn (and any turn in progress).
     if (placed || ops.Has(K::rotate)) (void)m_stage.SetCharacterRotation(name, rotation);
 }
@@ -1170,19 +1179,6 @@ void VM::ExecuteCharacterFace(const Command& cmd, const Operands& ops) {
     else
         m_stage.SetCharacter(name, imagePath, keep.slot, TruthyFlag(ops), keep.offsetX,
                              keep.offsetY, keep.scale);
-}
-
-void VM::ExecuteBgm(const Operands& ops) {
-    m_currentBgm = Resolve(m_config.bgmDir, ops.Text({K::file, K::value}));
-    const int fade = ops.Int(K::fade, 0);
-    const float gain = CueGain(ops);
-    if (ops.Has(K::intro)) {
-        // Intro plays once, then the body loops (saves store the body).
-        m_audio.PlayBGMWithIntro(Resolve(m_config.bgmDir, ops.Text(K::intro)), m_currentBgm,
-                                 fade, gain);
-    } else {
-        m_audio.PlayBGM(m_currentBgm, NotFalse(ops.Arg(K::loop), true), fade, gain);
-    }
 }
 
 void VM::ExecuteSe(const Operands& ops) {

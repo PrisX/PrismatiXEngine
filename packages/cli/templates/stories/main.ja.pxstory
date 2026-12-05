@@ -3,12 +3,12 @@
 *はじまり
 [bg street duration=1s]
 昼下がりの大通り。街路樹の影が、交差点までずっと続いている。
-[show 白音 normal left]
+[show 白音 normal]
 @白音
 あ、来てくれたんですね。白音です。この近くのお屋敷でメイドをしています。
 今日は買い出しの日。小春も来るって言ってたんですけど……
 
-[show 小春 normal right]
+[show 小春 normal]
 @小春 ご、ごめんなさい、遅くなりました！
 @白音 こんなに暑いのに、マフラー？
 @小春 こ、これはお気に入りなんです……
@@ -17,7 +17,8 @@
 [choice]
 - 木陰でひと休みする
   [bg street zoom=1.25 anchor=1360,560 duration=2s]
-  [move 白音 position=center duration=600ms]
+  [move 白音 center-left duration=600ms]
+  [move 小春 center-right duration=600ms]
   @白音 そうですね。買い出しは急ぎませんし、ひと息つきましょう。
   @小春[act=nod] ……うん。実はちょっと歩き疲れてて。
 - 角のパン屋に行く -> パン屋
@@ -27,7 +28,6 @@
 *パン屋
 [set パンを買った=true]
 [hide 白音]
-[move 小春 position=center duration=600ms]
 [bg street zoom=1.2 anchor=960,620 duration=2s]
 @小春
 こっちこっち！角のお店のクリームパン、午後三時に焼き上がるんです。

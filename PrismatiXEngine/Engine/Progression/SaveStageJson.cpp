@@ -59,6 +59,16 @@ Json ActorsToJson(const std::vector<vn::Stage::SavedActor>& actors) {
                         { "effectAlpha", a.effectAlpha },
                         { "rotation", a.rotation },
                         { "action", std::move(action) } });
+        // Where it stands and how it moves, written when not the default, so
+        // a save without them reads the same in this format revision.
+        if (a.z != 0) arr.back()["z"] = a.z;
+        if (a.flip) arr.back()["flip"] = true;
+        if (a.anchorX != 0.5f) arr.back()["anchor"] = a.anchorX;
+        if (a.fadeSeconds > 0.0f) arr.back()["fade"] = a.fadeSeconds;
+        // A move in progress resumes where it was.
+        if (a.moveDuration > 0.0f)
+            arr.back()["move"] = {{"from", a.moveFrom}, {"elapsed", a.moveElapsed},
+                                  {"duration", a.moveDuration}, {"ease", a.moveEase}};
     }
     return arr;
 }
@@ -88,7 +98,19 @@ std::vector<vn::Stage::SavedActor> ActorsFromJson(const Json& arr) {
                                              j.value("effectScale", 1.0f),
                                              j.value("effectAlpha", 1.0f),
                                              std::move(action), actionElapsed });
-        out.back().rotation = j.value("rotation", 0.0f);
+        auto& actor = out.back();
+        actor.rotation = j.value("rotation", 0.0f);
+        actor.z = j.value("z", 0);
+        actor.flip = j.value("flip", false);
+        actor.anchorX = j.value("anchor", 0.5f);
+        actor.fadeSeconds = j.value("fade", 0.0f);
+        if (const auto move = j.find("move"); move != j.end()) {
+            if (!move->is_object()) throw std::invalid_argument("stage actor move must be an object");
+            actor.moveFrom = move->value("from", 0.0f);
+            actor.moveElapsed = move->value("elapsed", 0.0f);
+            actor.moveDuration = move->value("duration", 0.0f);
+            actor.moveEase = move->value("ease", std::string{});
+        }
     }
     return out;
 }
@@ -478,7 +500,7 @@ Json StageToJson(const vn::Stage::RuntimeState& state) {
                {"awaiting", state.motion->awaiting},
                {"startMarkersPending", state.motion->startMarkersPending}}
         : Json(nullptr);
-    return {{"background", state.background},
+    Json stage = {{"background", state.background},
             {"previousBackground", state.previousBackground},
             {"backgroundFade", state.backgroundFade},
             {"backgroundFadeSpeed", state.backgroundFadeSpeed},
@@ -508,6 +530,9 @@ Json StageToJson(const vn::Stage::RuntimeState& state) {
             {"nodes", NodesToJson(state.nodes)},
             {"particleEmitters", ParticleEmittersToJson(state.particleEmitters)},
             {"tweens", std::move(tweens)}, {"motion", motion}};
+    // [arrange off]; absent while characters arrange themselves (the default).
+    if (!state.autoArrange) stage["arrange"] = false;
+    return stage;
 }
 
 vn::Stage::RuntimeState StageFromJson(const Json& json) {
@@ -576,6 +601,7 @@ vn::Stage::RuntimeState StageFromJson(const Json& json) {
     if (!json.at("effects").is_object()) throw std::invalid_argument("stage effects must be an object");
     state.screenEffects = json.at("effects").get<std::unordered_map<std::string, float>>();
     state.actors = ActorsFromJson(json.at("actors"));
+    state.autoArrange = json.value("arrange", true);
     state.layers = LayersFromJson(json.at("layers"));
     if (const auto nodes = json.find("nodes"); nodes != json.end())
         state.nodes = NodesFromJson(*nodes);

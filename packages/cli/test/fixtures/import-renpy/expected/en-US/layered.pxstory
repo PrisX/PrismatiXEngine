@@ -1,11 +1,11 @@
 ; @prismatix-ids
 ; Imported from game/layered.rpy by prismatix import renpy; untranslated parts stay in comments.
 *kai_scene
-[hide all transition=false]
+[hide all transition=none]
 ; RENPY scene bg old — the image cannot be shown (game/layered.rpy:8)
-[show kai calm right transition=false]
+[show kai calm right transition=none]
 @kai Hm.
-[show kai grin transition=false]
+[show kai grin transition=none]
 ; RENPY k happy "Ha!" — kai has no such layered attributes (game/layered.rpy:12)
 @kai Ha!
 [return]

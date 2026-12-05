@@ -495,6 +495,11 @@ private:
     void ExecuteCharacter(const Command& cmd, const Operands& ops);
     void ExecuteCharacterFace(const Command& cmd, const Operands& ops);
     void ExecuteBgm(const Operands& ops);
+    // [bgm.queue], [bgm.queue.clear], [bgm.next], [bgm.pause], [bgm.resume].
+    void ExecuteBgmControl(const Operands& ops);
+    // z, flip and the anchor of a [show]; `beforePlacing` applies only the
+    // anchor (an offstage slot needs it), after placing the rest and the fade.
+    void ApplyCharacterLook(const std::string& name, const Operands& ops, bool beforePlacing);
     void ExecuteSe(const Operands& ops);
     void ExecuteVar(const Command& cmd, const Operands& ops);
     // One assignment in the setVariable encoding (name, scope, type and

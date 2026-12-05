@@ -37,7 +37,7 @@ test("create --placeholder-art stages a story with the built-in placeholder art"
     await assert.rejects(readFile(join(target, "Assets/Backgrounds/street.jpg")));
     assert.match(await readFile(join(target, "ASSET_PROVENANCE.md"), "utf8"), /CC0 1\.0/u);
     const story = await readFile(join(target, "Story/main.pxstory"), "utf8");
-    assert.match(story, /\[show 人偶甲 neutral left\]/u);
+    assert.match(story, /\[show 人偶甲 neutral\]/u);
     const built = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});
     assert.equal(built.status, 0, built.stdout + built.stderr);
     // Every placeholder is staged, so a fresh project has nothing to warn about (PXBUILD1140 unused file).
@@ -166,7 +166,7 @@ test("starter prepares a compilable branch story and preserves binary font/image
     assert.doesNotMatch(story, /Edit dialogue|Preview update|save IDs/u);
     assert.equal(formatStory(story), story, "the starter is laid out as prismatix format writes it");
     // Its two characters have one expression each, and the story names no other.
-    assert.match(story, /\[show 白音 normal left\][\s\S]*\[show 小春 normal right\]/u);
+    assert.match(story, /\[show 白音 normal\][\s\S]*\[show 小春 normal\]/u);
     assert.doesNotMatch(story, /\[show [^\s\]]+ (?!normal )[^\s\]]+ /u);
     assert.equal(identities.format, "PrismatiXStoryIdentityMap");
     assert.ok(identities.entries.length > 5);

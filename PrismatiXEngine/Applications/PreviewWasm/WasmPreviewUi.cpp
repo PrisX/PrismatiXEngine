@@ -313,8 +313,11 @@ px::Status WasmPreview::ExecuteUiAction(
                 "PXWASM-UI-SAVE-002",
                 "This Preview save slot is empty.", "slot=" + argument,
                 "Choose a slot saved during the current Preview session.");
-        const auto restored = m_session->RestoreState(
-            m_previewSaves.at(*slot), m_runtime.GetClock().NowMs());
+        // A Preview save loads like a Player save: transitions at their end,
+        // music by the load policy.
+        auto saved = m_previewSaves.at(*slot);
+        saved.loadedFromSave = true;
+        const auto restored = m_session->RestoreState(saved, m_runtime.GetClock().NowMs());
         if (!restored) return restored;
         m_paused = false;
         m_autoTimerStartedAtMs = 0;

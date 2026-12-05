@@ -221,6 +221,7 @@ bool PlayerApp::LoadSlot(int slot) {
     state.ui = snap->ui;
     state.playtimeMs = snap->playtimeMs;
     state.runtimeProgram = runtimeProgram;
+    state.loadedFromSave = true;
     if (!RelocalizeRuntimeState(state, runtimeProgram, candidateScript,
                                 m_langTable, m_session->Variables(), m_settings.language)) {
         diag::Emit(diag::Diagnostic{

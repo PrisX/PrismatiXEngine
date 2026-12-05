@@ -194,6 +194,47 @@ public:
         float scale = 1.0f;
         float rotation = 0.0f;
     };
+    // Story stage positions. Slots 1-3 are left, center and right; 4-7 the
+    // far and centre-side positions; 8 and 9 just outside the screen; 0 is
+    // arranged: spread evenly with the other arranged characters.
+    static constexpr int kSlotArranged = 0;
+    static constexpr int kSlotOffstageLeft = 8;
+    static constexpr int kSlotOffstageRight = 9;
+    [[nodiscard]] static bool ValidSlot(int slot) { return slot >= 0 && slot <= 9; }
+    // The fraction of the stage width a slot stands at (offstage and
+    // arranged slots have none: -1).
+    [[nodiscard]] static float SlotFraction(int slot);
+    // How a character stands, kept across expression changes until written:
+    // z (higher in front), facing flipped, and the point across the picture
+    // (0 left edge .. 1 right edge) that stands on its position.
+    struct CharacterLook {
+        std::optional<int> z;
+        std::optional<bool> flip;
+        std::optional<float> anchor;
+    };
+    void SetCharacterLook(const std::string& name, const CharacterLook& look);
+    // The character's own fade in/out takes this long (0: the default ease).
+    void SetCharacterFade(const std::string& name, int durationMs);
+    // Characters shown without a position are spread evenly (on by default);
+    // off, they stand at the centre and nobody is moved for them.
+    void SetAutoArrange(bool enabled);
+    [[nodiscard]] bool AutoArrange() const { return m_autoArrange; }
+    // Snapshot of where a visible actor stands, for QA and previews.
+    struct ActorView {
+        std::string name;
+        int slot = 2;
+        float x = 0.0f;
+        float targetX = 0.0f;
+        float alpha = 0.0f;
+        int z = 0;
+        bool flip = false;
+        bool moving = false;
+    };
+    [[nodiscard]] std::vector<ActorView> ActorViews() const;
+    // Ends every fade (backgrounds, characters coming and going, expression
+    // crossfades) as if its time had passed; moves and tweens keep running.
+    // A loaded save shows the end of the transition it was made during.
+    void FinishFades();
     // Turns a shown character about its centre (Artemis fg rotate=).
     bool SetCharacterRotation(const std::string& name, float degrees);
     [[nodiscard]] std::optional<CharacterPlacement> FindCharacterPlacement(
@@ -242,8 +283,10 @@ public:
     void ClearCharacter(const std::string& name, bool transition = true);
     // Clears character actors without resetting the rest of the stage.
     void ClearCharacters(bool transition = true);
-    // Slides an existing actor to another slot without changing its image.
-    void MoveCharacter(const std::string& name, int slot);
+    // Moves an existing actor to another slot without changing its image,
+    // over durationMs with `ease` (at once while skipping).
+    void MoveCharacter(const std::string& name, int slot, int durationMs = 400,
+                       const std::string& ease = "outCubic");
     void ClearAll();
     // A single full-canvas motion is composited above Stage actors and below
     // dialogue/UI. Replacing or stopping it retires its preload batch.
@@ -254,6 +297,14 @@ public:
         std::function<void(const sdk::MotionAudioMarker&)> marker,
         std::function<void()> finished);
     [[nodiscard]] bool MotionPlaying() const;
+    // True once every picture on the Stage (background, characters and
+    // their portrait layers, image layers) is decoded and resident, or has
+    // failed; requests the ones that are not. A whole-screen transition
+    // starts only then, so it never reveals an image partway through.
+    [[nodiscard]] bool IncomingImagesSettled();
+    // True while the background fades or wipes, or a character moves or
+    // fades: work that would stall the frame should wait for it.
+    [[nodiscard]] bool Animating() const;
     // Camera shake (KAG [quake]-style): durationMs of decaying jitter.
     void Shake(int durationMs, float amplitude);
     // Artemis quake along 'h', 'v' or 'r' with `count` decaying swings.
@@ -305,6 +356,15 @@ public:
         std::optional<ActorActionRequest> action;
         double actionElapsed = 0.0;
         float rotation = 0.0f;
+        int z = 0;
+        bool flip = false;
+        float anchorX = 0.5f;
+        // A move in progress from moveFrom to targetX.
+        float moveFrom = 0.0f;
+        float moveElapsed = 0.0f;
+        float moveDuration = 0.0f;
+        std::string moveEase;
+        float fadeSeconds = 0.0f;
     };
     [[nodiscard]] std::vector<SavedActor> Snapshot() const;
     void Restore(const std::vector<SavedActor>& actors);
@@ -393,6 +453,7 @@ public:
         std::vector<SavedNode> nodes;
         std::vector<ParticleEmitterState> particleEmitters;
         std::optional<SavedMotion> motion;
+        bool autoArrange = true;
     };
     [[nodiscard]] RuntimeState CaptureState() const;
     Status RestoreState(const RuntimeState& state);
@@ -424,6 +485,15 @@ private:
         bool exiting = false;
         ActorActionState action;
         float rotation = 0.0f;  // placement turn about the sprite centre
+        int z = 0;              // characters with a higher z stand in front
+        bool flip = false;      // faces the other way
+        float anchorX = 0.5f;   // the point across the picture on the position
+        // A move in progress: x eases from moveFrom to targetX.
+        float moveFrom = 0.0f;
+        float moveElapsed = 0.0f;
+        float moveDuration = 0.0f;  // seconds; 0 when standing still
+        std::string moveEase = "outCubic";
+        float fadeSeconds = 0.0f;   // its own fade time; 0 eases at the default rate
         // Face animation is not saved; a loaded game blinks on a new timer.
         float blinkWait = -1.0f;  // seconds until the next blink, <0 unset
         float blinkTime = -1.0f;  // seconds into the current blink, <0 none
@@ -548,7 +618,18 @@ private:
         std::vector<std::tuple<int, int, std::string>> path;
     };
 
-    [[nodiscard]] float SlotCenterX(int slot) const;
+    // Where an actor's anchor stands in a slot, in stage pixels; offstage
+    // slots put the whole picture just outside the screen.
+    [[nodiscard]] float SlotX(int slot, const Actor& actor) const;
+    [[nodiscard]] float ActorWidth(const Actor& actor) const;
+    // Eases the actor from where it is to `target` (at once while skipping).
+    void StartMove(Actor& actor, float target, float seconds, const std::string& ease);
+    // Spreads the arranged (slot 0) actors evenly, moving those whose place
+    // changed; `entering` is placed without a move (it fades in there).
+    void Arrange(const std::string& entering = {});
+    void UpdateMoves(float dt);
+    bool m_autoArrange = true;
+    bool m_restoringActors = false;
     // A picture missing while the author writes (a `PrismatiX-missing/<name>`
     // reference the compiler kept, or any file that is not there when
     // placeholders are on): drawn as a stand-in labelled with its name.

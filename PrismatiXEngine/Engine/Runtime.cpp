@@ -380,14 +380,12 @@ bool Runtime::BeginFrame() {
     }
     {
         // An effect started during the previous frame: that frame also built
-        // the incoming screen and loaded its images, so its time is not effect
-        // time (counting it skipped a third of a 0.3 s screen fade). Later
-        // stalls are capped so a fade slows for a frame instead of jumping.
-        constexpr float kMaxEffectStep = 1.0f / 30.0f;
+        // the incoming screen, so its time is not effect time. After that
+        // the effect follows real time: a long frame shows as one larger
+        // step, never as a pause that also makes the transition run late.
         const auto active = m_renderer->ActiveScreenEffect();
         const std::uint64_t handle = active ? active->handle : 0;
-        const float step = handle != m_lastScreenEffect
-            ? 0.0f : std::min(m_clock.DeltaSeconds(), kMaxEffectStep);
+        const float step = handle != m_lastScreenEffect ? 0.0f : m_clock.RealDeltaSeconds();
         m_lastScreenEffect = handle;
         m_renderer->UpdateScreenEffects(step);
     }

@@ -520,6 +520,11 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       "stage": {
         "additionalProperties": false,
         "properties": {
+          "anchor": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
           "scale": {
             "exclusiveMinimum": 0,
             "maximum": 100,
@@ -4650,7 +4655,8 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                 "camera",
                 "textMode",
                 "autoMode",
-                "skipControl"
+                "skipControl",
+                "musicControl"
               ]
             },
             "operationId": {

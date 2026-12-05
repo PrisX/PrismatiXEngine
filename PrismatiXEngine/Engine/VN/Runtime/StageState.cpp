@@ -10,6 +10,40 @@ namespace px::vn {
 
 using namespace stage_detail;
 
+namespace {
+
+// Where an actor stands and how it moves: kept by saves and rollback.
+template <typename ActorT>
+void CopyActorPlacement(const ActorT& actor, Stage::SavedActor& saved) {
+    saved.rotation = actor.rotation;
+    saved.z = actor.z;
+    saved.flip = actor.flip;
+    saved.anchorX = actor.anchorX;
+    saved.moveFrom = actor.moveFrom;
+    saved.moveElapsed = actor.moveElapsed;
+    saved.moveDuration = actor.moveDuration;
+    saved.moveEase = actor.moveDuration > 0.0f ? actor.moveEase : std::string{};
+    saved.fadeSeconds = actor.fadeSeconds;
+}
+
+template <typename ActorT>
+void RestoreActorPlacement(const Stage::SavedActor& saved, ActorT& actor) {
+    const auto finite = [](const float value) { return std::isfinite(value); };
+    actor.z = std::clamp(saved.z, -99, 99);
+    actor.flip = saved.flip;
+    actor.anchorX = finite(saved.anchorX) ? std::clamp(saved.anchorX, 0.0f, 1.0f) : 0.5f;
+    const bool moving = finite(saved.moveDuration) && saved.moveDuration > 0.0f &&
+                        finite(saved.moveElapsed) && finite(saved.moveFrom) &&
+                        saved.moveElapsed >= 0.0f && saved.moveElapsed < saved.moveDuration;
+    actor.moveFrom = moving ? saved.moveFrom : 0.0f;
+    actor.moveElapsed = moving ? saved.moveElapsed : 0.0f;
+    actor.moveDuration = moving ? saved.moveDuration : 0.0f;
+    actor.moveEase = moving && !saved.moveEase.empty() ? saved.moveEase : std::string("outCubic");
+    actor.fadeSeconds = finite(saved.fadeSeconds) ? std::clamp(saved.fadeSeconds, 0.0f, 600.0f) : 0.0f;
+}
+
+}  // namespace
+
 std::vector<Stage::SavedNode> Stage::SnapshotNodes() const {
     std::vector<SavedNode> out;
     out.reserve(m_nodes.size());
@@ -48,7 +82,7 @@ std::vector<Stage::SavedActor> Stage::Snapshot() const {
                                       actor.effectOffsetX, actor.effectOffsetY,
                                       actor.effectScale, actor.effectAlpha,
                                       actor.action.request, actor.action.elapsed });
-            out.back().rotation = actor.rotation;
+            CopyActorPlacement(actor, out.back());
         }
     }
     return out;
@@ -65,11 +99,16 @@ void Stage::Restore(const std::vector<SavedActor>& actors) {
         });
     }
     m_actors.clear();
+    m_restoringActors = true;
     for (const SavedActor& s : actors) {
         SetCharacter(s.name, s.imagePath, s.slot, /*transition=*/false, s.offsetX, s.offsetY,
                      s.scale);
         auto restored = m_actors.find(s.name);
         if (restored == m_actors.end()) continue;
+        RestoreActorPlacement(s, restored->second);
+        restored->second.x = s.x;
+        restored->second.targetX = s.targetX;
+        if (auto node = m_nodes.find(s.name); node != m_nodes.end()) node->second.z = restored->second.z;
         restored->second.effectOffsetX = s.effectOffsetX;
         restored->second.effectOffsetY = s.effectOffsetY;
         restored->second.effectScale = s.effectScale;
@@ -78,6 +117,7 @@ void Stage::Restore(const std::vector<SavedActor>& actors) {
         if (s.action) (void)ResumeActorAction(restored->second.action, *s.action,
                                               s.actionElapsed);
     }
+    m_restoringActors = false;
 }
 
 std::vector<Stage::SavedLayer> Stage::SnapshotLayers() const {
@@ -269,10 +309,11 @@ Stage::RuntimeState Stage::CaptureState() const {
                                            actor.x, actor.targetX, true,
                                            actor.effectOffsetX, actor.effectOffsetY,
                                            actor.effectScale, actor.effectAlpha});
-        state.actors.back().rotation = actor.rotation;
+        CopyActorPlacement(actor, state.actors.back());
     }
     state.layers = SnapshotLayers();
     state.nodes = SnapshotNodes();
+    state.autoArrange = m_autoArrange;
     state.particleEmitters = m_particles.Capture();
     if (m_motion) {
         state.motion = SavedMotion{m_motion->path, m_motion->position,
@@ -383,13 +424,15 @@ Status Stage::RestoreState(const RuntimeState& state) {
         actor.effectScale = saved.effectScale;
         actor.effectAlpha = saved.effectAlpha;
         actor.rotation = std::isfinite(saved.rotation) ? saved.rotation : 0.0f;
+        RestoreActorPlacement(saved, actor);
         actor.exiting = saved.exiting;
         if (saved.action) (void)ResumeActorAction(actor.action, *saved.action,
                                                   saved.actionElapsed);
         m_actors.emplace(saved.name, std::move(actor));
         Node& node = EnsureNode(saved.name, NodeKind::Character);
-        node.z = saved.slot;
+        node.z = actor.z;
     }
+    m_autoArrange = state.autoArrange;
     RestoreLayers(state.layers);
     if (!state.nodes.empty()) {
         if (Status restored = RestoreNodes(state.nodes); !restored) return restored;

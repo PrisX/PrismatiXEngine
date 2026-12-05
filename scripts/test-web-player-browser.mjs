@@ -187,6 +187,29 @@ try {
     await capture("story-loaded");
     assert.ok(!messages.some(text => /PXPLAYER600[12]|PXPERSIST600[167]/u.test(text)), "save/load persistence failure");
     console.log("Web: title, start, first line, quick save and quick load passed");
+    // PRISMATIX_WEB_TEST_ADVANCE=n: click on through n lines; each is captured
+    // after PRISMATIX_WEB_TEST_ADVANCE_CAPTURE_MS (1000) and the page's frame
+    // intervals over the next 1.5 s are kept (advance.json in the QA folder).
+    const advances = Number(process.env.PRISMATIX_WEB_TEST_ADVANCE ?? 0);
+    if (advances > 0) {
+      const captureMs = Number(process.env.PRISMATIX_WEB_TEST_ADVANCE_CAPTURE_MS ?? 1000);
+      const canvas = await evaluate("(()=>{const r=document.getElementById('canvas').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height*0.4}})()");
+      const steps = [];
+      for (let step = 0; step < advances; step++) {
+        for (const type of ["mousePressed", "mouseReleased"]) await command("Input.dispatchMouseEvent", {type, ...canvas, button: "left", clickCount: 1});
+        const sampling = evaluate(`new Promise(done=>{const times=[];const tick=t=>{times.push(t);if(times.length<2||t-times[0]<${captureMs + 1500})requestAnimationFrame(tick);else done(times)};requestAnimationFrame(tick)})`);
+        await new Promise(resolve => setTimeout(resolve, captureMs));
+        const text = await evaluate("[...document.querySelectorAll('#semantics [role=note]')].find(e=>!e.closest('[hidden]'))?.dataset.text??''");
+        await capture(`advance-${String(step + 1).padStart(3, "0")}`);
+        const times = await sampling;
+        const intervals = times.slice(1).map((t, i) => t - times[i]);
+        steps.push({step: step + 1, text, frames: intervals.length, worstMs: Math.round(Math.max(...intervals) * 10) / 10,
+          over33: intervals.filter(value => value > 33.4).length});
+      }
+      await writeFile(join(qaRoot, "advance.json"), JSON.stringify(steps, null, 1));
+      assert.ok(!messages.some(text => /PXPLAYER600[12]|PXPERSIST600[167]|Unhandled|Aborted/u.test(text)), "the Player reported a failure while advancing");
+      console.log(`Web: advanced ${advances} lines; worst frame ${Math.max(...steps.map(s => s.worstMs))} ms`);
+    }
   }
   if (process.env.PRISMATIX_WEB_TEST_VIDEO === "1") {
     await evaluate(`(async()=>{

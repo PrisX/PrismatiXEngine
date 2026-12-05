@@ -2,7 +2,9 @@ import {canonicalJson} from "./canonical-json.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
 import {closestName} from "./player-ui-contract.js";
 import {assetIdFromReference, canonicalResourceReference} from "./resources.js";
-import {buildStoryMacroLibrary, expandStoryMacros, type StoryMacroLibrary} from "./story-macros.js";
+import {buildStoryMacroLibrary, expandStoryMacros, storyMacroDefinitions, type StoryMacroDefinition,
+  type StoryMacroLibrary} from "./story-macros.js";
+import type {StoryMacroArgumentChecker} from "./story-macro-types.js";
 import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression, parseStoryValueExpression} from "./story-expression.js";
@@ -18,6 +20,10 @@ import {isMalformedSpeakerLine, isStoryOptionEscape, isStoryOptionLine, isStoryP
 import {choiceBodyBlocks, choiceBodyLabel, choiceBodySourceId, choiceEndLabel, choiceMenuLabel,
   layoutChoiceBodies} from "./story-choice-body.js";
 import {calculationArgument, leftoverDiagnostic, splitTopLevelCommas} from "./story-collection-args.js";
+import {isStoryTransitionProblem, readStoryTransition, storyBuiltinRules, storyCharacterPositions,
+  storyDurationMs, storyPositionCode, storyPositionSuggestion, storyTransitionArguments,
+  storyTransitionIr} from "./story-staging.js";
+import {isStoryMusicProblem, storyLoopPointsProblem, storyMusicTracks} from "./story-music.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
 import type {
@@ -51,26 +57,31 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   chapter: ["title"],
   say: ["speaker", "text", "character"],
   narrate: ["text"],
-  bg: ["asset", "rule", "duration", "vague", "transition", "x", "y", "zoom", "rotate",
+  bg: ["asset", "duration", "transition", ...storyTransitionArguments, "x", "y", "zoom", "rotate",
     "anchor", "ease", "from-x", "from-y", "from-zoom"],
   image: ["name", "asset", "x", "y", "zoom", "rotate", "anchor", "alpha", "z", "duration",
     "ease", "from-x", "from-y", "from-zoom", "from-alpha"],
   "image.hide": ["name", "duration"],
-  transition: ["duration", "rule", "vague", "wait", "effect"],
-  show: ["character", "expression", "asset", "sprite", "position", "x", "y", "scale", "rotate", "transition"],
+  transition: ["style", "duration", ...storyTransitionArguments, "wait", "effect"],
+  "transition.default": ["style", "duration", ...storyTransitionArguments],
+  arrange: ["mode"],
+  show: ["character", "expression", "asset", "sprite", "position", "x", "y", "scale", "rotate", "z", "flip",
+    "transition", "duration", ...storyTransitionArguments],
   move: ["character", "position", "x", "y", "scale", "rotate", "duration", "ease", "wait"],
-  hide: ["character", "transition", "image", "duration"],
-  face: ["character", "face", "transition"],
+  hide: ["character", "transition", "image", "duration", ...storyTransitionArguments],
+  face: ["character", "face", "transition", "duration", ...storyTransitionArguments],
   credits: ["duration", "skippable", "size", "color", "font"],
   choice: ["text", "goto", "target", "scene", "if", "else", "reason", "duration", "default"],
   jump: ["goto", "target", "scene"],
   call: ["goto", "target", "scene"],
   return: [], end: [], wait: ["duration"],
   add: ["name", "amount"],
-  voice: ["asset", "fade", "loop", "intro", "volume"],
-  bgm: ["asset", "fade", "loop", "intro", "volume"],
-  ambience: ["asset", "fade", "loop", "intro", "volume"],
-  se: ["asset", "fade", "loop", "intro", "volume", "channel"],
+  voice: ["asset", "fade", "loop", "volume"],
+  bgm: ["asset", "fade", "loop", "volume", "loop-start", "loop-end"],
+  ambience: ["asset", "fade", "loop", "volume", "loop-start", "loop-end"],
+  se: ["asset", "fade", "loop", "volume", "channel"],
+  "bgm.queue": ["asset", "loop", "loop-start", "loop-end"], "bgm.queue.clear": [],
+  "bgm.next": ["fade"], "bgm.pause": [], "bgm.resume": [],
   // duration= is every command's time; time= and the stops' fade= are older names.
   "bgm.stop": ["fade", "duration"], "ambience.stop": ["fade", "duration"],
   "se.stop": ["fade", "duration", "channel"], "voice.stop": [],
@@ -844,13 +855,9 @@ export const storyActorActions = [
   "nudge-left", "bob", "waver", "stop",
 ] as const;
 
+/** The Runtime IR slot of a stage position (story-staging.ts), or undefined. */
 function characterPosition(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined;
-  const positions: Readonly<Record<string, string>> = {
-    left:"1", center:"2", centre:"2", right:"3", "1":"1", "2":"2", "3":"3",
-  };
-  const key = value.trim().toLowerCase();
-  return Object.hasOwn(positions, key) ? positions[key] : undefined;
+  return storyPositionCode(value);
 }
 
 /** A map keyed by Story names: keys and lookups are read in NFC. */
@@ -962,6 +969,19 @@ export function createStoryMacroLibrary(
 }
 
 /**
+ * The author-defined commands a Story can call: its own `[macro]`s, then the
+ * project's shared ones. Pass the result to storyCommandSchema as `macros`.
+ */
+export function collectStoryMacros(document: StoryDocument, options: {
+  readonly extensions?: readonly ExtensionManifest[];
+  readonly storyMacros?: StoryMacroLibrary;
+} = {}): readonly StoryMacroDefinition[] {
+  const local = storyMacroDefinitions(document, {reserved: reservedMacroNames(options.extensions), parse: parseStory});
+  return [...local, ...[...options.storyMacros?.macros.values() ?? []]
+    .filter((shared) => !local.some((own) => own.name === shared.name))];
+}
+
+/**
  * Reads the `[var ...]` declarations of Story sources, in order, for merging
  * into the game catalog with `mergeStoryVariables`. Declarations inside
  * macro bodies are not read (compileStory reports them).
@@ -1005,6 +1025,38 @@ interface Subroutine {
   readonly returnTypes: Set<string>;
 }
 
+/**
+ * What a typed macro parameter checks at the call: characters the project
+ * registers and asset names under its `storyAssets` roots. Without them
+ * (a lone compileStory) any name passes and the expanded line reports.
+ */
+function macroArgumentChecker(context: StoryCompileContext): StoryMacroArgumentChecker {
+  const characters = characterIndex(context.characters ?? []);
+  const names = [...new Set((context.characters ?? []).flatMap((character) =>
+    [...character.aliases, character.displayName]))];
+  return {
+    ...((context.characters?.length ?? 0) === 0 ? {} : {character: (value: string) => {
+      if (characters.has(value)) return {known: true};
+      // The closest name, else the first character: the hint shows a real one.
+      const nearest = closestName(value, names, 3) ?? context.characters![0]!.aliases[0];
+      return {known: false, ...(nearest === undefined ? {} : {nearest})};
+    }}),
+    ...(context.storyAssets === undefined ? {} : {asset: (category, value) => {
+      // A path or catalogue token is checked where the expanded line uses it.
+      if (value.includes("/") || value.includes(":") || /\.[A-Za-z0-9]+$/u.test(value)) return {known: true};
+      // The rule images every Player carries.
+      if (category === "rule" && (storyBuiltinRules as readonly string[]).includes(value)) return {known: true};
+      // While writing, a picture not drawn yet is a warning on the expanded line.
+      if (context.missingImages === "placeholder" && (category === "bg" || category === "sprite")) return {known: true};
+      const found = context.storyAssets!.resolve(category, value);
+      if (found === undefined || found.kind !== "missing") return {known: true};
+      // Without roots for the kind the expanded line reports the name.
+      if (found.roots.length === 0) return {known: true};
+      return {known: false, ...(found.nearest === undefined ? {} : {nearest: found.nearest})};
+    }}),
+  };
+}
+
 export function compileStory(document: StoryDocument, context: StoryCompileContext): StoryCompileResult {
   const diagnostics = [...document.diagnostics];
   const expansion = expandStoryMacros(document, {
@@ -1012,6 +1064,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     reserved: reservedMacroNames(context.extensions),
     parse: parseStory,
     ...(context.storyMacros === undefined ? {} : {shared: context.storyMacros}),
+    checker: macroArgumentChecker(context),
   });
   diagnostics.push(...expansion.diagnostics);
   // Option bodies run after their choice's options: laid out so, with the
@@ -1559,13 +1612,20 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         value.aliases.includes(authored.expression!) || value.name === authored.expression);
     let valid = true;
     if (authored.expression !== undefined && character !== undefined && expression === undefined) {
-      diagnostics.push(withHint(error("PXSTORY1114", `Unknown expression ${authored.expression} for ${alias}`, node.span),
-        expressionHint(character, authored.expression)));
+      // `centre`, `1` or `middle` read as an expression; say the position meant.
+      const meant = storyPositionSuggestion(authored.expression);
+      diagnostics.push(withHint(error(meant === undefined ? "PXSTORY1114" : "PXSTORY1128", meant === undefined
+        ? `Unknown expression ${authored.expression} for ${alias}`
+        : `Unknown character position: ${authored.expression}`, node.span),
+        meant === undefined ? expressionHint(character, authored.expression) : `[show ${alias} ${meant}]`));
       valid = false;
     }
     const position = characterPosition(authored.position);
     if (authored.position !== undefined && position === undefined) {
-      diagnostics.push(error("PXSTORY1128", `Unknown character position: ${authored.position}; expected left, center, right, 1, 2, or 3`, node.span));
+      const meant = storyPositionSuggestion(authored.position);
+      diagnostics.push(withHint(error("PXSTORY1128", `Unknown character position: ${authored.position}`, node.span),
+        meant !== undefined ? `[show ${alias} ${meant}]`
+          : `[show ${alias} left]: positions are ${storyCharacterPositions.join(", ")}`));
       valid = false;
     }
     const sprite = authored.asset === undefined
@@ -1584,8 +1644,49 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       ...(position === undefined ? {} : {position}),
       ...(stage?.scale === undefined || authored.scale !== undefined ? {} : {defaultScale: String(stage.scale)}),
       ...(stage?.y === undefined || authored.y !== undefined ? {} : {defaultY: String(stage.y)}),
+      ...(stage?.anchor === undefined ? {} : {anchor: String(stage.anchor)}),
     };
   };
+
+  // A transition written on a command or [transition.default]: the Runtime
+  // IR arguments (`transition` holds the style), or null after a diagnostic.
+  const transitionArguments = (node: StoryNode, named: (name: string) => string | undefined,
+    style: string | undefined, command: string, allowAuto = false,
+    styleArgument = "transition="): Record<string, string> | null => {
+    const span = (argument: string | undefined) =>
+      (argument === undefined ? undefined : argumentMap(node).get(argument)?.span) ?? node.span;
+    if (style === "auto") {
+      if (!allowAuto) {
+        diagnostics.push(withHint(error("PXSTORY1145", "transition=auto is for [show] and [face] only", span("transition")),
+          `${command} transition=dissolve]`));
+        return null;
+      }
+      const extra = ["duration", ...storyTransitionArguments].find((name) => named(name) !== undefined);
+      if (extra !== undefined) {
+        diagnostics.push(withHint(error("PXSTORY1286", `transition=auto picks its own fade; ${extra}= goes with a named transition`,
+          span(extra)), `${command} transition=dissolve ${extra}=${named(extra)}]`));
+        return null;
+      }
+      return {transition: "auto"};
+    }
+    const spec = readStoryTransition(style, named, command, styleArgument);
+    if (isStoryTransitionProblem(spec)) {
+      diagnostics.push(withHint(error(spec.code, spec.message, span(spec.argument)), spec.hint));
+      return null;
+    }
+    const builtin = spec.rule !== undefined && (storyBuiltinRules as readonly string[]).includes(spec.rule);
+    const rule = spec.rule === undefined || builtin ? undefined : resolveResource(node, spec.rule, "rule");
+    if (spec.rule !== undefined && !builtin && rule === undefined) return null;
+    const {style: irStyle, ...rest} = storyTransitionIr(spec, rule);
+    // A dissolve nobody named is the command's own default: the IR says nothing.
+    return {...(style === undefined ? {} : {transition: irStyle ?? spec.style}),
+      ...(spec.duration === undefined ? {} : {duration: spec.duration}), ...rest};
+  };
+  // [transition.default ...]: what a [bg] without transition= uses, from
+  // that line to the end of the Story file.
+  let defaultTransition: {readonly style: string; readonly arguments: Readonly<Record<string, string>>} | undefined;
+  const writesTransition = (named: (name: string) => string | undefined): boolean =>
+    ["transition", "duration", ...storyTransitionArguments].some((name) => named(name) !== undefined);
 
   // Subroutines. A label is one when it has parameters, when this Story
   // [call]s it, or (for labels another scene calls) when its lines hold a
@@ -2000,8 +2101,13 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     }
     if (node.kind !== "command" || node.name === undefined) continue;
     const args = argumentMap(node);
-    const allowed = Object.hasOwn(builtinNamedArguments, node.name)
-      ? builtinNamedArguments[node.name] : undefined;
+    // With effect=, [transition] takes the effect's uniforms by name, even
+    // one called like a transition argument (softness, color...).
+    const allowed = !Object.hasOwn(builtinNamedArguments, node.name) ? undefined
+      : node.name === "transition" && args.has("effect")
+        ? builtinNamedArguments[node.name]!.filter((name) => name === "rule" ||
+          !(storyTransitionArguments as readonly string[]).includes(name))
+        : builtinNamedArguments[node.name];
     // A project effect takes its uniforms by name: [effect dream amount=0.8],
     // [transition 1s effect=ink-wipe softness=0.2]. The build checks the names
     // against the effect's descriptor.
@@ -2129,19 +2235,16 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         if (assetName === undefined) diagnostics.push(error("PXSTORY1110", "bg requires a resource", node.span));
         else {
           const resolved = resolveResource(node, assetName, "bg");
-          const authoredRule = named("rule");
-          const rule = authoredRule === undefined ? undefined : resolveResource(node, authoredRule, "rule");
-          const transition = named("transition");
           const framing = framingArguments(node, named);
-          if (transition !== undefined && transition !== "true" && transition !== "false")
-            diagnostics.push(error("PXSTORY1145", "bg transition must be true or false", node.span));
-          else if (framing !== undefined && resolved !== undefined &&
-                   (authoredRule === undefined || rule !== undefined)) emit(node, "background", {
+          // transition= and its arguments, else the Story's [transition.default]
+          // with what this line writes over it.
+          const fallback = named("transition") === undefined ? defaultTransition : undefined;
+          const transition = fallback !== undefined
+            ? transitionArguments(node, (name) => named(name) ?? fallback.arguments[name], fallback.style, `[bg ${assetName}`)
+            : writesTransition(named) ? transitionArguments(node, named, named("transition"), `[bg ${assetName}`) : {};
+          if (framing !== undefined && resolved !== undefined && transition !== null) emit(node, "background", {
             asset: resolved,
-            ...(rule === undefined ? {} : {rule}),
-            ...(named("duration") === undefined ? {} : {duration: named("duration")!}),
-            ...(named("vague") === undefined ? {} : {vague: named("vague")!}),
-            ...(transition === undefined ? {} : {transition}),
+            ...transition,
             ...framing,
           });
         }
@@ -2194,34 +2297,75 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       }
       case "transition": {
         // Everything the script changed since the last displayed frame is
-        // revealed together: [bg ... transition=false] [show ...] [transition 500ms]
-        const duration = named("duration") ?? positional(0) ?? "500ms";
-        const authoredRule = named("rule");
-        const vague = named("vague");
+        // revealed together: [bg ... transition=none] [show ...] [transition 500ms]
+        // [transition wipe-left 1s softness=0.2]: the style and the time are
+        // the unnamed words, in either order.
+        let style = named("style");
+        let duration = named("duration");
+        let extra = false;
+        for (let index = 0; args.has(`$${index}`); index += 1) {
+          const value = positional(index)!;
+          if (duration === undefined && storyDurationMs(value) !== undefined) duration = value;
+          else if (style === undefined && storyDurationMs(value) === undefined) style = value;
+          else extra = true;
+        }
         const wait = named("wait");
         // effect= reveals through a project transition shader instead.
         const effect = named("effect");
         const params = effectParams();
-        if (!validAudioDuration(duration))
-          diagnostics.push(error("PXSTORY1238", "transition duration must be a non-negative number of ms or s", node.span));
-        else if (vague !== undefined && (!/^\d{1,3}$/u.test(vague) || Number(vague) > 255))
-          diagnostics.push(error("PXSTORY1239", "transition vague must be 0-255", node.span));
-        else if (wait !== undefined && wait !== "true" && wait !== "false")
-          diagnostics.push(error("PXSTORY1239", "transition wait must be true or false", node.span));
-        else if (effect !== undefined && !identifierPattern.test(effect))
-          diagnostics.push(error("PXSTORY1281", "transition effect must be a project effect id", node.span));
-        else if (effect !== undefined && (authoredRule !== undefined || vague !== undefined))
-          diagnostics.push(error("PXSTORY1282", "transition takes either rule= or effect=, not both", node.span));
-        else if (params !== null) {
-          const rule = authoredRule === undefined ? undefined : resolveResource(node, authoredRule, "rule");
-          if (authoredRule === undefined || rule !== undefined) emit(node, "transition", {
-            duration, ...(rule === undefined ? {} : {rule}),
-            ...(vague === undefined ? {} : {vague}),
-            ...(wait === undefined ? {} : {wait}),
-            ...(effect === undefined ? {} : {effect}),
-            ...params,
-          });
+        const timed = (name: string) => name === "duration" ? duration ?? "500ms" : named(name);
+        if (extra) {
+          diagnostics.push(withHint(error("PXSTORY1016", "[transition] takes one style and one time", node.span),
+            `[transition ${style ?? "dissolve"} ${duration ?? "500ms"}]`));
+          break;
         }
+        if (wait !== undefined && wait !== "true" && wait !== "false") {
+          diagnostics.push(withHint(error("PXSTORY1239", "transition wait must be true or false", args.get("wait")!.span),
+            `[transition ${style ?? "dissolve"} ${duration ?? "500ms"} wait=false]`));
+          break;
+        }
+        if (effect !== undefined) {
+          if (!identifierPattern.test(effect))
+            diagnostics.push(error("PXSTORY1281", "transition effect must be a project effect id", node.span));
+          else if (style !== undefined || named("rule") !== undefined)
+            diagnostics.push(withHint(error("PXSTORY1282", `transition takes a style or effect=, not both (${
+              style ?? "rule="})`, node.span), `[transition ${duration ?? "1s"} effect=${effect}]`));
+          else if (duration !== undefined && storyDurationMs(duration) === undefined)
+            diagnostics.push(withHint(error("PXSTORY1238", "transition duration must be a time such as 500ms or 1.5s", node.span),
+              `[transition 1s effect=${effect}]`));
+          else if (params !== null) emit(node, "transition", {
+            duration: duration ?? "500ms", effect, ...(wait === undefined ? {} : {wait}), ...params,
+          });
+          break;
+        }
+        const transition = transitionArguments(node, timed, style, "[transition", false, "");
+        if (transition === null) break;
+        const {transition: chosen, ...rest} = transition;
+        emit(node, "transition", {
+          style: chosen ?? "dissolve", ...rest, duration: duration ?? "500ms", ...(wait === undefined ? {} : {wait}),
+        });
+        break;
+      }
+      case "transition.default": {
+        // [transition.default fade 1s]: the transition a later [bg] in this
+        // Story uses when it names none. Nothing runs here.
+        let style = named("style");
+        const authored: Record<string, string> = {};
+        for (let index = 0; args.has(`$${index}`); index += 1) {
+          const value = positional(index)!;
+          if (authored.duration === undefined && named("duration") === undefined &&
+              storyDurationMs(value) !== undefined) authored.duration = value;
+          else if (style === undefined) style = value;
+        }
+        for (const name of ["duration", ...storyTransitionArguments])
+          if (named(name) !== undefined) authored[name] = named(name)!;
+        if (style === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1285", "[transition.default] needs a transition", node.span),
+            "[transition.default dissolve 500ms]"));
+          break;
+        }
+        if (transitionArguments(node, (name) => authored[name], style, "[transition.default", false, "") === null) break;
+        defaultTransition = {style, arguments: authored};
         break;
       }
       case "show": {
@@ -2243,13 +2387,21 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             extrasValid = false;
           }
         }
-        const transition = named("transition");
+        const z = named("z");
+        const flip = named("flip");
         if (alias === undefined) diagnostics.push(error("PXSTORY1112", "show requires a character alias", node.span));
-        else if (transition !== undefined && transition !== "true" && transition !== "false" && transition !== "auto")
-          diagnostics.push(error("PXSTORY1145", "show transition must be true, false, or auto", node.span));
         else if (named("rotate") !== undefined && !signedNumberPattern.test(named("rotate")!))
           diagnostics.push(error("PXSTORY1155", "show rotate must be a number of degrees", node.span));
+        else if (z !== undefined && !/^-?\d{1,2}$/u.test(z))
+          diagnostics.push(withHint(error("PXSTORY1235", `show z must be a whole number from -99 to 99, not ${z}`,
+            args.get("z")!.span), `[show ${alias} z=1]: higher stands in front`));
+        else if (flip !== undefined && flip !== "true" && flip !== "false")
+          diagnostics.push(withHint(error("PXSTORY1264", `show flip must be true or false, not ${flip}`,
+            args.get("flip")!.span), `[show ${alias} flip=true]`));
         else if (extrasValid) {
+          const transition = writesTransition(named)
+            ? transitionArguments(node, named, named("transition"), `[show ${alias}`, true) : {};
+          if (transition === null) break;
           const shown = showArguments(node, alias, {
             ...(expressionAlias === undefined ? {} : {expression: expressionAlias}),
             ...(authoredPosition === undefined ? {} : {position: authoredPosition}),
@@ -2263,9 +2415,20 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             ...(named("y") === undefined ? {} : {y: named("y")!}),
             ...(named("scale") === undefined ? {} : {scale: named("scale")!}),
             ...(named("rotate") === undefined ? {} : {rotate: named("rotate")!}),
-            ...(transition === undefined ? {} : {transition}),
+            ...(z === undefined ? {} : {z}),
+            ...(flip === undefined ? {} : {flip}),
+            ...transition,
           });
         }
+        break;
+      }
+      case "arrange": {
+        // [arrange off]: characters shown without a position stand where the
+        // Player puts them (the centre) instead of being spread out.
+        const mode = named("mode") ?? positional(0);
+        if (mode !== "on" && mode !== "off" || args.has("$1"))
+          diagnostics.push(withHint(error("PXSTORY1263", "arrange must be on or off", node.span), "[arrange off]"));
+        else emit(node, "timeline", {mode: "arrange", value: mode});
         break;
       }
       case "credits": {
@@ -2350,10 +2513,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             characterHint(alias)));
           break;
         }
-        if (transition !== undefined && transition !== "true" && transition !== "false" && transition !== "auto") {
-          diagnostics.push(error("PXSTORY1145", "face transition must be true, false, or auto", node.span));
-          break;
-        }
+        const faceTransition = transition === undefined && !writesTransition(named) ? {}
+          : transitionArguments(node, named, transition, `[face ${alias} ${wanted}`, true);
+        if (faceTransition === null) break;
         const layered = layeredExpressions(character);
         if (layered.length === 0) {
           diagnostics.push(error("PXSTORY1261",
@@ -2378,18 +2540,26 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           return {base: item.base, sprite: `asset:${item.expression.assetId}`,
             expression: item.expression.id};
         });
-        emit(node, "showCharacter", {character: character.id, faces: JSON.stringify(faces),
-          ...(transition === undefined ? {} : {transition})});
+        emit(node, "showCharacter", {character: character.id, faces: JSON.stringify(faces), ...faceTransition});
         break;
       }
       case "move": {
         const alias = named("character") ?? positional(0);
         const character = alias === undefined ? undefined : characters.get(alias);
-        const authoredPosition = named("position");
+        // [move yuki right]: the word after the character is the position.
+        const authoredPosition = named("position") ?? positional(named("character") === undefined ? 1 : 0);
         const position = characterPosition(authoredPosition);
+        if (args.has(`$${named("character") === undefined ? 2 : 1}`) ||
+            (named("position") !== undefined && args.has(`$${named("character") === undefined ? 1 : 0}`))) {
+          diagnostics.push(withHint(error("PXSTORY1016", "move takes one character and one position", node.span),
+            `[move ${alias ?? "yuki"} right duration=1s]`));
+          break;
+        }
         if (alias === undefined) diagnostics.push(error("PXSTORY1129", "move requires a character alias", node.span));
         else if ((context.characters?.length ?? 0) > 0 && character === undefined) diagnostics.push(withHint(error("PXSTORY1130", `Unknown character alias: ${alias}`, node.span), characterHint(alias)));
-        else if (authoredPosition !== undefined && position === undefined) diagnostics.push(error("PXSTORY1131", `Unknown character position: ${authoredPosition}; expected left, center, right, 1, 2, or 3`, node.span));
+        else if (authoredPosition !== undefined && position === undefined) diagnostics.push(withHint(error("PXSTORY1131",
+          `Unknown character position: ${authoredPosition}`, args.get("position")?.span ?? node.span),
+          `[move ${alias} ${storyPositionSuggestion(authoredPosition) ?? "right"}]: positions are ${storyCharacterPositions.join(", ")}`));
         else if ([authoredPosition, named("x"), named("y"), named("scale"), named("rotate")].every((value) => value === undefined)) diagnostics.push(error("PXSTORY1132", "move requires position, x, y, scale, or rotate", node.span));
         else if (named("rotate") !== undefined && !signedNumberPattern.test(named("rotate")!))
           diagnostics.push(error("PXSTORY1155", "move rotate must be a number of degrees", node.span));
@@ -2413,6 +2583,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         if (image !== undefined) {
           const duration = named("duration") ?? positional(0);
           if (named("character") !== undefined || named("transition") !== undefined ||
+              storyTransitionArguments.some((name) => named(name) !== undefined) ||
               args.has(`$${named("duration") === undefined ? 1 : 0}`))
             diagnostics.push(error("PXSTORY1245",
               "hide image= takes only a duration; hide characters in a separate [hide]", node.span));
@@ -2424,22 +2595,20 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             ...(duration === undefined ? {} : {duration})});
           break;
         }
-        if (named("duration") !== undefined) {
-          diagnostics.push(error("PXSTORY1245", "hide duration applies to image= only", node.span));
-          break;
-        }
         const alias = named("character") ?? positional(0);
         const character = alias === undefined ? undefined : characters.get(alias);
-        const transition = named("transition");
-        if (alias === undefined) diagnostics.push(error("PXSTORY1115", "hide requires a character alias", node.span));
-        else if (transition !== undefined && transition !== "true" && transition !== "false") {
-          diagnostics.push(error("PXSTORY1145", "hide transition must be true or false", node.span));
-        } else if (named("character") === undefined && positional(0) === "all") {
-          emit(node, "hideCharacters", transition === undefined ? {} : {transition});
-        } else {
-          emit(node, "hideCharacter", {character: character?.id ?? alias,
-            ...(transition === undefined ? {} : {transition})});
+        if (alias === undefined) {
+          diagnostics.push(error("PXSTORY1115", "hide requires a character alias", node.span));
+          break;
         }
+        // [hide yuki 800ms]: a time after the character is the fade's.
+        const hiding = (name: string) => name === "duration"
+          ? named("duration") ?? positional(named("character") === undefined ? 1 : 0) : named(name);
+        const transition = writesTransition(hiding)
+          ? transitionArguments(node, hiding, named("transition"), `[hide ${alias}`) : {};
+        if (transition === null) break;
+        if (named("character") === undefined && positional(0) === "all") emit(node, "hideCharacters", transition);
+        else emit(node, "hideCharacter", {character: character?.id ?? alias, ...transition});
         break;
       }
       case "choice": {
@@ -3282,12 +3451,29 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "bgm":
       case "ambience":
       case "se": {
-        const asset = named("asset") ?? positional(0);
+        const words: string[] = [];
+        if (named("asset") !== undefined) words.push(named("asset")!);
+        for (let index = 0; args.has(`$${index}`); index += 1) words.push(positional(index) ?? "");
+        // [bgm opening then theme]: the first plays once, the last loops.
+        const tracks = node.name === "bgm" && words.length > 1 ? storyMusicTracks(words, "bgm")
+          : words.length === 0 ? [] : [words[0]!];
+        if (isStoryMusicProblem(tracks)) {
+          diagnostics.push(withHint(error(tracks.code, tracks.message, node.span), tracks.hint));
+          break;
+        }
+        const asset = tracks[0];
         const fade = named("fade");
         const loop = named("loop");
-        const intro = named("intro");
         const volume = named("volume");
         const channel = named("channel");
+        const loopProblem = storyLoopPointsProblem(named("loop-start"), named("loop-end"), loop,
+          `${node.name} ${tracks.join(" then ")}`);
+        if (loopProblem !== undefined) {
+          diagnostics.push(withHint({...error(loopProblem.code, loopProblem.message,
+            args.get("loop-start")?.span ?? args.get("loop-end")?.span ?? node.span),
+          ...(loopProblem.severity === undefined ? {} : {severity: loopProblem.severity})}, loopProblem.hint));
+          if (loopProblem.severity === undefined) break;
+        }
         // A numbered sound effect channel may loop and fade in like ambience.
         const durable = node.name === "bgm" || node.name === "ambience" ||
           (node.name === "se" && channel !== undefined);
@@ -3300,24 +3486,23 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           diagnostics.push(error("PXSTORY1146", `${node.name} fade must be a nonnegative duration of at most 2147483647ms; voice and se without channel= do not support fade`, node.span));
         else if (loop !== undefined && (!durable || (loop !== "true" && loop !== "false")))
           diagnostics.push(error("PXSTORY1147", `${node.name} loop must be true or false; voice and se without channel= do not support loop`, node.span));
-        else if (intro !== undefined && (node.name !== "bgm" || intro.length === 0 || loop === "false"))
-          diagnostics.push(error("PXSTORY1148", "intro requires bgm with a looping body", node.span));
         else {
           const category = node.name === "bgm" || node.name === "ambience" || node.name === "voice"
             ? node.name : "se";
-          const resolved = resolveResource(node, asset, category);
-          const resolvedIntro = intro === undefined ? undefined : resolveResource(node, intro, category);
-          const undecodable = [resolved, resolvedIntro].find((path) => path !== undefined && !playerDecodesAudio(path));
+          const resolved = tracks.map((track) => resolveResource(node, track, category));
+          const undecodable = resolved.find((path) => path !== undefined && !playerDecodesAudio(path));
           if (undecodable !== undefined)
             diagnostics.push(error("PXSTORY1178",
               `The Player cannot play ${undecodable}: ${node.name} plays ${playerAudioExtensions.join(", ")} files`,
               node.span, "Convert it, for example to .ogg or .flac, and name the converted file"));
-          else if (resolved !== undefined && (intro === undefined || resolvedIntro !== undefined)) {
+          else if (resolved.every((path) => path !== undefined)) {
             emit(node, node.name === "se" ? "soundEffect" : node.name, {
-              asset: resolved,
+              asset: resolved[0]!,
+              ...(resolved.length > 1 ? {queue: JSON.stringify(resolved.slice(1))} : {}),
               ...(fade === undefined ? {} : {fade}),
               ...(loop === undefined ? {} : {loop}),
-              ...(resolvedIntro === undefined ? {} : {intro: resolvedIntro}),
+              ...(named("loop-start") === undefined ? {} : {loopStart: named("loop-start")!}),
+              ...(named("loop-end") === undefined ? {} : {loopEnd: named("loop-end")!}),
               ...(volume === undefined ? {} : {volume}),
               ...(channel === undefined ? {} : {channel}),
             });
@@ -3411,6 +3596,55 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "skip.stop": emit(node, "skipControl", {op: "stop"}); break;
       case "skip.disable": emit(node, "skipControl", {op: "disable"}); break;
       case "skip.enable": emit(node, "skipControl", {op: "enable"}); break;
+      case "bgm.queue": {
+        // [bgm.queue ending then credits]: plays after the current track's
+        // pass; the last one loops.
+        const words: string[] = [];
+        if (named("asset") !== undefined) words.push(named("asset")!);
+        for (let index = 0; args.has(`$${index}`); index += 1) words.push(positional(index) ?? "");
+        const tracks = storyMusicTracks(words, "bgm.queue");
+        if (isStoryMusicProblem(tracks)) {
+          diagnostics.push(withHint(error(tracks.code, tracks.message, node.span), tracks.hint));
+          break;
+        }
+        const loop = named("loop");
+        const loopProblem = storyLoopPointsProblem(named("loop-start"), named("loop-end"), loop,
+          `bgm.queue ${tracks.join(" then ")}`);
+        if (loopProblem !== undefined) {
+          diagnostics.push(withHint({...error(loopProblem.code, loopProblem.message, node.span),
+            ...(loopProblem.severity === undefined ? {} : {severity: loopProblem.severity})}, loopProblem.hint));
+          if (loopProblem.severity === undefined) break;
+        }
+        if (loop !== undefined && loop !== "true" && loop !== "false") {
+          diagnostics.push(withHint(error("PXSTORY1147", "bgm.queue loop must be true or false", node.span),
+            `[bgm.queue ${tracks.join(" then ")} loop=false]`));
+          break;
+        }
+        const resolved = tracks.map((track) => resolveResource(node, track, "bgm"));
+        const undecodable = resolved.find((path) => path !== undefined && !playerDecodesAudio(path));
+        if (undecodable !== undefined) {
+          diagnostics.push(error("PXSTORY1178", `The Player cannot play ${undecodable}: bgm.queue plays ${
+            playerAudioExtensions.join(", ")} files`, node.span, "Convert it, for example to .ogg or .flac, and name the converted file"));
+          break;
+        }
+        if (resolved.every((path) => path !== undefined)) emit(node, "musicControl", {op: "queue",
+          queue: JSON.stringify(resolved),
+          ...(loop === undefined ? {} : {loop}),
+          ...(named("loop-start") === undefined ? {} : {loopStart: named("loop-start")!}),
+          ...(named("loop-end") === undefined ? {} : {loopEnd: named("loop-end")!})});
+        break;
+      }
+      case "bgm.queue.clear": emit(node, "musicControl", {op: "clear"}); break;
+      case "bgm.pause": emit(node, "musicControl", {op: "pause"}); break;
+      case "bgm.resume": emit(node, "musicControl", {op: "resume"}); break;
+      case "bgm.next": {
+        const fade = named("fade") ?? positional(0);
+        if (fade !== undefined && !validAudioDuration(fade))
+          diagnostics.push(withHint(error("PXSTORY1146", "bgm.next fade must be a time such as 2s", node.span),
+            "[bgm.next fade=2s]"));
+        else emit(node, "musicControl", {op: "next", ...(fade === undefined ? {} : {fade})});
+        break;
+      }
       case "bgm.stop":
       case "ambience.stop": {
         const timed = timing("fade");
@@ -3688,6 +3922,6 @@ function playerDecodesAudio(reference: string): boolean {
   return dot <= reference.lastIndexOf("/") || playerAudioExtensions.includes(reference.slice(dot).toLowerCase());
 }
 
-const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
+const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
   "list.add", "list.remove", "list.clear", "table.set", "table.add", "table.remove", "table.clear", "for", "endfor",
   "local"];

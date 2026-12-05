@@ -154,7 +154,7 @@ void Stage::Render() {
         const float width = sourceWidth * actor.scale * effectScale;
         const float height = sourceHeight * actor.scale * effectScale;
         const Rect local{
-            actor.x - width * 0.5f + actor.offsetX + actor.effectOffsetX + actor.action.pose.x,
+            actor.x - width * actor.anchorX + actor.offsetX + actor.effectOffsetX + actor.action.pose.x,
             static_cast<float>(logicalH) - height + actor.offsetY +
                 actor.effectOffsetY + actor.action.pose.y,
             width, height};
@@ -294,7 +294,7 @@ void Stage::Render() {
         const float width=sourceWidth*spriteScale;
         const float height=sourceHeight*spriteScale;
         const Rect local{
-            actor.x - width * 0.5f + actor.offsetX + actor.effectOffsetX + actor.action.pose.x,
+            actor.x - width * actor.anchorX + actor.offsetX + actor.effectOffsetX + actor.action.pose.x,
             static_cast<float>(logicalH) - height + actor.offsetY +
                 actor.effectOffsetY + actor.action.pose.y,
             width, height};
@@ -309,7 +309,8 @@ void Stage::Render() {
             m_renderer.PushTransform({local.x + local.w * 0.5f, local.y + local.h * 0.5f},
                                      {1.0f, 1.0f}, actor.rotation);
         m_renderer.PushTransform({local.x + local.w * 0.5f, local.y + local.h},
-                                 {1.0f, actor.action.pose.scaleY}, actor.action.pose.rotation);
+                                 {actor.flip ? -1.0f : 1.0f, actor.action.pose.scaleY},
+                                 actor.action.pose.rotation);
         const float combinedAlpha=std::clamp(
             alpha*actor.effectAlpha*world.opacity,0.0f,255.0f);
         if(portrait){

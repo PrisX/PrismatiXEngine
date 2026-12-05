@@ -46,6 +46,55 @@
       "redistribution": "unrestricted"
     },
     {
+      "path": "Resources/Rules/horizontal.png",
+      "sha256": "120d6f8dd482bc0c748fa19dcf6087e4f1abf703cf49593e74ecd0c1d1316d01",
+      "origin": "Original rule image computed by scripts/generate-rule-images.mjs in this repository (deterministic: the script rewrites the same bytes); built into every Player for [transition wipe rule=...]",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
+    },
+    {
+      "path": "Resources/Rules/vertical.png",
+      "sha256": "b89d7590b8fa8242722dcd158c54fa9b0c4f40f33db1afd66b4fefb21674e28d",
+      "origin": "Original rule image computed by scripts/generate-rule-images.mjs in this repository (deterministic: the script rewrites the same bytes); built into every Player for [transition wipe rule=...]",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
+    },
+    {
+      "path": "Resources/Rules/diagonal.png",
+      "sha256": "b4dbc0439565a06f8509a5d1ee50d74a90ec6272ffe6957686574cb1c90ba1d7",
+      "origin": "Original rule image computed by scripts/generate-rule-images.mjs in this repository (deterministic: the script rewrites the same bytes); built into every Player for [transition wipe rule=...]",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
+    },
+    {
+      "path": "Resources/Rules/iris.png",
+      "sha256": "f13588132a4fee30e199467b3356b5fbc2f010ba4836e52b03a62e67ffa3cbc2",
+      "origin": "Original rule image computed by scripts/generate-rule-images.mjs in this repository (deterministic: the script rewrites the same bytes); built into every Player for [transition wipe rule=...]",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
+    },
+    {
+      "path": "Resources/Rules/blinds.png",
+      "sha256": "3d30e3709c3421cdc0125fc54d3b454415149e9f5f25e5cbab5c4c4abcc90faa",
+      "origin": "Original rule image computed by scripts/generate-rule-images.mjs in this repository (deterministic: the script rewrites the same bytes); built into every Player for [transition wipe rule=...]",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
+    },
+    {
+      "path": "Resources/Rules/checker.png",
+      "sha256": "de34bee38447b4f665a538a033b2ea7af83dd988abfa1722fe2befe6d4b65331",
+      "origin": "Original rule image computed by scripts/generate-rule-images.mjs in this repository (deterministic: the script rewrites the same bytes); built into every Player for [transition wipe rule=...]",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
+    },
+    {
+      "path": "Resources/Rules/noise.png",
+      "sha256": "542251c0b0662d38867f36e0d0589ce9f094dd74d4007cc359820dbe95ec6dcb",
+      "origin": "Original rule image computed by scripts/generate-rule-images.mjs in this repository (deterministic: the script rewrites the same bytes); built into every Player for [transition wipe rule=...]",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
+    },
+    {
       "path": "packages/cli/templates/minimal/Assets/Backgrounds/street.jpg",
       "sha256": "4c134ca7dda9cd5b2e386cf3e0574f9ba648aa21dece660cd78c65688ce90116",
       "origin": "Released by the project owner (Owen Liu): the street background of the CLI's sample story, also PrismatiX Studio's new-project background. Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game.",

@@ -21,10 +21,12 @@ test("[hide image=...] compiles to the [image.hide] operation", () => {
 
 test("[hide image=...] rejects character options", () => {
   const codes = (source: string) => compile(`${source}\n`).diagnostics.map(({code}) => code);
-  assert.deepEqual(codes("[hide image=cg1 transition=false]"), ["PXSTORY1245"]);
+  assert.deepEqual(codes("[hide image=cg1 transition=none]"), ["PXSTORY1245"]);
   assert.deepEqual(codes("[hide character=yuki image=cg1]"), ["PXSTORY1245"]);
   assert.deepEqual(codes("[hide image=cg1 1s 2s]"), ["PXSTORY1245"]);
-  assert.deepEqual(codes("[hide yuki duration=1s]"), ["PXSTORY1245"]);
+  // A character's own fade takes a duration too.
+  assert.deepEqual(codes("[hide yuki duration=1s]"), []);
+  assert.deepEqual(codes("[hide image=cg1 softness=0.2]"), ["PXSTORY1245"]);
   assert.deepEqual(codes("[hide image=\"a b\"]"), ["PXSTORY1237"]);
   assert.deepEqual(codes("[hide image=cg1 soon]"), ["PXSTORY1236"]);
 });

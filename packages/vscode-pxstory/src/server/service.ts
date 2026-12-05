@@ -3,6 +3,7 @@ import {fileURLToPath} from "node:url";
 
 import type {AuthoringDiagnostic, ExtensionCommand, JsonValue, StoryCommandCompletion,
   StoryCompileResult} from "@prismatix/authoring-sdk";
+import {storyBuiltinRules} from "@prismatix/authoring-sdk";
 import {
   CompletionItemKind, DiagnosticSeverity, FoldingRangeKind, MarkupKind, SymbolKind,
   type CompletionItem, type CompletionList, type Diagnostic, type DocumentSymbol,
@@ -491,11 +492,14 @@ export class PxstoryService {
       }
       case "asset": {
         if (model === undefined) return [];
+        // Rule images every Player carries come after the project's own.
+        const builtins = role.category !== "rule" ? [] : storyBuiltinRules.map((name) => ({label: name,
+          kind: CompletionItemKind.EnumMember, detail: "built-in rule", textEdit: {range: range(line, columns), newText: name}}));
         if (role.category !== undefined && model.storyAssetRoots?.[role.category] !== undefined)
-          return model.assetNames(role.category).map((asset) => ({label: asset.name,
+          return [...model.assetNames(role.category).map((asset) => ({label: asset.name,
             kind: CompletionItemKind.File, detail: asset.path,
             textEdit: {range: range(line, columns), newText: asset.name},
-            data: {kind: "asset", root: model.root, path: asset.path}}));
+            data: {kind: "asset", root: model.root, path: asset.path}})), ...builtins];
         const files = role.extensions === undefined ? model.filesFor(role.category ?? "any")
           : model.knownFiles.filter((path) => role.extensions!.test(path));
         return files.map((path) => ({label: path, kind: CompletionItemKind.File,

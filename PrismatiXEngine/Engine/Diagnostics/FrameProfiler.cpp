@@ -100,7 +100,7 @@ void FrameProfiler::FinishTrace() {
     FlushTrace();
     std::fclose(m_trace);
     m_trace = nullptr;
-    m_enabled = m_logSummaries;
+    m_enabled = m_logSummaries || Recording();
 }
 
 void FrameProfiler::TraceEvent(const std::string_view json) {
@@ -119,7 +119,7 @@ void FrameProfiler::FlushTrace() {
         m_traceBuffer.clear();
         std::fclose(m_trace);
         m_trace = nullptr;
-        m_enabled = m_logSummaries;
+        m_enabled = m_logSummaries || Recording();
         return;
     }
     m_traceBuffer.clear();
@@ -131,6 +131,36 @@ void FrameProfiler::BeginFrame() {
     if (m_windowStart == 0) m_windowStart = m_frameStart;
     m_frame.fill(0);
     m_notes.clear();
+    m_frameTransition.clear();
+    m_frameProgress = -1.0f;
+}
+
+void FrameProfiler::StartRecording(const std::size_t capacity) {
+    m_recordCapacity = std::max<std::size_t>(capacity, 1);
+    m_records.clear();
+    m_enabled = true;
+}
+
+void FrameProfiler::StopRecording() {
+    m_recordCapacity = 0;
+    m_records.clear();
+    m_enabled = m_logSummaries || m_trace != nullptr;
+}
+
+std::vector<FrameRecord> FrameProfiler::TakeRecording() {
+    std::vector<FrameRecord> taken;
+    taken.swap(m_records);
+    return taken;
+}
+
+std::string_view FrameProfiler::PhaseName(const std::size_t phase) {
+    return phase < kPhaseNames.size() ? kPhaseNames[phase] : std::string_view{};
+}
+
+void FrameProfiler::MarkTransition(const std::string_view name, const float progress) {
+    if (!m_enabled) return;
+    m_frameTransition = name;
+    m_frameProgress = progress;
 }
 
 void FrameProfiler::EndFrame() {
@@ -169,6 +199,18 @@ void FrameProfiler::EndFrame() {
             sample += fmt::format(R"(,"ts":{},"args":{{"value":{}}}}})", Micros(now), counter.value);
             TraceEvent(sample);
         }
+    }
+    if (Recording()) {
+        if (m_records.size() >= m_recordCapacity) m_records.erase(m_records.begin());
+        FrameRecord record;
+        record.startNs = m_frameStart;
+        record.totalNs = total;
+        record.workNs = work;
+        for (std::size_t i = 0; i < kPhases && i < record.phaseNs.size(); ++i) record.phaseNs[i] = m_frame[i];
+        record.notes = m_notes;
+        record.transition = m_frameTransition;
+        record.progress = m_frameProgress;
+        m_records.push_back(std::move(record));
     }
     if (hitch) ++m_windowHitches;
     if (hitch && m_logSummaries) {

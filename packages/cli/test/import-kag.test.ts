@@ -113,7 +113,7 @@ test("import kag writes the golden Story, characters, media and report, and the 
     const manifest = JSON.parse(await read(target, "prismatix.json")) as
       {characters: {alias: string; displayName: string}[]; storyAssets: Record<string, string[]>};
     assert.deepEqual(manifest.characters.map((entry) => [entry.alias, entry.displayName]), [["aoi", "葵"], ["hinata", "陽太"]]);
-    assert.deepEqual(manifest.storyAssets.rule, ["Assets/KAG/_rules", "Assets/KAG/rule"]);
+    assert.deepEqual(manifest.storyAssets.rule, ["Assets/KAG/rule"]);
     const aoi = JSON.parse(await read(target, "Characters/aoi.pxcharacter")) as {expressions: {aliases: string[]; assetPath: string}[]};
     assert.deepEqual(aoi.expressions.map((item) => [item.aliases[0], item.assetPath]),
       [["sad", "Assets/KAG/fgimage/ch_aoi_sad.png"], ["smile", "Assets/KAG/fgimage/ch_aoi_smile.png"]]);
@@ -125,7 +125,7 @@ test("import kag writes the golden Story, characters, media and report, and the 
     assert.deepEqual(Object.keys(report.unsupported), ["sparkle"]);
     assert.deepEqual(Object.keys(report.missingAssets), ["missingbg"]);
     assert.deepEqual(report.assetsToConvert[".tlg"]?.files, ["bgimage/old.tlg"]);
-    for (const key of ["trans.scroll", "move.path", "variable.tf"])
+    for (const key of ["move.path", "variable.tf"])
       assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
     // [l] inside a page: text right after it goes on in the line ([w]); text
     // after a command, in the same message ([extend]). Neither is approximated.

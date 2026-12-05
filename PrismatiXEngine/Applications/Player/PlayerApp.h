@@ -526,6 +526,10 @@ private:
     graphics::AssetPreloadBatchId m_titlePreloadBatch = 0;
     graphics::AssetPreloadBatchId m_routePreloadBatch = 0;
     graphics::ScreenEffectHandle m_routePreloadEffect = 0;
+    // A route transition into the game held on its first frame until the
+    // Stage's pictures (from a jump or a load) are decoded; 0 when none.
+    graphics::ScreenEffectHandle m_stageHoldEffect = 0;
+    std::uint64_t m_stageHoldSinceNs = 0;
     bool m_routePreloadHold = false;
     std::vector<std::string> m_routePreloadPaths;
     std::vector<std::string> m_choiceTexts;

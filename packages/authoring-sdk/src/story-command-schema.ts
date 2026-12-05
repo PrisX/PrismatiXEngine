@@ -2,6 +2,11 @@ import type {JsonValue, ExtensionCommand, ExtensionOptionsFrom, ExtensionParamet
 import type {StoryAssetCategory} from "./story-assets.js";
 import {storyActorActions} from "./story.js";
 import {storyExpressionFunctions} from "./story-expression.js";
+import {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from "./story-staging.js";
+import type {StoryMacroDefinition} from "./story-macros.js";
+import type {StoryMacroParameterType} from "./story-macro-types.js";
+
+const storyTransitionStyleNames: readonly string[] = storyTransitionStyles;
 
 /**
  * A typed description of every built-in Story command, for editors: which
@@ -30,12 +35,16 @@ export const storyEaseNames = [
 /** Short Artemis-style eases [act] also accepts (none = linear, in = inQuad, ...). */
 export const storyActorEaseAliases = ["none", "in", "out", "inout"] as const;
 
-/** Stage slots for characters; `centre`, `1`, `2` and `3` are accepted too. */
-export const storyCharacterPositions = ["left", "center", "right"] as const;
+export {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from "./story-staging.js";
 
 export type StoryValueKind =
-  /** A resource that may use a short name through `storyAssets` roots. */
-  | {readonly type: "asset"; readonly category: StoryAssetCategory}
+  /**
+   * A resource that may use a short name through `storyAssets` roots.
+   * `builtins` are names the Player carries itself (the rule images).
+   */
+  | {readonly type: "asset"; readonly category: StoryAssetCategory; readonly builtins?: readonly string[]}
+  /** A loop point: a time (`12.5s`, `800ms`) or a whole number of samples of the file. */
+  | {readonly type: "loopPoint"}
   /** A project-relative resource path (or asset:/uuid: identity). */
   | {readonly type: "resource"; readonly extensions: readonly string[]; readonly filter?: string}
   /**
@@ -108,6 +117,11 @@ export interface StoryCommandParameter {
   readonly conflicts?: readonly string[];
   /** Rarely needed; editors may fold it away. */
   readonly advanced?: boolean;
+  /**
+   * Takes several values in a row with this word between them
+   * (`[bgm opening then theme]`); editors show a list.
+   */
+  readonly separator?: string;
   readonly description?: string;
   /** An extension parameter's `optionsFrom`: where Studio gets choices to offer. */
   readonly optionsFrom?: ExtensionOptionsFrom;
@@ -143,6 +157,11 @@ export interface StoryCommandSchema {
   readonly hidden?: boolean;
   /** Declared by a .pxextension manifest. */
   readonly extension?: boolean;
+  /**
+   * An author-defined command (`[macro]`); `source` is the file that defines
+   * it (a storyMacros file, or the Story itself) and `line` its [macro] line.
+   */
+  readonly macro?: {readonly source: string; readonly line: number};
 }
 
 const maximumDurationMs = 2_147_483_647;
@@ -162,6 +181,31 @@ const text: StoryValueKind = {type: "text"};
 const identifier: StoryValueKind = {type: "identifier"};
 const ease: StoryValueKind = {type: "ease", values: storyEaseNames};
 const position: StoryValueKind = {type: "position", values: storyCharacterPositions};
+const loopPoint: StoryValueKind = {type: "loopPoint"};
+
+/**
+ * transition= on a command (and its arguments): dissolve fades the command's
+ * own change; the other styles play over the whole screen.
+ */
+function transitionParameters(withAuto: boolean, styleName = "transition",
+  styleExtra: Omit<StoryCommandParameter, "name" | "kind"> = {}): StoryCommandParameter[] {
+  return [
+    p(styleName, enumeration(...storyTransitionStyleNames, ...(withAuto ? ["auto"] : [])), {
+      default: withAuto ? "dissolve" : "dissolve", ...styleExtra,
+      description: "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."}),
+    p("duration", duration(), {description: "How long the transition takes."}),
+    p("color", {type: "color", alpha: false}, {default: "000000", requires: [styleName], advanced: true,
+      description: "fade: the colour it goes through."}),
+    p("hold", duration(), {requires: [styleName], advanced: true,
+      description: "fade: how much of the duration stays on the colour."}),
+    p("rule", {type: "asset", category: "rule", builtins: storyBuiltinRules}, {requires: [styleName], advanced: true,
+      description: "wipe: the rule image; dark parts change first."}),
+    p("softness", number({min: 0, max: 1}), {default: "0.25", advanced: true,
+      description: "wipe: how soft the edge is, 0 (sharp) to 1."}),
+    p("reverse", boolean, {default: "false", requires: [styleName], advanced: true,
+      description: "wipe: light parts change first."}),
+  ];
+}
 
 const p = (name: string, kind: StoryValueKind,
   extra: Omit<StoryCommandParameter, "name" | "kind"> = {}): StoryCommandParameter => ({name, kind, ...extra});
@@ -218,13 +262,11 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("endcredits", "text", "Closes a [credits] block.", [], {closes: "credits", hidden: true}),
 
   // Stage ----------------------------------------------------------------------
-  command("bg", "stage", "Changes the background.", [
+  command("bg", "stage", "Changes the background; transition= names how (the Story's [transition.default] when left out).", [
     p("asset", asset("bg"), {positional: 0, required: true}),
-    p("rule", asset("rule")),
-    p("duration", duration(), {description: "Fade time; 600ms with a rule when left out."}),
-    p("vague", integer(0, 255), {default: "64", description: "Rule edge softness."}),
-    p("transition", boolean, {default: "true",
-      description: "false changes the background without a fade (for a later [transition])."}),
+    ...transitionParameters(false).map((parameter) => parameter.name === "duration"
+      ? {...parameter, default: "400ms", description: "How long the transition takes; also the time a reframing pans."}
+      : parameter),
     ...framing(false),
   ]),
   command("image", "stage", "Shows or updates a named image layer above the background.", [
@@ -238,11 +280,13 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("name", {type: "imageLayer", allowAll: true}, {positional: 0, required: true}),
     p("duration", duration(), {positional: 1}),
   ]),
-  command("show", "stage", "Shows a character, or changes its expression or position.", [
+  command("show", "stage", "Shows a character, or changes its expression or position. Without a position a new character joins the others, spread evenly ([arrange off] turns that off).", [
     p("character", {type: "character"}, {positional: 0, required: true}),
     p("expression", {type: "expression"}, {positional: 1}),
     p("position", position, {positional: 2}),
-    p("transition", enumeration("true", "false", "auto"), {default: "true"}),
+    p("z", integer(-99, 99), {description: "Who stands in front: higher is nearer. Kept until changed."}),
+    p("flip", boolean, {description: "true faces the other way. Kept until changed."}),
+    ...transitionParameters(true),
     p("x", number({unit: "px"}), {advanced: true}),
     p("y", number({unit: "px"}), {advanced: true}),
     p("scale", number({min: 0, exclusiveMin: true}), {advanced: true}),
@@ -252,13 +296,17 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ], {positionals: "shift", anyOrder: ["expression", "position"]}),
   command("hide", "stage", "Hides a character (or all), or an image layer with image=.", [
     p("character", {type: "character", allowAll: true}, {positional: 0, conflicts: ["image"]}),
-    p("transition", boolean, {default: "true", conflicts: ["image"]}),
+    ...transitionParameters(false).map((parameter) => parameter.name === "duration"
+      ? {...parameter, positional: 1}
+      : {...parameter, conflicts: ["image"]}),
     p("image", {type: "imageLayer", allowAll: true}, {advanced: true, conflicts: ["character"]}),
-    p("duration", duration(), {positional: 1, requires: ["image"], advanced: true}),
   ], {positionals: "shift", requiresAnyOf: ["character", "image"]}),
+  command("arrange", "stage", "Turns the even spreading of characters shown without a position on or off; it lasts until changed.", [
+    p("mode", enumeration("on", "off"), {positional: 0, required: true}),
+  ]),
   command("move", "stage", "Moves, scales or turns a character on stage.", [
     p("character", {type: "character"}, {positional: 0, required: true}),
-    p("position", position),
+    p("position", position, {positional: 1}),
     p("x", number({unit: "px"})),
     p("y", number({unit: "px"})),
     p("scale", number({min: 0, exclusiveMin: true})),
@@ -270,7 +318,8 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("face", "stage", "Changes only the face of a layered character.", [
     p("character", {type: "character"}, {positional: 0, required: true}),
     p("face", {type: "expression"}, {positional: 1, required: true}),
-    p("transition", enumeration("true", "false", "auto")),
+    ...transitionParameters(true).map((parameter) => parameter.name === "transition"
+      ? {...parameter, default: "auto"} : parameter),
   ], {positionals: "shift"}),
   command("act", "stage", "Plays a relative action on a character, the window, the background or an image.", [
     p("character", {type: "character", allowTargets: true, targets: ["window", "bg"]},
@@ -295,13 +344,28 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ], {requiresAnyOf: ["value", "x", "y", "zoom"]}),
 
   // Audio ----------------------------------------------------------------------
-  command("bgm", "audio", "Plays background music.", [
-    p("asset", asset("bgm"), {positional: 0, required: true}),
-    p("fade", duration()),
+  command("bgm", "audio", "Plays music: [bgm opening then theme] plays opening once, then loops theme. A playing track cross-fades into it over fade=.", [
+    p("asset", asset("bgm"), {positional: 0, required: true, separator: "then",
+      description: "One track, or several with then between them: each plays once, the last loops."}),
+    p("fade", duration(), {description: "Fade in, or cross-fade from the music playing."}),
     p("loop", boolean, {default: "true"}),
-    p("intro", asset("bgm"), {description: "Plays once before the looping body; not with loop=false."}),
+    p("loop-start", loopPoint, {advanced: true,
+      description: "Where the loop starts again; read from the file's LOOPSTART tag (or WAV smpl loop) when left out."}),
+    p("loop-end", loopPoint, {advanced: true, description: "Where the loop goes back; the file's LOOPEND/LOOPLENGTH, else its end."}),
     volume,
   ]),
+  command("bgm.queue", "audio", "Plays tracks after the current one's pass: [bgm.queue ending then credits].", [
+    p("asset", asset("bgm"), {positional: 0, required: true, separator: "then"}),
+    p("loop", boolean, {default: "true", description: "Whether the last track loops."}),
+    p("loop-start", loopPoint, {advanced: true}),
+    p("loop-end", loopPoint, {advanced: true}),
+  ]),
+  command("bgm.queue.clear", "audio", "Forgets the tracks waiting after the current one; it then loops."),
+  command("bgm.next", "audio", "Goes on to the next queued track now.", [
+    p("fade", duration(), {positional: 0, description: "Cross-fades over this time; cuts when left out."}),
+  ]),
+  command("bgm.pause", "audio", "Pauses the music where it is."),
+  command("bgm.resume", "audio", "Plays paused music on from where it stopped."),
   command("bgm.stop", "audio", "Stops the music.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
   command("se", "audio", "Plays a sound effect; channel= makes it loop- and fade-capable.", [
     p("asset", asset("se"), {positional: 0, required: true}),
@@ -319,10 +383,12 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     volume,
   ]),
   command("voice.stop", "audio", "Stops the voice."),
-  command("ambience", "audio", "Plays a looping ambient sound.", [
+  command("ambience", "audio", "Plays a looping ambient sound on its own channel, beside the music.", [
     p("asset", asset("ambience"), {positional: 0, required: true}),
     p("fade", duration()),
     p("loop", boolean, {default: "true"}),
+    p("loop-start", loopPoint, {advanced: true}),
+    p("loop-end", loopPoint, {advanced: true}),
     volume,
   ]),
   command("ambience.stop", "audio", "Stops the ambience.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
@@ -423,14 +489,17 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ]),
 
   // Effect ---------------------------------------------------------------------
-  command("transition", "effect", "Reveals every change since the last shown frame together.", [
-    p("duration", duration(), {positional: 0, default: "500ms"}),
-    p("rule", asset("rule")),
-    p("vague", integer(0, 255), {default: "64"}),
+  command("transition", "effect", "Reveals every change since the last shown frame together: [transition wipe-left 1s].", [
+    ...transitionParameters(false, "style", {positional: 0}).map((parameter) =>
+      parameter.name === "duration" ? {...parameter, positional: 1, default: "500ms"} : parameter),
     p("wait", boolean, {default: "true"}),
-    p("effect", identifier, {conflicts: ["rule", "vague"],
-      description: "A project transition effect (.pxeffect); its uniforms are further name=value arguments."}),
-  ]),
+    p("effect", identifier, {conflicts: ["style", "rule"],
+      description: "A project transition effect (.pxeffect); its uniforms are further name=value arguments (softness=, color=... are then its own)."}),
+  ], {positionals: "shift", anyOrder: ["style", "duration"]}),
+  command("transition.default", "effect", "The transition a later [bg] in this Story uses when it names none.", [
+    ...transitionParameters(false, "style", {positional: 0, required: true}).map((parameter) =>
+      parameter.name === "duration" ? {...parameter, positional: 1} : parameter),
+  ], {positionals: "shift", anyOrder: ["style", "duration"]}),
   command("shake", "effect", "Shakes the stage or the message window.", [
     p("duration", duration(), {positional: 0, required: true}),
     p("amplitude", integer(undefined, undefined, {unit: "px"}), {positional: 1, default: "12"}),
@@ -571,12 +640,51 @@ export function extensionCommandSchema(descriptor: ExtensionCommand): StoryComma
   };
 }
 
+function macroKind(type: StoryMacroParameterType | undefined): StoryValueKind {
+  if (type === undefined) return text;
+  switch (type.kind) {
+    case "text": return text;
+    case "number": return number();
+    case "flag": return boolean;
+    case "character": return {type: "character"};
+    case "position": return position;
+    case "transition": return enumeration(...storyTransitionStyleNames);
+    case "choice": return enumeration(...type.values);
+    case "asset": return type.category === "rule"
+      ? {type: "asset", category: "rule", builtins: storyBuiltinRules} : asset(type.category);
+  }
+}
+
 /**
- * Every built-in Story command, then the commands of the given extensions.
- * The result is plain JSON, safe to serialize for an editor.
+ * Describes an author-defined command: its parameters in order (each may be
+ * written without its name, in that order), their kinds and defaults, and the
+ * comment above its [macro] line as the description.
  */
-export function storyCommandSchema(extensions: readonly ExtensionCommand[] = []): readonly StoryCommandSchema[] {
-  return [...builtinSchema, ...extensions.map(extensionCommandSchema)];
+export function macroCommandSchema(definition: StoryMacroDefinition): StoryCommandSchema {
+  return {
+    name: definition.name,
+    family: "system",
+    description: definition.description ?? `[${definition.name}] (macro)`,
+    positionals: "fixed",
+    macro: {source: definition.origin ?? definition.node.span.path ?? "", line: definition.node.span.start.line},
+    parameters: definition.parameters.map((parameter, index) => ({
+      name: parameter.name,
+      kind: macroKind(parameter.type),
+      positional: index,
+      ...(parameter.defaultValue === undefined ? {required: true} : {default: parameter.defaultValue}),
+    })),
+  };
+}
+
+/**
+ * Every built-in Story command, then the commands of the given extensions,
+ * then author-defined commands (collectStoryMacros gives a Story's, with the
+ * project's storyMacros). The result is plain JSON, safe to serialize.
+ */
+export function storyCommandSchema(extensions: readonly ExtensionCommand[] = [],
+  options: {readonly macros?: Iterable<StoryMacroDefinition>} = {}): readonly StoryCommandSchema[] {
+  return [...builtinSchema, ...extensions.map(extensionCommandSchema),
+    ...[...options.macros ?? []].map(macroCommandSchema)];
 }
 
 export interface StoryCommandCompletion {

@@ -375,6 +375,59 @@ std::string DurationMilliseconds(const std::string_view value) {
     return std::to_string(static_cast<std::uint64_t>(parsed * scale));
 }
 
+// A Story transition other than a command's own dissolve plays over the whole
+// screen from the frame shown before the command: the adapter puts that
+// screen_transition right after the command, without holding the Story.
+bool ScreenTransitionStyle(const std::string_view style) {
+    return !style.empty() && style != "dissolve" && style != "none" && style != "auto";
+}
+
+template <typename Op>
+vn::Command ScreenTransitionCommand(const Op& operation, const vn::Command& at, const std::string_view style,
+                                    const std::string_view fallbackDuration, const bool holdStory) {
+    vn::Command command;
+    command.type = "screen_transition";
+    command.line = at.line;
+    command.sourceId = at.sourceId;
+    command.operationId = at.operationId;
+    const std::string_view duration = Argument(operation, "duration");
+    AddArgument(command, "time", DurationMilliseconds(duration.empty() ? fallbackDuration : duration));
+    AddArgument(command, "style", std::string(style));
+    for (const char* name : {"color", "pattern", "rule", "softness", "reverse"})
+        AddArgument(command, name, std::string(Argument(operation, name)));
+    AddArgument(command, "hold", DurationMilliseconds(Argument(operation, "hold")));
+    if (!holdStory) AddArgument(command, "wait", "false");
+    return command;
+}
+
+// transition= on a stage command: `none` is instant, `dissolve` (or nothing)
+// the command's own fade over `duration`, anything else instant plus a
+// screen transition (ScreenTransitionCommand).
+template <typename Op>
+void AddStageTransition(vn::Command& command, const Op& operation) {
+    const std::string_view style = Argument(operation, "transition");
+    if (style == "none" || ScreenTransitionStyle(style)) AddArgument(command, "transition", "false");
+    else if (!Argument(operation, "duration").empty())
+        AddArgument(command, "fade", DurationMilliseconds(Argument(operation, "duration")));
+}
+
+// [bgm a then b] and [bgm.queue]: `queue` is a JSON list of resource
+// references (asset tokens resolve like any other typed argument).
+template <typename Op>
+bool MusicQueue(const Op& operation, vn::Command& command) {
+    const std::string_view text = Argument(operation, "queue");
+    if (text.empty()) return true;
+    const nlohmann::json queue = ParseJson(text);
+    if (!queue.is_array() || queue.empty() || queue.size() > 64) return false;
+    VariantArray tracks;
+    for (const auto& track : queue) {
+        if (!track.is_string() || track.get<std::string>().empty()) return false;
+        tracks.push_back(Variant(track.get<std::string>()));
+    }
+    command.typedArgs["queue"] = Variant(std::move(tracks));
+    return true;
+}
+
 struct ConditionBoundaries {
     std::size_t elseIndex = (std::numeric_limits<std::size_t>::max)();
     std::size_t endIndex = (std::numeric_limits<std::size_t>::max)();
@@ -451,6 +504,8 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         command.sourceId = operation.sourceId;
         command.operationId = operation.operationId;
         command.args.reserve(operation.arguments.size() + 1);
+        // A screen transition a stage command plays after itself.
+        std::optional<vn::Command> following;
 
         if (operation.kind == "scene") {
             command.type = "chapter";
@@ -575,10 +630,12 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "background") {
             command.type = "bg";
             AddArgument(command, "file", Take(operation, "asset"));
-            AddArgument(command, "rule", Take(operation, "rule"));
             AddArgument(command, "time", DurationMilliseconds(Argument(operation, "duration")));
-            AddArgument(command, "vague", Take(operation, "vague"));
-            AddArgument(command, "transition", Take(operation, "transition"));
+            // Its own crossfade, none, or instant under a screen transition.
+            const std::string_view style = Argument(operation, "transition");
+            if (style == "none" || ScreenTransitionStyle(style)) AddArgument(command, "transition", "false");
+            if (ScreenTransitionStyle(style))
+                following = ScreenTransitionCommand(operation, command, style, "500ms", true);
             for (const char* name : {"x", "y", "zoom", "rotate", "anchor", "ease"})
                 AddArgument(command, name, Take(operation, name));
             AddArgument(command, "from_x", Take(operation, "fromX"));
@@ -600,10 +657,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             AddArgument(command, "name", Take(operation, "name"));
             AddArgument(command, "time", DurationMilliseconds(Argument(operation, "duration")));
         } else if (operation.kind == "transition") {
-            command.type = "screen_transition";
-            AddArgument(command, "time", DurationMilliseconds(Argument(operation, "duration")));
-            AddArgument(command, "rule", Take(operation, "rule"));
-            AddArgument(command, "vague", Take(operation, "vague"));
+            command = ScreenTransitionCommand(operation, command, Argument(operation, "style"), "500ms", true);
             AddArgument(command, "wait", Take(operation, "wait"));
             AddArgument(command, "effect", Take(operation, "effect"));
             AddArgument(command, "params", Take(operation, "params"));
@@ -613,7 +667,19 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             // whose base layers match the portrait on stage.
             command.type = "char_face";
             AddArgument(command, "id", Take(operation, "character"));
-            AddArgument(command, "transition", Take(operation, "transition"));
+            {
+                const std::string_view style = Argument(operation, "transition");
+                if (ScreenTransitionStyle(style)) {
+                    AddArgument(command, "transition", "false");
+                    following = ScreenTransitionCommand(operation, command, style, "500ms", true);
+                } else if (style == "none") {
+                    AddArgument(command, "transition", "false");
+                } else if (style == "dissolve") {
+                    AddArgument(command, "transition", "true");
+                }
+                if (!ScreenTransitionStyle(style) && !Argument(operation, "duration").empty())
+                    AddArgument(command, "fade", DurationMilliseconds(Argument(operation, "duration")));
+            }
             const nlohmann::json faces =
                 ParseJson(Argument(operation, "faces"));
             VariantArray entries;
@@ -647,27 +713,49 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             AddArgument(command, "rotate", Take(operation, "rotate"));
             AddArgument(command, "defaultScale", Take(operation, "defaultScale"));
             AddArgument(command, "defaultY", Take(operation, "defaultY"));
+            for (const char* name : {"z", "flip", "anchor"}) AddArgument(command, name, Take(operation, name));
             if (Argument(operation, "transition") == "auto")
-                AddArgument(command, "transitionMode", Take(operation, "transition"));
+                AddArgument(command, "transitionMode", "auto");
             else
-                AddArgument(command, "transition", Take(operation, "transition"));
-        } else if (operation.kind == "hideCharacter") {
-            command.type = "char_clear";
-            AddArgument(command, "id", Take(operation, "character"));
-            AddArgument(command, "transition", Take(operation, "transition"));
-        } else if (operation.kind == "hideCharacters") {
-            command.type = "char_clear_all";
-            AddArgument(command, "transition", Take(operation, "transition"));
+                AddStageTransition(command, operation);
+            if (ScreenTransitionStyle(Argument(operation, "transition")) && Argument(operation, "transition") != "auto")
+                following = ScreenTransitionCommand(operation, command, Argument(operation, "transition"), "500ms", true);
+        } else if (operation.kind == "hideCharacter" || operation.kind == "hideCharacters") {
+            command.type = operation.kind == "hideCharacter" ? "char_clear" : "char_clear_all";
+            if (operation.kind == "hideCharacter") AddArgument(command, "id", Take(operation, "character"));
+            AddStageTransition(command, operation);
+            if (ScreenTransitionStyle(Argument(operation, "transition")))
+                following = ScreenTransitionCommand(operation, command, Argument(operation, "transition"), "500ms", true);
+        } else if (operation.kind == "musicControl") {
+            // [bgm.queue], [bgm.queue.clear], [bgm.next], [bgm.pause], [bgm.resume].
+            command.type = "bgm_control";
+            AddArgument(command, "op", Take(operation, "op"));
+            AddArgument(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
+            AddArgument(command, "loop", Take(operation, "loop"));
+            AddArgument(command, "loopStart", Take(operation, "loopStart"));
+            AddArgument(command, "loopEnd", Take(operation, "loopEnd"));
+            if (!MusicQueue(operation, command)) {
+                adapterErrors.push_back("invalid music queue at Runtime IR operation " + std::to_string(index));
+                continue;
+            }
         } else if (operation.kind == "voice" || operation.kind == "bgm" ||
                    operation.kind == "soundEffect" || operation.kind == "ambience") {
             command.type = operation.kind == "soundEffect" ? "se" : operation.kind;
             AddArgument(command, "file", Take(operation, "asset"));
             AddArgument(command, "fade", DurationMilliseconds(Argument(operation, "fade")));
             AddArgument(command, "volume", Take(operation, "volume"));
-            if (operation.kind == "bgm") AddArgument(command, "intro", Take(operation, "intro"));
             if (operation.kind == "bgm" || operation.kind == "ambience" ||
                 operation.kind == "soundEffect")
                 AddArgument(command, "loop", Take(operation, "loop"));
+            if (operation.kind == "bgm" || operation.kind == "ambience") {
+                AddArgument(command, "loopStart", Take(operation, "loopStart"));
+                AddArgument(command, "loopEnd", Take(operation, "loopEnd"));
+            }
+            // [bgm a then b]: the tracks after the first.
+            if (operation.kind == "bgm" && !MusicQueue(operation, command)) {
+                adapterErrors.push_back("invalid music queue at Runtime IR operation " + std::to_string(index));
+                continue;
+            }
             if (operation.kind == "soundEffect")
                 AddArgument(command, "channel", Take(operation, "channel"));
         } else if (operation.kind == "stopBgm" || operation.kind == "stopAmbience") {
@@ -854,6 +942,10 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                     AddArgument(command, name, Take(operation, name));
                 }
                 AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+            } else if (Argument(operation, "mode") == "arrange") {
+                // [arrange on|off]: whether characters without a position spread out.
+                command.type = "arrange";
+                AddArgument(command, "mode", Take(operation, "value"));
             } else if (Argument(operation, "mode") == "animate") {
                 command.type = "anim";
                 for (const char* name : {"target", "x", "y", "scale", "alpha", "ease", "wait"}) {
@@ -980,6 +1072,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             continue;
         }
         commands.push_back(std::move(command));
+        if (following) commands.push_back(std::move(*following));
     }
 
     if (fragmentBoundaryInserted ||

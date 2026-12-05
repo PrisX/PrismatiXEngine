@@ -170,7 +170,7 @@ Importers that retain the previous Story source can call
 `synchronizeAlignedStoryIdentityMap(previousSource, nextSource, previousMap,
 {isAllowedEdit})` when they can prove every executable operation remains in
 the same position. The callback must accept only the importer's known textual
-rewrite (for example, adding one `show transition=false` argument); the SDK
+rewrite (for example, adding one `show transition=none` argument); the SDK
 rejects added/removed operations, shape changes, unrelated edits, and stale
 maps. This avoids hand-merging IDs while preserving save anchors across
 repeated Story commands. It is not a general reorder override.

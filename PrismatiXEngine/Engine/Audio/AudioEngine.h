@@ -61,16 +61,36 @@ public:
     };
     using PlaybackHandle = AudioHandle;
 
+    // One track of the music. Loop points are as authored: "12.5s", "800ms"
+    // or a whole number of samples of the file; empty, the file's own
+    // LOOPSTART with LOOPEND or LOOPLENGTH (Ogg Vorbis, Opus, FLAC comments)
+    // or WAV smpl loop, else the whole file.
+    struct MusicCue {
+        std::string path;
+        bool loop = true;  // the last cue of a list loops unless false
+        std::string loopStart;
+        std::string loopEnd;
+        friend bool operator==(const MusicCue&, const MusicCue&) = default;
+    };
+
     struct PlaybackRequest {
         Bus bus = Bus::SoundEffect;
         std::string path;
         bool loop = false;
         int fadeMs = 0;
         // When non-empty, path is a one-shot intro and loopPath becomes the
-        // indefinitely looping body without changing the handle identity.
+        // indefinitely looping body without changing the handle identity
+        // (a music list of two, handed over gaplessly).
         std::string loopPath;
         // Level of this cue alone, 0..1, multiplied with its bus volume.
         float gain = 1.0f;
+        // Music: the loop points of `path` and the tracks that follow it,
+        // each once; the last loops unless its `loop` is false.
+        std::string loopStart;
+        std::string loopEnd;
+        std::vector<MusicCue> then;
+        // Where `path` starts, in its own sample frames.
+        std::int64_t startFrame = 0;
     };
 
     struct PlaybackState {
@@ -116,7 +136,11 @@ public:
         TrackState music;
         TrackState voice;
         TrackState ambience;
-        std::string pendingMusicLoop;
+        // The playing music track's loop points and the tracks queued after
+        // it; the ambience's loop points.
+        MusicCue musicCue;
+        std::vector<MusicCue> musicQueue;
+        MusicCue ambienceCue;
         int mainVolume = 128;
         int musicVolume = 96;
         int voiceVolume = 128;
@@ -186,10 +210,30 @@ public:
     // track fades out while the new one fades in on a second track.
     AudioHandle PlayBGM(const std::string& path, bool loop = true, int fadeMs = 0,
                         float gain = 1.0f);
-    // Plays `introPath` once, then switches to `loopPath` looping forever
-    // (handoff is polled in Update()).
-    void PlayBGMWithIntro(const std::string& introPath, const std::string& loopPath,
-                          int fadeMs = 0, float gain = 1.0f);
+    // Plays the cues in order: each once, the last looping (unless its loop
+    // is false). Each hands over to the next on the same track in the mixer,
+    // without a gap; loops go back to the loop start sample-accurately.
+    AudioHandle PlayMusic(std::vector<MusicCue> cues, int fadeMs = 0, float gain = 1.0f);
+    // Adds cues after the playing track; a looping one ends its pass (at its
+    // loop end) and goes on to them. Without music they simply play.
+    void QueueMusic(std::vector<MusicCue> cues);
+    // Forgets the queued cues; the playing track then loops.
+    void ClearMusicQueue();
+    // Goes on to the next queued cue now, cross-fading over fadeMs.
+    bool NextMusic(int fadeMs = 0);
+    // What the music bus plays now, for saves, QA and the music room.
+    struct MusicView {
+        MusicCue cue;
+        std::vector<MusicCue> queue;
+        bool playing = false;
+        bool paused = false;
+        std::int64_t frame = 0;
+        std::int64_t loopStartFrame = 0;
+        std::int64_t loopEndFrame = -1;  // -1: the end of the file
+        int sampleRate = 0;
+    };
+    [[nodiscard]] MusicView Music() const;
+    [[nodiscard]] const std::string& CurrentMusicPath() const { return m_bgmPath; }
     void StopBGM(int fadeMs = 0);
     // Per-frame upkeep (intro -> loop handoff). Cheap.
     void Update();
@@ -233,7 +277,7 @@ public:
     // prefetched reads that have finished. Returns the entries released.
     std::size_t TrimReclaimable();
     void PlayAmbience(const std::string& path,bool loop=true,int fadeMs=0,
-                      float gain=1.0f);
+                      float gain=1.0f, std::string loopStart = {}, std::string loopEnd = {});
     void StopAmbience(int fadeMs=0);
 
     void SetBGMVolume(int volume);
@@ -260,7 +304,14 @@ public:
     // during PrepareRestore so malformed media cannot fail after live state
     // mutation has started.
     bool PrepareRestoreState(const RuntimeState& state);
-    bool RestoreState(const RuntimeState& state);
+    // How restored music starts. Exact: at the saved sample. Load (a save
+    // file): a track saved before its loop start plays from its start, one
+    // saved in its loop from the loop start, fading in briefly. Either way
+    // `keepMatchingMusic` (rollback, a language switch) leaves music that is
+    // already the saved track, loop points and queue playing on untouched.
+    enum class MusicRestore : std::uint8_t { Exact, Load };
+    bool RestoreState(const RuntimeState& state, bool keepMatchingMusic = false,
+                      MusicRestore music = MusicRestore::Exact);
     bool RestoreMusicTrack(const TrackState& state, int volume);
     bool RestoreVoiceTrack(const TrackState& state, int volume);
     bool RestoreAmbienceTrack(const TrackState& state, int volume);
@@ -269,11 +320,37 @@ public:
     bool SetAmbiencePaused(bool paused);
 
 private:
+    // Loop points in the audio's own sample frames; end -1 is the file end.
+    struct LoopFrames {
+        std::int64_t start = 0;
+        std::int64_t end = -1;
+    };
     struct AudioEntry {
         MIX_Audio* audio = nullptr;
         std::shared_ptr<io::Bytes> bytes;
         std::uint64_t lastUse = 0;
+        // A WAV file's first forward smpl loop (the decoder is told to ignore it).
+        std::optional<LoopFrames> wavLoop;
     };
+    // A music cue whose audio is decoded and loop points resolved, ready for
+    // the mixer thread to start at a handover.
+    struct PreparedCue {
+        MusicCue cue;
+        MIX_Audio* audio = nullptr;
+        LoopFrames frames;
+    };
+    [[nodiscard]] LoopFrames ResolveLoop(const MusicCue& cue, MIX_Audio* audio) const;
+    [[nodiscard]] std::optional<PreparedCue> PrepareCue(const MusicCue& cue);
+    // Starts `cue` on `track`; `last` loops it unless its cue says not to.
+    static bool PlayPrepared(MIX_Track* track, const PreparedCue& cue, bool last, int fadeMs,
+                             std::int64_t startFrame);
+    // The mixer thread's handover from a finished track to its next cue.
+    friend struct MusicCallbacks;
+    void HandOffMusic(MIX_Track* track);
+    void InstallMusicCallbacks();
+    bool StartMusicCues(std::vector<MusicCue> cues, int fadeMs, float gain, std::int64_t startFrame);
+    void SyncMusicHandoff();
+    void DisarmMusic();
 
     struct PlaybackRecord {
         PlaybackState state;
@@ -289,7 +366,6 @@ private:
     void EvictAudio(std::size_t limit);
     void ApplyMixGains();
     static bool SetTrackPaused(MIX_Track* track, bool paused);
-    bool StartMusic(const std::string& path, bool loop, int fadeMs, float gain);
     MIX_Track* StartSoundEffect(const std::string& path, float gain);
     bool StartVoice(const std::string& path);
     bool StartAmbience(const std::string& path, bool loop, int fadeMs, float gain);
@@ -340,7 +416,14 @@ private:
     std::array<float, 2> m_bgmCueGain{1.0f, 1.0f};
     float m_ambienceCueGain = 1.0f;
     std::unordered_map<std::string, AudioEntry> m_audio;
-    std::string m_pendingLoop;  // body that follows a one-shot intro
+    // Music cues: what plays and what follows. The mixer thread reads and
+    // changes them at a handover, so the main thread holds the mixer lock.
+    PreparedCue m_playingCue;
+    std::deque<PreparedCue> m_musicQueue;
+    std::array<bool, 2> m_bgmArmed{false, false};
+    std::atomic<std::uint64_t> m_musicHandoffs{0};
+    std::uint64_t m_seenMusicHandoffs = 0;
+    MusicCue m_ambienceCue;
     std::string m_bgmPath;
     bool m_bgmLoop = false;
     std::string m_voicePath;

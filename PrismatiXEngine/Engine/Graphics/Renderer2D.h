@@ -18,6 +18,7 @@
 #include "Engine/Text/TextLayout.h"
 
 struct SDL_Renderer;
+struct SDL_Surface;
 struct SDL_Texture;
 struct SDL_Vertex;
 struct TTF_Font;
@@ -80,6 +81,24 @@ struct ScreenEffectPlayback {
     ScreenEffectStatus status = ScreenEffectStatus::Unknown;
     float randomSeed = 0.0f;
     std::array<std::array<float, 4>, 8> parameters{};
+    // Story transitions: fade's colour and the part of the time it holds on
+    // it; slide's and push's direction ('l', 'r', 'u', 'd': where things move).
+    Color color{0, 0, 0, 255};
+    float holdFraction = 0.0f;
+    char direction = 'l';
+};
+
+// A Story transition from the last presented frame to the next ones.
+struct ScreenTransitionSpec {
+    // none, dissolve, fade, slide-<dir>, push-<dir>, wipe, pixellate.
+    std::string style = "dissolve";
+    float seconds = 0.5f;
+    Color color{0, 0, 0, 255};  // fade: the colour it goes through
+    float holdSeconds = 0.0f;   // fade: how much of `seconds` stays on it
+    std::string rulePath;       // wipe: a project rule image, or
+    std::string pattern;        // a built-in one (BuiltinRuleNames())
+    float softness = 0.25f;     // wipe: the soft edge, 0..1 of the rule range
+    bool reverse = false;       // wipe: light parts change first
 };
 
 struct Shadow {
@@ -186,7 +205,13 @@ public:
     // `vague` is the soft edge width in rule levels (0-255). Works on every
     // graphics tier: the mask is applied with a blend mode, not a shader.
     [[nodiscard]] ScreenEffectHandle PlayRuleScreenTransition(
-        const std::string& rulePath, float durationSeconds, int vague);
+        const std::string& rulePath, float durationSeconds, int vague, bool reverse = false);
+    // A Story transition. Every style draws with the 2D renderer alone, so it
+    // plays on the basic tier and the web player too; where one cannot run
+    // (a rule image that will not load, no render target) it dissolves.
+    [[nodiscard]] ScreenEffectHandle PlayScreenTransition(const ScreenTransitionSpec& spec);
+    // The rule images every Player carries (Resources/Rules, CC0), by name.
+    [[nodiscard]] static std::vector<std::string> BuiltinRuleNames();
     [[nodiscard]] bool StopScreenEffect(ScreenEffectHandle handle);
     [[nodiscard]] bool CancelScreenEffect(ScreenEffectHandle handle);
     // Holds the outgoing snapshot while the incoming screen prepares assets;
@@ -680,6 +705,7 @@ private:
     ScreenEffectHandle m_nextScreenEffectHandle = 1;
     struct RuleScreenTransition {
         std::string path;
+        bool reverse = false;
         int vague = 64;
         int width = 0;
         int height = 0;
@@ -693,6 +719,10 @@ private:
     std::optional<RuleScreenTransition> m_ruleScreen;
     SDL_Texture* m_ruleScreenMask = nullptr;
     SDL_Texture* m_ruleScreenMasked = nullptr;
+    // Pixellate draws a frame small into this target and back up blocky.
+    SDL_Texture* m_pixellateTarget = nullptr;
+    [[nodiscard]] SDL_Surface* LoadRuleSurface(const std::string& path);
+    void RenderStoryTransition(const std::string& operation, float progress);
     bool m_frameRecording = false;
     bool m_presentationHoldActive = false;
     std::uint64_t m_geometryBatchCount = 0;

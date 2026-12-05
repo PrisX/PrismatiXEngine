@@ -254,6 +254,7 @@ void LinkCommandOperands(const Command& command, const Program* program,
             case OperandKey::value:
             case OperandKey::items:
             case OperandKey::faces:
+            case OperandKey::queue:
                 operand.side = static_cast<std::int32_t>(values.size());
                 values.push_back(value);
                 operand.flags |= operand::kValue;

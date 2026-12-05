@@ -1,6 +1,7 @@
 #include "Engine/VN/Runtime/StageInternal.h"
 
 #include "Engine/Animation/MotionRenderer.h"
+#include "Engine/Diagnostics/FrameProfiler.h"
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
 
@@ -15,7 +16,6 @@ namespace {
 // Longest a background change waits for its texture before fading anyway.
 constexpr float kMaxBackgroundWait = 1.5f;
 constexpr float kAlphaSpeed = 6.0f;
-constexpr float kSlideSpeed = 9.0f;
 }  // namespace
 
 Stage::Stage(graphics::Renderer2D& renderer, graphics::AssetCache& assets)
@@ -58,6 +58,7 @@ void Stage::ClearAll() {
     m_customEffectSeed = 0x6d2b79f5u;
     m_customEffectSequence = 0;
     m_customEffectParameters = {};
+    m_autoArrange = true;
     m_renderer.ResetCamera();
 }
 
@@ -127,6 +128,10 @@ void Stage::Update(float dt) {
     const bool waiting = !incomingSettled && m_bgWait < kMaxBackgroundWait;
     if (waiting && (m_bgFade < 1.0f || m_ruleState.active)) m_bgWait += dt;
 
+    if (diag::FrameProfiler::Instance().Enabled()) {
+        if (m_bgFade < 1.0f && waiting) diag::FrameProfiler::Instance().Note("bg-wait-decode");
+        if (m_bgFade < 1.0f && !m_bgInstant) diag::FrameProfiler::Instance().MarkTransition("bg-dissolve", m_bgFade);
+    }
     if (m_bgFade < 1.0f && !preparingRule && !waiting) {
         m_bgFade = m_bgInstant ? 1.0f : std::min(1.0f, m_bgFade + m_bgFadeSpeed * dt);
         if (m_bgFade >= 1.0f) {
@@ -150,10 +155,17 @@ void Stage::Update(float dt) {
         Actor& a = it->second;
         AdvanceActorAction(a.action, dt);
         UpdateFace(it->first, a, dt);
-        a.alpha = Approach(a.alpha, a.targetAlpha, kAlphaSpeed, dt);
-        a.x = Approach(a.x, a.targetX, kSlideSpeed, dt);
+        if (a.fadeSeconds > 0.0f) {
+            // An authored fade time: linear, all of it in that time.
+            const float step = 255.0f * dt / a.fadeSeconds;
+            a.alpha = a.alpha < a.targetAlpha ? std::min(a.targetAlpha, a.alpha + step)
+                                              : std::max(a.targetAlpha, a.alpha - step);
+        } else {
+            a.alpha = Approach(a.alpha, a.targetAlpha, kAlphaSpeed, dt);
+        }
         if (!a.prevImagePath.empty()) {
-            a.prevAlpha = Approach(a.prevAlpha, 0.0f, kAlphaSpeed, dt);
+            a.prevAlpha = a.fadeSeconds > 0.0f ? std::max(0.0f, a.prevAlpha - 255.0f * dt / a.fadeSeconds)
+                                               : Approach(a.prevAlpha, 0.0f, kAlphaSpeed, dt);
             if (a.prevAlpha <= 1.0f) {
                 a.prevImagePath.clear();
                 a.prevAlpha = 0.0f;
@@ -167,8 +179,9 @@ void Stage::Update(float dt) {
         }
     }
     for (const auto& name : expiredActors) RemoveNode(name);
+    UpdateMoves(dt);
 
-    // Tweens run last so an animated property wins over the slot Approach.
+    // Tweens run last so an animated property wins over the slot position.
     UpdateTweens(dt);
     m_particles.Update(dt);
     UpdateMotion(dt);

@@ -386,7 +386,7 @@ void TestStageMotionStoryPlaybackAndRestore() {
         {"format", "PrismatiXRuntimeIR"}, {"schemaRevision", 1},
         {"documentId", "framing-story"}, {"committedRevision", 0},
         {"operations", nlohmann::json::array({
-            op("frame", "background", {{"asset", "wide.png"}, {"transition", "false"},
+            op("frame", "background", {{"asset", "wide.png"}, {"transition", "none"},
                                        {"x", "-800"}, {"y", "-473"}, {"zoom", "0.9"},
                                        {"anchor", "1920,1126"}}),
             op("pan", "background", {{"asset", "wide.png"}, {"x", "-600"},

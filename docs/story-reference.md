@@ -234,6 +234,16 @@ to the right-hand column when it meets the left-hand one.
 | `{w}` / `{nw}` / `extend "..."` / `pause` | `[w]` / `[nw]` at the end / `[extend]...` / `[wait]` |
 | `{s}...{/s}` / `{u}...{/u}` | `[s]...[/s]` / `[u]...[/u]` |
 | `[[` / `{{` | `[[` / `{{` (the same) |
+| `show eileen at left` | `[show eileen left]` |
+| `show eileen` (no `at`) | `[show eileen center]`; `[show eileen]` lets the Player space everyone evenly |
+| `with dissolve` / `with fade` | `[transition dissolve 500ms]` / `[transition fade 1s]` |
+| `with Fade(0.5, 1.0, 0.5, color="#fff")` | `[transition fade 2s hold=1s color=#FFFFFF]` |
+| `with wipeleft` / `slideleft` / `pushleft` / `pixellate` | `[transition wipe-left 1s]` / `slide-left` / `push-left` / `pixellate` |
+| `with irisout` / `ImageDissolve("rule.png", 1.0)` | `[transition wipe 1s rule=iris]` / `[transition wipe 1s rule=rule]` |
+| `define config.default_transition` (roughly) | `[transition.default fade 1s]` |
+| `play music "a.ogg"` / `queue music "b.ogg"` | `[bgm a.ogg]` / `[bgm.queue b.ogg]` |
+| `play music ["intro.ogg", "loop.ogg"]` | `[bgm intro.ogg then loop.ogg]` (the last one loops) |
+| `play music "a.ogg" loop` with `<loop 12.5>` | `[bgm a.ogg loop-start=12.5s]` |
 
 | KAG / TyranoScript | Story |
 | --- | --- |
@@ -250,6 +260,11 @@ to the right-hand column when it meets the left-hand one.
 | `[if exp="f.gold > 3"]` | `[if gold > 3]` |
 | `[emb exp="f.name"]` | `{name}` |
 | `f.hp-max`, `sf.flag` | `hp_max`, `[var flag=false scope=profile]` (no `-` or `.` in a variable name) |
+| `[trans method=crossfade time=500]` | `[transition dissolve 500ms]` |
+| `[trans method=universal rule=r vague=64 time=1000]` | `[transition wipe 1s rule=r softness=0.25]` (`vague` ÷ 255) |
+| `[trans method=scroll from=right stay=nostay]` | `[transition push-left]` (`stay=stayfore`: `slide-left`) |
+| `pos=lc` / `pos=rc` | `center-left` / `center-right` |
+| `[playbgm storage=a]` / `[fadeoutbgm time=1000]` | `[bgm a]` / `[bgm.stop duration=1s]` |
 
 ## Keeping saves working while you edit
 
@@ -312,7 +327,7 @@ save identities and the Runtime IR do not depend on which spelling you use.
 今日は朝から雨が降っていた。\
 傘を忘れたと気づいたのは、駅に着いてからだった。
 [show guide smile right]
-[bg street rule=083r duration=1000ms vague=40]
+[bg street transition=wipe rule=083r duration=1000ms softness=0.16]
 [bgm bgm004]
 ```
 
@@ -325,7 +340,8 @@ save identities and the Runtime IR do not depend on which spelling you use.
   `[act 湊 nod]`, `[hide 湊]`) accept the same display names. A quoted
   `@"..."` is always a plain label.
 - `@alias[...]` options apply to that line only: a bare word is an expression
-  alias or a position (`left`/`center`/`right`), and `voice=` plays with the
+  alias or a position (`left`, `center-right`, ...: see
+  [where characters stand](#where-characters-stand)), and `voice=` plays with the
   line. Expression and position require a registered character alias.
 - A prose line ending in `\` continues on the next line; both lines are shown
   in one advance with a line break. Write `\\` for a literal trailing
@@ -730,16 +746,19 @@ something new):
 ```
 
 - `[macro name ...]` lists parameters: a bare word is required, `name=value`
-  has a default. The body runs to the next line that is exactly
-  `[endmacro]`; a missing one is `PXSTORY1190`.
+  has a default, and `name:type` says what it takes (below). The body runs to
+  the next line that is exactly `[endmacro]`; a missing one is `PXSTORY1190`.
+- A comment line directly above `[macro]` is the command's one-line
+  description: editors show it beside the command.
 - A call passes values in order or by name. In the body `%param` is replaced
   by the value as written and `%%` by `%`; any other `%` is left alone. A value
   used inside a command argument should be quoted there if it may contain
   spaces (`[say speaker=%who text="%line"]`).
 - A macro may call other macros; a call cycle is `PXSTORY1194`. Its name may
   not be a built-in command, an extension command or an inline text tag
-  (`PXSTORY1191`), parameters must be unique identifiers (`PXSTORY1192`), and
-  a call with a missing, extra or unknown value is `PXSTORY1195`. A body cannot
+  (`PXSTORY1191`), parameters must be unique names with a known type
+  (`PXSTORY1192`), and a call with a missing, extra or unknown value is
+  `PXSTORY1195`; its hint is the call written in full. A body cannot
   hold labels, `[id]` or `[macro]` (`PXSTORY1193`): every call would repeat
   them.
 - Definitions are local to their Story file and may come after their calls,
@@ -753,6 +772,50 @@ something new):
   marks survive edits elsewhere. Changing a macro's body renumbers the lines
   of every call, like editing those lines in place.
 
+### Typed parameters: your own commands
+
+Give each parameter a type and a macro becomes a command of your own: a call
+with a wrong value is a build error (`PXSTORY1198`) whose hint is the call
+as it should be, and editors offer the same pickers as for built-in commands.
+Two commands a beginner might write:
+
+```pxstory
+; 角色登場：角色從左邊走進來，站好，播放音效
+[macro 角色登場 誰:character 表情:text=smile 位置:position=center 音效:se=door 音量:number=80]
+[show %誰 %表情 offstage-left transition=none]
+[move %誰 %位置 duration=800ms]
+[se %音效 volume=%音量]
+[endmacro]
+
+; 章節標題：換到標題卡，停一下
+[macro 章節標題 標題:text 停留:text=2s 樣式:fade|dissolve=fade]
+[transition %樣式 1s]
+[chapter %標題]
+[wait %停留]
+[endmacro]
+
+[角色登場 白音 位置=left]
+[角色登場 小春 happy center-right 音效=bell]
+[章節標題 第一章]
+```
+
+| Type | Takes | Example |
+| --- | --- | --- |
+| `text` | anything (the default) | `第一章` |
+| `number` | a number | `80`, `-1.5` |
+| `flag` | `true` or `false` | `true` |
+| `character` | a character's alias or display name | `白音` |
+| `position` | a [stage position](#where-characters-stand) | `center-right` |
+| `transition` | a [transition](#transitions) style | `fade` |
+| `bg`, `sprite`, `bgm`, `se`, `voice`, `ambience`, `rule`, `video` | a file of that kind, by its short name | `door` |
+| `a\|b\|c` | one of the listed words | `fade` |
+
+`[角色登場 白音 位置=centre]` is `PXSTORY1198` with the hint
+`Write the call as [角色登場 誰=白音 位置=center]`; an unknown character or
+file suggests the closest one. A default must fit its type (`PXSTORY1192`,
+hint `[macro greet times:number=1]`). Types are checked where the macro is
+called, so a call another macro makes is checked too.
+
 Macros every scene repeats belong in shared macro files, listed in
 `prismatix.json` (author-only, like `storyAssets`):
 
@@ -762,21 +825,22 @@ Macros every scene repeats belong in shared macro files, listed in
 
 ```pxstory
 ; Story/_macros.pxstory
-[macro scene_change bg rule=083r time=1000ms]
+; 換場：先暗下來，再透過轉場圖換到新背景
+[macro scene_change bg:bg rule:rule=083r time:text=1000ms]
 [image.hide all]
 [hud visible=false]
-[bg black rule=%rule duration=%time]
+[bg black transition=wipe rule=%rule duration=%time]
 [wait %time]
-[hide all transition=false]
-[bg %bg transition=false]
-[transition %time rule=%rule]
+[hide all transition=none]
+[bg %bg transition=none]
+[transition wipe %time rule=%rule]
 [endmacro]
 ```
 
 ```pxstory
 ; Story/day1.pxstory
 [scene_change bg006a]
-[scene_change bg012 rule=wipe-left]
+[scene_change bg012 rule=iris]
 ```
 
 - Every Story in the project may call these macros. A shared macro file holds
@@ -793,6 +857,11 @@ Macros every scene repeats belong in shared macro files, listed in
   (`PXBUILD1120`); a listed file that does not exist is `PXBUILD1121`.
   `compileStory` and `compileStoryProject` callers pass the result of
   `createStoryMacroLibrary(files)` as `storyMacros`.
+- Shared macros are the place for a project's own commands: every scene
+  sees them, `storyCommandSchema(commands, {macros})` lists them for editors
+  (see [command schema](#command-schema-for-editors)), and
+  `collectStoryMacros(document, {storyMacros})` returns the macros one Story
+  can call, its own first.
 
 ## Characters, backgrounds and sound
 
@@ -807,12 +876,13 @@ The sample story `prismatix create` makes registers two characters, `shirone` (�
 [hide shirone]
 ```
 
-A new background crossfades from the previous one over `duration` (400 ms
+A new background dissolves from the previous one over `duration` (400 ms
 when omitted); the first background on an empty Stage fades in the same way.
-`transition=false` shows it at once.
+`transition=none` shows it at once, and any other [transition](#transitions)
+style plays on the change.
 
 Use `[hide all]` to fade out every character without listing its aliases.
-`[hide all transition=false]` removes them immediately. Neither form clears
+`[hide all transition=none]` removes them immediately. Neither form clears
 the background or independent stage layers. The same operation is available
 to runtime scripts as `Engine.ClearCharacters(false)` or through the typed
 runtime SDK as `ctx.stage.clearCharacters(false)`.
@@ -825,13 +895,54 @@ Characters and image layers are hidden with the same verb:
 
 | Hides | Short form | Long form |
 | --- | --- | --- |
-| one character | `[hide guide]` | `[hide character=guide transition=true]` |
+| one character | `[hide guide]` | `[hide character=guide transition=dissolve]` |
 | every character | `[hide all]` | — |
 | one `[image]` layer | `[hide image=cg1 400ms]` | `[image.hide cg1 400ms]` |
 | every image layer | `[hide image=all]` | `[image.hide all]` |
 
 `[hide image=...]` takes only a duration (`PXSTORY1245` otherwise) and
 compiles to exactly the `[image.hide]` operation.
+
+### Where characters stand
+
+```pxstory
+[show 白音 normal]
+[show 小春 normal]
+[show 千夏 normal]
+[hide 小春]
+[show 白音 left]
+[move 千夏 far-right duration=1.2s ease=inOutSine]
+[show 小春 normal offstage-left]
+[move 小春 center-left]
+[show 千夏 flip=true z=1]
+```
+
+- Positions, left to right: `far-left`, `left`, `center-left`, `center`,
+  `center-right`, `right`, `far-right` (1/8 to 7/8 of the screen width), and
+  `offstage-left`/`offstage-right` just outside the screen, to walk on or off
+  from. They are fractions, so they hold at any resolution. The character's
+  `stage.anchor` (0–1 across the picture, 0.5 when left out) in its
+  `.pxcharacter` file is the point set on the position, so a picture with
+  space on one side still stands where it should.
+- A character shown without a position is *arranged*: everyone arranged
+  shares the stage evenly, in the order they came on, and slides aside
+  (0.3 s) when someone arrives or leaves. A character given a position stays
+  there. `[arrange off]` stops this: characters shown without a position go to
+  `center` and nobody moves for others; `[arrange on]` turns it back on. The
+  setting holds from that line on, across scenes, and is saved.
+- Showing a visible character at another position moves it there (0.4 s).
+  `[move name position]` moves with `duration=` (600 ms when left out) and
+  `ease=` (`outCubic`; the names `[bg]` takes); `wait=true` holds the Story
+  until it arrives. A newcomer slides in a little as it fades in.
+- `x=`/`y=` shift a character by that many pixels from its position, `z=`
+  (−99 to 99, 0 when left out) puts it in front of characters with a lower
+  `z`, and `flip=true` mirrors it to face the other way (`flip=false` turns it
+  back). Each stays until changed.
+- Saves and rollback keep every position, offset, `z`, facing, the
+  arrangement and a move in progress: loading a save made mid-move goes on
+  with the move from where it was. Skipping finishes moves at once.
+- Spellings from elsewhere are errors with the line to write:
+  `[show kei centre]` is `PXSTORY1128` with the hint `[show kei center]`.
 
 Character actions move a visible character relative to where it stands and
 always return it to rest, so they never change its slot or saved placement:
@@ -972,24 +1083,74 @@ current pose. `[act character=bg nod]` still reaches a character aliased
 `bg`. An `image=` name that no `[image]` in the same Story shows is a warning
 (PXSTORY1176), since another Story may have placed that layer.
 
+`[act window hop size=5]` plays any character action preset on the message
+window.
+
+### Transitions
+
+`[bg]`, `[show]`, `[hide]` and `[face]` take a transition with `transition=`;
 `[transition]` reveals every Stage change since the last displayed frame at
-once, as a crossfade or through a grayscale rule image. Stage the changes
-without their own fades, then transition; the Story waits unless `wait=false`,
-and a click or skip moves on:
+once. Stage the changes with `transition=none`, then transition; `[transition]`
+waits unless `wait=false`, and a click or skip moves on:
 
 ```pxstory
-[hide all transition=false]
-[bg classroom transition=false]
-[show guide smile center transition=false]
-[transition 1s rule=wipe-left vague=40]
+[bg classroom transition=fade duration=1.5s]
+[bg night transition=fade color=#FFFFFF hold=300ms duration=2s]
+[bg park transition=slide-left duration=800ms]
+[hide all transition=none]
+[bg sky transition=none]
+[show guide smile center transition=none]
+[transition wipe 1s rule=iris softness=0.3]
+[transition.default fade 1s]
+[bg street]
 ```
 
-Rule images resolve from `storyAssets.rule`. `[act window hop size=5]` plays
-any character action preset on the message window.
+| Style | What it does | Takes |
+| --- | --- | --- |
+| `dissolve` | the new picture fades in over the old (the default) | |
+| `fade` | the old picture fades to a colour, stays, and the new one fades in | `color=#RRGGBB` (black), `hold=` (time on the colour, part of `duration`) |
+| `slide-left`, `-right`, `-up`, `-down` | the new picture slides in that way over the old one | |
+| `push-left`, `-right`, `-up`, `-down` | the new picture pushes the old one out that way | |
+| `wipe-left`, `-right`, `-up`, `-down` | an edge sweeps across that way | `softness=` |
+| `wipe` | reveals through a rule image, its dark parts first | `rule=` (needed), `softness=` (0–1, 0.25), `reverse=true` |
+| `pixellate` | the old picture breaks into blocks, the new one forms from them | |
+| `none` | at once | |
+
+- `duration=` is the whole transition, 500 ms when left out (400 ms for the
+  dissolve of `[bg]`); `[transition]` also takes the style and the time
+  without names, in either order: `[transition 1s fade]`.
+- Every Player carries seven rule images for `wipe`: `horizontal`,
+  `vertical`, `diagonal`, `iris`, `blinds`, `checker` and `noise` (original
+  pictures generated by `scripts/generate-rule-images.mjs`, CC0). Your own are
+  grayscale pictures under `storyAssets.rule`, any size; a built-in name
+  wins over a file of the same short name, which its path still reaches.
+- `[transition.default style ...]` is what every later `[bg]` of the same
+  Story file uses when it names no transition; `duration=` and the style's
+  arguments on the `[bg]` line still apply. `[transition.default dissolve]`
+  goes back to the default.
+- On `[bg]`, `[show]`, `[hide]` and `[face]`, `dissolve` is the command's own
+  fade and the Story goes on while it plays; any other style plays over the
+  whole screen, message window included (as Ren'Py's `with` does), and the
+  Story waits for it like `[transition]`: a click or skip finishes it. `transition=auto` on `[show]` and `[face]`
+  crossfades only the face of a layered portrait (see below).
+- A transition starts once every new picture is decoded and on the GPU:
+  until then the screen keeps the frame before the change, so a large image
+  never appears partway through. It then runs on real time, so a slow frame
+  shows as one larger step and the transition still ends on time. The only
+  pause inside a transition is a `fade`'s `hold=`.
+- Skipping finishes a transition at once. A save made during one loads the
+  finished picture, and rollback returns to the line's finished picture.
+- Every style runs on every graphics tier, the web Player's basic tier
+  included; if a rule image cannot be read the transition is a dissolve.
+- Names from other engines are errors with the line to write:
+  `[transition crossfade 1s]` is `PXSTORY1285` with the hint
+  `[transition dissolve]`, `transition=wipeleft` suggests `wipe-left`, and a
+  `wipe` without `rule=` is `PXSTORY1287`.
 
 A [custom render effect](ui-reference.md#custom-render-effects) plays from
 Story too (it needs `graphicsTier: "gpu-effects"`). A `transition` effect
-reveals the change through its shader with `effect=` instead of `rule=`; a
+reveals the change through its shader with `[transition effect=...]` instead of
+a style, and the line's other arguments are its uniforms; a
 `stage` effect comes in over `duration` (500ms by default) and stays until
 `[effect none]`. Either takes its uniforms by name: one number, `x,y` for a
 `vec2`, or `#RRGGBB(AA)` for a `color`. The build checks each name, its
@@ -997,7 +1158,7 @@ number of values and its declared range (`PXBUILD1027`), and that the effect
 has the right `targetLayer` (`PXBUILD1026`):
 
 ```pxstory
-[bg street transition=false]
+[bg street transition=none]
 [transition 1.2s effect=ink-wipe softness=0.2]
 [effect dream-tone 1s amount=0.8 tint=#FFE0C0]
 @guide 夢の中みたい。
@@ -1026,7 +1187,7 @@ body, pose, position, offset, scale and turn on stage:
 - The compiler lists, for every body of that character, the expression that
   shows this face; the Player picks the one whose `base` layers match the
   portrait on stage and switches with `transition=auto` (only the face
-  crossfades). `transition=true|false` works as for `[show]`.
+  crossfades). Any other [transition](#transitions) works as for `[show]`.
 - A character without layered expressions is `PXSTORY1261`; a face no
   expression shows is `PXSTORY1262`; `[face]` without a character and a face
   is `PXSTORY1260`. At run time a body with no such face, or a character not
@@ -1036,7 +1197,7 @@ body, pose, position, offset, scale and turn on stage:
 
 ### Expressions and image files
 
-To add an expression, add a source image and an expression with `assetPath` in the character's file (`Characters/shirone.pxcharacter` in the sample story), then select its alias with `expression=...`. The Authoring project compiler generates canonical character, expression, and asset UUIDs when omitted; no catalog entry is needed for that image. For example, `{"name":"Happy","aliases":["happy"],"assetPath":"Assets/Characters/shirone/happy.png"}` is enough inside `expressions`. TypeScript generators can use the exported `CharacterSourceDocument` type; the stricter `CharacterDocument` type describes the published canonical file. Validate this shorthand with `compileProject` or `prismatix validate`, not the low-level `validateDocument("character")` canonical checker. The generated IDs follow the character file, the expression's first alias and its image path: keep those stable across save-compatible releases, or pin `id`/`assetId` explicitly before renaming; a file move is not automatically a save migration. Positions are `left`, `center`, `right` (also 1/2/3).
+To add an expression, add a source image and an expression with `assetPath` in the character's file (`Characters/shirone.pxcharacter` in the sample story), then select its alias with `expression=...`. The Authoring project compiler generates canonical character, expression, and asset UUIDs when omitted; no catalog entry is needed for that image. For example, `{"name":"Happy","aliases":["happy"],"assetPath":"Assets/Characters/shirone/happy.png"}` is enough inside `expressions`. TypeScript generators can use the exported `CharacterSourceDocument` type; the stricter `CharacterDocument` type describes the published canonical file. Validate this shorthand with `compileProject` or `prismatix validate`, not the low-level `validateDocument("character")` canonical checker. The generated IDs follow the character file, the expression's first alias and its image path: keep those stable across save-compatible releases, or pin `id`/`assetId` explicitly before renaming; a file move is not automatically a save migration. Positions are listed under [where characters stand](#where-characters-stand).
 
 For a dynamically selected family of UI/media files, put the containing
 directory in the project's `resourceIncludes`, for example
@@ -1051,7 +1212,7 @@ After registering suitable decodable media, the compiler accepts:
 
 ```pxstory
 [bg Assets/garden.png]
-[bgm Assets/evening-loop.wav intro=Assets/evening-intro.wav fade=250ms]
+[bgm Assets/evening-intro.wav then Assets/evening-loop.wav fade=250ms]
 [ambience Assets/rain.wav loop=false fade=100ms]
 [se Assets/bell.wav]
 [voice Assets/greeting.wav]
@@ -1060,9 +1221,54 @@ After registering suitable decodable media, the compiler accepts:
 ```
 
 `bgm` and `ambience` accept `fade` (milliseconds by default, or a `ms`/`s`
-suffix) and `loop=true|false`. `bgm intro=...` plays the intro once, then
-loops its main asset; it cannot be combined with `loop=false`. Both BGM files
-are collected for packaging. `bgm.stop` and `ambience.stop` also accept `fade`.
+suffix) and `loop=true|false`; `bgm.stop` and `ambience.stop` take
+`duration=` for their fade-out.
+
+#### Music that loops like a soundtrack
+
+```pxstory
+[bgm theme]
+[bgm battle fade=2s volume=80]
+[bgm opening then theme]
+[bgm theme loop-start=12.5s loop-end=60s]
+[bgm.queue ending loop=false]
+[bgm.next fade=1s]
+[bgm.queue.clear]
+[bgm.pause]
+[bgm.resume]
+[bgm.stop duration=3s]
+```
+
+- `fade=` on `[bgm]` cross-fades: the playing track fades out while the new
+  one fades in. `[bgm x]` while `x` already plays alone changes nothing, so
+  it does not restart after a jump, a skip or a repeated line.
+- `[bgm a then b then c]` plays each track once and loops the last, with no
+  gap between them. `[bgm.queue b]` adds tracks after the current one: a
+  looping track finishes its pass first. `[bgm.next]` goes on to the next
+  queued track now (with `fade=`, cross-fading), and `[bgm.queue.clear]`
+  forgets the queue, so the current track loops again.
+- Loop points come from the file: `LOOPSTART` and `LOOPEND` or `LOOPLENGTH`
+  comments (in samples, as RPG Maker and most loop tools write them) in Ogg
+  Vorbis, Opus or FLAC, or the first loop of a WAV `smpl` chunk. The track
+  plays from the start, then repeats from the loop start to the loop end,
+  sample for sample. `loop-start=` and `loop-end=` on the line (`12.5s`,
+  `800ms`, or a whole number of samples) override them; the same works on
+  `[ambience]` and `[bgm.queue]`.
+- MP3 has no loop comments: give the points on the line. MP3 encoders also
+  add a little silence at the start and the end, so a whole-file MP3 loop and
+  MP3 tracks queued one after another can have a short gap, and sample
+  numbers count that silence. Use Ogg (Vorbis or Opus) or FLAC for music that
+  loops. Distribution transcoding keeps files with loop points as they are.
+- `[bgm.pause]` holds the music where it is and `[bgm.resume]` goes on from
+  there; a pause is saved.
+- Saves keep the track, the queue, the loop points and whether it is
+  paused. Loading a save made before the loop start (during the intro)
+  starts the track again from its beginning; a save made in the loop resumes
+  from the loop start. Either way the music fades in over 250 ms. Rollback
+  and switching the language return to the exact sample, and leave music that
+  is already right playing. Skipping never restarts music.
+- Every track that plays is recorded for the music room, queued ones
+  included.
 The Player plays `.ogg` (Vorbis or Opus), `.opus`, `.flac`, `.mp3`, `.wav`,
 `.aiff`/`.aif`, `.voc` and `.au`; any file name works, including spaces, dots
 and non-Latin characters. Other formats (`.m4a`, `.aac`, `.wma`, `.mid`) are
@@ -2150,8 +2356,17 @@ without a name: with `positionals: "fixed"` it is the index among unnamed
 words (`[image.hide cg 300ms]`); with `"shift"` unnamed words fill the
 positional parameters in order, skipping the ones written by name
 (`[act image=cg float]`). Ranges are the ones `compileStory` checks (values
-outside them are build errors); the few it passes through, such as `[bg
-vague]`, carry the range the Player uses. Pass a project's extension commands to
-include them: `storyCommandSchema(commands)`. The result is plain JSON.
+outside them are build errors). A `rule` parameter lists the Player's
+built-in rule images in `builtins`, and a loop point has its own kind,
+`loopPoint`. Pass a project's extension commands to include them:
+`storyCommandSchema(commands)`. The result is plain JSON.
+
+Author-defined commands (typed [macros](#typed-parameters-your-own-commands))
+are listed too with `storyCommandSchema(commands, {macros})`, where `macros`
+comes from `collectStoryMacros(document, {storyMacros})`. Each is a block
+like a built-in command: its parameters with kinds from their types
+(`character`, `position`, an asset category, `enum` for `a|b`, `boolean` for
+`flag`), positions, defaults and `required`, the comment above `[macro]` as
+its `description`, and `macro: {source, line}` saying where it is defined.
 `storyCommandCompletions` (command and argument names for completion) is
 derived from the same schema.

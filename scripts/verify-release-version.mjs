@@ -24,10 +24,32 @@ const version = await releaseVersion();
 expect(/^\d+\.\d+\.\d+$/u.test(version), `release version ${version} is not MAJOR.MINOR.PATCH`);
 if (tag !== undefined) expect(tag === `v${version}`, `tag ${tag} does not match the package version v${version}`);
 
+// The npm packages of our own code declare an SPDX expression of AND-joined
+// licence ids that includes MIT (the CLI also ships CC0 starter art, OFL
+// fonts and the logo under their own terms); packages carrying the LGPL
+// runtime libraries say "SEE LICENSE IN <file>" and ship that file.
+const spdxTerm = /^(?:[A-Za-z0-9][A-Za-z0-9.+-]*|LicenseRef-[A-Za-z0-9.-]+)$/u;
+function licenseProblem(name, license) {
+  if (typeof license !== "string" || license.length === 0) return `${name} has no license field`;
+  const terms = license.replace(/^\((.*)\)$/u, "$1").split(" AND ");
+  if (!terms.every((term) => spdxTerm.test(term)))
+    return `${name} license "${license}" is not an SPDX expression of AND-joined licence ids`;
+  if (!terms.includes("MIT")) return `${name} license "${license}" does not include MIT`;
+  if (new Set(terms).size !== terms.length) return `${name} license "${license}" repeats a licence`;
+  return undefined;
+}
+function bundledLicenseProblem(name, manifest) {
+  const file = /^SEE LICENSE IN (\S+)$/u.exec(manifest.license ?? "")?.[1];
+  if (file === undefined) return `${name} license "${manifest.license}" is not "SEE LICENSE IN <file>"`;
+  if (!(manifest.files ?? []).includes(file)) return `${name} says SEE LICENSE IN ${file} but does not ship ${file}`;
+  return undefined;
+}
+
 for (const {name, root} of publicPackages) {
   const manifest = await readJson(join(root, "package.json"));
   expect(manifest.version === version, `${name} is ${manifest.version}, expected ${version}`);
-  expect(manifest.license === "MIT", `${name} has no MIT license field`);
+  const problem = licenseProblem(name, manifest.license);
+  expect(problem === undefined, problem);
   expect(manifest.publishConfig?.access === "public", `${name} is not publishConfig.access public`);
   for (const [dependency, range] of Object.entries(manifest.dependencies ?? {}))
     if (dependency.startsWith("@prismatix/"))
@@ -42,6 +64,11 @@ for (const [dependency, range] of Object.entries(cliOptionalDependencies(version
   expect(range === version && nativePackageManifest(dependency.slice("@prismatix/native-".length), version, []).version === version,
     `${dependency} is not pinned to exactly ${version}`);
 expect(webPlayerPackageManifest(version, []).version === version, "the Web Player package does not carry the release version");
+for (const manifest of [webPlayerPackageManifest(version, []),
+  ...releasePlatforms.map((platform) => nativePackageManifest(platform.id, version, []))]) {
+  const problem = bundledLicenseProblem(manifest.name, manifest);
+  expect(problem === undefined, problem);
+}
 const names = releasePackageNames();
 expect(new Set(names).size === names.length && names.length === releasePlatforms.length + 1 + publicPackages.length,
   `release package names collide: ${names.join(", ")}`);

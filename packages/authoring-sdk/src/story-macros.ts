@@ -1,7 +1,10 @@
 import {createHash} from "node:crypto";
 
 import {fnv1a64 as stableId} from "./fnv1a64.js";
+import {closestName} from "./player-ui-contract.js";
 import {isSafeResourcePath} from "./resources.js";
+import {checkStoryMacroArgument, parseStoryMacroType, storyMacroParameterTypes, storyMacroTypeExample,
+  type StoryMacroArgumentChecker, type StoryMacroParameterType} from "./story-macro-types.js";
 import {isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter} from "./story-names.js";
 import type {AuthoringDiagnostic, StoryArgument, StoryDocument, StoryNode} from "./types.js";
 
@@ -25,18 +28,22 @@ const macroNamePattern = /^[\p{ID_Start}][\p{ID_Continue}-]*$/u;
 const maximumDepth = 16;
 const maximumMacroFiles = 64;
 
-interface MacroParameter {
+export interface StoryMacroParameter {
   readonly name: string;
   readonly defaultValue?: string;
+  /** Declared with `name:type`; an untyped parameter takes any text. */
+  readonly type?: StoryMacroParameterType;
 }
 
 export interface StoryMacroDefinition {
   readonly name: string;
-  readonly parameters: readonly MacroParameter[];
+  readonly parameters: readonly StoryMacroParameter[];
   readonly body: string;
   readonly node: StoryNode;
   /** Project macro file that defines a shared macro; absent for a local one. */
   readonly origin?: string;
+  /** The `;` comment line right above `[macro]`: the command's label in an editor. */
+  readonly description?: string;
 }
 
 /** Shared macro definitions built once per build from `storyMacros` files. */
@@ -53,18 +60,41 @@ export interface MacroExpansionOptions {
   readonly parse: (text: string, path: string) => StoryDocument;
   /** Project-wide macros; a local definition may not reuse their names. */
   readonly shared?: StoryMacroLibrary;
+  /** Checks character and asset arguments of typed parameters at the call. */
+  readonly checker?: StoryMacroArgumentChecker;
 }
 
 /** What to do about each macro mistake, shown under the error. */
 const macroHints: Readonly<Record<string, string>> = {
   PXSTORY1190: "Close the macro with a line that is exactly [endmacro]",
   PXSTORY1191: "Pick another name: built-in commands, extension commands and text tags are taken",
-  PXSTORY1192: "Parameters are names (any language), each once: [macro greet who line=\"...\"]",
+  PXSTORY1192: "Parameters are names (any language), each once, with a type after : if you like: [macro greet who:character line=\"...\"]",
   PXSTORY1193: "Put labels and [id] outside the macro, before the call",
-  PXSTORY1194: "A macro cannot call itself, directly or through another macro",
+  PXSTORY1194: "A macro cannot call itself, directly or through another macro; write the repeated lines out once",
   PXSTORY1195: "Pass each parameter once, in order or as name=value",
   PXSTORY1196: "Move these lines into a scene; a storyMacros file only defines macros",
 };
+
+/** `value` as one Story argument: quoted when it holds a space or bracket. */
+function written(value: string): string {
+  return /[\s\]["=]/u.test(value) || value === "" ? `"${value.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"` : value;
+}
+
+/**
+ * The call as it should be: every value by name, in the macro's order, with
+ * `fixes` replacing what was written and `drop` left out.
+ */
+function correctedCall(macro: StoryMacroDefinition, values: ReadonlyMap<string, string>,
+  fixes: ReadonlyMap<string, string> = new Map()): string {
+  const parts = [macro.name];
+  for (const parameter of macro.parameters) {
+    const value = fixes.get(parameter.name) ?? values.get(parameter.name);
+    if (value === undefined) continue;
+    if (!fixes.has(parameter.name) && parameter.defaultValue === value) continue;
+    parts.push(`${parameter.name}=${written(value)}`);
+  }
+  return `[${parts.join(" ")}]`;
+}
 
 function issue(code: string, message: string, node: StoryNode, details?: string): AuthoringDiagnostic {
   return {severity: "error", code, message, path: node.span.path, span: node.span,
@@ -132,11 +162,15 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
           : `macro ${name} is already defined at ${where(existing)}`, node));
       continue;
     }
-    const parameters: MacroParameter[] = [];
+    const parameters: StoryMacroParameter[] = [];
     let valid = true;
     for (const argument of node.arguments ?? []) {
       if (argument === nameArgument) continue;
-      const writtenParameter = argument.name ?? text(argument);
+      // `who`, `who=default`, `who:character` or `who:character=default`.
+      const declared = argument.name ?? text(argument);
+      const colon = declared === undefined ? -1 : declared.indexOf(":");
+      const writtenParameter = colon < 0 ? declared : declared!.slice(0, colon);
+      const writtenType = colon < 0 ? undefined : declared!.slice(colon + 1);
       const parameter = writtenParameter === undefined ? undefined : normalizeStoryName(writtenParameter);
       if (parameter === undefined || !isStoryVariableName(parameter) ||
           parameters.some((existingParameter) => existingParameter.name === parameter)) {
@@ -146,9 +180,32 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
         valid = false;
         continue;
       }
+      const type = writtenType === undefined ? undefined : parseStoryMacroType(writtenType);
+      if (writtenType !== undefined && type === undefined) {
+        const near = closestName(writtenType, storyMacroParameterTypes, 3);
+        diagnostics.push({...issue("PXSTORY1192", `macro ${name} parameter ${parameter} has no type ${writtenType}`, node),
+          hint: `${near === undefined ? "" : `Did you mean ${parameter}:${near}? `}Types are ${
+            storyMacroParameterTypes.join(", ")}, or a choice such as ${parameter}:happy|sad`});
+        valid = false;
+        continue;
+      }
       const defaultValue = argument.name === undefined ? undefined : text(argument);
-      parameters.push({name: parameter, ...(defaultValue === undefined ? {} : {defaultValue})});
+      const wrongDefault = defaultValue === undefined ? undefined : checkStoryMacroArgument(type, defaultValue);
+      if (wrongDefault !== undefined) {
+        diagnostics.push({...issue("PXSTORY1192",
+          `macro ${name} parameter ${parameter}: the default ${defaultValue} is not ${wrongDefault.reason}`, node),
+          hint: `[macro ${name} ${parameter}:${writtenType}=${wrongDefault.suggestion ?? storyMacroTypeExample(type!)}]`});
+        valid = false;
+        continue;
+      }
+      parameters.push({name: parameter, ...(defaultValue === undefined ? {} : {defaultValue}),
+        ...(type === undefined ? {} : {type})});
     }
+    // The comment right above [macro] names the command in an editor.
+    const at = document.nodes.indexOf(node);
+    const above = at > 0 ? document.nodes[at - 1] : undefined;
+    const description = above?.kind === "comment" && above.span.end.line >= node.span.start.line - 1 &&
+      typeof above.text === "string" && above.text.length > 0 ? above.text : undefined;
     const body = node.text ?? "";
     const parsed = options.parse(body, document.path);
     if (parsed.nodes.some((inner) => inner.kind === "label" ||
@@ -158,7 +215,8 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
       valid = false;
     }
     if (valid) into.set(name, {name, parameters, body, node,
-      ...(options.origin === undefined ? {} : {origin: options.origin})});
+      ...(options.origin === undefined ? {} : {origin: options.origin}),
+      ...(description === undefined ? {} : {description})});
   }
   return into;
 }
@@ -202,6 +260,14 @@ export function buildStoryMacroLibrary(files: readonly {readonly path: string; r
   return {library: {fingerprint: fingerprint.digest("hex"), macros}, diagnostics};
 }
 
+/** The `[macro]` definitions of one Story, for an editor (mistakes are left out). */
+export function storyMacroDefinitions(document: StoryDocument, options: {
+  readonly reserved: ReadonlySet<string>;
+  readonly parse: (text: string, path: string) => StoryDocument;
+}): readonly StoryMacroDefinition[] {
+  return [...collectDefinitions(document, options, []).values()];
+}
+
 export function expandStoryMacros(document: StoryDocument, options: MacroExpansionOptions): {
   readonly nodes: readonly StoryNode[];
   readonly diagnostics: readonly AuthoringDiagnostic[];
@@ -231,33 +297,57 @@ export function expandStoryMacros(document: StoryDocument, options: MacroExpansi
           [...stack, macro.name].join(" > ")));
         continue;
       }
+      const definedAt = macro.origin === undefined ? undefined : `defined at ${where(macro)}`;
       const values = new Map<string, string>();
-      let bound = true;
+      const written = new Set<string>();
+      const fixes = new Map<string, string>();
+      const problems: string[] = [];
       let position = 0;
       for (const argument of node.arguments ?? []) {
         const value = text(argument);
         const parameter = argument.name === undefined ? macro.parameters[position++]
           : macro.parameters.find((candidate) => candidate.name === normalizeStoryName(argument.name!));
         if (parameter === undefined || value === undefined || values.has(parameter.name)) {
-          diagnostics.push(issue("PXSTORY1195", argument.name === undefined
-            ? `macro ${macro.name} takes ${macro.parameters.length} value(s)`
-            : `macro ${macro.name} has no single parameter ${argument.name}`, node,
-          macro.origin === undefined ? undefined : `defined at ${where(macro)}`));
-          bound = false;
+          if (argument.name !== undefined && parameter === undefined) {
+            const near = closestName(normalizeStoryName(argument.name), macro.parameters.map((item) => item.name), 3);
+            if (near !== undefined && value !== undefined && !values.has(near)) fixes.set(near, value);
+          }
+          problems.push(argument.name === undefined
+            ? `${macro.name} takes ${macro.parameters.length} value(s); ${argument.raw} is one too many`
+            : parameter === undefined ? `${macro.name} has no parameter ${argument.name}`
+            : `${parameter.name} is given twice`);
           continue;
         }
         values.set(parameter.name, value);
+        written.add(parameter.name);
       }
       for (const parameter of macro.parameters) {
         if (values.has(parameter.name)) continue;
-        if (parameter.defaultValue !== undefined) values.set(parameter.name, parameter.defaultValue);
+        if (fixes.has(parameter.name)) values.set(parameter.name, fixes.get(parameter.name)!);
+        else if (parameter.defaultValue !== undefined) values.set(parameter.name, parameter.defaultValue);
         else {
-          diagnostics.push(issue("PXSTORY1195", `macro ${macro.name} needs ${parameter.name}`, node,
-            macro.origin === undefined ? undefined : `defined at ${where(macro)}`));
-          bound = false;
+          problems.push(`${macro.name} needs ${parameter.name}`);
+          fixes.set(parameter.name, parameter.type === undefined ? "…" : storyMacroTypeExample(parameter.type));
         }
       }
-      if (!bound) continue;
+      if (problems.length > 0) {
+        diagnostics.push({...issue("PXSTORY1195", problems.join("; "), node, definedAt),
+          hint: `Write the call as ${correctedCall(macro, values, fixes)}`});
+        continue;
+      }
+      // Typed parameters: each value the call wrote must fit its type.
+      let typed = true;
+      for (const parameter of macro.parameters) {
+        if (!written.has(parameter.name)) continue;
+        const wrong = checkStoryMacroArgument(parameter.type, values.get(parameter.name)!, options.checker);
+        if (wrong === undefined) continue;
+        typed = false;
+        const fix = wrong.suggestion ?? parameter.defaultValue ?? storyMacroTypeExample(parameter.type!);
+        diagnostics.push({...issue("PXSTORY1198",
+          `${macro.name}: ${parameter.name} must be ${wrong.reason}, not ${values.get(parameter.name)}`, node, definedAt),
+          hint: `Write the call as ${correctedCall(macro, values, new Map([[parameter.name, fix]]))}`});
+      }
+      if (!typed) continue;
       // An authored [id] right before the call pins the whole expansion.
       let base = node.externalSourceId ?? node.id;
       const previous = output.at(-1);

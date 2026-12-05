@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {spawn} from "node:child_process";
-import {mkdir, readFile, readdir, rename, rm, stat, writeFile} from "node:fs/promises";
+import {mkdir, open, readFile, readdir, rename, rm, stat, writeFile} from "node:fs/promises";
 import {extname, join} from "node:path";
 
 import type {ProjectTranscode} from "@prismatix/authoring-sdk";
@@ -75,6 +75,38 @@ interface Candidate {
   readonly source: string;
   readonly sourceSize: number;
   readonly key: string;
+}
+
+/**
+ * Whether an Ogg or WAV file carries loop points (LOOPSTART/LOOPLENGTH/LOOPEND
+ * comments, a WAV smpl loop). Re-encoding to Opus resamples to 48 kHz and
+ * drops both, so such music stays as authored.
+ */
+export async function carriesLoopPoints(path: string): Promise<boolean> {
+  const file = await open(path, "r");
+  try {
+    const head = Buffer.alloc(12);
+    const {bytesRead} = await file.read(head, 0, 12, 0);
+    if (bytesRead === 12 && head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WAVE") {
+      const size = (await file.stat()).size;
+      // A chunk header (8 bytes), then smpl's loop count 28 bytes into its data.
+      const chunk = Buffer.alloc(8 + 32);
+      for (let offset = 12; offset + 8 <= size;) {
+        const read = await file.read(chunk, 0, chunk.length, offset);
+        if (read.bytesRead < 8) break;
+        const length = chunk.readUInt32LE(4);
+        if (chunk.toString("latin1", 0, 4) === "smpl" && read.bytesRead >= chunk.length && chunk.readUInt32LE(8 + 28) > 0) return true;
+        offset += 8 + length + (length % 2);
+      }
+      return false;
+    }
+    // Ogg: the comment header follows the identification header at the start.
+    const start = Buffer.alloc(64 * 1024);
+    const read = await file.read(start, 0, start.length, 0);
+    return /LOOP(?:START|LENGTH|END)=/iu.test(start.toString("latin1", 0, read.bytesRead));
+  } finally {
+    await file.close();
+  }
 }
 
 export function transcodeCacheDirectory(root: string): string {
@@ -196,12 +228,21 @@ export async function transcodeMedia(options: TranscodeOptions): Promise<{
   // Content addressing: the key covers the source bytes, the encoder
   // settings for its kind and the encoder revision, never paths or times.
   const candidates: Candidate[] = [];
+  const looping: Candidate[] = [];
   let scanned = 0;
   let scannedBytes = 0;
   options.onProgress?.("transcode-scan", 0, eligible.length, 0, eligible.length === 0);
   await inBatches(eligible, 16, async ({dependency, kind}) => {
     const source = options.sourcePath(dependency);
     const info = await stat(source);
+    if (kind === "audio" && await carriesLoopPoints(source)) {
+      looping.push({dependency, kind, source, sourceSize: info.size, key: ""});
+      scanned += 1;
+      scannedBytes += info.size;
+      options.onProgress?.("transcode-scan", scanned, eligible.length, scannedBytes,
+        scanned === eligible.length, dependency.logicalPath);
+      return;
+    }
     const fingerprint = await fingerprintFile(source);
     const key = createHash("sha256").update([encoderRevision, kind,
       JSON.stringify(kind === "image" ? encoder.images : encoder.audio), fingerprint].join("\0"))
@@ -234,6 +275,7 @@ export async function transcodeMedia(options: TranscodeOptions): Promise<{
     }
   };
 
+  for (const candidate of looping) accept(candidate, {result: "kept", reason: "loop points"});
   const misses: Candidate[] = [];
   const unique = new Map<string, Candidate[]>();
   for (const candidate of candidates) {

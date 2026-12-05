@@ -8,7 +8,7 @@
   "engineVersion": "0.1.0",
   "format": "PrismatiXSave",
   "gameId": "save-compatibility",
-  "integrityHash": "5f83488fed817c228d46cbdce395054b967f65409c22b317169f5b8d6c61d3b9",
+  "integrityHash": "2f678f05159e36d384e4bdcb061714225f19fa74b693661833a7af44d05a0b66",
   "packageFingerprint": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
   "saveVersion": 2,
   "schemaRevision": 1,
@@ -173,7 +173,7 @@
           "slot": 3,
           "targetAlpha": 255.0,
           "targetX": 960.0,
-          "x": 320.0
+          "x": 960.0
         }
       ],
       "background": "Content/Images/room.png",
@@ -325,7 +325,7 @@
             "y": 0.0
           },
           "visible": true,
-          "z": 3
+          "z": 0
         }
       ],
       "particleEmitters": [],

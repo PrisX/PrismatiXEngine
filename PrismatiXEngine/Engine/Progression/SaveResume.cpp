@@ -254,10 +254,7 @@ std::size_t ForgetMissingMedia(SaveSnapshot& snapshot,
         *track = {};
         ++dropped;
     }
-    if (missing(audio.pendingMusicLoop)) {
-        audio.pendingMusicLoop.clear();
-        ++dropped;
-    }
+    dropped += std::erase_if(audio.musicQueue, [&](const auto& cue) { return missing(cue.path); });
     dropped += std::erase_if(audio.seChannels,
                              [&](const auto& channel) { return missing(channel.track.path); });
     return dropped;

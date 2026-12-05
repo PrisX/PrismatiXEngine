@@ -85,23 +85,14 @@ void Stage::PreloadCharacter(const std::string& imagePath) {
     }
 }
 
-float Stage::SlotCenterX(int slot) const {
-    int w = 0, h = 0;
-    m_renderer.GetLogicalSize(w, h);
-    switch (slot) {
-        case 1: return w * 0.25f;
-        case 3: return w * 0.75f;
-        default: return w * 0.5f;
-    }
-}
-
 void Stage::SetCharacter(const std::string& name, const std::string& imagePath, int slot,
                          bool transition, float offsetX, float offsetY, float scale) {
     if (name.empty()) return;
+    if (!ValidSlot(slot)) slot = 2;
     Actor& actor = m_actors[name];
-    Node& node = EnsureNode(name, NodeKind::Character);
-    node.z = slot;
     const bool isNew = actor.imagePath.empty();
+    Node& node = EnsureNode(name, NodeKind::Character);
+    node.z = actor.z;
     const bool imageChanged = !isNew && actor.imagePath != imagePath;
     if (imageChanged && transition) {
         // Expression change: crossfade the old sprite out under the new one.
@@ -110,21 +101,35 @@ void Stage::SetCharacter(const std::string& name, const std::string& imagePath, 
         actor.alpha = 0.0f;
     }
     actor.imagePath = imagePath;
+    const bool moved = !isNew && actor.slot != slot;
     actor.slot = slot;
     actor.offsetX = offsetX;
     actor.offsetY = offsetY;
     actor.scale = scale > 0.0f ? scale : 1.0f;
     actor.exiting = false;
     actor.targetAlpha = 255.0f;
-    actor.targetX = SlotCenterX(slot);
-    if (isNew) {
-        actor.alpha = transition ? 0.0f : 255.0f;
-        actor.x = transition ? actor.targetX + kSlideOffset : actor.targetX;
+    if (slot != kSlotArranged) {
+        const float target = SlotX(slot, actor);
+        if (isNew) {
+            // A newcomer slides in a little while it fades in.
+            actor.targetX = target;
+            actor.x = transition ? target + kSlideOffset : target;
+            actor.moveDuration = 0.0f;
+            if (transition) StartMove(actor, target, 0.3f, "outCubic");
+        } else if (moved || actor.targetX != target) {
+            StartMove(actor, target, transition ? 0.4f : 0.0f, "outCubic");
+        }
     }
+    if (isNew) actor.alpha = transition ? 0.0f : 255.0f;
     if (!transition) {
         actor.alpha = actor.targetAlpha;
         actor.prevImagePath.clear();
         actor.prevAlpha = 0.0f;
+    }
+    if (!m_restoringActors) Arrange(isNew ? name : std::string{});
+    if (isNew && slot == kSlotArranged && transition && !m_restoringActors) {
+        actor.x = actor.targetX + kSlideOffset;
+        StartMove(actor, actor.targetX, 0.3f, "outCubic");
     }
 }
 
@@ -291,10 +296,12 @@ void Stage::ClearCharacter(const std::string& name, bool transition) {
     }
     if (!transition) {
         RemoveNode(name);
-        return;
+    } else {
+        it->second.exiting = true;
+        it->second.targetAlpha = 0.0f;
     }
-    it->second.exiting = true;
-    it->second.targetAlpha = 0.0f;
+    // The others close up while it fades where it stood.
+    Arrange();
 }
 
 void Stage::ClearCharacters(const bool transition) {
@@ -312,14 +319,19 @@ void Stage::ClearCharacters(const bool transition) {
     for (const auto& name : names) RemoveNode(name);
 }
 
-void Stage::MoveCharacter(const std::string& name, int slot) {
+void Stage::MoveCharacter(const std::string& name, int slot, const int durationMs,
+                          const std::string& ease) {
     auto it = m_actors.find(name);
-    if (it == m_actors.end()) {
+    if (it == m_actors.end() || !ValidSlot(slot)) {
         return;
     }
-    it->second.slot = slot;
-    it->second.targetX = SlotCenterX(slot);
-    if (auto node = m_nodes.find(name); node != m_nodes.end()) node->second.z = slot;
+    Actor& actor = it->second;
+    const bool wasArranged = actor.slot == kSlotArranged;
+    actor.slot = slot;
+    // A move to the arranged slot joins the others; any other slot leaves them.
+    if (slot != kSlotArranged)
+        StartMove(actor, SlotX(slot, actor), static_cast<float>(std::max(0, durationMs)) / 1000.0f, ease);
+    if (wasArranged || slot == kSlotArranged) Arrange();
 }
 
 void Stage::HarvestPortraitReads() {

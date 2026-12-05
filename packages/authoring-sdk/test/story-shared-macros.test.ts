@@ -17,9 +17,9 @@ const macroPath = "Story/_macros.pxstory";
 const macroFile = [
   "; Scene changes shared by every chapter.",
   "[macro scene_change bg rule=wipe]",
-  "[hide all transition=false]",
-  "[bg %bg transition=false]",
-  "[transition 800ms rule=%rule]",
+  "[hide all transition=none]",
+  "[bg %bg transition=none]",
+  "[transition wipe 800ms rule=%rule]",
   "[endmacro]",
   "",
   "[macro greet who]",

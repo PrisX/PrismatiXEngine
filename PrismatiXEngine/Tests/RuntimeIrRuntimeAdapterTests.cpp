@@ -370,7 +370,7 @@ int main() {
                    {"x", "-24"},
                    {"y", "12"},
                     {"scale", "1.25"},
-                    {"transition", "false"}}),
+                    {"transition", "none"}}),
         Operation("character-move", "timeline",
                   {{"mode", "move"},
                    {"target", "yuki"},
@@ -384,9 +384,10 @@ int main() {
         Operation("add", "setVariable", {{"name", "affection"}, {"add", "2"}}),
         Operation("transition", "background",
                   {{"asset", "asset:background-id"},
+                   {"transition", "wipe"},
                    {"rule", "asset:rule-id"},
                    {"duration", "0.6s"},
-                   {"vague", "64"}}),
+                   {"softness", "0.25"}}),
         Operation("animate", "timeline",
                   {{"mode", "animate"},
                    {"target", "yuki"},
@@ -406,7 +407,7 @@ int main() {
         return condition;
     };
     if (!check(parityProgram.errors.empty(), "program must compile") ||
-        !check(parityProgram.code.size() == 7, "expected seven commands") ||
+        !check(parityProgram.code.size() == 8, "expected eight commands") ||
         !check(parityProgram.code[0].type == "say", "dialogue command") ||
         !check(parityProgram.code[0].Get("char") == "yuki", "dialogue character") ||
         !check(parityProgram.code[0].Get("voice") == "asset:voice-id", "dialogue voice") ||
@@ -422,15 +423,20 @@ int main() {
         !check(parityProgram.code[2].Get("wait") == "true", "move wait policy") ||
         !check(parityProgram.code[3].type == "var", "variable command") ||
         !check(parityProgram.code[3].FindTyped("add") != nullptr, "typed add") ||
-        !check(parityProgram.code[4].type == "bg", "transition command") ||
-        !check(parityProgram.code[4].Get("time") == "600", "transition duration") ||
-        !check(parityProgram.code[4].Get("vague") == "64", "transition band") ||
-        !check(parityProgram.code[5].type == "anim", "actor animation command") ||
-        !check(parityProgram.code[5].Get("alpha") == "192", "animation alpha") ||
-        !check(parityProgram.code[5].Get("wait") == "true", "animation wait") ||
-        !check(parityProgram.code[6].type == "route", "route command") ||
-        !check(parityProgram.code[6].Get("route") == "settings", "route id") ||
-        !check(parityProgram.code[6].Get("operation") == "modal", "route operation")) {
+        !check(parityProgram.code[4].type == "bg", "background command") ||
+        !check(parityProgram.code[4].Get("time") == "600", "background time") ||
+        !check(parityProgram.code[4].Get("transition") == "false", "background changes under the wipe") ||
+        !check(parityProgram.code[5].type == "screen_transition", "the wipe follows the background") ||
+        !check(parityProgram.code[5].Get("style") == "wipe", "wipe style") ||
+        !check(parityProgram.code[5].Get("rule") == "asset:rule-id", "wipe rule") ||
+        !check(parityProgram.code[5].Get("softness") == "0.25", "wipe softness") ||
+        !check(parityProgram.code[5].Get("wait").empty(), "a background wipe holds the story like [transition]") ||
+        !check(parityProgram.code[6].type == "anim", "actor animation command") ||
+        !check(parityProgram.code[6].Get("alpha") == "192", "animation alpha") ||
+        !check(parityProgram.code[6].Get("wait") == "true", "animation wait") ||
+        !check(parityProgram.code[7].type == "route", "route command") ||
+        !check(parityProgram.code[7].Get("route") == "settings", "route id") ||
+        !check(parityProgram.code[7].Get("operation") == "modal", "route operation")) {
         return 1;
     }
 
@@ -458,7 +464,7 @@ int main() {
         "hudVisibility",  "unlock",         "customNode",   "camera",
         "actorAction",    "stopSoundEffect", "stopVoice",
         "image",          "hideImage",      "transition",  "textMode",
-        "autoMode",       "skipControl",
+        "autoMode",       "skipControl",     "musicControl",
     };
     assert(schemaKinds == exercisedKinds);
 
@@ -475,11 +481,13 @@ int main() {
         Operation("all-show-auto", "showCharacter", {{"character", "hero"},
             {"sprite", "hero-expression.pxportrait"}, {"transition", "auto"}}),
         Operation("all-hide", "hideCharacter", {{"character", "hero"}}),
-        Operation("all-hide-characters", "hideCharacters", {{"transition", "false"}}),
+        Operation("all-hide-characters", "hideCharacters", {{"transition", "none"}}),
         Operation("all-voice", "voice", {{"asset", "voice.ogg"}}),
-        Operation("all-bgm", "bgm", {{"asset", "music.ogg"},
-                                      {"intro", "music-intro.ogg"},
+        Operation("all-bgm", "bgm", {{"asset", "music-intro.ogg"},
+                                      {"queue", R"(["music.ogg"])"},
+                                      {"loopStart", "12.5s"},
                                       {"fade", "150ms"}}),
+        Operation("all-music-control", "musicControl", {{"op", "next"}, {"fade", "1s"}}),
         Operation("all-bgm-once", "bgm", {{"asset", "sting.ogg"},
                                            {"loop", "false"}}),
         Operation("all-stop-bgm", "stopBgm", {{"fade", "100ms"}}),
@@ -522,8 +530,8 @@ int main() {
             {"x", "-10"}, {"zoom", "0.5"}, {"anchor", "10,20"}, {"alpha", "128"},
             {"z", "9"}, {"duration", "300ms"}, {"fromAlpha", "0"}}),
         Operation("all-hide-image", "hideImage", {{"name", "*"}, {"duration", "1s"}}),
-        Operation("all-transition", "transition", {{"duration", "0.5s"},
-            {"rule", "rule.png"}, {"vague", "40"}, {"wait", "false"}}),
+        Operation("all-transition", "transition", {{"duration", "0.5s"}, {"style", "wipe"},
+            {"rule", "rule.png"}, {"softness", "0.2"}, {"wait", "false"}}),
         Operation("all-call", "callFragment", {{"target", "fragment"}}),
         Operation("all-end-story", "endStory"),
         Operation("all-fragment", "fragment", {{"target", "fragment"}}),
@@ -545,8 +553,12 @@ int main() {
                command.Get("time") == "500";
     }));
     assert(std::ranges::any_of(allKindsProgram.code, [](const auto& command) {
-        return command.type == "bgm" && command.Get("intro") == "music-intro.ogg" &&
+        return command.type == "bgm" && command.Get("file") == "music-intro.ogg" &&
+               command.FindTyped("queue") != nullptr && command.Get("loopStart") == "12.5s" &&
                command.Get("fade") == "150";
+    }));
+    assert(std::ranges::any_of(allKindsProgram.code, [](const auto& command) {
+        return command.type == "bgm_control" && command.Get("op") == "next" && command.Get("fade") == "1000";
     }));
     assert(std::ranges::any_of(allKindsProgram.code, [](const auto& command) {
         return command.type == "bgm" && command.Get("file") == "sting.ogg" &&
@@ -593,7 +605,8 @@ int main() {
     }));
     assert(std::ranges::any_of(allKindsProgram.code, [](const auto& command) {
         return command.type == "screen_transition" && command.Get("time") == "500" &&
-               command.Get("vague") == "40" && command.Get("wait") == "false";
+               command.Get("style") == "wipe" && command.Get("softness") == "0.2" &&
+               command.Get("wait") == "false";
     }));
     assert(std::ranges::any_of(allKindsProgram.code, [](const auto& command) {
         return command.type == "char" && command.Get("transitionMode") == "auto" &&
@@ -628,7 +641,7 @@ int main() {
     px::sdk::RuntimeIrDocument clearDocument;
     clearDocument.documentId = "clear-all-runtime";
     clearDocument.operations = {
-        Operation("clear-all", "hideCharacters", {{"transition", "false"}}),
+        Operation("clear-all", "hideCharacters", {{"transition", "none"}}),
         Operation("clear-end", "endStory"),
     };
     assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(clearDocument),
@@ -643,7 +656,7 @@ int main() {
     placementDocument.documentId = "placement-runtime";
     placementDocument.operations = {
         Operation("keep", "showCharacter", {{"character", "hero"},
-            {"sprite", "Assets/hero-smile.webp"}, {"transition", "false"}}),
+            {"sprite", "Assets/hero-smile.webp"}, {"transition", "none"}}),
         Operation("placement-end", "endStory"),
     };
     assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(placementDocument),
@@ -665,14 +678,16 @@ int main() {
         sized.documentId = "default-size-runtime";
         sized.operations = {
             Operation("first", "showCharacter", {{"character", "tall"},
-                {"sprite", "Assets/tall.webp"}, {"transition", "false"},
+                {"sprite", "Assets/tall.webp"}, {"transition", "none"},
                 {"defaultScale", "0.5"}, {"defaultY", "40"}}),
             Operation("sized-end", "endStory"),
         };
         assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(sized),
                                            "memory://default-size-first"));
         const auto first = clearStage.FindCharacterPlacement("tall");
-        assert(first && first->slot == 2 && first->scale == 0.5f && first->offsetY == 40.0f);
+        // Shown without a position, a newcomer joins the arranged characters.
+        assert(first && first->slot == px::vn::Stage::kSlotArranged && first->scale == 0.5f &&
+               first->offsetY == 40.0f);
         clearStage.SetCharacter("tall", "Assets/tall.webp", 2, false, 0.0f, 40.0f, 0.7f);
         sized.operations.front().arguments["sprite"] = "Assets/tall-smile.webp";
         assert(clearVm.LoadCompiledProgram(CompileRuntimeIrBothWays(sized),
@@ -1126,7 +1141,7 @@ int main() {
         assert(fading.backgroundFade == 0.0f);
         assert(std::abs(fading.backgroundFadeSpeed - 1000.0f / 300.0f) < 0.001f);
         const auto instant = firstBackground(
-            {{"asset", "Assets/first.webp"}, {"duration", "300ms"}, {"transition", "false"}});
+            {{"asset", "Assets/first.webp"}, {"duration", "300ms"}, {"transition", "none"}});
         assert(instant.background == "Assets/first.webp" && instant.backgroundFade == 1.0f);
     }
 

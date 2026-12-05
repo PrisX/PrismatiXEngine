@@ -5,6 +5,7 @@
 #include "Applications/Player/PlayerSupport.h"
 
 #include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/Diagnostics/FrameProfiler.h"
 #include "Engine/Graphics/Screenshot.h"
 #include "Engine/Support/Logger.h"
 #include "Engine/Support/Utf8Path.h"
@@ -298,6 +299,32 @@ struct QaOps {
         state["audio"] = {{"music", audio.music.path}, {"voice", audio.voice.path},
                           {"musicPlaying", audio.music.playing}, {"musicFrame", audio.music.playbackFrame},
                           {"mainVolume", app.m_runtime.Audio().MainVolume()}};
+        // The music's loop points (frames of the file), where it is in them,
+        // and the tracks queued after it.
+        {
+            const auto music = app.m_runtime.Audio().Music();
+            Json queue = Json::array();
+            for (const auto& cue : music.queue) queue.push_back(cue.path);
+            state["audio"]["musicPaused"] = music.paused;
+            state["audio"]["musicLoop"] = music.cue.loop && music.queue.empty();
+            state["audio"]["musicLoopStart"] = music.loopStartFrame;
+            state["audio"]["musicLoopEnd"] = music.loopEndFrame;
+            state["audio"]["musicSampleRate"] = music.sampleRate;
+            state["audio"]["musicPhase"] = !music.playing ? "stopped"
+                : music.frame < music.loopStartFrame ? "intro" : "loop";
+            state["audio"]["musicQueue"] = std::move(queue);
+            state["audio"]["ambience"] = audio.ambience.playing ? audio.ambience.path : std::string{};
+        }
+        // Where the characters stand and whether a transition plays.
+        Json actors = Json::array();
+        for (const auto& actor : session.Stage().ActorViews())
+            actors.push_back({{"name", actor.name}, {"slot", actor.slot}, {"x", actor.x}, {"targetX", actor.targetX},
+                              {"alpha", actor.alpha}, {"z", actor.z}, {"flip", actor.flip}, {"moving", actor.moving}});
+        state["stage"] = {{"actors", std::move(actors)}, {"arrange", session.Stage().AutoArrange()},
+                          {"background", session.Stage().BackgroundPath()}};
+        if (const auto effect = app.m_runtime.Renderer().ActiveScreenEffect())
+            state["stage"]["transition"] = {{"effect", effect->effect}, {"elapsed", effect->elapsedSeconds},
+                                            {"duration", effect->durationSeconds}};
         // showSound/hideSound plays, latest last; `after` is the seconds the
         // control had been visible (since its screen opened or it was shown).
         auto uiSounds = nlohmann::json::array();
@@ -573,6 +600,34 @@ struct QaOps {
         };
         const std::uint64_t now = SDL_GetTicks();
         if (op == "state") return State(app, true);
+        if (op == "frames") {
+            // Per-frame timing: {"start": n} keeps the last n frames from now,
+            // {"stop": true} ends it; every call returns the frames since the
+            // previous one (start, total and work in ms, phases, notes, and the
+            // transition drawn with its progress).
+            auto& profiler = diag::FrameProfiler::Instance();
+            if (request.contains("start") && request["start"].is_number_integer())
+                profiler.StartRecording(static_cast<std::size_t>(std::max<std::int64_t>(1, request["start"].get<std::int64_t>())));
+            Json frames = Json::array();
+            for (const auto& frame : profiler.TakeRecording()) {
+                Json phases = Json::object();
+                for (std::size_t index = 0; index < frame.phaseNs.size(); ++index)
+                    if (frame.phaseNs[index] > 0)
+                        phases[std::string(diag::FrameProfiler::PhaseName(index))] =
+                            static_cast<double>(frame.phaseNs[index]) / 1e6;
+                Json entry{{"start", static_cast<double>(frame.startNs) / 1e6},
+                           {"total", static_cast<double>(frame.totalNs) / 1e6},
+                           {"work", static_cast<double>(frame.workNs) / 1e6}, {"phases", std::move(phases)}};
+                if (!frame.notes.empty()) entry["notes"] = frame.notes;
+                if (!frame.transition.empty()) {
+                    entry["transition"] = frame.transition;
+                    entry["progress"] = frame.progress;
+                }
+                frames.push_back(std::move(entry));
+            }
+            if (request.value("stop", false)) profiler.StopRecording();
+            return Json{{"frames", std::move(frames)}};
+        }
         if (op == "rollbackStats") {
             // What keeping the rollback ring in a save would cost: each step's
             // save envelope (no backlog: the save has its own), and the time

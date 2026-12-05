@@ -70,7 +70,7 @@ test("value kinds use the engine's names", () => {
 // is valid without them; `{}` is replaced by `name=value`.
 const bounded: Readonly<Record<string, {readonly line: string; readonly parameters: readonly string[]}>> = {
   credits: {line: "[credits {}]\nName\n[endcredits]", parameters: ["duration", "size"]},
-  transition: {line: "[transition {}]", parameters: ["duration", "vague"]},
+  transition: {line: "[transition wipe rule=iris {}]", parameters: ["duration", "softness"]},
   se: {line: "[se Assets/se/a.ogg {}]", parameters: ["channel", "volume"]},
   "se.stop": {line: "[se.stop {}]", parameters: ["fade", "channel"]},
   bgm: {line: "[bgm Assets/bgm/a.ogg {}]", parameters: ["fade", "volume"]},
@@ -150,9 +150,15 @@ test("positionals follow compileStory's short forms", () => {
   assert.equal(parameter("act", "preset").positional, 1);
   assert.equal(operation("[image cg Assets/bg/a.png]\n[act image=cg float]").arguments.preset, "float");
   assert.equal(operation("[act character=kei hop]").arguments.preset, "hop");
-  // hide image= takes its duration as the first unnamed word.
-  assert.deepEqual(parameter("hide", "duration").requires, ["image"]);
+  // hide takes its duration as the first unnamed word after what it hides.
+  assert.equal(parameter("hide", "duration").positional, 1);
   assert.equal(operation("[hide image=cg 400ms]").arguments.duration, "400ms");
+  assert.equal(operation("[hide kei 400ms]").arguments.duration, "400ms");
+  // transition: the style and the time in either order; move: the position.
+  assert.deepEqual(command("transition").anyOrder, ["style", "duration"]);
+  assert.deepEqual(operation("[transition 1s wipe-left]").arguments, {style: "wipe", pattern: "horizontal",
+    reverse: "true", duration: "1s"});
+  assert.equal(operation("[show kei]\n[move kei far-right]").arguments.position, "7");
   // image.hide is fixed: the duration is always the second unnamed word.
   assert.equal(command("image.hide").positionals, "fixed");
   assert.equal(operation("[image.hide cg 300ms]").arguments.duration, "300ms");
@@ -166,6 +172,8 @@ test("positionals follow compileStory's short forms", () => {
   // Defaults the compiler fills in itself.
   assert.equal(parameter("transition", "duration").default, "500ms");
   assert.equal(operation("[transition]").arguments.duration, "500ms");
+  assert.equal(operation("[transition]").arguments.style, "dissolve");
+  assert.equal(operation("[transition]").arguments.style, "dissolve");
   assert.equal(parameter("ui", "operation").default, operation("[ui save]").arguments.operation);
   const flash = operation("[flash]").arguments;
   for (const name of ["alpha", "duration", "loop", "color"])

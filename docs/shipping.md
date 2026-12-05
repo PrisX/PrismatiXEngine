@@ -1499,11 +1499,11 @@ copied to `Assets/KAG` with the game's folder layout and short Story names.
   would read as one, such as `f.ＨＰ` and `f.HP`, stay two variables: the one
   not written as Story spells it gets a suffix, listed under `renamed`); `image`, `freeimage`,
   `layopt`, `move`, `backlay`/`trans`/`wt` (crossfade, universal with its rule,
-  scroll as a wipe); `quake`/`wq`; `playbgm`, `fadeinbgm`, `fadeoutbgm`,
+  scroll as a slide or push); `quake`/`wq`; `playbgm`, `fadeinbgm`, `fadeoutbgm`,
   `stopbgm`, `playse` (buffer *n* is channel *n*+1), `fadeinse`, `stopse`,
   `wait`, `playvideo`. Macros are expanded at each call (`%attr|default` and
   `*` included). The back page is collapsed: back-page changes are staged with
-  `transition=false` and revealed by the `[transition]` of their `[trans]`.
+  `transition=none` and revealed by the `[transition]` of their `[trans]`.
 - **Speakers**: a `【name】` prefix (`namePattern`), a name tag such as
   `[nm t=name]` (`nameTags`) or a tag that always means one speaker
   (`speakerTags`) start a page's speaker, and every speaker becomes a character

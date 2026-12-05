@@ -165,34 +165,6 @@ export class ProjectMedia {
   }
 }
 
-/**
- * A grayscale rule image for `[transition rule=...]`: darker pixels are
- * revealed first. `wipe-left` reveals from the right edge towards the left
- * (the edge moves left), `iris-out` from the centre outwards.
- */
-export function ruleImage(kind: "wipe-left" | "wipe-right" | "wipe-up" | "wipe-down" | "iris-out" | "iris-in"): Buffer {
-  const size = kind.startsWith("iris") ? 128 : 256;
-  const horizontal = kind === "wipe-left" || kind === "wipe-right";
-  const width = kind.startsWith("iris") || horizontal ? size : 4;
-  const height = kind.startsWith("iris") || !horizontal ? size : 4;
-  const pixels = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
-    let value: number;
-    const radius = Math.min(1, Math.hypot(x + 0.5 - width / 2, y + 0.5 - height / 2) / (Math.SQRT2 * width / 2));
-    switch (kind) {
-      case "wipe-left": value = 1 - x / (width - 1); break;
-      case "wipe-right": value = x / (width - 1); break;
-      case "wipe-up": value = 1 - y / (height - 1); break;
-      case "wipe-down": value = y / (height - 1); break;
-      case "iris-out": value = radius; break;
-      case "iris-in": value = 1 - radius; break;
-    }
-    const level = Math.round(value * 255);
-    pixels.set([level, level, level, 255], (y * width + x) * 4);
-  }
-  return encodePng({width, height, pixels});
-}
-
 /** A flat colour image (Ren'Py `Solid`, `scene black`). */
 export function solidImage(color: string): Buffer {
   const hex = color.replace(/^#/u, "");

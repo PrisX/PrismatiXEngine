@@ -293,8 +293,7 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                          Expression::Literal(Variant(std::int64_t{1}))))}})}));
     add(With(Descriptor("bg", Bg, H::Vm, "Stage",
                         {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
-                         Param("rule", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
-                         Param("time", VariantType::Integer), Param("vague", VariantType::Integer),
+                         Param("time", VariantType::Integer),
                          Param("transition", VariantType::Bool), Param("x", VariantType::Number),
                          Param("y", VariantType::Number), Param("zoom", VariantType::Number),
                          Param("rotate", VariantType::Number), Param("anchor", VariantType::String),
@@ -342,7 +341,10 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                          Param("scale", VariantType::Number), Param("defaultScale", VariantType::Number),
                          Param("defaultY", VariantType::Number), Param("transition", VariantType::Bool),
                          Param("transitionMode", VariantType::String, false, {}, CommandEditorWidget::Default,
-                               {"auto"})}),
+                               {"auto"}),
+                         // Story positions: z (front/back), facing, the picture's anchor, its fade.
+                         Param("z", VariantType::Integer), Param("flip", VariantType::Bool),
+                         Param("anchor", VariantType::Number), Param("fade", VariantType::Integer)}),
              {Sample({{"id", "aoi"},
                       {"file", kImage},
                       {"pos", "1"},
@@ -352,11 +354,15 @@ std::vector<CommandDescriptor> MakeBuiltins() {
               Sample({{"id", "aoi"}, {"file", kImage}, {"transitionMode", "auto"}})}));
     add(With(Descriptor("char_clear", CharClear, H::Vm, "Stage",
                         {Param("id", VariantType::String, true, {}, CommandEditorWidget::Character),
-                         Param("transition", VariantType::Bool)}),
-             {Sample({{"id", "aoi"}, {"transition", "false"}})}));
+                         Param("transition", VariantType::Bool), Param("fade", VariantType::Integer)}),
+             {Sample({{"id", "aoi"}, {"transition", "false"}}), Sample({{"id", "aoi"}, {"fade", "800"}})}));
     add(With(Descriptor("char_clear_all", CharClearAll, H::Vm, "Stage",
-                        {Param("transition", VariantType::Bool)}),
+                        {Param("transition", VariantType::Bool), Param("fade", VariantType::Integer)}),
              {Sample({{"transition", "false"}})}));
+    // [arrange on|off]: characters shown without a position spread evenly.
+    add(With(Descriptor("arrange", Arrange, H::Vm, "Stage",
+                        {Param("mode", VariantType::String, true, {}, CommandEditorWidget::Default, {"on", "off"})}),
+             {Sample({{"mode", "off"}})}));
     const auto moveParams = std::vector<CommandParameterDescriptor>{Param("id", VariantType::String, true, {},
                                                                           CommandEditorWidget::Character),
                                                                     Param("pos", VariantType::Integer),
@@ -414,16 +420,30 @@ std::vector<CommandDescriptor> MakeBuiltins() {
     add(With(Descriptor("wait", Wait, H::Vm, "Flow",
                         {Param("ms", VariantType::Integer), Param("click", VariantType::Bool)}, W::Timer),
              {Sample({{"ms", "250"}}), Sample({{"click", "true"}})}));
+    // [bgm a then b loop-start=12.5s]: `queue` lists the tracks after `file`;
+    // loop points are as authored (s, ms or samples) for the last, looping one.
     add(With(Descriptor("bgm", Bgm, H::Vm, "Audio",
                         {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
-                         Param("intro", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("queue", VariantType::Array),
                          Param("fade", VariantType::Integer), Param("loop", VariantType::Bool),
-                         Param("volume", VariantType::Number)}),
-             {Sample({{"file", kAudio}, {"fade", "0"}, {"volume", "80"}})}));
+                         Param("volume", VariantType::Number), Param("loopStart", VariantType::String),
+                         Param("loopEnd", VariantType::String)}),
+             {Sample({{"file", kAudio}, {"fade", "0"}, {"volume", "80"}}),
+              Sample({{"file", kAudio}, {"loopStart", "12.5s"}},
+                     {{"queue", Variant(VariantArray{Str(kAudio)})}})}));
+    add(With(Descriptor("bgm_control", BgmControl, H::Vm, "Audio",
+                        {Param("op", VariantType::String, true, {}, CommandEditorWidget::Default,
+                               {"queue", "clear", "next", "pause", "resume"}),
+                         Param("queue", VariantType::Array), Param("fade", VariantType::Integer),
+                         Param("loop", VariantType::Bool), Param("loopStart", VariantType::String),
+                         Param("loopEnd", VariantType::String)}),
+             {Sample({{"op", "next"}, {"fade", "500"}}),
+              Sample({{"op", "queue"}}, {{"queue", Variant(VariantArray{Str(kAudio)})}})}));
     add(With(Descriptor("ambience", Ambience, H::Session, "Audio",
                         {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
                          Param("fade", VariantType::Integer), Param("loop", VariantType::Bool),
-                         Param("volume", VariantType::Number)}),
+                         Param("volume", VariantType::Number), Param("loopStart", VariantType::String),
+                         Param("loopEnd", VariantType::String)}),
              {Sample({{"file", kAudio}})}));
     add(With(Descriptor("se", Se, H::Vm, "Audio",
                         {Param("file", VariantType::ResourceRef, true, {}, CommandEditorWidget::Resource),
@@ -477,11 +497,19 @@ std::vector<CommandDescriptor> MakeBuiltins() {
              {Sample({{"visible", "false"}, {"time", "200"}})}));
     add(With(Descriptor("screen_transition", ScreenTransition, H::Session, "Stage",
                         {Param("time", VariantType::Integer),
+                         Param("style", VariantType::String, false, {}, CommandEditorWidget::Default,
+                               {"none", "dissolve", "fade", "slide-left", "slide-right", "slide-up", "slide-down",
+                                "push-left", "push-right", "push-up", "push-down", "wipe", "pixellate"}),
+                         Param("color", VariantType::String), Param("hold", VariantType::Integer),
                          Param("rule", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
-                         Param("vague", VariantType::Integer), Param("wait", VariantType::Bool),
+                         Param("pattern", VariantType::String, false, {}, CommandEditorWidget::Default,
+                               {"horizontal", "vertical", "diagonal", "iris", "blinds", "checker", "noise"}),
+                         Param("softness", VariantType::Number), Param("reverse", VariantType::Bool),
+                         Param("wait", VariantType::Bool),
                          Param("effect", VariantType::String), Param("params", VariantType::String)},
                         W::Async),
-             {Sample({{"time", "0"}})}));
+             {Sample({{"time", "0"}}),
+              Sample({{"time", "0"}, {"style", "wipe"}, {"pattern", "iris"}, {"softness", "0.2"}})}));
     add(With(Descriptor("animation", Animation, H::Session, "Animation",
                         {Param("clip", VariantType::ResourceRef, true, {}, CommandEditorWidget::Preset),
                          Param("await", VariantType::Bool), Param("speed", VariantType::Number)},
@@ -523,7 +551,8 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                                                      Variant(VariantObject{{"text", Str("Aoi")}})})}})}));
     add(With(Descriptor("char_face", CharFace, H::Vm, "Stage",
                         {Param("id", VariantType::String, false, {}, CommandEditorWidget::Character),
-                         Param("transition", VariantType::String), Param("faces", VariantType::Array)}),
+                         Param("transition", VariantType::String), Param("faces", VariantType::Array),
+                         Param("fade", VariantType::Integer)}),
              {Sample({{"id", "aoi"}, {"transition", "false"}},
                      {{"faces", Variant(VariantArray{Variant(
                                     VariantObject{{"base", Str("aoi-body")}, {"file", Str(kImage)}})})}})}));

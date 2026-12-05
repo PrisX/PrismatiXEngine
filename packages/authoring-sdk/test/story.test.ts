@@ -92,18 +92,21 @@ test("hud visibility is an explicit Story operation", () => {
 
 test("hide all clears actors with one readable operation and optional instant transition", () => {
   const result = compileStory(parseStory(
-    "[hide all]\n[hide all transition=false]\n[hide yuki transition=false]\n",
+    "[hide all]\n[hide all transition=none]\n[hide yuki transition=none]\n[hide yuki 800ms]\n" +
+    "[hide yuki transition=fade duration=1s]\n",
     "Story/clear.pxstory"), {documentId: "clear", characters: [character]});
   assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
   assert.deepEqual(result.runtimeIr?.operations.map(({kind, arguments: args}) => [kind, args]), [
     ["hideCharacters", {}],
-    ["hideCharacters", {transition:"false"}],
-    ["hideCharacter", {character:character.id, transition:"false"}],
+    ["hideCharacters", {transition:"none"}],
+    ["hideCharacter", {character:character.id, transition:"none"}],
+    ["hideCharacter", {character:character.id, duration:"800ms"}],
+    ["hideCharacter", {character:character.id, transition:"fade", duration:"1s"}],
   ]);
-  const invalid = compileStory(parseStory("[hide all transition=maybe]\n"),
+  const invalid = compileStory(parseStory("[hide all transition=maybe]\n[hide all transition=auto]\n"),
     {documentId: "invalid-clear"});
   assert.equal(invalid.valid, false);
-  assert.ok(invalid.diagnostics.some((item) => item.code === "PXSTORY1145"));
+  assert.deepEqual(invalid.diagnostics.map((item) => item.code), ["PXSTORY1285", "PXSTORY1145"]);
   const namedAll = compileStory(parseStory("[hide character=all]\n"),
     {documentId: "named-all", characters: [{...character, aliases:["all"]}]});
   assert.equal(namedAll.valid, true, JSON.stringify(namedAll.diagnostics));
@@ -218,7 +221,7 @@ test("Story rejects misspelled built-in parameters before packaging", () => {
   assert.ok(storyCommandCompletions().find((item) => item.id === "choice")?.parameters
     .some((item) => item.name === "scene"));
   assert.ok(storyCommandCompletions().find((item) => item.id === "bgm")?.parameters
-    .some((item) => item.name === "intro"));
+    .some((item) => item.name === "loop-start"));
   assert.deepEqual(storyCommandCompletions().find((item) => item.id === "voice")?.parameters,
     [{name: "asset", required: true}, {name: "volume", required: false}]);
   for (const name of ["constructor", "toString", "__proto__"]) {
@@ -307,18 +310,25 @@ test("Story compiler emits only executable semantic operations and source maps",
 test("durable audio Story commands lower to typed Runtime IR operations", () => {
   const compiled = compileStory(
     parseStory([
-      "[bgm Assets/Audio/theme.ogg intro=Assets/Audio/theme-intro.ogg fade=250ms]",
+      "[bgm Assets/Audio/theme-intro.ogg then Assets/Audio/theme.ogg fade=250ms loop-start=12.5s]",
       "[ambience Assets/Audio/rain.ogg loop=false fade=100ms]",
       "[ambience.stop fade=80ms]",
+      "[bgm.queue Assets/Audio/theme-intro.ogg then Assets/Audio/theme.ogg loop-end=529200]",
+      "[bgm.next fade=1s]", "[bgm.queue.clear]", "[bgm.pause]", "[bgm.resume]",
       "[bgm.stop fade=120ms]",
     ].join("\n"), "Story/audio.pxstory"),
     {documentId: "audio"},
   );
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
   assert.deepEqual(compiled.runtimeIr?.operations.map((operation) => [operation.kind, operation.arguments]), [
-    ["bgm", {asset:"Assets/Audio/theme.ogg",fade:"250ms",intro:"Assets/Audio/theme-intro.ogg"}],
+    ["bgm", {asset:"Assets/Audio/theme-intro.ogg",queue:"[\"Assets/Audio/theme.ogg\"]",fade:"250ms",loopStart:"12.5s"}],
     ["ambience", {asset:"Assets/Audio/rain.ogg",fade:"100ms",loop:"false"}],
     ["stopAmbience", {fade:"80ms"}],
+    ["musicControl", {op:"queue",queue:"[\"Assets/Audio/theme-intro.ogg\",\"Assets/Audio/theme.ogg\"]",loopEnd:"529200"}],
+    ["musicControl", {op:"next",fade:"1s"}],
+    ["musicControl", {op:"clear"}],
+    ["musicControl", {op:"pause"}],
+    ["musicControl", {op:"resume"}],
     ["stopBgm", {fade:"120ms"}],
   ]);
   assert.deepEqual(compiled.resourceDependencies, [
@@ -350,8 +360,15 @@ test("Story audio commands carry a per-cue volume", () => {
 
 test("Story audio options reject unsupported or invalid playback requests", () => {
   const invalid = [
-    ["[bgm Assets/Audio/theme.ogg intro=../escape.ogg]", "PXSTORY1111"],
-    ["[bgm Assets/Audio/theme.ogg intro=Assets/Audio/intro.ogg loop=false]", "PXSTORY1148"],
+    ["[bgm Assets/Audio/intro.ogg then ../escape.ogg]", "PXSTORY1111"],
+    ["[bgm Assets/Audio/intro.ogg then]", "PXSTORY1148"],
+    ["[bgm Assets/Audio/intro.ogg Assets/Audio/theme.ogg]", "PXSTORY1148"],
+    ["[bgm Assets/Audio/theme.ogg loop=false loop-start=2s]", "PXSTORY1143"],
+    ["[bgm Assets/Audio/theme.ogg loop-start=soon]", "PXSTORY1143"],
+    ["[bgm Assets/Audio/theme.ogg loop-start=4s loop-end=2s]", "PXSTORY1143"],
+    ["[bgm.queue]", "PXSTORY1148"],
+    ["[bgm.next fade=soon]", "PXSTORY1146"],
+    ["[se Assets/Audio/click.ogg loop-start=2s]", "PXSTORY1017"],
     ["[ambience Assets/Audio/rain.ogg loop=maybe]", "PXSTORY1147"],
     ["[voice Assets/Audio/line.ogg fade=250ms]", "PXSTORY1146"],
     ["[se Assets/Audio/click.ogg loop=true]", "PXSTORY1147"],
@@ -369,7 +386,7 @@ test("Story audio options reject unsupported or invalid playback requests", () =
 
 test("Story audio names a file format the Player cannot decode at build time", () => {
   for (const source of ["[bgm Assets/Audio/theme.m4a]", "[se Assets/Audio/click.wma]",
-    "[voice Assets/Audio/line.aac]", "[bgm Assets/Audio/theme.ogg intro=Assets/Audio/intro.mid]"]) {
+    "[voice Assets/Audio/line.aac]", "[bgm Assets/Audio/intro.mid then Assets/Audio/theme.ogg]"]) {
     const compiled = compileStory(parseStory(source, "Story/audio-format.pxstory"),
       {documentId: "audio-format"});
     assert.equal(compiled.valid, false, source);
@@ -457,16 +474,17 @@ test("Stage motion plays, stops, and records its resource dependency", () => {
 
 test("background transition rules lower with timing and both resources", () => {
   const compiled = compileStory(
-    parseStory("[bg asset=Assets/Backgrounds/shrine.png rule=Content/Images/Rules/rule_7.png duration=1500ms vague=64]\n", "Story/background-rule.pxstory"),
+    parseStory("[bg asset=Assets/Backgrounds/shrine.png transition=wipe rule=Content/Images/Rules/rule_7.png duration=1500ms softness=0.25]\n", "Story/background-rule.pxstory"),
     {documentId: "background-rule"},
   );
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
   assert.deepEqual(compiled.runtimeIr?.operations.map((operation) => [operation.kind, operation.arguments]), [
     ["background", {
       asset:"Assets/Backgrounds/shrine.png",
-      rule:"Content/Images/Rules/rule_7.png",
+      transition:"wipe",
       duration:"1500ms",
-      vague:"64",
+      rule:"Content/Images/Rules/rule_7.png",
+      softness:"0.25",
     }],
   ]);
   assert.deepEqual(compiled.resourceDependencies, [
@@ -569,12 +587,12 @@ test("character placement names and authored moves lower to explicit Runtime com
 
 test("show accepts a path-first sprite without a character catalog", () => {
   const compiled = compileStory(
-    parseStory("[show character=yoshino asset=Assets/Characters/yoshino.png position=center y=24 scale=0.65 transition=false]\n", "Story/direct-sprite.pxstory"),
+    parseStory("[show character=yoshino asset=Assets/Characters/yoshino.png position=center y=24 scale=0.65 transition=none]\n", "Story/direct-sprite.pxstory"),
     {documentId:"direct-sprite"},
   );
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
   assert.deepEqual(compiled.runtimeIr?.operations.map((operation) => operation.arguments), [{
-    character:"yoshino", sprite:"Assets/Characters/yoshino.png", position:"2", y:"24", scale:"0.65", transition:"false",
+    character:"yoshino", sprite:"Assets/Characters/yoshino.png", position:"2", y:"24", scale:"0.65", transition:"none",
   }]);
   assert.deepEqual(compiled.resourceDependencies, ["Assets/Characters/yoshino.png"]);
   const automatic = compileStory(parseStory(
@@ -584,7 +602,7 @@ test("show accepts a path-first sprite without a character catalog", () => {
   assert.equal(automatic.runtimeIr?.operations[0]?.arguments.transition, "auto");
   const invalid = compileStory(parseStory("[show character=yoshino transition=maybe]\n", "Story/invalid-show.pxstory"), {documentId:"invalid-show"});
   assert.equal(invalid.valid, false);
-  assert.ok(invalid.diagnostics.some((diagnostic) => diagnostic.code === "PXSTORY1145"));
+  assert.ok(invalid.diagnostics.some((diagnostic) => diagnostic.code === "PXSTORY1285"));
 });
 
 test("effect and camera commands require presets and lower to explicit RuntimeIR kinds", () => {
@@ -630,17 +648,18 @@ test("camera pans and zooms inline without a motion resource", () => {
 
 test("framed backgrounds, image layers, and screen transitions lower to Runtime IR", () => {
   const compiled = compileStory(parseStory(
-    "[bg Assets/BG/wide.png transition=false x=-800 y=-473 zoom=0.9 anchor=1920,1126]\n" +
+    "[bg Assets/BG/wide.png transition=none x=-800 y=-473 zoom=0.9 anchor=1920,1126]\n" +
     "[bg Assets/BG/wide.png x=-600 duration=2s ease=inOutSine from-zoom=1.1]\n" +
     "[image cg1 Assets/CG/event.png x=-300 y=-616 zoom=0.35 anchor=960,947 alpha=1 z=9 duration=300ms from-alpha=0]\n" +
     "[image.hide cg1 400ms]\n[image.hide all]\n" +
-    "[transition 500ms]\n[transition rule=Assets/Rule/wipe.png vague=40 duration=1s wait=false]\n" +
+    "[transition 500ms]\n[transition wipe rule=Assets/Rule/wipe.png softness=0.2 duration=1s wait=false]\n" +
+    "[transition fade 2s color=#FFFFFF hold=500ms]\n[transition wipe-left 1s]\n[transition push-up 800ms]\n" +
     "[act window hop size=5]\n",
     "Story/framing.pxstory"), {documentId:"framing"});
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
   assert.deepEqual(compiled.runtimeIr?.operations.map((operation) =>
     [operation.kind, operation.arguments]), [
-    ["background", {asset:"Assets/BG/wide.png", transition:"false", x:"-800", y:"-473",
+    ["background", {asset:"Assets/BG/wide.png", transition:"none", x:"-800", y:"-473",
       zoom:"0.9", anchor:"1920,1126"}],
     ["background", {asset:"Assets/BG/wide.png", duration:"2s", x:"-600", fromZoom:"1.1",
       ease:"inOutSine"}],
@@ -648,18 +667,22 @@ test("framed backgrounds, image layers, and screen transitions lower to Runtime 
       anchor:"960,947", alpha:"255", fromAlpha:"0", z:"9", duration:"300ms"}],
     ["hideImage", {name:"cg1", duration:"400ms"}],
     ["hideImage", {name:"*"}],
-    ["transition", {duration:"500ms"}],
-    ["transition", {duration:"1s", rule:"Assets/Rule/wipe.png", vague:"40", wait:"false"}],
+    ["transition", {style:"dissolve", duration:"500ms"}],
+    ["transition", {style:"wipe", rule:"Assets/Rule/wipe.png", softness:"0.2", duration:"1s", wait:"false"}],
+    ["transition", {style:"fade", color:"FFFFFF", hold:"500ms", duration:"2s"}],
+    ["transition", {style:"wipe", pattern:"horizontal", reverse:"true", duration:"1s"}],
+    ["transition", {style:"push-up", duration:"800ms"}],
     ["actorAction", {character:"$window", preset:"hop", size:"5"}],
   ]);
   const invalid = compileStory(parseStory(
     "[bg Assets/BG/a.png zoom=0]\n[bg Assets/BG/a.png anchor=10]\n" +
     "[image Assets/CG/a.png]\n[image cg1 Assets/CG/a.png alpha=2]\n" +
-    "[transition -1]\n[transition vague=300]\n",
+    "[transition -1]\n[transition duration=soon]\n[transition 1s wait=maybe]\n[transition 1s rule=x.png]\n" +
+    "[transition wipe 1s]\n",
     "Story/invalid-framing.pxstory"), {documentId:"invalid-framing"});
   assert.equal(invalid.valid, false);
   for (const code of ["PXSTORY1230", "PXSTORY1231", "PXSTORY1232", "PXSTORY1234",
-                      "PXSTORY1238", "PXSTORY1239"])
+                      "PXSTORY1285", "PXSTORY1238", "PXSTORY1239", "PXSTORY1286", "PXSTORY1287"])
     assert.ok(invalid.diagnostics.some((diagnostic) => diagnostic.code === code), code);
 });
 

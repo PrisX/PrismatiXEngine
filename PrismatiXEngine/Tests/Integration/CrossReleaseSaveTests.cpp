@@ -71,7 +71,7 @@ std::vector<Operation> BuildA() {
         {"s10", "scene", {{"title", "Festival"}}},
         {"s11", "showCharacter",
          {{"character", "aoi"}, {"sprite", "Content/Images/aoi.png"}, {"position", "1"},
-          {"transition", "false"}}},
+          {"transition", "none"}}},
         Say("s12", "The festival is busy."),
         Say("s13", "Lanterns everywhere."),
         {"s14", "scene", {{"title", "Night"}}},

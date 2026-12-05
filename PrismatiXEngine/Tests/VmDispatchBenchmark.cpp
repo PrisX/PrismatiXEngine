@@ -211,7 +211,7 @@ std::string ControlLoop(const std::size_t blocks) {
         ir.Add("setVariable", {{"name", "counter"}, {"add", "1"}});
         ir.Add("setVariable", {{"name", "flag"}, {"value", "true"}, {"type", "boolean"}});
         ir.Add("stopSoundEffect", {{"fade", "0ms"}, {"channel", "3"}});
-        ir.Add("hideCharacters", {{"transition", "false"}});
+        ir.Add("hideCharacters", {{"transition", "none"}});
         ir.Add("shake", {{"duration", "0ms"}, {"amplitude", "4"}});
         ir.Add("jump", {{"target", next}});
         ir.Add("label", {{"target", next}});

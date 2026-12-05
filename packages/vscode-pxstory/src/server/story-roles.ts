@@ -1,3 +1,4 @@
+import {storyCharacterPositions, storyTransitionStyles} from "@prismatix/authoring-sdk";
 import type {ExtensionCommand, JsonValue, StoryAssetCategory, StoryArgument} from "@prismatix/authoring-sdk";
 
 /** What an argument slot of a Story command refers to. The slots follow the
@@ -17,7 +18,9 @@ export type ArgumentRole =
   | {readonly kind: "values"; readonly values: readonly JsonValue[]}
   | {readonly kind: "none"};
 
-export const positions = ["left", "center", "right"] as const;
+export const positions = storyCharacterPositions;
+
+const transitionValues: readonly JsonValue[] = [...storyTransitionStyles];
 
 export const actorPresets = [
   "hop", "jump", "startle", "yawn", "bow", "nod", "nods", "tremble",
@@ -58,7 +61,8 @@ export function commandArgumentRole(command: string, slot: string,
     case "bg":
       if (slot === "asset" || slot === "$0") return {kind: "asset", category: "bg"};
       if (slot === "rule") return {kind: "asset", category: "rule"};
-      if (slot === "transition") return {kind: "values", values: [true, false]};
+      if (slot === "transition") return {kind: "values", values: transitionValues};
+      if (slot === "reverse") return {kind: "values", values: [true, false]};
       if (slot === "ease") return {kind: "values", values: easeValues};
       break;
     case "image":
@@ -69,9 +73,13 @@ export function commandArgumentRole(command: string, slot: string,
     case "image.hide":
       if (slot === "name" || slot === "$0") return {kind: "imageLayer", extra: ["all"]};
       break;
-    case "transition":
+    case "transition": case "transition.default":
+      if (slot === "style" || slot === "$0") return {kind: "values", values: transitionValues};
       if (slot === "rule") return {kind: "asset", category: "rule"};
-      if (slot === "wait") return {kind: "values", values: [true, false]};
+      if (slot === "wait" || slot === "reverse") return {kind: "values", values: [true, false]};
+      break;
+    case "arrange":
+      if (slot === "mode" || slot === "$0") return {kind: "values", values: ["on", "off"]};
       break;
     case "show":
       if (slot === "character" || (slot === "$0" && namedArgument(args, "character") === undefined))
@@ -80,17 +88,20 @@ export function commandArgumentRole(command: string, slot: string,
       if (slot.startsWith("$")) return {kind: "expressionOrPosition", ...(character === undefined ? {} : {character})};
       if (slot === "position") return {kind: "position"};
       if (slot === "asset" || slot === "sprite") return {kind: "asset", category: "sprite"};
-      if (slot === "transition") return {kind: "values", values: [true, false, "auto"]};
+      if (slot === "transition") return {kind: "values", values: [...transitionValues, "auto"]};
+      if (slot === "flip") return {kind: "values", values: [true, false]};
+      if (slot === "rule") return {kind: "asset", category: "rule"};
       break;
     case "move":
       if (slot === "character" || slot === "$0") return {kind: "character"};
-      if (slot === "position") return {kind: "position"};
+      if (slot === "position" || slot === "$1") return {kind: "position"};
       if (slot === "wait") return {kind: "values", values: [true, false]};
       if (slot === "ease") return {kind: "values", values: easeValues};
       break;
     case "hide":
       if (slot === "character" || slot === "$0") return {kind: "character", extra: ["all"]};
-      if (slot === "transition") return {kind: "values", values: [true, false]};
+      if (slot === "transition") return {kind: "values", values: transitionValues};
+      if (slot === "rule") return {kind: "asset", category: "rule"};
       break;
     case "act": {
       const image = namedArgument(args, "image");
@@ -105,10 +116,15 @@ export function commandArgumentRole(command: string, slot: string,
     }
     case "bgm": case "ambience": case "voice": case "se": {
       const category: StoryAssetCategory = command === "se" ? "se" : command;
-      if (slot === "asset" || slot === "$0" || slot === "intro") return {kind: "asset", category};
+      // [bgm a then b]: every word but `then` is a track.
+      if (slot === "asset" || (slot.startsWith("$") && (command === "bgm" || slot === "$0"))) return {kind: "asset", category};
       if (slot === "loop") return {kind: "values", values: [true, false]};
       break;
     }
+    case "bgm.queue":
+      if (slot === "asset" || slot === "$0") return {kind: "asset", category: "bgm"};
+      if (slot === "loop") return {kind: "values", values: [true, false]};
+      break;
     case "video":
       if (slot === "asset" || slot === "$0") return {kind: "asset", category: "video"};
       if (slot === "skippable") return {kind: "values", values: [true, false]};
@@ -217,10 +233,12 @@ export const commandSummaries: Readonly<Record<string, string>> = {
   chapter: "Starts a chapter and shows its title.",
   say: "Speaks one line as a character or a named speaker.",
   narrate: "Shows one line of narration.",
-  bg: "Changes the background image, optionally through a rule transition, framed or panned.",
+  bg: "Changes the background image, with a transition, framed or panned.",
   image: "Places a named image layer (CG, effect) with framing, alpha and z order.",
   "image.hide": "Fades out and removes a named image layer, or all of them.",
-  transition: "Reveals every Stage change since the last frame at once, as a crossfade or through a rule image.",
+  transition: "Reveals every Stage change since the last frame at once: dissolve, fade, slide, push, wipe or pixellate.",
+  "transition.default": "Sets the transition later [bg] lines use when they name none.",
+  arrange: "Turns automatic spacing of characters shown without a position on or off.",
   show: "Shows a character; words after the alias are its expression or position.",
   move: "Moves a visible character to a position or offset over a duration.",
   hide: "Fades out a character, or all characters.",
@@ -238,7 +256,12 @@ export const commandSummaries: Readonly<Record<string, string>> = {
   endif: "Ends an [if] block.",
   voice: "Plays a voice line.",
   "voice.stop": "Stops the current voice.",
-  bgm: "Plays background music; `intro=` plays once before the loop.",
+  bgm: "Plays background music; `[bgm intro then loop]` plays a list, loop points from the file or loop-start=/loop-end=.",
+  "bgm.queue": "Plays a track after the current one ends, without a gap.",
+  "bgm.queue.clear": "Forgets the tracks waiting after the current one.",
+  "bgm.next": "Moves on to the next queued track now.",
+  "bgm.pause": "Pauses the background music where it is.",
+  "bgm.resume": "Resumes paused background music.",
   "bgm.stop": "Stops the background music, optionally fading.",
   se: "Plays a sound effect; `channel=` gives it a replaceable, loopable channel.",
   "se.stop": "Stops every sound effect, or one channel.",

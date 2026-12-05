@@ -140,8 +140,10 @@ Renderer2D::Renderer2D(SDL_Renderer* renderer, AssetCache& assets,
       m_glyphAtlas(renderer, DefaultGlyphAtlasBudgetBytes(), kGlyphAtlasFormat),
       m_atlasTexts(kAtlasLayoutBudgetBytes, nullptr),
       m_textAtlasEnabled(TextAtlasByDefault(renderer)) {
+    // slide, push and pixellate are the Story's (PlayScreenTransition gives
+    // their direction); slide-left and slide-right are the UI route presets.
     for (const char* operation : {"none", "fade", "crossfade", "slide-left",
-                                  "slide-right", "rule"}) {
+                                  "slide-right", "rule", "slide", "push", "pixellate"}) {
         ScreenEffectDefinition definition;
         definition.id = operation;
         definition.operation = operation;

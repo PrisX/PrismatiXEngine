@@ -545,7 +545,7 @@ limit is --timeout when given, else the journey's own `export const timeoutMs = 
 Player's own report (PXPLAYER5031, also `bootFailure` in --json), extension lines at their .ts source.
 Protocol: newline-delimited JSON {id, op, ...} -> {id, ok, result|error} on 127.0.0.1; operations
 state, controls, click, action, key, tap, input, bindings, uiData, variable, jump, advance,
-advanceUntil, choose, waitFor, screenshot, save, load, setting, route, resource, log, batch, quit.
+advanceUntil, choose, waitFor, screenshot, save, load, setting, route, resource, log, batch, quit, frames.
 ```
 
 | Option | Description |

@@ -40,6 +40,8 @@ enum class CommandOpcode : std::uint8_t {
     Route, AutoMode, SkipControl, TextInput, HudVisibility,
     // Progression
     Unlock,
+    // Stage: [arrange on|off]; Audio: [bgm.queue], [bgm.next], [bgm.pause]...
+    Arrange, BgmControl,
     Count,
 };
 

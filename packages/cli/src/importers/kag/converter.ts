@@ -20,7 +20,7 @@ import {attribute, textAttribute, where, type KagAttribute, type KagLocation, ty
  * page (`[backlay]`, `[image page=back]`) and reveal it with `[trans]`. Story
  * stages changes without their own fades and reveals them with
  * `[transition]`, so back-page changes are held until the `[trans]` that
- * shows them and then written with `transition=false` before it. Front-page
+ * shows them and then written with `transition=none` before it. Front-page
  * changes show at once, as in KAG.
  *
  * Text collects until a click wait (`[l]`, `[p]`) and becomes one Story
@@ -102,6 +102,8 @@ interface LayerState {
   opacity?: number;
   /** A sprite rule turned the layer into this character. */
   sprite?: {alias: string; expression: string};
+  /** The character this layer last put on stage (KAG layers keep their place). */
+  placed?: string;
 }
 
 /** Tags that only shape text; `cond=` on them is not honoured. */
@@ -119,9 +121,9 @@ const ignoredTags = new Set(["title", "history", "hr", "showhistory", "rclick", 
 const positions: Readonly<Record<string, number>> = {
   l: 0.2, left: 0.2, lc: 0.3, left_center: 0.3, c: 0.5, center: 0.5, rc: 0.7, right_center: 0.7, r: 0.8, right: 0.8,
 };
-const storyPositions: Readonly<Record<string, "left" | "center" | "right">> = {
-  l: "left", left: "left", lc: "left", left_center: "left", c: "center", center: "center",
-  rc: "right", right_center: "right", r: "right", right: "right",
+const storyPositions: Readonly<Record<string, string>> = {
+  l: "left", left: "left", lc: "center-left", left_center: "center-left", c: "center", center: "center",
+  rc: "center-right", right_center: "center-right", r: "right", right: "right",
 };
 
 function number(value: string | undefined): number | undefined {
@@ -1159,7 +1161,7 @@ export class KagConverter {
       this.comment(token, "only base and numbered layers are converted");
       return;
     }
-    const staged = " transition=false";
+    const staged = " transition=none";
     if (layer === "base") {
       const asset = this.asset(storage, "image", "bg", token);
       if (asset === undefined) return;
@@ -1187,10 +1189,10 @@ export class KagConverter {
       expressions.set(sprite.expression, found.path);
       if (!this.context.speakers.names.has(sprite.alias)) this.context.speakers.names.set(sprite.alias, sprite.alias);
       if (state.sprite !== undefined && state.sprite.alias !== sprite.alias)
-        this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+        this.stage(`[hide ${state.sprite.alias} transition=none]`, page, "hide");
       state.sprite = sprite;
     } else if (state.sprite !== undefined) {
-      this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+      this.stage(`[hide ${state.sprite.alias} transition=none]`, page, "hide");
       delete state.sprite;
     }
     if (state.visible === false) return;
@@ -1220,12 +1222,13 @@ export class KagConverter {
     if (state.path === undefined) return;
     if (state.sprite !== undefined) {
       const pos = textAttribute(token, "pos")?.toLowerCase();
-      const position = pos === undefined ? undefined : storyPositions[pos];
-      if (pos === "lc" || pos === "rc" || pos === "left_center" || pos === "right_center")
-        this.report.approximate("image.position", "left-centre and right-centre positions use the nearest Story slot", this.at(token));
+      // A character new on stage without pos= goes to the centre, as the
+      // layer would, rather than being arranged with the others.
+      const position = pos === undefined ? (state.placed === state.sprite.alias ? undefined : "center") : storyPositions[pos];
+      state.placed = state.sprite.alias;
       if (textAttribute(token, "left") !== undefined || textAttribute(token, "top") !== undefined)
         this.report.approximate("image.offset", "a character placed by pixels uses its slot; set x= if needed", this.at(token));
-      this.stage(`[show ${state.sprite.alias} ${state.sprite.expression}${position === undefined ? "" : ` ${position}`} transition=false]`,
+      this.stage(`[show ${state.sprite.alias} ${state.sprite.expression}${position === undefined ? "" : ` ${position}`} transition=none]`,
         page, "show");
       return;
     }
@@ -1243,12 +1246,12 @@ export class KagConverter {
     const page = textAttribute(token, "page") ?? "fore";
     if (layer === "base") {
       this.report.approximate("freeimage.base", "a freed base layer shows black", this.at(token));
-      this.stage(`[bg ${quote(this.context.media.blackName(this.context.collecting))} transition=false]`, page, "bg");
+      this.stage(`[bg ${quote(this.context.media.blackName(this.context.collecting))} transition=none]`, page, "bg");
       return;
     }
     if (typeof layer !== "number") { this.comment(token, "only base and numbered layers are converted"); return; }
     const state = this.layerState(layer);
-    if (state.sprite !== undefined) this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+    if (state.sprite !== undefined) this.stage(`[hide ${state.sprite.alias} transition=none]`, page, "hide");
     else if (state.path !== undefined) this.stage(`[image.hide layer${layer}]`, page, "image");
     this.layers.delete(layer);
   }
@@ -1270,7 +1273,8 @@ export class KagConverter {
     if (top !== undefined) state.y = top;
     if (visible === "false") {
       state.visible = false;
-      if (state.sprite !== undefined) this.stage(`[hide ${state.sprite.alias} transition=false]`, page, "hide");
+      delete state.placed;
+      if (state.sprite !== undefined) this.stage(`[hide ${state.sprite.alias} transition=none]`, page, "hide");
       else if (state.path !== undefined) this.stage(`[image.hide layer${layer}]`, page, "image");
       return;
     }
@@ -1284,25 +1288,30 @@ export class KagConverter {
     this.flushBack();
     const method = (textAttribute(token, "method") ?? "crossfade").toLowerCase();
     const time = number(textAttribute(token, "time")) ?? 0;
+    let style = "dissolve";
     const options: string[] = [];
     if (method === "universal") {
       const rule = textAttribute(token, "rule");
       const asset = rule === undefined ? undefined : this.asset(rule, "image", "rule", token);
       if (asset !== undefined) {
+        style = "wipe";
         options.push(`rule=${quote(asset)}`);
+        // vague is the soft edge in rule levels (64 by default, our default too).
         const vague = number(textAttribute(token, "vague"));
-        if (vague !== undefined) options.push(`vague=${Math.min(255, Math.max(0, Math.round(vague)))}`);
+        if (vague !== undefined) options.push(`softness=${Number((Math.min(255, Math.max(0, vague)) / 255).toFixed(2))}`);
       }
     } else if (method === "scroll") {
+      // from= is the side the new picture comes in from; stay= which one keeps still.
       const from = (textAttribute(token, "from") ?? "right").toLowerCase();
-      const kind = from === "left" ? "wipe-right" : from === "top" ? "wipe-down" : from === "bottom" ? "wipe-up" : "wipe-left";
-      this.context.media.rule(kind);
-      options.push(`rule=${this.context.collecting ? kind : this.context.media.ruleName(kind)}`, "vague=64");
-      this.report.approximate("trans.scroll", "a scroll transition is a wipe from the same side", this.at(token));
+      const direction = from === "left" ? "right" : from === "top" ? "down" : from === "bottom" ? "up" : "left";
+      const stay = (textAttribute(token, "stay") ?? "nostay").toLowerCase();
+      style = `${stay === "stayfore" ? "slide" : "push"}-${direction}`;
+      if (stay === "stayback")
+        this.report.approximate("trans.scroll", "scrolling the old picture away over a still new one is a push", this.at(token));
     } else if (method !== "crossfade") {
-      this.report.approximate(`trans.${method}`, "an unknown transition method is a crossfade", this.at(token));
+      this.report.approximate(`trans.${method}`, "an unknown transition method is a dissolve", this.at(token));
     }
-    const line = `[transition ${ms(time)}${options.map((option) => ` ${option}`).join("")} wait=false]`;
+    const line = `[transition ${style} ${ms(time)}${options.map((option) => ` ${option}`).join("")} wait=false]`;
     this.flushText();
     this.out.push(...(this.guard === undefined ? [line] : [`[if ${this.guard}]`, line, "[endif]"]));
     this.transitionIndex = this.guard === undefined ? this.out.length - 1 : undefined;
@@ -1332,7 +1341,7 @@ export class KagConverter {
       const size = state.path === undefined ? undefined : this.context.media.size(state.path);
       const offset = Math.round(x + (size?.[0] ?? 0) / 2 - screenWidth / 2);
       this.report.approximate("move.character", "a character move becomes an offset from the centre slot", this.at(token));
-      this.command(`[move ${state.sprite.alias} position=center x=${offset} duration=${ms(time)} wait=false]`, "move");
+      this.command(`[move ${state.sprite.alias} center x=${offset} duration=${ms(time)} wait=false]`, "move");
       return;
     }
     if (state.path === undefined) { this.comment(token, "the layer shows no image"); return; }

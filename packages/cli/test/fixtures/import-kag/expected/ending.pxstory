@@ -7,6 +7,6 @@
 [bgm.stop]
 [set sf_cleared=true]
 [set tf_temp=3]
-[bg room transition=false]
+[bg room transition=none]
 The end.
 [jump start scene=first]

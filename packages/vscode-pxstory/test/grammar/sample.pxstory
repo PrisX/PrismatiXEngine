@@ -3,7 +3,7 @@
 *bad label
 [chapter title="第Ⅰ章"]
 [if affection >= 2 && met == true]
-[bg street rule=083r duration=1000ms vague=40 anchor=960,563 x=-23]
+[bg street transition=wipe rule=083r duration=1000ms softness=0.16 anchor=960,563 x=-23]
 [show guide smile left rotate=-90]
 [bgm.stop fade=5000ms]
 [se rain channel=2 loop=true fade=500ms volume=40]

@@ -2,6 +2,7 @@
 // share; not part of the progression interface.
 #pragma once
 
+#include "Engine/Audio/AudioEngine.h"
 #include "Engine/Progression/Persist.h"
 #include "Engine/VN/Runtime/Stage.h"
 #include "Engine/VN/Runtime/VM.h"
@@ -18,6 +19,11 @@ inline constexpr std::size_t kMaxSaveCollectionItems = 1'000'000;
 // JSON exception on a malformed object.
 Json StageToJson(const vn::Stage::RuntimeState& state);
 vn::Stage::RuntimeState StageFromJson(const Json& json);
+
+// The music, voice, ambience, music queue and sound effect channels as the
+// save's "audio" object, and back (AudioFromJson throws like StageFromJson).
+Json AudioToJson(const audio::AudioEngine::RuntimeState& state);
+audio::AudioEngine::RuntimeState AudioFromJson(const Json& json);
 
 // Where a save inside an option's lines goes on (vm.optionBody), and back;
 // OptionBodyFromJson throws std::invalid_argument on a malformed object.

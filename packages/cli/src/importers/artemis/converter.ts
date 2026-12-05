@@ -395,6 +395,12 @@ export class ArtemisConverter {
     return framed;
   }
 
+  /** Artemis vague is the soft edge in rule levels (0 to 255); ours is 0 to 1. */
+  private softness(values: Values): string {
+    const vague = Number(show(option(values, "vague", this.system.vague)));
+    return formatG(Number.isFinite(vague) ? Math.max(0, Math.min(255, vague)) / 255 : 0.25, 2);
+  }
+
   private rule(value: LuaValue | undefined): string | undefined {
     let asset: string | undefined;
     if (isNumber(value) && Number.isInteger(value))
@@ -664,7 +670,7 @@ export class ArtemisConverter {
           if (!layer && values.get("face") !== 1) {
             // image_view: a base bg/ev deletes every portrait unless it is a
             // face=1 change. The removal shares the background's transition.
-            const wipe = `[hide all${staged ? " transition=false" : ""}]`;
+            const wipe = `[hide all${staged ? " transition=none" : ""}]`;
             if (!this.fgEmpty && lastSource() !== wipe) add(wipe);
             this.fgSlots.clear();
             this.fgEmpty = true;
@@ -687,10 +693,11 @@ export class ArtemisConverter {
             if (values.get("rule") !== null && values.get("rule") !== undefined) this.counts.bump("bg.layerRuleAsFade");
           } else {
             const rule = staged ? undefined : this.rule(values.get("rule"));
-            if (staged) options.set("transition", "false");
+            if (staged) options.set("transition", "none");
             else if (rule !== undefined) {
+              options.set("transition", "wipe");
               options.set("rule", rule);
-              options.set("vague", show(option(values, "vague", this.system.vague)));
+              options.set("softness", this.softness(values));
             }
             if (!staged || moving) options.set("duration", `${duration ?? this.system.bgFadeMs}ms`);
             for (const [key, value] of framed) options.set(key, value);
@@ -730,9 +737,9 @@ export class ArtemisConverter {
           const rule = this.rule(values.get("rule"));
           if (rule !== undefined) {
             options.set("rule", rule);
-            options.set("vague", show(option(values, "vague", this.system.vague)));
+            options.set("softness", this.softness(values));
           }
-          add(`[transition ${Math.trunc(time)}ms${tokenOptions(options)}]`);
+          add(`[transition ${rule === undefined ? "dissolve" : "wipe"} ${Math.trunc(time)}ms${tokenOptions(options)}]`);
           continue;
         }
         if (name === "mwact") {
@@ -955,7 +962,7 @@ export class ArtemisConverter {
     const name = "fg";
     const mode = option(values, "mode", 3);
     const actor = values.get("ch");
-    const staged = values.get("sync") === 0 ? " transition=false" : "";
+    const staged = values.get("sync") === 0 ? " transition=none" : "";
     const mx = isNumber(values.get("mx")) ? values.get("mx") as number : 0;
     const my = isNumber(values.get("my")) ? values.get("my") as number : 0;
     if (mode === -2) {
@@ -991,7 +998,7 @@ export class ArtemisConverter {
       const layerKey = `${isNumber(lv) ? Math.trunc(lv) : 5},${isNumber(id) ? Math.trunc(id) : 0}`;
       // fg(): a different character already on this layer is deleted.
       const holder = this.fgSlots.get(layerKey);
-      if (holder !== undefined && holder !== alias) add(`[hide ${this.who(holder)} transition=false]`);
+      if (holder !== undefined && holder !== alias) add(`[hide ${this.who(holder)} transition=none]`);
       for (const [slot, other] of [...this.fgSlots]) if (other === alias) this.fgSlots.delete(slot);
       this.fgSlots.set(layerKey, alias);
       this.fgEmpty = false;

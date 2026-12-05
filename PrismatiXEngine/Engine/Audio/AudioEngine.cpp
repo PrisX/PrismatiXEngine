@@ -1,4 +1,5 @@
 #include "Engine/Audio/AudioEngine.h"
+#include "Engine/Audio/AudioLoopTags.h"
 
 #include <utility>
 #include "Engine/Diagnostics/FrameProfiler.h"
@@ -18,6 +19,8 @@ namespace px::audio {
 namespace {
 constexpr std::size_t kMaxSeTracks = 12;
 constexpr std::size_t kMaxAudioEntries = 24;
+// Loaded or restored music comes in over this long rather than mid-phrase.
+constexpr int kRestoreFadeMs = 250;
 
 template <typename Meter>
 void SDLCALL MeterVoice(void* userdata, MIX_Track*, const SDL_AudioSpec*,
@@ -36,6 +39,22 @@ float ToGain(int volume) {
     if (volume < 0) volume = 0;
     return static_cast<float>(volume) / 128.0f;
 }
+}
+
+// Decoders loop on their own when a file carries loop tags; the engine reads
+// the tags itself (AudioEngineMusic.cpp) and loops only music and ambience.
+MIX_Audio* LoadAudioIgnoringLoops(MIX_Mixer* mixer, const io::Bytes& bytes, const bool predecode) {
+    SDL_IOStream* io = SDL_IOFromConstMem(bytes.data(), bytes.size());
+    if (!io) return nullptr;
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, MIX_PROP_AUDIO_LOAD_IOSTREAM_POINTER, io);
+    SDL_SetBooleanProperty(props, MIX_PROP_AUDIO_LOAD_CLOSEIO_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, MIX_PROP_AUDIO_LOAD_PREDECODE_BOOLEAN, predecode);
+    if (mixer) SDL_SetPointerProperty(props, MIX_PROP_AUDIO_LOAD_PREFERRED_MIXER_POINTER, mixer);
+    SDL_SetBooleanProperty(props, MIX_PROP_AUDIO_LOAD_IGNORE_LOOPS_BOOLEAN, true);
+    MIX_Audio* audio = MIX_LoadAudioWithProperties(props);
+    SDL_DestroyProperties(props);
+    return audio;
 }
 
 AudioEngine::AudioEngine(io::VFS& vfs) : m_vfs(vfs) {}
@@ -82,6 +101,7 @@ bool AudioEngine::Init(MIX_Mixer* const device, const Output output) {
     for (MIX_Track*& track : m_bgmTracks) {
         track = MIX_CreateTrack(m_mixer);
     }
+    InstallMusicCallbacks();
     m_voiceTrack = MIX_CreateTrack(m_mixer);
     if (m_voiceTrack)
         MIX_SetTrackRawCallback(m_voiceTrack, MeterVoice<VoiceMeter>, &m_voiceMeter);
@@ -211,14 +231,15 @@ MIX_Audio* AudioEngine::AcquireAudio(const std::string& path, bool predecode) {
         return nullptr;
     }
     auto held = std::make_shared<io::Bytes>(std::move(*bytes));
-    SDL_IOStream* io = SDL_IOFromConstMem(held->data(), held->size());
-    MIX_Audio* audio = io ? MIX_LoadAudio_IO(m_mixer, io, predecode, /*closeio=*/true) : nullptr;
+    MIX_Audio* audio = LoadAudioIgnoringLoops(m_mixer, *held, predecode);
     if (!audio) {
         PX_LOG_WARN("AudioEngine: failed to load audio '{}': {}", path, SDL_GetError());
         m_audio[path] = AudioEntry{ nullptr, nullptr, m_useCounter };
         return nullptr;
     }
-    m_audio[path] = AudioEntry{ audio, held, m_useCounter };
+    AudioEntry entry{ audio, held, m_useCounter };
+    if (const auto loop = WavSampleLoop(*held)) entry.wavLoop = LoopFrames{loop->first, loop->second};
+    m_audio[path] = std::move(entry);
     EvictAudio(kMaxAudioEntries);
     return audio;
 }
@@ -233,6 +254,12 @@ void AudioEngine::EvictAudio(const std::size_t limit) {
         order.emplace_back(entry.lastUse, path);
     }
     std::sort(order.begin(), order.end());
+    // The mixer thread may start a queued cue at any time.
+    std::vector<MIX_Audio*> musicAudio;
+    if (m_mixer) MIX_LockMixer(m_mixer);
+    musicAudio.push_back(m_playingCue.audio);
+    for (const PreparedCue& cue : m_musicQueue) musicAudio.push_back(cue.audio);
+    if (m_mixer) MIX_UnlockMixer(m_mixer);
 
     for (const auto& [lastUse, path] : order) {
         if (m_audio.size() <= limit) {
@@ -243,8 +270,9 @@ void AudioEngine::EvictAudio(const std::size_t limit) {
             continue;
         }
         MIX_Audio* audio = it->second.audio;
-        if (audio && (audio == m_bgmAudio[0] || audio == m_bgmAudio[1] || audio==m_ambienceAudio)) {
-            continue;  // a BGM track may still reference it
+        if (audio && (audio == m_bgmAudio[0] || audio == m_bgmAudio[1] || audio==m_ambienceAudio ||
+                      std::ranges::find(musicAudio, audio) != musicAudio.end())) {
+            continue;  // a BGM track may still reference it, or a queued cue start with it
         }
         if (audio && std::ranges::any_of(m_seChannels, [audio](const auto& entry) {
                 return entry.second.audio == audio; }))
@@ -387,7 +415,7 @@ void AudioEngine::Finish(const AudioHandle handle,
     if (m_musicHandle == handle) {
         m_musicHandle = {};
         m_bgmPath.clear();
-        m_pendingLoop.clear();
+        DisarmMusic();
     }
     if (m_voiceHandle == handle) {
         m_voiceHandle = {};
@@ -411,40 +439,6 @@ void AudioEngine::FinishTrackPlayback(MIX_Track* track,
                                       const PlaybackStatus status) {
     const auto found = m_trackPlaybacks.find(track);
     if (found != m_trackPlaybacks.end()) Finish(found->second, status);
-}
-
-bool AudioEngine::StartMusic(const std::string& path, const bool loop,
-                             const int fadeMs, const float gain) {
-    if (!m_initialized) return false;
-    MIX_Track* current = m_bgmTracks[m_bgmActive];
-    const bool crossfade = fadeMs > 0 && current && MIX_TrackPlaying(current);
-    const int next = crossfade ? 1 - m_bgmActive : m_bgmActive;
-    MIX_Track* track = m_bgmTracks[next];
-    if (!track) return false;
-
-    MIX_StopTrack(track, 0);
-    MIX_Audio* audio = AcquireAudio(path, /*predecode=*/false);
-    if (!audio || !MIX_SetTrackAudio(track, audio)) return false;
-    m_bgmAudio[next] = audio;
-    m_bgmCueGain[static_cast<std::size_t>(next)] = std::clamp(gain, 0.0f, 1.0f);
-    ApplyMixGains();
-
-    SDL_PropertiesID props = SDL_CreateProperties();
-    SDL_SetNumberProperty(props, MIX_PROP_PLAY_LOOPS_NUMBER, loop ? -1 : 0);
-    if (fadeMs > 0) {
-        SDL_SetNumberProperty(props, MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER, fadeMs);
-    }
-    const bool started = MIX_PlayTrack(track, props);
-    SDL_DestroyProperties(props);
-    if (!started) return false;
-    m_bgmPath = path;
-    m_bgmLoop = loop;
-
-    if (crossfade) {
-        MIX_StopTrack(current, MIX_MSToFrames(m_sampleRate, fadeMs));
-        m_bgmActive = next;
-    }
-    return true;
 }
 
 MIX_Track* AudioEngine::StartSoundEffect(const std::string& path, const float gain) {
@@ -483,11 +477,7 @@ bool AudioEngine::StartVoice(const std::string& path) {
     // Decode while playing on the mixer thread. Predecoding a voice line
     // stalled the frame that advanced to it by 30-150 ms.
     auto held = std::make_shared<io::Bytes>(std::move(*bytes));
-    SDL_IOStream* io = SDL_IOFromConstMem(held->data(), held->size());
-    MIX_Audio* audio = io ? MIX_LoadAudio_IO(
-                                m_mixer, io, /*predecode=*/false,
-                                /*closeio=*/true)
-                          : nullptr;
+    MIX_Audio* audio = LoadAudioIgnoringLoops(m_mixer, *held, /*predecode=*/false);
     if (!audio) {
         PX_LOG_WARN("AudioEngine: failed to load voice '{}': {}", path,
                     SDL_GetError());
@@ -511,16 +501,12 @@ bool AudioEngine::StartAmbience(const std::string& path, const bool loop,
     if (!audio || !MIX_SetTrackAudio(m_ambienceTrack, audio)) return false;
     m_ambienceAudio = audio;
     m_ambienceCueGain = std::clamp(gain, 0.0f, 1.0f);
-    SDL_PropertiesID props = SDL_CreateProperties();
-    SDL_SetNumberProperty(props, MIX_PROP_PLAY_LOOPS_NUMBER, loop ? -1 : 0);
-    if (fadeMs > 0)
-        SDL_SetNumberProperty(props,
-                              MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER,
-                              fadeMs);
     ApplyMixGains();
-    const bool started = MIX_PlayTrack(m_ambienceTrack, props);
-    SDL_DestroyProperties(props);
-    if (!started) return false;
+    // Ambience loops between its loop points like music, from the start.
+    PreparedCue cue{.cue = m_ambienceCue, .audio = audio, .frames = ResolveLoop(m_ambienceCue, audio)};
+    cue.cue.path = path;
+    cue.cue.loop = loop;
+    if (!PlayPrepared(m_ambienceTrack, cue, /*last=*/true, fadeMs, 0)) return false;
     m_ambiencePath = path;
     m_ambienceLoop = loop;
     return true;
@@ -528,11 +514,12 @@ bool AudioEngine::StartAmbience(const std::string& path, const bool loop,
 
 void AudioEngine::StopMusicTracks(const int fadeMs) {
     if (!m_initialized) return;
+    // Nothing follows a stopped track, also when its fade-out ends.
+    DisarmMusic();
     const Sint64 frames = fadeMs > 0 ? MIX_MSToFrames(m_sampleRate, fadeMs) : 0;
     for (MIX_Track* track : m_bgmTracks)
         if (track) MIX_StopTrack(track, frames);
     m_bgmPath.clear();
-    m_pendingLoop.clear();
 }
 
 float AudioEngine::VoiceLevel() const {
@@ -568,7 +555,13 @@ void AudioEngine::StopTransientSoundEffects() {
 }
 
 AudioEngine::AudioHandle AudioEngine::Play(PlaybackRequest request) {
-    return PlayWithHandle(std::move(request), {});
+    if (!diag::FrameProfiler::Instance().Enabled()) return PlayWithHandle(std::move(request), {});
+    const std::uint64_t started = SDL_GetTicksNS();
+    const std::string path = request.path;
+    const AudioHandle handle = PlayWithHandle(std::move(request), {});
+    diag::FrameProfiler::Instance().Note("audio-start:" + path + ":" +
+                                         std::to_string((SDL_GetTicksNS() - started) / 1'000'000) + "ms");
+    return handle;
 }
 
 AudioEngine::AudioHandle AudioEngine::PlayWithHandle(
@@ -604,16 +597,27 @@ AudioEngine::AudioHandle AudioEngine::PlayWithHandle(
 
     MIX_Track* track = nullptr;
     switch (request.bus) {
-        case Bus::Music:
+        case Bus::Music: {
             if (m_musicHandle) Finish(m_musicHandle, PlaybackStatus::Stopped);
-            m_pendingLoop.clear();
-            if (StartMusic(request.path, request.loopPath.empty() && request.loop,
-                           std::max(0, request.fadeMs), request.gain)) {
+            // The path, then `then` (or loopPath, an intro's body): one list.
+            std::vector<MusicCue> cues{{request.path, request.loop, request.loopStart, request.loopEnd}};
+            if (!request.loopPath.empty()) cues.push_back({request.loopPath, true, {}, {}});
+            cues.insert(cues.end(), request.then.begin(), request.then.end());
+            if (cues.size() > 1) cues.front().loop = false;
+            if (StartMusicCues(std::move(cues), std::max(0, request.fadeMs), request.gain,
+                               std::max<std::int64_t>(0, request.startFrame))) {
                 track = m_bgmTracks[m_bgmActive];
                 m_musicHandle = handle;
-                m_pendingLoop = request.loopPath;
+                if (PlaybackRecord* listed = Find(handle); listed && listed->state.phase == PlaybackPhase::Single &&
+                    !request.then.empty()) {
+                    listed->state.phase = PlaybackPhase::Intro;
+                    listed->state.introPath = request.path;
+                    listed->state.loopPath = request.then.back().path;
+                    listed->state.loop = false;
+                }
             }
             break;
+        }
         case Bus::SoundEffect:
             track = StartSoundEffect(request.path, request.gain);
             break;
@@ -771,12 +775,6 @@ AudioEngine::AudioHandle AudioEngine::PlayBGM(const std::string& path,
                  .gain=gain});
 }
 
-void AudioEngine::PlayBGMWithIntro(const std::string& introPath,
-                                   const std::string& loopPath,
-                                   const int fadeMs, const float gain) {
-    (void)PlayIntroLoop(Bus::Music, introPath, loopPath, fadeMs, gain);
-}
-
 void AudioEngine::PlaySE(const std::string& path, const float gain) {
     (void)Play({.bus=Bus::SoundEffect, .path=path, .gain=gain});
 }
@@ -854,7 +852,9 @@ void AudioEngine::PlayVoice(const std::string& path) {
 }
 
 void AudioEngine::PlayAmbience(const std::string& path, const bool loop,
-                               const int fadeMs, const float gain) {
+                               const int fadeMs, const float gain,
+                               std::string loopStart, std::string loopEnd) {
+    m_ambienceCue = MusicCue{path, loop, std::move(loopStart), std::move(loopEnd)};
     (void)Play({.bus=Bus::Ambience,
                 .path=path,
                 .loop=loop,
@@ -885,37 +885,15 @@ void AudioEngine::Update() {
         ApplyMixGains();
     }
 
-    if (!m_pendingLoop.empty() && m_musicHandle) {
-        PlaybackRecord* music = Find(m_musicHandle);
-        MIX_Track* track = m_bgmTracks[m_bgmActive];
-        if (music && music->state.status == PlaybackStatus::Playing && track &&
-            !MIX_TrackPlaying(track) && !MIX_TrackPaused(track)) {
-            const std::string loop = m_pendingLoop;
-            m_pendingLoop.clear();
-            const float cueGain = m_bgmCueGain[static_cast<std::size_t>(m_bgmActive)];
-            if (StartMusic(loop, /*loop=*/true, 0, cueGain)) {
-                m_trackPlaybacks.erase(music->track);
-                music->track = m_bgmTracks[m_bgmActive];
-                music->state.path = loop;
-                music->state.phase = PlaybackPhase::Loop;
-                music->state.loop = true;
-                music->state.playbackFrame = 0;
-                m_trackPlaybacks[music->track] = m_musicHandle;
-            } else {
-                Finish(m_musicHandle, PlaybackStatus::Failed);
-            }
-        }
-    }
+    // The mixer thread hands a finished music track over to its next cue.
+    SyncMusicHandoff();
 
     std::vector<AudioHandle> completed;
     completed.reserve(m_trackPlaybacks.size());
     for (const auto& [track, handle] : m_trackPlaybacks) {
         const PlaybackRecord* record = Find(handle);
         if (record && record->state.status == PlaybackStatus::Playing &&
-            track && !MIX_TrackPlaying(track) && !MIX_TrackPaused(track) &&
-            // The intro can end between the pending-loop check above and
-            // this sweep. Defer completion so the next Update starts its loop.
-            !(handle == m_musicHandle && !m_pendingLoop.empty()))
+            track && !MIX_TrackPlaying(track) && !MIX_TrackPaused(track))
             completed.push_back(handle);
     }
     for (const AudioHandle handle : completed)
@@ -989,7 +967,17 @@ AudioEngine::RuntimeState AudioEngine::CaptureState() const {
     state.voice = trackState(m_voiceTrack, m_voicePath, false, m_voiceHandle, 1.0f);
     state.ambience = trackState(m_ambienceTrack, m_ambiencePath,
                                 m_ambienceLoop, m_ambienceHandle, m_ambienceCueGain);
-    state.pendingMusicLoop = m_pendingLoop;
+    if (state.ambience.playing) state.ambienceCue = m_ambienceCue;
+    if (state.music.playing) {
+        // The cue the mixer plays now, also just after a handover.
+        const MusicView music = Music();
+        if (music.playing) {
+            state.music.path = music.cue.path;
+            state.musicCue = music.cue;
+            state.musicQueue = music.queue;
+            state.music.loop = music.cue.loop;
+        }
+    }
     state.mainVolume = m_mainVolume;
     state.musicVolume = m_bgmVolume;
     state.voiceVolume = m_voiceVolume;
@@ -1041,8 +1029,8 @@ bool AudioEngine::ValidateState(const RuntimeState& state,
     for (const auto& channel : state.seChannels)
         if (channel.track.playing &&
             (channel.track.path.empty() || !m_vfs.Exists(channel.track.path))) return false;
-    if (!state.pendingMusicLoop.empty() &&
-        !m_vfs.Exists(state.pendingMusicLoop)) return false;
+    for (const auto& cue : state.musicQueue)
+        if (cue.path.empty() || !m_vfs.Exists(cue.path)) return false;
     return true;
 }
 
@@ -1058,15 +1046,16 @@ bool AudioEngine::PrepareRestoreState(const RuntimeState& state) {
         const Sint64 duration = MIX_GetAudioDuration(audio);
         if (duration >= 0 && track->playbackFrame > duration) return false;
     }
-    if (!state.pendingMusicLoop.empty() &&
-        !AcquireAudio(state.pendingMusicLoop, /*predecode=*/true)) return false;
+    for (const auto& cue : state.musicQueue)
+        if (!AcquireAudio(cue.path, /*predecode=*/false)) return false;
     for (const auto& channel : state.seChannels)
         if (channel.track.playing && !AcquireAudio(channel.track.path, /*predecode=*/false))
             return false;
     return true;
 }
 
-bool AudioEngine::RestoreState(const RuntimeState& state) {
+bool AudioEngine::RestoreState(const RuntimeState& state, const bool keepMatchingMusic,
+                               const MusicRestore musicRestore) {
     if (!PrepareRestoreState(state)) return false;
     if (!m_initialized &&
         (state.music.playing || state.voice.playing || state.ambience.playing))
@@ -1076,19 +1065,40 @@ bool AudioEngine::RestoreState(const RuntimeState& state) {
     SetVoiceVolume(state.voiceVolume);
     SetSEVolume(state.sfxVolume);
     SetAmbienceVolume(state.ambienceVolume);
-    StopBGM(0); StopVoice(); StopAmbience(0);
+    // Rollback to a line under the same music keeps it playing on.
+    const MusicView now = Music();
+    MusicCue saved = state.musicCue;
+    saved.path = state.music.path;
+    const bool keepMusic = keepMatchingMusic && state.music.playing && now.playing &&
+                           now.cue == saved && now.queue == state.musicQueue && now.paused == state.music.paused;
+    if (!keepMusic) StopBGM(0);
+    StopVoice(); StopAmbience(0);
     // SE is explicitly transient: restore silences in-flight cues and never
     // replays them from checkpoint data.
     StopTransientSoundEffects();
-    if (state.music.playing && !state.music.path.empty()) {
+    if (state.music.playing && !state.music.path.empty() && !keepMusic) {
+        // The load policy: from the track's start when saved before its loop
+        // start, else from the loop start; a short fade-in either way. Other
+        // restores go on at the saved sample.
+        const bool load = musicRestore == MusicRestore::Load;
+        std::int64_t from = load ? 0 : state.music.playbackFrame;
+        if (MIX_Audio* audio = load ? AcquireAudio(state.music.path, /*predecode=*/false) : nullptr) {
+            const LoopFrames frames = ResolveLoop(saved, audio);
+            if (frames.start > 0 && state.music.playbackFrame >= frames.start) from = frames.start;
+        }
+        std::vector<MusicCue> then = state.musicQueue;
         const AudioHandle handle = PlayWithHandle(
             {.bus=Bus::Music,
              .path=state.music.path,
-             .loop=state.music.loop,
-             .loopPath=state.pendingMusicLoop},
+             .loop=then.empty() ? saved.loop : false,
+             .fadeMs=load ? kRestoreFadeMs : 0,
+             .gain=state.music.gain,
+             .loopStart=saved.loopStart,
+             .loopEnd=saved.loopEnd,
+             .then=std::move(then),
+             .startFrame=from},
             AudioHandle{state.music.handle});
-        if (!Active(handle) || !Seek(handle, state.music.playbackFrame))
-            return false;
+        if (!Active(handle)) return false;
         if (state.music.paused && !SetMusicPaused(true)) return false;
     }
     if (state.voice.playing && !state.voice.path.empty()) {
@@ -1100,6 +1110,9 @@ bool AudioEngine::RestoreState(const RuntimeState& state) {
         if (state.voice.paused && !SetVoicePaused(true)) return false;
     }
     if (state.ambience.playing && !state.ambience.path.empty()) {
+        m_ambienceCue = state.ambienceCue;
+        m_ambienceCue.path = state.ambience.path;
+        m_ambienceCue.loop = state.ambience.loop;
         const AudioHandle handle = PlayWithHandle(
             {.bus=Bus::Ambience,
              .path=state.ambience.path,

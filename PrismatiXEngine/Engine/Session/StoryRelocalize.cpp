@@ -123,7 +123,7 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
             const std::string oldPath = before.Get("file");
             const std::string newPath = after.Get("file", oldPath);
             replacePath(state.audio.music.path, oldPath, newPath);
-            replacePath(state.audio.pendingMusicLoop, oldPath, newPath);
+            for (auto& cue : state.audio.musicQueue) replacePath(cue.path, oldPath, newPath);
         } else if (before.type == "se") {
             const std::string oldPath = before.Get("file");
             const std::string newPath = after.Get("file", oldPath);

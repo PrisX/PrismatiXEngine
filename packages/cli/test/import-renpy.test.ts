@@ -111,7 +111,7 @@ test("import renpy writes golden Story for every locale, characters and a layere
       missingAssets: Record<string, unknown>; assetsToConvert: Record<string, {files: string[]}>;
       translations: Record<string, {translatedLines: number}>};
     assert.deepEqual(report.untranslated.byKind, {python: 3, define: 1, screen: 2, transform: 1});
-    for (const key of ["with.fade", "translation.ja-JP.structure", "translation.ja-JP.missing", "with.moveoutright",
+    for (const key of ["translation.ja-JP.structure", "translation.ja-JP.missing", "with.moveoutright",
       "jump.subroutine", "text.nw"])
       assert.ok(report.approximated[key] !== undefined, `approximation ${key} is reported`);
     assert.deepEqual(Object.keys(report.missingAssets).sort(), ["emi angry", "kai grin happy"]);

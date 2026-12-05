@@ -1,5 +1,5 @@
 *gate
-[bg night/street rule=wipe-left]
+[bg night/street transition=wipe rule=wipe-left]
 @guide[sad voice=g001] 暗いね。
 *bench
 [se door]

@@ -478,7 +478,11 @@ Json RuntimeSnapshotJson(const RuntimeSession::GameState& state, const std::size
                   {"tweenCount", state.stage.tweens.size()}}},
                 {"audio",
                  {{"activeTrackCount", activeTrackCount},
-                  {"pendingMusicLoop", state.audio.pendingMusicLoop},
+                  {"musicQueue", [&state] {
+                       nlohmann::json queue = nlohmann::json::array();
+                       for (const auto& cue : state.audio.musicQueue) queue.push_back(cue.path);
+                       return queue;
+                   }()},
                   {"mainVolume", state.audio.mainVolume},
                   {"musicVolume", state.audio.musicVolume},
                   {"voiceVolume", state.audio.voiceVolume},

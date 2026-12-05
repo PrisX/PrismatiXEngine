@@ -388,17 +388,7 @@
           "type": "resource"
         },
         {
-          "name": "rule",
-          "required": false,
-          "type": "resource"
-        },
-        {
           "name": "time",
-          "required": false,
-          "type": "integer"
-        },
-        {
-          "name": "vague",
           "required": false,
           "type": "integer"
         },
@@ -629,6 +619,26 @@
           ],
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "z",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "flip",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "anchor",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
         }
       ],
       "previewSafe": true,
@@ -649,6 +659,11 @@
           "name": "transition",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
         }
       ],
       "previewSafe": true,
@@ -664,6 +679,30 @@
           "name": "transition",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "arrange",
+      "parameters": [
+        {
+          "name": "mode",
+          "options": [
+            "on",
+            "off"
+          ],
+          "required": true,
+          "type": "string"
         }
       ],
       "previewSafe": true,
@@ -1050,9 +1089,9 @@
           "type": "resource"
         },
         {
-          "name": "intro",
+          "name": "queue",
           "required": false,
-          "type": "resource"
+          "type": "array"
         },
         {
           "name": "fade",
@@ -1068,6 +1107,63 @@
           "name": "volume",
           "required": false,
           "type": "number"
+        },
+        {
+          "name": "loopStart",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "loopEnd",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "bgm_control",
+      "parameters": [
+        {
+          "name": "op",
+          "options": [
+            "queue",
+            "clear",
+            "next",
+            "pause",
+            "resume"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "queue",
+          "required": false,
+          "type": "array"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "loop",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "loopStart",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "loopEnd",
+          "required": false,
+          "type": "string"
         }
       ],
       "previewSafe": true,
@@ -1098,6 +1194,16 @@
           "name": "volume",
           "required": false,
           "type": "number"
+        },
+        {
+          "name": "loopStart",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "loopEnd",
+          "required": false,
+          "type": "string"
         }
       ],
       "previewSafe": true,
@@ -1399,14 +1505,63 @@
           "type": "integer"
         },
         {
+          "name": "style",
+          "options": [
+            "none",
+            "dissolve",
+            "fade",
+            "slide-left",
+            "slide-right",
+            "slide-up",
+            "slide-down",
+            "push-left",
+            "push-right",
+            "push-up",
+            "push-down",
+            "wipe",
+            "pixellate"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "hold",
+          "required": false,
+          "type": "integer"
+        },
+        {
           "name": "rule",
           "required": false,
           "type": "resource"
         },
         {
-          "name": "vague",
+          "name": "pattern",
+          "options": [
+            "horizontal",
+            "vertical",
+            "diagonal",
+            "iris",
+            "blinds",
+            "checker",
+            "noise"
+          ],
           "required": false,
-          "type": "integer"
+          "type": "string"
+        },
+        {
+          "name": "softness",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "reverse",
+          "required": false,
+          "type": "boolean"
         },
         {
           "name": "wait",
@@ -1633,6 +1788,11 @@
           "name": "faces",
           "required": false,
           "type": "array"
+        },
+        {
+          "name": "fade",
+          "required": false,
+          "type": "integer"
         }
       ],
       "previewSafe": true,
@@ -1899,6 +2059,7 @@
           "conversion": "copy",
           "native": "file"
         },
+        "color": null,
         "duration": {
           "conversion": "duration",
           "native": "time"
@@ -1919,22 +2080,16 @@
           "conversion": "copy",
           "native": "from_zoom"
         },
+        "hold": null,
+        "pattern": null,
+        "reverse": null,
         "rotate": {
           "conversion": "copy",
           "native": "rotate"
         },
-        "rule": {
-          "conversion": "copy",
-          "native": "rule"
-        },
-        "transition": {
-          "conversion": "copy",
-          "native": "transition"
-        },
-        "vague": {
-          "conversion": "copy",
-          "native": "vague"
-        },
+        "rule": null,
+        "softness": null,
+        "transition": null,
         "x": {
           "conversion": "copy",
           "native": "x"
@@ -2033,6 +2188,10 @@
     },
     {
       "arguments": {
+        "color": {
+          "conversion": "copy",
+          "native": "color"
+        },
         "duration": {
           "conversion": "duration",
           "native": "time"
@@ -2041,17 +2200,33 @@
           "conversion": "copy",
           "native": "effect"
         },
+        "hold": {
+          "conversion": "duration",
+          "native": "hold"
+        },
         "params": {
           "conversion": "copy",
           "native": "params"
+        },
+        "pattern": {
+          "conversion": "copy",
+          "native": "pattern"
+        },
+        "reverse": {
+          "conversion": "copy",
+          "native": "reverse"
         },
         "rule": {
           "conversion": "copy",
           "native": "rule"
         },
-        "vague": {
+        "softness": {
           "conversion": "copy",
-          "native": "vague"
+          "native": "softness"
+        },
+        "style": {
+          "conversion": "copy",
+          "native": "style"
         },
         "wait": {
           "conversion": "copy",
@@ -2067,12 +2242,22 @@
           "conversion": "copy",
           "native": "id"
         },
+        "color": null,
+        "duration": {
+          "conversion": "duration",
+          "native": "fade"
+        },
         "faces": {
           "conversion": "transform",
           "native": "faces"
         },
+        "hold": null,
+        "pattern": null,
+        "reverse": null,
+        "rule": null,
+        "softness": null,
         "transition": {
-          "conversion": "copy",
+          "conversion": "transform",
           "native": "transition"
         }
       },
@@ -2084,10 +2269,15 @@
     },
     {
       "arguments": {
+        "anchor": {
+          "conversion": "copy",
+          "native": "anchor"
+        },
         "character": {
           "conversion": "copy",
           "native": "id"
         },
+        "color": null,
         "defaultScale": {
           "conversion": "copy",
           "native": "defaultScale"
@@ -2096,30 +2286,40 @@
           "conversion": "copy",
           "native": "defaultY"
         },
+        "duration": {
+          "conversion": "duration",
+          "native": "fade"
+        },
         "expression": {
           "conversion": "copy",
           "native": "expression"
         },
+        "flip": {
+          "conversion": "copy",
+          "native": "flip"
+        },
+        "hold": null,
+        "pattern": null,
         "position": {
           "conversion": "copy",
           "native": "pos"
         },
+        "reverse": null,
         "rotate": {
           "conversion": "copy",
           "native": "rotate"
         },
+        "rule": null,
         "scale": {
           "conversion": "copy",
           "native": "scale"
         },
+        "softness": null,
         "sprite": {
           "conversion": "copy",
           "native": "file"
         },
-        "transition": {
-          "conversion": "copy",
-          "native": "transition"
-        },
+        "transition": null,
         "x": {
           "conversion": "copy",
           "native": "x"
@@ -2127,6 +2327,10 @@
         "y": {
           "conversion": "copy",
           "native": "y"
+        },
+        "z": {
+          "conversion": "copy",
+          "native": "z"
         }
       },
       "command": "char",
@@ -2138,20 +2342,34 @@
           "conversion": "copy",
           "native": "id"
         },
-        "transition": {
-          "conversion": "copy",
-          "native": "transition"
-        }
+        "color": null,
+        "duration": {
+          "conversion": "duration",
+          "native": "fade"
+        },
+        "hold": null,
+        "pattern": null,
+        "reverse": null,
+        "rule": null,
+        "softness": null,
+        "transition": null
       },
       "command": "char_clear",
       "kind": "hideCharacter"
     },
     {
       "arguments": {
-        "transition": {
-          "conversion": "copy",
-          "native": "transition"
-        }
+        "color": null,
+        "duration": {
+          "conversion": "duration",
+          "native": "fade"
+        },
+        "hold": null,
+        "pattern": null,
+        "reverse": null,
+        "rule": null,
+        "softness": null,
+        "transition": null
       },
       "command": "char_clear_all",
       "kind": "hideCharacters"
@@ -2184,13 +2402,21 @@
           "conversion": "duration",
           "native": "fade"
         },
-        "intro": {
-          "conversion": "copy",
-          "native": "intro"
-        },
         "loop": {
           "conversion": "copy",
           "native": "loop"
+        },
+        "loopEnd": {
+          "conversion": "copy",
+          "native": "loopEnd"
+        },
+        "loopStart": {
+          "conversion": "copy",
+          "native": "loopStart"
+        },
+        "queue": {
+          "conversion": "transform",
+          "native": "queue"
         },
         "volume": {
           "conversion": "copy",
@@ -2199,6 +2425,36 @@
       },
       "command": "bgm",
       "kind": "bgm"
+    },
+    {
+      "arguments": {
+        "fade": {
+          "conversion": "duration",
+          "native": "fade"
+        },
+        "loop": {
+          "conversion": "copy",
+          "native": "loop"
+        },
+        "loopEnd": {
+          "conversion": "copy",
+          "native": "loopEnd"
+        },
+        "loopStart": {
+          "conversion": "copy",
+          "native": "loopStart"
+        },
+        "op": {
+          "conversion": "copy",
+          "native": "op"
+        },
+        "queue": {
+          "conversion": "transform",
+          "native": "queue"
+        }
+      },
+      "command": "bgm_control",
+      "kind": "musicControl"
     },
     {
       "arguments": {
@@ -2239,6 +2495,14 @@
         "loop": {
           "conversion": "copy",
           "native": "loop"
+        },
+        "loopEnd": {
+          "conversion": "copy",
+          "native": "loopEnd"
+        },
+        "loopStart": {
+          "conversion": "copy",
+          "native": "loopStart"
         },
         "volume": {
           "conversion": "copy",
@@ -2524,6 +2788,20 @@
       "kind": "timeline",
       "when": {
         "mode": "move"
+      }
+    },
+    {
+      "arguments": {
+        "mode": null,
+        "value": {
+          "conversion": "copy",
+          "native": "mode"
+        }
+      },
+      "command": "arrange",
+      "kind": "timeline",
+      "when": {
+        "mode": "arrange"
       }
     },
     {

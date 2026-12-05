@@ -3,12 +3,12 @@
 *開始
 [bg street duration=1s]
 午後的大街。行道樹的影子，一路鋪到路口。
-[show 白音 normal left]
+[show 白音 normal]
 @白音
 啊，你來了。我是白音，在這附近的宅邸做女僕。
 今天要出門採買。小春說她也要來，可是……
 
-[show 小春 normal right]
+[show 小春 normal]
 @小春 對、對不起，我來晚了！
 @白音 這麼熱的天，還圍著圍巾？
 @小春 這、這條是我最喜歡的嘛……
@@ -17,7 +17,8 @@
 [choice]
 - 在樹蔭下歇一會兒
   [bg street zoom=1.25 anchor=1360,560 duration=2s]
-  [move 白音 position=center duration=600ms]
+  [move 白音 center-left duration=600ms]
+  [move 小春 center-right duration=600ms]
   @白音 也好。採買不急，先喘口氣吧。
   @小春[act=nod] ……嗯。其實我走得有點累了。
 - 去轉角的麵包店 -> 麵包店
@@ -27,7 +28,6 @@
 *麵包店
 [set 買了麵包=true]
 [hide 白音]
-[move 小春 position=center duration=600ms]
 [bg street zoom=1.2 anchor=960,620 duration=2s]
 @小春
 這邊這邊！轉角那家的奶油麵包，下午三點出爐。

@@ -336,6 +336,34 @@ void Stage::SetBackgroundRule(const std::string& newBgPath, const std::string& r
     (void)BackgroundSettled(newBgPath);
 }
 
+bool Stage::IncomingImagesSettled() {
+    const auto settled = [this](const std::string& path) {
+        if (path.empty() || path.starts_with("PrismatiX-missing/") || m_assets.TextureSettled(path)) return true;
+        m_assets.PreloadTexture(path, graphics::AssetPreloadPriority::Critical);
+        return m_assets.TextureSettled(path);
+    };
+    bool ready = BackgroundSettled(m_bgPath);
+    for (auto& [name, actor] : m_actors) {
+        if (actor.exiting || actor.imagePath.empty()) continue;
+        if (!actor.imagePath.ends_with(".pxportrait")) {
+            ready = settled(actor.imagePath) && ready;
+            continue;
+        }
+        if (const auto* portrait = ResolveLayeredPortrait(actor.imagePath))
+            for (const auto& layer : portrait->layers) ready = settled(layer.path) && ready;
+    }
+    for (auto& [name, layer] : m_layers) ready = settled(layer.imagePath) && ready;
+    return ready;
+}
+
+bool Stage::Animating() const {
+    if ((m_bgFade < 1.0f && !m_bgInstant) || m_ruleState.active) return true;
+    return std::ranges::any_of(m_actors, [](const auto& entry) {
+        const Actor& actor = entry.second;
+        return actor.moveDuration > 0.0f || actor.alpha != actor.targetAlpha || actor.prevAlpha > 0.0f;
+    });
+}
+
 graphics::TextureHandle Stage::ReadyTexture(const std::string& path) {
     if (path.starts_with("PrismatiX-missing/")) return {};
     if (!m_fastForward || m_assets.TextureSettled(path)) return m_assets.Texture(path);

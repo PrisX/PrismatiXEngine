@@ -109,7 +109,7 @@ test("show classifies extra positional words as expression or position", () => {
 
 test("storyAssets roots resolve short names with explicit precedence", () => {
   const result = compileStory(parseStory(
-    "[bg school rule=wipe]\n[bg ev01]\n@yuki[voice=y001] hi\n@kei[voice=kei/dup] yo\n[bgm theme.ogg]\n[bg Assets/cg/school.png]\n"),
+    "[bg school transition=wipe rule=wipe]\n[bg ev01]\n@yuki[voice=y001] hi\n@kei[voice=kei/dup] yo\n[bgm theme.ogg]\n[bg Assets/cg/school.png]\n"),
   {documentId: "assets", storyAssets: assets});
   assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
   const ops = result.runtimeIr!.operations;

@@ -6,6 +6,7 @@
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Diagnostics/FrameProfiler.h"
+#include "Engine/Core/JobSystem.h"
 #include <SDL3/SDL_timer.h>
 
 #include <algorithm>
@@ -399,7 +400,8 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         if (!path.empty()) {
             m_services.audio.PlayAmbience(path, CommandBool(command, "loop", true),
                 static_cast<int>(CommandNumber(command, "fade", 0.0)),
-                static_cast<float>(std::clamp(CommandNumber(command, "volume", 100.0), 0.0, 100.0) / 100.0));
+                static_cast<float>(std::clamp(CommandNumber(command, "volume", 100.0), 0.0, 100.0) / 100.0),
+                command.Get("loopStart"), command.Get("loopEnd"));
         }
         return true;
     }
@@ -434,23 +436,42 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         // before it in the same step change the Stage without being shown,
         // which is the Artemis/KiriKiri "trans" model.
         const double milliseconds = CommandNumber(command, "time", 500.0);
-        if (milliseconds <= 0.0 || m_vm.FastForward() || m_vm.Seeking()) return true;
+        // Skipping, seeking and `none` land on the end state at once.
+        if (milliseconds <= 0.0 || m_vm.FastForward() || m_vm.Seeking() || m_landOnEndState ||
+            command.Get("style") == "none") return true;
         const float seconds = static_cast<float>(milliseconds / 1000.0);
-        const std::string rule = ResourcePath(command, "rule");
         const std::string effect = command.Get("effect");
         const auto parameters = EffectParameters(command);
         if (!effect.empty() && !parameters)
             (void)RestoreFailure("Transition effect parameters are invalid", effect);
+        graphics::ScreenTransitionSpec spec;
+        spec.style = command.Get("style", "dissolve");
+        spec.seconds = seconds;
+        if (const std::string hex = command.Get("color"); hex.size() == 6) {
+            const auto channel = [&hex](const std::size_t at) {
+                return static_cast<std::uint8_t>(std::strtoul(hex.substr(at, 2).c_str(), nullptr, 16));
+            };
+            spec.color = {channel(0), channel(2), channel(4), 255};
+        }
+        spec.holdSeconds = static_cast<float>(CommandNumber(command, "hold", 0.0) / 1000.0);
+        spec.rulePath = ResourcePath(command, "rule");
+        spec.pattern = command.Get("pattern");
+        spec.softness = static_cast<float>(CommandNumber(command, "softness", 0.25));
+        spec.reverse = CommandBool(command, "reverse");
         // effect=: a project transition shader between the two frames.
         const auto handle = !effect.empty()
             ? m_services.renderer.PlayScreenEffect(
                   effect, seconds, parameters && !parameters->empty() ? &*parameters : nullptr)
-            : rule.empty()
-            ? m_services.renderer.PlayScreenEffect("crossfade", seconds)
-            : m_services.renderer.PlayRuleScreenTransition(
-                  rule, seconds, static_cast<int>(CommandNumber(command, "vague", 64.0)));
+            : m_services.renderer.PlayScreenTransition(spec);
         if (!effect.empty() && handle == 0)
             (void)RestoreFailure("Transition effect could not play", effect);
+        // Its clock starts once every new picture is decoded and uploaded:
+        // until then it shows the frame before the change.
+        if (handle != 0 && !m_stage.IncomingImagesSettled()) {
+            (void)m_services.renderer.PauseScreenEffect(handle, true);
+            m_transitionAwaitingImages = handle;
+            m_transitionHeldSinceNs = SDL_GetTicksNS();
+        }
         // The duration is Story timing even when the renderer cannot play it;
         // a transition slowed by a long frame also holds the Story until done.
         if (CommandBool(command, "wait", true))
@@ -794,7 +815,22 @@ std::optional<vn::Program> RuntimeSession::CompileParsedRuntimeIr(
 }
 
 void RuntimeSession::Update(const std::uint64_t nowMs, const float deltaSeconds) {
+    if (m_transitionAwaitingImages != 0) {
+        // Bounded: a picture that never decodes cannot hold the Story.
+        constexpr std::uint64_t kMaxHoldNs = 3'000'000'000ull;
+        const std::uint64_t held = SDL_GetTicksNS() - m_transitionHeldSinceNs;
+        if (!m_services.renderer.ScreenEffectPlaying(m_transitionAwaitingImages) ||
+            m_stage.IncomingImagesSettled() || held >= kMaxHoldNs || m_vm.FastForward()) {
+            (void)m_services.renderer.PauseScreenEffect(m_transitionAwaitingImages, false);
+            if (diag::FrameProfiler::Instance().Enabled())
+                diag::FrameProfiler::Instance().Note("transition-held:" + std::to_string(held / 1'000'000) + "ms");
+            m_transitionAwaitingImages = 0;
+        }
+    }
     m_vm.Update(nowMs, deltaSeconds);
+    // Until the loaded Story waits for the player again.
+    if (m_vm.State() == vn::VMState::WaitingClick || m_vm.State() == vn::VMState::WaitingChoice)
+        m_landOnEndState = false;
     m_timeline.Update(deltaSeconds);
     m_routes.UpdateTransition();
     if (m_externalResumePending) {
@@ -803,8 +839,15 @@ void RuntimeSession::Update(const std::uint64_t nowMs, const float deltaSeconds)
     }
     // Leaving fast-forward re-runs lookahead: audio is not read ahead while
     // skipping, and the next line's voice is needed now.
-    if(m_preloadScript!=m_vm.CurrentScript()||m_preloadPc!=m_vm.ProgramCounter()||
-       m_preloadFastForward!=m_vm.FastForward()){
+    // Without worker threads (the Web Player and the WASM preview) a
+    // lookahead decode runs on this thread: while a transition, a fade or a
+    // move plays it waits, so the decode lands after it instead of stalling
+    // it partway.
+    const bool decodeInline=jobs::JobSystem::Shared().WorkerCount()==0;
+    const bool transitionPlaying=m_services.renderer.ActiveScreenEffect().has_value()||m_stage.Animating();
+    if((!decodeInline||!transitionPlaying)&&
+       (m_preloadScript!=m_vm.CurrentScript()||m_preloadPc!=m_vm.ProgramCounter()||
+        m_preloadFastForward!=m_vm.FastForward())){
         m_preloadScript=m_vm.CurrentScript();m_preloadPc=m_vm.ProgramCounter();
         m_preloadFastForward=m_vm.FastForward();
         const std::uint64_t started=SDL_GetTicksNS();
@@ -1133,8 +1176,17 @@ Status RuntimeSession::ApplyState(const GameState& state,
     if (const Status stageStatus = m_stage.RestoreState(state.stage); !stageStatus) {
         return stageStatus;
     }
+    // A save file loaded during a transition shows its end; moves resume.
+    // Rollback and checkpoints restore exactly what was on screen.
+    if (state.loadedFromSave) m_stage.FinishFades();
+    // A save made while a transition held the Story resumes at that
+    // transition: it lands on its end state instead of playing again.
+    m_landOnEndState = state.loadedFromSave;
+    if (state.loadedFromSave) m_transitionAwaitingImages = 0;
     m_awaitingStageMotion = state.stage.motion && state.stage.motion->awaiting;
-    if (!m_services.audio.RestoreState(state.audio)) {
+    if (!m_services.audio.RestoreState(state.audio, !state.loadedFromSave,
+                                       state.loadedFromSave ? audio::AudioEngine::MusicRestore::Load
+                                                            : audio::AudioEngine::MusicRestore::Exact)) {
         return RestoreFailure("Audio state could not be restored");
     }
     m_backlog.Clear();

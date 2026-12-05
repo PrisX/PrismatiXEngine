@@ -424,6 +424,11 @@ export interface CharacterStage {
   readonly scale?: number;
   /** Vertical offset in pixels from standing on the bottom edge; positive is down. */
   readonly y?: number;
+  /**
+   * Which point across the picture's width stands on a stage position, from
+   * 0 (its left edge) to 1 (its right edge); 0.5, the middle, when left out.
+   */
+  readonly anchor?: number;
 }
 
 export interface GameVariable {
