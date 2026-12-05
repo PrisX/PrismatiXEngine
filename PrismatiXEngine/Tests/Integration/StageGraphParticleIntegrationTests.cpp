@@ -597,9 +597,11 @@ int main() {
             px::graphics::Renderer2D renderer(native, assets);
             renderer.SetLogicalSize(64, 64);
             px::vn::Stage stage(renderer, assets);
+            // Characters stand at z 0 unless given one; a layer below 0 is
+            // behind them, 0 and above in front (docs/story-reference.md).
             stage.SetCharacter("hero", "actor.bmp", 2, false);
             stage.SetLayer("between", "layer.bmp", 24.0f, 48.0f,
-                           1.0f, 255, 1);
+                           1.0f, 255, -1);
 
             SDL_SetRenderDrawColor(native, 0, 0, 0, 255);
             SDL_RenderClear(native);
@@ -607,7 +609,7 @@ int main() {
             SDL_RenderPresent(native);
             Pixel overlap = ReadPixel(surface, 32, 56);
             suite.Expect(overlap.r > 220 && overlap.b < 60,
-                         "a lower-z positive layer can render behind an actor");
+                         "a layer below z 0 renders behind an actor");
 
             suite.Require(stage.SetNodeOrder("between", 3, 2),
                           "layer order can cross the actor slot adapter");
