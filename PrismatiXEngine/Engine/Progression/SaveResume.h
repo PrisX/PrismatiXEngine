@@ -4,6 +4,7 @@
 #include "Engine/VN/Runtime/Program.h"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,7 +59,10 @@ struct SaveResume {
 // index (an update moves every index after an edit).
 //
 // Exact: the saved anchor is found; the VM resumes there as it was, with each
-// call frame placed after its [call] by the [call]'s stable identity. A pending choice
+// call frame placed after its [call] by the [call]'s stable identity. A frame
+// whose [call] is in another script file is placed in that script as the game
+// ships it now, from `scriptProgram` (VM::CompileScript); without it, or when
+// that script cannot be compiled, such a frame cannot be placed. A pending choice
 // resumes at the start of its block; restoring it (RuntimeSession, or
 // VM::RefreshPendingChoice) asks its options again from the current program. Otherwise, or when those no longer fit, the save resumes
 // at an earlier safe point (see SaveResumeKind): `snapshot` is changed to
@@ -67,8 +71,10 @@ struct SaveResume {
 // audio and the backlog stay as saved.
 //
 // Never fails: a game update cannot make a save of the same game unloadable.
+using ScriptProgramLookup = std::function<std::shared_ptr<const vn::Program>(const std::string& scriptPath)>;
 [[nodiscard]] SaveResume PlaceSaveInProgram(const vn::Program& program,
-                                            SaveSnapshot& snapshot);
+                                            SaveSnapshot& snapshot,
+                                            const ScriptProgramLookup& scriptProgram = {});
 
 // Forgets the Stage images and audio a save shows or plays that the game no
 // longer ships (an update removed or renamed them), so the save still

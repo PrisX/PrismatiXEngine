@@ -6,9 +6,12 @@ import {buildStoryMacroLibrary, expandStoryMacros, type StoryMacroLibrary} from 
 import {inspectTextMarkup} from "./story-text-markup.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression, parseStoryValueExpression} from "./story-expression.js";
-import {isStoryName, isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter} from "./story-names.js";
+import {authorDiagnostics} from "./diagnostic-hints.js";
+import {isStoryName, isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter,
+  visibleStoryName} from "./story-names.js";
 import {isMalformedSpeakerLine, isStoryOptionEscape, isStoryOptionLine, isStoryProseLine, parseStoryBlockExtents,
-  readStoryChoiceOption, readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyCommandTakesNames,
+  readStoryChoiceOption, readStoryCommandHead, readStoryProse, readStorySpeakerHead, storyBracketLength,
+  storyCommandTakesNames,
   storyInlineTextTagNames, storyLineContinues, tokenizeStoryCommand, type StoryBlock,
   type StoryChoiceBlock, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
   type StoryToken} from "./story-syntax-parse.js";
@@ -351,6 +354,35 @@ function inputMethodSlip(trimmed: string, inChoice: boolean): {readonly message:
     hint: ascii.replace(/^\[[^\s\]]+/u, `[${name}`)};
 }
 
+/** What to type for a command line that does not read (PXSTORY1012, PXSTORY1013). */
+function commandSyntaxHint(message: string, trimmed: string): string {
+  if (message === "Command is missing a closing bracket") {
+    const length = storyBracketLength(trimmed, 0);
+    if (length !== undefined && length < trimmed.length)
+      return `A command line holds only the command; put the rest on the next line:\n${trimmed.slice(0, length)}\n${
+        trimmed.slice(length).trim()}`;
+    return trimmed.endsWith("］") ? `${trimmed.slice(0, -1)}]` : `${trimmed}]`;
+  }
+  if (message === "Unterminated quoted command argument") {
+    const inside = trimmed.endsWith("]") ? trimmed.slice(0, -1) : trimmed;
+    const quote = (inside.match(/"/gu) ?? []).length % 2 === 1 ? "\"" : "'";
+    return `Close the quote: ${inside}${quote}]`;
+  }
+  if (message === "Command name is required") return "Write the command's name after [, such as [wait 1s], or delete the empty [ ]";
+  return "Each [ inside the command needs its ], and each { its }; write [ as text with [[";
+}
+
+/** What to type for a speaker line that does not read (PXSTORY1011, PXSTORY1013, PXSTORY1015). */
+function speakerSyntaxHint(code: string, trimmed: string): string {
+  if (code === "PXSTORY1013") return "Close the speaker's options with ]: @yuki[voice=v01] text";
+  const bracketed = /^@[「『【（(]([^」』】）)\s]+)[」』】）)]\s*(.*)$/u.exec(trimmed);
+  if (bracketed !== null) return `Write the name without brackets: @${bracketed[1]}${bracketed[2] ? ` ${bracketed[2]}` : ""}`;
+  if (code === "PXSTORY1015") return /^@\s/u.test(trimmed)
+    ? `Write the name right after @, without a space: @${trimmed.slice(1).trim()}`
+    : "Write the speaker's name after @ (at most 512 bytes): @湊 text, or @\"A B\" text for a name with spaces";
+  return "Write a character's alias or a name right after @: @yuki text";
+}
+
 interface ActiveSpeaker {
   readonly name: string;
   readonly literal: boolean;
@@ -447,7 +479,8 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     const at = logical(index);
     const head = read ?? readStorySpeakerHead(at.prose);
     if (head.error !== undefined || head.name === undefined) {
-      if (head.error !== undefined) diagnostics.push(error(head.error.code, head.error.message, at.lineSpan));
+      if (head.error !== undefined) diagnostics.push({...error(head.error.code, head.error.message, at.lineSpan),
+        hint: speakerSyntaxHint(head.error.code, at.trimmed)});
       activeSpeaker = undefined;
       return;
     }
@@ -471,7 +504,8 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     const at = logical(index);
     const head = read ?? readStoryCommandHead(at.trimmed);
     if (head.error !== undefined) {
-      diagnostics.push(error(head.error.code, head.error.message, at.lineSpan));
+      diagnostics.push({...error(head.error.code, head.error.message, at.lineSpan),
+        hint: commandSyntaxHint(head.error.message, at.trimmed)});
       return undefined;
     }
     const [command, ...argumentTokens] = head.tokens;
@@ -547,16 +581,27 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
             hint: "Start each option with - and a space: - text, or - text -> label"});
     }
     if (!block.closed) {
-      // `［endchoice］` (full-width brackets) does not end the block: say so at that line.
+      // `［endchoice］` (full-width brackets) or `[endchoice] ; done` (more
+      // after it) does not end the block: say so at that line.
       let slipped = -1;
-      for (let at = start + 1; at < texts.length && slipped < 0; at += 1)
-        if (inputMethodSlip(texts[at]!.trim(), true)?.hint === "[endchoice]") slipped = at;
-      diagnostics.push(slipped < 0 ? error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan)
+      let trailing = false;
+      for (let at = start + 1; at < texts.length && slipped < 0; at += 1) {
+        const trimmed = texts[at]!.trim();
+        if (inputMethodSlip(trimmed, true)?.hint === "[endchoice]") slipped = at;
+        else if (/^\[\s*endchoice\s*\]./iu.test(trimmed.normalize("NFKC"))) { slipped = at; trailing = true; }
+      }
+      const rest = slipped < 0 ? "" : texts[slipped]!.trim().normalize("NFKC").replace(/^\[\s*endchoice\s*\]/iu, "").trim();
+      diagnostics.push(slipped < 0 ? {...error("PXSTORY1241", "[choice] block is missing its [endchoice]", command.at.lineSpan),
+        hint: "Add a line [endchoice] after the last option and its lines"}
+        : trailing ? {...error("PXSTORY1241", `[choice] block is missing its [endchoice]; line ${slipped + 1} has more ` +
+          "after [endchoice], which must be alone on its line", lineSpanAt(slipped)),
+          hint: rest.startsWith(";") ? `[endchoice]   (put the comment on a line of its own: ${rest})` : "[endchoice]"}
         : {...error("PXSTORY1241", `[choice] block is missing its [endchoice]; line ${slipped + 1} writes it with ` +
           "full-width brackets ［ ］", lineSpanAt(slipped)), hint: "[endchoice]"});
     }
     else if (count === 0)
-      diagnostics.push(error("PXSTORY1242", "[choice] block has no options", command.at.lineSpan));
+      diagnostics.push({...error("PXSTORY1242", "[choice] block has no options", command.at.lineSpan),
+        hint: "Write each option under [choice] as - text -> label (or - text), then [endchoice]"});
     activeSpeaker = undefined;
   };
 
@@ -629,11 +674,24 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
           const command = commandHead(start, head);
           if (command === undefined) break;
           if (command.name === "endchoice") {
-            diagnostics.push(error("PXSTORY1241", "[endchoice] closes no [choice] block", command.at.lineSpan));
+            // `[choice]` then `[endchoice]` with no option between: one empty block.
+            let before = nodes.length - 1;
+            while (before >= 0 && nodes[before]!.kind === "comment") before -= 1;
+            const opener = nodes[before];
+            if (opener?.kind === "command" && opener.name === "choice" && opener.choiceBlock === undefined &&
+                (opener.arguments ?? []).every((argument) => argument.name === "duration" || argument.name === "default")) {
+              nodes.splice(before, 1);
+              diagnostics.push({...error("PXSTORY1242", "[choice] block has no options", opener.span),
+                hint: "Write each option under [choice] as - text -> label (or - text), then [endchoice]"});
+              break;
+            }
+            diagnostics.push({...error("PXSTORY1241", "[endchoice] closes no [choice] block", command.at.lineSpan),
+              hint: "Delete this line, or open the block above it: [choice], then - text -> label lines"});
             break;
           }
           if (command.name === "endcredits") {
-            diagnostics.push(error("PXSTORY1270", "[endcredits] closes no [credits] block", command.at.lineSpan));
+            diagnostics.push({...error("PXSTORY1270", "[endcredits] closes no [credits] block", command.at.lineSpan),
+              hint: "Delete this line, or open the block above it with [credits]"});
             break;
           }
           add({id: command.at.id, kind: "command", span: command.at.lineSpan, raw: command.at.raw,
@@ -652,8 +710,9 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
           const close = `[end${name}]`;
           const end = block.closed ? index - 1 : body === undefined ? lines.length : index;
           if (!block.closed)
-            diagnostics.push(error(name === "macro" ? "PXSTORY1190" : "PXSTORY1270",
-              `${name} is missing its ${close}`, command.at.lineSpan));
+            diagnostics.push({...error(name === "macro" ? "PXSTORY1190" : "PXSTORY1270",
+              `${name} is missing its ${close}`, command.at.lineSpan),
+              hint: `Close it with a line that is exactly ${close}, after the last line of the ${name}`});
           const text = texts.slice(start + 1, end).join("\n");
           const last = lines[Math.min(end, lines.length - 1)]!;
           add({id: command.at.id, kind: "command", raw: command.at.raw, name, arguments: command.parsedArguments,
@@ -666,7 +725,7 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
     }
   };
   readBlocks(syntax.blocks, syntax.heads, 0);
-  return {path, nodes, diagnostics};
+  return {path, nodes, diagnostics: authorDiagnostics(diagnostics)};
 }
 
 /**
@@ -966,8 +1025,14 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   const labels = new StoryNameMap<StoryNode>();
   for (const node of nodes) {
     if (node.kind !== "label" || node.name === undefined) continue;
-    if (labels.has(node.name)) diagnostics.push(error("PXSTORY1101", `Duplicate label: ${node.name}`, node.span));
-    else labels.set(node.name, node);
+    if (labels.has(node.name)) {
+      // A project build renames labels: name it as written, never by its internal name.
+      const written = node.raw.trim().slice(1).trim().split(/[ 	]/u, 1)[0]!.replace(/^[^:]*:/u, "") || node.name;
+      const first = labels.get(node.name)!;
+      diagnostics.push({...error("PXSTORY1101", `Duplicate label: ${written}`, node.span),
+        hint: `*${written} is already on line ${first.span.start.line}; rename this one (for example *${written}_2) ` +
+        "and point the [jump]s meant for it at the new name"});
+    } else labels.set(node.name, node);
   }
   const characters = characterIndex(context.characters ?? []);
   // [var] declarations join the game catalog. A project build has already
@@ -976,7 +1041,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   for (const node of nodes) {
     if (node.kind !== "command" || node.name !== "var") continue;
     if (node.macroOrigin !== undefined) {
-      diagnostics.push(error("PXSTORY1252", "Declare variables outside macros", node.span));
+      diagnostics.push({...error("PXSTORY1252", "Declare variables outside macros", node.span),
+        hint: `Move ${node.raw.trim().split(/\r?\n/u, 1)[0]} out of the macro, onto its own line in a scene; the macro may still [set] it`});
       continue;
     }
     const declaration = storyVariableDeclaration(node, diagnostics);
@@ -1049,7 +1115,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         .map((value) => value.aliases[0] ?? value.id).slice(0, 8).join(", ") || "no expressions"}`;
   };
   const labelHint = (target: string): string => {
+    // An invisible character makes two names that look alike different:
+    // never suggest a name that still holds one.
+    if (storyNameInvisibleCharacter(target) !== undefined) return storyNameHint(target)!;
     const suggestion = closestName(target, labels.keys(), 2);
+    if (suggestion !== undefined && storyNameInvisibleCharacter(suggestion) !== undefined) {
+      const label = labels.get(suggestion)!;
+      return `The label on line ${label.span.start.line} holds an invisible character; retype that line as *${
+        visibleStoryName(suggestion)}`;
+    }
     return suggestion !== undefined ? `Did you mean ${suggestion}?`
       : `Add a label line *${target} where the story should continue`;
   };
@@ -1745,8 +1819,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   const reachedFromAbove = (index: number): boolean => {
     for (let before = index - 1; before >= 0; before -= 1) {
       const previous = nodes[before]!;
+      // [var] declares when the Story is built and runs nothing: it is read past.
       if (previous.kind === "comment" || previous.kind === "speaker" ||
-          (previous.kind === "command" && previous.name === "id")) continue;
+          (previous.kind === "command" && (previous.name === "id" || previous.name === "var"))) continue;
       // After a choice with bodies: on, unless every option goes somewhere.
       const marker = choiceLayout.markers.get(previous);
       if (marker?.kind === "end")
@@ -2868,6 +2943,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             node.span), `Declare a ${family}: [var ${variableName}=${family === "list" ? "[]" : "{}"}]`));
           break;
         }
+        // [list.clear 所持品] takes the list only; more words are a mistake, never ignored.
+        if (verb === "clear" && rest.length > 0) {
+          const leftover = rest.map((argument) => argument.raw).join(" ");
+          diagnostics.push(withHint(error("PXSTORY1310", `${node.name} takes only the ${family}; ${leftover} is left over`,
+            {...rest[0]!.span, end: rest.at(-1)!.span.end}), `[${node.name} ${written}]${family === "list"
+              ? `   (to empty it and add an item: [${node.name} ${written}] then [list.add ${written} ${leftover}])`
+              : `   (to take out one name: [table.remove ${written} ${leftover}])`}`));
+          break;
+        }
         // A value: quoted text, a number, a variable or a calculation. Lists
         // and tables hold text and numbers (no list in a list), and
         // [table.add] adds whole numbers.
@@ -2943,7 +3027,11 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const descriptor = variableName === undefined ? undefined : variables.get(variableName);
         if (variableName === undefined || amount === undefined ||
             !/^-?\d+$/u.test(amount) || !Number.isSafeInteger(Number(amount)))
-          diagnostics.push(error("PXSTORY1150", "add requires a variable and a safe integer amount", node.span));
+          diagnostics.push(withHint(error("PXSTORY1150", "add requires a variable and a safe integer amount", node.span),
+            amount !== undefined && !/^-?\d+$/u.test(amount)
+              ? `[add] adds a whole number such as 1 or -2; for a calculation write [set ${variableName ?? "name"} = ${
+                variableName ?? "name"} + ${amount}]`
+              : `[add ${variableName ?? "name"} 1]   (a variable and a whole number; -1 takes one away)`));
         else if (game !== undefined && descriptor === undefined)
           diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${variableName}`,
             variableArgumentSpan(node, variableName)), variableHint(variableName)));
@@ -2951,7 +3039,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           diagnostics.push(withHint(error("PXSTORY1312", `${variableName} is the [for] loop's variable; it takes each item in turn`,
             node.span), `Count in another variable: [var ${variableName}_total=0] and [add ${variableName}_total 1]`));
         else if (descriptor !== undefined && descriptor.type !== "integer")
-          diagnostics.push(error("PXSTORY1151", `add requires an integer variable: ${variableName}`, node.span));
+          diagnostics.push(withHint(error("PXSTORY1151", `add requires an integer variable: ${variableName}`, node.span),
+            descriptor.type === "number" ? `${variableName} holds decimals: [set ${variableName} = ${variableName} + ${amount}]`
+              : `[add] counts whole numbers; ${variableName} is ${descriptor.type}. Count in a variable declared [var ${
+                variableName}_count=0]`));
         else emit(node, "setVariable", {
           name: variableName,
           add: amount,
@@ -2982,12 +3073,14 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const expression = parseStoryExpression(source, knownVariables());
         if (open !== undefined && loops.length > 0 && conditions.length === loops.at(-1)!.ifDepth)
           diagnostics.push(withHint(error("PXSTORY1290",
-            "[elseif] inside a [while] belongs to an [if] opened before the loop", node.span),
-            "Close the loop with [endwhile] first, or open an [if] inside the loop"));
+            `[elseif] inside a [${loops.at(-1)!.kind}] belongs to an [if] opened before the loop`, node.span),
+            `Close the loop with [end${loops.at(-1)!.kind}] first, or open an [if] inside the loop`));
         else if (open === undefined)
-          diagnostics.push(error("PXSTORY1243", "[elseif] needs an open [if]", node.span));
+          diagnostics.push(withHint(error("PXSTORY1243", "[elseif] needs an open [if]", node.span),
+            `Start the chain with [if ${source || "<condition>"}], or delete this line`));
         else if (open.sawElse)
-          diagnostics.push(error("PXSTORY1244", "[elseif] cannot follow [else] in the same [if]", node.span));
+          diagnostics.push(withHint(error("PXSTORY1244", "[elseif] cannot follow [else] in the same [if]", node.span),
+            "Move this [elseif] and its lines above the [else]; [else] comes last, just before [endif]"));
         else if (expression.error !== undefined || expression.encoded === undefined)
           diagnostics.push(withHint(error("PXSTORY1133",
             `Invalid condition expression: ${expression.error ?? "unknown error"}`,
@@ -3006,8 +3099,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         // An [else] in a loop would pair with the loop's own condition.
         if (loops.length > 0 && conditions.length === loops.at(-1)!.ifDepth) {
           diagnostics.push(withHint(error("PXSTORY1290",
-            "[else] inside a [while] belongs to an [if] opened before the loop", node.span),
-            "Close the loop with [endwhile] first, or open an [if] inside the loop"));
+            `[else] inside a [${loops.at(-1)!.kind}] belongs to an [if] opened before the loop`, node.span),
+            `Close the loop with [end${loops.at(-1)!.kind}] first, or open an [if] inside the loop`));
           break;
         }
         if (conditions.length > 0) conditions.at(-1)!.sawElse = true;
@@ -3015,8 +3108,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       case "endif": {
         if (loops.length > 0 && conditions.length === loops.at(-1)!.ifDepth) {
-          diagnostics.push(withHint(error("PXSTORY1290", "[endif] inside a [while] closes an [if] opened before the loop",
-            node.span), "Close the loop with [endwhile] first"));
+          diagnostics.push(withHint(error("PXSTORY1290", `[endif] inside a [${loops.at(-1)!.kind}] closes an [if] opened before the loop`,
+            node.span), `Close the loop with [end${loops.at(-1)!.kind}] first`));
           break;
         }
         const closed = conditions.pop();
@@ -3131,8 +3224,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           break;
         }
         if (conditions.length !== loop.ifDepth) {
-          diagnostics.push(withHint(error("PXSTORY1290", "[endwhile] comes before the [endif] of an [if] inside the loop",
-            node.span), "Close the [if] with [endif] before [endwhile]"));
+          diagnostics.push(withHint(error("PXSTORY1290", `[${node.name}] comes before the [endif] of an [if] inside the loop`,
+            node.span), `Close the [if] with [endif] before [${node.name}]`));
           closeLoop();
           break;
         }
@@ -3176,8 +3269,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "continue": {
         const loop = loops.at(-1);
         if (loop === undefined) {
-          diagnostics.push(withHint(error("PXSTORY1292", `[${node.name}] is only allowed inside a [while] loop`,
-            node.span), node.name === "break" ? "Use [jump label] to go elsewhere" : "Start a loop with [while <condition>]"));
+          diagnostics.push(withHint(error("PXSTORY1292", `[${node.name}] is only allowed inside a [while] or [for] loop`,
+            node.span), node.name === "break"
+            ? "Use [jump label] to go elsewhere, or put [break] between [while <condition>] and [endwhile] (or [for item in list] and [endfor])"
+            : "Put [continue] between [while <condition>] and [endwhile], or [for item in list] and [endfor]"));
           break;
         }
         emit(node, "jump", {target: node.name === "break" ? loop.end : loop.top});
@@ -3568,6 +3663,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   }
   const valid = !diagnostics.some((item) => item.severity === "error");
   const locations = [...resourceLocations].map(([source, span]) => ({source, span}));
+  // Every diagnostic with a hint, and with the names the author wrote (diagnostic-hints.ts).
+  diagnostics.splice(0, diagnostics.length, ...authorDiagnostics(diagnostics, context.authorNames));
   if (!valid) return {resourceDependencies: [...resourceDependencies].sort(),
     resourceLocations: locations, diagnostics, valid: false};
   return {

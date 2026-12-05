@@ -1,6 +1,9 @@
 // Diagnostics and progress records, readable lines or NDJSON with --json.
+// The catalogue alone: --help must not load the compiler.
+import {authorDiagnostic, diagnosticHints} from "@prismatix/authoring-sdk/diagnostic-hints";
 import type {AuthoringDiagnostic, CompileProjectInput} from "@prismatix/authoring-sdk";
 import type {ExtensionLogRecord} from "../player-output.js";
+import {cliDiagnosticHints} from "./diagnostic-hints.js";
 import {invocation, machineOutput, writeStderr} from "./io.js";
 
 const stackFrame = /^\s+at\s/u;
@@ -28,7 +31,10 @@ export function diagnostic(code: string, message: string, path?: string, hint?: 
  * Every diagnostic leaves with its message and hint free of stack frames;
  * PRISMATIX_DEBUG=1 keeps the original text under `debug` for a bug report.
  */
-function forAuthors(value: AuthoringDiagnostic): AuthoringDiagnostic {
+export function forAuthors(original: AuthoringDiagnostic): AuthoringDiagnostic {
+  // A hint for every code (the catalogues) and no names the compiler made up.
+  const fallback = catalogueHint(original.code);
+  const value = authorDiagnostic(original, undefined, fallback === undefined ? {} : {[original.code]: fallback});
   const message = authorText(value.message);
   const hint = value.hint === undefined ? undefined : authorText(value.hint);
   if (message === value.message && hint === value.hint) return value;
@@ -60,9 +66,19 @@ export function extensionRecord(record: ExtensionLogRecord): void {
     ...(record.details === undefined ? {} : {details: record.details})})}\n`);
 }
 
-export function progress(value: Readonly<Record<string, unknown>>): void {
+/** The catalogue's hint for a code: the CLI's own, else the SDK's (Story and build codes). */
+export function catalogueHint(code: string): string | undefined {
+  return cliDiagnosticHints[code] ?? diagnosticHints[code];
+}
+
+export function progress(original: Readonly<Record<string, unknown>>): void {
+  // A warning carries what to do about it, like a diagnostic.
+  const hint = original.hint === undefined && (original.severity === "warning" || original.severity === "error") &&
+    typeof original.code === "string" ? catalogueHint(original.code) : undefined;
+  const value = hint === undefined ? original : {...original, hint};
   writeStderr(machineOutput() ? `${JSON.stringify(invocation().taggedRecords
-    ? {event: "progress", ...value} : value)}\n` : `${String(value.message)}\n`);
+    ? {event: "progress", ...value} : value)}\n`
+    : `${String(value.message)}\n${hint === undefined ? "" : `  ${hint}\n`}`);
 }
 
 // When the last record of each phase went out, and at which count.

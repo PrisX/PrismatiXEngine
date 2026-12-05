@@ -9,7 +9,7 @@ import {ImportSourceError} from "./foreign/errors.js";
 import {importKag, kagSummaryLines} from "./kag/index.js";
 import {importRenpy, renpySummaryLines} from "./renpy/index.js";
 import {writeStderr, writeStdout} from "../cli/io.js";
-import {authorText, errorHint} from "../cli/diagnostics.js";
+import {authorText, errorHint, forAuthors} from "../cli/diagnostics.js";
 
 /**
  * `prismatix import <format> <source> [project]`. Each format adapter decodes
@@ -82,11 +82,12 @@ function diagnostic(code: string, message: string, path?: string, details?: stri
 }
 
 function print(json: boolean, values: readonly AuthoringDiagnostic[]): void {
-  for (const value of values) {
+  for (const value of values.map(forAuthors)) {
     if (json) writeStderr(`${JSON.stringify(value)}\n`);
     else {
       const at = value.span ? `${value.span.path}:${value.span.start.line}:${value.span.start.column}` : value.path;
       writeStderr(`${value.severity} ${value.code}${at ? ` (${at})` : ""}: ${value.message}\n`);
+      if (value.hint) writeStderr(`  ${value.hint}\n`);
       if (value.details) writeStderr(`  ${value.details}\n`);
     }
   }

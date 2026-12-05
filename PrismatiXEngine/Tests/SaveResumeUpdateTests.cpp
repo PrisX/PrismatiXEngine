@@ -4,7 +4,8 @@
 // in the new language's program), at a menu one of whose options the update
 // removed, inside an option's lines whose saved line the update deleted (on
 // without running an [add] twice), and a subroutine whose saved line is gone
-// (it runs again from its outermost [call], never without its frame).
+// (it runs again from its outermost [call], never without its frame), and
+// inside a subroutine of another scene file whose caller's lines moved.
 
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Graphics/AssetCache.h"
@@ -21,9 +22,14 @@
 #include "Engine/VN/Runtime/Stage.h"
 #include "Engine/VN/Runtime/VariableStore.h"
 #include "Engine/VN/Runtime/VM.h"
+#include "Engine/VN/Scenario/ScenarioDocument.h"
+#include "Tests/TestSupport/TestHarness.h"
 
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <string_view>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -159,6 +165,48 @@ std::shared_ptr<const px::vn::Program> ShopProgram(Operations before, const bool
 
 px::sdk::RuntimeIrOperation AddGold() {
     return Operation("buy-add", "setVariable", {{"name", "gold"}, {"add", "50"}, {"scope", "session"}});
+}
+
+// Two scene files: scene A says `before`, [call]s a subroutine in scene B (two
+// lines, then [return]) and says `after`. `moved` adds two lines above the
+// [call] in scene A, so every line after them moves.
+constexpr std::string_view kSceneA = "Content/Scenario/a.pxscenario";
+constexpr std::string_view kSceneB = "Content/Scenario/b.pxscenario";
+
+std::string SceneText(const std::string& name, const std::vector<px::vn::scenario::ScenarioNode>& nodes) {
+    px::vn::scenario::ScenarioDocument document;
+    document.id = px::Uuid::FromName("scene-" + name);
+    document.name = name;
+    document.entry = nodes.front().id;
+    document.nodes = nodes;
+    for (std::size_t index = 0; index + 1 < nodes.size(); ++index)
+        document.edges.push_back({px::Uuid::FromName(name + "-edge-" + std::to_string(index)), nodes[index].id, "flow",
+                                  nodes[index + 1].id, "in"});
+    return px::vn::scenario::WriteScenario(document);
+}
+
+px::vn::scenario::ScenarioNode Say(const std::string& id, const std::string& text) {
+    return {px::Uuid::FromName(id), "say", {{"textId", px::Variant(id)}, {"value", px::Variant(text)}}};
+}
+
+std::string SceneA(const bool moved) {
+    std::vector<px::vn::scenario::ScenarioNode> nodes;
+    if (moved) nodes = {Say("a-added-1", "added 1"), Say("a-added-2", "added 2")};
+    nodes.push_back(Say("a-before", "before"));
+    const std::string target = std::string(kSceneB) + "#@" + px::Uuid::FromName("b-sub-1").ToString();
+    nodes.push_back({px::Uuid::FromName("a-call"), "call", {{"target", px::Variant(target)}}});
+    nodes.push_back(Say("a-after", "after"));
+    return SceneText("a", nodes);
+}
+
+std::string SceneB() {
+    return SceneText("b", {Say("b-sub-1", "sub 1"), Say("b-sub-2", "sub 2"),
+                           {px::Uuid::FromName("b-return"), "return", {}}});
+}
+
+void WriteFile(const std::filesystem::path& path, const std::string& text) {
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << text;
 }
 
 }  // namespace
@@ -333,6 +381,47 @@ int main() {
     // 6. Rollback steps survive a quick-load only into the same program.
     Expect(px::progress::SameProgramLines(*original, *WalkProgram({})), "the same Story is the same program");
     Expect(!px::progress::SameProgramLines(*original, *updated), "an updated Story is another program");
+
+    // 7. A save inside a subroutine of another scene file, loaded after lines
+    // were added above the [call] in the caller's file: the frame finds its
+    // [call] by identity in the caller's file as it is now, and the [return]
+    // lands right after it.
+    {
+        const px::test::TempDirectory temp("save-resume-scenes");
+        vfs.MountDirectory(temp.path.string());
+        WriteFile(temp.path / kSceneA, SceneA(false));
+        WriteFile(temp.path / kSceneB, SceneB());
+        variables.Reset(false);
+        Expect(vm.LoadScript(std::string(kSceneA)) && dialogue.State().fullText == "before", "scene A starts");
+        vm.OnAdvance();
+        Expect(dialogue.State().fullText == "sub 1" && vm.CaptureState().scriptPath == kSceneB, "in scene B's subroutine");
+        auto inSub = save();
+        const std::string callId = px::Uuid::FromName("a-call").ToString();
+        Expect(inSub.vm.callStack.size() == 1 && inSub.vm.callStack[0].script == kSceneA &&
+                   inSub.vm.callStack[0].callSourceId == callId, "the frame into scene A names its [call]");
+
+        WriteFile(temp.path / kSceneA, SceneA(true));
+        const auto sceneB = vm.CompileScript(std::string(kSceneB));
+        const auto movedA = vm.CompileScript(std::string(kSceneA));
+        Expect(sceneB && movedA, "both scenes compile");
+        if (sceneB && movedA) {
+            const auto resume = px::progress::PlaceSaveInProgram(
+                *sceneB, inSub, [&vm](const std::string& script) { return vm.CompileScript(script); });
+            Expect(resume.kind == px::progress::SaveResumeKind::Exact, "the save in scene B loads exactly");
+            const int pc = inSub.vm.callStack.empty() ? 0 : inSub.vm.callStack[0].pc;
+            Expect(pc > 0 && pc <= static_cast<int>(movedA->code.size()) &&
+                       movedA->code[static_cast<std::size_t>(pc - 1)].opcode == px::vn::CommandOpcode::Call &&
+                       movedA->code[static_cast<std::size_t>(pc - 1)].sourceId == callId,
+                   "the frame returns after its [call] in scene A as it is now");
+            variables.Reset(false);
+            Expect(vm.RestoreCompiledState(inSub.vm, sceneB, 0), "restored in scene B");
+            dialogue.SetText("", "sub 1", 0, {}, {});
+            const auto shown = readOn();
+            Expect(shown.size() >= 2 && shown[shown.size() - 2] == "sub 2" && shown.back() == "after" &&
+                       vm.State() == px::vn::VMState::Finished,
+                   "the [return] lands after the [call] in the moved scene A");
+        }
+    }
 
     if (failures > 0) {
         std::cerr << failures << " check(s) failed\n";

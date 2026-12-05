@@ -40,6 +40,7 @@ export * from "./story-import-project.js";
 export * from "./story-macros.js";
 export * from "./story-variables.js";
 export * from "./story-project.js";
+export * from "./diagnostic-hints.js";
 export * from "./story-project-node.js";
 export * from "./story-syntax.js";
 export type * from "./types.js";

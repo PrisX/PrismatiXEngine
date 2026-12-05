@@ -855,6 +855,10 @@ void TestExplicitSaveMigrationChain() {
     source.anchor = {"document-old", "line-old", "operation-old"};
     source.scriptPath = "Content/Runtime/old.pxir";
     source.vm.scriptPath = source.scriptPath;
+    // Saved inside a subroutine: one frame returns into the script setScript
+    // replaces, one into another script file that stays.
+    source.vm.callStack = {{"Content/Runtime/old.pxir", 4, "call-old", "call-old"},
+                           {"Content/Scenario/side.pxscenario", 2, "call-side", "call-side"}};
     source.typedVariables["affection"] = px::vn::Value(std::int64_t{7});
     source.variables["affection"] = 7;
     source.routes.stack = {"old-hud"};
@@ -916,6 +920,10 @@ void TestExplicitSaveMigrationChain() {
                   *value.typedVariables.at("routeUnlocked").TryGet<bool>() &&
                   value.routes.stack == std::vector<std::string>{"hud"},
               "migration transforms state and stable anchor before adopting the new package identity");
+        Check(value.vm.callStack.size() == 2 && value.vm.callStack[0].script == "Content/Runtime/new.pxir" &&
+                  value.vm.callStack[0].callSourceId == "call-old" &&
+                  value.vm.callStack[1].script == "Content/Scenario/side.pxscenario",
+              "setScript moves the call frames of the old script to the new one, and no other");
     }
     Check(source.contentVersion == "chapter-1" &&
               source.anchor.operationId == "operation-old" &&

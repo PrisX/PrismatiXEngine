@@ -88,7 +88,8 @@ function toVscodeDiagnostic(diagnostic: CliDiagnostic): vscode.Diagnostic {
   const span = diagnostic.span;
   const range = span === undefined ? new vscode.Range(0, 0, 0, 0)
     : new vscode.Range(span.start.line - 1, span.start.column - 1, span.end.line - 1, span.end.column - 1);
-  const detail = diagnostic.hint ?? diagnostic.details;
+  // What to type (every diagnostic has a hint), then the particulars.
+  const detail = [diagnostic.hint, diagnostic.details].filter((part) => part !== undefined).join("\n") || undefined;
   const result = new vscode.Diagnostic(range, detail === undefined ? diagnostic.message : `${diagnostic.message}\n${detail}`,
     diagnostic.severity === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
   result.code = diagnostic.code;

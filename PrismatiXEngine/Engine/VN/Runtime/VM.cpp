@@ -147,6 +147,18 @@ bool VM::LoadProgram(const std::string& scriptPath) {
     return true;
 }
 
+std::shared_ptr<const Program> VM::CompileScript(const std::string& scriptPath) const {
+    const std::string path = Resolve(m_config.scriptDir, scriptPath);
+    if (!path.ends_with(".pxscenario")) return {};
+    const auto text = m_vfs.ReadText(path);
+    if (!text) return {};
+    auto document = scenario::ParseScenario(*text, path);
+    if (!document) return {};
+    auto program = scenario::CompileScenario(document.Value(), *m_registry);
+    if (!program.errors.empty()) return {};
+    return std::make_shared<const Program>(std::move(program));
+}
+
 bool VM::LoadScript(const std::string& scriptPath) {
     m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();
@@ -319,9 +331,11 @@ VMRuntimeState VM::CaptureState() const {
     const auto& locals = m_vars.LocalFrames();
     for (std::size_t index = 0; index < m_callStack.size(); ++index) {
         const auto& frame = m_callStack[index];
-        VMCallFrameState saved{frame.script, frame.pc};
-        // The [call] it returns after, by its stable identity.
-        if (frame.script == m_scriptPath && frame.pc > 0 && frame.pc <= static_cast<int>(m_program->code.size())) {
+        VMCallFrameState saved{frame.script, frame.pc, frame.callSourceId, frame.callOperationId};
+        // The [call] it returns after, by its stable identity (found here for
+        // a frame restored from a save made before frames kept it).
+        if (saved.callSourceId.empty() && frame.script == m_scriptPath && frame.pc > 0 &&
+            frame.pc <= static_cast<int>(m_program->code.size())) {
             const Command& call = m_program->code[static_cast<std::size_t>(frame.pc - 1)];
             if (call.opcode == CommandOpcode::Call) {
                 saved.callSourceId = call.sourceId;
@@ -377,7 +391,8 @@ bool VM::RestoreCompiledState(const VMRuntimeState& state,
     m_callStack.reserve(state.callStack.size());
     std::vector<VariantObject> localFrames;
     for (const auto& frame : state.callStack) {
-        m_callStack.push_back({frame.script, frame.pc, frame.result, frame.resultType, frame.resultScope});
+        m_callStack.push_back({frame.script, frame.pc, frame.result, frame.resultType, frame.resultScope,
+                               frame.callSourceId, frame.callOperationId});
         VariantObject locals;
         for (const auto& [name, value] : frame.locals) locals.emplace(name, value.Clone());
         localFrames.push_back(std::move(locals));
@@ -656,8 +671,8 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
                     locals.insert_or_assign(name, value.TakeValue());
                 }
             }
-            m_callStack.push_back(CallFrame{m_scriptPath, m_pc + 1, cmd.Get("result"),
-                                            cmd.Get("resultType"), cmd.Get("resultScope")});
+            m_callStack.push_back(CallFrame{m_scriptPath, m_pc + 1, cmd.Get("result"), cmd.Get("resultType"),
+                                            cmd.Get("resultScope"), cmd.sourceId, cmd.operationId});
             m_vars.PushLocals(std::move(locals));
             if (m_program->branch[static_cast<std::size_t>(m_pc)] >= 0) {
                 m_pc = m_program->branch[static_cast<std::size_t>(m_pc)];

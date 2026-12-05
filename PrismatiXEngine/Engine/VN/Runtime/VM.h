@@ -303,6 +303,11 @@ public:
     }
 
     bool LoadScript(const std::string& scriptPath);
+    // The script a [call] across files or its [return] would load, compiled
+    // the same way but not run; none when it cannot be read or has errors. A
+    // save placed after an update finds its frames' [call]s in it
+    // (progress::PlaceSaveInProgram).
+    [[nodiscard]] std::shared_ptr<const Program> CompileScript(const std::string& scriptPath) const;
     bool LoadScenarioText(std::string_view text, const std::string& scriptPath);
     bool LoadCompiledProgram(Program program, const std::string& scriptPath);
     // Shares an immutable compiled program instead of copying it; a program
@@ -583,6 +588,10 @@ private:
         std::string result{};
         std::string resultType{};
         std::string resultScope{};
+        // The [call]'s stable identity, saved with the frame (VMCallFrameState):
+        // known here even when the [call] is in another script than the one running.
+        std::string callSourceId{};
+        std::string callOperationId{};
     };
     // A [call] with arguments: they become the callee's locals; the label it
     // goes to supplies defaults for the parameters left out.

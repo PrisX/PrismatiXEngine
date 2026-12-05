@@ -246,21 +246,34 @@ interface MiniReport {
   approximated: Record<string, {at: string[]}>;
   untranslated: {blocks: {kind: string; at: string}[]};
   unsupported: Record<string, unknown>;
+  renamed?: Record<string, string>;
+  translations?: Record<string, {translatedLines: number}>;
 }
 
-/** Imports one script.rpy into a new project: its Story (without the identity marker), report, and whether it validates. */
-async function importScript(script: string): Promise<{story: string; report: MiniReport; validated: {exitCode: number; output: string}}> {
+/**
+ * Imports one script.rpy (and any other game files) into a new project: its
+ * Story in a locale (without comments and the identity marker), report, and
+ * whether it validates.
+ */
+async function importScript(script: string, options: {files?: Record<string, string>; config?: unknown; locale?: string} = {}):
+  Promise<{story: string; report: MiniReport; validated: {exitCode: number; output: string}}> {
   const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
   try {
     const game = join(root, "source", "game");
     await mkdir(game, {recursive: true});
     await writeFile(join(game, "script.rpy"), script);
+    for (const [path, text] of Object.entries(options.files ?? {})) {
+      await mkdir(dirname(join(game, path)), {recursive: true});
+      await writeFile(join(game, path), text);
+    }
     const target = join(root, "project");
     await mkdir(target, {recursive: true});
     await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "Mini", id: "mini",
       defaultLocale: "en-US", resolution: {width: 1280, height: 720}}));
+    if (options.config !== undefined) await writeFile(join(target, "renpy-import.json"), JSON.stringify(options.config));
     await importRenpy({game, project: target});
-    const story = (await read(target, "Story/en-US/script.pxstory")).split("\n").filter((line) => !line.startsWith(";")).join("\n");
+    const story = (await read(target, `Story/${options.locale ?? "en-US"}/script.pxstory`)).split("\n")
+      .filter((line) => !line.startsWith(";")).join("\n");
     const report = JSON.parse(await read(target, "docs/conversion-report.json")) as MiniReport;
     const result = await runCommand(["validate", "--json"], {cwd: target});
     return {story, report, validated: {exitCode: result.exitCode, output: result.stdout + result.stderr}};
@@ -428,6 +441,188 @@ test("import renpy: a parameter renamed after a game variable keeps its own type
   assert.match(story, /^\[call scale r_=1\.5\]$/mu);
   assert.match(story, /^\[var who=""\]$/mu, "the game variable does not take the parameter's default");
   assert.match(story, /^\[var r=0\]$/mu);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: Python's not binds looser than comparisons and tighter than and/or (review 11, item 1)", async () => {
+  const names = (name: string) => ({name});
+  const x = {kind: "variable", name: "x"} as const;
+  const one = {kind: "literal", value: 1} as const;
+  assert.deepEqual(parseForeignExpression("not x == 1", "python", names),
+    {kind: "unary", op: "not", operand: {kind: "binary", op: "==", left: x, right: one}});
+  assert.deepEqual(parseForeignExpression("not x and y", "python", names),
+    {kind: "binary", op: "and", left: {kind: "unary", op: "not", operand: x}, right: {kind: "variable", name: "y"}});
+  assert.deepEqual(parseForeignExpression("x or y and not z", "python", names), {kind: "binary", op: "or", left: x,
+    right: {kind: "binary", op: "and", left: {kind: "variable", name: "y"}, right: {kind: "unary", op: "not", operand: {kind: "variable", name: "z"}}}});
+  // TJS `!` still binds to its operand alone.
+  const tjs = parseForeignExpression("!x == 1", "tjs", names);
+  assert.equal(tjs.kind === "binary" ? tjs.op : "", "==");
+  const {story, validated} = await importScript([
+    "default x = 1",
+    "default seen = False",
+    "label start:",
+    "    if not x == 1 and not seen:",
+    "        \"Never.\"",
+    "    return",
+    ""].join("\n"));
+  assert.match(story, /^\[if !\(x == 1\) && !seen\]$/mu);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: parameters and returned values are typed per label (review 11, item 2)", async () => {
+  const {story, report, validated} = await importScript([
+    "default price = 0",
+    "default res = \"\"",
+    "label start:",
+    "    call twice(5)",
+    "    $ price = _return",
+    "    call echo(\"five\")",
+    "    $ res = _return",
+    "    jump later",
+    "label later:",
+    "    $ res = _return",
+    "    return",
+    "label twice(n=1):",
+    "    return n * 2",
+    "label echo(n=\"x\"):",
+    "    return n",
+    "label mixed(n=1):",
+    "    return n * 2",
+    "label other:",
+    "    call mixed(\"x\")",
+    "    return",
+    ""].join("\n"));
+  assert.match(story, /^\*twice n=1$/mu);
+  assert.match(story, /^\*echo n="x"$/mu);
+  assert.match(story, /^\[call twice n=5\]\n\[set price = _return\]$/mu);
+  assert.match(story, /^\[call echo n="five"\]\n\[set res = _return_text\]$/mu);
+  assert.match(story, /^\[set _return_text = n\]$/mu);
+  // Where it cannot be told which label returned: _return, reported.
+  assert.deepEqual(report.approximated["return.unknown"]?.at, ["script.rpy:10"]);
+  // Called with text: n * 2 would not compile, so it stays untranslated, with why.
+  assert.ok(report.untranslated.blocks.some((block) => block.kind === "return" && block.at === "script.rpy:17"),
+    JSON.stringify(report.untranslated.blocks));
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: parameters without a literal default are passed; a default Story cannot compute leaves the call untranslated (review 11, item 3)", async () => {
+  const {story, report, validated} = await importScript([
+    "default bonus = 3",
+    "default items = []",
+    "label start:",
+    "    call needs(1)",
+    "    call needs(2, b=5, c=7)",
+    "    call needs",
+    "    call bag",
+    "    call pace(0.5)",
+    "    return",
+    "label pace(rate):",
+    "    \"[rate]\"",
+    "    return",
+    "label needs(a, b=2, c=bonus + 1):",
+    "    \"[a] [b] [c]\"",
+    "    return",
+    "label bag(stuff=[]):",
+    "    return",
+    ""].join("\n"));
+  assert.match(story, /^\*needs a=0 b=2 c=0$/mu);
+  assert.match(story, /^\[call needs a=1 c=bonus \+ 1\]$/mu);
+  assert.match(story, /^\[call needs a=2 b=5 c=7\]$/mu);
+  assert.match(story, /^\[call needs c=bonus \+ 1\]$/mu);
+  assert.deepEqual(report.approximated["call.missingValue"]?.at, ["script.rpy:6"]);
+  assert.ok(report.untranslated.blocks.some((block) => block.kind === "call" && block.at === "script.rpy:7"),
+    JSON.stringify(report.untranslated.blocks));
+  assert.doesNotMatch(story, /^\[call bag/mu);
+  // A number parameter starts as 0.0, which Story reads as a number.
+  assert.match(story, /^\*pace rate=0\.0$/mu);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: a called label first in its file, and a called start, validate (review 11, item 4)", async () => {
+  const first = await importScript([
+    "label helper:",
+    "    \"Help.\"",
+    "    return",
+    "label start:",
+    "    call helper",
+    "    return",
+    ""].join("\n"));
+  assert.match(first.story, /^\[jump start\]\n\[end\]\n\*helper$/mu);
+  assert.equal(first.validated.exitCode, 0, first.validated.output);
+  const start = await importScript([
+    "label start:",
+    "    \"Hi.\"",
+    "    return 1",
+    "label again:",
+    "    call start",
+    "    return",
+    ""].join("\n"));
+  assert.match(start.story, /^\[call start\]\n\[end\]\n(?:\[end\]\n)?\*start$/mu);
+  assert.equal(start.validated.exitCode, 0, start.validated.output);
+});
+
+test("import renpy: labels Story reads as one name, and a label defined twice, get names of their own (review 11, item 5)", async () => {
+  const {story, report, validated} = await importScript([
+    "default ＨＰ = 5",
+    "label start:",
+    "    $ HP += 1",
+    "    jump ｓｔａｒｔ２",
+    "label start2:",
+    "    \"ASCII.\"",
+    "    return",
+    "label ｓｔａｒｔ２:",
+    "    \"Wide.\"",
+    "    jump start2",
+    "label start2:",
+    "    \"Again.\"",
+    "    return",
+    ""].join("\n"));
+  assert.match(story, /^\[jump start2-2\]\n\*start2\nASCII\.$/mu);
+  assert.match(story, /^\*start2-2\nWide\.\n\[jump start2\]\n\*start2-3\nAgain\.$/mu);
+  assert.deepEqual(report.renamed, {"script.rpy:8*ｓｔａｒｔ２": "start2-2", "script.rpy:11*start2": "start2-3"});
+  assert.deepEqual(report.approximated["label.sameStoryName"]?.at, ["script.rpy:8"]);
+  assert.deepEqual(report.approximated["label.duplicate"]?.at, ["script.rpy:11"]);
+  assert.deepEqual(report.approximated["variable.sameStoryName"]?.at, ["script.rpy:1", "script.rpy:3"]);
+  assert.doesNotMatch(story, /pxscene|pxchoice/u);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: tl/ translation ids in any script are read (review 11, item 6)", async () => {
+  const {story, report, validated} = await importScript([
+    "define 葵 = Character(\"葵\")",
+    "label start:",
+    "    jump 公園",
+    "label 公園:",
+    "    葵 \"公園です。\"",
+    "    return",
+    ""].join("\n"), {config: {format: "PrismatiXRenpyImport", schemaRevision: 1, languages: {english: "ja-JP"}}, locale: "ja-JP",
+    files: {"tl/english/script.rpy": ["# game/script.rpy:5", "translate english 公園_5e6f7a8b:", "", "    # 葵 \"公園です。\"",
+      "    葵 \"It's the park.\"", ""].join("\n")}});
+  assert.match(story, /^@葵 It's the park\.$/mu);
+  assert.equal(report.translations?.["ja-JP"]?.translatedLines, 1);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import renpy: a label inside a called label's lines sees its parameters; one reached by a jump that reads them is reported (review 11, item 7)", async () => {
+  const {story, report, validated} = await importScript([
+    "default who = \"global\"",
+    "label start:",
+    "    call greet(\"Bob\")",
+    "    call farewell",
+    "    return",
+    "label greet(who=\"nobody\"):",
+    "    \"Hi [who].\"",
+    "    jump .more",
+    "label .more:",
+    "    \"Still [who].\"",
+    "    jump farewell",
+    "label farewell:",
+    "    \"Bye [who].\"",
+    "    return",
+    ""].join("\n"));
+  assert.match(story, /^\*greet\.more\nStill \{who_\}\.\n\[call farewell\]\n\[return\]\n\[end\]$/mu);
+  assert.match(story, /^\*farewell\nBye \{who\}\.$/mu);
+  assert.deepEqual(report.approximated["label.dynamicParameter"]?.at, ["script.rpy:11"]);
   assert.equal(validated.exitCode, 0, validated.output);
 });
 

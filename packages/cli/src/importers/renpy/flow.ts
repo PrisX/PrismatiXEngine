@@ -1,23 +1,13 @@
+import {solveFlow} from "../foreign/flow.js";
+import {labelParameters, type LabelParameter} from "./labels.js";
 import {readString, type RpyNode} from "./parser.js";
 
 /**
  * Where Ren'Py's labels lead, read before converting: which ones Story must
- * run as subroutines. Story enters a subroutine only by `[call]` and leaves
- * it only by `[return]`; its lines run from its label to its first
- * `[return]` outside an `[if]`, loop or choice, and labels before that are
- * inside it. Ren'Py may `jump` into a label it also calls, `jump` out of a
- * called label (its `return` then returns from the call) and run on from one
- * label into the next.
- *
- * A label is called, has parameters or returns a value: it is a subroutine.
- * A label one of those goes on to (by `jump` or by running into it) runs
- * inside the same call. When it comes right after that subroutine's labels
- * in its file and nothing else goes to it, it stays a plain label inside the
- * subroutine: jumps between them are `[jump]`s, so a hub that menus jump
- * away from and back to loops without growing the call stack. Otherwise it
- * is a subroutine too, and the converter writes a jump to (or running into)
- * it as `[call label]` `[return]` `[end]`: the label runs, and its `return`
- * then returns from wherever the jump was, as in Ren'Py.
+ * run as subroutines (laid out by foreign/flow.ts solveFlow). A label that
+ * is called, has parameters or returns a value is a subroutine; the labels
+ * it goes on to run inside its call, so a hub that menus jump away from and
+ * back to loops by `[jump]` without growing the call stack.
  */
 export interface RenpyFlow {
   /** Labels Story runs as subroutines (entered by `[call]`). */
@@ -26,36 +16,14 @@ export interface RenpyFlow {
   readonly regions: ReadonlyMap<string, string>;
   /** Labels inside another label's block (`menu name:`, nested `label`) -> the top-level label holding them. */
   readonly inner: ReadonlyMap<string, string>;
-  /** Each label's parameter names as written, in order. */
-  readonly parameters: ReadonlyMap<string, readonly string[]>;
+  /** Each label's parameters, in order. */
+  readonly parameters: ReadonlyMap<string, readonly LabelParameter[]>;
 }
 
 const name = "[\\p{ID_Continue}.]+";
 const labelPattern = new RegExp(`^label\\s+(${name})\\s*(\\((.*)\\))?\\s*(?:hide\\s*)?:$`, "su");
 const menuLabelPattern = new RegExp(`^menu\\s+(${name})\\s*(?:\\(.*\\))?\\s*:$`, "su");
 const transferPattern = new RegExp(`^(jump|call)\\s+(${name})(?:\\s*\\(|\\s+from\\s|\\s*$)`, "u");
-
-/** The parameter names of `a, b=1, c="x"` (top-level commas). */
-function parameterNames(source: string): string[] {
-  const names: string[] = [];
-  let depth = 0;
-  let quote = "";
-  let current = "";
-  for (const character of `${source},`) {
-    if (quote !== "") { if (character === quote) quote = ""; current += character; continue; }
-    if (character === "\"" || character === "'") quote = character;
-    else if ("([{".includes(character)) depth += 1;
-    else if (")]}".includes(character)) depth -= 1;
-    else if (character === "," && depth === 0) {
-      const parameter = /^\s*\**([\p{ID_Start}_][\p{ID_Continue}]*)/u.exec(current)?.[1];
-      if (parameter !== undefined) names.push(parameter);
-      current = "";
-      continue;
-    }
-    current += character;
-  }
-  return names;
-}
 
 /** A menu's options: the `"caption" [if cond]:` items with a block. */
 function menuOptions(menu: RpyNode): {readonly node: RpyNode; readonly conditional: boolean}[] {
@@ -106,7 +74,7 @@ interface LabelInfo {
 }
 
 export function renpyFlow(files: readonly {readonly nodes: readonly RpyNode[]}[]): RenpyFlow {
-  const parameters = new Map<string, string[]>();
+  const parameters = new Map<string, LabelParameter[]>();
   const inner = new Map<string, string>();
   const infos = new Map<string, LabelInfo>();
   const order: LabelInfo[][] = [];
@@ -124,7 +92,7 @@ export function renpyFlow(files: readonly {readonly nodes: readonly RpyNode[]}[]
       const label = match[1]!.startsWith(".") ? `${global}${match[1]}` : match[1]!;
       if (!match[1]!.includes(".")) global = match[1]!;
       if (match[3] !== undefined) {
-        parameters.set(label, parameterNames(match[3]));
+        if (!parameters.has(label)) parameters.set(label, labelParameters(match[3]));
         entries.add(label);
       }
       const info: LabelInfo = {name: label, targets: new Set(), topTargets: new Set(),
@@ -170,53 +138,7 @@ export function renpyFlow(files: readonly {readonly nodes: readonly RpyNode[]}[]
     info.targets.add(target);
     if (jump.top) info.topTargets.add(target);
   }
-
-  // Every label a subroutine goes on to runs inside a call.
-  const inCall = new Set([...entries].filter((label) => infos.has(label)));
-  const pending = [...inCall];
-  while (pending.length > 0) {
-    const info = infos.get(pending.pop()!)!;
-    for (const target of [...info.targets, ...info.next === undefined ? [] : [info.next]])
-      if (!inCall.has(target) && infos.has(target)) {
-        inCall.add(target);
-        pending.push(target);
-      }
-  }
-  // Who goes to each label: by jump, or by running into it.
-  const comers = new Map<string, Set<string>>();
-  for (const info of infos.values())
-    for (const target of [...info.targets, ...info.next === undefined ? [] : [info.next]]) {
-      let set = comers.get(target);
-      if (set === undefined) comers.set(target, set = new Set());
-      set.add(info.name);
-    }
-
-  // Lay the labels out as Story will: a subroutine's lines go on through
-  // the labels after it until a [return] ends them. A label inside a call
-  // stays plain when it lies within the lines of the one subroutine every
-  // jump to it comes from; otherwise it becomes a subroutine of its own.
-  const subroutines = new Set(entries);
-  let regions = new Map<string, string>();
-  // Subroutines only grow, so this settles.
-  for (let before = -1; subroutines.size !== before;) {
-    before = subroutines.size;
-    regions = new Map();
-    for (const labels of order) {
-      let region: string | undefined;
-      let open = false;
-      for (const info of labels) {
-        if (subroutines.has(info.name)) region = info.name;
-        else if (!inCall.has(info.name)) region = undefined;
-        else if (region === undefined || !open) { subroutines.add(info.name); region = info.name; }
-        if (region !== undefined) regions.set(info.name, region);
-        open = region !== undefined && !info.closes &&
-          [...info.topTargets].every((target) => target === region || !subroutines.has(target));
-      }
-    }
-    for (const [label, region] of regions) {
-      if (label === region) continue;
-      if ([...comers.get(label) ?? []].some((from) => regions.get(from) !== region)) subroutines.add(label);
-    }
-  }
+  const {subroutines, regions} = solveFlow(order, entries);
   return {subroutines, regions, inner, parameters};
 }
+

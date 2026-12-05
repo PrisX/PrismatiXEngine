@@ -1,5 +1,6 @@
 import {compileStory, parseStory} from "./story.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
+import {authorDiagnostics} from "./diagnostic-hints.js";
 import {normalizeStoryName} from "./story-names.js";
 import {applyStoryIdentityMap, storyRequiresIdentityMap,
   synchronizeStoryIdentityMap} from "./story-external-identity.js";
@@ -893,6 +894,19 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
     }
   }
 
+  // The built game's names for scenes and labels, as the author wrote them;
+  // worked out only when a diagnostic holds one.
+  let names: Map<string, string> | undefined;
+  const authorNames = {get(name: string): string | undefined {
+    if (names === undefined) {
+      names = new Map<string, string>();
+      for (const [sceneId, scene] of scenesById) {
+        names.set(sceneEntryTarget(sceneId), `scene=${sceneId}`);
+        for (const label of scene.labels) names.set(sceneLabelTarget(sceneId, label), label);
+      }
+    }
+    return names.get(name);
+  }};
   const entryScene = scenesById.get(context.storyIndex.entryScene);
   if (entryScene === undefined) {
     diagnostics.push(issue("PXSTORY1306", `Story entryScene is unavailable: ${context.storyIndex.entryScene}`,
@@ -1003,7 +1017,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
         const rewritten = rewriteScene(scene, document, scenesById,
           duplicateLabels, sceneDiagnostics, sceneOrder.get(descriptor.id));
         compiled = compileStory(rewritten.document, {
-          documentId: descriptor.identityNamespace ?? `${documentId}:${descriptor.id}`,
+          documentId: descriptor.identityNamespace ?? `${documentId}:${descriptor.id}`, authorNames,
           locale: context.locale,
           ...(context.committedRevision === undefined ? {} : {committedRevision: context.committedRevision}),
           ...(context.characters === undefined ? {} : {characters: context.characters}),
@@ -1062,6 +1076,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
     }
   }
 
+  diagnostics.splice(0, diagnostics.length, ...authorDiagnostics(diagnostics, authorNames));
   if (diagnostics.some((diagnostic) => diagnostic.severity === "error") || entryScene === undefined) {
     return {resourceDependencies: [...resourceDependencies].sort(),
       resourceLocations: [...resourceLocations].map(([source, span]) => ({source, span})),

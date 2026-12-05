@@ -1485,10 +1485,12 @@ copied to `Assets/KAG` with the game's folder layout and short Story names.
 - **Converts**: text with `[r]`, `[l]`, `[p]`, `[cm]`, `[er]`, `[ruby]`,
   `[font]` (size, colour, bold, italic), `[emb]` of a variable, `[nowait]`;
   labels (`*label|title` adds `[chapter title]`); `jump`/`call`/`return`;
-  `link`...`endlink` and `button` followed by `[s]` as a `[choice]` (a link's
-  `exp` is the option's body, run before the jump; its `cond`, and the
-  `[if]`/`[elsif]`/`[else]` branch it sits in, hide the option); text right
-  after `[l]` goes on in the line after a `[w]`;
+  `link`...`endlink`, `button` and TyranoScript's `glink` followed by `[s]`
+  as a `[choice]` (a link's `exp` is the option's body, run before the jump;
+  its `cond`, and the `[if]`/`[elsif]`/`[else]` branch it sits in, hide the
+  option; `[cm]`, `[er]` and `[ct]` erase the links collected so far);
+  TyranoScript `#name` lines name the speaker until the next `#` line (`#`
+  alone is narration); text right after `[l]` goes on in the line after a `[w]`;
   `if`/`elsif`/`else`/`endif`, `ignore` and `cond=` on any tag (on `[jump]`,
   `[call]`, `[return]` and `[s]` too; a `[s]` its `cond=` skips leaves its
   links for the next one); `eval`
@@ -1512,14 +1514,19 @@ copied to `Assets/KAG` with the game's folder layout and short Story names.
 - **Approximated** (listed in the report with locations): text after an
   `[l]` and a command goes on in the message as an `[extend]` line, and text
   after an `[endif]` that only some branches left after an `[l]` starts a new
-  message; a `[s]` whose links are all hidden by `cond=` ends the story
-  (KAG waits for good); a link's `[if]` branch is tested when the choice
+  message; a `[s]` whose links are all hidden by `cond=`, or all go to labels
+  that do not exist, ends the story (KAG waits for good); labels a called
+  label jumps on to run inside its call, as for Ren'Py below (a `[jump]` into
+  a label that is also called calls it and returns); `void` and `null` are
+  the empty value of the variable's type; a link's `[if]` branch is tested when the choice
   shows, so an `[eval]` between the link and its `[s]` is listed; a scroll transition is a wipe; a move along
   several points goes to the last one; left-centre and right-centre positions
   use the nearest slot; `xchgbgm` fades in; `tf.` variables are saved.
 - **Left for you**: `[iscript]` blocks, conditions and assignments that are not
-  simple TJS, tags with `&expression` attributes and unknown tags stay as
-  `; KAG` comments with file and line. Media in formats the Player cannot read
+  simple TJS (`=== void` too), tags with `&expression` attributes and unknown
+  tags stay as `; KAG` comments with file and line; after a `[jump]` the
+  importer cannot follow (`target=&...`, a label that does not exist) the
+  story stops with `[end]`. Media in formats the Player cannot read
   (`.tlg`, `.mid`, ...) are listed with their count: convert them under the
   same name and import again. Missing files are listed too.
 
@@ -1537,9 +1544,15 @@ audio the scripts use are copied to `Assets/RenPy`.
 
 - **Converts**: `label` (local labels too, names in any script), `jump`,
   `call` with arguments (by name or position), `return` (a returned value
-  goes to `_return`); a label with parameters is a subroutine whose
-  parameters are its own (renamed with `_` when a game variable has the
-  name); `menu` with captions and `if` conditions, each option's block
+  goes to `_return`; labels returning text, numbers and true/false keep
+  them in `_return`, `_return_text`, `_return_number` and `_return_flag`,
+  and a line after a call reads the one that label gives); a label with
+  parameters is a subroutine whose parameters are its own, typed per label
+  (renamed with `_` when a game variable has the name; one without a default
+  starts empty, and a default that is not a literal is passed by each call
+  that leaves it out); a label inside a called label's lines sees its
+  parameters; labels whose names Story reads as one (`ｓｔａｒｔ２`,
+  `start2`) or defined twice get names of their own, listed under `renamed`; `menu` with captions and `if` conditions, each option's block
   indented under it as its body (a closing `jump` becomes its `-> label`;
   `menu name:` is a label jumps may go to; a menu with no option goes on
   past it, as in Ren'Py);
@@ -1569,8 +1582,10 @@ audio the scripts use are copied to `Assets/RenPy`.
   `[jump]`; otherwise a `jump` into a label that is also called, out of a
   called label, or running into one, calls it and then returns (as Ren'Py's
   `return` does; more than 256 such jumps in a row without a return stop the
-  story); `None` is the empty value of the variable's type (`0`, `""`,
-  `false`), which tests false as `None` does; a menu with no option to show
+  story); a label reached that way which reads a parameter of the called
+  label (Ren'Py keeps them while the call lasts) is listed; `None` is the
+  empty value of the variable's type (`0`, `""`, `false`), which tests
+  false as `None` does; a menu with no option to show
   shows its caption as a line; `{nw}` in the middle of a line goes on once the whole line has
   shown; `fade`, `pixellate`, moves and slides are crossfades or wipes;
   `queue` plays at once; say attributes of a character not on screen are left
@@ -1582,13 +1597,15 @@ audio the scripts use are copied to `Assets/RenPy`.
   `; RENPY UNTRANSLATED` comments with file and lines, and so does an
   assignment that would compile but mean something else (`x = a or b`, which
   picks a value in Python, or a value of another type than the variable's),
-  a comparison with `None` (`if x is None:`, written as false), and a `jump`
-  into the middle of a called label (to a `menu name:` inside it) from
-  outside its call.
+  a comparison with `None` (`if x is None:`, written as false), a `call`
+  that leaves out a parameter whose default Story cannot work out, and a
+  `jump` into the middle of a called label (to a `menu name:` inside it)
+  from outside its call.
   `pause` without a time is `[wait]`.
 
 Both importers write `docs/conversion-report.json`: converted lines by kind,
-approximations and untranslated blocks with their locations, unsupported
+approximations and untranslated blocks with their locations (each block with
+the `reason` it stays untranslated), unsupported
 commands, missing media and media to convert. Their settings live in
 `kag-import.json` or `renpy-import.json` beside `prismatix.json` (or
 `--config <file>`). The imported project passes `prismatix validate`; a

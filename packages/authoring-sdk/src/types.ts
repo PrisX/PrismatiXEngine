@@ -462,6 +462,11 @@ export interface GameInputAction {
 
 export interface StoryCompileContext {
   readonly documentId: string;
+  /**
+   * For a project build: what the author wrote for a name the build made
+   * up (a scene's renamed labels), so no diagnostic shows a made-up name.
+   */
+  readonly authorNames?: {get(name: string): string | undefined};
   readonly committedRevision?: number;
   readonly locale?: string;
   readonly characters?: readonly CharacterDocument[];

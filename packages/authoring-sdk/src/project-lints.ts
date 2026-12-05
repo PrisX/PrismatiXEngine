@@ -134,6 +134,8 @@ export function unsetVariableWarnings(input: UnsetVariableLintInput): AuthoringD
   for (const {runtimeIr, sourceMap} of input.programs) for (const operation of runtimeIr.operations) {
     const args = operation.arguments ?? {};
     if (operation.kind === "setVariable" && typeof args.name === "string") written.add(args.name);
+    // [call shop -> 結果] sets 結果 to what the subroutine's [return] gives.
+    else if (operation.kind === "callFragment" && typeof args.result === "string") written.add(args.result);
     else if (operation.kind === "ui" && args.operation === "input" && typeof args.variable === "string")
       written.add(args.variable);
     const reads = new Set<string>();

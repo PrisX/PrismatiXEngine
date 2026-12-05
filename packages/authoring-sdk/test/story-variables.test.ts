@@ -33,6 +33,9 @@ test("[var] declares a typed variable that [set], [add] and [if] can use", () =>
     ["PXSTORY1123"]);
   assert.deepEqual(compile("[var affection=0]\n[set affection=true]\n", false).diagnostics
     .map(({code}) => code), ["PXSTORY1123"]);
+  // A default written with a decimal point is a number, for a parameter too.
+  assert.deepEqual(compile("[var speed=1.0]\n[set speed=1.5]\n").diagnostics, []);
+  assert.deepEqual(compile("[call scale r=1.5]\n[end]\n*scale r=0.0\n[return]\n").diagnostics.map(({code}) => code), []);
 });
 
 test("malformed and conflicting declarations are errors", () => {

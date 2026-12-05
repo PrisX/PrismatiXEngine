@@ -590,8 +590,11 @@ export function readStoryChoiceOption(trimmed: string):
     return {error: "-> needs the label to go to after it",
       hint: `- ${text} -> label, or - ${text} (without ->) to go on after the choice`};
   const restStart = bodyStart + arrow + 2 + after.length - rest.length;
-  // `if` starts the condition, which runs to the end of the line.
-  const condition = /(?:^|\s)if\s+(\S.*)$/u.exec(rest);
+  // `if` starts the condition, which runs to the end of the line. A label
+  // may be named if: in `-> if if <condition>` the first one is the label.
+  const first = /(?:^|\s)if\s+(\S.*)$/u.exec(rest);
+  const second = first?.index === 0 ? /\sif\s+(\S.*)$/u.exec(rest.slice(2)) : null;
+  const condition = second === null ? first : Object.assign([second[0], second[1]!], {index: second.index + 2});
   const target = condition === null ? rest : rest.slice(0, condition.index).trimEnd();
   const tokenized = tokenizeStoryCommand(target);
   if (tokenized.error !== undefined) return {error: tokenized.error};

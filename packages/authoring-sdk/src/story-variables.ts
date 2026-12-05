@@ -86,7 +86,9 @@ export function storyVariableDeclaration(node: StoryNode,
   let value = variable.value as JsonPrimitive;
   // An explicit string type keeps an unquoted default as written.
   if (type === "string" && typeof value !== "string") value = variable.raw;
-  const resolvedType = (type ?? inferredType(value)) as GameVariable["type"];
+  // A default written with a decimal point (`1.0`) is a number, not an integer.
+  const decimal = typeof value === "number" && /^[+-]?\d*\.\d*(?:[eE][+-]?\d+)?$/u.test(variable.raw.trim());
+  const resolvedType = (type ?? (decimal ? "number" : inferredType(value))) as GameVariable["type"];
   const matches = resolvedType === "integer" ? typeof value === "number" && Number.isSafeInteger(value)
     : resolvedType === "number" ? typeof value === "number" && Number.isFinite(value)
       : typeof value === resolvedType;

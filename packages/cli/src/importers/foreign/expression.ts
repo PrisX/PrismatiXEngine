@@ -31,6 +31,19 @@ export type NameMapper = (name: string) => {readonly name: string} | {readonly e
 
 export class ExpressionError extends Error {}
 
+/**
+ * A name that lives in one subroutine (a label parameter): typed on its own,
+ * apart from game variables and other subroutines' parameters of the same
+ * name, and written as the name alone.
+ */
+export function scopedName(name: string, scope: string): string { return `${name}\u0001${scope}`; }
+
+/** How a (possibly scoped) name is written in Story. */
+export function writtenName(name: string): string {
+  const index = name.indexOf("\u0001");
+  return index < 0 ? name : name.slice(0, index);
+}
+
 interface Token {
   readonly kind: "name" | "number" | "string" | "op" | "(" | ")" | "end";
   readonly text: string;
@@ -134,10 +147,13 @@ class Parser {
     return op;
   }
 
-  private node(op: BinaryOp, left: ExpressionNode, right: ExpressionNode): ExpressionNode {
+  private node(op: BinaryOp, left: ExpressionNode, right: ExpressionNode, strict = false): ExpressionNode {
+    const empty = [left, right].some((side) => side.kind === "literal" && side.value === null);
     // Python's None is no value Story has: `x is None` would become `x == 0`.
-    if (this.dialect === "python" && [left, right].some((side) => side.kind === "literal" && side.value === null))
-      throw new ExpressionError("uses None, which has no Story equivalent");
+    if (this.dialect === "python" && empty) throw new ExpressionError("uses None, which has no Story equivalent");
+    // TJS `=== void` asks whether a variable was ever set, which Story cannot
+    // tell; `== void` is true for 0 and "" as well, which Story can.
+    if (strict && empty) throw new ExpressionError("asks with === whether a variable was ever set (void or null), which Story cannot tell");
     return {kind: "binary", op, left, right};
   }
 
@@ -147,9 +163,10 @@ class Parser {
       const token = this.tokens[this.index]!;
       const found = this.operator(token);
       if (found === undefined || this.rank(found) < minimum) return left;
+      const strict = token.text === "===" || token.text === "!==";
       const op = this.take(token, found);
       const right = this.binary(this.rank(op) + 1);
-      if (this.dialect !== "python" || !comparisons.has(op)) { left = this.node(op, left, right); continue; }
+      if (this.dialect !== "python" || !comparisons.has(op)) { left = this.node(op, left, right, strict); continue; }
       // Python chains comparisons: `1 < x < 5` is `1 < x and x < 5` (the
       // middle operand is read once there; here it has no side effects,
       // since calls are refused).
@@ -170,9 +187,15 @@ class Parser {
 
   private unary(): ExpressionNode {
     const token = this.tokens[this.index]!;
-    if ((token.kind === "op" && token.text === "!") || (this.dialect === "python" && token.kind === "name" && token.text === "not")) {
+    if (token.kind === "op" && token.text === "!") {
       this.index += 1;
       return {kind: "unary", op: "not", operand: this.unary()};
+    }
+    // Python's `not` binds looser than comparisons: `not a == b` is `not (a == b)`
+    // (and tighter than `and`/`or`: `not a and b` is `(not a) and b`).
+    if (this.dialect === "python" && token.kind === "name" && token.text === "not") {
+      this.index += 1;
+      return {kind: "unary", op: "not", operand: this.binary(precedence["=="])};
     }
     if (token.kind === "op" && (token.text === "-" || token.text === "+")) {
       this.index += 1;
@@ -305,7 +328,8 @@ export class VariableTable {
 
   has(name: string): boolean { return this.uses.has(name); }
 
-  names(): string[] { return [...this.uses.keys()].sort(); }
+  /** The game variables (not the names scoped to a subroutine). */
+  names(): string[] { return [...this.uses.keys()].filter((name) => !name.includes("\u0001")).sort(); }
 
   scope(name: string): "session" | "profile" { return this.uses.get(name)?.scope ?? "session"; }
 
@@ -406,8 +430,9 @@ function picksValue(node: ExpressionNode, table: VariableTable): boolean {
  */
 export function assignmentLine(table: VariableTable, writer: ExpressionWriter, assignment: ForeignAssignment): string {
   table.noteAssignment(assignment);
-  const {name, op, value} = assignment;
-  const type = table.type(name);
+  const {op, value} = assignment;
+  const type = table.type(assignment.name);
+  const name = writtenName(assignment.name);
   if (picksValue(value, table))
     throw new ExpressionError("uses or/and to pick one of two values; a Story calculation's || and && only give true or false");
   if (op !== "=") {
@@ -424,7 +449,7 @@ export function assignmentLine(table: VariableTable, writer: ExpressionWriter, a
   if (given !== undefined && !fits(type, given))
     throw new ExpressionError(`gives a ${given} value, but ${name} holds ${type === "string" ? "text" : type}`);
   if (value.kind === "binary" && (value.op === "+" || value.op === "-") && value.left.kind === "variable" &&
-      value.left.name === name && value.right.kind === "literal" && typeof value.right.value === "number" &&
+      value.left.name === assignment.name && value.right.kind === "literal" && typeof value.right.value === "number" &&
       Number.isInteger(value.right.value) && type === "integer")
     return `[add ${name} ${value.op === "+" ? value.right.value : -value.right.value}]`;
   // Any other calculation, a copy of another variable included: [set x = y].
@@ -476,7 +501,7 @@ export class ExpressionWriter {
   value(node: ExpressionNode, parent = 0, expected?: ValueType): string {
     switch (node.kind) {
       case "literal": return literalText(expected === undefined ? (node.value ?? 0) : convertLiteral(node.value, expected));
-      case "variable": return node.name;
+      case "variable": return writtenName(node.name);
       case "unary":
         if (node.op === "not") return this.boolean(node, parent);
         return `-${this.wrapUnary(this.value(node.operand, 7), node.operand)}`;
@@ -489,6 +514,13 @@ export class ExpressionWriter {
           // A literal takes the type of the variable it is compared with.
           if (left.kind === "literal" && right.kind !== "literal") leftExpected = this.type(right);
           if (right.kind === "literal" && left.kind !== "literal") rightExpected = this.type(left);
+        } else {
+          // Story calculates with numbers and joins text with +; Python and TJS
+          // also multiply text and count true as 1, which would not compile.
+          const types = [this.table.typeOfNode(left), this.table.typeOfNode(right)];
+          const joins = node.op === "+" && types.includes("string") && types.every((type) => type === undefined || type === "string");
+          if (!joins && types.some((type) => type === "string" || type === "boolean"))
+            throw new ExpressionError(`calculates (${binaryText[node.op]}) with text or true/false, which a Story calculation cannot`);
         }
         return this.wrap(`${this.value(left, own, leftExpected)} ${binaryText[node.op]} ${this.value(right, own + 1, rightExpected)}`, own, parent);
       }

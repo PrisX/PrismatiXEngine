@@ -15,6 +15,16 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Every diagnostic says what to type. Each `PXSTORY`, `PXBUILD` and `PXCLI`
+  code has a hint in a catalogue (`diagnosticHints` from
+  `@prismatix/authoring-sdk/diagnostic-hints`; the CLI's own codes in the
+  CLI), used when a diagnostic has none of its own; a test reads every code in
+  the sources and fails on one without a hint, a hint with a stack trace or an
+  internal name, or a line a hint shows that does not parse. Warnings printed
+  as progress carry theirs too. No message shows a name the compiler made up
+  (`pxscene.label.…`, `pxchoice.…`, `pxloop.…`, `pxfor.…`): a project build
+  shows the label as written (`Duplicate label: 合流`), others are described
+  in words.
 - Every desktop runtime (Windows, Linux, macOS) writes its notice map,
   `NOTICE.txt` and `LGPL-SOURCE.txt`. The Packager refuses a runtime without
   a map (`PXPKG1332`) and checks the notices against the library files the
@@ -699,6 +709,9 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- A default written with a decimal point is a number: `[var speed=1.0]`, a
+  subroutine parameter `rate=0.0` and `[local]` take fractions (they were
+  integers).
 - `validate` reports a missing picture as the error pack reports
   (`PXSTORY1160`) unless `--placeholder-images`; dev and `run --dev` warn.
 - The Web test server applies the export's own `_headers` (Cloudflare Pages
@@ -973,15 +986,37 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Hints that were missing or wrong: `[endchoice] ; done` (more after
+  `[endchoice]`) is reported at that line with `[endchoice]` alone as the fix;
+  `[choice]` then `[endchoice]` with no option is `PXSTORY1242` (was "closes no
+  block" and "choice requires text"); a stray `[endchoice]`, `[endcredits]` or
+  `[endmacro]` says to delete it; a missing `]`, an unclosed quote, a speaker
+  name in 「」, `[elseif]` without `[if]` or after `[else]`, a duplicate
+  label (names the first one's line), `[add]` with a fraction or a
+  non-integer variable and `[var]` in a macro each show the line to write.
+  `[break]`/`[continue]` name `[while]` and `[for]`, and `[else]`/`[elseif]`/
+  `[endif]` mistakes in a `[for]` name `[endfor]`. An unknown `[jump]` target
+  never suggests a name holding an invisible character.
+- A label named `if` is a conditional option's target:
+  `- 行く -> if if 好感度 > 3`. A `[var]` line between `[end]` and a
+  subroutine no longer counts as the story running into it (`PXSTORY1324`).
+  The result variable of `[call … -> 結果]` counts as set (no false
+  `PXBUILD1141`). `[list.clear L x]` and `[table.clear T x]` report the
+  words left over (`PXSTORY1310`) instead of ignoring them.
+- The Story reference said a name may start with an ASCII digit; a label,
+  scene id or alias may, a variable may not (`[var 2nd=0]` is `PXSTORY1250`
+  with the hint `_2nd`).
 - A save made inside a `[call]` loads after lines were added or removed above
   the call: each call frame records its `[call]` by stable identity and is
   placed after it. When a frame or the saved line is gone, the subroutine runs
   again from the outermost `[call]`; a save never resumes inside a subroutine
   without its frame (was `PXEXPR7203 Unknown variable 'pxfor.…'` and the end
-  of the game).
+  of the game). A frame whose `[call]` is in another scene file is placed the
+  same way in that file as it ships now.
 - Switching language inside a `[call]` no longer ends the story at the next
   `[return]`: every call frame moves to the new language's program (also for a
-  save made in another language, and rollback after a switch).
+  save made in another language, and rollback after a switch). A save
+  migration's `setScript` moves the call frames too.
 - A save at a menu loads after an update removed one of its options (was
   `PXSAVE6114`): the option is dropped and the menu asked again.
 - A save inside an option's lines whose line an update deleted no longer runs
@@ -1025,6 +1060,31 @@ The packages always carry the same version and pin each other exactly.
   defaults are reported. Hub loops are `[jump]`s and no longer stop after
   about 128 rounds. Jumps to `menu name:` labels are kept. A label parameter
   renamed after a game variable keeps its type.
+- import renpy: `not a == b` means `not (a == b)`, as in Python. Label
+  parameters are typed per label, and labels returning text, numbers or
+  true/false keep them in `_return`, `_return_text`, `_return_number` or
+  `_return_flag` (a line after the call reads the right one; where that
+  cannot be told it is listed). Parameters without a default are passed (they
+  start empty); a call that leaves out one whose default is a calculation
+  passes it, or stays untranslated when Story cannot work it out. A called
+  label first in its file, and a called `start`, validate. Labels Story reads
+  as one name (`ｓｔａｒｔ２`, `start2`) and labels defined twice get names of
+  their own, listed under `renamed`; variables read as one name are listed.
+  `tl/` translation ids in any script are read. A label inside a called
+  label's lines sees its parameters; a label reached by a jump that reads a
+  caller's parameter (Ren'Py keeps them while the call lasts) is listed.
+- import kag: an `[s]` whose links all go nowhere ends the story instead of
+  aborting the import. `[cm]`, `[er]` and `[ct]` erase the links collected
+  so far. A jump into a called label, and called labels sharing a tail by
+  `[jump]`, validate (the jump calls it and returns, reported). `void` and
+  `null` are listed; `=== void` stays untranslated. After a jump the
+  importer cannot follow (a computed or missing target) the story stops with
+  `[end]`. A label defined twice gets a name of its own. TyranoScript
+  `[glink]` becomes a choice option and `#name` lines set the speaker.
+- The conversion report gives each untranslated block the `reason` it stays
+  untranslated, in plain words. A calculation with text or true/false
+  (Python's `"x" * 2`, `True + 1`) stays untranslated instead of breaking
+  the build.
 - Licences: no font licence ships without its font, the Web package no longer
   carries IJG without libjpeg and its `LGPL-SOURCE.txt` paths are right, the
   starter art is CC0 in `ASSET_PROVENANCE.json`, the CLI's licence field names

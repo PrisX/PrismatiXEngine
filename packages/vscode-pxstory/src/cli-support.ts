@@ -86,7 +86,8 @@ export function parseCliLine(line: string): CliLine {
 export function formatDiagnostic(diagnostic: CliDiagnostic): string {
   const at = diagnostic.span === undefined ? diagnostic.path
     : `${diagnostic.span.path}:${diagnostic.span.start.line}:${diagnostic.span.start.column}`;
-  const detail = diagnostic.hint ?? diagnostic.details;
+  // What to type (every diagnostic has a hint), then the particulars.
+  const detail = [diagnostic.hint, diagnostic.details].filter((part) => part !== undefined).join("\n") || undefined;
   return `${diagnostic.severity} ${diagnostic.code}${at === undefined ? "" : ` (${at})`}: ${diagnostic.message}` +
     (detail === undefined ? "" : `\n  ${detail}`);
 }
@@ -102,7 +103,7 @@ export function describePreviewFailure(exitCode: number | null, diagnostics: rea
         (unsupported.hint ?? unsupported.details ?? unsupported.message).replace(/^Error:\s*/u, "")}`;
   const first = diagnostics.find((diagnostic) => diagnostic.severity === "error") ?? diagnostics[0];
   if (first !== undefined) {
-    const detail = first.hint ?? first.details;
+    const detail = [first.hint, first.details].filter((part) => part !== undefined).join("\n") || undefined;
     return `Preview failed: ${first.code} ${first.message}${detail === undefined ? "" : ` — ${detail.split("\n")[0]}`}`;
   }
   return `Preview exited with code ${exitCode ?? "unknown"}; see the PrismatiX output for details.`;

@@ -6,7 +6,9 @@
 // character or as `か` plus a combining mark, full-width `ＨＰ` and `HP`,
 // half-width `ｶﾈ` and `カネ`, and the ligature `ﬁ` and `fi` are the same name.
 // After NFKC a name:
-// - starts with a letter of any script (Unicode ID_Start), an ASCII digit or `_`;
+// - starts with a letter of any script (Unicode ID_Start) or `_`; a label,
+//   scene id or alias may also start with an ASCII digit (`*1章`), a variable
+//   may not (a calculation would read `2nd` as a number);
 // - goes on with letters, marks and digits (Unicode ID_Continue, which
 //   includes `_`); labels, scene ids and character or expression aliases,
 //   which never appear in a calculation, may also use `.` and `-`;
@@ -54,6 +56,11 @@ export function storyNameInvisibleCharacter(value: string):
     codePoint: `U+${match[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`};
 }
 
+/** `value` without its invisible characters: the name it looks like. */
+export function visibleStoryName(value: string): string {
+  return value.replace(new RegExp(invisiblePattern.source, "gu"), "");
+}
+
 /** Whether `value` (after NFKC) is a valid Story name (label, scene id, alias). */
 export function isStoryName(value: string): boolean {
   const name = normalizeStoryName(value);
@@ -86,7 +93,7 @@ export function storyNameHint(value: string, variable = false): string | undefin
   if (name.length > maximumNameLength) return `Use a name of at most ${maximumNameLength} characters`;
   const invisible = storyNameInvisibleCharacter(name);
   if (invisible !== undefined) {
-    const visible = name.replace(new RegExp(invisiblePattern.source, "gu"), "");
+    const visible = visibleStoryName(name);
     return `The name holds an invisible character (${invisible.codePoint}) after "${
       name.slice(0, invisible.index)}"; retype it as ${visible || "a visible name"}`;
   }

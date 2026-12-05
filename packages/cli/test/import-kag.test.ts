@@ -49,7 +49,7 @@ test("KAG scenarios parse into tags, text, labels, macros and kept script blocks
   const shape = parsed.tokens.filter((token) => token.kind !== "eol").map((token) =>
     token.kind === "tag" ? `[${token.name} ${token.attributes.map((item) => `${item.name}=${String(item.value)}`).join(" ")}]`
       : token.kind === "text" ? token.text : token.kind === "label" ? `*${token.name}|${token.title}`
-        : token.kind === "script" ? `script:${token.lines.join("/")}` : `;${token.text}`);
+        : token.kind === "script" ? `script:${token.lines.join("/")}` : token.kind === "speaker" ? `#${token.name}` : `;${token.text}`);
   assert.deepEqual(shape, ["; a comment", "*top|The title", "[image storage=bg01 layer=base]", "Hello [world]",
     "[r ]", "next", "[font size=30 color=0xff0000]", "[l ]", "[iscript ]", "script:var x = [1, 2];",
     "[link target=*a exp=f.x = 1]", "Go", "[endlink ]"]);
@@ -164,8 +164,13 @@ test("import kag writes the golden Story, characters, media and report, and the 
 });
 
 /** Imports one scenario/first.ks into a new project: its Story (without comments), report, and whether it validates. */
-async function importScenario(scenario: string): Promise<{story: string; report: {renamed?: Record<string, string>;
-  approximated: Record<string, {at: string[]}>}; validated: {exitCode: number; output: string}}> {
+interface MiniReport {
+  renamed?: Record<string, string>;
+  approximated: Record<string, {at: string[]}>;
+  untranslated: {blocks: {kind: string; at: string; reason?: string}[]};
+}
+
+async function importScenario(scenario: string): Promise<{story: string; report: MiniReport; validated: {exitCode: number; output: string}}> {
   const root = await mkdtemp(join(tmpdir(), "prismatix-kag-"));
   try {
     const data = join(root, "data");
@@ -177,8 +182,7 @@ async function importScenario(scenario: string): Promise<{story: string; report:
       defaultLocale: "ja-JP", resolution: {width: 1280, height: 720}}));
     await importKag({data, project: target});
     const story = (await read(target, "Story/ja-JP/first.pxstory")).split("\n").filter((line) => !line.startsWith(";")).join("\n");
-    const report = JSON.parse(await read(target, "docs/conversion-report.json")) as {renamed?: Record<string, string>;
-      approximated: Record<string, {at: string[]}>};
+    const report = JSON.parse(await read(target, "docs/conversion-report.json")) as MiniReport;
     const result = await runCommand(["validate", "--json"], {cwd: target});
     return {story, report, validated: {exitCode: result.exitCode, output: result.stdout + result.stderr}};
   } finally { await rm(root, {recursive: true, force: true}); }
@@ -257,6 +261,142 @@ test("import kag: f.ＨＰ and f.HP stay two variables, the rename reported (fin
   assert.equal(report.renamed?.["f.HP"], undefined, "the name written as Story spells it keeps it");
   assert.match(story, new RegExp(`^\\[set ${renamed}=10\\]\\n\\[set f_HP=3\\]\\n\\{${renamed}\\}/\\{f_HP\\}$`, "mu"));
   assert.deepEqual(report.approximated["variable.sameStoryName"]?.at, ["scenario/first.ks:2"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: an [s] whose links all go nowhere ends the story instead of aborting the import (review 11, item 8)", async () => {
+  const {story, report, validated} = await importScenario([
+    "*start",
+    "Pick.[r]",
+    "[link target=*nope]Dead link[endlink]",
+    "[s]",
+    ""].join("\n"));
+  assert.doesNotMatch(story, /\[choice\]/u);
+  assert.match(story, /^Pick\.\n\[end\]$/mu);
+  assert.deepEqual(report.approximated["s.noOptions"]?.at, ["scenario/first.ks:3"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: [cm], [er] and [ct] erase the links collected so far (review 11, item 9)", async () => {
+  const {story, validated} = await importScenario([
+    "*start",
+    "[link target=*a]Gone A[endlink]",
+    "[cm]",
+    "[link target=*b]Gone B[endlink]",
+    "[er]",
+    "[link target=*c]Gone C[endlink]",
+    "[ct]",
+    "[link target=*d]Kept[endlink]",
+    "[s]",
+    "*a", "A.[p]", "[s]", "*b", "B.[p]", "[s]", "*c", "C.[p]", "[s]", "*d", "D.[p]", "[s]",
+    ""].join("\n"));
+  assert.deepEqual(story.split("\n").filter((line) => line.startsWith("- ")), ["- Kept -> d"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: a jump to a called label calls it and returns (review 11, item 10)", async () => {
+  const {story, report, validated} = await importScenario([
+    "*start",
+    "[call target=*sub]",
+    "Back.[p]",
+    "[jump target=*sub]",
+    "*sub",
+    "In sub.[p]",
+    "[return]",
+    ""].join("\n"));
+  assert.match(story, /^\[call sub\]\nBack\.\n\[call sub\]\n\[return\]\n\[end\]\n\*sub$/mu);
+  assert.deepEqual(report.approximated["jump.subroutine"]?.at, ["scenario/first.ks:4"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: two called labels jumping to one shared tail build (review 11, item 11)", async () => {
+  const {story, validated} = await importScenario([
+    "*start",
+    "[call target=*sub_a]",
+    "[call target=*sub_b]",
+    "[s]",
+    "*sub_a",
+    "Sub A.[p]",
+    "[jump target=*shared]",
+    "*sub_b",
+    "Sub B.[p]",
+    "[jump target=*shared]",
+    "*shared",
+    "Shared tail.[p]",
+    "[return]",
+    ""].join("\n"));
+  assert.match(story, /^\*sub_a\nSub A\.\n\[call shared\]\n\[return\]\n\[end\]\n\*sub_b\nSub B\.\n\[call shared\]\n\[return\]\n\[end\]\n\*shared$/mu);
+  assert.doesNotMatch(validated.output, /pxscene|pxchoice/u);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: void and null read as the empty value and are reported; === void stays untranslated (review 11, item 12)", async () => {
+  assert.throws(() => parseForeignExpression("f.x === void", "tjs", (name) => ({name})), /ever set/u);
+  const {story, report, validated} = await importScenario([
+    "*start",
+    "[eval exp=\"f.x = 1\"]",
+    "[eval exp=\"f.x = void\"]",
+    "[if exp=\"f.x == null\"]",
+    "Empty.[p]",
+    "[endif]",
+    "[if exp=\"f.x === void\"]",
+    "Never set.[p]",
+    "[endif]",
+    "[s]",
+    ""].join("\n"));
+  assert.match(story, /^\[set f_x=0\]$/mu);
+  assert.match(story, /^\[if f_x == 0\]$/mu);
+  assert.match(story, /^\[if false\]\nNever set\.$/mu);
+  assert.deepEqual(report.approximated["value.void"]?.at, ["scenario/first.ks:3", "scenario/first.ks:4"]);
+  assert.ok(report.untranslated.blocks.some((block) => block.kind === "condition" && block.at === "scenario/first.ks:7" &&
+    /ever set/u.test(block.reason ?? "")), JSON.stringify(report.untranslated.blocks));
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: after a jump the import cannot follow, the story stops instead of running on (review 11, item 13)", async () => {
+  const {story, report, validated} = await importScenario([
+    "*start",
+    "[jump target=&f.dest]",
+    "Not after a computed jump.[p]",
+    "[jump target=*nowhere]",
+    "Not after a jump to no label.[p]",
+    "[s]",
+    ""].join("\n"));
+  assert.match(story, /^\*start\n\[end\]\nNot after a computed jump\.\n\[end\]\nNot after a jump to no label\.$/mu);
+  const block = report.untranslated.blocks.find((item) => item.kind === "jump" && item.at === "scenario/first.ks:2");
+  assert.match(block?.reason ?? "", /stops here/u);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: TyranoScript [glink] becomes a choice option (review 11, item 14)", async () => {
+  const {story, report, validated} = await importScenario([
+    "*start",
+    "どうする？[p]",
+    "[glink text=\"はい\" target=*yes color=blue]",
+    "[glink text=\"いいえ\" target=*no cond=\"f.ok\"]",
+    "[s]",
+    "*yes", "はい。[p]", "[s]",
+    "*no", "いいえ。[p]", "[s]",
+    ""].join("\n"));
+  assert.deepEqual(story.split("\n").filter((line) => line.startsWith("- ")), ["- はい -> yes", "- いいえ -> no if f_ok != 0"]);
+  assert.deepEqual(report.approximated.glink?.at, ["scenario/first.ks:3", "scenario/first.ks:4"]);
+  assert.equal(validated.exitCode, 0, validated.output);
+});
+
+test("import kag: TyranoScript #name sets the speaker until the next # line (review 11, item 15)", async () => {
+  const {story, report, validated} = await importScenario([
+    "*start",
+    "#あかね",
+    "こんにちは。[p]",
+    "まだあかね。[p]",
+    "#",
+    "地の文。[p]",
+    "#やまと:smile",
+    "やあ。[p]",
+    "[s]",
+    ""].join("\n"));
+  assert.match(story, /^@あかね こんにちは。\n@あかね まだあかね。\n地の文。\n@やまと やあ。$/mu);
+  assert.deepEqual(report.approximated["speaker.face"]?.at, ["scenario/first.ks:7"]);
   assert.equal(validated.exitCode, 0, validated.output);
 });
 

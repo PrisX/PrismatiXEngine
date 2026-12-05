@@ -3,6 +3,8 @@
 #include "Engine/Diagnostics/Diagnostic.h"
 
 #include <algorithm>
+#include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -104,24 +106,34 @@ int ChoiceBlockStart(const vn::Program& program, int index) {
 // A call frame's return address is the instruction after its [call]. A
 // frame that names its [call] by stable identity is placed after that [call]
 // in this program, wherever lines added or removed above it moved it; one
-// from an older save must still be right after a [call]. Returns the first
-// (outermost) frame that cannot be placed, or none when all are.
-std::optional<std::size_t> RelocateCallStack(const vn::Program& program, SaveSnapshot& snapshot) {
+// from an older save must still be right after a [call]. A frame in another
+// script file is placed the same way in that script's program. Returns the
+// first (outermost) frame that cannot be placed, or none when all are.
+std::optional<std::size_t> RelocateCallStack(const vn::Program& program, SaveSnapshot& snapshot,
+                                             const ScriptProgramLookup& scriptProgram) {
     auto& frames = snapshot.vm.callStack;
+    std::map<std::string, std::shared_ptr<const vn::Program>> otherScripts;
     for (std::size_t index = 0; index < frames.size(); ++index) {
         auto& frame = frames[index];
-        if (frame.script != snapshot.vm.scriptPath) return index;
+        const vn::Program* in = &program;
+        if (frame.script != snapshot.vm.scriptPath) {
+            auto [other, added] = otherScripts.try_emplace(frame.script);
+            if (added && scriptProgram) other->second = scriptProgram(frame.script);
+            if (!other->second) return index;
+            in = other->second.get();
+        }
+        const auto& code = in->code;
         if (!frame.callSourceId.empty()) {
-            const auto call = std::ranges::find_if(program.code, [&frame](const vn::Command& command) {
+            const auto call = std::ranges::find_if(code, [&frame](const vn::Command& command) {
                 return command.opcode == CommandOpcode::Call && command.sourceId == frame.callSourceId &&
                        command.operationId == frame.callOperationId;
             });
-            if (call == program.code.end()) return index;
-            frame.pc = static_cast<int>(call - program.code.begin()) + 1;
+            if (call == code.end()) return index;
+            frame.pc = static_cast<int>(call - code.begin()) + 1;
             continue;
         }
-        if (frame.pc <= 0 || frame.pc > static_cast<int>(program.code.size()) ||
-            program.code[static_cast<std::size_t>(frame.pc - 1)].opcode != CommandOpcode::Call)
+        if (frame.pc <= 0 || frame.pc > static_cast<int>(code.size()) ||
+            code[static_cast<std::size_t>(frame.pc - 1)].opcode != CommandOpcode::Call)
             return index;
     }
     return std::nullopt;
@@ -270,7 +282,8 @@ std::string SceneTitleAt(const vn::Program& program, const int pc) {
     return {};
 }
 
-SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot) {
+SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot,
+                              const ScriptProgramLookup& scriptProgram) {
     const auto& anchor = snapshot.anchor;
     const auto& code = program.code;
     if (program.documentId == anchor.runtimeDocumentId) {
@@ -283,7 +296,7 @@ SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot
                 continue;
             // Inside a subroutine whose frames cannot all be placed: it starts
             // again from its outermost [call] (below), never without its frame.
-            if (RelocateCallStack(program, snapshot)) break;
+            if (RelocateCallStack(program, snapshot, scriptProgram)) break;
             auto& vm = snapshot.vm;
             int anchorPc = static_cast<int>(index);
             // A pending choice is asked again from today's Story when the
@@ -314,11 +327,13 @@ SaveResume PlaceSaveInProgram(const vn::Program& program, SaveSnapshot& snapshot
     const int mainEnd = FragmentRegionStart(program);
     // Saved inside a subroutine and the saved line or a frame is gone: the
     // subroutine runs again from the outermost [call], with fresh parameters
-    // and locals (its frames' saved state is discarded).
+    // and locals (its frames' saved state is discarded). An outermost [call] in
+    // another script file is not in this program: the backlog decides (below).
     if (!snapshot.vm.callStack.empty()) {
         const auto& outermost = snapshot.vm.callStack.front();
-        const auto call = std::ranges::find_if(program.code, [&outermost](const vn::Command& command) {
-            return command.opcode == CommandOpcode::Call && !outermost.callSourceId.empty() &&
+        const bool here = outermost.script == snapshot.vm.scriptPath;
+        const auto call = std::ranges::find_if(program.code, [&outermost, here](const vn::Command& command) {
+            return here && command.opcode == CommandOpcode::Call && !outermost.callSourceId.empty() &&
                    command.sourceId == outermost.callSourceId && command.operationId == outermost.callOperationId;
         });
         if (call != program.code.end()) {

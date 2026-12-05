@@ -12,7 +12,8 @@ import {decodeScript, EncodingError, encodingName} from "../foreign/text-decode.
 import {ImportFailure, writeIfChanged} from "../publish.js";
 import {resolvePath as resolve} from "../../cli/io.js";
 import {kagImportConfigFile, loadKagImportConfig} from "./config.js";
-import {KagConverter, kagLabels, kagVariableRenames, type KagContext, type KagFile, type KagSpeakers} from "./converter.js";
+import {KagConverter, kagVariableRenames, type KagContext, type KagSpeakers} from "./converter.js";
+import {kagFlow, kagLabels, type KagFile} from "./flow.js";
 import {KagMedia} from "./media.js";
 import {KagSyntaxError, parseKag, where, type KagMacro} from "./parser.js";
 
@@ -110,6 +111,8 @@ export async function importKag(options: KagImportOptions): Promise<KagImportSum
     if (!byName.has(base)) byName.set(base, file);
   }
   const labels = new Map(files.map((file) => [file.scene, kagLabels(file, report)]));
+  // Which labels Story runs as subroutines: called ones, and those they jump on to.
+  const flow = kagFlow(files, byName, labels, macros);
   const screen = config.screen ?? await configuredScreen(data, all) ??
     [typeof (manifest.resolution as {width?: unknown})?.width === "number" ? (manifest.resolution as {width: number}).width : 800,
       typeof (manifest.resolution as {height?: unknown})?.height === "number" ? (manifest.resolution as {height: number}).height : 600];
@@ -121,7 +124,7 @@ export async function importKag(options: KagImportOptions): Promise<KagImportSum
   const spellings = new Map<string, Map<string, string>>();
   let renames = new Map<string, string>();
   const context = (collecting: boolean, into: ImportReport): KagContext => ({config, report: into, table, media,
-    files: byName, labels, macros, screen, speakers, collecting, spellings, renames});
+    files: byName, labels, macros, screen, speakers, collecting, spellings, renames, flow});
 
   // First pass: variable types and the media to copy. Its lines are discarded.
   const first = new KagConverter(context(true, new ImportReport("kag")));

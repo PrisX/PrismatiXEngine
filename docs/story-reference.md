@@ -165,14 +165,20 @@ aliases and scene ids are names, and a name may be written in any language:
 [jump 合流 scene=第二章]
 ```
 
-- A name starts with a letter of any script (Unicode `ID_Start`), an ASCII
-  digit or `_`, and goes on with letters, marks and digits of any script
-  (`ID_Continue`, which includes `_`).
-- Labels, scene ids and character and expression aliases may also use `.`
-  and `-` (`*chapter-1.intro`); they never appear in a calculation. A name
-  a calculation reads has neither: variables, `[local]`s, a subroutine's
-  parameters, a `[for]` loop's variable and macro parameters. `hp-1` is `hp`
-  minus 1, and `[var hp-max=10]` is `PXSTORY1250` with the hint `hp_max`.
+- A name starts with a letter of any script (Unicode `ID_Start`) or `_`,
+  and goes on with letters, marks and digits of any script (`ID_Continue`,
+  which includes `_`).
+- Labels, scene ids and character and expression aliases may also start
+  with an ASCII digit (`*1章`) and use `.` and `-` (`*chapter-1.intro`);
+  they never appear in a calculation. A name a calculation reads has none
+  of these: variables, `[local]`s, a subroutine's parameters, a `[for]`
+  loop's variable and macro parameters. `hp-1` is `hp` minus 1, and
+  `[var hp-max=10]` is `PXSTORY1250` with the hint `hp_max`; `[var 2nd=0]`
+  is `PXSTORY1250` with the hint `_2nd` (a calculation would read `2` as a
+  number).
+- A label may have the name of a command (`*if`, `*end`): `[jump if]` and an
+  option's `- text -> if if 好感度 > 3` go to it (the first `if` after `->`
+  is the label, the second starts the condition).
 - Names are read in Unicode normalisation form KC (NFKC), as Python and
   Ren'Py read them: `が` typed as one character or as `か` plus a combining
   mark, full-width `ＨＰ` and `HP`, half-width `ｶﾈ` and `カネ`, and `ﬁ` and `fi`
@@ -1094,8 +1100,8 @@ Declare a variable in Story with `[var]`; no JSON is needed:
 ```
 
 - `name=default` gives the name and default value. The type follows the
-  default (`0` integer, `0.5` number, `true`/`false` boolean, anything else
-  string) unless `type=boolean|integer|number|string` says otherwise; `scope`
+  default (`0` integer, `0.5` or `0.0` number, `true`/`false` boolean,
+  anything else string) unless `type=boolean|integer|number|string` says otherwise; `scope`
   is `session` (the default) or `profile`.
 - A declaration emits no operation and takes no entry in the `.pxids.json`
   sidecar. The build merges every Story's declarations into the compiled
@@ -1299,7 +1305,9 @@ values to it by name and may take what its `[return]` gives back.
   it holds a value, not a list (`PXSTORY1322`, also for one name given two
   types in one subroutine).
 - `prismatix import renpy` turns `label shop(item="", count=1):` and
-  `call shop(item="sword")` into these when the values are literals.
+  `call shop(item="sword")` into these; a parameter without a default
+  starts empty, and a call that leaves out one whose default is a
+  calculation passes it.
 
 ### Lists and tables
 

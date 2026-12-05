@@ -261,6 +261,10 @@ Status ApplyMigrationDocument(SaveSnapshot& candidate,
                         "PXSAVE6217", "setScript requires a path",
                         descriptor.asset));
                 }
+                // The call frames that return into the old script return
+                // into the new one: a [return] must not load the old script.
+                for (auto& frame : candidate.vm.callStack)
+                    if (frame.script == candidate.vm.scriptPath) frame.script = path;
                 candidate.scriptPath = path;
                 candidate.vm.scriptPath = path;
             } else {

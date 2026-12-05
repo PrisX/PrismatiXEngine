@@ -1,7 +1,7 @@
 /**
  * Reads KiriKiri KAG3 scenario (`.ks`) text into tokens: text runs, `[tag]`
  * and `@tag` commands with their attributes, `*label|title` lines, `;`
- * comments, `[iscript]`...`[endscript]` script blocks (kept as text, never
+ * comments, TyranoScript `#name` speaker lines, `[iscript]`...`[endscript]` script blocks (kept as text, never
  * run) and `[macro]`...`[endmacro]` definitions. Nothing is evaluated.
  */
 
@@ -25,6 +25,8 @@ export type KagToken =
     readonly at: KagLocation; readonly source: string; readonly macro?: string}
   | {readonly kind: "label"; readonly name: string; readonly title?: string; readonly at: KagLocation}
   | {readonly kind: "comment"; readonly text: string; readonly at: KagLocation}
+  /** TyranoScript `#name` (or `#name:face`): who speaks the lines after it; `#` alone is narration. */
+  | {readonly kind: "speaker"; readonly name: string; readonly face?: string; readonly at: KagLocation}
   | {readonly kind: "script"; readonly lines: readonly string[]; readonly at: KagLocation; readonly end: number}
   /** The end of a scenario line (text continues across it unless line ends are kept). */
   | {readonly kind: "eol"; readonly at: KagLocation};
@@ -127,6 +129,11 @@ export function parseKag(text: string, file: string): {tokens: KagToken[]; macro
     const at = {file, line: number + 1};
     const line = lines[number]!.replace(/^\t+/u, "");
     if (line.startsWith(";")) { push({kind: "comment", text: line.slice(1), at}); continue; }
+    if (line.startsWith("#")) {
+      const [name, face] = line.slice(1).trim().split(":", 2) as [string, string | undefined];
+      push({kind: "speaker", name: name.trim(), ...(face === undefined || face.trim() === "" ? {} : {face: face.trim()}), at});
+      continue;
+    }
     if (line.startsWith("*")) {
       const bar = line.indexOf("|");
       const name = (bar < 0 ? line.slice(1) : line.slice(1, bar)).trim();

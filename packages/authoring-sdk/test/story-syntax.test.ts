@@ -233,8 +233,9 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     /^\s*-[^\n]*->[ \t]*[^\s=]+[ \t]+(?!if\b|scene=)\S/mu.test(source);
   // Labels became names in any language after the freeze (PXSTORY1010 now
   // reports what isStoryName refuses, with a hint): compared on their own.
-  const withoutLabelRule = (diagnostics: readonly {code: string}[]) =>
-    JSON.stringify(diagnostics.filter((item) => item.code !== "PXSTORY1010"));
+  // Every diagnostic carries a hint now (diagnostic-hints.ts): compared without them.
+  const withoutLabelRule = (diagnostics: readonly {code: string; hint?: string}[]) =>
+    JSON.stringify(diagnostics.filter((item) => item.code !== "PXSTORY1010").map(({hint: _hint, ...item}) => item));
   const check = (name: string, source: string, path?: string): void => {
     if (newerGrammar(source)) return;
     const now = parseStory(source, path);

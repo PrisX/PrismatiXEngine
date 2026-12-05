@@ -78,7 +78,8 @@ function severity(value: AuthoringDiagnostic["severity"]): DiagnosticSeverity {
  * column map directly onto LSP positions. */
 export function toLspDiagnostic(diagnostic: AuthoringDiagnostic, fallbackLine = 0): Diagnostic {
   const span = diagnostic.span;
-  const detail = diagnostic.hint ?? diagnostic.details;
+  // What to type (every diagnostic has a hint), then the particulars.
+  const detail = [diagnostic.hint, diagnostic.details].filter((part) => part !== undefined).join("\n") || undefined;
   return {
     range: span === undefined ? lineRange(fallbackLine) : {
       start: {line: span.start.line - 1, character: span.start.column - 1},

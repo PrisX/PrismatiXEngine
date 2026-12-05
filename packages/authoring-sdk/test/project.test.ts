@@ -1896,6 +1896,10 @@ test("a Story variable read but never set is a warning", () => {
   const constants = compile("[var 果物=[\"林檎\", \"梨\"]]\n[var 値段={\"林檎\": 100}]\n[var 今日=\"\"]\n" +
     "[set 今日=pick(果物)]\n{今日}は{get(値段, 今日)}円。\n[for 一つ in 果物]\n{一つ}\n[endfor]\n[end]\n");
   assert.ok(!constants.diagnostics.some((item) => item.code === "PXBUILD1141"), JSON.stringify(constants.diagnostics));
+  // [call … -> 結果] sets 結果 to what [return] gives.
+  const called = compile("[var 結果=0]\n[call 値段 -> 結果]\n{結果}円。\n[end]\n*値段\n[return 100]\n");
+  assert.equal(called.valid, true, JSON.stringify(called.diagnostics));
+  assert.ok(!called.diagnostics.some((item) => item.code === "PXBUILD1141"), JSON.stringify(called.diagnostics));
   // Names in any script are reads in text too, also inside a function call.
   assert.ok(compile("[var 名前=\"\"]\n{名前}さん、こんにちは。\n[end]\n").diagnostics
     .some((item) => item.code === "PXBUILD1141" && /名前/u.test(item.message)));

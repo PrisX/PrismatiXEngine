@@ -15,6 +15,7 @@ import {resolvePath as resolve} from "../../cli/io.js";
 import {loadRenpyImportConfig, renpyImportConfigFile} from "./config.js";
 import {RenpyConverter, reportNone, type RenpyContext, type RenpyFile, type RenpyTranslation, type StoryCharacter} from "./converter.js";
 import {renpyFlow} from "./flow.js";
+import {RenpyFacts, reportSameVariable, storyLabelNames, type LabelDefinition} from "./labels.js";
 import {callExpression, pythonLiteral, parseRpy, RpySyntaxError, type RpyNode} from "./parser.js";
 import {parseCharacter, parseImage, parseLayeredImage, RenpyMedia, type LayeredImage, type RenpyCharacter,
   type RenpyImage} from "./project.js";
@@ -62,7 +63,8 @@ function translationsOf(lang: string, locale: string, files: readonly {path: str
   const byOriginal = new Map<string, RpyNode[]>();
   const strings = new Map<string, string>();
   for (const file of files) for (const node of file.nodes) {
-    const match = /^translate\s+(\w+)\s+(\w+)\s*:$/u.exec(node.text);
+    // Ids hold the label's name, in any script (`公園_5e6f7a8b`).
+    const match = /^translate\s+([\p{ID_Continue}]+)\s+([\p{ID_Continue}.]+)\s*:$/u.exec(node.text);
     if (match === null || match[1] !== lang) continue;
     if (match[2] === "strings") {
       let old: string | undefined;
@@ -133,6 +135,9 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
   const audio = new Map<string, string>();
   const transitions = new Map<string, string>();
   const labels = new Map<string, string>();
+  const firstAt = new Map<string, string>();
+  const definitions: LabelDefinition[] = [];
+  const spellings = new Map<string, Map<string, string>>();
   const backgrounds = new Set<string>();
   const layeredNodes: RpyNode[] = [];
   for (const file of files) {
@@ -145,8 +150,8 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
       if (label !== undefined) {
         const name = label.startsWith(".") ? `${global}${label}` : label;
         if (!label.includes(".") && labelMatch![1] === "label") global = label;
-        if (labels.has(name)) report.approximate("label.duplicate", "a label defined twice: jumps go to the first", at);
-        else labels.set(name, file.scene);
+        definitions.push({name, scene: file.scene, at});
+        if (!labels.has(name)) { labels.set(name, file.scene); firstAt.set(name, at); }
       }
       const scene = /^scene\s+(\w+)/u.exec(node.text)?.[1];
       if (scene !== undefined && scene !== "onlayer") backgrounds.add(scene);
@@ -170,6 +175,11 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
       if (literal !== undefined && (persistent !== null || /^[\p{ID_Start}_][\p{ID_Continue}]*$/u.test(name))) {
         // The Story spelling the converter reads them by (NFKC: ＨＰ is HP).
         const variable = persistent !== null ? `persistent_${storyNameOf(persistent[1]!)}` : storyNameOf(name);
+        if (persistent === null) {
+          let spelled = spellings.get(variable);
+          if (spelled === undefined) spellings.set(variable, spelled = new Map());
+          if (!spelled.has(name)) spelled.set(name, at);
+        }
         table.declare(variable, persistent !== null ? "profile" : "session");
         table.setDefault(variable, literal);
         if (literal === null) reportNone(report, at);
@@ -188,16 +198,22 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
   // Which labels Story runs as subroutines, and the game variables a label
   // parameter may not be named after.
   const flow = renpyFlow(files);
+  const labelAt = storyLabelNames(definitions, report);
+  const facts = new RenpyFacts();
   const globals = new Set(table.names());
   const context = (collecting: boolean, into: ImportReport, translation?: RenpyTranslation): RenpyContext => ({config, report: into,
-    table, media, project, characters, images, layered, audio, transitions, labels, flow, globals, backgrounds, storyCharacters, collecting,
-    ...(translation === undefined ? {} : {translation, translationReport: report})});
+    table, media, project, characters, images, layered, audio, transitions, labels, firstAt, labelAt, facts, spellings, flow, globals,
+    backgrounds, storyCharacters, collecting, ...(translation === undefined ? {} : {translation, translationReport: report})});
   // Which game variables the scripts use, so a label parameter of the same
   // name is renamed (`who` -> `who_`) before the first pass learns its type
-  // under the name the Story gives it. Its types are discarded.
-  const names = new RenpyConverter({...context(true, new ImportReport("renpy")), table: new VariableTable()});
+  // under the name the Story gives it; and what labels read, go to and
+  // return (labels.ts RenpyFacts). Its types are discarded.
+  const learnedTypes = new VariableTable();
+  const names = new RenpyConverter({...context(true, new ImportReport("renpy")), table: learnedTypes, learning: true});
   for (const file of files) await names.convert(file);
   for (const name of names.everUsed) globals.add(name);
+  facts.settle(learnedTypes);
+  reportSameVariable(spellings, report);
   const first = new RenpyConverter(context(true, new ImportReport("renpy")));
   for (const file of files) await first.convert(file);
   table.freeze();
@@ -231,8 +247,16 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
     const declarations = [...used].sort().map((name) => table.declaration(name));
     const lines = [body[0]!, ...declarations, ...body.slice(1)];
     if (file.scene === startScene) {
-      const start = lines.indexOf("*start");
-      if (lines.slice(1, start).some((line) => !line.startsWith(";") && !line.startsWith("[var "))) lines.splice(1 + declarations.length, 0, "[jump start]");
+      const label = labelAt.get(firstAt.get("start")!)!;
+      // The game starts at `start`: called when Story runs it as a subroutine
+      // (the game ends when it returns, as in Ren'Py), else jumped to when
+      // other lines come before it.
+      if (flow.subroutines.has("start")) lines.splice(1 + declarations.length, 0, `[call ${label}]`, "[end]");
+      else {
+        const start = lines.findIndex((line) => line === `*${label}` || line.startsWith(`*${label} `));
+        if (lines.slice(1, start).some((line) => !line.startsWith(";") && !line.startsWith("[var ")))
+          lines.splice(1 + declarations.length, 0, `[jump ${label}]`);
+      }
     }
     return lines;
   };

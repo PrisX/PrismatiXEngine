@@ -194,8 +194,10 @@ bool PlayerApp::LoadSlot(int slot) {
     }
     // An update may have removed the saved line, its scene, or media the
     // save shows. The save still loads: by stable line IDs where it can, at
-    // the nearest earlier label or scene start where it cannot.
-    const auto resume = progress::PlaceSaveInProgram(*runtimeProgram, *snap);
+    // the nearest earlier label or scene start where it cannot. A call frame
+    // into another script file is placed in that script as it ships now.
+    const auto resume = progress::PlaceSaveInProgram(
+        *runtimeProgram, *snap, [this](const std::string& script) { return m_session->VM().CompileScript(script); });
     const std::size_t forgottenMedia = progress::ForgetMissingMedia(
         *snap, [this](const std::string_view path) {
             return m_runtime.VFS().Exists(path);

@@ -216,7 +216,8 @@ export function expandStoryMacros(document: StoryDocument, options: MacroExpansi
     for (const node of nodes) {
       if (node.kind === "command" && node.name === "macro") continue;
       if (node.kind === "command" && node.name === "endmacro") {
-        diagnostics.push(issue("PXSTORY1190", "[endmacro] closes no [macro]", node));
+        diagnostics.push({...issue("PXSTORY1190", "[endmacro] closes no [macro]", node),
+          hint: "Delete this line, or open the macro above it: [macro name] … [endmacro]"});
         continue;
       }
       const macro = node.kind === "command" && node.name !== undefined &&

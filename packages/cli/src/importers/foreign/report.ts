@@ -28,6 +28,8 @@ export interface UntranslatedBlock {
   readonly at: SourceLocation;
   readonly lines: number;
   readonly preview: string;
+  /** Why it stays untranslated and what to do by hand, in plain words. */
+  readonly reason?: string;
 }
 
 export class ImportReport {
@@ -68,9 +70,9 @@ export class ImportReport {
     ImportReport.locate(this.ignoredCommands, key, "no Story equivalent needed; kept as a comment", at);
   }
 
-  untranslate(kind: string, at: SourceLocation, lines: readonly string[]): void {
+  untranslate(kind: string, at: SourceLocation, lines: readonly string[], reason?: string): void {
     const first = lines.find((line) => line.trim() !== "") ?? "";
-    this.untranslated.push({kind, at, lines: lines.length, preview: first.trim().slice(0, 80)});
+    this.untranslated.push({kind, at, lines: lines.length, preview: first.trim().slice(0, 80), ...(reason === undefined ? {} : {reason})});
   }
 
   missingAsset(name: string, at: SourceLocation): void {

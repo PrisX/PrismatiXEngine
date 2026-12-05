@@ -1,0 +1,361 @@
+// What to type for each diagnostic the Story compiler and the project build
+// can report. A diagnostic usually carries a hint written where it is found,
+// naming the author's own words (`Did you mean yuki?`); this catalogue is the
+// fallback for every code, so no diagnostic reaches an author without one.
+// test/diagnostic-hints.test.ts reads every code in the sources and fails
+// when one is missing here, when a hint holds a stack trace or an internal
+// name, or when a line a hint shows does not parse.
+//
+// Browser-safe: no Node.js imports, so editors can use it in a webview.
+
+import type {AuthoringDiagnostic} from "./types.js";
+
+/** The fallback hint of each PXSTORY and PXBUILD code. */
+export const diagnosticHints: Readonly<Record<string, string>> = {
+  // Reading a Story file.
+  PXSTORY1001: "Split the Story into scenes of their own (prismatix add scene <name>); one file holds at most 16 MiB",
+  PXSTORY1010: "Write a label as * and a name without spaces: *公園_夜",
+  PXSTORY1011: "Write a character's alias or a name right after @: @yuki text",
+  PXSTORY1012: "End the command with ]: [bg 公園]",
+  PXSTORY1013: "Each quote, [ and { inside the command needs its closing \", ] or }",
+  PXSTORY1014: "Write the value as plain text, a number, or text in quotes: name=\"two words\"",
+  PXSTORY1015: "Write the speaker's name after @: @湊 text, or @\"A B\" text for a name with spaces",
+  PXSTORY1016: "Write each argument once; delete the second one",
+  PXSTORY1017: "Check the spelling of the argument; docs/story-reference.md lists what each command takes",
+  PXSTORY1018: "Write the text after the options on the same line: @yuki[smile] text",
+  // Names, characters and pictures.
+  PXSTORY1101: "Rename one of the two labels and point the [jump]s meant for it at the new name",
+  PXSTORY1102: "Add the character with prismatix add character <name>, or check the spelling after @",
+  PXSTORY1110: "Name the picture: [bg 公園]",
+  PXSTORY1111: "Name a file inside the project, such as Assets/bg/park.png, without .. or a drive letter",
+  PXSTORY1112: "Name the character: [show yuki smile]",
+  PXSTORY1113: "Add the character with prismatix add character <name>, or check the spelling",
+  PXSTORY1114: "Use one of the character's expressions (the editor's completion lists them), or add the expression to the character",
+  PXSTORY1115: "Name the character: [hide yuki], or [hide all]",
+  PXSTORY1116: "In a [choice] block write each option as - text -> label",
+  PXSTORY1117: "Add a label line *name where the option should go, or check the spelling",
+  PXSTORY1118: "Add a label line *name where the story should continue, or check the spelling",
+  PXSTORY1119: "Add the subroutine's label *name, or check the spelling",
+  PXSTORY1120: "[wait 500ms] or [wait 1.5s] pauses; [wait] alone waits for a click",
+  PXSTORY1121: "Write [set name=value] or [set name = name + 1]",
+  PXSTORY1122: "Declare the variable first, at the top of a scene: [var name=0]",
+  PXSTORY1123: "Give the argument the type of the parameter's default: text in quotes, a number, true or false",
+  PXSTORY1124: "Name the sound file: [bgm 雨音]",
+  PXSTORY1125: "Name the clip: [timeline intro]",
+  PXSTORY1126: "Name the preset: [effect rain], or [effect none] to stop",
+  PXSTORY1127: "[camera zoom=1.5] or [camera x=100 y=0]",
+  PXSTORY1128: "Use left, center or right (or 1, 2, 3): [show yuki smile left]",
+  PXSTORY1129: "Name the character: [move yuki right]",
+  PXSTORY1130: "Add the character with prismatix add character <name>, or check the spelling",
+  PXSTORY1131: "Use left, center or right (or 1, 2, 3): [move yuki right]",
+  PXSTORY1132: "Say where to move: [move yuki right] or [move yuki x=200]",
+  PXSTORY1133: "Write a condition that compares: [if 好感度 >= 3], text in quotes",
+  PXSTORY1134: "[unlock cg beach]: the kind, then the id",
+  PXSTORY1135: "Use plain names for kind and id: letters, digits, _ and -, as in [unlock cg beach_1]",
+  PXSTORY1136: "Name the video file: [video opening]",
+  PXSTORY1137: "Write skippable=true or skippable=false",
+  PXSTORY1138: "Give it a length: [shake 500ms]",
+  PXSTORY1139: "Write target=stage or target=window",
+  PXSTORY1140: "Write a volume from 0 to 100: volume=80",
+  PXSTORY1141: "[flash color=#FFFFFF alpha=0.8 duration=200ms]",
+  PXSTORY1142: "Write [tone gray], [tone sepia] or [tone none]",
+  PXSTORY1144: "Give the chapter a title: [chapter 第一章]",
+  PXSTORY1145: "Write transition=true or transition=false",
+  PXSTORY1146: "Write a fade such as fade=2s; voice and se without channel= cannot fade",
+  PXSTORY1147: "Write loop=true or loop=false; voice and se without channel= cannot loop",
+  PXSTORY1148: "intro= goes on [bgm] that loops: [bgm main intro=main_intro]",
+  PXSTORY1149: "Give the line its text: [narrate text=\"...\"]",
+  PXSTORY1150: "[add name 1]: a variable and a whole number; -1 takes one away",
+  PXSTORY1151: "[add] counts whole numbers; for other values use [set name = name + value]",
+  PXSTORY1152: "Write [hud true] or [hud false]",
+  PXSTORY1153: "Write a duration of at most 10s: [hud false duration=500ms]",
+  PXSTORY1154: "Write dir=h, dir=v or dir=r, and count= from 1 to 100 with it",
+  PXSTORY1155: "Write rotate= as a number of degrees: rotate=15",
+  PXSTORY1156: "Write [auto on] or [auto off]",
+  PXSTORY1160: "Put the picture in the project's picture folder, or check the name",
+  PXSTORY1161: "Write more of the path so only one file matches, such as Assets/bg/night/park.png",
+  PXSTORY1162: "Speaker options need a character: @yuki[smile] text",
+  PXSTORY1163: "Give the expression a face picture in the character file, or leave face out",
+  PXSTORY1170: "Name an action: [act yuki nod]",
+  PXSTORY1171: "Write size= as a number of at most 4096",
+  PXSTORY1172: "Write a duration of at most 600s: duration=2s",
+  PXSTORY1173: "Write loop= from 1 to 1000, or loop=-1 to repeat until [act yuki stop]",
+  PXSTORY1174: "Name an [image] shown earlier: [act image=window nod]",
+  PXSTORY1175: "Write either [act yuki nod] or [act image=window nod], not both",
+  PXSTORY1176: "Show the layer with [image name ...] in this Story first, or check the name",
+  PXSTORY1177: "Write channel= from 1 to 64: [se door channel=2]",
+  PXSTORY1178: "Convert the file to .ogg or .flac and name the converted file",
+  // Text tags.
+  PXSTORY1179: "Write [wait] on its own line to wait for a click",
+  PXSTORY1180: "Write [[ for a bracket shown as text, or use a text tag such as [b], [w] or [ruby=...]",
+  PXSTORY1181: "[size=32] (1-400 pixels or 10%-400%) or [color=#FF8800]",
+  PXSTORY1182: "Close the tag where it should end, such as [b]text[/b]",
+  PXSTORY1183: "Name a font file inside the project: [font=Assets/fonts/NotoSerifJP.otf]",
+  PXSTORY1184: "Put the tag around the whole [ruby=...]...[/ruby], not inside it",
+  PXSTORY1185: "Write the reveal tag with a number: [speed=2]text[/speed]",
+  PXSTORY1186: "Put [extend] at the very start of the line it continues",
+  PXSTORY1187: "[link=tips:apple]りんご[/link], [link=action:mode.auto]Auto[/link] or [link=https://example.com]site[/link]",
+  PXSTORY1188: "Write [if condition]text[/if] or [if condition]text[else]other[/if] inside the line",
+  PXSTORY1189: "Close the tag on the same line: [ruby=はな]花[/ruby]",
+  // Macros.
+  PXSTORY1190: "A macro runs from [macro name] to a line that is exactly [endmacro]",
+  PXSTORY1191: "Pick another name: built-in commands, extension commands and text tags are taken",
+  PXSTORY1192: "Parameters are names (any language), each once: [macro greet who line=\"...\"]",
+  PXSTORY1193: "Put labels and [id] outside the macro, before the call",
+  PXSTORY1194: "A macro cannot call itself, directly or through another macro",
+  PXSTORY1195: "Pass each parameter once, in order or as name=value",
+  PXSTORY1196: "Move these lines into a scene; a storyMacros file only defines macros",
+  PXSTORY1197: "Option text is shown whole: remove the tag, or put the effect in the option's body",
+  PXSTORY1199: "Check the command's spelling; docs/story-reference.md lists every command",
+  // Extension commands.
+  PXSTORY1201: "Add the argument the command needs: name=value",
+  PXSTORY1202: "Give the argument the kind of value the command takes (a number, true or false, text in quotes)",
+  PXSTORY1203: "Use one of the values the command lists; the editor's completion shows them",
+  PXSTORY1204: "Use a larger value; the command sets a minimum",
+  PXSTORY1205: "Use a smaller value; the command sets a maximum",
+  PXSTORY1206: "Check the argument's spelling, or remove it",
+  // Saved identities.
+  PXSTORY1210: "[id intro_1]: letters, digits, _ and - only",
+  PXSTORY1211: "Put each [id] directly above one line it names; delete an extra [id]",
+  PXSTORY1212: "Give each [id] its own name, such as intro_2",
+  PXSTORY1213: "Put a line the player sees (text, [bg], a choice ...) directly under the [id]",
+  PXSTORY1214: "Use a prefix of letters, digits, _ and -: --prefix chapter1",
+  PXSTORY1215: "Build the whole project (prismatix build); scene= is resolved there",
+  PXSTORY1219: "Give the lines different [id]s",
+  PXSTORY1220: "Name the motion file: [motion Assets/motion/wave.pxmotion]",
+  PXSTORY1221: "Name a .pxmotion file: [motion Assets/motion/wave.pxmotion]",
+  PXSTORY1222: "Write await=true or await=false",
+  PXSTORY1223: "Write a speed above 0 and at most 16: speed=1.5",
+  PXSTORY1230: "Write a number, such as scale=1.2",
+  PXSTORY1231: "Write anchor=x,y in the picture's pixels: anchor=512,900",
+  PXSTORY1232: "Give it a name and a picture: [image window Assets/bg/window.png]",
+  PXSTORY1233: "Name it with letters, digits, _ and -: [image window_1 ...]",
+  PXSTORY1234: "Write alpha= from 0 to 1: alpha=0.5",
+  PXSTORY1235: "Write z= as a whole number: z=10",
+  PXSTORY1236: "Write a duration such as 500ms or 1.5s",
+  PXSTORY1237: "Name the image: [image.hide window], or [image.hide all]",
+  PXSTORY1238: "Write a duration such as 500ms or 1.5s",
+  PXSTORY1239: "Write vague= from 0 to 255 and wait=true or wait=false",
+  // Choices and conditions.
+  PXSTORY1240: "Start each option with - and a space: - text, or - text -> label",
+  PXSTORY1241: "End the block with a line that is exactly [endchoice]",
+  PXSTORY1242: "Write each option under [choice] as - text -> label (or - text), then [endchoice]",
+  PXSTORY1243: "Start the chain with [if condition] above the [elseif]",
+  PXSTORY1244: "Move the [elseif] above the [else]; [else] comes last, just before [endif]",
+  PXSTORY1245: "Hide characters in a [hide] of their own: [hide yuki]",
+  PXSTORY1246: "Write the timer on the block's line: [choice duration=5s default=1]",
+  PXSTORY1247: "default= is the option number (1 is the first) or a label to go to when time runs out",
+  PXSTORY1248: "Write - text -> label if <condition> else disabled",
+  PXSTORY1249: "Leave one option without a condition, or follow the choice with the lines for that case",
+  // Variables.
+  PXSTORY1250: "[var name=0]: a name of letters and digits (not starting with a digit) and a starting value",
+  PXSTORY1251: "Declare the variable the same way everywhere, or give one of them another name",
+  PXSTORY1252: "Move the [var] out of the macro, onto its own line in a scene; the macro may still [set] it",
+  PXSTORY1253: "Write the value as the line suggests, or list PXSTORY1253 in ignoreWarnings in prismatix.json",
+  PXSTORY1254: "Change a list or table one item at a time: [list.clear name] then [list.add name \"item\"]",
+  PXSTORY1256: "Use one spelling; retype the name with the same letters everywhere",
+  PXSTORY1257: "Text is written in quotes: name=\"text\"",
+  PXSTORY1260: "Name the character and the face: [face yuki smile]",
+  PXSTORY1261: "Give the character a layered portrait (.pxportrait), or use [show yuki smile]",
+  PXSTORY1262: "Use a face one of the character's layered expressions shows",
+  PXSTORY1270: "A credits roll runs from [credits] to a line that is exactly [endcredits]",
+  PXSTORY1271: "Write duration= from 1s to 600s",
+  PXSTORY1272: "Credits lines are text, # headings or [image name]",
+  PXSTORY1280: "Write one to four numbers (0.5 or 0.5,0.5) or a colour (#RRGGBB)",
+  PXSTORY1281: "Name an effect listed under effects in prismatix.json",
+  PXSTORY1282: "Write either rule= or effect=",
+  PXSTORY1283: "Write a duration such as 500ms or 1s; [effect none] takes none",
+  PXSTORY1284: "Make the default an option without if, or a label (default=<label>) for that case",
+  PXSTORY1290: "Close each [if] with [endif] and each loop with [endwhile] or [endfor], inner ones first",
+  PXSTORY1292: "Put it between [while <condition>] and [endwhile], or [for item in list] and [endfor]",
+  PXSTORY1293: "Change the condition's variables inside the loop with [set] or [add], or leave it with [break]",
+  PXSTORY1294: "Retype the line with ASCII brackets [ ] and the hyphen -",
+  // Scenes.
+  PXSTORY1301: "Give each scene in Story/story.pxindex its own id",
+  PXSTORY1302: "Add a file for this language to the scene in Story/story.pxindex, or remove the language",
+  PXSTORY1303: "Create the scene's file, or fix its path in Story/story.pxindex",
+  PXSTORY1304: "Use the id of a scene listed in Story/story.pxindex",
+  PXSTORY1305: "Add the label to that scene, or leave the label out to start at the scene's beginning",
+  PXSTORY1306: "Set entryScene in Story/story.pxindex to a scene listed there",
+  PXSTORY1307: "Add the label to the scene, or remove it from requiredLabels in Story/story.pxindex",
+  PXSTORY1308: "Run prismatix ids <project> --sync to give the copied lines identities of their own",
+  PXSTORY1309: "After the last scene, end the story with [jump scene=next] or [end]",
+  PXSTORY1310: "[list.add 所持品 \"薬草\"]: the list first, then one value, without commas",
+  PXSTORY1311: "[for item in 所持品] ... [endfor]",
+  PXSTORY1312: "Use another variable for this: the loop's variable takes each item in turn",
+  // Subroutines.
+  PXSTORY1320: "[call name param=value -> result]: arguments by name, without ( )",
+  PXSTORY1321: "Give the parameter or [local] a name no game variable has",
+  PXSTORY1322: "Use another name, or give both the same type",
+  PXSTORY1324: "Reach a subroutine with [call name]; put [end] or [jump] on the line before its label",
+  PXSTORY1325: "Put [return value] under a label that is [call]ed; outside one, write [end] or [jump]",
+  PXSTORY1326: "Use [var name=0] for a game variable, or put the [local] under a label that is [call]ed",
+  PXSTORY1336: "Move the label out of the choice (below [endchoice]), and end the body with [jump name]",
+  PXSTORY1337: "Open the [if] in the body too, or move this line out of the option (below [endchoice])",
+  // Saved identity files (.pxids.json).
+  PXSTORY1402: "Run prismatix ids <project> --sync to review the change before writing it",
+  PXSTORY1403: "Restore the .pxids.json file from version control, or delete it and run prismatix ids <project> --sync --write",
+  PXSTORY1404: "Use either [id] lines or a .pxids.json file: remove the [id] lines, or the ; @prismatix-ids line",
+  PXSTORY1405: "Run prismatix ids <project> --sync to review, then --sync --write",
+  PXSTORY1406: "Restore the .pxids.json file from version control, or run prismatix ids <project> --sync --write",
+  PXSTORY1407: "Restore the .pxids.json file from version control, or run prismatix ids <project> --sync --write",
+  PXSTORY1408: "Run prismatix ids <project> --sync to review the line, then --sync --write",
+  PXSTORY1409: "Run prismatix ids <project> --sync to review the line, then --sync --write",
+  PXSTORY1410: "Restore the .pxids.json file from version control; it must be JSON",
+  PXSTORY1411: "Restore the .pxids.json file next to the Story, or remove the ; @prismatix-ids line",
+  PXSTORY1412: "Add the line ; @prismatix-ids at the top of the Story first",
+  PXSTORY1413: "Run prismatix ids <project> --sync, check the listed lines, then --sync --write",
+  PXSTORY1414: "Sync the rewrite first (prismatix ids --sync --write), then add or remove lines and sync again",
+  PXSTORY1415: "Run prismatix ids <project> --sync, check the listed lines, then --sync --write",
+  PXSTORY1416: "Make the inserted line read differently, or give it an [id] of its own",
+  PXSTORY1417: "Pass the Story as it was when the sidecar was last written, with the moves made since",
+  PXSTORY1418: "Preview with prismatix ids --sync; after reviewing the removals, rerun with --sync --write --accept-removals",
+  PXSTORY1420: "[input var=hero prompt=\"Your name?\"] stores the text in the variable hero",
+  PXSTORY1421: "Write max= from 1 to 256: max=12",
+
+  // The project build.
+  PXBUILD1001: "Create the file, or fix its path in prismatix.json",
+  PXBUILD1002: "Create the screen file, or remove the entry from uiEntryPoints in prismatix.json",
+  PXBUILD1003: "Add the language's file, or remove the language from supportedLocales in prismatix.json",
+  PXBUILD1004: "Set defaultLocale in prismatix.json to a language the project has",
+  PXBUILD1005: "Set entry.story in prismatix.json to the entryScene of Story/story.pxindex",
+  PXBUILD1006: "Make the language file's locale match its name in prismatix.json",
+  PXBUILD1007: "Make the migration file's from and to match its entry in prismatix.json",
+  PXBUILD1008: "Give each save version one migration in saveMigrations",
+  PXBUILD1009: "Make the migrations lead from older versions to the current one, without going round in a circle",
+  PXBUILD1010: "Add a migration from the last listed version to the current content version",
+  PXBUILD1011: "Write the extension's version as three numbers: 1.0.0",
+  PXBUILD1012: "Write requiredEngineVersion as a range such as ^0.1.0",
+  PXBUILD1013: "Update the extension, or remove it from the project",
+  PXBUILD1014: "Create the component file, or fix its path in uiComponents",
+  PXBUILD1017: "Make the component's id match its entry in uiComponents",
+  PXBUILD1018: "Give each UI component its own id",
+  PXBUILD1020: "Set graphicsTier to gpu-effects in prismatix.json, or remove the custom effect",
+  PXBUILD1021: "Give each effect its own id, the same in its file and in prismatix.json",
+  PXBUILD1022: "Point shader at the effect's .hlsl file",
+  PXBUILD1023: "Give each uniform its own name and slot, with a minimum below its maximum",
+  PXBUILD1024: "Use a screen effect preset the engine has, or add the effect to the project",
+  PXBUILD1025: "Set graphicsTier to gpu-effects in prismatix.json, or use a rule= transition",
+  PXBUILD1026: "Name a transition effect listed under effects in prismatix.json",
+  PXBUILD1027: "Give the effect parameter the numbers or colour the effect expects",
+  PXBUILD1030: "Make the translated Story keep the same lines as the default language; translate only the text",
+  PXBUILD1031: "Keep commands, jumps and choices as in the default language; translate only the text",
+  PXBUILD1033: "Update the translation to match the default language's lines",
+  PXBUILD1040: "Fix prismatix.json: it must be one JSON object { ... }",
+  PXBUILD1041: "Name a file inside the project, without .. or a drive letter",
+  PXBUILD1042: "Rename one of the two files so their paths differ",
+  PXBUILD1043: "Name a file inside the project, or an asset listed in the asset catalog",
+  PXBUILD1044: "Put the picture at that path, or fix the name; build and pack refuse a missing picture",
+  PXBUILD1045: "Fix the .pxportrait file: it must be valid JSON",
+  PXBUILD1051: "List folders or files inside the project: \"resourceIncludes\": [\"Assets/extra\"]",
+  PXBUILD1052: "Check that the folder exists and can be read",
+  PXBUILD1053: "List folders inside the project only",
+  PXBUILD1054: "Rename or move the file so it does not take the path of a generated file",
+  PXBUILD1055: "List only media (pictures, sounds, videos, fonts) in resourceIncludes",
+  PXBUILD1056: "Fix storyAssets in prismatix.json: each kind names folders inside the project",
+  PXBUILD1057: "Check that the folder exists and can be read",
+  PXBUILD1058: "List each from/to pair once in routeOverrides",
+  PXBUILD1059: "Keep player.uiData values to plain numbers, text and shallow lists",
+  PXBUILD1060: "Give the action the argument it needs",
+  PXBUILD1061: "Remove the argument, or check its spelling against the action's parameters",
+  PXBUILD1062: "Give the argument the type the action expects",
+  PXBUILD1063: "Use one of the values the action lists",
+  PXBUILD1064: "Use a value inside the action's range",
+  PXBUILD1065: "Fix distribution in prismatix.json; docs list its fields",
+  PXBUILD1066: "Give each extension action its own id",
+  PXBUILD1067: "Name a picture inside the project: Assets/characters/yuki/smile.png",
+  PXBUILD1068: "Use a key name the Player knows, such as Enter, Space, Escape or A",
+  PXBUILD1069: "Pin the expression to one asset with assetId",
+  PXBUILD1070: "Pin the expression to one asset with assetId",
+  PXBUILD1071: "Give the gallery entry an asset id no other asset uses",
+  PXBUILD1072: "Declare the action in game.inputActions, or register it in the host before showing the UI",
+  PXBUILD1073: "Write wheelThreshold as a number from 0 to 100",
+  PXBUILD1074: "Split the save migration into smaller steps",
+  PXBUILD1075: "Rename the host action so it differs from the extension's",
+  PXBUILD1080: "Point itemSource at a list in player.uiData",
+  PXBUILD1081: "Give each item a key of its own",
+  PXBUILD1082: "Give each item a placement with x, y, width and height",
+  PXBUILD1083: "Use a formatter the engine has, or declare it in authoring.uiContract",
+  PXBUILD1084: "Bind a value of the type the control expects, or add a formatter",
+  PXBUILD1085: "Add the field to every item in player.uiData, or bind another field",
+  PXBUILD1086: "Add the path to player.uiData, or bind a path it has",
+  PXBUILD1090: "Fix the binding as the message says; the UI reference lists what each control takes",
+  PXBUILD1091: "Declare itemSource as a list in authoring.uiContract",
+  PXBUILD1092: "Declare the item key as string or integer",
+  PXBUILD1093: "Declare the formatter in authoring.uiContract",
+  PXBUILD1094: "Declare the field in authoring.uiContract",
+  PXBUILD1095: "Make player.uiData agree with authoring.uiContract",
+  PXBUILD1100: "Bind a value the Player publishes; the UI reference lists them",
+  PXBUILD1101: "Rename the node, or make it the type the Player looks for",
+  PXBUILD1102: "Use a field the item list has",
+  PXBUILD1103: "List the operation under player.confirmations, or remove the ConfirmDialog",
+  PXBUILD1104: "Name an option declared in player.options",
+  PXBUILD1105: "Bind each setting from one option only",
+  PXBUILD1106: "Give each control the Player finds by name its own name",
+  PXBUILD1107: "Give the controls different names",
+  PXBUILD1108: "Name the Label or RichTextLabel that shows the Story's text Dialogue",
+  PXBUILD1109: "Use the setting the message names instead",
+  PXBUILD1110: "Check the setting's spelling, or remove it",
+  PXBUILD1111: "Use one of the listed values, or a route the Player can show",
+  PXBUILD1120: "List storyMacros files inside the project: \"storyMacros\": [\"Story/macros.pxstory\"]",
+  PXBUILD1121: "Create the macro file, or remove it from storyMacros in prismatix.json",
+  PXBUILD1130: "Run prismatix build <project>; it bundles the extension's TypeScript",
+  PXBUILD1131: "Point the extension's entry at a .js file inside it",
+  PXBUILD1132: "Rename the extension's script so it does not take another file's path",
+  PXBUILD1140: "Remove it if you no longer need it. To stop this check, list PXBUILD1140 in ignoreWarnings in prismatix.json",
+  PXBUILD1141: "Set it somewhere with [set name=...], or list PXBUILD1141 in ignoreWarnings in prismatix.json",
+  PXBUILD1142: "List warning codes such as PXBUILD1140 in ignoreWarnings",
+};
+
+/**
+ * The prefixes of names the compiler makes up (an option's body, a loop, a
+ * scene's labels in the built game). An author never wrote them, so they
+ * never appear in a message: each is shown as what the author wrote, or
+ * described in words.
+ */
+const internalNamePattern =
+  /\b(pxscene\.(?:label|entry)|pxchoice|pxloop|pxfor)\.[0-9a-f]+(?:\.(?:body|end|menu|top))?\b/gu;
+const internalNameWords: Readonly<Record<string, string>> = {
+  "pxscene.label": "a label of another scene",
+  "pxscene.entry": "the start of a scene",
+  pxchoice: "an option's body",
+  pxloop: "a loop",
+  pxfor: "a [for] loop",
+};
+
+/** Whether `text` holds a name the compiler made up. */
+export function holdsInternalName(text: string): boolean {
+  internalNamePattern.lastIndex = 0;
+  return internalNamePattern.test(text);
+}
+
+/** `text` with each made-up name replaced by what the author wrote (`names`), else by words. */
+export function authorNames(text: string, names?: {get(name: string): string | undefined}): string {
+  return text.replace(internalNamePattern, (whole, prefix: string) =>
+    names?.get(whole) ?? internalNameWords[prefix] ?? whole);
+}
+
+/**
+ * A diagnostic as an author reads it: with a hint (its own, else the
+ * catalogue's) and no made-up names in its message, hint or details.
+ */
+export function authorDiagnostic(diagnostic: AuthoringDiagnostic,
+  names?: {get(name: string): string | undefined},
+  catalogue: Readonly<Record<string, string>> = diagnosticHints): AuthoringDiagnostic {
+  const hint = diagnostic.hint ?? catalogue[diagnostic.code];
+  const scrub = (text: string | undefined): string | undefined =>
+    text === undefined || !holdsInternalName(text) ? text : authorNames(text, names);
+  const message = scrub(diagnostic.message)!;
+  const scrubbedHint = scrub(hint);
+  const details = scrub(diagnostic.details);
+  if (message === diagnostic.message && scrubbedHint === diagnostic.hint && details === diagnostic.details)
+    return diagnostic;
+  return {...diagnostic, message, ...(scrubbedHint === undefined ? {} : {hint: scrubbedHint}),
+    ...(details === undefined ? {} : {details})};
+}
+
+/** {@link authorDiagnostic} for each. */
+export function authorDiagnostics(diagnostics: readonly AuthoringDiagnostic[],
+  names?: {get(name: string): string | undefined}): AuthoringDiagnostic[] {
+  return diagnostics.map((diagnostic) => authorDiagnostic(diagnostic, names));
+}

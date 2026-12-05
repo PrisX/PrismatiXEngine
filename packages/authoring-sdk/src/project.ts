@@ -3,6 +3,7 @@ import {collectStoryVariableDeclarations, createStoryMacroLibrary} from "./story
 import {mergeStoryVariables} from "./story-variables.js";
 import type {StoryMacroLibrary} from "./story-macros.js";
 import {canonicalJson} from "./canonical-json.js";
+import {authorDiagnostics} from "./diagnostic-hints.js";
 import {contractDocumentByteLimit, parseDocument, validateDocument} from "./contracts.js";
 import {ignoredWarningCodes, normalizeProject} from "./project-normalization.js";
 import {unsetVariableWarnings, unusedAssetWarnings} from "./project-lints.js";
@@ -737,7 +738,9 @@ function satisfiesVersionRange(range: string, actual: Version): boolean | undefi
 }
 
 export function compileProject(input: CompileProjectInput): ProjectCompileResult {
-  const result = compileProjectUnfiltered(input);
+  const compiled = compileProjectUnfiltered(input);
+  // Every diagnostic with a hint and the author's names (diagnostic-hints.ts).
+  const result = {...compiled, diagnostics: authorDiagnostics(compiled.diagnostics)};
   // prismatix.json `ignoreWarnings` turns warning codes off; never errors.
   const ignored = ignoredWarningCodes(input.project);
   return ignored.size === 0 ? result : {...result, diagnostics: result.diagnostics.filter((item) =>

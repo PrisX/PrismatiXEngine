@@ -5,9 +5,11 @@ import {isStoryName, type StoryAssetCategory} from "@prismatix/authoring-sdk";
 import {assignmentLine, ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, storyNameSpelling,
   type ExpressionNode, type ForeignAssignment, type NameMapper, type VariableTable} from "../foreign/expression.js";
 import {escapeText, storyColor, textLine, token as quote, type Speaker} from "../foreign/prose.js";
+import {lastStoryLine, leaves, RegionReader} from "../foreign/flow.js";
 import {labelName} from "../foreign/project.js";
 import type {ImportReport} from "../foreign/report.js";
 import type {KagImportConfig} from "./config.js";
+import {flowKey, type KagFile, type KagFlow} from "./flow.js";
 import type {KagMedia, KagMediaKind} from "./media.js";
 import {attribute, textAttribute, where, type KagAttribute, type KagLocation, type KagMacro, type KagToken} from "./parser.js";
 
@@ -27,13 +29,6 @@ import {attribute, textAttribute, where, type KagAttribute, type KagLocation, ty
  * expressions with no Story equivalent stay in the Story as comments and are
  * counted in the report.
  */
-
-export interface KagFile {
-  /** Path below the data folder, with `/`. */
-  readonly path: string;
-  readonly scene: string;
-  readonly tokens: readonly KagToken[];
-}
 
 export interface KagSpeakers {
   /** Display name -> alias, for characters the import writes. */
@@ -65,6 +60,8 @@ export interface KagContext {
   readonly spellings: Map<string, Map<string, string>>;
   /** KAG names renamed because another KAG name reads as the same Story variable (kagVariableRenames). */
   readonly renames: ReadonlyMap<string, string>;
+  /** Which labels Story runs as subroutines (kag/flow.ts). */
+  readonly flow: KagFlow;
 }
 
 interface FontState { size?: number; color?: string; bold?: boolean; italic?: boolean }
@@ -192,6 +189,12 @@ export class KagConverter {
   private conditions: OpenCondition[] = [];
   /** Where the current token is (for the report). */
   private location = "";
+  /** The speaker a TyranoScript `#name` line set: it speaks until the next `#` line. */
+  private lineSpeakerName: Speaker | undefined;
+  /** The subroutine whose lines are being written (kag/flow.ts), where its label is, and how far its lines are read. */
+  private region: string | undefined;
+  private regionStart = -1;
+  private regionReader = new RegionReader();
   /** Story variables the current file uses (its [var] declarations). */
   readonly used = new Set<string>();
 
@@ -211,6 +214,7 @@ export class KagConverter {
     this.continuing = false; this.lineSpeaker = undefined;
     this.options = []; this.back = []; this.transitionIndex = undefined; this.layers = new Map();
     this.nvl = this.config.nvl === true; this.noWait = false; this.guard = undefined; this.branches = []; this.conditions = [];
+    this.lineSpeakerName = undefined; this.region = undefined; this.regionStart = -1; this.regionReader = new RegionReader();
     this.used.clear();
     if (this.nvl) this.out.push("[nvl]");
     this.tokens = file.tokens;
@@ -269,7 +273,7 @@ export class KagConverter {
   }
 
   private untranslated(kind: string, at: KagLocation, lines: readonly string[], why: string): void {
-    this.report.untranslate(kind, where(at), lines);
+    this.report.untranslate(kind, where(at), lines, why);
     this.flushText();
     this.out.push(`; KAG UNTRANSLATED ${kind} (${where(at)}) — ${why}; never run:`);
     for (const line of lines) this.out.push(`; | ${line.replace(/[\r\n]+/gu, " ")}`);
@@ -402,7 +406,7 @@ export class KagConverter {
   private readonly sawElse = new WeakSet<object>();
 
   private endPage(): void {
-    this.pageSpeaker = undefined;
+    this.pageSpeaker = this.lineSpeakerName;
     this.pageHasLine = false;
     this.continuing = false;
     this.lineSpeaker = undefined;
@@ -431,7 +435,16 @@ export class KagConverter {
   private expression(source: string): ExpressionNode {
     const node = parseForeignExpression(source.replace(/^&/u, ""), "tjs", this.names);
     this.context.table.noteExpression(node);
+    this.noteVoid(node);
     return node;
+  }
+
+  /** TJS void/null: Story has no such value; they read as the empty value of the type, as KAG's == treats them. */
+  private noteVoid(node: ExpressionNode): void {
+    const empty = (item: ExpressionNode): boolean => item.kind === "literal" ? item.value === null
+      : item.kind === "unary" ? empty(item.operand) : item.kind === "binary" ? empty(item.left) || empty(item.right) : false;
+    if (empty(node)) this.report.approximate("value.void", "void and null have no Story value: they read as the empty value of the " +
+      "variable's type (0, \"\" or false), as KAG's == compares them; a test with === void is left untranslated", this.location);
   }
 
   /** A Story condition, or undefined (reported) when the TJS has no equivalent. */
@@ -451,7 +464,9 @@ export class KagConverter {
     const lines: string[] = [];
     try {
       for (const statement of statements) {
-        lines.push(assignmentLine(this.context.table, this.writer, parseForeignAssignment(statement, "tjs", this.names)));
+        const assignment = parseForeignAssignment(statement, "tjs", this.names);
+        this.noteVoid(assignment.value);
+        lines.push(assignmentLine(this.context.table, this.writer, assignment));
       }
     } catch (error) {
       if (!(error instanceof ExpressionError)) throw error;
@@ -481,9 +496,18 @@ export class KagConverter {
       case "script":
         this.untranslated("iscript", token.at, token.lines, "TJS script");
         return;
+      case "speaker": {
+        // TyranoScript `#name`: the name shows until the next `#` line; `#` alone is narration.
+        this.flushText();
+        this.lineSpeakerName = token.name === "" ? undefined : this.speaker(token.name);
+        this.pageSpeaker = this.lineSpeakerName;
+        if (token.face !== undefined) this.report.approximate("speaker.face", "#name:face shows the name; the face change is left out: " +
+          "add a [show] with the expression by hand", where(token.at));
+        this.report.convert("speakerTag");
+        return;
+      }
       case "label": {
-        const label = this.context.labels.get(this.file.scene)?.get(token.name);
-        this.flow(`*${label ?? labelName(token.name)}`);
+        this.label(token);
         this.endPage();
         this.report.convert("label");
         if (token.title !== undefined) {
@@ -529,7 +553,7 @@ export class KagConverter {
     // A game may redefine a stock tag as a macro; the macro wins, as in KAG.
     if (macro !== undefined) { await this.expand(macro, token); return; }
     const cond = textAttribute(token, "cond");
-    if (cond !== undefined && !inlineTags.has(name) && name !== "link" && name !== "button") {
+    if (cond !== undefined && !inlineTags.has(name) && name !== "link" && name !== "button" && name !== "glink") {
       const condition = this.condition(cond, token.at, "condition");
       const previous = this.guard;
       this.guard = condition === undefined ? "false" : previous === undefined ? condition : `(${previous}) && (${condition})`;
@@ -609,6 +633,13 @@ export class KagConverter {
     const value = (key: string) => textAttribute(token, key);
     const dynamicAttribute = this.dynamic(token);
     if (dynamicAttribute !== undefined && !["emb", "eval", "if", "elsif", "ignore"].includes(name)) {
+      if (name === "jump") {
+        // Story cannot follow it; running on past it would play lines KAG never reaches from here.
+        this.untranslated("jump", token.at, [token.source], `the jump goes to a label the game works out while it runs (${dynamicAttribute}=); ` +
+          "the story stops here: replace it with [jump label] by hand");
+        this.flow(...this.guarded("[end]"));
+        return;
+      }
       this.report.unsupported(`dynamic.${name}`, this.at(token), "an &expression attribute is only known while the game runs");
       this.comment(token, `${dynamicAttribute}= is an &expression, known only while the game runs`);
       return;
@@ -641,6 +672,15 @@ export class KagConverter {
         if (this.nvl && this.pageHasLine) this.out.push("[nvl.clear]");
         this.endPage();
         if (name === "ct" || name === "cm") this.font = {};
+        // The links shown so far are erased with the message: the next [s] does not offer them.
+        if (this.options.length > 0 || this.link !== undefined) {
+          if (this.guard !== undefined || this.conditions.some((level) => level.current !== undefined || level.previous.length > 0))
+            this.report.approximate("cm.links", `[${name}] inside [if] (or with cond=) erases the links before it whether or not the ` +
+              "condition holds", this.at(token));
+          this.options = [];
+          this.link = undefined;
+          this.report.convert("link.cleared");
+        }
         return;
       case "ruby": {
         const text = value("text");
@@ -683,7 +723,7 @@ export class KagConverter {
           this.report.convert("text.embed");
         } catch (error) {
           if (!(error instanceof ExpressionError)) throw error;
-          this.report.untranslate("emb", this.at(token), [exp]);
+          this.report.untranslate("emb", this.at(token), [exp], `the embedded value ${error.message}; it is left out of the text`);
           this.report.approximate("emb", "an embedded expression that is not one variable was left out of the text", this.at(token));
         }
         return;
@@ -735,12 +775,24 @@ export class KagConverter {
         this.report.approximate("button", "a picture button became a text choice (its hint or file name)", this.at(token));
         return;
       }
+      case "glink": {
+        // TyranoScript's graphic link: a choice option like [link], shown at the next [s].
+        this.options.push({text: escapeText(value("text") ?? "…"),
+          ...(value("target") === undefined ? {} : {target: value("target")!}),
+          ...(value("storage") === undefined ? {} : {storage: value("storage")!}),
+          ...(value("exp") === undefined ? {} : {exp: value("exp")!}),
+          ...(value("cond") === undefined ? {} : {cond: value("cond")!}),
+          ...this.linkContext(), at: token.at});
+        this.report.approximate("glink", "a [glink] button became a text choice; its look (colour, size, place) is the choice's own", this.at(token));
+        return;
+      }
       // Flow.
       // cond= on a jump, call, return or [s]: it runs only while the condition holds.
       case "jump": case "call": {
         const target = this.transfer(token);
-        if (target === undefined) return;
-        this.flow(...this.guarded(`[${name}${target}]`));
+        // KAG stops at a jump it cannot make; Story must not run on past it.
+        if (target === undefined) { if (name === "jump") this.flow(...this.guarded("[end]")); return; }
+        this.flow(...this.guarded(...name === "jump" ? this.jumpLines(target, token) : [`[call${target.text}]`]));
         this.report.convert(name);
         return;
       }
@@ -873,9 +925,15 @@ export class KagConverter {
     return this.context.collecting ? storage : this.context.media.name(category, found.path);
   }
 
-  /** ` target scene=...` for jump/call/link, or undefined (reported). */
+  /** ` target scene=...` for jump/call/link and where it goes in the flow (kag/flow.ts), or undefined (reported). */
   private transfer(token: {readonly at: KagLocation; readonly attributes: readonly KagAttribute[]} & Partial<{source: string}>,
-    target = textAttribute(token, "target"), storage = textAttribute(token, "storage")): string | undefined {
+    target = textAttribute(token, "target"), storage = textAttribute(token, "storage")): {text: string; key: string | undefined} | undefined {
+    const text = this.transferText(token, target, storage);
+    return text === undefined ? undefined : {text, key: this.context.flow.resolve(this.file, target, storage)};
+  }
+
+  private transferText(token: {readonly at: KagLocation; readonly attributes: readonly KagAttribute[]} & Partial<{source: string}>,
+    target: string | undefined, storage: string | undefined): string | undefined {
     let scene: string | undefined;
     let file = this.file;
     if (storage !== undefined && storage !== "") {
@@ -893,7 +951,7 @@ export class KagConverter {
       const name = target.replace(/^\*/u, "");
       label = this.context.labels.get(file.scene)?.get(name);
       if (label === undefined) {
-        this.report.unsupported("jump.unknownLabel", where(token.at), "the label does not exist; kept as a comment");
+        this.report.unsupported("jump.unknownLabel", where(token.at), "the label does not exist; kept as a comment (a jump to it ends the story there)");
         this.out.push(`; KAG ${token.source ?? "jump"} — *${name} is not a label of ${file.path} (${where(token.at)})`);
         return undefined;
       }
@@ -911,6 +969,68 @@ export class KagConverter {
   private linkContext(): {context?: string} {
     const context = this.openCondition();
     return context === undefined ? {} : {context};
+  }
+
+  // ---- flow (kag/flow.ts) --------------------------------------------------
+
+  /** The subroutine whose lines the next line is in, as Story reads them: none once a [return] outside an [if] ended them. */
+  private storyRegion(): string | undefined {
+    if (this.region === undefined) return undefined;
+    return this.regionReader.ended(this.out, this.regionStart) ? undefined : this.region;
+  }
+
+  /** The subroutine a label's lines belong to, or undefined at the top level. */
+  private regionOf(key: string | undefined): string | undefined {
+    if (key === undefined) return undefined;
+    return this.context.flow.subroutines.has(key) ? key : this.context.flow.regions.get(key);
+  }
+
+  /**
+   * A label. Running into a called label from the line above calls it and
+   * returns, as KAG's [return] then does; a [return] before a label outside
+   * the subroutine above ends that subroutine's lines for Story.
+   */
+  private label(token: KagToken & {kind: "label"}): void {
+    this.flushText();
+    this.flushBack();
+    this.transitionIndex = undefined;
+    const labels = this.context.labels.get(this.file.scene);
+    // A label defined twice: the later one has a name of its own and is only run into.
+    const again = labels?.get(`\u0001${token.at.line}`);
+    const story = again ?? labels?.get(token.name) ?? labelName(token.name);
+    const key = flowKey(this.file.scene, token.name);
+    const subroutine = again === undefined && this.context.flow.subroutines.has(key);
+    const last = lastStoryLine(this.out.filter((line) => !/^\[(?:nvl|adv)\]$/u.test(line)));
+    // An [s] choice's options all jump away: nothing runs on past [endchoice].
+    if (subroutine && !leaves(last) && last !== "[endchoice]") {
+      if (last === undefined) this.out.push("[end]");
+      else {
+        this.out.push(`[call ${story}]`, "[return]", "[end]");
+        this.report.approximate("jump.subroutine", subroutineJump, where(token.at));
+      }
+    }
+    const open = this.storyRegion();
+    const region = again !== undefined ? open : this.regionOf(key);
+    if (open !== undefined && region !== open) this.out.push("[return]");
+    this.out.push(`*${story}`);
+    if (region === key) { this.region = key; this.regionStart = this.out.length - 1; }
+    else this.region = region === open ? region : undefined;
+  }
+
+  /** A [jump]: within one subroutine's lines (or between top-level labels) a [jump]; to a subroutine elsewhere, a call and a return. */
+  private jumpLines(target: {text: string; key: string | undefined}, token: KagToken & {kind: "tag"}): string[] {
+    const here = this.storyRegion();
+    const there = this.regionOf(target.key);
+    if (there === here) return [`[jump${target.text}]`];
+    if (target.key !== undefined && this.context.flow.subroutines.has(target.key)) {
+      this.report.approximate("jump.subroutine", subroutineJump, this.at(token));
+      return [`[call${target.text}]`, "[return]", "[end]"];
+    }
+    this.untranslated("jump", token.at, [token.source], here === undefined
+      ? "the jump goes into the middle of a label that runs as a called subroutine, which Story enters only at its start; " +
+        "the story stops here: jump to that subroutine's first label, or [call] it, by hand"
+      : "the jump leaves a called label for a place no call runs in; the story stops here: end the called label with [return] by hand");
+    return ["[end]"];
   }
 
   /** `[s]`: the links and buttons so far become a choice; without them the story stops. */
@@ -943,9 +1063,20 @@ export class KagConverter {
     const options = this.options;
     this.options = [];
     const lines = ["[choice]"];
+    const here = this.storyRegion();
+    let shown = 0;
     for (const option of options) {
       const target = this.transfer({at: option.at, attributes: [], source: "[link]"}, option.target, option.storage);
       if (target === undefined) { lines.push(`; KAG choice "${option.text}" has no reachable target`); continue; }
+      // Into another subroutine (kag/flow.ts): the option calls it and returns, as a jump does.
+      const there = this.regionOf(target.key);
+      const calls = there !== here && target.key !== undefined && this.context.flow.subroutines.has(target.key);
+      if (there !== here && !calls) {
+        this.untranslated("link", option.at, [option.text], "the link goes into the middle of a label that runs as a called subroutine, " +
+          "which Story enters only at its start; the option is left out: point it at that subroutine's first label by hand");
+        continue;
+      }
+      shown += 1;
       let sets: string[] = [];
       if (option.exp !== undefined) {
         // The link's expression runs when it is picked, then the jump: the
@@ -963,10 +1094,22 @@ export class KagConverter {
       const condition = conditions.length === 0 ? "" : ` if ${conditions.length === 1 ? conditions[0]! : conditions.map(conjunct).join(" && ")}`;
       const text = option.text === "" ? "…" : option.text;
       const quoted = text.includes("->") || text.startsWith("\"") ? JSON.stringify(text) : text;
-      lines.push(`- ${quoted} ->${target}${condition}`, ...sets.map((line) => line.trim() === "" ? "" : `  ${line}`));
+      if (calls) {
+        this.report.approximate("jump.subroutine", subroutineJump, where(option.at));
+        sets.push(`[call${target.text}]`, "[return]", "[end]");
+      }
+      lines.push(calls ? `- ${quoted}${condition === "" ? "" : ` ->${condition}`}` : `- ${quoted} ->${target.text}${condition}`,
+        ...sets.map((line) => line.trim() === "" ? "" : `  ${line}`));
       this.report.convert("choice");
     }
     lines.push("[endchoice]");
+    // KAG waits at an [s] whose links all go nowhere; a Story choice needs an option.
+    if (shown === 0) {
+      this.report.approximate("s.noOptions", "every link before this [s] goes to a label that does not exist (or cannot be reached); " +
+        "the story ends here, where KAG would wait for good. Point the links at existing labels", where(options[0]!.at));
+      this.out.push(...lines.filter((line) => line.startsWith(";")), "[end]");
+      return;
+    }
     this.out.push(...lines);
     // KAG's [s] never goes on: with every link hidden by its cond= it waits
     // for good, where a Story choice with no option shown goes on after it.
@@ -1214,26 +1357,6 @@ export class KagConverter {
   }
 }
 
-/** Every label of a file, mapped to unique Story labels (`\u0000start` names the file's first label). */
-export function kagLabels(file: KagFile, report: ImportReport): Map<string, string> {
-  const labels = new Map<string, string>();
-  const used = new Set<string>();
-  for (const token of file.tokens) {
-    if (token.kind !== "label" || labels.has(token.name)) continue;
-    let name = labelName(token.name);
-    for (let suffix = 2; used.has(name.toLowerCase()); suffix += 1) name = `${labelName(token.name)}-${suffix}`;
-    used.add(name.toLowerCase());
-    labels.set(token.name, name);
-    if (name !== token.name) report.renamed.set(`${file.path}*${token.name}`, name);
-    if (!labels.has("\u0000start") && file.tokens.findIndex((item) => item.kind === "label") === file.tokens.indexOf(token)) {
-      const before = file.tokens.slice(0, file.tokens.indexOf(token))
-        .some((item) => item.kind === "text" || (item.kind === "tag" && item.name !== "iscript"));
-      if (!before) labels.set("\u0000start", name);
-    }
-  }
-  return labels;
-}
-
 /**
  * KAG names that would share a Story variable with another (`f.ＨＰ` and
  * `f.HP` are both `f_HP`, since Story reads names in NFKC; `f.a$` and
@@ -1260,7 +1383,10 @@ export function kagVariableRenames(spellings: ReadonlyMap<string, ReadonlyMap<st
   return renames;
 }
 
-export type {KagAttribute};
+export type {KagAttribute, KagFile};
+
+const subroutineJump = "a jump to a label that is also called (or that a called label jumps to) calls it and then returns, " +
+  "as KAG's [return] there returns from the first call; a chain of more than 256 such jumps without a return stops the story (PXVM7604)";
 
 /** Who a line is said by, for telling whether the next line may go on in its message. */
 function speakerKey(speaker: Speaker | undefined): string | undefined {
