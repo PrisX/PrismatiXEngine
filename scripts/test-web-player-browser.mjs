@@ -177,9 +177,9 @@ try {
     await new Promise(resolve => setTimeout(resolve, 1500));
     await capture("story-first-line");
     const before = messages.length;
-    await activate(label("QUICK_SAVE", "快存"));
+    await activate(label("QUICK_SAVE", "Q.SAVE"));
     await until(() => messages.slice(before).some(text => /Saved slot \d+/u.test(text)), "quick save");
-    await activate(label("QUICK_LOAD", "快讀"));
+    await activate(label("QUICK_LOAD", "Q.LOAD"));
     await until(() => messages.slice(before).some(text => /Loaded slot \d+/u.test(text)), "quick load");
     await until(() => evaluate(`[...document.querySelectorAll('#semantics [data-text]')].some(e=>!e.closest('[hidden]')&&e.dataset.text===${JSON.stringify(line)})`),
       "restored Story line after load");
@@ -484,7 +484,7 @@ try {
     };
     const start = label("START_LABEL", "開始遊戲");
     await reloadPage(); await boot();
-    await activate(label("QUIT_LABEL", "結束遊戲"));
+    await activate(label("QUIT_LABEL", "結束"));
     await until(() => evaluate("document.getElementById('welcome').hidden === false"), "Player shutdown");
     const afterQuit = await persisted();
     assert.ok(afterQuit.some(path => path.endsWith("/Save/config.dat")), "settings were not persisted to IndexedDB");
@@ -505,7 +505,7 @@ try {
       line = next ?? line;
     }
     const beforeSave = messages.length;
-    await activate(label("QUICK_SAVE", "快存"));
+    await activate(label("QUICK_SAVE", "Q.SAVE"));
     await until(() => messages.slice(beforeSave).some(text => /Saved slot \d+/u.test(text)), "quick save");
     const afterSave = await persisted();
     assert.ok(afterSave.length > afterQuit.length, `the save did not reach IndexedDB: ${afterSave.join(", ")}`);
