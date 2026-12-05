@@ -56,6 +56,28 @@ std::string ReadFile(const std::filesystem::path& path) {
     return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
 }
 
+// A plain save with its animation clips in id order and no integrity hash.
+// The engine that wrote the committed fixture saved the clips in its hash
+// table's order (MSVC's); saves now list them by id, the same with every
+// standard library, and nothing else about them changed. Empty when the
+// text is not a plain save.
+std::string CanonicalSave(const std::string& bytes) {
+    const auto header = bytes.find('\n');
+    if (header == std::string::npos) return {};
+    Json save = Json::parse(bytes.substr(header + 1), nullptr, false);
+    if (!save.is_object() || !save.contains("state") || !save["state"].is_object()) return {};
+    save.erase("integrityHash");
+    if (auto clips = save["state"].find("animationClips");
+        clips != save["state"].end() && clips->is_array()) {
+        std::ranges::sort(clips->get_ref<Json::array_t&>(), {}, [](const Json& clip) {
+            const Json parsed = Json::parse(clip.is_string() ? clip.get<std::string>() : clip.dump(),
+                                            nullptr, false);
+            return parsed.is_object() ? parsed.value("id", std::string()) : std::string();
+        });
+    }
+    return bytes.substr(0, header + 1) + save.dump();
+}
+
 void WriteFile(const std::filesystem::path& path, const std::string& text) {
     std::filesystem::create_directories(path.parent_path());
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
@@ -534,9 +556,19 @@ void TestSaveCompatibility(px::test::Suite& suite, const std::filesystem::path& 
         for (int slot = 1; slot <= savecompat::kSavePoints; ++slot) {
             const std::string name = "save_" + std::to_string(slot) + ".pxsav";
             const std::string again = ReadFile(written.path / name);
-            const std::string committed = ReadFile(fixtures / name);
-            suite.Expect(again == committed, "save matches the one the previous engine wrote",
-                         name + ": " + savecompat::DescribeDifference(again, committed));
+            const std::string writtenSave = CanonicalSave(again);
+            const std::string committedSave = CanonicalSave(ReadFile(fixtures / name));
+            suite.Expect(!writtenSave.empty() && writtenSave == committedSave,
+                         "save matches the one the previous engine wrote (clips in id order)",
+                         name + ": " + savecompat::DescribeDifference(writtenSave, committedSave));
+            // The engine itself writes the clips in id order.
+            const Json saved = Json::parse(again.substr(again.find('\n') + 1), nullptr, false);
+            std::vector<std::string> ids;
+            if (saved.is_object())
+                for (const Json& clip : saved["state"].value("animationClips", Json::array()))
+                    ids.push_back(Json::parse(clip.get<std::string>(), nullptr, false).value("id", std::string()));
+            suite.Expect(!ids.empty() && std::ranges::is_sorted(ids),
+                         "a save lists its animation clips in id order", name);
         }
     });
 

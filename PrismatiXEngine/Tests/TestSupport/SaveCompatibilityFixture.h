@@ -136,14 +136,13 @@ inline bool AdvanceTo(RuntimeSession& session, const int point) {
 
 inline constexpr int kSavePoints = 4;
 
-// Where a written file first differs from the committed one, with the text
-// around it from both (bytes outside printable ASCII as \xNN), so a failing
-// comparison on another platform says what changed.
+// Where a written file differs from the committed one (the first four
+// places), with the text around each from both (bytes outside printable
+// ASCII as \xNN), so a failing comparison on another platform says what
+// changed: a save's integrity hash differs whenever anything after it does.
 inline std::string DescribeDifference(const std::string_view written,
                                       const std::string_view committed) {
-    std::size_t at = 0;
-    while (at < written.size() && at < committed.size() && written[at] == committed[at]) ++at;
-    const auto excerpt = [at](const std::string_view text) {
+    const auto excerpt = [](const std::string_view text, const std::size_t at) {
         const std::size_t begin = at > 60 ? at - 60 : 0;
         std::string out;
         for (std::size_t index = begin; index < text.size() && index < at + 100; ++index) {
@@ -159,9 +158,25 @@ inline std::string DescribeDifference(const std::string_view written,
         }
         return out;
     };
-    return "first difference at byte " + std::to_string(at) + " of " +
-           std::to_string(written.size()) + " written / " + std::to_string(committed.size()) +
-           " committed\n    written:   " + excerpt(written) + "\n    committed: " + excerpt(committed);
+    std::string out = std::to_string(written.size()) + " bytes written, " +
+                      std::to_string(committed.size()) + " committed";
+    const std::size_t common = written.size() < committed.size() ? written.size() : committed.size();
+    std::size_t at = 0;
+    for (int shown = 0; shown < 4; ++shown) {
+        while (at < common && written[at] == committed[at]) ++at;
+        if (at >= common && written.size() == committed.size()) break;
+        out += "\n  difference at byte " + std::to_string(at) + "\n    written:   " +
+               excerpt(written, at) + "\n    committed: " + excerpt(committed, at);
+        if (at >= common) break;
+        // The next place: past this one's run of differing bytes, at least
+        // the excerpt's width further on.
+        std::size_t same = 0;
+        while (at < common && same < 100) {
+            same = written[at] == committed[at] ? same + 1 : 0;
+            ++at;
+        }
+    }
+    return out;
 }
 
 inline std::filesystem::path FixtureDirectory(const std::filesystem::path& sourceRoot) {
