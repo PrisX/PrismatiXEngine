@@ -131,7 +131,14 @@ function(_px_embedded port out)
 endfunction()
 
 # What the executables load: imports and delay-loads, through each other.
+# On macOS the installed Player looks in @executable_path/../Frameworks (a
+# packed .app), which only resolves against the executable it belongs to.
+set(_bundle_executable)
+if(PX_PLATFORM STREQUAL "macos")
+    set(_bundle_executable BUNDLE_EXECUTABLE "${PX_PLAYER}")
+endif()
 file(GET_RUNTIME_DEPENDENCIES
+    ${_bundle_executable}
     EXECUTABLES ${PX_EXECUTABLES}
     RESOLVED_DEPENDENCIES_VAR _resolved
     UNRESOLVED_DEPENDENCIES_VAR _unresolved
