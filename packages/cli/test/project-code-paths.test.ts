@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {existsSync} from "node:fs";
+import {existsSync, realpathSync} from "node:fs";
 import {mkdir, mkdtemp, rm, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
@@ -160,6 +160,24 @@ test("a link to a folder that does not exist yet is judged by where it points", 
     assert.throws(() => confineCodePath(game, join(game, "Content", "Later", "deeper", "x.tsx")), /outside the project/u);
     // A missing file in an ordinary folder is fine to check; reading it reports that it is missing.
     assert.equal(confineCodePath(game, join(game, "Content", "UI", "Missing.tsx")).endsWith(join("Content", "UI", "Missing.tsx")), true);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("a project opened through a link names its own files by their real paths too", async (t) => {
+  // On macOS the temporary folder is under /var, a link to /private/var, and
+  // a bundler hands over real paths.
+  const {root, project: game} = await project({}, {"Content/UI/Title.tsx": screen});
+  try {
+    const opened = join(root, "linked-game");
+    if (!await link(game, opened)) return noLinks(t);
+    const real = realpathSync.native(join(game, "Content", "UI", "Title.tsx"));
+    assert.equal(readConfinedCode(opened, real).text, screen);
+    assert.equal(readConfinedCode(opened, join(opened, "Content", "UI", "Title.tsx")).text, screen);
+    await mkdir(join(root, "outside"), {recursive: true});
+    await writeFile(join(root, "outside", "Title.tsx"), screen);
+    assert.throws(() => confineCodePath(opened, join(root, "outside", "Title.tsx")), /outside the project/u);
+    assert.throws(() => confineCodePath(opened, join(realpathSync.native(game), "..", "outside", "Title.tsx")),
+      /outside the project/u);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 

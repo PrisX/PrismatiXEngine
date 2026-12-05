@@ -111,6 +111,21 @@ export function realPathOrNearest(path: string, depth = 0): string {
 }
 
 /**
+ * A path's letters relative to the project root or, when it is spelled from
+ * the root's real path, relative to that: a bundler hands over real paths, so
+ * a project under a link (on macOS /var, where the temporary folder is, is
+ * /private/var) names its own files from the real root.
+ */
+function lexicalInside(root: string, absolute: string): string {
+  const direct = relative(resolve(root), resolve(absolute));
+  if (direct !== "" && !leaves(direct)) return direct;
+  let realRoot: string;
+  try { realRoot = realpathSync.native(root); } catch { return direct; }
+  const fromReal = relative(realRoot, resolve(absolute));
+  return fromReal !== "" && !leaves(fromReal) ? fromReal : direct;
+}
+
+/**
  * Confines a path that will be compiled, bundled, loaded or run as project
  * code: by its letters inside `root` and not under a foreign folder
  * (node_modules, .git, .svn, .hg, .prismatix, in any case and with trailing
@@ -121,7 +136,7 @@ export function realPathOrNearest(path: string, depth = 0): string {
  * CodePathRefusal.
  */
 export function confineCodePath(root: string, absolute: string): string {
-  const lexical = relative(resolve(root), resolve(absolute));
+  const lexical = lexicalInside(root, absolute);
   if (lexical === "" || leaves(lexical)) throw new CodePathRefusal("which is outside the project");
   const foreign = lexical.split(sep).map(folderKey).find((segment) => foreignCodeFolders.has(segment));
   if (foreign !== undefined) throw new CodePathRefusal(`which is under ${foreign}`);
@@ -174,7 +189,7 @@ export function readConfinedCode(root: string, absolute: string): {readonly real
  * is refused (CodePathRefusal), so an import can never read a file outside.
  */
 export function readBundledCode(root: string, absolute: string): {readonly real: string; readonly text: string} {
-  const lexical = relative(resolve(root), resolve(absolute));
+  const lexical = lexicalInside(root, absolute);
   if (lexical === "" || leaves(lexical)) throw new CodePathRefusal("which is outside the project");
   if (folderKey(lexical.split(sep)[0]!) !== "node_modules") return readConfinedCode(root, absolute);
   const real = realPathOrNearest(absolute);
