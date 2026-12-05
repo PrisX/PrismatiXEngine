@@ -5,6 +5,7 @@
 // use WASI or the inspector. PRISMATIX_UI_INPROCESS=1 evaluates screens inside
 // the CLI process instead, as earlier versions did (docs/security.md).
 import {spawn} from "node:child_process";
+import {realpathSync} from "node:fs";
 import {lstat, readFile, realpath, stat, writeFile} from "node:fs/promises";
 import * as nodeModule from "node:module";
 import {basename, dirname, join} from "node:path";
@@ -91,30 +92,40 @@ async function dependencyLocation(packageRoot: string, name: string): Promise<st
 
 /**
  * The paths the child may read besides the emitted modules: this CLI's
- * authoring SDK package and every package it depends on, each by the path
- * Node looks it up by and by its real path, found from the SDK's own
- * location (never from the project).
+ * authoring SDK package and every package it depends on, found from the
+ * SDK's own location (never from the project), each by every spelling Node
+ * may reach it by: as looked up, by its real path, and by the real path
+ * Node's module resolver computes, which resolves links but keeps Windows
+ * 8.3 short names (C:\Users\RUNNER~1\...: a CLI installed under such
+ * a path imports the SDK from there).
  */
 export function sdkReadableRoots(): Promise<string[]> {
   return readableRoots ??= (async () => {
-    const sdkRoot = await realpath(join(dirname(fileURLToPath(sdkEntry)), "..", ".."));
-    const roots = new Set<string>([sdkRoot]);
+    const spellings = async (path: string): Promise<string[]> => {
+      const found = [path, await realpath(path)];
+      try { found.push(realpathSync(path)); } catch { /* realpath above found it */ }
+      return [...new Set(found)];
+    };
+    const sdkLookup = join(dirname(fileURLToPath(sdkEntry)), "..", "..");
+    const roots = new Set<string>();
     const visited = new Set<string>();
     const visit = async (packageRoot: string): Promise<void> => {
-      if (visited.has(packageRoot)) return;
-      visited.add(packageRoot);
-      const manifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8")) as
+      const names = await spellings(packageRoot);
+      for (const name of names) roots.add(name);
+      const real = await realpath(packageRoot);
+      if (visited.has(real)) return;
+      visited.add(real);
+      const manifest = JSON.parse(await readFile(join(real, "package.json"), "utf8")) as
         {dependencies?: Record<string, string>};
-      for (const name of Object.keys(manifest.dependencies ?? {})) {
-        const location = await dependencyLocation(packageRoot, name);
-        if (location === undefined) continue;  // An optional dependency that is not installed.
-        const found = await realpath(location);
-        roots.add(location);
-        roots.add(found);
-        await visit(found);
+      for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+        for (const from of names) {
+          const location = await dependencyLocation(from, dependency);
+          // An optional dependency that is not installed.
+          if (location !== undefined) await visit(location);
+        }
       }
     };
-    await visit(sdkRoot);
+    await visit(sdkLookup);
     return [...roots];
   })();
 }
