@@ -396,10 +396,11 @@ export const commands: readonly CommandSpec[] = [
   },
   {
     name: "add", group: "start", project: "option",
-    summary: "Add a character, a scene, another platform's runtime or the Web Player",
+    summary: "Add a character, a scene, the languages' fonts, another platform's runtime or the Web Player",
     usage: [
       "prismatix add character <alias> [--from <folder>] [--name <display name>]",
       "prismatix add scene <id> [--chapter <chapter-id>] [--title <title>]",
+      "prismatix add fonts",
       "prismatix add platform <platform...|all> [--from <tarball|dir>]",
       "prismatix add platform --check",
       "prismatix add web-player [--check]",
@@ -408,6 +409,8 @@ export const commands: readonly CommandSpec[] = [
       "character: normal.png (or default/neutral) becomes the default expression; without --from the",
       "character has no sprite. scene: writes the scene for every locale and lists it in the story index",
       "(a project with a single Story file gets Story/story.pxindex, with that story as its first scene).",
+      "fonts: gives every supported language its own font (Noto Sans TC, SC or JP) in Content/Fonts and",
+      "first in its fontChain; run it after adding a language.",
       "platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's",
       "version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;",
       "--from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the",
@@ -423,11 +426,12 @@ export const commands: readonly CommandSpec[] = [
     subcommands: [
       {name: "character", summary: "Register a character from a folder of expression images", args: [{name: "alias", kind: "string"}]},
       {name: "scene", summary: "Add a scene to every locale and the story index", args: [{name: "id", kind: "string"}]},
+      {name: "fonts", summary: "Give every language of the project its own font", args: []},
       {name: "platform", summary: "Install another desktop platform's runtime for pack --platform",
         args: [{name: "platform", kind: "string", variadic: true, optional: true, choices: [...desktopPlatformNames, "all"]}]},
       {name: "web-player", summary: "Add @prismatix/web-player for pack --target web", args: []},
     ],
-    usageError: "Use prismatix add character <alias> [--from <folder>], prismatix add scene <id>, " +
+    usageError: "Use prismatix add character <alias> [--from <folder>], prismatix add scene <id>, prismatix add fonts, " +
       "prismatix add web-player [--check] or prismatix add platform <platform>",
     options: [
       project(),

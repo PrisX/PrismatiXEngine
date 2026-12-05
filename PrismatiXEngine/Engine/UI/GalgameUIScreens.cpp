@@ -433,12 +433,16 @@ Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
         m_items.reset();
         return Status::Ok();
     }
+    // An empty slot reads "#3  Empty" in the player's language.
+    std::string empty = "—";
+    if (auto text = m_viewModel.Read("stockText.save.empty"))
+        if (const auto* value = text.Value().TryGet<std::string>(); value && !value->empty()) empty = *value;
     for (auto& item : slots) {
         std::string prefix = item.argument == "-1" ? "AUTO" : std::string{};
         for (std::size_t index = 0; index < 12 && prefix.empty(); ++index)
             if (item.argument == std::to_string(index))
                 prefix = "#" + std::to_string(index + 1);
-        if (!prefix.empty()) item.title = prefix + "  " + (item.title.empty() ? "—" : item.title);
+        if (!prefix.empty()) item.title = prefix + "  " + (item.title.empty() ? empty : item.title);
     }
     m_items = std::make_shared<ItemSource>(std::move(slots), *this);
     return grid->SetSource(m_items, [] { return std::make_unique<galgame::CardButton>(); });

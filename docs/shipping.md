@@ -512,6 +512,16 @@ updates as they happen. With `--json`, CLI progress is NDJSON on stderr and
 native Packager events are streamed on stdout; neither waits for the whole
 archive to finish before showing progress.
 
+### Licences and media formats
+
+Every package carries `Notices/`: the engine's MIT licence and the licence of
+each library the Player uses. FFmpeg and FriBidi are under the LGPL and ship
+as separate shared libraries a player may replace. Some audio and video
+formats the Player can decode (H.264, HEVC, AAC, AC-3 and others) may need
+patent licences in some countries; checking that is the game author's
+responsibility, and WebM movies (VP9 or AV1 video with Opus or Vorbis audio)
+avoid the question.
+
 ## Packing for other platforms
 
 `pack` lays out a distribution for the computer it runs on unless `--platform`
@@ -1956,6 +1966,11 @@ a device build also gets `<name>.ipa`. `distribution.ios` sets it up:
   unsigned, for a distribution tool to sign. `--no-sign` skips it.
 - Native extensions cannot be packed for iOS (PXCLIEXT1101); JavaScript
   extensions run.
+
+**Not for the App Store yet.** An iOS app links FFmpeg statically, which
+the LGPL does not allow without letting users relink it, so do not submit an
+iOS build to the App Store or TestFlight until FFmpeg ships as replaceable
+frameworks; use it for testing on your own devices.
 
 What is not verified yet: running on a device, App Store submission and
 review (export compliance for the archive encryption, privacy manifests),

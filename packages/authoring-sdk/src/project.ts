@@ -1393,8 +1393,11 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       for (const [key, item] of Object.entries(value)) {
         const itemPath = `${path}.${key}`;
         const itemPointer = `${pointer}/${pointerSegment(key)}`;
-        if (typeof item === "string" && (key === "path" || key.endsWith("Path")))
-          addResourceRef(item, `${origin}:${itemPath}`, origin, itemPointer);
+        // A fontPath of only a style ("|b") is the theme font in that style, no file.
+        if (typeof item === "string" && (key === "path" || key.endsWith("Path"))) {
+          if (!(key === "fontPath" && /^\|(?:b|i|bi)$/u.test(item)))
+            addResourceRef(item, `${origin}:${itemPath}`, origin, itemPointer);
+        }
         // showSoundVariants/hideSoundVariants: every candidate is packaged.
         else if (Array.isArray(item) && key.endsWith("SoundVariants"))
           for (const [index, variant] of item.entries()) {

@@ -3,6 +3,7 @@ import {constants, readFileSync, statSync} from "node:fs";
 import {createRequire} from "node:module";
 import {basename, delimiter, dirname, extname, isAbsolute, join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
+import {runtimeBinaryFormatRevision} from "@prismatix/authoring-sdk";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export type RuntimeTool = "previewHost" | "packager" | "player";
@@ -85,6 +86,20 @@ function targetMatches(target: unknown, platform = `${process.platform}-${proces
 /** This CLI's version: a runtime it uses, the host's or another platform's, is exactly this version. */
 export const cliRuntimeVersion = CLI_VERSION;
 /**
+ * The compiled-story format (Runtime IR and source map) the runtime reads
+ * must be the one this CLI writes; otherwise the Packager refuses every
+ * compiled story (PXPKG1223, PXPKG1239, PXPKG1260) with nothing to act on.
+ * Two builds of one version can differ before a release, so the version
+ * alone does not tell.
+ */
+function checkContentFormat(source: Record<string, unknown>): void {
+  if (source.contentFormat !== runtimeBinaryFormatRevision)
+    throw new Error(`its Player and Packager read compiled stories in format ${String(source.contentFormat ?? 1)}, ` +
+      `but this CLI writes format ${runtimeBinaryFormatRevision}: they come from different PrismatiX builds; ` +
+      "install the runtime that came with this CLI (prismatix doctor says how)");
+}
+
+/**
  * Checks a runtime manifest (share/PrismatiX/runtime-manifest.json) for
  * `platform` (Node's `${platform}-${arch}`): format, target, a relative
  * binDir and tool file names. A release runtime is exactly this CLI's
@@ -99,6 +114,7 @@ export function checkRuntimeManifest(value: unknown, platform: string, developer
       (!developer || typeof source.version !== "string" || !RUNTIME_PRERELEASE.test(source.version)))
     throw new Error(`runtime version ${String(source.version)} is not ${CLI_VERSION}, the version of this CLI`);
   if (!targetMatches(source.target, platform)) throw new Error(`runtime target ${String(source.target)} is not ${platform}`);
+  checkContentFormat(source);
   if (typeof source.binDir !== "string" || !source.binDir || isAbsolute(source.binDir) || /^[A-Za-z]:/.test(source.binDir)) throw new Error("invalid relative runtime binDir");
   if (!source.tools || typeof source.tools !== "object" || Array.isArray(source.tools)) throw new Error("invalid runtime tools");
   for (const filename of Object.values(source.tools)) {
@@ -115,6 +131,7 @@ function validateManifest(value: unknown, developer: boolean): RuntimeManifest {
       throw new Error(`runtime version ${String(source.version)} is incompatible; expected ${RUNTIME_LINE}.x`);
   }
   if (!targetMatches(source.target)) throw new Error(`runtime target ${String(source.target)} does not match ${process.platform}-${process.arch}`);
+  checkContentFormat(source);
   if (typeof source.binDir !== "string" || !source.binDir || isAbsolute(source.binDir) || /^[A-Za-z]:/.test(source.binDir)) throw new Error("invalid relative runtime binDir");
   if (!source.tools || typeof source.tools !== "object" || Array.isArray(source.tools)) throw new Error("invalid runtime tools");
   for (const filename of Object.values(source.tools)) {

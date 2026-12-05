@@ -43,7 +43,9 @@ test("PXCLI1060 checks Story, UI text and locale strings against the locale's fo
   });
   assert.equal(rest.length, 0);
   assert.equal(warning?.code, "PXCLI1060");
-  assert.match(warning!.message, /^3 character\(s\) of Story, UI or locale strings/u);
+  assert.match(warning!.message, /^3 character\(s\) would show as empty boxes in zh-TW/u);
+  // The step that fixes it: Noto Sans TC (the stock zh-TW font) lacks 诶 here, so it names the fontChain.
+  assert.match(warning!.hint ?? "", /fontChain|prismatix add fonts/u);
   assert.deepEqual(warning!.details!.split("\n"), [
     "凪 U+51EA first at Story/zh-TW/01.pxstory:3",
     "한 U+D55C first at Content/UI/Title.tsx:12",

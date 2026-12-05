@@ -40,6 +40,25 @@ test("create --placeholder-art stages a story with the built-in placeholder art"
     assert.match(story, /\[show 人偶甲 neutral left\]/u);
     const built = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});
     assert.equal(built.status, 0, built.stdout + built.stderr);
+    // Every placeholder is staged, so a fresh project has nothing to warn about (PXBUILD1140 unused file).
+    assert.doesNotMatch(built.stdout + built.stderr, /PXBUILD1140/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("create --locale ja-JP: Noto Sans JP, a Japanese sample and title menu, and every character has a glyph", async () => {
+  const root = await mkdtemp(join(tmpdir(), "px-starter-ja-"));
+  try {
+    const target = join(root, "雨上がり");
+    await createStarter(target, {name: "雨上がりの帰り道", locale: "ja-JP", install: prepared, toolSource: "registry"});
+    const localeFile = JSON.parse(await readFile(join(target, "Content/Localization/ja-JP.json"), "utf8")) as {fontChain: string[]};
+    assert.deepEqual(localeFile.fontChain, ["Content/Fonts/NotoSansJP-VF.ttf"]);
+    await assert.rejects(readFile(join(target, "Content/Fonts/NotoSansTC-VF.ttf")), "only the language's own font is copied");
+    assert.match(await readFile(join(target, "Story/main.pxstory"), "utf8"), /\*はじまり/u);
+    assert.match(await readFile(join(target, "Content/UI/Title.tsx"), "utf8"), /はじめから/u);
+    const checked = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+    // The release refused this before (PXPKG1268: 帰 and Chinese sample text in a Chinese font).
+    assert.doesNotMatch(checked.stdout + checked.stderr, /PXCLI1060/u);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
@@ -52,14 +71,17 @@ test("starter prepares a compilable branch story and preserves binary font/image
     const manifest = JSON.parse(await readFile(result.project, "utf8"));
     assert.equal(manifest.name, 'My "story"');
     assert.equal(manifest.defaultLocale, "zh-TW");
-    for (const file of ["Content/Fonts/NotoSansTC-Bold.ttf", "Assets/Backgrounds/street.jpg",
+    for (const file of ["Assets/Backgrounds/street.jpg",
       "Assets/Characters/shirone/normal.png", "Assets/Characters/koharu/normal.png"]) {
       const actual = await readFile(join(target, file));
       const expected = await readFile(join(packageRoot, "templates/minimal", file));
       assert.deepEqual(actual, expected);
     }
-    const font = await readFile(join(target, "Content/Fonts/NotoSansTC-Bold.ttf"));
-    assert.equal(createHash("sha256").update(font).digest("hex"), "ed4ae6ed781e34d0beee896e9be5d835a938ac7adabbcc1b6b6904290006f372");
+    // zh-TW gets Noto Sans TC (variable: its Regular for text, its Bold for names and buttons), first in its fontChain.
+    const font = await readFile(join(target, "Content/Fonts/NotoSansTC-VF.ttf"));
+    assert.equal(createHash("sha256").update(font).digest("hex"), "c6481c5d93420aeac11087367dae56ae7492eb1989ce42f4ca5d5aa5e2db3116");
+    const localeFile = JSON.parse(await readFile(join(target, "Content/Localization/zh-TW.json"), "utf8")) as {fontChain: string[]};
+    assert.deepEqual(localeFile.fontChain, ["Content/Fonts/NotoSansTC-VF.ttf"]);
     const built = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});
     assert.equal(built.status, 0, built.stdout + built.stderr);
     const storyPath = join(target, "Story/main.pxstory");

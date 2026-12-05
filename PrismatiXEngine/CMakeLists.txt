@@ -51,6 +51,16 @@ endif()
 # PrismatiXEngine` works without an install; the installed one points from
 # share/PrismatiX to bin.
 set(PRISMATIX_RUNTIME_BIN_DIR ".")
+# The compiled-story format this Player and Packager read (Runtime IR and
+# source map, ContractBinary.h): the CLI refuses a runtime of another
+# format with one sentence instead of the Packager's PXPKG1223/PXPKG1239.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/Engine/SDK/ContractBinary.h" PRISMATIX_CONTENT_FORMAT_LINE
+     REGEX "kFormatRevision = [0-9]+")
+string(REGEX MATCH "kFormatRevision = ([0-9]+)" PRISMATIX_CONTENT_FORMAT_MATCH "${PRISMATIX_CONTENT_FORMAT_LINE}")
+set(PRISMATIX_CONTENT_FORMAT "${CMAKE_MATCH_1}")
+if(NOT PRISMATIX_CONTENT_FORMAT MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "Could not read kFormatRevision from Engine/SDK/ContractBinary.h")
+endif()
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/PrismatiXRuntimeManifest.json.in"
     "${CMAKE_CURRENT_BINARY_DIR}/runtime-manifest.json"
@@ -132,6 +142,7 @@ add_library(PrismatiXSDK STATIC
     Engine/SDK/PackagerArchive.cpp
     Engine/SDK/PackagerCommon.cpp
     Engine/SDK/PackagerEffects.cpp
+    Engine/SDK/PackagerHints.cpp
     Engine/SDK/PackagerRequest.cpp
     Engine/SDK/PackagerValidation.cpp
     Engine/SDK/PackageBranding.cpp
@@ -390,9 +401,10 @@ if(NOT EMSCRIPTEN)
 endif()
 
 if(ANDROID)
-    # FFmpeg is LGPL and must ship as replaceable shared libraries.
+    # FFmpeg and FriBidi are LGPL and must ship as replaceable shared
+    # libraries (vcpkg/triplets/arm64-android-prismatix.cmake).
     set(PRISMATIX_ANDROID_SHARED_LIBRARIES)
-    foreach(_library IN LISTS FFMPEG_LIBRARIES)
+    foreach(_library IN LISTS FFMPEG_LIBRARIES FRIBIDI_LINK_LIBRARIES)
         if(_library MATCHES "\\.so$" AND EXISTS "${_library}")
             list(APPEND PRISMATIX_ANDROID_SHARED_LIBRARIES "${_library}")
         endif()

@@ -1,0 +1,59 @@
+[var bought_bread=false]
+
+*start
+[bg street duration=1s]
+The main street in the afternoon. The shade of the roadside trees runs all the way to the crossing.
+[show 白音 normal left]
+@白音
+Oh, you came. I'm Shirone. I work as a maid at a mansion near here.
+Today is shopping day. Koharu said she'd come too, but...
+
+[show 小春 normal right]
+@小春 S-sorry, I'm late!
+@白音 A scarf, in this heat?
+@小春 Th-this is my favourite one...
+@白音 Fine. So, where shall we go first?
+
+[choice]
+- Rest in the shade for a while
+  [bg street zoom=1.25 anchor=1360,560 duration=2s]
+  [move 白音 position=center duration=600ms]
+  @白音 Good idea. The shopping can wait; let's catch our breath.
+  @小春[act=nod] ...Mm. To be honest, I'm a little tired.
+- Go to the bakery on the corner -> bakery
+[endchoice]
+[jump way_home]
+
+*bakery
+[set bought_bread=true]
+[hide 白音]
+[move 小春 position=center duration=600ms]
+[bg street zoom=1.2 anchor=960,620 duration=2s]
+@小春
+Over here! The cream buns at the corner shop come out of the oven at three.
+Every time I pass by, I stop to smell them...
+
+[show 白音 normal left]
+@白音 Koharu, those are for the mansion.
+@小春[act=hop] I-I know!
+
+*way_home
+[bg street zoom=1 duration=1s]
+[if bought_bread]
+@白音 The bread is still warm. Koharu can carry it on the way back.
+[else]
+@小春 Next time... I'll take you to the bakery on the corner.
+[endif]
+@小春 Oh, right. Shall we go out together tomorrow too?
+
+[choice]
+- Sure
+  @小春 Yay! It's a promise, then.
+- Maybe another time
+  @小春 ...Okay. I'll be waiting.
+[endchoice]
+
+[hide all]
+As we walked, the sun slowly sank lower.
+Use Save and Load at the top right of the message window to keep your progress, then try the other choice.
+[end]

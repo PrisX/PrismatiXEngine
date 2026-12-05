@@ -8,6 +8,7 @@
 #include "Engine/UI/Theme.h"
 #include "Engine/UI/UITypeRegistry.h"
 #include "Engine/UI/Widgets.h"
+#include "Engine/UI/WidgetsInternal.h"
 
 #include <nlohmann/json.hpp>
 
@@ -597,7 +598,7 @@ protected:
         Color textColor = Hovered() && Enabled() ? m_hoverText : m_text;
         if (!Enabled()) textColor.a = static_cast<std::uint8_t>(textColor.a * m_disabledOpacity);
         const auto style = theme.Resolve(*this);
-        renderer.DrawTextInRect(Text(), textArea, FontPath().empty() ? style.font : FontPath(),
+        renderer.DrawTextInRect(Text(), textArea, widgets::ControlFont(FontPath(), style.font),
                                 FontSize() > 0 ? FontSize() : style.fontSize,
                                 textColor,
                                 graphics::HorizontalAlignment::Center,

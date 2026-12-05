@@ -1151,6 +1151,23 @@ int main() {
         const auto tooMany = Compile({set("x", "bag", call("listAdd", bag + R"(,{"kind":"literal","value":1})"), "list")});
         assert(vm.LoadCompiledProgram(tooMany, path));
         assert(variables.GetValue("bag")->AsArray()->size() == 10'000);
+        // Building a list with [list.add] is linear: 10,000 adds in a [for]
+        // loop's worth of operations took 2.3 s when each copied the list.
+        {
+            variables.SetValue("bag", px::vn::Value(px::VariantArray{}));
+            std::vector<px::sdk::RuntimeIrOperation> adds;
+            for (int index = 0; index < 10'000; ++index)
+                adds.push_back(set("add" + std::to_string(index), "bag",
+                                   call("listAdd", bag + R"(,{"kind":"literal","value":)" + std::to_string(index) + "}"), "list"));
+            const auto many = Compile(std::move(adds));
+            const auto started = std::chrono::steady_clock::now();
+            assert(vm.LoadCompiledProgram(many, path));
+            const auto elapsed = std::chrono::steady_clock::now() - started;
+            assert(variables.GetValue("bag")->AsArray()->size() == 10'000);
+            assert(variables.GetValue("bag")->AsArray()->back() == px::Variant(std::int64_t{9'999}));
+            // Generous: well under a second even in a Debug build.
+            assert(elapsed < std::chrono::seconds(2));
+        }
         assert(variables.Substitute("{笑}{{x}") == "{笑}{x}");
         vm.SetDefaultTextSpeed(28);
     }

@@ -128,6 +128,10 @@ struct ValidationResult {
 
 std::filesystem::path Utf8Path(const std::string_view value);
 
+// What to do about a Packager diagnostic, in one sentence (PackagerHints.cpp);
+// empty when the message itself says it. Failed events carry it as `hint`.
+std::string_view PackagerHint(std::string_view code);
+
 void AddDiagnostic(std::vector<PackageDiagnostic>& diagnostics, std::string code,
                    std::string message, const bool retryable = false,
                    std::string path = {});

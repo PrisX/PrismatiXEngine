@@ -227,7 +227,7 @@ Status RuntimeSession::LoadSourceMap(const std::string& sourcePath) {
     if (!text) {
         diag::Diagnostic diagnostic{
             .severity = diag::Severity::Error,
-            .code = "PXRUNTIME7313",
+            .code = "PXRUNTIME7322",
             .category = "Runtime.SourceMap",
             .message = "Published source map could not be read",
             .details = sourcePath};
@@ -582,7 +582,7 @@ std::shared_ptr<const vn::Program> RuntimeSession::PrepareRuntimeIr(
         m_lastStartDiagnostics.clear();
         diag::Diagnostic diagnostic{
             .severity = diag::Severity::Error,
-            .code = "PXRUNTIME7310",
+            .code = "PXRUNTIME7320",
             .category = "Runtime.IR",
             .message = "Compiled Story Runtime IR could not be read",
             .details = sourcePath};
@@ -704,7 +704,7 @@ std::optional<vn::Program> RuntimeSession::CompileParsedRuntimeIr(
                                           std::string details = {}) {
             diag::Diagnostic diagnostic{
                 .severity = diag::Severity::Error,
-                .code = "PXRUNTIME7314",
+                .code = "PXRUNTIME7323",
                 .category = "Runtime.SourceMap",
                 .message = std::move(message),
                 .details = std::move(details)};
@@ -1100,7 +1100,7 @@ Status RuntimeSession::CommitRestore(PreparedRestore prepared) {
     if (!rolledBack) {
         diag::Diagnostic diagnostic{
             .severity = diag::Severity::Fatal,
-            .code = "PXRUNTIME7312",
+            .code = "PXRUNTIME7321",
             .category = "Runtime.Session",
             .message = "Runtime restore failed and the previous session could not be recovered"};
         diag::Emit(std::move(diagnostic));

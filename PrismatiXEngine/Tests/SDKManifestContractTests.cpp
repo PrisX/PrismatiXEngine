@@ -1,4 +1,5 @@
 #include "Engine/Preview/PreviewProtocol.h"
+#include "Engine/SDK/ContractBinary.h"
 #include "Engine/SDK/ContractVersions.h"
 
 #include <nlohmann/json.hpp>
@@ -32,7 +33,8 @@ int main() {
     Check(!runtimeManifest.is_discarded() &&
               runtimeManifest.at("format") == "PrismatiXRuntimeManifest" &&
               runtimeManifest.at("schemaRevision") == 1 &&
-              runtimeManifest.at("version") == "0.1.0",
+              runtimeManifest.at("version") == "0.1.0" &&
+              runtimeManifest.at("contentFormat") == px::sdk::binary::kFormatRevision,
           "Runtime bundle must publish its versioned discovery contract");
     Check(runtimeManifest.at("binDir") == "../../bin" &&
               runtimeManifest.at("tools").at("previewHost") ==

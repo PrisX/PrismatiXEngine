@@ -15,10 +15,9 @@ pnpm run dev          # live preview; edit Story/main.pxstory and save
 pnpm run build        # a desktop build with the Player, in dist/
 ```
 
-The street background and the two character portraits are AI-generated images
-supplied by the project owner (Owen Liu) for use in samples only: replace
-`Assets/Backgrounds/street.jpg` and `Assets/Characters/` before you release
-a game made from this sample (see `ASSET_PROVENANCE.md`).
+The street background and the two character portraits are original images by
+the project owner (Owen Liu), made with AI image generation and released under
+CC0-1.0: use, change and ship them in any game (see `ASSET_PROVENANCE.md`).
 `SAMPLE_PROVENANCE.json` lists the origin and licence of every file here.
 
 ## About this project

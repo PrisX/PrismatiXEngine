@@ -2,6 +2,7 @@ import {Button, ColorRect, Group, Image, Scene, Text, actions} from "@prismatix/
 
 // The title screen. Positions are fractions of the game resolution and sizes
 // scale with it, so the layout holds at 1280x720, 1920x1080 or anything else.
+// `font="|b"` draws the language's font in its bold; plain text uses its regular.
 const width = {{WIDTH}};
 const height = {{HEIGHT}};
 const title = "{{PROJECT_NAME}}";
@@ -10,11 +11,11 @@ const y = (fraction: number) => Math.round(fraction * height);
 const px = (value: number) => Math.round(value * Math.min(width / 1280, height / 720));
 
 const menu = [
-  {name: "Start", label: "開始遊戲", action: actions.game.start},
-  {name: "Continue", label: "繼續遊戲", action: actions.game.continue},
-  {name: "Load", label: "讀取進度", action: actions.screen.load},
-  {name: "Settings", label: "設定", action: actions.screen.settings},
-  {name: "Quit", label: "結束", action: actions.app.quit},
+  {name: "Start", label: "{{TITLE_START}}", action: actions.game.start},
+  {name: "Continue", label: "{{TITLE_CONTINUE}}", action: actions.game.continue},
+  {name: "Load", label: "{{TITLE_LOAD}}", action: actions.screen.load},
+  {name: "Settings", label: "{{TITLE_SETTINGS}}", action: actions.screen.settings},
+  {name: "Quit", label: "{{TITLE_QUIT}}", action: actions.app.quit},
 ];
 
 export default (
@@ -25,12 +26,12 @@ export default (
       <ColorRect name="Scrim" fill color="#000000B3"
         style={{gradient: ["#000000B3", "#00000000", "horizontal"]}} />
       <Text name="Title" text={title} position={[x(0.075), y(0.33)]}
-        size={[x(0.8), px(70)]} fontSize={px(48)}
+        size={[x(0.8), px(70)]} fontSize={px(48)} font="|b"
         appearance={{textColor: "#FFFFFFF2"}} accessibilityRole="heading" />
       {menu.map((entry, index) =>
         <Button name={entry.name} text={entry.label} action={entry.action}
           position={[x(0.075) - px(8), y(0.33) + px(100 + index * 44)]}
-          size={[px(220), px(36)]} fontSize={px(18)} horizontalAlignment="Left"
+          size={[px(220), px(36)]} fontSize={px(18)} font="|b" horizontalAlignment="Left"
           style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
             color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}}
           accessibilityFocusOrder={index + 1} />)}

@@ -160,6 +160,17 @@ int main() {
     assert(!vm.RestartAtLabel("missing-scene"));
     assert(vm.CurrentSourceId() == "block-02");
 
+    // Past the last line the story has ended; a save made there is anchored
+    // to that last line (it was refused with PXSAVE6101 for an empty anchor).
+    // The first click may only finish showing the line; keep going until it ends.
+    for (int click = 0; click < 4 && vm.State() == px::vn::VMState::WaitingClick; ++click) {
+        vm.OnAdvance();
+        vm.Update(static_cast<std::uint64_t>(click + 1) * 1000, 1.0f);
+    }
+    assert(vm.ProgramCounter() >= 2 && vm.State() != px::vn::VMState::WaitingClick);
+    assert(vm.CurrentSourceId() == "block-02");
+    assert(vm.CurrentOperationIndex() == 1);
+
     // Restarting without running leaves the program Idle at the index, for
     // a replay to run it.
     assert(vm.RestartAt(0, /*run=*/false));

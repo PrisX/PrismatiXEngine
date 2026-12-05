@@ -78,8 +78,8 @@ inventory next to the Player under `Notices/`.
    and licence in its sample's `SAMPLE_PROVENANCE.json`;
    `node scripts/check-sample-provenance.mjs --release` fails on an unlisted
    or changed file and on any licence still pending; the project owner's
-   AI-generated pictures for samples pass as `sample-only`, for their exact
-   bytes only.
+   sample pictures are original work he released as `CC0-1.0`, recognized by
+   their exact bytes.
 7. Launch games cross-packed on another system on their own system (CI's
    cross-pack-launch jobs: Windows and Apple silicon packed on Linux, Linux
    packed on Windows) until the title screen is idle.

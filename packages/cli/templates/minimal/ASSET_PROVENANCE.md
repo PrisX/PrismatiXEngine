@@ -7,8 +7,8 @@ behind the title screen) is a sunny city street with a large tree, a
 1920x1080 JPEG without metadata (SHA-256
 `4c134ca7dda9cd5b2e386cf3e0574f9ba648aa21dece660cd78c65688ce90116`).
 
-AI-generated image supplied by the project owner (Owen Liu) for use in samples
-only. Replace it before releasing a game.
+An original image by the project owner (Owen Liu), made with AI image
+generation and released under CC0-1.0: use, change and ship it in any game.
 
 ## Characters
 
@@ -20,12 +20,12 @@ background, no metadata), its `normal` expression:
 - `Assets/Characters/koharu/normal.png`: `koharu` (小春). SHA-256
   `3b8c6b014f3304fcf40220eb3ab78af965f66608d5414f91956912be07644655`.
 
-Each is an AI-generated image supplied by the project owner (Owen Liu) for use
-in samples only. Replace it before releasing a game.
+Each is an original image by the project owner (Owen Liu), made with AI image
+generation and released under CC0-1.0: use, change and ship it in any game.
 
 ## Font
 
-`Content/Fonts/NotoSansTC-Bold.ttf` is Noto Sans Traditional Chinese Bold from the repository's `Resources/Fonts` inventory, under SIL Open Font License 1.1. Its SHA-256 is `ed4ae6ed781e34d0beee896e9be5d835a938ac7adabbcc1b6b6904290006f372`. Keep `Content/Fonts/OFL-1.1.txt` with distributions. Upstream: https://github.com/notofonts
+{{FONT_PROVENANCE}}
 
 ## PrismatiX logo
 

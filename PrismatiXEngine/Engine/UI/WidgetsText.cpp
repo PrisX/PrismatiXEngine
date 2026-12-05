@@ -426,7 +426,7 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
                              const Theme& theme) {
     const auto& style = theme.Resolve(*this);
     const int baseSize = FontSize() > 0 ? FontSize() : style.fontSize;
-    const std::string& font = FontPath().empty() ? style.font : FontPath();
+    const std::string font = widgets::ControlFont(FontPath(), style.font);
     // A typewriter still in the plain start of a styled line lays it out as
     // the styled line it becomes, so nothing moves when the styles begin.
     const std::string& reference = LayoutReference();
@@ -483,7 +483,7 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
                                const int baseSize) {
     m_linkAreas.clear();
     const auto& style = theme.Resolve(*this);
-    const std::string& baseFont = FontPath().empty() ? style.font : FontPath();
+    const std::string baseFont = widgets::ControlFont(FontPath(), style.font);
     const Color baseColor = HasColor() ? GetColor() : (Enabled() ? style.text : style.textDisabled);
     const std::string& visible = Text();
     const std::string& reference = LayoutReference();

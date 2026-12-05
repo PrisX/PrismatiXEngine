@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 import {runCommand} from "../src/api.js";
 import {parseRenpyImportConfig} from "../src/importers/renpy/config.js";
 import {parseSay} from "../src/importers/renpy/converter.js";
+import {emptyStory} from "../src/empty-story.js";
 import {importRenpy} from "../src/importers/renpy/index.js";
 import {parseRpy, pythonLiteral} from "../src/importers/renpy/parser.js";
 import {renpyText} from "../src/importers/renpy/text.js";
@@ -151,5 +152,46 @@ test("import renpy refuses a folder with only compiled scripts", async () => {
     const result = await runCommand(["import", "renpy", join(root, "game"), root, "--json"]);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /only compiled \.rpyc or \.rpa/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("import renpy into a `create --empty` project: no story left behind, image tags get a display name, it validates", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
+  try {
+    const game = join(root, "source", "game");
+    await cp(join(fixture, "game"), game, {recursive: true});
+    const target = join(root, "project");
+    await mkdir(join(target, "Story"), {recursive: true});
+    await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "匯入", id: "imported",
+      defaultLocale: "zh-TW", resolution: {width: 1280, height: 720}}));
+    // What `create --empty` writes, after a check has given its lines identities.
+    await writeFile(join(target, "Story", "main.pxstory"), `; @prismatix-ids\n${emptyStory.zh!}`);
+    await writeFile(join(target, "Story", "main.pxstory.pxids.json"), "{}");
+    // No renpy-import.json: `cg` is shown as a character, not a picture layer.
+    await importRenpy({game, project: target});
+    await assert.rejects(readFile(join(target, "Story", "main.pxstory")), "the empty starter story goes");
+    await assert.rejects(readFile(join(target, "Story", "main.pxstory.pxids.json")));
+    // An image tag that never speaks still has an alias besides its display name (PXCHAR1027).
+    const cg = JSON.parse(await read(target, "Characters/cg.pxcharacter")) as {displayName: string; aliases: string[]};
+    assert.deepEqual([cg.displayName, cg.aliases], ["Cg", ["cg"]]);
+    const validated = await runCommand(["validate", "--json"], {cwd: target});
+    assert.equal(validated.exitCode, 0, validated.stderr);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("import renpy keeps a story the author wrote in Story/main.pxstory as a scene", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
+  try {
+    const game = join(root, "source", "game");
+    await cp(join(fixture, "game"), game, {recursive: true});
+    const target = join(root, "project");
+    await mkdir(join(target, "Story"), {recursive: true});
+    await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "X", id: "x",
+      defaultLocale: "zh-TW", resolution: {width: 1280, height: 720}}));
+    await writeFile(join(target, "Story", "main.pxstory"), "*start\n我自己寫的開場。\n[end]\n");
+    await importRenpy({game, project: target});
+    assert.match(await read(target, "Story/main.pxstory"), /我自己寫的開場/u);
+    const index = JSON.parse(await read(target, "Story/story.pxindex")) as {scenes: {id: string; sources: Record<string, string>}[]};
+    assert.deepEqual(index.scenes.find((scene) => scene.id === "main")?.sources, {"zh-TW": "Story/main.pxstory"});
   } finally { await rm(root, {recursive: true, force: true}); }
 });

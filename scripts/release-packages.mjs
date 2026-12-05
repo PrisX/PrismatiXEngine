@@ -155,15 +155,54 @@ export async function checkWebPlayer(directory, version) {
   return manifest;
 }
 
+// The official repository (GitHub organization PrisX): the one place the
+// published packages' homepage, issue tracker, repository and the LGPL
+// source offer take it from.
+export const officialRepository = process.env.PRISMATIX_OFFICIAL_REPOSITORY ?? "https://github.com/PrisX/PrismatiXEngine";
+
 const packageMetadata = {
   license: "MIT",
-  author: "owen0924",
-  homepage: "https://github.com/PrisX/PrismatiXEngine#readme",
-  bugs: {url: "https://github.com/PrisX/PrismatiXEngine/issues"},
+  author: "Owen Liu",
+  homepage: `${officialRepository}#readme`,
+  bugs: {url: `${officialRepository}/issues`},
   publishConfig: {access: "public", provenance: true},
 };
-const repository = (directory) => ({type: "git", url: "git+https://github.com/PrisX/PrismatiXEngine.git", directory});
-const generatedFiles = ["package.json", "README.md", "LICENSE"];
+const repository = (directory) => ({type: "git", url: `git+${officialRepository}.git`, directory});
+const generatedFiles = ["package.json", "README.md", "LICENSE", "LICENSES.md"];
+
+/**
+ * The native and Web Player packages carry LGPL libraries (FFmpeg, FriBidi)
+ * next to MIT and permissive ones, so they do not declare plain MIT: npm
+ * shows "SEE LICENSE IN LICENSES.md", and that file says what is under which
+ * licence and where each text is inside the package.
+ */
+export const bundledLicense = "SEE LICENSE IN LICENSES.md";
+
+export function bundledLicensesText(kind) {
+  const where = kind === "web"
+    ? ["`Notices/` (shared) and `webgl2/Notices/`, `webgpu/Notices/` (per renderer) hold every licence text;",
+      "`RuntimeSource.tar.gz` and `FriBidiSource.tar.gz` are the corresponding sources."]
+    : ["`share/PrismatiX/THIRD_PARTY_NOTICES.md` lists every component and `share/PrismatiX/licenses/` holds",
+      "every licence text; `share/PrismatiX/licenses/LGPL-SOURCE.txt` says where the LGPL sources are."];
+  return [
+    "# Licences",
+    "",
+    "The PrismatiX engine code in this package is under the MIT licence (`LICENSE`).",
+    "",
+    "It also contains third-party libraries under their own licences:",
+    "",
+    "- GNU LGPL 2.1 or later: FriBidi" + (kind === "web" ? "." : "; FFmpeg (libavcodec, libavformat, libavutil,"),
+    ...(kind === "web" ? [] : ["  libswresample, libswscale), shipped as separate shared libraries a player can replace."]),
+    "- zlib, BSD, MIT, FreeType (FTL), IJG, Apache 2.0, Unicode and similar permissive licences:",
+    "  SDL and its satellite libraries, HarfBuzz, FreeType, libpng, libjpeg-turbo, libwebp, Ogg, Vorbis,",
+    "  Opus, FLAC, zstd, Mbed TLS, QuickJS-NG, utf8proc, libunibreak and others.",
+    "",
+    ...where,
+    "",
+    "A game packed with `prismatix pack` carries the notices of its own platform in `Notices/`.",
+    "",
+  ].join("\n");
+}
 
 /** The package.json of one platform's native package; `files` are the bundle's top-level entries. */
 export function nativePackageManifest(platformId, version, entries) {
@@ -174,11 +213,11 @@ export function nativePackageManifest(platformId, version, entries) {
     description: `The PrismatiX native runtime for ${platform.label}: the Player, Packager and Preview Host that ` +
       "@prismatix/cli runs. @prismatix/cli installs it; do not depend on it directly.",
     keywords: ["prismatix", "visual-novel", "runtime", platform.os, platform.cpu],
-    ...packageMetadata, repository: repository("packages/cli"),
+    ...packageMetadata, license: bundledLicense, repository: repository("packages/cli"),
     os: [platform.os], cpu: [platform.cpu], ...(platform.libc ? {libc: [platform.libc]} : {}),
     // Package managers that would keep it zipped must extract it: the CLI starts these executables from disk.
     preferUnplugged: true,
-    files: [...entries.filter((entry) => !generatedFiles.includes(entry)).sort(), "README.md", "LICENSE"],
+    files: [...entries.filter((entry) => !generatedFiles.includes(entry)).sort(), "README.md", "LICENSE", "LICENSES.md"],
   };
 }
 
@@ -201,8 +240,9 @@ function nativeReadme(platformId, version) {
     "",
     "## License",
     "",
-    "MIT. The runtime includes third-party components under their own licences;",
-    "see `share/PrismatiX/THIRD_PARTY_NOTICES.md` and `share/PrismatiX/licenses/`.",
+    "The engine is MIT; the runtime also contains LGPL libraries (FFmpeg, FriBidi) and",
+    "permissive ones under their own licences: see `LICENSES.md`,",
+    "`share/PrismatiX/THIRD_PARTY_NOTICES.md` and `share/PrismatiX/licenses/`.",
     "A packed game copies them next to the Player under `Notices/`.",
     "",
   ].join("\n");
@@ -215,8 +255,8 @@ export function webPlayerPackageManifest(version, entries) {
     description: "The experimental PrismatiX Web Player (WebGL2 and WebGPU WebAssembly builds) that " +
       "`prismatix pack --target web` exports games with.",
     keywords: ["prismatix", "visual-novel", "webassembly", "webgl2", "webgpu"],
-    ...packageMetadata, repository: repository("packages/cli"),
-    files: [...entries.filter((entry) => !generatedFiles.includes(entry)).sort(), "README.md", "LICENSE"],
+    ...packageMetadata, license: bundledLicense, repository: repository("packages/cli"),
+    files: [...entries.filter((entry) => !generatedFiles.includes(entry)).sort(), "README.md", "LICENSE", "LICENSES.md"],
   };
 }
 
@@ -240,7 +280,8 @@ function webPlayerReadme(version) {
     "",
     "## License",
     "",
-    "MIT. The Web Player includes third-party components under their own licences:",
+    "The engine is MIT; the Web Player also contains FriBidi (LGPL) and permissive",
+    "libraries under their own licences (`LICENSES.md`):",
     "`Notices/` holds them, and `RuntimeSource.tar.gz` and `FriBidiSource.tar.gz`",
     "are the corresponding sources. An exported game carries the notices of the",
     "renderer it uses.",
@@ -265,13 +306,14 @@ async function npmPack(stage, packDirectory, name, environment) {
 }
 
 /** Stages a generated package: `content` at the package root plus package.json, README.md and LICENSE. */
-async function stageGenerated(stage, content, manifestFor, readme) {
+async function stageGenerated(stage, content, manifestFor, readme, licenses) {
   await rm(stage, {recursive: true, force: true});
   await cp(content, stage, {recursive: true});
   const manifest = manifestFor(await readdir(stage));
   await writeFile(join(stage, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   await writeFile(join(stage, "README.md"), readme);
   await cp(join(repositoryRoot, "LICENSE"), join(stage, "LICENSE"));
+  if (licenses !== undefined) await writeFile(join(stage, "LICENSES.md"), licenses);
   return manifest;
 }
 
@@ -290,18 +332,19 @@ export async function packPublicPackages(packDirectory, runtimes, environment = 
     assert.ok(releasePlatforms.some((platform) => platform.id === id), `${id} is not a release platform`);
   const version = await releaseVersion();
   const results = [];
-  const packGenerated = async (directory, content, manifestFor, readme) => {
+  const packGenerated = async (directory, content, manifestFor, readme, licenses) => {
     const stage = join(staging, directory);
-    const manifest = await stageGenerated(stage, content, manifestFor, readme);
+    const manifest = await stageGenerated(stage, content, manifestFor, readme, licenses);
     results.push({name: manifest.name, manifest, ...await npmPack(stage, packDirectory, manifest.name, environment)});
     await rm(stage, {recursive: true, force: true});
   };
   for (const {id} of releasePlatforms)
     if (runtimes[id] !== undefined)
       await packGenerated(`native-${id}`, runtimes[id], (entries) => nativePackageManifest(id, version, entries),
-        nativeReadme(id, version));
+        nativeReadme(id, version), bundledLicensesText("native"));
   if (webPlayer !== undefined)
-    await packGenerated("web-player", webPlayer, (entries) => webPlayerPackageManifest(version, entries), webPlayerReadme(version));
+    await packGenerated("web-player", webPlayer, (entries) => webPlayerPackageManifest(version, entries), webPlayerReadme(version),
+      bundledLicensesText("web"));
   for (const {name, root} of publicPackages) {
     const manifest = await readJson(join(root, "package.json"));
     assert.equal(manifest.name, name);

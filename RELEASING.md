@@ -25,8 +25,8 @@ which does all of it. Nothing is published from a developer machine.
    `node scripts/check-sample-provenance.mjs --release` must pass: every file
    under `Samples/` listed in its `SAMPLE_PROVENANCE.json` with a settled
    licence. A licence recorded as pending (`"license": "TBD"`) blocks the tag;
-   the project owner's AI-generated pictures for samples, recorded as
-   `"sample-only"`, pass for their exact bytes only.
+   the project owner's sample pictures are original work he released as
+   `"CC0-1.0"`, recognized by their exact bytes.
 2. **javascript**: `pnpm run check` (contracts, every TypeScript package test,
    the mock clean-install journey, docs examples).
 3. **native**, on Windows x64 and arm64 (`windows-11-arm`), Linux x64 and

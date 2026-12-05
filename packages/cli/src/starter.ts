@@ -8,6 +8,8 @@ import {hostPlatform} from "./platform-runtime.js";
 import {splashSource, splashTsx} from "./splash.js";
 import {onStop, writeStderr, resolvePath as resolve} from "./cli/io.js";
 import {delegationDisabled} from "./cli/delegate.js";
+import {emptyStory} from "./empty-story.js";
+import {ensureLocaleFonts} from "./locale-fonts.js";
 
 export interface StarterOptions {
   readonly name?: string;
@@ -351,11 +353,18 @@ async function pinTools(packagePath: string, id: string, source: "registry" | "c
   await writeFile(packagePath, `${JSON.stringify(project, null, 2)}\n`, "utf8");
 }
 
-const emptyStory: Record<string, string> = {
-  zh: "; 在這裡寫故事。直接打字就是旁白，@名字 讓角色說話。\n*start\n故事從這裡開始。\n[end]\n",
-  ja: "; ここに物語を書きます。そのまま書けば地の文、@名前 でキャラクターの台詞です。\n*start\n物語はここから始まる。\n[end]\n",
-  en: "; Write the story here. Plain lines are narration; @name makes a character speak.\n*start\nThe story begins here.\n[end]\n",
-};
+/** The template title menu's words (Content/UI/Title.tsx) in the locale's language, as the stock title says them. */
+function titleMenuText(locale: string): Record<string, string> {
+  const tag = locale.toLowerCase();
+  const words = tag.startsWith("zh")
+    ? /-(?:tw|hk|mo|hant)\b/u.test(tag)
+      ? ["開始遊戲", "繼續遊戲", "讀取進度", "設定", "結束遊戲"]
+      : ["开始游戏", "继续游戏", "读取进度", "设置", "退出游戏"]
+    : tag.startsWith("ja") ? ["はじめから", "つづきから", "ロード", "コンフィグ", "終了"]
+      : ["New Game", "Continue", "Load", "Settings", "Quit"];
+  const keys = ["START", "CONTINUE", "LOAD", "SETTINGS", "QUIT"];
+  return Object.fromEntries(keys.map((key, index) => [`{{TITLE_${key}}}`, words[index]!]));
+}
 
 /** Removes the sample art and story from a copied template (`create --empty`). */
 async function emptyStarter(root: string, locale: string): Promise<void> {
@@ -388,7 +397,7 @@ async function emptyStarter(root: string, locale: string): Promise<void> {
   await writeFile(readmePath, (await readFile(readmePath, "utf8")).replace(
     "This short Traditional Chinese story puts two characters, 白音 and 小春, on a street: they step on stage, move and leave, the view zooms in, a choice splits the walk into two routes, and a variable picks the closing line.",
     "The project starts empty: a title screen and a one-line story to write over.").replace(
-    "The street and the two characters are AI-generated images supplied by the project owner (Owen Liu) for use in samples only. Replace them before releasing a game; `ASSET_PROVENANCE.md` lists them.",
+    "The street and the two characters are original images by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: use, change and ship them in any game; `ASSET_PROVENANCE.md` lists them.",
     "`ASSET_PROVENANCE.md` records where the font and the startup screen's logo come from; add a section for each picture or sound you add."), "utf8");
 }
 
@@ -400,13 +409,14 @@ const placeholderNames: Record<string, readonly [string, string]> = {
 const placeholderStory: Record<string, string> = {
   zh: "; 還沒有圖也能先排戲：這些是內建的佔位圖，換成自己的圖時，只要改名字就好。\n*開始\n[bg room]\n" +
     "[show 人偶甲 neutral left]\n@人偶甲 早安。\n[show 人偶乙 happy right]\n@人偶乙 今天也一起加油吧！\n[bg street duration=1s]\n" +
-    "@人偶甲[sad] 外面好像要下雨了……\n[end]\n",
+    "@人偶甲[sad] 外面好像要下雨了……\n[bg sky duration=1s]\n@人偶乙 雲散開了，看得到天空。\n[end]\n",
   ja: "; 絵がまだなくても演出を組めます。これは内蔵の仮素材です。自分の絵に替えるときは名前を変えるだけ。\n*はじまり\n[bg room]\n" +
     "[show マネキンA neutral left]\n@マネキンA おはよう。\n[show マネキンB happy right]\n@マネキンB 今日もがんばろう！\n[bg street duration=1s]\n" +
-    "@マネキンA[sad] 外は雨になりそう……\n[end]\n",
+    "@マネキンA[sad] 外は雨になりそう……\n[bg sky duration=1s]\n@マネキンB 雲が切れて、空が見えてきた。\n[end]\n",
   en: "; Stage the story before the art exists: these are built-in placeholders. Swap in your own pictures by name.\n*start\n" +
     "[bg room]\n[show mannequin_a neutral left]\n@mannequin_a Good morning.\n[show mannequin_b happy right]\n" +
-    "@mannequin_b Let's do our best today!\n[bg street duration=1s]\n@mannequin_a[sad] Looks like rain…\n[end]\n",
+    "@mannequin_b Let's do our best today!\n[bg street duration=1s]\n@mannequin_a[sad] Looks like rain…\n[bg sky duration=1s]\n" +
+    "@mannequin_b The clouds are opening up.\n[end]\n",
 };
 
 /** Adds the built-in placeholder art and a Story that stages it (`create --placeholder-art`). */
@@ -469,6 +479,10 @@ export async function createStarter(targetArgument: string, options: StarterOpti
     // The starter characters' portraits are 1472 pixels high; like the
     // Studio's, they stand on the bottom edge at about 95% of the screen height.
     "{{CHARACTER_SCALE}}": String(Math.max(0.01, Math.round(height * 0.95 / 1472 * 100) / 100)),
+    // Written by ensureLocaleFonts once the language's font is in place.
+    "{{FONT_PROVENANCE}}": "",
+    // The title menu in the project's language.
+    ...titleMenuText(locale),
   };
   for (const token of ["SCENE_ID", "ROOT_ID", "TITLE_ID", "START_ID", "LOAD_ID"])
     replacements[`{{${token}}}`] = randomUUID();
@@ -504,6 +518,17 @@ export async function createStarter(targetArgument: string, options: StarterOpti
     await copy(templateRoot, staging);
     if (options.empty === true || options.placeholderArt === true) await emptyStarter(staging, locale);
     if (options.placeholderArt === true) await placeholderStarter(staging, locale, height);
+    // The sample story in the project's language: Chinese (the template's),
+    // Japanese, else English; text in another script would show as empty
+    // boxes in that language's font, and a release would refuse it.
+    if (options.empty !== true && options.placeholderArt !== true) {
+      const language = locale.toLowerCase().split("-")[0]!;
+      if (language !== "zh")
+        await copyFile(join(templateRoot, "..", "stories", `main.${language === "ja" ? "ja" : "en"}.pxstory`),
+          join(staging, "Story", "main.pxstory"));
+    }
+    // The language's own font: Noto Sans TC, SC or JP (locale-fonts.ts).
+    await ensureLocaleFonts(staging, [locale]);
     // The "Made with PrismatiX" startup screen, laid out for this resolution
     // (player.splashes shows it).
     await writeFile(join(staging, splashSource), splashTsx(width, height), "utf8");

@@ -88,6 +88,7 @@ runs:
           mkdirSync(dir, {recursive: true});
           const config = JSON.parse(readFileSync("vcpkg-configuration.json", "utf8"));
           config["overlay-ports"] = config["overlay-ports"].map(path => resolve(path));
+          config["overlay-triplets"] = (config["overlay-triplets"] ?? []).map(path => resolve(path));
           writeFileSync(`${dir}/vcpkg-configuration.json`, JSON.stringify(config, null, 2));
           writeFileSync(`${dir}/vcpkg.json`, JSON.stringify({name: "prismatix-web-tools", version: "0.0.0",
             dependencies: [{name: "sdl3-shadercross", host: true}]}, null, 2));'

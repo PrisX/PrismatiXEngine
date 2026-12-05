@@ -786,8 +786,25 @@ TTF_Font* AssetCache::Font(const std::string& styledPath, int size, int outline)
         return nullptr;
     }
 
+    // A variable font draws the named instance of the requested weight: its
+    // own Regular for plain text and its own Bold for bold, never its
+    // default master (Thin, for Noto Sans CJK) nor a synthesized bold.
+    const bool boldStyle = (style & TTF_STYLE_BOLD) != 0;
+    const int instance = sdk::VariableFontInstance(
+        std::span<const std::uint8_t>(held->data(), held->size()), boldStyle ? 700.0f : 400.0f);
+    if (instance > 0) style &= ~TTF_STYLE_BOLD;
     SDL_IOStream* io = SDL_IOFromConstMem(held->data(), held->size());
-    TTF_Font* font = io ? TTF_OpenFontIO(io, /*closeio=*/true, static_cast<float>(size)) : nullptr;
+    TTF_Font* font = nullptr;
+    if (io) {
+        const SDL_PropertiesID properties = SDL_CreateProperties();
+        SDL_SetPointerProperty(properties, TTF_PROP_FONT_CREATE_IOSTREAM_POINTER, io);
+        SDL_SetBooleanProperty(properties, TTF_PROP_FONT_CREATE_IOSTREAM_AUTOCLOSE_BOOLEAN, true);
+        SDL_SetFloatProperty(properties, TTF_PROP_FONT_CREATE_SIZE_FLOAT, static_cast<float>(size));
+        SDL_SetNumberProperty(properties, TTF_PROP_FONT_CREATE_FACE_NUMBER,
+                              static_cast<Sint64>(instance) << 16);
+        font = TTF_OpenFontWithProperties(properties);
+        SDL_DestroyProperties(properties);
+    }
     if (!font) {
         PX_LOG_WARN("AssetCache: failed to open font '{}': {}", resolvedPath, SDL_GetError());
         AssetDiagnostic("PXASSET7008",resolvedPath,"Font asset could not be opened",SDL_GetError());

@@ -15,7 +15,9 @@ export function printDiagnostics(values: readonly AuthoringDiagnostic[]): void {
     else {
       const at = value.span ? `${value.span.path}:${value.span.start.line}:${value.span.start.column}` : value.path;
       writeStderr(`${value.severity} ${value.code}${at ? ` (${at})` : ""}: ${value.message}\n`);
-      if (value.hint ?? value.details) writeStderr(`  ${value.hint ?? value.details}\n`);
+      // What to do, then the particulars (each missing glyph and its line, say).
+      if (value.hint) writeStderr(`  ${value.hint}\n`);
+      if (value.details) writeStderr(`${String(value.details).split("\n").map((line) => `  ${line}`).join("\n")}\n`);
     }
   }
 }

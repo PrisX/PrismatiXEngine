@@ -16,7 +16,7 @@ async function fixture(t: test.TestContext) {
   const tools = {previewHost: "preview.mjs", packager: "packager.mjs", player: "player.mjs"};
   for (const file of Object.values(tools)) await writeFile(join(bin, file), "// fixture");
   const manifest = join(share, "runtime-manifest.json");
-  const data = {format: "PrismatiXRuntimeManifest", schemaRevision: 1, version: "0.1.0",
+  const data = {format: "PrismatiXRuntimeManifest", schemaRevision: 1, version: "0.1.0", contentFormat: 2,
     target: `${process.platform}-${process.arch}`, binDir: "../../bin", tools};
   await writeFile(manifest, JSON.stringify(data));
   return {root, bin, manifest, data};
@@ -43,6 +43,10 @@ test("rejects incompatible version, missing or wrong architecture and schema", a
     [{version: "0.2.0"}, /incompatible/], [{version: "0.3.0"}, /incompatible/], [{version: "0.10.0"}, /incompatible/],
     [{schemaRevision: 2}, /schema revision/], [{target: "wrong-platform-arch"}, /does not match/],
     [{target: undefined}, /does not match/],
+    // A runtime from another build of the same version that reads compiled
+    // stories in another format (the first-time review's PXPKG1223/1239).
+    [{contentFormat: 1}, /format 1, but this CLI writes format 2: they come from different PrismatiX builds/],
+    [{contentFormat: undefined}, /different PrismatiX builds/],
   ] as const) {
     await writeFile(f.manifest, JSON.stringify({...f.data, ...change}));
     await assert.rejects(discoverRuntimeTool("player", {runtime: f.root, environment: {}}), rejected(reason));

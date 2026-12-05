@@ -26,7 +26,7 @@
     },
     {
       "name": "sdl3-mixer",
-      "features": ["mpg123", "libvorbis", "opusfile", "libflac"]
+      "features": ["libvorbis", "opusfile", "libflac"]
     },
     "nlohmann-json",
     "utf8proc",

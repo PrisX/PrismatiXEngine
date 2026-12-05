@@ -80,7 +80,7 @@ function elf(): Buffer {
 async function writeRuntime(root: string, platform: string, runtimeVersion = version): Promise<void> {
   const suffix = platform.startsWith("win32") ? ".exe" : "";
   await write(join(root, "share", "PrismatiX", "runtime-manifest.json"), JSON.stringify({
-    format: "PrismatiXRuntimeManifest", schemaRevision: 1, version: runtimeVersion, target: triples[platform],
+    format: "PrismatiXRuntimeManifest", schemaRevision: 1, version: runtimeVersion, contentFormat: 2, target: triples[platform],
     binDir: "../../bin", tools: {previewHost: `PrismatiXPreviewHost${suffix}`, packager: `PrismatiXPackager${suffix}`,
       player: `PrismatiXPlayer${suffix}`}}));
   const player = platform.startsWith("darwin") ? signedMachO() : platform.startsWith("linux") ? elf() : Buffer.from("MZ");

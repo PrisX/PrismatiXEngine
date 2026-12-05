@@ -11,9 +11,9 @@
 //
 // A licence that is not settled is recorded as "license": "TBD" with
 // "status": "pending" and the reason; it never passes a release check.
-// The project owner's own pictures for samples are recorded as
-// "license": "sample-only" with "status": "sample-only": they pass, but only
-// with the exact bytes listed in `sampleOnly` below. Text files are hashed
+// The project owner's own sample pictures are original work he released as
+// CC0-1.0 ("license": "CC0-1.0", "origin" naming him): `ownerReleased` below
+// lists their exact bytes. Text files are hashed
 // with LF line endings, so a CRLF checkout verifies too.
 
 import {spawnSync} from "node:child_process";
@@ -25,14 +25,14 @@ import {fileURLToPath} from "node:url";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const samplesRoot = join(repositoryRoot, "Samples");
 const inventoryName = "SAMPLE_PROVENANCE.json";
-const licenses = new Set(["MIT", "OFL-1.1", "project-branding-restricted", "sample-only", "TBD"]);
-const statuses = new Set(["pending", "sample-only"]);
+const licenses = new Set(["MIT", "CC0-1.0", "OFL-1.1", "project-branding-restricted", "TBD"]);
+const statuses = new Set(["pending"]);
 
-// Pictures the project owner supplied for samples only (PrismatiX Studio's
-// new-project background and cast), by SHA-256. "sample-only" passes a
-// release check for these bytes and for nothing else.
-const sampleOnlyNote = "AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game.";
-const sampleOnly = new Map([
+// The project owner's sample pictures (PrismatiX Studio's new-project
+// background and cast), by SHA-256: original images Owen Liu made (with AI
+// image generation) and released under CC0-1.0, free to use in any game.
+const ownerReleasedNote = "Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game.";
+const ownerReleased = new Map([
   ["4c134ca7dda9cd5b2e386cf3e0574f9ba648aa21dece660cd78c65688ce90116",
     "the street background PrismatiX Studio puts in every new project"],
   ["7fdf790ad270134cc32bf6be23cf06117f01f2076636d06c0eb79e42f27b77d7",
@@ -81,9 +81,9 @@ async function engineInventory() {
 const starterOrigin = "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs";
 function describe(path, sha256, engine) {
   // Before engine copies: the CLI's sample template carries the same pictures.
-  if (sampleOnly.has(sha256))
-    return {origin: `Supplied by the project owner (Owen Liu): ${sampleOnly.get(sha256)}`,
-      license: "sample-only", status: "sample-only", note: sampleOnlyNote};
+  if (ownerReleased.has(sha256))
+    return {origin: `Released by the project owner (Owen Liu): ${ownerReleased.get(sha256)}`,
+      license: "CC0-1.0", note: ownerReleasedNote};
   const copied = engine.get(sha256);
   if (copied !== undefined)
     return {origin: `Copy of the engine's ${copied.path} (${copied.origin})`, license: copied.license, copyOf: copied.path};
@@ -103,7 +103,7 @@ async function write(root) {
     const sha256 = await digest(join(root, file));
     // The owner's sample pictures are always described afresh, so an older
     // entry (a pending licence, say) does not outlive their settled terms.
-    const kept = sampleOnly.has(sha256) ? undefined : before.get(file);
+    const kept = ownerReleased.has(sha256) ? undefined : before.get(file);
     const {path: _path, sha256: _sha, ...description} = kept?.sha256 === sha256 ? kept : describe(file, sha256, engine);
     files.push({path: file, sha256, ...description});
   }
@@ -145,13 +145,9 @@ async function check(release) {
         problems.push(`${label}/${file} is not byte-identical to the engine's ${entry.copyOf}`);
       if (entry.status !== undefined && !statuses.has(entry.status))
         problems.push(`${label}/${file} has an unknown status ${JSON.stringify(entry.status)}`);
-      if (entry.license === "sample-only" || entry.status === "sample-only") {
-        if (entry.license !== "sample-only" || entry.status !== "sample-only")
-          problems.push(`${label}/${file} must record both "license" and "status" as "sample-only"`);
-        else if (!sampleOnly.has(entry.sha256))
-          problems.push(`${label}/${file} is marked sample-only but is not one of the owner-supplied sample pictures`);
-        else ownerSupplied += 1;
-      }
+      if (ownerReleased.has(entry.sha256) && entry.license !== "CC0-1.0") {
+        problems.push(`${label}/${file} is one of the owner's CC0 sample pictures; record "license": "CC0-1.0"`);
+      } else if (ownerReleased.has(entry.sha256)) ownerSupplied += 1;
       if (entry.license === "TBD" || entry.status === "pending")
         pending.push(`${label}/${file}: ${entry.note ?? "licence pending"}`);
     }
@@ -166,7 +162,7 @@ async function check(release) {
     process.exit(1);
   }
   process.stdout.write(`sample provenance: ${checked} files in ${samples.length} sample(s) listed and verified` +
-    `${ownerSupplied > 0 ? `; ${ownerSupplied} owner-supplied picture(s) for sample use only` : ""}` +
+    `${ownerSupplied > 0 ? `; ${ownerSupplied} picture(s) the owner released as CC0-1.0` : ""}` +
     `${pending.length > 0 ? `; ${pending.length} licence(s) pending (release-blocking)` : ""}\n`);
 }
 

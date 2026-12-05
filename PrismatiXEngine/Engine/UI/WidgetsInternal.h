@@ -20,6 +20,13 @@ inline const StyleBox& StateBox(const Control& control, const ControlStyle& styl
     return style.normal;
 }
 
+// The font a control draws with: its own, else the theme's; a style suffix
+// alone ("|b") is the theme font in that style.
+inline std::string ControlFont(const std::string& own, const std::string& theme) {
+    if (own.empty()) return theme;
+    return own.front() == '|' ? theme + own : own;
+}
+
 // Resolves inline style runs against the control's font and size. An empty
 // base font stays empty (plus a "|b"/"|i" suffix) for the UI context to fill
 // with the theme font.

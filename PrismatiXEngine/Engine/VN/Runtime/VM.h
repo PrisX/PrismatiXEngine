@@ -365,23 +365,26 @@ public:
         if (index < 0 || index >= static_cast<int>(m_program->code.size())) return 0;
         return m_program->code[static_cast<std::size_t>(index)].line;
     }
-    [[nodiscard]] std::string CurrentSourceId() const {
-        if (m_program->code.empty()) return {};
+    // The operation the story stands at. Past the last one (the story has
+    // ended) it is the last one, so a save made on the final screen has a
+    // stable anchor (PXSAVE6101 refused it) and loads back to that screen.
+    [[nodiscard]] int CurrentOperationIndex() const {
+        if (m_program->code.empty()) return -1;
         int index = m_pc;
         if ((m_state == VMState::WaitingClick || m_state == VMState::WaitingTimer ||
              m_state == VMState::WaitingVideo || m_state == VMState::WaitingExternal) &&
             index > 0) --index;
-        if (index < 0 || index >= static_cast<int>(m_program->code.size())) return {};
-        return m_program->code[static_cast<std::size_t>(index)].sourceId;
+        const int count = static_cast<int>(m_program->code.size());
+        if (index >= count) index = count - 1;
+        return index < 0 ? -1 : index;
+    }
+    [[nodiscard]] std::string CurrentSourceId() const {
+        const int index = CurrentOperationIndex();
+        return index < 0 ? std::string{} : m_program->code[static_cast<std::size_t>(index)].sourceId;
     }
     [[nodiscard]] std::string CurrentOperationId() const {
-        if (m_program->code.empty()) return {};
-        int index = m_pc;
-        if ((m_state == VMState::WaitingClick || m_state == VMState::WaitingTimer ||
-             m_state == VMState::WaitingVideo || m_state == VMState::WaitingExternal) &&
-            index > 0) --index;
-        if (index < 0 || index >= static_cast<int>(m_program->code.size())) return {};
-        return m_program->code[static_cast<std::size_t>(index)].operationId;
+        const int index = CurrentOperationIndex();
+        return index < 0 ? std::string{} : m_program->code[static_cast<std::size_t>(index)].operationId;
     }
     [[nodiscard]] const std::string& CurrentDocumentId() const {
         return m_program->documentId;

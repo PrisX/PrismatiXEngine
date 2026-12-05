@@ -1,5 +1,6 @@
 #include "Engine/SDK/FontIntegrity.h"
 
+#include <cmath>
 #include <set>
 
 namespace px::sdk {
@@ -79,6 +80,46 @@ std::string FindFontFileDamage(const std::span<const std::uint8_t> bytes) {
         if (!damage.empty()) return damage;
     }
     return {};
+}
+
+int VariableFontInstance(const std::span<const std::uint8_t> bytes, const float weight) {
+    if (bytes.size() < 12) return 0;
+    const std::uint32_t signature = ReadU32(bytes, 0);
+    if (signature != 0x00010000u && signature != Tag("OTTO") && signature != Tag("true")) return 0;
+    const std::uint16_t tableCount = ReadU16(bytes, 4);
+    if (12 + std::uint64_t{tableCount} * 16 > bytes.size()) return 0;
+    std::uint64_t fvar = 0, fvarLength = 0;
+    for (std::uint16_t index = 0; index < tableCount; ++index) {
+        const std::uint64_t record = 12 + std::uint64_t{index} * 16;
+        if (ReadU32(bytes, record) != Tag("fvar")) continue;
+        fvar = ReadU32(bytes, record + 8);
+        fvarLength = ReadU32(bytes, record + 12);
+    }
+    if (fvar == 0 || fvarLength < 16 || fvar + fvarLength > bytes.size()) return 0;
+    const std::uint64_t axesOffset = ReadU16(bytes, fvar + 4);
+    const std::uint16_t axisCount = ReadU16(bytes, fvar + 8);
+    const std::uint16_t axisSize = ReadU16(bytes, fvar + 10);
+    const std::uint16_t instanceCount = ReadU16(bytes, fvar + 12);
+    const std::uint16_t instanceSize = ReadU16(bytes, fvar + 14);
+    if (axisCount == 0 || axisSize < 20 || instanceSize < 4 + 4u * axisCount) return 0;
+    const std::uint64_t instances = fvar + axesOffset + std::uint64_t{axisCount} * axisSize;
+    if (instances + std::uint64_t{instanceCount} * instanceSize > fvar + fvarLength) return 0;
+    int wght = -1;
+    for (std::uint16_t axis = 0; axis < axisCount; ++axis)
+        if (ReadU32(bytes, fvar + axesOffset + std::uint64_t{axis} * axisSize) == Tag("wght")) wght = axis;
+    if (wght < 0) return 0;
+    int best = 0;
+    float bestDistance = 0.0f;
+    for (std::uint16_t instance = 0; instance < instanceCount; ++instance) {
+        const std::uint64_t coordinate = instances + std::uint64_t{instance} * instanceSize + 4 + 4u * wght;
+        const auto fixed = static_cast<std::int32_t>(ReadU32(bytes, coordinate));
+        const float distance = std::abs(static_cast<float>(fixed) / 65536.0f - weight);
+        if (best == 0 || distance < bestDistance) {
+            best = instance + 1;
+            bestDistance = distance;
+        }
+    }
+    return best;
 }
 
 }  // namespace px::sdk

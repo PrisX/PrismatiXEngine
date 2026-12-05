@@ -10,8 +10,8 @@
     "game-engine",
     "pxstory"
   ],
-  "license": "MIT",
-  "author": "owen0924",
+  "license": "MIT AND CC0-1.0 AND OFL-1.1",
+  "author": "Owen Liu",
   "homepage": "https://github.com/PrisX/PrismatiXEngine/tree/master/packages/cli#readme",
   "repository": {
     "type": "git",

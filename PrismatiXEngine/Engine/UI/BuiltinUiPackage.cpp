@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace px::ui {
@@ -114,6 +115,8 @@ public:
         node.appearance.cornerRadius = 3.0f;
         node.runtimeProperties.emplace("focusMode", std::string("All"));
         node.runtimeProperties.emplace("fontSize", fontSize);
+        // Buttons, names and headings in the font's bold; reading text in its regular.
+        node.runtimeProperties.emplace("fontPath", std::string("|b"));
         if (alignLeft) node.runtimeProperties.emplace("horizontalAlignment", std::string("Left"));
         return node;
     }
@@ -129,9 +132,10 @@ public:
 
     // The screen title and a hairline across the page.
     void Heading(const std::string& parent, std::string text, const std::string_view key) {
-        Localized(Label(parent, "Label", "ScreenHeading", Layout(64, 40, 800, 40), std::move(text), 26,
-                        kText, "heading"),
-                  key);
+        auto& heading = Label(parent, "Label", "ScreenHeading", Layout(64, 40, 800, 40), std::move(text), 26,
+                              kText, "heading");
+        heading.runtimeProperties.emplace("fontPath", std::string("|b"));
+        Localized(heading, key);
         Box(parent, "HeadingRule", Layout(64, 92, 1152, 1), kLine);
     }
 
@@ -174,7 +178,7 @@ sdk::UiDocument Title() {
     root.accessibilityLabel = "Game title";
     const std::string id = root.id;
     screen.Label(id, "Label", "GameTitle", Layout(96, 236, 1000, 70), "PrismatiX", 48, kText,
-                 "heading");
+                 "heading").runtimeProperties.emplace("fontPath", std::string("|b"));
     const std::pair<const char*, const char*> entries[]{
         {"title.start", "game.start"}, {"title.continue", "game.continue"},
         {"title.load", "load.open"}, {"title.gallery", "gallery.open"},
@@ -206,7 +210,8 @@ sdk::UiDocument Hud() {
     window.appearance.gradientColor = kWindowBottom;
     window.accessibilityLabel = "Dialogue panel";
     const std::string adv = window.id;
-    screen.Label(adv, "Label", "Speaker", Layout(176, 18, 520, 28), "", 20, kText, "heading");
+    screen.Label(adv, "Label", "Speaker", Layout(176, 18, 420, 28), "", 20, kText, "heading")
+        .runtimeProperties.emplace("fontPath", std::string("|b"));
     auto& dialogue = screen.Label(adv, "RichTextLabel", "Dialogue",
                                   Layout(176, 52, 928, 108), "", 22);
     dialogue.runtimeProperties.emplace("wrap", true);
@@ -217,16 +222,33 @@ sdk::UiDocument Hud() {
     glyph.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.waiting", {}});
     glyph.runtimeProperties.emplace("showTransitionSeconds", 0.3);
     glyph.runtimeProperties.emplace("showOffsetY", -4.0);
-    // Quick menu: small text along the window's top right.
-    const std::pair<const char*, const char*> actions[]{
-        {"AUTO", "mode.auto"}, {"SKIP", "mode.skip"}, {"LOG", "backlog.open"},
-        {"Q.SAVE", "save.quick"}, {"Q.LOAD", "load.quick"}, {"SAVE", "save.open"},
-        {"LOAD", "load.open"}, {"CONFIG", "settings.open"}, {"HIDE", "hud.hide"}};
-    const float firstX = 1280.0f - 24.0f - static_cast<float>(std::size(actions)) * 60.0f;
-    for (std::size_t index = 0; index < std::size(actions); ++index)
-        screen.TextButton(adv, "Quick" + std::to_string(index),
-                          Layout(firstX + static_cast<float>(index) * 60.0f, 13, 58, 24),
-                          actions[index].first, actions[index].second, 12, false, kFaint);
+    // Quick menu along the window's top right, in the player's language
+    // (stock text hud.*): 15 px at 60% white on the window (AA contrast),
+    // white on a wash when hovered or focused. Auto and Skip show a bar
+    // beneath them while they are on.
+    const std::tuple<const char*, const char*, const char*> actions[]{
+        {"Auto", "mode.auto", "hud.auto"}, {"Skip", "mode.skip", "hud.skip"},
+        {"Log", "backlog.open", "hud.log"}, {"Q.Save", "save.quick", "hud.quickSave"},
+        {"Q.Load", "load.quick", "hud.quickLoad"}, {"Save", "save.open", "hud.save"},
+        {"Load", "load.open", "hud.load"}, {"Config", "settings.open", "hud.config"},
+        {"Hide", "hud.hide", "hud.hide"}};
+    constexpr float quickPitch = 70.0f;
+    const float firstX = 1280.0f - 24.0f - static_cast<float>(std::size(actions)) * quickPitch;
+    for (std::size_t index = 0; index < std::size(actions); ++index) {
+        const auto& [text, action, key] = actions[index];
+        const float x = firstX + static_cast<float>(index) * quickPitch;
+        Screen::Localized(
+            screen.TextButton(adv, "Quick" + std::to_string(index), Layout(x, 10, quickPitch - 2, 30), text,
+                              action, 15, false, kMuted),
+            key);
+        if (index < 2) {
+            // On: a short bar under the word.
+            auto& on = screen.Box(adv, std::string(index == 0 ? "AutoOn" : "SkipOn"),
+                                  Layout(x + 21, 40, quickPitch - 44, 2), kText);
+            on.visible = false;
+            on.bindings.emplace("visible", sdk::UiPropertyBinding{index == 0 ? "hud.auto" : "hud.skip", {}});
+        }
+    }
     auto& choices = screen.Node(root, sdk::UiNodeKind::VBox, "VBoxContainer", "Choices",
                                 Layout(340, 180, 600, 300), "listbox", "Choices");
     choices.runtimeProperties.emplace("separation", std::int64_t{10});
@@ -428,9 +450,9 @@ std::vector<BuiltinUiEntry> CreateBuiltinUiPackage(const int width, const int he
         {"backlog", Collection(3, "70000000-0000-4000-8000-000000000003", "Backlog", "backlog.title",
                                "ListView", "Entries", 1, {1152, 56}, {0, 4})},
         {"save", Collection(4, "70000000-0000-4000-8000-000000000004", "Save", "save.title",
-                            "GridView", "Slots", 3, {376, 100}, {12, 12})},
+                            "GridView", "Slots", 3, {376, 92}, {12, 12})},
         {"load", Collection(8, "70000000-0000-4000-8000-000000000008", "Load", "load.title",
-                            "GridView", "Slots", 3, {376, 100}, {12, 12})},
+                            "GridView", "Slots", 3, {376, 92}, {12, 12})},
         {"gallery", Collection(5, "70000000-0000-4000-8000-000000000005", "Gallery", "gallery.title",
                                "GridView", "Items", 4, {279, 160}, {12, 12})},
         {"settings", Settings()},

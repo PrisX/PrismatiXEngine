@@ -5,7 +5,7 @@
  * sidecars and the story index. A re-import keeps the save identities of
  * unchanged lines (the screenplay importer's identity sync).
  */
-import {copyFile, mkdir, readdir, readFile, stat} from "node:fs/promises";
+import {copyFile, mkdir, readdir, readFile, rm, stat} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
 import {canonicalJson, createStoryAssetIndex, isStoryName, validateDocument,
@@ -14,6 +14,8 @@ import {canonicalJson, createStoryAssetIndex, isStoryName, validateDocument,
 import {encodePng} from "../images.js";
 import {ImportFailure, writeIfChanged} from "../publish.js";
 import {identifyScreenplayScene} from "../screenplay.js";
+import {isEmptyStarterStory} from "../../empty-story.js";
+import {ensureLocaleFonts} from "../../locale-fonts.js";
 
 type Json = Record<string, unknown>;
 
@@ -194,22 +196,35 @@ export interface ForeignCharacter {
   readonly expressions: readonly ForeignExpression[];
 }
 
+/**
+ * A character needs an alias besides its display name (PXCHAR1027). A
+ * foreign image tag that never speaks (Ren'Py `show cg sky`) is both, so it
+ * is shown capitalized, as `prismatix add character` names one (`cg` -> `Cg`),
+ * or marked as a picture where the script has no capitals.
+ */
+export function distinctDisplayName(alias: string, displayName: string): string {
+  if (displayName !== alias) return displayName;
+  const capitalized = alias.charAt(0).toUpperCase() + alias.slice(1);
+  return capitalized !== alias ? capitalized : `${alias} (image)`;
+}
+
 /** Writes `.pxcharacter` files; returns the manifest entries. Other characters stay as they are. */
 export async function writeCharacters(project: string, root: string,
   characters: readonly ForeignCharacter[]): Promise<{alias: string; displayName: string; source: string}[]> {
   const entries = [];
   for (const character of [...characters].sort((left, right) => left.alias < right.alias ? -1 : 1)) {
+    const displayName = distinctDisplayName(character.alias, character.displayName);
     const document = {format: "PrismatiXCharacter", schemaRevision: 1, revision: 1,
-      displayName: character.displayName,
+      displayName,
       ...(character.displayNames !== undefined && Object.keys(character.displayNames).length > 0
         ? {displayNames: character.displayNames} : {}),
-      aliases: [...new Set([character.alias, ...character.aliases ?? []])],
+      aliases: [...new Set([character.alias, ...character.aliases ?? []])].filter((alias) => alias !== displayName),
       ...(character.nameColor === undefined ? {} : {nameColor: character.nameColor}),
       expressions: character.expressions.map((expression) => ({name: expression.name,
         aliases: [...expression.aliases], assetPath: expression.assetPath, thumbnailAssetId: null}))};
     const source = `${root}/${character.alias}.pxcharacter`;
     await writeIfChanged(join(project, ...source.split("/")), `${JSON.stringify(document, null, 1)}\n`);
-    entries.push({alias: character.alias, displayName: character.displayName, source});
+    entries.push({alias: character.alias, displayName, source});
   }
   return entries;
 }
@@ -230,7 +245,7 @@ export async function updateManifest(project: string, manifest: Json, changes: {
   if (changes.locales.length > 1) {
     const supported = Array.isArray(manifest.supportedLocales) ? manifest.supportedLocales as string[] : [updated.defaultLocale as string];
     updated.supportedLocales = [...new Set([...supported, ...changes.locales])];
-    // Every supported locale needs its localization file; a new one borrows the default's fonts.
+    // Every supported locale needs its localization file; ensureLocaleFonts gives it its font.
     const file = (locale: string) => join(project, "Content", "Localization", `${locale}.json`);
     const base = await readFile(file(updated.defaultLocale as string), "utf8")
       .then((text) => JSON.parse(text.replace(/^﻿/u, "")) as Json, () => undefined);
@@ -243,6 +258,12 @@ export async function updateManifest(project: string, manifest: Json, changes: {
   }
   if (JSON.stringify(updated) !== JSON.stringify(manifest))
     await writeIfChanged(join(project, "prismatix.json"), `${JSON.stringify(updated, null, 2)}\n`);
+  // Each language in its own font: a Japanese translation of a Chinese game
+  // gets Noto Sans JP, not the Chinese font's shapes (locale-fonts.ts).
+  const locales = Array.isArray(updated.supportedLocales) ? updated.supportedLocales as string[]
+    : typeof updated.defaultLocale === "string" ? [updated.defaultLocale] : [];
+  if (await stat(join(project, "Content", "Localization")).then(() => true, () => false))
+    await ensureLocaleFonts(project, locales);
 }
 
 export interface ForeignScene {
@@ -298,6 +319,18 @@ export async function publishScenes(project: string, manifest: Json, options: {
     .flatMap((entry) => Array.isArray(entry.scenes) ? entry.scenes as string[] : []));
   const keptScenes = Array.isArray(previousIndex?.scenes)
     ? (previousIndex.scenes as Json[]).filter((scene) => !imported.has(scene.id as string) && !owned.has(scene.id as string)) : [];
+  // A project without a story index plays Story/main.pxstory. The untouched
+  // story of `create --empty` goes (it would be left behind, played by
+  // nothing); one the author wrote stays, as a scene of the index.
+  const single = "Story/main.pxstory";
+  let removeSingle = false;
+  if (previousIndex === undefined) {
+    const text = await readFile(join(project, ...single.split("/")), "utf8").catch(() => undefined);
+    if (text !== undefined && isEmptyStarterStory(text)) removeSingle = true;
+    else if (text !== undefined && !imported.has("main"))
+      keptScenes.push({id: "main", title: "main.pxstory",
+        sources: {[typeof manifest.defaultLocale === "string" ? manifest.defaultLocale : options.locales[0]!]: single}});
+  }
   const keptChapters = previousChapters.filter((entry) => entry.id !== options.chapter.id)
     .map((entry) => ({...entry, scenes: (entry.scenes as string[]).filter((id) => !imported.has(id))}));
   const storyIndex = {format: "PrismatiXStoryIndex", schemaRevision: 1,
@@ -312,6 +345,8 @@ export async function publishScenes(project: string, manifest: Json, options: {
   let written = 0;
   for (const [path, text] of files)
     if (await writeIfChanged(join(project, ...path.split("/")), text)) written += 1;
+  if (removeSingle)
+    for (const path of [single, `${single}.pxids.json`]) await rm(join(project, ...path.split("/")), {force: true});
   return {files: files.size, written, regenerated};
 }
 

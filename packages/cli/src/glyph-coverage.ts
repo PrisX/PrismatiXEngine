@@ -3,7 +3,9 @@
 // catches before players see it: a Japanese name such as 凪 in a Traditional
 // Chinese font is a typical case.
 import {readFile} from "node:fs/promises";
+import {join} from "node:path";
 import type {AuthoringDiagnostic, BuildArtifact} from "@prismatix/authoring-sdk";
+import {stockFontFolder, stockFontFor} from "./locale-fonts.js";
 
 /** Sorted, merged [first, last] code point ranges a font maps to glyphs. */
 type Coverage = readonly (readonly [number, number])[];
@@ -212,14 +214,23 @@ export async function glyphWarnings(artifact: BuildArtifact,
           missing.set(character, use.where);
       }
     }
-    if (missing.size > 0)
+    if (missing.size > 0) {
+      // The one step that fixes it: the language's own stock font when it
+      // has every missing character, else a font the author adds.
+      const stock = stockFontFor(locale);
+      const stockCoverage = stock === undefined || chain.includes(`Content/Fonts/${stock.file}`) ? undefined
+        : await readFile(join(stockFontFolder, stock.file)).then((bytes) => fontCoverage(new Uint8Array(bytes)), () => undefined);
+      const fixable = stock !== undefined && stockCoverage !== undefined &&
+        [...missing.keys()].every((character) => covers(stockCoverage, character.codePointAt(0)!));
       warnings.push({severity: "warning", code: "PXCLI1060",
-        message: `${missing.size} character(s) of Story, UI or locale strings have no glyph in any ` +
-          `${locale} fontChain font and would show as empty boxes; add a font that covers them to ` +
-          "the locale's fontChain",
+        message: `${missing.size} character(s) would show as empty boxes in ${locale}: no font of its fontChain has them`,
+        hint: fixable
+          ? `Run \`prismatix add fonts\` to give ${locale} ${stock!.name}, which has them.`
+          : `Add a font that has them to "fontChain" in Content/Localization/${locale}.json.`,
         details: [...missing].slice(0, 40).map(([character, first]) =>
           `${character} U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")} first at ${first}`)
           .join("\n")} as AuthoringDiagnostic);
+    }
   }
   return warnings;
 }

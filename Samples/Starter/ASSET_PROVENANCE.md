@@ -21,8 +21,8 @@ project: a sunny city street with a large tree, a 1920x1080 JPEG without
 metadata (SHA-256
 `4c134ca7dda9cd5b2e386cf3e0574f9ba648aa21dece660cd78c65688ce90116`).
 
-AI-generated image supplied by the project owner (Owen Liu) for use in samples
-only. Replace it before releasing a game.
+An original image by the project owner (Owen Liu), made with AI image
+generation and released under CC0-1.0: use, change and ship it in any game.
 
 ## Starter character provenance
 
@@ -36,5 +36,5 @@ full-body portrait (832x1472 RGBA PNG, transparent background, no metadata):
   `normal` expression of the character `koharu` (小春 / Koharu). SHA-256
   `3b8c6b014f3304fcf40220eb3ab78af965f66608d5414f91956912be07644655`.
 
-Each is an AI-generated image supplied by the project owner (Owen Liu) for use
-in samples only. Replace it before releasing a game.
+Each is an original image by the project owner (Owen Liu), made with AI image
+generation and released under CC0-1.0: use, change and ship it in any game.

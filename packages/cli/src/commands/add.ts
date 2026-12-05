@@ -1,9 +1,12 @@
-// `prismatix add character | scene | platform | web-player`.
+// `prismatix add character | scene | fonts | platform | web-player`.
+import {readFile} from "node:fs/promises";
+import {join} from "node:path";
 import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
 import {machineOutput, writeStderr, writeStdout} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {resolveProjectPath} from "../cli/project-path.js";
 import {cliVersion} from "../interactive.js";
+import {ensureLocaleFonts} from "../locale-fonts.js";
 import {
   addPlatformRuntime, hostPlatform, parsePlatformList, platformLabels, platformRuntimeStatus,
 } from "../platform-runtime.js";
@@ -73,6 +76,18 @@ export async function addCommand(options: Options): Promise<number> {
     const location = await resolveProjectPath(options.values.get("project"));
     if (options.positional[0] === "platform") return await addPlatformsCommand(location.root, options);
     if (options.positional[0] === "web-player") return await addWebPlayerCommand(location.root, options.flags.has("check"));
+    if (options.positional[0] === "fonts") {
+      // Every supported language's own font, first in its fontChain (locale-fonts.ts).
+      const manifest = JSON.parse((await readFile(join(location.root, "prismatix.json"), "utf8")).replace(/^﻿/u, "")) as
+        {defaultLocale?: unknown; supportedLocales?: unknown};
+      const locales = Array.isArray(manifest.supportedLocales) ? manifest.supportedLocales.filter((item): item is string => typeof item === "string")
+        : typeof manifest.defaultLocale === "string" ? [manifest.defaultLocale] : [];
+      const result = await ensureLocaleFonts(location.root, locales);
+      writeStdout(machineOutput() ? `${JSON.stringify({added: "fonts", files: result.added, locales: result.chained})}\n`
+        : [...result.added.map((path) => `Added ${path}`), ...result.chained.map((locale) => `${locale} now draws with its own font`),
+          ...(result.added.length + result.chained.length === 0 ? ["Every language already has its font."] : []), ""].join("\n"));
+      return 0;
+    }
     const [kind, name] = options.positional as [string, string];
     const result = kind === "character"
       ? await addCharacter(location.root, name, {

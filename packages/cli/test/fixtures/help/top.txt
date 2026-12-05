@@ -13,7 +13,7 @@ Most used
 
 Start
   create          Create a new project with a starter story, title screen and pinned tools
-  add             Add a character, a scene, another platform's runtime or the Web Player
+  add             Add a character, a scene, the languages' fonts, another platform's runtime or the Web Player
   eject           Copy a built-in Player screen into the project as editable TSX
   import          Convert another engine's game or a writers' Markdown draft into Story
 

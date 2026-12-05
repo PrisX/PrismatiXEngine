@@ -26,6 +26,24 @@ void VariableStore::SetValue(const std::string& name, Value value, VariableScope
     if (scope == VariableScope::Profile && m_profileWrite) m_profileWrite(name, entry.value);
 }
 
+bool VariableStore::AppendToList(const std::string& name, Value item, const std::size_t limit) {
+    Value* held = nullptr;
+    bool profile = false;
+    if (!m_locals.empty())
+        if (const auto local = m_locals.back().find(name); local != m_locals.back().end())
+            held = &local->second;
+    if (!held)
+        if (const auto found = m_typedValues.find(name); found != m_typedValues.end()) {
+            held = &found->second.value;
+            profile = found->second.scope == VariableScope::Profile;
+        }
+    auto* list = held ? held->AsArray() : nullptr;
+    if (!list || list->size() >= limit) return false;
+    list->push_back(std::move(item));
+    if (profile && m_profileWrite) m_profileWrite(name, *held);
+    return true;
+}
+
 const Value* VariableStore::GetValue(const std::string_view name) const {
     const std::string key(name);
     if (!m_locals.empty())

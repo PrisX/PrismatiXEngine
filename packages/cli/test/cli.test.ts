@@ -320,7 +320,7 @@ test("create --empty starts without the sample character, backgrounds or story",
     assert.deepEqual(await readdir(join(root, "Assets")), []);
     // The provenance still covers the font and the logo, and only them.
     const provenance = await readFile(join(root, "ASSET_PROVENANCE.md"), "utf8");
-    assert.match(provenance, /^## Font$[\s\S]*NotoSansTC-Bold\.ttf[\s\S]*^## PrismatiX logo$/mu);
+    assert.match(provenance, /^## Font$[\s\S]*NotoSansTC-VF\.ttf[\s\S]*^## PrismatiX logo$/mu);
     assert.doesNotMatch(provenance, /street|shirone|koharu|samples only/u);
     assert.doesNotMatch(await readFile(join(root, "README.md"), "utf8"), /two characters are AI-generated/u);
     // An empty project still opens with the PrismatiX startup screen.
@@ -494,7 +494,7 @@ test("runtime discovery accepts an installed prefix manifest and reports attempt
   const manifest = join(prefix, "share", "PrismatiX", "runtime-manifest.json");
   await writeExecutable(join(bin, process.platform === "win32" ? "PrismatiXPreviewHost.exe" : "PrismatiXPreviewHost"), "fixture");
   await write(manifest, JSON.stringify({format: "PrismatiXRuntimeManifest", schemaRevision: 1,
-    version: "0.1.0", target: `${process.platform}-${process.arch}`, binDir: "../../bin", tools: {
+    version: "0.1.0", contentFormat: 2, target: `${process.platform}-${process.arch}`, binDir: "../../bin", tools: {
       previewHost: process.platform === "win32" ? "PrismatiXPreviewHost.exe" : "PrismatiXPreviewHost",
     }}));
   const discovered = await discoverRuntimeTool("previewHost", {runtime: prefix, environment: {}});

@@ -40,31 +40,31 @@
     },
     {
       "path": "Resources/Branding/logo.wav",
-      "sha256": "120b6f23adbc87b90ed547b98e72e89a124896daa6e4c01b4d450c1d873f808a",
-      "origin": "Downloaded from the internet; original source unknown",
-      "license": "unknown",
-      "redistribution": "repository test fixture only; not shipped in any package or runtime bundle"
+      "sha256": "a62f408c5913249f0bcf1be2cbfbe3f054bc928b873067f0ca4ee491035ba05d",
+      "origin": "Original sound synthesized by scripts/generate-logo-chime.mjs in this repository (deterministic: the script rewrites the same bytes)",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
     },
     {
       "path": "packages/cli/templates/minimal/Assets/Backgrounds/street.jpg",
       "sha256": "4c134ca7dda9cd5b2e386cf3e0574f9ba648aa21dece660cd78c65688ce90116",
-      "origin": "Supplied by the project owner (Owen Liu): the street background of the CLI's sample story, also PrismatiX Studio's new-project background. AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game.",
-      "license": "sample-only",
-      "redistribution": "cli-sample-template-and-samples-only"
+      "origin": "Released by the project owner (Owen Liu): the street background of the CLI's sample story, also PrismatiX Studio's new-project background. Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game.",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
     },
     {
       "path": "packages/cli/templates/minimal/Assets/Characters/shirone/normal.png",
       "sha256": "7fdf790ad270134cc32bf6be23cf06117f01f2076636d06c0eb79e42f27b77d7",
-      "origin": "Supplied by the project owner (Owen Liu): the portrait of 白音 (Shirone) in the CLI's sample story, also in PrismatiX Studio's new-project cast. AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game.",
-      "license": "sample-only",
-      "redistribution": "cli-sample-template-and-samples-only"
+      "origin": "Released by the project owner (Owen Liu): the portrait of 白音 (Shirone) in the CLI's sample story, also in PrismatiX Studio's new-project cast. Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game.",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
     },
     {
       "path": "packages/cli/templates/minimal/Assets/Characters/koharu/normal.png",
       "sha256": "3b8c6b014f3304fcf40220eb3ab78af965f66608d5414f91956912be07644655",
-      "origin": "Supplied by the project owner (Owen Liu): the portrait of 小春 (Koharu) in the CLI's sample story, also in PrismatiX Studio's new-project cast. AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game.",
-      "license": "sample-only",
-      "redistribution": "cli-sample-template-and-samples-only"
+      "origin": "Released by the project owner (Owen Liu): the portrait of 小春 (Koharu) in the CLI's sample story, also in PrismatiX Studio's new-project cast. Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game.",
+      "license": "CC0-1.0",
+      "redistribution": "unrestricted"
     },
     {
       "path": "packages/cli/templates/placeholder/Assets/Placeholders/Backgrounds/room.png",

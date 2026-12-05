@@ -2,6 +2,7 @@
   "format": "PrismatiXRuntimeManifest",
   "schemaRevision": 1,
   "version": "@PRISMATIX_ENGINE_VERSION@",
+  "contentFormat": @PRISMATIX_CONTENT_FORMAT@,
   "target": "@PRISMATIX_TARGET_TRIPLE@",
   "binDir": "@PRISMATIX_RUNTIME_BIN_DIR@",
   "tools": {

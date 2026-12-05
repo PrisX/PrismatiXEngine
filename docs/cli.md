@@ -12,7 +12,7 @@
 | Command | What it does |
 | --- | --- |
 | [`create`](#prismatix-create) | Create a new project with a starter story, title screen and pinned tools |
-| [`add`](#prismatix-add) | Add a character, a scene, another platform's runtime or the Web Player |
+| [`add`](#prismatix-add) | Add a character, a scene, the languages' fonts, another platform's runtime or the Web Player |
 | [`eject`](#prismatix-eject) | Copy a built-in Player screen into the project as editable TSX |
 | [`import`](#prismatix-import) | Convert another engine's game or a writers' Markdown draft into Story |
 
@@ -204,11 +204,12 @@ See also: [run](#prismatix-run), [validate](#prismatix-validate), [which command
 
 ### prismatix add
 
-Add a character, a scene, another platform's runtime or the Web Player.
+Add a character, a scene, the languages' fonts, another platform's runtime or the Web Player.
 
 ```text
 prismatix add character <alias> [--from <folder>] [--name <display name>]
 prismatix add scene <id> [--chapter <chapter-id>] [--title <title>]
+prismatix add fonts
 prismatix add platform <platform...|all> [--from <tarball|dir>]
 prismatix add platform --check
 prismatix add web-player [--check]
@@ -218,6 +219,8 @@ prismatix add web-player [--check]
 character: normal.png (or default/neutral) becomes the default expression; without --from the
 character has no sprite. scene: writes the scene for every locale and lists it in the story index
 (a project with a single Story file gets Story/story.pxindex, with that story as its first scene).
+fonts: gives every supported language its own font (Noto Sans TC, SC or JP) in Content/Fonts and
+first in its fontChain; run it after adding a language.
 platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
 version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;
 --from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the
@@ -229,6 +232,7 @@ project's package manager, for pack --target web; --check only reports whether i
 | --- | --- |
 | `character <alias>` | Register a character from a folder of expression images |
 | `scene <id>` | Add a scene to every locale and the story index |
+| `fonts` | Give every language of the project its own font |
 | `platform [platform...]` | Install another desktop platform's runtime for pack --platform |
 | `web-player` | Add @prismatix/web-player for pack --target web |
 

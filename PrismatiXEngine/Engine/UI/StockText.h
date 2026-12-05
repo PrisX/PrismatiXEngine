@@ -48,6 +48,17 @@ inline constexpr StockTextEntry kStockTexts[] = {
     {"settings.done", {"Done", "完成", "完成", "閉じる"}},
     {"input.cancel", {"Cancel", "取消", "取消", "キャンセル"}},
     {"input.ok", {"OK", "確定", "确定", "決定"}},
+    {"hud.auto", {"Auto", "自動", "自动", "オート"}},
+    {"hud.skip", {"Skip", "快進", "快进", "スキップ"}},
+    {"hud.log", {"Log", "紀錄", "记录", "ログ"}},
+    {"hud.quickSave", {"Q.Save", "快存", "快存", "Qセーブ"}},
+    {"hud.quickLoad", {"Q.Load", "快讀", "快读", "Qロード"}},
+    {"hud.save", {"Save", "存檔", "存档", "セーブ"}},
+    {"hud.load", {"Load", "讀檔", "读档", "ロード"}},
+    {"hud.config", {"Config", "設定", "设置", "設定"}},
+    {"hud.hide", {"Hide", "隱藏", "隐藏", "非表示"}},
+    {"save.empty", {"Empty", "空白", "空白", "NO DATA"}},
+    {"licenses.title", {"Licenses", "授權資訊", "授权信息", "ライセンス"}},
 };
 
 // The stock screens' word `key` in the language of `locale`; empty for an unknown key.

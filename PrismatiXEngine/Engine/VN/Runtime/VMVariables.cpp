@@ -112,6 +112,21 @@ void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
                                     : VariableScope::Session;
     if (const Operand* calculated = ops.Find(K::expression);
         calculated && calculated->Is(operand::kInTyped)) {
+        // [list.add x item] is listAdd(x, item) assigned to x: append in
+        // place rather than copy the list each time (10,000 adds took 2.3 s).
+        if (const Expression* compiled = ops.ExpressionOf(K::expression);
+            compiled && compiled->kind == ExpressionKind::Call && compiled->variable == "listAdd" &&
+            compiled->arguments.size() == 2 && compiled->arguments[0] &&
+            compiled->arguments[0]->kind == ExpressionKind::Variable &&
+            compiled->arguments[0]->variable == name && compiled->arguments[1]) {
+            auto item = m_vars.Evaluate(*compiled->arguments[1], ExpressionContext());
+            if (item && (item.Value().TryGet<std::string>() || item.Value().TryGet<std::int64_t>() ||
+                         item.Value().TryGet<double>()) &&
+                m_vars.AppendToList(name, item.TakeValue(), 10'000))
+                return;
+            // Not a list, a full one or an item a list cannot hold: the
+            // general path below reports it as before.
+        }
         // Story [set x = a + b]. A failure (division by zero, a value the
         // variable cannot hold) leaves the variable as it was.
         auto result = [&]() -> Result<Value> {

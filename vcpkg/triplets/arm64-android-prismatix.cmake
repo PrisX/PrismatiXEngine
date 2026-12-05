@@ -1,7 +1,7 @@
 # vcpkg's community arm64-android triplet, plus PrismatiX choices:
 # - API level 26 (Android 8.0), matching ANDROID_PLATFORM in the
 #   android-arm64 CMake preset.
-# - FFmpeg is LGPL, so it is built as shared libraries that ship next to
+# - FFmpeg and FriBidi are LGPL, so they are built as shared libraries that ship next to
 #   libmain.so and can be replaced. Everything else links statically into
 #   libmain.so.
 # - Release only: the Android Player is always built as Release, and a
@@ -20,6 +20,6 @@ set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DANDROID_ABI=arm64-v8a -DANDROID_STL=c++_stat
     -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON)
 set(VCPKG_LINKER_FLAGS "-Wl,-z,max-page-size=16384")
 
-if(PORT MATCHES "^ffmpeg$")
+if(PORT MATCHES "^(ffmpeg|fribidi)$")
     set(VCPKG_LIBRARY_LINKAGE dynamic)
 endif()

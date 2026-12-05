@@ -683,7 +683,7 @@ int main() {
             !playerSession.StartRuntimeIr("Content/Runtime/missing.pxir") &&
                 playerSession.LastStartDiagnostics().size() == 1 &&
                 playerSession.LastStartDiagnostics().front().code ==
-                    "PXRUNTIME7310",
+                    "PXRUNTIME7320",
             "missing packaged entry fails with a stable RuntimeSession diagnostic");
         suite.Expect(
             archive.Entries().size() == 12 &&

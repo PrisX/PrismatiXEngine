@@ -251,7 +251,9 @@ std::optional<ProgramPatchStatus> VM::PatchRefusal(
 
     const int activeIndex =
         m_state == VMState::WaitingClick && m_pc > 0 ? m_pc - 1 : m_pc;
-    const std::string activeSource = CurrentSourceId();
+    // A story that has ended stands on no operation a patch could move.
+    const std::string activeSource =
+        m_pc >= static_cast<int>(m_program->code.size()) ? std::string{} : CurrentSourceId();
     if (!activeSource.empty() &&
         (activeIndex < 0 ||
          activeIndex >= static_cast<int>(program.code.size()) ||

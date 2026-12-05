@@ -33,10 +33,10 @@ std::vector<ui::GalgameItem> PlayerApp::SaveItems(bool saveMode) {
         std::string label;
         std::string subtitle;
         std::string image;
+        // An empty slot keeps an empty title (it is not "occupied"); the
+        // save screen shows the stock text save.empty for it.
         if (info.exists) {
-            label = info.chapter.empty()
-                        ? PlayerText("player.save.untitled")
-                        : info.chapter;
+            label = info.chapter;
             if (info.timestamp != 0) {
                 const std::time_t t = static_cast<std::time_t>(info.timestamp);
                 char buf[32];
@@ -49,6 +49,11 @@ std::vector<ui::GalgameItem> PlayerApp::SaveItems(bool saveMode) {
                 if (converted && std::strftime(buf, sizeof(buf), "  %m/%d %H:%M", &localTime)) {
                     subtitle = buf;
                 }
+            }
+            // A story without chapters: the slot shows when it was saved.
+            if (label.empty()) {
+                label = subtitle.empty() ? PlayerText("player.save.untitled") : subtitle.substr(2);
+                subtitle.clear();
             }
             if (!info.thumbnailPng.empty()) {
                 const std::string key = "mem://save/" + std::to_string(slot);

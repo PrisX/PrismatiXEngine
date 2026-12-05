@@ -59,6 +59,59 @@ void Copy(const std::filesystem::path& source,
                                std::filesystem::copy_options::overwrite_existing);
 }
 
+// The localized [voice] must still be playing when the journey switches the
+// language, well over a second after the story starts: the switch replaces only a
+// voice that is on (StoryRelocalize). The branding sound is too short for
+// that (1.3 s), so the fixture voice is the branding sound followed by
+// silence, 8 s in all, in its own format (16-bit PCM WAV).
+void WriteLongVoice(const std::filesystem::path& source, const std::filesystem::path& destination) {
+    const std::string wav = Read(source);
+    std::uint16_t channels = 1, bits = 16;
+    std::uint32_t rate = 48000;
+    std::string_view samples;
+    for (std::size_t offset = 12; offset + 8 <= wav.size();) {
+        const std::string_view id(wav.data() + offset, 4);
+        std::uint32_t size = 0;
+        for (int byte = 3; byte >= 0; --byte) size = (size << 8) | static_cast<unsigned char>(wav[offset + 4 + byte]);
+        const std::size_t body = offset + 8;
+        if (id == "fmt " && body + 16 <= wav.size()) {
+            channels = static_cast<std::uint16_t>(static_cast<unsigned char>(wav[body + 2]) |
+                                                  (static_cast<unsigned char>(wav[body + 3]) << 8));
+            rate = static_cast<std::uint32_t>(static_cast<unsigned char>(wav[body + 4]) |
+                                              (static_cast<unsigned char>(wav[body + 5]) << 8) |
+                                              (static_cast<unsigned char>(wav[body + 6]) << 16) |
+                                              (static_cast<unsigned char>(wav[body + 7]) << 24));
+            bits = static_cast<std::uint16_t>(static_cast<unsigned char>(wav[body + 14]) |
+                                              (static_cast<unsigned char>(wav[body + 15]) << 8));
+        } else if (id == "data") {
+            samples = std::string_view(wav).substr(body, std::min<std::size_t>(size, wav.size() - body));
+        }
+        offset = body + size + (size & 1u);
+    }
+    if (bits != 16 || samples.empty()) {
+        // Not 16-bit PCM: copy it as it is (the check below then says why).
+        Copy(source, destination);
+        return;
+    }
+    const std::size_t frameBytes = static_cast<std::size_t>(channels) * 2u;
+    std::string data(samples);
+    const std::size_t total = static_cast<std::size_t>(rate) * 8u * frameBytes;
+    if (data.size() < total) data.append(total - data.size(), '\0');
+    std::string out;
+    const auto u32 = [&out](std::uint32_t value) {
+        for (int byte = 0; byte < 4; ++byte) out.push_back(static_cast<char>((value >> (8 * byte)) & 0xFFu));
+    };
+    const auto u16 = [&out](std::uint16_t value) {
+        out.push_back(static_cast<char>(value & 0xFFu));
+        out.push_back(static_cast<char>(value >> 8));
+    };
+    out += "RIFF"; u32(static_cast<std::uint32_t>(36 + data.size())); out += "WAVEfmt ";
+    u32(16); u16(1); u16(channels); u32(rate); u32(static_cast<std::uint32_t>(rate * frameBytes));
+    u16(static_cast<std::uint16_t>(frameBytes)); u16(16);
+    out += "data"; u32(static_cast<std::uint32_t>(data.size())); out += data;
+    Write(destination, out);
+}
+
 px::sdk::PackageInput Input(const std::filesystem::path& root,
                             const std::string& uri) {
     const auto path = root / std::filesystem::path(uri);
@@ -378,8 +431,8 @@ void CreateProjectFixture(const std::filesystem::path& root,
     Copy(imageSource, root / "Assets/Locales/ja-JP/opening.png");
     for (int index = 1; index <= 3; ++index)
         Copy(imageSource, root / ("Assets/phone-" + std::to_string(index) + ".png"));
-    Copy(audioSource, root / "Assets/Locales/zh-TW/opening.wav");
-    Copy(audioSource, root / "Assets/Locales/ja-JP/opening.wav");
+    WriteLongVoice(audioSource, root / "Assets/Locales/zh-TW/opening.wav");
+    WriteLongVoice(audioSource, root / "Assets/Locales/ja-JP/opening.wav");
 
     auto titleUi = nlohmann::json::parse(Read(root / "Content/UI/Title.pxui"));
     const std::string titleRootId = titleUi.at("rootId").get<std::string>();

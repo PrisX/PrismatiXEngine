@@ -63,7 +63,7 @@ jobs:
       - uses: ./.github/actions/setup-js
       - uses: ./.github/actions/native-build
         with:
-          triplet: x64-linux
+          triplet: x64-linux-prismatix
           build-dir: out/ci/sdk-clang
           build-type: ${{ matrix.configuration }}
           c-compiler: clang
@@ -87,6 +87,9 @@ jobs:
           node scripts/check-desktop-layout.mjs
           --packager out/ci/runtime-linux/bin/PrismatiXPackager
           --player out/ci/runtime-linux/bin/PrismatiXPlayer
+      - name: FFmpeg and FriBidi (LGPL) are shared, replaceable libraries (readelf -d)
+        if: matrix.sanitizers == 'OFF'
+        run: node scripts/check-lgpl-linkage.mjs out/ci/runtime-linux
       # The Web Player browser check packs the Starter sample with this runtime.
       - name: Archive the Linux runtime for web-player-browser
         if: matrix.sanitizers == 'OFF'
@@ -217,13 +220,13 @@ jobs:
         include:
           - runner: macos-15-intel
             architecture: x64
-            triplet: x64-osx
+            triplet: x64-osx-prismatix
             # No Metal device meeting SDL_GPU's requirements on GitHub's Intel
             # macOS VMs; arm64 runs the GPU tests and uploads the visual matrix.
             exclude-labels: gpu
           - runner: macos-15
             architecture: arm64
-            triplet: arm64-osx
+            triplet: arm64-osx-prismatix
             # The VM's paravirtual Metal device.
             gpu-adapter: Apple
     runs-on: ${{ matrix.runner }}
@@ -252,6 +255,8 @@ jobs:
           node scripts/check-desktop-layout.mjs
           --packager out/ci/runtime-macos/bin/PrismatiXPackager
           --player out/ci/runtime-macos/bin/PrismatiXPlayer
+      - name: FFmpeg and FriBidi (LGPL) are shared, replaceable libraries (otool -L)
+        run: node scripts/check-lgpl-linkage.mjs out/ci/runtime-macos
       - name: Archive the Apple silicon runtime for cross-platform-pack
         if: matrix.architecture == 'arm64'
         run: tar -czf out/ci/runtime-macos-arm64.tar.gz -C out/ci/runtime-macos .
@@ -300,7 +305,7 @@ jobs:
         include:
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
-            triplet: arm64-linux
+            triplet: arm64-linux-prismatix
             c-compiler: clang
             cxx-compiler: clang++
             gpu-adapter: llvmpipe

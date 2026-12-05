@@ -501,7 +501,9 @@ std::string SerializePackageEvent(const PackageEvent& event) {
                                 {"documentId", diagnostic.documentId},
                                 {"sourceId", diagnostic.sourceId},
                                 {"span", std::move(span)},
-                                {"hint", diagnostic.hint},
+                                {"hint", diagnostic.hint.empty()
+                                             ? std::string(PackagerHint(diagnostic.code))
+                                             : diagnostic.hint},
                                 {"cause", diagnostic.cause},
                                 {"retryable", diagnostic.retryable}};
                 };
@@ -518,7 +520,7 @@ std::string SerializePackageEvent(const PackageEvent& event) {
                 object["documentId"] = primary.documentId;
                 object["sourceId"] = primary.sourceId;
                 object["span"] = object["diagnostic"]["span"];
-                object["hint"] = primary.hint;
+                object["hint"] = object["diagnostic"]["hint"];
                 object["cause"] = primary.cause;
             }
             break;

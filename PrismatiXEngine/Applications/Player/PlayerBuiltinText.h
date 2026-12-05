@@ -54,7 +54,7 @@ constexpr BuiltinText kTexts[] = {
     {"player.gallery.lockedTitle", {"???", "？？？", "？？？", "？？？"}},
     {"player.gallery.unlocked", {"Unlocked", "已解鎖", "已解锁", "解放済み"}},
     {"player.gallery.locked", {"Locked", "尚未解鎖", "尚未解锁", "未解放"}},
-    {"player.save.untitled", {"Untitled", "未命名章節", "未命名章节", "無題"}},
+    {"player.save.untitled", {"Saved game", "存檔", "存档", "セーブデータ"}},
     {"player.backlog.choice", {"▶ Choice", "▶ 選擇", "▶ 选择", "▶ 選択肢"}},
     {"player.backlog.replayVoice",
      {"♪ Replay voice", "♪ 點擊重播語音", "♪ 点击重播语音", "♪ ボイスを再生"}},

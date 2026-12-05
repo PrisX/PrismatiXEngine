@@ -103,7 +103,7 @@ jobs:
             project-name: first-game
           - platform: linux-x64
             runner: ubuntu-latest
-            triplet: x64-linux
+            triplet: x64-linux-prismatix
             c-compiler: clang
             cxx-compiler: clang++
             project-name: first-game
@@ -111,21 +111,21 @@ jobs:
           # Linux arm64 (glibc), built natively on GitHub's Arm64 Ubuntu runner.
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
-            triplet: arm64-linux
+            triplet: arm64-linux-prismatix
             c-compiler: clang
             cxx-compiler: clang++
             project-name: first-game
             gpu-adapter: llvmpipe
           - platform: darwin-x64
             runner: macos-15-intel
-            triplet: x64-osx
+            triplet: x64-osx-prismatix
             project-name: first-game
             # GitHub's Intel macOS VMs have no Metal device meeting SDL_GPU's
             # requirements; the darwin-arm64 job runs the GPU tests.
             exclude-labels: gpu
           - platform: darwin-arm64
             runner: macos-15
-            triplet: arm64-osx
+            triplet: arm64-osx-prismatix
             project-name: first-game
             gpu-adapter: Apple
     runs-on: ${{ matrix.runner }}

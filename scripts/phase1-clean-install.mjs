@@ -414,7 +414,7 @@ await writeFile(join(process.cwd(), "phase1-artifact-launched.json"),
   JSON.stringify({launched: true}) + "\\n", "utf8");
 `, "utf8");
   await writeFile(join(manifestDirectory, "runtime-manifest.json"), `${JSON.stringify({
-    format: "PrismatiXRuntimeManifest", schemaRevision: 1, version: releaseVersion, testOnly: true,
+    format: "PrismatiXRuntimeManifest", schemaRevision: 1, version: releaseVersion, contentFormat: 2, testOnly: true,
     target: `${process.platform}-${process.arch}`, binDir: "../../bin",
     tools: {previewHost: previewName, packager: packagerName, player: playerName},
   }, null, 2)}\n`, "utf8");
@@ -432,10 +432,10 @@ await writeFile(join(process.cwd(), "phase1-artifact-launched.json"),
       {runtimeType: "Panel", properties: []},
       {runtimeType: "Label", properties: [property("fontSize", "number"), property("wrap", "boolean"),
         property("letterSpacing", "number"), property("horizontalAlignment", "string"),
-        property("verticalAlignment", "string"), ...showTransition]},
+        property("verticalAlignment", "string"), property("fontPath", "string"), ...showTransition]},
       {runtimeType: "RichTextLabel", properties: [property("fontSize", "number"), property("wrap", "boolean")]},
       {runtimeType: "Button", properties: [property("focusMode", "string"), property("horizontalAlignment", "string"),
-        property("fontSize", "number"), property("mouseFilter", "string")]},
+        property("fontSize", "number"), property("mouseFilter", "string"), property("fontPath", "string")]},
       // What the starter's TSX title writes (packages/cli/templates/minimal).
       {runtimeType: "TextureRect", properties: [property("path", "string"),
         property("scaleMode", "string"), property("mouseFilter", "string"), ...showTransition]},

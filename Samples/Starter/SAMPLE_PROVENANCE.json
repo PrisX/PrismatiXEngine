@@ -11,33 +11,30 @@
     },
     {
       "path": "ASSET_PROVENANCE.md",
-      "sha256": "263794de6dc186c363737e6a9253dd61b7f7311ca117f7e84a6ac8e4bb8009ec",
+      "sha256": "4a0a588fae792a392911f9c447162b1bc2b10c420d52cc7796aaca95f27e3540",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
     {
       "path": "Assets/Backgrounds/street.jpg",
       "sha256": "4c134ca7dda9cd5b2e386cf3e0574f9ba648aa21dece660cd78c65688ce90116",
-      "origin": "Supplied by the project owner (Owen Liu): the street background PrismatiX Studio puts in every new project",
-      "license": "sample-only",
-      "status": "sample-only",
-      "note": "AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game."
+      "origin": "Released by the project owner (Owen Liu): the street background PrismatiX Studio puts in every new project",
+      "license": "CC0-1.0",
+      "note": "Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game."
     },
     {
       "path": "Assets/Characters/koharu/normal.png",
       "sha256": "3b8c6b014f3304fcf40220eb3ab78af965f66608d5414f91956912be07644655",
-      "origin": "Supplied by the project owner (Owen Liu): the portrait of 小春 (Koharu), one of the two characters PrismatiX Studio puts in every new project",
-      "license": "sample-only",
-      "status": "sample-only",
-      "note": "AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game."
+      "origin": "Released by the project owner (Owen Liu): the portrait of 小春 (Koharu), one of the two characters PrismatiX Studio puts in every new project",
+      "license": "CC0-1.0",
+      "note": "Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game."
     },
     {
       "path": "Assets/Characters/shirone/normal.png",
       "sha256": "7fdf790ad270134cc32bf6be23cf06117f01f2076636d06c0eb79e42f27b77d7",
-      "origin": "Supplied by the project owner (Owen Liu): the portrait of 白音 (Shirone), one of the two characters PrismatiX Studio puts in every new project",
-      "license": "sample-only",
-      "status": "sample-only",
-      "note": "AI-generated image supplied by the project owner (Owen Liu) for use in samples only. Replace it before releasing a game."
+      "origin": "Released by the project owner (Owen Liu): the portrait of 白音 (Shirone), one of the two characters PrismatiX Studio puts in every new project",
+      "license": "CC0-1.0",
+      "note": "Original image by the project owner (Owen Liu), made with AI image generation and released under CC0-1.0: free to use, change and ship in any game."
     },
     {
       "path": "Characters/koharu.pxcharacter",
@@ -127,7 +124,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "4cf4bee6cf61b4bfa0eac2be38cad5744d7ff2653b5f1142db307e2b6e59408d",
+      "sha256": "047a3e07289579ad8e8258bd9c96a361fe90d528713ac4258efb901b68bd6c0f",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },

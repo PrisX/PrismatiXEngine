@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <tuple>
 
 #if defined(PRISMATIX_UNICODE_TEXT_LIBS)
 #include <fribidi/fribidi.h>
@@ -125,7 +126,18 @@ std::size_t StyleTagLength(const std::string_view text) {
     return tag ? tag->length : 0;
 }
 
-std::string StyledFontPath(const std::string_view path, const bool bold, const bool italic) {
+std::string StyledFontPath(std::string_view path, bool bold, bool italic) {
+    // A path that already asks for a style ("|b": a control drawn in its
+    // theme font's bold) keeps it and gains the run's own.
+    for (const auto [suffix, b, i] : {std::tuple{std::string_view("|bi"), true, true},
+                                      std::tuple{std::string_view("|b"), true, false},
+                                      std::tuple{std::string_view("|i"), false, true}})
+        if (path.ends_with(suffix)) {
+            path.remove_suffix(suffix.size());
+            bold = bold || b;
+            italic = italic || i;
+            break;
+        }
     std::string styled(path);
     if (bold || italic) styled += bold && italic ? "|bi" : bold ? "|b" : "|i";
     return styled;

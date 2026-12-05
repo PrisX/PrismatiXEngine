@@ -15,6 +15,23 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Each language draws in its own font: `create`, the importers and the new
+  `prismatix add fonts` put Noto Sans TC, SC or JP (variable fonts, Regular
+  to Black in one file) in `Content/Fonts` and first in the locale's
+  `fontChain`. The Player draws reading text in the font's Regular and
+  names, buttons, headings and `[b]` in its own Bold (a control's `font="|b"`
+  asks for the theme font's bold). `create --locale ja-JP` (or any non-Chinese
+  locale) writes the sample story and title menu in Japanese (or English).
+  `PXCLI1060` says which command fixes the missing characters.
+- The stock HUD's quick menu speaks the player's language (stock text
+  `hud.*`), is larger and AA-readable, and marks Auto and Skip while on; an
+  empty save slot reads "#3  Empty" in the player's language, and a save
+  without chapters shows when it was made.
+- Packager failures carry a one-sentence `hint` saying what to do.
+- The runtime manifest names the compiled-story format it reads
+  (`contentFormat`); the CLI refuses a Player and Packager from another
+  build with that one sentence instead of `PXPKG1223`/`PXPKG1239`.
+
 - Names in any language: labels, variables, macros and their parameters,
   character and expression aliases and scene ids may be written in any
   script (`*公園`, `[var 好感度=0]`, `{名前}`, `[macro 叫ぶ 誰]`), read in
@@ -617,6 +634,20 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- Licences: MP3 plays through SDL_mixer's built-in dr_mp3 (libmpg123, LGPL,
+  is no longer used; overlay port `vcpkg/overlay-ports/sdl3-mixer`). FFmpeg and
+  FriBidi are shared libraries on Linux and macOS too (overlay triplets
+  `*-linux-prismatix`, `*-osx-prismatix`) and FriBidi on Android; CI fails if
+  either is linked statically (`scripts/check-lgpl-linkage.mjs`). The native
+  and Web Player packages declare `SEE LICENSE IN LICENSES.md`, the CLI
+  `MIT AND CC0-1.0 AND OFL-1.1`. The sample street and characters are the
+  owner's CC0-1.0 work; `Resources/Branding/logo.wav` is an original chime
+  from `scripts/generate-logo-chime.mjs`. The copyright holder is Owen Liu.
+- `PXRUNTIME7320`–`7323` are the session's own codes (Runtime IR or source map
+  could not be read, restore unrecoverable); `7310` and `7312`–`7314` stay
+  the asset resolver's.
+
+
 - Text without an outline or effects is drawn from a glyph atlas: each glyph is
   rasterized once per font, size and text density into shared 1024x1024
   pages, and a string is a batch of quads laid out by SDL_ttf exactly as its
@@ -871,6 +902,19 @@ The packages always carry the same version and pin each other exactly.
   `GameCatalog::LoadLegacy*`).
 
 ### Fixed
+
+- A save made on the story's last screen works and loads back to it
+  (`PXSAVE6101` refused it for an empty anchor).
+- Building a list with `[list.add]` is linear: 10,000 items no longer take
+  seconds.
+- Importing into a project made with `create --empty` no longer leaves the
+  starter's `Story/main.pxstory` behind (an authored one stays, as a scene);
+  a Ren'Py image tag that never speaks gets a display name besides its alias
+  (`PXSDKRES2014` refused the import's release).
+- `create --placeholder-art` stages its sky background, so a fresh project
+  has no unused-file warning.
+- The Web Player's source archive builds on Windows with Git's tar on PATH.
+
 
 - Games made by `import renpy`, `import kag` and `import artemis` would not
   pack (`PXCHAR1030`): their characters list each expression's name among

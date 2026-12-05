@@ -143,7 +143,7 @@ graphics::TextEffects Label::TextEffects(const int fontSize) const {
 void Label::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     const auto& style = theme.Resolve(*this);
     const int size = m_fontSize > 0 ? m_fontSize : style.fontSize;
-    const std::string& font = m_fontPath.empty() ? style.font : m_fontPath;
+    const std::string font = widgets::ControlFont(m_fontPath, style.font);
     const Color color = m_hasColor ? m_color : (Enabled() ? style.text : style.textDisabled);
     auto effects = TextEffects(size);
     if (m_letterSpacing == 0.0f || m_wrap || m_text.find_first_of("\r\n") != std::string::npos) {
@@ -559,7 +559,7 @@ void Button::DrawTextContent(graphics::Renderer2D& renderer,
     const Rect textArea = CaptionArea();
     Color color = Enabled() ? (m_hasTextColor ? m_textColor : style.text) : style.textDisabled;
     if(Hovered()&&Enabled()&&GetBoxDecoration()&&GetBoxDecoration()->hoverText)color=*GetBoxDecoration()->hoverText;
-    const std::string& font = m_fontPath.empty() ? style.font : m_fontPath;
+    const std::string font = widgets::ControlFont(m_fontPath, style.font);
     // A caption with inline styles (a Story choice option's [b], [i], [u],
     // [s], [color], [size]) is drawn styled, never with its tags showing.
     if (m_text.find('[') != std::string::npos) {

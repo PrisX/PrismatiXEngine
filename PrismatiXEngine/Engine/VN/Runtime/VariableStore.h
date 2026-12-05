@@ -32,6 +32,11 @@ public:
     void SetValue(const std::string& name, Value value,
                   VariableScope scope = VariableScope::Session);
     [[nodiscard]] const Value* GetValue(std::string_view name) const;
+    // [list.add name item] in place: appends to the list `name` holds
+    // (a local of the running call, else a global) without copying it, so
+    // building a list is linear. False when `name` holds no list or the list
+    // is full (`limit` items); the caller then evaluates list.add as usual.
+    bool AppendToList(const std::string& name, Value item, std::size_t limit);
     // `functions` supplies random() and chance(); without it they fail.
     [[nodiscard]] Result<Value> Evaluate(const Expression& expression,
                                          const ExpressionFunctions* functions = nullptr) const;
