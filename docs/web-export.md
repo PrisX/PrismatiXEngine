@@ -44,7 +44,8 @@ click.
 
 Serve the folder from any static host that sends the headers in
 [Hosting and updates](#hosting-and-updates); from an engine checkout,
-`node scripts/serve-web-export.mjs dist/web 8080` does that locally. Open
+`node scripts/serve-web-export.mjs dist/web 8080` serves it locally with the
+headers its `_headers` file asks for, as Cloudflare Pages does. Open
 `http://127.0.0.1:8080/` and press Start to enable audio.
 
 | Option | Meaning |
@@ -247,6 +248,7 @@ renderer. Its optional journeys use environment variables set to `1`:
 | Variable | Journey |
 | --- | --- |
 | `PRISMATIX_WEB_TEST_STORY` | Title screen, start, first Story line, quick save and quick load (labels default to the Starter sample's; `PRISMATIX_WEB_TEST_FIRST_LINE` checks the line) |
+| `PRISMATIX_WEB_TEST_STARTER` | Quit from the title, then start, quick save, reload the page and continue: the save and settings survive in IndexedDB (labels default to the Traditional Chinese Starter's) |
 | `PRISMATIX_WEB_TEST_SAVES` | Save export and import round trip |
 | `PRISMATIX_WEB_TEST_EFFECTS` | Effect pixel checks (WebGL2 export; expects the effects fixture) |
 | `PRISMATIX_WEB_TEST_VIDEO` | Engine movie playback (expects the video fixture) |

@@ -675,7 +675,13 @@ public:
     [[nodiscard]] bool HasLinks() const { return !m_linkAreas.empty(); }
     // The link under the pointer, drawn brighter with a heavier underline.
     void SetHoveredLink(std::string target) { m_hoveredLink = std::move(target); }
+    // Where the shown text ends when the label was last drawn (screen
+    // coordinates: the right edge and the bottom of its last glyph's line);
+    // empty for vertical or empty text. The HUD sets its click-wait mark there.
+    [[nodiscard]] std::optional<Rect> TextEnd() const { return m_textEnd; }
 private:
+    std::optional<Rect> m_textEnd;
+    std::string m_textEndKey;
     std::vector<std::pair<Rect, std::string>> m_linkAreas;
     std::string m_hoveredLink;
     void DrawStyled(graphics::Renderer2D& renderer, const Theme& theme, int baseSize);

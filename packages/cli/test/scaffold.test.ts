@@ -41,7 +41,8 @@ test("add character registers a folder of expression images", async () => {
       {alias: "kei", displayName: "圭", source: "Characters/kei.pxcharacter"}]);
     await assert.rejects(addCharacter(root, "guide2", {from: "Assets/Portraits/kei", name: "小光"}),
       /already registers guide/u);
-    await assert.rejects(addCharacter(root, "bad alias", {from: "Assets/Portraits/kei"}), /identifier/u);
+    await assert.rejects(addCharacter(root, "bad alias", {from: "Assets/Portraits/kei"}), /Story name[\s\S]*bad_alias/u);
+    await assert.rejects(addCharacter(root, "con", {from: "Assets/Portraits/kei"}), /reserves for a device/u);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
@@ -109,5 +110,35 @@ test("add scene on a single-story project writes the story index it builds with"
       chapters: [{id: "chapter-1", title: "chapter-1", scenes: ["main", "chapter2"]}],
       scenes: [{id: "main", sources: {en: "Story/main.pxstory"}},
         {id: "chapter2", title: "After school", sources: {en: "Story/en/chapter2.pxstory"}}]});
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("add scene and add character take names in any language, as Story does", async () => {
+  const root = await project({
+    "prismatix.json": {name: "遊戲", id: "game", defaultLocale: "zh-TW"},
+    "Story/main.pxstory": "開場。\n[end]\n",
+    "Assets/Portraits/小春/普通.png": "png",
+  });
+  try {
+    const scene = await addScene(root, "測試場景", {chapter: "第一章"});
+    assert.deepEqual(scene.created, ["Story/zh-TW/測試場景.pxstory", "Story/story.pxindex"]);
+    assert.equal((await json(root, "Story/story.pxindex")).chapters instanceof Array, true);
+    // Typed in full width or as a decomposed kana: read in NFKC like the compiler reads it.
+    await addScene(root, "ｼｰﾝ", {});
+    assert.ok(((await json(root, "Story/story.pxindex")).scenes as {id: string}[]).some((entry) => entry.id === "シーン"));
+    await assert.rejects(addScene(root, "測試 場景", {}), /Story name/u);
+    // A Chinese alias is its own display name: 小春 is called 小春.
+    await addCharacter(root, "小春", {from: "Assets/Portraits/小春"});
+    const character = await json(root, "Characters/小春.pxcharacter");
+    assert.deepEqual([character.displayName, character.aliases], ["小春", ["小春"]]);
+    const normalized = normalizeProject({project: {id: "game", name: "遊戲",
+      characters: (await json(root, "prismatix.json")).characters},
+      documents: {"Characters/小春.pxcharacter": character}});
+    assert.equal(normalized.valid, true, JSON.stringify(normalized.diagnostics));
+    // A repeated alias is written once.
+    const repeated = normalizeProject({project: {id: "game", name: "遊戲",
+      characters: [{alias: "小春", displayName: "小春", source: "Characters/小春.pxcharacter"}]},
+      documents: {"Characters/小春.pxcharacter": {...character, aliases: ["小春", "小春"]}}});
+    assert.equal(repeated.valid, true, JSON.stringify(repeated.diagnostics));
   } finally { await rm(root, {recursive: true, force: true}); }
 });

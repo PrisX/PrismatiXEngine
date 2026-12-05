@@ -5,8 +5,8 @@
  * sidecars and the story index. A re-import keeps the save identities of
  * unchanged lines (the screenplay importer's identity sync).
  */
-import {copyFile, mkdir, readdir, readFile, rm, stat} from "node:fs/promises";
-import {dirname, join} from "node:path";
+import {copyFile, lstat, mkdir, readdir, readFile, realpath, rm, stat} from "node:fs/promises";
+import {dirname, isAbsolute, join, relative as relativePath} from "node:path";
 
 import {canonicalJson, createStoryAssetIndex, isStoryName, validateDocument,
   type StoryAssetCategory, type StoryAssetIndex, type StoryAssetRoots} from "@prismatix/authoring-sdk";
@@ -34,8 +34,13 @@ export async function isDirectory(path: string): Promise<boolean> {
   try { return (await stat(path)).isDirectory(); } catch { return false; }
 }
 
-/** Paths (relative to `root`, with `/`) of every file below it, sorted. */
-export async function listTree(root: string, relative = ""): Promise<string[]> {
+/**
+ * Paths (relative to `root`, with `/`) of every file below it, sorted. A
+ * symbolic link or junction is not followed (in a downloaded game it could
+ * point at any file on the computer): its path goes to `links`, for the
+ * import report.
+ */
+export async function listTree(root: string, relative = "", links?: string[]): Promise<string[]> {
   const found: string[] = [];
   const visit = async (directory: string): Promise<void> => {
     let entries;
@@ -43,8 +48,9 @@ export async function listTree(root: string, relative = ""): Promise<string[]> {
     catch { return; }
     for (const entry of entries) {
       const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
-      if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() || entry.isSymbolicLink()) found.push(path);
+      if (entry.isSymbolicLink()) links?.push(path);
+      else if (entry.isDirectory()) await visit(path);
+      else if (entry.isFile()) found.push(path);
     }
   };
   await visit(relative);
@@ -79,10 +85,26 @@ export class ProjectMedia {
   private roots: Record<string, string[]> = {};
   copied = 0;
 
-  constructor(private readonly project: string) {}
+  /** Sources that were links, or reached a file outside the source game through one: not copied. */
+  readonly skippedLinks: string[] = [];
+
+  /** `sourceRoot`: the game being imported; nothing outside it is copied. */
+  constructor(private readonly project: string, private readonly sourceRoot?: string) {}
 
   /** Copies `source` (absolute) to `target` (project-relative) for `category`. */
   async add(category: StoryAssetCategory, source: string, target: string): Promise<void> {
+    if (this.sourceRoot !== undefined) {
+      // copyFile follows links: a link (or a linked folder) in a downloaded
+      // game must not bring another file of this computer into the project.
+      const [real, root] = await Promise.all([realpath(source).catch(() => undefined),
+        realpath(this.sourceRoot).catch(() => undefined)]);
+      const inside = real !== undefined && root !== undefined && relativePath(root, real) !== "" &&
+        !relativePath(root, real).startsWith("..") && !isAbsolute(relativePath(root, real));
+      if ((await lstat(source).catch(() => undefined))?.isSymbolicLink() !== false || !inside) {
+        this.skippedLinks.push(source);
+        return;
+      }
+    }
     let paths = this.byCategory.get(category);
     if (paths === undefined) this.byCategory.set(category, paths = new Set());
     if (paths.has(target)) return;
@@ -197,15 +219,15 @@ export interface ForeignCharacter {
 }
 
 /**
- * A character needs an alias besides its display name (PXCHAR1027). A
- * foreign image tag that never speaks (Ren'Py `show cg sky`) is both, so it
- * is shown capitalized, as `prismatix add character` names one (`cg` -> `Cg`),
- * or marked as a picture where the script has no capitals.
+ * A foreign image tag that never speaks (Ren'Py `show cg sky`) is its own
+ * display name; in a script with capitals it is shown capitalized, as
+ * `prismatix add character` names one (`cg` -> `Cg`). A name without
+ * capitals (`define 小春 = Character("小春")`) stays as written, and is its
+ * alias too.
  */
 export function distinctDisplayName(alias: string, displayName: string): string {
   if (displayName !== alias) return displayName;
-  const capitalized = alias.charAt(0).toUpperCase() + alias.slice(1);
-  return capitalized !== alias ? capitalized : `${alias} (image)`;
+  return alias.charAt(0).toUpperCase() + alias.slice(1);
 }
 
 /** Writes `.pxcharacter` files; returns the manifest entries. Other characters stay as they are. */
@@ -218,7 +240,7 @@ export async function writeCharacters(project: string, root: string,
       displayName,
       ...(character.displayNames !== undefined && Object.keys(character.displayNames).length > 0
         ? {displayNames: character.displayNames} : {}),
-      aliases: [...new Set([character.alias, ...character.aliases ?? []])].filter((alias) => alias !== displayName),
+      aliases: [...new Set([character.alias, ...character.aliases ?? []])],
       ...(character.nameColor === undefined ? {} : {nameColor: character.nameColor}),
       expressions: character.expressions.map((expression) => ({name: expression.name,
         aliases: [...expression.aliases], assetPath: expression.assetPath, thumbnailAssetId: null}))};

@@ -514,9 +514,14 @@ archive to finish before showing progress.
 
 ### Licences and media formats
 
-Every package carries `Notices/`: the engine's MIT licence and the licence of
-each library the Player uses. FFmpeg and FriBidi are under the LGPL and ship
-as separate shared libraries a player may replace. Some audio and video
+Every package carries `Notices/`: the engine's MIT licence, `NOTICE.txt`
+(credits and the codec note) and, under `licenses/`, the licence of exactly
+the libraries that game's Player loads and the code they carry compiled in.
+FFmpeg and FriBidi are under the LGPL and ship as separate shared libraries a
+player may replace; `LGPL-SOURCE.txt` says where their exact source is and
+how. Players read it all on the Licenses screen, which the stock title and
+settings open. Keep your fonts' licences (`Content/Fonts/OFL-1.1.txt`) as
+project assets: they ship in the game data. Some audio and video
 formats the Player can decode (H.264, HEVC, AAC, AC-3 and others) may need
 patent licences in some countries; checking that is the game author's
 responsibility, and WebM movies (VP9 or AV1 video with Opus or Vorbis audio)

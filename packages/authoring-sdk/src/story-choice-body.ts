@@ -86,8 +86,14 @@ export function choiceEndLabel(optionSourceId: string): string {
   return `pxchoice.${stableId(optionSourceId)}.end`;
 }
 
+/** The hidden label that starts a choice right after another one, named after its first option. */
+export function choiceMenuLabel(optionSourceId: string): string {
+  return `pxchoice.${stableId(optionSourceId)}.menu`;
+}
+
 /** The source identity of a generated operation: the option's identity and its part. */
-export function choiceBodySourceId(optionSourceId: string, part: "skip" | "body" | "body-end" | "end"): string {
+export function choiceBodySourceId(optionSourceId: string,
+  part: "skip" | "body" | "body-end" | "end" | "menu"): string {
   return `${optionSourceId}/choice-${part}`;
 }
 
@@ -147,7 +153,7 @@ export function layoutChoiceBodies(nodes: readonly StoryNode[]): ChoiceBodyLayou
           pending.push(node);
           continue;
         }
-        if (isOption(node) && node.choiceBody === first.choiceBody) {
+        if (isOption(node) && node.choiceBody === first.choiceBody && node.choiceBlock === first.choiceBlock) {
           head.push(...pending, node);
           group.push(node);
           bodies.set(node, []);

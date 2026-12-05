@@ -38,6 +38,13 @@ export default (
       <Text name="Credit" text="Made with PrismatiX"
         position={[x(0.075), height - px(44)]} size={[px(400), px(20)]}
         fontSize={px(12)} appearance={{textColor: "#FFFFFF66"}} />
+      {/* The licences the game ships (its Notices folder), where players look for them. */}
+      <Button name="Licenses" text="{{TITLE_LICENSES}}" action={actions.screen.licenses}
+        position={[width - px(224), height - px(52)]} size={[px(200), px(32)]} fontSize={px(15)}
+        horizontalAlignment="Right"
+        style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
+          color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}}
+        accessibilityFocusOrder={menu.length + 1} />
     </Group>
   </Scene>
 );

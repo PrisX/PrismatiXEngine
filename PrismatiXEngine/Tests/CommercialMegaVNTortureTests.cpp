@@ -265,6 +265,13 @@ FixturePaths BuildFixture(const std::filesystem::path& base) {
     Write(fixture.root / "Tools/PrismatiXPlayer", px::test::SyntheticElfImage({"libruntime-fixture.so"}));
     Write(fixture.root / "Tools/libruntime-fixture.so", px::test::SyntheticElfImage({}));
 #endif
+    // The runtime's notices beside the Player's folder, as an installed runtime has them.
+    Write(fixture.root / "share/PrismatiX/LICENSE", "engine licence");
+    Write(fixture.root / "share/PrismatiX/NOTICE.txt", "credits");
+    Write(fixture.root / "share/PrismatiX/licenses/runtime-fixture/copyright", "runtime fixture licence");
+    Write(fixture.root / "share/PrismatiX/notice-map.json",
+          R"({"format":"PrismatiXNoticeMap","schemaRevision":1,"libraries":{"runtime-fixture.dll":["runtime-fixture"],)"
+          R"("libruntime-fixture.dylib":["runtime-fixture"],"libruntime-fixture.so":["runtime-fixture"]},"player":[],"lgpl":[]})");
     std::ranges::sort(fixture.inputs);
     fixture.inputs.erase(std::unique(fixture.inputs.begin(), fixture.inputs.end()),
                          fixture.inputs.end());

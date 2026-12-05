@@ -1151,6 +1151,23 @@ int main() {
         const auto tooMany = Compile({set("x", "bag", call("listAdd", bag + R"(,{"kind":"literal","value":1})"), "list")});
         assert(vm.LoadCompiledProgram(tooMany, path));
         assert(variables.GetValue("bag")->AsArray()->size() == 10'000);
+        // [list.add bag pick(pool)] draws from the generator once, both when
+        // the item is appended in place and when a full list sends it down
+        // the general path (which evaluated the item a second time).
+        {
+            variables.SetValue("pool", px::vn::Value(px::VariantArray{px::Variant(std::string("a")),
+                                                                      px::Variant(std::string("b"))}));
+            const std::string picked = call("pick", R"({"kind":"variable","name":"pool"})");
+            const auto addPicked = Compile({set("p", "bag", call("listAdd", bag + "," + picked), "list")});
+            for (const bool fullList : {true, false}) {
+                variables.SetValue("bag", fullList ? px::vn::Value(px::VariantArray(10'000, px::Variant(std::int64_t{1})))
+                                                   : px::vn::Value(px::VariantArray{}));
+                vm.SeedRandom(42);
+                assert(vm.LoadCompiledProgram(addPicked, path));
+                assert(vm.RandomState() == 42 + 0x9e3779b97f4a7c15ULL);
+                assert(variables.GetValue("bag")->AsArray()->size() == (fullList ? 10'000u : 1u));
+            }
+        }
         // Building a list with [list.add] is linear: 10,000 adds in a [for]
         // loop's worth of operations took 2.3 s when each copied the list.
         {

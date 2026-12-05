@@ -108,6 +108,12 @@ export interface StoryNode {
    * is picked; the node list keeps the source order (the option, then its body).
    */
   readonly choiceBody?: string;
+  /**
+   * An option of a `[choice] … [endchoice]` block: the `id` of its `[choice]`
+   * line. A block is one menu: options of two blocks in a row are two menus,
+   * shown one after the other.
+   */
+  readonly choiceBlock?: string;
 }
 
 export interface StoryDocument {

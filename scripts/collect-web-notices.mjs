@@ -6,7 +6,7 @@
 // build, Dawn's emdawnwebgpu bindings go to <renderer destination>/Notices.
 // Used by scripts/build-wasm-player.mjs.
 import {readFile,writeFile,mkdir,copyFile,readdir} from 'node:fs/promises';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
@@ -25,6 +25,46 @@ async function copyNotices(destination,components){
     }
   }
   return files;
+}
+
+/** Emscripten's own licence and those of the musl libc, libc++, libc++abi, libunwind and compiler-rt it links. */
+export function emscriptenRuntime(cache){
+  const toolchain=cache.get('CMAKE_TOOLCHAIN_FILE');
+  if(!toolchain)throw new Error('Missing CMAKE_TOOLCHAIN_FILE (the Emscripten toolchain) in CMakeCache.txt');
+  const emscripten=resolve(dirname(toolchain),'../../..');
+  return [
+    ['Emscripten',emscripten,['LICENSE']],
+    ['musl',join(emscripten,'system/lib/libc/musl'),['COPYRIGHT']],
+    ['libcxx',join(emscripten,'system/lib/libcxx'),['LICENSE.TXT']],
+    ['libcxxabi',join(emscripten,'system/lib/libcxxabi'),['LICENSE.TXT']],
+    ['libunwind',join(emscripten,'system/lib/libunwind'),['LICENSE.TXT']],
+    ['compiler-rt',join(emscripten,'system/lib/compiler-rt'),['LICENSE.TXT']],
+  ];
+}
+
+/**
+ * The libraries the Web build fetched (FetchContent's `<name>_SOURCE_DIR`
+ * entries) and the notices collected for them must match: a dependency
+ * added to the build without a notice, or a notice left for one removed,
+ * stops the package.
+ */
+export const webNoticeSources=new Map([
+  ['SDL3_image','SDL_image'],['SDL3_ttf','SDL_ttf'],['SDL3_mixer','SDL_mixer'],['freetype','FreeType'],
+  ['harfbuzz','HarfBuzz'],['libpng','libpng'],['zlib','zlib'],['WebP','WebP'],['Opus','Opus'],
+  ['OpusFile','OpusFile'],['libogg','Ogg'],['quickjs','QuickJS-NG'],['nlohmann_json','nlohmann-json'],
+  ['spdlog','spdlog'],['utf8proc','utf8proc'],['Mbed TLS','Mbed-TLS'],['zstd','Zstandard'],['libzstd','Zstandard'],
+  ['SDL3','SDL'],
+]);
+/** Fetched sources that carry no code into the game (build tools, test data). */
+export const webBuildOnlySources=new Set([]);
+export function checkWebNoticeCoverage(cache){
+  const fetched=[...cache.keys()].filter(key=>key.endsWith('_SOURCE_DIR')&&!key.startsWith('CMAKE_'))
+    .map(key=>key.slice(0,-'_SOURCE_DIR'.length))
+    .filter(name=>!webBuildOnlySources.has(name)&&!/^(?:PrismatiX|prismatix_?engine)$/iu.test(name));
+  const missing=fetched.filter(name=>!webNoticeSources.has(name));
+  if(missing.length>0)throw new Error(`The Web build fetched ${missing.join(', ')} but collect-web-notices.mjs has no notice for it`);
+  const stale=[...webNoticeSources.keys()].filter(name=>!fetched.includes(name));
+  if(stale.length>0)throw new Error(`collect-web-notices.mjs lists a notice for ${stale.join(', ')}, which the Web build does not fetch`);
 }
 
 /** Notices shared by both renderers; returns paths relative to destination. */
@@ -59,10 +99,37 @@ export async function collectSharedNotices(build,destination){
     ['Zstandard',resolve(source('zstd'),'../..'),['LICENSE']],
     ['libunibreak',join(build,'_deps/prismatix_unibreak_source-src'),['LICENCE']],
     ['FriBidi',join(build,'wasm-deps/fribidi-build/src/prismatix_fribidi_external'),['COPYING']],
+    // The C and C++ runtime Emscripten links into the module.
+    ...emscriptenRuntime(cache),
   ]);
+  // Every library the build fetched has a notice here, and every notice a library.
+  checkWebNoticeCoverage(cache);
   for(const name of ['LICENSE','THIRD_PARTY_NOTICES.md']){
     const output=`Notices/${name}`;await copyFile(join(root,name),join(destination,output));files.push(output);
   }
+  // FriBidi (LGPL-2.1) is compiled into the WebAssembly module: its exact
+  // source ships beside it (FriBidiSource.tar.gz) and the engine's source
+  // (RuntimeSource.tar.gz) relinks it, as LGPL 2.1 section 6 asks.
+  await writeFile(join(destination,'Notices/LGPL-SOURCE.txt'),
+    'LGPL library in this game: FriBidi 1.0.16 (Notices/FriBidi/COPYING)\n'+
+    '==================================================================\n\n'+
+    'The Web runtime links FriBidi into prismatix-player.wasm. Its complete source is\n'+
+    'FriBidiSource.tar.gz beside this folder (upstream: https://github.com/fribidi/fribidi/releases/tag/v1.0.16).\n'+
+    'RuntimeSource.tar.gz holds the engine source and the build script\n'+
+    '(scripts/build-wasm-player.mjs) that link it: build FriBidi from your changed source,\n'+
+    'run the script against it and replace prismatix-player.mjs and prismatix-player.wasm.\n\n'+
+    'Written offer: for at least three years after this engine version was released, Owen Liu\n'+
+    '(the PrismatiX project, https://github.com/PrisX/PrismatiXEngine/issues) gives anyone who asks\n'+
+    'a copy of the complete corresponding source, for no more than the cost of making the copy.\n');
+  files.push('Notices/LGPL-SOURCE.txt');
+  await writeFile(join(destination,'Notices/NOTICE.txt'),
+    'This game runs on the PrismatiX engine, Copyright (c) 2026 Owen Liu, under the MIT licence (LICENSE).\n'+
+    'Each library it ships has its licence under Notices/<library>/.\n\n'+
+    'Portions of this software are copyright (c) 2026 The FreeType Project (https://freetype.org). All rights reserved.\n'+
+    'This software is based in part on the work of the Independent JPEG Group.\n\n'+
+    'Video and audio codecs (for example H.264 and AAC) may be covered by patents in some countries; '+
+    'licensing them for a game that uses them is the game author\'s responsibility.\n');
+  files.push('Notices/NOTICE.txt');
   await writeFile(join(destination,'Notices/WEB-RUNTIME.txt'),
     'This Web runtime is based in part on the work of the Independent JPEG Group.\n'+
     'It uses the source-built browser dependencies recorded in CMakeCache.txt.\n'+

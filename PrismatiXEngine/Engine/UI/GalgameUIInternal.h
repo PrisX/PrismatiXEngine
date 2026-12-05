@@ -140,6 +140,11 @@ public:
             return Status::Fail(std::move(d));
         }
         const GalgameItem& value = m_items[index];
+        // Each item has a name and an accessible name of its own ("slot-3",
+        // "#3  Empty"), so assistive technology, journeys and the web's
+        // semantic controls can tell two empty slots apart.
+        if (!value.key.empty()) button->SetName(value.key);
+        button->SetAccessibilityLabel(value.title + (value.subtitle.empty() ? "" : " " + value.subtitle));
         button->SetText(value.title + (value.subtitle.empty() ? "" : "\n" + value.subtitle));
         button->SetEnabled(!value.disabled);
         if (auto* card = dynamic_cast<galgame::CardButton*>(button)) {

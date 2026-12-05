@@ -83,6 +83,7 @@ std::string_view ScreenName(const ui::GalgameUI::Screen screen) {
         case Screen::Gallery: return "gallery";
         case Screen::Settings: return "settings";
         case Screen::Video: return "video";
+        case Screen::Licenses: return "licenses";
         case Screen::Custom: return "custom";
     }
     return "unknown";
@@ -291,7 +292,11 @@ struct QaOps {
                 [](const vn::BacklogEntry& entry) { return !entry.voice.empty(); });
             voiced != backlog.rend())
             lastVoice = voiced->voice;
+        // musicPlaying and musicFrame: whether the track is decoding, and how
+        // far it has played (frames), so a journey can tell playback from a
+        // request that failed to decode.
         state["audio"] = {{"music", audio.music.path}, {"voice", audio.voice.path},
+                          {"musicPlaying", audio.music.playing}, {"musicFrame", audio.music.playbackFrame},
                           {"mainVolume", app.m_runtime.Audio().MainVolume()}};
         // showSound/hideSound plays, latest last; `after` is the seconds the
         // control had been visible (since its screen opened or it was shown).

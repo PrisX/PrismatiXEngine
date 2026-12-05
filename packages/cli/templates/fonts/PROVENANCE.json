@@ -1,0 +1,17 @@
+{
+  "format": "PrismatiXFontProvenance",
+  "schemaRevision": 1,
+  "family": "Noto Sans CJK",
+  "version": "2.004",
+  "release": "https://github.com/notofonts/noto-cjk/releases/tag/Sans2.004",
+  "license": "OFL-1.1",
+  "licenseFile": "OFL-1.1.txt",
+  "licenseSource": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE",
+  "note": "Upstream bytes, unmodified: the per-language subset variable TrueType fonts (wght 100-900) of the Sans2.004 tag. OFL-1.1.txt is the upstream LICENSE with the fonts' copyright line (name ID 0) above it.",
+  "files": [
+    {"file": "NotoSansTC-VF.ttf", "url": "https://github.com/notofonts/noto-cjk/raw/Sans2.004/Sans/Variable/TTF/Subset/NotoSansTC-VF.ttf", "bytes": 11942800, "sha256": "ac091cc8cd19e848202afc8fe6d3809b4526c8fdbdb4be82da20c4f785949591"},
+    {"file": "NotoSansSC-VF.ttf", "url": "https://github.com/notofonts/noto-cjk/raw/Sans2.004/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf", "bytes": 17773132, "sha256": "d68bafcb48a2707749396aa12bbbd833cb70401f3a9a689fd2902c7e0d295964"},
+    {"file": "NotoSansJP-VF.ttf", "url": "https://github.com/notofonts/noto-cjk/raw/Sans2.004/Sans/Variable/TTF/Subset/NotoSansJP-VF.ttf", "bytes": 9590732, "sha256": "f4b373b226668ee33a6e54b02823dcd2d1209f17159f777421ae8c2275160369"},
+    {"file": "NotoSansKR-VF.ttf", "url": "https://github.com/notofonts/noto-cjk/raw/Sans2.004/Sans/Variable/TTF/Subset/NotoSansKR-VF.ttf", "bytes": 10415420, "sha256": "9e1d729e7e2b36f9ef439da102f8c134c10aabe46f1c843bf0aca5c043b86f76"}
+  ]
+}

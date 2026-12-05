@@ -28,6 +28,8 @@ export const actions = {
   screen: {
     close: action("overlay.close"), title: action("title.open"), save: action("save.open"),
     load: action("load.open"), settings: action("settings.open"), backlog: action("backlog.open"),
+    /** The licences the game ships (its Notices/ folder): give players a way there from the title or settings. */
+    licenses: action("licenses.open"),
     gallery: action("gallery.open"), extra: action("extra.open"), replay: action("replay.open"),
     music: action("music.open"), flowchart: action("flowchart.open"),
     settingsPage: (page: number) => action(`settings.page${page}`),

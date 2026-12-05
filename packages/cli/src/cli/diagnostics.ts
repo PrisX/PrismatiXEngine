@@ -3,12 +3,41 @@ import type {AuthoringDiagnostic, CompileProjectInput} from "@prismatix/authorin
 import type {ExtensionLogRecord} from "../player-output.js";
 import {invocation, machineOutput, writeStderr} from "./io.js";
 
-export function diagnostic(code: string, message: string, path?: string, hint?: string): AuthoringDiagnostic {
-  return {severity: "error", code, message,
-    ...(path === undefined ? {} : {path}), ...(hint === undefined ? {} : {hint})};
+const stackFrame = /^\s+at\s/u;
+
+/**
+ * What an author reads: a message or hint without a JavaScript stack (its
+ * "    at ..." frames) and without the "Error: " a thrown error prints with.
+ */
+export function authorText(text: string): string {
+  return text.split(/\r?\n/u).filter((line) => !stackFrame.test(line)).join("\n")
+    .replace(/^(?:[A-Z][A-Za-z]*)?Error: /u, "").trim();
 }
 
-export function printDiagnostics(values: readonly AuthoringDiagnostic[]): void {
+/** A caught error as an author-facing hint: its message, never its stack. */
+export function errorHint(error: unknown): string {
+  return authorText(error instanceof Error ? error.message : String(error));
+}
+
+export function diagnostic(code: string, message: string, path?: string, hint?: string): AuthoringDiagnostic {
+  return {severity: "error", code, message: authorText(message),
+    ...(path === undefined ? {} : {path}), ...(hint === undefined ? {} : {hint: authorText(hint)})};
+}
+
+/**
+ * Every diagnostic leaves with its message and hint free of stack frames;
+ * PRISMATIX_DEBUG=1 keeps the original text under `debug` for a bug report.
+ */
+function forAuthors(value: AuthoringDiagnostic): AuthoringDiagnostic {
+  const message = authorText(value.message);
+  const hint = value.hint === undefined ? undefined : authorText(value.hint);
+  if (message === value.message && hint === value.hint) return value;
+  return {...value, message, ...(hint === undefined ? {} : {hint}),
+    ...(process.env.PRISMATIX_DEBUG === "1" ? {debug: [value.message, value.hint].filter(Boolean).join("\n")} : {})};
+}
+
+export function printDiagnostics(original: readonly AuthoringDiagnostic[]): void {
+  const values = original.map(forAuthors);
   for (const value of values) {
     if (machineOutput()) writeStderr(`${JSON.stringify(invocation().taggedRecords
       ? {event: "diagnostic", ...value} : value)}\n`);

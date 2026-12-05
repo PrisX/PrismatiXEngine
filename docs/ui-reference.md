@@ -293,7 +293,16 @@ Controls bind to UI data with `bind={{text: "..."}}`, `visibleWhen` and
 settings values), the Player publishes booleans for HUD details that would
 otherwise need code: `dialogue.hasSpeaker` (a name plate that hides during narration),
 `dialogue.waiting` (the line is complete and waits for a click: bind a
-click-wait glyph's `visible` to it), and `hud.auto` / `hud.skip`.
+click-wait glyph's `visible` to it), and `hud.auto` / `hud.skip`. A control
+named `WaitGlyph` moves to just after the last glyph of the shown line while
+the line waits; `"player.clickWaitMark": "corner"` in `prismatix.json` keeps
+it where the HUD places it.
+
+The stock title (bottom right) and settings (bottom left) open the Licenses
+screen (`licenses.open`, `actions.screen.licenses`): the licence texts in the
+game's `Notices/` folder, one line per row, scrolled by keyboard, gamepad,
+wheel or touch. A project that replaces both screens should keep a button for
+it; `pack` warns when nothing opens it (`PXCLI1229`).
 
 ### Per-character name plates
 

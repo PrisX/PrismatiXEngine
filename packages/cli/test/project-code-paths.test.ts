@@ -96,6 +96,42 @@ test("extensions may not name a manifest under node_modules or .git", async () =
   }
 });
 
+test("no diagnostic carries a stack trace: hints and messages are sentences for authors", async () => {
+  const {root, project: game} = await project({extensions: ["node_modules/x/x.pxextension"]},
+    {"node_modules/x/x.pxextension": "{}"});
+  try {
+    const stack = /^\s+at\s/mu;
+    const runs = [
+      // The refusal that used to put error.stack in its hint (PXCLI1001).
+      ["validate", game], ["validate", game, "--json"], ["build", game, "--artifact-only", "--json"],
+      ["validate", join(root, "missing")], ["validate", join(root, "missing"), "--json"],
+      ["import", "renpy", join(root, "no-such-game"), game, "--json"],
+      ["add", "scene", "測試 場景", "--project", game], ["add", "character", "con", "--project", game],
+      ["pack", game, "--artifact", join(root, "no-artifact"), "--json"],
+    ];
+    for (const args of runs) {
+      const result = cliRun(args);
+      const output = `${result.stdout}${result.stderr}`;
+      assert.notEqual(result.status, 0, args.join(" "));
+      assert.doesNotMatch(output, stack, `${args.join(" ")} printed a stack:\n${output}`);
+      for (const line of result.stderr.split(/\r?\n/u).filter((text) => text.startsWith("{"))) {
+        const record = JSON.parse(line) as {hint?: string; message?: string};
+        for (const text of [record.hint, record.message])
+          if (text !== undefined) assert.doesNotMatch(text, /^(?:[A-Z][A-Za-z]*)?Error: |\n\s+at\s/u, `${args.join(" ")}: ${text}`);
+      }
+    }
+    // PXCLI1001 still says why, in one sentence.
+    const refused = cliRun(["validate", game, "--json"]);
+    const record = refused.stderr.split(/\r?\n/u).filter((text) => text.startsWith("{")).map((text) => JSON.parse(text) as
+      {code: string; hint?: string}).find((entry) => entry.code === "PXCLI1001");
+    assert.match(record?.hint ?? "", /extensions names .*Extensions\/<owner>\/<name>/u);
+    // PRISMATIX_DEBUG=1 keeps the original text for a bug report, under `debug` only.
+    const debug = cliRun(["validate", game, "--json"], {PRISMATIX_DEBUG: "1"});
+    assert.doesNotMatch(debug.stderr.split(/\r?\n/u).filter((text) => text.startsWith("{"))
+      .map((text) => JSON.stringify({...JSON.parse(text) as object, debug: undefined})).join("\n"), /\\n\s+at\s/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
 test("loadProject refuses a screen behind a link that leads outside the project or into node_modules", async (t) => {
   const {root, project: game} = await project({});
   try {

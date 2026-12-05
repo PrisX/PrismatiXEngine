@@ -189,6 +189,14 @@ export function externalizeStoryIds(source: string, options: {
  * needs; the removed identities are still reported for review. */
 export function synchronizeStoryIdentityMap(source: string, value: unknown, options: {
   readonly path?: string; readonly mapPath?: string; readonly renew?: boolean;
+  /**
+   * Lines a caller knows it moved (an editor dragging an option, say): each
+   * `from` line of `previousSource` (the Story the sidecar was written for)
+   * is the same operation as the `to` line of `source`, and keeps its
+   * identity wherever it went.
+   */
+  readonly moves?: readonly {readonly from: number; readonly to: number}[];
+  readonly previousSource?: string;
 } = {}): SynchronizeStoryIdsResult {
   const renew = options.renew === true;
   const path = options.path ?? "Story/main.pxstory";
@@ -234,22 +242,101 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
     positions.push(index);
     newPositions.set(key, positions);
   }
-  const anchors: Array<{oldIndex: number; newIndex: number}> = [];
+  // Operations known to be the same: lines the caller moved, then every
+  // operation whose fingerprint occurs once in each version.
+  const pairs = new Map<number, number>();
+  const pairedNew = new Set<number>();
+  const explicit = options.moves !== undefined && options.moves.length > 0;
+  if (explicit) {
+    if (options.previousSource === undefined) return failed([issue("PXSTORY1417",
+      "Moved lines need the Story the sidecar was written for (previousSource)", path)]);
+    const previousNodes = parseStory(options.previousSource, path).nodes.filter(observable);
+    if (previousNodes.length !== old.length ||
+        previousNodes.some((node, index) => fingerprint(node) !== old[index]!.fingerprint))
+      return failed([issue("PXSTORY1417", "previousSource is not the Story this sidecar was written for", path)]);
+    const atLine = (list: readonly StoryNode[], line: number) =>
+      list.findIndex((node) => node.span.start.line === line);
+    for (const move of options.moves!) {
+      const oldIndex = atLine(previousNodes, move.from);
+      const newIndex = atLine(nodes, move.to);
+      if (oldIndex < 0 || newIndex < 0 || pairs.has(oldIndex) || pairedNew.has(newIndex) ||
+          !sameShape(oldIndex, newIndex))
+        return failed([issue("PXSTORY1417", `Moved line ${move.from} -> ${move.to} names no matching operation`, path)]);
+      pairs.set(oldIndex, newIndex);
+      pairedNew.add(newIndex);
+    }
+  }
   for (let index = 0; index < old.length; index += 1) {
     const key = old[index]!.fingerprint;
     const matching = newPositions.get(key);
-    if (oldPositions.get(key)?.length === 1 && matching?.length === 1) {
-      const anchor = {oldIndex: index, newIndex: matching[0]!};
-      const previous = anchors.at(-1);
-      if (previous !== undefined && anchor.newIndex <= previous.newIndex) {
-        if (renew) continue;
-        return failed([issue("PXSTORY1413",
-          "Story operations were reordered; review their saved identities manually", path,
-          nodes[anchor.newIndex])]);
-      }
-      anchors.push(anchor);
+    if (oldPositions.get(key)?.length === 1 && matching?.length === 1 && !pairs.has(index) &&
+        !pairedNew.has(matching[0]!) && sameShape(index, matching[0]!)) {
+      pairs.set(index, matching[0]!);
+      pairedNew.add(matching[0]!);
     }
   }
+  // The longest run of them that kept its order anchors the alignment (a
+  // greedy run would keep a block that moved down and lose every line it
+  // passed). The others moved: without renew or a caller's moves that is an
+  // error to review; otherwise they keep their identity where they went.
+  const ordered = [...pairs.entries()].sort(([left], [right]) => left - right)
+    .map(([oldIndex, newIndex]) => ({oldIndex, newIndex}));
+  const tails: number[] = [];
+  const parent = new Array<number>(ordered.length).fill(-1);
+  for (let index = 0; index < ordered.length; index += 1) {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (ordered[tails[middle]!]!.newIndex < ordered[index]!.newIndex) low = middle + 1;
+      else high = middle;
+    }
+    if (low > 0) parent[index] = tails[low - 1]!;
+    tails[low] = index;
+  }
+  const inOrder = new Set<number>();
+  for (let at = tails.length === 0 ? -1 : tails.at(-1)!; at >= 0; at = parent[at]!) inOrder.add(at);
+  const sequenced = ordered.filter((_, index) => inOrder.has(index));
+  const moved = ordered.filter((_, index) => !inOrder.has(index));
+  if (moved.length > 0 && !renew && !explicit)
+    return failed([issue("PXSTORY1413",
+      "Story operations were reordered; review their saved identities manually", path,
+      nodes[moved[0]!.newIndex])]);
+  // A moved line's neighbours that moved with it (a body's [add x 1], which
+  // occurs elsewhere too) are the same lines as well.
+  const fixedOld = new Set<number>();
+  const fixedNew = new Set<number>();
+  const fixed: Array<{oldIndex: number; newIndex: number}> = [];
+  const taken = (oldIndex: number, newIndex: number) =>
+    fixedOld.has(oldIndex) || fixedNew.has(newIndex) || pairs.has(oldIndex) || pairedNew.has(newIndex);
+  for (const pair of moved) {
+    fixed.push(pair);
+    fixedOld.add(pair.oldIndex);
+    fixedNew.add(pair.newIndex);
+  }
+  // Forward from every known line first (a line that repeats belongs to the
+  // block it follows: an option's [add x 1] after its own text), then back.
+  // Without renew or a caller's moves, repeats stay for the strict alignment
+  // below, which refuses what it cannot prove.
+  if (renew || explicit) for (const step of [1, -1]) for (const pair of ordered) {
+    if (!moved.includes(pair) && step === -1) continue;
+    for (let oldIndex = pair.oldIndex + step, newIndex = pair.newIndex + step;
+      oldIndex >= 0 && newIndex >= 0 && oldIndex < old.length && newIndex < nodes.length &&
+      !taken(oldIndex, newIndex) && old[oldIndex]!.fingerprint === current[newIndex] &&
+      sameShape(oldIndex, newIndex);
+      oldIndex += step, newIndex += step) {
+      fixed.push({oldIndex, newIndex});
+      fixedOld.add(oldIndex);
+      fixedNew.add(newIndex);
+    }
+  }
+  // What is left is aligned around the in-order anchors, by position in
+  // these lists (the moved lines are out of them).
+  const oldIndexes = [...old.keys()].filter((index) => !fixedOld.has(index));
+  const newIndexes = [...nodes.keys()].filter((index) => !fixedNew.has(index));
+  const oldAt = new Map(oldIndexes.map((index, position) => [index, position]));
+  const newAt = new Map(newIndexes.map((index, position) => [index, position]));
+  const anchors = sequenced.map(({oldIndex, newIndex}) => ({oldIndex: oldAt.get(oldIndex)!, newIndex: newAt.get(newIndex)!}));
 
   const next: StoryIdentityMapEntry[] = new Array(nodes.length);
   const removed: string[] = [];
@@ -263,18 +350,22 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
     next[newIndex] = {...old[oldIndex]!, fingerprint: current[newIndex]!};
     preserved += 1;
   };
+  for (const {oldIndex, newIndex} of fixed) keep(oldIndex, newIndex);
+  // Ranges below are positions in oldIndexes and newIndexes.
+  const O = (position: number): number => oldIndexes[position]!;
+  const N = (position: number): number => newIndexes[position]!;
   const reconcile = (oldStart: number, oldEnd: number,
     newStart: number, newEnd: number): AuthoringDiagnostic | undefined => {
     while (oldStart < oldEnd && newStart < newEnd &&
-        old[oldStart]!.fingerprint === current[newStart] && sameShape(oldStart, newStart)) {
-      keep(oldStart, newStart);
+        old[O(oldStart)]!.fingerprint === current[N(newStart)] && sameShape(O(oldStart), N(newStart))) {
+      keep(O(oldStart), N(newStart));
       oldStart += 1;
       newStart += 1;
     }
     while (oldStart < oldEnd && newStart < newEnd &&
-        old[oldEnd - 1]!.fingerprint === current[newEnd - 1] &&
-        sameShape(oldEnd - 1, newEnd - 1)) {
-      keep(oldEnd - 1, newEnd - 1);
+        old[O(oldEnd - 1)]!.fingerprint === current[N(newEnd - 1)] &&
+        sameShape(O(oldEnd - 1), N(newEnd - 1))) {
+      keep(O(oldEnd - 1), N(newEnd - 1));
       oldEnd -= 1;
       newEnd -= 1;
     }
@@ -306,63 +397,67 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
         kind: entry.kind,
         ...(entry.kind === "command" ? {command: entry.command} : {})});
     };
+    // Elsewhere than this position, among the lines still to align.
+    const elsewhere = (key: string, newIndex: number) =>
+      (newPositions.get(key) ?? []).some((position) => position !== newIndex && !fixedNew.has(position));
     let problem: AuthoringDiagnostic | undefined;
     if (oldCount > 0 && newCount > 0 && oldCount !== newCount)
       problem = issue("PXSTORY1414",
         "Story edits are ambiguous: changed and inserted/removed operations overlap. If possible, sync the prose rewrite first, then add/remove lines and sync again; otherwise review old save identities manually",
-        path, nodes[newStart]);
+        path, nodes[N(newStart)]);
     else if (oldCount > 0 && newCount > 0) {
       for (let offset = 0; offset < oldCount && problem === undefined; offset += 1) {
-        const oldIndex = oldStart + offset;
-        const newIndex = newStart + offset;
+        const oldIndex = O(oldStart + offset);
+        const newIndex = N(newStart + offset);
         if (!sameShape(oldIndex, newIndex)) problem = issue("PXSTORY1415",
           "Story operation changed kind or command; review its saved identity manually",
           path, nodes[newIndex]);
-        else if ((newPositions.get(old[oldIndex]!.fingerprint) ?? []).some((position) =>
-          position !== newIndex)) problem = issue("PXSTORY1413",
+        else if (elsewhere(old[oldIndex]!.fingerprint, newIndex)) problem = issue("PXSTORY1413",
           "Story operation appears to have moved; review its saved identity manually",
           path, nodes[newIndex]);
       }
       if (problem === undefined)
-        for (let offset = 0; offset < oldCount; offset += 1) keep(oldStart + offset, newStart + offset);
+        for (let offset = 0; offset < oldCount; offset += 1) keep(O(oldStart + offset), N(newStart + offset));
     } else if (newCount > 0) {
-      for (let index = newStart; index < newEnd && problem === undefined; index += 1)
-        if (!renew && oldPositions.has(current[index]!)) problem = issue("PXSTORY1416",
-          "Inserted Story operation duplicates an existing operation; review identities manually",
-          path, nodes[index]);
-      if (problem === undefined) for (let index = newStart; index < newEnd; index += 1) add(index);
+      for (let position = newStart; position < newEnd && problem === undefined; position += 1)
+        if (!renew && oldPositions.get(current[N(position)]!)?.some((index) => !fixedOld.has(index)))
+          problem = issue("PXSTORY1416",
+            "Inserted Story operation duplicates an existing operation; review identities manually",
+            path, nodes[N(position)]);
+      if (problem === undefined) for (let position = newStart; position < newEnd; position += 1) add(N(position));
     } else {
-      for (let index = oldStart; index < oldEnd && problem === undefined; index += 1)
-        if (!renew && newPositions.has(old[index]!.fingerprint)) problem = issue("PXSTORY1413",
-          "Removed Story operation appears elsewhere; review its saved identity manually", path);
-      if (problem === undefined) for (let index = oldStart; index < oldEnd; index += 1) remove(index);
+      for (let position = oldStart; position < oldEnd && problem === undefined; position += 1)
+        if (!renew && (newPositions.get(old[O(position)]!.fingerprint) ?? []).some((index) => !fixedNew.has(index)))
+          problem = issue("PXSTORY1413",
+            "Removed Story operation appears elsewhere; review its saved identity manually", path);
+      if (problem === undefined) for (let position = oldStart; position < oldEnd; position += 1) remove(O(position));
     }
     if (problem === undefined) return undefined;
     if (!renew) return problem;
     // Shape-compatible lines in place keep their identity; the rest are new.
     for (let offset = 0; offset < Math.min(oldCount, newCount); offset += 1) {
-      const oldIndex = oldStart + offset;
-      const newIndex = newStart + offset;
+      const oldIndex = O(oldStart + offset);
+      const newIndex = N(newStart + offset);
       if (oldCount === newCount && sameShape(oldIndex, newIndex) &&
-          !(newPositions.get(old[oldIndex]!.fingerprint) ?? []).some((position) => position !== newIndex))
+          !elsewhere(old[oldIndex]!.fingerprint, newIndex))
         keep(oldIndex, newIndex);
       else {
         remove(oldIndex);
         add(newIndex);
       }
     }
-    for (let index = oldStart + Math.min(oldCount, newCount); index < oldEnd; index += 1) remove(index);
-    for (let index = newStart + Math.min(oldCount, newCount); index < newEnd; index += 1) add(index);
+    for (let position = oldStart + Math.min(oldCount, newCount); position < oldEnd; position += 1) remove(O(position));
+    for (let position = newStart + Math.min(oldCount, newCount); position < newEnd; position += 1) add(N(position));
     return undefined;
   };
 
   let oldStart = 0;
   let newStart = 0;
-  for (const anchor of [...anchors, {oldIndex: old.length, newIndex: nodes.length}]) {
+  for (const anchor of [...anchors, {oldIndex: oldIndexes.length, newIndex: newIndexes.length}]) {
     const diagnostic = reconcile(oldStart, anchor.oldIndex, newStart, anchor.newIndex);
     if (diagnostic !== undefined) return failed([diagnostic]);
-    if (anchor.oldIndex < old.length) {
-      keep(anchor.oldIndex, anchor.newIndex);
+    if (anchor.oldIndex < oldIndexes.length) {
+      keep(O(anchor.oldIndex), N(anchor.newIndex));
       oldStart = anchor.oldIndex + 1;
       newStart = anchor.newIndex + 1;
     }

@@ -37,6 +37,7 @@ export const playerActions: Readonly<Record<string, PlayerActionSpec>> = {
   "load.open": {category: "Navigation"},
   "settings.open": {category: "Navigation"},
   "backlog.open": {category: "Navigation"},
+  "licenses.open": {category: "Navigation"},
   "gallery.open": {category: "Navigation"},
   "extra.open": {category: "Navigation"},
   "replay.open": {category: "Navigation"},

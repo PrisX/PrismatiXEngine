@@ -76,9 +76,25 @@ test("exports PDX files in verified, bounded chunks and retains the native manif
     }
     assert.deepEqual(Buffer.concat(reconstructed), bytes);
     assert.ok(!manifest.files.some(file => file.path === "native.exe"));
+    // The Licenses screen reads the Web Player's notices from the game data,
+    // laid out as the native ones (Notices/licenses/<component>/, notice-map.json).
+    for (const path of ["Notices/license.txt", "Notices/licenses/SDL/LICENSE.txt", "Notices/notice-map.json"])
+      assert.ok(manifest.files.some(file => file.path === path), path);
     assert.equal(await readFile(join(output, "Notices/license.txt"), "utf8"), "Runtime license");
     assert.equal(await readFile(join(output, "Notices/SDL/LICENSE.txt"), "utf8"), "SDL for webgl2");
     assert.equal(await readFile(join(output, "RuntimeSource.tar.gz"), "utf8"), "Corresponding source archive");
+    // `_headers` read the way the hosts (and scripts/serve-web-export.mjs) read it.
+    type Headers = Record<string, string>;
+    const server = await import(new URL("../../../../scripts/serve-web-export.mjs", import.meta.url).href) as
+      {parseHeaders(text: string): unknown; headersFor(rules: unknown, path: string): Headers};
+    const rules = server.parseHeaders(await readFile(join(output, "_headers"), "utf8"));
+    const shell = server.headersFor(rules, "/index.html"), chunk = server.headersFor(rules, `/${file.chunks[0]!.url.replace(/^\.\//u, "")}`);
+    assert.equal(shell["Cache-Control"], "no-cache");
+    assert.equal(shell["Cross-Origin-Opener-Policy"], "same-origin");
+    assert.equal(shell["Cross-Origin-Embedder-Policy"], "require-corp");
+    assert.equal(chunk["Cache-Control"], "public, max-age=31536000, immutable", "only _data/ is immutable, without the shell's no-cache");
+    assert.equal(chunk["Cross-Origin-Embedder-Policy"], "require-corp");
+    assert.equal(server.headersFor(rules, "/prismatix-player.wasm")["Content-Type"], "application/wasm");
     await writeFile(join(player, "RuntimeSource.tar.gz"), "tampered source");
     await assert.rejects(resolveWebPlayer(player), /checksum mismatch: RuntimeSource/);
     await writeFile(join(player, "RuntimeSource.tar.gz"), "Corresponding source archive");

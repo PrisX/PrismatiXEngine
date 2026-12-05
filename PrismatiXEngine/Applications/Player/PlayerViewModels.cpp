@@ -3,6 +3,7 @@
 
 #include "Applications/Player/PlayerSupport.h"
 
+#include "Engine/IO/FileSource.h"
 #include "Engine/Support/Utf8Path.h"
 
 #include <ctime>
@@ -84,6 +85,63 @@ std::vector<ui::GalgameItem> PlayerApp::SaveItems(bool saveMode) {
         slotItem(slot, saveMode ? "save.slot" : "load.slot");
     }
     return items;
+}
+
+std::vector<ui::GalgameItem> PlayerApp::LicenseLines() const {
+    // Notices/ as the Packager wrote it (Engine/SDK/PackagerNotices.cpp): the
+    // engine's licence and credits first, then each shipped library's
+    // licence (its folders named by notice-map.json), then the inventory.
+    const auto source = io::PackageFileSource();
+    std::vector<std::string> files;
+    for (const char* name : {"LICENSE", "NOTICE.txt", "LGPL-SOURCE.txt"})
+        if (source->IsFile(std::string("Notices/") + name)) files.push_back(std::string("Notices/") + name);
+    std::set<std::string> ports;
+    if (const auto map = io::ReadTextFile(*source, "Notices/notice-map.json", 1024 * 1024)) {
+        const auto parsed = nlohmann::json::parse(*map, nullptr, false);
+        if (parsed.is_object()) {
+            for (const auto& port : parsed.value("player", nlohmann::json::array()))
+                if (port.is_string()) ports.insert(port.get<std::string>());
+            if (const auto libraries = parsed.find("libraries");
+                libraries != parsed.end() && libraries->is_object())
+                for (const auto& [library, carried] : libraries->items())
+                    if (carried.is_array())
+                        for (const auto& port : carried)
+                            if (port.is_string()) ports.insert(port.get<std::string>());
+        }
+    }
+    for (const auto& port : ports) {
+        if (port.find_first_of("/\\:") != std::string::npos || port == "." || port == "..") continue;
+        const std::string folder = "Notices/licenses/" + port;
+        // A port the game does not ship has no folder here.
+        if (const auto names = source->ListFiles(folder))
+            for (const auto& name : *names) files.push_back(folder + "/" + name);
+    }
+    if (source->IsFile("Notices/THIRD_PARTY_NOTICES.md")) files.push_back("Notices/THIRD_PARTY_NOTICES.md");
+    std::vector<ui::GalgameItem> lines;
+    const auto add = [&lines](std::string text) {
+        const auto index = std::to_string(lines.size());
+        lines.push_back({"licenses-" + index, text.empty() ? std::string(" ") : std::move(text), "", "", false,
+                         "", index});
+    };
+    if (files.empty()) add(PlayerText("player.licenses.none"));
+    for (const auto& path : files) {
+        const auto text = io::ReadTextFile(*source, path, 4 * 1024 * 1024);
+        if (!text) continue;
+        if (!lines.empty()) add({});
+        add("━━ " + path.substr(std::string_view("Notices/").size()) + " ━━");
+        std::size_t start = 0;
+        while (start <= text->size()) {
+            const auto end = text->find('\n', start);
+            std::string line = text->substr(start, end == std::string::npos ? std::string::npos : end - start);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            for (std::size_t tab = line.find('\t'); tab != std::string::npos; tab = line.find('\t', tab))
+                line.replace(tab, 1, "    ");
+            add(std::move(line));
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+    }
+    return lines;
 }
 
 std::vector<ui::GalgameItem> PlayerApp::BacklogItems() {

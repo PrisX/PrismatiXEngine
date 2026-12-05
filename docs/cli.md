@@ -219,7 +219,7 @@ prismatix add web-player [--check]
 character: normal.png (or default/neutral) becomes the default expression; without --from the
 character has no sprite. scene: writes the scene for every locale and lists it in the story index
 (a project with a single Story file gets Story/story.pxindex, with that story as its first scene).
-fonts: gives every supported language its own font (Noto Sans TC, SC or JP) in Content/Fonts and
+fonts: gives every supported language its own font (Noto Sans TC, SC, JP or KR) in Content/Fonts and
 first in its fontChain; run it after adding a language.
 platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
 version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;
@@ -347,6 +347,8 @@ Prints {valid, engineVersion, project, resourceFiles, ...} on stdout when the pr
 diagnostics go to stderr. --target also checks the extensions against a build target, as pack does.
 New Story lines without a save ID are a warning here (and in dev); pack and release need them:
 run prismatix ids --sync --write first. --strict-ids makes them an error, as pack does (for CI).
+A missing background or character picture is an error, as in pack; --placeholder-images makes it
+a warning (dev and run --dev always warn and draw a labelled stand-in).
 It writes only its Story cache under .prismatix/cache.
 ```
 
@@ -355,6 +357,7 @@ It writes only its Story cache under .prismatix/cache.
 | `-t, --target <target>` | What to build for (desktop\|android\|ios\|web; default desktop) |
 | `--platform <list>` | With --target desktop: the desktop platforms to check native extensions for (repeatable; needs --target desktop) |
 | `--strict-ids` | Story lines without a saved ID are errors, as in pack and release |
+| `--placeholder-images` | Missing pictures are warnings, as in dev (an editor's check, not for a release) |
 
 Developer options:
 
@@ -386,7 +389,9 @@ prismatix build [project] --artifact-only [--output <dir>]
 Writes a desktop distribution (Player, game content and its libraries) in dist/<project id>; players
 need neither Node.js nor the SDK. --artifact-only writes just the compiled game (default
 .prismatix/build) for a later pack --artifact. With --provisional-ids, Story lines without a
-saved ID get temporary ones (a warning) for a Preview; pack refuses that artifact.
+saved ID get temporary ones (a warning) for a Preview; pack refuses that artifact. With
+--placeholder-images, a missing picture is a labelled stand-in (a warning) for a Preview; pack,
+release and create-overlay refuse that artifact too.
 
 With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
 Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
@@ -398,6 +403,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | --- | --- |
 | `--artifact-only` | Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key) |
 | `--provisional-ids` | With --artifact-only: temporary save IDs for unsynced Story lines (development only) (needs --artifact-only) |
+| `--placeholder-images` | With --artifact-only: labelled stand-ins for missing pictures (development only) (needs --artifact-only) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |

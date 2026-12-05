@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import test from "node:test";
@@ -176,6 +176,68 @@ test("import renpy into a `create --empty` project: no story left behind, image 
     assert.deepEqual([cg.displayName, cg.aliases], ["Cg", ["cg"]]);
     const validated = await runCommand(["validate", "--json"], {cwd: target});
     assert.equal(validated.exitCode, 0, validated.stderr);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("import renpy: a character whose only alias is its name validates and keeps that name", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
+  try {
+    const game = join(root, "source", "game");
+    await mkdir(game, {recursive: true});
+    await writeFile(join(game, "script.rpy"),
+      "define 小春 = Character(\"小春\")\n\nlabel start:\n    小春 \"今天也一起加油吧。\"\n    return\n");
+    const target = join(root, "project");
+    await mkdir(target, {recursive: true});
+    await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "匯入", id: "imported",
+      defaultLocale: "zh-TW", resolution: {width: 1280, height: 720}}));
+    await importRenpy({game, project: target});
+    const manifest = JSON.parse(await read(target, "prismatix.json")) as {characters: {alias: string; displayName: string; source: string}[]};
+    const entry = manifest.characters.find((character) => character.alias === "小春")!;
+    assert.equal(entry.displayName, "小春", "the name plate shows the name as written");
+    const character = JSON.parse(await read(target, entry.source)) as {displayName: string; aliases: string[]};
+    assert.equal(character.displayName, "小春");
+    assert.deepEqual(character.aliases, ["小春"], "its alias may be its name (PXSDKRES2014 refused that)");
+    const validated = await runCommand(["validate", "--json"], {cwd: target});
+    assert.equal(validated.exitCode, 0, validated.stdout + validated.stderr);
+    assert.doesNotMatch(validated.stdout + validated.stderr, /PXSDKRES2014|PXCHAR1027/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("import renpy follows no link in the source game and reports each", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-renpy-"));
+  try {
+    const game = join(root, "source", "game");
+    const outside = join(root, "outside");
+    await mkdir(join(game, "images"), {recursive: true});
+    await mkdir(outside, {recursive: true});
+    const secret = Buffer.from("an outside file that must not be copied");
+    await writeFile(join(outside, "bg secret.png"), secret);
+    await writeFile(join(outside, "bg other.png"), secret);
+    await writeFile(join(game, "script.rpy"), "label start:\n    scene bg secret\n    scene bg other\n    \"雨。\"\n    return\n");
+    try {
+      await symlink(outside, join(game, "images", "linked"), process.platform === "win32" ? "junction" : "dir");
+    } catch { t.skip("this platform cannot create directory links here"); return; }
+    let fileLink = true;
+    try { await symlink(join(outside, "bg other.png"), join(game, "images", "bg other.png")); }
+    catch { fileLink = false; }
+    const target = join(root, "project");
+    await mkdir(target, {recursive: true});
+    await writeFile(join(target, "prismatix.json"), JSON.stringify({name: "連結", id: "links",
+      defaultLocale: "zh-TW", resolution: {width: 1280, height: 720}}));
+    await importRenpy({game, project: target});
+    const copied: string[] = [];
+    const visit = async (directory: string): Promise<void> => {
+      for (const entry of await readdir(directory, {withFileTypes: true})) {
+        const path = join(directory, entry.name);
+        if (entry.isDirectory()) await visit(path);
+        else if ((await readFile(path)).equals(secret)) copied.push(path);
+      }
+    };
+    await visit(target);
+    assert.deepEqual(copied, [], "no file reached through a link is in the project");
+    const text = await readFile(join(target, "docs", "conversion-report.json"), "utf8");
+    assert.match(text, /images\/linked/u);
+    if (fileLink) assert.match(text, /images\/bg other\.png/u);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 

@@ -18,6 +18,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -60,43 +61,13 @@ void Copy(const std::filesystem::path& source,
 }
 
 // The localized [voice] must still be playing when the journey switches the
-// language, well over a second after the story starts: the switch replaces only a
-// voice that is on (StoryRelocalize). The branding sound is too short for
-// that (1.3 s), so the fixture voice is the branding sound followed by
-// silence, 8 s in all, in its own format (16-bit PCM WAV).
-void WriteLongVoice(const std::filesystem::path& source, const std::filesystem::path& destination) {
-    const std::string wav = Read(source);
-    std::uint16_t channels = 1, bits = 16;
-    std::uint32_t rate = 48000;
-    std::string_view samples;
-    for (std::size_t offset = 12; offset + 8 <= wav.size();) {
-        const std::string_view id(wav.data() + offset, 4);
-        std::uint32_t size = 0;
-        for (int byte = 3; byte >= 0; --byte) size = (size << 8) | static_cast<unsigned char>(wav[offset + 4 + byte]);
-        const std::size_t body = offset + 8;
-        if (id == "fmt " && body + 16 <= wav.size()) {
-            channels = static_cast<std::uint16_t>(static_cast<unsigned char>(wav[body + 2]) |
-                                                  (static_cast<unsigned char>(wav[body + 3]) << 8));
-            rate = static_cast<std::uint32_t>(static_cast<unsigned char>(wav[body + 4]) |
-                                              (static_cast<unsigned char>(wav[body + 5]) << 8) |
-                                              (static_cast<unsigned char>(wav[body + 6]) << 16) |
-                                              (static_cast<unsigned char>(wav[body + 7]) << 24));
-            bits = static_cast<std::uint16_t>(static_cast<unsigned char>(wav[body + 14]) |
-                                              (static_cast<unsigned char>(wav[body + 15]) << 8));
-        } else if (id == "data") {
-            samples = std::string_view(wav).substr(body, std::min<std::size_t>(size, wav.size() - body));
-        }
-        offset = body + size + (size & 1u);
-    }
-    if (bits != 16 || samples.empty()) {
-        // Not 16-bit PCM: copy it as it is (the check below then says why).
-        Copy(source, destination);
-        return;
-    }
-    const std::size_t frameBytes = static_cast<std::size_t>(channels) * 2u;
-    std::string data(samples);
-    const std::size_t total = static_cast<std::size_t>(rate) * 8u * frameBytes;
-    if (data.size() < total) data.append(total - data.size(), '\0');
+// language, well over a second after the story starts: the switch replaces
+// only a voice that is on (StoryRelocalize). The fixture writes its own
+// voice, an 8 s quiet tone in 16-bit PCM WAV (`hz` tells the languages apart),
+// so the test depends on no sound file the engine ships.
+void WriteFixtureVoice(const std::filesystem::path& destination, const double hz) {
+    constexpr std::uint32_t rate = 22050;
+    constexpr std::uint32_t frames = rate * 8u;
     std::string out;
     const auto u32 = [&out](std::uint32_t value) {
         for (int byte = 0; byte < 4; ++byte) out.push_back(static_cast<char>((value >> (8 * byte)) & 0xFFu));
@@ -105,10 +76,13 @@ void WriteLongVoice(const std::filesystem::path& source, const std::filesystem::
         out.push_back(static_cast<char>(value & 0xFFu));
         out.push_back(static_cast<char>(value >> 8));
     };
-    out += "RIFF"; u32(static_cast<std::uint32_t>(36 + data.size())); out += "WAVEfmt ";
-    u32(16); u16(1); u16(channels); u32(rate); u32(static_cast<std::uint32_t>(rate * frameBytes));
-    u16(static_cast<std::uint16_t>(frameBytes)); u16(16);
-    out += "data"; u32(static_cast<std::uint32_t>(data.size())); out += data;
+    out += "RIFF"; u32(36 + frames * 2u); out += "WAVEfmt ";
+    u32(16); u16(1); u16(1); u32(rate); u32(rate * 2u); u16(2); u16(16);
+    out += "data"; u32(frames * 2u);
+    for (std::uint32_t frame = 0; frame < frames; ++frame) {
+        const double phase = 6.283185307179586 * hz * static_cast<double>(frame) / static_cast<double>(rate);
+        u16(static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(std::sin(phase) * 2000.0))));
+    }
     Write(destination, out);
 }
 
@@ -408,8 +382,7 @@ private:
 void CreateProjectFixture(const std::filesystem::path& root,
                           const std::filesystem::path& contentRoot,
                           const std::filesystem::path& fontSource,
-                          const std::filesystem::path& imageSource,
-                          const std::filesystem::path& audioSource) {
+                          const std::filesystem::path& imageSource) {
     Copy(contentRoot / "UI/Title.pxui", root / "Content/UI/Title.pxui");
     Copy(contentRoot / "UI/HUD.pxui", root / "Content/UI/HUD.pxui");
     Copy(contentRoot / "UI/Gallery.pxui", root / "Content/UI/Gallery.pxui");
@@ -431,8 +404,8 @@ void CreateProjectFixture(const std::filesystem::path& root,
     Copy(imageSource, root / "Assets/Locales/ja-JP/opening.png");
     for (int index = 1; index <= 3; ++index)
         Copy(imageSource, root / ("Assets/phone-" + std::to_string(index) + ".png"));
-    WriteLongVoice(audioSource, root / "Assets/Locales/zh-TW/opening.wav");
-    WriteLongVoice(audioSource, root / "Assets/Locales/ja-JP/opening.wav");
+    WriteFixtureVoice(root / "Assets/Locales/zh-TW/opening.wav", 440.0);
+    WriteFixtureVoice(root / "Assets/Locales/ja-JP/opening.wav", 523.25);
 
     auto titleUi = nlohmann::json::parse(Read(root / "Content/UI/Title.pxui"));
     const std::string titleRootId = titleUi.at("rootId").get<std::string>();
@@ -771,8 +744,8 @@ px::sdk::PackageRequest PackageRequest(const std::filesystem::path& root,
 int main(int argc, char* argv[]) {
     px::test::Suite suite("PlayerCatalogNativeAcceptance");
     suite.Run("PackagedPlayerInputGalleryAndPersistence", [&] {
-        suite.Require(argc == 9,
-                      "test receives Player, Content root, font, image, audio fixture, "
+        suite.Require(argc == 8,
+                      "test receives Player, Content root, font, image, "
                       "node, prismatix CLI and journey paths");
         const std::filesystem::path player =
             std::filesystem::absolute(std::filesystem::path(argv[1]));
@@ -782,19 +755,15 @@ int main(int argc, char* argv[]) {
             std::filesystem::absolute(std::filesystem::path(argv[3]));
         const std::filesystem::path imageSource =
             std::filesystem::absolute(std::filesystem::path(argv[4]));
-        const std::filesystem::path audioSource =
-            std::filesystem::absolute(std::filesystem::path(argv[5]));
         suite.Require(std::filesystem::is_regular_file(player),
                       "built native Player exists");
         suite.Require(std::filesystem::is_regular_file(fontSource),
                       "native font fixture exists");
         suite.Require(std::filesystem::is_regular_file(imageSource),
                       "native Gallery image fixture exists");
-        suite.Require(std::filesystem::is_regular_file(audioSource),
-                      "native localized audio fixture exists");
-        g_driver.node = std::filesystem::path(argv[6]);
-        g_driver.cli = std::filesystem::absolute(std::filesystem::path(argv[7]));
-        g_driver.journey = std::filesystem::absolute(std::filesystem::path(argv[8]));
+        g_driver.node = std::filesystem::path(argv[5]);
+        g_driver.cli = std::filesystem::absolute(std::filesystem::path(argv[6]));
+        g_driver.journey = std::filesystem::absolute(std::filesystem::path(argv[7]));
         suite.Require(std::filesystem::is_regular_file(g_driver.cli),
                       "the prismatix CLI is built (npm run build in packages/cli)");
         suite.Require(std::filesystem::is_regular_file(g_driver.journey),
@@ -804,8 +773,7 @@ int main(int argc, char* argv[]) {
         g_driver.output = fixture.path / "JourneyOutput";
         const auto root = fixture.path / "Project";
         const auto output = fixture.path / "Build/Game";
-        CreateProjectFixture(root, contentRoot, fontSource, imageSource,
-                             audioSource);
+        CreateProjectFixture(root, contentRoot, fontSource, imageSource);
         const auto keys = px::io::GenerateOverlaySigningKeyPair();
         suite.Require(keys.has_value(), "publisher signing key can be generated");
         const auto privateKey = fixture.path / "publisher-private-key.txt";

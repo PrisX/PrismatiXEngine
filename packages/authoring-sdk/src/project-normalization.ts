@@ -630,6 +630,10 @@ function normalizeCharacterAuthoring(runtimeSource: ObjectValue,
       nextCharacter.aliases = [typeof descriptor.alias === "string" ? descriptor.alias
         : /[A-Za-z0-9]/u.test(stem) ? identifier(stem) : `character-${characterIndex + 1}`];
     }
+    // A repeated alias is written once. An alias may be the display name
+    // itself (小春 called 小春), the common case in a script without capitals.
+    if (Array.isArray(nextCharacter.aliases))
+      nextCharacter.aliases = [...new Set(nextCharacter.aliases)];
     if (Array.isArray(authored.expressions)) {
       nextCharacter.expressions = authored.expressions.map((value, index) => {
         const expression = object(value);

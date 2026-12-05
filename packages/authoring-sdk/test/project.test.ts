@@ -1892,4 +1892,16 @@ test("a Story variable read but never set is a warning", () => {
     links: [], groups: []}};
   assert.ok(!compile("Route: {route}\n[end]\n", {"Content/UI/Title.pxui": setByUi}).diagnostics
     .some((item) => item.code === "PXBUILD1141"));
+  // A list or table declared with items is read-only data: reading it is the point.
+  const constants = compile("[var 果物=[\"林檎\", \"梨\"]]\n[var 値段={\"林檎\": 100}]\n[var 今日=\"\"]\n" +
+    "[set 今日=pick(果物)]\n{今日}は{get(値段, 今日)}円。\n[for 一つ in 果物]\n{一つ}\n[endfor]\n[end]\n");
+  assert.ok(!constants.diagnostics.some((item) => item.code === "PXBUILD1141"), JSON.stringify(constants.diagnostics));
+  // Names in any script are reads in text too, also inside a function call.
+  assert.ok(compile("[var 名前=\"\"]\n{名前}さん、こんにちは。\n[end]\n").diagnostics
+    .some((item) => item.code === "PXBUILD1141" && /名前/u.test(item.message)));
+  assert.ok(compile("[var 所持品=[]]\n{count(所持品)}個。\n[end]\n").diagnostics
+    .some((item) => item.code === "PXBUILD1141" && /所持品/u.test(item.message)));
+  // An empty list nothing fills is still the forgotten-[set] case.
+  assert.ok(compile("[var 持ち物=[]]\n[for 一つ in 持ち物]\n{一つ}\n[endfor]\n[end]\n").diagnostics
+    .some((item) => item.code === "PXBUILD1141" && /持ち物/u.test(item.message)));
 });

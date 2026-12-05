@@ -94,10 +94,11 @@ affected.
   then goes to `*rain`.
 - **Text that starts with `- `**: inside a choice such a line would be the
   next option, so write the hyphen twice, as `[[` writes a `[`: `-- 3 is
-  the answer` shows `- 3 is the answer` (`--- ` shows `-- `). It means the
-  same outside a choice, so a line reads alike wherever it moves. A line
-  starting with `-` and no space (`-3度の朝`) or with `―` or `ー` is text as
-  it stands.
+  the answer` shows `- 3 is the answer` (`--- ` shows `-- `). Text that
+  starts with `->` is written `-->` the same way (`-->次へ` shows `->次へ`).
+  Both mean the same outside a choice and on a line continued with `\`, so a
+  line reads alike wherever it moves. A line starting with `-` and no space
+  (`-3度の朝`) or with `―` or `ー` is text as it stands.
 - Inside a subroutine an option's lines see its parameters and
   `[local]`s. A label cannot be among them (`PXSTORY1336`, nothing may
   jump into an option): put the label below `[endchoice]` and end the
@@ -1190,8 +1191,10 @@ or a wrong number of arguments is `PXSTORY1133` (`PXSTORY1254` in `[set]`).
 
 A variable a Story reads (in `[if]`, a choice `if=` or `{name}`) that no
 `[set]`, `[add]`, `[input]` or screen ever sets is the warning `PXBUILD1141`:
-it always keeps its starting value. Projects with extension scripts are not
-checked, since a script can set any variable.
+it always keeps its starting value. A list or table declared with items
+(`[var 果物=["林檎", "梨"]]`) and never changed is read-only data, so it is
+not warned about. Projects with extension scripts are not checked, since a
+script can set any variable.
 
 Use `session` for story state that belongs to a checkpoint; use `profile` intentionally for cross-session progression. Do not treat profile unlocks or preferences as ordinary rollback variables.
 

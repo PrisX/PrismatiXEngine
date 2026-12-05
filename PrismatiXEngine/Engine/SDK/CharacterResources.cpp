@@ -406,7 +406,7 @@ CharacterResourcesLoadResult LoadCharacterResources(
                                 [](const unsigned char character) {
                                     return character < 0x20;
                                 }) ||
-                    value == id || value == displayName ||
+                    value == id ||
                     !localAliases.insert(value).second) {
                     aliasesValid = false;
                     break;
@@ -415,7 +415,7 @@ CharacterResourcesLoadResult LoadCharacterResources(
             }
             if (!aliasesValid) {
                 Add(result, "PXCHAR1027",
-                    "aliases must be unique bounded text distinct from the UUID and displayName",
+                    "aliases must be unique bounded text distinct from the UUID",
                     source, id);
                 continue;
             }

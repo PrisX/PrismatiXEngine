@@ -84,3 +84,14 @@ test("evicts only memory, preserving immutable offline chunks", async () => {
   assert.equal(files.memoryBytes, 3);
   assert.equal(stored.size, 2);
 });
+
+test("the Web package's notices cover exactly the libraries the build fetched", async () => {
+  const {checkWebNoticeCoverage, webNoticeSources} = await import("./collect-web-notices.mjs");
+  const cache = new Map([...webNoticeSources.keys()].map((name) => [`${name}_SOURCE_DIR`, "x"]));
+  cache.set("PrismatiXEngine_SOURCE_DIR", "x");
+  checkWebNoticeCoverage(cache);
+  assert.throws(() => checkWebNoticeCoverage(new Map([...cache, ["newlib_SOURCE_DIR", "x"]])), /fetched newlib but/u);
+  const without = new Map(cache);
+  without.delete("SDL3_SOURCE_DIR");
+  assert.throws(() => checkWebNoticeCoverage(without), /notice for SDL3, which the Web build does not fetch/u);
+});

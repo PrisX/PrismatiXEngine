@@ -210,6 +210,19 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
     (void)m_viewModel.Write("dialogue.face", Variant(p.face));
     (void)m_viewModel.Write("dialogue.hasSpeaker", Variant(!p.speaker.empty() && !p.nvlMode));
     (void)m_viewModel.Write("dialogue.waiting", Variant(p.waiting));
+    // The click-wait mark right after the last glyph, on that line's
+    // baseline side, as commercial games place it; or where the HUD puts it.
+    if (m_waitGlyph) {
+        Vec2 offset{0.0f, 0.0f};
+        if (m_waitMarkAtLineEnd && p.waiting && !p.nvlMode)
+            if (const auto* rich = dynamic_cast<const RichTextLabel*>(m_dialogue))
+                if (const auto end = rich->TextEnd()) {
+                    const Rect at = m_waitGlyph->LayoutRect();
+                    offset = {end->x + std::max(2.0f, end->h * 0.12f) - at.x,
+                              end->y + end->h * 0.82f - at.h - at.y};
+                }
+        m_waitGlyph->SetTranslation(offset);
+    }
     (void)m_viewModel.Write("dialogue.choiceTimed", Variant(p.choiceTimed));
     (void)m_viewModel.Write("dialogue.choiceTimeLeft", Variant(static_cast<double>(p.choiceTimeLeft)));
     (void)m_viewModel.Write("dialogue.choiceTimePercent", Variant(static_cast<double>(p.choiceTimeLeft) * 100.0));
@@ -378,6 +391,37 @@ Status GalgameUI::ScrollBacklog(const int rows) {
     if (!list) return galgame::GalgameFailure("PXUI2805", "backlog.scroll needs the backlog's ListView named Entries");
     list->ScrollByRows(rows);
     return Status::Ok();
+}
+
+Status GalgameUI::ShowLicenses(std::vector<GalgameItem> lines) {
+    const Status installed = InstallTemplate(Screen::Licenses);
+    if (!installed) return installed;
+    auto* list = galgame::FindNamed<ListView>(m_context.Root(), "Entries");
+    if (!list) return galgame::GalgameFailure("PXUI2805", "Licenses template requires a ListView named Entries");
+    if (list->HasSource()) {
+        m_items.reset();
+        return Status::Ok();
+    }
+    m_items = std::make_shared<ItemSource>(std::move(lines), *this);
+    // Text reads from the left; each line takes focus, so arrow keys and a
+    // gamepad's stick walk the text and the list follows them.
+    // Reading size: 60% of the row (18 px in the stock screen's 30 px rows
+    // at 720 lines, 27 px at 1080), as the rows scale with the canvas.
+    const int size = std::max(14, static_cast<int>(std::lround(list->ItemExtent().y * 0.6)));
+    return list->SetSource(m_items, [size] {
+        auto line = std::make_unique<Button>();
+        line->SetHorizontalAlignment(HorizontalTextAlignment::Left);
+        // Running text, not a column of boxes: no fill or border, the
+        // reading size of a document, a faint wash on the focused line.
+        auto& style = line->StyleBinding();
+        style.localOverrides["background.color"] = StyleValue::Literal(Variant(Color{0, 0, 0, 0}));
+        style.localOverrides["border.width"] = StyleValue::Literal(Variant(0.0));
+        style.localOverrides["padding"] = StyleValue::Literal(Variant(Vec2{8.0f, 0.0f}));
+        style.localOverrideRevision += 1;
+        line->SetFontSize(size);
+        line->SetTextColor(Color{255, 255, 255, 214});
+        return line;
+    });
 }
 
 Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
@@ -568,15 +612,17 @@ Status GalgameUI::ShowSettings(const SettingsPresentation& s) {
     if (!installed) return installed;
     // The authored track represents the percentage printed beside it. Keep
     // pointer movement at one-percent steps and convert only at the host edge.
+    // label: the UI data the number beside the slider shows; shown: what one
+    // step of the track is worth there (text size: 2%).
     auto slider = [this](const char* name, double value, double maximum,
-                         const char* command, const char* label = nullptr) {
+                         const char* command, const char* label = nullptr, double shown = 1.0) {
         if (auto* control = galgame::FindNamed<Slider>(m_context.Root(), name)) {
             control->SetRange(0, 100, 1);
             control->SetValue(std::round(value * 100.0 / maximum));
-            control->SetOnChanged([this, command, label, maximum](double changed) {
+            control->SetOnChanged([this, command, label, maximum, shown](double changed) {
                 if (label)
                     (void)m_viewModel.Write(label, Variant(std::to_string(
-                        static_cast<int>(std::round(changed)))));
+                        static_cast<int>(std::round(changed * shown)))));
                 Emit(command, std::to_string(static_cast<int>(std::round(
                     changed * maximum / 100.0))));
             });
@@ -629,7 +675,9 @@ Status GalgameUI::ShowSettings(const SettingsPresentation& s) {
         full->SetChecked(s.fullscreen);
         full->SetOnToggled([this](bool value) { Emit("set.fullscreen.value", value ? "true" : "false"); });
     }
-    slider("TextScale", s.textScale * 100.0, 200, "set.textscale.value");
+    (void)m_viewModel.Write("settings.textScaleValue",
+                            Variant(std::to_string(static_cast<int>(std::round(s.textScale * 100.0)))));
+    slider("TextScale", s.textScale * 100.0, 200, "set.textscale.value", "settings.textScaleValue", 2.0);
     if (auto* value = galgame::FindNamed<CheckBox>(m_context.Root(), "HighContrast")) {
         value->SetChecked(s.highContrast);
         value->SetOnToggled(

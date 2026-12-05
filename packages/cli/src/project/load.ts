@@ -505,7 +505,15 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
    * PXSTORY1405 warning instead of failing (validate, dev and run --dev).
    * Anything that ships keeps the default and fails until they are written.
    */
-  provisionalStoryIds = development) {
+  provisionalStoryIds = development,
+  /**
+   * A missing background or character picture compiles to a labelled
+   * stand-in with a PXSTORY1160 warning instead of failing: dev, run --dev,
+   * and `build --artifact-only --placeholder-images` / `validate
+   * --placeholder-images` for an editor's Preview. Anything that ships keeps
+   * the default and fails.
+   */
+  placeholderImages = development) {
   const uiTypeRegistry = await loadUiRegistry(registryOverride, runtimeHint, packagerPath);
   // A UI registry named on its own sits in a Runtime build directory, beside
   // the input key registry that directory also exports.
@@ -560,7 +568,7 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
     // Playtests run before every translation has caught up with the Story.
     ...(development ? {untranslatedLocales: "default-locale" as const} : {}),
     // A picture not drawn yet is a labelled stand-in while writing; build and pack refuse it.
-    ...(development ? {missingImages: "placeholder" as const} : {}),
+    ...(placeholderImages ? {missingImages: "placeholder" as const} : {}),
     ...(provisionalStoryIds ? {unsyncedStoryIds: "provisional" as const} : {}),
     ...(uiTypeRegistry === undefined ? {} : {uiTypeRegistry}),
     ...(inputKeyRegistry === undefined ? {} : {inputKeyRegistry}),

@@ -825,7 +825,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       diagnostics.push(...validateInputKeyUsage(game, project.gameCatalog,
         input.inputKeyRegistry, input.documentSources?.[project.gameCatalog]));
     const routes = new Set(["title", "hud", "backlog", "save", "load",
-      "gallery", "settings", "video", ...Object.keys(project.uiEntryPoints)]);
+      "gallery", "settings", "video", "licenses", ...Object.keys(project.uiEntryPoints)]);
     for (const [index, action] of (game.inputActions ?? []).entries()) if (action.route !== undefined &&
         !routes.has(action.route))
       diagnostics.push(locatedIssue("PXBUILD1061", "Input action route is not registered by this project",
@@ -1491,7 +1491,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     const overrides = (presentationTransitions as Record<string, JsonValue>).routeOverrides;
     if (Array.isArray(overrides)) {
       const availableRoutes = new Set(["title", "hud", "backlog", "save", "load",
-        "gallery", "settings", "video", ...Object.keys(project.uiEntryPoints)]);
+        "gallery", "settings", "video", "licenses", ...Object.keys(project.uiEntryPoints)]);
       const seenPairs = new Set<string>();
       for (const [index, value] of overrides.entries()) {
         if (value === null || typeof value !== "object" || Array.isArray(value)) continue;
@@ -1519,7 +1519,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
   // game screen itself, and never the title as a right-click menu).
   const navigation = settings["player.navigation"];
   if (navigation !== null && typeof navigation === "object" && !Array.isArray(navigation)) {
-    const screens = new Set(["title", "backlog", "save", "load", "gallery", "settings",
+    const screens = new Set(["title", "backlog", "save", "load", "gallery", "settings", "licenses",
       ...Object.keys(project.uiEntryPoints)]);
     for (const name of ["hud", "game", "video"]) screens.delete(name);
     const keywords: Record<string, readonly string[]> = {

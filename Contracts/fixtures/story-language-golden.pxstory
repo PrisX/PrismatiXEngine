@@ -59,6 +59,17 @@ Press [[Enter]; {{名前} is text. [u]下線[/u] [s]取り消し[/s] [link=tips:
 *離れた
 離れたまま歩いた。{好感度}
 [end]
+*二つの問い
+[choice]
+- 晴れ
+- 雨
+[endchoice]
+[choice]
+- 傘
+- 帽子
+[endchoice]
+決めた。
+[end]
 *買った
 買った。
 [end]

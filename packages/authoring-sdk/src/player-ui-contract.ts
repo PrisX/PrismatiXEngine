@@ -25,6 +25,8 @@ const namedNodes: Readonly<Record<string, Readonly<Record<string, readonly strin
     ChapterNumber: ["SpriteText"], ChapterBanner: anyType, ChoiceList: anyType,
     Face: ["TextureRect"], NVLPanel: anyType, ADVPanel: anyType, MessageWindow: anyType,
     DockArea: anyType,
+    // The click-wait mark: moved to just after the line's last glyph (player.clickWaitMark).
+    WaitGlyph: anyType,
     // Story [input] types into this field (PlayerActions BeginTextInput).
     TextInput: ["LineEdit"],
   },
@@ -39,6 +41,7 @@ const namedNodes: Readonly<Record<string, Readonly<Record<string, readonly strin
   },
   gallery: {Items: ["GridView"]},
   backlog: {Entries: ["ListView"]},
+  licenses: {Entries: ["ListView"]},
   flowchart: {scenejumpButton: ["Button", "TextureButton"], FlowSelectedItem: labelTypes,
     FlowSelectedHeading: labelTypes, FlowSelectedDetails: labelTypes},
   music: {MusicVolume: ["Slider"]},
@@ -159,7 +162,7 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
     ...Array.from({length: 12}, (_, slot) => ["image", "title", "subtitle", "comment", "enabled"]
       .map((field) => `saveLoad.slot${slot}.${field}`)).flat(),
     ...["fullscreen", "windowed", "skipReadOnly", "skipAll", "masterValue", "bgmValue",
-      "seValue", "voiceValue", "textSpeedValue", "duckOn", "duckOff",
+      "seValue", "voiceValue", "textSpeedValue", "textScaleValue", "duckOn", "duckOff",
       "voiceCarryOn", "voiceCarryOff", "preview", "previewWaiting"].map((field) => `settings.${field}`),
     ...["visible", "save", "load", "overwrite"].map((field) => `saveLoad.confirm.${field}`),
     "saveLoad.error.visible", "notice.text",

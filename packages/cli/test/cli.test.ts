@@ -1008,6 +1008,51 @@ test("ids --external moves inline anchors to a sidecar without changing compiled
   assert.match(invalid.stderr, /PXSTORY1405/u);
 });
 
+test("a missing picture: validate errs, --placeholder-images warns, and an artifact built so never ships", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-cli-placeholder-"));
+  const value = {root, project: join(root, "prismatix.json")};
+  await write(value.project, JSON.stringify({name: "缺圖", id: "missing-picture", defaultLocale: "zh-TW",
+    resolution: {width: 1280, height: 720}, storyAssets: {bg: ["Assets/Backgrounds"]}}));
+  await mkdir(join(root, "Assets/Backgrounds"), {recursive: true});
+  await writeFile(join(root, "Assets/Backgrounds/street.png"), Buffer.from(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000" +
+    "1f15c4890000000d49444154789c6360f8cfc0f01f0005000201a5f6a1d40000000049454e44ae426082", "hex"));
+  await write(join(root, "Story/main.pxstory"), "[bg 不存在的背景]\n你好。\n[end]\n");
+  // validate is the check before a release: an error, as in pack.
+  const checked = run(["validate", value.project]);
+  assert.equal(checked.status, 1, checked.stderr);
+  assert.match(checked.stderr, /"severity":"error","code":"PXSTORY1160"/u);
+  // An editor's check and Preview ask for the stand-in, as dev draws it.
+  const lenient = run(["validate", value.project, "--placeholder-images"]);
+  assert.equal(lenient.status, 0, lenient.stderr);
+  assert.match(lenient.stderr, /"severity":"warning","code":"PXSTORY1160"/u);
+  assert.equal(run(["build", value.project, "--artifact-only", "--output", join(value.root, "strict-artifact")]).status, 1);
+  const preview = join(value.root, "preview-artifact");
+  const built = run(["build", value.project, "--artifact-only", "--placeholder-images", "--provisional-ids",
+    "--output", preview]);
+  assert.equal(built.status, 0, built.stderr);
+  assert.match(built.stderr, /PXSTORY1160/u);
+  assert.equal(existsSync(join(preview, "Runtime", "placeholder-images.json")), true);
+  const packed = run(["pack", value.project, "--artifact", preview, "--output", join(value.root, "preview-dist")]);
+  assert.equal(packed.status, 1);
+  assert.match(packed.stderr, /PXCLI115[01]/u);
+  // Without --provisional-ids the placeholder marker alone refuses it.
+  const onlyPictures = join(value.root, "pictures-artifact");
+  assert.equal(run(["build", value.project, "--artifact-only", "--placeholder-images", "--output", onlyPictures]).status, 0);
+  const refused = run(["pack", value.project, "--artifact", onlyPictures, "--output", join(value.root, "pictures-dist")]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /PXCLI1151/u);
+  const overlay = run(["create-overlay", "--base", onlyPictures, "--artifact", onlyPictures,
+    "--output", join(value.root, "pictures-overlay")]);
+  assert.equal(overlay.status, 1);
+  assert.match(overlay.stderr, /PXCLI1151/u);
+  // A distribution and a release never take it.
+  assert.equal(run(["build", value.project, "--placeholder-images"]).status, 2);
+  assert.notEqual(run(["pack", value.project, "--placeholder-images"]).status, 0);
+  assert.notEqual(run(["release", value.project, "--placeholder-images"]).status, 0);
+  await rm(value.root, {recursive: true, force: true});
+});
+
 test("ids --sync previews changes, backs up only sidecars, and preserves published ids", async () => {
   const value = await fixture();
   const sourcePath = join(value.root, "Story", "main.pxstory");

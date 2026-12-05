@@ -401,7 +401,7 @@ bool PlayerApp::RegisterRuntimeRoutes() {
         runtimeRoutes.insert(route);
     for (const std::string_view route :
          {"title", "hud", "backlog", "save", "load", "gallery",
-          "settings", "video"})
+          "settings", "video", "licenses"})
         runtimeRoutes.emplace(route);
     for (const auto& route : runtimeRoutes) {
         const Status registered = m_session->Routes().Register(route, [route]() {

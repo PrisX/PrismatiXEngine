@@ -55,6 +55,8 @@ export interface PlayerState {
   readonly splash?: {readonly index: number; readonly scene: string};
   readonly locales?: readonly string[];
   readonly audio?: {readonly music: string; readonly voice: string; readonly mainVolume: number;
+    /** Whether the music track is decoding, and how far it has played (sample frames). */
+    readonly musicPlaying?: boolean; readonly musicFrame?: number;
     /** showSound/hideSound plays, latest last; `after` is seconds since the control was shown. */
     readonly uiSounds?: readonly {readonly phase: "show" | "hide"; readonly path: string;
       readonly control: string; readonly after: number}[]};

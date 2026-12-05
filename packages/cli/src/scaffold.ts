@@ -1,3 +1,4 @@
+import {isStoryName, normalizeStoryName, storyNameHint} from "@prismatix/authoring-sdk";
 import {mkdir, readdir, readFile, writeFile} from "node:fs/promises";
 import {basename, extname, join, relative, sep} from "node:path";
 import {resolvePath as resolve} from "./cli/io.js";
@@ -13,7 +14,24 @@ export interface ScaffoldResult {
 }
 
 type Json = Record<string, unknown>;
-const identifier = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/u;
+/** Names Windows keeps for devices: a file Characters/con.pxcharacter cannot be made. */
+const deviceNames = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\..*)?$/iu;
+
+/**
+ * A scene id or character alias as Story writes it: a name in any language
+ * (story-names.ts in the Authoring SDK), read in NFKC like the compiler reads
+ * it. It also names a file, so the few names Windows reserves are refused.
+ */
+function storyNameArgument(what: string, value: string): string {
+  const name = normalizeStoryName(value);
+  if (!isStoryName(name)) {
+    const hint = storyNameHint(value, false);
+    throw new Error(`${what} must be a Story name (letters of any language, digits, _ . -): ${value}` +
+      (hint === undefined ? "" : `. ${hint}`));
+  }
+  if (deviceNames.test(name)) throw new Error(`${what} ${name} is a name Windows reserves for a device; choose another`);
+  return name;
+}
 const imageExtensions = new Set([".png", ".webp", ".jpg", ".jpeg", ".pxportrait"]);
 
 async function readObject(path: string): Promise<Json> {
@@ -46,18 +64,16 @@ const defaultStems = ["default", "normal", "neutral", "base", "idle"];
  * Registers a character whose expressions are the images in one folder, or
  * a character with no sprite (a narrator or the protagonist) without `from`.
  */
-export async function addCharacter(root: string, alias: string, options: {
+export async function addCharacter(root: string, written: string, options: {
   readonly from?: string; readonly name?: string;
 }): Promise<ScaffoldResult> {
-  if (!identifier.test(alias)) throw new Error(`Character alias must be an identifier: ${alias}`);
+  const alias = storyNameArgument("Character alias", written);
   const manifestPath = join(root, "prismatix.json");
   const manifest = await readObject(manifestPath);
   const characters = Array.isArray(manifest.characters) ? manifest.characters as Json[] : [];
-  // Without --name the display name is the alias capitalized: a character
-  // needs an alias besides its display name (PXCHAR1027).
+  // Without --name the display name is the alias capitalized (`kei` ->
+  // `Kei`), or the alias itself in a script without capitals (`小春`).
   const displayName = options.name ?? alias.charAt(0).toUpperCase() + alias.slice(1);
-  if (displayName === alias)
-    throw new Error(`Give ${alias} a display name with --name: it must differ from the alias`);
   const taken = characters.find((character) =>
     character.alias === alias || character.displayName === displayName);
   if (taken !== undefined)
@@ -118,10 +134,10 @@ async function singleStoryIndex(root: string, manifest: Json, chapter?: string):
 }
 
 /** Adds an empty scene to the story index for every supported locale. */
-export async function addScene(root: string, id: string, options: {
+export async function addScene(root: string, written: string, options: {
   readonly chapter?: string; readonly title?: string;
 }): Promise<ScaffoldResult> {
-  if (!identifier.test(id)) throw new Error(`Scene id must be an identifier: ${id}`);
+  const id = storyNameArgument("Scene id", written);
   const manifest = await readObject(join(root, "prismatix.json"));
   const indexPath = typeof manifest.storyIndex === "string" ? manifest.storyIndex : "Story/story.pxindex";
   const indexExisted = await exists(join(root, indexPath));

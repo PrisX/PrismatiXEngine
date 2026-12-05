@@ -77,6 +77,7 @@ std::vector<ActionDescriptor> BuiltInActionDescriptors() {
     add(Descriptor("gallery.open", "Open Gallery", "Navigation"));
     add(Descriptor("settings.open", "Open Settings", "Navigation"));
     add(Descriptor("backlog.open", "Open Backlog", "Navigation"));
+    add(Descriptor("licenses.open", "Open Licenses", "Navigation"));
     add(Descriptor("choice.select", "Select Choice", "Scenario",
                    {Argument("index", "Choice Index", VariantType::Integer)}));
     add(Descriptor("load.slot", "Load Slot", "Save",

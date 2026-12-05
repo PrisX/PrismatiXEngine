@@ -97,7 +97,9 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
   const locale = config.locale ?? (typeof manifest.defaultLocale === "string" ? manifest.defaultLocale : "en-US");
   const report = new ImportReport("renpy");
 
-  const all = await listTree(game);
+  // Links in the source game are not followed; the report lists them.
+  const links: string[] = [];
+  const all = await listTree(game, "", links);
   const read = async (path: string) => {
     try { return parseRpy(decodeScript(await readFile(join(game, ...path.split("/")))).text, path); }
     catch (error) { if (error instanceof RpySyntaxError) throw new ImportSourceError("Ren'Py", error.message); throw error; }
@@ -116,7 +118,7 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
     files.push({path, scene, nodes: await read(path)});
   }
 
-  const projectMedia = new ProjectMedia(project);
+  const projectMedia = new ProjectMedia(project, game);
   const media = new RenpyMedia(game, all.filter((path) => !/\.(?:rpy|rpyc|rpa|rpym|rpymc)$/iu.test(path)), config.assets, projectMedia);
   const table = new VariableTable();
   const characters = new Map<string, RenpyCharacter>();
@@ -192,6 +194,8 @@ export async function importRenpy(options: RenpyImportOptions): Promise<RenpyImp
   for (const name of first.everUsed) globals.add(name);
   table.freeze();
   await media.copyAll();
+  for (const link of [...links, ...projectMedia.skippedLinks])
+    report.approximate("source.link", "a link in the source game is not followed: copy the file it points to into the game folder if it belongs to the game", link);
   const storyAssets = await projectMedia.finish(manifest.storyAssets as StoryAssetRoots | undefined);
 
   // Translations: tl/<language>/ files, aligned with the source line by line.

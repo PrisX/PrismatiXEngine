@@ -744,6 +744,17 @@ int main() {
         const std::vector<int> picks{0, 1, px::vn::kChoiceTimedOut, 0, 0};
         assert(nested > 0 && vm.ReplayCompiledProgramAt(nested, picks) == px::vn::ProgramSeekStatus::Applied);
         assert(dialogue.State().fullText == "肩が触れた。少し照れた。" && *variables.GetValue("好感度")->TryGet<std::int64_t>() == 0);
+        // Two [choice] blocks with nothing between them are two menus, one
+        // after the other (they were one menu of four).
+        // (Story labels are "@name" in the linked program.)
+        assert(vm.RestartAtLabel("@二つの問い"));
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.Choices().size() == 2 &&
+               vm.Choices()[0].text == "晴れ" && vm.Choices()[1].text == "雨");
+        vm.SelectChoice(1);
+        assert(vm.State() == px::vn::VMState::WaitingChoice && vm.Choices().size() == 2 &&
+               vm.Choices()[0].text == "傘" && vm.Choices()[1].text == "帽子");
+        vm.SelectChoice(0);
+        assert(readOn(vm, dialogue) == std::vector<std::string>{"決めた。"});
         variables.SetTextLocale("");
         vm.SetDefaultTextSpeed(28);
     }

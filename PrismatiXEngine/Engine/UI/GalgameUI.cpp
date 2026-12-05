@@ -2,6 +2,8 @@
 // and actions, runtime state and the frame. What each screen shows (HUD,
 // backlog, saves, gallery, settings) is in GalgameUIScreens.cpp.
 #include "Engine/UI/GalgameUI.h"
+
+#include <SDL3/SDL_scancode.h>
 #include "Engine/UI/GalgameUIInternal.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/BuiltinUiPackage.h"
@@ -42,6 +44,7 @@ std::string_view ScreenId(const GalgameUI::Screen screen) {
         case GalgameUI::Screen::Gallery: return "gallery";
         case GalgameUI::Screen::Settings: return "settings";
         case GalgameUI::Screen::Video: return "video";
+        case GalgameUI::Screen::Licenses: return "licenses";
         case GalgameUI::Screen::Custom: return {};
     }
     return {};
@@ -50,7 +53,8 @@ std::optional<GalgameUI::Screen> ScreenFromId(const std::string_view id) {
     for (const auto screen : {GalgameUI::Screen::Title, GalgameUI::Screen::HUD,
                               GalgameUI::Screen::Backlog, GalgameUI::Screen::Save,
                               GalgameUI::Screen::Load, GalgameUI::Screen::Gallery,
-                              GalgameUI::Screen::Settings, GalgameUI::Screen::Video})
+                              GalgameUI::Screen::Settings, GalgameUI::Screen::Video,
+                              GalgameUI::Screen::Licenses})
         if (ScreenId(screen) == id) return screen;
     return std::nullopt;
 }
@@ -136,7 +140,7 @@ GalgameUI::GalgameUI() {
     (void)m_viewModel.Define("settings.voiceCarryOn", Variant(false), true);
     (void)m_viewModel.Define("settings.voiceCarryOff", Variant(true), true);
     for (const char* property : {"masterValue", "bgmValue", "seValue",
-                                 "voiceValue", "textSpeedValue"})
+                                 "voiceValue", "textSpeedValue", "textScaleValue"})
         (void)m_viewModel.Define(std::string("settings.") + property,
                                  Variant(std::string{}), true);
     for (const char* property : {"visible", "save", "load", "overwrite"})
@@ -712,6 +716,7 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
         }
         if (screen != Screen::HUD) {
             m_speaker = m_dialogue = m_nvlText = m_mode = m_chapterNotice = m_musicNotice = nullptr;
+            m_waitGlyph = nullptr;
             m_choices = nullptr;
             m_presentedChoices.clear();
             m_noticePanel = nullptr;
@@ -733,6 +738,7 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
         m_noticePanel = galgame::FindNamed<EdgeRevealContainer>(m_context.Root(), "NoticePanel");
         m_chapterNotice = galgame::FindNamed<Label>(m_context.Root(), "ChapterNotice");
         m_musicNotice = galgame::FindNamed<Label>(m_context.Root(), "MusicNotice");
+        m_waitGlyph = galgame::FindNamed<Control>(m_context.Root(), "WaitGlyph");
         m_messageWindow = galgame::FindNamed<Control>(m_context.Root(), "MessageWindow");
         m_choiceList = galgame::FindNamed<Control>(m_context.Root(), "ChoiceList");
         m_lastChapterTitle.clear();
@@ -832,6 +838,7 @@ Status GalgameUI::InstallCheckpointSurface(const Screen screen) {
         case Screen::Gallery: return ShowGallery({});
         case Screen::Settings: return ShowSettings({});
         case Screen::Video: return ShowVideoOverlay(false);
+        case Screen::Licenses: return ShowLicenses({});
         case Screen::Custom: break;
     }
     return galgame::GalgameFailure("PXUI2818", "UI checkpoint surface is unsupported");
@@ -1022,6 +1029,20 @@ void GalgameUI::PublishHover() {
 
 bool GalgameUI::Update(const Input& input, int width, int height, float deltaSeconds) {
     const diag::ScopedFramePhase profiled(diag::FramePhase::UiUpdate);
+    // The Licenses screen is running text: up and down (keys, d-pad, stick)
+    // scroll it a line, Page Up/Down and the shoulder-mapped focus keys a
+    // page; the wheel and touch drag scroll the list itself.
+    if (m_screen == Screen::Licenses)
+        if (auto* list = galgame::FindNamed<ListView>(m_context.Root(), "Entries")) {
+            const int page = std::max(1, static_cast<int>(list->LayoutRect().h /
+                                                          std::max(1.0f, list->ItemExtent().y)) - 1);
+            int rows = 0;
+            if (input.ActionPressed(InputAction::NavigateDown)) rows += 1;
+            if (input.ActionPressed(InputAction::NavigateUp)) rows -= 1;
+            if (input.KeyPressed(SDL_SCANCODE_PAGEDOWN) || input.ActionPressed(InputAction::FocusNext)) rows += page;
+            if (input.KeyPressed(SDL_SCANCODE_PAGEUP) || input.ActionPressed(InputAction::FocusPrevious)) rows -= page;
+            if (rows != 0) list->ScrollByRows(rows);
+        }
     const bool consumed = m_context.Update(input, width, height, deltaSeconds);
     if (m_revealedSlots && --m_revealFrames <= 0) {
         (void)m_viewModel.Write("saveLoad.slots", *std::exchange(m_revealedSlots, std::nullopt));

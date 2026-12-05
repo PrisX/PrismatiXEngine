@@ -280,8 +280,12 @@ export async function exportWeb(options: WebExportOptions) {
     if (!(await stat(video)).isFile()) throw new Error(`Video source is missing: ${video}`);
     videoSources.set(path, video);
   }
-  const inputs = [...await regularFiles(source)].filter(path => path.startsWith("Package/") ||
-    path.startsWith("Notices/") || ![".exe", ".dll", ".so", ".dylib", ".pdb", ".map"].includes(extname(path)));
+  // The native package's Notices/ describe its desktop libraries: the Web
+  // game carries the Web Player's notices instead (below), and keeps only
+  // the fonts' licences from the native set.
+  const inputs = [...await regularFiles(source)].filter(path => path.startsWith("Notices/")
+    ? path.startsWith("Notices/licenses/fonts/")
+    : path.startsWith("Package/") || ![".exe", ".dll", ".so", ".dylib", ".pdb", ".map"].includes(extname(path)));
   for (const archive of packageManifest.archives)
     if (!safePath(archive.file) || !inputs.includes(archive.file)) throw new Error(`Missing packaged archive: ${archive.file}`);
   return publishDirectory({output: options.output, projectRoot: options.projectRoot,
@@ -315,6 +319,22 @@ export async function exportWeb(options: WebExportOptions) {
     }
     const cache = join(options.projectRoot, ".prismatix", "web-video-cache");
     await mkdir(cache, {recursive: true});
+    // The Web Player's notices also go where the game's Licenses screen reads
+    // them (Notices/, Notices/licenses/<component>/ named by notice-map.json).
+    const packageOf = new Map(resolved.files);
+    const components = new Set<string>(["fonts"]);
+    for (const notice of resolved.notices) {
+      const from = packageOf.get(notice);
+      if (from === undefined || !notice.startsWith("Notices/")) continue;
+      const parts = notice.split("/");
+      const path = parts.length === 2 ? notice : `Notices/licenses/${parts.slice(1).join("/")}`;
+      if (parts.length > 2) components.add(parts[1]!);
+      await addFile(path, join(player, ...from.split("/")));
+    }
+    const noticeMap = join(cache, "notice-map.json");
+    await writeFile(noticeMap, `${JSON.stringify({format: "PrismatiXNoticeMap", schemaRevision: 1, libraries: {},
+      player: [...components].sort(), lgpl: ["FriBidi"]})}\n`);
+    await addFile("Notices/notice-map.json", noticeMap);
     for (const [path, video] of videoSources) {
       const key = createHash("sha256").update("prismatix-web-avc-aac-1\0")
         .update(await fingerprintFile(video)).digest("hex");
@@ -383,7 +403,9 @@ export async function exportWeb(options: WebExportOptions) {
     const serviceWorker = await readFile(join(staging, "sw.mjs"), "utf8");
     await writeFile(join(staging, "sw.mjs"), serviceWorker.replaceAll("__PRISMATIX_EXPORT_ID__", exportId));
     await writeFile(join(staging, "web-export.json"), JSON.stringify({...manifest, exportId}));
-    await writeFile(join(staging, "_headers"), "/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  X-Content-Type-Options: nosniff\n  Cache-Control: no-cache\n\n/*.wasm\n  Content-Type: application/wasm\n\n/_data/*\n  Cache-Control: public, max-age=31536000, immutable\n");
+    // Every matching rule applies and a header two rules set is joined, so
+    // `_data/` first drops the shell's no-cache (Cloudflare Pages' `!`).
+    await writeFile(join(staging, "_headers"), "/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  X-Content-Type-Options: nosniff\n  Cache-Control: no-cache\n\n/*.wasm\n  Content-Type: application/wasm\n\n/_data/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n");
     return {output: resolve(options.output), target: "web", renderer: resolved.renderer, gameId: manifest.gameId,
       files: files.length, videos: videoSources.size,
       bytes: files.reduce((sum, file) => sum + file.size, 0)};

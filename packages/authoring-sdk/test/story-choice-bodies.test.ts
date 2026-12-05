@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {applyStoryIdentityMap, compileStory, externalizeStoryIds, formatStory, formatStoryChoiceOption,
+import {applyStoryIdentityMap, compileStory, escapeStoryOptionText, externalizeStoryIds, formatStory, formatStoryChoiceOption,
   isStoryFormatted, parseStory, parseStoryCst, printStoryCst, renderStoryBlock, reparseStoryCst, stableSourceIdReport,
   storyCommandSchema, storyIndentationAfter, synchronizeStoryIdentityMap} from "../src/index.js";
 import type {GameDocument, RuntimeIrOperation, StoryChoiceBlock} from "../src/index.js";
@@ -66,6 +66,39 @@ test("an option's body runs when it is picked, then the story goes on after the 
   // A choice without bodies compiles as before: its options and nothing else.
   assert.deepEqual(flow(operations("[choice]\n- a\n- b -> x\n[endchoice]\n*x\n")),
     ["choiceOption a", "choiceOption x", "label x"]);
+});
+
+test("a choice ends at its [endchoice]: the next block is the next menu, whatever lies between", () => {
+  // The Player gathers options in a row up to a label of their own: a block
+  // right after another starts with one (`menu`), so it is a menu of its own.
+  const menus = (source: string): string[][] => {
+    const result: string[][] = [];
+    let current: string[] | undefined;
+    for (const {kind, arguments: args} of operations(source)) {
+      if (kind === "choiceOption") (current ??= (result.push([]), result.at(-1)!)).push(args.text ?? args.target ?? "");
+      else current = undefined;
+    }
+    return result;
+  };
+  for (const between of ["", "\n", "\n\n", "\n; 下一個問題\n"]) {
+    const source = `[choice]\n- 晴\n- 雨\n[endchoice]${between}\n[choice]\n- 傘\n- 帽子\n[endchoice]\n走吧。\n`;
+    assert.deepEqual(menus(source), [["晴", "雨"], ["傘", "帽子"]], JSON.stringify(between));
+    const labels = operations(source).filter(({kind}) => kind === "label");
+    assert.equal(labels.length, 1, "one hidden label starts the second menu");
+    assert.match(labels[0]!.arguments.target!, /^pxchoice\.[0-9a-f]+\.menu$/u);
+  }
+  // Two timed blocks in a row: each its own timer and default (PXSTORY1246 before).
+  const timed = compile("[choice duration=5s default=1]\n- 等\n- 走\n[endchoice]\n" +
+    "[choice duration=3s default=2]\n- 左\n- 右\n[endchoice]\n");
+  assert.equal(timed.valid, true, JSON.stringify(timed.diagnostics));
+  const options = timed.runtimeIr!.operations.filter(({kind}) => kind === "choiceOption");
+  assert.deepEqual(options.map(({arguments: args}) => [args.text, args.timeout !== undefined, args.timeoutOption]),
+    [["等", true, "1"], ["走", false, undefined], ["左", true, "2"], ["右", false, undefined]]);
+  // With bodies too: each block keeps its own options and bodies.
+  assert.deepEqual(menus("[choice]\n- 晴\n  好天氣。\n- 雨\n[endchoice]\n[choice]\n- 傘\n- 帽子\n  戴上。\n[endchoice]\n"),
+    [["晴", "雨"], ["傘", "帽子"]]);
+  // [choice] lines in a row outside blocks are still one menu.
+  assert.deepEqual(menus("[choice text=a goto=x]\n[choice text=b goto=x]\n*x\n"), [["a", "b"]]);
 });
 
 test("one mechanism: [set] lines under an option are its body", () => {
@@ -244,6 +277,25 @@ test("`-- text` is text starting with `- `; `-` without a space is text too", ()
   assert.deepEqual(flow(ops).filter((line) => line.startsWith("narration")),
     ["narration - 3 is the answer", "narration -- two dashes", "narration -3度の朝。", "narration - outside"]);
   assert.equal(flow(ops).filter((line) => line.startsWith("choiceOption")).length, 2);
+});
+
+test("the escape holds on continued lines, and `-->` is text starting with `->`", () => {
+  // In an option's lines, a `\` continuation starting with `- ` must be
+  // written `-- `; the Player shows `- ` (it showed the `-- `).
+  const ops = operations("[choice]\n- a\n  一行目\\\n  -- 二行目\n  -->次へ\n- b\n[endchoice]\n-->outside\\\n-->continued\n");
+  const texts = ops.filter(({kind}) => kind === "narration").map(({arguments: args}) => args.text);
+  assert.deepEqual(texts, ["一行目\n- 二行目", "->次へ", "->outside\n->continued"]);
+  assert.equal(ops.filter(({kind}) => kind === "choiceOption").length, 2, "neither line became an option");
+  // Writers escape what they put on any line, the way the parser reads it.
+  assert.equal(escapeStoryOptionText("->次へ"), "-->次へ");
+  assert.equal(escapeStoryOptionText("一\n- 二\n->三"), "一\n-- 二\n-->三");
+  assert.equal(escapeStoryOptionText("-3度"), "-3度");
+  for (const text of ["- a", "->b", "-- c", "一\n- 二"]) {
+    const line = escapeStoryOptionText(text).split("\n").join("\\\n");
+    const back = operations(`[choice]\n- x\n  ${line.split("\n").join("\n  ")}\n[endchoice]\n`)
+      .filter(({kind}) => kind === "narration").map(({arguments: args}) => args.text);
+    assert.deepEqual(back, [text], text);
+  }
 });
 
 test("formatStory indents bodies two spaces per level, keeps everything else, and changes no identity or program", () => {

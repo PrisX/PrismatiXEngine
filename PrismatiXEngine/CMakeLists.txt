@@ -143,6 +143,7 @@ add_library(PrismatiXSDK STATIC
     Engine/SDK/PackagerCommon.cpp
     Engine/SDK/PackagerEffects.cpp
     Engine/SDK/PackagerHints.cpp
+    Engine/SDK/PackagerNotices.cpp
     Engine/SDK/PackagerRequest.cpp
     Engine/SDK/PackagerValidation.cpp
     Engine/SDK/PackageBranding.cpp
@@ -761,19 +762,70 @@ install(FILES
     COMPONENT PrismatiXRuntime
 )
 install(FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Fonts/OFL-1.1.txt"
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/licenses/fonts
-    COMPONENT PrismatiXRuntime
-)
-install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/../docs/releases/delivery-contract.md"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/docs/releases
     COMPONENT PrismatiXRuntime
 )
-if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
-    # Windows redistributes the selected triplet's DLL set below. Collect that
-    # same installation's actual notices, including transitive dependencies;
-    # a hand-maintained OPTIONAL list silently omitted newly added libraries.
+if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+    # Windows: exactly the DLLs the Player, Packager and Preview host load
+    # (imports and delay-loads, through each other) and the notices of the
+    # code they carry, from cmake/PrismatiXRuntimeNotices.cmake. The build
+    # tree gets the same share/PrismatiX beside its executables' folder, so a
+    # pack from it writes the same Notices/ as one from an installed runtime.
+    file(READ "${PROJECT_SOURCE_DIR}/vcpkg-configuration.json" _PRISMATIX_VCPKG_CONFIGURATION)
+    string(JSON PRISMATIX_VCPKG_BASELINE GET "${_PRISMATIX_VCPKG_CONFIGURATION}" default-registry baseline)
+    get_filename_component(_PRISMATIX_LINKER_DIR "${CMAKE_LINKER}" DIRECTORY)
+    find_program(PRISMATIX_DUMPBIN dumpbin HINTS "${_PRISMATIX_LINKER_DIR}" REQUIRED)
+    # vcpkg ports compiled into the Player itself (no DLL of their own).
+    set(PRISMATIX_PLAYER_STATIC_PORTS libunibreak mbedtls nlohmann-json)
+    # Ports under the LGPL: shared libraries a player can replace (LGPL-SOURCE.txt).
+    set(PRISMATIX_LGPL_PORTS ffmpeg fribidi)
+    list(JOIN PRISMATIX_PLAYER_STATIC_PORTS "$<SEMICOLON>" _PRISMATIX_STATIC_ARG)
+    list(JOIN PRISMATIX_LGPL_PORTS "$<SEMICOLON>" _PRISMATIX_LGPL_ARG)
+    set(_PRISMATIX_NOTICE_ARGS
+        "-DPX_PLAYER_STATIC=${_PRISMATIX_STATIC_ARG}" "-DPX_LGPL_PORTS=${_PRISMATIX_LGPL_ARG}"
+        "-DPX_VCPKG_INSTALLED=${VCPKG_INSTALLED_DIR}" "-DPX_TRIPLET=${VCPKG_TARGET_TRIPLET}"
+        "-DPX_BASELINE=${PRISMATIX_VCPKG_BASELINE}" "-DPX_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+        "-DPX_QUICKJS_DIR=${quickjs_ng_SOURCE_DIR}" "-DPX_DUMPBIN=${PRISMATIX_DUMPBIN}")
+    set(_PRISMATIX_BUILD_SHARE "${PROJECT_BINARY_DIR}/share/PrismatiX")
+    add_custom_target(PrismatiXRuntimeNotices ALL
+        COMMAND ${CMAKE_COMMAND} ${_PRISMATIX_NOTICE_ARGS}
+            "-DPX_EXECUTABLES=$<TARGET_FILE:PrismatiXPlayer>$<SEMICOLON>$<TARGET_FILE:PrismatiXPackager>$<SEMICOLON>$<TARGET_FILE:PrismatiXPreviewHost>"
+            "-DPX_PLAYER=$<TARGET_FILE:PrismatiXPlayer>" "-DPX_SHARE=${_PRISMATIX_BUILD_SHARE}" "-DPX_BIN="
+            -P "${PROJECT_SOURCE_DIR}/cmake/PrismatiXRuntimeNotices.cmake"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+            "${PROJECT_SOURCE_DIR}/ASSET_PROVENANCE.json" "${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
+            "${_PRISMATIX_BUILD_SHARE}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PROJECT_SOURCE_DIR}/docs/releases/delivery-contract.md" "${_PRISMATIX_BUILD_SHARE}/docs/releases/delivery-contract.md"
+        DEPENDS "${PROJECT_SOURCE_DIR}/cmake/PrismatiXRuntimeNotices.cmake"
+        COMMENT "Collecting the runtime libraries' notices"
+        VERBATIM)
+    add_dependencies(PrismatiXRuntimeNotices PrismatiXPlayer PrismatiXPackager PrismatiXPreviewHost)
+    install(CODE "
+        set(PX_EXECUTABLES \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPlayer.exe;\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPackager.exe;\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPreviewHost.exe\")
+        set(PX_PLAYER \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/PrismatiXPlayer.exe\")
+        set(PX_SHARE \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/PrismatiX\")
+        set(PX_BIN \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+        set(PX_VCPKG_INSTALLED \"${VCPKG_INSTALLED_DIR}\")
+        set(PX_TRIPLET \"${VCPKG_TARGET_TRIPLET}\")
+        set(PX_BASELINE \"${PRISMATIX_VCPKG_BASELINE}\")
+        set(PX_SOURCE_DIR \"${PROJECT_SOURCE_DIR}\")
+        set(PX_QUICKJS_DIR \"${quickjs_ng_SOURCE_DIR}\")
+        set(PX_DUMPBIN \"${PRISMATIX_DUMPBIN}\")
+        set(PX_PLAYER_STATIC \"${PRISMATIX_PLAYER_STATIC_PORTS}\")
+        set(PX_LGPL_PORTS \"${PRISMATIX_LGPL_PORTS}\")
+        include(\"${PROJECT_SOURCE_DIR}/cmake/PrismatiXRuntimeNotices.cmake\")
+    " COMPONENT PrismatiXRuntime)
+elseif(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+    install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Fonts/OFL-1.1.txt"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/PrismatiX/licenses/fonts
+        COMPONENT PrismatiXRuntime
+    )
+    # Linux and macOS install their libraries through the runtime dependency
+    # set above; collect that installation's notices.
     file(GLOB _PRISMATIX_DEPENDENCY_NOTICES CONFIGURE_DEPENDS
         "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/*/copyright")
     foreach(_PRISMATIX_NOTICE IN LISTS _PRISMATIX_DEPENDENCY_NOTICES)
@@ -785,31 +837,34 @@ if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
             COMPONENT PrismatiXRuntime
         )
     endforeach()
-endif()
-# QuickJS-NG is fetched from the pinned source revision rather than vcpkg.
-file(GLOB _PRISMATIX_QUICKJS_NOTICES CONFIGURE_DEPENDS
-    "${quickjs_ng_SOURCE_DIR}/LICENSE*" "${quickjs_ng_SOURCE_DIR}/COPYING*")
-if(NOT _PRISMATIX_QUICKJS_NOTICES)
-    message(FATAL_ERROR "Pinned QuickJS-NG source has no LICENSE or COPYING notice")
-endif()
-install(FILES ${_PRISMATIX_QUICKJS_NOTICES}
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/PrismatiX/licenses/quickjs-ng"
-    COMPONENT PrismatiXRuntime)
-if(WIN32 AND DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
-    install(DIRECTORY
-        "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin/"
-        DESTINATION ${CMAKE_INSTALL_BINDIR}
-        CONFIGURATIONS Debug
-        COMPONENT PrismatiXRuntime
-        FILES_MATCHING PATTERN "*.dll"
-    )
-    install(DIRECTORY
-        "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/"
-        DESTINATION ${CMAKE_INSTALL_BINDIR}
-        CONFIGURATIONS Release RelWithDebInfo MinSizeRel
-        COMPONENT PrismatiXRuntime
-        FILES_MATCHING PATTERN "*.dll"
-    )
+    file(GLOB _PRISMATIX_QUICKJS_NOTICES CONFIGURE_DEPENDS
+        "${quickjs_ng_SOURCE_DIR}/LICENSE*" "${quickjs_ng_SOURCE_DIR}/COPYING*")
+    install(FILES ${_PRISMATIX_QUICKJS_NOTICES}
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/PrismatiX/licenses/quickjs-ng"
+        COMPONENT PrismatiXRuntime)
+    # The build tree's share/PrismatiX, as installed, so a pack from it has
+    # its Notices/ too (the Packager refuses a release without them).
+    set(_PRISMATIX_BUILD_SHARE "${PROJECT_BINARY_DIR}/share/PrismatiX")
+    set(_PRISMATIX_STAGE_COMMANDS
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+            "${PROJECT_SOURCE_DIR}/ASSET_PROVENANCE.json" "${CMAKE_CURRENT_BINARY_DIR}/release-inventory.json"
+            "${_PRISMATIX_BUILD_SHARE}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PROJECT_SOURCE_DIR}/Resources/Fonts/OFL-1.1.txt" "${_PRISMATIX_BUILD_SHARE}/licenses/fonts/OFL-1.1.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_PRISMATIX_QUICKJS_NOTICES}
+            "${_PRISMATIX_BUILD_SHARE}/licenses/quickjs-ng")
+    foreach(_PRISMATIX_NOTICE IN LISTS _PRISMATIX_DEPENDENCY_NOTICES)
+        get_filename_component(_PRISMATIX_NOTICE_DIRECTORY "${_PRISMATIX_NOTICE}" DIRECTORY)
+        get_filename_component(_PRISMATIX_NOTICE_PACKAGE "${_PRISMATIX_NOTICE_DIRECTORY}" NAME)
+        list(APPEND _PRISMATIX_STAGE_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${_PRISMATIX_NOTICE}" "${_PRISMATIX_BUILD_SHARE}/licenses/${_PRISMATIX_NOTICE_PACKAGE}/copyright")
+    endforeach()
+    add_custom_target(PrismatiXRuntimeNotices ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_PRISMATIX_BUILD_SHARE}/licenses/quickjs-ng"
+        ${_PRISMATIX_STAGE_COMMANDS}
+        COMMENT "Staging the runtime's notices in the build tree"
+        VERBATIM)
 endif()
 endif()  # NOT ANDROID AND NOT IOS
 endif()
@@ -1067,6 +1122,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     # test libraries, which a game must not ship.
                     PRISMATIX_TEST_PLAYER_EXECUTABLE="$<TARGET_FILE:PrismatiXPlayer>"
         DEPENDS PrismatiXPlayer)
+    # Packs with the build tree's share/PrismatiX (its Notices/ source).
+    if(TARGET PrismatiXRuntimeNotices)
+        add_dependencies(PrismatiXPackagerTests PrismatiXRuntimeNotices)
+    endif()
     # The one case that draws: a packaged custom effect on an SDL_GPU device.
     # Headless runs of the entry above skip its drawing half.
     add_test(NAME PrismatiX.SDK.PackagerContract.CustomEffectRender
@@ -1202,7 +1261,6 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
              ${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/MultiLocaleVN/Content
              ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Fonts/NotoSansTC-Bold.ttf
              ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Branding/PrismatiXEngine_Logo.png
-             ${CMAKE_CURRENT_SOURCE_DIR}/../Resources/Branding/logo.wav
              "${PRISMATIX_NODE_EXECUTABLE}"
              ${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js
              ${CMAKE_CURRENT_SOURCE_DIR}/Tests/journeys/catalog.mjs)

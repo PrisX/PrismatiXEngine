@@ -1,4 +1,5 @@
 #include "Engine/SDK/PackagerInternal.h"
+#include "Engine/SDK/PackagerNotices.h"
 
 // Planning and running a package request: inputs, save identity, the
 // package manifest and content index, the runtime and the distribution layout.
@@ -687,72 +688,26 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
         return Fail(request, eventSink, "PXPKG1306", "The Player and runtime libraries could not be identified");
     }
 
-    // Installed runtime bundles carry a versioned notice inventory. Keep the
-    // Packager usable from a contributor build tree (where the share directory
-    // is absent), but copy the complete inventory into every retail package
-    // created from an installed runtime.
+    // Every distribution carries Notices/: the runtime's notices
+    // (share/PrismatiX beside the Player's folder; the build tree stages the
+    // same) for exactly the libraries it ships (PackagerNotices.cpp). Only a
+    // development run's loose package may go without.
     const auto runtimeShare = request.playerExecutable.parent_path().parent_path() /
                               "share/PrismatiX";
     error.clear();
-    const bool runtimeShareExists = std::filesystem::exists(runtimeShare, error);
+    const bool runtimeShareExists = std::filesystem::exists(runtimeShare, error) && !error &&
+                                    std::filesystem::is_directory(runtimeShare, error);
     if (error) {
         return Fail(request, eventSink, "PXPKG1319",
                     "Runtime release inventory could not be inspected", true);
     }
-    if (runtimeShareExists &&
-        std::filesystem::is_directory(runtimeShare, error)) {
-        const auto notices = staging / "Notices";
-        std::filesystem::create_directories(notices, error);
-        if (error) {
-            return Fail(request, eventSink, "PXPKG1319",
-                        "Release notice directory could not be created", true);
-        }
-        for (const auto& name : {"LICENSE", "THIRD_PARTY_NOTICES.md",
-                                 "ASSET_PROVENANCE.json",
-                                 "release-inventory.json"}) {
-            const auto source = runtimeShare / name;
-            error.clear();
-            if (std::filesystem::is_regular_file(source, error)) {
-                std::filesystem::copy_file(
-                    source, notices / name,
-                    std::filesystem::copy_options::overwrite_existing, error);
-                if (error) {
-                    return Fail(request, eventSink, "PXPKG1319",
-                                std::string("Release notice could not be copied: ") +
-                                    name,
-                                true);
-                }
-            }
-        }
-        for (const auto& directory : {"licenses", "docs/releases"}) {
-            const auto source = runtimeShare / directory;
-            error.clear();
-            if (std::filesystem::is_directory(source, error)) {
-                const auto destination = notices / directory;
-                std::filesystem::create_directories(destination.parent_path(),
-                                                    error);
-                if (error) {
-                    return Fail(request, eventSink, "PXPKG1319",
-                                std::string("Release inventory directory could not be created: ") +
-                                    directory,
-                                true);
-                }
-                std::filesystem::copy(
-                    source, destination,
-                    std::filesystem::copy_options::recursive |
-                        std::filesystem::copy_options::overwrite_existing,
-                    error);
-                if (error) {
-                    return Fail(request, eventSink, "PXPKG1319",
-                                std::string("Release inventory could not be copied: ") +
-                                    directory,
-                                true);
-                }
-            }
-        }
-    } else if (error || runtimeShareExists) {
-        return Fail(request, eventSink, "PXPKG1319",
-                    "Runtime release inventory could not be inspected", true);
+    if (runtimeShareExists) {
+        const auto copied = detail::CopyPackageNotices(runtimeShare, staging / "Notices", libraries);
+        if (!copied.Valid()) return Fail(request, eventSink, copied.code, copied.message);
+    } else if (!request.looseContent) {
+        return Fail(request, eventSink, "PXPKG1331",
+                    "The Player has no licence notices beside it (share/PrismatiX), so the game "
+                    "would ship without its Notices/ folder");
     }
 
     const std::string manifest = detail::SerializePackageManifest(

@@ -1,7 +1,7 @@
 // `prismatix validate`: checks the whole project. It writes nothing but the
 // local Story cache under .prismatix/cache, which later checks and builds reuse.
 import {ENGINE_VERSION} from "@prismatix/authoring-sdk";
-import {diagnostic, printDiagnostics, storyProgressReporter} from "../cli/diagnostics.js";
+import {diagnostic, errorHint, printDiagnostics, storyProgressReporter} from "../cli/diagnostics.js";
 import {invocation, writeStdout} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {type BuildTarget, platformFindings, resolveNativeUserFiles} from "../extension-native.js";
@@ -20,9 +20,11 @@ export async function validateCommand(options: Options): Promise<number> {
     // Lines without a saved ID yet are a warning here; pack and release
     // still require them (prismatix ids --sync --write). --strict-ids makes
     // them the error pack reports, for CI.
+    // A missing picture is an error here, as in pack: validate is the check
+    // before a release. --placeholder-images makes it the warning dev gives.
     const result = await compileLoaded(loaded, undefined, options.values.get("ui-registry"),
       options.values.get("runtime"), undefined, storyProgressReporter(), storyCache, false,
-      !options.flags.has("strict-ids"));
+      !options.flags.has("strict-ids"), options.flags.has("placeholder-images"));
     await saveStoryCompilationCache(loaded.root, storyCache);
     // --target checks the extensions against a build target, as pack does.
     const target = options.values.get("target");
@@ -56,7 +58,7 @@ export async function validateCommand(options: Options): Promise<number> {
       "PXCLI1001",
       "Project could not be loaded",
       options.positional[0],
-      error instanceof Error ? (error.stack ?? String(error)) : String(error),
+      errorHint(error),
     )]);
     return 1;
   }

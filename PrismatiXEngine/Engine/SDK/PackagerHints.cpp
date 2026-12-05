@@ -61,6 +61,12 @@ std::string_view PackagerHint(const std::string_view code) {
         case 1270: return "Point distribution.icon at a .ico or .png file in the project.";
         case 1271: return "Replace the damaged font named here with a fresh copy of the file.";
         case 1306: case 1309: case 1310: case 1319: return kHintRuntime;
+        case 1330:
+            return "The runtime's notices do not cover a library it ships: reinstall the PrismatiX runtime "
+                   "(prismatix doctor says how), or rebuild it so cmake/PrismatiXRuntimeNotices.cmake maps it.";
+        case 1331:
+            return "Pack with an installed PrismatiX runtime (prismatix doctor finds it), or build the engine's "
+                   "PrismatiXRuntimeNotices target so its build tree has share/PrismatiX.";
         case 1300: case 1314: return "Packing was stopped; start it again when you are ready.";
         default: break;
     }

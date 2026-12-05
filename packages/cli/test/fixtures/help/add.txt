@@ -11,7 +11,7 @@ Usage
   character: normal.png (or default/neutral) becomes the default expression; without --from the
   character has no sprite. scene: writes the scene for every locale and lists it in the story index
   (a project with a single Story file gets Story/story.pxindex, with that story as its first scene).
-  fonts: gives every supported language its own font (Noto Sans TC, SC or JP) in Content/Fonts and
+  fonts: gives every supported language its own font (Noto Sans TC, SC, JP or KR) in Content/Fonts and
   first in its fontChain; run it after adding a language.
   platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
   version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;

@@ -3899,6 +3899,12 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             },
             "type": "object"
           },
+          "player.clickWaitMark": {
+            "enum": [
+              "lineEnd",
+              "corner"
+            ]
+          },
           "player.confirmations": {
             "additionalProperties": {
               "additionalProperties": false,

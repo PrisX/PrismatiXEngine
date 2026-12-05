@@ -429,6 +429,31 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
     const std::string font = widgets::ControlFont(FontPath(), style.font);
     // A typewriter still in the plain start of a styled line lays it out as
     // the styled line it becomes, so nothing moves when the styles begin.
+    // The end of the shown text (its last glyph's box), measured again only
+    // when the text, its size or the box changes.
+    if (m_vertical || Text().empty()) {
+        m_textEnd.reset();
+        m_textEndKey.clear();
+    } else {
+        const Rect area = LayoutRect();
+        std::string key = Text();
+        key += '\0' + font + '\0' + std::to_string(baseSize) + '\0' + std::to_string(area.w) + '\0' +
+               std::to_string(area.x) + '\0' + std::to_string(area.y) + (Wrap() ? "w" : "");
+        if (key != m_textEndKey) {
+            m_textEndKey = std::move(key);
+            m_textEnd.reset();
+            const auto styleRuns = widgets::RunsOver(m_runs, Text().size());
+            const auto runs = widgets::FontRuns(styleRuns, font, baseSize);
+            const int wrapWidth = Wrap() ? std::max(1, static_cast<int>(std::floor(area.w))) : 0;
+            const auto measured = renderer.LayoutTextRuns(Text(), runs, wrapWidth);
+            for (auto cluster = measured.Clusters().rbegin(); cluster != measured.Clusters().rend(); ++cluster)
+                if (cluster->bounds.w > 0.0f) {
+                    m_textEnd = Rect{area.x + cluster->bounds.x + cluster->bounds.w, area.y + cluster->bounds.y,
+                                     0.0f, cluster->bounds.h};
+                    break;
+                }
+        }
+    }
     const std::string& reference = LayoutReference();
     const bool typingStyled = !m_vertical && !m_referenceRuns.empty() &&
                               reference.size() > Text().size() &&
@@ -559,7 +584,11 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
             const float width = clusters[last].bounds.x + clusters[last].bounds.w - head.bounds.x;
             const float left = origin.x + shiftOf(head.line) + head.bounds.x;
             const bool hoveredLink = !styleRuns[run].style.link.empty() && styleRuns[run].style.link == m_hoveredLink;
-            Color color = styleRuns[run].style.color.value_or(baseColor);
+            // A link without a [color] of its own reads as a link: a light
+            // blue (5.4:1 on the stock message window over a white picture,
+            // AA) besides its underline, keeping the line's opacity.
+            Color color = styleRuns[run].style.color.value_or(
+                styleRuns[run].style.link.empty() ? baseColor : Color{140, 200, 255, baseColor.a});
             // A link under the pointer lights up toward white.
             if (hoveredLink)
                 color = {static_cast<std::uint8_t>(color.r + (255 - color.r) / 2),

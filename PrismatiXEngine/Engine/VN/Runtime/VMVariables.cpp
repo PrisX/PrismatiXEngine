@@ -114,22 +114,42 @@ void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
         calculated && calculated->Is(operand::kInTyped)) {
         // [list.add x item] is listAdd(x, item) assigned to x: append in
         // place rather than copy the list each time (10,000 adds took 2.3 s).
+        // The item is evaluated exactly once, so a pick() or random() in it
+        // draws once whichever path stores it.
+        std::optional<Expression> evaluatedOnce;
         if (const Expression* compiled = ops.ExpressionOf(K::expression);
             compiled && compiled->kind == ExpressionKind::Call && compiled->variable == "listAdd" &&
             compiled->arguments.size() == 2 && compiled->arguments[0] &&
             compiled->arguments[0]->kind == ExpressionKind::Variable &&
             compiled->arguments[0]->variable == name && compiled->arguments[1]) {
             auto item = m_vars.Evaluate(*compiled->arguments[1], ExpressionContext());
-            if (item && (item.Value().TryGet<std::string>() || item.Value().TryGet<std::int64_t>() ||
-                         item.Value().TryGet<double>()) &&
-                m_vars.AppendToList(name, item.TakeValue(), 10'000))
+            if (item) {
+                Value value = item.TakeValue();
+                if ((value.TryGet<std::string>() || value.TryGet<std::int64_t>() ||
+                     value.TryGet<double>()) &&
+                    m_vars.AppendToList(name, std::move(value), 10'000))
+                    return;
+                // Not a list, a full one or an item a list cannot hold: the
+                // general path below reports it, with the item as evaluated.
+                evaluatedOnce = Expression::Call(
+                    "listAdd", {Expression::Variable(name), Expression::Literal(std::move(value))});
+            } else {
+                const std::string problem = item.Diagnostics().empty()
+                                                ? "the expression is invalid"
+                                                : item.Diagnostics().front().message;
+                diag::Diagnostic diagnostic{.severity = diag::Severity::Error,
+                                            .code = "PXVM7603",
+                                            .category = "VN.Runtime",
+                                            .message = "[set] left " + name + " unchanged: " + problem};
+                ApplyDiagnosticSource(diagnostic, cmd);
+                diag::Emit(std::move(diagnostic));
                 return;
-            // Not a list, a full one or an item a list cannot hold: the
-            // general path below reports it as before.
+            }
         }
         // Story [set x = a + b]. A failure (division by zero, a value the
         // variable cannot hold) leaves the variable as it was.
         auto result = [&]() -> Result<Value> {
+            if (evaluatedOnce) return m_vars.Evaluate(*evaluatedOnce, ExpressionContext());
             if (const Expression* compiled = ops.ExpressionOf(K::expression))
                 return m_vars.Evaluate(*compiled, ExpressionContext());
             // It did not parse when linked: parse again for the diagnostics.

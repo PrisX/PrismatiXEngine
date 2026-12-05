@@ -42,7 +42,7 @@ import {
   releaseLineageFile, saveMigrationHint,
 } from "../release-lineage.js";
 import {discoverRuntimeBundle, discoverRuntimeTool, RuntimeDiscoveryFailure} from "../runtime-discovery.js";
-import {buildProject, provisionalIdsMarker, transcodeToolFor} from "./build.js";
+import {buildProject, placeholderImagesMarker, provisionalIdsMarker, transcodeToolFor} from "./build.js";
 import {object, pathWithin, projectFile, readJson} from "./common.js";
 import {
   discoveryDiagnostic, failedPackageDiagnostics, packageEvents, packageOutputObserver, PackagerFailure,
@@ -175,6 +175,21 @@ export interface PrebuiltArtifact {
   readonly protectedPaths: readonly string[];
 }
 
+/**
+ * Whether a player can reach the Licenses screen: the stock title or
+ * settings (both have the button) is in use, or one of the project's own
+ * screens names the licenses.open action.
+ */
+export async function licensesReachable(artifactRoot: string,
+  project: {readonly uiEntryPoints: Readonly<Record<string, string>>}): Promise<boolean> {
+  if (project.uiEntryPoints.title === undefined || project.uiEntryPoints.settings === undefined) return true;
+  for (const scene of Object.values(project.uiEntryPoints)) {
+    const text = await readFile(projectFile(artifactRoot, scene), "utf8").catch(() => "");
+    if (text.includes("\"licenses.open\"")) return true;
+  }
+  return false;
+}
+
 export async function packProject(options: Options, settings: {
   /** A local development pack (`run --dev`): never records release lineage in the project. */
   readonly development?: boolean;
@@ -297,6 +312,11 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
         throw new PackagerFailure([diagnostic("PXCLI1150",
           "This artifact was built with --provisional-ids: some Story lines have temporary save IDs",
           artifactRoot, "Run prismatix ids --sync --write, then build the artifact again without --provisional-ids")]);
+      // Nor does one whose missing pictures are stand-ins.
+      if (existsSync(projectFile(artifactRoot, placeholderImagesMarker)))
+        throw new PackagerFailure([diagnostic("PXCLI1151",
+          "This artifact was built with --placeholder-images: missing pictures are stand-ins",
+          artifactRoot, "Add the missing pictures, then build the artifact again without --placeholder-images")]);
       const validated = validateDocument<ProjectDocument>("project",
         await readJson(projectFile(artifactRoot, "project.pxproject")),
         "project.pxproject");
@@ -341,6 +361,13 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
     const migrationHint = saveMigrationHint(project, releaseLineage);
     if (migrationHint !== undefined)
       progress({severity: "information", code: "PXCLI1223", message: migrationHint});
+    // Players find the licences the game ships (its Notices/ folder) on the
+    // Licenses screen: from the stock title or settings, or a screen of the
+    // project's own that opens it (actions.screen.licenses).
+    if (settings.development !== true && !await licensesReachable(artifactRoot, project))
+      progress({severity: "warning", code: "PXCLI1229",
+        message: "Warning: no screen opens the Licenses screen (licenses.open): players cannot read the licences " +
+          "the game ships. Add a button with action={actions.screen.licenses} to your title or settings screen"});
     const recordLineage = async () => {
       if (settings.development === true) return;
       const packed = await distributionLineage(output, project.id);

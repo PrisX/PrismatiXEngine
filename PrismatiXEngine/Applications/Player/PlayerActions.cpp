@@ -447,6 +447,12 @@ void PlayerApp::ActivateTextLink(const std::string& target) {
         else PX_LOG_WARN("Player: [link=action:{}] names no Player action", value);
     } else if (kind == "tips" && m_boot.routeScenes.contains("tips")) {
         OpenScreen("tips");
+    } else if (kind == "tips") {
+        // While writing (a development run), say why nothing opened; a
+        // released game stays quiet, as an extension may handle the link.
+        PX_LOG_WARN("Player: [link=tips:{}] has no tips screen; add a tips route to uiEntryPoints", value);
+        if (m_dev)
+            m_ui.ShowNotice("[dev] [link=tips:" + value + "]: no tips screen (uiEntryPoints.tips)");
     }
 }
 
@@ -575,7 +581,7 @@ PlayerApp::ActionHandlers() {
             app.OpenScreen("load");
         });
         for (const std::string_view route :
-             {"settings", "backlog", "gallery", "extra", "replay", "music", "flowchart"}) {
+             {"settings", "backlog", "gallery", "extra", "replay", "music", "flowchart", "licenses"}) {
             // The id outlives the map: these are literals in kPlayerActions.
             const auto* spec = ui::FindPlayerAction(std::string(route) + ".open");
             on(spec->id, [](PlayerApp& app, A action) {

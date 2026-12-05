@@ -250,6 +250,8 @@ void PlayerApp::PresentRoute(const std::string& route,
     else if (target == "settings") (void)present(m_ui.ShowSettings(SettingsUI()));
     else if (target == "backlog")
         (void)present(m_ui.ShowBacklog(BacklogEntries(), BacklogItems()));
+    else if (target == "licenses")
+        (void)present(m_ui.ShowLicenses(LicenseLines()));
     else if (target == "title") {
         const bool fromBootSplash = m_appState == AppState::BootSplash;
         m_appState = AppState::Title;

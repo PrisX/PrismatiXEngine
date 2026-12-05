@@ -886,12 +886,90 @@
     },
     {
       "arguments": {
+        "target": "二つの問い"
+      },
+      "kind": "label",
+      "operationId": "op-29cf374220290b5e",
+      "sourceId": "story-8efbd1ebf93bc0b3",
+      "sourceLine": 65,
+      "text": "*二つの問い"
+    },
+    {
+      "arguments": {
+        "text": "晴れ"
+      },
+      "kind": "choiceOption",
+      "operationId": "op-151dab6c666ce6d7",
+      "sourceId": "story-e54fbc9fde5a1abc",
+      "sourceLine": 67,
+      "text": "晴れ"
+    },
+    {
+      "arguments": {
+        "text": "雨"
+      },
+      "kind": "choiceOption",
+      "operationId": "op-98a9dc8a6e426472",
+      "sourceId": "story-330ecd88687978ac",
+      "sourceLine": 68,
+      "text": "雨"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.7ad8a4c2b2f1f13a.menu"
+      },
+      "kind": "label",
+      "operationId": "op-a273f84d9ee02d30",
+      "sourceId": "story-ca2cf8ba71f3672c/choice-menu",
+      "sourceLine": 71,
+      "text": "- 傘"
+    },
+    {
+      "arguments": {
+        "text": "傘"
+      },
+      "kind": "choiceOption",
+      "operationId": "op-07f57f9271995696",
+      "sourceId": "story-ca2cf8ba71f3672c",
+      "sourceLine": 71,
+      "text": "傘"
+    },
+    {
+      "arguments": {
+        "text": "帽子"
+      },
+      "kind": "choiceOption",
+      "operationId": "op-0b1916f6d147cd28",
+      "sourceId": "story-cef29f59ffe76266",
+      "sourceLine": 72,
+      "text": "帽子"
+    },
+    {
+      "arguments": {
+        "text": "決めた。"
+      },
+      "kind": "narration",
+      "operationId": "op-8454c5516cda2316",
+      "sourceId": "story-9ffc319a2d1d6c18",
+      "sourceLine": 74,
+      "text": "決めた。"
+    },
+    {
+      "arguments": {},
+      "kind": "endStory",
+      "operationId": "op-c283b3e2f667daf0",
+      "sourceId": "story-a72308bf0215ccfb",
+      "sourceLine": 75,
+      "text": "[end]"
+    },
+    {
+      "arguments": {
         "target": "買った"
       },
       "kind": "label",
-      "operationId": "op-e915e4bfcb785919",
-      "sourceId": "story-7c143decd825af37",
-      "sourceLine": 65,
+      "operationId": "op-2fddfaa97e589c1b",
+      "sourceId": "story-1fd4475202beebab",
+      "sourceLine": 76,
       "text": "*買った"
     },
     {
@@ -899,17 +977,17 @@
         "text": "買った。"
       },
       "kind": "narration",
-      "operationId": "op-8c89c67213f85130",
-      "sourceId": "story-fc11f4087fc5a833",
-      "sourceLine": 66,
+      "operationId": "op-1196de6afbc4dde6",
+      "sourceId": "story-0a3fe1bfc944feae",
+      "sourceLine": 77,
       "text": "買った。"
     },
     {
       "arguments": {},
       "kind": "endStory",
-      "operationId": "op-96b5e7b9833623cc",
-      "sourceId": "story-30f6ce2da780da16",
-      "sourceLine": 67,
+      "operationId": "op-70c5100048f3f68b",
+      "sourceId": "story-eb221c96f3772838",
+      "sourceLine": 78,
       "text": "[end]"
     },
     {
@@ -918,9 +996,9 @@
         "target": "値段を出す"
       },
       "kind": "label",
-      "operationId": "op-e7a9298659f6f42e",
-      "sourceId": "story-4b3cbc4fdf6f58b1",
-      "sourceLine": 68,
+      "operationId": "op-d0ee99ed868f1775",
+      "sourceId": "story-4dadc8fc70ea4c2e",
+      "sourceLine": 79,
       "text": "*値段を出す 品物=\"\" 個数=1"
     },
     {
@@ -931,9 +1009,9 @@
         "value": "50"
       },
       "kind": "setVariable",
-      "operationId": "op-9f3215e1fcc2a094",
-      "sourceId": "story-73a644451a06f197",
-      "sourceLine": 69,
+      "operationId": "op-6a3d2f9ed9c9bbb6",
+      "sourceId": "story-70ac4d1d9beacffc",
+      "sourceLine": 80,
       "text": "[local 単価=50]"
     },
     {
@@ -941,9 +1019,9 @@
         "expression": "{\"kind\":\"binary\",\"op\":\"equal\",\"left\":{\"kind\":\"variable\",\"name\":\"品物\"},\"right\":{\"kind\":\"literal\",\"value\":\"剣\"}}"
       },
       "kind": "condition",
-      "operationId": "op-173e3cfa94c6bb15",
-      "sourceId": "story-faf31d18605deb32",
-      "sourceLine": 70,
+      "operationId": "op-89d81bbf0423dbae",
+      "sourceId": "story-71ca048d064c51d3",
+      "sourceLine": 81,
       "text": "[if 品物 == \"剣\"]"
     },
     {
@@ -954,28 +1032,28 @@
         "value": "120"
       },
       "kind": "setVariable",
-      "operationId": "op-f7e4c7870d774f0b",
-      "sourceId": "story-86d72e2251b8704c",
-      "sourceLine": 71,
+      "operationId": "op-bb9f82376e0ceb5a",
+      "sourceId": "story-ddb4069035483531",
+      "sourceLine": 82,
       "text": "[set 単価 = 120]"
     },
     {
       "arguments": {},
       "kind": "endCondition",
-      "operationId": "op-5e90684f91ebffc7",
-      "sourceId": "story-83b3e26b898d8468",
-      "sourceLine": 72,
+      "operationId": "op-b4c1349028dc182b",
+      "sourceId": "story-7cf1d872aca72a96",
+      "sourceLine": 83,
       "text": "[endif]"
     },
     {
       "arguments": {
-        "target": "pxchoice.d857f4f0158fcad4.body",
+        "target": "pxchoice.41da32ad445f01bc.body",
         "text": "まける"
       },
       "kind": "choiceOption",
-      "operationId": "op-af474942b7619e18",
-      "sourceId": "story-625b57caef27e7a1",
-      "sourceLine": 74,
+      "operationId": "op-13fce82f48c75c50",
+      "sourceId": "story-a0221248c176e8bc",
+      "sourceLine": 85,
       "text": "まける"
     },
     {
@@ -983,29 +1061,29 @@
         "text": "そのまま"
       },
       "kind": "choiceOption",
-      "operationId": "op-a7469a162ac4f722",
-      "sourceId": "story-74a985cef2ff8cf2",
-      "sourceLine": 76,
+      "operationId": "op-e70e3dea15279da9",
+      "sourceId": "story-105c93e1f5d9f9e1",
+      "sourceLine": 87,
       "text": "そのまま"
     },
     {
       "arguments": {
-        "target": "pxchoice.d857f4f0158fcad4.end"
+        "target": "pxchoice.41da32ad445f01bc.end"
       },
       "kind": "jump",
-      "operationId": "op-013ea1ec4f1242ac",
-      "sourceId": "story-625b57caef27e7a1/choice-skip",
-      "sourceLine": 74,
+      "operationId": "op-bd39de78ce7ab8c4",
+      "sourceId": "story-a0221248c176e8bc/choice-skip",
+      "sourceLine": 85,
       "text": "- まける"
     },
     {
       "arguments": {
-        "target": "pxchoice.d857f4f0158fcad4.body"
+        "target": "pxchoice.41da32ad445f01bc.body"
       },
       "kind": "label",
-      "operationId": "op-b21582770819984d",
-      "sourceId": "story-625b57caef27e7a1/choice-body",
-      "sourceLine": 74,
+      "operationId": "op-6163613177a91c75",
+      "sourceId": "story-a0221248c176e8bc/choice-body",
+      "sourceLine": 85,
       "text": "- まける"
     },
     {
@@ -1016,29 +1094,29 @@
         "value": "1"
       },
       "kind": "setVariable",
-      "operationId": "op-9f62dd2cc5f50e69",
-      "sourceId": "story-5c3fce1190b9cb8d",
-      "sourceLine": 75,
+      "operationId": "op-e2995abdd309d5d9",
+      "sourceId": "story-3cb4ea7deefd5d1e",
+      "sourceLine": 86,
       "text": "[set 個数 = 1]"
     },
     {
       "arguments": {
-        "target": "pxchoice.d857f4f0158fcad4.end"
+        "target": "pxchoice.41da32ad445f01bc.end"
       },
       "kind": "jump",
-      "operationId": "op-6cceb1240852a755",
-      "sourceId": "story-625b57caef27e7a1/choice-body-end",
-      "sourceLine": 74,
+      "operationId": "op-56c3a77690596ded",
+      "sourceId": "story-a0221248c176e8bc/choice-body-end",
+      "sourceLine": 85,
       "text": "- まける"
     },
     {
       "arguments": {
-        "target": "pxchoice.d857f4f0158fcad4.end"
+        "target": "pxchoice.41da32ad445f01bc.end"
       },
       "kind": "label",
-      "operationId": "op-03b337dd814c2556",
-      "sourceId": "story-625b57caef27e7a1/choice-end",
-      "sourceLine": 74,
+      "operationId": "op-43a3dc4af9d7aa1e",
+      "sourceId": "story-a0221248c176e8bc/choice-end",
+      "sourceLine": 85,
       "text": "- まける"
     },
     {
@@ -1046,9 +1124,9 @@
         "expression": "{\"kind\":\"binary\",\"op\":\"multiply\",\"left\":{\"kind\":\"variable\",\"name\":\"単価\"},\"right\":{\"kind\":\"variable\",\"name\":\"個数\"}}"
       },
       "kind": "return",
-      "operationId": "op-f3be7eec6cd808b6",
-      "sourceId": "story-da2235e3a51c9067",
-      "sourceLine": 78,
+      "operationId": "op-b126ce00f2fcb2b7",
+      "sourceId": "story-190144eae2c4b44c",
+      "sourceLine": 89,
       "text": "[return 単価 * 個数]"
     },
     {
@@ -1057,67 +1135,67 @@
         "target": "歩く"
       },
       "kind": "label",
-      "operationId": "op-f88680703c558f9f",
-      "sourceId": "story-8cef4f6d6dc326f6",
-      "sourceLine": 79,
+      "operationId": "op-43a77a7f298bc3ae",
+      "sourceId": "story-f4a46028c4dd646a",
+      "sourceLine": 90,
       "text": "*歩く d=0"
     },
     {
       "arguments": {
-        "name": "pxfor.fe38ab1c9684f77a",
+        "name": "pxfor.c7c1fa45841e2fb4",
         "scope": "local",
         "type": "integer",
         "value": "0"
       },
       "kind": "setVariable",
-      "operationId": "op-48ad3d6a76db59f0",
-      "sourceId": "story-9b4aee4f80589c68/for",
-      "sourceLine": 80,
+      "operationId": "op-b3484e9dab47919e",
+      "sourceId": "story-7a08778f1e3b6149/for",
+      "sourceLine": 91,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "target": "pxloop.fe38ab1c9684f77a.top"
+        "target": "pxloop.c7c1fa45841e2fb4.top"
       },
       "kind": "label",
-      "operationId": "op-10ec1968c5e0cac4",
-      "sourceId": "story-9b4aee4f80589c68/while",
-      "sourceLine": 80,
+      "operationId": "op-843c1bfdf8689b1e",
+      "sourceId": "story-7a08778f1e3b6149/while",
+      "sourceLine": 91,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "expression": "{\"kind\":\"binary\",\"op\":\"less\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.fe38ab1c9684f77a\"},\"right\":{\"kind\":\"call\",\"name\":\"count\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"}]}}"
+        "expression": "{\"kind\":\"binary\",\"op\":\"less\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.c7c1fa45841e2fb4\"},\"right\":{\"kind\":\"call\",\"name\":\"count\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"}]}}"
       },
       "kind": "condition",
-      "operationId": "op-06c3e93eef887315",
-      "sourceId": "story-9b4aee4f80589c68",
-      "sourceLine": 80,
+      "operationId": "op-fae3df5bf50bf51f",
+      "sourceId": "story-7a08778f1e3b6149",
+      "sourceLine": 91,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "expression": "{\"kind\":\"binary\",\"op\":\"add\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.fe38ab1c9684f77a\"},\"right\":{\"kind\":\"literal\",\"value\":1}}",
-        "name": "pxfor.fe38ab1c9684f77a",
+        "expression": "{\"kind\":\"binary\",\"op\":\"add\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.c7c1fa45841e2fb4\"},\"right\":{\"kind\":\"literal\",\"value\":1}}",
+        "name": "pxfor.c7c1fa45841e2fb4",
         "scope": "local",
         "type": "integer"
       },
       "kind": "setVariable",
-      "operationId": "op-28af2723dae2a08c",
-      "sourceId": "story-9b4aee4f80589c68/next",
-      "sourceLine": 80,
+      "operationId": "op-72b7755b8bb72936",
+      "sourceId": "story-7a08778f1e3b6149/next",
+      "sourceLine": 91,
       "text": "[for k in kids]"
     },
     {
       "arguments": {
-        "expression": "{\"kind\":\"call\",\"name\":\"item\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"},{\"kind\":\"variable\",\"name\":\"pxfor.fe38ab1c9684f77a\"}]}",
+        "expression": "{\"kind\":\"call\",\"name\":\"item\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"kids\"},{\"kind\":\"variable\",\"name\":\"pxfor.c7c1fa45841e2fb4\"}]}",
         "name": "k",
         "scope": "local"
       },
       "kind": "setVariable",
-      "operationId": "op-b4b0d91b7561deda",
-      "sourceId": "story-9b4aee4f80589c68/item",
-      "sourceLine": 80,
+      "operationId": "op-b77dd68ba8fc67d0",
+      "sourceId": "story-7a08778f1e3b6149/item",
+      "sourceLine": 91,
       "text": "[for k in kids]"
     },
     {
@@ -1125,9 +1203,9 @@
         "expression": "{\"kind\":\"binary\",\"op\":\"less\",\"left\":{\"kind\":\"variable\",\"name\":\"d\"},\"right\":{\"kind\":\"literal\",\"value\":1}}"
       },
       "kind": "condition",
-      "operationId": "op-ff1d50eb8b7f9843",
-      "sourceId": "story-616bd5537af47ddf",
-      "sourceLine": 81,
+      "operationId": "op-f4a70170d4973510",
+      "sourceId": "story-4713432cd9a4a271",
+      "sourceLine": 92,
       "text": "[if d < 1]"
     },
     {
@@ -1136,17 +1214,17 @@
         "target": "歩く"
       },
       "kind": "callFragment",
-      "operationId": "op-74d0f3da534ed277",
-      "sourceId": "story-d73d786f38682d79",
-      "sourceLine": 82,
+      "operationId": "op-3c78c9e91bacd8f7",
+      "sourceId": "story-84769fb2a016edf3",
+      "sourceLine": 93,
       "text": "[call 歩く d=d + 1]"
     },
     {
       "arguments": {},
       "kind": "endCondition",
-      "operationId": "op-4cc9863cc1005c05",
-      "sourceId": "story-0e5ddc1b29d96a5d",
-      "sourceLine": 83,
+      "operationId": "op-7cdbf79501393d11",
+      "sourceId": "story-e10c7a7ee9f6eac6",
+      "sourceLine": 94,
       "text": "[endif]"
     },
     {
@@ -1154,45 +1232,45 @@
         "text": "{d}:{k}"
       },
       "kind": "narration",
-      "operationId": "op-38d814250bb739af",
-      "sourceId": "story-cc322bf010bf9d3d",
-      "sourceLine": 84,
+      "operationId": "op-7ebbd91068168c98",
+      "sourceId": "story-7bb573251bb569c6",
+      "sourceLine": 95,
       "text": "{d}:{k}"
     },
     {
       "arguments": {
-        "target": "pxloop.fe38ab1c9684f77a.top"
+        "target": "pxloop.c7c1fa45841e2fb4.top"
       },
       "kind": "jump",
-      "operationId": "op-b6886f2bc0b203cc",
-      "sourceId": "story-feda87c210896e2d",
-      "sourceLine": 85,
+      "operationId": "op-db0a14f259216ad8",
+      "sourceId": "story-57febc05d4e0e239",
+      "sourceLine": 96,
       "text": "[endfor]"
     },
     {
       "arguments": {},
       "kind": "endCondition",
-      "operationId": "op-17306d9b87c6c893",
-      "sourceId": "story-feda87c210896e2d/endwhile",
-      "sourceLine": 85,
+      "operationId": "op-d5c5d392d6732917",
+      "sourceId": "story-57febc05d4e0e239/endwhile",
+      "sourceLine": 96,
       "text": "[endfor]"
     },
     {
       "arguments": {
-        "target": "pxloop.fe38ab1c9684f77a.end"
+        "target": "pxloop.c7c1fa45841e2fb4.end"
       },
       "kind": "label",
-      "operationId": "op-ccc590503a907996",
-      "sourceId": "story-feda87c210896e2d/break",
-      "sourceLine": 85,
+      "operationId": "op-00ab66c223bbc082",
+      "sourceId": "story-57febc05d4e0e239/break",
+      "sourceLine": 96,
       "text": "[endfor]"
     },
     {
       "arguments": {},
       "kind": "return",
-      "operationId": "op-1aa19b26ae7f4f34",
-      "sourceId": "story-b41841a367c0b7aa",
-      "sourceLine": 86,
+      "operationId": "op-3b91c4d61e47383d",
+      "sourceId": "story-a0f9491a7eda7a53",
+      "sourceLine": 97,
       "text": "[return]"
     }
   ],

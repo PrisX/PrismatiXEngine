@@ -15,8 +15,39 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- Every game ships a `Notices/` folder made for what it ships: the licence
+  of each library its Player loads (and of what those libraries carry
+  compiled in), `NOTICE.txt` (the engine's MIT licence holder, the FreeType
+  credit, the IJG sentence, the codec-patent note), `LGPL-SOURCE.txt` (the
+  written offer, the exact vcpkg port and baseline of FFmpeg and FriBidi,
+  and how to replace their DLLs) and `notice-map.json`. A library without a
+  notice refuses the pack (`PXPKG1330`); a release packed with a Player that
+  has no notices beside it is refused with a hint (`PXPKG1331`). The Windows
+  runtime installs only the DLLs its executables load (no yasm, pkgconf,
+  mpg123 or unused FFmpeg libraries). The Web package adds the Emscripten,
+  musl, libc++, libc++abi, libunwind and compiler-rt licences and an LGPL
+  offer for the FriBidi it links, and its build fails when a fetched library
+  has no notice.
+- A Licenses screen (授權資訊 / 授权信息 / ライセンス / Licenses) reads the
+  game's `Notices/`; the stock title and settings open it (`licenses.open`,
+  `actions.screen.licenses`), and so does the starter's title. Keys, d-pad
+  and stick scroll it a line, Page Up/Down and the focus keys a page, the
+  wheel and touch drag as any list. `pack` warns when nothing opens it
+  (`PXCLI1229`).
+- Korean: Noto Sans KR (variable) is the stock font of `ko` locales. The
+  stock fonts are the upstream Noto Sans CJK 2.004 files
+  (`templates/fonts/PROVENANCE.json` records each URL and SHA-256), with
+  their OFL beside them.
+- `build --artifact-only --placeholder-images` (SDK `missingImages:
+  "placeholder"`) for an editor's Preview; pack, release and create-overlay
+  refuse such an artifact (`PXCLI1151`).
+- `synchronizeStoryIdentityMap` accepts `moves` (old line -> new line, with
+  `previousSource`) from a caller that knows what it moved.
+- `"player.clickWaitMark": "corner"` keeps the click-wait mark where the HUD
+  puts it; by default it now sits right after the last glyph of the line.
+
 - Each language draws in its own font: `create`, the importers and the new
-  `prismatix add fonts` put Noto Sans TC, SC or JP (variable fonts, Regular
+  `prismatix add fonts` put Noto Sans TC, SC, JP or KR (variable fonts, Regular
   to Black in one file) in `Content/Fonts` and first in the locale's
   `fontChain`. The Player draws reading text in the font's Regular and
   names, buttons, headings and `[b]` in its own Bold (a control's `font="|b"`
@@ -81,10 +112,15 @@ The packages always carry the same version and pin each other exactly.
   body; `import kag` puts a link's `exp=` in the option's body; both write
   exactly what the formatter writes
   ([story-reference.md](docs/story-reference.md#scripts-labels-and-choices)).
-- Pictures you have not drawn yet: while writing (dev, run --dev, Preview,
-  validate) a missing background or character picture is a warning with a
-  "did you mean", and the game draws a neutral stand-in labelled with its
-  name where the picture would stand; build, pack and release still refuse
+- Pictures you have not drawn yet: while writing (dev, run --dev) a missing
+  background or character picture is a warning with a "did you mean", and
+  the game draws a neutral stand-in labelled with its name where the picture
+  would stand. An editor's Preview asks for the same with
+  `build --artifact-only --placeholder-images` (the SDK's
+  `missingImages: "placeholder"`); pack, release and create-overlay refuse
+  such an artifact (`PXCLI1151`). `validate` is the check before a release,
+  so a missing picture stays an error there (`PXSTORY1160`) unless
+  `--placeholder-images` is given; build, pack and release always refuse
   it. `prismatix create --placeholder-art` starts a project with built-in
   placeholder art (three backgrounds, two mannequins with four expressions;
   original, CC0, drawn by scripts/generate-placeholder-art.mjs).
@@ -634,6 +670,11 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- `validate` reports a missing picture as the error pack reports
+  (`PXSTORY1160`) unless `--placeholder-images`; dev and `run --dev` warn.
+- The Web test server applies the export's own `_headers` (Cloudflare Pages
+  rules: every matching rule, `! Header` to drop one); `_data/` drops the
+  shell's `no-cache` before its immutable caching.
 - Licences: MP3 plays through SDL_mixer's built-in dr_mp3 (libmpg123, LGPL,
   is no longer used; overlay port `vcpkg/overlay-ports/sdl3-mixer`). FFmpeg and
   FriBidi are shared libraries on Linux and macOS too (overlay triplets
@@ -903,6 +944,31 @@ The packages always carry the same version and pin each other exactly.
 
 ### Fixed
 
+- Two `[choice]` blocks with nothing (or only blank lines or comments)
+  between them were one menu, and a second timed block was refused
+  (`PXSTORY1246`): each block is now its own menu, shown one after the other.
+- Reordering options (or moving any block of lines) renewed the save
+  identities of lines nobody touched: identities follow the longest run of
+  lines that kept their order, and moved lines keep theirs.
+- `-- ` (and the new `-->`) is undone on `\` continuation lines too, so an
+  option body can continue a line that starts with `- ` or `->`.
+- `add scene`, `add character` take names in any language, as Story does
+  (`prismatix add scene 測試場景`); an alias may be the character's name.
+  `import renpy` keeps `define 小春 = Character("小春")` as 小春.
+- Imports follow no symbolic link or junction in the source game; the
+  conversion report lists each.
+- `PXBUILD1141` is no longer reported for a list or table declared with
+  items (read-only data); it now sees names in any script in text,
+  `{count(所持品)}` included.
+- `[list.add L pick(pool)]` draws once even when the list is full.
+- No diagnostic carries a stack trace in its message or hint
+  (`PRISMATIX_DEBUG=1` keeps it under `debug`).
+- `add fonts` on a project whose older font holds the stock asset id.
+- Synthesized italic no longer leaves a gap after the `[i]` run.
+- The stock HUD measures WCAG AA against a white picture behind the message
+  window (quick menu 5.7:1, dialogue 9.5:1); links are light blue as well
+  as underlined; sliders show their value; the timed-choice bar is a 10 px
+  bar with a rim; save slots have names and accessible names of their own.
 - A save made on the story's last screen works and loads back to it
   (`PXSAVE6101` refused it for an empty anchor).
 - Building a list with `[list.add]` is linear: 10,000 items no longer take

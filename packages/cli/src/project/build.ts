@@ -352,6 +352,12 @@ export function protectedInputs(loaded: LoadedProject, artifact: BuildArtifact):
  * --provisional-ids`); pack --artifact refuses such an artifact.
  */
 export const provisionalIdsMarker = "Runtime/provisional-ids.json";
+/**
+ * In an artifact built with stand-ins for missing pictures (`build
+ * --artifact-only --placeholder-images`); pack --artifact and create-overlay
+ * refuse such an artifact.
+ */
+export const placeholderImagesMarker = "Runtime/placeholder-images.json";
 
 export async function buildProject(projectArgument: string | undefined, outputArgument: string | undefined,
   committedRevision?: number, registryOverride?: string, runtimeHint?: string,
@@ -370,7 +376,14 @@ export async function buildProject(projectArgument: string | undefined, outputAr
    * `build --artifact-only --provisional-ids` for a Studio Preview. Such an
    * artifact carries provisionalIdsMarker and pack refuses it.
    */
-  provisionalStoryIds = development): Promise<BuildResult> {
+  provisionalStoryIds = development,
+  /**
+   * Missing pictures compile to labelled stand-ins (a PXSTORY1160 warning):
+   * development builds, and `build --artifact-only --placeholder-images` for
+   * a Studio Preview. Such an artifact carries placeholderImagesMarker and
+   * pack refuses it.
+   */
+  placeholderImages = development): Promise<BuildResult> {
   const startedAt = Date.now();
   buildProgress("load", 0, 1);
   const loaded = await loadProject(projectArgument);
@@ -400,7 +413,7 @@ export async function buildProject(projectArgument: string | undefined, outputAr
     await loadStoryCompilationCache(loaded.root);
   const compiled = await compileLoaded(loaded, committedRevision, registryOverride,
     runtimeHint, packagerPath, storyProgressReporter(), effectiveStoryCompilationCache, development,
-    provisionalStoryIds);
+    provisionalStoryIds, placeholderImages);
   printDiagnostics(compiled.diagnostics);
   if (!compiled.valid || compiled.artifact === undefined) throw new Error("Project validation or compilation failed");
   buildProgress("compile", 1, 1, 0, true);
@@ -415,11 +428,17 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   // What goes into the artifact folder: everything, or for a loose run only
   // the resources the project folder cannot serve under their package path.
   const loose = looseMedia ? looseMediaPaths(compiled.artifact) : new Set<string>();
-  const unshippable = provisionalStoryIds && !development;
-  const marked: BuildArtifact = !unshippable ? compiled.artifact : {...compiled.artifact,
-    files: {...compiled.artifact.files, [provisionalIdsMarker]: `${JSON.stringify({
+  const markers: Record<string, string> = {};
+  if (provisionalStoryIds && !development)
+    markers[provisionalIdsMarker] = `${JSON.stringify({
       format: "PrismatiXProvisionalIds", schemaRevision: 1,
-      note: "Built with --provisional-ids: some Story lines have temporary save IDs. Not for pack or release."})}\n`}};
+      note: "Built with --provisional-ids: some Story lines have temporary save IDs. Not for pack or release."})}\n`;
+  if (placeholderImages && !development)
+    markers[placeholderImagesMarker] = `${JSON.stringify({
+      format: "PrismatiXPlaceholderImages", schemaRevision: 1,
+      note: "Built with --placeholder-images: missing pictures are labelled stand-ins. Not for pack or release."})}\n`;
+  const marked: BuildArtifact = Object.keys(markers).length === 0 ? compiled.artifact
+    : {...compiled.artifact, files: {...compiled.artifact.files, ...markers}};
   const published: BuildArtifact = !looseMedia ? marked : {...marked,
     dependencies: marked.dependencies.filter((dependency) =>
       !loose.has(dependency.logicalPath) || transcoded?.has(dependency.logicalPath) === true)};

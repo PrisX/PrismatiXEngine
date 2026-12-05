@@ -62,6 +62,58 @@ test("create --locale ja-JP: Noto Sans JP, a Japanese sample and title menu, and
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
+test("the stock fonts are the recorded upstream bytes, with the OFL beside them; Korean gets Noto Sans KR", async () => {
+  const folder = join(packageRoot, "templates/fonts");
+  const provenance = JSON.parse(await readFile(join(folder, "PROVENANCE.json"), "utf8")) as
+    {version: string; licenseFile: string; files: {file: string; url: string; bytes: number; sha256: string}[]};
+  assert.equal(provenance.version, "2.004");
+  const fonts = (await readdir(folder)).filter((name) => name.endsWith(".ttf")).sort();
+  assert.deepEqual(provenance.files.map((entry) => entry.file).sort(), fonts, "every font is recorded and every record is a font");
+  for (const entry of provenance.files) {
+    const bytes = await readFile(join(folder, entry.file));
+    assert.equal(bytes.length, entry.bytes, entry.file);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), entry.sha256, entry.file);
+    assert.match(entry.url, /^https:\/\/github\.com\/notofonts\/noto-cjk\/raw\/Sans2\.004\//u);
+  }
+  const license = await readFile(join(folder, provenance.licenseFile), "utf8");
+  assert.match(license, /SIL Open Font License,\s+Version 1\.1/u);
+  assert.match(license, /Copyright © 2014-2021 Adobe/u);
+  assert.equal(await readFile(join(packageRoot, "templates/minimal/Content/Fonts/OFL-1.1.txt"), "utf8"), license);
+  const {stockFontFor} = await import("../src/locale-fonts.js");
+  assert.equal(stockFontFor("ko-KR")?.file, "NotoSansKR-VF.ttf");
+  assert.equal(stockFontFor("ko")?.file, "NotoSansKR-VF.ttf");
+  assert.equal(stockFontFor("zh-Hant-HK")?.file, "NotoSansTC-VF.ttf");
+});
+
+test("add fonts gives a stock font its own asset id when an older font holds the stock one", async () => {
+  const root = await mkdtemp(join(tmpdir(), "px-fonts-ids-"));
+  try {
+    await mkdir(join(root, "Content", "Localization"), {recursive: true});
+    await writeFile(join(root, "prismatix.json"), JSON.stringify({name: "x", id: "x", defaultLocale: "zh-TW",
+      assets: [{id: "30000000-0000-4000-8000-000000000001", name: "Old", kind: "font", source: "Content/Fonts/Old.ttf"}]}));
+    await writeFile(join(root, "Content", "Localization", "zh-TW.json"), JSON.stringify({fontChain: []}));
+    const {ensureLocaleFonts} = await import("../src/locale-fonts.js");
+    await ensureLocaleFonts(root, ["zh-TW"]);
+    const assets = (JSON.parse(await readFile(join(root, "prismatix.json"), "utf8")) as {assets: {id: string; source: string}[]}).assets;
+    const ids = assets.map((asset) => asset.id);
+    assert.equal(new Set(ids).size, ids.length, JSON.stringify(assets));
+    assert.ok(assets.some((asset) => asset.source === "Content/Fonts/NotoSansTC-VF.ttf"));
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("create --locale ko-KR: Noto Sans KR leads the Korean font chain", async () => {
+  const root = await mkdtemp(join(tmpdir(), "px-starter-ko-"));
+  try {
+    const target = join(root, "비 온 뒤");
+    await createStarter(target, {name: "비 온 뒤", locale: "ko-KR", install: prepared, toolSource: "registry"});
+    const localeFile = JSON.parse(await readFile(join(target, "Content/Localization/ko-KR.json"), "utf8")) as {fontChain: string[]};
+    assert.deepEqual(localeFile.fontChain, ["Content/Fonts/NotoSansKR-VF.ttf"]);
+    assert.deepEqual(await readFile(join(target, "Content/Fonts/NotoSansKR-VF.ttf")),
+      await readFile(join(packageRoot, "templates/fonts/NotoSansKR-VF.ttf")));
+    assert.match(await readFile(join(target, "ASSET_PROVENANCE.md"), "utf8"), /NotoSansKR-VF\.ttf/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
 test("starter prepares a compilable branch story and preserves binary font/image bytes", async () => {
   const root = await mkdtemp(join(tmpdir(), "px-starter-"));
   try {
@@ -79,7 +131,7 @@ test("starter prepares a compilable branch story and preserves binary font/image
     }
     // zh-TW gets Noto Sans TC (variable: its Regular for text, its Bold for names and buttons), first in its fontChain.
     const font = await readFile(join(target, "Content/Fonts/NotoSansTC-VF.ttf"));
-    assert.equal(createHash("sha256").update(font).digest("hex"), "c6481c5d93420aeac11087367dae56ae7492eb1989ce42f4ca5d5aa5e2db3116");
+    assert.equal(createHash("sha256").update(font).digest("hex"), "ac091cc8cd19e848202afc8fe6d3809b4526c8fdbdb4be82da20c4f785949591");
     const localeFile = JSON.parse(await readFile(join(target, "Content/Localization/zh-TW.json"), "utf8")) as {fontChain: string[]};
     assert.deepEqual(localeFile.fontChain, ["Content/Fonts/NotoSansTC-VF.ttf"]);
     const built = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target], {encoding: "utf8"});

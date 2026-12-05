@@ -9,6 +9,7 @@ import {ImportSourceError} from "./foreign/errors.js";
 import {importKag, kagSummaryLines} from "./kag/index.js";
 import {importRenpy, renpySummaryLines} from "./renpy/index.js";
 import {writeStderr, writeStdout} from "../cli/io.js";
+import {authorText, errorHint} from "../cli/diagnostics.js";
 
 /**
  * `prismatix import <format> <source> [project]`. Each format adapter decodes
@@ -76,8 +77,8 @@ const importers: Readonly<Record<string, Importer>> = {
 export const importFormats = Object.keys(importers);
 
 function diagnostic(code: string, message: string, path?: string, details?: string): AuthoringDiagnostic {
-  return {severity: "error", code, message, ...(path === undefined ? {} : {path}),
-    ...(details === undefined ? {} : {details})};
+  return {severity: "error", code, message: authorText(message), ...(path === undefined ? {} : {path}),
+    ...(details === undefined ? {} : {details: authorText(details)})};
 }
 
 function print(json: boolean, values: readonly AuthoringDiagnostic[]): void {
@@ -116,7 +117,7 @@ export async function importCommand(options: ImportCommandOptions): Promise<numb
     else if (error instanceof ArtemisSyntaxError)
       print(json, [diagnostic("PXCLI1904", "Artemis source could not be read", source, error.message)]);
     else print(json, [diagnostic("PXCLI1902", "Import failed", project,
-      error instanceof Error ? error.stack ?? error.message : String(error))]);
+      errorHint(error))]);
     return 1;
   }
 }

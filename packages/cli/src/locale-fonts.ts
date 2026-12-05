@@ -1,10 +1,11 @@
 // The stock fonts each language gets without its author thinking about it:
-// Noto Sans TC, SC or JP (variable, Regular to Black in one file; the Player
-// draws Regular for reading text and the font's own Bold for names, buttons
-// and [b]). `create`, the importers and `prismatix add fonts` put the font of
-// every supported locale in Content/Fonts and first in its fontChain, so
-// Traditional Chinese, Simplified Chinese and Japanese each show their own
-// glyph shapes, also side by side in one game.
+// Noto Sans TC, SC, JP or KR (variable, Regular to Black in one file; the
+// Player draws Regular for reading text and the font's own Bold for names,
+// buttons and [b]). `create`, the importers and `prismatix add fonts` put the
+// font of every supported locale in Content/Fonts and first in its fontChain,
+// so Traditional Chinese, Simplified Chinese, Japanese and Korean each show
+// their own glyph shapes, also side by side in one game. The files are the
+// upstream Noto Sans CJK 2.004 bytes (templates/fonts/PROVENANCE.json).
 import {createHash} from "node:crypto";
 import {copyFile, mkdir, readFile, stat, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -23,6 +24,7 @@ const fonts = {
   tc: {file: "NotoSansTC-VF.ttf", name: "Noto Sans TC", script: "Traditional Chinese", assetId: "30000000-0000-4000-8000-000000000001"},
   jp: {file: "NotoSansJP-VF.ttf", name: "Noto Sans JP", script: "Japanese and Latin", assetId: "30000000-0000-4000-8000-000000000002"},
   sc: {file: "NotoSansSC-VF.ttf", name: "Noto Sans SC", script: "Simplified Chinese", assetId: "30000000-0000-4000-8000-000000000003"},
+  kr: {file: "NotoSansKR-VF.ttf", name: "Noto Sans KR", script: "Korean", assetId: "30000000-0000-4000-8000-000000000004"},
 } as const satisfies Record<string, StockFont>;
 
 export const stockFontFolder = fileURLToPath(new URL("../../templates/fonts/", import.meta.url));
@@ -31,15 +33,15 @@ const licenseAsset = {id: "40000000-0000-4000-8000-000000000001", name: "Font li
 
 /**
  * The stock font for a locale: Traditional Chinese for zh-TW/HK/MO and
- * Hant, Simplified for other Chinese, Japanese for ja; Noto Sans JP also for
- * Latin-script and every other language (it has full Latin and is the
- * smallest of the three). Korean has no stock font yet.
+ * Hant, Simplified for other Chinese, Japanese for ja, Korean for ko; Noto
+ * Sans JP also for Latin-script and every other language (it has full Latin
+ * and is the smallest of them).
  */
 export function stockFontFor(locale: string): StockFont | undefined {
   const tag = locale.toLowerCase();
   const [language] = tag.split("-");
   if (language === "zh") return /-(?:tw|hk|mo|hant)\b/u.test(tag) ? fonts.tc : fonts.sc;
-  if (language === "ko") return undefined;
+  if (language === "ko") return fonts.kr;
   return fonts.jp;
 }
 
@@ -64,7 +66,7 @@ export async function fontProvenance(present: readonly StockFont[], folder = sto
     lines.push(`\`Content/Fonts/${font.file}\` is ${font.name} (${font.script}), the variable Noto Sans CJK ` +
       `2.004 from https://github.com/notofonts/noto-cjk, under SIL Open Font License 1.1. SHA-256 ` +
       `\`${await sha256(join(folder, font.file))}\`.`);
-  lines.push("Keep `Content/Fonts/OFL-1.1.txt` with every distribution (`prismatix pack` puts it in Notices/).");
+  lines.push("Keep `Content/Fonts/OFL-1.1.txt` with the fonts; every package also carries this licence in Notices/licenses/fonts.");
   return lines.join("\n\n");
 }
 
@@ -103,7 +105,12 @@ export async function ensureLocaleFonts(project: string, locales: readonly strin
     if (!assets.some((asset) => asset.source === path)) {
       // Fonts sit with the pictures and fonts, before licences and provenance.
       const at = assets.findIndex((asset) => asset.kind === "license" || asset.kind === "provenance");
-      assets.splice(at < 0 ? assets.length : at, 0, {id: font.assetId, name: font.name, kind: "font", source: path});
+      // A project made by an older starter may hold another font under the
+      // stock id: this font then takes an id of its own from its path.
+      let id = font.assetId;
+      for (let salt = 0; assets.some((asset) => asset.id === id); salt += 1)
+        id = `30000000-0000-4000-8000-${createHash("sha256").update(`${path}:${salt}`).digest("hex").slice(0, 12)}`;
+      assets.splice(at < 0 ? assets.length : at, 0, {id, name: font.name, kind: "font", source: path});
     }
     const localePath = join(project, "Content", "Localization", `${locale}.json`);
     const text = await readFile(localePath, "utf8").catch(() => undefined);
@@ -121,7 +128,7 @@ export async function ensureLocaleFonts(project: string, locales: readonly strin
   }
   if (used.size > 0) {
     if (!await exists(join(project, "Content", "Fonts", "OFL-1.1.txt")))
-      await copyFile(join(stockFontFolder, "..", "minimal", "Content", "Fonts", "OFL-1.1.txt"),
+      await copyFile(join(stockFontFolder, "OFL-1.1.txt"),
         join(project, "Content", "Fonts", "OFL-1.1.txt"));
     if (!assets.some((asset) => asset.source === licenseAsset.source)) assets.push({...licenseAsset});
   }

@@ -68,6 +68,11 @@ constexpr BuiltinText kTexts[] = {
       "這個連結會開啟網頁，但這款遊戲不允許開啟網頁。",
       "这个链接会打开网页，但这款游戏不允许打开网页。",
       "このリンクはウェブページを開きますが、このゲームでは開けません。"}},
+    {"player.licenses.none",
+     {"This copy has no Notices folder: the licence texts are added when the game is packed.",
+      "這份遊戲沒有 Notices 資料夾：授權條款會在打包遊戲時加入。",
+      "这份游戏没有 Notices 文件夹：许可条款会在打包游戏时加入。",
+      "このゲームには Notices フォルダーがありません。ライセンス文はゲームのパッケージ時に追加されます。"}},
     {"player.webLinkOpened",
      {"Opened in your browser.", "已在瀏覽器中開啟。", "已在浏览器中打开。", "ブラウザで開きました。"}},
 };

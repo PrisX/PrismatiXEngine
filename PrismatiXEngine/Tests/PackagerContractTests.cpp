@@ -60,6 +60,7 @@
 #include "Engine/UI/UIContext.h"
 #include "Engine/UI/Widgets.h"
 #include "Tests/TestSupport/TestHarness.h"
+#include "Tests/TestSupport/PackageNoticesChecks.h"
 #include "Tests/TestSupport/CanonicalUiFixture.h"
 #include "Tests/TestSupport/SyntheticImage.h"
 
@@ -207,15 +208,6 @@ const std::vector<std::string>& ToolLibraryNames() {
     return names;
 }
 
-// Whether a shipped file is one of the libraries above, by name pattern.
-bool ToolOrTestLibrary(std::string name) {
-    std::ranges::transform(name, name.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (const char* marker : {"dxcompiler", "dxil", "shadercross", "spirv", "glslang", "clang_rt",
-                               "testnativeplugin", "prismatixtest"})
-        if (name.find(marker) != std::string::npos) return true;
-    return false;
-}
-
 px::sdk::PackageRequest FixtureRequest(const std::filesystem::path& root, const std::filesystem::path& output) {
     px::sdk::PackageRequest request;
     request.requestId = "package-contract";
@@ -355,6 +347,7 @@ int main() {
 #endif
     for (const auto& name : ToolLibraryNames())
         Write(root / "Tools" / px::PathFromUtf8(name), px::test::SyntheticHostImage({}));
+    WriteFixtureRuntimeNotices(root);
     Write(output / "previous-success.txt", "keep-on-failure");
 
     auto request = FixtureRequest(root, output);
@@ -593,6 +586,7 @@ int main() {
         for (const auto& name : ToolLibraryNames())
             suite.Expect(!std::filesystem::exists(output / px::PathFromUtf8(name)),
                          "a packed game ships no build-tool or test library: " + name);
+        CheckFixtureNotices(suite, output);
         suite.Expect(!std::filesystem::exists(output / "previous-success.txt"), "successful promotion replaces the previous output");
         suite.Expect(!events.empty() && events.back().kind == px::sdk::PackageEventKind::Completed &&
                          events.back().inputCount == request.inputs.size(),
@@ -853,6 +847,9 @@ int main() {
                          !std::filesystem::exists(unreadableOutput),
                      "packing with a Player whose libraries cannot be read fails");
 
+        CheckNoticeRefusals(suite, fixture.path / "NoticeRuntime", request.playerExecutable,
+                            [&] { return FixtureRequest(root, fixture.path / "Build/NoNotices"); });
+
 #ifdef PRISMATIX_TEST_PLAYER_EXECUTABLE
         // The real Player of this build, in a folder that also holds the
         // Packager's and the tests' libraries.
@@ -876,6 +873,9 @@ int main() {
             suite.Expect(shipped.contains(px::PathToUtf8(library.filename())),
                          "a game packed with the built Player ships every library it loads: " +
                              px::PathToUtf8(library.filename()));
+        // This platform's notices against what this game really ships: every
+        // library has its licence, every licence a library (or the Player).
+        CheckShippedNotices(suite, realOutput, real.libraries);
         std::error_code ignored;
         std::filesystem::remove_all(realOutput, ignored);
 #endif

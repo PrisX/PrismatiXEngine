@@ -25,7 +25,7 @@ export async function buildCommand(options: Options): Promise<number> {
     const built = await buildProject(options.positional[0], options.values.get("output"),
       undefined, options.values.get("ui-registry"), options.values.get("runtime"),
       undefined, undefined, undefined, transcodeToolFor(options), false, false,
-      options.flags.has("provisional-ids"));
+      options.flags.has("provisional-ids"), options.flags.has("placeholder-images"));
     writeStdout(machineOutput() ? `${JSON.stringify({built: true, output: built.output,
       runtimeIr: built.artifact.runtimeIrPath, sourceMap: built.artifact.sourceMapPath})}\n` : `Built Runtime artifact: ${built.output}\n`);
     return 0;

@@ -26,7 +26,7 @@ void VariableStore::SetValue(const std::string& name, Value value, VariableScope
     if (scope == VariableScope::Profile && m_profileWrite) m_profileWrite(name, entry.value);
 }
 
-bool VariableStore::AppendToList(const std::string& name, Value item, const std::size_t limit) {
+bool VariableStore::AppendToList(const std::string& name, Value&& item, const std::size_t limit) {
     Value* held = nullptr;
     bool profile = false;
     if (!m_locals.empty())

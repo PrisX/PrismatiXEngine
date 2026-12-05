@@ -10,7 +10,7 @@ import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {distributionDataRoot} from "../distribution-layout.js";
 import {publishedInputs} from "../output-safety.js";
-import {provisionalIdsMarker} from "../project/build.js";
+import {placeholderImagesMarker, provisionalIdsMarker} from "../project/build.js";
 import {object, projectFile, readJson} from "../project/common.js";
 import {
   discoveryDiagnostic, failedPackageDiagnostics, packageEvents, packageOutputObserver, PackagerFailure,
@@ -44,6 +44,13 @@ export async function overlayCommand(command: "create-overlay" | "verify-overlay
     printDiagnostics([diagnostic("PXCLI1150",
       "This artifact was built with --provisional-ids: some Story lines have temporary save IDs",
       artifact, "Run prismatix ids --sync --write, then build the artifact again without --provisional-ids")]);
+    return 1;
+  }
+  if (command === "create-overlay" && artifact !== undefined &&
+      existsSync(projectFile(resolve(artifact), placeholderImagesMarker))) {
+    printDiagnostics([diagnostic("PXCLI1151",
+      "This artifact was built with --placeholder-images: missing pictures are stand-ins",
+      artifact, "Add the missing pictures, then build the artifact again without --placeholder-images")]);
     return 1;
   }
   if (updateOption !== undefined && command === "create-overlay" &&

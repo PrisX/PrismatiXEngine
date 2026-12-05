@@ -12,7 +12,7 @@ import {isMalformedSpeakerLine, isStoryOptionEscape, isStoryOptionLine, isStoryP
   storyInlineTextTagNames, storyLineContinues, tokenizeStoryCommand, type StoryBlock,
   type StoryChoiceBlock, type StoryCommandHead, type StoryLineEnding, type StorySpeakerHead,
   type StoryToken} from "./story-syntax-parse.js";
-import {choiceBodyBlocks, choiceBodyLabel, choiceBodySourceId, choiceEndLabel,
+import {choiceBodyBlocks, choiceBodyLabel, choiceBodySourceId, choiceEndLabel, choiceMenuLabel,
   layoutChoiceBodies} from "./story-choice-body.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
@@ -483,8 +483,10 @@ export function parseStory(text: string, path = "Story/untitled.pxstory"): Story
         // A line that does not read as an option is reported; its body is still read.
         const option = choiceOptionNode(path, lines[at]!, diagnostics);
         if (option !== undefined) {
-          add(count === 0 ? {...option, arguments: [...option.arguments!,
-            ...settings.filter((argument) => argument.name === "duration" || argument.name === "default")]} : option);
+          // Each option knows its block: the next [choice] block is the next menu.
+          add(count === 0 ? {...option, choiceBlock: command.at.id, arguments: [...option.arguments!,
+            ...settings.filter((argument) => argument.name === "duration" || argument.name === "default")]}
+            : {...option, choiceBlock: command.at.id});
           count += 1;
         }
         if (item.body === undefined) continue;
@@ -1669,8 +1671,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
 
   // Open [if] chains: how many [elseif] each nested, and whether [else] came.
   const conditions: {elseifs: number; sawElse: boolean}[] = [];
-  // Consecutive options form one choice (a block, or [choice] lines in a
-  // row); a timeout and its default belong to the first.
+  // A choice is one [choice] … [endchoice] block, or [choice] lines in a
+  // row outside blocks; a timeout and its default belong to its first
+  // option. A block ends at its [endchoice]: the next block, even right
+  // after it, is the next menu.
   const choiceGroups = new Map<StoryNode, StoryNode[]>();
   {
     let group: StoryNode[] = [];
@@ -1678,6 +1682,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       if (node.kind === "comment" ||
           (node.kind === "command" && node.name === "id")) continue;
       if (node.kind === "command" && node.name === "choice") {
+        if (group.length > 0 && group[0]!.choiceBlock !== node.choiceBlock) group = [];
         group.push(node);
         choiceGroups.set(node, group);
       } else group = [];
@@ -2329,6 +2334,19 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "choice": {
+        // Right after another choice's options, a choice starts with a
+        // hidden label: the Player gathers the options in a row up to a label
+        // of their own, so the two blocks stay two menus, one after the other.
+        {
+          let before = nodeIndex - 1;
+          while (before >= 0 && (nodes[before]!.kind === "comment" || nodes[before]!.kind === "speaker" ||
+            (nodes[before]!.kind === "command" && nodes[before]!.name === "id"))) before -= 1;
+          const previous = before >= 0 ? nodes[before]! : undefined;
+          if (previous !== undefined && previous.kind === "command" && previous.name === "choice" &&
+              choiceGroups.get(previous) !== choiceGroups.get(node))
+            emit(node, "label", {target: choiceMenuLabel(sourceOf(node))}, node.raw.trim(),
+              choiceBodySourceId(sourceOf(node), "menu"));
+        }
         // if="expr" hides the option while the expression is false.
         const source = named("if");
         const condition = source === undefined ? undefined

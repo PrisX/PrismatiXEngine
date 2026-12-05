@@ -230,12 +230,18 @@ TextLayout TextLayoutService::LayoutRuns(const std::string_view value,
                 // SDL_ttf cluster rects are ink boxes; a cluster's advance is
                 // the growth of the measured prefix that ends with it.
                 const std::string_view part = text.substr(piece, end - piece);
-                const TextLayout shaped = Layout(part, run.fontPath, run.size, 0);
+                // A synthesized italic ("|i") is the upright glyphs sheared:
+                // they advance as the upright ones do. SDL_ttf measures the
+                // sheared ink, which left a gap after every [i] run.
+                std::string measuredPath = run.fontPath;
+                if (measuredPath.ends_with("|bi")) measuredPath.replace(measuredPath.size() - 3, 3, "|b");
+                else if (measuredPath.ends_with("|i")) measuredPath.resize(measuredPath.size() - 2);
+                const TextLayout shaped = Layout(part, measuredPath, run.size, 0);
                 std::vector<std::pair<std::size_t, std::size_t>> spans;
                 for (const auto& cluster : shaped.Clusters())
                     spans.emplace_back(cluster.byteStart, cluster.byteLength);
                 std::ranges::sort(spans);
-                TTF_Font* font = m_assets.Font(run.fontPath, std::max(1, run.size), 0);
+                TTF_Font* font = m_assets.Font(measuredPath, std::max(1, run.size), 0);
                 if (font) ConfigureFont(font, part);
                 const bool controls = HasControlCharacters(part);
                 int previous = 0;

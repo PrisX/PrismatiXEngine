@@ -69,6 +69,7 @@ inline constexpr PlayerActionSpec kPlayerActions[] = {
     detail::Plain("load.open", "Navigation"),
     detail::Plain("settings.open", "Navigation"),
     detail::Plain("backlog.open", "Navigation"),
+    detail::Plain("licenses.open", "Navigation"),
     detail::Plain("gallery.open", "Navigation"),
     detail::Plain("extra.open", "Navigation"),
     detail::Plain("replay.open", "Navigation"),

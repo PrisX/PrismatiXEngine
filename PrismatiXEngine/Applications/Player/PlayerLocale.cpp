@@ -282,6 +282,9 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
         case ui::GalgameUI::Screen::Backlog:
             (void)m_ui.ShowBacklog(BacklogEntries(), BacklogItems());
             break;
+        case ui::GalgameUI::Screen::Licenses:
+            (void)m_ui.ShowLicenses(LicenseLines());
+            break;
         case ui::GalgameUI::Screen::Save:
             (void)m_ui.ShowSaveLoad(true, SaveItems(true));
             break;

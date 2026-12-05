@@ -145,12 +145,40 @@ export async function runtimeReplacementFiles(player: string): Promise<Map<strin
       }
       return true;
     };
-    for (const name of ["licenses", "docs/releases"]) {
+    // As the Packager selects them (Engine/SDK/PackagerNotices.cpp): with a
+    // notice map, the licences of the ports the shipped libraries and the
+    // Player carry, NOTICE.txt, LGPL-SOURCE.txt when an LGPL port ships and
+    // the map itself; without one, every licence.
+    let map: {libraries?: Record<string, unknown>; player?: unknown; lgpl?: unknown} | undefined;
+    try { map = JSON.parse(await readFile(join(share, "notice-map.json"), "utf8")) as typeof map; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined; }
+    const directories: string[] = ["docs/releases"];
+    if (map === undefined) directories.push("licenses");
+    else {
+      if (map.libraries === undefined || typeof map.libraries !== "object") return undefined;
+      const carried = new Map(Object.entries(map.libraries).map(([name, ports]) => [name.toLowerCase(), ports]));
+      const selected = new Set<string>(Array.isArray(map.player) ? map.player.filter((port) => typeof port === "string") : []);
+      for (const name of libraries) {
+        const ports = carried.get(name.toLowerCase());
+        if (!Array.isArray(ports) || ports.length === 0) return undefined;
+        for (const port of ports) if (typeof port === "string") selected.add(port);
+      }
+      for (const port of selected) {
+        if (!port || /[\/:]/u.test(port) || port === "." || port === "..") return undefined;
+        directories.push(`licenses/${port}`);
+      }
+      const lgpl = Array.isArray(map.lgpl) && map.lgpl.some((port) => typeof port === "string" && selected.has(port));
+      for (const name of ["NOTICE.txt", "notice-map.json", ...lgpl ? ["LGPL-SOURCE.txt"] : []])
+        if (!await addNotice(join(share, name)).catch(() => false)) return undefined;
+    }
+    for (const name of directories) {
       const source = join(share, name);
       try {
         const info = await lstat(source);
         if (!info.isDirectory() || info.isSymbolicLink() || !await visit(source)) return undefined;
-      } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT" || name.startsWith("licenses/")) return undefined;
+      }
     }
   }
   return outputs;

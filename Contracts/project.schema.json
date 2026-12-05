@@ -83,6 +83,7 @@
         "dontAskOption":{"type":"string","pattern":"^[A-Za-z0-9_]{1,48}$"}
       }}},
       "player.allowWebLinks":{"type":"boolean"},
+      "player.clickWaitMark":{"enum":["lineEnd","corner"]},
       "player.navigation":{"type":"object","additionalProperties":false,"properties":{
         "afterStoryEnd":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"},
         "gameRightClick":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"}

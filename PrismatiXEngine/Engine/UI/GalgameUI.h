@@ -143,7 +143,7 @@ public:
     // Screen remains the compatibility vocabulary for the default VN
     // controllers. Arbitrary authored route ids use Custom and never need to
     // enter this enum.
-    enum class Screen { Title, HUD, Backlog, Save, Load, Gallery, Settings, Video, Custom };
+    enum class Screen { Title, HUD, Backlog, Save, Load, Gallery, Settings, Video, Licenses, Custom };
     using ActionSink = std::function<void(const GalgameAction&)>;
 
     GalgameUI();
@@ -279,6 +279,12 @@ public:
     Status ShowBacklog(std::vector<BacklogEntryPresentation> entries,
                        std::vector<GalgameItem> legacyItems);
     Status ScrollBacklog(int rows);
+    // The licences the game ships (its Notices/ folder), a line per item in
+    // a ListView named Entries: scrolled by keyboard, gamepad, wheel or touch.
+    Status ShowLicenses(std::vector<GalgameItem> lines);
+    // player.clickWaitMark: true (the default) puts the click-wait mark right
+    // after the last glyph of the line; false keeps it where the HUD places it.
+    void SetClickWaitMarkAtLineEnd(bool value) { m_waitMarkAtLineEnd = value; }
     Status ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots);
     // Hides the just-written slot's `item.occupied` for a couple of frames, so
     // a control bound to it with a showTransition fades the new save in.
@@ -418,6 +424,11 @@ private:
     Label* m_mode = nullptr;
     Label* m_chapterNotice = nullptr;
     Label* m_musicNotice = nullptr;
+    // The click-wait mark, and whether it follows the last glyph of the line
+    // (player.clickWaitMark "lineEnd", the default) or stays where the HUD
+    // places it ("corner").
+    Control* m_waitGlyph = nullptr;
+    bool m_waitMarkAtLineEnd = true;
     EdgeRevealContainer* m_noticePanel = nullptr;
     std::string m_lastChapterTitle;
     std::string m_lastMusicTitle;

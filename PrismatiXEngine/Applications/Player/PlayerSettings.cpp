@@ -503,11 +503,15 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
     if (const auto webLinks = settings->find("player.allowWebLinks");
         webLinks != settings->end() && webLinks->is_boolean())
         m_allowWebLinks = webLinks->get<bool>();
+    // The click-wait mark after the line's last glyph (lineEnd) or in the corner the HUD gives it.
+    if (const auto mark = settings->find("player.clickWaitMark");
+        mark != settings->end() && mark->is_string())
+        m_ui.SetClickWaitMarkAtLineEnd(mark->get<std::string>() != "corner");
     if (const auto navigation = settings->find("player.navigation");
         navigation != settings->end()) {
         const auto parsed = ParseNavigationSettings(*navigation, [this](const std::string_view route) {
             static constexpr std::string_view stock[] = {
-                "title", "backlog", "save", "load", "gallery", "settings"};
+                "title", "backlog", "save", "load", "gallery", "settings", "licenses"};
             return m_boot.routeScenes.contains(std::string(route)) ||
                    std::ranges::find(stock, route) != std::end(stock);
         });

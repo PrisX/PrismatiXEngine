@@ -141,7 +141,18 @@ export function unsetVariableWarnings(input: UnsetVariableLintInput): AuthoringD
       expressionVariables(args.expression, reads);
     if (operation.kind === "choiceOption") expressionVariables(args.condition, reads);
     if (operation.kind === "dialogue" || operation.kind === "narration" || operation.kind === "choiceOption")
-      for (const match of (args.text ?? "").matchAll(/\{([A-Za-z0-9_]+)\}/gu)) reads.add(match[1]!);
+      // `{名前}`, `{count(所持品)}`: every name in braces, in any script,
+      // outside quoted text.
+      for (const match of (args.text ?? "").matchAll(/\{([^{}]+)\}/gu))
+        for (const name of match[1]!.replace(/"[^"]*"|'[^']*'/gu, "").matchAll(/[\p{L}\p{N}_]+/gu))
+          reads.add(name[0]);
+    // A calculation in text (`{count(所持品)}`) is compiled to `{=0}` and its
+    // expression listed in `interpolations`.
+    if (typeof args.interpolations === "string") {
+      let list: unknown;
+      try { list = JSON.parse(args.interpolations); } catch { list = undefined; }
+      if (Array.isArray(list)) for (const entry of list) expressionVariables(JSON.stringify(entry), reads);
+    }
     for (const name of reads)
       if (declared.has(name) && !firstRead.has(name))
         firstRead.set(name, {operationId: operation.operationId, sourceMap});
@@ -150,6 +161,11 @@ export function unsetVariableWarnings(input: UnsetVariableLintInput): AuthoringD
   for (const [name, read] of firstRead) {
     if (written.has(name)) continue;
     const variable = declared.get(name)!;
+    // A list or table declared with items and never changed is data the
+    // story looks things up in ([var 果物=["林檎", "梨"]] for pick() or
+    // [for]): "always" its items is the point, not a forgotten [set].
+    if (variable.default !== null && typeof variable.default === "object" &&
+        Object.keys(variable.default).length > 0) continue;
     const mapping = read.sourceMap.mappings.find((candidate) => candidate.operationId === read.operationId);
     const source = mapping === undefined ? undefined : input.sources[mapping.sourceUri];
     const span = mapping === undefined || source === undefined ? undefined : mappedSpan(source, mapping);

@@ -358,11 +358,11 @@ function titleMenuText(locale: string): Record<string, string> {
   const tag = locale.toLowerCase();
   const words = tag.startsWith("zh")
     ? /-(?:tw|hk|mo|hant)\b/u.test(tag)
-      ? ["開始遊戲", "繼續遊戲", "讀取進度", "設定", "結束遊戲"]
-      : ["开始游戏", "继续游戏", "读取进度", "设置", "退出游戏"]
-    : tag.startsWith("ja") ? ["はじめから", "つづきから", "ロード", "コンフィグ", "終了"]
-      : ["New Game", "Continue", "Load", "Settings", "Quit"];
-  const keys = ["START", "CONTINUE", "LOAD", "SETTINGS", "QUIT"];
+      ? ["開始遊戲", "繼續遊戲", "讀取進度", "設定", "結束遊戲", "授權資訊"]
+      : ["开始游戏", "继续游戏", "读取进度", "设置", "退出游戏", "授权信息"]
+    : tag.startsWith("ja") ? ["はじめから", "つづきから", "ロード", "コンフィグ", "終了", "ライセンス"]
+      : ["New Game", "Continue", "Load", "Settings", "Quit", "Licenses"];
+  const keys = ["START", "CONTINUE", "LOAD", "SETTINGS", "QUIT", "LICENSES"];
   return Object.fromEntries(keys.map((key, index) => [`{{TITLE_${key}}}`, words[index]!]));
 }
 
@@ -527,7 +527,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
         await copyFile(join(templateRoot, "..", "stories", `main.${language === "ja" ? "ja" : "en"}.pxstory`),
           join(staging, "Story", "main.pxstory"));
     }
-    // The language's own font: Noto Sans TC, SC or JP (locale-fonts.ts).
+    // The language's own font: Noto Sans TC, SC, JP or KR (locale-fonts.ts).
     await ensureLocaleFonts(staging, [locale]);
     // The "Made with PrismatiX" startup screen, laid out for this resolution
     // (player.splashes shows it).

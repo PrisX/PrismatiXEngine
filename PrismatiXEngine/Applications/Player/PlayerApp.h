@@ -244,6 +244,8 @@ private:
     [[nodiscard]] std::vector<ui::GalgameItem> GalleryItems();
     [[nodiscard]] std::vector<ui::GalgameItem> SaveItems(bool saveMode);
     [[nodiscard]] std::vector<ui::GalgameItem> BacklogItems();
+    // The licence texts in the game's Notices/ folder, a line per item.
+    [[nodiscard]] std::vector<ui::GalgameItem> LicenseLines() const;
     [[nodiscard]] std::vector<ui::BacklogEntryPresentation> BacklogEntries();
     [[nodiscard]] ui::DialoguePresentation DialogueUI() const;
     [[nodiscard]] ui::SettingsPresentation SettingsUI() const;

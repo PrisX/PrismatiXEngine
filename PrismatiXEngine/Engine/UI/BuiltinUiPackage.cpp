@@ -21,10 +21,15 @@ constexpr float kDesignHeight = 720.0f;
 // Nothing competes with the game's own art.
 constexpr char kTitleBackground[] = "#0C0C0EFF";
 constexpr char kOverlay[] = "#000000D9";
-constexpr char kWindowTop[] = "#0000008C";
-constexpr char kWindowBottom[] = "#000000BF";
+// The message window: measured with WCAG 2 contrast against a white picture
+// behind it (the worst case), every HUD text passes AA: dialogue 9.5:1,
+// names 8.1:1, quick menu 5.7:1, click-wait mark 7.1:1.
+constexpr char kWindowTop[] = "#000000B3";
+constexpr char kWindowBottom[] = "#000000CC";
 constexpr char kText[] = "#FFFFFFEB";
 constexpr char kMuted[] = "#FFFFFF99";
+// Muted text on the message window (the quick menu, the mode line).
+constexpr char kHudMuted[] = "#FFFFFFB8";
 constexpr char kFaint[] = "#FFFFFF66";
 constexpr char kLine[] = "#FFFFFF24";
 constexpr char kHover[] = "#FFFFFF14";
@@ -184,6 +189,12 @@ sdk::UiDocument Title() {
         {"title.load", "load.open"}, {"title.gallery", "gallery.open"},
         {"title.settings", "settings.open"}, {"title.quit", "app.quit"}};
     const char* names[]{"Start", "Continue", "Load", "Gallery", "Settings", "Quit"};
+    // The licences the game ships, quietly at the bottom right, as players
+    // of commercial games find them.
+    Screen::Localized(screen.TextButton(id, "Licenses", Layout(1056, 668, 200, 32), "Licenses",
+                                        "licenses.open", 15, false, kMuted),
+                      "licenses.title")
+        .runtimeProperties.insert_or_assign("horizontalAlignment", std::string("Right"));
     for (std::size_t index = 0; index < std::size(entries); ++index)
         Screen::Localized(screen.TextButton(id, names[index],
                                             Layout(88, 336.0f + static_cast<float>(index) * 44.0f, 220, 36),
@@ -216,14 +227,14 @@ sdk::UiDocument Hud() {
                                   Layout(176, 52, 928, 108), "", 22);
     dialogue.runtimeProperties.emplace("wrap", true);
     // Click-wait mark, shown once the line is complete.
-    auto& glyph = screen.Label(adv, "Label", "WaitGlyph", Layout(1110, 146, 16, 16), "▼", 10,
-                               kMuted, "status");
+    auto& glyph = screen.Label(adv, "Label", "WaitGlyph", Layout(1110, 146, 16, 16), "▼", 12,
+                               kHudMuted, "status");
     glyph.visible = false;
     glyph.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.waiting", {}});
     glyph.runtimeProperties.emplace("showTransitionSeconds", 0.3);
     glyph.runtimeProperties.emplace("showOffsetY", -4.0);
     // Quick menu along the window's top right, in the player's language
-    // (stock text hud.*): 15 px at 60% white on the window (AA contrast),
+    // (stock text hud.*): 15 px at 72% white on the window (AA: 5.7:1 over a white picture),
     // white on a wash when hovered or focused. Auto and Skip show a bar
     // beneath them while they are on.
     const std::tuple<const char*, const char*, const char*> actions[]{
@@ -239,7 +250,7 @@ sdk::UiDocument Hud() {
         const float x = firstX + static_cast<float>(index) * quickPitch;
         Screen::Localized(
             screen.TextButton(adv, "Quick" + std::to_string(index), Layout(x, 10, quickPitch - 2, 30), text,
-                              action, 15, false, kMuted),
+                              action, 15, false, kHudMuted),
             key);
         if (index < 2) {
             // On: a short bar under the word.
@@ -254,14 +265,19 @@ sdk::UiDocument Hud() {
     choices.runtimeProperties.emplace("separation", std::int64_t{10});
     // A timed choice's countdown: a thin bar just above the options that
     // empties as the time runs out.
+    // A bar 10 px high on a dark track with a light rim, readable over any
+    // background, its white fill shrinking toward the left.
     auto& timer = screen.Node(root, sdk::UiNodeKind::Control, "ProgressBar", "ChoiceTimer",
-                              Layout(340, 164, 600, 6), "progressbar", "Time left");
+                              Layout(340, 156, 600, 10), "progressbar", "Time left");
     timer.visible = false;
-    timer.appearance.backgroundColor = "#00000080";
-    timer.appearance.focusColor = std::string("#FFFFFFE6");
+    timer.appearance.backgroundColor = "#000000B3";
+    timer.appearance.borderColor = "#FFFFFF59";
+    timer.appearance.borderWidth = 1.0f;
+    timer.appearance.cornerRadius = 5.0f;
+    timer.appearance.focusColor = std::string("#FFFFFFF2");
     timer.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.choiceTimed", {}});
     timer.bindings.emplace("value", sdk::UiPropertyBinding{"dialogue.choiceTimePercent", {}});
-    auto& mode = screen.Label(root, "Label", "ModeState", Layout(1040, 20, 216, 20), "", 12, kMuted);
+    auto& mode = screen.Label(root, "Label", "ModeState", Layout(1040, 20, 216, 20), "", 12, kHudMuted);
     mode.runtimeProperties.emplace("horizontalAlignment", std::string("Right"));
     // Player notices (a refused web link, a save that resumes earlier) and a
     // new chapter's or song's title: a quiet pill that slides in at the top
@@ -357,16 +373,24 @@ sdk::UiDocument Settings() {
     Screen::Localized(screen.Label(root, "Label", "SoundHeading", Layout(64, 116, 400, 24), "Sound and text", 15,
                                    kMuted),
                       "settings.soundText");
-    const std::pair<const char*, const char*> sliders[]{
-        {"BGM", "settings.bgm"}, {"SE", "settings.se"}, {"Voice", "settings.voice"},
-        {"TextSpeed", "settings.textSpeed"}, {"TextScale", "settings.textScale"}};
+    // Each slider shows its value at its right end (text size in percent).
+    const std::tuple<const char*, const char*, const char*> sliders[]{
+        {"BGM", "settings.bgm", "settings.bgmValue"}, {"SE", "settings.se", "settings.seValue"},
+        {"Voice", "settings.voice", "settings.voiceValue"},
+        {"TextSpeed", "settings.textSpeed", "settings.textSpeedValue"},
+        {"TextScale", "settings.textScale", "settings.textScaleValue"}};
     for (std::size_t index = 0; index < std::size(sliders); ++index) {
+        const auto& [name, key, value] = sliders[index];
         const float y = 152.0f + static_cast<float>(index) * 56.0f;
-        Screen::Localized(screen.Label(root, "Label", std::string(sliders[index].first) + "Label",
-                                       Layout(64, y, 150, 32), sliders[index].first, 17, kText),
-                          sliders[index].second);
-        screen.Node(root, sdk::UiNodeKind::Control, "Slider", sliders[index].first,
-                    Layout(220, y, 420, 32), "slider", sliders[index].first);
+        Screen::Localized(screen.Label(root, "Label", std::string(name) + "Label",
+                                       Layout(64, y, 150, 32), name, 17, kText),
+                          key);
+        screen.Node(root, sdk::UiNodeKind::Control, "Slider", name,
+                    Layout(220, y, 364, 32), "slider", name);
+        auto& number = screen.Label(root, "Label", std::string(name) + "Value", Layout(592, y, 56, 32), "", 17,
+                                    kText, "status");
+        number.runtimeProperties.emplace("horizontalAlignment", std::string("Right"));
+        number.bindings.emplace("text", sdk::UiPropertyBinding{value, {}});
     }
     Screen::Localized(screen.Label(root, "Label", "DisplayHeading", Layout(720, 116, 400, 24),
                                    "Display and accessibility", 15, kMuted),
@@ -393,6 +417,10 @@ sdk::UiDocument Settings() {
         check.runtimeProperties.emplace("horizontalAlignment", std::string("Left"));
         Screen::Localized(check, checks[index].second);
     }
+    // The licences the game ships, from where players look for them.
+    Screen::Localized(screen.TextButton(root, "Licenses", Layout(56, 662, 240, 34), "Licenses",
+                                        "licenses.open", 16, true),
+                      "licenses.title");
     Screen::Localized(screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "Done", "overlay.close", 16),
                       "settings.done");
     return screen.Finish();
@@ -457,6 +485,9 @@ std::vector<BuiltinUiEntry> CreateBuiltinUiPackage(const int width, const int he
                                "GridView", "Items", 4, {279, 160}, {12, 12})},
         {"settings", Settings()},
         {"video", Video()},
+        // The game's Notices/: one line per row, read top to bottom.
+        {"licenses", Collection(9, "70000000-0000-4000-8000-000000000009", "Licenses", "licenses.title",
+                                "ListView", "Entries", 1, {1152, 30}, {0, 0})},
     };
     if (width > 0 && height > 0 &&
         (width != static_cast<int>(kDesignWidth) || height != static_cast<int>(kDesignHeight)))

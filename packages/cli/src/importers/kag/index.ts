@@ -73,7 +73,9 @@ export async function importKag(options: KagImportOptions): Promise<KagImportSum
   catch (error) { if (error instanceof EncodingError) throw new ImportFailure(error.message); throw error; }
   const locale = config.locale ?? (typeof manifest.defaultLocale === "string" ? manifest.defaultLocale : "ja-JP");
 
-  const all = await listTree(data);
+  // Links in the source game are not followed; the report lists them.
+  const links: string[] = [];
+  const all = await listTree(data, "", links);
   const scripts = all.filter((path) => /\.ks$/iu.test(path));
   if (scripts.length === 0) throw new ImportFailure(`${data} holds no .ks scenarios; pass the extracted data folder`);
   const encodings = new Counter();
@@ -111,7 +113,7 @@ export async function importKag(options: KagImportOptions): Promise<KagImportSum
   const screen = config.screen ?? await configuredScreen(data, all) ??
     [typeof (manifest.resolution as {width?: unknown})?.width === "number" ? (manifest.resolution as {width: number}).width : 800,
       typeof (manifest.resolution as {height?: unknown})?.height === "number" ? (manifest.resolution as {height: number}).height : 600];
-  const projectMedia = new ProjectMedia(project);
+  const projectMedia = new ProjectMedia(project, data);
   const media = new KagMedia(data, all.filter((path) => !/\.(?:ks|tjs)$/iu.test(path)), config.assets, projectMedia);
   const table = new VariableTable();
   const speakers: KagSpeakers = {aliases: new Map(), names: new Map(), expressions: new Map()};
@@ -124,6 +126,8 @@ export async function importKag(options: KagImportOptions): Promise<KagImportSum
   for (const file of files) await first.convert(file);
   table.freeze();
   await media.copyAll();
+  for (const link of [...links, ...projectMedia.skippedLinks])
+    report.approximate("source.link", "a link in the source game is not followed: copy the file it points to into the game folder if it belongs to the game", link);
   const storyAssets = await projectMedia.finish(manifest.storyAssets as StoryAssetRoots | undefined);
 
   const converter = new KagConverter(context(false, report));

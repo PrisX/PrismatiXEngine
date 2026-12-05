@@ -177,9 +177,9 @@ try {
     await new Promise(resolve => setTimeout(resolve, 1500));
     await capture("story-first-line");
     const before = messages.length;
-    await activate(label("QUICK_SAVE", "Q.SAVE"));
+    await activate(label("QUICK_SAVE", "快存"));
     await until(() => messages.slice(before).some(text => /Saved slot \d+/u.test(text)), "quick save");
-    await activate(label("QUICK_LOAD", "Q.LOAD"));
+    await activate(label("QUICK_LOAD", "快讀"));
     await until(() => messages.slice(before).some(text => /Loaded slot \d+/u.test(text)), "quick load");
     await until(() => evaluate(`[...document.querySelectorAll('#semantics [data-text]')].some(e=>!e.closest('[hidden]')&&e.dataset.text===${JSON.stringify(line)})`),
       "restored Story line after load");
@@ -427,11 +427,26 @@ try {
     console.log("Web: complete offline download, video seeking and Player reload passed");
   }
   if (process.env.PRISMATIX_WEB_TEST_STARTER === "1") {
-    // The standard minimal starter has Exit at these authored coordinates.
-    for (const type of ["mousePressed", "mouseReleased"])
-      await command("Input.dispatchMouseEvent", {type, x: 260, y: 485, button: "left", clickCount: 1});
-    await until(() => evaluate("document.getElementById('welcome').hidden === false"), "Player shutdown");
-    const persisted = await evaluate(`(async()=>{
+    // Quit from the title, then save, reload the page and load: settings,
+    // profile and the save live in IndexedDB across page loads. Controls are
+    // found by their accessible names (the Starter's title in its locale),
+    // never by position, so a new title layout cannot break the journey.
+    const label = (name, fallback) => process.env[`PRISMATIX_WEB_TEST_${name}`] ?? fallback;
+    const visible = text => `[...document.querySelectorAll('#semantics [aria-label]')].find(e=>e.getAttribute('aria-label')===${JSON.stringify(text)}&&!e.closest('[hidden]'))`;
+    const activate = async text => {
+      await until(() => evaluate(`!!(${visible(text)})`), `control ${text}`, 120000);
+      assert.equal(await evaluate(`(()=>{const e=${visible(text)};if(e.getAttribute('aria-disabled')==='true')return false;e.click();return true})()`), true, `${text} is disabled`);
+    };
+    const boot = async () => {
+      const at = messages.length;
+      const position = await evaluate("(()=>{const r=document.getElementById('start').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      for (const type of ["mousePressed", "mouseReleased"])
+        await command("Input.dispatchMouseEvent", {type, ...position, button: "left", clickCount: 1});
+      await until(() => messages.slice(at).some(text => /Player presentation ready/u.test(text)), "Player boot after reload");
+      assert.ok(!messages.slice(at).some(text => /PXPERSIST600[167]/u.test(text)), "persisted data could not be read");
+      return at;
+    };
+    const persisted = () => evaluate(`(async()=>{
       const database=await new Promise((resolve,reject)=>{
         const request=indexedDB.open('/persist');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
       });
@@ -440,16 +455,48 @@ try {
         request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
       });database.close();return keys;
     })()`);
-    assert.ok(persisted.some(path => path.endsWith("/Save/config.dat")), "settings were not persisted to IndexedDB");
-    assert.ok(persisted.some(path => path.endsWith("/Save/profile.dat")), "profile was not persisted to IndexedDB");
+    const capture = async name => {
+      const shot = await command("Page.captureScreenshot", {format: "png"});
+      await writeFile(join(qaRoot, `${name}.png`), Buffer.from(shot.data, "base64"));
+    };
+    const start = label("START_LABEL", "開始遊戲");
+    await reloadPage(); await boot();
+    await activate(label("QUIT_LABEL", "結束遊戲"));
+    await until(() => evaluate("document.getElementById('welcome').hidden === false"), "Player shutdown");
+    const afterQuit = await persisted();
+    assert.ok(afterQuit.some(path => path.endsWith("/Save/config.dat")), "settings were not persisted to IndexedDB");
+    assert.ok(afterQuit.some(path => path.endsWith("/Save/profile.dat")), "profile was not persisted to IndexedDB");
+    await reloadPage(); await boot();
+    await until(() => evaluate(`!!(${visible(start)})`), "title screen after reload", 120000);
+    const titleTexts = await evaluate("[...document.querySelectorAll('#semantics [data-text]')].map(e=>e.dataset.text)");
+    await activate(start);
+    const readLine = () => evaluate(`(()=>{const title=new Set(${JSON.stringify(titleTexts)});
+      const e=[...document.querySelectorAll('#semantics [role=note],#semantics [role=log]')]
+        .find(e=>!e.closest('[hidden]')&&e.dataset.text.length>0&&!title.has(e.dataset.text));
+      return e?.dataset.text??null})()`);
+    let line = await until(readLine, "first Story line", 120000);
+    for (let settled = 0; settled < 20; settled++) {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      const next = await readLine();
+      if (next === line) break;
+      line = next ?? line;
+    }
+    const beforeSave = messages.length;
+    await activate(label("QUICK_SAVE", "快存"));
+    await until(() => messages.slice(beforeSave).some(text => /Saved slot \d+/u.test(text)), "quick save");
+    const afterSave = await persisted();
+    assert.ok(afterSave.length > afterQuit.length, `the save did not reach IndexedDB: ${afterSave.join(", ")}`);
+    await capture("starter-saved");
+    // A new page: nothing survives but what IndexedDB holds.
     await reloadPage();
-    await until(() => evaluate("document.getElementById('start')?.disabled === false"), "persistent Player reload");
-    const next = await evaluate("(()=>{const r=document.getElementById('start').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()");
-    const before = messages.length;
-    for (const type of ["mousePressed", "mouseReleased"])
-      await command("Input.dispatchMouseEvent", {type, ...next, button: "left", clickCount: 1});
-    await until(() => messages.slice(before).some(text => /Player presentation ready/u.test(text)), "Player with persisted profile");
-    assert.ok(!messages.slice(before).some(text => /PXPERSIST600[167]/u.test(text)), "persisted data could not be read");
+    const mark = await boot();
+    await activate(label("CONTINUE_LABEL", "繼續遊戲"));
+    await until(() => messages.slice(mark).some(text => /Loaded slot \d+/u.test(text)), "load after page reload");
+    await until(() => evaluate(`[...document.querySelectorAll('#semantics [data-text]')].some(e=>!e.closest('[hidden]')&&e.dataset.text===${JSON.stringify(line)})`),
+      "the saved Story line after page reload");
+    await new Promise(resolve => setTimeout(resolve, 800));
+    await capture("starter-reloaded");
+    console.log(`Web: quit, save, page reload and load passed ("${line}")`);
   }
   assert.deepEqual(exceptions, [], "Player raised an uncaught browser exception");
   console.log(`Web Player browser boot passed: ${root}`);
