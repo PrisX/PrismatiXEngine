@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   compareSemVer,
+  engineSatisfiesRange,
   extensionFilesDigest,
   extensionPackageFileName,
   isExactVersion,
@@ -67,6 +68,11 @@ test("resolveExtensionVersion skips yanked and engine-incompatible versions", ()
   assert.deepEqual(resolveExtensionVersion(versions, "1.1.0", "0.1.0").problem, "engine");
   assert.deepEqual(resolveExtensionVersion(versions, "^2", "0.1.0").problem, "no-match");
   assert.deepEqual(resolveExtensionVersion(versions, "nope", "0.1.0").problem, "invalid-range");
+  // A pre-release engine counts as its release, as the native Player checks it.
+  assert.equal(resolveExtensionVersion(versions, "^1", "0.1.0-rc.1").version?.version, "1.0.0");
+  assert.equal(engineSatisfiesRange("0.1.0-rc.1", ">=0.1.0 <0.2.0"), true);
+  assert.equal(engineSatisfiesRange("0.2.0-rc.1", "^0.1.0"), false);
+  assert.equal(engineSatisfiesRange("not a version", "^0.1.0"), undefined);
 });
 
 test("package ids, file names and paths", () => {

@@ -94,7 +94,8 @@ export async function pinnedCli(root: string): Promise<PinnedCli | undefined> {
   const manifest = await readManifest(manifestPath);
   const pinned = object(manifest?.devDependencies)?.["@prismatix/cli"] ?? object(manifest?.dependencies)?.["@prismatix/cli"];
   if (pinned === undefined) return undefined;
-  const exactVersion = typeof pinned === "string" && /^\d+\.\d+\.\d+$/u.test(pinned);
+  // MAJOR.MINOR.PATCH, or a pre-release of it such as 0.1.0-rc.1.
+  const exactVersion = typeof pinned === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u.test(pinned);
   const localPackage = typeof pinned === "string" && /^(?:file|link):/u.test(pinned);
   if (!exactVersion && !localPackage)
     throw new Error("Project @prismatix/cli must use an exact version or a local file:/link: dependency, not a range");

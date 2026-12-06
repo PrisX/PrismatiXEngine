@@ -40,6 +40,7 @@
 #include "Engine/SDK/Packager.h"
 #include "Engine/Package/PackageManifest.h"
 #include "Engine/Package/RuntimeLibraries.h"
+#include "Engine/SDK/ContractVersions.h"
 #include "Engine/SDK/CharacterResources.h"
 #include "Engine/SDK/FontIntegrity.h"
 #include "Engine/SDK/GameCatalogResources.h"
@@ -624,7 +625,7 @@ int main() {
             Read(output / "Package/manifest.json"));
         suite.Require(manifest.Valid(), "Player parses the generated package manifest");
         suite.Expect(
-            manifest.manifest.engineVersion == "0.1.0" &&
+            manifest.manifest.engineVersion == px::sdk::kEngineVersion &&
                 manifest.manifest.startRuntimeIr == request.startScript &&
                 manifest.manifest.startRoute == "title" &&
                 manifest.manifest.gameId == request.gameId &&

@@ -6,16 +6,16 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import test from "node:test";
 import {fileURLToPath} from "node:url";
-import {formatStory} from "@prismatix/authoring-sdk";
+import {ENGINE_VERSION, formatStory} from "@prismatix/authoring-sdk";
 import {createStarter, detectPackageManager, repairLocalLinks, shippedTools} from "../src/starter.js";
 import {hostPlatform} from "../src/platform-runtime.js";
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 const prepared = async (directory: string): Promise<void> => {
   const pkg = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
-  assert.equal(pkg.devDependencies["@prismatix/cli"], "0.1.0");
-  assert.equal(pkg.devDependencies["@prismatix/authoring-sdk"], "0.1.0");
-  assert.equal(pkg.devDependencies["@prismatix/runtime"], "0.1.0");
+  assert.equal(pkg.devDependencies["@prismatix/cli"], ENGINE_VERSION);
+  assert.equal(pkg.devDependencies["@prismatix/authoring-sdk"], ENGINE_VERSION);
+  assert.equal(pkg.devDependencies["@prismatix/runtime"], ENGINE_VERSION);
   await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
   await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
   await symlink(packageRoot, join(directory, "node_modules", "@prismatix", "cli"), process.platform === "win32" ? "junction" : "dir");

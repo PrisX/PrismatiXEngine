@@ -126,7 +126,9 @@ function validateManifest(value: unknown, developer: boolean): RuntimeManifest {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid manifest object");
   const source = value as Record<string, unknown>;
   if (source.format !== "PrismatiXRuntimeManifest" || source.schemaRevision !== 1) throw new Error("expected runtime manifest schema revision 1");
-  if (typeof source.version !== "string" || !RUNTIME_RELEASE.test(source.version)) {
+  // A release of this CLI's line, or exactly this CLI's version (a release
+  // candidate such as 0.1.0-rc.1 ships its own pre-release runtime).
+  if (source.version !== CLI_VERSION && (typeof source.version !== "string" || !RUNTIME_RELEASE.test(source.version))) {
     if (!developer || typeof source.version !== "string" || !RUNTIME_PRERELEASE.test(source.version))
       throw new Error(`runtime version ${String(source.version)} is incompatible; expected ${RUNTIME_LINE}.x`);
   }

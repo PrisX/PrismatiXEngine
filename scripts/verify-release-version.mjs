@@ -4,7 +4,7 @@
 // runtime SDK are one release: they carry the same version and pin each other
 // exactly, and the native runtime (CMake) reports it too.
 //
-//   node scripts/verify-release-version.mjs [--tag v0.1.0]
+//   node scripts/verify-release-version.mjs [--tag v0.1.0 | --tag v0.1.0-rc.1]
 
 import {readFile, stat} from "node:fs/promises";
 import {join} from "node:path";
@@ -21,7 +21,9 @@ const tagIndex = args.indexOf("--tag");
 const tag = tagIndex >= 0 ? args[tagIndex + 1] : args.find((value) => value.startsWith("--tag="))?.slice(6);
 
 const version = await releaseVersion();
-expect(/^\d+\.\d+\.\d+$/u.test(version), `release version ${version} is not MAJOR.MINOR.PATCH`);
+// A pre-release (0.1.0-rc.1) is a GitHub-only release candidate (RELEASING.md, Pre-releases).
+expect(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u.test(version),
+  `release version ${version} is not MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-PRERELEASE`);
 if (tag !== undefined) expect(tag === `v${version}`, `tag ${tag} does not match the package version v${version}`);
 
 // The npm packages of our own code declare an SPDX expression of AND-joined

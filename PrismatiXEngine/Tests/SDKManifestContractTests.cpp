@@ -33,7 +33,7 @@ int main() {
     Check(!runtimeManifest.is_discarded() &&
               runtimeManifest.at("format") == "PrismatiXRuntimeManifest" &&
               runtimeManifest.at("schemaRevision") == 1 &&
-              runtimeManifest.at("version") == "0.1.0" &&
+              runtimeManifest.at("version") == std::string(px::sdk::kEngineVersion) &&
               runtimeManifest.at("contentFormat") == px::sdk::binary::kFormatRevision,
           "Runtime bundle must publish its versioned discovery contract");
     Check(runtimeManifest.at("binDir") == "../../bin" &&

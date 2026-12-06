@@ -30,8 +30,8 @@ function(prismatix_ios_player_bundle target variant)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/cmake/ios/Info.plist.in"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${identifier}"
         MACOSX_BUNDLE_BUNDLE_NAME "${target}"
-        MACOSX_BUNDLE_BUNDLE_VERSION "${PRISMATIX_ENGINE_VERSION}"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PRISMATIX_ENGINE_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PRISMATIX_ENGINE_VERSION_NUMERIC}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PRISMATIX_ENGINE_VERSION_NUMERIC}"
         RUNTIME_OUTPUT_DIRECTORY "${output}"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
     # The linker signs arm64 code ad hoc; `pack --target ios` re-signs the

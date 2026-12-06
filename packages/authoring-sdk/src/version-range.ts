@@ -143,6 +143,19 @@ export function satisfiesVersionRange(version: string, range: string,
   });
 }
 
+/**
+ * Whether an engine of `engineVersion` meets an extension's
+ * `requiredEngineVersion` range. The engine counts as its release
+ * MAJOR.MINOR.PATCH, so a pre-release engine (0.1.0-rc.1) meets `>=0.1.0`,
+ * as the native Player and project validation check it. Undefined when the
+ * range or version is not SemVer.
+ */
+export function engineSatisfiesRange(engineVersion: string, range: string): boolean | undefined {
+  const parsed = parseSemVer(engineVersion);
+  if (parsed === undefined) return undefined;
+  return satisfiesVersionRange(`${parsed.major}.${parsed.minor}.${parsed.patch}`, range);
+}
+
 /** The highest of `versions` that satisfies `range`, or undefined. */
 export function maxSatisfyingVersion(versions: Iterable<string>, range: string): string | undefined {
   let best: string | undefined;

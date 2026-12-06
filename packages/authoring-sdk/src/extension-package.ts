@@ -14,7 +14,7 @@
 
 import {validateContractDefinition, validateDocument} from "./contracts.js";
 import type {AuthoringDiagnostic, ExtensionManifest, ExtensionPlatform, NativeExtensionPlatform} from "./types.js";
-import {compareSemVer, isExactVersion, isVersionRange, parseSemVer, satisfiesVersionRange} from "./version-range.js";
+import {compareSemVer, engineSatisfiesRange, isExactVersion, isVersionRange, parseSemVer, satisfiesVersionRange} from "./version-range.js";
 import {hasGameSide, type ExtensionSide} from "./extension-sides.js";
 
 export * from "./extension-sides.js";
@@ -914,7 +914,7 @@ export function resolveExtensionVersion<T extends RegistryVersionSummary>(versio
   const matching = versions.filter((item) => satisfiesVersionRange(item.version, range) === true && (exact || !item.yanked));
   if (matching.length === 0) return {problem: "no-match"};
   const compatible = engineVersion === undefined ? matching
-    : matching.filter((item) => satisfiesVersionRange(engineVersion, item.requiredEngineVersion, {includePrerelease: true}) === true);
+    : matching.filter((item) => engineSatisfiesRange(engineVersion, item.requiredEngineVersion) === true);
   if (compatible.length === 0) return {problem: "engine", incompatible: matching};
   const supported = platform === undefined ? compatible : compatible.filter((item) => supportsPlatform(item.platforms, platform));
   if (supported.length === 0) return {problem: "platform", incompatible: compatible};
