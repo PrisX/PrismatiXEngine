@@ -33,7 +33,9 @@ pnpm exec prismatix add web-player
 1. `--from <tarball or folder>`, else a `prisx-prismatix-web-player-<version>.tgz`
    beside the tarballs the project's `package.json` already references
    (a project PrismatiX Studio created points at the ones it ships);
-2. the npm registry (`PRISMATIX_NPM_REGISTRY`, else npm's configured one);
+2. the npm registry the project's package manager installs it from
+   (`PRISMATIX_NPM_REGISTRY`, else npm's `@prisx:registry` or `registry`
+   setting from the environment, the project's `.npmrc` or your own);
 3. the GitHub Release `v<version>` of PrisX/PrismatiXEngine: the tarball is
    checked against that release's `SHA256SUMS` before anything installs, and
    kept in the project's `vendor/prismatix/` so the project installs on another

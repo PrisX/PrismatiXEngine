@@ -75,12 +75,42 @@ test("add web-player uses the registry's package when the registry has it", asyn
   const requests: string[] = [];
   const registry = (async (url: URL) => {
     requests.push(url.href);
-    return Response.json({name: webPlayerPackageName, version,
-      dist: {tarball: `https://registry.example/web.tgz`, integrity: "sha512-x"}});
+    return Response.json({name: webPlayerPackageName, versions: {[version]: {name: webPlayerPackageName, version,
+      dist: {tarball: `https://registry.example/web.tgz`, integrity: "sha512-x"}}}});
   }) as unknown as typeof fetch;
   const chosen = await webPlayerSource(root, undefined, {environment: {PRISMATIX_NPM_REGISTRY: "https://registry.example/"}, fetch: registry});
   assert.equal(chosen.spec, `${webPlayerPackageName}@${version}`);
-  assert.deepEqual(requests, [`https://registry.example/@prisx%2fprismatix-web-player/${version}`]);
+  assert.deepEqual(requests, [`https://registry.example/@prisx%2fprismatix-web-player`]);
+  // A registry that has the package but not this version: on to the next source.
+  const older = (async () => Response.json({name: webPlayerPackageName, versions: {"0.0.1": {dist: {tarball: "x", integrity: "sha512-x"}}}})) as
+    unknown as typeof fetch;
+  await assert.rejects(webPlayerSource(root, undefined, {environment: {PRISMATIX_NPM_REGISTRY: "https://registry.example/",
+    PRISMATIX_RELEASE_BASE: join(root, "no-release")}, fetch: older}), /is not on the npm registry https:\/\/registry\.example\//u);
+});
+
+test("add web-player asks the registry the package manager installs the scope from", async () => {
+  const asked: string[] = [];
+  const registry = (async (url: URL) => {
+    asked.push(url.href);
+    return Response.json({name: webPlayerPackageName, versions: {[version]: {dist: {tarball: "https://mirror.example/web.tgz", integrity: "sha512-x"}}}});
+  }) as unknown as typeof fetch;
+  const home = await mkdtemp(join(tmpdir(), "prismatix-npmrc-home-"));
+  await write(join(home, "user.npmrc"), "registry=https://everything.example/\n@prisx:registry = ${MIRROR}\n");
+  const environment = {HOME: home, USERPROFILE: home, npm_config_userconfig: join(home, "user.npmrc"), MIRROR: "http://127.0.0.1:4873"};
+  // The user's .npmrc names a registry for @prisx (with a variable in it).
+  await webPlayerSource(await project(), undefined, {environment, fetch: registry});
+  // The project's .npmrc comes before the user's; a variable comes before both.
+  const root = await project();
+  await write(join(root, ".npmrc"), "; the team's mirror\n@PrisX:registry=\"https://team.example/npm\"\n");
+  await webPlayerSource(root, undefined, {environment, fetch: registry});
+  await webPlayerSource(root, undefined, {environment: {...environment, "npm_config_@prisx:registry": "https://variable.example/"}, fetch: registry});
+  // Without a scope setting, the plain registry setting.
+  await write(join(root, ".npmrc"), "");
+  await writeFile(join(home, "user.npmrc"), "registry=https://everything.example/\n");
+  await webPlayerSource(root, undefined, {environment, fetch: registry});
+  const path = "@prisx%2fprismatix-web-player";
+  assert.deepEqual(asked, [`http://127.0.0.1:4873/${path}`, `https://team.example/npm/${path}`,
+    `https://variable.example/${path}`, `https://everything.example/${path}`]);
 });
 
 test("add web-player falls back to the GitHub Release, checked against its SHA256SUMS", async () => {

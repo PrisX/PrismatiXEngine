@@ -593,8 +593,10 @@ project:
    first as `prisx-prismatix-native-<platform>-<version>.tgz` beside the tarballs
    the project's `package.json` already references (a project PrismatiX
    Studio created points at the ones it ships), then in the npm registry
-   (`PRISMATIX_NPM_REGISTRY`, else the `npm_config_registry` that npm and pnpm
-   scripts set, else `https://registry.npmjs.org/`), then in the GitHub
+   the project's package manager installs it from (`PRISMATIX_NPM_REGISTRY`,
+   else npm's `@prisx:registry` and then `registry` settings, from
+   `npm_config_*` variables, the project's `.npmrc` or your own, else
+   `https://registry.npmjs.org/`), then in the GitHub
    Release `v<version>` of PrisX/PrismatiXEngine (`PRISMATIX_RELEASE_BASE`
    replaces that address, for a mirror).
 2. A tarball from the registry must match the SHA-512 `integrity` the

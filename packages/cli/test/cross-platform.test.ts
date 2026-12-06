@@ -239,11 +239,11 @@ test("add platform downloads the native package and checks the registry's integr
   const requests: string[] = [];
   const server = createServer((request, response) => {
     requests.push(request.url ?? "");
-    if (request.url === `/@prisx%2fprismatix-native-${platform}/${version}`) {
+    if (request.url === `/@prisx%2fprismatix-native-${platform}`) {
       const port = (server.address() as AddressInfo).port;
       response.setHeader("content-type", "application/json");
-      response.end(JSON.stringify({name: `@prisx/prismatix-native-${platform}`, version,
-        dist: {tarball: `http://127.0.0.1:${port}/native.tgz`, integrity}}));
+      response.end(JSON.stringify({name: `@prisx/prismatix-native-${platform}`, versions: {[version]: {version,
+        dist: {tarball: `http://127.0.0.1:${port}/native.tgz`, integrity}}}}));
     } else if (request.url === "/native.tgz") response.end(tarball);
     else { response.statusCode = 404; response.end(); }
   });
@@ -254,7 +254,7 @@ test("add platform downloads the native package and checks the registry's integr
   const added = await addPlatformRuntime(project, platform, {environment});
   assert.equal(added.version, version);
   assert.equal(added.integrity, integrity);
-  assert.deepEqual(requests, [`/@prisx%2fprismatix-native-${platform}/${version}`, "/native.tgz"]);
+  assert.deepEqual(requests, [`/@prisx%2fprismatix-native-${platform}`, "/native.tgz"]);
   const found = await locatePlatformRuntime(project, platform, {environment});
   assert.equal(found.player, added.player);
   assert.match(found.source, /prismatix add platform/u);

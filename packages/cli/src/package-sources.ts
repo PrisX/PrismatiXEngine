@@ -4,7 +4,9 @@
 //   1. a tarball: --from (a tarball or a folder of them), else one beside the
 //      tarballs the project's package.json already references (`file:`,
 //      as an installer such as the Studio writes), else PRISMATIX_PACKAGES;
-//   2. the npm registry (PRISMATIX_NPM_REGISTRY, npm's, or npmjs);
+//   2. the npm registry the package manager would install it from
+//      (PRISMATIX_NPM_REGISTRY, else npm's settings for the package's scope,
+//      else npmjs);
 //   3. the GitHub Release v<version> of PrisX/PrismatiXEngine, whose file is
 //      checked against that release's SHA256SUMS before anything installs.
 //      PRISMATIX_RELEASE_BASE replaces the download address (a URL or a
@@ -15,6 +17,7 @@
 import {createHash} from "node:crypto";
 import {createWriteStream} from "node:fs";
 import {mkdir, readFile, rename, rm, stat} from "node:fs/promises";
+import {homedir} from "node:os";
 import {dirname, isAbsolute, join} from "node:path";
 import {Readable} from "node:stream";
 import {pipeline} from "node:stream/promises";
@@ -34,6 +37,8 @@ export interface PackageSourceOptions {
   readonly environment?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
   readonly onProgress?: (message: string) => void;
+  /** The project being added to: its .npmrc may name the registry (packageRegistryUrl). */
+  readonly projectRoot?: string;
 }
 
 const isFile = (path: string) => stat(path).then((info) => info.isFile(), () => false);
@@ -112,39 +117,95 @@ export function registryUrl(environment: NodeJS.ProcessEnv = process.env): strin
   return url.href.endsWith("/") ? url.href : `${url.href}/`;
 }
 
+/** `key=value` settings of an .npmrc, `${VAR}` filled from `environment`; a missing file has none. */
+async function npmrcSettings(path: string, environment: NodeJS.ProcessEnv): Promise<Map<string, string>> {
+  const settings = new Map<string, string>();
+  let text: string;
+  try { text = await readFile(path, "utf8"); } catch { return settings; }
+  for (const line of text.replace(/^﻿/u, "").split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed.startsWith(";") || trimmed.startsWith("#")) continue;
+    const equals = trimmed.indexOf("=");
+    if (equals <= 0) continue;
+    const value = trimmed.slice(equals + 1).trim().replace(/^(["'])(.*)\1$/u, "$2")
+      .replace(/\$\{([^}]+)\}/gu, (_, name: string) => environment[name] ?? "");
+    settings.set(trimmed.slice(0, equals).trim().toLowerCase(), value);
+  }
+  return settings;
+}
+
+/**
+ * The registry the project's package manager installs `name` from, so a
+ * lookup asks the same place the install will: PRISMATIX_NPM_REGISTRY, else
+ * the package's `@scope:registry` and then `registry` from npm's settings in
+ * npm's order (npm_config_* variables, the project's .npmrc, the user's
+ * .npmrc), else npmjs.
+ */
+export async function packageRegistryUrl(name: string, options: {environment?: NodeJS.ProcessEnv; projectRoot?: string} = {}):
+  Promise<string> {
+  const environment = options.environment ?? process.env;
+  if (environment.PRISMATIX_NPM_REGISTRY) return registryUrl(environment);
+  const fromEnvironment = new Map<string, string>();
+  for (const [key, value] of Object.entries(environment))
+    if (value !== undefined && /^npm_config_/iu.test(key)) fromEnvironment.set(key.slice("npm_config_".length).toLowerCase(), value);
+  const home = environment.HOME ?? environment.USERPROFILE ?? homedir();
+  const userConfig = fromEnvironment.get("userconfig") ?? join(home, ".npmrc");
+  const sources = [fromEnvironment,
+    ...(options.projectRoot === undefined ? [] : [await npmrcSettings(join(options.projectRoot, ".npmrc"), environment)]),
+    await npmrcSettings(userConfig, environment)];
+  const scope = /^(@[^/]+)\//u.exec(name)?.[1]?.toLowerCase();
+  const keys = [...(scope === undefined ? [] : [`${scope}:registry`]), "registry"];
+  for (const key of keys) {
+    const configured = sources.map((source) => source.get(key)).find((value) => value !== undefined && value !== "");
+    if (configured !== undefined) return registryUrl({PRISMATIX_NPM_REGISTRY: configured});
+  }
+  return registryUrl({});
+}
+
 export interface RegistryEntry {
+  /** The registry that answered, ending in /. */
+  readonly registry: string;
   readonly tarball: string;
   readonly integrity?: string;
   readonly shasum?: string;
 }
 
 /**
- * `name@version` as the npm registry describes it. Not there (404) or no
+ * `name@version` as the npm registry describes it, read from the package's
+ * document (its abbreviated form, as npm and pnpm ask for it, which every
+ * registry and mirror serves). No such package or version (404) or no
  * registry reachable is PackageNotThere; an answer that does not describe
  * the package is an error.
  */
 export async function registryEntry(name: string, version: string, options: PackageSourceOptions = {}):
   Promise<RegistryEntry | PackageNotThere> {
   const fetchImpl = options.fetch ?? fetch;
-  const registry = registryUrl(options.environment);
-  const metadataUrl = new URL(`${name.replace("/", "%2f")}/${version}`, registry);
+  const registry = await packageRegistryUrl(name, options);
+  const metadataUrl = new URL(name.replace("/", "%2f"), registry);
   options.onProgress?.(`Looking up ${name}@${version} on ${registry}`);
   let response: Response;
   try {
-    response = await fetchImpl(metadataUrl, {headers: {accept: "application/json"}, redirect: "follow",
-      signal: AbortSignal.timeout(30_000)});
+    response = await fetchImpl(metadataUrl, {redirect: "follow", signal: AbortSignal.timeout(30_000),
+      headers: {accept: "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8"}});
   } catch (error) {
     return new PackageNotThere(`The npm registry ${registry} could not be reached (${reason(error)})`);
   }
-  if (response.status === 404) return new PackageNotThere(`${name}@${version} is not on the npm registry ${registry}`);
+  const notThere = () => new PackageNotThere(`${name}@${version} is not on the npm registry ${registry}`);
+  if (response.status === 404) return notThere();
   if (!response.ok) return new PackageNotThere(`The npm registry ${registry} answered ${response.status} ${response.statusText}`);
-  const metadata = await response.json() as {name?: unknown; version?: unknown; dist?: {tarball?: unknown; integrity?: unknown; shasum?: unknown}};
-  if (metadata.name !== name || metadata.version !== version || typeof metadata.dist?.tarball !== "string")
+  const document = await response.json() as {name?: unknown; versions?: Record<string, {name?: unknown; version?: unknown;
+    dist?: {tarball?: unknown; integrity?: unknown; shasum?: unknown}}>};
+  if (document.name !== name || typeof document.versions !== "object" || document.versions === null)
+    throw new Error(`${metadataUrl.href} does not describe ${name}`);
+  if (!Object.hasOwn(document.versions, version)) return notThere();
+  const metadata = document.versions[version]!;
+  if ((metadata.name !== undefined && metadata.name !== name) || (metadata.version !== undefined && metadata.version !== version) ||
+      typeof metadata.dist?.tarball !== "string")
     throw new Error(`${metadataUrl.href} does not describe ${name}@${version}`);
   const integrity = typeof metadata.dist.integrity === "string" ? metadata.dist.integrity : undefined;
   const shasum = typeof metadata.dist.shasum === "string" ? metadata.dist.shasum : undefined;
   if (integrity === undefined && shasum === undefined) throw new Error(`${name}@${version} lists no integrity on ${registry}`);
-  return {tarball: metadata.dist.tarball, ...(integrity === undefined ? {} : {integrity}), ...(shasum === undefined ? {} : {shasum})};
+  return {registry, tarball: metadata.dist.tarball, ...(integrity === undefined ? {} : {integrity}), ...(shasum === undefined ? {} : {shasum})};
 }
 
 function reason(error: unknown): string {

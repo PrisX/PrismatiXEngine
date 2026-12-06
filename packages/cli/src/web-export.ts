@@ -188,7 +188,7 @@ export async function webPlayerSource(projectRoot: string, from: string | undefi
   const local = await localTarball(webPlayerPackageName, CLI_VERSION, projectRoot, from, options.environment);
   if (!(local instanceof PackageNotThere)) return {spec: fileSpec(local.path), source: local.source};
   attempts.push(local.message);
-  const registered = await registryEntry(webPlayerPackageName, CLI_VERSION, options);
+  const registered = await registryEntry(webPlayerPackageName, CLI_VERSION, {...options, projectRoot});
   if (!(registered instanceof PackageNotThere))
     return {spec: `${webPlayerPackageName}@${CLI_VERSION}`, source: `the npm registry (${registered.tarball})`};
   attempts.push(registered.message);

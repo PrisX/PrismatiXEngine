@@ -209,6 +209,7 @@ export interface RegistryOptions {
   readonly environment?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
   readonly onProgress?: (message: string) => void;
+  readonly projectRoot?: string;
 }
 
 export {registryUrl};
@@ -225,11 +226,10 @@ export function integrityMatches(digests: {sha512: string; sha1: string}, integr
 async function downloadTarball(platform: DesktopPlatform, target: string, options: RegistryOptions):
   Promise<{source: string; integrity: string} | PackageNotThere> {
   const fetchImpl = options.fetch ?? fetch;
-  const registry = registryUrl(options.environment);
   const name = nativePackageNameOf(platform);
   const entry = await registryEntry(name, cliRuntimeVersion, options);
   if (entry instanceof PackageNotThere) return entry;
-  const {integrity, shasum} = entry;
+  const {integrity, shasum, registry} = entry;
   const tarballUrl = new URL(entry.tarball);
   if (tarballUrl.protocol !== "https:" && tarballUrl.protocol !== new URL(registry).protocol)
     throw new Error(`Refusing to download ${tarballUrl.href} over ${tarballUrl.protocol}`);
@@ -406,7 +406,7 @@ async function findTarball(projectRoot: string, platform: DesktopPlatform, work:
   }
   attempts.push(local.message);
   const downloaded = join(work, "package.tgz");
-  const registered = await downloadTarball(platform, downloaded, options);
+  const registered = await downloadTarball(platform, downloaded, {...options, projectRoot});
   if (!(registered instanceof PackageNotThere)) return {path: downloaded, ...registered};
   attempts.push(registered.message);
   const released = await releaseTarball(name, cliRuntimeVersion, join(work, "release"), options);
