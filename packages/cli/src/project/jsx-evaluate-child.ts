@@ -9,10 +9,11 @@
 // process.dlopen and process.kill are removed. Its stdout and stderr are the
 // null device.
 //
-// Started with `--wait <sdk>` it is a standby: it loads the SDK, then waits
-// for one line on stdin before it reads its request and runs it. One process
-// still evaluates one request and exits, so nothing a screen does reaches
-// another screen or project.
+// Started with `--wait <sdk>` (as the CLI always starts it) it loads the
+// SDK, then waits for one line on stdin, which the CLI sends once the request
+// is written, before it reads its request and runs it; a standby waits there
+// until a screen needs it. One process still evaluates one request and exits,
+// so nothing a screen does reaches another screen or project.
 import {readFileSync, writeFileSync} from "node:fs";
 import {registerHooks} from "node:module";
 import {sep} from "node:path";

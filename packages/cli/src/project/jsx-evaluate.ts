@@ -155,7 +155,7 @@ function childEnvironment(): NodeJS.ProcessEnv {
   return environment;
 }
 
-/** One child process that evaluates one request: started at once, or as a standby that waits. */
+/** One child process that evaluates one request: started for it, or as a standby that waits for one. */
 export interface JsxEvaluator {
   /** Where the emitted modules go: the only folder the child may read besides the SDK. */
   readonly folder: string;
@@ -177,7 +177,9 @@ async function evaluatorKey(): Promise<string> {
 /**
  * Starts the evaluating child for `temp` under the permission model: it may
  * read only `temp`, its runner and the CLI's SDK, and write only its result
- * file. With `standby` it loads the SDK and waits until evaluate() is called.
+ * file. It loads the SDK and waits until evaluate() has written its request
+ * and says go: a child that read the request as it started could find it not
+ * yet written under load. A `standby` also never keeps the CLI running.
  */
 export async function startJsxEvaluator(temp: string, standby = false): Promise<JsxEvaluator> {
   if (typeof (nodeModule as {registerHooks?: unknown}).registerHooks !== "function")
@@ -190,9 +192,9 @@ export async function startJsxEvaluator(temp: string, standby = false): Promise<
   const runnerPath = await realpath(runner);
   const flags = [permissionFlag(), `--allow-fs-read=${folder}`, `--allow-fs-read=${runnerPath}`,
     ...trusted.map((root) => `--allow-fs-read=${root}`), `--allow-fs-write=${resultPath}`];
-  const child = spawn(process.execPath, [...flags, runnerPath, requestPath, ...(standby ? ["--wait", sdkEntry] : [])],
+  const child = spawn(process.execPath, [...flags, runnerPath, requestPath, "--wait", sdkEntry],
     // Not in `folder`, which is removed while a standby may still be ending.
-    {cwd: dirname(folder), env: childEnvironment(), stdio: [standby ? "pipe" : "ignore", "ignore", "ignore"], windowsHide: true});
+    {cwd: dirname(folder), env: childEnvironment(), stdio: ["pipe", "ignore", "ignore"], windowsHide: true});
   const ended = new Promise<number | string>((accept) => {
     child.once("error", (error) => accept(`could not start: ${String(error)}`));
     child.once("close", (status, signal) => accept(status ?? signal ?? "ended"));
@@ -210,7 +212,7 @@ export async function startJsxEvaluator(temp: string, standby = false): Promise<
         // By real path, as the permission flags name them (a temporary folder may be reached by a short name).
         jobs: await Promise.all(requests.map(async (request) =>
           ({...request, entry: pathToFileURL(await realpath(request.entry)).href})))}), "utf8");
-      if (standby) child.stdin?.end("go\n");
+      child.stdin?.end("go\n");
       const releaseStop = onStop(() => { child.kill(); });
       const timer = setTimeout(() => { child.kill(); }, evaluationTimeoutMs);
       let code: number | string;

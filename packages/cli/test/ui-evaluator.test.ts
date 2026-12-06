@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
 
-import {leaseJsxEvaluator} from "../src/project/jsx-evaluate.js";
+import {leaseJsxEvaluator, startJsxEvaluator} from "../src/project/jsx-evaluate.js";
 import {loadJsxUiDocument} from "../src/project/jsx.js";
 
 // The Studio's CLI worker compiles screen after screen in one process. Each
@@ -52,5 +52,27 @@ export default readFileSync(${JSON.stringify(join(second.folder, "x"))});
   } finally {
     first.discard();
     second.discard();
+  }
+});
+
+// A busy machine can write the request after the child has started: the
+// child waits for it instead of finding no request and ending without a
+// result (PXCLIJSX1002 "ended (exit code 1) without a result").
+test("an evaluator whose request is written late still evaluates it", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "px-ui-late-"));
+  const evaluator = await startJsxEvaluator(temp);
+  try {
+    await new Promise((accept) => setTimeout(accept, 3000));
+    const entry = join(evaluator.folder, "Late.mjs");
+    // Emitted modules name the SDK by its file URL, as the CLI writes them.
+    await writeFile(entry, `import {jsx} from ${JSON.stringify(import.meta.resolve("@prismatix/authoring-sdk/jsx-runtime"))};
+import {Scene} from ${JSON.stringify(import.meta.resolve("@prismatix/authoring-sdk"))};
+export default jsx(Scene, {name: "Late", width: 100, height: 100});
+`);
+    const [result] = await evaluator.evaluate([{entry, path: "Content/UI/Late.tsx", kind: "scene", identities: false}]);
+    assert.equal(result!.ok, true, JSON.stringify(result));
+  } finally {
+    evaluator.discard();
+    await rm(temp, {recursive: true, force: true});
   }
 });
