@@ -263,9 +263,8 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
         // An authored ChoiceList draws the buttons from this data.
         VariantArray items;
         const auto count = p.choices.size();
-        // The HUD's own choiceArea/choicePitch/choiceRows win over the
-        // older player.choiceLayout setting.
-        ChoiceLayout layout = m_choiceLayout;
+        // Placed by the ChoiceList's choiceArea/choicePitch/choiceRows.
+        ChoiceLayout layout;
         if (const auto* placed = dynamic_cast<const PlacedItemsView*>(m_choiceList);
             placed && placed->HasChoiceLayout()) {
             const Rect& area = placed->ChoiceArea();
@@ -347,7 +346,7 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
 }
 
 Status GalgameUI::ShowBacklog(std::vector<BacklogEntryPresentation> entries,
-                              std::vector<GalgameItem> legacyItems) {
+                              std::vector<GalgameItem> stockItems) {
     VariantArray values;
     values.reserve(entries.size());
     for (const auto& entry : entries)
@@ -366,7 +365,7 @@ Status GalgameUI::ShowBacklog(std::vector<BacklogEntryPresentation> entries,
     auto* list = galgame::FindNamed<ListView>(m_context.Root(), "Entries");
     if (!list) return galgame::GalgameFailure("PXUI2805", "Backlog template requires a ListView named Entries");
     if (!list->HasSource()) {
-        m_items = std::make_shared<ItemSource>(std::move(legacyItems), *this);
+        m_items = std::make_shared<ItemSource>(std::move(stockItems), *this);
         if (const Status bound = list->SetSource(m_items, [] {
                 // A log reads from the left like the message it repeats.
                 auto line = std::make_unique<Button>();
@@ -451,28 +450,13 @@ Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
             {"pending", Variant(item->pending)},
             {"enabled", Variant(item && !item->disabled)},
         });
-        // Only the first twelve slots have legacy per-slot paths.
-        if (index >= 12) continue;
-        const std::string prefix = "saveLoad.slot" + std::to_string(index) + ".";
-        (void)m_viewModel.Write(prefix + "image", Variant(item ? item->image : std::string{}));
-        (void)m_viewModel.Write(prefix + "title", Variant(item ? item->title : std::string{}));
-        (void)m_viewModel.Write(prefix + "subtitle", Variant(item ? item->subtitle : std::string{}));
-        (void)m_viewModel.Write(prefix + "comment", Variant(item->comment));
-        (void)m_viewModel.Write(prefix + "enabled", Variant(item && !item->disabled));
     }
     const Status populated = m_viewModel.Write("saveLoad.slots", Variant(std::move(slotValues)));
     if (!populated) return populated;
     const Status installed = InstallTemplate(target);
     if (!installed) return installed;
-    if (galgame::FindNamed<Button>(m_context.Root(), "Slot0Button")) {
-        for (std::size_t index = 1; index < 12; ++index)
-            if (!galgame::FindNamed<Button>(m_context.Root(), "Slot" + std::to_string(index) + "Button"))
-                return galgame::GalgameFailure("PXUI2806", "Authored save/load template is missing a slot button");
-        m_items.reset();
-        return Status::Ok();
-    }
     auto* grid = galgame::FindNamed<GridView>(m_context.Root(), "Slots");
-    if (!grid) return galgame::GalgameFailure("PXUI2806", "SaveLoad template requires authored Slot0Button..Slot11Button or a GridView named Slots");
+    if (!grid) return galgame::GalgameFailure("PXUI2806", "SaveLoad template requires a GridView named Slots");
     if (grid->HasSource()) {
         m_items.reset();
         return Status::Ok();
@@ -580,8 +564,8 @@ Status GalgameUI::ShowGallery(std::vector<GalgameItem> entries) {
     auto* grid = galgame::FindNamed<GridView>(m_context.Root(), "Items");
     if (!grid) return galgame::GalgameFailure("PXUI2807", "Gallery template requires a GridView named Items");
     // ApplyDocument installs authored itemSource grids before returning. A
-    // pre-existing source is authoritative here; replacing it with the
-    // compatibility galgame::CardButton source discards the authored CG cell subtree.
+    // pre-existing source is authoritative here; replacing it with the stock
+    // galgame::CardButton source discards the authored CG cell subtree.
     if (grid->HasSource()) {
         m_items.reset();
         return Status::Ok();

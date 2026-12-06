@@ -8,6 +8,7 @@
 //
 // Browser-safe: no Node.js imports, so editors can use it in a webview.
 
+import {storyCharacterPositions} from "./story-staging.js";
 import type {AuthoringDiagnostic} from "./types.js";
 
 /** The fallback hint of each PXSTORY and PXBUILD code. */
@@ -44,7 +45,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1125: "Name the clip: [timeline intro]",
   PXSTORY1126: "Name the preset: [effect rain], or [effect none] to stop",
   PXSTORY1127: "[camera zoom=1.5] or [camera x=100 y=0]",
-  PXSTORY1128: "Use a stage position: [show yuki smile left]; positions are far-left, left, center-left, center, center-right, right, far-right, offstage-left and offstage-right",
+  PXSTORY1128: `Use a stage position: [show yuki smile left]; positions are ${storyCharacterPositions.join(", ")}`,
   PXSTORY1129: "Name the character: [move yuki right]",
   PXSTORY1130: "Add the character with prismatix add character <name>, or check the spelling",
   PXSTORY1131: "Use a stage position: [move yuki right duration=1s]",
@@ -301,7 +302,6 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1106: "Give each control the Player finds by name its own name",
   PXBUILD1107: "Give the controls different names",
   PXBUILD1108: "Name the Label or RichTextLabel that shows the Story's text Dialogue",
-  PXBUILD1109: "Use the setting the message names instead",
   PXBUILD1110: "Check the setting's spelling, or remove it",
   PXBUILD1111: "Use one of the listed values, or a route the Player can show",
   PXBUILD1120: "List storyMacros files inside the project: \"storyMacros\": [\"Story/macros.pxstory\"]",

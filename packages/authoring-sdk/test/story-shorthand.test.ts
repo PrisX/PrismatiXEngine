@@ -289,8 +289,8 @@ test("project compile resolves storyAssets against included resources", () => {
 
 test("act, se.stop, voice.stop, and window shake lower to typed operations", () => {
   const ops = operations(
-    "[show yuki smile]\n[act yuki nod]\n[act yuki float time=2s loop=-1 size=6 ease=inout]\n" +
-    "@yuki[act=hop] わっ\n[act yuki stop]\n[se.stop fade=500ms]\n[voice.stop]\n" +
+    "[show yuki smile]\n[act yuki nod]\n[act yuki float duration=2s loop=-1 size=6 ease=inout]\n" +
+    "@yuki[act=hop] わっ\n[act yuki stop]\n[se.stop duration=500ms]\n[voice.stop]\n" +
     "[shake 300ms 5 target=window]\n", {characters: [yuki]});
   assert.deepEqual(ops.map(({kind, arguments: args}) => [kind, args.preset ?? args.fade ?? args.target ?? ""]), [
     ["showCharacter", ""], ["actorAction", "nod"], ["actorAction", "float"],
@@ -305,8 +305,8 @@ test("act, se.stop, voice.stop, and window shake lower to typed operations", () 
 
 test("act targets the background and image layers", () => {
   const ops = operations(
-    "[bg school]\n[image cg4 ev01 zoom=0.5]\n[act bg shake-head size=10 time=100ms loop=-1]\n" +
-    "[act image=cg4 float time=120s loop=-1]\n[act image=cg4 stop]\n[act character=yuki nod]\n",
+    "[bg school]\n[image cg4 ev01 zoom=0.5]\n[act bg shake-head size=10 duration=100ms loop=-1]\n" +
+    "[act image=cg4 float duration=120s loop=-1]\n[act image=cg4 stop]\n[act character=yuki nod]\n",
     {characters: [yuki], storyAssets: assets});
   assert.deepEqual(ops.filter(({kind}) => kind === "actorAction").map(({arguments: args}) => args), [
     {image: "$bg", preset: "shake-head", size: "10", time: "100ms", loop: "-1"},
@@ -331,7 +331,7 @@ test("image actions name a layer and warn when no [image] shows it", () => {
 test("act rejects unknown presets and out-of-range parameters", () => {
   const context = {characters: [yuki]};
   assert.ok(codes("[act yuki moonwalk]\n", context).includes("PXSTORY1170"));
-  assert.ok(codes("[act yuki nod time=601s]\n", context).includes("PXSTORY1172"));
+  assert.ok(codes("[act yuki nod duration=601s]\n", context).includes("PXSTORY1172"));
   assert.ok(codes("[act yuki nod loop=0]\n", context).includes("PXSTORY1173"));
   assert.ok(codes("[act kei nod]\n", context).includes("PXSTORY1113"));
   assert.ok(codes("@直哉[act=nod] hi\n").includes("PXSTORY1162"));
@@ -454,7 +454,7 @@ test("nested macros expand with distinct ids and are not identity map entries", 
 test("sound effects play and stop per channel", () => {
   const ops = operations(
     "[se se001]\n[se se002 channel=2 loop=true fade=500ms volume=40]\n[se se003 channel=3]\n" +
-    "[se.stop channel=2 fade=300ms]\n[se.stop]\n", {storyAssets: createStoryAssetIndex({se: ["Assets/se"]},
+    "[se.stop channel=2 duration=300ms]\n[se.stop]\n", {storyAssets: createStoryAssetIndex({se: ["Assets/se"]},
       ["Assets/se/se001.ogg", "Assets/se/se002.ogg", "Assets/se/se003.ogg"])});
   assert.deepEqual(ops.map(({kind, arguments: args}) => [kind, args]), [
     ["soundEffect", {asset: "Assets/se/se001.ogg"}],
@@ -497,11 +497,11 @@ test("face= picks the message-window face for one line", () => {
 });
 
 test("hud time sets the open and close fade", () => {
-  const ops = operations("[hud visible=false time=500ms]\n[hud true 0]\n[hud visible=true]\n");
+  const ops = operations("[hud visible=false duration=500ms]\n[hud true 0]\n[hud visible=true]\n");
   assert.deepEqual(ops.map(({arguments: args}) => args), [
     {visible: "false", time: "500ms"}, {visible: "true", time: "0"}, {visible: "true"}]);
-  assert.ok(codes("[hud visible=false time=soon]\n").includes("PXSTORY1153"));
-  assert.ok(codes("[hud visible=false time=11s]\n").includes("PXSTORY1153"));
+  assert.ok(codes("[hud visible=false duration=soon]\n").includes("PXSTORY1153"));
+  assert.ok(codes("[hud visible=false duration=11s]\n").includes("PXSTORY1153"));
 });
 
 test("shake dir= and count= select the Artemis quake", () => {

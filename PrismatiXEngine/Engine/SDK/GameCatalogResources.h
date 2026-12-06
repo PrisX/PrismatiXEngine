@@ -12,16 +12,6 @@
 
 namespace px::sdk {
 
-enum class LegacyGameCatalogPolicy {
-    AllowCharacterNodes,
-    RejectCharacterNodes,
-};
-
-enum class LegacyGalleryReferencePolicy {
-    AllowPathStrings,
-    RejectPathStrings,
-};
-
 struct GameCatalogResourceDiagnostic {
     std::string code;
     std::string message;
@@ -101,7 +91,6 @@ struct GameCatalogResourcesDocument {
 
 struct GameCatalogResourcesLoadResult {
     GameCatalogResourcesDocument document;
-    bool legacyCharacterNodesPresent = false;
     std::vector<GameCatalogResourceDiagnostic> diagnostics;
 
     [[nodiscard]] bool Valid() const { return diagnostics.empty(); }
@@ -109,18 +98,6 @@ struct GameCatalogResourcesLoadResult {
 
 using GameCatalogResourceExists =
     std::function<bool(std::string_view uri)>;
-
-// Loads the post-character-migration runtime semantics that remain in
-// Content/Game.pxres. Unknown properties on supported entries are deliberately
-// ignored so the one-time migration can preserve authoring metadata losslessly.
-// PreviewHost, Player, and Packager use this single contract.
-[[nodiscard]] GameCatalogResourcesLoadResult LoadGameCatalogResources(
-    std::string_view typedResource,
-    std::string path = "Content/Game.pxres",
-    LegacyGameCatalogPolicy legacyPolicy =
-        LegacyGameCatalogPolicy::RejectCharacterNodes,
-    LegacyGalleryReferencePolicy galleryPolicy =
-        LegacyGalleryReferencePolicy::RejectPathStrings);
 
 // Loads the canonical PrismatiXGame JSON document used by packages.
 [[nodiscard]] GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
@@ -135,6 +112,6 @@ using GameCatalogResourceExists =
     GameCatalogResourcesDocument document,
     std::string_view projectManifest,
     const GameCatalogResourceExists& exists,
-    std::string path = "Content/Game.pxres");
+    std::string path = "Content/game.pxgame");
 
 }  // namespace px::sdk

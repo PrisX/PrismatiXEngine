@@ -124,7 +124,7 @@ void ScriptHost::Impl::BindEngine() {
                 GetVideoStatus: { value: bindRuntime("video.status") },
                 GetVideoError: { value: bindRuntime("video.error") },
                 SetBackground: { value: bindRuntime("stage.background") },
-                SetBackgroundRule: { value: bindRuntime("stage.backgroundRule") },
+                SetBackgroundWipe: { value: bindRuntime("stage.backgroundWipe") },
                 SetCharacter: { value: bindRuntime("stage.character") },
                 ClearCharacter: { value: bindRuntime("stage.clearCharacter") },
                 ClearCharacters: { value: bindRuntime("stage.clearCharacters") },

@@ -1,4 +1,3 @@
-#include "Engine/Preview/PerformancePreview.h"
 #include "Engine/SDK/RuntimeIr.h"
 #include "Engine/Session/RuntimeIrAdapter.h"
 #include "Tests/TestSupport/TestHarness.h"
@@ -60,10 +59,8 @@ long long Milliseconds(const auto duration) {
 
 #ifdef _DEBUG
 constexpr auto kColdCompileBudget = std::chrono::milliseconds(8'000);
-constexpr auto kSamplingBudget = std::chrono::milliseconds(7'000);
 #else
 constexpr auto kColdCompileBudget = std::chrono::milliseconds(2'000);
-constexpr auto kSamplingBudget = std::chrono::milliseconds(1'500);
 #endif
 
 }  // namespace
@@ -100,58 +97,6 @@ int main() {
                      "large Runtime IR cold compile stays inside its CI budget",
                      std::to_string(Milliseconds(elapsed.cpu)) + " ms CPU");
         std::cout << "10,000 operation cold compile: " << Milliseconds(elapsed.cpu)
-                  << " ms CPU, " << Milliseconds(elapsed.wall) << " ms wall\n";
-    });
-
-    suite.Run("DenseTimelineSamplingMaintainsFrameBudget", [&] {
-        constexpr std::size_t nodeCount = 256;
-        constexpr std::size_t trackCount = 2'048;
-        constexpr std::size_t sampleCount = 600;
-        px::preview::PerformancePreviewSequence sequence;
-        sequence.sceneId = "dense-performance";
-        sequence.revision = 1;
-        sequence.duration = 10.0;
-        sequence.baseNodes.reserve(nodeCount);
-        for (std::size_t index = 0; index < nodeCount; ++index) {
-            px::preview::PerformancePreviewNode node;
-            node.id = "node-" + std::to_string(index);
-            node.kind = "character";
-            sequence.baseNodes.push_back(std::move(node));
-        }
-        sequence.numericTracks.reserve(trackCount);
-        for (std::size_t index = 0; index < trackCount; ++index) {
-            px::preview::PerformancePreviewNumericTrack track;
-            track.targetId = "node-" + std::to_string(index % nodeCount);
-            track.property = index % 2 == 0 ? "x" : "y";
-            track.keyframes = {
-                {0.0, 0.0, "linear"},
-                {5.0, 50.0, "linear"},
-                {10.0, 100.0, "linear"},
-            };
-            sequence.numericTracks.push_back(std::move(track));
-        }
-
-        std::size_t sampledNodes = 0;
-        double terminalX = 0.0;
-        double terminalY = 0.0;
-        const auto elapsed = Measure([&] {
-            for (std::size_t frame = 0; frame < sampleCount; ++frame) {
-                const auto plan = sequence.Sample(
-                    static_cast<double>(frame) / 60.0);
-                sampledNodes += plan.nodes.size();
-                terminalX = plan.nodes.front().x;
-                terminalY = plan.nodes[1].y;
-            }
-        });
-        suite.Expect(sampledNodes == sampleCount * nodeCount,
-                     "dense sampling returns every resolved node state",
-                     std::to_string(sampledNodes));
-        suite.Expect(terminalX > 99.0 && terminalY > 99.0,
-                     "dense sampling resolves x and y tracks into the final frame");
-        suite.Expect(elapsed.cpu < kSamplingBudget,
-                     "600 dense Preview frames stay inside the CI budget",
-                     std::to_string(Milliseconds(elapsed.cpu)) + " ms CPU");
-        std::cout << "600 frames / 2,048 tracks: " << Milliseconds(elapsed.cpu)
                   << " ms CPU, " << Milliseconds(elapsed.wall) << " ms wall\n";
     });
 

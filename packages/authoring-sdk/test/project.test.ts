@@ -316,7 +316,7 @@ test("project compilation checks keyboard defaults against a native key registry
         inputBindings: [{key: legacyKey, command: "screen.open", argument: "settings"}]};
     return compileProject({project,
       inputKeyRegistry: {format: "PrismatiXInputKeyRegistry", schemaRevision: 1,
-        keys: ["Enter", "Escape", "F8"]},
+        keys: ["Return", "Escape", "F8"]},
       documents: {"Story/story.pxindex": storyIndex,
         "Content/game.pxgame": catalog, "Content/UI/Title.pxui": ui},
       documentSources: {"Content/game.pxgame": sourceOverride ??
@@ -326,7 +326,9 @@ test("project compilation checks keyboard defaults against a native key registry
         locale: "zh-TW", strings: {}}},
     });
   };
-  assert.equal(compile("F8", "Enter").valid, true);
+  assert.equal(compile("F8", "Return").valid, true);
+  const enter = compile("Enter", "Return").diagnostics.find((item) => item.code === "PXBUILD1068");
+  assert.match(enter?.hint ?? "", /Did you mean "Return"\?/u);
   const invalid = compile("F88", "Escap");
   assert.equal(invalid.valid, false);
   assert.deepEqual(invalid.diagnostics.filter((item) => item.code === "PXBUILD1068")
@@ -838,7 +840,7 @@ test("compileProject packages every Player setting path and rejects missing ones
     "player.uiFont": "Assets/Fonts/ui.otf",
     "player.fonts": ["Assets/Fonts/serif.otf", "Assets/Fonts/sans.otf"],
     "player.musicTracks": ["Assets/Music/one.ogg", "Assets/Music/two.ogg"],
-    "player.titleBgmAfter": {flag: "cleared", path: "Assets/Music/after.ogg"},
+    "player.titleBgm": [{when: "cleared", path: "Assets/Music/after.ogg"}, {path: "Assets/Music/one.ogg"}],
   };
   const compile = (resourceExists?: (path: string) => boolean) => compileProject({
     project: {...project, settings},
@@ -933,14 +935,10 @@ test("compileProject checks profile rules, flags replaced settings and unknown P
     {"player.titleBgm": [{when: "a"}]},
     {"player.saveLayout": {pages: 0}},
   ]) assert.equal(compile(invalid).valid, false, JSON.stringify(invalid));
-  const old = compile({"player.titleBgmAfter": {flag: "clear_a", path: "Assets/Music/after.ogg"},
-    "player.choiceLayout": {x: 0, y: 400, width: 1280, height: 60, halfPitch: 40},
-    "player.titelBgm": "Assets/Music/one.ogg"});
-  assert.equal(old.valid, true, JSON.stringify(old.diagnostics));
-  assert.deepEqual(old.diagnostics.map(({code, severity}) => [code, severity]).sort(), [
-    ["PXBUILD1109", "warning"], ["PXBUILD1109", "warning"], ["PXBUILD1110", "warning"]]);
-  assert.match(old.diagnostics.find((item) => item.code === "PXBUILD1110")!.message,
-    /did you mean player\.titleBgm\?/u);
+  const unknown = compile({"player.titelBgm": "Assets/Music/one.ogg"});
+  assert.equal(unknown.valid, true, JSON.stringify(unknown.diagnostics));
+  assert.deepEqual(unknown.diagnostics.map(({code, severity}) => [code, severity]), [["PXBUILD1110", "warning"]]);
+  assert.match(unknown.diagnostics[0]!.message, /did you mean player\.titleBgm\?/u);
 });
 
 test("every player.* key the C++ Player reads is in the project schema", async (t) => {

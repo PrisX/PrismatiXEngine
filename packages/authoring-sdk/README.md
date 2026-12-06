@@ -163,8 +163,7 @@ synchronizer refuses reordered,
 duplicated, or otherwise ambiguous edits rather than guessing a save anchor.
 Changing an operation's kind/command also needs manual review. Validate the
 project and test old saves before distributing an update; stable ids alone do
-not prove save compatibility. `--external` remains an explicit spelling of the
-default.
+not prove save compatibility.
 
 Importers that retain the previous Story source can call
 `synchronizeAlignedStoryIdentityMap(previousSource, nextSource, previousMap,
@@ -435,7 +434,7 @@ the center and one at the side.
 [show character=friend position=center x=150 y=180 scale=0.82]
 
 ; Move an existing actor to the right anchor and adjust the close-up smoothly.
-[move character=friend position=right x=-80 y=140 scale=0.9 duration=450ms ease=easeInOut wait=true]
+[move friend right x=-80 y=140 scale=0.9 duration=450ms ease=easeInOut wait=true]
 ```
 
 `x`, `y`, and `scale` remain fully author-controlled. Positive `y` moves a bottom-anchored

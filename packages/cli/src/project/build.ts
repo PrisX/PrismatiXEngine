@@ -399,7 +399,7 @@ export async function buildProject(projectArgument: string | undefined, outputAr
         // Name/ownership validation is cheap relative to compiling a large
         // Story or copying its media. Full content hashes remain mandatory
         // immediately before publication.
-        preflightInputs = await publishedInputs(output, undefined, true);
+        preflightInputs = await publishedInputs(output);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         throw new Error(`${detail}. Existing output was preserved; use --output ` +
@@ -499,11 +499,8 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   let reuse: ReusableArtifactInputs | undefined;
   if (existsSync(reuseRoot) && !(resolve(reuseRoot) === output && destinationEmpty)) {
     try {
-      // Replacement requires exact directory ownership. Reading a separate
-      // legacy artifact for packaging/reuse still permits implicit parents.
       const inputs = resolve(reuseRoot) === output && preflightInputs !== undefined
-        ? preflightInputs : await publishedInputs(reuseRoot, undefined,
-          resolve(reuseRoot) === output);
+        ? preflightInputs : await publishedInputs(reuseRoot);
       reuse = {root: reuseRoot,
         byUri: new Map(inputs.map((input) => [input.uri, input]))};
     } catch (error) {

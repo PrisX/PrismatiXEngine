@@ -126,16 +126,6 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
             return badSetting("player.titleBgm", "player.titleBgm must be a path or a list of rules");
         }
     }
-    // Older single-flag form, checked before the other rules.
-    if (const auto alternate = settings->find("player.titleBgmAfter");
-        alternate != settings->end() && alternate->is_object()) {
-        const auto flag = alternate->find("flag");
-        const auto path = alternate->find("path");
-        if (flag != alternate->end() && flag->is_string() && path != alternate->end())
-            if (auto existing = existingPath(*path))
-                m_titleBgmRules.insert(m_titleBgmRules.begin(),
-                    {progress::ParseProfileCondition(*flag), std::move(*existing)});
-    }
     if (const auto data = settings->find("player.profileUiData"); data != settings->end()) {
         if (!data->is_object() || data->size() > 256)
             return badSetting("player.profileUiData", "player.profileUiData must be an object");
@@ -317,34 +307,6 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
         integer("maxFps", m_framePacing.maxFps, 0, 1000);
         integer("unfocusedFps", m_framePacing.unfocusedFps, 0, 1000);
         integer("minimizedFps", m_framePacing.minimizedFps, 0, 1000);
-    }
-    if (const auto dock = settings->find("player.dockArea");
-        dock != settings->end() && dock->is_object()) {
-        m_dockArea = {dock->value("x", 0.0f), dock->value("y", 0.0f),
-                      dock->value("width", 0.0f), dock->value("height", 0.0f), true};
-    }
-    if (const auto layout = settings->find("player.choiceLayout");
-        layout != settings->end() && layout->is_object()) {
-        // Rows of offsets, one per choice count, in half-pitch units.
-        ui::GalgameUI::ChoiceLayout choices;
-        choices.x = layout->value("x", 0.0f);
-        choices.y = layout->value("y", 0.0f);
-        choices.width = layout->value("width", 0.0f);
-        choices.height = layout->value("height", 0.0f);
-        choices.halfPitch = layout->value("halfPitch", 0.0f);
-        if (const auto rows = layout->find("offsets");
-            rows != layout->end() && rows->is_object()) {
-            for (auto it = rows->begin(); it != rows->end(); ++it) {
-                if (!it.value().is_array()) continue;
-                const auto count = static_cast<std::size_t>(std::strtoul(it.key().c_str(), nullptr, 10));
-                std::vector<double> offsets;
-                for (const auto& offset : it.value())
-                    if (offset.is_number()) offsets.push_back(offset.get<double>());
-                if (count > 0 && count <= 64 && offsets.size() == count)
-                    choices.offsets[count] = std::move(offsets);
-            }
-        }
-        m_ui.SetChoiceLayout(std::move(choices));
     }
     if (const auto fonts = settings->find("player.fonts");
         fonts != settings->end() && fonts->is_array()) {

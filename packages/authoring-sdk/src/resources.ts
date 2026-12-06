@@ -36,15 +36,6 @@ export function assetIdFromToken(value: string): string | undefined {
   return isAssetToken(value) ? value.slice(assetPrefix.length).toLowerCase() : undefined;
 }
 
-/** Returns the stable asset identity carried by either the canonical token or
- * the legacy bare-UUID spelling. Bare UUIDs remain accepted at the authoring
- * boundary, but new Runtime IR always uses `asset:<uuid>`. */
-export function assetIdFromReference(value: string): string | undefined {
-  const tokenId = assetIdFromToken(value);
-  if (tokenId !== undefined) return tokenId;
-  return uuidPattern.test(value) ? value.toLowerCase() : undefined;
-}
-
 /** Mirrors the safe project-relative path contract without requiring callers
  * to run a complete JSON document through AJV. */
 export function isSafeResourcePath(value: string): boolean {
@@ -64,7 +55,7 @@ export type ResourceReferenceKind = "path" | "asset";
  * filesystem or mandatory asset database.
  */
 export function resourceReferenceKind(value: string): ResourceReferenceKind {
-  return assetIdFromReference(value) === undefined ? "path" : "asset";
+  return assetIdFromToken(value) === undefined ? "path" : "asset";
 }
 
 /**
@@ -77,7 +68,7 @@ export function resolveResourceReference(
   value: string,
   assets: readonly ProjectAssetDescriptor[] = [],
 ): ResolvedResourceReference {
-  const assetId = assetIdFromReference(value);
+  const assetId = assetIdFromToken(value);
   if (assetId === undefined) return {kind: "path", path: value};
 
   const asset = assets.find((candidate) => candidate.id.toLowerCase() === assetId);

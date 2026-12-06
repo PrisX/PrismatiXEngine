@@ -584,7 +584,7 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
     try {
       const existingOutput = await readdir(output);
       if (existingOutput.length > 0)
-        previousOutputInputs = await publishedInputs(output, undefined, true);
+        previousOutputInputs = await publishedInputs(output);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }

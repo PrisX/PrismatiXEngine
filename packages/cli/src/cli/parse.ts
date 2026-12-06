@@ -3,7 +3,6 @@
 // message says what to type instead, with a did-you-mean when a name is close.
 import {
   commandOptions, commands, findCommand, helpTopics, type CommandSpec, type Condition, type OptionSpec, type ParsedLine,
-  removedCommands,
 } from "./spec.js";
 
 export interface Options {readonly values: Map<string, string>; readonly flags: Set<string>; readonly positional: string[]}
@@ -63,9 +62,9 @@ function didYouMean(candidates: readonly string[]): string {
   return ` (did you mean ${candidates.length === 1 ? candidates[0] : `${candidates.slice(0, -1).join(", ")} or ${candidates.at(-1)}`}?)`;
 }
 
-/** Every command name and alias. */
+/** Every command name. */
 export function commandNames(): string[] {
-  return commands.flatMap((command) => [command.name, ...command.aliases ?? []]);
+  return commands.map((command) => command.name);
 }
 
 /** Whether `--json` appears before `--`, for reporting errors found before the options are parsed. */
@@ -75,8 +74,6 @@ export function wantsJson(args: readonly string[]): boolean {
 }
 
 function unknownCommand(name: string): UsageError {
-  const removed = removedCommands[name];
-  if (removed !== undefined) return new UsageError(`${name} was removed; ${removed}`);
   return new UsageError(`Unknown command: ${name}${didYouMean(closest(name, commandNames()).map((value) => `prismatix ${value}`))}`);
 }
 
@@ -182,9 +179,6 @@ export function parseOptions(spec: CommandSpec, args: readonly string[]): Option
       option = byName.get(name);
       if ((values.has(name) && option?.repeatable !== true) || flags.has(name)) throw new UsageError(`Duplicate option: --${name}`, spec.name);
       if (option === undefined) {
-        const removed = spec.removed?.find((entry) => entry.name === name);
-        if (removed !== undefined)
-          throw new UsageError(`--${name} was removed; ${removed.use}`, spec.name);
         throw unknown(`--${name}`);
       }
     } else if (/^-[A-Za-z](?:=|$)/u.test(argument)) {

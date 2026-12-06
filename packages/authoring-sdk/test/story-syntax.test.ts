@@ -19,7 +19,7 @@ import {
 import type {StoryArg, StoryBlock, StoryBlockKind, StoryCommandBlock, StoryCommandLayout, StoryNode,
   StorySyntaxDocument} from "../src/index.js";
 import * as syntaxEntry from "../src/story-syntax.js";
-import {legacyParseStory} from "./legacy-story-parse.js";
+import {referenceParseStory} from "./story-parse-reference.js";
 
 interface Fixture {
   readonly name: string;
@@ -239,7 +239,7 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
   const check = (name: string, source: string, path?: string): void => {
     if (newerGrammar(source)) return;
     const now = parseStory(source, path);
-    const before = legacyParseStory(source, path);
+    const before = referenceParseStory(source, path);
     const badLabels = now.nodes.filter((node) => node.kind === "label" && !isStoryName(node.name ?? "")).length;
     if (comparable(now.nodes) !== comparable(before.nodes) ||
         withoutLabelRule(now.diagnostics) !== withoutLabelRule(before.diagnostics) ||
@@ -600,7 +600,7 @@ test("the story-syntax modules are browser-safe and the subpath is exported", ()
   for (const file of ["story-syntax.ts", "story-syntax-parse.ts", "story-syntax-edit.ts", "story-syntax-format.ts", "story-names.ts"]) {
     const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from\s+"node:|require\(|\bBuffer\b|\bprocess\./u, file);
-    for (const match of source.matchAll(/from\s+"([^"]+)"/gu)) assert.match(match[1]!, /^\.\/story-(?:syntax|names)/u, `${file} imports ${match[1]}`);
+    for (const match of source.matchAll(/from\s+"([^"]+)"/gu)) assert.match(match[1]!, /^\.\/story-(?:syntax|names|staging)/u, `${file} imports ${match[1]}`);
   }
   const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as
     {version: string; exports: Record<string, {import: string}>};

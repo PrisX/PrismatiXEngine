@@ -377,7 +377,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         m_session->VM().SetChoiceTimeoutHeld(
             (m_runtime.GetWindow().Presence() != platform::WindowPresence::Focused && !m_qaAssumeFocused) ||
             m_runtime.Lifecycle().Suspended());
-        m_session->Update(now, dt);
+        m_session->Update(now, dt, m_runtime.GetClock().RealDeltaSeconds());
     }
     // What the music bus plays, also a queued track it went on to: a track
     // counts as heard for the music room once it plays.

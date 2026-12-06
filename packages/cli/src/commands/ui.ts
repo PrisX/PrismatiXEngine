@@ -1,6 +1,6 @@
 // `prismatix ui compile`: one TSX screen compiled the way build does, for editors.
 import {isAbsolute, join} from "node:path";
-import type {AuthoringDiagnostic, SourceSpan, UiNodeIdentity} from "@prismatix/authoring-sdk";
+import type {AuthoringDiagnostic, SourceSpan, UiDocumentIdentity, UiNodeIdentity} from "@prismatix/authoring-sdk";
 import type * as TS from "typescript-compiler";
 import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
 import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
@@ -8,7 +8,8 @@ import type {Options} from "../cli/parse.js";
 import {regularFile, uiProject} from "../cli/project-path.js";
 import {object, projectCodeFile, projectFile, readJson} from "../project/common.js";
 import {
-  isJsxUiPath, JsxAuthoringFailure, loadJsxUiDocument, projectSourcePath, sourceSpan, withJsxNodeSpans,
+  isJsxUiPath, JsxAuthoringFailure, loadJsxUiDocument, projectSourcePath, sourceSpan, typeCheckJsxUiDocument,
+  withJsxNodeSpans,
 } from "../project/jsx.js";
 import {ts} from "../typescript.js";
 
@@ -71,29 +72,44 @@ export async function uiCommand(options: Options): Promise<number> {
       .map((entry) => typeof entry === "string" ? entry : object(entry)?.source);
     const kind: "scene" | "component" = requestedKind === "scene" || requestedKind === "component"
       ? requestedKind : components.includes(virtualPath) ? "component" : "scene";
+    // --typecheck-only: TypeScript's check, nothing run; --no-typecheck: run
+    // the screen without it (the build always does both).
+    const typeCheck = !options.flags.has("no-typecheck");
+    const evaluate = !options.flags.has("typecheck-only");
     const texts = new Map<string, string>();
     const dependencies = new Set<string>();
     const identities = new Map<number, UiNodeIdentity>();
+    let documentIdentity: UiDocumentIdentity | undefined;
     const remember = (path: string, text: string): void => { texts.set(resolve(path), text); };
-    let diagnostics: AuthoringDiagnostic[];
+    let diagnostics: AuthoringDiagnostic[] = [];
     let document: unknown;
+    let checked = false;
     let starts: ReadonlyMap<number, SourceSpan> = new Map();
     try {
-      const compiled = await loadJsxUiDocument(root, virtualPath, kind, dependencies, remember, texts,
-        (index, identity) => identities.set(index, identity));
-      document = compiled.value;
-      starts = compiled.nodeSpans;
-      diagnostics = withJsxNodeSpans(compiled.warnings, new Map([[virtualPath, compiled.nodeSpans]]),
-        root, texts);
+      if (!evaluate) {
+        typeCheckJsxUiDocument(root, virtualPath, {dependencies, rememberText: remember});
+        checked = true;
+      } else {
+        const compiled = await loadJsxUiDocument(root, virtualPath, kind, {dependencies, rememberText: remember,
+          sourceTexts: texts, typeCheck, onNodeIdentity: (index, identity) => identities.set(index, identity),
+          onDocumentIdentity: (identity) => { documentIdentity = identity; }});
+        document = compiled.value;
+        checked = typeCheck;
+        starts = compiled.nodeSpans;
+        diagnostics = withJsxNodeSpans(compiled.warnings, new Map([[virtualPath, compiled.nodeSpans]]),
+          root, texts);
+      }
     } catch (error) {
       if (!(error instanceof JsxAuthoringFailure)) throw error;
       diagnostics = [...error.diagnostics];
     }
     const spans = jsxElementSpans(root, texts, starts);
     const nodes = Array.isArray(object(document)?.nodes) ? object(document)!.nodes as unknown[] : [];
-    const valid = document !== undefined;
-    const report = {valid, path: virtualPath, kind,
-      ...(valid ? {document} : {}),
+    const valid = evaluate ? document !== undefined : checked;
+    const report = {valid, path: virtualPath, kind, typescript: ts.version,
+      typeChecked: checked, evaluated: document !== undefined,
+      ...(document !== undefined ? {document} : {}),
+      ...(documentIdentity === undefined ? {} : {documentIdentity}),
       nodes: nodes.map((value, index) => {
         const node = object(value) ?? {};
         const identity = identities.get(index);

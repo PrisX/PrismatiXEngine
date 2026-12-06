@@ -437,14 +437,14 @@ int main() {
         SDL_DestroySurface(surface);
     });
 
-    suite.Run("LegacyLayersAreGraphLeaves", [&] {
+    suite.Run("LayersAreGraphLeaves", [&] {
         Fixture fixture;
         fixture.stage.SetLayer("mist", "Assets/mist.webp", 10.0f, 20.0f,
                                1.25f, 192, -2);
         suite.Require(fixture.stage.SetGroupNode("weather"),
                       "group node is created");
         suite.Expect(fixture.stage.SetNodeParent("mist", "weather"),
-                     "legacy layer can be parented without replacement");
+                     "a layer can be parented without replacement");
         suite.Expect(fixture.stage.SetNodeTransform(
                          "weather", {.x = 5.0f, .y = -3.0f, .scaleX = 0.9f,
                                      .scaleY = 1.1f, .rotation = 12.0f,
@@ -477,10 +477,10 @@ int main() {
         Fixture restored;
         const auto restoreStatus = restored.stage.RestoreState(state);
         suite.Require(static_cast<bool>(restoreStatus),
-                      "stage graph restores with legacy payloads");
+                      "stage graph restores with its layers");
         suite.Expect(restored.stage.SnapshotLayers().size() == 1 &&
                          restored.stage.SnapshotNodes().size() == 2,
-                     "SetLayer compatibility payload remains available");
+                     "the layer SetLayer made is restored with its node");
     });
 
     suite.Run("RendererRetainedPrimitivesAreSafeAndAffine", [&] {

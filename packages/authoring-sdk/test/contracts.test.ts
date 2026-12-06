@@ -260,7 +260,7 @@ test("UI semantic validation matches native built-in Action argument contracts",
       {id:root,parentId:null,order:0,kind:"group",runtimeType:"Control",name:"Root",
         visible:true,locked:false,layout,runtimeProperties:{},bindings:{}},
       {id:button,parentId:root,order:0,kind:"button",runtimeType:"TextureButton",
-        name:"Slot0Button",visible:true,locked:false,layout,runtimeProperties:{},
+        name:"SlotButton",visible:true,locked:false,layout,runtimeProperties:{},
         bindings:{},onClick:{id:"save.slot",arguments:{slot:0}}},
     ],theme:[],behaviorGraph:{nodes:[],links:[],groups:[]},
     behaviorTriggers:[],visualStateGroups:[],
@@ -282,7 +282,7 @@ test("UI binding and runtime-property limits match the native loader", () => {
     margin:0,alignment:"start",sizeRule:"fixed"};
   const node = {id,parentId:null,order:0,kind:"control",runtimeType:"Control",
     name:"Root",visible:true,locked:false,layout,runtimeProperties:{},
-    bindings:{visible:{path:"saveLoad.slot0.enabled"}}};
+    bindings:{visible:{path:"saveLoad.pending.visible"}}};
   const scene = {format:"PrismatiXUIScene",schemaRevision:1,id,revision:1,
     name:"Bindings",width:100,height:100,rootId:id,nodes:[node],theme:[],
     behaviorGraph:{nodes:[],links:[],groups:[]},behaviorTriggers:[],
@@ -298,12 +298,12 @@ test("UI binding and runtime-property limits match the native loader", () => {
   assert.equal(validateDocument("ui", withMaps({},
     {visible:{path:"saveLoad.slots[0].enabled["}})).valid, false);
   assert.equal(validateDocument("ui", withMaps({},
-    {"bad key":{path:"saveLoad.slot0.enabled"}})).valid, false);
+    {"bad key":{path:"saveLoad.pending.visible"}})).valid, false);
   assert.equal(validateDocument("ui", withMaps({},
-    {visible:{path:"saveLoad.slot0.enabled",formatter:"bad formatter"}})).valid, false);
+    {visible:{path:"saveLoad.pending.visible",formatter:"bad formatter"}})).valid, false);
   assert.equal(validateDocument("ui", withMaps({}, Object.fromEntries(
     Array.from({length:257}, (_, index) => [`binding${index}`,
-      {path:"saveLoad.slot0.enabled"}])))).valid, false);
+      {path:"saveLoad.pending.visible"}])))).valid, false);
   assert.equal(validateDocument("ui", withMaps(Object.fromEntries(
     Array.from({length:257}, (_, index) => [`property${index}`, index])), {})).valid, false);
   assert.equal(validateDocument("ui", withMaps({"":1}, {})).valid, false);

@@ -159,8 +159,6 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
   return new Set([
     "dialogue.speaker", "dialogue.text", "dialogue.choices", "chapter.title", "music.title",
     "saveLoad.slots", "gallery.items", "backlog.entries", "title.confirm.visible",
-    ...Array.from({length: 12}, (_, slot) => ["image", "title", "subtitle", "comment", "enabled"]
-      .map((field) => `saveLoad.slot${slot}.${field}`)).flat(),
     ...["fullscreen", "windowed", "skipReadOnly", "skipAll", "masterValue", "bgmValue",
       "seValue", "voiceValue", "textSpeedValue", "textScaleValue", "duckOn", "duckOff",
       "voiceCarryOn", "voiceCarryOff", "preview", "previewWaiting"].map((field) => `settings.${field}`),

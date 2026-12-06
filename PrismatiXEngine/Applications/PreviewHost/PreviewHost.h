@@ -2,8 +2,8 @@
 // and `prismatix dev` drive it with newline-delimited JSON on stdin and read
 // responses and events on stdout. PreviewHost is defined in PreviewHost.cpp
 // (the frame loop, responses and runtime events), PreviewHostRequests.cpp (the
-// request dispatcher), PreviewHostApply.cpp (applying stories, UI scenes and
-// performances) and PreviewHostProject.cpp (the project, its extensions and
+// request dispatcher), PreviewHostApply.cpp (applying stories and UI scenes)
+// and PreviewHostProject.cpp (the project, its extensions and
 // the window).
 #pragma once
 
@@ -40,7 +40,6 @@
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Preview/PreviewProtocol.h"
 #include "Engine/Preview/PreviewRuntime.h"
-#include "Engine/Preview/PerformancePreview.h"
 #include "Engine/Runtime.h"
 #include "Engine/SDK/RuntimeIr.h"
 #include "Engine/SDK/SourceMap.h"
@@ -148,8 +147,6 @@ Json WithoutKeys(Json value, const std::initializer_list<std::string_view> keys)
 
 UiPreviewUpdatePlan PlanUiPreviewUpdate(const Json& before, const Json& after);
 
-UiPreviewUpdatePlan PlanPerformancePreviewUpdate(const Json& before, const Json& after);
-
 Json UiDiagnostic(
     const std::string_view severity,
     const std::string_view code,
@@ -208,7 +205,6 @@ private:
     void Apply(const Json& request, const bool incremental);
     void ApplyUiScene(const Json& request);
     void ActivateUiControl(const Json& request);
-    void SeekPerformance(const Json& request);
     bool LoadCharacterCatalog(px::Runtime& runtime, px::vn::GameCatalog& catalog, bool& characterResourcesDeclared);
 
     struct PreviewExtensionSet {
@@ -263,15 +259,12 @@ private:
     std::unordered_map<std::string, std::uint64_t> m_appliedRevisions;
     std::unordered_map<std::string, std::uint64_t> m_appliedUiRevisions;
     std::unordered_map<std::string, Json> m_appliedUiDocuments;
-    std::unordered_map<std::string, std::uint64_t> m_appliedPerformanceRevisions;
-    std::unordered_map<std::string, Json> m_appliedPerformanceDocuments;
     std::unordered_map<std::string, RuntimeSourceLocation> m_runtimeSources;
     std::vector<std::string> m_choices;
     std::string m_lastUiAction;
     std::string m_lastRuntimeState;
     std::string m_lastDebugState;
     std::string m_activeUiSceneId;
-    std::string m_activePerformanceSceneId;
     std::string m_lastUiDebugState;
     std::uint64_t m_activeUiRevision = 0;
     std::uint64_t m_uiActionCount = 0;

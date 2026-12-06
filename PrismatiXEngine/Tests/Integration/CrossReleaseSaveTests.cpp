@@ -161,7 +161,6 @@ Loaded SaveOnALoadOnB(px::test::Suite& suite, const fs::path& temp, const int po
     state.vm = save->vm;
     state.vm.scriptPath = std::string(savecompat::kStoryPath);
     state.dialogue = save->dialogue;
-    state.variables = save->variables;
     state.typedVariables = save->typedVariables;
     state.stage = save->stage;
     state.audio = save->audio;

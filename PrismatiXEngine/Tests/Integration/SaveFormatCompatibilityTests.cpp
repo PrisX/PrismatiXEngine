@@ -313,7 +313,6 @@ bool ReaderAccepts(const std::string& format, const Json& document, const fs::pa
         save.contentVersion = "fixture-v1";
         save.saveVersion = 1;
         save.anchor = {"document", "source", "operation"};
-        save.variables["affection"] = 1;
         save.typedVariables["affection"] = px::vn::Value(std::int64_t{1});
         return static_cast<bool>(Migrate(save, document.dump()));
     }
@@ -374,11 +373,10 @@ void CheckSave(px::test::Suite& suite, const px::progress::SaveSnapshot& save,
                      save.vm.choices[0].operationId == "o18" && save.vm.choices[1].text == "Leave" &&
                      save.vm.choices[1].sourceId == "s19" && save.vm.choices[1].operationId == "o19",
                  "save keeps the choices with their stable IDs", context);
-    // Variables, untyped and typed.
+    // Variables and their types.
     const auto affection = save.typedVariables.find("affection");
     const auto met = save.typedVariables.find("met");
-    suite.Expect(save.variables.contains("affection") && save.variables.at("affection") == 5 &&
-                     affection != save.typedVariables.end() && IntOf(affection->second) == 5 &&
+    suite.Expect(affection != save.typedVariables.end() && IntOf(affection->second) == 5 &&
                      met != save.typedVariables.end() && BoolOf(met->second) == true,
                  "save keeps the story variables and their types", context);
     // Read flags: every line before the choice was read in the first playthrough.
@@ -458,7 +456,6 @@ px::RuntimeSession::GameState StateOf(px::RuntimeSession& session,
     state.runtimeProgram = session.PrepareRuntimeIr(save.scriptPath);
     state.vm = save.vm;
     state.dialogue = save.dialogue;
-    state.variables = save.variables;
     state.typedVariables = save.typedVariables;
     state.stage = save.stage;
     state.audio = save.audio;

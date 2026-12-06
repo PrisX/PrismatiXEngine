@@ -296,7 +296,7 @@ Stage::WorldNodeTransform Stage::ResolveNodeTransform(
         float localTy = node.transform.y;
         if (index + 1 == chain.size() &&
             (leafPivot.x != 0.0f || leafPivot.y != 0.0f)) {
-            // Legacy image/actor rotation is centre-based. Express that as a
+            // Image/actor rotation is centre-based. Express that as a
             // true affine local matrix before composing it with its parents.
             localTx += node.transform.scaleX * leafPivot.x -
                        (localA * leafPivot.x + localC * leafPivot.y);

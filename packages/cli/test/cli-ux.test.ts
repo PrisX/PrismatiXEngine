@@ -57,14 +57,7 @@ test("options parse long, short and inline forms, and -- ends them", () => {
   assert.equal(platforms.values.get("platform"), "linux-x64,win32-x64");
 });
 
-test("the old error messages are kept for every refused combination", () => {
-  refused("build", ["--distribution"], /^--distribution was removed; build writes a distribution unless --artifact-only is given$/u);
-  refused("dev", ["--smoke"], /^--smoke was removed; use --once$/u);
-  for (const name of ["create-patch", "apply-patch"])
-    assert.throws(() => parseCommandLine([name, "--base", "a"]), (error: unknown) =>
-      error instanceof UsageError && error.message.startsWith(`${name} was removed; use create-overlay`), name);
-  for (const name of ["build", "run", "release", "pack"])
-    refused(name, ["--previous-package", "p"], /^--previous-package was removed; every release loads the saves of earlier ones/u);
+test("every refused combination says what to type", () => {
   refused("build", ["--artifact-only", "--artifact", "a"], /^--artifact-only and --artifact cannot be combined$/u);
   refused("build", ["--artifact-only", "--archive-shards", "2"], /^--archive-shards requires a distribution build$/u);
   refused("build", ["--archive-shards", "65"], /^--archive-shards must be an integer from 1 to 64$/u);
@@ -116,16 +109,16 @@ test("did-you-mean suggests close commands, subcommands and options", () => {
   assert.throws(() => parseCommandLine(["help", "relese"]), /did you mean prismatix release\?/u);
 });
 
-test("top-level forms: help, version, aliases and the menu", () => {
+test("top-level forms: help, version and the menu", () => {
   assert.equal(parseCommandLine([]).kind, "menu");
   for (const args of [["--help"], ["-h"], ["help"]]) assert.equal(parseCommandLine(args).kind, "help");
   for (const args of [["--version"], ["-v"], ["version"], ["version", "--json"]]) assert.equal(parseCommandLine(args).kind, "version");
-  const help = parseCommandLine(["help", "play"]);
+  const help = parseCommandLine(["help", "run"]);
   assert.equal(help.kind === "help" ? help.topic?.name : undefined, "run");
-  const play = parseCommandLine(["play", "--dev"]);
-  assert.equal(play.kind === "command" ? play.spec.name : undefined, "run");
-  // The pinned CLI gets long names only, which every CLI version reads.
-  const parsed = parseCommandLine(["play", "game", "-o", "out", "--dev"]);
+  // Each command has one name.
+  assert.throws(() => parseCommandLine(["play", "--dev"]), /Unknown command: play/u);
+  // The pinned CLI gets long names only.
+  const parsed = parseCommandLine(["run", "game", "-o", "out", "--dev"]);
   assert.ok(parsed.kind === "command");
   assert.deepEqual(canonicalArgs(parsed.spec, parsed.options), ["run", "--dev", "--output=out", "game"]);
 });

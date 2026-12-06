@@ -47,7 +47,7 @@ export class StoryForms {
   }
 
   hud(visible: boolean, time?: string): string {
-    return this.pick(namedCommand("hud", {visible, ...(time === undefined ? {} : {time})}),
+    return this.pick(namedCommand("hud", {visible, ...(time === undefined ? {} : {duration: time})}),
       `[hud ${visible}${time === undefined ? "" : ` ${storyToken(time)}`}]`);
   }
 
@@ -92,11 +92,11 @@ export class StoryForms {
   /** [bgm.stop]/[ambience.stop] with an optional fade. */
   stopMusic(command: "bgm.stop" | "ambience.stop", fade?: string): string {
     if (fade === undefined) return `[${command}]`;
-    return this.pick(`[${command} fade=${fade}]`, `[${command} ${storyToken(fade)}]`);
+    return this.pick(`[${command} duration=${fade}]`, `[${command} ${storyToken(fade)}]`);
   }
 
   stopSound(channel?: number, fade?: string): string {
-    const long = `[se.stop${channel === undefined ? "" : ` channel=${channel}`}${fade === undefined ? "" : ` fade=${fade}`}]`;
+    const long = `[se.stop${channel === undefined ? "" : ` channel=${channel}`}${fade === undefined ? "" : ` duration=${fade}`}]`;
     return fade === undefined ? long
       : this.pick(long, `[se.stop ${storyToken(fade)}${channel === undefined ? "" : ` channel=${channel}`}]`);
   }

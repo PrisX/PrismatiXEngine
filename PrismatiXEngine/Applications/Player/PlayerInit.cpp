@@ -190,9 +190,9 @@ bool PlayerApp::ConfigurePersistence() {
     // Packages derive the key from the stable game-data identity, so every
     // release of a game reads the same saves. A manifest naming no key stops
     // here rather than falling back to a key every PrismatiX game would share.
-    const auto persistenceKeys = progress::SelectPersistenceKeys(
+    const auto persistenceKey = progress::SelectPersistenceKey(
         {.keyId = m_boot.persistenceKeyId, .dataId = m_boot.persistenceDataId});
-    if (!persistenceKeys) {
+    if (!persistenceKey) {
         diag::Emit(diag::Diagnostic{
             .severity = diag::Severity::Fatal,
             .code = "PXPLAYER5033",
@@ -201,19 +201,17 @@ bool PlayerApp::ConfigurePersistence() {
             .details = "Package/manifest.json needs a persistence section; pack the game again"});
         return false;
     }
-    m_saveKey = persistenceKeys->primary;
-    m_saveFallbackKeys = persistenceKeys->fallbacks;
+    m_saveKey = *persistenceKey;
     const auto profileLoad = progress::LoadGlobalProfileWithFallback(
         m_profile, PathToUtf8(m_saveDirectory / "profile.dat"),
-        &m_saveKey, m_saveFallbackKeys, &m_profileNoticePending);
+        &m_saveKey, &m_profileNoticePending);
     const auto settingsLoad = m_settings.LoadWithInputBindings(
         PathToUtf8(m_saveDirectory / "config.dat"),
-        m_runtime.GetInput(), &m_saveKey, m_saveFallbackKeys);
+        m_runtime.GetInput(), &m_saveKey);
     m_profileWritable = profileLoad != progress::PersistLoadStatus::Failed;
     m_settingsWritable = settingsLoad != progress::PersistLoadStatus::Failed;
     m_settingsMissing = settingsLoad == progress::PersistLoadStatus::Missing;
-    m_saves.Configure(PathToUtf8(m_saveDirectory), &m_saveKey,
-                      m_saveFallbackKeys);
+    m_saves.Configure(PathToUtf8(m_saveDirectory), &m_saveKey);
     PX_LOG_DEBUG("Player boot: persistence configured");
     return true;
 }
@@ -471,6 +469,9 @@ void PlayerApp::ConfigureScriptHostServices() {
     m_scriptServices.routes = &m_session->Routes();
     m_scriptServices.timeline = &m_session->Timeline();
     m_scriptServices.commands = m_session->SharedCommands();
+    m_scriptServices.playScreenTransition = [this](const graphics::ScreenTransitionSpec& spec) {
+        return m_session->PlayScreenTransition(spec);
+    };
     m_scriptServices.loadAnimationAsset = [this](const std::string& path) {
         auto loaded = m_session->LoadAnimationAsset(path);
         if (!loaded)

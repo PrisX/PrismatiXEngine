@@ -18,12 +18,7 @@ string(APPEND INPUT "{\"type\":\"applyUiScene\",${ENVELOPE},\"requestId\":\"appl
 string(APPEND INPUT "{\"type\":\"applyUiScene\",${ENVELOPE},\"requestId\":\"apply-patch-initial\",\"documentId\":\"70707070-7070-4070-8070-707070707070\",\"revision\":1,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"70707070-7070-4070-8070-707070707070\",\"uiPath\":\"Content/UI/PatchScene1.pxui\"}\n")
 string(APPEND INPUT "{\"type\":\"applyUiScene\",${ENVELOPE},\"requestId\":\"apply-patch-properties\",\"documentId\":\"70707070-7070-4070-8070-707070707070\",\"revision\":2,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"70707070-7070-4070-8070-707070707070\",\"uiPath\":\"Content/UI/PatchScene2.pxui\"}\n")
 string(APPEND INPUT "{\"type\":\"applyUiScene\",${ENVELOPE},\"requestId\":\"apply-patch-structural\",\"documentId\":\"70707070-7070-4070-8070-707070707070\",\"revision\":3,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"70707070-7070-4070-8070-707070707070\",\"uiPath\":\"Content/UI/PatchScene3.pxui\"}\n")
-string(APPEND INPUT "{\"type\":\"seekPerformance\",${ENVELOPE},\"requestId\":\"seek-stage-initial\",\"documentId\":\"74747474-7474-4474-8474-747474747474\",\"revision\":1,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"74747474-7474-4474-8474-747474747474\",\"performancePath\":\"Timelines/StagePatch1.pxperformance\",\"time\":0}\n")
-string(APPEND INPUT "{\"type\":\"seekPerformance\",${ENVELOPE},\"requestId\":\"seek-stage-patch\",\"documentId\":\"74747474-7474-4474-8474-747474747474\",\"revision\":2,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"74747474-7474-4474-8474-747474747474\",\"performancePath\":\"Timelines/StagePatch2.pxperformance\",\"time\":1}\n")
-string(APPEND INPUT "{\"type\":\"capture\",${ENVELOPE},\"requestId\":\"capture-runtime-snapshot\",\"documentId\":\"74747474-7474-4474-8474-747474747474\",\"revision\":2}\n")
-string(APPEND INPUT "{\"type\":\"seekPerformance\",${ENVELOPE},\"requestId\":\"seek-stage-structural\",\"documentId\":\"74747474-7474-4474-8474-747474747474\",\"revision\":3,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"74747474-7474-4474-8474-747474747474\",\"performancePath\":\"Timelines/StagePatch3.pxperformance\",\"time\":1}\n")
-string(APPEND INPUT "{\"type\":\"seekPerformance\",${ENVELOPE},\"requestId\":\"seek-stage-ui-playing\",\"documentId\":\"85858585-8585-4585-8585-858585858585\",\"revision\":1,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"85858585-8585-4585-8585-858585858585\",\"performancePath\":\"Timelines/StageUi.pxperformance\",\"uiPath\":\"Content/UI/ComponentScene.pxui\",\"time\":0.5}\n")
-string(APPEND INPUT "{\"type\":\"seekPerformance\",${ENVELOPE},\"requestId\":\"seek-stage-ui-ended\",\"documentId\":\"85858585-8585-4585-8585-858585858585\",\"revision\":1,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"85858585-8585-4585-8585-858585858585\",\"performancePath\":\"Timelines/StageUi.pxperformance\",\"uiPath\":\"Content/UI/ComponentScene.pxui\",\"time\":1.75}\n")
+string(APPEND INPUT "{\"type\":\"capture\",${ENVELOPE},\"requestId\":\"capture-runtime-snapshot\",\"documentId\":\"70707070-7070-4070-8070-707070707070\",\"revision\":3}\n")
 string(APPEND INPUT "{\"type\":\"applyUiScene\",${ENVELOPE},\"requestId\":\"apply-unknown-behavior\",\"documentId\":\"90909090-9090-4090-8090-909090909090\",\"revision\":13,\"projectRoot\":\"${PROJECT_ROOT}\",\"sceneId\":\"90909090-9090-4090-8090-909090909090\",\"uiPath\":\"Content/UI/UnknownBehaviorScene.pxui\"}\n")
 string(APPEND INPUT "{\"type\":\"applyRuntimeIr\",${ENVELOPE},\"requestId\":\"apply-preview-controls\",\"documentId\":\"preview-controls-document\",\"revision\":1,\"projectRoot\":\"${PROJECT_ROOT}\",\"committedRevision\":1,\"irPath\":\"preview-controls.pxir\"}\n")
 string(APPEND INPUT "{\"type\":\"setBreakpoints\",${ENVELOPE},\"requestId\":\"set-story-breakpoint\",\"documentId\":\"preview-controls-document\",\"revision\":1,\"lines\":[4]}\n")
@@ -73,12 +68,7 @@ set(NESTED_COMPONENT_APPLIED_ACK FALSE)
 set(UI_INITIAL_RELOAD_ACK FALSE)
 set(UI_PROPERTY_PATCH_ACK FALSE)
 set(UI_STRUCTURAL_RELOAD_ACK FALSE)
-set(STAGE_INITIAL_RELOAD_ACK FALSE)
-set(STAGE_PROPERTY_PATCH_ACK FALSE)
 set(RUNTIME_SNAPSHOT_ACK FALSE)
-set(STAGE_UI_PLAYING_ACK FALSE)
-set(STAGE_UI_ENDED_ACK FALSE)
-set(STAGE_STRUCTURAL_RELOAD_ACK FALSE)
 set(UNKNOWN_BEHAVIOR_REJECTED_ACK FALSE)
 set(PREVIEW_INPUT_APPLIED_ACK FALSE)
 set(STORY_BREAKPOINTS_SET_ACK FALSE)
@@ -198,26 +188,6 @@ foreach(LINE IN LISTS OUTPUT_LINES)
                     "PreviewHost did not reload a structural UI revision: ${LINE}")
         endif()
         set(UI_STRUCTURAL_RELOAD_ACK TRUE)
-    elseif(TYPE STREQUAL "performanceSeeked" AND
-           REQUEST_ID STREQUAL "seek-stage-initial")
-        string(JSON UPDATE_KIND GET "${LINE}" updateKind)
-        string(JSON RELOAD_REASON GET "${LINE}" reloadReason)
-        if(NOT UPDATE_KIND STREQUAL "reload" OR
-           NOT RELOAD_REASON STREQUAL "activePreviewChanged")
-            message(FATAL_ERROR
-                    "PreviewHost initial Stage seek did not report its reload plan: ${LINE}")
-        endif()
-        set(STAGE_INITIAL_RELOAD_ACK TRUE)
-    elseif(TYPE STREQUAL "performanceSeeked" AND
-           REQUEST_ID STREQUAL "seek-stage-patch")
-        string(JSON UPDATE_KIND GET "${LINE}" updateKind)
-        string(JSON CHANGED_NODE_COUNT GET "${LINE}" changedNodeCount)
-        if(NOT UPDATE_KIND STREQUAL "patch" OR
-           NOT CHANGED_NODE_COUNT EQUAL 1)
-            message(FATAL_ERROR
-                    "PreviewHost did not patch a same-topology Stage revision: ${LINE}")
-        endif()
-        set(STAGE_PROPERTY_PATCH_ACK TRUE)
     elseif(TYPE STREQUAL "stateCaptured" AND
            REQUEST_ID STREQUAL "capture-runtime-snapshot")
         string(JSON SNAPSHOT_REVISION GET "${LINE}" runtimeSnapshot schemaRevision)
@@ -228,59 +198,15 @@ foreach(LINE IN LISTS OUTPUT_LINES)
         string(JSON BEHAVIOR_SOURCE GET "${LINE}" runtimeSnapshot behavior source)
         string(JSON FIBERS_TYPE TYPE "${LINE}" runtimeSnapshot behavior fibers)
         string(JSON ACTIONS_TYPE TYPE "${LINE}" runtimeSnapshot behavior actions)
-        if(NOT SNAPSHOT_REVISION EQUAL 1 OR NOT STAGE_LAYER_COUNT EQUAL 1 OR
+        if(NOT SNAPSHOT_REVISION EQUAL 1 OR NOT STAGE_LAYER_COUNT EQUAL 0 OR
            NOT MAIN_VOLUME EQUAL 128 OR NOT TIMELINE_COUNT EQUAL 0 OR
            NOT ROUTE_STACK_COUNT EQUAL 0 OR
-           NOT BEHAVIOR_SOURCE STREQUAL "runtime" OR
+           NOT BEHAVIOR_SOURCE STREQUAL "uiPreview" OR
            NOT FIBERS_TYPE STREQUAL "ARRAY" OR NOT ACTIONS_TYPE STREQUAL "ARRAY")
             message(FATAL_ERROR
                     "PreviewHost capture lost its authoritative bounded runtime projection: ${LINE}")
         endif()
         set(RUNTIME_SNAPSHOT_ACK TRUE)
-    elseif(TYPE STREQUAL "performanceSeeked" AND
-           REQUEST_ID STREQUAL "seek-stage-ui-playing")
-        string(JSON UI_SCENE_ID GET "${LINE}" uiSceneId)
-        string(JSON UI_REVISION GET "${LINE}" uiRevision)
-        string(JSON UI_CONTROL_COUNT LENGTH "${LINE}" uiControls)
-        string(JSON UI_TARGET GET "${LINE}" uiControls 0 targetId)
-        string(JSON UI_VISIBLE GET "${LINE}" uiControls 0 visible)
-        string(JSON UI_ANIMATION_ID GET "${LINE}" uiAnimation animationClipId)
-        string(JSON UI_ANIMATION_PLAYING GET "${LINE}" uiAnimation playing)
-        if(NOT UI_SCENE_ID STREQUAL
-               "60606060-6060-4060-8060-606060606060" OR
-           NOT UI_REVISION EQUAL 7 OR NOT UI_CONTROL_COUNT EQUAL 1 OR
-           NOT UI_TARGET STREQUAL
-               "69696969-6969-4969-8969-696969696969" OR
-           NOT UI_VISIBLE OR
-           NOT UI_ANIMATION_ID STREQUAL
-               "b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6" OR
-           NOT UI_ANIMATION_PLAYING)
-            message(FATAL_ERROR
-                    "PreviewHost did not apply the bound UI scene and active animation: ${LINE}")
-        endif()
-        set(STAGE_UI_PLAYING_ACK TRUE)
-    elseif(TYPE STREQUAL "performanceSeeked" AND
-           REQUEST_ID STREQUAL "seek-stage-ui-ended")
-        string(JSON UI_VISIBLE GET "${LINE}" uiControls 0 visible)
-        string(JSON UI_ANIMATION_PLAYING GET "${LINE}" uiAnimation playing)
-        if(UI_VISIBLE OR UI_ANIMATION_PLAYING)
-            message(FATAL_ERROR
-                    "PreviewHost did not deterministically sample ended UI clips: ${LINE}")
-        endif()
-        set(STAGE_UI_ENDED_ACK TRUE)
-    elseif(TYPE STREQUAL "performanceSeeked" AND
-           REQUEST_ID STREQUAL "seek-stage-structural")
-        string(JSON UPDATE_KIND GET "${LINE}" updateKind)
-        string(JSON RELOAD_REASON GET "${LINE}" reloadReason)
-        string(JSON NODE_COUNT GET "${LINE}" nodeCount)
-        if(NOT UPDATE_KIND STREQUAL "reload" OR
-           NOT RELOAD_REASON STREQUAL
-               "stageStructureAssetOrVisibilityChanged" OR
-           NOT NODE_COUNT EQUAL 0)
-            message(FATAL_ERROR
-                    "PreviewHost did not reload a structural Stage revision: ${LINE}")
-        endif()
-        set(STAGE_STRUCTURAL_RELOAD_ACK TRUE)
     elseif(TYPE STREQUAL "uiRejected" AND
            REQUEST_ID STREQUAL "apply-unknown-behavior")
         string(JSON DIAGNOSTIC_COUNT LENGTH "${LINE}" diagnostics)
@@ -523,9 +449,7 @@ if(NOT READY_ACK OR NOT ASSET_ERROR_ACK OR NOT COMPONENT_APPLIED_ACK OR
    NOT UI_RUNTIME_DEBUG_ACK OR
    NOT NESTED_COMPONENT_APPLIED_ACK OR NOT UI_INITIAL_RELOAD_ACK OR
    NOT UI_PROPERTY_PATCH_ACK OR NOT UI_STRUCTURAL_RELOAD_ACK OR
-   NOT STAGE_INITIAL_RELOAD_ACK OR NOT STAGE_PROPERTY_PATCH_ACK OR
-   NOT RUNTIME_SNAPSHOT_ACK OR NOT STAGE_UI_PLAYING_ACK OR
-   NOT STAGE_UI_ENDED_ACK OR NOT STAGE_STRUCTURAL_RELOAD_ACK OR
+   NOT RUNTIME_SNAPSHOT_ACK OR
    NOT UNKNOWN_BEHAVIOR_REJECTED_ACK OR
    NOT PREVIEW_INPUT_APPLIED_ACK OR NOT STORY_BREAKPOINTS_SET_ACK OR
    NOT PREVIEW_ADVANCE_ACK OR

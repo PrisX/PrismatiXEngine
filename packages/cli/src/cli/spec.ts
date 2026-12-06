@@ -92,7 +92,6 @@ export type ProjectLocation =
 
 export interface CommandSpec {
   readonly name: string;
-  readonly aliases?: readonly string[];
   readonly group: CommandGroup;
   /** One line for the command list. */
   readonly summary: string;
@@ -110,9 +109,6 @@ export interface CommandSpec {
   /** Paths are given as options (--base, --target), never as a positional project. */
   readonly namedPathsOnly?: boolean;
   readonly options: readonly OptionSpec[];
-  /** Options removed in this release line: giving one fails with its message
-   * ("--smoke was removed; use --once") instead of "unknown option". */
-  readonly removed?: readonly {readonly name: string; readonly use: string}[];
   readonly rules?: readonly Rule[];
   readonly project: ProjectLocation;
   /** One line under the summary of `<command> --help`: when to pick this
@@ -121,13 +117,6 @@ export interface CommandSpec {
   /** Commands (or "help workflows") the page points to last. */
   readonly seeAlso?: readonly string[];
 }
-
-/** Commands removed in this release line: running one fails with its message
- * ("create-patch was removed; use create-overlay") instead of "unknown command". */
-export const removedCommands: Readonly<Record<string, string>> = {
-  "create-patch": "use create-overlay: one update.pdx that players drop into Package/updates",
-  "apply-patch": "use create-overlay: players install its update.pdx instead of applying a bundle",
-};
 
 export const groupTitles: Readonly<Record<CommandGroup, string>> = {
   start: "Start", check: "Develop", ship: "Ship", extensions: "Extensions",
@@ -202,12 +191,6 @@ const distributionOptions: readonly OptionSpec[] = [
     description: "Skip distribution.signing and signing certificates in the environment (an unsigned test build)"},
   uiRegistry, runtime, packager, player,
 ];
-
-/** Options build, run, release and pack no longer take. */
-const removedDistributionOptions = [
-  {name: "previous-package", use: "every release loads the saves of earlier ones without it, and packing " +
-    "into the previous release's --output reuses its unchanged archives"},
-] as const;
 
 /** build's checks, in the order the CLI has always reported them. */
 const artifactOnlyRules: readonly Rule[] = [
@@ -391,7 +374,6 @@ export const commands: readonly CommandSpec[] = [
       {name: "once", kind: "flag", description: "Build, show once and exit (checks apply/play and shutdown)"},
       uiRegistry, runtime, previewHost,
     ],
-    removed: [{name: "smoke", use: "use --once"}],
     seeAlso: ["run", "validate", "help workflows"],
   },
   {
@@ -575,8 +557,6 @@ export const commands: readonly CommandSpec[] = [
         description: "With --artifact-only: labelled stand-ins for missing pictures (development only)"},
       ...distributionOptions,
     ],
-    removed: [{name: "distribution", use: "build writes a distribution unless --artifact-only is given"},
-      ...removedDistributionOptions],
     rules: [...artifactOnlyRules, artifactRule,
       {kind: "requires", option: "provisional-ids", requires: "artifact-only",
         message: "--provisional-ids requires --artifact-only: a distribution needs every save ID"},
@@ -585,7 +565,7 @@ export const commands: readonly CommandSpec[] = [
     seeAlso: ["run", "pack", "release", "help workflows"],
   },
   {
-    name: "run", aliases: ["play"], group: "check", project: "positional",
+    name: "run", group: "check", project: "positional",
     summary: "Build the game and start the real Player (--dev: fast, for this computer)",
     whenToUse: "you want the real Player: --dev to play here, --at to open a line, alone to play the full build",
     usage: [
@@ -628,7 +608,7 @@ export const commands: readonly CommandSpec[] = [
       "    the Player's steps in ms up to the first frame at the line).",
     ],
     examples: [
-      ["prismatix play --dev", "build quickly and play on this computer", "skip: starts the game in a window"],
+      ["prismatix run --dev", "build quickly and play on this computer", "skip: starts the game in a window"],
       ["prismatix run --at chapter2:after_school", "open the real game at a label", "skip: starts the game in a window"],
       ["prismatix run", "build the full distribution and play it", "skip: starts the game in a window"],
     ],
@@ -645,7 +625,6 @@ export const commands: readonly CommandSpec[] = [
       {name: "keep-open", kind: "flag", description: "With --dev: closing the window hides the game for the next --reuse"},
       ...distributionOptions,
     ],
-    removed: removedDistributionOptions,
     rules: [artifactRule],
     seeAlso: ["dev", "build", "help workflows"],
   },
@@ -685,13 +664,8 @@ export const commands: readonly CommandSpec[] = [
       {name: "write", kind: "flag", description: "Write the identities"},
       {name: "sync", kind: "flag", description: "Update external identity maps after editing lines"},
       {name: "accept-removals", kind: "flag", description: "With --sync --write: accept removed lines"},
-      {name: "external", kind: "flag", description: "Keep identities in .pxids.json maps beside the Story (the default)"},
       {name: "document-id", kind: "string", placeholder: "<id>", description: "Document id the identities belong to"},
       {name: "backup", kind: "path", placeholder: "<dir>", description: "Where to keep the replaced files"},
-    ],
-    removed: [
-      {name: "inline", use: "identities are always kept in .pxids.json maps beside the Story"},
-      {name: "prefix", use: "identities are always kept in .pxids.json maps beside the Story"},
     ],
   },
   {
@@ -716,15 +690,23 @@ export const commands: readonly CommandSpec[] = [
   {
     name: "ui", group: "check", project: "ui",
     summary: "Compile one TSX screen or component the way build does, for editors",
-    usage: ["prismatix ui compile <file.tsx> --json [--project <dir>] [--kind scene|component]"],
+    usage: ["prismatix ui compile <file.tsx> --json [--project <dir>] [--kind scene|component] [--no-typecheck | --typecheck-only]"],
     description: [
-      "Prints {valid, path, kind, document, nodes: [{index, id, name, span, identity}], diagnostics, dependencies}:",
-      "the canonical UI document, each node's JSX element span (start and end), how its id was derived, and diagnostics.",
+      "Prints {valid, path, kind, typescript, typeChecked, evaluated, document, documentIdentity, nodes: [{index, id,",
+      "name, span, identity}], diagnostics, dependencies}: the canonical UI document; how its id was derived",
+      "(documentIdentity {id, basis: uuid|id|stableId|key|name, authored {id, stableId, key}}: basis uuid is",
+      "an authored id kept, the others derive it); each node's JSX element span and how its id was derived;",
+      "the TypeScript version that checked it. --typecheck-only checks without running the screen;",
+      "--no-typecheck runs it without TypeScript's check (a build always does both).",
     ],
     subcommands: [{name: "compile", summary: "Compile a TSX file", args: [{name: "file", kind: "path"}]}],
     usageError: "Use prismatix ui compile <file.tsx> [--project <dir>]; quote paths containing spaces",
     options: [project("The project (default: the nearest folder above the file with prismatix.json)"),
-      {name: "kind", kind: "string", placeholder: "<kind>", choices: ["scene", "component"], description: "What the file defines"}],
+      {name: "kind", kind: "string", placeholder: "<kind>", choices: ["scene", "component"], description: "What the file defines"},
+      {name: "no-typecheck", kind: "flag", description: "Run the screen without TypeScript's type check"},
+      {name: "typecheck-only", kind: "flag", description: "Type-check the screen without running it"}],
+    rules: [{kind: "conflicts", options: ["no-typecheck", "typecheck-only"],
+      message: "--no-typecheck and --typecheck-only cannot be combined"}],
   },
   {
     name: "release", group: "ship", project: "positional",
@@ -740,7 +722,6 @@ export const commands: readonly CommandSpec[] = [
     examples: [["prismatix release", ""], ["prismatix release my-game -o \"release/First Light\"", ""]],
     args: [{name: "project", kind: "dir", optional: true}],
     options: distributionOptions.filter((option) => option.name !== "artifact"),
-    removed: removedDistributionOptions,
     rules: [],
     seeAlso: ["pack", "build", "create-overlay", "help workflows"],
   },
@@ -802,7 +783,6 @@ export const commands: readonly CommandSpec[] = [
       {name: "web-package", kind: "dir", placeholder: "<dir>", description: "Web: export this desktop distribution instead of packing one"},
       {name: "ffmpeg", kind: "path", placeholder: "<file>", description: "Web: ffmpeg for movie conversion"},
     ],
-    removed: removedDistributionOptions,
     rules: [
       ...packCheckRules,
       ...["web-player", "web-renderer", "web-package", "ffmpeg"].map((option): Rule =>
@@ -864,8 +844,6 @@ export const commands: readonly CommandSpec[] = [
       {name: "check", kind: "flag", description: "With --artifact: count the changes without writing"},
       runtime, packager, player,
     ],
-    removed: [{name: "updates-dir", use: "updates are cumulative: build each against the released base " +
-      "(an optional pack names the update it sits on with --update)"}],
   },
   {
     name: "verify-overlay", group: "ship", project: "none", namedPathsOnly: true,
@@ -882,7 +860,6 @@ export const commands: readonly CommandSpec[] = [
       {name: "require-signature", kind: "flag", description: "Fail on an unsigned overlay even when the game pins no key"},
       runtime, packager,
     ],
-    removed: [{name: "updates-dir", use: "use --update <update.pdx> for an optional pack built on an update"}],
   },
   {
     name: "overlay-keygen", group: "ship", project: "none", namedPathsOnly: true,
@@ -972,13 +949,28 @@ export const commands: readonly CommandSpec[] = [
     summary: "Decode a player's save file for support",
     usage: [
       "prismatix inspect-save <save> [--package <distribution folder | its Package folder | Package/manifest.json>]",
-      "prismatix inspect-save <save> --secret <legacy persistence secret>",
     ],
     args: [{name: "save", kind: "path"}],
     options: [
       {name: "package", kind: "path", placeholder: "<dir>", description: "The distribution the save belongs to"},
-      {name: "secret", kind: "string", placeholder: "<secret>", description: "A legacy persistence secret"},
       runtime, player,
+    ],
+  },
+  {
+    name: "inspect-audio", group: "advanced", project: "none",
+    summary: "Show the loop points the Player uses for a music or ambience file",
+    usage: ["prismatix inspect-audio <file> [--loop-start <time>] [--loop-end <time>] [--json]"],
+    description: [
+      "Reads LOOPSTART with LOOPEND or LOOPLENGTH comments (Ogg Vorbis, Opus, FLAC) and a WAV's",
+      "first forward smpl loop as the Player does; --loop-start and --loop-end are a Story line's",
+      "loop-start= and loop-end=. --json: format, sampleRate, frames, tags, smpl, start, end (null:",
+      "the end of the file), from and carriesLoopPoints.",
+    ],
+    examples: [["prismatix inspect-audio Assets/Music/theme.ogg", "", "skip: needs a music file"]],
+    args: [{name: "file", kind: "path"}],
+    options: [
+      {name: "loop-start", kind: "string", placeholder: "<time>", description: "A Story line's loop-start= (12.5s, 800ms or samples)"},
+      {name: "loop-end", kind: "string", placeholder: "<time>", description: "A Story line's loop-end="},
     ],
   },
   {
@@ -1037,7 +1029,7 @@ export const mostUsed: readonly (readonly [string, string])[] = [
   ["create my-game", "Create a project (asks for the rest in a terminal)"],
   ["dev", "Live Preview; edits show up as you save"],
   ["validate", "Check the whole project"],
-  ["play --dev", "Play the real game on this computer (run --dev)"],
+  ["run --dev", "Play the real game on this computer"],
   ["release", "Build, pack and verify what you ship"],
 ];
 
@@ -1073,13 +1065,9 @@ export const exitCodes: readonly (readonly [number, string])[] = [
   [130, "Cancelled or interrupted (Ctrl+C)"],
 ];
 
-const byName = new Map<string, CommandSpec>();
-for (const command of commands) {
-  byName.set(command.name, command);
-  for (const alias of command.aliases ?? []) byName.set(alias, command);
-}
+const byName = new Map(commands.map((command) => [command.name, command]));
 
-/** The command a name or alias refers to. */
+/** The command a name refers to. */
 export function findCommand(name: string): CommandSpec | undefined {
   return byName.get(name);
 }

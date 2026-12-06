@@ -4,7 +4,6 @@
 #include "Engine/Progression/GlobalProfile.h"
 #include "Engine/Progression/Persist.h"
 
-#include <span>
 #include <string>
 
 namespace px::progress {
@@ -15,14 +14,11 @@ bool LoadGlobalProfile(GlobalProfile& profile, const std::string& path,
 // and its previous generation was read (Persist.h).
 [[nodiscard]] PersistLoadStatus LoadGlobalProfileWithFallback(
     GlobalProfile& profile, const std::string& path,
-    const crypto::Key* primaryKey,
-    std::span<const crypto::Key> fallbackKeys = {},
-    bool* previousGeneration = nullptr);
+    const crypto::Key* key, bool* previousGeneration = nullptr);
 bool SaveGlobalProfile(const GlobalProfile& profile, const std::string& path,
                        const crypto::Key* key);
 bool SaveGlobalProfilePreservingExisting(
     const GlobalProfile& profile, const std::string& path,
-    const crypto::Key* primaryKey,
-    std::span<const crypto::Key> fallbackKeys = {});
+    const crypto::Key* key);
 
 }  // namespace px::progress

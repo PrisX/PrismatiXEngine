@@ -140,9 +140,8 @@ struct SettingsPresentation {
 
 class GalgameUI {
 public:
-    // Screen remains the compatibility vocabulary for the default VN
-    // controllers. Arbitrary authored route ids use Custom and never need to
-    // enter this enum.
+    // The default VN controllers' screens. Arbitrary authored route ids use
+    // Custom and never need to enter this enum.
     enum class Screen { Title, HUD, Backlog, Save, Load, Gallery, Settings, Video, Licenses, Custom };
     using ActionSink = std::function<void(const GalgameAction&)>;
 
@@ -184,7 +183,6 @@ public:
         float halfPitch = 0.0f;
         std::map<std::size_t, std::vector<double>> offsets;
     };
-    void SetChoiceLayout(ChoiceLayout layout) { m_choiceLayout = std::move(layout); }
     /** True when the mounted route contains a control with this name. */
     [[nodiscard]] bool HasControlNamed(std::string_view name) const;
     // Whether these NVL lines fit the HUD's NVLText box at its font size.
@@ -275,9 +273,9 @@ public:
     Status ShowTitle();
     Status ShowHUD(const DialoguePresentation& presentation);
     // Authored backlogs bind `backlog.entries`; the built-in template shows
-    // the preformatted `legacyItems` in its ListView named Entries.
+    // the preformatted `stockItems` in its ListView named Entries.
     Status ShowBacklog(std::vector<BacklogEntryPresentation> entries,
-                       std::vector<GalgameItem> legacyItems);
+                       std::vector<GalgameItem> stockItems);
     Status ScrollBacklog(int rows);
     // The licences the game ships (its Notices/ folder), a line per item in
     // a ListView named Entries: scrolled by keyboard, gamepad, wheel or touch.
@@ -355,7 +353,6 @@ private:
     std::vector<std::string> m_hostData;
     void PublishHover();
     Control* m_choiceList = nullptr;
-    ChoiceLayout m_choiceLayout;
     Color m_dialogueBaseColor{0, 0, 0, 255};
     Color m_speakerBaseColor{255, 255, 255, 255};
     bool m_speakerHasBaseColor = false;

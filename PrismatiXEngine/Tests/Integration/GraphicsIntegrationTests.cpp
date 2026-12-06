@@ -112,22 +112,14 @@ void ClearFrame(SDL_Renderer* renderer) {
     SDL_RenderClear(renderer);
 }
 
-bool SaveFixtureSurface(const std::filesystem::path& path,
-                        const bool alternate, const bool rule = false,
-                        const bool opaque = false) {
+// The screen-effect fixture background: warm, with a red block in the middle.
+bool SaveFixtureSurface(const std::filesystem::path& path) {
     SDL_Surface* surface = SDL_CreateSurface(640, 360, SDL_PIXELFORMAT_RGBA32);
     if (!surface) return false;
     for (int y = 0; y < surface->h; ++y) {
         for (int x = 0; x < surface->w; ++x) {
             Pixel color;
-            if (rule) {
-                const auto value = static_cast<std::uint8_t>(
-                    (x * 255) / std::max(1, surface->w - 1));
-                color = {value, value, value, 255};
-            } else if (alternate) {
-                color = {static_cast<std::uint8_t>(40 + y / 3),
-                         static_cast<std::uint8_t>(90 + x / 7), 205, 255};
-            } else if (x >= 190 && x < 450 && y >= 85 && y < 285) {
+            if (x >= 190 && x < 450 && y >= 85 && y < 285) {
                 color = {230, 45, 55, 255};
             } else {
                 color = {230, static_cast<std::uint8_t>(210 + x / 16),
@@ -140,10 +132,7 @@ bool SaveFixtureSurface(const std::filesystem::path& path,
             }
         }
     }
-    // An opaque fixture has no alpha channel at all, like an RGB PNG or JPEG.
-    SDL_Surface* written = opaque ? SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGB24) : surface;
-    const bool saved = written && SDL_SaveBMP(written, path.string().c_str());
-    if (written && written != surface) SDL_DestroySurface(written);
+    const bool saved = SDL_SaveBMP(surface, path.string().c_str());
     SDL_DestroySurface(surface);
     return saved;
 }
@@ -2286,13 +2275,7 @@ int main() {
         std::error_code fixtureError;
         std::filesystem::create_directories(fixtureRoot, fixtureError);
         const auto background = fixtureRoot / "background.bmp";
-        const auto alternate = fixtureRoot / "alternate.bmp";
-        const auto rule = fixtureRoot / "rule.bmp";
-        const auto opaqueBackground = fixtureRoot / "opaque-background.bmp";
-        if (fixtureError || !SaveFixtureSurface(background, false) ||
-            !SaveFixtureSurface(alternate, true) ||
-            !SaveFixtureSurface(rule, false, true) ||
-            !SaveFixtureSurface(opaqueBackground, false, false, true)) {
+        if (fixtureError || !SaveFixtureSurface(background)) {
             std::cerr << "FAIL: screen-effect visual fixtures could not be created\n";
             result = 1;
         } else {
@@ -2301,10 +2284,6 @@ int main() {
                                                 const double progress) {
                 px::vn::Stage stage(renderer, assets);
                 stage.SetBackground("background.bmp", false);
-                if (name == "rule-dissolve") {
-                    stage.SetBackgroundRule("alternate.bmp", "rule.bmp", 1000,
-                                            48);
-                }
                 if (!stage.ApplyAnimationProperty("$camera", std::string(name),
                                                   px::Variant(progress))) {
                     return FrameEvidence{};
@@ -2327,8 +2306,7 @@ int main() {
                  std::initializer_list<std::pair<std::string_view, double>>{
                      {"fade", 0.55}, {"flash", 0.55}, {"shake", 0.55},
                      {"zoom", 0.72}, {"pan", 0.55}, {"blur", 0.75},
-                     {"vignette", 0.85}, {"color-grade", 0.65},
-                     {"rule-dissolve", 0.5}}) {
+                     {"vignette", 0.85}, {"color-grade", 0.65}}) {
                 const FrameEvidence evidence = renderScreenEffect(name, progress);
                 if (evidence.hash == 0 || evidence.hash == screenBaseline.hash) {
                     std::cerr << "FAIL: public screen effect has no visual output: "
@@ -2337,54 +2315,11 @@ int main() {
                 }
                 screenHashes.insert(evidence.hash);
             }
-            if (screenHashes.size() != 10) {
+            if (screenHashes.size() != 9) {
                 std::cerr << "FAIL: public screen effects are not visually distinct\n";
                 result = 1;
             }
 
-            // Halfway through a left-to-right rule, the left edge shows the
-            // incoming image and the right edge still shows the outgoing one,
-            // whichever of the GPU or CPU rule paths the device uses.
-            // The outgoing background may have no alpha channel (an RGB PNG,
-            // JPEG or WebP); the GPU rule mask must still see it as opaque.
-            for (const std::string outgoingPath : {"background.bmp", "opaque-background.bmp"}) {
-                if (!renderer.SupportsRuleMask()) {
-                    std::cerr << "FAIL: gpu-effects renderer did not load the rule shader\n";
-                    result = 1;
-                }
-                px::vn::Stage stage(renderer, assets);
-                stage.SetBackground(outgoingPath, false);
-                stage.SetBackgroundRule("alternate.bmp", "rule.bmp", 1000, 48);
-                for (int frame = 0; frame < 500 &&
-                     !assets.HasResidentTexture("alternate.bmp"); ++frame) {
-                    assets.BeginFrame();
-                    SDL_Delay(2);
-                }
-                (void)stage.ApplyAnimationProperty("$camera", "rule-dissolve",
-                                                   px::Variant(0.5));
-                stage.Update(0.0f);
-                ClearFrame(device.Renderer());
-                stage.Render();
-                SaveVisualArtifact(device.Renderer(), "screen-rule-dissolve-split-" + outgoingPath);
-                SDL_Surface* frame = SDL_RenderReadPixels(device.Renderer(), nullptr);
-                const Pixel incoming = ReadLogicalPixel(frame, 64, 180, 640, 360);
-                const Pixel outgoing = ReadLogicalPixel(frame, 576, 180, 640, 360);
-                if (frame) SDL_DestroySurface(frame);
-                const auto near = [](const Pixel& actual, const Pixel& expected) {
-                    return std::abs(actual.r - expected.r) <= 12 &&
-                           std::abs(actual.g - expected.g) <= 12 &&
-                           std::abs(actual.b - expected.b) <= 12;
-                };
-                if (!near(incoming, {100, 99, 205, 255}) ||
-                    !near(outgoing, {230, 246, 202, 255})) {
-                    std::cerr << "FAIL: rule dissolve split from " << outgoingPath << " is wrong: incoming "
-                              << int(incoming.r) << ',' << int(incoming.g) << ','
-                              << int(incoming.b) << " outgoing " << int(outgoing.r)
-                              << ',' << int(outgoing.g) << ',' << int(outgoing.b)
-                              << " gpu=" << renderer.SupportsRuleMask() << '\n';
-                    result = 1;
-                }
-            }
         }
 
         // Render every published text preset through the ordinary Galgame UI

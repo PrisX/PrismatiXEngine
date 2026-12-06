@@ -44,7 +44,8 @@ test("the schema describes every built-in command compileStory knows, once", () 
 test("every named parameter and alias is one compileStory accepts", () => {
   for (const item of schema) {
     if (item.expression === true || item.assignment === true || item.variadic === true) continue;
-    for (const name of item.parameters.flatMap((value) => [value.name, ...value.aliases ?? []])) {
+    for (const name of item.parameters.filter((value) => value.positionalOnly !== true)
+      .flatMap((value) => [value.name, ...value.aliases ?? []])) {
       const result = compile(`[${item.name} ${name}=x]`);
       assert.ok(!result.diagnostics.some((diagnostic) => diagnostic.code === "PXSTORY1017"),
         `[${item.name} ${name}=...] is rejected as unknown`);
@@ -72,7 +73,7 @@ const bounded: Readonly<Record<string, {readonly line: string; readonly paramete
   credits: {line: "[credits {}]\nName\n[endcredits]", parameters: ["duration", "size"]},
   transition: {line: "[transition wipe rule=iris {}]", parameters: ["duration", "softness"]},
   se: {line: "[se Assets/se/a.ogg {}]", parameters: ["channel", "volume"]},
-  "se.stop": {line: "[se.stop {}]", parameters: ["fade", "channel"]},
+  "se.stop": {line: "[se.stop {}]", parameters: ["duration", "channel"]},
   bgm: {line: "[bgm Assets/bgm/a.ogg {}]", parameters: ["fade", "volume"]},
   voice: {line: "[voice Assets/voice/a.ogg {}]", parameters: ["volume"]},
   input: {line: "[input var=name {}]", parameters: ["max"]},

@@ -125,5 +125,26 @@ int main() {
         suite.Expect(f.Actor("a").alpha == 255.0f, "finishing the fades shows the end state");
     });
 
+    suite.Run("TheBackgroundDissolveFollowsRealTime", [&] {
+        StageFixture f;
+        // Stand-ins: nothing to decode, so the dissolve never waits.
+        f.stage.SetBackground("PrismatiX-missing/hall.png", false);
+        f.stage.SetBackground("PrismatiX-missing/room.png", true, 1000);
+        // A long frame: the animation step is capped at 0.1 s, the real
+        // time is 0.4 s. A whole-screen transition advances by the real time.
+        f.stage.Update(0.1f, 0.4f);
+        suite.Expect(std::abs(f.stage.CaptureState().backgroundFade - 0.4f) < 0.001f,
+                     "a 1 s dissolve is 40% through after 0.4 s of real time");
+        f.stage.Update(0.1f, 0.6f);
+        const auto done = f.stage.CaptureState();
+        suite.Expect(done.backgroundFade == 1.0f && done.previousBackground.empty(),
+                     "and ends on time");
+        f.stage.SetBackground("PrismatiX-missing/hall.png", true, 1000);
+        f.stage.SetFastForward(true);
+        f.stage.Update(0.0f, 0.0f);
+        f.stage.SetFastForward(false);
+        suite.Expect(f.stage.CaptureState().backgroundFade == 1.0f, "skipping ends it at once");
+    });
+
     return suite.Finish();
 }

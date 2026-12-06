@@ -2,7 +2,7 @@ import type {StoryArgument, StoryDocument, StoryNode} from "@prismatix/authoring
 
 import type {LabelInfo} from "./project.js";
 import type {Sdk} from "./sdk.js";
-import {argumentSlots, namedArgument, positionalArgument} from "./story-roles.js";
+import {argumentSlots, namedArgument, positionalArgument, positions as storyCharacterPositions} from "./story-roles.js";
 
 /** Zero-based [start, end) character offsets on one line. */
 export type Columns = readonly [number, number];
@@ -129,9 +129,9 @@ export function targetAt(sdk: Sdk, lineText: string, character: number): LineTar
     for (const argument of node.options ?? []) {
       const columns = argumentColumns(argument, 0);
       if (within(columns)) {
-        // Mirror the compiler: a bare word is a position keyword or an expression.
-        const slot = argument.name ?? (["left", "center", "centre", "right", "1", "2", "3"]
-          .includes(argument.raw.toLowerCase()) ? "position" : "expression");
+        // As the compiler reads it: a bare word is a position or an expression.
+        const slot = argument.name ?? ((storyCharacterPositions as readonly string[])
+          .includes(argument.raw) ? "position" : "expression");
         return {kind: "speakerOption", speaker: node.name, slot, argument, columns};
       }
     }

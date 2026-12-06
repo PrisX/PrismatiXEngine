@@ -7,7 +7,6 @@ import test from "node:test";
 import {distributionLineage, readReleaseLineage, recordReleaseLineage, releaseLineageFile,
   saveMigrationHint, type ReleaseLineage} from "../src/release-lineage.js";
 
-const f1 = "1".repeat(64);
 const f2 = "2".repeat(64);
 const lineage: ReleaseLineage = {packageFingerprint: f2, contentVersion: "chapter-1", saveVersion: 1};
 
@@ -28,10 +27,6 @@ test("release lineage round-trips through the project and rejects another game",
   const stored = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
   assert.deepEqual(Object.keys(stored).sort(),
     ["contentVersion", "format", "gameId", "packageFingerprint", "saveVersion", "schemaRevision"]);
-  // 0.1.0 also wrote these; they are read past.
-  await writeFile(path, JSON.stringify({...stored, compatibleSaveFingerprints: [f1],
-    legacyReaders: [{keyId: "legacy-archive-v1", secret: "x"}]}), "utf8");
-  assert.deepEqual(await readReleaseLineage(root, "game"), lineage);
   await writeFile(path, JSON.stringify({...stored, saveVersion: 0}), "utf8");
   await assert.rejects(readReleaseLineage(root, "game"), /saveVersion/u);
 });

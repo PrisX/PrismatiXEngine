@@ -200,12 +200,6 @@ test("overlay CLI plans an update and optional packs from a published artifact",
     const mainOnUpdate = createOverlay("--update", update, "--output", join(root, "invalid.pdx"));
     assert.equal(mainOnUpdate.status, 2);
     assert.match(mainOnUpdate.stderr, /--update names the update an optional pack sits on/u);
-    for (const command of ["create-overlay", "verify-overlay"]) {
-      const chained = spawnSync(process.execPath, [cli, command, "--base", base,
-        "--updates-dir", root, "--patch", update, "--packager", packager], {encoding: "utf8"});
-      assert.equal(chained.status, 2);
-      assert.match(chained.stderr, /--updates-dir was removed/u);
-    }
     const ambiguous = spawnSync(process.execPath, [cli, "create-overlay",
       "--base", base, "--artifact", artifact, "--target", root,
       "--output", join(root, "invalid.pdx"), "--packager", packager,

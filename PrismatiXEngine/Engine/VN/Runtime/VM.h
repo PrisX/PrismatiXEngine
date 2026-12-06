@@ -115,8 +115,7 @@ struct VMCallFrameState {
     int pc = 0;
     // The [call] the frame returns after, by its stable line identity, so a
     // save made inside a subroutine finds its way back after lines were added
-    // or removed above the call (progress::PlaceSaveInProgram). Empty in
-    // saves from before it was recorded: `pc` is used as it is.
+    // or removed above the call (progress::PlaceSaveInProgram).
     std::string callSourceId{};
     std::string callOperationId{};
     // A Story subroutine call: its parameters and [local] variables, and the
@@ -220,7 +219,7 @@ public:
     void SetCommandHook(std::function<bool(const Command&)> hook) { m_commandHook = std::move(hook); }
     // Where extension command descriptors (and their executors) are found.
     // The RuntimeSession passes its own registry; a VM on its own uses the
-    // compatibility CommandRegistry::Global().
+    // process-wide CommandRegistry::Global().
     void SetCommandRegistry(const CommandRegistry* registry) {
         m_registry = registry ? registry : &CommandRegistry::Global();
         m_extensionDescriptors.clear();
@@ -334,7 +333,9 @@ public:
     // start it instead of building it again.
     ProgramPatchStatus PatchCompiledProgram(std::shared_ptr<const Program> program,
                                             const std::string& scriptPath);
-    void Update(std::uint64_t nowMs, float dt);
+    // `realDt`: the frame's real elapsed time (Stage::Update).
+    void Update(std::uint64_t nowMs, float dt, float realDt);
+    void Update(std::uint64_t nowMs, float dt) { Update(nowMs, dt, dt); }
     [[nodiscard]] VMRunResult RunSlice(std::size_t maxInstructions);
     void OnAdvance();
     // Present a script-authored line through the same seen/backlog/dialogue

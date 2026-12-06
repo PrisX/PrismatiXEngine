@@ -105,10 +105,10 @@ private:
     bool Init(int argc, char* argv[]);
     // Init's steps, in the order Init runs them; each relies on the ones
     // before it. A false return has emitted the diagnostic that names why.
-    bool PrepareUserData();              // per-user folder, legacy portable saves
+    bool PrepareUserData();              // the packaged game's per-user Save folder
     bool StartRuntime();                 // window, renderer, audio; retries without updates
     void InstallLifecyclePersistHandler();
-    bool ConfigurePersistence();         // keys, profile, settings, save slots
+    bool ConfigurePersistence();         // key, profile, settings, save slots
     void ApplyStartupSettings();         // volumes and window mode from settings
     void ConnectSessionAndUi();          // RuntimeSession and the UI's runtime services
     bool LoadProjectUiSources();         // UI assets, components, player settings
@@ -343,7 +343,6 @@ private:
     Boot m_boot;
     std::filesystem::path m_saveDirectory = "Save";
     crypto::Key m_saveKey{};
-    std::vector<crypto::Key> m_saveFallbackKeys;
     bool m_profileWritable = true;
     // The profile loaded from its previous generation; the HUD says so once.
     bool m_profileNoticePending = false;
@@ -435,7 +434,6 @@ private:
     void UpdateCursorVisibility(std::uint64_t now);
     // `hud.dockShown`: the HUD toolbar (original mw dock) is visible while it
     // is pinned (`dockPinned`), a choice is up or the pointer is in its area.
-    struct DockArea { float x = 0, y = 0, width = 0, height = 0; bool valid = false; } m_dockArea;
     bool m_dockShown = true;
     void PublishDock();
     void PublishTimedChoicesSetting();
@@ -486,7 +484,7 @@ private:
     std::vector<std::string> m_supportedLocales;
     std::unordered_map<std::string, std::string> m_uiAssets;
     std::unordered_map<std::string, std::string> m_uiComponents;
-    // player.titleBgm rules, first match wins (player.titleBgmAfter adds one).
+    // player.titleBgm rules, first match wins.
     std::vector<progress::ProfileChoice> m_titleBgmRules;
     // player.profileUiData: UI data computed from global profile flags.
     std::vector<progress::ProfileUiDatum> m_profileUiData;

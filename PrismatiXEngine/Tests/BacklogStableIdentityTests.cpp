@@ -89,7 +89,7 @@ int main() {
                      "clearing physical history does not rewind the runtime append clock");
     });
 
-    suite.Run("SaveCodecRoundTripsAndAcceptsLegacyEntries", [&] {
+    suite.Run("SaveCodecRoundTripsAndRequiresEntryIdentity", [&] {
         px::test::TempDirectory temp("backlog-stable-identity");
         px::progress::SaveSystem saves;
         saves.Configure(temp.path.string(), nullptr);
@@ -105,32 +105,14 @@ int main() {
                          loaded->nvlLines[0].sequence == 42,
                      "save/load preserves backlog and NVL entry identities");
 
-        auto legacy = px::progress::LoadJson(saves.SlotPath(0), nullptr);
-        suite.Require(legacy.has_value(),
-                      "the current save envelope is available for the compatibility fixture");
-        for (auto& entry : (*legacy)["state"]["backlog"]) entry.erase("sequence");
-        for (auto& entry : (*legacy)["state"]["nvlLines"]) entry.erase("sequence");
-        legacy->erase("integrityHash");
-        (*legacy)["integrityHash"] = px::crypto::Sha256Hex(legacy->dump());
-        suite.Require(px::progress::SaveJson(saves.SlotPath(1), *legacy, nullptr),
-                      "a pre-sequence save fixture can be written");
-
-        const auto legacyLoaded = saves.Load(1);
-        suite.Expect(legacyLoaded && legacyLoaded->backlog.size() == 2 &&
-                         legacyLoaded->backlog[0].sequence == 0 &&
-                         legacyLoaded->backlog[1].sequence == 0,
-                     "older saves without backlog identity fields remain readable");
-        if (legacyLoaded) {
-            px::vn::Backlog restored;
-            for (const auto& entry : legacyLoaded->backlog) {
-                restored.Push(entry.speaker, entry.text, entry.voice,
-                              entry.isChoice, entry.sourceId,
-                              entry.operationId, entry.sequence);
-            }
-            suite.Expect(restored.Entries()[0].sequence == 1 &&
-                             restored.Entries()[1].sequence == 2,
-                         "legacy entries receive deterministic identities during restore");
-        }
+        auto unsequenced = px::progress::LoadJson(saves.SlotPath(0), nullptr);
+        suite.Require(unsequenced.has_value(), "the current save envelope can be read back");
+        for (auto& entry : (*unsequenced)["state"]["backlog"]) entry.erase("sequence");
+        unsequenced->erase("integrityHash");
+        (*unsequenced)["integrityHash"] = px::crypto::Sha256Hex(unsequenced->dump());
+        suite.Require(px::progress::SaveJson(saves.SlotPath(1), *unsequenced, nullptr),
+                      "a save whose backlog lacks entry identities can be written");
+        suite.Expect(!saves.Load(1), "a backlog entry without its sequence is rejected");
     });
 
     return suite.Finish();

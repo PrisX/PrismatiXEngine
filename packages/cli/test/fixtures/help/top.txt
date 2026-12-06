@@ -8,7 +8,7 @@ Most used
   prismatix create my-game  Create a project (asks for the rest in a terminal)
   prismatix dev             Live Preview; edits show up as you save
   prismatix validate        Check the whole project
-  prismatix play --dev      Play the real game on this computer (run --dev)
+  prismatix run --dev       Play the real game on this computer
   prismatix release         Build, pack and verify what you ship
 
 Start
@@ -21,7 +21,7 @@ Develop
   dev             Live Preview that rebuilds and replays the story after every save
   validate        Check Story, UI, catalog and resources
   build           Build a playable game folder for this computer (or only the compiled artifact)
-  run, play       Build the game and start the real Player (--dev: fast, for this computer)
+  run             Build the game and start the real Player (--dev: fast, for this computer)
   test            Run journey scripts against a packaged QA Player
   ids             Write or check the stable save identities of Story lines
   format          Lay out Story files: indent each choice option's lines under it
@@ -42,6 +42,7 @@ Extensions
 Advanced
   augment         Add declared files to a built artifact without editing ownership by hand
   inspect-save    Decode a player's save file for support
+  inspect-audio   Show the loop points the Player uses for a music or ambience file
 
 Help & setup
   doctor          Check Node, the native runtime, disk, paths and the project; for bug reports

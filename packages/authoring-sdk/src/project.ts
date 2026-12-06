@@ -220,7 +220,7 @@ export interface BuildArtifact {
   /** Locale-specific programs. Operation/source identities are aligned across
    * locales so a running session can switch language without losing its
    * execution anchor. The default locale is also published through the
-   * legacy-free Runtime/main aliases above. */
+   * Runtime/main entries above. */
   readonly localeArtifacts: Readonly<Record<string, {
     readonly runtimeIr: RuntimeIrDocument;
     readonly sourceMap: RuntimeSourceMap;
@@ -333,7 +333,7 @@ function validateUiInputBindings(document: JsonValue, game: GameDocument,
 
 const builtInScreenEffects = new Set([
   "shake", "flash", "fade", "zoom", "pan", "blur", "vignette",
-  "color-grade", "rule-dissolve",
+  "color-grade",
 ]);
 const gpuOnlyScreenEffects = new Set(["blur", "vignette", "color-grade"]);
 // `[tone gray|sepia]` grades through the GPU compositor; `[tone none]` only clears it.
@@ -1581,17 +1581,6 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
         addResourceRef((rule as Record<string, JsonValue>).path,
           `settings.player.titleBgm[${index}].path`, projectPath,
           `/settings/player.titleBgm/${index}/path`);
-  // Older shapes that still work but have a more general replacement.
-  const replacedSettings: Record<string, string> = {
-    "player.titleBgmAfter": "use player.titleBgm rules: [{\"when\": flag, \"path\": ...}, {\"path\": ...}]",
-    "player.choiceLayout": "set choiceLayout on the HUD's ItemsPlaced that lists dialogue.choices",
-    "player.dockArea": "put a DockArea control in the HUD",
-  };
-  for (const [key, replacement] of Object.entries(replacedSettings))
-    if (key in settings)
-      diagnostics.push({...locatedIssue("PXBUILD1109", `${key} is deprecated; ${replacement}`,
-        projectPath, `/settings/${pointerSegment(key)}`, key, `settings.${key}`),
-      severity: "warning"});
   const knownPlayerSettings = new Set(Object.keys((contractSchemas["project.schema.json"] as {
     properties: {settings: {properties: Record<string, unknown>}};
   }).properties.settings.properties).filter((key) => key.startsWith("player.")));
@@ -1615,11 +1604,6 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
         addResourceRef(value, `settings.${key}[${index}]`,
           projectPath, `/settings/${pointerSegment(key)}/${index}`);
   }
-  const titleBgmAfter = settings["player.titleBgmAfter"];
-  if (titleBgmAfter !== null && typeof titleBgmAfter === "object" && !Array.isArray(titleBgmAfter))
-    addResourceRef((titleBgmAfter as Record<string, JsonValue>).path,
-      "settings.player.titleBgmAfter.path", projectPath,
-      "/settings/player.titleBgmAfter/path");
   const titleVoices = settings["player.titleVoiceVariants"];
   if (Array.isArray(titleVoices)) {
     for (const [index, voice] of titleVoices.entries())

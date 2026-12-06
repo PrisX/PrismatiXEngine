@@ -1481,7 +1481,8 @@ function nodeBindings(props: UiNodeProps): UiBindings {
 function lowerDocument(element: UiElement, path?: string,
   onNodeSource?: (index: number, source: UiJsxSource) => void,
   lints: AuthoringDiagnostic[] = [],
-  onNodeIdentity?: (index: number, identity: UiNodeIdentity) => void): PrismatiXUiDocument {
+  onNodeIdentity?: (index: number, identity: UiNodeIdentity) => void,
+  onDocumentIdentity?: (identity: UiDocumentIdentity) => void): PrismatiXUiDocument {
   const rootDefinition = definition(element);
   if (rootDefinition.category !== "document") {
     throw new TypeError("PrismatiX JSX must export a Scene or Component root");
@@ -1493,6 +1494,12 @@ function lowerDocument(element: UiElement, path?: string,
     ? props.id.toLowerCase()
     : stableUuid("prismatix-ui-document",
       authoredSeed ?? (path === undefined ? props.name : `${path}\0${props.name}`));
+  onDocumentIdentity?.({id: documentId,
+    basis: props.id !== undefined ? (uuidPattern.test(props.id) ? "uuid" : "id")
+      : props.stableId !== undefined ? "stableId" : element.key !== undefined ? "key" : "name",
+    authored: {...(props.id === undefined ? {} : {id: props.id}),
+      ...(props.stableId === undefined ? {} : {stableId: props.stableId}),
+      ...(element.key === undefined ? {} : {key: String(element.key)})}});
   const roots = flattenChildren(props.children);
   if (roots.length === 0) throw new TypeError("Scene and Component require at least one UI node");
   // The wire contract has one structural root. Keep an authored structural
@@ -1620,6 +1627,21 @@ export interface CompileJsxUiOptions {
   readonly onNodeSource?: (index: number, source: UiJsxSource) => void;
   /** Reports how each canonical node's id was derived, by node index. */
   readonly onNodeIdentity?: (index: number, identity: UiNodeIdentity) => void;
+  /** Reports the document's id and what the author wrote for it. */
+  readonly onDocumentIdentity?: (identity: UiDocumentIdentity) => void;
+}
+
+/**
+ * Where a document's id comes from: an authored UUID `id` is kept
+ * (`basis: "uuid"`); otherwise the id is derived, from the Scene's or
+ * Component's `id`, `stableId` or JSX `key` when one is written, else from
+ * the file path and `name` (`basis: "name"`, so renaming either changes it).
+ */
+export interface UiDocumentIdentity {
+  readonly id: string;
+  readonly basis: "uuid" | "id" | "stableId" | "key" | "name";
+  /** What the root element writes, as written. */
+  readonly authored: {readonly id?: string; readonly stableId?: string; readonly key?: string};
 }
 
 /**
@@ -1644,7 +1666,8 @@ export function compileJsxUi(
   let value: PrismatiXUiDocument;
   const lints: AuthoringDiagnostic[] = [];
   try {
-    value = lowerDocument(element, options.path, options.onNodeSource, lints, options.onNodeIdentity);
+    value = lowerDocument(element, options.path, options.onNodeSource, lints, options.onNodeIdentity,
+      options.onDocumentIdentity);
   } catch (error) {
     return {valid: false, diagnostics: [diagnostic(
       "PXSDKJSX1001", "JSX UI could not be lowered", options.path, String(error),

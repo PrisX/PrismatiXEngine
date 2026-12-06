@@ -195,7 +195,7 @@ class Parser {
     if (trailing.kind !== "end") {
       throw new Error(`Unexpected '${trailing.text}' at column ${trailing.offset + 1}`);
     }
-    return this.resolveLegacyStringLiterals(expression);
+    return this.rejectUnquotedWords(expression);
   }
 
   private current(): Token {
@@ -420,16 +420,16 @@ class Parser {
 
   // Text is always quoted: a bare word must name a variable (no word is
   // read as text because no variable has that name).
-  private resolveLegacyStringLiterals(node: ExpressionNode): ExpressionNode {
+  private rejectUnquotedWords(node: ExpressionNode): ExpressionNode {
     if (node.kind === "unary") {
-      return {...node, operand: this.resolveLegacyStringLiterals(node.operand)};
+      return {...node, operand: this.rejectUnquotedWords(node.operand)};
     }
     if (node.kind === "call") {
-      return {...node, arguments: node.arguments.map((argument) => this.resolveLegacyStringLiterals(argument))};
+      return {...node, arguments: node.arguments.map((argument) => this.rejectUnquotedWords(argument))};
     }
     if (node.kind === "binary") {
-      return {...node, left: this.resolveLegacyStringLiterals(node.left),
-        right: this.resolveLegacyStringLiterals(node.right)};
+      return {...node, left: this.rejectUnquotedWords(node.left),
+        right: this.rejectUnquotedWords(node.right)};
     }
     if (node.kind === "variable" && node.unresolved) {
       throw new Error(`Unknown game variable '${node.name}'`);

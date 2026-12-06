@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,6 +15,7 @@
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Compositor2D.h"
 #include "Engine/Graphics/GlyphAtlas.h"
+#include "Engine/Graphics/RuleMaskCache.h"
 #include "Engine/Graphics/TextEffects.h"
 #include "Engine/Graphics/TextTextureCache.h"
 #include "Engine/Text/TextLayout.h"
@@ -200,12 +203,6 @@ public:
         std::string_view id, float durationSeconds,
         const CustomEffectNamedParameters* parameters = nullptr,
         bool easeInOut = false);
-    // Dissolves the last presented frame into the frames that follow through
-    // a grayscale rule image, the KiriKiri/Artemis whole-screen "trans".
-    // `vague` is the soft edge width in rule levels (0-255). Works on every
-    // graphics tier: the mask is applied with a blend mode, not a shader.
-    [[nodiscard]] ScreenEffectHandle PlayRuleScreenTransition(
-        const std::string& rulePath, float durationSeconds, int vague, bool reverse = false);
     // A Story transition. Every style draws with the 2D renderer alone, so it
     // plays on the basic tier and the web player too; where one cannot run
     // (a rule image that will not load, no render target) it dissolves.
@@ -404,13 +401,6 @@ public:
         return m_compositor.Enabled();
     }
     [[nodiscard]] bool Ready() const { return m_compositor.Ready(); }
-    // GPU rule transition: draws until EndRuleMask fade against the rule
-    // image at `rulePath`. False when unsupported or the rule is not resident.
-    [[nodiscard]] bool SupportsRuleMask() const { return m_compositor.RuleMaskSupported(); }
-    [[nodiscard]] bool BeginRuleMask(const std::string& rulePath, float threshold,
-                                     float vague);
-    void EndRuleMask() { m_compositor.EndRuleMask(); }
-    void ReleaseRuleMask() { m_compositor.ReleaseRuleMask(); }
     bool LoadCustomEffects(const std::vector<CustomEffectDescriptor>& effects,
                            const io::VFS& vfs);
     [[nodiscard]] bool HasCustomEffect(
@@ -637,6 +627,12 @@ private:
     void RenderScreenEffect(const ScreenEffectDefinition& definition,
                             float progress);
     void FinishScreenEffect(ScreenEffectStatus status);
+    // Dissolves the last presented frame into the frames that follow through
+    // a grayscale rule image, the KiriKiri/Artemis whole-screen "trans"
+    // (ScreenTransitionSpec's wipe). Works on every graphics tier: the mask
+    // is applied with a blend mode, not a shader.
+    [[nodiscard]] ScreenEffectHandle PlayRuleScreenTransition(
+        const std::string& rulePath, float durationSeconds, float softness, bool reverse);
     void RenderRuleScreenTransition(float progress);
     void DestroyRuleScreenTargets();
 
@@ -703,20 +699,18 @@ private:
     std::unordered_map<ScreenEffectHandle, ScreenEffectStatus> m_screenEffectStates;
     std::optional<ScreenEffectPlayback> m_activeScreenEffect;
     ScreenEffectHandle m_nextScreenEffectHandle = 1;
+    // The wipe playing: its mask, the soft edge in rule levels (1..255) and
+    // the alpha of each rule level last uploaded to m_ruleScreenMask.
     struct RuleScreenTransition {
-        std::string path;
-        bool reverse = false;
-        int vague = 64;
-        int width = 0;
-        int height = 0;
-        std::vector<std::uint8_t> values;
-        std::vector<std::uint8_t> rowMin;
-        std::vector<std::uint8_t> rowMax;
-        std::vector<std::uint8_t> maskPixels;
+        std::shared_ptr<const RuleMask> mask;
+        int edgeLevels = 64;
         std::array<std::uint8_t, 256> alphaByRule{};
         bool uploaded = false;
     };
     std::optional<RuleScreenTransition> m_ruleScreen;
+    RuleMaskCache m_ruleMasks;
+    // The mask texture's RGBA pixels (white, alpha from the rule).
+    std::vector<std::uint8_t> m_ruleScreenPixels;
     SDL_Texture* m_ruleScreenMask = nullptr;
     SDL_Texture* m_ruleScreenMasked = nullptr;
     // Pixellate draws a frame small into this target and back up blocky.

@@ -28,11 +28,9 @@ std::string RuntimeIr(const std::uint64_t revision,
 
 std::string Envelope(const std::string& type, const std::uint64_t revision,
                      const std::string& runtimeIr,
-                     const Json& performance = nullptr,
                      const Json& runtimeFiles = nullptr,
                      const Json& localization = nullptr) {
     Json payload{{"runtimeIr", runtimeIr}};
-    if (!performance.is_null()) payload["performance"] = performance;
     if (!runtimeFiles.is_null()) payload["runtimeFiles"] = runtimeFiles;
     if (!localization.is_null()) payload["localization"] = localization;
     return Json{{"protocol", "PrismatiXPreviewProtocol"},
@@ -59,15 +57,6 @@ std::string ControlEnvelope(const std::uint64_t revision,
                 {"revision", revision},
                 {"payload", payload}}
         .dump();
-}
-
-Json Performance(const std::uint64_t revision) {
-    return Json{{"format", "PrismatiXPerformance"},
-                {"schemaRevision", 1},
-                {"sceneId", "scene-01"},
-                {"revision", revision},
-                {"stage", {{"nodes", Json::array()}}},
-                {"timeline", {{"duration", 10.0}, {"tracks", Json::array()}}}};
 }
 
 Json RuntimeFiles() {
@@ -99,11 +88,9 @@ int main() {
     px::preview::PreviewProtocol protocol;
 
     const auto applied = protocol.AcceptApply(
-        Envelope("apply", 7, RuntimeIr(7), Performance(7), RuntimeFiles()),
+        Envelope("apply", 7, RuntimeIr(7), RuntimeFiles()),
         false);
     assert(applied.Accepted());
-    assert(Json::parse(applied.request->performanceJson)
-               .value("sceneId", std::string{}) == "scene-01");
     assert(applied.request->uiSceneJson.empty());
     assert(Json::parse(applied.request->uiComponentsJson).empty());
     assert(applied.request->localizationJson.empty());
@@ -124,14 +111,14 @@ int main() {
 
     px::preview::PreviewProtocol malformedProtocol;
     const auto malformedRuntimeFiles = malformedProtocol.AcceptApply(
-        Envelope("apply", 1, RuntimeIr(1), nullptr,
+        Envelope("apply", 1, RuntimeIr(1),
                  Json{{"virtualPath", "/project/Content/Extensions/game.js"}}),
         false);
     assert(!malformedRuntimeFiles.Accepted());
     assert(ContainsCode(Json::parse(malformedProtocol.DrainEvents()),
                         "PXWASM-PROTOCOL-008"));
     const auto incompleteRuntimeFile = malformedProtocol.AcceptApply(
-        Envelope("apply", 1, RuntimeIr(1), nullptr,
+        Envelope("apply", 1, RuntimeIr(1),
                  Json::array({{{"virtualPath",
                                 "/project/Content/Extensions/game.js"},
                                {"kind", "javascript"},
@@ -141,8 +128,7 @@ int main() {
     assert(ContainsCode(Json::parse(malformedProtocol.DrainEvents()),
                         "PXWASM-PROTOCOL-009"));
     const auto malformedLocalization = malformedProtocol.AcceptApply(
-        Envelope("apply", 1, RuntimeIr(1), nullptr, nullptr,
-                 Json::array()),
+        Envelope("apply", 1, RuntimeIr(1), nullptr, Json::array()),
         false);
     assert(!malformedLocalization.Accepted());
     assert(ContainsCode(Json::parse(malformedProtocol.DrainEvents()),
@@ -153,19 +139,12 @@ int main() {
         {"focusSourceId", "block-01"},
         {"document", {{"format", "PrismatiXLocalization"}}}};
     const auto localizedApply = malformedProtocol.AcceptApply(
-        Envelope("apply", 1, RuntimeIr(1), nullptr, nullptr,
-                 localization),
+        Envelope("apply", 1, RuntimeIr(1), nullptr, localization),
         false);
     assert(localizedApply.Accepted());
     assert(Json::parse(localizedApply.request->localizationJson) ==
            localization);
 
-    const auto seek = protocol.AcceptControl(
-        ControlEnvelope(7, {{"command", "seek"}, {"time", 2.5}}));
-    assert(seek.Accepted());
-    assert(seek.request->command == "seek");
-    assert(Json::parse(seek.request->payloadJson).value("time", 0.0) ==
-           2.5);
     const auto storySeek = protocol.AcceptControl(ControlEnvelope(
         7, {{"command", "seekStory"},
             {"operation", 4},
@@ -177,6 +156,8 @@ int main() {
             {"time", 1.25}}));
     assert(timelineSeek.Accepted() &&
            timelineSeek.request->command == "seekTimeline");
+    assert(Json::parse(timelineSeek.request->payloadJson).value("time", 0.0) ==
+           1.25);
     const auto timelineApply = protocol.AcceptControl(ControlEnvelope(
         7, {{"command", "applyTimeline"},
             {"timelineDocumentId", "chapter01.intro"},

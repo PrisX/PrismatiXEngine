@@ -40,10 +40,14 @@ export * from "./story-import-project.js";
 export * from "./story-macros.js";
 export * from "./story-macro-types.js";
 export * from "./story-music.js";
-export {isStoryTransitionStyle, readStoryTransition, storyDurationMs, storyPositionCode, storyPositionFractions,
-  storyPositionSuggestion, storyTransitionArguments, storyTransitionIr, storyTransitionSuggestion,
-  type StoryCharacterPosition, type StoryTransitionProblem, type StoryTransitionSpec,
+export * from "./audio-loop-points.js";
+export * from "./story-stage-placement.js";
+export {isStoryTransitionStyle, readStoryTransition, storyDurationMs,
+  storyPositionCode, storyPositionFractions, storyPositionSuggestion, storyTransitionArguments, storyTransitionIr,
+  storyTransitionSuggestion,
+  type StoryCharacterPosition, type StoryTransitionEdit, type StoryTransitionProblem, type StoryTransitionSpec,
   type StoryTransitionStyle} from "./story-staging.js";
+export {storyLineWith, storyWordText, type StoryLineEdit} from "./story-line-hint.js";
 export * from "./story-variables.js";
 export * from "./story-project.js";
 export * from "./diagnostic-hints.js";

@@ -231,6 +231,9 @@ public:
         std::int64_t loopStartFrame = 0;
         std::int64_t loopEndFrame = -1;  // -1: the end of the file
         int sampleRate = 0;
+        // Single: one track; Intro: a track of a list before its last;
+        // Loop: the last track of a list (PlaybackState::phase).
+        PlaybackPhase phase = PlaybackPhase::Single;
     };
     [[nodiscard]] MusicView Music() const;
     [[nodiscard]] const std::string& CurrentMusicPath() const { return m_bgmPath; }

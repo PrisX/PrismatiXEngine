@@ -11,10 +11,8 @@ const format = "PrismatiXStoryDiskCache/2";
 const maxCompressedBytes = 128 * 1024 * 1024;
 const maxJsonBytes = 512 * 1024 * 1024;
 /** One folder per locale; in it the shared inputs and one file per scene. */
-const cacheName = "story-scenes-v2";
+const cacheName = "story-scenes";
 const inputsName = "inputs.json.gz";
-/** The single-file cache earlier CLIs wrote; removed when the new one is saved. */
-const legacyCacheName = "story-scenes-v1.json.gz";
 
 function cacheRoot(root: string): string {
   return join(root, ".prismatix", "cache", cacheName);
@@ -195,7 +193,6 @@ export async function saveStoryCompilationCache(root: string,
       }
       for (const id of group.removed) await rm(join(directory, sceneFile(id)), {force: true});
     }
-    await rm(join(dirname(base), legacyCacheName), {force: true});
     if (complete) cache.markPersisted();
   } catch { /* Cache IO cannot fail an otherwise valid build. */ }
 }

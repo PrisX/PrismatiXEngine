@@ -51,9 +51,6 @@ void PreviewHost::Handle(const Json& request) {
     else if (*type == "activateUiControl") {
         ActivateUiControl(request);
     }
-    else if (*type == "seekPerformance") {
-        SeekPerformance(request);
-    }
     else if (*type == "seekStory") {
         if (!m_core.Preview()) {
             Write(Error(request, "runtime-not-loaded", "Load a document before seeking Story Preview"));
@@ -307,10 +304,7 @@ void PreviewHost::Handle(const Json& request) {
         }
         Json response = RuntimeStateResponse(request, "stateCaptured");
         const auto state = m_session->CaptureState();
-        response["variables"] = Json::object();
-        for (const auto& [name, value] : state.variables) {
-            response["variables"][name] = value;
-        }
+        response["variables"] = px::preview::ScalarVariablesJson(state);
         response["callStack"] = Json::array();
         for (const auto& frame : state.vm.callStack) {
             response["callStack"].push_back({ { "script", frame.script }, { "programCounter", frame.pc } });
@@ -461,13 +455,10 @@ void PreviewHost::Handle(const Json& request) {
         m_appliedRevisions.clear();
         m_appliedUiRevisions.clear();
         m_appliedUiDocuments.clear();
-        m_appliedPerformanceRevisions.clear();
-        m_appliedPerformanceDocuments.clear();
         m_runtimeSources.clear();
         m_showUiPreview = false;
         m_activeUiSceneId.clear();
         m_activeUiRevision = 0;
-        m_activePerformanceSceneId.clear();
         m_lastRuntimeState.clear();
         m_lastDebugState.clear();
         m_lastUiDebugState.clear();

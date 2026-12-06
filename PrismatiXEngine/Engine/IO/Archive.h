@@ -45,7 +45,8 @@ public:
     [[nodiscard]] bool Contains(std::string_view path) const;
     // Unencrypted compressed entries decode with a bounded zstd window;
     // size/CRC validation completes when the stream is read to the end.
-    // Legacy whole-entry encrypted+compressed entries still buffer fully.
+    // Whole-entry encrypted entries (ArchiveWriter's encrypted+compressed
+    // entries, empty encrypted entries) buffer fully.
     [[nodiscard]] std::unique_ptr<SeekableReadStream> OpenStream(
         std::string_view path) const;
     // Package verification checks SHA-256 and CRC in the same full read.
@@ -63,7 +64,6 @@ private:
     std::shared_ptr<const FileSource> m_source;
     bool m_open = false;
     bool m_encrypted = false;
-    std::uint32_t m_version = 0;
     crypto::Key m_key{};
     std::vector<Entry> m_entries;
     std::unordered_map<std::uint64_t, std::size_t> m_index;

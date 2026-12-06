@@ -103,12 +103,12 @@ int ChoiceBlockStart(const vn::Program& program, int index) {
     return index;
 }
 
-// A call frame's return address is the instruction after its [call]. A
-// frame that names its [call] by stable identity is placed after that [call]
-// in this program, wherever lines added or removed above it moved it; one
-// from an older save must still be right after a [call]. A frame in another
-// script file is placed the same way in that script's program. Returns the
-// first (outermost) frame that cannot be placed, or none when all are.
+// A call frame's return address is the instruction after its [call], which
+// the frame names by stable identity: it is placed after that [call] in this
+// program, wherever lines added or removed above it moved it. A frame in
+// another script file is placed the same way in that script's program.
+// Returns the first (outermost) frame that cannot be placed, or none when all
+// are.
 std::optional<std::size_t> RelocateCallStack(const vn::Program& program, SaveSnapshot& snapshot,
                                              const ScriptProgramLookup& scriptProgram) {
     auto& frames = snapshot.vm.callStack;
@@ -123,18 +123,12 @@ std::optional<std::size_t> RelocateCallStack(const vn::Program& program, SaveSna
             in = other->second.get();
         }
         const auto& code = in->code;
-        if (!frame.callSourceId.empty()) {
-            const auto call = std::ranges::find_if(code, [&frame](const vn::Command& command) {
-                return command.opcode == CommandOpcode::Call && command.sourceId == frame.callSourceId &&
-                       command.operationId == frame.callOperationId;
-            });
-            if (call == code.end()) return index;
-            frame.pc = static_cast<int>(call - code.begin()) + 1;
-            continue;
-        }
-        if (frame.pc <= 0 || frame.pc > static_cast<int>(code.size()) ||
-            code[static_cast<std::size_t>(frame.pc - 1)].opcode != CommandOpcode::Call)
-            return index;
+        const auto call = std::ranges::find_if(code, [&frame](const vn::Command& command) {
+            return command.opcode == CommandOpcode::Call && command.sourceId == frame.callSourceId &&
+                   command.operationId == frame.callOperationId;
+        });
+        if (frame.callSourceId.empty() || call == code.end()) return index;
+        frame.pc = static_cast<int>(call - code.begin()) + 1;
     }
     return std::nullopt;
 }
@@ -214,13 +208,6 @@ std::size_t ForgetMissingMedia(SaveSnapshot& snapshot,
     for (auto* path : {&stage.background, &stage.previousBackground}) {
         if (!missing(*path)) continue;
         path->clear();
-        ++dropped;
-    }
-    if (missing(stage.ruleOldBackground) || missing(stage.ruleNewBackground) ||
-        missing(stage.ruleMask)) {
-        stage.ruleOldBackground.clear();
-        stage.ruleNewBackground.clear();
-        stage.ruleMask.clear();
         ++dropped;
     }
     // A character or layer is also a node of the Stage graph, and tweens may

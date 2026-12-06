@@ -207,9 +207,15 @@ export interface RouteTransitionOptions {
   readonly durationSeconds?: number;
 }
 
-export interface BackgroundRuleOptions {
-  readonly durationMilliseconds?: number;
-  readonly vague?: number;
+/** The Story's `[bg path transition=wipe rule=r]`: the background changes at
+ * once and a whole-screen rule wipe reveals it. */
+export interface BackgroundWipeOptions {
+  /** Seconds, 0 or more. Default 0.5. */
+  readonly durationSeconds?: number;
+  /** The soft edge, 0..1 of the rule's range. Default 0.25. */
+  readonly softness?: number;
+  /** Light parts of the rule change first. */
+  readonly reverse?: boolean;
 }
 
 export interface LayerTransformOptions {
@@ -771,7 +777,8 @@ export interface PrismatiXEngine {
   GetVideoError(handle: number): string;
 
   SetBackground(path: string, transition?: boolean): void;
-  SetBackgroundRule(path: string, rulePath: string, durationMilliseconds?: number, vague?: number): void;
+  /** Returns the screen transition's handle; 0 when skipping or loading lands on the end state at once. */
+  SetBackgroundWipe(path: string, rulePath: string, durationSeconds?: number, softness?: number, reverse?: boolean): number;
   SetCharacter(name: string, image: string, slot?: number, transition?: boolean, x?: number, y?: number, scale?: number): void;
   ClearCharacter(name: string, transition?: boolean): void;
   ClearCharacters(transition?: boolean): void;
@@ -945,7 +952,7 @@ export const ENGINE_HOST_BINDINGS = [
   "GetVideoStatus",
   "GetVideoError",
   "SetBackground",
-  "SetBackgroundRule",
+  "SetBackgroundWipe",
   "SetCharacter",
   "ClearCharacter",
   "ClearCharacters",
@@ -1183,7 +1190,7 @@ export interface PrismatiXContext {
   };
   readonly stage: {
     background(path: string, transition?: boolean): void;
-    backgroundRule(path: string, rulePath: string, options?: BackgroundRuleOptions): void;
+    backgroundWipe(path: string, rulePath: string, options?: BackgroundWipeOptions): number;
     character(name: string, image: string, options?: {readonly slot?: number; readonly transition?: boolean; readonly x?: number; readonly y?: number; readonly scale?: number}): void;
     clearCharacter(name: string, transition?: boolean): void;
     clearCharacters(transition?: boolean): void;
@@ -1575,7 +1582,7 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
     },
     stage: {
       background: (path, transition) => engine.SetBackground(path, transition),
-      backgroundRule: (path, rulePath, options) => engine.SetBackgroundRule(path, rulePath, options?.durationMilliseconds, options?.vague),
+      backgroundWipe: (path, rulePath, options) => engine.SetBackgroundWipe(path, rulePath, options?.durationSeconds, options?.softness, options?.reverse),
       character: (name, image, options) => engine.SetCharacter(name, image, options?.slot, options?.transition, options?.x, options?.y, options?.scale),
       clearCharacter: (name, transition) => engine.ClearCharacter(name, transition),
       clearCharacters: (transition) => engine.ClearCharacters(transition),

@@ -120,7 +120,7 @@ async function buildRenderer(name, buildDir, em, jobs) {
   await run("cmake", ["--build", buildDir, "--target", "PrismatiXPlayerWeb", ...(jobs ? ["--parallel", jobs] : [])]);
 }
 
-/** Built-in compositor/rule shaders: native HLSL → SPIR-V → GLSL ES/WGSL (web-shaders.json). */
+/** The built-in compositor shader: native HLSL → SPIR-V → GLSL ES/WGSL (web-shaders.json). */
 async function builtInShaders(tools, updateWgsl) {
   const {convertWebShader, sdlGpuWgsl} = await import(pathToFileURL(join(root, "packages/cli/dist/src/web-shader.js")).href)
     .catch(() => { throw new Error("Build the CLI first: pnpm run cli:build"); });
@@ -128,7 +128,7 @@ async function builtInShaders(tools, updateWgsl) {
   await mkdir(directory, {recursive: true});
   const shaders = {};
   const drift = [];
-  for (const stem of ["compositor", "rule"]) {
+  for (const stem of ["compositor"]) {
     const spirv = join(directory, `${stem}.spv`);
     await run(tools.shadercross, [join(root, "PrismatiXEngine/Shaders/Builtin", `${stem}.frag.hlsl`),
       "--source", "HLSL", "--dest", "SPIRV", "--stage", "fragment", "--entrypoint", "main", "--output", spirv]);

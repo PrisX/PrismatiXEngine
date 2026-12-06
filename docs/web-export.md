@@ -221,11 +221,11 @@ Export validates every hash and copies only the chosen renderer's files.
 existing builds. On Windows keep build directories short (for example
 `C:/b/wgl`): FetchContent's stamp paths exceed `MAX_PATH` otherwise.
 
-The WebGPU renderer embeds its built-in compositor and rule shaders from
-`PrismatiXEngine/Shaders/Builtin/webgpu/*.wgsl`: the Naga WGSL of the native
-SPIR-V, rebound for SDL_GPU's WebGPU backend (texture *i* at binding 2*i*, its
-sampler at 2*i*+1). The script regenerates them and fails if the committed
-files differ; `--update-builtin-wgsl` rewrites them. Custom effects are rebound
+The WebGPU renderer embeds its built-in compositor shader from
+`PrismatiXEngine/Shaders/Builtin/webgpu/compositor.frag.wgsl`: the Naga WGSL of
+the native SPIR-V, rebound for SDL_GPU's WebGPU backend (texture *i* at binding
+2*i*, its sampler at 2*i*+1). The script regenerates it and fails if the
+committed file differs; `--update-builtin-wgsl` rewrites it. Custom effects are rebound
 the same way at export.
 
 `emcmake cmake --preset wasm-player -DPRISMATIX_WEB_DIAGNOSTICS=ON` enables

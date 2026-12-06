@@ -195,8 +195,7 @@ Status ApplyMigrationDocument(SaveSnapshot& candidate,
                     operation.value("from", std::string{});
                 const std::string toName = operation.value("to", std::string{});
                 if (fromName.empty() || toName.empty() ||
-                    candidate.typedVariables.contains(toName) ||
-                    candidate.variables.contains(toName)) {
+                    candidate.typedVariables.contains(toName)) {
                     return Status::Fail(MigrationError(
                         "PXSAVE6213", "renameVariable source/destination is invalid or collides",
                         descriptor.asset));
@@ -207,11 +206,6 @@ Status ApplyMigrationDocument(SaveSnapshot& candidate,
                                                      found->second.Clone());
                     candidate.typedVariables.erase(found);
                 }
-                if (auto found = candidate.variables.find(fromName);
-                    found != candidate.variables.end()) {
-                    candidate.variables.emplace(toName, found->second);
-                    candidate.variables.erase(found);
-                }
             } else if (op == "removeVariable") {
                 const std::string name = operation.value("name", std::string{});
                 if (name.empty()) {
@@ -220,7 +214,6 @@ Status ApplyMigrationDocument(SaveSnapshot& candidate,
                         descriptor.asset));
                 }
                 candidate.typedVariables.erase(name);
-                candidate.variables.erase(name);
             } else if (op == "setVariable") {
                 const std::string name = operation.value("name", std::string{});
                 if (name.empty() || !operation.contains("value")) {
@@ -234,13 +227,7 @@ Status ApplyMigrationDocument(SaveSnapshot& candidate,
                         "PXSAVE6215", "setVariable value is unsupported or exceeds limits",
                         descriptor.asset));
                 }
-                candidate.typedVariables[name] = value->Clone();
-                if (const auto* integer = value->TryGet<std::int64_t>();
-                    integer && *integer >= (std::numeric_limits<int>::min)() &&
-                    *integer <= (std::numeric_limits<int>::max)())
-                    candidate.variables[name] = static_cast<int>(*integer);
-                else
-                    candidate.variables.erase(name);
+                candidate.typedVariables[name] = std::move(*value);
             } else if (op == "renameRoute") {
                 const std::string fromRoute =
                     operation.value("from", std::string{});

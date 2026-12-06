@@ -97,7 +97,7 @@ struct PackageRequest {
     // distributions that do not enable signed content overlays.
     std::string publisherPublicKey;
     PackageCompression compression = PackageCompression::Balanced;
-    // Stable URI-hash partitions. One preserves the legacy Content.pdx layout.
+    // Stable URI-hash partitions. One writes a single Content.pdx.
     std::uint32_t archiveShards = 1;
     std::vector<PackageInput> inputs;
     // Development runs only (`prismatix run --dev`): media the Player reads

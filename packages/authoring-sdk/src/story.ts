@@ -1,7 +1,7 @@
 import {canonicalJson} from "./canonical-json.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
 import {closestName} from "./player-ui-contract.js";
-import {assetIdFromReference, canonicalResourceReference} from "./resources.js";
+import {assetIdFromToken, canonicalResourceReference} from "./resources.js";
 import {buildStoryMacroLibrary, expandStoryMacros, storyMacroDefinitions, type StoryMacroDefinition,
   type StoryMacroLibrary} from "./story-macros.js";
 import type {StoryMacroArgumentChecker} from "./story-macro-types.js";
@@ -22,7 +22,8 @@ import {choiceBodyBlocks, choiceBodyLabel, choiceBodySourceId, choiceEndLabel, c
 import {calculationArgument, leftoverDiagnostic, splitTopLevelCommas} from "./story-collection-args.js";
 import {isStoryTransitionProblem, readStoryTransition, storyBuiltinRules, storyCharacterPositions,
   storyDurationMs, storyPositionCode, storyPositionSuggestion, storyTransitionArguments,
-  storyTransitionIr} from "./story-staging.js";
+  storyTransitionIr, type StoryTransitionEdit} from "./story-staging.js";
+import {storyLineWith} from "./story-line-hint.js";
 import {isStoryMusicProblem, storyLoopPointsProblem, storyMusicTracks} from "./story-music.js";
 import {mergeStoryVariables, storyVariableDeclaration,
   type StoryVariableDeclaration} from "./story-variables.js";
@@ -67,7 +68,7 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   arrange: ["mode"],
   show: ["character", "expression", "asset", "sprite", "position", "x", "y", "scale", "rotate", "z", "flip",
     "transition", "duration", ...storyTransitionArguments],
-  move: ["character", "position", "x", "y", "scale", "rotate", "duration", "ease", "wait"],
+  move: ["character", "x", "y", "scale", "rotate", "duration", "ease", "wait"],
   hide: ["character", "transition", "image", "duration", ...storyTransitionArguments],
   face: ["character", "face", "transition", "duration", ...storyTransitionArguments],
   credits: ["duration", "skippable", "size", "color", "font"],
@@ -82,15 +83,15 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   se: ["asset", "fade", "loop", "volume", "channel"],
   "bgm.queue": ["asset", "loop", "loop-start", "loop-end"], "bgm.queue.clear": [],
   "bgm.next": ["fade"], "bgm.pause": [], "bgm.resume": [],
-  // duration= is every command's time; time= and the stops' fade= are older names.
-  "bgm.stop": ["fade", "duration"], "ambience.stop": ["fade", "duration"],
-  "se.stop": ["fade", "duration", "channel"], "voice.stop": [],
-  act: ["character", "image", "preset", "size", "duration", "time", "loop", "ease"],
+  // duration= is every command's time (fade= starts music and sound).
+  "bgm.stop": ["duration"], "ambience.stop": ["duration"],
+  "se.stop": ["duration", "channel"], "voice.stop": [],
+  act: ["character", "image", "preset", "size", "duration", "loop", "ease"],
   video: ["asset", "skippable"],
   timeline: ["timeline", "await", "speed"],
   motion: ["asset", "await", "speed"], "motion.stop": [],
   ui: ["route", "operation"],
-  hud: ["visible", "duration", "time"],
+  hud: ["visible", "duration"],
   nvl: [], adv: [], "nvl.clear": [],
   auto: ["mode", "speed", "wait", "lock"], "skip.stop": [], "skip.disable": [], "skip.enable": [],
   unlock: ["kind", "id"],
@@ -784,6 +785,26 @@ const textMarkupHints: Readonly<Record<string, string>> = {
   PXSTORY1197: "An option's text takes [b] [i] [u] [s], [if x]...[/if] and {values}; put waits and links on the lines after the choice",
 };
 
+// Arguments other engines (KAG's time=, music's fade=) or a habit write that
+// this language spells another way: the line as this language writes it.
+function writtenElsewhere(node: StoryNode, name: string,
+  args: ReadonlyMap<string, StoryArgument>): string | undefined {
+  const command = node.name!;
+  const value = args.get(name)?.raw;
+  if (value === undefined) return undefined;
+  if (name === "position" && command === "move")
+    return storyLineWith(command, node.arguments, {drop: ["position"],
+      append: [storyPositionSuggestion(stringValue(args.get(name)) ?? value) ?? value]});
+  if ((name === "time" && (command === "act" || command === "hud")) ||
+      (name === "fade" && ["bgm.stop", "ambience.stop", "se.stop"].includes(command)))
+    return args.has("duration") ? storyLineWith(command, node.arguments, {drop: [name]})
+      : storyLineWith(command, node.arguments, {rename: {[name]: "duration"}});
+  if (name === "intro" && (command === "bgm" || command === "ambience") && args.has("$0"))
+    return `${storyLineWith(command, node.arguments, {drop: ["intro"], replace: {$0: value},
+      append: ["then", args.get("$0")!.raw]})}: the first track plays once, then the next one loops`;
+  return undefined;
+}
+
 function argumentMap(node: StoryNode): Map<string, StoryArgument> {
   const result = new Map<string, StoryArgument>();
   let positional = 0;
@@ -1239,7 +1260,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       .find((argument) => argument.value === authored)?.span;
     let aliased = context.resources?.[authored];
     const lookup = aliased !== undefined || category === undefined ||
-      assetIdFromReference(authored) !== undefined
+      assetIdFromToken(authored) !== undefined
       ? undefined : context.storyAssets?.resolve(category, authored);
     if (lookup?.kind === "resolved") aliased = lookup.path;
     else if (lookup?.kind === "ambiguous") {
@@ -1597,6 +1618,20 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     return table;
   };
 
+  // A [show] line with the word `written` (by name or not) as `meant`, the
+  // rest as written; for an inline `@alias[...]` option, the [show] it means.
+  const showLine = (node: StoryNode, alias: string, written: string, meant: string): string => {
+    if (node.kind !== "command" || node.name !== "show") return `[show ${alias} ${meant}]`;
+    const named = (node.arguments ?? []).find((argument) => argument.name !== undefined && stringValue(argument) === written);
+    if (named !== undefined) return storyLineWith("show", node.arguments, {set: {[named.name!]: meant}});
+    let positional = 0;
+    for (const argument of node.arguments ?? []) {
+      if (argument.name !== undefined) continue;
+      if (stringValue(argument) === written) return storyLineWith("show", node.arguments, {replace: {[`$${positional}`]: meant}});
+      positional += 1;
+    }
+    return storyLineWith("show", node.arguments, {append: [meant]});
+  };
   // Shared by [show] and inline `@alias[expression position]` dialogue.
   const showArguments = (node: StoryNode, alias: string,
     authored: {readonly expression?: string; readonly position?: string;
@@ -1617,15 +1652,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       diagnostics.push(withHint(error(meant === undefined ? "PXSTORY1114" : "PXSTORY1128", meant === undefined
         ? `Unknown expression ${authored.expression} for ${alias}`
         : `Unknown character position: ${authored.expression}`, node.span),
-        meant === undefined ? expressionHint(character, authored.expression) : `[show ${alias} ${meant}]`));
+        meant === undefined ? expressionHint(character, authored.expression) : showLine(node, alias, authored.expression, meant)));
       valid = false;
     }
     const position = characterPosition(authored.position);
     if (authored.position !== undefined && position === undefined) {
       const meant = storyPositionSuggestion(authored.position);
       diagnostics.push(withHint(error("PXSTORY1128", `Unknown character position: ${authored.position}`, node.span),
-        meant !== undefined ? `[show ${alias} ${meant}]`
-          : `[show ${alias} left]: positions are ${storyCharacterPositions.join(", ")}`));
+        meant !== undefined ? showLine(node, alias, authored.position, meant)
+          : `${showLine(node, alias, authored.position, "left")}: positions are ${storyCharacterPositions.join(", ")}`));
       valid = false;
     }
     const sprite = authored.asset === undefined
@@ -1650,26 +1685,39 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
 
   // A transition written on a command or [transition.default]: the Runtime
   // IR arguments (`transition` holds the style), or null after a diagnostic.
+  // `styleWord`: where an unnamed style is written ([transition wipe 1s]):
+  // its `$n`, or null when the line writes none; undefined for transition=.
   const transitionArguments = (node: StoryNode, named: (name: string) => string | undefined,
-    style: string | undefined, command: string, allowAuto = false,
-    styleArgument = "transition="): Record<string, string> | null => {
+    style: string | undefined, allowAuto = false, styleWord?: string | null): Record<string, string> | null => {
     const span = (argument: string | undefined) =>
       (argument === undefined ? undefined : argumentMap(node).get(argument)?.span) ?? node.span;
+    // The line with a style named and arguments set, the rest as written.
+    const line = (edit: StoryTransitionEdit): string => {
+      const before = storyTransitionArguments.filter((name) => name !== "color" || edit.style !== "fade");
+      if (edit.style === undefined) return storyLineWith(node.name!, node.arguments, {set: edit.set ?? {}});
+      if (styleWord === undefined)
+        return storyLineWith(node.name!, node.arguments, argumentMap(node).has("transition")
+          ? {set: {transition: edit.style, ...edit.set}}
+          : {insert: [{name: "transition", value: edit.style, before}], set: edit.set ?? {}});
+      return storyLineWith(node.name!, node.arguments, styleWord === null
+        ? {append: [edit.style], set: edit.set ?? {}}
+        : {replace: {[styleWord]: edit.style}, set: edit.set ?? {}});
+    };
     if (style === "auto") {
       if (!allowAuto) {
         diagnostics.push(withHint(error("PXSTORY1145", "transition=auto is for [show] and [face] only", span("transition")),
-          `${command} transition=dissolve]`));
+          line({style: "dissolve"})));
         return null;
       }
       const extra = ["duration", ...storyTransitionArguments].find((name) => named(name) !== undefined);
       if (extra !== undefined) {
         diagnostics.push(withHint(error("PXSTORY1286", `transition=auto picks its own fade; ${extra}= goes with a named transition`,
-          span(extra)), `${command} transition=dissolve ${extra}=${named(extra)}]`));
+          span(extra)), line({style: "dissolve"})));
         return null;
       }
       return {transition: "auto"};
     }
-    const spec = readStoryTransition(style, named, command, styleArgument);
+    const spec = readStoryTransition(style, named, line);
     if (isStoryTransitionProblem(spec)) {
       diagnostics.push(withHint(error(spec.code, spec.message, span(spec.argument)), spec.hint));
       return null;
@@ -2123,12 +2171,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           effectParameters.set(name, argument);
           continue;
         }
+        const rewritten = writtenElsewhere(node, name, args);
         const suggestion = closestName(name, allowed, 2);
         diagnostics.push(withHint(error("PXSTORY1017",
-          `Unknown ${node.name} argument: ${name}`, argument.span), suggestion !== undefined
-          ? `Did you mean ${suggestion}=?`
+          `Unknown ${node.name} argument: ${name}`, argument.span), rewritten !== undefined ? rewritten
+          : suggestion !== undefined ? `Did you mean ${suggestion}=?`
           : allowed.length === 0 ? `[${node.name}] takes no named arguments`
-          : allowed.length > 8 ? `docs/story-reference.md lists what [${node.name}] takes`
           : `[${node.name}] takes ${allowed.map((value) => `${value}=`).join(", ")}`));
         unknown = true;
       }
@@ -2136,15 +2184,6 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     }
     const positional = (index: number): string | undefined => stringValue(args.get(`$${index}`));
     const named = (name: string): string | undefined => stringValue(args.get(name));
-    // duration= and an older name for the same time: either one, not both.
-    const timing = (older: string): string | undefined | null => {
-      if (args.has("duration") && args.has(older)) {
-        diagnostics.push(error("PXSTORY1016",
-          `${node.name} takes duration= or ${older}=, not both`, args.get(older)!.span));
-        return null;
-      }
-      return named("duration") ?? named(older);
-    };
     // The project effect uniforms as the JSON `params` argument, or null
     // after reporting a value that is not one to four numbers or a colour.
     const effectParams = (): {params?: string} | null => {
@@ -2240,8 +2279,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           // with what this line writes over it.
           const fallback = named("transition") === undefined ? defaultTransition : undefined;
           const transition = fallback !== undefined
-            ? transitionArguments(node, (name) => named(name) ?? fallback.arguments[name], fallback.style, `[bg ${assetName}`)
-            : writesTransition(named) ? transitionArguments(node, named, named("transition"), `[bg ${assetName}`) : {};
+            ? transitionArguments(node, (name) => named(name) ?? fallback.arguments[name], fallback.style)
+            : writesTransition(named) ? transitionArguments(node, named, named("transition")) : {};
           if (framing !== undefined && resolved !== undefined && transition !== null) emit(node, "background", {
             asset: resolved,
             ...transition,
@@ -2303,11 +2342,14 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         let style = named("style");
         let duration = named("duration");
         let extra = false;
+        let styleWord: string | null = null;
         for (let index = 0; args.has(`$${index}`); index += 1) {
           const value = positional(index)!;
           if (duration === undefined && storyDurationMs(value) !== undefined) duration = value;
-          else if (style === undefined && storyDurationMs(value) === undefined) style = value;
-          else extra = true;
+          else if (style === undefined && storyDurationMs(value) === undefined) {
+            style = value;
+            styleWord = `$${index}`;
+          } else extra = true;
         }
         const wait = named("wait");
         // effect= reveals through a project transition shader instead.
@@ -2338,7 +2380,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           });
           break;
         }
-        const transition = transitionArguments(node, timed, style, "[transition", false, "");
+        const transition = transitionArguments(node, timed, style, false,
+          named("style") !== undefined ? undefined : styleWord);
         if (transition === null) break;
         const {transition: chosen, ...rest} = transition;
         emit(node, "transition", {
@@ -2350,12 +2393,16 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         // [transition.default fade 1s]: the transition a later [bg] in this
         // Story uses when it names none. Nothing runs here.
         let style = named("style");
+        let styleWord: string | null = null;
         const authored: Record<string, string> = {};
         for (let index = 0; args.has(`$${index}`); index += 1) {
           const value = positional(index)!;
           if (authored.duration === undefined && named("duration") === undefined &&
               storyDurationMs(value) !== undefined) authored.duration = value;
-          else if (style === undefined) style = value;
+          else if (style === undefined) {
+            style = value;
+            styleWord = `$${index}`;
+          }
         }
         for (const name of ["duration", ...storyTransitionArguments])
           if (named(name) !== undefined) authored[name] = named(name)!;
@@ -2364,7 +2411,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             "[transition.default dissolve 500ms]"));
           break;
         }
-        if (transitionArguments(node, (name) => authored[name], style, "[transition.default", false, "") === null) break;
+        if (transitionArguments(node, (name) => authored[name], style, false,
+          named("style") !== undefined ? undefined : styleWord) === null) break;
         defaultTransition = {style, arguments: authored};
         break;
       }
@@ -2376,10 +2424,21 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         let expressionAlias = named("expression");
         let authoredPosition = named("position");
         let extrasValid = true;
+        const shown = alias === undefined ? undefined : characters.get(alias);
+        const isExpression = (word: string): boolean => shown?.expressions.some((value) =>
+          value.id === word || value.name === word || value.aliases.includes(word)) ?? false;
         for (let index = named("character") === undefined ? 1 : 0; args.has(`$${index}`); index += 1) {
           const value = positional(index);
           const isPosition = characterPosition(value) !== undefined;
-          if (value !== undefined && isPosition && authoredPosition === undefined) authoredPosition = value;
+          // [show kei happy centre]: a spelling of a position (centre, middle)
+          // that is not one of the character's expressions.
+          const meant = value === undefined || isPosition || isExpression(value) ? undefined
+            : storyPositionSuggestion(value);
+          if (meant !== undefined && authoredPosition === undefined) {
+            diagnostics.push(withHint(error("PXSTORY1128", `Unknown character position: ${value}`,
+              args.get(`$${index}`)!.span), storyLineWith("show", node.arguments, {replace: {[`$${index}`]: meant}})));
+            extrasValid = false;
+          } else if (value !== undefined && isPosition && authoredPosition === undefined) authoredPosition = value;
           else if (value !== undefined && !isPosition && expressionAlias === undefined) expressionAlias = value;
           else {
             diagnostics.push(error("PXSTORY1016", `Duplicate show ${isPosition ? "position" : "expression"}: ${value ?? ""}`,
@@ -2400,7 +2459,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             args.get("flip")!.span), `[show ${alias} flip=true]`));
         else if (extrasValid) {
           const transition = writesTransition(named)
-            ? transitionArguments(node, named, named("transition"), `[show ${alias}`, true) : {};
+            ? transitionArguments(node, named, named("transition"), true) : {};
           if (transition === null) break;
           const shown = showArguments(node, alias, {
             ...(expressionAlias === undefined ? {} : {expression: expressionAlias}),
@@ -2514,7 +2573,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           break;
         }
         const faceTransition = transition === undefined && !writesTransition(named) ? {}
-          : transitionArguments(node, named, transition, `[face ${alias} ${wanted}`, true);
+          : transitionArguments(node, named, transition, true);
         if (faceTransition === null) break;
         const layered = layeredExpressions(character);
         if (layered.length === 0) {
@@ -2547,19 +2606,32 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const alias = named("character") ?? positional(0);
         const character = alias === undefined ? undefined : characters.get(alias);
         // [move yuki right]: the word after the character is the position.
-        const authoredPosition = named("position") ?? positional(named("character") === undefined ? 1 : 0);
+        const positionWord = `$${named("character") === undefined ? 1 : 0}`;
+        const authoredPosition = stringValue(args.get(positionWord));
         const position = characterPosition(authoredPosition);
-        if (args.has(`$${named("character") === undefined ? 2 : 1}`) ||
-            (named("position") !== undefined && args.has(`$${named("character") === undefined ? 1 : 0}`))) {
+        if (args.has(`$${named("character") === undefined ? 2 : 1}`)) {
+          // The line with the first word that is a position in its place, the other extra words left out.
+          const first = named("character") === undefined ? 1 : 0;
+          const extra: string[] = [];
+          for (let index = first + 1; args.has(`$${index}`); index += 1) extra.push(`$${index}`);
+          const meant = [first, ...extra.map((key) => Number(key.slice(1)))]
+            .map((index) => stringValue(args.get(`$${index}`)))
+            .map((word) => word === undefined ? undefined : storyPositionSuggestion(word))
+            .find((word) => word !== undefined) ?? "right";
           diagnostics.push(withHint(error("PXSTORY1016", "move takes one character and one position", node.span),
-            `[move ${alias ?? "yuki"} right duration=1s]`));
+            storyLineWith("move", node.arguments, {drop: extra, replace: {[`$${first}`]: meant}})));
           break;
         }
         if (alias === undefined) diagnostics.push(error("PXSTORY1129", "move requires a character alias", node.span));
         else if ((context.characters?.length ?? 0) > 0 && character === undefined) diagnostics.push(withHint(error("PXSTORY1130", `Unknown character alias: ${alias}`, node.span), characterHint(alias)));
-        else if (authoredPosition !== undefined && position === undefined) diagnostics.push(withHint(error("PXSTORY1131",
-          `Unknown character position: ${authoredPosition}`, args.get("position")?.span ?? node.span),
-          `[move ${alias} ${storyPositionSuggestion(authoredPosition) ?? "right"}]: positions are ${storyCharacterPositions.join(", ")}`));
+        else if (authoredPosition !== undefined && position === undefined) {
+          const meant = storyPositionSuggestion(authoredPosition);
+          diagnostics.push(withHint(error("PXSTORY1131", `Unknown character position: ${authoredPosition}`,
+            args.get(positionWord)?.span ?? node.span),
+          meant !== undefined ? storyLineWith("move", node.arguments, {replace: {[positionWord]: meant}})
+            : `${storyLineWith("move", node.arguments, {replace: {[positionWord]: "right"}})}: positions are ${
+              storyCharacterPositions.join(", ")}`));
+        }
         else if ([authoredPosition, named("x"), named("y"), named("scale"), named("rotate")].every((value) => value === undefined)) diagnostics.push(error("PXSTORY1132", "move requires position, x, y, scale, or rotate", node.span));
         else if (named("rotate") !== undefined && !signedNumberPattern.test(named("rotate")!))
           diagnostics.push(error("PXSTORY1155", "move rotate must be a number of degrees", node.span));
@@ -2605,7 +2677,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const hiding = (name: string) => name === "duration"
           ? named("duration") ?? positional(named("character") === undefined ? 1 : 0) : named(name);
         const transition = writesTransition(hiding)
-          ? transitionArguments(node, hiding, named("transition"), `[hide ${alias}`) : {};
+          ? transitionArguments(node, hiding, named("transition")) : {};
         if (transition === null) break;
         if (named("character") === undefined && positional(0) === "all") emit(node, "hideCharacters", transition);
         else emit(node, "hideCharacter", {character: character?.id ?? alias, ...transition});
@@ -3289,7 +3361,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       // [while c] ... [endwhile] is a label, a condition and a jump back:
-      // the operations [if] and [jump] use, so older Players run it.
+      // the operations [if] and [jump] use, so the Player needs no loop operation.
       case "while": {
         const source = (node.arguments ?? []).map((value) => value.raw).join(" ");
         const expression = parseStoryExpression(source, knownVariables());
@@ -3532,8 +3604,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           break;
         }
         const background = image === undefined && alias === "bg" && named("character") === undefined;
-        const time = timing("time");
-        if (time === null) break;
+        const time = named("duration");
         const action = actionArguments(node,
           image !== undefined ? {image} : background ? {image: "$bg"} : {character: alias!}, preset, {
           ...(named("size") === undefined ? {} : {size: named("size")!}),
@@ -3551,9 +3622,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "se.stop": {
-        const timed = timing("fade");
-        if (timed === null) break;
-        const fade = timed ?? positional(0);
+        const fade = named("duration") ?? positional(0);
         const channel = named("channel");
         if (fade !== undefined && !validAudioDuration(fade))
           diagnostics.push(error("PXSTORY1146", "se.stop fade must be a nonnegative duration of at most 2147483647ms", node.span));
@@ -3647,9 +3716,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       }
       case "bgm.stop":
       case "ambience.stop": {
-        const timed = timing("fade");
-        if (timed === null) break;
-        const fade = timed ?? positional(0);
+        const fade = named("duration") ?? positional(0);
         if (fade !== undefined && !validAudioDuration(fade))
           diagnostics.push(error("PXSTORY1146", `${node.name} fade must be a nonnegative duration of at most 2147483647ms`, node.span));
         else emit(node, node.name === "bgm.stop" ? "stopBgm" : "stopAmbience", {
@@ -3728,9 +3795,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "hud": {
         const visible = named("visible") ?? positional(0);
         // duration= (or time=) is the open/close fade (Artemis msgon/msgoff time).
-        const timed = timing("time");
-        if (timed === null) break;
-        const time = timed ?? positional(1);
+        const time = named("duration") ?? positional(1);
         if (visible !== "true" && visible !== "false")
           diagnostics.push(error("PXSTORY1152", "hud visible must be true or false", node.span));
         else if (time !== undefined && (!validAudioDuration(time) ||

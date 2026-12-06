@@ -109,18 +109,15 @@ int InspectSave(int argc, char* argv[]) {
     spdlog::set_level(spdlog::level::off);
     try {
         if (argc < 3) throw std::invalid_argument("--inspect-save requires a path");
-        std::string packagePath, secret;
-        bool json = false, secretProvided = false;
+        std::string packagePath;
+        bool json = false;
         for (int index = 3; index < argc; ++index) {
             const std::string argument = argv[index];
             if (argument == "--json") json = true;
-            else if ((argument == "--package" || argument == "--secret") && index + 1 < argc) {
-                (argument == "--package" ? packagePath : secret) = argv[++index];
-                if (argument == "--secret") secretProvided = true;
-            } else throw std::invalid_argument("Unknown or incomplete inspect-save option: " + argument);
+            else if (argument == "--package" && index + 1 < argc) packagePath = argv[++index];
+            else throw std::invalid_argument("Unknown or incomplete inspect-save option: " + argument);
         }
         std::optional<px::crypto::Key> key;
-        std::vector<px::crypto::Key> fallback;
         if (!packagePath.empty()) {
             const std::filesystem::path path(std::u8string(packagePath.begin(), packagePath.end()));
             std::error_code error;
@@ -131,16 +128,14 @@ int InspectSave(int argc, char* argv[]) {
             const std::string text{std::istreambuf_iterator<char>(input), {}};
             const auto package = px::sdk::detail::ParsePackageManifest(text);
             if (!package.Valid()) throw std::invalid_argument("Package manifest is invalid");
-            auto keys = px::progress::SelectPersistenceKeys(
+            key = px::progress::SelectPersistenceKey(
                 {.keyId = package.manifest.persistenceKeyId,
                  .dataId = package.manifest.persistenceDataId});
-            if (!keys) throw std::invalid_argument("Package manifest names no persistence key");
-            key = keys->primary;
-            fallback = std::move(keys->fallbacks);
-        } else if (secretProvided) key = px::progress::DeriveLegacyPersistenceKey(secret);
+            if (!key) throw std::invalid_argument("Package manifest names no persistence key");
+        }
         const std::string saveArgument = argv[2];
         const std::filesystem::path savePath(std::u8string(saveArgument.begin(), saveArgument.end()));
-        auto loaded = px::progress::LoadJsonPathWithFallback(savePath, key ? &*key : nullptr, fallback);
+        auto loaded = px::progress::LoadJsonPathWithFallback(savePath, key ? &*key : nullptr);
         if (!loaded.Loaded()) throw std::invalid_argument("Save cannot be read with the selected persistence key");
         if (loaded.previousGeneration)
             std::cerr << "PXPLAYER-INSPECT-SAVE: the file is unreadable; showing its previous generation ("

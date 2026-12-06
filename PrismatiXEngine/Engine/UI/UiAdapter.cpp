@@ -662,7 +662,7 @@ std::unique_ptr<Control> CreateControl(
             control->SetMouseFilter(MouseFilter::Pass);
         // Reflected factories construct empty controls. Canonical node text is
         // separate from accessibilityLabel and runtimeProperties, and must be
-        // applied just as it is by the legacy kind-based constructors below.
+        // applied just as it is by the kind-based constructors below.
         // Keep explicit runtimeProperties authoritative by applying them later.
         if (auto* rich = dynamic_cast<RichTextLabel*>(control.get()))
             rich->SetMarkup(node.text);
@@ -742,7 +742,7 @@ std::unique_ptr<Control> CreateControl(
     const auto id = Uuid::Parse(node.id);
     if (!control || !id) return nullptr;
     // runtimeType-backed text controls must honor authored appearance just as
-    // legacy kind-backed controls do. Without this, RichTextLabel and
+    // kind-backed controls do. Without this, RichTextLabel and
     // TextureButton silently fall back to the theme text colour.
     if (auto* label = dynamic_cast<Label*>(control.get()))
         label->SetColor(ParseColor(node.appearance.textColor));

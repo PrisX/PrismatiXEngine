@@ -340,7 +340,6 @@ px::progress::SaveSnapshot SaveFromState(
     save.chapter = state.vm.chapter;
     save.vm = state.vm;
     save.dialogue = state.dialogue;
-    save.variables = state.variables;
     save.typedVariables = state.typedVariables;
     save.stage = state.stage;
     save.audio = state.audio;

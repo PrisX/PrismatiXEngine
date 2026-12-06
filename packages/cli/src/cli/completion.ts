@@ -37,9 +37,9 @@ function optionCompletion(option: OptionSpec): Completion | undefined {
 
 /** The specification as completion needs it. */
 export function completionModel(): readonly CommandModel[] {
-  const names = commands.flatMap((command) => [command.name, ...command.aliases ?? []]);
+  const names = commands.map((command) => command.name);
   return commands.map((command) => ({
-    names: [command.name, ...command.aliases ?? []],
+    names: [command.name],
     summary: command.summary,
     options: commandOptions(command).map((option) => ({
       long: `--${option.name}`, ...(option.short === undefined ? {} : {short: `-${option.short}`}),

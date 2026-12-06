@@ -362,8 +362,7 @@ async function assertMarked(output: string): Promise<void> {
 /** Read an existing artifact without rehashing multi-GiB media. The native
  * Packager verifies each supplied SHA-256 and size before accepting it. */
 export async function publishedInputs(output: string,
-  onProgress?: (value: PublishedScanProgress) => void,
-  requireOwnedDirectories = false): Promise<readonly PublishedInput[]> {
+  onProgress?: (value: PublishedScanProgress) => void): Promise<readonly PublishedInput[]> {
   const root = resolve(output);
   const info = await lstat(root);
   if (!info.isDirectory() || info.isSymbolicLink())
@@ -414,18 +413,11 @@ export async function publishedInputs(output: string,
       if (entry.isSymbolicLink()) throw new Error(`Artifact contains a symbolic link: ${uri}`);
       const expectedValue = Object.hasOwn(expected, uri) ? expected[uri] : undefined;
       if (entry.isDirectory()) {
-        if (expectedValue !== undefined && expectedValue !== "directory")
+        // Every directory is listed in the marker.
+        if (expectedValue !== "directory")
           throw new Error(`Artifact directory is not owned: ${uri}`);
-        if (requireOwnedDirectories && expectedValue === undefined)
-          throw new Error(`Artifact directory is not owned: ${uri}`);
-        const children = await visit(path);
-        // Legacy artifact post-processors sometimes listed every file but
-        // omitted the containing directory. Packager rechecks file hashes;
-        // accept this only when the implicit directory has owned files.
-        if (expectedValue === undefined && children === 0)
-          throw new Error(`Artifact directory is not owned: ${uri}`);
-        if (expectedValue === "directory") found.add(uri);
-        ownedFiles += children;
+        found.add(uri);
+        ownedFiles += await visit(path);
       } else if (entry.isFile()) {
         if (typeof expectedValue !== "string" || !/^[0-9a-f]{64}$/iu.test(expectedValue))
           throw new Error(`Artifact file has no valid fingerprint: ${uri}`);

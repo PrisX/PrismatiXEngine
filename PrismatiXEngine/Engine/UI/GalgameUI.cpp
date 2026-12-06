@@ -76,8 +76,7 @@ GalgameUI::GalgameUI() {
     (void)m_viewModel.Define("platform.os", Variant(std::string(platform.os)), true);
     (void)m_viewModel.Define("platform.mobile", Variant(platform.mobile), true);
     (void)m_viewModel.Define("platform.desktop", Variant(!platform.mobile), true);
-    // An authored slot template can bind into one typed collection. Keep the
-    // flat fields for older authored UI documents until they are migrated.
+    // The save/load slots: an authored slot template binds this collection.
     VariantArray initialSlots;
     initialSlots.reserve(12);
     for (std::size_t slot = 0; slot < 12; ++slot) {
@@ -93,12 +92,6 @@ GalgameUI::GalgameUI() {
             {"pending", Variant(false)},
             {"enabled", Variant(false)},
         });
-        const std::string prefix = "saveLoad.slot" + std::to_string(slot) + ".";
-        (void)m_viewModel.Define(prefix + "image", Variant(std::string{}), true);
-        (void)m_viewModel.Define(prefix + "title", Variant(std::string{}), true);
-        (void)m_viewModel.Define(prefix + "subtitle", Variant(std::string{}), true);
-        (void)m_viewModel.Define(prefix + "comment", Variant(std::string{}), true);
-        (void)m_viewModel.Define(prefix + "enabled", Variant(false), true);
     }
     // A save.copy / save.move waiting for its target, and save.comment.
     for (const char* field : {"visible", "copy", "move"})
@@ -411,8 +404,8 @@ Status GalgameUI::RegisterActionCommand(std::string command,
                                         std::string argumentKey) {
     if (command.empty())
         return galgame::GalgameFailure("PXUI2822", "UI action command cannot be empty");
-    // CommandRegistry is the compatibility execution backend, while authored
-    // .pxui triggers are validated and dispatched through ActionCatalog. Both
+    // CommandRegistry executes the command, while authored .pxui triggers are
+    // validated and dispatched through ActionCatalog. Both
     // sides must know the id or a skinned button can install successfully but
     // fail with PXUIACTION2010 only when the player clicks it.
     auto& catalog = m_context.Actions().Catalog();

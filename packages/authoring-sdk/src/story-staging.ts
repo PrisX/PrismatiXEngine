@@ -37,7 +37,7 @@ export function storyPositionCode(value: string | undefined): string | undefined
 
 // Spellings authors bring from elsewhere, and what this language writes.
 const positionLookalikes: Readonly<Record<string, StoryCharacterPosition>> = {
-  centre: "center", middle: "center", mid: "center", "1": "left", "2": "center", "3": "right",
+  centre: "center", middle: "center", mid: "center",
   "centre-left": "center-left", "centre-right": "center-right", "left-center": "center-left",
   "right-center": "center-right", farleft: "far-left", farright: "far-right",
   "far_left": "far-left", "far_right": "far-right", "center_left": "center-left",
@@ -130,40 +130,47 @@ export function storyDurationMs(value: string): number | undefined {
     ? milliseconds : undefined;
 }
 
+/** A change to the line a transition is written on, for a hint: the style
+ * to name, and arguments to set. The caller writes the line around it. */
+export interface StoryTransitionEdit {
+  readonly style?: string;
+  readonly set?: Readonly<Record<string, string>>;
+}
+
 /**
  * Reads a transition: its style (`style`, as authored, or undefined for the
- * default dissolve) and the arguments `named` returns. `command` is how the
- * hints write the line (`[transition`, `[bg street`...).
+ * default dissolve) and the arguments `named` returns. `line` writes the
+ * corrected line a hint shows, keeping the rest of what the author wrote.
  */
 export function readStoryTransition(style: string | undefined,
-  named: (name: string) => string | undefined, command: string,
-  styleArgument = "transition="): StoryTransitionSpec | StoryTransitionProblem {
+  named: (name: string) => string | undefined,
+  line: (edit: StoryTransitionEdit) => string): StoryTransitionSpec | StoryTransitionProblem {
   const chosen = style ?? "dissolve";
   if (!isStoryTransitionStyle(chosen)) {
     const suggestion = storyTransitionSuggestion(chosen);
-    return {code: "PXSTORY1285", ...(style === undefined ? {} : {argument: styleArgument.replace(/=$/u, "")}),
+    return {code: "PXSTORY1285", ...(style === undefined ? {} : {argument: "transition"}),
       message: `Unknown transition ${chosen}`,
       hint: suggestion !== undefined
-        ? `${command} ${styleArgument}${suggestion}]`
-        : `${command} ${styleArgument}dissolve]: transitions are ${storyTransitionStyles.join(", ")}`};
+        ? line({style: suggestion})
+        : `${line({style: "dissolve"})}: transitions are ${storyTransitionStyles.join(", ")}`};
   }
   const allowed = styleArguments[chosen] ?? [];
   for (const name of storyTransitionArguments) {
     if (named(name) === undefined || allowed.includes(name)) continue;
-    const owner = name === "color" || name === "hold" ? "fade" : name === "rule" || name === "reverse" ? "wipe" : "wipe";
+    const fade = name === "color" || name === "hold";
     return {code: "PXSTORY1286", argument: name,
-      message: `${name}= goes with ${owner === "fade" ? "fade" : "wipe transitions"}, not ${chosen}`,
-      hint: owner === "fade" ? `${command} ${styleArgument}fade ${name}=${named(name)}]`
-        : `${command} ${styleArgument}wipe ${name}=${named(name)}${name === "rule" ? "" : " rule=iris"}]`};
+      message: `${name}= goes with ${fade ? "fade" : "wipe transitions"}, not ${chosen}`,
+      hint: fade ? line({style: "fade"})
+        : line({style: "wipe", ...(name === "rule" || named("rule") !== undefined ? {} : {set: {rule: "iris"}})})};
   }
   const duration = named("duration");
   if (duration !== undefined && storyDurationMs(duration) === undefined)
     return {code: "PXSTORY1238", argument: "duration", message: `transition duration must be a time such as 500ms or 1.5s, not ${duration}`,
-      hint: `${command} ${styleArgument}${chosen} duration=500ms]`};
+      hint: line({set: {duration: "500ms"}})};
   const color = named("color");
   if (color !== undefined && !/^#?[0-9A-Fa-f]{6}$/u.test(color))
     return {code: "PXSTORY1286", argument: "color", message: `fade color must be #RRGGBB, not ${color}`,
-      hint: `${command} ${styleArgument}fade color=#FFFFFF]`};
+      hint: line({set: {color: "#FFFFFF"}})};
   const hold = named("hold");
   if (hold !== undefined) {
     const held = storyDurationMs(hold);
@@ -171,19 +178,19 @@ export function readStoryTransition(style: string | undefined,
     if (held === undefined || held >= Math.max(1, total))
       return {code: "PXSTORY1286", argument: "hold",
         message: `fade hold is the part of the duration spent on the colour; it must be shorter than ${duration ?? "the duration"}`,
-        hint: `${command} ${styleArgument}fade duration=1.5s hold=500ms]`};
+        hint: line({set: {duration: "1.5s", hold: "500ms"}})};
   }
   const softness = named("softness");
   if (softness !== undefined && !(/^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/u.test(softness)))
     return {code: "PXSTORY1286", argument: "softness", message: `softness must be a number from 0 to 1, not ${softness}`,
-      hint: `${command} ${styleArgument}${chosen} softness=0.2]`};
+      hint: line({set: {softness: "0.2"}})};
   const reverse = named("reverse");
   if (reverse !== undefined && reverse !== "true" && reverse !== "false")
     return {code: "PXSTORY1286", argument: "reverse", message: "reverse must be true or false",
-      hint: `${command} ${styleArgument}wipe rule=${named("rule") ?? "iris"} reverse=true]`};
+      hint: line({set: {reverse: "true"}})};
   if (chosen === "wipe" && named("rule") === undefined)
     return {code: "PXSTORY1287", message: "wipe needs a rule image: one the Player carries or one of the project's",
-      hint: `${command} ${styleArgument}wipe rule=iris]: the Player carries ${storyBuiltinRules.join(", ")}`};
+      hint: `${line({set: {rule: "iris"}})}: the Player carries ${storyBuiltinRules.join(", ")}`};
   return {style: chosen,
     ...(duration === undefined ? {} : {duration}),
     ...(color === undefined ? {} : {color: color.replace(/^#/u, "").toUpperCase()}),

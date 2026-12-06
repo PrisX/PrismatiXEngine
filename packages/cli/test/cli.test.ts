@@ -185,7 +185,7 @@ test("separate CLI builds reuse bounded Story scenes and rebuild a damaged cache
     assert.equal(first.status, 0, first.stderr);
     assert.deepEqual(events(first.stderr).map((event) => event.cached),
       [undefined, undefined]);
-    const cacheRoot = join(value.root, ".prismatix", "cache", "story-scenes-v2");
+    const cacheRoot = join(value.root, ".prismatix", "cache", "story-scenes");
     const cacheFiles = async (): Promise<Map<string, number>> => {
       const files = new Map<string, number>();
       for (const folder of await readdir(cacheRoot))
@@ -276,7 +276,7 @@ test("development builds play Story lines without saved IDs; other builds refuse
   const value = await fixture();
   try {
     const sourcePath = join(value.root, "Story", "main.pxstory");
-    assert.equal(run(["ids", value.project, "--external", "--write"]).status, 0);
+    assert.equal(run(["ids", value.project, "--write"]).status, 0);
     await write(sourcePath, "; @prismatix-ids\nHello.\nInserted.\n[end]\n");
     const development = await buildProject(value.project, join(value.root, ".prismatix", "dev-build"),
       1, undefined, undefined, undefined, undefined, undefined, undefined, true);
@@ -642,7 +642,7 @@ test("validate and build reject keyboard names absent from the selected native R
   }));
   const keyManifest = join(runtime, "PrismatiXInputKeyRegistry.json");
   await write(keyManifest, JSON.stringify({format: "PrismatiXInputKeyRegistry",
-    schemaRevision: 1, keys: ["Enter", "Escape", "F8"]}));
+    schemaRevision: 1, keys: ["Return", "Escape", "F8"]}));
   const invalid = run(["validate", value.project, "--runtime", runtime]);
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /PXBUILD1068/u);
@@ -669,7 +669,7 @@ test("validate and build reject keyboard names absent from the selected native R
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Input key manifest was not found/u);
   await write(keyManifest, JSON.stringify({format: "PrismatiXInputKeyRegistry",
-    schemaRevision: 1, keys: ["Enter", "Escape", "F8"]}));
+    schemaRevision: 1, keys: ["Return", "Escape", "F8"]}));
   await utimes(keyManifest, new Date(0), new Date(0));
   const stale = run(["validate", value.project, "--runtime", runtime]);
   assert.equal(stale.status, 1);
@@ -967,19 +967,7 @@ test("ids defaults to readable Story and external stable identities with a backu
   assert.equal(checkedAfter.status, 0, checkedAfter.stderr);
 });
 
-test("ids --inline and --prefix were removed and say so", async () => {
-  const value = await fixture();
-  const sourcePath = join(value.root, "Story", "main.pxstory");
-  const before = await readFile(sourcePath, "utf8");
-  for (const option of [["--inline"], ["--prefix", "legacy"]]) {
-    const result = run(["ids", value.root, "--write", ...option]);
-    assert.equal(result.status, 2, result.stderr);
-    assert.match(result.stderr, new RegExp(`${option[0]} was removed; identities are always kept in \.pxids\.json maps`, "u"));
-  }
-  assert.equal(await readFile(sourcePath, "utf8"), before);
-});
-
-test("ids --external moves inline anchors to a sidecar without changing compiled operation ids", async () => {
+test("ids --write moves inline anchors to a sidecar without changing compiled operation ids", async () => {
   const value = await fixture();
   const sourcePath = join(value.root, "Story", "main.pxstory");
   await write(sourcePath, "[id pin.hello]\nHello.\n[id pin.end]\n[end]\n");
@@ -1057,7 +1045,7 @@ test("ids --sync previews changes, backs up only sidecars, and preserves publish
   const value = await fixture();
   const sourcePath = join(value.root, "Story", "main.pxstory");
   const mapPath = `${sourcePath}.pxids.json`;
-  const externalized = run(["ids", value.project, "--external", "--write"]);
+  const externalized = run(["ids", value.project, "--write"]);
   assert.equal(externalized.status, 0, externalized.stderr);
   const beforeArtifact = join(value.root, "sync-before-artifact");
   assert.equal(run(["build", value.project, "--artifact-only", "--output", beforeArtifact]).status, 0);
@@ -1210,7 +1198,7 @@ test("ids skips shared storyMacros files: calls are identified where they are ma
   await write(macroPath, macroSource);
   const scenePath = join(value.root, "Story/main.pxstory");
   await write(scenePath, "[hello guide]\n[end]\n");
-  const externalized = run(["ids", value.project, "--external", "--write"]);
+  const externalized = run(["ids", value.project, "--write"]);
   assert.equal(externalized.status, 0, externalized.stderr);
   assert.equal((await stat(`${scenePath}.pxids.json`)).isFile(), true);
   await assert.rejects(stat(`${macroPath}.pxids.json`));
@@ -1688,7 +1676,9 @@ export default (
 `);
     type Span = {path: string; start: {line: number; column: number; offset: number};
       end: {line: number; column: number; offset: number}};
-    type Report = {valid: boolean; path: string; kind: string; document?: {format: string; nodes: Array<{id: string; name: string}>};
+    type Report = {valid: boolean; path: string; kind: string; typescript: string; typeChecked: boolean; evaluated: boolean;
+      documentIdentity?: {id: string; basis: string; authored: Record<string, string>};
+      document?: {format: string; id: string; nodes: Array<{id: string; name: string}>};
       nodes: Array<{index: number; id: string; name: string; span?: Span; identity?: {seed: string; basis: string}}>;
       diagnostics: Array<{code: string; severity: string; span?: Span}>; dependencies: string[]};
 
@@ -1716,6 +1706,10 @@ export default (
     assert.equal(start.identity!.basis, "key");
     assert.deepEqual(report.dependencies, ["Content/UI/Title.tsx", "Content/UI/components/MenuButton.tsx"]);
     assert.deepEqual(report.diagnostics, []);
+    // How the document's id came about, and what checked it.
+    assert.deepEqual(report.documentIdentity, {id: report.document!.id, basis: "name", authored: {}});
+    assert.match(report.typescript, /^\d+\.\d+\.\d+/u);
+    assert.deepEqual([report.typeChecked, report.evaluated], [true, true]);
     // The same document the build writes.
     const built = run(["build", value.project, "--artifact-only", "--output", join(value.root, "ui-artifact")]);
     assert.equal(built.status, 0, built.stderr);
@@ -1726,6 +1720,8 @@ export default (
     const panel = run(["ui", "compile", "Content/UI/Panel.jsx", "--project", value.root]);
     assert.equal(panel.status, 0, panel.stderr);
     assert.equal((JSON.parse(panel.stdout) as Report).document!.format, "PrismatiXUIComponent");
+    assert.deepEqual((JSON.parse(panel.stdout) as Report).documentIdentity, {id: "12121212-1212-4212-8212-121212121212",
+      basis: "uuid", authored: {id: "12121212-1212-4212-8212-121212121212"}});
 
     // Errors come back as diagnostics with spans, valid false and exit 1.
     await write(titlePath, source.replace("fontSize={32}", "fontSize=\"big\""));
@@ -1736,6 +1732,16 @@ export default (
     assert.equal(failure.document, undefined);
     assert.ok(failure.diagnostics.some((item) => item.severity === "error" &&
       item.span?.path === "Content/UI/Title.tsx" && item.span.start.line === 7), failed.stdout);
+    // Type-check alone, or run without it.
+    const checkedOnly = JSON.parse(run(["ui", "compile", titlePath, "--typecheck-only"]).stdout) as Report;
+    assert.deepEqual([checkedOnly.valid, checkedOnly.typeChecked, checkedOnly.evaluated, checkedOnly.document],
+      [false, false, false, undefined]);
+    assert.ok(checkedOnly.diagnostics.some((item) => item.code === "PXCLIJSX1001"), JSON.stringify(checkedOnly.diagnostics));
+    await write(titlePath, source);
+    const unchecked = JSON.parse(run(["ui", "compile", titlePath, "--no-typecheck"]).stdout) as Report;
+    assert.deepEqual([unchecked.valid, unchecked.typeChecked, unchecked.evaluated], [true, false, true]);
+    assert.deepEqual(unchecked.document, report.document);
+    assert.equal(run(["ui", "compile", titlePath, "--no-typecheck", "--typecheck-only"]).status, 2);
     assert.equal(run(["ui", "compile", join(value.root, "Story/main.pxstory")]).status, 1);
   } finally {
     await rm(value.root, {recursive: true, force: true});
@@ -2089,10 +2095,9 @@ test("pack records the release and reuses the distribution it replaces", async (
     packageFingerprint: first, contentVersion: "chapter-1", saveVersion: 1,
   });
 
-  // A lineage file 0.1.0 wrote, with the fields that no longer decide anything.
+  // The recorded release, as pack wrote it.
   await write(lineagePath, JSON.stringify({format: "PrismatiXReleaseLineage", schemaRevision: 1,
-    gameId: "cli-sample", packageFingerprint: first, contentVersion: "chapter-1", saveVersion: 1,
-    compatibleSaveFingerprints: [third], legacyReaders: []}));
+    gameId: "cli-sample", packageFingerprint: first, contentVersion: "chapter-1", saveVersion: 1}));
   const relocated = pack("release-2", second!);
   assert.equal(relocated.status, 0, relocated.stderr);
   assert.doesNotMatch(relocated.stderr, /PXCLI1223/u);
@@ -2245,12 +2250,6 @@ test("pack reuses an owned artifact without recompiling edited author sources", 
   const artifact = join(value.root, ".prismatix", "artifact");
   const built = run(["build", value.project, "--artifact-only", "--output", artifact]);
   assert.equal(built.status, 0, built.stderr);
-  const markerPath = join(artifact, ".prismatix-output.json");
-  const marker = JSON.parse(await readFile(markerPath, "utf8")) as {
-    files: Record<string, string>;
-  };
-  delete marker.files.Runtime;
-  await write(markerPath, JSON.stringify(marker));
   await write(join(value.root, "Story/main.pxstory"), "[unknown-command]\n");
   const tools = await mkdtemp(join(tmpdir(), "prismatix-cli-reused-artifact-"));
   const mock = join(tools, "mock-packager.mjs");
@@ -3133,7 +3132,7 @@ test("dev patches the running Preview in place when only Story text changed, and
     input.on("close", () => process.exit(0));
   `);
   // Stable line identities, as the Studio and \`ids --write\` keep them.
-  assert.equal(run(["ids", value.root, "--write", "--external"]).status, 0);
+  assert.equal(run(["ids", value.root, "--write"]).status, 0);
   const dev = spawn(process.execPath, [resolve("dist/src/cli.js"), "dev", value.root, "--preview-host", preview,
     "--debounce", "50", "--json"], {stdio: ["ignore", "ignore", "pipe"]});
   let log = "";
@@ -3183,7 +3182,7 @@ test("ids --sync --write keeps every save ID when options with repeated texts ar
       "- いいえ", "[endchoice]", "間。", "[choice]", second, "[endchoice]",
       "[choice]", "- 待つ", "  そうか。", "- 待つ", "  [add 好感度 1]", "[endchoice]", "[end]", ""].join("\n");
     await write(sourcePath, scene("- いいえ\n- はい\n  [add 好感度 1]"));
-    assert.equal(run(["ids", value.project, "--external", "--write"]).status, 0);
+    assert.equal(run(["ids", value.project, "--write"]).status, 0);
     const before = join(value.root, "reorder-before");
     assert.equal(run(["build", value.project, "--artifact-only", "--output", before]).status, 0);
     // The second choice's options swap; the third's two 待つ options too.

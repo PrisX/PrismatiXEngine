@@ -22,13 +22,13 @@ test("inspection preserves native floating numeric lexemes and uint64 precision"
   assert.match(result.source, /unverified developer override/);
 });
 
-test("inspection passes file, package and secret as distinct arguments without a shell", async t => {
+test("inspection passes file and package as distinct arguments without a shell", async t => {
   const f = await fixture(t, "process.stdout.write(JSON.stringify({args: process.argv.slice(2)}));");
-  const packagePath = join(f.root, "manifest with spaces.json");
+  const packagePath = join(f.root, "manifest ; $() & spaces.json");
   await writeFile(packagePath, "{}");
-  const result = await inspectSaveWithRuntime({...f, packagePath, secret: "literal ; $() & secret", json: true});
+  const result = await inspectSaveWithRuntime({...f, packagePath, json: true});
   assert.deepEqual(JSON.parse(result.output).args,
-    ["--inspect-save", f.path, "--package", packagePath, "--secret", "literal ; $() & secret", "--json"]);
+    ["--inspect-save", f.path, "--package", packagePath, "--json"]);
   assert.equal(await readFile(f.path, "utf8"), "fixture input; native validation is tested separately");
 });
 

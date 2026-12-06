@@ -139,7 +139,7 @@ public:
 
     // A registry with no extensions.
     [[nodiscard]] static const CommandRegistry& Builtins();
-    // Compatibility: the process-wide registry of hosts that do not own one.
+    // The process-wide registry of hosts that do not own one.
     [[nodiscard]] static CommandRegistry& Global();
 
     [[nodiscard]] static std::span<const CommandDescriptor> BuiltinDescriptors();

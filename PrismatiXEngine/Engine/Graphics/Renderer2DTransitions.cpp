@@ -63,8 +63,7 @@ ScreenEffectHandle Renderer2D::PlayScreenTransition(const ScreenTransitionSpec& 
     if (spec.style == "wipe") {
         const std::string rule = spec.pattern.empty() ? spec.rulePath
                                                       : std::string(kBuiltinRulePrefix) + spec.pattern;
-        const int vague = static_cast<int>(std::lround(std::clamp(spec.softness, 0.0f, 1.0f) * 255.0f));
-        return PlayRuleScreenTransition(rule, seconds, std::max(1, vague), spec.reverse);
+        return PlayRuleScreenTransition(rule, seconds, spec.softness, spec.reverse);
     }
     const auto direction = [&spec]() -> char {
         const auto dash = spec.style.rfind('-');

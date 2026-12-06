@@ -123,18 +123,14 @@ void PlayerApp::WarpCursorTo(const float logicalX, const float logicalY) {
 void PlayerApp::PublishDock() {
     const auto& input = m_runtime.GetInput();
     // An unpinned toolbar shows while the pointer is over the HUD control
-    // named DockArea (usually an invisible rectangle), or player.dockArea.
-    bool valid = m_dockArea.valid;
-    float x = m_dockArea.x, y = m_dockArea.y, width = m_dockArea.width, height = m_dockArea.height;
+    // named DockArea (usually an invisible rectangle).
+    bool inside = false;
     if (!m_dockPinned)
         if (const auto* region = FindUiControlNamed<ui::Control>(m_ui.Root(), "DockArea")) {
             const Rect rect = region->LayoutRect();
-            valid = true;
-            x = rect.x; y = rect.y; width = rect.w; height = rect.h;
+            inside = input.MouseX() >= rect.x && input.MouseX() < rect.x + rect.w &&
+                     input.MouseY() >= rect.y && input.MouseY() < rect.y + rect.h;
         }
-    const bool inside = valid &&
-        input.MouseX() >= x && input.MouseX() < x + width &&
-        input.MouseY() >= y && input.MouseY() < y + height;
     const bool shown = m_dockPinned || !m_choiceTexts.empty() || inside;
     if (shown == m_dockShown) return;
     m_dockShown = shown;

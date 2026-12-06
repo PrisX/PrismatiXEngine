@@ -22,7 +22,6 @@ struct ApplyRequest {
     std::string documentId;
     std::uint64_t revision = 0;
     std::string runtimeIr;
-    std::string performanceJson;
     std::string uiSceneJson;
     std::string uiComponentsJson;
     std::string localizationJson;

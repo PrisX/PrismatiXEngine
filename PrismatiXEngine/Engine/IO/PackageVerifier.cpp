@@ -177,7 +177,7 @@ bool ValidOptionalPackId(const std::string_view value) {
 }
 
 unsigned VerificationWorkers(const std::size_t archives, const bool encrypted) {
-    // Legacy encrypted+compressed entries still use a whole-entry buffer.
+    // Whole-entry encrypted entries use a whole-entry buffer.
     // Never multiply that allocation across archive workers.
     if (encrypted) return archives == 0 ? 0 : 1;
     unsigned workers = std::min<unsigned>(4, std::thread::hardware_concurrency());
@@ -390,27 +390,13 @@ bool IsOverlayMetadataFile(const std::string_view uri) {
             uri.ends_with(".json"));
 }
 
-// Package/runtime-identity.json of a distribution's data root. Distributions
-// packed before the record existed have none; a damaged one is Invalid and
-// never matches.
-struct RecordedRuntime {
-    enum class State { Absent, Invalid, Present } state = State::Absent;
-    sdk::detail::PackageRuntimeIdentity identity;
-};
-
-RecordedRuntime ReadRecordedRuntime(const std::filesystem::path& root) {
-    const auto path =
-        root / px::PathFromUtf8(sdk::detail::kRuntimeIdentityUri);
-    std::error_code error;
-    const auto status = std::filesystem::symlink_status(path, error);
-    if (status.type() == std::filesystem::file_type::not_found)
-        return {};
-    const auto text = ReadBoundedRegularFile(path, 256ull * 1024ull);
-    auto identity = text ? sdk::detail::ParsePackageRuntimeIdentity(*text)
-                         : std::nullopt;
-    if (!identity) return {.state = RecordedRuntime::State::Invalid};
-    return {.state = RecordedRuntime::State::Present,
-            .identity = std::move(*identity)};
+// Package/runtime-identity.json of a distribution's data root, which every
+// distribution records; none when it is missing or damaged.
+std::optional<sdk::detail::PackageRuntimeIdentity> ReadRecordedRuntime(
+    const std::filesystem::path& root) {
+    const auto text = ReadBoundedRegularFile(
+        root / px::PathFromUtf8(sdk::detail::kRuntimeIdentityUri), 256ull * 1024ull);
+    return text ? sdk::detail::ParsePackageRuntimeIdentity(*text) : std::nullopt;
 }
 
 // The data-root files the record identifies: the laid-out Player when it sits
@@ -480,23 +466,6 @@ struct OwnedOverlayStage {
         std::filesystem::remove_all(path, ignored);
     }
 };
-
-// A shared library by its file name, for files already in a distribution.
-// The Player's own set comes from its imports (PlayerRuntimeLibraries), the
-// same set the Packager copies.
-bool SharedLibraryName(const std::filesystem::path& path) {
-    std::string name = px::PathToUtf8(path.filename());
-    std::ranges::transform(name, name.begin(), [](const unsigned char byte) {
-        return static_cast<char>(std::tolower(byte));
-    });
-#ifdef _WIN32
-    return name.ends_with(".dll");
-#elif defined(__APPLE__)
-    return name.ends_with(".dylib");
-#else
-    return name.ends_with(".so") || name.find(".so.") != std::string::npos;
-#endif
-}
 
 // The file names of the libraries the Player loads from its folder.
 std::optional<std::set<std::string>> PlayerLibraryNames(
@@ -605,45 +574,6 @@ bool PlayerMatchesRecordedRuntime(
             return library.file == name;
         });
     });
-}
-
-bool RuntimeInputsMatchBase(
-    const std::filesystem::path& base,
-    const sdk::detail::PackageManifest& manifest,
-    const std::filesystem::path& playerExecutable) {
-    // A distribution records the runtime it was packed with: its shipped
-    // executable is branded (and sits outside this data root, in front of the
-    // Windows engine folder) and its binaries may be signed, so only
-    // distributions without the record compare the shipped files.
-    const auto recorded = ReadRecordedRuntime(base);
-    if (recorded.state == RecordedRuntime::State::Invalid) return false;
-    if (recorded.state == RecordedRuntime::State::Present)
-        return PlayerMatchesRecordedRuntime(playerExecutable,
-                                            recorded.identity);
-    const auto baseFiles = StaticDistributionFiles(base, manifest);
-    if (!baseFiles) return false;
-    const auto playerName = px::PathToUtf8(playerExecutable.filename());
-    const auto expectedPlayer = baseFiles->find(playerName);
-    if (expectedPlayer == baseFiles->end() ||
-        FingerprintRegularFile(playerExecutable) != expectedPlayer->second)
-        return false;
-    const auto loaded = PlayerLibraryNames(playerExecutable);
-    if (!loaded) return false;
-    for (const auto& name : *loaded) {
-        const auto expected = baseFiles->find(name);
-        if (expected == baseFiles->end() ||
-            FingerprintRegularFile(playerExecutable.parent_path() /
-                                   px::PathFromUtf8(name)) != expected->second)
-            return false;
-    }
-    for (const auto& [name, fingerprint] : *baseFiles) {
-        (void)fingerprint;
-        if (name.find('/') == std::string::npos &&
-            SharedLibraryName(px::PathFromUtf8(name)) &&
-            !loaded->contains(name))
-            return false;
-    }
-    return true;
 }
 
 }  // namespace
@@ -1545,12 +1475,11 @@ PackageOverlayBuildResult CreatePackageOverlay(
     // one of the static files) instead of their branded or signed binaries.
     const auto baseRuntime = ReadRecordedRuntime(base);
     const auto targetRuntime = ReadRecordedRuntime(target);
-    const bool sameRecordedRuntime =
-        baseRuntime.state == RecordedRuntime::State::Present &&
-        targetRuntime.state == RecordedRuntime::State::Present &&
-        baseRuntime.identity == targetRuntime.identity;
+    if (!baseRuntime || !targetRuntime)
+        return fail("A distribution has no readable " +
+                    std::string(sdk::detail::kRuntimeIdentityUri) + "; repack it with this Packager");
     const auto* recordedRuntime =
-        sameRecordedRuntime ? &baseRuntime.identity : nullptr;
+        *baseRuntime == *targetRuntime ? &*baseRuntime : nullptr;
     const auto baseStatic =
         StaticDistributionFiles(base, baseParsed.manifest, recordedRuntime);
     const auto targetStatic = StaticDistributionFiles(
@@ -1872,14 +1801,16 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
     if (!runtimeInputs)
         return fail("Base runtime or Player inputs cannot be held read-only");
 #endif
-    if (!RuntimeInputsMatchBase(base, installedBaseParsed.manifest,
-                                playerExecutable))
-        return fail(
-            ReadRecordedRuntime(base).state == RecordedRuntime::State::Absent
-                ? "Player or runtime libraries differ from the base distribution, "
-                  "which does not record the runtime it was packed with; repack "
-                  "it with this Packager"
-                : "Player or runtime libraries differ from the base distribution");
+    // The base records the runtime it was packed with: its shipped executable
+    // is branded (and sits outside this data root, in front of the Windows
+    // engine folder) and its binaries may be signed, so the Player is compared
+    // with that record, not with the shipped files.
+    const auto baseRuntime = ReadRecordedRuntime(base);
+    if (!baseRuntime)
+        return fail("The base distribution has no readable " +
+                    std::string(sdk::detail::kRuntimeIdentityUri) + "; repack it with this Packager");
+    if (!PlayerMatchesRecordedRuntime(playerExecutable, *baseRuntime))
+        return fail("Player or runtime libraries differ from the base distribution");
 
     std::vector<IndexedResource> changed;
     for (const auto& [uri, resource] : *targetEntries) {
@@ -2039,8 +1970,9 @@ static PackageOverlayBuildResult CreatePackageOverlayFromPlanImpl(
     const bool runtimeUnchanged = RuntimeInputNamesStillMatch(
         base, installedBaseParsed.manifest, playerExecutable, *runtimeInputs);
 #else
-    const bool runtimeUnchanged = RuntimeInputsMatchBase(
-        base, installedBaseParsed.manifest, playerExecutable);
+    const bool runtimeUnchanged =
+        ReadRecordedRuntime(base) == baseRuntime &&
+        PlayerMatchesRecordedRuntime(playerExecutable, *baseRuntime);
 #endif
     if (!runtimeUnchanged ||
         (preverifiedBase &&

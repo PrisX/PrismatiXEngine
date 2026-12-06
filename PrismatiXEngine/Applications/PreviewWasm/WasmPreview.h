@@ -7,7 +7,6 @@
 
 #include "Engine/Preview/PreviewProtocol.h"
 #include "Engine/Preview/LocalizationPreview.h"
-#include "Engine/Preview/PerformancePreview.h"
 #include "Engine/Preview/ProgressionPreview.h"
 #include "Engine/Preview/PreviewRuntime.h"
 
@@ -188,11 +187,6 @@ private:
         Json extra = Json::object());
     void EmitScriptDebugStateIfChanged();
     void EmitFocus(const bool force);
-    void DispatchPerformanceEvents(const double fromTime,
-                                   const double toTime);
-    bool ApplyPerformanceUi(const px::preview::PerformancePreviewPlan& plan);
-    void SetPerformanceAudioPaused(const bool paused);
-    void StopPerformanceAudio();
 
     px::preview::PreviewProtocol m_protocol;
     px::Runtime m_runtime;
@@ -206,19 +200,12 @@ private:
     std::string m_lastVmState;
     std::optional<int> m_operationFocusOverride;
     std::string m_drained = "[]";
-    std::uint64_t m_performanceRevision = 0;
-    std::optional<px::preview::PerformancePreviewSequence>
-        m_performanceSequence;
-    double m_performanceTime = 0.0;
-    double m_lastPerformanceEventTime = 0.0;
-    std::string m_performanceAudioSignature;
     px::vn::GameCatalog m_catalog;
     std::string m_projectManifestJson;
     std::string m_stagedRuntimeIr;
     // The applied Runtime IR's operations, by Story Block (the session
     // keeps the Runtime IR itself).
     std::vector<std::string> m_operationSourceIds;
-    std::string m_performanceJson;
     std::string m_lastUiAction;
     std::string m_lastScriptDebugSignature;
     std::string m_runtimeFilesJson = "[]";

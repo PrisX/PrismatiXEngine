@@ -14,10 +14,9 @@ bool GameSettings::Load(const std::string& path, const crypto::Key* key) {
     return LoadWithFallback(path, key) == PersistLoadStatus::Loaded;
 }
 
-PersistLoadStatus GameSettings::LoadWithFallback(
-    const std::string& path, const crypto::Key* primaryKey,
-    const std::span<const crypto::Key> fallbackKeys) {
-    auto loaded = LoadJsonWithFallback(path, primaryKey, fallbackKeys);
+PersistLoadStatus GameSettings::LoadWithFallback(const std::string& path,
+                                                 const crypto::Key* key) {
+    auto loaded = LoadJsonWithFallback(path, key);
     if (loaded.status != PersistLoadStatus::Loaded || !loaded.value)
         return loaded.status;
     const Json& j = *loaded.value;
@@ -217,22 +216,14 @@ bool GameSettings::Save(const std::string& path, const crypto::Key* key) const {
     return SaveJson(path, j, key);
 }
 
-bool GameSettings::SavePreservingExisting(
-    const std::string& path, const crypto::Key* primaryKey,
-    const std::span<const crypto::Key> fallbackKeys) const {
+bool GameSettings::SavePreservingExisting(const std::string& path,
+                                          const crypto::Key* key) const {
     if (std::filesystem::exists(PathFromUtf8(path))) {
-        const auto loaded =
-            LoadJsonWithFallback(path, primaryKey, fallbackKeys);
-        if (!loaded.Loaded()) return false;
         GameSettings existing;
-        if (existing.LoadWithFallback(path, primaryKey, fallbackKeys) !=
-            PersistLoadStatus::Loaded) {
-            return false;
-        }
-        if (!loaded.previousGeneration && loaded.UsedFallback() && !BackupPersistenceFile(path))
+        if (existing.LoadWithFallback(path, key) != PersistLoadStatus::Loaded)
             return false;
     }
-    return Save(path, primaryKey);
+    return Save(path, key);
 }
 
 void GameSettings::CaptureInputBindings(const Input& input) {
@@ -245,11 +236,9 @@ bool GameSettings::ApplyInputBindings(Input& input) const {
 }
 
 PersistLoadStatus GameSettings::LoadWithInputBindings(
-    const std::string& path, Input& input, const crypto::Key* primaryKey,
-    const std::span<const crypto::Key> fallbackKeys) {
+    const std::string& path, Input& input, const crypto::Key* key) {
     GameSettings candidate = *this;
-    const auto status = candidate.LoadWithFallback(path, primaryKey,
-                                                    fallbackKeys);
+    const auto status = candidate.LoadWithFallback(path, key);
     if (status != PersistLoadStatus::Loaded) return status;
     if (!candidate.ApplyInputBindings(input)) {
         diag::Diagnostic diagnostic{
@@ -267,12 +256,10 @@ PersistLoadStatus GameSettings::LoadWithInputBindings(
 }
 
 bool GameSettings::SaveWithInputBindings(
-    const std::string& path, const Input& input,
-    const crypto::Key* primaryKey,
-    const std::span<const crypto::Key> fallbackKeys) const {
+    const std::string& path, const Input& input, const crypto::Key* key) const {
     GameSettings candidate = *this;
     candidate.CaptureInputBindings(input);
-    return candidate.SavePreservingExisting(path, primaryKey, fallbackKeys);
+    return candidate.SavePreservingExisting(path, key);
 }
 
 }

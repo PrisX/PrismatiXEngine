@@ -203,8 +203,9 @@ std::string LowerCamelIdentity(const std::string& runtimeType) {
 Result<std::string> BuildUiTypeRegistryManifest() {
     const auto registered = RegisterBuiltinUITypes();
     if (!registered) return Result<std::string>::Failure(registered.Diagnostics());
+    // Types that are a node kind of the UI schema keep that kind's id.
     static const std::unordered_map<std::string, std::pair<std::string, std::string>>
-        legacyMappings{
+        kindMappings{
             {"Button", {"button", "button"}},
             {"Control", {"control", "control"}},
             {"GridContainer", {"grid", "grid"}},
@@ -218,18 +219,18 @@ Result<std::string> BuildUiTypeRegistryManifest() {
     sdk::UiTypeRegistryManifest manifest;
     std::unordered_set<std::string> identities;
     for (const auto* type : TypeRegistry::Global().TypesDerivedFrom("Control")) {
-        const auto legacy = legacyMappings.find(type->name);
-        if (legacy == legacyMappings.end() &&
+        const auto kind = kindMappings.find(type->name);
+        if (kind == kindMappings.end() &&
             (!type->designer || !type->designer->paletteVisible))
             continue;
-        const std::string id = legacy == legacyMappings.end()
+        const std::string id = kind == kindMappings.end()
                                    ? LowerCamelIdentity(type->name)
-                                   : legacy->second.first;
-        const std::string nodeKind = legacy == legacyMappings.end()
+                                   : kind->second.first;
+        const std::string nodeKind = kind == kindMappings.end()
                                          ? (type->designer->canHaveChildren
                                                 ? "group"
                                                 : "leaf")
-                                         : legacy->second.second;
+                                         : kind->second.second;
         if (id.empty() || !identities.insert(id).second)
             return Result<std::string>::Failure(
                 ManifestError("PXUITYPE2001",

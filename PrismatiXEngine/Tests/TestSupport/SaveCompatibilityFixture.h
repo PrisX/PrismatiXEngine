@@ -2,9 +2,9 @@
 
 // A save made at fixed points of a fixed Runtime IR story. The committed
 // fixture Tests/Fixtures/Saves/vm-registry-v0.1.0 was written by this code
-// built from the engine before the command registry became the VM's
-// dispatcher (commit e6324461); VmRegistryTests writes it again with the
-// current engine and requires the same bytes, and loads the old file.
+// (`PrismatiXVmRegistryTests --write-save-fixture <dir>`); VmRegistryTests
+// writes it again with the current engine and requires the same bytes, and
+// loads the committed file.
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Graphics/Renderer2D.h"
@@ -107,7 +107,6 @@ inline progress::SaveSnapshot Snapshot(RuntimeSession& session) {
     snapshot.bgmPath = state.vm.currentBgm;
     snapshot.stage = state.stage;
     snapshot.audio = state.audio;
-    snapshot.variables = state.variables;
     snapshot.typedVariables = state.typedVariables;
     snapshot.vm = state.vm;
     snapshot.dialogue = state.dialogue;

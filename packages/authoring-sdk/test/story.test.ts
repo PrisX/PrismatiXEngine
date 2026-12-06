@@ -312,10 +312,10 @@ test("durable audio Story commands lower to typed Runtime IR operations", () => 
     parseStory([
       "[bgm Assets/Audio/theme-intro.ogg then Assets/Audio/theme.ogg fade=250ms loop-start=12.5s]",
       "[ambience Assets/Audio/rain.ogg loop=false fade=100ms]",
-      "[ambience.stop fade=80ms]",
+      "[ambience.stop duration=80ms]",
       "[bgm.queue Assets/Audio/theme-intro.ogg then Assets/Audio/theme.ogg loop-end=529200]",
       "[bgm.next fade=1s]", "[bgm.queue.clear]", "[bgm.pause]", "[bgm.resume]",
-      "[bgm.stop fade=120ms]",
+      "[bgm.stop duration=120ms]",
     ].join("\n"), "Story/audio.pxstory"),
     {documentId: "audio"},
   );
@@ -372,8 +372,8 @@ test("Story audio options reject unsupported or invalid playback requests", () =
     ["[ambience Assets/Audio/rain.ogg loop=maybe]", "PXSTORY1147"],
     ["[voice Assets/Audio/line.ogg fade=250ms]", "PXSTORY1146"],
     ["[se Assets/Audio/click.ogg loop=true]", "PXSTORY1147"],
-    ["[bgm.stop fade=999999999999999999ms]", "PXSTORY1146"],
-    ["[ambience.stop fade=soon]", "PXSTORY1146"],
+    ["[bgm.stop duration=999999999999999999ms]", "PXSTORY1146"],
+    ["[ambience.stop duration=soon]", "PXSTORY1146"],
   ] as const;
   for (const [source, code] of invalid) {
     const compiled = compileStory(parseStory(source, "Story/audio-invalid.pxstory"),
@@ -568,7 +568,7 @@ test("Story spans use UTF-8 offsets without changing generated operation ids", (
 
 test("character placement names and authored moves lower to explicit Runtime commands", () => {
   const compiled = compileStory(
-    parseStory(`[show yuki position=left x=24 scale=0.8]\n[move yuki position=right x=-48 y=32 scale=1 duration=450ms ease=easeInOut wait=true]\n`, "Story/placement.pxstory"),
+    parseStory(`[show yuki position=left x=24 scale=0.8]\n[move yuki right x=-48 y=32 scale=1 duration=450ms ease=easeInOut wait=true]\n`, "Story/placement.pxstory"),
     {documentId:"placement", characters:[character]},
   );
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));

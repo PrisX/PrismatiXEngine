@@ -3867,43 +3867,6 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "player.allowWebLinks": {
             "type": "boolean"
           },
-          "player.choiceLayout": {
-            "additionalProperties": false,
-            "properties": {
-              "halfPitch": {
-                "type": "number"
-              },
-              "height": {
-                "minimum": 0,
-                "type": "number"
-              },
-              "offsets": {
-                "additionalProperties": {
-                  "items": {
-                    "type": "number"
-                  },
-                  "maxItems": 64,
-                  "type": "array"
-                },
-                "maxProperties": 64,
-                "propertyNames": {
-                  "pattern": "^[1-9][0-9]?$"
-                },
-                "type": "object"
-              },
-              "width": {
-                "minimum": 0,
-                "type": "number"
-              },
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              }
-            },
-            "type": "object"
-          },
           "player.clickWaitMark": {
             "enum": [
               "lineEnd",
@@ -3966,26 +3929,6 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "voice": {
                 "maximum": 100,
                 "minimum": 0,
-                "type": "number"
-              }
-            },
-            "type": "object"
-          },
-          "player.dockArea": {
-            "additionalProperties": false,
-            "properties": {
-              "height": {
-                "minimum": 0,
-                "type": "number"
-              },
-              "width": {
-                "minimum": 0,
-                "type": "number"
-              },
-              "x": {
-                "type": "number"
-              },
-              "y": {
                 "type": "number"
               }
             },
@@ -4384,24 +4327,6 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               }
             ]
           },
-          "player.titleBgmAfter": {
-            "additionalProperties": false,
-            "properties": {
-              "flag": {
-                "maxLength": 256,
-                "minLength": 1,
-                "type": "string"
-              },
-              "path": {
-                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
-              }
-            },
-            "required": [
-              "flag",
-              "path"
-            ],
-            "type": "object"
-          },
           "player.titleVoiceVariants": {
             "items": {
               "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
@@ -4577,7 +4502,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                   "arguments": {
                     "properties": {
                       "expression": {
-                        "description": "Story [set x = a + b]: the value to store, as a JSON-encoded expression in the encoding of condition and choiceOption expressions (literal, variable, unary, binary, call). Used instead of value and add. A Player older than this field skips the operation; a package records its exact engineVersion (PXPKG1405) and an overlay must match its base's Player, so packaged content never reaches one.",
+                        "description": "Story [set x = a + b]: the value to store, as a JSON-encoded expression in the encoding of condition and choiceOption expressions (literal, variable, unary, binary, call). Used instead of value and add.",
                         "minLength": 2,
                         "type": "string"
                       },

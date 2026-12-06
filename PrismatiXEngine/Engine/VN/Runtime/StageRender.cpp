@@ -21,10 +21,6 @@ void Stage::Render() {
         {static_cast<float>(logicalW) * 0.5f,
          static_cast<float>(logicalH) * 0.5f},
         {m_cameraZoom, m_cameraZoom});
-    // Progress only moves past zero once prepared, unless a restore or a
-    // timeline set it directly; that frame must show the exact dissolve.
-    if (m_ruleState.active && !m_ruleState.ready && m_ruleState.progress > 0.0f)
-        FinishRulePreparation(true);
     if (!m_prevBgPath.empty() && m_bgFade < 1.0f) {
         DrawBackgroundImage(m_prevBgPath, m_prevBgPlacement, 255);
     }
@@ -33,7 +29,6 @@ void Stage::Render() {
         DrawBackgroundImage(m_bgPath, m_bgPlacement, alpha,
                             m_bgAction.Active() ? &m_bgAction.pose : nullptr);
     }
-    RenderRuleOverlay(compositing);
 
     enum class DrawableKind : std::uint8_t { Layer, Actor, Particle };
     struct Drawable {

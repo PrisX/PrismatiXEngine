@@ -404,7 +404,7 @@ const AnimationClip* TimelinePlayer::Find(const resource::ResourceId& id) const 
 }
 Status TimelinePlayer::Unregister(const resource::ResourceId& id) {
     if (std::any_of(m_playbacks.begin(), m_playbacks.end(),
-                    [&](const auto& state) { return state.clip == id && state.playing; }))
+                    [&](const auto& state) { return state.clip == id && state.Active(); }))
         return Status::Fail(TimelineError("PXANIM7515", "Cannot remove an animation while it is playing"));
     if (!m_clips.erase(id)) return Status::Fail(TimelineError("PXANIM7516", "Animation clip is not registered"));
     return Status::Ok();
@@ -432,7 +432,6 @@ Result<PlaybackHandle> TimelinePlayer::PlayChecked(
     state.handle = m_nextHandle++;
     state.clip = clipId;
     state.speed = speed;
-    state.playing = true;
     state.awaiting = await;
     state.status = PlaybackStatus::Playing;
     m_playbacks.push_back(state);
@@ -753,7 +752,6 @@ void TimelinePlayer::EmitMarkers(const PlaybackState& playback,
 void TimelinePlayer::RecordTerminal(
     PlaybackState state, const PlaybackStatus status,
     std::vector<diag::Diagnostic> errors) {
-    state.playing = false;
     state.status = status;
     state.errors = std::move(errors);
     m_terminalHistory.push_back(std::move(state));
@@ -886,20 +884,14 @@ Status TimelinePlayer::RestoreState(std::vector<PlaybackState> state,
             return Status::Fail(TimelineError(
                 "PXANIM7514", "Saved playback state is invalid"));
 
-        // Old saves only have `playing`. A false value represented a retained
-        // completed entry before terminal state was made explicit.
-        if (!playback.playing && playback.status == PlaybackStatus::Playing)
-            playback.status = PlaybackStatus::Completed;
         switch (playback.status) {
             case PlaybackStatus::Playing:
             case PlaybackStatus::Paused:
-                playback.playing = true;
                 active.push_back(std::move(playback));
                 break;
             case PlaybackStatus::Completed:
             case PlaybackStatus::Cancelled:
             case PlaybackStatus::Failed:
-                playback.playing = false;
                 terminal.push_back(std::move(playback));
                 if (terminal.size() > TerminalHistoryLimit)
                     terminal.pop_front();
@@ -935,7 +927,7 @@ std::vector<AnimationClip> OfficialPresets() {
                              "breathing", "expression-crossfade", "blink", "lip-sync"})
         add("Actor", name, name, 0.0, 1.0, 0.55f,
             name == std::string("breathing") || name == std::string("blink") || name == std::string("lip-sync"));
-    for(const char* name:{"shake","flash","fade","zoom","pan","blur","vignette","color-grade","rule-dissolve"})add("Screen",name,name,0.0,1.0,0.5f,false);
+    for(const char* name:{"shake","flash","fade","zoom","pan","blur","vignette","color-grade"})add("Screen",name,name,0.0,1.0,0.5f,false);
     for(const char* name:{"panel-slide","panel-fade","panel-scale","modal-open","modal-close","button-hover","button-press"})
         add("UI",name,name,0.0,1.0,0.25f,false);
     return clips;

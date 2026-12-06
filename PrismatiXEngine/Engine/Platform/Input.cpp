@@ -329,9 +329,7 @@ bool Input::ActionActive(const std::string_view action) const {
 std::optional<int> Input::KeyCode(const std::string_view name) {
     if (name.empty() || name.find('\0') != std::string_view::npos)
         return std::nullopt;
-    // The legacy GameCatalog used "Enter" for SDL's "Return" scancode.
-    const auto normalized = name == "Enter" ? std::string_view{"Return"} : name;
-    const auto scancode = SDL_GetScancodeFromName(std::string(normalized).c_str());
+    const auto scancode = SDL_GetScancodeFromName(std::string(name).c_str());
     if (scancode == SDL_SCANCODE_UNKNOWN) return std::nullopt;
     return static_cast<int>(scancode);
 }

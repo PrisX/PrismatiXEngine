@@ -197,12 +197,11 @@ prismatix build my-game --output "release/First Light"
 prismatix build my-game --artifact-only --output my-game/.prismatix/artifact
 ```
 
-To try the real game rather than the Preview, `prismatix play --dev` (the same
-as `run --dev`) builds quickly into `my-game/.prismatix/run` and starts the
-Player; that build is for your computer only. Add `--keep-open` and the game
-stays ready after you close it: `play --dev --reuse --at chapter2:120` then
+To try the real game rather than the Preview, `prismatix run --dev` builds
+quickly into `my-game/.prismatix/run` and starts the Player; that build is for your computer only. Add `--keep-open` and the game
+stays ready after you close it: `run --dev --reuse --at chapter2:120` then
 reloads it at that line in a moment instead of starting it again. In short: `dev` while writing,
-`play --dev` to try the real Player, `build` for a folder to hand to a friend,
+`run --dev` to try the real Player, `build` for a folder to hand to a friend,
 `pack` for other platforms, Android or the web, and `release` for what you ship.
 `prismatix help workflows` prints this as a table.
 

@@ -284,8 +284,6 @@ char* WasmPreview::StageRuntimeIr(const std::size_t byteLength) {
 
 int WasmPreview::Resize(const int width, const int height, const double dpr,
                         const bool visible) {
-    if (m_visible != visible && !m_paused)
-        SetPerformanceAudioPaused(!visible);
     m_visible = visible;
     if (!m_ready || width <= 0 || height <= 0 || dpr <= 0.0) return 0;
     const auto resized = m_core.Preview()->Resize(
@@ -335,53 +333,12 @@ int WasmPreview::Tick(const double) {
     }
     const std::uint64_t nowMs = m_runtime.GetClock().NowMs();
     if (!m_paused) {
-        const auto ticked = m_core.Preview()->Tick(nowMs, delta);
+        const auto ticked =
+            m_core.Preview()->Tick(nowMs, delta, m_runtime.GetClock().RealDeltaSeconds());
         if (!ticked.accepted) {
             EmitPreviewDiagnostics(ticked, "PXWASM-TICK-001");
             m_paused = true;
             return 0;
-        }
-    }
-    if (!m_paused && m_performanceSequence) {
-        const double previousPerformanceTime = m_performanceTime;
-        m_performanceTime = std::min(
-            m_performanceSequence->duration,
-            m_performanceTime + static_cast<double>(delta));
-        const auto performancePlan =
-            m_performanceSequence->Sample(m_performanceTime);
-        const bool audioBoundaryChanged =
-            performancePlan.audio.signature !=
-            m_performanceAudioSignature;
-        px::preview::ApplyPerformancePreviewPlan(
-            *m_session, performancePlan, false, audioBoundaryChanged);
-        if (!ApplyPerformanceUi(performancePlan)) {
-            m_paused = true;
-            return 0;
-        }
-        m_performanceAudioSignature = performancePlan.audio.signature;
-        DispatchPerformanceEvents(previousPerformanceTime,
-                                  m_performanceTime);
-        if (m_performanceTime - m_lastPerformanceEventTime >=
-            (1.0 / 15.0)) {
-            m_lastPerformanceEventTime = m_performanceTime;
-            m_protocol.Emit(
-                "state",
-                Json{{"status", "running"},
-                     {"mode", "wasm"},
-                     {"performanceTime", m_performanceTime},
-                     {"performanceRevision", m_performanceRevision}}
-                    .dump());
-        }
-        if (m_performanceTime >= m_performanceSequence->duration) {
-            m_paused = true;
-            m_protocol.Emit(
-                "state",
-                Json{{"status", "paused"},
-                     {"mode", "wasm"},
-                     {"reason", "performanceEnded"},
-                     {"performanceTime", m_performanceTime},
-                     {"performanceRevision", m_performanceRevision}}
-                    .dump());
         }
     }
     UpdatePlaybackModes(nowMs);

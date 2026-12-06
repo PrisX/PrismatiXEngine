@@ -5,14 +5,15 @@ import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, isAbsolute, join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
-import {type AuthoringDiagnostic, type SourceSpan, type UiNodeIdentity} from "@prismatix/authoring-sdk";
+import {type AuthoringDiagnostic, type SourceSpan, type UiDocumentIdentity, type UiNodeIdentity} from "@prismatix/authoring-sdk";
 import type * as TS from "typescript-compiler";
 import {diagnostic} from "../cli/diagnostics.js";
 import type {JsxUiCache, JsxUiCacheEntry, ResolutionProbe} from "../jsx-ui-cache.js";
 import {ts} from "../typescript.js";
 import {CodePathRefusal, projectFile, readConfinedCode, sha256Text} from "./common.js";
 import {resolvePath as resolve} from "../cli/io.js";
-import {evaluateInChild, evaluateInProcess, type JsxEvaluation, uiEvaluationInProcess} from "./jsx-evaluate.js";
+import {evaluateInChild, evaluateInProcess, type JsxEvaluation, leaseJsxEvaluator,
+  uiEvaluationInProcess} from "./jsx-evaluate.js";
 
 export type {JsxEvaluation} from "./jsx-evaluate.js";
 
@@ -576,7 +577,10 @@ export interface JsxUiOptions {
   readonly rememberText?: ((path: string, text: string) => void) | undefined;
   readonly sourceTexts?: ReadonlyMap<string, string> | undefined;
   readonly onNodeIdentity?: ((index: number, identity: UiNodeIdentity) => void) | undefined;
+  readonly onDocumentIdentity?: ((identity: UiDocumentIdentity) => void) | undefined;
   readonly cache?: JsxUiCache | undefined;
+  /** false: emit and evaluate without TypeScript's type check (`ui compile --no-typecheck`). */
+  readonly typeCheck?: boolean | undefined;
 }
 
 /** A screen that type-checked and was emitted, waiting to be evaluated. */
@@ -610,25 +614,8 @@ export async function prepareJsxUiDocument(root: string, virtualPath: string, ki
       return {done: cached};
     }
   }
-  const sourcePath = projectFile(root, virtualPath);
-  let source: string;
-  try { source = readConfinedCode(root, sourcePath).text; }
-  catch (error) {
-    if (!(error instanceof CodePathRefusal)) throw error;
-    throw new Error(`${virtualPath}, ${error.reason}; screens and components live in the project's own folders, such as Content/UI`);
-  }
-  options.rememberText?.(sourcePath, source);
-  const program = createJsxProgram(root, sourcePath);
-  const refused = refusedImportDiagnostics(root, virtualPath, program);
-  if (refused.length > 0) throw new JsxAuthoringFailure(refused);
-  for (const dependency of program.sourceFiles) {
-    const absolute = resolve(dependency.fileName);
-    options.dependencies?.add(absolute);
-    if (projectSourcePath(root, absolute) !== undefined) options.rememberText?.(absolute, dependency.text);
-  }
-  const checked = typescriptDiagnostics(ts.getPreEmitDiagnostics(program.program),
-    root, virtualPath, source);
-  if (checked.length > 0) throw new JsxAuthoringFailure(checked);
+  const {sourcePath, source, program} = readJsxUiProgram(root, virtualPath, options);
+  if (options.typeCheck !== false) typeCheckJsxUiProgram(root, virtualPath, source, program);
   let executable: string;
   try { executable = await emitJsxProgram(root, sourcePath, program, temp); }
   catch (error) {
@@ -651,7 +638,7 @@ function evaluationFailure(virtualPath: string, source: string, details: string)
  * is a function, awaited), lowered with compileJsxUi. By default in one
  * child Node process under the permission model (jsx-evaluate.ts), so a
  * screen cannot touch files, start programs or load addons; with
- * PRISMATIX_UI_INPROCESS=1, inside this process, as before.
+ * PRISMATIX_UI_INPROCESS=1, inside this process (a project you trust).
  */
 export async function evaluateJsxUiJobs(jobs: readonly JsxUiJob[], temp: string): Promise<JsxEvaluation[]> {
   if (jobs.length === 0) return [];
@@ -665,6 +652,7 @@ export function finishJsxUiDocument(job: JsxUiJob, evaluation: JsxEvaluation): J
   const {root, virtualPath, options} = job;
   if (!evaluation.ok) throw evaluationFailure(virtualPath, job.source, evaluation.error);
   for (const [index, identity] of evaluation.identities) options.onNodeIdentity?.(index, identity);
+  if (evaluation.documentIdentity !== undefined) options.onDocumentIdentity?.(evaluation.documentIdentity);
   const nodeSources = new Map<number, JsxNodeSource>(evaluation.nodeSources);
   const nodeSpans = new Map<number, SourceSpan>();
   for (const [index, location] of nodeSources) {
@@ -685,19 +673,53 @@ export function finishJsxUiDocument(job: JsxUiJob, evaluation: JsxEvaluation): J
 
 /** Compiles one TSX screen or component to its canonical UI document (prepare, evaluate, finish). */
 export async function loadJsxUiDocument(root: string, virtualPath: string,
-  kind: "scene" | "component", dependencies?: Set<string>,
-  rememberText?: (path: string, text: string) => void,
-  sourceTexts?: ReadonlyMap<string, string>,
-  onNodeIdentity?: (index: number, identity: UiNodeIdentity) => void,
-  cache?: JsxUiCache): Promise<JsxUiDocument> {
-  const temp = await mkdtemp(join(tmpdir(), "prismatix-jsx-"));
+  kind: "scene" | "component", options: JsxUiOptions = {}): Promise<JsxUiDocument> {
+  // A screen edit in an editor: the CLI's standby evaluator (jsx-evaluate.ts),
+  // its modules emitted into the one folder that evaluator may read.
+  const evaluator = uiEvaluationInProcess() ? undefined : await leaseJsxEvaluator();
+  const temp = evaluator?.folder ?? await mkdtemp(join(tmpdir(), "prismatix-jsx-"));
   try {
-    const prepared = await prepareJsxUiDocument(root, virtualPath, kind, temp,
-      {dependencies, rememberText, sourceTexts, onNodeIdentity, cache});
+    const prepared = await prepareJsxUiDocument(root, virtualPath, kind, temp, options);
     if ("done" in prepared) return prepared.done;
-    const [evaluation] = await evaluateJsxUiJobs([prepared.job], temp);
+    const requests = [{entry: prepared.job.executable, path: virtualPath, kind,
+      identities: options.onNodeIdentity !== undefined || options.onDocumentIdentity !== undefined}];
+    const [evaluation] = evaluator === undefined ? await evaluateInProcess(requests) : await evaluator.evaluate(requests);
     return finishJsxUiDocument(prepared.job, evaluation!);
   } finally {
-    await rm(temp, {recursive: true, force: true});
+    evaluator?.discard();
+    if (evaluator === undefined) await rm(temp, {recursive: true, force: true});
   }
+}
+
+/** A screen's source and the program of it and the modules it imports. Throws JsxAuthoringFailure. */
+function readJsxUiProgram(root: string, virtualPath: string, options: JsxUiOptions):
+  {readonly sourcePath: string; readonly source: string; readonly program: JsxProgram} {
+  const sourcePath = projectFile(root, virtualPath);
+  let source: string;
+  try { source = readConfinedCode(root, sourcePath).text; }
+  catch (error) {
+    if (!(error instanceof CodePathRefusal)) throw error;
+    throw new Error(`${virtualPath}, ${error.reason}; screens and components live in the project's own folders, such as Content/UI`);
+  }
+  options.rememberText?.(sourcePath, source);
+  const program = createJsxProgram(root, sourcePath);
+  const refused = refusedImportDiagnostics(root, virtualPath, program);
+  if (refused.length > 0) throw new JsxAuthoringFailure(refused);
+  for (const dependency of program.sourceFiles) {
+    const absolute = resolve(dependency.fileName);
+    options.dependencies?.add(absolute);
+    if (projectSourcePath(root, absolute) !== undefined) options.rememberText?.(absolute, dependency.text);
+  }
+  return {sourcePath, source, program};
+}
+
+function typeCheckJsxUiProgram(root: string, virtualPath: string, source: string, program: JsxProgram): void {
+  const checked = typescriptDiagnostics(ts.getPreEmitDiagnostics(program.program), root, virtualPath, source);
+  if (checked.length > 0) throw new JsxAuthoringFailure(checked);
+}
+
+/** Type-checks one screen and the modules it imports without evaluating it. Throws JsxAuthoringFailure. */
+export function typeCheckJsxUiDocument(root: string, virtualPath: string, options: JsxUiOptions = {}): void {
+  const {source, program} = readJsxUiProgram(root, virtualPath, options);
+  typeCheckJsxUiProgram(root, virtualPath, source, program);
 }

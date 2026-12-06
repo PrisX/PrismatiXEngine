@@ -335,8 +335,7 @@ The HUD's `ItemsPlaced` over `dialogue.choices` decides where choice bars go:
 offset; `rows` sets the offsets for a choice count, and other counts sit one
 pitch apart around the middle. The toolbar that appears when the pointer comes
 near is controlled the same way: put an invisible control named `DockArea` in
-the HUD. The older `player.choiceLayout` and `player.dockArea` settings still
-work, and `validate` suggests moving them.
+the HUD.
 
 Each item of `dialogue.choices` has `key`, `text`, `rect`, and for a Story
 option written `else disabled` (greyed out while its condition is false)
@@ -772,8 +771,8 @@ With `--runtime` (or a Packager selected for a fresh distribution build),
 is `PXBUILD1068`; a runtime without the manifest emits `PXCLI1043`, so it is
 clear that only structural validation ran. Native builds that have the exporter
 but lack a current manifest fail rather than silently skipping this check.
-The manifest lists canonical SDL names and the historical `Enter` alias; use
-one of those spellings for portable authored defaults. A distribution smoke
+The manifest lists SDL's key names (`Return` for the Enter key); use one of
+those spellings for portable authored defaults. A distribution smoke
 test is still needed to verify actual keyboard behavior and user remapping.
 
 Runtime extensions can now start a one-shot physical key capture with

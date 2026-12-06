@@ -227,7 +227,7 @@ function spawnCli(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv):
 
 // Commands that start the game (a window) never run here; their examples
 // need a skip annotation.
-const startsTheGame = new Set(["run", "play", "test"]);
+const startsTheGame = new Set(["run", "test"]);
 
 /** The native tools a CLI command needs, or nothing. */
 function nativeNeeds(args: readonly string[]): ("packager" | "player" | "previewHost")[] {

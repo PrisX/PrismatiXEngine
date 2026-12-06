@@ -8,49 +8,6 @@
 
 namespace {
 
-constexpr std::string_view kResidualCatalog = R"(
-@pxresource 4 00000000-0000-4000-8000-000000000001 GameCatalog
-
-[node "00000000-0000-4000-8000-000000000010", "", "OpenSettings", "InputBinding"]
-key = "Escape"
-command = "screen.open"
-argument = "settings"
-platform = "desktop"
-
-[node "00000000-0000-4000-8000-000000000011", "", "Affinity", "Variable"]
-name = "affinity"
-default = 7
-persistent = true
-editorMetadata = object("group", "routes")
-
-[node "00000000-0000-4000-8000-000000000012", "", "EndingCG", "GalleryItem"]
-id = "ending-rin"
-title = "Rin Ending"
-image = "Content/CG/rin-ending.png"
-thumbnail = "Content/CG/rin-ending-thumb.png"
-sourceAsset = res("00000000-0000-4000-8000-000000000013", "Content/CG/rin-ending.png")
-)";
-
-constexpr std::string_view kCanonicalResidualCatalog = R"(
-@pxresource 4 00000000-0000-4000-8000-000000000001 GameCatalog
-
-[node "00000000-0000-4000-8000-000000000010", "", "OpenSettings", "InputBinding"]
-key = "Escape"
-command = "screen.open"
-argument = "settings"
-
-[node "00000000-0000-4000-8000-000000000011", "", "Affinity", "Variable"]
-name = "affinity"
-default = 7
-persistent = true
-
-[node "00000000-0000-4000-8000-000000000012", "", "EndingCG", "GalleryItem"]
-id = "ending-rin"
-title = "Rin Ending"
-image = res("00000000-0000-4000-8000-000000000013", "Content/Old/rin-ending.png")
-thumbnail = res("00000000-0000-4000-8000-000000000014", "Content/Old/rin-ending-thumb.png")
-)";
-
 constexpr std::string_view kProjectManifest = R"({
   "format":"PrismatiXProject",
   "schemaRevision":1,
@@ -83,8 +40,9 @@ constexpr std::string_view kCanonicalCatalog = R"({
   ]
 })";
 
-// kCanonicalResidualCatalog's runtime entries as the canonical .pxgame the
-// Player and Preview load (GameCatalog::LoadCanonical).
+// A catalog with Gallery entries whose path hints are stale: the Player and
+// Preview (GameCatalog::LoadCanonical) resolve them through the project's
+// asset UUIDs.
 constexpr std::string_view kCanonicalRuntimeCatalog = R"({
   "format":"PrismatiXGame",
   "schemaRevision":1,
@@ -182,29 +140,6 @@ int main() {
                      "declarative unlock metadata remains available to SDK tooling");
     });
 
-    suite.Run("LoadsResidualRuntimeSemanticsAndStableIdentities", [&] {
-        const auto loaded = px::sdk::LoadGameCatalogResources(
-            kCanonicalResidualCatalog);
-        suite.Require(loaded.Valid(), "post-migration Content/Game.pxres loads");
-        suite.Expect(loaded.document.documentId == "00000000-0000-4000-8000-000000000001" &&
-                         loaded.document.inputBindings.size() == 1 &&
-                         loaded.document.inputBindings.front().nodeId == "00000000-0000-4000-8000-000000000010" &&
-                         loaded.document.inputBindings.front().key == "Escape" &&
-                         loaded.document.inputBindings.front().command == "screen.open" &&
-                         loaded.document.inputBindings.front().argument == "settings",
-                     "input binding runtime semantics and stable node identity survive");
-        suite.Expect(loaded.document.variables.size() == 1 && loaded.document.variables.front().name == "affinity" &&
-                         loaded.document.variables.front().defaultValue == 7 &&
-                         loaded.document.variables.front().persistent,
-                     "variable runtime defaults and persistence survive");
-        suite.Expect(loaded.document.gallery.size() == 1 && loaded.document.gallery.front().id == "ending-rin" &&
-                         loaded.document.gallery.front().title == "Rin Ending" &&
-                         loaded.document.gallery.front().image.assetId == "00000000-0000-4000-8000-000000000013" &&
-                         loaded.document.gallery.front().thumbnail &&
-                         loaded.document.gallery.front().thumbnail->assetId == "00000000-0000-4000-8000-000000000014",
-                     "gallery UUID authority survives parsing");
-    });
-
     suite.Run("RuntimeAdapterUsesTheSameContract", [&] {
         px::vn::GameCatalog catalog;
         const auto status = catalog.LoadCanonical(
@@ -230,31 +165,9 @@ int main() {
             "runtime resolves relocated path hints from the UUID manifest authority");
     });
 
-    suite.Run("UnknownAuthoringPropertiesRemainForwardCompatible", [&] {
-        const auto loaded = px::sdk::LoadGameCatalogResources(
-            kCanonicalResidualCatalog);
-        suite.Expect(loaded.Valid(), "opaque authoring metadata does not become runtime-owned");
-    });
-
-    suite.Run("LegacyGalleryPathsRequireExplicitMigrationPolicy", [&] {
-        const auto strict = px::sdk::LoadGameCatalogResources(kResidualCatalog);
-        suite.Expect(HasCode(strict, "PXCAT1019"),
-                     "new runtime contracts reject path-authoritative Gallery items");
-        const auto legacy = px::sdk::LoadGameCatalogResources(
-            kResidualCatalog, "Content/Game.pxres",
-            px::sdk::LegacyGameCatalogPolicy::AllowCharacterNodes,
-            px::sdk::LegacyGalleryReferencePolicy::AllowPathStrings);
-        suite.Expect(
-            legacy.Valid() && legacy.document.gallery.size() == 1 &&
-                legacy.document.gallery.front().image.assetId.empty() &&
-                legacy.document.gallery.front().image.assetPath ==
-                    "Content/CG/rin-ending.png",
-            "one-time legacy fallback is explicit and remains path-readable");
-    });
-
     suite.Run("GalleryRuntimeRejectsUnknownKindAndMissingAssets", [&] {
         const auto parsed =
-            px::sdk::LoadGameCatalogResources(kCanonicalResidualCatalog);
+            px::sdk::LoadCanonicalGameCatalogResources(kCanonicalRuntimeCatalog);
         suite.Require(parsed.Valid(), "canonical catalog parses before resolution");
         const auto unknown = px::sdk::ResolveGameCatalogGalleryResources(
             parsed.document,
@@ -280,52 +193,15 @@ int main() {
                      "missing Gallery files are rejected");
     });
 
-    suite.Run("CharacterResourcesProjectsRejectLegacyCharacterNodes", [&] {
-        const auto loaded = px::sdk::LoadGameCatalogResources(R"(
-@pxresource 4 00000000-0000-4000-8000-000000000001 GameCatalog
-[node "00000000-0000-4000-8000-000000000020", "", "Rin", "Character"]
-id = "rin"
-name = "Rin"
-)");
-        suite.Expect(HasCode(loaded, "PXCAT1009"), "new characterResources ownership forbids a hidden dual source");
-
-        const auto legacy = px::sdk::LoadGameCatalogResources(
-            R"(
-@pxresource 4 00000000-0000-4000-8000-000000000001 GameCatalog
-[node "00000000-0000-4000-8000-000000000020", "", "Rin", "Character"]
-id = "rin"
-name = "Rin"
-)",
-            "Content/Game.pxres",
-            px::sdk::LegacyGameCatalogPolicy::AllowCharacterNodes
-        );
-        suite.Expect(legacy.Valid() && legacy.legacyCharacterNodesPresent, "explicit legacy fallback remains available");
-    });
-
-    suite.Run("InvalidRuntimeFieldsAreDiagnosed", [&] {
-        const auto loaded = px::sdk::LoadGameCatalogResources(R"(
-@pxresource 4 00000000-0000-4000-8000-000000000001 GameCatalog
-[node "00000000-0000-4000-8000-000000000010", "", "Bad", "Variable"]
-name = "affinity"
-default = "seven"
-persistent = 1
-[node "00000000-0000-4000-8000-000000000011", "", "BadGallery", "GalleryItem"]
-id = "ending"
-image = 42
-)");
-        suite.Expect(HasCode(loaded, "PXCAT1012") && HasCode(loaded, "PXCAT1013") && HasCode(loaded, "PXCAT1018"),
-                     "wrong integer, boolean, and ResourceRef types are explicit");
-    });
-
     suite.Run("DuplicateRuntimeKeysAreRejected", [&] {
-        const auto loaded = px::sdk::LoadGameCatalogResources(R"(
-@pxresource 4 00000000-0000-4000-8000-000000000001 GameCatalog
-[node "00000000-0000-4000-8000-000000000010", "", "One", "Variable"]
-name = "affinity"
-[node "00000000-0000-4000-8000-000000000011", "", "Two", "Variable"]
-name = "affinity"
-)");
-        suite.Expect(HasCode(loaded, "PXCAT1016"), "ambiguous variable runtime identity is rejected");
+        const auto loaded = px::sdk::LoadCanonicalGameCatalogResources(R"({
+  "format":"PrismatiXGame","schemaRevision":1,"gallery":[],"unlockables":[],
+  "variables":[
+    {"name":"affinity","type":"integer","default":1,"scope":"session"},
+    {"name":"affinity","type":"integer","default":2,"scope":"session"}
+  ]
+})");
+        suite.Expect(HasCode(loaded, "PXCAT1106"), "ambiguous variable runtime identity is rejected");
     });
 
     suite.Run("InputActionsRejectDuplicatesAndMalformedKeys", [&] {

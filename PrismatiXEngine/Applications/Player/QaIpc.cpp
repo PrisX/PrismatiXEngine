@@ -108,7 +108,7 @@ std::string Fnv1a64(const std::string_view text) {
 }
 
 // A Story project compiles scene `s` to the label pxscene.entry.<hash> and its
-// authored label `*name` to pxscene.label.<hash>; older builds kept `s:top`.
+// authored label `*name` to pxscene.label.<hash>.
 std::vector<std::string> StoryLabelCandidates(const std::string& target) {
     std::vector<std::string> candidates{target};
     if (const auto colon = target.rfind(':'); colon != std::string::npos) {
@@ -119,8 +119,6 @@ std::vector<std::string> StoryLabelCandidates(const std::string& target) {
         candidates.push_back("pxscene.label." + Fnv1a64("scene-label:" + scene + ":" + label));
     } else {
         candidates.push_back("pxscene.entry." + Fnv1a64("scene-entry:" + target));
-        candidates.push_back(target + ":top");
-        candidates.push_back("pxscene.label." + Fnv1a64("scene-label:" + target + ":top"));
     }
     return candidates;
 }
@@ -310,8 +308,12 @@ struct QaOps {
             state["audio"]["musicLoopStart"] = music.loopStartFrame;
             state["audio"]["musicLoopEnd"] = music.loopEndFrame;
             state["audio"]["musicSampleRate"] = music.sampleRate;
-            state["audio"]["musicPhase"] = !music.playing ? "stopped"
-                : music.frame < music.loopStartFrame ? "intro" : "loop";
+            // The names of the script media API's playback phase.
+            state["audio"]["musicPhase"] =
+                !music.playing                                              ? "stopped"
+                : music.phase == audio::AudioEngine::PlaybackPhase::Intro ? "intro"
+                : music.phase == audio::AudioEngine::PlaybackPhase::Loop  ? "loop"
+                                                                            : "single";
             state["audio"]["musicQueue"] = std::move(queue);
             state["audio"]["ambience"] = audio.ambience.playing ? audio.ambience.path : std::string{};
         }

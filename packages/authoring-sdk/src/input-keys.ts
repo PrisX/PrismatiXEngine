@@ -29,16 +29,20 @@ function nearKeyName(name: string, keys: readonly string[]): string | undefined 
   return best;
 }
 
+const otherKeyNames: Readonly<Record<string, string>> = {Enter: "Return", Esc: "Escape"};
+
 export function validateInputKeyUsage(game: GameDocument, path: string,
   registry: InputKeyRegistryMetadata, source?: string): AuthoringDiagnostic[] {
-  // The manifest contains spellings verified by Input::KeyCode, including the
-  // case-sensitive historical "Enter" alias. Do not infer other spellings.
+  // The manifest contains the spellings Input::KeyCode accepts (SDL's key
+  // names, one per key). Do not infer other spellings.
   const accepted = new Set(registry.keys);
   const diagnostics: AuthoringDiagnostic[] = [];
   let spans: ReadonlyMap<string, SourceSpan> | undefined;
   const check = (key: string, owner: string, pointer: string): void => {
     if (accepted.has(key)) return;
-    const suggestion = nearKeyName(key, registry.keys);
+    // Names other engines and keyboards print, which edit distance misses.
+    const suggestion = (otherKeyNames[key] !== undefined && accepted.has(otherKeyNames[key]))
+      ? otherKeyNames[key] : nearKeyName(key, registry.keys);
     const span = (spans ??= jsonPointerSpans(source, game, path)).get(pointer);
     diagnostics.push({severity: "error", code: "PXBUILD1068",
       message: "Input key name is not recognized by the selected native Runtime",

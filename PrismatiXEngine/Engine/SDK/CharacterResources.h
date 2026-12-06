@@ -63,8 +63,8 @@ struct CharacterResource {
     // Speaker name colour in the message window; empty keeps the HUD's.
     std::string nameColor;
     std::optional<CharacterNameStyle> nameStyle;
-    // Compatibility lookup keys retained by the one-time Game.pxres
-    // migration. The UUID remains authoritative.
+    // Other names the Story may call the character by; the UUID remains
+    // authoritative.
     std::vector<std::string> aliases;
     std::string voiceDirectory;
     std::optional<std::string> defaultExpressionId;
@@ -76,9 +76,9 @@ struct CharacterResourcesDocument {
 };
 
 struct CharacterResourcesLoadResult {
-    // False means the project predates this contract and may use the one-time
-    // legacy Game.pxres fallback. A present but invalid `characters` member is
-    // always a hard failure and never falls back.
+    // False when the project manifest has no `characters` member (a project
+    // without characters). A present but invalid `characters` member is
+    // always a hard failure.
     bool declared = false;
     CharacterResourcesDocument document;
     std::vector<CharacterResourceDiagnostic> diagnostics;

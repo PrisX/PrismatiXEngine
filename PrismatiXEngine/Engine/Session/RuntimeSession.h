@@ -50,7 +50,6 @@ public:
         // retain the compiled program so restore is transport-independent.
         std::shared_ptr<const vn::Program> runtimeProgram;
         vn::DialogueSnapshot dialogue;
-        std::unordered_map<std::string, int> variables;
         std::unordered_map<std::string, vn::Value> typedVariables;
         vn::Stage::RuntimeState stage;
         audio::AudioEngine::RuntimeState audio;
@@ -130,7 +129,11 @@ public:
     [[nodiscard]] const std::vector<diag::Diagnostic>& LastStartDiagnostics() const {
         return m_lastStartDiagnostics;
     }
-    void Update(std::uint64_t nowMs, float deltaSeconds);
+    // `realDeltaSeconds`: the frame's real elapsed time (Stage::Update).
+    void Update(std::uint64_t nowMs, float deltaSeconds, float realDeltaSeconds);
+    void Update(std::uint64_t nowMs, float deltaSeconds) {
+        Update(nowMs, deltaSeconds, deltaSeconds);
+    }
     void Advance();
     void SetDialogueAdvanceHandler(std::function<bool(vn::Dialogue&)> handler) {
         m_dialogueAdvanceHandler = std::move(handler);
@@ -182,6 +185,13 @@ public:
     [[nodiscard]] Result<animation::PlaybackHandle> PlayTimelineText(
         std::string_view text, const std::string& sourcePath,
         bool await=false, float speed=1.0f);
+    // A whole-screen transition from the last presented frame, as the Story's
+    // [transition] and transition= on a stage command play it (extensions
+    // too): it holds on that frame until the Stage's new pictures are
+    // decoded. Skipping, seeking and a load land on the end state at once
+    // (handle 0).
+    [[nodiscard]] graphics::ScreenEffectHandle PlayScreenTransition(
+        const graphics::ScreenTransitionSpec& spec);
     using AnimationTargetValidator = std::function<Status(
         const animation::TrackBinding&, const Variant&,
         const ui::UIRuntimeState&)>;
@@ -233,6 +243,7 @@ private:
     std::function<Status(const ui::UIRuntimeState&)> m_restoreUIState;
     std::function<Status(const ui::UIRuntimeState&)> m_validateUIState;
     std::optional<animation::PlaybackHandle> m_awaitingTimeline;
+    void HoldTransitionForImages(graphics::ScreenEffectHandle handle);
     // A whole-screen transition held on its first frame (the last frame
     // before the change) until the Stage's new pictures are decoded.
     std::uint64_t m_transitionAwaitingImages = 0;

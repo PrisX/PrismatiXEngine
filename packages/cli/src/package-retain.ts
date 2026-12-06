@@ -9,9 +9,10 @@ import {playerRuntimeLibraries} from "./runtime-libraries.js";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export const packageProvenanceUri = "Package/cli-package-provenance.json";
-const provenanceFormat = "PrismatiXPackageRetention/1";
+/** One record: the plan key, plus the content key and runtime outputs when
+ * the runtime-only refresh may reuse the distribution's packaged content. */
+const provenanceFormat = "PrismatiXPackageRetention/2";
 const contentFormat = "PrismatiXPackageContent/1";
-const runtimeProvenanceFormat = "PrismatiXPackageRetention/2";
 const fingerprintPattern = /^[0-9a-f]{64}$/u;
 const reusedArchiveMessage = /^Reused unchanged (Content(?:-\d{2})?\.pdx)$/u;
 
@@ -311,9 +312,10 @@ async function existingProvenance(output: string): Promise<PackageProvenance | u
     contentFingerprint?: unknown; runtimeOutputs?: unknown};
   if (typeof value.planFingerprint !== "string" ||
       !fingerprintPattern.test(value.planFingerprint)) return undefined;
-  if (value.format === provenanceFormat) return {planFingerprint: value.planFingerprint};
-  if (value.format !== runtimeProvenanceFormat ||
-      typeof value.contentFingerprint !== "string" ||
+  if (value.format !== provenanceFormat) return undefined;
+  if (value.contentFingerprint === undefined && value.runtimeOutputs === undefined)
+    return {planFingerprint: value.planFingerprint};
+  if (typeof value.contentFingerprint !== "string" ||
       !fingerprintPattern.test(value.contentFingerprint) ||
       !Array.isArray(value.runtimeOutputs) ||
       value.runtimeOutputs.length > 4096 ||
@@ -384,9 +386,7 @@ export async function retainPackageIfMatching(options: PublicationOptions,
       return sameInputs(inputs,
         await verifiedPublishedInputs(artifactRoot, options.onProgress));
     } catch {
-      // Legacy artifacts may have implicitly owned directories. The native
-      // Packager still accepts them after independently hashing every file.
-      // A changed source likewise falls through to its normal diagnostics.
+      // A changed source falls through to its normal diagnostics.
       return false;
     }
   });
@@ -408,10 +408,10 @@ export async function refreshRuntimePackageIfMatching(options: PublicationOption
   if (old?.contentFingerprint !== contentFingerprint ||
       old.runtimeOutputs === undefined) return false;
   try {
-    await publishedInputs(artifactRoot, undefined, true);
+    await publishedInputs(artifactRoot);
   } catch {
-    // Legacy artifacts with implicitly owned directories need native input
-    // validation; do not reinterpret their marker as a fast-path guarantee.
+    // An artifact that fails its ownership scan goes back to the Packager,
+    // which reports why.
     return false;
   }
   const linkedOutputFiles = new Map<string, PublishedInput>();
@@ -431,7 +431,7 @@ export async function refreshRuntimePackageIfMatching(options: PublicationOption
       if (current?.contentFingerprint !== contentFingerprint ||
           current.runtimeOutputs === undefined)
         throw new RuntimeRefreshUnavailable("Package provenance changed");
-      const oldFiles = await publishedInputs(options.output, undefined, true);
+      const oldFiles = await publishedInputs(options.output);
       const oldByUri = new Map(oldFiles.map(input => [input.uri, input]));
       const oldRuntime = new Set(current.runtimeOutputs);
       if (![...oldRuntime].every(uri => oldByUri.has(uri)))
@@ -483,8 +483,6 @@ export async function writePackageProvenance(staging: string,
   if ((contentFingerprint === undefined) !== (runtimeOutputs === undefined))
     throw new Error("Package content key and runtime outputs must be recorded together");
   await writeFile(join(await distributionDataRoot(staging), ...packageProvenanceUri.split("/")),
-    `${JSON.stringify(contentFingerprint === undefined
-      ? {format: provenanceFormat, planFingerprint}
-      : {format: runtimeProvenanceFormat, planFingerprint,
-        contentFingerprint, runtimeOutputs})}\n`, {flag: "wx"});
+    `${JSON.stringify({format: provenanceFormat, planFingerprint,
+      ...(contentFingerprint === undefined ? {} : {contentFingerprint, runtimeOutputs})})}\n`, {flag: "wx"});
 }

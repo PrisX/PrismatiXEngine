@@ -10,7 +10,6 @@ namespace px::graphics {
 
 // Embedded by PrismatiXEngine/CMakeLists.txt from Shaders/Builtin/webgpu.
 extern const char kBuiltInCompositorWgsl[];
-extern const char kBuiltInRuleWgsl[];
 
 namespace {
 std::optional<ShaderBytecodeView> SelectWgsl(const char* source,
@@ -24,11 +23,6 @@ std::optional<ShaderBytecodeView> SelectWgsl(const char* source,
 std::optional<ShaderBytecodeView> SelectBuiltInCompositorShader(
     const std::uint32_t supportedFormats) {
     return SelectWgsl(kBuiltInCompositorWgsl, supportedFormats);
-}
-
-std::optional<ShaderBytecodeView> SelectBuiltInRuleShader(
-    const std::uint32_t supportedFormats) {
-    return SelectWgsl(kBuiltInRuleWgsl, supportedFormats);
 }
 
 }  // namespace px::graphics

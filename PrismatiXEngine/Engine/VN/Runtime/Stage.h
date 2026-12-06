@@ -73,12 +73,6 @@ public:
     [[nodiscard]] const std::optional<Placement>& BackgroundPlacement() const {
         return m_bgPlacement;
     }
-    // KAG-style universal transition: dissolves to newBgPath through a
-    // grayscale rule image (dark areas switch first). Falls back to a plain
-    // crossfade when the rule or old background cannot be loaded.
-    void SetBackgroundRule(const std::string& newBgPath, const std::string& rulePath,
-                           int durationMs, int vague);
-
     // Free-form image layers: z < 0 renders between the background and the
     // actors, z >= 0 in front of the actors.
     void SetLayer(const std::string& name, const std::string& imagePath, float x, float y,
@@ -129,8 +123,8 @@ public:
         std::array<std::array<float, 4>, 8> effectParameters{};
     };
 
-    // Stage graph foundation. Legacy layers/characters are leaf nodes in this
-    // graph, so SetLayer and ctx.stage.layer remain source-compatible.
+    // The Stage graph: layers and characters are its leaf nodes, which
+    // groups parent, place and order.
     bool SetGroupNode(const std::string& name,
                       const std::string& parent = {});
     bool SetNodeParent(const std::string& name, const std::string& parent);
@@ -322,9 +316,15 @@ public:
                          const graphics::CustomEffectNamedParameters& parameters);
     void ClearCustomEffect();
 
-    void Update(float dt);
-    // While skipping, transitions complete at once and rule dissolves are not
-    // prepared at all; nothing the player cannot see is decoded or animated.
+    // `dt` is the frame's animation step (Clock::DeltaSeconds, capped);
+    // `realDt` its real elapsed time (Clock::RealDeltaSeconds), which the
+    // background's own dissolve follows like a whole-screen transition does,
+    // so a long frame never makes it end late. A caller driving a synthetic
+    // clock passes one step for both.
+    void Update(float dt, float realDt);
+    void Update(float dt) { Update(dt, dt); }
+    // While skipping, transitions complete at once; nothing the player
+    // cannot see is decoded or animated.
     void SetFastForward(bool enabled) { m_fastForward = enabled; }
     [[nodiscard]] bool FastForward() const { return m_fastForward; }
     // Completes every in-flight transition (background fades and dissolves,
@@ -424,13 +424,6 @@ public:
         std::optional<Placement> previousBackgroundPlacement;
         std::optional<ActorActionRequest> backgroundAction;
         double backgroundActionElapsed = 0.0;
-        bool ruleActive = false;
-        std::string ruleOldBackground;
-        std::string ruleNewBackground;
-        std::string ruleMask;
-        float ruleProgress = 0.0f;
-        float ruleDuration = 0.6f;
-        int ruleVague = 64;
         float cameraX = 0.0f;
         float cameraY = 0.0f;
         float cameraZoom = 1.0f;
@@ -516,47 +509,6 @@ private:
         ActorActionState action;
     };
 
-    // Grayscale rule image resampled to the stage size. Row extrema let a
-    // frame skip rows whose pixels cannot change at the current threshold.
-    struct RuleMask {
-        int w = 0;
-        int h = 0;
-        std::vector<std::uint8_t> values;
-        std::vector<std::uint8_t> rowMin;
-        std::vector<std::uint8_t> rowMax;
-    };
-
-    struct RulePreparation {
-        std::vector<std::uint8_t> oldPixels;  // RGBA of the outgoing background
-        std::shared_ptr<const RuleMask> mask;
-        std::string error;
-        std::string errorPath;
-    };
-
-    struct RuleState {
-        bool active = false;
-        // Decoding runs off the frame thread; progress holds at zero until
-        // the outgoing pixels and the streaming texture exist.
-        bool ready = false;
-        // GPU path: the rule shader masks the resident outgoing texture, so
-        // nothing is decoded on the CPU or uploaded per frame.
-        bool gpu = false;
-        jobs::Job<RulePreparation> preparing;
-        std::string oldBackgroundPath;
-        std::string newBackgroundPath;
-        std::string rulePath;
-        float progress = 0.0f;
-        float duration = 0.6f;
-        int vague = 64;
-        int w = 0;
-        int h = 0;
-        std::vector<std::uint8_t> oldPixels;  // RGBA of the outgoing background
-        std::shared_ptr<const RuleMask> mask;
-        std::array<std::uint8_t, 256> alphaByRule{};
-        bool uploaded = false;
-        graphics::TextureResource texture;
-    };
-
     struct Tween {
         bool isLayer = false;
         std::string name;
@@ -640,7 +592,6 @@ private:
     void DrawBackgroundImage(const std::string& path,
                              const std::optional<Placement>& placement,
                              std::uint8_t alpha, const ActorPose* action = nullptr);
-    void RenderRuleOverlay(bool compositing);
     void RenderScreenEffects();
     void RenderCredits();
     struct CreditsState {
@@ -648,17 +599,8 @@ private:
         float elapsedMs = 0.0f;
     };
     std::optional<CreditsState> m_credits;
-    void EndRuleTransition();
-    void FinishRulePreparation(bool wait = false);
-    [[nodiscard]] static RulePreparation PrepareRuleTransition(
-        const std::function<SDL_Surface*(const std::string&)>& decode,
-        const std::string& oldPath, const std::string& rulePath, int width,
-        int height, std::shared_ptr<const RuleMask> mask);
     // True once the texture has a decode outcome; requests it otherwise.
     bool BackgroundSettled(const std::string& path);
-    // Resident now, decoding synchronously only when no async decode is in
-    // flight (rule images are small and usually prefetched by lookahead).
-    bool TextureResidentOrLoad(const std::string& path);
     // While skipping, never decodes on the frame thread: an image that is not
     // ready is queued and skipped for this frame. Otherwise it loads now, so
     // a [transition] never reveals a frame that is missing a new image.
@@ -692,10 +634,6 @@ private:
     std::unique_ptr<MotionPlayback> m_motion;
     std::function<void(const sdk::MotionAudioMarker&)> m_motionMarker;
     std::function<void()> m_motionFinished;
-    RuleState m_ruleState;
-    // Recently used rule masks by "path@WxH"; transitions reuse a few rules.
-    std::vector<std::pair<std::string, std::shared_ptr<const RuleMask>>> m_ruleMasks;
-    std::vector<jobs::Job<RulePreparation>> m_retiredRulePreparations;
     // Seconds a background change has waited for its texture decode.
     float m_bgWait = 0.0f;
     // A non-transition change waiting behind the old image for its decode.

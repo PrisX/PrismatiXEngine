@@ -310,8 +310,8 @@ see [save migration anchors](shipping.md#save-migration-anchors), including the 
 `duration=` is how long a command takes, on every command that takes time:
 `[bg]`, `[image]`, `[transition]`, `[move]`, `[camera]`, `[effect]`, `[flash]`,
 `[shake]`, `[wait]`, `[credits]`, `[act]`, `[hud]` and the fade-out of `[bgm.stop]`,
-`[ambience.stop]` and `[se.stop]`. The older names still work: `time=` on
-`[act]` and `[hud]`, `fade=` on the stops (writing both is `PXSTORY1016`).
+`[ambience.stop]` and `[se.stop]`. `time=` (as KAG writes it) and `fade=` on
+a stop are `PXSTORY1017`, whose hint is the line with `duration=`.
 Starting music or sound fades in with `fade=`, since its `duration` would
 read as how long it plays.
 
@@ -872,7 +872,7 @@ The sample story `prismatix create` makes registers two characters, `shirone` (�
 [show shirone expression=normal position=left x=0 y=0 scale=0.5]
 @shirone
 這裡就是新的背景。
-[move shirone position=right duration=400 wait=true]
+[move shirone right duration=400 wait=true]
 [hide shirone]
 ```
 
@@ -1027,7 +1027,7 @@ one-shot cues are dropped but loops still start.
 ; the knock cuts the door off
 [se knock channel=1]
 ; the rain only, then everything (pool and channels)
-[se.stop channel=2 fade=1s]
+[se.stop channel=2 duration=1s]
 [se.stop]
 ```
 
@@ -1248,12 +1248,24 @@ suffix) and `loop=true|false`; `bgm.stop` and `ambience.stop` take
   queued track now (with `fade=`, cross-fading), and `[bgm.queue.clear]`
   forgets the queue, so the current track loops again.
 - Loop points come from the file: `LOOPSTART` and `LOOPEND` or `LOOPLENGTH`
-  comments (in samples, as RPG Maker and most loop tools write them) in Ogg
-  Vorbis, Opus or FLAC, or the first loop of a WAV `smpl` chunk. The track
-  plays from the start, then repeats from the loop start to the loop end,
-  sample for sample. `loop-start=` and `loop-end=` on the line (`12.5s`,
-  `800ms`, or a whole number of samples) override them; the same works on
-  `[ambience]` and `[bgm.queue]`.
+  comments in Ogg Vorbis, Opus or FLAC, or the first forward loop of a WAV
+  `smpl` chunk. The track plays from the start, then repeats from the loop
+  start to the loop end, sample for sample. `loop-start=` and `loop-end=` on
+  the line (`12.5s`, `800ms`, or a whole number of samples) override them,
+  each on its own; the same works on `[ambience]` and `[bgm.queue]`.
+  `prismatix inspect-audio <file>` prints the points the Player will use.
+  - Comment names ignore case, and `LOOP_START` or `LOOP-START` reads as
+    `LOOPSTART`. A value is a whole number of samples (as RPG Maker and most
+    loop tools write it) or a time `SS.sss`, `MM:SS.sss` or `HH:MM:SS.sss`,
+    turned into samples at the file's rate (Opus counts at 48 kHz). A value
+    that is neither is ignored.
+  - `LOOPEND` wins over `LOOPLENGTH`; `LOOPLENGTH` counts from the file's
+    own `LOOPSTART`. If a comment appears twice, the later one counts.
+  - In a WAV file, the first `smpl` loop of type forward (0) whose end is
+    after its start counts; its end sample is included. Other loop types and
+    later loops are not read.
+  - A start at or past the end of the track becomes 0; an end past the track,
+    or not after the start, becomes the end of the track.
 - MP3 has no loop comments: give the points on the line. MP3 encoders also
   add a little silence at the start and the end, so a whole-file MP3 loop and
   MP3 tracks queued one after another can have a short gap, and sample

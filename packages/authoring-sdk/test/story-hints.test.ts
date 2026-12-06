@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {compileStory, compileStoryProject, createStoryAssetIndex, parseStory} from "../src/index.js";
 import type {AuthoringDiagnostic, CharacterDocument, GameDocument, StoryCompileContext,
-  StoryIndexDocument} from "../src/index.js";
+  StoryIndexDocument, StoryNode} from "../src/index.js";
 
 const yuki: CharacterDocument = {
   format: "PrismatiXCharacter", schemaRevision: 1,
@@ -58,23 +58,84 @@ test("cross-scene targets suggest the scene or label that was meant", () => {
     "Did you mean good? The labels of ending are in ending.pxstory");
 });
 
-test("duration= names the time of every timed command; the older names still work", () => {
+test("duration= names the time of every timed command; time= and a stop's fade= point to it", () => {
   const operation = (source: string) => {
     const result = compileStory(parseStory(source), {documentId: "timing", characters: [yuki]});
     assert.equal(result.valid, true, `${source}: ${JSON.stringify(result.diagnostics)}`);
     return result.runtimeIr!.operations[0]!.arguments;
   };
-  assert.deepEqual(operation("[act yuki nod duration=250ms]\n"), operation("[act yuki nod time=250ms]\n"));
   assert.equal(operation("[act yuki nod duration=250ms]\n").time, "250ms");
-  assert.deepEqual(operation("[hud false duration=1s]\n"), operation("[hud false time=1s]\n"));
   assert.equal(operation("[hud false duration=1s]\n").time, "1s");
   for (const command of ["bgm.stop", "ambience.stop", "se.stop"])
-    assert.deepEqual(operation(`[${command} duration=2s]\n`), operation(`[${command} fade=2s]\n`));
-  const both = compileStory(parseStory("[act yuki nod duration=1s time=2s]\n"),
-    {documentId: "timing", characters: [yuki]});
-  assert.equal(both.valid, false);
-  assert.match(both.diagnostics.find((item) => item.code === "PXSTORY1016")?.message ?? "",
-    /act takes duration= or time=, not both/u);
-  assert.equal(compileStory(parseStory("[bgm.stop duration=1s fade=1s]\n"), {documentId: "timing"}).valid, false);
+    assert.equal(operation(`[${command} duration=2s]\n`).fade, "2s");
+  assert.equal(hint("[act yuki nod time=250ms loop=2]\n", "PXSTORY1017"), "[act yuki nod duration=250ms loop=2]");
+  assert.equal(hint("[hud false time=1s]\n", "PXSTORY1017"), "[hud false duration=1s]");
+  assert.equal(hint("[se.stop channel=2 fade=1s]\n", "PXSTORY1017"), "[se.stop channel=2 duration=1s]");
+  assert.equal(hint("[bgm.stop duration=1s fade=2s]\n", "PXSTORY1017"), "[bgm.stop duration=1s]");
   assert.equal(compileStory(parseStory("[hud false duration=11s]\n"), {documentId: "timing"}).valid, false);
+});
+
+test("spellings from other engines and English point to this language's", () => {
+  assert.equal(hint("[bg street duration=1s transition=false x=5]\n", "PXSTORY1285"),
+    "[bg street duration=1s transition=none x=5]");
+  assert.equal(diagnostics("[bg street transition=false]\n")[0]!.message, "Unknown transition false");
+  assert.equal(hint("[bg street duration=1s rule=iris]\n", "PXSTORY1286"),
+    "[bg street duration=1s transition=wipe rule=iris]");
+  assert.equal(hint("[show yuki smile centre z=2]\n", "PXSTORY1128"), "[show yuki smile center z=2]");
+  assert.equal(hint("[show yuki middle smile]\n", "PXSTORY1128"), "[show yuki center smile]");
+  assert.equal(hint("[move yuki centre ease=inCubic]\n", "PXSTORY1131"), "[move yuki center ease=inCubic]");
+  assert.equal(hint("[move yuki position=right duration=2s]\n", "PXSTORY1017"), "[move yuki right duration=2s]");
+  assert.equal(hint("[bgm theme intro=op volume=80]\n", "PXSTORY1017"),
+    "[bgm op then theme volume=80]: the first track plays once, then the next one loops");
+  // Our own abandoned names get the ordinary error, listing what the command takes.
+  assert.match(hint("[bg street vague=64]\n", "PXSTORY1017") ?? "", /softness=/u);
+  // A macro call missing a value shows the parameter with a placeholder, not a made-up name.
+  assert.equal(hint("[macro greet who:character]\n@%who Hi.\n[endmacro]\n[greet]\n", "PXSTORY1195"),
+    "Write the call as [greet who=…]");
+});
+
+// Every hint that shows the line corrected keeps the arguments it does not
+// correct, exactly as written and in their order.
+test("a hint that rewrites a line keeps every argument it does not correct", () => {
+  const corpus: readonly (readonly [line: string, touched: readonly string[]])[] = [
+    ["[bg street duration=1s transition=false x=5 y=2]", ["transition"]],
+    ["[bg street duration=1s rule=iris zoom=1.2]", ["transition"]],
+    ["[bg street transition=wipe softness=2 x=1]", ["softness"]],
+    ["[bg street transition=dissolve color=#FFFFFF x=3]", ["transition"]],
+    ["[bg street transition=wipe x=3 duration=1s]", ["rule"]],
+    ["[bg street transition=fade color=red x=3]", ["color"]],
+    ["[bg street transition=wipe rule=iris reverse=yes x=4]", ["reverse"]],
+    ["[bg street transition=crossfade duration=2s x=4]", ["transition"]],
+    ["[transition false 1s wait=false]", ["$0"]],
+    ["[transition 1s rule=iris wait=false]", ["$1"]],
+    ["[transition.default crossfade 1s]", ["$0"]],
+    ["[show yuki smile centre z=2 flip=true]", ["$2"]],
+    ["[show yuki smile left transition=cut duration=1s]", ["transition"]],
+    ["[show yuki smile left transition=auto duration=1s]", ["transition"]],
+    ["[hide yuki transition=pixelate duration=1s]", ["transition"]],
+    ["[move yuki centre duration=1s ease=inCubic]", ["$1"]],
+    ["[move yuki position=right duration=2s wait=true]", ["position", "$1"]],
+    ["[act yuki nod time=250ms loop=2]", ["time", "duration"]],
+    ["[hud false time=1s]", ["time", "duration"]],
+    ["[se.stop channel=2 fade=1s]", ["fade", "duration"]],
+    ["[bgm theme intro=op volume=80]", ["intro", "$0", "$1", "$2"]],
+  ];
+  const words = (node: StoryNode) => {
+    let positional = 0;
+    return (node.arguments ?? []).map((argument) => [argument.name ?? `$${positional++}`, argument.raw] as const);
+  };
+  for (const [line, touched] of corpus) {
+    const original = parseStory(`${line}\n`).nodes[0]!;
+    const found = diagnostics(`${line}\n`);
+    const rewriting = found.filter((item) => item.hint?.startsWith(`[${original.name} `) === true);
+    assert.ok(rewriting.length > 0, `${line}: no hint rewrites the line (${JSON.stringify(found)})`);
+    for (const diagnostic of rewriting) {
+      const shown = /^\[[^\]]*\]/u.exec(diagnostic.hint!)![0];
+      const parsed = parseStory(`${shown}\n`);
+      assert.deepEqual(parsed.diagnostics, [], `${line}: the hint ${shown} does not parse`);
+      const kept = words(original).filter(([key]) => !touched.includes(key));
+      const survived = words(parsed.nodes[0]!).filter(([key]) => !touched.includes(key));
+      assert.deepEqual(survived, kept, `${line}: ${diagnostic.code} hint ${shown} lost or moved an argument`);
+    }
+  }
 });

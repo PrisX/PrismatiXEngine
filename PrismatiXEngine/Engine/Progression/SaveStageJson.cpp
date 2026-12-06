@@ -508,13 +508,6 @@ Json StageToJson(const vn::Stage::RuntimeState& state) {
             {"previousBackgroundFraming", PlacementToJson(state.previousBackgroundPlacement)},
             {"backgroundAction", ActionToJson(state.backgroundAction,
                                               state.backgroundActionElapsed)},
-            {"ruleTransition", {{"active", state.ruleActive},
-                                {"oldBackground", state.ruleOldBackground},
-                                {"newBackground", state.ruleNewBackground},
-                                {"mask", state.ruleMask},
-                                {"progress", state.ruleProgress},
-                                {"duration", state.ruleDuration},
-                                {"vague", state.ruleVague}}},
             {"camera", {{"x", state.cameraX}, {"y", state.cameraY}, {"zoom", state.cameraZoom}}},
             {"shake", {{"remaining", state.shakeRemaining}, {"duration", state.shakeDuration},
                         {"amplitude", state.shakeAmplitude}, {"phase", state.shakePhase},
@@ -562,18 +555,10 @@ vn::Stage::RuntimeState StageFromJson(const Json& json) {
             motion->at("awaiting").get<bool>(),
             motion->at("startMarkersPending").get<bool>()};
     }
-    const auto& rule = json.at("ruleTransition");
     const auto& camera = json.at("camera");
     const auto& shake = json.at("shake");
-    if (!rule.is_object() || !camera.is_object() || !shake.is_object())
-        throw std::invalid_argument("stage rule/camera/shake must be objects");
-    state.ruleActive = rule.value("active", false);
-    state.ruleOldBackground = rule.value("oldBackground", std::string{});
-    state.ruleNewBackground = rule.value("newBackground", std::string{});
-    state.ruleMask = rule.value("mask", std::string{});
-    state.ruleProgress = rule.value("progress", 0.0f);
-    state.ruleDuration = rule.value("duration", 0.6f);
-    state.ruleVague = rule.value("vague", 64);
+    if (!camera.is_object() || !shake.is_object())
+        throw std::invalid_argument("stage camera/shake must be objects");
     state.cameraX = camera.value("x", 0.0f); state.cameraY = camera.value("y", 0.0f);
     state.cameraZoom = camera.value("zoom", 1.0f);
     state.shakeRemaining = shake.value("remaining", 0.0f);

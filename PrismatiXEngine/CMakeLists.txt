@@ -276,7 +276,6 @@ if(NOT EMSCRIPTEN)
             "${generated}" PARENT_SCOPE)
     endfunction()
     prismatix_builtin_shader(Compositor compositor)
-    prismatix_builtin_shader(Rule rule)
 endif()
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/SDK/")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Core/SemanticVersion\.cpp$")
@@ -1007,21 +1006,18 @@ if(PRISMATIX_BUILD_WASM_PLAYER)
     target_compile_definitions(PrismatiXRuntimeCore PRIVATE PRISMATIX_WEB_PLAYER=1)
     if(PRISMATIX_WEB_RENDERER STREQUAL "webgpu")
         # The WebGPU renderer runs the desktop Compositor2D path on SDL_GPU. Its
-        # built-in compositor and rule shaders are the Naga WGSL of the native
-        # SPIR-V, rebound for SDL_GPU's WebGPU backend. They are generated and
+        # built-in compositor shader is the Naga WGSL of the native
+        # SPIR-V, rebound for SDL_GPU's WebGPU backend. It is generated and
         # checked by scripts/build-wasm-player.mjs.
         set(PRISMATIX_WEBGPU_SHADER_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/BuiltInWebGpuShaders.generated.cpp")
         file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Shaders/Builtin/webgpu/compositor.frag.wgsl" PRISMATIX_WGSL_COMPOSITOR)
-        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Shaders/Builtin/webgpu/rule.frag.wgsl" PRISMATIX_WGSL_RULE)
         file(CONFIGURE OUTPUT "${PRISMATIX_WEBGPU_SHADER_CPP}" CONTENT [=[
 namespace px::graphics {
 extern const char kBuiltInCompositorWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_COMPOSITOR@)PXWGSL";
-extern const char kBuiltInRuleWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_RULE@)PXWGSL";
 }
 ]=] @ONLY)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-            "${CMAKE_CURRENT_SOURCE_DIR}/Shaders/Builtin/webgpu/compositor.frag.wgsl"
-            "${CMAKE_CURRENT_SOURCE_DIR}/Shaders/Builtin/webgpu/rule.frag.wgsl")
+            "${CMAKE_CURRENT_SOURCE_DIR}/Shaders/Builtin/webgpu/compositor.frag.wgsl")
         target_sources(PrismatiXRuntimeCore PRIVATE "${PRISMATIX_WEBGPU_SHADER_CPP}")
         target_compile_definitions(PrismatiXRuntimeCore PRIVATE PRISMATIX_WEB_WEBGPU=1)
     endif()
@@ -1161,11 +1157,6 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
              COMMAND PrismatiXPreviewWasmNativeCompileTests)
     set_tests_properties(PrismatiX.Preview.WasmEntrypointNativeCompile
                          PROPERTIES LABELS "preview;wasm;compile")
-
-    prismatix_suite_add_test(PrismatiXPreviewContractTests
-        ID PerformancePreview SOURCE Tests/PerformancePreviewContractTests.cpp
-        NAME PrismatiX.Preview.PerformanceContract
-        LABELS "preview;wasm;performance;contract")
 
     prismatix_suite_add_test(PrismatiXPreviewContractTests
         ID LocalizationPreview SOURCE Tests/LocalizationPreviewContractTests.cpp
@@ -1725,6 +1716,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID TextTextureCache SOURCE Tests/Unit/Graphics/TextTextureCacheTests.cpp
         NAME PrismatiX.Unit.Graphics.TextTextureCache LABELS "unit;graphics;text")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID RuleMaskCache SOURCE Tests/Unit/Graphics/RuleMaskCacheTests.cpp
+        NAME PrismatiX.Unit.Graphics.RuleMaskCache LABELS "unit;transition")
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID PlayerBootSplash SOURCE Tests/Integration/PlayerBootSplashIntegrationTests.cpp
         NAME PrismatiX.Integration.Player.BootSplash LABELS "integration;runtime;splash")

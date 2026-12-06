@@ -120,12 +120,10 @@ vn::Value RuntimeValueFromJson(const Json& json, int depth);
 Json VMStateToJson(const vn::VMRuntimeState& state) {
     Json callStack = Json::array();
     for (const auto& frame : state.callStack) {
-        Json saved = {{"script", frame.script}, {"pc", frame.pc}};
         // The [call] it returns after, by stable identity (relocated on load).
-        if (!frame.callSourceId.empty()) {
-            saved["callSourceId"] = frame.callSourceId;
-            saved["callOperationId"] = frame.callOperationId;
-        }
+        Json saved = {{"script", frame.script}, {"pc", frame.pc},
+                      {"callSourceId", frame.callSourceId},
+                      {"callOperationId", frame.callOperationId}};
         // A Story subroutine's locals and where its result goes; only a
         // [call] with parameters or a result writes them.
         if (!frame.locals.empty()) {
@@ -216,6 +214,8 @@ vn::VMRuntimeState VMStateFromJson(const Json& json) {
         vn::VMCallFrameState restored{frame.value("script", std::string{}), IntegerField<int>(frame, "pc")};
         restored.callSourceId = frame.value("callSourceId", std::string{});
         restored.callOperationId = frame.value("callOperationId", std::string{});
+        if (restored.callSourceId.empty())
+            throw std::invalid_argument("VM call frame does not name its [call]");
         if (const auto locals = frame.find("locals"); locals != frame.end()) {
             if (!locals->is_object() || locals->size() > kMaxSaveCollectionItems)
                 throw std::invalid_argument("VM call frame locals must be a bounded object");
@@ -416,7 +416,6 @@ Json TimelinesToJson(const std::vector<animation::PlaybackState>& timelines) {
                           {"position", state.position},
                           {"speed", state.speed},
                           {"loopIteration", state.loopIteration},
-                          {"playing", state.playing},
                           {"awaiting", state.awaiting},
                           {"status", status},
                           {"errors", std::move(errors)}});
@@ -440,11 +439,11 @@ std::vector<animation::PlaybackState> TimelinesFromJson(const Json& json) {
         state.position = value.value("position", 0.0f);
         state.speed = value.value("speed", 1.0f);
         state.loopIteration = value.value("loopIteration", std::uint64_t{0});
-        state.playing = value.value("playing", false);
         state.awaiting = value.value("awaiting", false);
-        const std::string status = value.value(
-            "status", state.playing ? std::string("playing")
-                                      : std::string("completed"));
+        const auto statusField = value.find("status");
+        if (statusField == value.end() || !statusField->is_string())
+            throw std::invalid_argument("timeline status is missing");
+        const auto& status = statusField->get_ref<const std::string&>();
         if (status == "playing") state.status = animation::PlaybackStatus::Playing;
         else if (status == "paused") state.status = animation::PlaybackStatus::Paused;
         else if (status == "completed") state.status = animation::PlaybackStatus::Completed;
@@ -1020,24 +1019,24 @@ std::vector<vn::BacklogEntry> BacklogFromJson(const Json& arr) {
     std::vector<vn::BacklogEntry> out;
     if (!arr.is_array()) return out;
     for (const auto& j : arr) {
+        if (!j.is_object() || !j.contains("sequence"))
+            throw std::invalid_argument("backlog entry has no sequence");
         out.push_back(vn::BacklogEntry{ j.value("speaker", std::string{}),
                                         j.value("text", std::string{}),
                                         j.value("voice", std::string{}),
                                         j.value("choice", false),
                                         j.value("sourceId", std::string{}),
                                         j.value("operationId", std::string{}),
-                                        j.value("sequence", std::uint64_t{0}),
+                                        IntegerField<std::uint64_t>(j, "sequence"),
                                         j.value("continues", false) });
     }
     return out;
 }
 }
 
-void SaveSystem::Configure(const std::string& directory, const crypto::Key* key,
-                           const std::span<const crypto::Key> fallbackKeys) {
+void SaveSystem::Configure(const std::string& directory, const crypto::Key* key) {
     m_dir = directory;
     m_encrypt = key != nullptr;
-    m_fallbackKeys.assign(fallbackKeys.begin(), fallbackKeys.end());
     if (key) {
         m_key = *key;
     }
@@ -1055,7 +1054,7 @@ bool SaveSystem::Save(int slot, const SaveSnapshot& s) {
     ReplacedFile replaced = ReplacedFile::Check;
     if (std::filesystem::exists(PathFromUtf8(path))) {
         auto existing = LoadJsonWithFallback(
-            path, m_encrypt ? &m_key : nullptr, m_fallbackKeys);
+            path, m_encrypt ? &m_key : nullptr);
         if (!existing.Loaded() ||
             !ParseSaveEnvelope(existing.value->dump(), path)) {
             SaveLoadError(
@@ -1065,9 +1064,8 @@ bool SaveSystem::Save(int slot, const SaveSnapshot& s) {
         }
         // A damaged file whose previous generation read is backed up by the
         // write itself.
-        if (existing.previousGeneration) replaced = ReplacedFile::Unreadable;
-        else if (existing.UsedFallback() && !BackupPersistenceFile(path)) return false;
-        else replaced = ReplacedFile::Readable;
+        replaced = existing.previousGeneration ? ReplacedFile::Unreadable
+                                               : ReplacedFile::Readable;
     }
     const auto text = SerializeSaveEnvelope(s, path);
     return text && SaveJsonText(path, *text, m_encrypt ? &m_key : nullptr, replaced);
@@ -1102,7 +1100,6 @@ std::optional<std::string> SerializeSaveEnvelope(const SaveSnapshot& s,
     state["bgmPath"] = s.bgmPath;
     state["stage"] = StageToJson(s.stage);
     state["audio"] = AudioToJson(s.audio);
-    state["variables"] = s.variables;
     Json typedVariables = Json::object();
     for (const auto& [name, value] : s.typedVariables)
         typedVariables[name] = RuntimeValueToJson(value, 0);
@@ -1201,13 +1198,6 @@ std::optional<SaveSnapshot> ParseSaveEnvelope(
         }
         s.skipDisabled = payload.value("skipDisabled", false);
         s.nvlLines = BacklogFromJson(payload.value("nvlLines", Json::array()));
-        if (payload.contains("variables")) {
-            if(!payload["variables"].is_object()){SaveLoadError(path,"Save variables field must be an object");return std::nullopt;}
-            for (auto it = payload["variables"].begin(); it != payload["variables"].end(); ++it) {
-                if(!it.value().is_number_integer()){SaveLoadError(path,"Save variable values must be integers",it.key());return std::nullopt;}
-                s.variables[it.key()] = IntegerField<int>(payload["variables"], it.key().c_str());
-            }
-        }
         if (!payload.contains("values") || !payload["values"].is_object() ||
             payload["values"].size() > kMaxSaveCollectionItems) {
             SaveLoadError(path, "Save values field must be a bounded object");
@@ -1218,7 +1208,7 @@ std::optional<SaveSnapshot> ParseSaveEnvelope(
         if (!payload.contains("vm") || !payload.contains("dialogue") || !payload.contains("routes") ||
             !payload.contains("timelines") || !payload.contains("animationClips") || !payload.contains("stage") || !payload.contains("audio") ||
             !payload.contains("scriptPending") || !payload.contains("scriptActions") ||
-            (!payload.contains("ui") && !payload.contains("behavior"))) {
+            !payload.contains("ui")) {
             SaveLoadError(path, "Save is missing exact runtime state");
             return std::nullopt;
         }
@@ -1233,8 +1223,7 @@ std::optional<SaveSnapshot> ParseSaveEnvelope(
         s.scriptActions = ScriptActionsFromJson(payload["scriptActions"]);
         s.extensionState = ExtensionStateFromJson(
             payload.value("extensionState", Json::array()));
-        if(payload.contains("ui"))s.ui=UIRuntimeStateFromJson(payload["ui"]);
-        else s.ui.behavior=BehaviorStateFromJson(payload["behavior"]);
+        s.ui = UIRuntimeStateFromJson(payload["ui"]);
         s.backlog = BacklogFromJson(payload.value("backlog", Json::array()));
         s.timestamp = IntegerField<std::uint64_t>(payload, "timestamp");
         s.playtimeMs = IntegerField<std::uint64_t>(payload, "playtimeMs");
@@ -1255,7 +1244,7 @@ std::optional<SaveSnapshot> ParseSaveEnvelope(
 
 std::optional<SaveSnapshot> SaveSystem::Load(int slot) const {
     auto loaded = LoadJsonWithFallback(
-        SlotPath(slot), m_encrypt ? &m_key : nullptr, m_fallbackKeys);
+        SlotPath(slot), m_encrypt ? &m_key : nullptr);
     if (!loaded.Loaded()) return std::nullopt;
     auto snapshot = ParseSaveEnvelope(loaded.value->dump(), SlotPath(slot));
     if (snapshot) snapshot->fromPreviousGeneration = loaded.previousGeneration;
@@ -1265,7 +1254,7 @@ std::optional<SaveSnapshot> SaveSystem::Load(int slot) const {
 SlotInfo SaveSystem::Peek(int slot) const {
     SlotInfo info;
     auto loaded = LoadJsonWithFallback(
-        SlotPath(slot), m_encrypt ? &m_key : nullptr, m_fallbackKeys);
+        SlotPath(slot), m_encrypt ? &m_key : nullptr);
     if (!loaded.Loaded()) {
         return info;
     }
@@ -1328,7 +1317,7 @@ bool SaveSystem::Delete(int slot) {
 bool SaveSystem::Copy(const int from, const int to) {
     if (from == to) return false;
     const std::string source = SlotPath(from);
-    auto loaded = LoadJsonWithFallback(source, m_encrypt ? &m_key : nullptr, m_fallbackKeys);
+    auto loaded = LoadJsonWithFallback(source, m_encrypt ? &m_key : nullptr);
     if (!loaded.Loaded() || !ParseSaveEnvelope(loaded.value->dump(), source)) return false;
     if (!SaveJson(SlotPath(to), *loaded.value, m_encrypt ? &m_key : nullptr)) {
         SaveLoadError(SlotPath(to), "Could not copy the save");
@@ -1409,12 +1398,10 @@ bool SaveSystem::Move(const int from, const int to) {
 // Edits the envelope itself, so no other field passes through a reload.
 bool SaveSystem::SetComment(const int slot, const std::string& comment) {
     const std::string path = SlotPath(slot);
-    auto loaded = LoadJsonWithFallback(path, m_encrypt ? &m_key : nullptr, m_fallbackKeys);
+    auto loaded = LoadJsonWithFallback(path, m_encrypt ? &m_key : nullptr);
     if (!loaded.Loaded() || !ParseSaveEnvelope(loaded.value->dump(), path)) return false;
     const ReplacedFile replaced =
         loaded.previousGeneration ? ReplacedFile::Unreadable : ReplacedFile::Readable;
-    if (!loaded.previousGeneration && loaded.UsedFallback() && !BackupPersistenceFile(path))
-        return false;
     Json j = std::move(*loaded.value);
     if (comment.empty()) j["state"].erase("comment");
     else j["state"]["comment"] = comment;

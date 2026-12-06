@@ -15,6 +15,23 @@ The packages always carry the same version and pin each other exactly.
 
 ### Added
 
+- `prismatix inspect-audio <file> [--loop-start] [--loop-end] [--json]` and the
+  Authoring SDK's `readAudioLoopPoints`: the loop points the Player uses for a
+  music file (comments in Ogg Vorbis, Opus and FLAC, a WAV's first forward
+  `smpl` loop, the Story's overrides, the same range checks).
+- The Authoring SDK's `arrangeStoryStage`, `storyStagePositionX`,
+  `storyStageMoveX` and `storyEase`: where the Player puts characters
+  (StagePlacement.cpp), for editors that draw a scene.
+- `prismatix ui compile --json` reports `documentIdentity` (the id, and
+  whether it is an authored UUID or derived from `id`, `stableId`, `key` or
+  the path and name), the `typescript` version, `typeChecked` and
+  `evaluated`; `--typecheck-only` checks a screen without running it and
+  `--no-typecheck` runs it without the check. A CLI process keeps a standby
+  screen evaluator started, so an editor's next compile skips starting one;
+  each screen still runs in a process of its own.
+- `storyLineWith` in the Authoring SDK: a hint that shows a corrected Story
+  line changes only what is wrong and keeps every other argument as written.
+
 - Transitions: `dissolve`, `fade` through a colour (`color=`, `hold=`),
   `slide-` and `push-left/right/up/down`, `wipe-left/right/up/down`, `wipe`
   through a rule image (`rule=`, `softness=`, `reverse=`), `pixellate` and
@@ -738,6 +755,20 @@ The packages always carry the same version and pin each other exactly.
 
 ### Changed
 
+- One spelling each in Story: `[move kei right]` (not `position=`);
+  `duration=` on `[act]`, `[hud]` and the stops (not `time=` or `fade=`); the
+  numbers 1, 2 and 3 are no longer suggested as positions. `centre`,
+  `middle`, `transition=false`, `intro=`, `time=` and a stop's `fade=` are
+  errors whose hint is the line as this language writes it; `vague=` is an
+  ordinary unknown argument whose hint lists what the command takes.
+- A background's own dissolve runs on real elapsed time, as whole-screen
+  transitions do; rule masks of wipes are cached by rule, size and
+  direction (four, at most 48 MiB). QA's `musicPhase` reports `single` for a
+  track that plays once.
+- Distribution transcoding keeps every file with loop points the Player
+  reads, also FLAC whose comments follow a picture and `LOOP_START`-style
+  names.
+
 - A whole-screen transition (and the fade into the game after a jump or a
   load) starts once every new picture is decoded and uploaded, showing the
   frame before the change until then, and advances on real time: a slow
@@ -994,45 +1025,65 @@ The packages always carry the same version and pin each other exactly.
 
 ### Removed
 
+Nothing has been released, so nothing removed here is kept for compatibility:
+a removed name, option, command or format is unknown, not "was removed".
+
 - `vague=` (use `softness=`, 0–1), `rule=` on `[bg]` without
   `transition=wipe`, and `[bgm intro=]` (write `[bgm intro then loop]`). The
   importers no longer generate rule images.
-- `prismatix create-patch` and `apply-patch`, the whole-file update bundle:
-  both fail with "was removed; use create-overlay" in this release line.
-- Overlay update chains: `create-overlay --updates-dir` and
-  `verify-overlay --updates-dir` fail with "was removed" (an optional pack
-  names the update it sits on with `--update`).
-- `--previous-package` on `build`, `run`, `release` and `pack` (fails with
-  "was removed"): saves no longer need it, and packing into the previous
-  release's `--output` still reuses its unchanged archives.
+- `prismatix create-patch` and `apply-patch`, the whole-file update bundle
+  (use `create-overlay`), and overlay update chains (`create-overlay` and
+  `verify-overlay --updates-dir`; an optional pack names the update it sits on
+  with `--update`).
+- `--previous-package` on `build`, `run`, `release` and `pack`: saves do not
+  need it, and packing into the previous release's `--output` reuses its
+  unchanged archives. `prismatix dev --smoke` (use `--once`), `prismatix build
+  --distribution` (a distribution is the default), `prismatix ids --inline`,
+  `--prefix` and `--external` (identities are always kept in `.pxids.json`
+  maps), and the `prismatix play` alias of `prismatix run`.
+- `prismatix inspect-save --secret` and the Player's `--inspect-save
+  --secret`, with the engine's read-only fallback persistence keys: a save,
+  settings or profile file opens with its game's key or not at all.
 - `persistence.compatibleSaveFingerprints` and `legacyReaders` in the package
-  manifest (0.1.0 manifests that list them still parse), `saveLineage` in the
-  Packager request, and the `legacy-archive-v1` / `legacy-fingerprint-v1` save
-  key readers, which 0.1.0 never wrote. A package manifest now needs its
-  `persistence` section.
-
+  manifest, `saveLineage` in the Packager request, and the
+  `legacy-archive-v1` / `legacy-fingerprint-v1` save key readers. A package
+  manifest needs its `persistence` section.
+- The PDX4 archive reader (the Packager writes PDX5 only), and overlays on a
+  distribution without `Package/runtime-identity.json`.
+- Save fields from earlier builds: a save needs timeline `status`, `ui`,
+  backlog `sequence` and call-frame `callSourceId`; the integer `variables`
+  view is no longer written beside `values`.
+- The `.pxperformance` preview format, PreviewHost `seekPerformance`, the WASM
+  preview's `seek` control and the `performance` apply payload.
+- `SetBackgroundRule` / `ctx.stage.backgroundRule` and its `vague`: extensions
+  use `SetBackgroundWipe` / `ctx.stage.backgroundWipe` with `softness`, the
+  same whole-screen wipe as `[bg transition=wipe]`. The `rule-dissolve` screen
+  effect and preset are gone.
+- `player.titleBgmAfter` (use `player.titleBgm` rules), `player.choiceLayout`
+  (`choiceLayout` on the HUD's `ItemsPlaced`) and `player.dockArea` (a
+  `DockArea` control); the per-slot `saveLoad.slotN.*` data and `SlotNButton`
+  controls (use the `saveLoad.slots` list in a GridView named `Slots`); the
+  `ChapterGlyph*` HUD controls (use `ChapterNumber`).
+- The `Enter` key name (write `Return`; validation suggests it), the
+  `name_expr.png` character picture fallback (an expression missing from the
+  catalog is error PXVN6101), the route transition's `duration` alias of
+  `durationSeconds`, bare-UUID resource references (write `asset:<uuid>`),
+  and the `PrismatiXPackageRetention/1` record (one record format remains).
 - The installable CMake SDK, which no release published: the
   `PrismatiXSDK` install component (headers, `PrismatiXSDKConfig.cmake`,
   `PrismatiXSDKManifest.json`), `finalize-sdk-manifest.ps1`, the installed-SDK
-  consumer test and its CI job. `cmake --install` still installs the
+  consumer test and its CI job. `cmake --install` installs the
   `PrismatiXRuntime` and `PrismatiXQA` components. Also removed:
   `Contracts/contracts.lock.json` and the Authoring SDK's `contractHashes`
   export, which only a format test read; `scripts/build-wasm-preview.ps1` and
   `finalize-wasm-preview-manifest.ps1` (use `pnpm run build:wasm-preview`).
   `ScriptHost` and the Preview session are concrete classes instead of
   interfaces with one implementation each.
-- `prismatix dev --smoke` (use `--once`) and `prismatix build --distribution`
-  (a distribution is already the default). Each now fails with a message that
-  names what to use instead.
-- Code from before 0.1.0, which no released project uses: the packaged
-  Player's one-time import of saves from a `Save` folder beside it (a `Save`
-  entry in the folder the Player starts from that was not a folder stopped
-  the game from starting), `prismatix ids --inline` and `--prefix` (they now
-  fail with "was removed"; identities are always kept in `.pxids.json` maps),
-  the Authoring SDK's `legacyLabelSourceIds` import option, and the engine's
-  typed-document readers that only migration tests still called
-  (`TypedDocument`, `AssetRegistry`, `UISceneLoader`, `UIResourceResolver`,
-  `GameCatalog::LoadLegacy*`).
+- The packaged Player's one-time import of saves from a `Save` folder beside
+  it, the Authoring SDK's `legacyLabelSourceIds` import option, and the
+  engine's typed-document readers that only tests called (`TypedDocument`,
+  `AssetRegistry`, `UISceneLoader`, `UIResourceResolver`,
+  `GameCatalog::LoadLegacy*`, the typed `Game.pxres` reader).
 
 ### Fixed
 

@@ -128,8 +128,9 @@ bool WriteVersionOne(px::test::Suite& suite,
     suite.Require(saves.Save(7, snapshot),
                   "version-one package writes an encrypted slot");
 
+    // Another game's key: this game's key never opens what it wrote.
     const auto wrongKey =
-        px::progress::DeriveLegacyPersistenceKey("deliberately-wrong-key");
+        px::progress::DeriveGameDataPersistenceKey("deliberately-wrong-game");
     px::progress::GlobalProfile protectedProfile;
     protectedProfile.MarkSeen("must-survive-upgrade-failure");
     suite.Require(px::progress::SaveGlobalProfile(
@@ -150,15 +151,14 @@ bool VerifyVersionTwo(px::test::Suite& suite,
                   "version-two package declares the fixture migration");
     const auto key = px::progress::DeriveGameDataPersistenceKey(
         manifest.persistenceDataId);
-    // Every release keys saves by the game ID: no older key is needed.
-    const std::vector<px::crypto::Key> fallbackKeys;
+    // Every release keys saves by the game ID, so this one reads the last.
     const auto saveRoot = release / "Save";
 
     px::progress::GlobalProfile profile;
     suite.Require(
         px::progress::LoadGlobalProfileWithFallback(
-            profile, (saveRoot / "profile.dat").string(), &key,
-            fallbackKeys) == px::progress::PersistLoadStatus::Loaded &&
+            profile, (saveRoot / "profile.dat").string(), &key) ==
+                px::progress::PersistLoadStatus::Loaded &&
             profile.HasSeen("main.long.page.520") &&
             profile.HasChoiceSeen("main.choice.long") &&
             profile.CGUnlocked("evening-ending") &&
@@ -172,15 +172,14 @@ bool VerifyVersionTwo(px::test::Suite& suite,
 
     px::progress::GameSettings settings;
     suite.Require(
-        settings.LoadWithFallback((saveRoot / "config.dat").string(), &key,
-                                  fallbackKeys) ==
+        settings.LoadWithFallback((saveRoot / "config.dat").string(), &key) ==
                 px::progress::PersistLoadStatus::Loaded &&
             settings.language == "ja-JP" && settings.textSpeedMs == 17 &&
             settings.autoWaitMs == 925 && settings.reducedMotion,
         "version-two reads version-one config unchanged");
 
     px::progress::SaveSystem saves;
-    saves.Configure(saveRoot.string(), &key, fallbackKeys);
+    saves.Configure(saveRoot.string(), &key);
     const auto loaded = saves.Load(7);
     suite.Require(loaded.has_value() &&
                       loaded->contentVersion == "journey-v1" &&
@@ -246,10 +245,10 @@ bool VerifyVersionTwo(px::test::Suite& suite,
     replacement.MarkSeen("replacement-must-not-win");
     suite.Expect(
         px::progress::LoadGlobalProfileWithFallback(
-            replacement, protectedPath.string(), &key, fallbackKeys) ==
+            replacement, protectedPath.string(), &key) ==
                 px::progress::PersistLoadStatus::Failed &&
             !px::progress::SaveGlobalProfilePreservingExisting(
-                replacement, protectedPath.string(), &key, fallbackKeys) &&
+                replacement, protectedPath.string(), &key) &&
             Read(protectedPath) == protectedBytes,
         "wrong-key user data remains byte-identical after the failed V2 read");
     return true;

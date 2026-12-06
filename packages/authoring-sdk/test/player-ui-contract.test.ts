@@ -157,7 +157,7 @@ test("save management, settings preview and the SlotComment field are published 
     jsx(Text, {name: "Picking", text: "", position: [0, 0], size: [100, 20],
       bind: {visible: "saveLoad.pending.visible", text: "saveLoad.pending.slot"}}),
     jsx(Text, {name: "Editing", text: "", position: [0, 30], size: [100, 20],
-      bind: {visible: "saveLoad.comment.visible", text: "saveLoad.slot3.comment"}}),
+      bind: {visible: "saveLoad.comment.visible", text: "saveLoad.comment.slot"}}),
     jsx(Text, {name: "Sample", text: "", position: [0, 300], size: [100, 20],
       bind: {visible: "settings.previewWaiting", text: "settings.preview"}}),
     jsx(ItemsGrid, {name: "Slots", position: [0, 60], size: [400, 200],

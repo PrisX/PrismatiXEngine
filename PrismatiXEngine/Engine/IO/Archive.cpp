@@ -22,17 +22,14 @@ namespace px::io {
 
 namespace {
 
-constexpr char kMagicV4[4] = { 'P', 'D', 'X', '4' };
-constexpr char kMagicV5[4] = { 'P', 'D', 'X', '5' };
-constexpr std::uint32_t kVersionV4 = 4;
-constexpr std::uint32_t kVersionV5 = 5;
+constexpr char kMagic[4] = { 'P', 'D', 'X', '5' };
+constexpr std::uint32_t kVersion = 5;
 constexpr std::size_t kHeaderSize = 28;
 constexpr std::uint8_t kEntryEncrypted = 0x01;
 constexpr std::uint8_t kEntryCompressed = 0x02;
 constexpr std::uint8_t kEntryChunkedEncrypted = 0x04;
 constexpr std::uint32_t kFlagEncrypted = 0x01;
-constexpr char kIndexSaltV4[] = "__pdx4_index__";
-constexpr char kIndexSaltV5[] = "__pdx5_index__";
+constexpr char kIndexSalt[] = "__pdx5_index__";
 constexpr std::uint32_t kStreamingChunkSize = 256u * 1024u;
 constexpr std::uint64_t kAeadRecordOverhead = 12u + 16u;
 constexpr std::uint32_t kMaxEntries = 1'000'000;
@@ -627,9 +624,7 @@ bool Archive::Open(std::shared_ptr<const FileSource> source,
 
     std::uint8_t header[kHeaderSize];
     const bool headerRead = ReadExact(*in, header, kHeaderSize);
-    const bool magicV4 = headerRead && std::memcmp(header, kMagicV4, 4) == 0;
-    const bool magicV5 = headerRead && std::memcmp(header, kMagicV5, 4) == 0;
-    if (!headerRead || (!magicV4 && !magicV5)) {
+    if (!headerRead || std::memcmp(header, kMagic, 4) != 0) {
         PX_LOG_ERROR("Archive::Open bad magic in '{}'", path);
         return false;
     }
@@ -638,9 +633,7 @@ bool Archive::Open(std::shared_ptr<const FileSource> source,
     const std::uint32_t flags = c.U32();
     const std::uint64_t indexOffset = c.U64();
     const std::uint64_t indexStored = c.U64();
-    if ((version != kVersionV4 && version != kVersionV5) ||
-        (version == kVersionV4) != magicV4 ||
-        (version == kVersionV5) != magicV5) {
+    if (version != kVersion) {
         PX_LOG_ERROR("Archive::Open unsupported version {} in '{}'", version, path);
         return false;
     }
@@ -652,7 +645,6 @@ bool Archive::Open(std::shared_ptr<const FileSource> source,
         return false;
     }
 
-    m_version = version;
     m_encrypted = (flags & kFlagEncrypted) != 0;
     if (m_encrypted) {
         if (!key) {
@@ -669,10 +661,8 @@ bool Archive::Open(std::shared_ptr<const FileSource> source,
         return false;
     }
     if (m_encrypted) {
-        const std::string_view indexSalt =
-            version == kVersionV5 ? kIndexSaltV5 : kIndexSaltV4;
         indexBlob = crypto::Decrypt(indexBlob, m_key,
-                                    crypto::DeriveIv(indexSalt));
+                                    crypto::DeriveIv(kIndexSalt));
         if (indexBlob.empty()) {
             PX_LOG_ERROR("Archive::Open index decrypt failed (wrong key?) for '{}'", path);
             return false;
@@ -705,10 +695,8 @@ bool Archive::Open(std::shared_ptr<const FileSource> source,
         e.storedSize = ic.U64();
         e.crc = ic.U32();
         e.flags = *ic.p++;
-        const std::uint8_t allowedFlags =
-            version == kVersionV5
-                ? kEntryEncrypted | kEntryCompressed | kEntryChunkedEncrypted
-                : kEntryEncrypted | kEntryCompressed;
+        constexpr std::uint8_t allowedFlags =
+            kEntryEncrypted | kEntryCompressed | kEntryChunkedEncrypted;
         if ((e.flags & kEntryChunkedEncrypted) != 0) {
             if (!ic.Ok(8)) return false;
             e.chunkSize = ic.U32();
@@ -719,7 +707,7 @@ bool Archive::Open(std::shared_ptr<const FileSource> source,
                 (e.rawSize + e.chunkSize - 1u) / e.chunkSize;
         const bool validChunking =
             (e.flags & kEntryChunkedEncrypted) == 0 ||
-            (version == kVersionV5 && (e.flags & kEntryEncrypted) != 0 &&
+            ((e.flags & kEntryEncrypted) != 0 &&
              (e.flags & kEntryCompressed) == 0 &&
              e.chunkSize == kStreamingChunkSize && e.rawSize > 0 &&
              e.chunkCount == expectedChunkCount && e.chunkCount > 0 &&
@@ -762,7 +750,6 @@ bool Archive::Open(std::shared_ptr<const FileSource> source,
 void Archive::Close() {
     m_open = false;
     m_encrypted = false;
-    m_version = 0;
     m_entries.clear();
     m_index.clear();
     m_path.clear();
@@ -828,7 +815,7 @@ std::unique_ptr<SeekableReadStream> Archive::OpenStreamImpl(
         return {};
     }
 
-    // Legacy whole-entry AES-GCM still needs a whole-entry transform.
+    // Whole-entry AES-GCM (not chunked) needs a whole-entry transform.
     auto bytes = Read(path);
     if (!bytes) return {};
     return std::make_unique<MemoryReadStream>(std::move(*bytes));
@@ -966,7 +953,7 @@ bool ArchiveWriter::Write(const std::string& outPath) const {
     }
 
     if (m_encrypt) {
-        index = crypto::Encrypt(index, m_key, crypto::DeriveIv(kIndexSaltV5));
+        index = crypto::Encrypt(index, m_key, crypto::DeriveIv(kIndexSalt));
     }
     if (index.empty() || index.size() > kMaxIndexSize) {
         PX_LOG_ERROR("ArchiveWriter::Write index is too large for '{}'", outPath);
@@ -976,8 +963,8 @@ bool ArchiveWriter::Write(const std::string& outPath) const {
     const std::uint64_t indexOffset = kHeaderSize + data.size();
 
     Bytes header;
-    header.insert(header.end(), kMagicV5, kMagicV5 + 4);
-    PutU32(header, kVersionV5);
+    header.insert(header.end(), kMagic, kMagic + 4);
+    PutU32(header, kVersion);
     PutU32(header, m_encrypt ? kFlagEncrypted : 0u);
     PutU64(header, indexOffset);
     PutU64(header, index.size());
@@ -1260,8 +1247,8 @@ bool ArchiveStreamWriter::Write(const std::string& outPath,
                  static_cast<std::streamsize>(index.size()));
     if (!output) return fail("cannot write archive index", outPath);
     Bytes header;
-    header.insert(header.end(), kMagicV5, kMagicV5 + 4);
-    PutU32(header, kVersionV5);
+    header.insert(header.end(), kMagic, kMagic + 4);
+    PutU32(header, kVersion);
     PutU32(header, 0);
     PutU64(header, indexOffset);
     PutU64(header, index.size());

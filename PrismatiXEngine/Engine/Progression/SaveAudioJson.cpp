@@ -13,7 +13,7 @@ Json AudioTrackToJson(const audio::AudioEngine::TrackState& state) {
     Json json = {{"path", state.path}, {"loop", state.loop}, {"playing", state.playing},
                  {"playbackFrame", state.playbackFrame}, {"paused", state.paused},
                  {"handle", state.handle}};
-    // Older saves never carry a cue level; leave the common case unchanged.
+    // A cue at its full level writes no gain.
     if (state.gain != 1.0f) json["gain"] = state.gain;
     return json;
 }
@@ -43,10 +43,8 @@ void LoopPointsFromJson(const Json& json, audio::AudioEngine::MusicCue& cue) {
 }  // namespace
 
 Json AudioToJson(const audio::AudioEngine::RuntimeState& state) {
-    // "pendingMusicLoop" is retired (musicQueue holds what follows the music)
-    // and always empty; this format revision writes it, and readers ignore it.
     Json json = {{"music", AudioTrackToJson(state.music)}, {"voice", AudioTrackToJson(state.voice)},
-            {"ambience", AudioTrackToJson(state.ambience)}, {"pendingMusicLoop", ""},
+            {"ambience", AudioTrackToJson(state.ambience)},
             {"mainVolume", state.mainVolume},
             {"musicVolume", state.musicVolume}, {"voiceVolume", state.voiceVolume},
             {"sfxVolume", state.sfxVolume}, {"ambienceVolume", state.ambienceVolume}};

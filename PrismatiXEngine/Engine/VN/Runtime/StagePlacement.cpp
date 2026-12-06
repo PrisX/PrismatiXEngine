@@ -163,7 +163,6 @@ std::vector<Stage::ActorView> Stage::ActorViews() const {
 }
 
 void Stage::FinishFades() {
-    if (m_ruleState.active) EndRuleTransition();
     if (m_bgFade < 1.0f) {
         m_bgFade = 1.0f;
         m_prevBgPath.clear();

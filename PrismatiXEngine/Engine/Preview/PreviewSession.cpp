@@ -416,14 +416,15 @@ sdk::PreviewCommandResult PreviewSession::Resize(const int width, const int heig
 }
 
 sdk::PreviewCommandResult PreviewSession::Tick(const std::uint64_t nowMs,
-                               const float deltaSeconds) {
+                               const float deltaSeconds, const float realDeltaSeconds) {
     BeginCommand();
-    if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f)
+    if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f ||
+        !std::isfinite(realDeltaSeconds) || realDeltaSeconds < 0.0f)
         return Failure(sdk::PreviewSessionStatus::InvalidArgument,
                        "PXPREVIEW1501",
                        "Preview tick delta must be finite and non-negative.");
     if (m_runtime.VM().State() != vn::VMState::Paused)
-        m_runtime.Update(nowMs, deltaSeconds);
+        m_runtime.Update(nowMs, deltaSeconds, realDeltaSeconds);
     if (m_safetyBlocked)
         return FailureFromDiagnostics(
             sdk::PreviewSessionStatus::UnsafeOperation);
@@ -447,7 +448,7 @@ sdk::PreviewSessionState PreviewSession::State() const {
     result.checkpointCount = m_checkpoints.size();
     for (const auto& playback : m_runtime.Timeline().CaptureState())
         result.timelines.push_back({playback.handle, playback.position,
-                                    playback.playing});
+                                    playback.Active()});
     return result;
 }
 

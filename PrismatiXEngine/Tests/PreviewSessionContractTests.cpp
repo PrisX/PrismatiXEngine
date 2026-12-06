@@ -350,7 +350,8 @@ int main() {
                              std::vector<int>{SDL_SCANCODE_F2} &&
                          px::Input::KeyName(SDL_SCANCODE_F2) == "F2" &&
                          px::Input::KeyCode("F2") == SDL_SCANCODE_F2 &&
-                         px::Input::KeyCode("Enter") == SDL_SCANCODE_RETURN,
+                         px::Input::KeyCode("Return") == SDL_SCANCODE_RETURN &&
+                         !px::Input::KeyCode("Enter"),
                      "successful rebind replaces, rather than appends, the keyboard shortcut");
         input.NewFrame();
         input.InjectKeyPress(SDL_SCANCODE_X);

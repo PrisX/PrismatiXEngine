@@ -27,7 +27,7 @@ function table(rows: readonly (readonly [string, string])[], paint: (text: strin
 }
 
 function commandLabel(command: CommandSpec): string {
-  return [command.name, ...command.aliases ?? []].join(", ");
+  return command.name;
 }
 
 /** `prismatix --help`: the commands by group, the usual ones first. */
@@ -118,7 +118,6 @@ export function optionDescription(option: OptionSpec, rules: readonly Rule[]): s
 export function commandHelp(command: CommandSpec, paint: Style = plain): string {
   const rules = command.rules ?? [];
   const lines = [`${paint.bold(`prismatix ${command.name}`)}: ${command.summary}`];
-  if (command.aliases?.length) lines.push(paint.dim(`Also: ${command.aliases.map((alias) => `prismatix ${alias}`).join(", ")}`));
   if (command.whenToUse !== undefined) lines.push(`${paint.bold("Use it when")} ${command.whenToUse}`);
   lines.push("", paint.bold("Usage"), ...command.usage.map((line) => `  ${line}`));
   if (command.description?.length) lines.push("", ...command.description.map((line) => line === "" ? "" : `  ${line}`));

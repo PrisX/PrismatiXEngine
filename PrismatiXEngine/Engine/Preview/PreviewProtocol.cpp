@@ -137,17 +137,6 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
                   *requestId);
         return result;
     }
-    std::string performanceJson;
-    if (const auto performance = payload->find("performance");
-        performance != payload->end() && !performance->is_null()) {
-        if (!performance->is_object()) {
-            EmitError("PXWASM-PROTOCOL-005",
-                      "Preview performance payload must be an object or null.",
-                      *requestId);
-            return result;
-        }
-        performanceJson = performance->dump();
-    }
     std::string uiSceneJson;
     if (const auto uiScene = payload->find("uiScene");
         uiScene != payload->end() && !uiScene->is_null()) {
@@ -279,7 +268,6 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
 
     result.request = ApplyRequest{*sessionId, *requestId, *documentId,
                                   requestedRevision, std::move(*runtimeIr),
-                                  std::move(performanceJson),
                                   std::move(uiSceneJson),
                                   std::move(uiComponentsJson),
                                   std::move(localizationJson),

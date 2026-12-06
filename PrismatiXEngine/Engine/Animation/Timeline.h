@@ -91,13 +91,14 @@ struct PlaybackState {
     float position = 0.0f;
     float speed = 1.0f;
     std::uint64_t loopIteration = 0;
-    bool playing = false;
     bool awaiting = false;
-    // `playing` is retained as the save-format compatibility bit and means
-    // that the handle is active (Playing or Paused). `status` is authoritative
-    // for live state and newer checkpoints.
     PlaybackStatus status = PlaybackStatus::Playing;
     std::vector<diag::Diagnostic> errors;
+
+    // The handle is live (Playing or Paused) rather than finished.
+    [[nodiscard]] bool Active() const {
+        return status == PlaybackStatus::Playing || status == PlaybackStatus::Paused;
+    }
 };
 
 struct MarkerEvent {

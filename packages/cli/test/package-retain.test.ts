@@ -76,9 +76,9 @@ test("unchanged package retention verifies artifact, tools and owned output", as
   await writeFile(join(artifact, "asset.bin"), "source-asset");
   const artifactMarkerPath = join(artifact, outputOwnershipMarker);
   const ownedMarker = await readFile(artifactMarkerPath, "utf8");
-  const legacyMarker = JSON.parse(ownedMarker) as {files: Record<string, string>};
-  delete legacyMarker.files.Runtime;
-  await writeFile(artifactMarkerPath, JSON.stringify(legacyMarker));
+  const unlistedDirectory = JSON.parse(ownedMarker) as {files: Record<string, string>};
+  delete unlistedDirectory.files.Runtime;
+  await writeFile(artifactMarkerPath, JSON.stringify(unlistedDirectory));
   assert.equal(await retainPackageIfMatching(publication, artifact, inputs, planKey!, current), false);
   await writeFile(artifactMarkerPath, ownedMarker);
   // The distribution's marker, not a hash of every file, decides: an edited
@@ -248,7 +248,7 @@ test("runtime-only refresh replaces Player, libraries and notices without rebuil
   assert.equal(await readFile(join(output, "Content.pdx"), "utf8"), "tampered");
 });
 
-test("runtime refresh falls back for legacy provenance or changed content inputs", async t => {
+test("runtime refresh falls back for a plan-only record or changed content inputs", async t => {
   const root = await mkdtemp(join(tmpdir(), "prismatix-runtime-refresh-fallback-"));
   t.after(() => rm(root, {recursive: true, force: true}));
   const projectRoot = join(root, "author");

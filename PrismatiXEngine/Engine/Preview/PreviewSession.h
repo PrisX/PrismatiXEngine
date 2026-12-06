@@ -81,8 +81,13 @@ public:
     sdk::PreviewCommandResult Resize(const int width, const int height,
                                      const float scale);
 
-    sdk::PreviewCommandResult Tick(const std::uint64_t nowMs,
-                                   const float deltaSeconds);
+    // `realDeltaSeconds`: the frame's real elapsed time
+    // (RuntimeSession::Update).
+    sdk::PreviewCommandResult Tick(std::uint64_t nowMs, float deltaSeconds,
+                                   float realDeltaSeconds);
+    sdk::PreviewCommandResult Tick(const std::uint64_t nowMs, const float deltaSeconds) {
+        return Tick(nowMs, deltaSeconds, deltaSeconds);
+    }
 
     sdk::PreviewSessionState State() const;
 

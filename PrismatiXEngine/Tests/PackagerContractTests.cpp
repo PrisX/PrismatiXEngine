@@ -1248,19 +1248,17 @@ int main() {
         suite.Expect(!runtimeRefused.created &&
                          !std::filesystem::exists(changedRuntimePath),
                      "Content-only overlay refuses a target packed with another Player");
-        // Distributions packed before the record compare their shipped files.
+        // Every distribution records its runtime; one without the record is
+        // refused.
         std::filesystem::remove(targetRecord);
-        std::filesystem::remove(baseRecord);
-        Write(targetPlayer, "changed-runtime");
-        const auto legacyRuntimePath = fixture.path / "legacy-runtime-change.pdx";
-        const auto legacyRefused = px::io::CreatePackageOverlay(
-            output, targetOutput, legacyRuntimePath);
-        Write(targetPlayer, originalPlayer);
+        const auto unrecordedPath = fixture.path / "unrecorded-runtime.pdx";
+        const auto unrecordedRefused = px::io::CreatePackageOverlay(
+            output, targetOutput, unrecordedPath);
         Write(targetRecord, originalTargetRecord);
-        Write(baseRecord, originalBaseRecord);
-        suite.Expect(!legacyRefused.created &&
-                         !std::filesystem::exists(legacyRuntimePath),
-                     "Content-only overlay refuses a changed Player binary without runtime records");
+        suite.Expect(!unrecordedRefused.created &&
+                         unrecordedRefused.error.find("repack") != std::string::npos &&
+                         !std::filesystem::exists(unrecordedPath),
+                     "Content-only overlay refuses a distribution without its runtime record");
 
         const auto targetManifestPath = targetOutput / "Package/manifest.json";
         const std::string targetManifest = Read(targetManifestPath);
@@ -1619,26 +1617,18 @@ int main() {
                          px::io::VerifyPackageOverlay(signedBase, brandedPatch, px::io::OverlaySignaturePolicy::Required).valid,
                      "direct overlay compares the recorded runtime, not a branded or signed executable: " +
                          branded.error);
-        const auto legacyBrandedPatch =
-            fixture.path / "legacy-branded-base-direct-overlay.pdx";
-        std::filesystem::remove(runtimeRecord);
-        const auto legacyBranded = px::io::CreatePackageOverlayFromPlan(
-            signedBase, root, directPlan, targetRequest.playerExecutable,
-            legacyBrandedPatch, {}, keyFile);
-        suite.Expect(!legacyBranded.created &&
-                         legacyBranded.error.find("repack") != std::string::npos &&
-                         !std::filesystem::exists(legacyBrandedPatch),
-                     "a base without the runtime record compares its shipped files and says to repack");
-        // A Packager that wrote no record also shipped the Player unbranded.
+        // A base without the record is refused, even with its unchanged Player.
         Write(shippedPlayer, Read(targetRequest.playerExecutable));
         Write(shippedLibrary, originalShippedLibrary);
-        const auto legacyPatch = fixture.path / "legacy-base-direct-overlay.pdx";
-        const auto legacy = px::io::CreatePackageOverlayFromPlan(
+        std::filesystem::remove(runtimeRecord);
+        const auto unrecordedPatch = fixture.path / "unrecorded-base-direct-overlay.pdx";
+        const auto unrecorded = px::io::CreatePackageOverlayFromPlan(
             signedBase, root, directPlan, targetRequest.playerExecutable,
-            legacyPatch, {}, keyFile);
-        suite.Expect(legacy.created,
-                     "a base without the runtime record still accepts its unchanged Player: " +
-                         legacy.error);
+            unrecordedPatch, {}, keyFile);
+        suite.Expect(!unrecorded.created &&
+                         unrecorded.error.find("repack") != std::string::npos &&
+                         !std::filesystem::exists(unrecordedPatch),
+                     "a base without the runtime record is refused and says to repack");
         Write(shippedPlayer, originalShippedPlayer);
         auto otherRecord = *record;
         otherRecord.libraries.front().sha256 = std::string(64, '0');

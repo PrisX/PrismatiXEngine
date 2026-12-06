@@ -12,9 +12,7 @@
 namespace px::graphics {
 
 // Identifies one rasterized text texture. Lookups build it from views of the
-// caller's strings, so a draw that hits the cache allocates nothing (the old
-// key was a ~100-byte std::string assembled with a dozen to_string calls for
-// every text draw of every frame).
+// caller's strings, so a draw that hits the cache allocates nothing.
 struct TextCacheKey {
     std::string_view text;
     std::string_view font;
@@ -48,9 +46,8 @@ struct TextCacheKeyHash {
 };
 
 // Rasterized text, least recently drawn first out, bounded by texture bytes
-// rather than entry count. The old cache dropped everything at 600 entries,
-// so a long backlog or a typewriter line also threw away every static UI
-// label and the next frame re-rasterized all of them at once. An entry used
+// rather than entry count, so a long backlog or a typewriter line does not
+// throw away every static UI label at once. An entry used
 // during the current frame is never evicted (callers hold its value until
 // the frame is drawn), so the bound may be exceeded for one frame that
 // draws more text than the budget.

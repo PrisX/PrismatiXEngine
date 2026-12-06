@@ -334,7 +334,6 @@ void TestStateConsistency(px::test::Suite& suite, const std::filesystem::path& r
                 state.runtimeProgram = program;
                 state.vm = loaded->vm;
                 state.dialogue = loaded->dialogue;
-                state.variables = loaded->variables;
                 state.typedVariables = loaded->typedVariables;
                 state.stage = loaded->stage;
                 state.audio = loaded->audio;
@@ -584,7 +583,6 @@ void TestSaveCompatibility(px::test::Suite& suite, const std::filesystem::path& 
             state.runtimeProgram = headless.session.PrepareRuntimeIr(std::string(savecompat::kStoryPath));
             state.vm = snapshot->vm;
             state.dialogue = snapshot->dialogue;
-            state.variables = snapshot->variables;
             state.typedVariables = snapshot->typedVariables;
             state.stage = snapshot->stage;
             state.audio = snapshot->audio;

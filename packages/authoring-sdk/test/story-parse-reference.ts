@@ -13,7 +13,7 @@ const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 interface SourceLine {
   readonly text: string;
   readonly line: number;
-  /** Legacy UTF-16 index remains part of generated operation identities. */
+  /** The UTF-16 index is part of generated operation identities. */
   readonly offset: number;
   readonly byteOffset: number;
 }
@@ -278,7 +278,7 @@ function parseChoiceOption(path: string, line: SourceLine,
   };
 }
 
-export function legacyParseStory(text: string, path = "Story/untitled.pxstory"): StoryDocument {
+export function referenceParseStory(text: string, path = "Story/untitled.pxstory"): StoryDocument {
   const diagnostics: AuthoringDiagnostic[] = [];
   const nodes: StoryNode[] = [];
   if (Buffer.byteLength(text, "utf8") > maximumStoryBytes) {

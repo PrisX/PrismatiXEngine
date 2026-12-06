@@ -364,6 +364,7 @@ AudioEngine::MusicView AudioEngine::Music() const {
     view.frame = std::max<Sint64>(0, MIX_GetTrackPlaybackPosition(track));
     view.loopStartFrame = frames.start;
     view.loopEndFrame = frames.end;
+    if (const PlaybackRecord* record = Find(m_musicHandle)) view.phase = record->state.phase;
     SDL_AudioSpec spec{};
     if (audio && MIX_GetAudioFormat(audio, &spec)) view.sampleRate = spec.freq;
     return view;

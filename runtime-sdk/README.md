@@ -196,7 +196,7 @@ Native playback keeps FFmpeg demux/decode on its worker and feeds bounded audio
 and video frame queues. Production PDX5 packages store video as independently
 authenticated 256 KiB records, so AVIO seek/read decrypts only the requested
 record; encrypted MP4/H.264/AAC playback does not materialize the whole file.
-PDX4 packages remain readable. WASM Preview reports native-video capability as
+WASM Preview reports native-video capability as
 unavailable instead of silently substituting a different decoder.
 
 Keyboard, controller, and pointer bindings converge on logical actions, so
@@ -281,15 +281,19 @@ evaluation, or unrestricted randomness.
 
 ## Stage capability parity
 
-The stable facade exposes the presentation properties that are serializable by the native Stage. Existing calls remain valid; the additional options only opt into the richer transform and compositor paths.
+The stable facade exposes the presentation properties that are serializable by the native Stage; the options opt into the richer transform and compositor paths.
+`backgroundWipe` is the Story's `[bg path transition=wipe rule=r]`: the
+background changes at once and a whole-screen rule wipe reveals it (duration in
+seconds, default 0.5; `softness` 0..1, default 0.25; `reverse`). It returns the
+transition's screen effect handle, 0 when skipping lands on the end state.
 
 ```ts
 const ctx = createPrismatiXContext();
 
-ctx.stage.backgroundRule(
+ctx.stage.backgroundWipe(
   "Content/Backgrounds/night.png",
   "Content/Rules/soft-wipe.png",
-  {durationMilliseconds: 700, vague: 48},
+  {durationSeconds: 0.7, softness: 0.2},
 );
 ctx.stage.layer("petals", "Content/Images/petals.png", {
   x: 80, y: 32, scaleX: 1.15, scaleY: 0.8, rotation: -8,

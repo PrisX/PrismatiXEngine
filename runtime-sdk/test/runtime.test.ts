@@ -97,7 +97,10 @@ const engine = {
   GetVideoStatus: () => "completed" as const,
   GetVideoError: () => "",
   SetBackground: (path: string) => { calls.push(`bg:${path}`); },
-  SetBackgroundRule: (_path: string, _rule: string, duration?: number) => { calls.push(`rule:${duration}`); },
+  SetBackgroundWipe: (_path: string, _rule: string, duration?: number, softness?: number) => {
+    calls.push(`wipe:${duration}:${softness}`);
+    return 5;
+  },
   SetCharacter: () => undefined,
   ClearCharacter: () => undefined,
   ClearCharacters: (transition?: boolean) => { calls.push(`clearCharacters:${transition}`); },
@@ -246,7 +249,8 @@ const video = ctx.video.play("Assets/Video/op.mp4", {volume: 0.8, skippable: tru
 if (video.id !== 11 || video.status() !== "completed" || video.token().kind !== "video") throw new Error("video handle is not wired");
 await video;
 ctx.stage.background("Assets/BG/classroom.webp");
-ctx.stage.backgroundRule("Assets/BG/night.webp", "Assets/Rules/clouds.webp", {durationMilliseconds: 700});
+if (ctx.stage.backgroundWipe("Assets/BG/night.webp", "Assets/Rules/clouds.webp", {durationSeconds: 0.7, softness: 0.2}) !== 5)
+  throw new Error("background wipe is not wired");
 ctx.stage.clearCharacters(false);
 ctx.stage.layer("mist", "Assets/FX/mist.webp", {scaleX: 1.2, scaleY: 0.8, rotation: 12});
 if (!ctx.stage.group("weather") || !ctx.stage.parent("mist", "weather") ||
@@ -333,7 +337,7 @@ const expected = [
   "video:Assets/Video/op.mp4",
   "video-wait:11",
   "bg:Assets/BG/classroom.webp",
-  "rule:700",
+  "wipe:0.7:0.2",
   "clearCharacters:false",
   "layer:1.2:0.8:12",
   "camera:4:-2:1.1",

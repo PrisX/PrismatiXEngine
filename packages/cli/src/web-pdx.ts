@@ -15,7 +15,7 @@ export async function readWebShaderArtifact(archive: string, logicalPath: string
       return bytes;
     };
     const header = await read(0, 28), version = header.readUInt32LE(4);
-    if (header.toString("ascii", 0, 4) !== `PDX${version}` || (version !== 4 && version !== 5)) throw new Error("Unsupported PDX archive");
+    if (header.toString("ascii", 0, 4) !== "PDX5" || version !== 5) throw new Error("Unsupported PDX archive");
     const encrypted = !!(header.readUInt32LE(8) & 1);
     const key = createHash("sha256").update(passphrase).digest();
     const decrypt = (bytes: Buffer, context = "") => {

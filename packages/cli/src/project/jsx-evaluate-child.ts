@@ -6,7 +6,13 @@
 // the permission model of Node 22 and 24 leaves open: a screen may import
 // only the emitted project modules and the SDK (no node: modules, packages or
 // URLs), and fetch, WebSocket, process.getBuiltinModule, process.binding,
-// process.dlopen and process.kill are removed. Its stdio is the null device.
+// process.dlopen and process.kill are removed. Its stdout and stderr are the
+// null device.
+//
+// Started with `--wait <sdk>` it is a standby: it loads the SDK, then waits
+// for one line on stdin before it reads its request and runs it. One process
+// still evaluates one request and exits, so nothing a screen does reaches
+// another screen or project.
 import {readFileSync, writeFileSync} from "node:fs";
 import {registerHooks} from "node:module";
 import {sep} from "node:path";
@@ -24,7 +30,20 @@ interface Request {
 }
 
 const stringify = JSON.stringify;
-const request = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as Request;
+const [requestPath, mode, standbySdk] = process.argv.slice(2);
+// A standby loads the SDK now and its request when the CLI says go; the
+// CLI ending (stdin closing) ends it.
+const preloaded = mode === "--wait" ? await import(standbySdk!) as typeof import("@prismatix/authoring-sdk") : undefined;
+if (mode === "--wait") {
+  const go = await new Promise<boolean>((accept) => {
+    process.stdin.once("data", () => accept(true));
+    process.stdin.once("end", () => accept(false));
+    process.stdin.once("error", () => accept(false));
+  });
+  process.stdin.destroy();
+  if (!go) process.exit(0);
+}
+const request = JSON.parse(readFileSync(requestPath!, "utf8")) as Request;
 const fold = (path: string): string => process.platform === "win32" ? path.toLowerCase() : path;
 const within = (path: string, folders: readonly string[]): boolean => {
   const value = fold(path);
@@ -59,7 +78,7 @@ const logs: {stream: "stdout" | "stderr"; text: string}[] = [];
 let logBytes = 0;
 
 try {
-  const sdk = await import(request.sdk) as typeof import("@prismatix/authoring-sdk");
+  const sdk = preloaded ?? await import(request.sdk) as typeof import("@prismatix/authoring-sdk");
   const write = writeFileSync;
   for (const name of ["fetch", "WebSocket", "EventSource"]) delete (globalThis as Record<string, unknown>)[name];
   const unavailable = (): never => { throw new Error("This is not available to a screen"); };
@@ -85,13 +104,18 @@ try {
       if (authored === undefined) throw new TypeError("JSX UI modules must provide a default Scene or Component export");
       const nodeSources: unknown[] = [];
       const identities: unknown[] = [];
+      let documentIdentity: unknown;
       const compiled = sdk.compileJsxUi(authored as Parameters<typeof sdk.compileJsxUi>[0], {path: job.path, kind: job.kind,
         onNodeSource: (index, location) => nodeSources.push([index,
           {fileName: location.fileName, lineNumber: location.lineNumber, columnNumber: location.columnNumber}]),
-        ...(job.identities ? {onNodeIdentity: (index: number, identity: {id: string; seed: string; basis: string}) =>
-          identities.push([index, {id: identity.id, seed: identity.seed, basis: identity.basis}])} : {})});
+        ...(job.identities ? {
+          onNodeIdentity: (index: number, identity: {id: string; seed: string; basis: string}) =>
+            identities.push([index, {id: identity.id, seed: identity.seed, basis: identity.basis}]),
+          onDocumentIdentity: (identity: {id: string; basis: string; authored: Record<string, string>}) => {
+            documentIdentity = {id: identity.id, basis: identity.basis, authored: {...identity.authored}};
+          }} : {})});
       results.push({ok: true, valid: compiled.valid, value: compiled.value, diagnostics: compiled.diagnostics,
-        nodeSources, identities});
+        nodeSources, identities, ...(documentIdentity === undefined ? {} : {documentIdentity})});
     } catch (error) {
       results.push({ok: false, error: String(error)});
     }

@@ -196,9 +196,9 @@ int main() {
                       "runtime adapter accepts characterResources");
         const auto* character = catalog.FindCharacter("rin");
         suite.Require(character != nullptr && character->id == kCharacterId,
-                      "legacy character alias resolves to stable UUID");
+                      "a character alias resolves to its stable UUID");
         suite.Expect(catalog.FindCharacter("RIN") == nullptr,
-                     "legacy lookup remains exact-case like GameCatalog");
+                     "lookup by alias is exact-case");
         suite.Expect(catalog.CharacterDisplayName(kCharacterId, "ja-JP") == "リン" &&
                          catalog.CharacterDisplayName("rin", "zh-TW") == "凛" &&
                          catalog.FindCharacter("リン") == nullptr,
@@ -208,7 +208,7 @@ int main() {
         suite.Expect(expression != nullptr &&
                          expression->id == kExpressionId &&
                          expression->image.id.ToString() == kAssetId,
-                     "legacy expression alias resolves to stable expression and resource UUID");
+                     "an expression alias resolves to its stable expression and resource UUID");
     });
 
     suite.Run("InvalidLocalizedNamesAreDiagnosed", [&] {

@@ -72,6 +72,9 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
     m_services.routes = &session.Routes();
     m_services.timeline = &session.Timeline();
     m_services.commands = session.SharedCommands();
+    m_services.playScreenTransition = [this](const graphics::ScreenTransitionSpec& spec) {
+        return m_session->PlayScreenTransition(spec);
+    };
     m_services.loadAnimationAsset = [this](const std::string& path) {
         auto loaded = m_session->LoadAnimationAsset(path);
         if (!loaded) return Result<std::string>::Failure(loaded.Diagnostics());
@@ -408,6 +411,17 @@ std::vector<std::string> CurrentChoices(const RuntimeSession& session) {
     return choices;
 }
 
+Json ScalarVariablesJson(const RuntimeSession::GameState& state) {
+    Json variables = Json::object();
+    for (const auto& [name, value] : state.typedVariables) {
+        if (const auto* boolean = value.TryGet<bool>()) variables[name] = *boolean;
+        else if (const auto* integer = value.TryGet<std::int64_t>()) variables[name] = *integer;
+        else if (const auto* number = value.TryGet<double>()) variables[name] = *number;
+        else if (const auto* text = value.TryGet<std::string>()) variables[name] = *text;
+    }
+    return variables;
+}
+
 Json RuntimeSnapshotJson(const RuntimeSession::GameState& state, const std::size_t itemLimit,
                          const ui::BehaviorRuntimeState& behavior,
                          const std::string_view behaviorSource) {
@@ -434,7 +448,7 @@ Json RuntimeSnapshotJson(const RuntimeSession::GameState& state, const std::size
                              {"position", playback.position},
                              {"speed", playback.speed},
                              {"loopIteration", playback.loopIteration},
-                             {"playing", playback.playing},
+                             {"playing", playback.Active()},
                              {"awaiting", playback.awaiting}});
     }
 

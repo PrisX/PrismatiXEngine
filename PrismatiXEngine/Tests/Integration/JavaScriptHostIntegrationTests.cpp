@@ -382,6 +382,8 @@ void TestSandboxAndImmediateParity(px::test::Suite& suite) {
     services.timeline = &timeline;
     services.renderer = &renderer;
     services.stage = &stage;
+    std::optional<px::graphics::ScreenTransitionSpec> wipe;
+    services.playScreenTransition = [&](const px::graphics::ScreenTransitionSpec& spec) { wipe = spec; return std::uint64_t{91}; };
     int advanceRequests = 0;
     int selectedChoice = -1;
     std::uint64_t replayedSequence = 0;
@@ -533,16 +535,13 @@ void TestSandboxAndImmediateParity(px::test::Suite& suite) {
             throw new Error("profile bridge failed");
         }
         if (!Engine.PushRoute("title")) throw new Error("route bridge failed");
-        if (!Engine.SetRouteTransition("title", "title", {
-              preset: "slide-left", durationSeconds: 0.35
-            }) || !Engine.ReplaceRoute("title")) {
+        if (!Engine.SetRouteTransition("title", "title", {preset: "slide-left", durationSeconds: 0.35}) || !Engine.ReplaceRoute("title")) {
             throw new Error("route transition bridge failed");
         }
         Engine.SetBackground("Content/Images/outgoing.png", false);
-        Engine.SetBackgroundRule("Content/Images/incoming.png",
-                                 "Content/Rules/dissolve.png", 750, 48);
-        Engine.SetLayerTransform("foreground", "Content/Images/card.png",
-                                 14, 28, 1.25, 0.75, 20, 210, 4);
+        try { Engine.SetBackgroundWipe("Content/Images/incoming.png", "Content/Rules/dissolve.png", 0.75, 2); throw new Error("wipe softness outside 0..1 must be rejected"); } catch (error) { if (!(error instanceof TypeError)) throw error; }
+        if (Engine.SetBackgroundWipe("Content/Images/incoming.png", "Content/Rules/dissolve.png", 0.75, 0.2, true) !== 91) throw new Error("background wipe bridge failed");
+        Engine.SetLayerTransform("foreground", "Content/Images/card.png", 14, 28, 1.25, 0.75, 20, 210, 4);
         if (!Engine.SetStageGroup("scene-root") ||
             !Engine.SetStageNodeParent("foreground", "scene-root") ||
             !Engine.SetStageNodeTransform("scene-root", {
@@ -594,7 +593,8 @@ void TestSandboxAndImmediateParity(px::test::Suite& suite) {
                      routes.ActiveTransition() && drivenHandle == 73 &&
                      drivenTransition.preset == "slide-left" &&
                      std::abs(drivenTransition.durationSeconds - 0.35f) < 0.001f &&
-                     stageState.background == "Content/Images/incoming.png" &&
+                     stageState.background == "Content/Images/incoming.png" && wipe && wipe->style == "wipe" && wipe->reverse &&
+                     wipe->rulePath == "Content/Rules/dissolve.png" && std::abs(wipe->seconds - 0.75f) < 0.001f && std::abs(wipe->softness - 0.2f) < 0.001f &&
                      foreground != stageState.layers.end() &&
                      std::abs(foreground->scale - 1.25f) < 0.001f &&
                      std::abs(foreground->scaleY - 0.75f) < 0.001f &&

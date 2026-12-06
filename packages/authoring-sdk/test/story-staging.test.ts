@@ -45,10 +45,11 @@ test("nine named positions, one spelling each, compile to the Player's slots", (
 
 test("spellings from elsewhere are errors whose hint is the line to write", () => {
   assert.equal(problem("[show kei centre]", "PXSTORY1128").hint, "[show kei center]");
-  assert.equal(problem("[show kei 2]", "PXSTORY1128").hint, "[show kei center]");
-  assert.equal(problem("[show kei position=middle]", "PXSTORY1128").hint, "[show kei center]");
-  assert.match(problem("[move kei position=far_left]", "PXSTORY1131").hint ?? "", /^\[move kei far-left\]/u);
-  assert.match(problem("[move kei kei far-left]", "PXSTORY1016").hint ?? "", /\[move kei right duration=1s\]/u);
+  // A number is no position (nor suggested as one).
+  problem("[show kei 2]", "PXSTORY1114");
+  assert.equal(problem("[show kei position=middle z=1]", "PXSTORY1128").hint, "[show kei position=center z=1]");
+  assert.equal(problem("[move kei position=far_left]", "PXSTORY1017").hint, "[move kei far-left]");
+  assert.equal(problem("[move kei kei far-left ease=inSine]", "PXSTORY1016").hint, "[move kei far-left ease=inSine]");
 });
 
 test("z, flip and arrange", () => {
@@ -101,12 +102,12 @@ test("[transition.default] is what a later [bg] uses when it names none", () => 
 });
 
 test("transition mistakes say what to type", () => {
-  assert.equal(problem("[transition crossfade 1s]", "PXSTORY1285").hint, "[transition dissolve]");
+  assert.equal(problem("[transition crossfade 1s]", "PXSTORY1285").hint, "[transition dissolve 1s]");
   assert.equal(problem("[bg Assets/bg/a.png transition=wipeleft]", "PXSTORY1285").hint,
     "[bg Assets/bg/a.png transition=wipe-left]");
-  assert.equal(problem("[transition 1s rule=iris]", "PXSTORY1286").hint, "[transition wipe rule=iris]");
+  assert.equal(problem("[transition 1s rule=iris]", "PXSTORY1286").hint, "[transition 1s wipe rule=iris]");
   assert.equal(problem("[transition wipe-left 1s color=#000000]", "PXSTORY1286").hint,
-    "[transition fade color=#000000]");
+    "[transition fade 1s color=#000000]");
   assert.match(problem("[transition fade 1s hold=2s]", "PXSTORY1286").hint ?? "", /hold=500ms/u);
   problem("[transition wipe 1s rule=iris softness=2]", "PXSTORY1286");
   assert.match(problem("[transition wipe 1s]", "PXSTORY1287").hint ?? "", /rule=iris/u);

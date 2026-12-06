@@ -48,7 +48,6 @@ struct SaveSnapshot {
     std::string bgmPath;
     vn::Stage::RuntimeState stage;
     audio::AudioEngine::RuntimeState audio;
-    std::unordered_map<std::string, int> variables;
     std::unordered_map<std::string, vn::Value> typedVariables;
     vn::VMRuntimeState vm;
     vn::DialogueSnapshot dialogue;
@@ -133,8 +132,7 @@ using SaveMigrationReadText =
 
 class SaveSystem {
 public:
-    void Configure(const std::string& directory, const crypto::Key* key,
-                   std::span<const crypto::Key> fallbackKeys = {});
+    void Configure(const std::string& directory, const crypto::Key* key);
 
     bool Save(int slot, const SaveSnapshot& snapshot);
     [[nodiscard]] std::optional<SaveSnapshot> Load(int slot) const;
@@ -154,7 +152,6 @@ private:
     std::string m_dir = "Save";
     bool m_encrypt = false;
     crypto::Key m_key{};
-    std::vector<crypto::Key> m_fallbackKeys;
 };
 
 }

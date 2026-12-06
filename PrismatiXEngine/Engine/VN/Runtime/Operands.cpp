@@ -97,7 +97,7 @@ std::uint32_t WordFlags(const std::string& text) {
 bool NumericKey(const OperandKey key) {
     switch (key) {
         case OperandKey::value: case OperandKey::time: case OperandKey::ms:
-        case OperandKey::vague: case OperandKey::x: case OperandKey::y:
+        case OperandKey::x: case OperandKey::y:
         case OperandKey::zoom: case OperandKey::rotate: case OperandKey::from_x:
         case OperandKey::from_y: case OperandKey::from_zoom: case OperandKey::scale:
         case OperandKey::alpha: case OperandKey::opacity: case OperandKey::from_alpha:

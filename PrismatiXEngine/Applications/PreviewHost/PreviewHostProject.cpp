@@ -277,13 +277,10 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     m_appliedRevisions.clear();
     m_appliedUiRevisions.clear();
     m_appliedUiDocuments.clear();
-    m_appliedPerformanceRevisions.clear();
-    m_appliedPerformanceDocuments.clear();
     m_runtimeSources.clear();
     m_showUiPreview = false;
     m_activeUiSceneId.clear();
     m_activeUiRevision = 0;
-    m_activePerformanceSceneId.clear();
     m_lastRuntimeState.clear();
     m_lastDebugState.clear();
     m_lastUiDebugState.clear();

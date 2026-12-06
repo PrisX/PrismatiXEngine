@@ -191,8 +191,6 @@ PackageManifestParseResult ParsePackageManifest(const std::string_view text) {
                     persistence->value("dataId", std::string{});
                 manifest.persistenceKeyId =
                     persistence->value("keyId", std::string{});
-                // 0.1.0 also wrote legacyReaders (always empty) and
-                // compatibleSaveFingerprints; neither decides anything now.
                 if (manifest.persistenceDataId != manifest.gameId ||
                     manifest.persistenceKeyId != "game-data-v1")
                     AddDiagnostic(result.diagnostics, "PXPKG1425",

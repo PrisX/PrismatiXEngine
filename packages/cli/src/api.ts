@@ -3,7 +3,6 @@
 // own invocation: output, --json records, the working directory and stop
 // requests belong to that call alone, and nothing it sets reaches the next.
 // It never exits the process and never prompts.
-import {existsSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {StringDecoder} from "node:string_decoder";
 import {fileURLToPath, pathToFileURL} from "node:url";
@@ -106,8 +105,8 @@ export interface ProjectCli {
   readonly pinned: string;
   /** The pinned CLI is this one: runCommand already matches it. */
   readonly isSelf: boolean;
-  /** A file: URL of the pinned CLI's `@prismatix/cli/api`, to `import()`; undefined for a CLI older than the API. */
-  readonly api?: string;
+  /** A file: URL of the pinned CLI's `@prismatix/cli/api`, to `import()`. */
+  readonly api: string;
 }
 
 /** The CLI a project pins, so an editor runs the project's commands with the tools it locked. */
@@ -115,5 +114,5 @@ export async function locateProjectCli(projectRoot: string): Promise<ProjectCli 
   const pinned = await pinnedCli(resolve(projectRoot));
   if (pinned === undefined) return undefined;
   const api = join(pinned.entry, "..", "api.js");
-  return {pinned: pinned.pinned, isSelf: pinned.isSelf, ...(existsSync(api) ? {api: pathToFileURL(api).href} : {})};
+  return {pinned: pinned.pinned, isSelf: pinned.isSelf, api: pathToFileURL(api).href};
 }

@@ -29,8 +29,8 @@ std::string_view CapabilityForOperation(const std::string_view operation) {
     if (operation == "renderer.upsert" || operation == "renderer.remove" ||
         operation == "renderer.clear")
         return "render";
-    // Existing raw pointer access remains part of the legacy runtime
-    // capability. Only the new device-neutral action surface requires input.
+    // Raw pointer access is part of the runtime capability; the
+    // device-neutral action queries need the input capability.
     if (operation == "input.actionPressed" || operation == "input.actionDown")
         return "input";
     return "runtime";
@@ -278,9 +278,6 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
             if (const auto duration =
                     NumberProperty(values[index], "durationSeconds"))
                 transition.durationSeconds = static_cast<float>(*duration);
-            else if (const auto legacyDuration =
-                         NumberProperty(values[index], "duration"))
-                transition.durationSeconds = static_cast<float>(*legacyDuration);
             return transition;
         };
         if (operation == "route.defaultTransition") {

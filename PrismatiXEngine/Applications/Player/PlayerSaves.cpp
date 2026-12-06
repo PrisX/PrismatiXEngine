@@ -39,7 +39,7 @@ bool PlayerApp::SaveProfileIfWritable() {
     const bool saved = m_profileTrusted
         ? progress::SaveGlobalProfile(m_profile, path, &m_saveKey)
         : progress::SaveGlobalProfilePreservingExisting(
-              m_profile, path, &m_saveKey, m_saveFallbackKeys);
+              m_profile, path, &m_saveKey);
     if (saved) {
         m_profileTrusted = true;
         m_profileDirty = false;
@@ -73,9 +73,8 @@ void PlayerApp::FlushProfileIfDue() {
         m_profileUrgent = false;
         m_profileWrite = m_persistenceWrites.Submit(
             [profile = m_profile, path = PathToUtf8(m_saveDirectory / "profile.dat"),
-             key = m_saveKey, fallbacks = m_saveFallbackKeys] {
-                return progress::SaveGlobalProfilePreservingExisting(
-                    profile, path, &key, fallbacks);
+             key = m_saveKey] {
+                return progress::SaveGlobalProfilePreservingExisting(profile, path, &key);
             });
         return;
     }
@@ -99,7 +98,7 @@ bool PlayerApp::SaveSettingsIfWritable() {
     if (m_settingsWrite.valid()) (void)m_settingsWrite.get();
     return m_settings.SaveWithInputBindings(
         PathToUtf8(m_saveDirectory / "config.dat"),
-        m_runtime.GetInput(), &m_saveKey, m_saveFallbackKeys);
+        m_runtime.GetInput(), &m_saveKey);
 }
 
 void PlayerApp::SaveSettingsInBackground() {
@@ -110,9 +109,8 @@ void PlayerApp::SaveSettingsInBackground() {
     snapshot.CaptureInputBindings(m_runtime.GetInput());
     m_settingsWrite = m_persistenceWrites.Submit(
         [snapshot = std::move(snapshot),
-         path = PathToUtf8(m_saveDirectory / "config.dat"), key = m_saveKey,
-         fallback = m_saveFallbackKeys] {
-            return snapshot.SavePreservingExisting(path, &key, fallback);
+         path = PathToUtf8(m_saveDirectory / "config.dat"), key = m_saveKey] {
+            return snapshot.SavePreservingExisting(path, &key);
         });
 }
 
@@ -210,7 +208,6 @@ bool PlayerApp::LoadSlot(int slot) {
     RuntimeSession::GameState state;
     state.vm = snap->vm;
     state.dialogue = snap->dialogue;
-    state.variables = snap->variables;
     state.typedVariables = snap->typedVariables;
     state.stage = snap->stage;
     state.audio = snap->audio;
@@ -383,7 +380,6 @@ std::optional<progress::SaveSnapshot> PlayerApp::MakeSnapshot(
     snap.bgmPath = state.vm.currentBgm;
     snap.stage = state.stage;
     snap.audio = state.audio;
-    snap.variables = state.variables;
     snap.typedVariables = state.typedVariables;
     snap.vm = state.vm;
     snap.dialogue = state.dialogue;
@@ -482,7 +478,6 @@ bool PlayerApp::ApplyRollback(const RollbackEntry& entry) {
     RuntimeSession::GameState state;
     state.vm = s.vm;
     state.dialogue = s.dialogue;
-    state.variables = s.variables;
     state.typedVariables = s.typedVariables;
     state.stage = s.stage;
     state.audio = s.audio;

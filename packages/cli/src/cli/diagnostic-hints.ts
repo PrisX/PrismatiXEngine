@@ -60,6 +60,7 @@ export const cliDiagnosticHints: Readonly<Record<string, string>> = {
   PXCLI1315: "Name a line as file:line (Story/intro.pxstory:12) or a label",
   PXCLI1320: "Close the game and press Play again",
   PXCLI1401: "Check the save file's path; saves are in the game's save folder",
+  PXCLI1402: "Check the file's path; inspect-audio reads WAV, Ogg Vorbis, Opus, FLAC and MP3",
   PXCLI1501: "Choose an empty folder for the new project",
   PXCLI1502: "Run prismatix doctor to find the Runtime, or pass --runtime <folder>",
   PXCLI1503: "prismatix verify-package <folder>",

@@ -332,16 +332,6 @@ VMRuntimeState VM::CaptureState() const {
     for (std::size_t index = 0; index < m_callStack.size(); ++index) {
         const auto& frame = m_callStack[index];
         VMCallFrameState saved{frame.script, frame.pc, frame.callSourceId, frame.callOperationId};
-        // The [call] it returns after, by its stable identity (found here for
-        // a frame restored from a save made before frames kept it).
-        if (saved.callSourceId.empty() && frame.script == m_scriptPath && frame.pc > 0 &&
-            frame.pc <= static_cast<int>(m_program->code.size())) {
-            const Command& call = m_program->code[static_cast<std::size_t>(frame.pc - 1)];
-            if (call.opcode == CommandOpcode::Call) {
-                saved.callSourceId = call.sourceId;
-                saved.callOperationId = call.operationId;
-            }
-        }
         if (index < locals.size())
             for (const auto& [name, value] : locals[index]) saved.locals.emplace(name, value.Clone());
         saved.result = frame.result;
@@ -1092,21 +1082,17 @@ void VM::ExecuteCharacter(const Command& cmd, const Operands& ops) {
     std::string file = ops.Text(K::file);
     if (file.empty()) {
         const std::string& expression = ops.Text({K::diff, K::expression, K::exp});
-        if (const auto image = m_catalog.ResolveCharacterImage(name, expression)) {
-            file = image->lastKnownPath;
-        } else {
-            const std::string fallbackExpression = expression.empty() ? "d" : expression;
-            if (const auto* character = m_catalog.FindCharacter(name);
-                character && !character->expressions.empty()) {
-                diag::Diagnostic diagnostic{.severity=diag::Severity::Warning,
-                    .code="PXVN6101",.category="VN.Character",
-                    .message="Character expression was not found; using legacy filename fallback",
-                    .details=name+" / "+fallbackExpression};
-                ApplyDiagnosticSource(diagnostic, cmd);
-                diag::Emit(std::move(diagnostic));
-            }
-            file = name + "_" + fallbackExpression + ".png";
+        const auto image = m_catalog.ResolveCharacterImage(name, expression);
+        if (!image) {
+            diag::Diagnostic diagnostic{.severity=diag::Severity::Error,
+                .code="PXVN6101",.category="VN.Character",
+                .message="The character or its expression is not in the project's characters",
+                .details=expression.empty() ? name : name+" / "+expression};
+            ApplyDiagnosticSource(diagnostic, cmd);
+            diag::Emit(std::move(diagnostic));
+            return;
         }
+        file = image->lastKnownPath;
     }
     // A show without a position keeps a visible actor where it stands,
     // so an expression change does not snap it back to center. An
@@ -1390,11 +1376,11 @@ void VM::EndTimerWait() {
     if (std::exchange(m_creditsWait, false)) m_stage.StopCredits();
 }
 
-void VM::Update(std::uint64_t nowMs, float dt) {
+void VM::Update(std::uint64_t nowMs, float dt, const float realDt) {
     m_nowMs = nowMs;
     // The line's character moves its mouth while its voice plays.
     m_stage.SetLipSync(m_dialogue.State().faceCharacter, m_audio.VoiceLevel());
-    m_stage.Update(dt);
+    m_stage.Update(dt, realDt);
     if (m_state == VMState::Running) {
         Run();
     } else if (m_state == VMState::WaitingClick ||

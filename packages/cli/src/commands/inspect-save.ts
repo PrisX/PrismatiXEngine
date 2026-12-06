@@ -12,11 +12,9 @@ export async function inspectSaveCommand(options: Options): Promise<number> {
   try {
     if (options.positional[0] === undefined) throw new Error("inspect-save requires a save file path");
     const packagePath = options.values.get("package");
-    const secret = options.values.get("secret");
     const result = await inspectSaveWithRuntime({path, json: machineOutput(),
       runtime: runtimeOptions(options),
-      ...(packagePath === undefined ? {} : {packagePath}),
-      ...(secret === undefined ? {} : {secret})});
+      ...(packagePath === undefined ? {} : {packagePath})});
     writeStdout(result.output);
     return 0;
   } catch (error) {

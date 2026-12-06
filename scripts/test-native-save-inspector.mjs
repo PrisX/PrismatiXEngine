@@ -22,7 +22,7 @@ const manifest = join(root, 'manifest.json');
 const plain = join(root, 'plaintext/save_0.pxsav');
 const original = await readFile(plain);
 const protectedInputs = new Map(await Promise.all([
-  plain, join(root, 'current/save_0.pxsav'), join(root, 'legacy/save_0.pxsav'), manifest,
+  plain, join(root, 'current/save_0.pxsav'), join(root, 'other-game/save_0.pxsav'), manifest,
 ].map(async path => [path, await readFile(path)])));
 const cases = [];
 function run(path, options = [], success = true, cli = false) {
@@ -47,9 +47,8 @@ function run(path, options = [], success = true, cli = false) {
 run(plain);
 run(plain, ['--json']);
 run(join(root, 'current/save_0.pxsav'), ['--package', manifest, '--json']);
-run(join(root, 'legacy/save_0.pxsav'), ['--package', manifest]);
-run(join(root, 'legacy/save_0.pxsav'), ['--secret', 'fixture-legacy-secret', '--json']);
-run(join(root, 'legacy/save_0.pxsav'), ['--secret', 'incorrect'], false);
+// Another game's save does not open with this game's key.
+run(join(root, 'other-game/save_0.pxsav'), ['--package', manifest], false);
 const tampered = join(root, 'tampered.pxsav');
 await writeFile(tampered, original.toString().replace('Chapter 1', 'Chapter X'));
 run(tampered, [], false);
@@ -58,16 +57,15 @@ await writeFile(duplicate, original.toString().replace('{', '{"format":"Prismati
 run(duplicate, [], false);
 const unicodePlain = join(root, '中文 空白 😀.pxsav');
 const unicodeEncrypted = join(root, '加密 存檔 😀.pxsav');
-const unicodeLegacy = join(root, '舊版 存檔 😀.pxsav');
+const unicodeOtherGame = join(root, '他作 存檔 😀.pxsav');
 const unicodeManifest = join(root, '套件 清單 😀.json');
 await writeFile(unicodePlain, original);
 await writeFile(unicodeEncrypted, await readFile(join(root, 'current/save_0.pxsav')));
-await writeFile(unicodeLegacy, await readFile(join(root, 'legacy/save_0.pxsav')));
+await writeFile(unicodeOtherGame, await readFile(join(root, 'other-game/save_0.pxsav')));
 await writeFile(unicodeManifest, await readFile(manifest));
 run(unicodePlain, ['--json']);
 run(unicodeEncrypted, ['--package', unicodeManifest, '--json']);
-run(unicodeLegacy, ['--package', unicodeManifest]);
-run(unicodeLegacy, ['--secret', 'fixture-legacy-secret']);
+run(unicodeOtherGame, ['--package', unicodeManifest], false);
 if (args.has('--cli')) {
   run(plain, ['--json'], true, true);
   run(join(root, 'current/save_0.pxsav'), ['--package', manifest], true, true);

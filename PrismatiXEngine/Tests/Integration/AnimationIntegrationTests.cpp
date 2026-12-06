@@ -133,7 +133,7 @@ void TestUnifiedTimelineAndPresets() {
     const auto nestedHandle = player.Play(parent.id);
     player.Update(0.75f);
     Check(nestedHandle != 0 && applied > 0.4 && applied < 0.6, "nested clips should be sampled with start offset and speed");
-    Check(px::animation::OfficialPresets().size() >= 35, "official preset library should cover text, actor, screen, and UI effects");
+    Check(px::animation::OfficialPresets().size() >= 34, "official preset library should cover text, actor, screen, and UI effects");
 }
 
 void TestTimelinePlaybackContract() {

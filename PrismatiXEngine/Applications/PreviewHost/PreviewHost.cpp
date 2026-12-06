@@ -106,31 +106,6 @@ UiPreviewUpdatePlan PlanUiPreviewUpdate(const Json& before, const Json& after) {
     return { .patch = true, .changedNodeCount = changedNodeCount, .reason = changedNodeCount == 0 ? "revisionOnly" : "propertyPatch" };
 }
 
-UiPreviewUpdatePlan PlanPerformancePreviewUpdate(const Json& before, const Json& after) {
-    if (!before.is_object() || !after.is_object()) return { .reason = "invalidDocumentShape" };
-    if (WithoutKeys(before, {"revision", "stage", "timeline"}) != WithoutKeys(after, {"revision", "stage", "timeline"}))
-        return {.reason = "performanceIdentityChanged"};
-    if (!before.contains("stage") || !before["stage"].is_object() || !after.contains("stage") ||
-        !after["stage"].is_object() || !before["stage"].contains("nodes") || !before["stage"]["nodes"].is_array() ||
-        !after["stage"].contains("nodes") || !after["stage"]["nodes"].is_array() ||
-        before["stage"]["nodes"].size() != after["stage"]["nodes"].size())
-        return { .reason = "stageTopologyChanged" };
-
-    std::size_t changedNodeCount = 0;
-    for (std::size_t index = 0; index < before["stage"]["nodes"].size(); ++index) {
-        const auto& oldNode = before["stage"]["nodes"][index];
-        const auto& newNode = after["stage"]["nodes"][index];
-        if (!oldNode.is_object() || !newNode.is_object()) return { .reason = "invalidStageNodeShape" };
-        if (oldNode != newNode) ++changedNodeCount;
-        if (WithoutKeys(oldNode, { "name", "x", "y", "scaleX", "scaleY", "rotation", "anchorX", "anchorY", "opacity", "zOrder" }) !=
-            WithoutKeys(newNode, { "name", "x", "y", "scaleX", "scaleY", "rotation", "anchorX", "anchorY", "opacity", "zOrder" }))
-            return { .reason = "stageStructureAssetOrVisibilityChanged" };
-    }
-    return { .patch = true,
-             .changedNodeCount = changedNodeCount,
-             .reason = changedNodeCount == 0 ? "timelineOrSeekPatch" : "stagePropertyPatch" };
-}
-
 Json UiDiagnostic(
     const std::string_view severity,
     const std::string_view code,
@@ -519,7 +494,8 @@ void PreviewHost::Frame() {
             scripts->RenderRetained(px::script::RenderPhase::AfterUI);
         return;
     }
-    const auto ticked = m_core.Preview()->Tick(now, delta);
+    const auto ticked =
+        m_core.Preview()->Tick(now, delta, m_runtime->GetClock().RealDeltaSeconds());
     if (!ticked.accepted) {
         Json diagnostics = Json::array();
         for (const auto& diagnostic : ticked.diagnostics)

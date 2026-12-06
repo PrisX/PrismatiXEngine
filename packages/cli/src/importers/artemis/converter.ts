@@ -495,7 +495,7 @@ export class ArtemisConverter {
     const size = values.get("size");
     if (isNumber(size) && values.get("act") !== "ウゴウゴ") options.set("size", size);
     const time = values.get("time");
-    if (isNumber(time)) options.set("time", `${Math.trunc(time)}ms`);
+    if (isNumber(time)) options.set("duration", `${Math.trunc(time)}ms`);
     const loop = values.get("loop");
     if (isInteger(loop) && (loop === -1 || (loop >= 1 && loop <= 1000))) options.set("loop", loop);
     return options;
@@ -753,7 +753,7 @@ export class ArtemisConverter {
           const size = values.get("size");
           if (isNumber(size)) options.set("size", size);
           const time = values.get("time");
-          if (isNumber(time)) options.set("time", `${Math.trunc(time)}ms`);
+          if (isNumber(time)) options.set("duration", `${Math.trunc(time)}ms`);
           add(`[act window ${preset}${ArtemisConverter.optionText(options)}]`);
           continue;
         }

@@ -49,17 +49,17 @@ export function parseStoryMacroType(written: string): StoryMacroParameterType | 
     written === "position" || written === "transition" ? {kind: written} : undefined;
 }
 
-/** A value an author would write for the type, for hints. */
+/** What a hint writes for a value of the type: a word of the language
+ * (a position, a transition, one of the choices, a number, true), or `…`
+ * where only the author knows the value (text, a character, a file). */
 export function storyMacroTypeExample(type: StoryMacroParameterType): string {
   switch (type.kind) {
-    case "text": return "…";
     case "number": return "1";
     case "flag": return "true";
-    case "character": return "yuki";
     case "position": return "left";
     case "transition": return "dissolve";
     case "choice": return type.values[0]!;
-    case "asset": return type.category === "se" ? "door" : type.category === "bgm" ? "theme" : "name";
+    case "text": case "character": case "asset": return "…";
   }
 }
 

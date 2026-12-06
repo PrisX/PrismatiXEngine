@@ -2,7 +2,7 @@ import {canonicalJson} from "./canonical-json.js";
 import {parseStory} from "./story.js";
 import {fnv1a64 as hash64} from "./fnv1a64.js";
 import {stableSourceIdReport} from "./story-identity.js";
-import {hasIdentityStructure, matchOptionUnits, storyIdentityStructure} from "./story-identity-units.js";
+import {matchOptionUnits, storyIdentityStructure} from "./story-identity-units.js";
 import type {AuthoringDiagnostic, Result, StoryDocument, StoryNode, StoryNodeKind} from "./types.js";
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
@@ -119,8 +119,8 @@ function issue(code: string, message: string, path: string, node?: StoryNode): A
 /**
  * The sidecar text writers use: canonical JSON with one entry per line and
  * no indentation, so it stays small and each changed operation is one diff
- * line. Readers parse any JSON layout, including older pretty-printed files;
- * the identity values are the same either way.
+ * line. Readers parse any JSON layout; the identity values are the same
+ * either way.
  */
 export function serializeStoryIdentityMap(map: StoryIdentityMap): string {
   const entries = map.entries.map((entry) => canonicalJson(entry, false).trimEnd());
@@ -317,14 +317,13 @@ export function synchronizeStoryIdentityMap(source: string, value: unknown, opti
       }
     }
   }
-  if (hasIdentityStructure(old, structure.filter((entry) => entry.choice !== undefined).length))
-    for (const [oldIndex, newIndex] of matchOptionUnits(
-      {fingerprints: old.map((entry) => entry.fingerprint), structure: old},
-      {fingerprints: current, structure}, sameShape)) {
-      if (pairs.has(oldIndex) || pairedNew.has(newIndex)) continue;
-      pairs.set(oldIndex, newIndex);
-      pairedNew.add(newIndex);
-    }
+  for (const [oldIndex, newIndex] of matchOptionUnits(
+    {fingerprints: old.map((entry) => entry.fingerprint), structure: old},
+    {fingerprints: current, structure}, sameShape)) {
+    if (pairs.has(oldIndex) || pairedNew.has(newIndex)) continue;
+    pairs.set(oldIndex, newIndex);
+    pairedNew.add(newIndex);
+  }
   for (let index = 0; index < old.length; index += 1) {
     const key = old[index]!.fingerprint;
     const matching = newPositions.get(key);

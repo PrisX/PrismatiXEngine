@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <limits>
 #include <optional>
 #include <type_traits>
 
@@ -459,19 +458,15 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         spec.softness = static_cast<float>(CommandNumber(command, "softness", 0.25));
         spec.reverse = CommandBool(command, "reverse");
         // effect=: a project transition shader between the two frames.
-        const auto handle = !effect.empty()
-            ? m_services.renderer.PlayScreenEffect(
-                  effect, seconds, parameters && !parameters->empty() ? &*parameters : nullptr)
-            : m_services.renderer.PlayScreenTransition(spec);
-        if (!effect.empty() && handle == 0)
-            (void)RestoreFailure("Transition effect could not play", effect);
-        // Its clock starts once every new picture is decoded and uploaded:
-        // until then it shows the frame before the change.
-        if (handle != 0 && !m_stage.IncomingImagesSettled()) {
-            (void)m_services.renderer.PauseScreenEffect(handle, true);
-            m_transitionAwaitingImages = handle;
-            m_transitionHeldSinceNs = SDL_GetTicksNS();
+        graphics::ScreenEffectHandle handle = 0;
+        if (effect.empty()) {
+            handle = m_services.renderer.PlayScreenTransition(spec);
+        } else {
+            handle = m_services.renderer.PlayScreenEffect(
+                effect, seconds, parameters && !parameters->empty() ? &*parameters : nullptr);
+            if (handle == 0) (void)RestoreFailure("Transition effect could not play", effect);
         }
+        HoldTransitionForImages(handle);
         // The duration is Story timing even when the renderer cannot play it;
         // a transition slowed by a long frame also holds the Story until done.
         if (CommandBool(command, "wait", true))
@@ -814,7 +809,25 @@ std::optional<vn::Program> RuntimeSession::CompileParsedRuntimeIr(
     return program;
 }
 
-void RuntimeSession::Update(const std::uint64_t nowMs, const float deltaSeconds) {
+graphics::ScreenEffectHandle RuntimeSession::PlayScreenTransition(
+    const graphics::ScreenTransitionSpec& spec) {
+    if (m_vm.FastForward() || m_vm.Seeking() || m_landOnEndState) return 0;
+    const auto handle = m_services.renderer.PlayScreenTransition(spec);
+    HoldTransitionForImages(handle);
+    return handle;
+}
+
+// A transition's clock starts once every new picture is decoded and
+// uploaded: until then it shows the frame before the change.
+void RuntimeSession::HoldTransitionForImages(const graphics::ScreenEffectHandle handle) {
+    if (handle == 0 || m_stage.IncomingImagesSettled()) return;
+    (void)m_services.renderer.PauseScreenEffect(handle, true);
+    m_transitionAwaitingImages = handle;
+    m_transitionHeldSinceNs = SDL_GetTicksNS();
+}
+
+void RuntimeSession::Update(const std::uint64_t nowMs, const float deltaSeconds,
+                            const float realDeltaSeconds) {
     if (m_transitionAwaitingImages != 0) {
         // Bounded: a picture that never decodes cannot hold the Story.
         constexpr std::uint64_t kMaxHoldNs = 3'000'000'000ull;
@@ -827,7 +840,7 @@ void RuntimeSession::Update(const std::uint64_t nowMs, const float deltaSeconds)
             m_transitionAwaitingImages = 0;
         }
     }
-    m_vm.Update(nowMs, deltaSeconds);
+    m_vm.Update(nowMs, deltaSeconds, realDeltaSeconds);
     // Until the loaded Story waits for the player again.
     if (m_vm.State() == vn::VMState::WaitingClick || m_vm.State() == vn::VMState::WaitingChoice)
         m_landOnEndState = false;
@@ -953,15 +966,8 @@ RuntimeSession::GameState RuntimeSession::CaptureState(const std::uint64_t playt
     state.runtimeProgram = m_runtimeProgramIdentity;
     state.dialogue = m_dialogue.CaptureState();
     for (const auto& [name, entry] : m_variables.Values()) {
-        if (entry.scope == vn::VariableScope::Session) {
+        if (entry.scope == vn::VariableScope::Session)
             state.typedVariables.emplace(name, entry.value.Clone());
-            // The typed map is authoritative. Build the old integer save view
-            // only at the serialization boundary for backwards compatibility.
-            if (const auto* integer = entry.value.TryGet<std::int64_t>();
-                integer && *integer >= (std::numeric_limits<int>::min)() &&
-                *integer <= (std::numeric_limits<int>::max)())
-                state.variables.emplace(name, static_cast<int>(*integer));
-        }
     }
     state.stage = m_stage.CaptureState();
     state.audio = m_services.audio.CaptureState();
@@ -1028,10 +1034,7 @@ Result<RuntimeSession::PreparedRestore> RuntimeSession::PrepareRestore(
         return Status::Ok();
     };
     for (const auto* path : {&state.stage.background,
-                             &state.stage.previousBackground,
-                             &state.stage.ruleOldBackground,
-                             &state.stage.ruleNewBackground,
-                             &state.stage.ruleMask})
+                             &state.stage.previousBackground})
         if (const Status asset = requireTexture(*path); !asset)
             return Result<PreparedRestore>::Failure(asset.Diagnostics());
     const auto requireCharacter = [this, &candidateStage](
@@ -1131,8 +1134,8 @@ Result<RuntimeSession::PreparedRestore> RuntimeSession::PrepareRestore(
 }
 
 Status RuntimeSession::CommitRestore(PreparedRestore prepared) {
-    // PreparedRestore remains a public value for SDK compatibility. Its fields
-    // and live resource/UI dependencies may have changed since preparation.
+    // PreparedRestore is a public value: its fields and live resource/UI
+    // dependencies may have changed since preparation.
     {
         const auto validated = PrepareRestore(prepared.state, prepared.nowMs);
         if (!validated) return Status::Fail(validated.Diagnostics());
@@ -1232,7 +1235,7 @@ Status RuntimeSession::ApplyState(const GameState& state,
     }
     m_awaitingTimeline.reset();
     for (const auto& playback : state.timelines)
-        if (playback.playing && playback.awaiting) {
+        if (playback.Active() && playback.awaiting) {
             m_awaitingTimeline = playback.handle;
             break;
         }

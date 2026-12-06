@@ -480,8 +480,7 @@ struct UiComponentParseResult {
     [[nodiscard]] bool Valid() const { return diagnostics.empty(); }
 };
 
-// Parses the named UI document contract. It intentionally does not accept or
-// translate the legacy Editor's numeric UI schema.
+// Parses the named UI document contract.
 [[nodiscard]] UiParseResult ParseUi(std::string_view json);
 
 // Parses the authoritative .pxuicomponent wire shape used by authoring tools. Scene

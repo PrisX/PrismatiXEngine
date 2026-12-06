@@ -26,7 +26,7 @@ struct AwaitedWork {
         .timeline = std::ranges::any_of(
             snapshot.timelines,
             [](const animation::PlaybackState& playback) {
-                return playback.playing && playback.awaiting;
+                return playback.Active() && playback.awaiting;
             }),
         .stageMotion = snapshot.stage.motion &&
                        snapshot.stage.motion->playing &&

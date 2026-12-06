@@ -1,5 +1,5 @@
 // parseStory on 1 MB stories, against the parser it replaced (the frozen
-// legacy parser in test/legacy-story-parse.ts). Run after `pnpm build`:
+// reference parser in test/story-parse-reference.ts). Run after `pnpm build`:
 //
 //   node bench/parse-story.mjs [--runs 15] [--against <other SDK's dist/src/index.js>]
 //
@@ -14,9 +14,9 @@ import {pathToFileURL} from "node:url";
 import path from "node:path";
 
 const againstAt = process.argv.indexOf("--against");
-const legacyParseStory = againstAt >= 0
+const referenceParseStory = againstAt >= 0
   ? (await import(pathToFileURL(path.resolve(process.argv[againstAt + 1])).href)).parseStory
-  : (await import("../dist/test/legacy-story-parse.js")).legacyParseStory;
+  : (await import("../dist/test/story-parse-reference.js")).referenceParseStory;
 
 const runsAt = process.argv.indexOf("--runs");
 const runs = runsAt >= 0 ? Number(process.argv[runsAt + 1]) : 15;
@@ -100,20 +100,20 @@ function time(text) {
   const now = [], before = [];
   for (let run = 0; run < runs; run += 1) {
     now.push(sample(parseStory, text));
-    before.push(sample(legacyParseStory, text));
+    before.push(sample(referenceParseStory, text));
   }
   return [median(now), median(before)];
 }
 
 for (const [name, text] of Object.entries(shapes)) {
   const current = parseStory(text, "Story/bench.pxstory");
-  const legacy = legacyParseStory(text, "Story/bench.pxstory");
-  if (!isDeepStrictEqual(current.nodes, legacy.nodes) ||
-      !isDeepStrictEqual(current.diagnostics, legacy.diagnostics))
-    throw new Error(`${name}: parseStory and the legacy parser disagree`);
-  for (let run = 0; run < 5; run += 1) { sample(parseStory, text); sample(legacyParseStory, text); }
+  const reference = referenceParseStory(text, "Story/bench.pxstory");
+  if (!isDeepStrictEqual(current.nodes, reference.nodes) ||
+      !isDeepStrictEqual(current.diagnostics, reference.diagnostics))
+    throw new Error(`${name}: parseStory and the reference parser disagree`);
+  for (let run = 0; run < 5; run += 1) { sample(parseStory, text); sample(referenceParseStory, text); }
   const [now, before] = time(text);
   console.log(`${name}: ${(Buffer.byteLength(text) / 1048576).toFixed(2)} MiB, ` +
     `${current.nodes.length} nodes, parseStory ${now.toFixed(1)} ms, ` +
-    `legacy ${before.toFixed(1)} ms (${((now / before - 1) * 100).toFixed(1)}%)`);
+    `reference ${before.toFixed(1)} ms (${((now / before - 1) * 100).toFixed(1)}%)`);
 }

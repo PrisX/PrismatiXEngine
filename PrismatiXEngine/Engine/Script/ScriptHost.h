@@ -22,6 +22,7 @@ class AudioEngine;
 }
 namespace px::graphics {
 class Renderer2D;
+struct ScreenTransitionSpec;
 }
 namespace px::io {
 class VFS;
@@ -108,13 +109,17 @@ struct ScriptServices {
     // Where extension manifests register their commands: the RuntimeSession's
     // registry (RuntimeSession::SharedCommands), so the commands are known
     // where that session compiles and runs them. Empty uses the
-    // compatibility vn::CommandRegistry::Global().
+    // process-wide vn::CommandRegistry::Global().
     std::shared_ptr<vn::CommandRegistry> commands;
     // Canonical RuntimeSession-owned loader. Keeping asset traversal outside
     // the language host makes .pxanim and nested .pxtimeline resolution,
     // validation, and ResourceId identity identical in Player and Preview.
     std::function<Result<std::string>(const std::string& path)>
         loadAnimationAsset;
+    // RuntimeSession::PlayScreenTransition: the Story's whole-screen
+    // transition, held until the Stage's new pictures are decoded.
+    std::function<std::uint64_t(const graphics::ScreenTransitionSpec& spec)>
+        playScreenTransition;
     // Player-owned services remain capability-gated and opaque to JavaScript.
     std::function<bool(int slot)> requestSave;
     std::function<bool(int slot)> requestLoad;

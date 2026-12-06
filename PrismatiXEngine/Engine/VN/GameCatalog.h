@@ -43,8 +43,8 @@ struct CatalogCharacter {
 struct CatalogGalleryItem {
     std::string id;
     std::string title;
-    // Resolved paths remain the presentation-facing compatibility surface;
-    // identity is carried separately and always comes from the manifest UUID.
+    // Resolved paths for presentation; identity is carried separately and
+    // always comes from the manifest UUID.
     std::string image;
     std::string thumbnail{};
     ResourceRefValue imageReference;

@@ -566,7 +566,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "dialogue" || operation.kind == "narration") {
             command.type = "say";
             // Narration has no speaker. Say it explicitly: a say without one
-            // keeps the previous line's speaker (legacy scenario scripts).
+            // keeps the previous line's speaker.
             if (operation.kind == "narration") command.args.push_back({"speaker", ""});
             else AddArgument(command, "speaker", Take(operation, "speaker"));
             AddArgument(command, "char", Take(operation, "character"));

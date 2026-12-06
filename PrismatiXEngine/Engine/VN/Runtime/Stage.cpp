@@ -24,7 +24,6 @@ Stage::Stage(graphics::Renderer2D& renderer, graphics::AssetCache& assets)
 Stage::~Stage() {
     if (m_motion && m_motion->preloadBatch)
         (void)m_assets.CancelTexturePreload(m_motion->preloadBatch);
-    EndRuleTransition();
 }
 
 void Stage::ClearAll() {
@@ -38,7 +37,6 @@ void Stage::ClearAll() {
     m_nextNodeOrder = 1;
     m_particles.ClearAll();
     m_tweens.clear();
-    EndRuleTransition();
     m_bgPath.clear();
     m_prevBgPath.clear();
     m_bgFade = 1.0f;
@@ -65,7 +63,6 @@ void Stage::ClearAll() {
 void Stage::SettleTransitions() {
     const bool fastForward = m_fastForward;
     m_fastForward = true;
-    EndRuleTransition();
     if (m_bgFade < 1.0f) {
         // The incoming image may still be decoding; it is drawn (loaded on
         // demand) once fast-forward is off, never the outgoing one.
@@ -79,7 +76,7 @@ void Stage::SettleTransitions() {
     m_fastForward = fastForward;
 }
 
-void Stage::Update(float dt) {
+void Stage::Update(float dt, float realDt) {
     if (m_flash.total > 0.0f) {
         m_flash.elapsed += dt;
         if (m_flash.elapsed >= m_flash.total) m_flash = {};
@@ -94,7 +91,7 @@ void Stage::Update(float dt) {
     if (m_fastForward) {
         // Large enough to finish any authored tween, fade, or shake.
         dt = std::max(dt, 60.0f);
-        if (m_ruleState.active) EndRuleTransition();
+        realDt = std::max(realDt, 60.0f);
     }
     float shakeX = 0.0f;
     float shakeY = 0.0f;
@@ -116,35 +113,23 @@ void Stage::Update(float dt) {
     m_renderer.SetCameraOffset(static_cast<int>(std::lround(m_cameraX + shakeX)),
                                static_cast<int>(std::lround(m_cameraY + shakeY)));
 
-    std::erase_if(m_retiredRulePreparations,
-                  [](const jobs::Job<RulePreparation>& work) { return work.Ready(); });
-    if (m_ruleState.active && !m_ruleState.ready) FinishRulePreparation();
     // Fades hold while the incoming texture decodes (bounded, so a missing
     // decode result can never freeze the Stage) instead of popping in
     // partway through.
-    const bool preparingRule = m_ruleState.active && !m_ruleState.ready;
-    const bool incomingSettled = (m_bgFade >= 1.0f && !m_ruleState.active) ||
-                                 BackgroundSettled(m_bgPath);
+    const bool incomingSettled = m_bgFade >= 1.0f || BackgroundSettled(m_bgPath);
     const bool waiting = !incomingSettled && m_bgWait < kMaxBackgroundWait;
-    if (waiting && (m_bgFade < 1.0f || m_ruleState.active)) m_bgWait += dt;
+    if (waiting && m_bgFade < 1.0f) m_bgWait += realDt;
 
     if (diag::FrameProfiler::Instance().Enabled()) {
         if (m_bgFade < 1.0f && waiting) diag::FrameProfiler::Instance().Note("bg-wait-decode");
         if (m_bgFade < 1.0f && !m_bgInstant) diag::FrameProfiler::Instance().MarkTransition("bg-dissolve", m_bgFade);
     }
-    if (m_bgFade < 1.0f && !preparingRule && !waiting) {
-        m_bgFade = m_bgInstant ? 1.0f : std::min(1.0f, m_bgFade + m_bgFadeSpeed * dt);
+    if (m_bgFade < 1.0f && !waiting) {
+        m_bgFade = m_bgInstant ? 1.0f : std::min(1.0f, m_bgFade + m_bgFadeSpeed * realDt);
         if (m_bgFade >= 1.0f) {
             m_prevBgPath.clear();
             m_prevBgPlacement.reset();
             m_bgInstant = false;
-        }
-    }
-
-    if (m_ruleState.active && m_ruleState.ready && !waiting) {
-        m_ruleState.progress += dt / m_ruleState.duration;
-        if (m_ruleState.progress >= 1.0f) {
-            EndRuleTransition();
         }
     }
 

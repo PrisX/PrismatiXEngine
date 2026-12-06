@@ -1,5 +1,4 @@
-// PreviewHost: applying a story, a UI scene or a performance, activating UI
-// controls and seeking a performance.
+// PreviewHost: applying a story or a UI scene and activating UI controls.
 #include "Applications/PreviewHost/PreviewHost.h"
 
 namespace px::preview_host {
@@ -144,7 +143,6 @@ void PreviewHost::Apply(const Json& request, const bool incremental) {
     m_activeUiSceneId.clear();
     m_activeUiRevision = 0;
     m_lastUiDebugState.clear();
-    m_activePerformanceSceneId.clear();
     m_choices.clear();
     (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
     m_appliedRevisions[*documentId] = committedRevision;
@@ -350,7 +348,6 @@ void PreviewHost::ApplyUiScene(const Json& request) {
     m_showUiPreview = true;
     m_activeUiSceneId = *sceneId;
     m_activeUiRevision = requestedRevision;
-    m_activePerformanceSceneId.clear();
     m_lastUiDebugState.clear();
     m_appliedUiRevisions[*sceneId] = requestedRevision;
     m_appliedUiDocuments[*sceneId] = authoredDocument;
@@ -432,215 +429,6 @@ void PreviewHost::ActivateUiControl(const Json& request) {
                                   { "nodeId", *nodeId },
                                   { "actionId", m_lastUiAction },
                                   { "appliedRevision", m_activeUiRevision } });
-}
-
-void PreviewHost::SeekPerformance(const Json& request) {
-    const auto projectRoot = RequiredString(request, "projectRoot");
-    const auto sceneId = RequiredString(request, "sceneId");
-    const auto performancePath = RequiredString(request, "performancePath");
-    const auto revision = request.find("revision");
-    const auto time = request.find("time");
-    if (!projectRoot || !sceneId || !performancePath || revision == request.end() || !revision->is_number_unsigned() ||
-        time == request.end() || !time->is_number()) {
-        Write(Error(request, "invalid-performance-seek", "projectRoot, sceneId, performancePath, revision and time are required"));
-        return;
-    }
-    const auto loaded = ReadProjectFile(*projectRoot, *performancePath);
-    const auto project = ReadProjectFile(*projectRoot, "project.pxproject");
-    if (!loaded || !project) {
-        Write(Error(request, "invalid-performance-path", "Performance and project manifest must exist inside the project root"));
-        return;
-    }
-    Json document = Json::parse(loaded->second, nullptr, false);
-    const std::uint64_t requestedRevision = revision->get<std::uint64_t>();
-    const double requestedTime = time->get<double>();
-    if (const auto current = m_appliedPerformanceRevisions.find(*sceneId);
-        current != m_appliedPerformanceRevisions.end() && requestedRevision < current->second) {
-        Write(Error(request, "stale-performance-revision", "Performance revision is older than the applied Runtime state"));
-        return;
-    }
-    if (!EnsureRuntime(loaded->first)) {
-        Write(Error(request, m_runtimeStartupErrorCode.empty() ? "runtime-start-failed" : m_runtimeStartupErrorCode,
-                    m_runtimeStartupErrorMessage.empty() ? "Native preview runtime could not start"
-                                                         : m_runtimeStartupErrorMessage));
-        return;
-    }
-    const auto previewPlan = px::preview::BuildPerformancePreviewPlan(
-        loaded->second, project->second, m_gameCatalog, *sceneId,
-        requestedTime, [this](const std::string_view path) {
-            return m_runtime && m_runtime->VFS().Exists(std::string(path));
-        });
-    if (!previewPlan) {
-        const auto& diagnostics = previewPlan.Diagnostics();
-        Write(Error(
-            request,
-            diagnostics.empty() ? "invalid-performance-preview"
-                                : diagnostics.front().code,
-            diagnostics.empty()
-                ? "Performance could not be planned by RuntimeCore"
-                : diagnostics.front().message));
-        return;
-    }
-    if (previewPlan.Value().revision != requestedRevision) {
-        Write(Error(request, "performance-identity-mismatch",
-                    "Performance revision does not match the requested revision"));
-        return;
-    }
-    const auto& plan = previewPlan.Value();
-    const double seekTime = plan.seekTime;
-
-    std::uint64_t performanceUiRevision = 0;
-    if (!plan.uiSceneId.empty()) {
-        const auto uiPath = RequiredString(request, "uiPath");
-        if (!uiPath) {
-            Write(Error(request, "missing-performance-ui-scene",
-                        "A Performance with stage.uiSceneId requires a project-relative uiPath"));
-            return;
-        }
-        const auto loadedUi = ReadProjectFile(*projectRoot, *uiPath);
-        if (!loadedUi) {
-            Write(Error(request, "invalid-performance-ui-path",
-                        "The bound Performance UI scene must exist inside the project root"));
-            return;
-        }
-        const auto parsedUi = px::sdk::ParseUi(loadedUi->second);
-        if (!parsedUi.Valid() || parsedUi.document.id != plan.uiSceneId) {
-            Write(Error(request, "performance-ui-identity-mismatch",
-                        "The UI scene identity does not match stage.uiSceneId"));
-            return;
-        }
-        performanceUiRevision = parsedUi.document.revision;
-        const Json manifest = Json::parse(project->second, nullptr, false);
-        std::unordered_map<std::string, std::string> assets;
-        if (manifest.is_object() && manifest.contains("assets") &&
-            manifest["assets"].is_array()) {
-            for (const auto& asset : manifest["assets"]) {
-                if (!asset.is_object() || !asset.contains("id") ||
-                    !asset["id"].is_string() ||
-                    !asset.contains("source") ||
-                    !asset["source"].is_string())
-                    continue;
-                const auto source = SafeProjectRelativePath(
-                    asset["source"].get<std::string>());
-                if (source && IsProjectRegularFile(loadedUi->first, *source))
-                    assets.emplace(asset["id"].get<std::string>(),
-                                   *source);
-            }
-        }
-        std::unordered_map<std::string, std::string> components;
-        if (manifest.is_object() && manifest.contains("uiComponents") &&
-            manifest["uiComponents"].is_array()) {
-            for (const auto& component : manifest["uiComponents"]) {
-                if (!component.is_object() || !component.contains("id") ||
-                    !component["id"].is_string() ||
-                    !component.contains("source") ||
-                    !component["source"].is_string())
-                    continue;
-                const auto source = SafeProjectRelativePath(
-                    component["source"].get<std::string>());
-                if (source && IsProjectRegularFile(loadedUi->first, *source))
-                    components.emplace(
-                        component["id"].get<std::string>(), *source);
-            }
-        }
-        m_hud.SetUiAssetResolver(
-            [assets = std::move(assets)](
-                const std::string_view id) -> std::optional<std::string> {
-                const auto found = assets.find(std::string(id));
-                return found == assets.end()
-                           ? std::nullopt
-                           : std::optional<std::string>{found->second};
-            });
-        m_hud.SetUiComponentLoader(
-            [components = std::move(components),
-             root = *projectRoot](const std::string_view id)
-                -> std::optional<px::ui::UiComponentSource> {
-                const auto found = components.find(std::string(id));
-                if (found == components.end()) return std::nullopt;
-                const auto source = ReadProjectFile(root, found->second);
-                return source
-                           ? std::optional<px::ui::UiComponentSource>{
-                                 px::ui::UiComponentSource{
-                                     found->second, source->second}}
-                           : std::nullopt;
-            });
-        m_hud.SetUiMotionLoader(
-            [root = *projectRoot](const std::string_view path) -> std::optional<std::string> {
-                const auto source = ReadProjectFile(root, std::string(path));
-                return source ? std::optional<std::string>{source->second} : std::nullopt;
-            });
-        const auto registered = m_hud.RegisterTemplate(
-            px::ui::GalgameUI::Screen::Title, loadedUi->second, *uiPath);
-        const auto shown = registered ? m_hud.ShowTitle() : registered;
-        if (!shown) {
-            Write(Error(request, "performance-ui-apply-failed",
-                        StatusMessage(shown,
-                                      "The bound UI scene could not be installed")));
-            return;
-        }
-    } else {
-        (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
-    }
-
-    m_showUiPreview = false;
-    m_activeUiSceneId.clear();
-    m_activeUiRevision = 0;
-    m_lastUiDebugState.clear();
-    UiPreviewUpdatePlan updatePlan;
-    if (m_activePerformanceSceneId == *sceneId) {
-        if (const auto previous = m_appliedPerformanceDocuments.find(*sceneId); previous != m_appliedPerformanceDocuments.end())
-            updatePlan = PlanPerformancePreviewUpdate(previous->second, document);
-        else
-            updatePlan.reason = "missingPreviousPerformance";
-    }
-    else if (!m_activePerformanceSceneId.empty() || m_session) {
-        updatePlan.reason = "activePreviewChanged";
-    }
-    px::preview::ApplyPerformancePreviewPlan(*m_session, plan);
-    if (!plan.uiSceneId.empty()) {
-        const auto uiStatus =
-            px::preview::ApplyPerformancePreviewUiPlan(m_hud, plan);
-        if (!uiStatus) {
-            Write(Error(request, "performance-ui-plan-rejected",
-                        StatusMessage(uiStatus,
-                                      "The sampled UI Timeline plan was rejected")));
-            return;
-        }
-    }
-    const std::size_t nodeCount = plan.nodes.size();
-    Json response = Response(request, "performanceSeeked");
-    response["sceneId"] = *sceneId;
-    response["revision"] = requestedRevision;
-    response["time"] = seekTime;
-    response["nodeCount"] = nodeCount;
-    response["unsafeEventsSkipped"] = plan.unsafeEventsSkipped;
-    response["uiSceneId"] = plan.uiSceneId;
-    response["uiRevision"] = performanceUiRevision;
-    response["uiControls"] = Json::array();
-    for (const auto& control : plan.uiControls) {
-        response["uiControls"].push_back(
-            {{"clipId", control.clipId},
-             {"targetId", control.targetId},
-             {"visible", control.visible}});
-    }
-    response["uiAnimation"] = plan.uiAnimation
-                                  ? Json{{"clipId", plan.uiAnimation->clipId},
-                                         {"animationClipId", plan.uiAnimation->animationClipId},
-                                         {"offsetSeconds", plan.uiAnimation->offsetSeconds},
-                                         {"playing", plan.uiAnimation->playing}}
-                                  : Json(nullptr);
-    response["updateKind"] = updatePlan.patch ? "patch" : "reload";
-    response["changedNodeCount"] = updatePlan.changedNodeCount;
-    response["reloadReason"] = updatePlan.patch ? "" : updatePlan.reason;
-    m_activePerformanceSceneId = *sceneId;
-    m_appliedPerformanceRevisions[*sceneId] = requestedRevision;
-    m_appliedPerformanceDocuments[*sceneId] = document;
-    Write(response);
-    m_events->Push("state", Json{ { "scope", "performancePreview" },
-                                  { "state", updatePlan.patch ? "patched" : "reloaded" },
-                                  { "sceneId", *sceneId },
-                                  { "revision", requestedRevision },
-                                  { "time", seekTime } });
 }
 
 }  // namespace px::preview_host

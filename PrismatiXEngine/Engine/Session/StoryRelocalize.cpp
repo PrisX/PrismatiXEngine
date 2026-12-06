@@ -109,8 +109,6 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
             const std::string newPath = after.Get("file", oldPath);
             replacePath(state.stage.background, oldPath, newPath);
             replacePath(state.stage.previousBackground, oldPath, newPath);
-            replacePath(state.stage.ruleOldBackground, oldPath, newPath);
-            replacePath(state.stage.ruleNewBackground, oldPath, newPath);
         } else if (before.type == "char") {
             const std::string oldPath = before.Get("file");
             const std::string newPath = after.Get("file", oldPath);

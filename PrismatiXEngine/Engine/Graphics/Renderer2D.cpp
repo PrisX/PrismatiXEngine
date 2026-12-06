@@ -507,18 +507,6 @@ void Renderer2D::PushTransform(const Vec2 pivot, const Vec2 scale, const float r
     m_transformStack.push_back(combined);
 }
 
-bool Renderer2D::BeginRuleMask(const std::string& rulePath,
-                               const float threshold, const float vague) {
-    if (!m_compositor.RuleMaskSupported() || !m_assets.HasResidentTexture(rulePath))
-        return false;
-    const TextureHandle rule = m_assets.Texture(rulePath);
-    auto* native = static_cast<SDL_Texture*>(rule.Native(TextureBackend::SdlRenderer));
-    MixDigest(reinterpret_cast<std::uintptr_t>(native));
-    MixDigest(&threshold, sizeof threshold);
-    MixDigest(&vague, sizeof vague);
-    return native && m_compositor.BeginRuleMask(native, threshold, vague);
-}
-
 void Renderer2D::PushAffineTransform(const AffineTransform2D& transform,
                                      const Color modulate) {
     const auto finite = [](const float value) { return std::isfinite(value); };

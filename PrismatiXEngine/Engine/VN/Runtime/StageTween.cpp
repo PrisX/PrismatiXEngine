@@ -91,10 +91,6 @@ bool Stage::ApplyAnimationProperty(const std::string& target, const std::string&
             if(!m_renderer.SupportsStagePostEffects())return false;
             m_screenEffects[property]=std::clamp(*number,0.0f,1.0f);
         }
-        else if(property=="rule-dissolve"){
-            if(!m_ruleState.active)return false;
-            m_ruleState.progress=std::clamp(*number,0.0f,.999999f);
-        }
         else if (m_renderer.HasCustomEffect(property, "stage")) {
             if (m_customEffect != property) {
                 const auto defaults = m_renderer.CustomEffectDefaults(property);
@@ -219,7 +215,7 @@ void Stage::UpdateTweens(float dt) {
                 if (spec.hasX) layer.x = support::Lerp(tween.fromX, spec.x, t);
                 if (spec.hasY) layer.y = support::Lerp(tween.fromY, spec.y, t);
                 if (spec.hasScale) {
-                    // Layers zoom uniformly; scaleY used to keep its old value.
+                    // Layers zoom uniformly.
                     layer.scale = support::Lerp(tween.fromScale, spec.scale, t);
                     layer.scaleY = layer.scale;
                 }

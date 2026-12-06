@@ -6,6 +6,8 @@ import test from "node:test";
 
 import {carriesLoopPoints} from "../src/media-transcode.js";
 
+const u32 = (value: number): Buffer => { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(value); return bytes; };
+
 /** A minimal PCM WAV, with a smpl chunk holding `loops` loops when given. */
 function wav(loops?: number): Buffer {
   const fmt = Buffer.alloc(8 + 16);
@@ -43,12 +45,30 @@ test("music with loop points is kept as authored when distributions are transcod
     assert.equal(await carriesLoopPoints(await write("plain.wav", wav())), false);
     assert.equal(await carriesLoopPoints(await write("empty-smpl.wav", wav(0))), false);
     assert.equal(await carriesLoopPoints(await write("loop.wav", wav(1))), true);
-    // Ogg: the comment header near the start names the loop.
-    const ogg = (comment: string) => Buffer.concat([Buffer.from("OggS\0\x02", "latin1"), Buffer.alloc(200),
-      Buffer.from(`\x03vorbis${comment}`, "latin1"), Buffer.alloc(4000)]);
-    assert.equal(await carriesLoopPoints(await write("theme.ogg", ogg("LOOPSTART=529200"))), true);
-    assert.equal(await carriesLoopPoints(await write("length.ogg", ogg("looplength=1000"))), true);
-    assert.equal(await carriesLoopPoints(await write("song.ogg", ogg("TITLE=Song"))), false);
+    // Ogg and FLAC: LOOP comments, read as the Player reads them.
+    const comments = (entries: readonly string[]) => Buffer.concat([u32(6), Buffer.from("vendor"), u32(entries.length),
+      ...entries.flatMap((entry) => [u32(Buffer.byteLength(entry)), Buffer.from(entry)])]);
+    const page = (packet: Buffer) => Buffer.concat([Buffer.from("OggS", "latin1"), Buffer.alloc(10), u32(7), Buffer.alloc(8),
+      Buffer.from([Math.floor(packet.length / 255) + 1]),
+      Buffer.from([...Array(Math.floor(packet.length / 255)).fill(255), packet.length % 255]), packet]);
+    const ogg = (entries: readonly string[]) => {
+      const id = Buffer.alloc(30);
+      id[0] = 1; id.write("vorbis", 1, "latin1"); id.writeUInt32LE(44100, 12);
+      return Buffer.concat([page(id), page(Buffer.concat([Buffer.from("\x03vorbis", "latin1"), comments(entries)]))]);
+    };
+    assert.equal(await carriesLoopPoints(await write("theme.ogg", ogg(["LOOPSTART=529200"]))), true);
+    assert.equal(await carriesLoopPoints(await write("length.ogg", ogg(["looplength=1000"]))), true);
+    assert.equal(await carriesLoopPoints(await write("underscore.ogg", ogg(["LOOP_START=1000"]))), true);
+    assert.equal(await carriesLoopPoints(await write("song.ogg", ogg(["TITLE=Song"]))), false);
+    // FLAC as ffmpeg writes it with cover art: the picture block before the
+    // comments, which then start far past the first 64 KiB.
+    const block = (type: number, body: Buffer, last = false) => Buffer.concat([
+      Buffer.from([type | (last ? 0x80 : 0), body.length >> 16, (body.length >> 8) & 0xff, body.length & 0xff]), body]);
+    const flac = (entries: readonly string[]) => Buffer.concat([Buffer.from("fLaC", "latin1"),
+      block(0, Buffer.alloc(34)), block(6, Buffer.alloc(600_000)), block(4, comments(entries), true)]);
+    assert.equal(await carriesLoopPoints(await write("cover.flac", flac(["LOOPSTART=1000", "LOOPLENGTH=20000"]))), true);
+    assert.equal(await carriesLoopPoints(await write("underscore.flac", flac(["LOOP_START=1000"]))), true);
+    assert.equal(await carriesLoopPoints(await write("plain.flac", flac(["TITLE=Song"]))), false);
   } finally {
     await rm(folder, {recursive: true, force: true});
   }

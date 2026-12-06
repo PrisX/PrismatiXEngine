@@ -22,8 +22,6 @@ int main(int argc, char** argv) {
         if (!name.empty() && px::Input::KeyCode(name) == scancode)
             names.insert(name);
     }
-    // GameCatalog's historical spelling is still accepted by Input::KeyCode.
-    names.insert("Enter");
 
     const std::filesystem::path output(argv[1]);
     std::error_code error;

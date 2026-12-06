@@ -8,7 +8,6 @@ import {onStop, resolvePath as resolve} from "./cli/io.js";
 export interface SaveInspectionOptions {
   readonly path: string;
   readonly packagePath?: string;
-  readonly secret?: string;
   readonly json?: boolean;
   readonly runtime?: RuntimeDiscoveryOptions;
   readonly timeoutMs?: number;
@@ -49,7 +48,6 @@ export async function inspectSaveWithRuntime(options: SaveInspectionOptions): Pr
   const player = await discoverRuntimeTool("player", options.runtime ?? {});
   const args = ["--inspect-save", path];
   if (options.packagePath !== undefined) args.push("--package", await resolvePackageManifest(options.packagePath));
-  if (options.secret !== undefined) args.push("--secret", options.secret);
   if (options.json) args.push("--json");
   const output = await new Promise<string>((accept, reject) => {
     const script = [".js", ".mjs", ".cjs"].includes(extname(player.path).toLowerCase());

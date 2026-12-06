@@ -69,7 +69,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
     "[show kei transition=wipe rule=iris softness=0.2 {}]"],
   hide: ["[hide kei {}]", "[image cg Assets/bg/a.png]\n[hide image=cg {}]", "[hide kei 800ms {}]",
     "[hide all transition=push-left duration=1s {}]", "[hide kei transition=fade hold=200ms color=#000000 {}]"],
-  move: ["[show kei]\n[move kei x=1 {}]"],
+  move: ["[show kei]\n[move kei x=1 {}]", "[show kei]\n[move kei right {}]"],
   face: ["[show aix z1e0000_e0022]\n[face aix e0023 {}]"],
   act: ["[act kei nod {}]", "[image cg Assets/bg/a.png]\n[act image=cg float {}]"],
   camera: ["[camera x=1 {}]", "[camera pan {}]"],
@@ -224,6 +224,8 @@ function linesFor(command: StoryCommandSchema): {parameter?: string; source: str
   const lines: {parameter?: string; source: string}[] = bases.map((base) => ({source: base.replace("{}", "")}));
   for (const parameter of command.parameters) {
     if (notCompiledAlone[command.name]?.includes(parameter.name) === true) continue;
+    // Written only without its name; the command's own sample lines carry it.
+    if (parameter.positionalOnly === true) continue;
     const value = sampleValue(parameter.kind);
     if (value === undefined) continue;
     const base = bases.find((line) => accepts(command, parameter, line)) ?? bases[0]!;

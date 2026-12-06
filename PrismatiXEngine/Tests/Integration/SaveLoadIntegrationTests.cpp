@@ -120,10 +120,22 @@ void TestArchiveBoundsAndRoundTrip() {
     const auto corruptPath = temp.path / "corrupt.pdx";
     {
         std::ofstream stream(corruptPath, std::ios::binary);
-        stream.write("PDX4", 4);
+        stream.write("PDX5", 4);
     }
     px::io::Archive corrupt;
     Check(!corrupt.Open(corruptPath.string()), "truncated archive must be rejected");
+
+    // PDX5 is the only archive format; a full-size header of any other
+    // revision is refused.
+    const auto otherRevisionPath = temp.path / "other-revision.pdx";
+    {
+        std::ofstream stream(otherRevisionPath, std::ios::binary);
+        const char header[28] = {'P', 'D', 'X', '4', 4};
+        stream.write(header, sizeof header);
+    }
+    px::io::Archive otherRevision;
+    Check(!otherRevision.Open(otherRevisionPath.string()),
+          "an archive of another revision must be rejected");
 
     px::io::ArchiveWriter unsafe;
     unsafe.Add("../escape.txt", expected);
@@ -196,14 +208,14 @@ void TestSaveValidation() {
     snapshot.scriptPath = "Content/Scenario/start.pxscenario";
     snapshot.pc = 7;
     snapshot.chapter = "Chapter 1";
-    snapshot.variables["affection"] = 3;
+    snapshot.typedVariables["affection"] = px::vn::Value(std::int64_t{3});
     snapshot.typedVariables["route"] = px::vn::Value("alice");
     snapshot.typedVariables["flags"] = px::vn::Value(
         px::vn::ValueMap{{"ending", px::vn::Value(true)}, {"scores", px::vn::Value(px::vn::ValueList{1, 2, 3})}});
     snapshot.vm.scriptPath = snapshot.scriptPath;
     snapshot.vm.pc = 8;
     snapshot.vm.state = px::vn::VMState::WaitingChoice;
-    snapshot.vm.callStack.push_back({ "Content/Scenario/prologue.pxscenario", 12 });
+    snapshot.vm.callStack.push_back({ "Content/Scenario/prologue.pxscenario", 12, "call-prologue", "call-prologue" });
     snapshot.vm.choices.push_back({ "Stay", "stay" });
     snapshot.vm.choices.push_back({ "Confess", "confess", "", "", true, "Not yet" });
     snapshot.vm.choiceTimeout = px::vn::ChoiceTimeout{5000, 1200, 0, "stay"};
@@ -229,7 +241,7 @@ void TestSaveValidation() {
     snapshot.dialogue.speedMs = 42;
     snapshot.routes.stack = { "game", "settings" };
     snapshot.routes.modals = { "confirm" };
-    snapshot.timelines.push_back({ 17, px::Uuid::FromName("PrismatiX.OfficialPreset.Text.fade"), 0.2f, 1.0f, 0, true, true });
+    snapshot.timelines.push_back({ 17, px::Uuid::FromName("PrismatiX.OfficialPreset.Text.fade"), 0.2f, 1.0f, 0, true });
     px::animation::AnimationClip savedClip;
     savedClip.id = px::Uuid::FromName("save-custom-clip");
     savedClip.name = "Custom/Save";
@@ -241,13 +253,6 @@ void TestSaveValidation() {
     snapshot.stage.background = "Content/Background/room.png";
     snapshot.stage.previousBackground = "Content/Background/hall.png";
     snapshot.stage.backgroundFade = 0.45f;
-    snapshot.stage.ruleActive = true;
-    snapshot.stage.ruleOldBackground = "Content/Background/hall.png";
-    snapshot.stage.ruleNewBackground = "Content/Background/room.png";
-    snapshot.stage.ruleMask = "Content/Transitions/clouds.png";
-    snapshot.stage.ruleProgress = 0.35f;
-    snapshot.stage.ruleDuration = 1.2f;
-    snapshot.stage.ruleVague = 48;
     snapshot.stage.cameraX = 16.0f;
     snapshot.stage.cameraY = -9.0f;
     snapshot.stage.cameraZoom = 1.15f;
@@ -422,7 +427,9 @@ void TestSaveValidation() {
         "Content/Motion/intro.pxmotion", 0.4, 1.25, true, true, false};
     Check(saves.Save(0, snapshot), "valid save should be written");
     const auto loaded = saves.Load(0);
-    Check(loaded && loaded->pc == 7 && loaded->variables.at("affection") == 3, "valid save should round-trip");
+    Check(loaded && loaded->pc == 7 && loaded->typedVariables.contains("affection") &&
+              loaded->typedVariables.at("affection").TryGet<std::int64_t>() &&
+              *loaded->typedVariables.at("affection").TryGet<std::int64_t>() == 3, "valid save should round-trip");
     Check(loaded && loaded->stage.layers.size() == 1 && loaded->stage.layers.front().action &&
               loaded->stage.layers.front().action->preset == "shake-head" &&
               loaded->stage.layers.front().action->size == 10.0f &&
@@ -458,8 +465,7 @@ void TestSaveValidation() {
               loaded->routes.modals.size() == 1 && loaded->timelines.size() == 1 &&
               loaded->timelines.front().awaiting && loaded->animationClips.size() == 1 &&
               loaded->animationClips.front().name == "Custom/Save" && loaded->stage.backgroundFade == 0.45f &&
-              loaded->stage.ruleActive && loaded->stage.ruleMask == "Content/Transitions/clouds.png" &&
-              loaded->stage.ruleProgress == 0.35f && loaded->stage.ruleVague == 48 && loaded->stage.cameraX == 16.0f &&
+              loaded->stage.cameraX == 16.0f &&
               loaded->stage.cameraY == -9.0f && loaded->stage.cameraZoom == 1.15f && loaded->stage.actors.size() == 1 &&
               loaded->stage.layers.size() == 1 && loaded->stage.layers.front().scaleY == 0.75f &&
               loaded->stage.layers.front().rotation == 17.0f && loaded->stage.nodes.size() == 3 &&
@@ -501,7 +507,7 @@ void TestSaveValidation() {
               (*currentJson)["state"].contains("scriptActions") &&
               (*currentJson)["state"].contains("extensionState") &&
               (*currentJson)["state"].contains("ui"),
-          "current saves must use an authenticated v2 envelope and complete runtime state");
+          "current saves must use an authenticated envelope and complete runtime state");
     if (currentJson) {
         const auto rehash = [](px::progress::Json value) {
             value.erase("integrityHash");
@@ -513,8 +519,7 @@ void TestSaveValidation() {
                  {"/saveVersion", std::uint64_t{4294967297ull}},
                  {"/state/pc", std::uint64_t{4294967296ull}},
                  {"/state/vm/pc", std::uint64_t{4294967296ull}},
-                 {"/state/timestamp", -1}, {"/state/playtimeMs", -1},
-                 {"/state/variables/affection", std::uint64_t{4294967296ull}}}) {
+                 {"/state/timestamp", -1}, {"/state/playtimeMs", -1}}) {
             auto invalid = *currentJson;
             invalid[px::progress::Json::json_pointer(pointer)] = value;
             Check(!px::progress::ParseSaveEnvelope(rehash(std::move(invalid))),
@@ -545,13 +550,13 @@ void TestSaveValidation() {
               "save envelope must reject payload changes that do not update integrity metadata");
     }
 
-    px::progress::Json wrongType{ { "format", "PrismatiXSave" }, { "schemaRevision", 1 }, { "variables", { { "affection", "high" } } } };
+    px::progress::Json wrongType{ { "format", "PrismatiXSave" }, { "schemaRevision", 1 }, { "values", "high" } };
     Check(px::progress::SaveJson(saves.SlotPath(1), wrongType, nullptr), "wrong-type fixture should be written");
     Check(!saves.Load(1), "wrong-type save must fail without throwing");
 
-    px::progress::Json legacySave{ { "version", 4 }, { "scriptPath", "removed" } };
-    Check(px::progress::SaveJson(saves.SlotPath(3), legacySave, nullptr), "legacy fixture should be written");
-    Check(!saves.Load(3), "legacy numeric save versions must be rejected");
+    px::progress::Json headerless{ { "version", 4 }, { "scriptPath", "removed" } };
+    Check(px::progress::SaveJson(saves.SlotPath(3), headerless, nullptr), "headerless fixture should be written");
+    Check(!saves.Load(3), "a save without the PrismatiXSave header must be rejected");
 
     px::progress::Json wrongSchema{ { "format", "PrismatiXSave" }, { "schemaRevision", 2 } };
     Check(px::progress::SaveJson(saves.SlotPath(2), wrongSchema, nullptr), "wrong-schema fixture should be written");
@@ -565,9 +570,10 @@ void TestSaveValidation() {
         exported.typedVariables["floatZero"] = px::Variant(0.0);
         exported.typedVariables["floatOne"] = px::Variant(1.0);
         const auto currentKey = px::progress::DeriveGameDataPersistenceKey(exported.gameId);
-        const auto legacyKey = px::progress::DeriveLegacyPersistenceKey("fixture-legacy-secret");
+        // A save another game wrote: the manifest's key must not open it.
+        const auto otherGameKey = px::progress::DeriveGameDataPersistenceKey("other.game");
         for (const auto& [name, key] : std::vector<std::pair<std::string, const px::crypto::Key*>>{
-                 {"plaintext", nullptr}, {"current", &currentKey}, {"legacy", &legacyKey}}) {
+                 {"plaintext", nullptr}, {"current", &currentKey}, {"other-game", &otherGameKey}}) {
             px::progress::SaveSystem writer;
             writer.Configure((root / name).string(), key);
             Check(writer.Save(0, exported), "native inspector fixture writer succeeds");
@@ -583,8 +589,7 @@ void TestSaveValidation() {
             {"archives", px::progress::Json::array({{{"file", "Content.pdx"}, {"group", "content"}, {"optional", false}}})},
             {"saveMigrations", px::progress::Json::array()}, {"extensions", px::progress::Json::array()},
             {"customEffects", px::progress::Json::array()}, {"encryption", {{"enabled", false}, {"archiveKey", ""}}},
-            {"persistence", {{"dataId", exported.gameId}, {"keyId", "game-data-v1"},
-                {"legacyReaders", px::progress::Json::array({{{"keyId", "legacy-archive-v1"}, {"secret", "fixture-legacy-secret"}}})}}}};
+            {"persistence", {{"dataId", exported.gameId}, {"keyId", "game-data-v1"}}}};
         std::ofstream file(root / "manifest.json", std::ios::binary);
         file << manifest.dump();
     }
@@ -675,9 +680,9 @@ void TestProfileAndSettingsSchemas() {
               *preservedProfile.Variable("routeState") == routeState,
           "a rejected profile save must preserve the previous file");
 
-    px::progress::Json legacyProfile{ { "version", 4 }, { "clearCount", 99 } };
-    Check(px::progress::SaveJson(profilePath, legacyProfile, nullptr), "legacy profile fixture should be written");
-    Check(!px::progress::LoadGlobalProfile(loadedProfile, profilePath, nullptr), "legacy numeric profile versions must be rejected");
+    px::progress::Json headerlessProfile{ { "version", 4 }, { "clearCount", 99 } };
+    Check(px::progress::SaveJson(profilePath, headerlessProfile, nullptr), "headerless profile fixture should be written");
+    Check(!px::progress::LoadGlobalProfile(loadedProfile, profilePath, nullptr), "a profile without its format header must be rejected");
     px::progress::GameSettings settings;
     settings.masterVolume = 73;
     settings.bgmVolume = 64;
@@ -840,9 +845,9 @@ void TestProfileAndSettingsSchemas() {
               "malformed settings headers fail without replacing user data");
     }
 
-    px::progress::Json legacySettings{ { "version", 4 }, { "language", "legacy" } };
-    Check(px::progress::SaveJson(settingsPath, legacySettings, nullptr), "legacy settings fixture should be written");
-    Check(!loadedSettings.Load(settingsPath, nullptr), "legacy numeric settings versions must be rejected");
+    px::progress::Json headerlessSettings{ { "version", 4 }, { "language", "ja-JP" } };
+    Check(px::progress::SaveJson(settingsPath, headerlessSettings, nullptr), "headerless settings fixture should be written");
+    Check(!loadedSettings.Load(settingsPath, nullptr), "settings without their format header must be rejected");
 }
 
 void TestExplicitSaveMigrationChain() {
@@ -859,7 +864,6 @@ void TestExplicitSaveMigrationChain() {
     source.vm.callStack = {{"Content/Runtime/old.pxir", 4, "call-old", "call-old"},
                            {"Content/Scenario/side.pxscenario", 2, "call-side", "call-side"}};
     source.typedVariables["affection"] = px::vn::Value(std::int64_t{7});
-    source.variables["affection"] = 7;
     source.routes.stack = {"old-hud"};
 
     const std::vector<px::progress::SaveMigrationDescriptor> migrations{
@@ -1035,7 +1039,6 @@ void TestAwaitedWorkValidation() {
           "non-external VM state without awaited work is valid");
 
     px::animation::PlaybackState timeline;
-    timeline.playing = true;
     timeline.awaiting = true;
     snapshot.timelines.push_back(timeline);
     Check(!px::progress::HasConsistentAwaitState(snapshot),
@@ -1054,97 +1057,44 @@ void TestAwaitedWorkValidation() {
           "awaited Stage motion requires WaitingExternal");
 }
 
-void TestPersistenceKeyUpgradeAndFailurePreservation() {
-    px::test::TempDirectory temp("persistence-key-upgrade");
-    const auto profilePath = temp.path / "profile.dat";
-    const auto settingsPath = temp.path / "config.dat";
-    const auto corruptPath = temp.path / "protected.dat";
+void TestPersistenceWrongKeyPreservation() {
+    px::test::TempDirectory temp("persistence-wrong-key");
     const auto stableKey =
         px::progress::DeriveGameDataPersistenceKey("commercial-game");
     const auto stableKeyAgain =
         px::progress::DeriveGameDataPersistenceKey("commercial-game");
-    const auto otherStableKey =
+    // Files another game wrote: this game's key opens none of them.
+    const auto otherGameKey =
         px::progress::DeriveGameDataPersistenceKey("different-game");
-    const auto legacyKey =
-        px::progress::DeriveLegacyPersistenceKey("content-fingerprint-v1");
-    const auto wrongKey =
-        px::progress::DeriveLegacyPersistenceKey("unavailable-key");
-    Check(stableKey == stableKeyAgain && stableKey != otherStableKey &&
-              stableKey != legacyKey,
-          "game-data persistence identity is stable and isolated from content keys");
-    const std::vector<px::crypto::Key> fallbackKeys{legacyKey};
+    Check(stableKey == stableKeyAgain && stableKey != otherGameKey,
+          "game-data persistence identity is stable and isolated per game");
 
-    px::progress::GlobalProfile legacyProfile;
-    legacyProfile.MarkSeen("chapter-1#line-1");
-    legacyProfile.SetVariable("route", px::Variant("alice"));
-    Check(px::progress::SaveGlobalProfile(
-              legacyProfile, profilePath.string(), &legacyKey),
-          "legacy-key profile fixture is written");
-    const std::string legacyProfileBytes = ReadBytes(profilePath);
-    px::progress::GlobalProfile loadedProfile;
-    Check(px::progress::LoadGlobalProfileWithFallback(
-              loadedProfile, profilePath.string(), &stableKey,
-              fallbackKeys) == px::progress::PersistLoadStatus::Loaded &&
-              loadedProfile.HasSeen("chapter-1#line-1"),
-          "current reader loads a legacy-key profile before migration");
-    loadedProfile.MarkSeen("chapter-2#line-1");
-    Check(px::progress::SaveGlobalProfilePreservingExisting(
-              loadedProfile, profilePath.string(), &stableKey,
-              fallbackKeys),
-          "validated legacy profile is promoted to the stable key");
-    const auto profileBackup =
-        std::filesystem::path(profilePath.string() + ".legacy.bak");
-    Check(std::filesystem::is_regular_file(profileBackup) &&
-              ReadBytes(profileBackup) == legacyProfileBytes,
-          "legacy profile bytes are retained before stable-key promotion");
-    px::progress::GlobalProfile promotedProfile;
-    Check(px::progress::LoadGlobalProfile(
-              promotedProfile, profilePath.string(), &stableKey) &&
-              promotedProfile.HasSeen("chapter-1#line-1") &&
-              promotedProfile.HasSeen("chapter-2#line-1"),
-          "promoted profile reloads with the stable key and preserves state");
-
-    px::progress::GameSettings legacySettings;
-    legacySettings.language = "ja-JP";
-    legacySettings.textSpeedMs = 19;
-    Check(legacySettings.Save(settingsPath.string(), &legacyKey),
-          "legacy-key settings fixture is written");
-    const std::string legacySettingsBytes = ReadBytes(settingsPath);
-    px::progress::GameSettings loadedSettings;
-    Check(loadedSettings.LoadWithFallback(
-              settingsPath.string(), &stableKey, fallbackKeys) ==
-              px::progress::PersistLoadStatus::Loaded &&
-              loadedSettings.language == "ja-JP" &&
-              loadedSettings.textSpeedMs == 19,
-          "current reader loads legacy-key settings");
-    loadedSettings.autoWaitMs = 875;
-    Check(loadedSettings.SavePreservingExisting(
-              settingsPath.string(), &stableKey, fallbackKeys) &&
-              ReadBytes(settingsPath.string() + ".legacy.bak") ==
-                  legacySettingsBytes,
-          "settings promotion retains the exact legacy bytes");
-    px::progress::GameSettings promotedSettings;
-    Check(promotedSettings.Load(settingsPath.string(), &stableKey) &&
-              promotedSettings.language == "ja-JP" &&
-              promotedSettings.autoWaitMs == 875,
-          "promoted settings reload with the stable key");
-
+    const auto profilePath = (temp.path / "profile.dat").string();
     px::progress::GlobalProfile protectedProfile;
     protectedProfile.MarkSeen("must-survive");
-    Check(px::progress::SaveGlobalProfile(
-              protectedProfile, corruptPath.string(), &wrongKey),
-          "wrong-key protection fixture is written");
-    const std::string protectedBytes = ReadBytes(corruptPath);
+    Check(px::progress::SaveGlobalProfile(protectedProfile, profilePath, &otherGameKey),
+          "other-key profile fixture is written");
+    const std::string protectedProfileBytes = ReadBytes(profilePath);
     px::progress::GlobalProfile replacement;
     replacement.MarkSeen("replacement");
-    Check(px::progress::LoadGlobalProfileWithFallback(
-              replacement, corruptPath.string(), &stableKey,
-              fallbackKeys) == px::progress::PersistLoadStatus::Failed &&
-              !px::progress::SaveGlobalProfilePreservingExisting(
-                  replacement, corruptPath.string(), &stableKey,
-                  fallbackKeys) &&
-              ReadBytes(corruptPath) == protectedBytes,
-          "an existing file with an unavailable key is never overwritten");
+    Check(px::progress::LoadGlobalProfileWithFallback(replacement, profilePath, &stableKey) ==
+                  px::progress::PersistLoadStatus::Failed &&
+              !px::progress::SaveGlobalProfilePreservingExisting(replacement, profilePath,
+                                                                 &stableKey) &&
+              ReadBytes(profilePath) == protectedProfileBytes,
+          "a profile this game's key cannot open is never overwritten");
+
+    const auto settingsPath = (temp.path / "config.dat").string();
+    px::progress::GameSettings otherSettings;
+    otherSettings.language = "ja-JP";
+    Check(otherSettings.Save(settingsPath, &otherGameKey), "other-key settings fixture is written");
+    const std::string protectedSettingsBytes = ReadBytes(settingsPath);
+    px::progress::GameSettings loadedSettings;
+    Check(loadedSettings.LoadWithFallback(settingsPath, &stableKey) ==
+                  px::progress::PersistLoadStatus::Failed &&
+              !loadedSettings.SavePreservingExisting(settingsPath, &stableKey) &&
+              ReadBytes(settingsPath) == protectedSettingsBytes,
+          "settings this game's key cannot open are never overwritten");
 
     px::progress::SaveSnapshot snapshot;
     snapshot.gameId = "commercial-game";
@@ -1155,58 +1105,43 @@ void TestPersistenceKeyUpgradeAndFailurePreservation() {
     snapshot.scriptPath = "Runtime/main.pxir";
     snapshot.vm.scriptPath = snapshot.scriptPath;
     snapshot.chapter = "chapter-1";
-    px::progress::SaveSystem legacySaves;
-    legacySaves.Configure((temp.path / "Save").string(), &legacyKey);
-    Check(legacySaves.Save(1, snapshot),
-          "legacy-key slot fixture is written");
-    const std::string legacySlotBytes = ReadBytes(legacySaves.SlotPath(1));
+    px::progress::SaveSystem otherSaves;
+    otherSaves.Configure((temp.path / "Save").string(), &otherGameKey);
+    Check(otherSaves.Save(1, snapshot), "other-key slot fixture is written");
+    const std::string protectedSlotBytes = ReadBytes(otherSaves.SlotPath(1));
     px::progress::SaveSystem currentSaves;
-    currentSaves.Configure((temp.path / "Save").string(), &stableKey,
-                           fallbackKeys);
-    const auto loadedSlot = currentSaves.Load(1);
-    Check(loadedSlot && loadedSlot->chapter == "chapter-1",
-          "current save reader loads the legacy-key slot");
+    currentSaves.Configure((temp.path / "Save").string(), &stableKey);
     snapshot.chapter = "chapter-2";
-    Check(currentSaves.Save(1, snapshot) &&
-              ReadBytes(currentSaves.SlotPath(1) + ".legacy.bak") ==
-                  legacySlotBytes &&
-              currentSaves.Load(1) &&
-              currentSaves.Load(1)->chapter == "chapter-2",
-          "slot promotion backs up legacy bytes and writes the stable key");
+    Check(!currentSaves.Load(1) && !currentSaves.Save(1, snapshot) &&
+              ReadBytes(currentSaves.SlotPath(1)) == protectedSlotBytes,
+          "a slot this game's key cannot open is never overwritten");
 }
 
 void TestPersistenceKeySelection() {
-    using px::progress::PersistenceIdentity;
-    using px::progress::SelectPersistenceKeys;
-    const std::string fingerprint(64, 'a');
-    // A key some earlier writer used, read through the fallback mechanism.
-    const auto olderKey = px::progress::DeriveLegacyPersistenceKey(fingerprint);
+    using px::progress::SelectPersistenceKey;
     // No engine-wide default: a manifest without any key material gets none,
     // and so do unknown key ids or a game-data key without its game ID.
-    Check(!SelectPersistenceKeys({}) &&
-              !SelectPersistenceKeys({.keyId = "game-data-v0", .dataId = "game"}) &&
-              !SelectPersistenceKeys({.keyId = std::string(px::progress::kGameDataPersistenceKeyId)}),
+    Check(!SelectPersistenceKey({}) &&
+              !SelectPersistenceKey({.keyId = "game-data-v0", .dataId = "game"}) &&
+              !SelectPersistenceKey({.keyId = std::string(px::progress::kGameDataPersistenceKeyId)}),
           "an identity naming no usable key selects nothing");
 
-    const auto current = SelectPersistenceKeys(
+    const auto current = SelectPersistenceKey(
         {.keyId = std::string(px::progress::kGameDataPersistenceKeyId),
          .dataId = "commercial-game"});
-    Check(current &&
-              current->primary == px::progress::DeriveGameDataPersistenceKey("commercial-game") &&
-              current->fallbacks.empty(),
-          "a manifest selects the game-data key alone");
-    const auto other = SelectPersistenceKeys(
+    Check(current && *current == px::progress::DeriveGameDataPersistenceKey("commercial-game"),
+          "a manifest selects the game-data key");
+    const auto other = SelectPersistenceKey(
         {.keyId = std::string(px::progress::kGameDataPersistenceKeyId), .dataId = "other-game"});
-    Check(other && current && other->primary != current->primary,
-          "two games never share a persistence key");
+    Check(other && current && *other != *current, "two games never share a persistence key");
+    if (!current || !other) return;
 
-    // Fallback keys end to end: a slot written with an older key opens with it
-    // as a fallback, is backed up and comes back keyed by the game-data key,
-    // which another game's keys cannot open.
+    // End to end: a slot written with the selected key opens with it, and
+    // another game's key cannot open it.
     px::test::TempDirectory temp("persistence-key-selection");
     px::progress::SaveSnapshot snapshot;
     snapshot.gameId = "commercial-game";
-    snapshot.packageFingerprint = fingerprint;
+    snapshot.packageFingerprint = std::string(64, 'a');
     snapshot.contentVersion = "1";
     snapshot.saveVersion = 1;
     snapshot.anchor = {"runtime-main", "line-1", "operation-1"};
@@ -1214,37 +1149,24 @@ void TestPersistenceKeySelection() {
     snapshot.vm.scriptPath = snapshot.scriptPath;
     snapshot.chapter = "chapter-1";
     const auto saveDirectory = (temp.path / "Save").string();
-    px::progress::SaveSystem legacySaves;
-    legacySaves.Configure(saveDirectory, &olderKey);
-    Check(legacySaves.Save(2, snapshot), "legacy-release slot fixture is written");
-    const std::string legacyBytes = ReadBytes(legacySaves.SlotPath(2));
     px::progress::SaveSystem currentSaves;
-    const std::vector<px::crypto::Key> fallbacks{olderKey};
-    currentSaves.Configure(saveDirectory, &current->primary, fallbacks);
-    const auto migrated = currentSaves.Load(2);
-    Check(migrated && migrated->chapter == "chapter-1",
-          "the current release loads a slot written with a legacy key");
-    snapshot.chapter = "chapter-2";
-    Check(currentSaves.Save(2, snapshot) &&
-              ReadBytes(currentSaves.SlotPath(2) + ".legacy.bak") == legacyBytes,
-          "the legacy slot is backed up before it is rewritten");
-    px::progress::SaveSystem currentOnly;
-    currentOnly.Configure(saveDirectory, &current->primary);
-    const auto reloaded = currentOnly.Load(2);
-    Check(reloaded && reloaded->chapter == "chapter-2",
-          "the rewritten slot opens with the game-data key alone");
+    currentSaves.Configure(saveDirectory, &*current);
+    Check(currentSaves.Save(2, snapshot), "a slot is written with the game-data key");
+    const auto reloaded = currentSaves.Load(2);
+    Check(reloaded && reloaded->chapter == "chapter-1",
+          "the slot opens with the game-data key");
     px::progress::SaveSystem otherGame;
-    otherGame.Configure(saveDirectory, &other->primary);
+    otherGame.Configure(saveDirectory, &*other);
     Check(!otherGame.Load(2), "another game's key cannot open the slot");
 }
 
 void TestPackagedUserDataPaths() {
     px::test::TempDirectory temp("packaged-user-data");
     const auto key = px::progress::DeriveGameDataPersistenceKey("user-data-test");
-    px::progress::GameSettings legacySettings;
-    legacySettings.language = "ja-JP";
+    px::progress::GameSettings settings;
+    settings.language = "ja-JP";
     const auto unicodeSettings = temp.path / px::PathFromUtf8("存檔") / "config.dat";
-    Check(legacySettings.Save(px::PathToUtf8(unicodeSettings), &key),
+    Check(settings.Save(px::PathToUtf8(unicodeSettings), &key),
           "UTF-8 user-data path can be written");
     px::progress::GameSettings unicodeLoaded;
     Check(unicodeLoaded.Load(px::PathToUtf8(unicodeSettings), &key) &&
@@ -1365,10 +1287,10 @@ void TestOptionalPackPreferenceAtomicWrite() {
     };
     const auto empty = px::progress::ReadEnabledOptionalPackIds(temp.path);
     Check(empty && empty.Value().empty(), "no preference file enables no pack");
-    // The file 0.1.0 wrote holds one ID.
+    // One ID per line.
     writeText(preference, "adult\n");
-    const auto legacy = px::progress::ReadEnabledOptionalPackIds(temp.path);
-    Check(legacy && legacy.Value() == Ids{"adult"}, "a one-pack preference still reads");
+    const auto single = px::progress::ReadEnabledOptionalPackIds(temp.path);
+    Check(single && single.Value() == Ids{"adult"}, "a one-pack preference reads");
     Check(px::progress::SetOptionalPackEnabled(temp.path, "voice-ja", true) &&
               px::progress::SetOptionalPackEnabled(temp.path, "dlc", true) &&
               ReadBytes(preference) == "adult\ndlc\nvoice-ja\n",
@@ -1399,8 +1321,7 @@ int main() {
     Run("ProfileAndSettings_CurrentSchemasRoundTrip", TestProfileAndSettingsSchemas);
     Run("Save_ExplicitMigrationChainIsTransactional", TestExplicitSaveMigrationChain);
     Run("Save_AwaitedWorkValidationIsShared", TestAwaitedWorkValidation);
-    Run("Persistence_KeyUpgradeAndFailurePreservation",
-        TestPersistenceKeyUpgradeAndFailurePreservation);
+    Run("Persistence_WrongKeyPreservation", TestPersistenceWrongKeyPreservation);
     Run("Persistence_KeySelection", TestPersistenceKeySelection);
     Run("Persistence_PackagedUserDataPaths",
         TestPackagedUserDataPaths);

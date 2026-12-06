@@ -170,15 +170,46 @@ ScreenEffectHandle Renderer2D::PlayScreenEffect(const std::string_view id,
     return handle;
 }
 
+namespace {
+// The rule's red channel, resampled to the screen; reversed, light parts
+// change first.
+std::shared_ptr<const RuleMask> BuildRuleMask(SDL_Surface* rgba, const bool reverse) {
+    auto mask = std::make_shared<RuleMask>();
+    const int width = rgba->w;
+    const int height = rgba->h;
+    mask->width = width;
+    mask->height = height;
+    mask->values.resize(static_cast<std::size_t>(width) * height);
+    mask->rowMin.assign(static_cast<std::size_t>(height), 255);
+    mask->rowMax.assign(static_cast<std::size_t>(height), 0);
+    const auto* pixels = static_cast<const std::uint8_t*>(rgba->pixels);
+    for (int row = 0; row < height; ++row) {
+        const std::uint8_t* line = pixels + static_cast<std::size_t>(row) * rgba->pitch;
+        std::uint8_t* out = mask->values.data() + static_cast<std::size_t>(row) * width;
+        std::uint8_t low = 255, high = 0;
+        for (int col = 0; col < width; ++col) {
+            const std::uint8_t value = reverse ? static_cast<std::uint8_t>(255 - line[col * 4]) : line[col * 4];
+            out[col] = value;
+            low = std::min(low, value);
+            high = std::max(high, value);
+        }
+        mask->rowMin[static_cast<std::size_t>(row)] = low;
+        mask->rowMax[static_cast<std::size_t>(row)] = high;
+    }
+    return mask;
+}
+}  // namespace
+
 ScreenEffectHandle Renderer2D::PlayRuleScreenTransition(
-    const std::string& rulePath, const float durationSeconds, const int vague, const bool reverse) {
+    const std::string& rulePath, const float durationSeconds, const float softness, const bool reverse) {
     if (!std::isfinite(durationSeconds) || durationSeconds <= 0.0f ||
         m_logicalW <= 0 || m_logicalH <= 0)
         return PlayScreenEffect("crossfade", durationSeconds);
     const int width = m_logicalW;
     const int height = m_logicalH;
-    if (!m_ruleScreen || m_ruleScreen->path != rulePath || m_ruleScreen->reverse != reverse ||
-        m_ruleScreen->width != width || m_ruleScreen->height != height) {
+    RuleMaskKey key{rulePath, width, height, reverse};
+    std::shared_ptr<const RuleMask> mask = m_ruleMasks.Find(key);
+    if (!mask) {
         if (diag::FrameProfiler::Instance().Enabled())
             diag::FrameProfiler::Instance().Note("rule-build:" + rulePath);
         SDL_Surface* rule = LoadRuleSurface(rulePath);
@@ -187,35 +218,15 @@ ScreenEffectHandle Renderer2D::PlayRuleScreenTransition(
             ? rule : SDL_ScaleSurface(rule, width, height, SDL_SCALEMODE_LINEAR);
         if (scaled != rule) SDL_DestroySurface(rule);
         if (!scaled) return PlayScreenEffect("crossfade", durationSeconds);
-        RuleScreenTransition built;
-        built.path = rulePath;
-        built.reverse = reverse;
-        built.width = width;
-        built.height = height;
-        built.values.resize(static_cast<std::size_t>(width) * height);
-        built.rowMin.assign(static_cast<std::size_t>(height), 255);
-        built.rowMax.assign(static_cast<std::size_t>(height), 0);
-        built.maskPixels.assign(static_cast<std::size_t>(width) * height * 4u, 255);
-        const auto* pixels = static_cast<const std::uint8_t*>(scaled->pixels);
-        for (int row = 0; row < height; ++row) {
-            const std::uint8_t* line = pixels + static_cast<std::size_t>(row) * scaled->pitch;
-            std::uint8_t* out = built.values.data() + static_cast<std::size_t>(row) * width;
-            std::uint8_t low = 255, high = 0;
-            for (int col = 0; col < width; ++col) {
-                // R of RGBA32; reversed, light parts change first.
-                const std::uint8_t value = reverse ? static_cast<std::uint8_t>(255 - line[col * 4]) : line[col * 4];
-                out[col] = value;
-                low = std::min(low, value);
-                high = std::max(high, value);
-            }
-            built.rowMin[static_cast<std::size_t>(row)] = low;
-            built.rowMax[static_cast<std::size_t>(row)] = high;
-        }
+        mask = BuildRuleMask(scaled, reverse);
         SDL_DestroySurface(scaled);
-        m_ruleScreen = std::move(built);
+        m_ruleMasks.Insert(std::move(key), mask);
     }
-    m_ruleScreen->vague = std::clamp(vague, 1, 255);
-    m_ruleScreen->uploaded = false;
+    const float edge = std::isfinite(softness) ? std::clamp(softness, 0.0f, 1.0f) : 0.25f;
+    m_ruleScreen = RuleScreenTransition{
+        .mask = std::move(mask),
+        .edgeLevels = std::max(1, static_cast<int>(std::lround(edge * 255.0f)))};
+    m_ruleScreenPixels.assign(static_cast<std::size_t>(width) * height * 4u, 255);
     if (!m_ruleScreenMask) {
         m_ruleScreenMask = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_ABGR8888,
                                              SDL_TEXTUREACCESS_STREAMING, width, height);
@@ -238,22 +249,23 @@ ScreenEffectHandle Renderer2D::PlayRuleScreenTransition(
 void Renderer2D::RenderRuleScreenTransition(const float progress) {
     const SDL_FRect viewport{0.0f, 0.0f, static_cast<float>(m_logicalW),
                              static_cast<float>(m_logicalH)};
-    if (!m_ruleScreen || !m_ruleScreenMask || !m_ruleScreenMasked) {
+    if (!m_ruleScreen || !m_ruleScreen->mask || !m_ruleScreenMask || !m_ruleScreenMasked) {
         SDL_RenderTexture(m_renderer, m_frameTarget, nullptr, &viewport);
         return;
     }
     auto& rule = *m_ruleScreen;
-    // Rule values below the sweeping threshold have dissolved; `vague` rule
-    // levels form the soft edge. Only rows holding a changed level are
+    const RuleMask& mask = *rule.mask;
+    // Rule values below the sweeping threshold have dissolved; edgeLevels
+    // rule levels form the soft edge. Only rows holding a changed level are
     // rewritten, so a sweeping band costs a band, not the whole mask.
-    const float vagueLevels = static_cast<float>(rule.vague);
-    const float threshold = progress * (255.0f + vagueLevels);
+    const float edgeLevels = static_cast<float>(rule.edgeLevels);
+    const float threshold = progress * (255.0f + edgeLevels);
     std::array<std::uint8_t, 256> alpha{};
     int changedLow = 256;
     int changedHigh = -1;
     for (int value = 0; value < 256; ++value) {
-        const float a = (static_cast<float>(value) + vagueLevels - threshold) *
-                        (255.0f / vagueLevels);
+        const float a = (static_cast<float>(value) + edgeLevels - threshold) *
+                        (255.0f / edgeLevels);
         alpha[static_cast<std::size_t>(value)] =
             static_cast<std::uint8_t>(std::clamp(a, 0.0f, 255.0f));
         if (!rule.uploaded || alpha[static_cast<std::size_t>(value)] !=
@@ -263,26 +275,26 @@ void Renderer2D::RenderRuleScreenTransition(const float progress) {
         }
     }
     if (changedHigh >= 0) {
-        const auto width = static_cast<std::size_t>(rule.width);
+        const auto width = static_cast<std::size_t>(mask.width);
         int firstRow = -1;
         int lastRow = -1;
-        for (int row = 0; row < rule.height; ++row) {
+        for (int row = 0; row < mask.height; ++row) {
             const auto index = static_cast<std::size_t>(row);
-            if (rule.uploaded && (rule.rowMax[index] < changedLow ||
-                                  rule.rowMin[index] > changedHigh))
+            if (rule.uploaded && (mask.rowMax[index] < changedLow ||
+                                  mask.rowMin[index] > changedHigh))
                 continue;
-            const std::uint8_t* values = rule.values.data() + index * width;
-            std::uint8_t* pixels = rule.maskPixels.data() + index * width * 4u;
+            const std::uint8_t* values = mask.values.data() + index * width;
+            std::uint8_t* pixels = m_ruleScreenPixels.data() + index * width * 4u;
             for (std::size_t col = 0; col < width; ++col)
                 pixels[col * 4u + 3u] = alpha[values[col]];
             if (firstRow < 0) firstRow = row;
             lastRow = row;
         }
         if (firstRow >= 0) {
-            const SDL_Rect rows{0, firstRow, rule.width, lastRow - firstRow + 1};
+            const SDL_Rect rows{0, firstRow, mask.width, lastRow - firstRow + 1};
             (void)SDL_UpdateTexture(
                 m_ruleScreenMask, &rows,
-                rule.maskPixels.data() + static_cast<std::size_t>(firstRow) * width * 4u,
+                m_ruleScreenPixels.data() + static_cast<std::size_t>(firstRow) * width * 4u,
                 static_cast<int>(width * 4u));
         }
         rule.alphaByRule = alpha;
@@ -305,6 +317,7 @@ void Renderer2D::DestroyRuleScreenTargets() {
     if (m_pixellateTarget) SDL_DestroyTexture(m_pixellateTarget);
     m_ruleScreenMask = m_ruleScreenMasked = m_pixellateTarget = nullptr;
     m_ruleScreen.reset();
+    m_ruleScreenPixels.clear();
 }
 
 bool Renderer2D::StopScreenEffect(const ScreenEffectHandle handle) {

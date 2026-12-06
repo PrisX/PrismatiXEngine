@@ -23,7 +23,7 @@
 | [`dev`](#prismatix-dev) | Live Preview that rebuilds and replays the story after every save |
 | [`validate`](#prismatix-validate) | Check Story, UI, catalog and resources |
 | [`build`](#prismatix-build) | Build a playable game folder for this computer (or only the compiled artifact) |
-| [`run`, `play`](#prismatix-run) | Build the game and start the real Player (--dev: fast, for this computer) |
+| [`run`](#prismatix-run) | Build the game and start the real Player (--dev: fast, for this computer) |
 | [`test`](#prismatix-test) | Run journey scripts against a packaged QA Player |
 | [`ids`](#prismatix-ids) | Write or check the stable save identities of Story lines |
 | [`format`](#prismatix-format) | Lay out Story files: indent each choice option's lines under it |
@@ -53,6 +53,7 @@
 | --- | --- |
 | [`augment`](#prismatix-augment) | Add declared files to a built artifact without editing ownership by hand |
 | [`inspect-save`](#prismatix-inspect-save) | Decode a player's save file for support |
+| [`inspect-audio`](#prismatix-inspect-audio) | Show the loop points the Player uses for a music or ambience file |
 
 **Help & setup**
 
@@ -437,8 +438,6 @@ Build the game and start the real Player (--dev: fast, for this computer).
 
 Use it when you want the real Player: --dev to play here, --at to open a line, alone to play the full build.
 
-Also available as `prismatix play`.
-
 ```text
 prismatix run [project] [options]
 prismatix run [project] --dev [--json]                 an editor's Play button
@@ -509,11 +508,11 @@ Developer options:
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
 | `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
 
-<!-- doc-test: skip "prismatix play --dev" — starts the game in a window -->
+<!-- doc-test: skip "prismatix run --dev" — starts the game in a window -->
 <!-- doc-test: skip "prismatix run --at chapter2:after_school" — starts the game in a window -->
 <!-- doc-test: skip "prismatix run" — starts the game in a window -->
 ```bash
-prismatix play --dev   # build quickly and play on this computer
+prismatix run --dev   # build quickly and play on this computer
 prismatix run --at chapter2:after_school   # open the real game at a label
 prismatix run   # build the full distribution and play it
 ```
@@ -587,7 +586,6 @@ dev only warn about lines without IDs; pack and release fail until --sync --writ
 | `--write` | Write the identities |
 | `--sync` | Update external identity maps after editing lines |
 | `--accept-removals` | With --sync --write: accept removed lines |
-| `--external` | Keep identities in .pxids.json maps beside the Story (the default) |
 | `--document-id <id>` | Document id the identities belong to |
 | `--backup <dir>` | Where to keep the replaced files |
 
@@ -624,12 +622,16 @@ See also: [validate](#prismatix-validate).
 Compile one TSX screen or component the way build does, for editors.
 
 ```text
-prismatix ui compile <file.tsx> --json [--project <dir>] [--kind scene|component]
+prismatix ui compile <file.tsx> --json [--project <dir>] [--kind scene|component] [--no-typecheck | --typecheck-only]
 ```
 
 ```text
-Prints {valid, path, kind, document, nodes: [{index, id, name, span, identity}], diagnostics, dependencies}:
-the canonical UI document, each node's JSX element span (start and end), how its id was derived, and diagnostics.
+Prints {valid, path, kind, typescript, typeChecked, evaluated, document, documentIdentity, nodes: [{index, id,
+name, span, identity}], diagnostics, dependencies}: the canonical UI document; how its id was derived
+(documentIdentity {id, basis: uuid|id|stableId|key|name, authored {id, stableId, key}}: basis uuid is
+an authored id kept, the others derive it); each node's JSX element span and how its id was derived;
+the TypeScript version that checked it. --typecheck-only checks without running the screen;
+--no-typecheck runs it without TypeScript's check (a build always does both).
 ```
 
 | Subcommand | What it does |
@@ -640,6 +642,8 @@ the canonical UI document, each node's JSX element span (start and end), how its
 | --- | --- |
 | `-p, --project <dir>` | The project (default: the nearest folder above the file with prismatix.json) |
 | `--kind <kind>` | What the file defines (scene\|component) |
+| `--no-typecheck` | Run the screen without TypeScript's type check (not with --typecheck-only) |
+| `--typecheck-only` | Type-check the screen without running it |
 
 ### prismatix release
 
@@ -1004,13 +1008,11 @@ Decode a player's save file for support.
 
 ```text
 prismatix inspect-save <save> [--package <distribution folder | its Package folder | Package/manifest.json>]
-prismatix inspect-save <save> --secret <legacy persistence secret>
 ```
 
 | Option | Description |
 | --- | --- |
 | `--package <dir>` | The distribution the save belongs to |
-| `--secret <secret>` | A legacy persistence secret |
 | `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
 
 Developer options:
@@ -1018,6 +1020,31 @@ Developer options:
 | Option | Description |
 | --- | --- |
 | `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+
+### prismatix inspect-audio
+
+Show the loop points the Player uses for a music or ambience file.
+
+```text
+prismatix inspect-audio <file> [--loop-start <time>] [--loop-end <time>] [--json]
+```
+
+```text
+Reads LOOPSTART with LOOPEND or LOOPLENGTH comments (Ogg Vorbis, Opus, FLAC) and a WAV's
+first forward smpl loop as the Player does; --loop-start and --loop-end are a Story line's
+loop-start= and loop-end=. --json: format, sampleRate, frames, tags, smpl, start, end (null:
+the end of the file), from and carriesLoopPoints.
+```
+
+| Option | Description |
+| --- | --- |
+| `--loop-start <time>` | A Story line's loop-start= (12.5s, 800ms or samples) |
+| `--loop-end <time>` | A Story line's loop-end= |
+
+<!-- doc-test: skip "prismatix inspect-audio Assets/Music/theme.ogg" — needs a music file -->
+```bash
+prismatix inspect-audio Assets/Music/theme.ogg
+```
 
 ### prismatix doctor
 

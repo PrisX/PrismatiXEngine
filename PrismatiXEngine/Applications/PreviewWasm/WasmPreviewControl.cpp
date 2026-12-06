@@ -31,28 +31,16 @@ int WasmPreview::Control(const char* envelopeUtf8) {
             if (!m_uiPreviewActive)
                 (void)m_hud.ShowHUD(CurrentDialogueView());
         }
-        if (command == "play" && m_performanceSequence &&
-            m_performanceTime >= m_performanceSequence->duration) {
-            m_performanceTime = 0.0;
-            m_lastPerformanceEventTime = 0.0;
-            const auto plan = m_performanceSequence->Sample(0.0);
-            px::preview::ApplyPerformancePreviewPlan(
-                *m_session, plan);
-            if (!ApplyPerformanceUi(plan)) return 0;
-            m_performanceAudioSignature = plan.audio.signature;
-        }
         m_paused = false;
-        SetPerformanceAudioPaused(false);
         m_protocol.Emit("audioState",
                         Json{{"status", "unlockRequested"}}.dump());
     } else if (command == "pause") {
         const auto previewResult = m_core.Preview()->Pause();
-        if (!previewResult.accepted && !m_performanceSequence) {
+        if (!previewResult.accepted) {
             EmitPreviewDiagnostics(previewResult, "PXWASM-DEBUG-001");
             return 0;
         }
         m_paused = true;
-        SetPerformanceAudioPaused(true);
     } else if (command == "step") {
         m_operationFocusOverride.reset();
         if (m_session->VM().State() != px::vn::VMState::Paused ||
@@ -64,7 +52,6 @@ int WasmPreview::Control(const char* envelopeUtf8) {
         }
         m_session->VM().DebugStep();
         m_paused = true;
-        SetPerformanceAudioPaused(true);
     } else if (command == "advance") {
         m_operationFocusOverride.reset();
         const auto previewResult = m_core.Preview()->Advance();
@@ -222,7 +209,6 @@ int WasmPreview::Control(const char* envelopeUtf8) {
                 m_choices.push_back(choice.text);
         }
         m_paused = true;
-        SetPerformanceAudioPaused(true);
         if (!m_uiPreviewActive)
             (void)m_hud.ShowHUD(CurrentDialogueView());
         m_lastFocus.clear();
@@ -265,7 +251,6 @@ int WasmPreview::Control(const char* envelopeUtf8) {
             return 0;
         }
         m_paused = true;
-        SetPerformanceAudioPaused(true);
         m_protocol.Emit(
             "state",
             Json{{"status", "paused"},
@@ -274,8 +259,7 @@ int WasmPreview::Control(const char* envelopeUtf8) {
                  {"timelineRevision", timelineRevision},
                  {"playbackHandle", previewResult.playbackHandle},
                  {"timelineTime", payload.value("time", 0.0)}}.dump());
-    } else if (command == "seekTimeline" &&
-               payload.contains("playbackHandle")) {
+    } else if (command == "seekTimeline") {
         const auto handle = payload.find("playbackHandle");
         const double time = payload.value(
             "time", std::numeric_limits<double>::quiet_NaN());
@@ -293,44 +277,6 @@ int WasmPreview::Control(const char* envelopeUtf8) {
             return 0;
         }
         m_paused = true;
-        SetPerformanceAudioPaused(true);
-    } else if (command == "seek" || command == "seekTimeline") {
-        m_operationFocusOverride.reset();
-        const double time = payload.value(
-            "time", std::numeric_limits<double>::quiet_NaN());
-        if (!std::isfinite(time) || time < 0.0 ||
-            !m_performanceSequence) {
-            m_protocol.Emit(
-                "diagnostics",
-                Json{{"diagnostics",
-                      Json::array({{{"severity", "error"},
-                                    {"code", "PXWASM-PERFORMANCE-010"},
-                                    {"category", "Preview.Performance"},
-                                    {"message", !m_performanceSequence
-                                                    ? "No Performance document is applied to this Preview session."
-                                                    : "Performance seek time is invalid."},
-                                    {"suggestion", "Apply the saved Stage Performance, then seek again."},
-                                    {"source", {{"documentId", request.documentId}}}}})}}
-                    .dump());
-            return 0;
-        }
-        const auto plan = m_performanceSequence->Sample(time);
-        px::preview::ApplyPerformancePreviewPlan(*m_session, plan);
-        if (!ApplyPerformanceUi(plan)) return 0;
-        m_performanceAudioSignature = plan.audio.signature;
-        m_paused = true;
-        SetPerformanceAudioPaused(true);
-        m_performanceTime = plan.seekTime;
-        m_lastPerformanceEventTime = plan.seekTime;
-        m_performanceRevision = plan.revision;
-        m_protocol.Emit(
-            "state",
-            Json{{"status", "paused"},
-                 {"mode", "wasm"},
-                 {"performanceTime", plan.seekTime},
-                 {"performanceRevision", plan.revision},
-                 {"performanceNodeCount", plan.nodes.size()}}
-                .dump());
     } else if (command == "activateUiControl") {
         const std::string nodeId = payload.value("nodeId", std::string{});
         if (!m_uiPreviewActive || nodeId.empty()) return 0;
@@ -564,14 +510,12 @@ int WasmPreview::Control(const char* envelopeUtf8) {
             return 0;
         }
         m_paused = true;
-        SetPerformanceAudioPaused(true);
         EmitDebugControlResult(
             command, true, nullptr, nullptr,
             Json{{"checkpointId", checkpointId->get<std::uint64_t>()}});
         (void)m_core.Preview()->Events();
         return 1;
     } else if (command == "stop") {
-        StopPerformanceAudio();
         m_stopped = true;
         m_previewSaves.clear();
         m_protocol.Emit("state",
@@ -579,8 +523,8 @@ int WasmPreview::Control(const char* envelopeUtf8) {
     } else {
         return 0;
     }
-    if (command != "activateUiControl" && command != "seek" &&
-        command != "seekStory" && command != "seekTimeline")
+    if (command != "activateUiControl" && command != "seekStory" &&
+        command != "seekTimeline")
         EmitDebugControlResult(command, false);
     (void)m_core.Preview()->Events();
     return 1;
@@ -651,9 +595,7 @@ void WasmPreview::EmitDebugControlResult(
     }
     if (includeSnapshot) {
         const auto state = m_session->CaptureState();
-        event["variables"] = Json::object();
-        for (const auto& [name, value] : state.variables)
-            event["variables"][name] = value;
+        event["variables"] = px::preview::ScalarVariablesJson(state);
         event["callStack"] = Json::array();
         for (const auto& frame : state.vm.callStack)
             event["callStack"].push_back(

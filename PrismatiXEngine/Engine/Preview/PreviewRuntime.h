@@ -127,6 +127,9 @@ private:
     const vn::GameCatalog* catalog = nullptr);
 // The current choices' texts while the VM waits on a choice.
 [[nodiscard]] std::vector<std::string> CurrentChoices(const RuntimeSession& session);
+// The captured game state's session variables whose values are booleans,
+// numbers or strings, by name.
+[[nodiscard]] nlohmann::json ScalarVariablesJson(const RuntimeSession::GameState& state);
 // A bounded diagnostic snapshot of a captured game state (schema revision 1),
 // at most itemLimit entries per list.
 [[nodiscard]] nlohmann::json RuntimeSnapshotJson(

@@ -43,9 +43,7 @@ async function boundedText(path: string, limit: number): Promise<string | undefi
   }
 }
 
-/** Reads the project's lineage; undefined when the project has none yet. A
- * file 0.1.0 wrote also lists compatibleSaveFingerprints and legacyReaders;
- * they are ignored. */
+/** Reads the project's lineage; undefined when the project has none yet. */
 export async function readReleaseLineage(projectRoot: string, gameId: string):
     Promise<ReleaseLineage | undefined> {
   const path = join(projectRoot, releaseLineageFile);

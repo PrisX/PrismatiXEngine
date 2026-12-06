@@ -31,7 +31,6 @@ function docTestAnnotation(example: string, docTest: string | undefined): string
 function commandSection(command: CommandSpec): string[] {
   const lines = [`### prismatix ${command.name}`, "", `${command.summary}.`];
   if (command.whenToUse !== undefined) lines.push("", `Use it when ${command.whenToUse}.`);
-  if (command.aliases?.length) lines.push("", `Also available as ${command.aliases.map((alias) => `\`prismatix ${alias}\``).join(", ")}.`);
   lines.push("", "```text", ...command.usage, "```");
   if (command.description?.length) {
     lines.push("", "```text", ...command.description, "```");
@@ -75,7 +74,7 @@ export function cliReference(): string {
   for (const group of groups) {
     lines.push(`**${groupTitles[group]}**`, "", "| Command | What it does |", "| --- | --- |");
     for (const command of commands.filter((item) => item.group === group))
-      lines.push(`| [\`${[command.name, ...command.aliases ?? []].join("`, `")}\`](${anchor(command)}) | ${cell(command.summary)} |`);
+      lines.push(`| [\`${command.name}\`](${anchor(command)}) | ${cell(command.summary)} |`);
     lines.push("");
   }
   lines.push("## Which command when?", "",

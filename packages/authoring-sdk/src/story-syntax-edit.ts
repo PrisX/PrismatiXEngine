@@ -1,5 +1,6 @@
 import {storyArgs, tokenizeStoryCommand, type StoryArg, type StoryBlock,
   type StoryChoiceOption, type StoryCommandBlock, type StoryLineEnding} from "./story-syntax-parse.js";
+import {storyCharacterPositions} from "./story-staging.js";
 
 // Editing Story blocks the way an author would: a block's lines are written
 // again from its fields, keeping its indentation; one argument of a command
@@ -136,9 +137,12 @@ export interface StoryParamLayout {
   readonly name: string;
   /** Index among positional arguments when the short form writes it without a name. */
   readonly positional?: number | undefined;
+  /** Written only without its name (storyCommandSchema's positionalOnly). */
+  readonly positionalOnly?: boolean | undefined;
 }
 
-const positionWords = new Set(["left", "center", "centre", "right", "1", "2", "3"]);
+// The compiler's positions (story-staging.ts): any other word is the expression.
+const positionWords: ReadonlySet<string> = new Set(storyCharacterPositions);
 
 function positionalIndexes(args: readonly StoryArg[]): number[] {
   const result: number[] = [];
@@ -160,7 +164,7 @@ export function locateStoryParam(spec: StoryCommandLayout, param: StoryParamLayo
     // After the alias, positional words are the position or the expression in either order.
     const startSlot = args.some((arg) => arg.name === "character") ? 0 : 1;
     for (const slot of slots.slice(startSlot)) {
-      const isPosition = positionWords.has(args[slot]!.raw.toLowerCase());
+      const isPosition = positionWords.has(args[slot]!.raw);
       if (param.name === "position" ? isPosition : !isPosition) return slot;
     }
     return -1;
@@ -269,8 +273,9 @@ export function writeStoryParam(block: StoryCommandBlock, paramName: string, val
   }
   // New values: the first positional slot reads naturally; the rest go by name.
   const slots = positionalIndexes(args);
-  const naturalPositional = param?.positional !== undefined && param.positional === slots.length &&
-    (param.positional === 0 || spec?.name === "show" || spec?.name === "image" || spec?.name === "act" || spec?.name === "face");
+  const naturalPositional = param?.positional !== undefined && (param.positionalOnly === true ||
+    (param.positional === slots.length &&
+      (param.positional === 0 || spec?.name === "show" || spec?.name === "image" || spec?.name === "act" || spec?.name === "face")));
   if (naturalPositional) {
     const insertAt = slots.length > 0 ? slots[slots.length - 1]! + 1 : 0;
     args.splice(insertAt, 0, {raw});

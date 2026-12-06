@@ -98,26 +98,33 @@ JSValue ScriptHost::Impl::StageOperation(
         services.stage->SetBackground(first, boolean);
         return JS_UNDEFINED;
     }
-    if (operation == "stage.backgroundRule") {
+    if (operation == "stage.backgroundWipe") {
+        // The Story's [bg path transition=wipe rule=r]: the background
+        // changes at once and a whole-screen rule wipe reveals it.
         if (!StringArgument(count, values, 0, first) ||
             !StringArgument(count, values, 1, second))
             return JS_ThrowTypeError(
-                context,
-                "SetBackgroundRule requires background and rule paths");
-        std::int64_t duration = 600;
-        std::int64_t vague = 64;
+                context, "SetBackgroundWipe requires background and rule paths");
+        graphics::ScreenTransitionSpec spec;
+        spec.style = "wipe";
+        spec.rulePath = second;
+        double seconds = spec.seconds;
+        double softness = spec.softness;
         if (count >= 3 && !JS_IsUndefined(values[2]) &&
-            !IntegerArgument(count, values, 2, duration))
-            return JS_ThrowTypeError(
-                context, "background rule duration must be milliseconds");
+            (!NumberArgument(count, values, 2, seconds) || !std::isfinite(seconds) || seconds < 0.0))
+            return JS_ThrowTypeError(context, "wipe duration must be seconds, 0 or more");
         if (count >= 4 && !JS_IsUndefined(values[3]) &&
-            !IntegerArgument(count, values, 3, vague))
-            return JS_ThrowTypeError(
-                context, "background rule vague must be an integer");
-        services.stage->SetBackgroundRule(
-            first, second, static_cast<int>(std::max<std::int64_t>(0, duration)),
-            static_cast<int>(std::max<std::int64_t>(1, vague)));
-        return JS_UNDEFINED;
+            (!NumberArgument(count, values, 3, softness) || !(softness >= 0.0 && softness <= 1.0)))
+            return JS_ThrowTypeError(context, "wipe softness must be between 0 and 1");
+        if (count >= 5 && !JS_IsUndefined(values[4]) &&
+            !BoolArgument(count, values, 4, spec.reverse))
+            return JS_ThrowTypeError(context, "wipe reverse must be boolean");
+        spec.seconds = static_cast<float>(seconds);
+        spec.softness = static_cast<float>(softness);
+        if (!services.playScreenTransition)
+            return JS_ThrowInternalError(context, "Screen transitions are unavailable");
+        services.stage->SetBackground(first, false);
+        return JS_NewInt64(context, static_cast<std::int64_t>(services.playScreenTransition(spec)));
     }
     if (operation == "stage.character") {
         if (!StringArgument(count, values, 0, first) ||

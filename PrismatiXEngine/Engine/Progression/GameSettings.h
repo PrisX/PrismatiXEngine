@@ -5,7 +5,6 @@
 #include "Engine/Platform/Input.h"
 
 #include <map>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -50,21 +49,17 @@ struct GameSettings {
 
     bool Load(const std::string& path, const crypto::Key* key);
     [[nodiscard]] PersistLoadStatus LoadWithFallback(
-        const std::string& path, const crypto::Key* primaryKey,
-        std::span<const crypto::Key> fallbackKeys = {});
+        const std::string& path, const crypto::Key* key);
     bool Save(const std::string& path, const crypto::Key* key) const;
-    bool SavePreservingExisting(
-        const std::string& path, const crypto::Key* primaryKey,
-        std::span<const crypto::Key> fallbackKeys = {}) const;
+    bool SavePreservingExisting(const std::string& path,
+                                const crypto::Key* key) const;
     void CaptureInputBindings(const Input& input);
     [[nodiscard]] bool ApplyInputBindings(Input& input) const;
     [[nodiscard]] PersistLoadStatus LoadWithInputBindings(
-        const std::string& path, Input& input, const crypto::Key* primaryKey,
-        std::span<const crypto::Key> fallbackKeys = {});
+        const std::string& path, Input& input, const crypto::Key* key);
     [[nodiscard]] bool SaveWithInputBindings(
         const std::string& path, const Input& input,
-        const crypto::Key* primaryKey,
-        std::span<const crypto::Key> fallbackKeys = {}) const;
+        const crypto::Key* key) const;
 };
 
 }

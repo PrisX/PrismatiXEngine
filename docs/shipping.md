@@ -504,7 +504,7 @@ without a window (a build with `-DPRISMATIX_PERFORMANCE_TESTS=ON` makes it, or
 Never choose Story, Assets, another source input or an unrelated existing folder as output. `pack` is an explicit distribution command; `run` packages and launches. Quote paths containing spaces.
 
 Output replacement verifies the previous build's inventory. If you have played a distribution and it now contains saves/logs, or edited its files, use a new output directory; do not delete player data to bypass the guard. Test migration with a copy of the old saves before distributing an update.
-When replacing an owned output at the same content/save version, Packager carries its former save fingerprint and any legacy key readers through CLI staging. A fresh, unrelated output directory has no previous release to inherit from; distribute it through a signed exact-base overlay or use an explicit versioned save migration when old saves must be accepted.
+Saves, settings and the profile are keyed by the game ID, so every release of a game reads what earlier releases wrote, whichever output directory it was packed into. When a release changes the content or save version, declare a save migration (see [Save migration anchors](#save-migration-anchors)) so older saves are converted on load.
 
 Long builds report loading, per-scene Story parse/compile counts across locales,
 copy counts and bytes, fingerprinting, and publication on stderr. Packaging also forwards throttled native phase/count
@@ -894,8 +894,7 @@ entry starts from the recorded one, it notes that with `PXCLI1223`.
 Packing into the folder of the previous release reuses its unchanged PDX
 archives (and their compressed entries), so an update that changed little
 leaves most archive files byte for byte the same, which keeps store and
-launcher downloads small. `--previous-package` was removed: saves no longer
-need it.
+launcher downloads small.
 
 For an update, keep copies of saves from the released game, then launch the new
 packaged Player against those copies, especially at lines you deleted or
@@ -948,9 +947,7 @@ replace the archives and their metadata together can forge a passing local
 verification. The base and target must be packages for the same game.
 
 To ship an update to players, publish an
-[update overlay](#updates-and-optional-packs). The `create-patch` /
-`apply-patch` bundle was removed; both commands now fail and point to
-`create-overlay`.
+[update overlay](#updates-and-optional-packs).
 
 ## Updates and optional packs
 
@@ -1013,12 +1010,8 @@ engine version, publisher key and runtime. The runtime is the Player and
 runtime libraries a distribution was packed with: `pack` records their SHA-256
 in `Package/runtime-identity.json` before it brands the executable, moves the
 runtime into the Windows engine folder or signs anything, and `create-overlay`
-compares that record instead of the shipped binaries. A distribution packed
-before the record existed is compared by its shipped files, which only works
-for an unbranded flat layout; repack it with the current CLI.
-
-`create-overlay --updates-dir` and `verify-overlay --updates-dir` were removed
-with update chains.
+compares that record instead of the shipped binaries; a distribution without
+it is refused (repack it).
 
 ### Publishing an optional pack
 

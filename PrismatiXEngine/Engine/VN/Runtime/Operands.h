@@ -21,7 +21,7 @@ struct Program;
 // instruction neither searches arguments by name nor parses numbers.
 #define PX_VN_OPERAND_KEYS(X)                                                  \
     X(file, "file") X(value, "value") X(time, "time") X(ms, "ms")                \
-    X(rule, "rule") X(vague, "vague") X(transition, "transition") X(x, "x")      \
+    X(transition, "transition") X(x, "x")                                        \
     X(y, "y") X(zoom, "zoom") X(rotate, "rotate") X(anchor, "anchor")            \
     X(ease, "ease") X(from_x, "from_x") X(from_y, "from_y")                      \
     X(from_zoom, "from_zoom") X(name, "name") X(id, "id") X(clear, "clear")      \

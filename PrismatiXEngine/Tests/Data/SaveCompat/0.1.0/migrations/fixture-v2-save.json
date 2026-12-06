@@ -8,13 +8,12 @@
   "engineVersion": "0.1.0",
   "format": "PrismatiXSave",
   "gameId": "save-compatibility",
-  "integrityHash": "ecbdb56dcee5479ca6f07eb094f1349d462b698de22d3c25291fa2d66dd62c0c",
+  "integrityHash": "f72b5bb37b43c151db3daf4c24777221fc735cf54ab00aa3fc53a0292b1cf461",
   "packageFingerprint": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
   "saveVersion": 2,
   "schemaRevision": 1,
   "state": {
     "animationClips": [
-      "{\n  \"duration\": 0.5,\n  \"format\": \"PrismatiXAnimation\",\n  \"id\": \"028d5b84-6121-5b09-9960-3008f918a18f\",\n  \"loop\": false,\n  \"markers\": [],\n  \"name\": \"Screen/rule-dissolve\",\n  \"nested\": [],\n  \"schemaRevision\": 1,\n  \"tracks\": [\n    {\n      \"binding\": {\n        \"kind\": \"camera\",\n        \"property\": \"rule-dissolve\",\n        \"target\": \"$selection\"\n      },\n      \"keys\": [\n        {\n          \"curve\": \"linear\",\n          \"time\": 0.0,\n          \"value\": 0.0\n        },\n        {\n          \"curve\": \"easeOut\",\n          \"time\": 0.5,\n          \"value\": 1.0\n        }\n      ]\n    }\n  ],\n  \"version\": 4\n}\n",
       "{\n  \"duration\": 0.6000000238418579,\n  \"format\": \"PrismatiXAnimation\",\n  \"id\": \"07e2c411-952f-5571-8ce6-3bfdbbeacc61\",\n  \"loop\": false,\n  \"markers\": [],\n  \"name\": \"Text/fade\",\n  \"nested\": [],\n  \"schemaRevision\": 1,\n  \"tracks\": [\n    {\n      \"binding\": {\n        \"kind\": \"text\",\n        \"property\": \"fade\",\n        \"target\": \"$selection\"\n      },\n      \"keys\": [\n        {\n          \"curve\": \"linear\",\n          \"time\": 0.0,\n          \"value\": 0.0\n        },\n        {\n          \"curve\": \"easeOut\",\n          \"time\": 0.6000000238418579,\n          \"value\": 1.0\n        }\n      ]\n    }\n  ],\n  \"version\": 4\n}\n",
       "{\n  \"duration\": 0.550000011920929,\n  \"format\": \"PrismatiXAnimation\",\n  \"id\": \"0c4e7f0f-65b8-5632-96fe-293cfc4f557e\",\n  \"loop\": true,\n  \"markers\": [],\n  \"name\": \"Actor/lip-sync\",\n  \"nested\": [],\n  \"schemaRevision\": 1,\n  \"tracks\": [\n    {\n      \"binding\": {\n        \"kind\": \"stage\",\n        \"property\": \"lip-sync\",\n        \"target\": \"$selection\"\n      },\n      \"keys\": [\n        {\n          \"curve\": \"linear\",\n          \"time\": 0.0,\n          \"value\": 0.0\n        },\n        {\n          \"curve\": \"easeOut\",\n          \"time\": 0.550000011920929,\n          \"value\": 1.0\n        }\n      ]\n    }\n  ],\n  \"version\": 4\n}\n",
       "{\n  \"duration\": 0.550000011920929,\n  \"format\": \"PrismatiXAnimation\",\n  \"id\": \"0e046c69-bb50-57de-94a2-12da2d502d60\",\n  \"loop\": false,\n  \"markers\": [],\n  \"name\": \"Actor/hop\",\n  \"nested\": [],\n  \"schemaRevision\": 1,\n  \"tracks\": [\n    {\n      \"binding\": {\n        \"kind\": \"stage\",\n        \"property\": \"hop\",\n        \"target\": \"$selection\"\n      },\n      \"keys\": [\n        {\n          \"curve\": \"linear\",\n          \"time\": 0.0,\n          \"value\": 0.0\n        },\n        {\n          \"curve\": \"easeOut\",\n          \"time\": 0.550000011920929,\n          \"value\": 1.0\n        }\n      ]\n    }\n  ],\n  \"version\": 4\n}\n",
@@ -70,7 +69,6 @@
         "playing": false
       },
       "musicVolume": 96,
-      "pendingMusicLoop": "",
       "sfxVolume": 110,
       "voice": {
         "handle": 0,
@@ -331,15 +329,6 @@
       "particleEmitters": [],
       "previousBackground": "",
       "previousBackgroundFraming": null,
-      "ruleTransition": {
-        "active": false,
-        "duration": 0.6000000238418579,
-        "mask": "",
-        "newBackground": "",
-        "oldBackground": "",
-        "progress": 0.0,
-        "vague": 64
-      },
       "shake": {
         "amplitude": 6.0,
         "axis": "h",
@@ -392,9 +381,6 @@
       "aoiAffection": 5,
       "chapterTwoUnlocked": true,
       "met": true
-    },
-    "variables": {
-      "aoiAffection": 5
     },
     "vm": {
       "callStack": [],

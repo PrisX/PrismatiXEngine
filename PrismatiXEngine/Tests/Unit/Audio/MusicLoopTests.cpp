@@ -112,6 +112,22 @@ int main() {
                      "the theme loops inside its loop", std::to_string(music.frame));
     });
 
+    suite.Run("ThePhaseTellsASingleTrackFromAListsIntroAndLoop", [&] {
+        using Phase = px::audio::AudioEngine::PlaybackPhase;
+        (void)audio.PlayMusic({{"ending.wav", false, {}, {}}});
+        suite.Expect(audio.Music().playing && audio.Music().phase == Phase::Single,
+                     "a track played once is a single track");
+        (void)audio.PlayMusic({{"theme.wav", true, {}, {}}});
+        Play(audio, 0.7);
+        suite.Expect(audio.Music().phase == Phase::Single,
+                     "a looping track alone is single too, inside its loop or not");
+        (void)audio.PlayMusic({{"intro.wav", false, {}, {}}, {"theme.wav", true, {}, {}}});
+        suite.Expect(audio.Music().phase == Phase::Intro, "a list's first track is its intro");
+        Play(audio, 0.6);
+        suite.Expect(audio.Music().cue.path == "theme.wav" && audio.Music().phase == Phase::Loop,
+                     "its last track is its loop");
+    });
+
     suite.Run("StoryLoopPointsWinOverTheFile", [&] {
         (void)audio.PlayMusic({{"theme.wav", true, "250ms", "750ms"}});
         const auto music = audio.Music();

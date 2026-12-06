@@ -104,6 +104,8 @@ export interface StoryCommandParameter {
    * skipping the ones written by name or left out because of `conflicts`.
    */
   readonly positional?: number;
+  /** Written only without its name, at `positional` (`[move yuki right]`). */
+  readonly positionalOnly?: boolean;
   /** Takes every remaining unnamed word (joined with spaces). */
   readonly rest?: boolean;
   readonly required?: boolean;
@@ -153,7 +155,7 @@ export interface StoryCommandSchema {
    * parameters, and `-> name` says where its [return] value goes.
    */
   readonly subroutine?: boolean;
-  /** Not offered in insert menus: legacy, internal or written by another form. */
+  /** Not offered in insert menus: internal, or written by another form. */
   readonly hidden?: boolean;
   /** Declared by a .pxextension manifest. */
   readonly extension?: boolean;
@@ -306,7 +308,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ]),
   command("move", "stage", "Moves, scales or turns a character on stage.", [
     p("character", {type: "character"}, {positional: 0, required: true}),
-    p("position", position, {positional: 1}),
+    p("position", position, {positional: 1, positionalOnly: true}),
     p("x", number({unit: "px"})),
     p("y", number({unit: "px"})),
     p("scale", number({min: 0, exclusiveMin: true})),
@@ -326,7 +328,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
       {positional: 0, conflicts: ["image"]}),
     p("preset", enumeration(...storyActorActions), {positional: 1, required: true}),
     p("size", number({min: -4096, max: 4096})),
-    p("duration", duration(600_000), {aliases: ["time"]}),
+    p("duration", duration(600_000)),
     p("loop", integer(-1, 1000, {excluded: [0]}), {default: "1",
       description: "-1 repeats until [act ... stop]."}),
     p("ease", {type: "ease", values: [...storyActorEaseAliases, ...storyEaseNames]}),
@@ -366,7 +368,8 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ]),
   command("bgm.pause", "audio", "Pauses the music where it is."),
   command("bgm.resume", "audio", "Plays paused music on from where it stopped."),
-  command("bgm.stop", "audio", "Stops the music.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
+  command("bgm.stop", "audio", "Stops the music.", [p("duration", duration(), {positional: 0,
+    description: "Fades out over this time; stops at once when left out."})]),
   command("se", "audio", "Plays a sound effect; channel= makes it loop- and fade-capable.", [
     p("asset", asset("se"), {positional: 0, required: true}),
     p("channel", integer(1, 64)),
@@ -375,7 +378,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     volume,
   ]),
   command("se.stop", "audio", "Stops sound effects (one channel with channel=).", [
-    p("fade", duration(), {positional: 0, aliases: ["duration"]}),
+    p("duration", duration(), {positional: 0}),
     p("channel", integer(1, 64)),
   ]),
   command("voice", "audio", "Plays a voice line.", [
@@ -391,7 +394,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("loop-end", loopPoint, {advanced: true}),
     volume,
   ]),
-  command("ambience.stop", "audio", "Stops the ambience.", [p("fade", duration(), {positional: 0, aliases: ["duration"]})]),
+  command("ambience.stop", "audio", "Stops the ambience.", [p("duration", duration(), {positional: 0})]),
 
   // Flow -----------------------------------------------------------------------
   command("choice", "flow", "A choice option; a bare [choice] opens a block of `- text` options, each with the lines after it, up to the next option or [endchoice], that run when it is picked (then the story goes on after [endchoice], or to `-> label`).", [
@@ -560,7 +563,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   ]),
   command("hud", "system", "Shows or hides the message window and HUD.", [
     p("visible", boolean, {positional: 0, required: true}),
-    p("duration", duration(10_000), {positional: 1, default: "200ms", aliases: ["time"]}),
+    p("duration", duration(10_000), {positional: 1, default: "200ms"}),
   ]),
   command("ui", "system", "Opens a Player UI route.", [
     p("route", {type: "route"}, {positional: 0, required: true}),

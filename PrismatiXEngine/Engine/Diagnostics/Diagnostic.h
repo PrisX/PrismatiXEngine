@@ -30,8 +30,8 @@ struct Diagnostic {
     Source source{};
     std::string operationId{};
     std::string quickFix{};
-    // Canonical diagnostic identity. Legacy Source fields remain for
-    // object/property diagnostics; every transport serializes these fields.
+    // Canonical diagnostic identity; `source` locates object/property
+    // diagnostics. Every transport serializes these fields.
     std::string documentId{};
     std::string sourceId{};
     std::string hint{};

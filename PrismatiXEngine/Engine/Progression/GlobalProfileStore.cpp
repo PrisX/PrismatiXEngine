@@ -18,9 +18,8 @@ bool LoadGlobalProfile(GlobalProfile& profile, const std::string& path,
 
 PersistLoadStatus LoadGlobalProfileWithFallback(
     GlobalProfile& profile, const std::string& path,
-    const crypto::Key* primaryKey,
-    const std::span<const crypto::Key> fallbackKeys, bool* previousGeneration) {
-    auto loaded = LoadJsonWithFallback(path, primaryKey, fallbackKeys);
+    const crypto::Key* key, bool* previousGeneration) {
+    auto loaded = LoadJsonWithFallback(path, key);
     if (previousGeneration) *previousGeneration = loaded.previousGeneration;
     if (loaded.status != PersistLoadStatus::Loaded || !loaded.value)
         return loaded.status;
@@ -49,18 +48,14 @@ bool SaveGlobalProfile(const GlobalProfile& profile, const std::string& path,
 
 bool SaveGlobalProfilePreservingExisting(
     const GlobalProfile& profile, const std::string& path,
-    const crypto::Key* primaryKey,
-    const std::span<const crypto::Key> fallbackKeys) {
+    const crypto::Key* key) {
     if (std::filesystem::exists(PathFromUtf8(path))) {
-        const auto loaded =
-            LoadJsonWithFallback(path, primaryKey, fallbackKeys);
+        const auto loaded = LoadJsonWithFallback(path, key);
         if (!loaded.Loaded()) return false;
         GlobalProfile existing;
         if (!existing.ApplyJson(*loaded.value)) return false;
-        if (!loaded.previousGeneration && loaded.UsedFallback() && !BackupPersistenceFile(path))
-            return false;
     }
-    return SaveGlobalProfile(profile, path, primaryKey);
+    return SaveGlobalProfile(profile, path, key);
 }
 
 }  // namespace px::progress

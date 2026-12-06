@@ -1,10 +1,11 @@
 import {createHash} from "node:crypto";
 import {spawn} from "node:child_process";
-import {mkdir, open, readFile, readdir, rename, rm, stat, writeFile} from "node:fs/promises";
+import {mkdir, readFile, readdir, rename, rm, stat, writeFile} from "node:fs/promises";
 import {extname, join} from "node:path";
 
 import type {ProjectTranscode} from "@prismatix/authoring-sdk";
 
+import {readFileLoopPoints} from "./audio-file.js";
 import {fingerprintFile} from "./output-safety.js";
 import {onStop} from "./cli/io.js";
 
@@ -82,31 +83,10 @@ interface Candidate {
  * comments, a WAV smpl loop). Re-encoding to Opus resamples to 48 kHz and
  * drops both, so such music stays as authored.
  */
+/** Whether a file carries loop points the Player reads (LOOP comments in
+ * Ogg Vorbis, Opus or FLAC, or a WAV smpl loop), which transcoding would lose. */
 export async function carriesLoopPoints(path: string): Promise<boolean> {
-  const file = await open(path, "r");
-  try {
-    const head = Buffer.alloc(12);
-    const {bytesRead} = await file.read(head, 0, 12, 0);
-    if (bytesRead === 12 && head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WAVE") {
-      const size = (await file.stat()).size;
-      // A chunk header (8 bytes), then smpl's loop count 28 bytes into its data.
-      const chunk = Buffer.alloc(8 + 32);
-      for (let offset = 12; offset + 8 <= size;) {
-        const read = await file.read(chunk, 0, chunk.length, offset);
-        if (read.bytesRead < 8) break;
-        const length = chunk.readUInt32LE(4);
-        if (chunk.toString("latin1", 0, 4) === "smpl" && read.bytesRead >= chunk.length && chunk.readUInt32LE(8 + 28) > 0) return true;
-        offset += 8 + length + (length % 2);
-      }
-      return false;
-    }
-    // Ogg: the comment header follows the identification header at the start.
-    const start = Buffer.alloc(64 * 1024);
-    const read = await file.read(start, 0, start.length, 0);
-    return /LOOP(?:START|LENGTH|END)=/iu.test(start.toString("latin1", 0, read.bytesRead));
-  } finally {
-    await file.close();
-  }
+  return (await readFileLoopPoints(path)).carriesLoopPoints;
 }
 
 export function transcodeCacheDirectory(root: string): string {

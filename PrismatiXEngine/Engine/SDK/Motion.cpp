@@ -122,7 +122,7 @@ MotionAffine Multiply(const MotionAffine& parent, const MotionAffine& child) {
 
 // The parent's authored rotation is tracked independently of its affine
 // matrix. Factoring a reflected matrix alone would mistake a negative scale
-// for 180 degrees of rotation. Legacy clips keep the exact affine matrix;
+// for 180 degrees of rotation. A clip inheriting both keeps the exact matrix;
 // inheritance opt-outs retain the parent's affine translation in every case.
 MotionAffine FilterParentTransform(const MotionAffine& parent,
                                    double parentRotationDegrees,

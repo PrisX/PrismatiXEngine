@@ -1,10 +1,10 @@
 {
   "description": "C++ files allowed past 1,500 lines, each at most the size listed (scripts/check-source-layout.mjs). Entries only shrink: split a file rather than raise its number.",
   "files": {
-    "PrismatiXEngine/Engine/IO/PackageVerifier.cpp": 2147,
-    "PrismatiXEngine/Tests/Integration/GraphicsIntegrationTests.cpp": 2550,
+    "PrismatiXEngine/Engine/IO/PackageVerifier.cpp": 2079,
+    "PrismatiXEngine/Tests/Integration/GraphicsIntegrationTests.cpp": 2485,
     "PrismatiXEngine/Tests/Integration/JavaScriptHostIntegrationTests.cpp": 1958,
-    "PrismatiXEngine/Tests/PackagerContractTests.cpp": 3482,
+    "PrismatiXEngine/Tests/PackagerContractTests.cpp": 3472,
     "PrismatiXEngine/Tests/UiRuntimeAdapterTests.cpp": 2483
   }
 }

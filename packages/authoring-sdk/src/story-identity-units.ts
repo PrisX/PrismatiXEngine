@@ -38,11 +38,6 @@ export function storyIdentityStructure(nodes: readonly StoryNode[]): StoryIdenti
   });
 }
 
-/** Whether a sidecar entry list records the structure (one written since structure was added). */
-export function hasIdentityStructure(entries: readonly StoryIdentityStructure[], optionCount: number): boolean {
-  return optionCount === 0 || entries.some((entry) => entry.choice !== undefined);
-}
-
 interface Side {
   readonly fingerprints: readonly string[];
   readonly structure: readonly StoryIdentityStructure[];

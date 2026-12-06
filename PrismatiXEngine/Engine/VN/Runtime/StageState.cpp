@@ -280,13 +280,6 @@ Stage::RuntimeState Stage::CaptureState() const {
     state.previousBackgroundPlacement = m_prevBgPlacement;
     state.backgroundAction = m_bgAction.request;
     state.backgroundActionElapsed = m_bgAction.elapsed;
-    state.ruleActive = m_ruleState.active;
-    state.ruleOldBackground = m_ruleState.oldBackgroundPath;
-    state.ruleNewBackground = m_ruleState.newBackgroundPath;
-    state.ruleMask = m_ruleState.rulePath;
-    state.ruleProgress = m_ruleState.progress;
-    state.ruleDuration = m_ruleState.duration;
-    state.ruleVague = m_ruleState.vague;
     state.cameraX = m_cameraX;
     state.cameraY = m_cameraY;
     state.cameraZoom = m_cameraZoom;
@@ -338,14 +331,7 @@ Stage::RuntimeState Stage::CaptureState() const {
 
 Status Stage::RestoreState(const RuntimeState& state) {
     const auto finite = [](const float value) { return std::isfinite(value); };
-    if (!finite(state.backgroundFade) || !finite(state.ruleProgress) ||
-        !finite(state.ruleDuration) ||
-        (state.ruleActive &&
-         (state.ruleOldBackground.empty() || state.ruleNewBackground.empty() ||
-          state.ruleMask.empty() || state.ruleProgress < 0.0f ||
-          state.ruleProgress >= 1.0f || state.ruleDuration <= 0.0f ||
-          state.ruleVague < 1)) ||
-        !finite(state.cameraX) ||
+    if (!finite(state.backgroundFade) || !finite(state.cameraX) ||
         !finite(state.cameraY) || !finite(state.cameraZoom) || state.cameraZoom <= 0.0f ||
         !finite(state.shakeRemaining) || !finite(state.shakeDuration) ||
         !finite(state.shakeAmplitude) || !finite(state.shakePhase) ||
@@ -455,18 +441,6 @@ Status Stage::RestoreState(const RuntimeState& state) {
                                   saved.elapsed, saved.duration,
                                   saved.removeWhenDone, saved.fromRotation,
                                   std::max(0, saved.passes)});
-    }
-    if (state.ruleActive) {
-        m_bgPath = state.ruleOldBackground;
-        SetBackgroundRule(state.ruleNewBackground, state.ruleMask,
-                          std::max(1, static_cast<int>(std::lround(state.ruleDuration * 1000.0f))),
-                          state.ruleVague);
-        if (!m_ruleState.active) {
-            return Status::Fail(StageRestoreError(
-                "PXSTAGE7513", "Saved rule transition assets cannot be restored",
-                state.ruleMask));
-        }
-        m_ruleState.progress = state.ruleProgress;
     }
     if (state.backgroundAction && !m_bgPath.empty())
         (void)ResumeActorAction(m_bgAction, *state.backgroundAction,
