@@ -329,3 +329,20 @@ test("shipped tool tarballs (PRISMATIX_PACKAGES) pin a version the registry does
     await rm(directory, {recursive: true, force: true});
   }
 });
+
+// A new project starts clean: whatever create copies, the project uses.
+test("every kind of new project validates without a warning", async () => {
+  const root = await mkdtemp(join(tmpdir(), "px-starter-clean-"));
+  try {
+    for (const [label, options] of [["sample", {}], ["empty", {empty: true}], ["placeholder art", {placeholderArt: true}]] as const) {
+      const target = join(root, label.replace(/ /gu, "-"));
+      await createStarter(target, {name: "Clean", ...options, install: prepared, toolSource: "registry"});
+      const checked = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target, "--json"],
+        {encoding: "utf8"});
+      assert.equal(checked.status, 0, `${label}: ${checked.stdout}${checked.stderr}`);
+      const warnings = `${checked.stdout}\n${checked.stderr}`.split(/\r?\n/u).filter((line) => line.startsWith("{"))
+        .map((line) => JSON.parse(line) as {severity?: string}).filter((record) => record.severity === "warning");
+      assert.deepEqual(warnings, [], label);
+    }
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
