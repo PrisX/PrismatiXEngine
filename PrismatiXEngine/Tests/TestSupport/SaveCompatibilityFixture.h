@@ -10,6 +10,7 @@
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/Progression/SaveSystem.h"
+#include "Engine/SDK/ContractVersions.h"
 #include "Engine/Session/RuntimeSession.h"
 
 #include <array>
@@ -91,10 +92,19 @@ struct Headless {
     }
 };
 
+// The engine version the committed saves name: the release they belong to
+// (formats.json "release"). A pre-release of it (0.1.0-rc.1) writes the same
+// bytes apart from this label, so the saves written here carry the release.
+inline std::string GoldenEngineVersion() {
+    return std::to_string(sdk::kEngineVersionMajor) + "." + std::to_string(sdk::kEngineVersionMinor) + "." +
+           std::to_string(sdk::kEngineVersionPatch);
+}
+
 // The save the Player writes for the session's current state.
 inline progress::SaveSnapshot Snapshot(RuntimeSession& session) {
     const RuntimeSession::GameState state = session.CaptureState(0, true);
     progress::SaveSnapshot snapshot;
+    snapshot.engineVersion = GoldenEngineVersion();
     snapshot.gameId = "save-compatibility";
     snapshot.packageFingerprint = std::string(64, 'c');
     snapshot.contentVersion = "fixture-v1";

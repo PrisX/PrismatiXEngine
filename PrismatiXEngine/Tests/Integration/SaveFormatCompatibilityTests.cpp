@@ -222,7 +222,10 @@ bool WriteGoldens(const fs::path& assets, const fs::path& out) {
     if (!WriteFile(out / "migrations" / "fixture-v1-to-v2.pxsave-migration", migration)) return false;
     auto migrated = Migrate(played->save, migration);
     if (!migrated) return false;
-    const auto envelope = px::progress::SerializeSaveEnvelope(migrated.Value());
+    // Migration stamps the running engine; the committed result names the release.
+    auto result = migrated.Value();
+    result.engineVersion = savecompat::GoldenEngineVersion();
+    const auto envelope = px::progress::SerializeSaveEnvelope(result);
     return envelope && WriteFile(out / "migrations" / "fixture-v2-save.json",
                                  Json::parse(*envelope).dump(2) + "\n");
 }
@@ -695,7 +698,10 @@ void TestReleasedFiles(px::test::Suite& suite, const fs::path& root, const fs::p
                                  value.anchor.operationId == save->anchor.operationId &&
                                  value.backlog.size() == save->backlog.size(),
                              "migration keeps the stable position and backlog", context);
-                const auto envelope = px::progress::SerializeSaveEnvelope(value);
+                // Migration stamps the running engine; the committed result names the release.
+                auto comparable = value;
+                comparable.engineVersion = savecompat::GoldenEngineVersion();
+                const auto envelope = px::progress::SerializeSaveEnvelope(comparable);
                 suite.Expect(envelope && Json::parse(*envelope) == expected,
                              "migrated save is the committed fixture-v2 save", context);
                 // The source is untouched: a failed or partial migration never
