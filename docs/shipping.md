@@ -367,8 +367,15 @@ run that started the game lasts.
   one: a rebuilt Player or Packager, another resolution, graphics tier or set
   of effects, native extensions, or a project document change that the loose
   package must be rebuilt for (`PXPLAYER5043`).
-- `--reuse-only` does only the reload and exits with 3 when it cannot; an
-  editor runs it in its warm CLI process and starts a new game itself then.
+- `--reuse-only` does only the reload and exits with 3 when it cannot
+  (`run.reuse` `unavailable`, `PXCLI1318`); with no game open it does that at
+  once, without building or touching `.prismatix/run`. An editor runs it in
+  its warm CLI process and starts a new game itself then. Exit 1 is a failure: the build failed, and an open game
+  stays as it was.
+- A run that is ended while it packs (an editor's Stop terminates it on
+  Windows) leaves its output lock and staging folders in `.prismatix`. The
+  lock names its owner; the next run takes it over once that process has
+  ended (or after two minutes without word from it) and removes the staging.
 - `--keep-open`: closing the window hides the game (the run reports
   `run.player` `hidden`) until the next reload shows it again. It still quits
   when the run that started it ends.

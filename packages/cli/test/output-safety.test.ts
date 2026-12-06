@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {link, mkdtemp, mkdir, readFile, readdir, rm, rmdir, stat, symlink, utimes, writeFile} from "node:fs/promises";
-import {tmpdir} from "node:os";
+import {hostname, tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
 import {fingerprintFile, publishDirectory, publishedInputs, rememberedFingerprint, saveRememberedFingerprints, retainPublishedDirectoryIfMatching,
-  retirePublishedDirectory, outputOwnershipMarker,
+  retirePublishedDirectory, outputOwnershipMarker, outputLockPaths, processStartTime,
   verifiedPublishedInputs,
   maxOutputMarkerBytes, type PublicationProgress} from "../src/output-safety.js";
 
@@ -487,4 +487,110 @@ test("development builds hash a media file again only when its size or time chan
   await saveRememberedFingerprints(cache);
   const saved = JSON.parse(await readFile(join(cache, ".prismatix-fingerprints.json"), "utf8")) as Record<string, string>;
   assert.ok(Object.values(saved).includes(await fingerprintFile(media)));
+});
+
+/** A process number that is not running: one of a process that has ended. */
+async function endedPid(): Promise<number> {
+  const {spawn} = await import("node:child_process");
+  const child = spawn(process.execPath, ["-e", "0"], {stdio: "ignore"});
+  await new Promise(resolve => child.once("exit", resolve));
+  return child.pid!;
+}
+
+const ownerRecord = (fields: Record<string, unknown>) => JSON.stringify({format: "PrismatiXOutputLock/1",
+  host: hostname(), pid: process.pid, thread: 0, started: Date.now(), token: "old", ...fields});
+
+test("a publication's lock names its owner and is gone afterwards", async t => {
+  const f = await fixture(t);
+  const {lock} = await outputLockPaths(f);
+  let owner: Record<string, unknown> | undefined;
+  await publishDirectory(f, async stage => {
+    owner = JSON.parse(await readFile(join(lock, "owner.json"), "utf8")) as Record<string, unknown>;
+    await build("game")(stage);
+  });
+  assert.equal(owner?.pid, process.pid);
+  assert.equal(owner?.host, hostname());
+  assert.equal(typeof owner?.started, "number");
+  await assert.rejects(stat(lock), /ENOENT/u);
+});
+
+test("a lock whose owner is gone is taken over, and the staging it left is removed", async t => {
+  const f = await fixture(t);
+  await publishDirectory(f, build("stable"));
+  const {lock, stagingPrefix} = await outputLockPaths(f);
+  const parent = join(f.output, "..");
+  const cases: [string, () => Promise<void>][] = [
+    // A CLI that was ended mid-copy (Stop in an editor, a closed terminal).
+    ["ended process", async () => {
+      await mkdir(lock);
+      await writeFile(join(lock, "owner.json"), ownerRecord({pid: await endedPid()}));
+    }],
+    // A lock with no owner record (an older CLI), left a while ago.
+    ["no owner record", async () => {
+      await mkdir(lock);
+      const old = new Date(Date.now() - 60_000);
+      await utimes(lock, old, old);
+    }],
+    // An owner not heard from for minutes (another computer, a stopped worker thread).
+    ["silent owner", async () => {
+      await mkdir(lock);
+      await writeFile(join(lock, "owner.json"), ownerRecord({host: "another-computer", pid: 1}));
+      const old = new Date(Date.now() - 10 * 60_000);
+      await utimes(join(lock, "owner.json"), old, old);
+    }],
+  ];
+  for (const [label, leave] of cases) {
+    await leave();
+    // What the interrupted publication left: its staging folder and the Packager's beside it.
+    await mkdir(join(parent, `${stagingPrefix}abc123`, "Player"), {recursive: true});
+    await mkdir(join(parent, `${stagingPrefix}abc123.staging-1`), {recursive: true});
+    // Another output's staging is not this publication's to remove.
+    await mkdir(join(parent, ".prismatix-stage-0123456789abcdef01234567-xyz"), {recursive: true});
+    await publishDirectory(f, build(label));
+    assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), label);
+    const left = await readdir(parent);
+    assert.deepEqual(left.filter(name => name.startsWith(stagingPrefix) || name.includes(".lock")), [], label);
+    assert.ok(left.includes(".prismatix-stage-0123456789abcdef01234567-xyz"), label);
+  }
+});
+
+test("a lock whose owner may still be working is not taken over", async t => {
+  const f = await fixture(t);
+  await publishDirectory(f, build("stable"));
+  const {lock} = await outputLockPaths(f);
+  // A running process (this one, another thread) heard from just now.
+  await mkdir(lock);
+  await writeFile(join(lock, "owner.json"), ownerRecord({thread: -1}));
+  await assert.rejects(publishDirectory(f, build("next")), (error: Error) => error.message.includes(`locked by another publication (process ${process.pid})`));
+  // A lock with no owner record yet: its owner is writing it.
+  await rm(lock, {recursive: true});
+  await mkdir(lock);
+  await assert.rejects(publishDirectory(f, build("next")), /locked by another publication/u);
+  await rm(lock, {recursive: true});
+  assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "stable");
+});
+
+test("a lock whose process number now belongs to a later program is taken over where the system says when it started", async t => {
+  const f = await fixture(t);
+  await publishDirectory(f, build("stable"));
+  const {lock} = await outputLockPaths(f);
+  const {spawn} = await import("node:child_process");
+  const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {stdio: "ignore"});
+  t.after(() => { other.kill(); });
+  await new Promise(resolve => other.once("spawn", resolve));
+  const started = await processStartTime(other.pid!);
+  if (process.platform === "linux" || process.platform === "darwin") {
+    assert.ok(started !== undefined && Math.abs(started - Date.now()) < 30_000, `start time ${started}`);
+    assert.ok(Math.abs((await processStartTime(process.pid))! - performance.timeOrigin) < 5_000);
+  }
+  // The record says its owner started an hour before that program did.
+  await mkdir(lock);
+  await writeFile(join(lock, "owner.json"), ownerRecord({pid: other.pid, started: Date.now() - 3_600_000}));
+  if (started === undefined) {
+    await assert.rejects(publishDirectory(f, build("next")), /locked by another publication/u);
+    await rm(lock, {recursive: true});
+  } else {
+    await publishDirectory(f, build("next"));
+    assert.equal(await readFile(join(f.output, "game.bin"), "utf8"), "next");
+  }
 });

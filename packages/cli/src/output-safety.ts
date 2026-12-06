@@ -1,8 +1,11 @@
-import {createHash, randomUUID} from "node:crypto";
+import {createHash, randomBytes, randomUUID} from "node:crypto";
 import {createReadStream} from "node:fs";
 import filesystem from "node:fs/promises";
-import {lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from "node:fs/promises";
+import {lstat, mkdir, readFile, readdir, realpath, rm, utimes, writeFile} from "node:fs/promises";
+import {execFile} from "node:child_process";
+import {hostname} from "node:os";
 import {basename, dirname, isAbsolute, join, relative} from "node:path";
+import {threadId} from "node:worker_threads";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export const outputOwnershipMarker = ".prismatix-output.json";
@@ -496,16 +499,190 @@ export async function retainPublishedDirectoryIfMatching(options: PublicationOpt
       return false;
     if (beforeRetain !== undefined && !await beforeRetain()) return false;
     return true;
-  } finally { await rm(lock, {recursive: true}); }
+  } finally { await releaseOutputLock(lock); }
+}
+
+// An output's lock is a folder beside it (mkdir is atomic everywhere) with an
+// owner record: host, process, thread, when that process started and a
+// token, rewritten every few seconds while the lock is held. A lock whose
+// owner is gone is taken over: its process has ended or is another program
+// with the same number (a later start), or it has not been heard from for
+// two minutes (a stopped worker thread, a hung process, another computer).
+// A lock with no owner record (an interrupted start, or a CLI older than the
+// record) is taken over after ten seconds. Whoever takes a lock removes the
+// staging folders an interrupted publication of the same output left.
+const lockOwnerFile = "owner.json";
+const lockOwnerFormat = "PrismatiXOutputLock/1";
+const lockHeartbeatMs = 5_000;
+const lockSilentMs = 120_000;
+const lockUnclaimedMs = 10_000;
+/** When this process started (ms since the epoch), as its owner records name it. */
+const processStarted = Math.round(performance.timeOrigin);
+/** The locks this thread holds: their tokens and heartbeats. */
+const heldLocks = new Map<string, {readonly token: string; readonly heartbeat: NodeJS.Timeout}>();
+
+interface LockOwner {
+  readonly format: string;
+  readonly host: string;
+  readonly pid: number;
+  readonly thread: number;
+  readonly started: number;
+  readonly token: string;
+}
+
+function outputHash(output: string): string {
+  return createHash("sha256").update(key(output)).digest("hex").slice(0, 24);
+}
+
+/** The prefix of an output's staging folders (and the native Packager's beside them). */
+function stagingPrefix(output: string): string {
+  return `.prismatix-stage-${outputHash(output)}-`;
+}
+
+async function readLockOwner(lock: string): Promise<{owner: LockOwner; heardAt: number} | undefined> {
+  try {
+    const path = join(lock, lockOwnerFile);
+    const info = await lstat(path);
+    if (!info.isFile() || info.size > 4096) return undefined;
+    const owner = JSON.parse(await readFile(path, "utf8")) as Partial<LockOwner> | null;
+    if (owner === null || typeof owner !== "object" || owner.format !== lockOwnerFormat ||
+        typeof owner.host !== "string" || !Number.isSafeInteger(owner.pid) || !Number.isSafeInteger(owner.thread) ||
+        typeof owner.started !== "number" || typeof owner.token !== "string") return undefined;
+    return {owner: owner as LockOwner, heardAt: info.mtimeMs};
+  } catch { return undefined; }
+}
+
+function processRunning(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
+}
+
+/** When process `pid` started (ms since the epoch), where the system says so cheaply; else undefined. */
+export async function processStartTime(pid: number): Promise<number | undefined> {
+  try {
+    if (process.platform === "linux") {
+      const stat = await readFile(`/proc/${pid}/stat`, "utf8");
+      // Fields after the command name, which may hold spaces and parentheses.
+      const ticks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
+      const boot = /^btime (\d+)$/mu.exec(await readFile("/proc/stat", "utf8"));
+      // Linux reports start times in clock ticks of 1/100 s (USER_HZ).
+      return boot === null || !Number.isFinite(ticks) ? undefined : Number(boot[1]) * 1000 + ticks * 10;
+    }
+    if (process.platform === "darwin") {
+      const text = await new Promise<string>((accept, refuse) => execFile("/bin/ps", ["-o", "lstart=", "-p", String(pid)],
+        {timeout: 5000, env: {...process.env, LC_ALL: "C", TZ: "UTC"}}, (error, stdout) => error ? refuse(error) : accept(stdout)));
+      const time = Date.parse(`${text.trim()} UTC`);
+      return Number.isFinite(time) ? time : undefined;
+    }
+  } catch { /* unknown */ }
+  return undefined;
+}
+
+/** Why the lock's owner is gone (so it may be taken over), or undefined while it may still hold it. */
+async function abandonedLock(lock: string): Promise<{why: string; token: string | undefined} | undefined> {
+  let since: number;
+  try { since = (await lstat(lock)).mtimeMs; } catch (error) { if (missing(error)) return {why: "released", token: undefined}; throw error; }
+  const record = await readLockOwner(lock);
+  const now = Date.now();
+  if (record === undefined)
+    return now - since > lockUnclaimedMs ? {why: "it names no owner", token: undefined} : undefined;
+  const {owner, heardAt} = record;
+  const gone = (why: string) => ({why, token: owner.token});
+  if (owner.host === hostname()) {
+    if (owner.pid === process.pid) {
+      // This process: held by this thread only while it is in heldLocks.
+      if (owner.thread === threadId && heldLocks.get(lock)?.token !== owner.token) return gone("this process no longer holds it");
+    } else {
+      if (!processRunning(owner.pid)) return gone(`its process (${owner.pid}) has ended`);
+      const started = await processStartTime(owner.pid);
+      if (started !== undefined && started > owner.started + 5_000) return gone(`its process (${owner.pid}) has ended`);
+    }
+  }
+  if (now - heardAt > lockSilentMs) return gone("its owner has not been heard from for two minutes");
+  return undefined;
 }
 
 async function acquireOutputLock(output: string): Promise<string> {
-  const lock = join(dirname(output), `.prismatix-${createHash("sha256").update(key(output)).digest("hex").slice(0, 24)}.lock`);
-  try { await mkdir(lock); } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error(`Output is locked by another publication (or an interrupted process): ${output}`);
-    throw error;
+  const lock = join(dirname(output), `.prismatix-${outputHash(output)}.lock`);
+  for (let attempt = 0; ; attempt += 1) {
+    try { await mkdir(lock); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const abandoned = await abandonedLock(lock);
+      if (abandoned === undefined || attempt >= 4) {
+        const holder = (await readLockOwner(lock))?.owner;
+        throw new Error(`Output is locked by another publication${holder === undefined ? "" :
+          ` (process ${holder.pid}${holder.host === hostname() ? "" : ` on ${holder.host}`})`}: ${output}`);
+      }
+      // Moved aside first: of several processes taking it over at once, one
+      // moves it; one that finds a lock taken over meanwhile puts it back.
+      const aside = `${lock}.abandoned-${randomUUID()}`;
+      try { await filesystem.rename(lock, aside); } catch (renameError) {
+        if (missing(renameError) || ["EPERM", "EBUSY", "EACCES", "ENOTEMPTY", "EEXIST"]
+          .includes((renameError as NodeJS.ErrnoException).code ?? "")) continue;
+        throw renameError;
+      }
+      if ((await readLockOwner(aside))?.owner.token !== abandoned.token) {
+        await filesystem.rename(aside, lock).catch(() => undefined);
+        continue;
+      }
+      await rm(aside, {recursive: true, force: true});
+      continue;
+    }
+    const token = randomUUID();
+    const ownerPath = join(lock, lockOwnerFile);
+    try {
+      await writeFile(ownerPath, JSON.stringify({format: lockOwnerFormat, host: hostname(), pid: process.pid,
+        thread: threadId, started: processStarted, token} satisfies LockOwner), {flag: "wx"});
+    } catch (error) {
+      await rm(lock, {recursive: true, force: true});
+      throw error;
+    }
+    const heartbeat = setInterval(() => {
+      const now = new Date();
+      utimes(ownerPath, now, now).catch(() => undefined);
+    }, lockHeartbeatMs);
+    heartbeat.unref();
+    heldLocks.set(lock, {token, heartbeat});
+    // Under the lock no other publication of this output runs: staging
+    // folders of its name were left by one that was interrupted.
+    const prefix = stagingPrefix(output);
+    for (const name of await readdir(dirname(output)).catch(() => [] as string[]))
+      if (name.startsWith(prefix)) await rm(join(dirname(output), name), {recursive: true, force: true}).catch(() => undefined);
+    return lock;
   }
-  return lock;
+}
+
+/** Where an output's lock and its staging folders go (for tests and tools). */
+/**
+ * mkdtemp's job done with mkdir: Node's mkdtemp on Windows refuses a path
+ * past 248 characters even where long paths are on, and a stage beside a
+ * deep output can be that long; mkdir takes it.
+ */
+async function makeStagingDirectory(prefix: string): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    const path = prefix + randomBytes(4).toString("hex");
+    try {
+      await mkdir(path);
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 8) throw error;
+    }
+  }
+}
+
+export async function outputLockPaths(options: PublicationOptions): Promise<{lock: string; stagingPrefix: string}> {
+  const output = await validatePaths(options);
+  return {lock: join(dirname(output), `.prismatix-${outputHash(output)}.lock`), stagingPrefix: stagingPrefix(output)};
+}
+
+/** Releases a lock this thread holds; one taken over meanwhile is left to its new owner. */
+async function releaseOutputLock(lock: string): Promise<void> {
+  const held = heldLocks.get(lock);
+  heldLocks.delete(lock);
+  if (held === undefined) return;
+  clearInterval(held.heartbeat);
+  if ((await readLockOwner(lock))?.owner.token === held.token) await rm(lock, {recursive: true, force: true});
 }
 
 /** One file of an output brought up to date in place. */
@@ -595,7 +772,7 @@ export async function updateOwnedDirectoryInPlace(options: PublicationOptions,
       await filesystem.rename(temporary, markerPath);
     } finally { await rm(temporary, {force: true}); }
     return true;
-  } finally { await rm(lock, {recursive: true}); }
+  } finally { await releaseOutputLock(lock); }
 }
 
 /** Exclusive cooperative publication. Unknown backups and modified outputs are never removed. */
@@ -606,7 +783,7 @@ export async function publishDirectory<T>(options: PublicationOptions, build: (s
   let staging: string | undefined;
   try {
     if (options.verifyExistingBeforeBuild !== false) await assertMarked(output);
-    staging = await mkdtemp(join(dirname(output), ".prismatix-stage-"));
+    staging = await makeStagingDirectory(join(dirname(output), stagingPrefix(output)));
     const value = await build(staging);
     // A callback must not impersonate the ownership marker or supply symbolic links.
     try { await lstat(join(staging, outputOwnershipMarker)); throw new Error("Build produced reserved output ownership marker"); }
@@ -673,7 +850,7 @@ export async function publishDirectory<T>(options: PublicationOptions, build: (s
     return value;
   } finally {
     try { if (staging) await rm(staging, {recursive: true, force: true}); }
-    finally { await rm(lock, {recursive: true}); }
+    finally { await releaseOutputLock(lock); }
   }
 }
 
@@ -697,5 +874,5 @@ export async function retirePublishedDirectory(options: PublicationOptions): Pro
       // Never rename back over a newly created output, or delete an unknown backup.
       throw new Error(`Output retirement could not finish; remaining files are preserved at ${retired}`, {cause: error});
     }
-  } finally { await rm(lock, {recursive: true}); }
+  } finally { await releaseOutputLock(lock); }
 }

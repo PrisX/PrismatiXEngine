@@ -3005,6 +3005,11 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
       import {mkdir, readFile, writeFile} from "node:fs/promises";
       import {basename, join} from "node:path";
       const request = JSON.parse(await readFile(process.argv.at(-1), "utf8"));
+      // FAKE_PACKAGER_HOLD: says it is packing, then waits there (a large Player copy).
+      if (process.env.FAKE_PACKAGER_HOLD) {
+        await writeFile(process.env.FAKE_PACKAGER_HOLD, String(process.pid));
+        await new Promise((accept) => setTimeout(accept, 60000));
+      }
       await mkdir(join(request.outputDir, "Package"), {recursive: true});
       await writeFile(join(request.outputDir, "Package", "manifest.json"), JSON.stringify({gameId: request.gameId}));
       await placePlayer(request.playerExecutable, join(request.outputDir, basename(request.playerExecutable)));
@@ -3098,7 +3103,33 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
     assert.equal(none.status, 3, none.stderr);
     assert.ok(none.records.some((record) => record.event === "run.reuse" && record.phase === "unavailable"));
     assert.ok(!none.records.some((record) => record.event === "run.player"));
+    // ... and touches nothing: no package, lock or staging folder.
+    const devFolder = join(value.root, ".prismatix");
+    const leftovers = async () => (await readdir(devFolder).catch(() => [] as string[]))
+      .filter((name) => name === "run" || name.includes(".lock") || name.startsWith(".prismatix-stage-"));
+    assert.deepEqual(await leftovers(), []);
     assert.equal(play(["--prepare", "--reuse"]).status, 1);
+
+    // A run ended while it packs (an editor's Stop: on Windows the process is
+    // terminated and no clean-up of its own runs) leaves its lock and
+    // staging; the next run takes the lock over and removes them.
+    const holding = join(tools, "packing.pid");
+    const interrupted = spawn(process.execPath, [resolve("dist/src/cli.js"), "run", value.root, "--dev", "--keep-open",
+      "--packager", mock, "--player", player, "--json"], {env: environment({FAKE_PACKAGER_HOLD: holding}), stdio: "ignore"});
+    owners.push(interrupted);
+    for (const deadline = Date.now() + 60_000; !existsSync(holding); await new Promise((accept) => setTimeout(accept, 50)))
+      assert.ok(Date.now() < deadline, "the run never started packing");
+    interrupted.kill("SIGKILL");
+    await exitOf(interrupted);
+    // The Packager it started (it would be stopped with the job in an editor).
+    try { process.kill(Number(await readFile(holding, "utf8")), "SIGKILL"); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+    assert.ok((await leftovers()).some((name) => name.includes(".lock")), "the interrupted run left no lock");
+    assert.ok((await leftovers()).some((name) => name.startsWith(".prismatix-stage-")), "the interrupted run left no staging");
+    const resumed = await startOwner(["--keep-open"]);
+    resumed.owner.kill();
+    await exitOf(resumed.owner);
+    assert.deepEqual((await leftovers()).filter((name) => name !== "run"), []);
 
     // A dev run leaves its game open; the session names it, with a secret.
     const first = await startOwner(["--keep-open"]);
