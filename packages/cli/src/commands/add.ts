@@ -12,7 +12,7 @@ import {
 } from "../platform-runtime.js";
 import {discoverRuntimeTool} from "../runtime-discovery.js";
 import {addCharacter, addScene} from "../scaffold.js";
-import {addProjectDependency} from "../starter.js";
+import {addProjectDependency, packageManagerHazards} from "../starter.js";
 import {locateWebPlayer, webPlayerInstall, WebPlayerMissing, webPlayerPackageName, webPlayerSource} from "../web-export.js";
 
 /**
@@ -31,6 +31,11 @@ export async function addWebPlayerCommand(root: string, check: boolean, from?: s
   let found = await find();
   const adding = found === undefined && !check;
   if (adding) {
+    // A project whose package manager settings would redirect or run code is
+    // refused before anything is looked up or downloaded for it
+    // (addProjectDependency throws, naming the settings and what to do).
+    if ((await packageManagerHazards(root, install.manager)).length > 0)
+      await addProjectDependency(root, install.manager, install.args, machineOutput());
     const chosen = await webPlayerSource(root, from, {
       onProgress: (message) => progress({severity: "information", code: "PXCLI1241", message})});
     const installing = await webPlayerInstall(root, chosen.spec);
