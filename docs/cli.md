@@ -213,7 +213,7 @@ prismatix add scene <id> [--chapter <chapter-id>] [--title <title>]
 prismatix add fonts
 prismatix add platform <platform...|all> [--from <tarball|dir>]
 prismatix add platform --check
-prismatix add web-player [--check]
+prismatix add web-player [--from <tarball|dir>] [--check]
 ```
 
 ```text
@@ -223,10 +223,14 @@ character has no sprite. scene: writes the scene for every locale and lists it i
 fonts: gives every supported language its own font (Noto Sans TC, SC, JP or KR) in Content/Fonts and
 first in its fontChain; run it after adding a language.
 platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
-version, checked against the npm registry's integrity) into .prismatix/platforms/ for pack --platform;
---from installs a downloaded package tarball (npm pack) or runtime instead; --check lists what the
-project can pack for. web-player: adds @prismatix/web-player at exactly this CLI's version with the
-project's package manager, for pack --target web; --check only reports whether it is there.
+version) into .prismatix/platforms/ for pack --platform; --check lists what the project can pack for.
+web-player: adds @prismatix/web-player at exactly this CLI's version with the project's package
+manager, for pack --target web; --check only reports whether it is there.
+Both take the package from, in order: --from (its npm pack tarball, or a folder holding it; for
+platform also a runtime folder or .tar.gz), else a tarball beside those the project's package.json
+already references (file:); the npm registry, checked against its integrity; the GitHub Release
+v<version> of PrisX/PrismatiXEngine, checked against its SHA256SUMS (a Web Player from there is kept
+in vendor/prismatix/). PRISMATIX_NPM_REGISTRY and PRISMATIX_RELEASE_BASE replace the two addresses.
 ```
 
 | Subcommand | What it does |
@@ -240,7 +244,7 @@ project's package manager, for pack --target web; --check only reports whether i
 | Option | Description |
 | --- | --- |
 | `-p, --project <dir>` | The project folder (default: the current folder) |
-| `--from <path>` | character: folder of expression images; platform: package tarball or runtime |
+| `--from <path>` | character: folder of expression images; platform, web-player: package tarball or its folder (platform: or a runtime) |
 | `--name <name>` | character: display name (default: the alias capitalized) |
 | `--chapter <chapter-id>` | scene: chapter of the story index to list it in |
 | `--title <title>` | scene: its title |

@@ -13,14 +13,16 @@ import {
 import {discoverRuntimeTool} from "../runtime-discovery.js";
 import {addCharacter, addScene} from "../scaffold.js";
 import {addProjectDependency} from "../starter.js";
-import {locateWebPlayer, webPlayerInstall, WebPlayerMissing, webPlayerPackageName} from "../web-export.js";
+import {locateWebPlayer, webPlayerInstall, WebPlayerMissing, webPlayerPackageName, webPlayerSource} from "../web-export.js";
 
 /**
  * `add web-player`: adds @prismatix/web-player at exactly this CLI's version
  * to the project with its package manager, unless a matching one is already
- * found; with --check it only reports what `pack --target web` would use.
+ * found: from a tarball (--from, or beside the project's own), the npm
+ * registry or the engine's GitHub Release (webPlayerSource); with --check it
+ * only reports what `pack --target web` would use.
  */
-export async function addWebPlayerCommand(root: string, check: boolean): Promise<number> {
+export async function addWebPlayerCommand(root: string, check: boolean, from?: string): Promise<number> {
   const find = () => locateWebPlayer(root).catch((error: unknown) => {
     if (error instanceof WebPlayerMissing) return undefined;
     throw error;
@@ -29,10 +31,13 @@ export async function addWebPlayerCommand(root: string, check: boolean): Promise
   let found = await find();
   const adding = found === undefined && !check;
   if (adding) {
-    if (!machineOutput()) writeStderr(`Adding ${webPlayerPackageName}@${cliVersion} with ${install.manager}…\n`);
-    await addProjectDependency(root, install.manager, install.args, machineOutput());
+    const chosen = await webPlayerSource(root, from, {
+      onProgress: (message) => progress({severity: "information", code: "PXCLI1241", message})});
+    const installing = await webPlayerInstall(root, chosen.spec);
+    if (!machineOutput()) writeStderr(`Adding ${webPlayerPackageName}@${cliVersion} from ${chosen.source} with ${installing.manager}…\n`);
+    await addProjectDependency(root, installing.manager, installing.args, machineOutput());
     found = await find();
-    if (found === undefined) throw new Error(`${install.command} finished but ${webPlayerPackageName}@${cliVersion} is still not found`);
+    if (found === undefined) throw new Error(`${installing.command} finished but ${webPlayerPackageName}@${cliVersion} is still not found`);
   }
   const report = {installed: found !== undefined, required: cliVersion, install: install.command,
     ...(found === undefined ? {} : {version: found.version, source: found.source, directory: found.directory})};
@@ -75,7 +80,8 @@ export async function addCommand(options: Options): Promise<number> {
   try {
     const location = await resolveProjectPath(options.values.get("project"));
     if (options.positional[0] === "platform") return await addPlatformsCommand(location.root, options);
-    if (options.positional[0] === "web-player") return await addWebPlayerCommand(location.root, options.flags.has("check"));
+    if (options.positional[0] === "web-player") return await addWebPlayerCommand(location.root, options.flags.has("check"),
+      options.values.get("from"));
     if (options.positional[0] === "fonts") {
       // Every supported language's own font, first in its fontChain (locale-fonts.ts).
       const manifest = JSON.parse((await readFile(join(location.root, "prismatix.json"), "utf8")).replace(/^﻿/u, "")) as
@@ -101,7 +107,9 @@ export async function addCommand(options: Options): Promise<number> {
         ...result.updated.map((path) => `Updated ${path}`), ""].join("\n"));
     return 0;
   } catch (error) {
-    printDiagnostics([diagnostic(options.positional[0] === "platform" ? "PXCLI1275" : "PXCLI1240", "add failed",
+    const what = options.positional[0] === "platform" ? "The platform runtime could not be added"
+      : options.positional[0] === "web-player" ? "The Web Player could not be added" : "add failed";
+    printDiagnostics([diagnostic(options.positional[0] === "platform" ? "PXCLI1275" : "PXCLI1240", what,
       options.values.get("project"), String(error))]);
     return 1;
   }

@@ -28,7 +28,21 @@ pnpm add -D @prismatix/web-player@0.1.0
 pnpm exec prismatix add web-player
 ```
 
-Commit `package.json` and the lockfile with it. Then export:
+`add web-player` takes the package from the first of these that has it:
+
+1. `--from <tarball or folder>`, else a `prismatix-web-player-<version>.tgz`
+   beside the tarballs the project's `package.json` already references
+   (a project PrismatiX Studio created points at the ones it ships);
+2. the npm registry (`PRISMATIX_NPM_REGISTRY`, else npm's configured one);
+3. the GitHub Release `v<version>` of PrisX/PrismatiXEngine: the tarball is
+   checked against that release's `SHA256SUMS` before anything installs, and
+   kept in the project's `vendor/prismatix/` so the project installs on another
+   computer too. `PRISMATIX_RELEASE_BASE` replaces the download address (a URL
+   or a folder laid out as `<base>/v<version>/<file>`), for a mirror.
+
+When none has it, the message lists what each answered and how to finish by
+hand. Commit `package.json` and the lockfile with it (and `vendor/prismatix/`
+when the Web Player came from there). Then export:
 
 ```bash
 pnpm exec prismatix pack --target web                        # WebGL2, into dist/web

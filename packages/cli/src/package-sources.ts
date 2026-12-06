@@ -1,0 +1,237 @@
+// Where the CLI finds an engine package of exactly its own version that a
+// project does not have yet (`add web-player`, `add platform`), in order:
+//
+//   1. a tarball: --from (a tarball or a folder of them), else one beside the
+//      tarballs the project's package.json already references (`file:`,
+//      as an installer such as the Studio writes), else PRISMATIX_PACKAGES;
+//   2. the npm registry (PRISMATIX_NPM_REGISTRY, npm's, or npmjs);
+//   3. the GitHub Release v<version> of PrisX/PrismatiXEngine, whose file is
+//      checked against that release's SHA256SUMS before anything installs.
+//      PRISMATIX_RELEASE_BASE replaces the download address (a URL or a
+//      folder laid out as <base>/v<version>/<file>), for mirrors and tests.
+//
+// A tarball's name is the one `npm pack` gives it.
+
+import {createHash} from "node:crypto";
+import {createWriteStream} from "node:fs";
+import {mkdir, readFile, rename, rm, stat} from "node:fs/promises";
+import {dirname, isAbsolute, join} from "node:path";
+import {Readable} from "node:stream";
+import {pipeline} from "node:stream/promises";
+import {fileURLToPath} from "node:url";
+
+import {resolvePath as resolve} from "./cli/io.js";
+
+export const releaseRepository = "PrisX/PrismatiXEngine";
+const defaultReleaseBase = `https://github.com/${releaseRepository}/releases/download/`;
+
+/** The file name `npm pack` gives `name@version`: `@scope/name` becomes `scope-name-<version>.tgz`. */
+export function packTarballName(name: string, version: string): string {
+  return `${name.replace(/^@/u, "").replace("/", "-")}-${version}.tgz`;
+}
+
+export interface PackageSourceOptions {
+  readonly environment?: NodeJS.ProcessEnv;
+  readonly fetch?: typeof fetch;
+  readonly onProgress?: (message: string) => void;
+}
+
+const isFile = (path: string) => stat(path).then((info) => info.isFile(), () => false);
+
+/** The folders of the `file:` tarballs a project's package.json references, in the order listed. */
+export async function referencedTarballFolders(projectRoot: string): Promise<string[]> {
+  let manifest: Record<string, unknown>;
+  try {
+    manifest = JSON.parse((await readFile(join(projectRoot, "package.json"), "utf8")).replace(/^﻿/u, "")) as Record<string, unknown>;
+  } catch {
+    return [];
+  }
+  const folders: string[] = [];
+  for (const field of ["devDependencies", "dependencies", "optionalDependencies"]) {
+    const dependencies = manifest[field];
+    if (typeof dependencies !== "object" || dependencies === null) continue;
+    for (const spec of Object.values(dependencies as Record<string, unknown>)) {
+      if (typeof spec !== "string" || !spec.startsWith("file:") || !/\.(?:tgz|tar\.gz)$/iu.test(spec)) continue;
+      const path = spec.startsWith("file://") ? fileURLToPath(spec) : spec.slice("file:".length);
+      const folder = dirname(isAbsolute(path) ? resolve(path) : resolve(projectRoot, path));
+      if (!folders.includes(folder)) folders.push(folder);
+    }
+  }
+  return folders;
+}
+
+/** Thrown when a source does not have the package; the next one is tried. */
+export class PackageNotThere extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PackageNotThere";
+  }
+}
+
+/** No source had the package: `attempts` says what each one answered. */
+export class PackageUnavailable extends Error {
+  constructor(readonly packageName: string, readonly version: string, readonly attempts: readonly string[], advice: string) {
+    super(`${packageName}@${version} was not found. ${attempts.map((attempt) => `${attempt}.`).join(" ")} ${advice}`);
+    this.name = "PackageUnavailable";
+  }
+}
+
+/**
+ * A local tarball of `name@version`: in `from` (a tarball, or a folder
+ * holding it), else beside the project's referenced tarballs, else in
+ * PRISMATIX_PACKAGES. An explicit `from` without it is an error, not a
+ * reason to look further.
+ */
+export async function localTarball(name: string, version: string, projectRoot: string, from: string | undefined,
+  environment: NodeJS.ProcessEnv = process.env): Promise<{path: string; source: string} | PackageNotThere> {
+  const file = packTarballName(name, version);
+  if (from !== undefined) {
+    const path = resolve(from);
+    const info = await stat(path).catch(() => undefined);
+    if (info?.isFile()) return {path, source: `file ${path}`};
+    if (info?.isDirectory() && await isFile(join(path, file))) return {path: join(path, file), source: `file ${join(path, file)}`};
+    throw new Error(info === undefined ? `--from ${path} does not exist`
+      : `--from ${path} has no ${file} (the npm pack tarball of ${name} ${version})`);
+  }
+  const folders = await referencedTarballFolders(projectRoot);
+  if (environment.PRISMATIX_PACKAGES) folders.push(resolve(environment.PRISMATIX_PACKAGES));
+  for (const folder of folders) {
+    const path = join(folder, file);
+    if (await isFile(path)) return {path, source: `file ${path}`};
+  }
+  return new PackageNotThere(folders.length === 0 ? "The project references no package tarballs to look beside"
+    : `No ${file} beside the project's package tarballs (${folders.join(", ")})`);
+}
+
+/** The npm registry `add` uses: PRISMATIX_NPM_REGISTRY, npm's configured registry, or npmjs. */
+export function registryUrl(environment: NodeJS.ProcessEnv = process.env): string {
+  const configured = environment.PRISMATIX_NPM_REGISTRY ?? environment.npm_config_registry ??
+    environment.NPM_CONFIG_REGISTRY ?? "https://registry.npmjs.org/";
+  const url = new URL(configured);
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error(`Unsupported npm registry ${configured}`);
+  return url.href.endsWith("/") ? url.href : `${url.href}/`;
+}
+
+export interface RegistryEntry {
+  readonly tarball: string;
+  readonly integrity?: string;
+  readonly shasum?: string;
+}
+
+/**
+ * `name@version` as the npm registry describes it. Not there (404) or no
+ * registry reachable is PackageNotThere; an answer that does not describe
+ * the package is an error.
+ */
+export async function registryEntry(name: string, version: string, options: PackageSourceOptions = {}):
+  Promise<RegistryEntry | PackageNotThere> {
+  const fetchImpl = options.fetch ?? fetch;
+  const registry = registryUrl(options.environment);
+  const metadataUrl = new URL(`${name.replace("/", "%2f")}/${version}`, registry);
+  options.onProgress?.(`Looking up ${name}@${version} on ${registry}`);
+  let response: Response;
+  try {
+    response = await fetchImpl(metadataUrl, {headers: {accept: "application/json"}, redirect: "follow",
+      signal: AbortSignal.timeout(30_000)});
+  } catch (error) {
+    return new PackageNotThere(`The npm registry ${registry} could not be reached (${reason(error)})`);
+  }
+  if (response.status === 404) return new PackageNotThere(`${name}@${version} is not on the npm registry ${registry}`);
+  if (!response.ok) return new PackageNotThere(`The npm registry ${registry} answered ${response.status} ${response.statusText}`);
+  const metadata = await response.json() as {name?: unknown; version?: unknown; dist?: {tarball?: unknown; integrity?: unknown; shasum?: unknown}};
+  if (metadata.name !== name || metadata.version !== version || typeof metadata.dist?.tarball !== "string")
+    throw new Error(`${metadataUrl.href} does not describe ${name}@${version}`);
+  const integrity = typeof metadata.dist.integrity === "string" ? metadata.dist.integrity : undefined;
+  const shasum = typeof metadata.dist.shasum === "string" ? metadata.dist.shasum : undefined;
+  if (integrity === undefined && shasum === undefined) throw new Error(`${name}@${version} lists no integrity on ${registry}`);
+  return {tarball: metadata.dist.tarball, ...(integrity === undefined ? {} : {integrity}), ...(shasum === undefined ? {} : {shasum})};
+}
+
+function reason(error: unknown): string {
+  const cause = error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
+  return `${error instanceof Error ? error.message : String(error)}${cause}`;
+}
+
+/** Where release `v<version>`'s files are: a URL ending in / or a local folder. */
+function releaseLocation(version: string, environment: NodeJS.ProcessEnv): {url?: URL; folder?: string; shown: string} {
+  const base = environment.PRISMATIX_RELEASE_BASE ?? defaultReleaseBase;
+  if (/^https?:\/\//iu.test(base)) {
+    const url = new URL(`v${version}/`, base.endsWith("/") ? base : `${base}/`);
+    return {url, shown: url.href};
+  }
+  const folder = join(base.startsWith("file:") ? fileURLToPath(base) : resolve(base), `v${version}`);
+  return {folder, shown: folder};
+}
+
+const maxDownload = 2 * 1024 ** 3;
+
+/**
+ * Downloads `name@version`'s tarball from the engine's GitHub Release into
+ * `folder` and returns it only once it matches the release's SHA256SUMS.
+ * A release without the file (or none at all) is PackageNotThere.
+ */
+export async function releaseTarball(name: string, version: string, folder: string, options: PackageSourceOptions = {}):
+  Promise<{path: string; source: string; sha256: string} | PackageNotThere> {
+  const environment = options.environment ?? process.env;
+  const fetchImpl = options.fetch ?? fetch;
+  const file = packTarballName(name, version);
+  const where = releaseLocation(version, environment);
+  const release = `the release v${version} of ${releaseRepository} (${where.shown})`;
+  const open = async (entry: string, limit: number): Promise<Readable | PackageNotThere> => {
+    if (where.folder !== undefined) {
+      const path = join(where.folder, entry);
+      const info = await stat(path).catch(() => undefined);
+      if (!info?.isFile()) return new PackageNotThere(`${release} has no ${entry}`);
+      if (info.size > limit) throw new Error(`${path} is larger than ${limit} bytes`);
+      return Readable.from(await readFile(path));
+    }
+    const url = new URL(entry, where.url);
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {redirect: "follow", signal: AbortSignal.timeout(600_000)});
+    } catch (error) {
+      return new PackageNotThere(`${release} could not be reached (${reason(error)})`);
+    }
+    if (response.status === 404) return new PackageNotThere(`${release} has no ${entry}`);
+    if (!response.ok || response.body === null)
+      return new PackageNotThere(`${url.href} answered ${response.status} ${response.statusText}`);
+    return Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>);
+  };
+  options.onProgress?.(`Looking for ${file} in ${release}`);
+  const sumsStream = await open("SHA256SUMS", 1024 * 1024);
+  if (sumsStream instanceof PackageNotThere) return sumsStream;
+  let sums = "";
+  for await (const chunk of sumsStream as AsyncIterable<Buffer>) {
+    sums += chunk.toString("utf8");
+    if (sums.length > 1024 * 1024) throw new Error(`The SHA256SUMS of ${release} is larger than 1 MiB`);
+  }
+  const listed = sums.split(/\r?\n/u).map((line) => /^([0-9a-f]{64}) [ *](.+)$/iu.exec(line.trim()))
+    .find((match) => match?.[2] === file);
+  if (listed === undefined || listed === null) return new PackageNotThere(`The SHA256SUMS of ${release} does not list ${file}`);
+  const expected = listed[1]!.toLowerCase();
+  const tarball = await open(file, maxDownload);
+  if (tarball instanceof PackageNotThere) return tarball;
+  options.onProgress?.(`Downloading ${file} from ${release}`);
+  await mkdir(folder, {recursive: true});
+  const target = join(folder, file);
+  const partial = `${target}.download-${process.pid}`;
+  const hash = createHash("sha256");
+  let received = 0;
+  tarball.on("data", (chunk: Buffer) => {
+    received += chunk.length;
+    if (received > maxDownload) tarball.destroy(new Error(`${file} is larger than 2 GiB`));
+    hash.update(chunk);
+  });
+  try {
+    await pipeline(tarball, createWriteStream(partial, {flags: "wx"}));
+    const actual = hash.digest("hex");
+    if (actual !== expected)
+      throw new Error(`${file} from ${release} does not match its SHA256SUMS (${actual}, listed ${expected}); nothing was installed`);
+    await rm(target, {force: true});
+    await rename(partial, target);
+    return {path: target, source: where.url === undefined ? `file ${join(where.folder!, file)}` : new URL(file, where.url).href,
+      sha256: actual};
+  } finally {
+    await rm(partial, {force: true});
+  }
+}

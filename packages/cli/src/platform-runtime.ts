@@ -3,11 +3,12 @@
 //
 // Each platform's runtime is the npm package @prismatix/native-<platform>.
 // Package managers install only the host's (its os/cpu fields), so
-// `prismatix add platform <platform>` downloads another platform's package
-// tarball at exactly this CLI's version from the npm registry, checks it
-// against the registry's integrity (SHA-512) and extracts it into the
-// project's .prismatix/platforms/<platform>/. Nothing in it is executed:
-// the host's own Packager copies that platform's Player into the game.
+// `prismatix add platform <platform>` finds another platform's package
+// tarball at exactly this CLI's version (package-sources.ts: a tarball beside
+// the project's own, the npm registry checked against its integrity, or the
+// engine's GitHub Release checked against its SHA256SUMS) and extracts it
+// into the project's .prismatix/platforms/<platform>/. Nothing in it is
+// executed: the host's own Packager copies that platform's Player into the game.
 
 import {createHash} from "node:crypto";
 import {createReadStream, createWriteStream} from "node:fs";
@@ -18,6 +19,10 @@ import {Readable} from "node:stream";
 import {pipeline} from "node:stream/promises";
 
 import {extractTarGz, type ArchiveEntry} from "./archive.js";
+import {
+  localTarball, PackageNotThere, PackageUnavailable, packTarballName, registryEntry, registryUrl, releaseRepository,
+  releaseTarball,
+} from "./package-sources.js";
 import {checkRuntimeManifest, checkoutRoot, cliRuntimeVersion, nativePlatforms} from "./runtime-discovery.js";
 import {resolvePath as resolve} from "./cli/io.js";
 
@@ -206,14 +211,7 @@ export interface RegistryOptions {
   readonly onProgress?: (message: string) => void;
 }
 
-/** The npm registry `add platform` downloads from: PRISMATIX_NPM_REGISTRY, npm's configured registry, or npmjs. */
-export function registryUrl(environment: NodeJS.ProcessEnv = process.env): string {
-  const configured = environment.PRISMATIX_NPM_REGISTRY ?? environment.npm_config_registry ??
-    environment.NPM_CONFIG_REGISTRY ?? "https://registry.npmjs.org/";
-  const url = new URL(configured);
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error(`Unsupported npm registry ${configured}`);
-  return url.href.endsWith("/") ? url.href : `${url.href}/`;
-}
+export {registryUrl};
 
 /** Checks `bytes` against an npm `integrity` (Subresource Integrity; SHA-512 preferred) or legacy `shasum`. */
 export function integrityMatches(digests: {sha512: string; sha1: string}, integrity?: string, shasum?: string): boolean {
@@ -225,23 +223,14 @@ export function integrityMatches(digests: {sha512: string; sha1: string}, integr
 }
 
 async function downloadTarball(platform: DesktopPlatform, target: string, options: RegistryOptions):
-  Promise<{source: string; integrity: string}> {
+  Promise<{source: string; integrity: string} | PackageNotThere> {
   const fetchImpl = options.fetch ?? fetch;
   const registry = registryUrl(options.environment);
   const name = nativePackageNameOf(platform);
-  const metadataUrl = new URL(`${name.replace("/", "%2f")}/${cliRuntimeVersion}`, registry);
-  options.onProgress?.(`Looking up ${name}@${cliRuntimeVersion} on ${registry}`);
-  const response = await fetchImpl(metadataUrl, {headers: {accept: "application/json"}, redirect: "follow"});
-  if (response.status === 404)
-    throw new Error(`${name}@${cliRuntimeVersion} is not on ${registry}; it is published with each release of @prismatix/cli`);
-  if (!response.ok) throw new Error(`${metadataUrl.href} answered ${response.status} ${response.statusText}`);
-  const metadata = await response.json() as {name?: unknown; version?: unknown; dist?: {tarball?: unknown; integrity?: unknown; shasum?: unknown}};
-  if (metadata.name !== name || metadata.version !== cliRuntimeVersion || typeof metadata.dist?.tarball !== "string")
-    throw new Error(`${metadataUrl.href} does not describe ${name}@${cliRuntimeVersion}`);
-  const integrity = typeof metadata.dist.integrity === "string" ? metadata.dist.integrity : undefined;
-  const shasum = typeof metadata.dist.shasum === "string" ? metadata.dist.shasum : undefined;
-  if (integrity === undefined && shasum === undefined) throw new Error(`${name}@${cliRuntimeVersion} lists no integrity on ${registry}`);
-  const tarballUrl = new URL(metadata.dist.tarball);
+  const entry = await registryEntry(name, cliRuntimeVersion, options);
+  if (entry instanceof PackageNotThere) return entry;
+  const {integrity, shasum} = entry;
+  const tarballUrl = new URL(entry.tarball);
   if (tarballUrl.protocol !== "https:" && tarballUrl.protocol !== new URL(registry).protocol)
     throw new Error(`Refusing to download ${tarballUrl.href} over ${tarballUrl.protocol}`);
   options.onProgress?.(`Downloading ${tarballUrl.href}`);
@@ -303,7 +292,10 @@ async function listFiles(root: string, prefix = ""): Promise<string[]> {
 }
 
 export interface AddPlatformOptions extends RegistryOptions {
-  /** A package tarball (`npm pack` output), a runtime .tar.gz or a runtime directory instead of the registry. */
+  /**
+   * A package tarball (`npm pack` output), a runtime .tar.gz, a runtime
+   * directory, or a folder holding the package tarball, instead of looking.
+   */
   readonly from?: string;
 }
 
@@ -331,23 +323,21 @@ export async function addPlatformRuntime(projectRoot: string, platform: DesktopP
     let source: string;
     let integrity: string | undefined;
     const modes = new Map<string, number>();
-    const fromDirectory = options.from !== undefined && (await stat(options.from)).isDirectory();
-    if (fromDirectory) {
+    const fromInfo = options.from === undefined ? undefined : await stat(resolve(options.from)).catch(() => undefined);
+    if (options.from !== undefined && fromInfo === undefined) throw new Error(`--from ${resolve(options.from)} does not exist`);
+    // A folder of tarballs (a release's downloads) rather than a runtime.
+    const tarballFolder = fromInfo?.isDirectory() === true &&
+      await stat(join(resolve(options.from!), packTarballName(nativePackageNameOf(platform), cliRuntimeVersion)))
+        .then((info) => info.isFile(), () => false);
+    if (fromInfo?.isDirectory() === true && !tarballFolder) {
       source = `directory ${resolve(options.from!)}`;
       await cp(resolve(options.from!), extracted, {recursive: true, dereference: true,
         filter: (path) => !relative(resolve(options.from!), path).split(sep).includes("node_modules")});
     } else {
-      let tarball: string;
-      if (options.from !== undefined) {
-        tarball = resolve(options.from);
-        source = `file ${tarball}`;
-        const hash = createHash("sha512");
-        for await (const chunk of createReadStream(tarball) as AsyncIterable<Buffer>) hash.update(chunk);
-        integrity = `sha512-${hash.digest("base64")}`;
-      } else {
-        tarball = join(work, "package.tgz");
-        ({source, integrity} = await downloadTarball(platform, tarball, options));
-      }
+      const found = await findTarball(projectRoot, platform, work, options);
+      const tarball = found.path;
+      source = found.source;
+      integrity = found.integrity;
       options.onProgress?.("Extracting the runtime");
       const entries = await extractTarGz(tarball, extracted, {maxBytes: 2 * 1024 ** 3});
       await materializeLinks(extracted, entries);
@@ -393,6 +383,39 @@ export async function addPlatformRuntime(projectRoot: string, platform: DesktopP
   } finally {
     await rm(work, {recursive: true, force: true});
   }
+}
+
+/**
+ * The platform's package tarball: --from, one beside the project's own
+ * tarballs, the npm registry, then the engine's GitHub Release
+ * (package-sources.ts).
+ */
+async function findTarball(projectRoot: string, platform: DesktopPlatform, work: string, options: AddPlatformOptions):
+  Promise<{path: string; source: string; integrity: string}> {
+  const name = nativePackageNameOf(platform);
+  const sha512 = async (path: string) => {
+    const hash = createHash("sha512");
+    for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) hash.update(chunk);
+    return `sha512-${hash.digest("base64")}`;
+  };
+  const attempts: string[] = [];
+  const local = await localTarball(name, cliRuntimeVersion, projectRoot, options.from, options.environment);
+  if (!(local instanceof PackageNotThere)) {
+    options.onProgress?.(`Using ${local.path}`);
+    return {...local, integrity: await sha512(local.path)};
+  }
+  attempts.push(local.message);
+  const downloaded = join(work, "package.tgz");
+  const registered = await downloadTarball(platform, downloaded, options);
+  if (!(registered instanceof PackageNotThere)) return {path: downloaded, ...registered};
+  attempts.push(registered.message);
+  const released = await releaseTarball(name, cliRuntimeVersion, join(work, "release"), options);
+  if (!(released instanceof PackageNotThere))
+    return {path: released.path, source: released.source, integrity: `sha256-${Buffer.from(released.sha256, "hex").toString("base64")}`};
+  attempts.push(released.message);
+  throw new PackageUnavailable(name, cliRuntimeVersion, attempts,
+    `Download ${packTarballName(name, cliRuntimeVersion)} from the release v${cliRuntimeVersion} of ${releaseRepository} on GitHub ` +
+    `and run \`${addPlatformCommand(platform)} --from <the folder it is in>\`.`);
 }
 
 export interface PlatformStatus {

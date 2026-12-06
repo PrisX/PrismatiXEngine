@@ -8,6 +8,10 @@ import {fileURLToPath} from "node:url";
 import {fingerprintFile, publishDirectory} from "./output-safety.js";
 import {readWebShaderArtifact} from "./web-pdx.js";
 import {checkoutRoot} from "./runtime-discovery.js";
+import {
+  localTarball, PackageNotThere, PackageUnavailable, packTarballName, registryEntry, releaseRepository, releaseTarball,
+  type PackageSourceOptions,
+} from "./package-sources.js";
 import {convertWebShader, sdlGpuWgsl} from "./web-shader.js";
 import {distributionDataRoot} from "./distribution-layout.js";
 import {resolvePath as resolve} from "./cli/io.js";
@@ -159,12 +163,44 @@ const isFile = (path: string) => stat(path).then(info => info.isFile(), () => fa
  * @prismatix packages, with the package manager whose lockfile the project has
  * (pnpm, the documented tool, when it has none).
  */
-export async function webPlayerInstall(projectRoot: string | undefined): Promise<WebPlayerInstall> {
+export async function webPlayerInstall(projectRoot: string | undefined,
+  spec = `${webPlayerPackageName}@${CLI_VERSION}`): Promise<WebPlayerInstall> {
   const npm = projectRoot !== undefined && !await isFile(join(projectRoot, "pnpm-lock.yaml")) &&
     await isFile(join(projectRoot, "package-lock.json"));
-  const spec = `${webPlayerPackageName}@${CLI_VERSION}`;
   return npm ? {manager: "npm", args: ["install", "-D", "--save-exact", spec], command: `npm install -D --save-exact ${spec}`}
     : {manager: "pnpm", args: ["add", "-D", spec], command: `pnpm add -D ${spec}`};
+}
+
+/** Where `add web-player` keeps a Web Player it downloaded from the engine's GitHub Release. */
+export const webPlayerVendorFolder = join("vendor", "prismatix");
+
+/**
+ * What `add web-player` installs (package-sources.ts): a tarball (--from, or
+ * beside the project's own tarballs) as a `file:` dependency, the npm
+ * registry's package, or the engine's GitHub Release's tarball, checked
+ * against its SHA256SUMS and kept in the project's vendor/prismatix/ so the
+ * project installs anywhere.
+ */
+export async function webPlayerSource(projectRoot: string, from: string | undefined, options: PackageSourceOptions = {}):
+  Promise<{spec: string; source: string}> {
+  const fileSpec = (path: string) => `file:${resolve(path).split("\\").join("/")}`;
+  const attempts: string[] = [];
+  const local = await localTarball(webPlayerPackageName, CLI_VERSION, projectRoot, from, options.environment);
+  if (!(local instanceof PackageNotThere)) return {spec: fileSpec(local.path), source: local.source};
+  attempts.push(local.message);
+  const registered = await registryEntry(webPlayerPackageName, CLI_VERSION, options);
+  if (!(registered instanceof PackageNotThere))
+    return {spec: `${webPlayerPackageName}@${CLI_VERSION}`, source: `the npm registry (${registered.tarball})`};
+  attempts.push(registered.message);
+  const released = await releaseTarball(webPlayerPackageName, CLI_VERSION, join(projectRoot, webPlayerVendorFolder), options);
+  if (!(released instanceof PackageNotThere)) {
+    const relativePath = relative(projectRoot, released.path).split(sep).join("/");
+    return {spec: `file:${relativePath}`, source: `${released.source} (checked against its SHA256SUMS)`};
+  }
+  attempts.push(released.message);
+  throw new PackageUnavailable(webPlayerPackageName, CLI_VERSION, attempts,
+    `Download ${packTarballName(webPlayerPackageName, CLI_VERSION)} from the release v${CLI_VERSION} of ${releaseRepository} ` +
+    "on GitHub and run `prismatix add web-player --from <the folder it is in>`.");
 }
 
 /**

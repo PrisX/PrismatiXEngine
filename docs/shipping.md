@@ -589,11 +589,18 @@ The CLI's npm package installs only this computer's native runtime
 skip the others). `prismatix add platform <platform...>` adds the others to the
 project:
 
-1. It looks up `@prismatix/native-<platform>` at exactly the CLI's version in
-   the npm registry (`PRISMATIX_NPM_REGISTRY`, else the `npm_config_registry`
-   that npm and pnpm scripts set, else `https://registry.npmjs.org/`).
-2. It downloads the package tarball and checks it against the SHA-512
-   `integrity` the registry lists; a mismatch installs nothing.
+1. It looks for `@prismatix/native-<platform>` at exactly the CLI's version:
+   first as `prismatix-native-<platform>-<version>.tgz` beside the tarballs
+   the project's `package.json` already references (a project PrismatiX
+   Studio created points at the ones it ships), then in the npm registry
+   (`PRISMATIX_NPM_REGISTRY`, else the `npm_config_registry` that npm and pnpm
+   scripts set, else `https://registry.npmjs.org/`), then in the GitHub
+   Release `v<version>` of PrisX/PrismatiXEngine (`PRISMATIX_RELEASE_BASE`
+   replaces that address, for a mirror).
+2. A tarball from the registry must match the SHA-512 `integrity` the
+   registry lists, one from the release the `SHA256SUMS` of that release; a
+   mismatch installs nothing. When no source has it, the message lists what
+   each answered.
 3. It extracts it into `.prismatix/platforms/<platform>/` in the project (the
    starter's `.gitignore` already ignores `.prismatix/`), checks that its
    runtime manifest names that platform and the CLI's version, and records
@@ -616,7 +623,8 @@ npm pack @prismatix/native-darwin-arm64@0.1.0
 prismatix add platform darwin-arm64 --from prismatix-native-darwin-arm64-0.1.0.tgz
 ```
 
-`--from` also takes a runtime bundle as a `.tar.gz` or a folder (a release's
+`--from` also takes a folder holding that tarball (a release's downloads),
+or a runtime bundle as a `.tar.gz` or a folder (a release's
 `prismatix-native-runtime-<version>-<platform>.tar.gz`, or a CMake install of
 the `PrismatiXRuntime` component); it must still be that platform at exactly
 the CLI's version. For engine development, `PRISMATIX_PLATFORM_RUNTIMES=<dir>`
