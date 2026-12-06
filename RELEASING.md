@@ -106,8 +106,8 @@ Do these once, before the first tag.
    visibility). Public repositories get GitHub-hosted runners, including
    macOS, without a billing limit, and npm provenance links back to the
    public source. Read the public-repository audit notes first.
-2. **npm scope**: sign in to npmjs.com and make sure you own the `prismatix`
-   scope: create the free organization `prismatix` (Add Organization) if it
+2. **npm scope**: sign in to npmjs.com and make sure you own the `prisx`
+   scope: create the free organization `prisx` (Add Organization) if it
    does not exist. The packages publish publicly under it.
 3. **First publish credentials**: npm can only attach a trusted publisher to
    a package that already exists, so the first release publishes with a
