@@ -75,6 +75,29 @@ and `npm publish --dry-run` of every package (its log shows each package's
 packed and unpacked size), without a GitHub Release or a publish: only a tag
 push sets `publish=true`, which the github-release and npm-publish jobs require.
 
+Without the `NPM_TOKEN` secret, npm-publish relies on trusted publishing, which
+can only publish a package that is already on npm: if any package of the
+release is not, the job stops before publishing anything, with one error
+line, and the GitHub Release stays a draft.
+
+## Pre-releases
+
+A version with a SemVer pre-release suffix, such as `0.1.0-rc.1`, is a
+release candidate on GitHub only, for testing PrismatiX Studio's installers
+(which take the engine from a GitHub Release). Its tag `v0.1.0-rc.1` runs
+steps 1 to 6 exactly as for a release (every platform, every check, every
+asset), then publishes the GitHub Release as a **pre-release**, never
+"latest", with `docs/releases/0.1.0-rc.1.md` as its notes. The npm-publish
+job does not run, so nothing reaches npm whether or not `NPM_TOKEN` exists,
+and the `release` environment is not needed. The version is set and checked
+like any other (Each release, below): the files name `0.1.0-rc.1`,
+`CHANGELOG.md` gets a short `## [0.1.0-rc.1] - YYYY-MM-DD` section that
+points at `[Unreleased]` (which keeps its content for the real release), and
+`docs/releases/0.1.0-rc.1.md` says what the candidate is for. CMake keeps the
+numeric `0.1.0` for extension `requiredEngineVersion` checks and Apple bundle
+versions. Before the real release, set the version back to `0.1.0`
+everywhere.
+
 ## One-time setup
 
 Do these once, before the first tag.

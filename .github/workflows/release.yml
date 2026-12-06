@@ -12,6 +12,10 @@ name: Release
 # and SHA256SUMS, and then, after approval in the `release` environment,
 # publishes to npm in dependency order and makes the release public.
 #
+# A pre-release tag (vX.Y.Z-rc.N: a version with a `-` suffix) builds, tests
+# and attaches exactly the same, then publishes the GitHub Release as a
+# pre-release (never "latest") and publishes nothing to npm.
+#
 # Running it by hand (workflow_dispatch) is always a dry run: everything up to
 # and including `npm publish --dry-run`, with no GitHub Release and no publish.
 # See RELEASING.md.
@@ -38,6 +42,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.version.outputs.publish }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -61,6 +66,12 @@ jobs:
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A SemVer pre-release (0.1.0-rc.1) is a GitHub pre-release only: no npm.
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Every shipped sample file has a recorded origin and a settled licence
         run: |
           # A pending licence (Samples/*/SAMPLE_PROVENANCE.json) blocks a tag;
@@ -331,17 +342,20 @@ jobs:
           name: release
           path: out/release
       - name: Dry-run every publish in dependency order
+        env:
+          # npm needs a dist-tag other than latest for a pre-release version.
+          DIST_TAG: ${{ needs.version.outputs.prerelease == 'true' && 'next' || 'latest' }}
         run: |
           # release.json lists the tarballs in publish order: the native
           # packages and the Web Player, then authoring-sdk, runtime and cli.
           node -e 'for (const {tarball} of require("./out/release/release.json").npm) console.log(tarball)' > "$RUNNER_TEMP/publish-order"
           while read -r tarball; do
             echo "== $tarball"
-            npm publish "out/release/$tarball" --dry-run --access public --tag latest
+            npm publish "out/release/$tarball" --dry-run --access public --tag "$DIST_TAG"
           done < "$RUNNER_TEMP/publish-order"
 
   github-release:
-    name: Draft the GitHub Release
+    name: Draft the GitHub Release (publish it, for a pre-release)
     needs: [version, acceptance]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
@@ -357,25 +371,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           {
             cat "docs/releases/$VERSION.md"
             printf '\n---\n\nBuilt, tested and packaged by [release workflow run %s](%s/%s/actions/runs/%s).\n' \
               "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
           } > "$RUNNER_TEMP/release-notes.md"
+          kind=()
+          if [[ "$PRERELEASE" == "true" ]]; then kind=(--prerelease --latest=false); fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber \
               out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/SHA256SUMS
           else
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${kind[@]}" \
               --title "PrismatiX $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
               out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/SHA256SUMS
           fi
+      # A pre-release goes no further: the npm-publish job does not run for it.
+      - name: Publish the pre-release on GitHub (nothing goes to npm)
+        if: needs.version.outputs.prerelease == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          echo "::notice title=Pre-release::$VERSION is a GitHub pre-release only; nothing is published to npm."
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
 
   npm-publish:
     name: Publish to npm and release
     needs: [version, github-release]
-    if: needs.version.outputs.publish == 'true'
+    # Never for a pre-release (vX.Y.Z-rc.N): that is a GitHub pre-release only.
+    if: needs.version.outputs.publish == 'true' && needs.version.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     # Configure required reviewers on this environment to approve each publish.
     environment: release
@@ -413,6 +440,17 @@ jobs:
         run: |
           if [[ -n "$NPM_TOKEN" ]]; then
             npm config set "//registry.npmjs.org/:_authToken" "$NPM_TOKEN"
+          else
+            # Trusted publishing can only publish a package that is already on
+            # npm. Without the token and with a package npm has never seen,
+            # nothing is published and the GitHub Release stays a draft.
+            node -e 'for (const {name} of require("./out/release/release.json").npm) console.log(name)' > "$RUNNER_TEMP/package-names"
+            while read -r name; do
+              if ! npm view "$name" name >/dev/null 2>&1; then
+                echo "::error title=No npm token::NPM_TOKEN is not set and $name is not on npm yet, so trusted publishing cannot publish it; nothing was published (RELEASING.md, One-time setup)."
+                exit 1
+              fi
+            done < "$RUNNER_TEMP/package-names"
           fi
           # Publish order from release.json: the native packages and the Web
           # Player first, so @prismatix/cli never names a package that is not
