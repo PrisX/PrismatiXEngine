@@ -160,7 +160,10 @@ bool PlayerApp::LoadSlot(int slot) {
     const std::string savedContentVersion = snap->contentVersion;
     const std::uint32_t savedSaveVersion = snap->saveVersion;
     m_hudFadeSnap = true;
-    // A save taken at the end answers afterStoryEnd again once it is loaded.
+    // A save made on the story's last screen (before [end] runs, or after it
+    // while afterStoryEnd keeps the game on screen) loads back to that screen;
+    // reaching the end from there answers afterStoryEnd again. After the story
+    // returned to the title there is no game to save (save.open is ignored).
     m_storyEndHandled = false;
     // Any save of this game loads, whichever build wrote it; the position is
     // placed by stable line IDs below.

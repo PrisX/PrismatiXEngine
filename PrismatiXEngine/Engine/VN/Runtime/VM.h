@@ -405,8 +405,8 @@ public:
         return m_program->code[static_cast<std::size_t>(index)].line;
     }
     // The operation the story stands at. Past the last one (the story has
-    // ended) it is the last one, so a save made on the final screen has a
-    // stable anchor (PXSAVE6101 refused it) and loads back to that screen.
+    // ended and its last screen stays) it is the last one, so a save made on
+    // that screen has a stable anchor and loads back to it.
     [[nodiscard]] int CurrentOperationIndex() const {
         if (m_program->code.empty()) return -1;
         int index = m_pc;

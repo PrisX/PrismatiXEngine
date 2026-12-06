@@ -286,6 +286,9 @@ void PlayerApp::FinishSlotComment(const bool accept) {
 }
 
 void PlayerApp::ActivateSlot(const bool saveMode, const std::string& argument) {
+    // The save screen opens only in a game (save.open); a slot picked
+    // without one has no story position to keep.
+    if (saveMode && m_appState != AppState::Game) return;
     if (m_slotOperation) {
         if (const auto target = IntegerArgument(argument)) FinishSlotOperation(*target);
         return;
@@ -569,9 +572,13 @@ PlayerApp::ActionHandlers() {
                 app.ReturnToTitle();
         });
         on("save.open", [](PlayerApp& app, A) {
+            // Only a game in progress is saved: on the title (before a game,
+            // or after the story ended and returned there) the save screen
+            // does not open. The last screen of a story, before [end] runs or
+            // after it while the game stays on screen, saves and loads back.
+            if (app.m_appState != AppState::Game) return;
             app.m_slotSaveMode = true;
-            if (app.m_ui.CurrentScreen() == ui::GalgameUI::Screen::Load ||
-                app.m_appState != AppState::Game)
+            if (app.m_ui.CurrentScreen() == ui::GalgameUI::Screen::Load)
                 app.OpenScreen("save");
             else
                 app.m_pendingSaveScreen = true;
@@ -724,6 +731,7 @@ PlayerApp::ActionHandlers() {
             (void)app.m_ui.UpdateUiData("saveLoad.error.visible", Variant(false));
         });
         on("save.quick", [](PlayerApp& app, A) {
+            if (app.m_appState != AppState::Game) return;  // nothing to save on the title
             // Written after the Stage renders, so the thumbnail has no HUD.
             app.RequestConfirm("quickSave", [&app] { app.m_saveRequested = true; });
         });

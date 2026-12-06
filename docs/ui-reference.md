@@ -680,7 +680,11 @@ How the stock Player moves between screens, and what decides each step:
    says. Escape or a right click closes an open menu.
 5. **The end**: when the Story reaches `[end]` or runs off its last line,
    `player.navigation.afterStoryEnd` decides what follows. The Story can also
-   leave earlier with `[ui route=... operation=replace]`.
+   leave earlier with `[ui route=... operation=replace]`. A save made on the
+   last screen, before `[end]` runs or after it while the game stays on screen,
+   loads back to that screen. On the title there is no game to save:
+   `save.open` and `save.quick` do nothing there, also after the story ended
+   and returned to it.
 
 `player.navigation` sets what no button decides. Every field left out keeps
 the Player's own behaviour:

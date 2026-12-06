@@ -161,7 +161,7 @@ int main() {
     assert(vm.CurrentSourceId() == "block-02");
 
     // Past the last line the story has ended; a save made there is anchored
-    // to that last line (it was refused with PXSAVE6101 for an empty anchor).
+    // to that last line, never to an empty anchor (PXSAVE6101).
     // The first click may only finish showing the line; keep going until it ends.
     for (int click = 0; click < 4 && vm.State() == px::vn::VMState::WaitingClick; ++click) {
         vm.OnAdvance();
