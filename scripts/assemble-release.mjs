@@ -6,8 +6,10 @@
 //     (ELF) and macOS (Mach-O) binaries in place and writes what it removed to
 //     prismatix-native-runtime-<version>-<platform>-<arch>-debug-symbols.tar.gz:
 //     a .debug file per ELF binary (linked back with .gnu_debuglink) or the
-//     unstripped Mach-O binary (same LC_UUID, for lldb and atos). A Windows
-//     Release build carries no debug information, so it has nothing to strip.
+//     unstripped Mach-O binary (same LC_UUID, for lldb and atos). First it
+//     replaces each library's symbolic links with the library under the name
+//     it is loaded by. A Windows Release build carries no debug information
+//     or links, so it has nothing to do.
 //
 //   node scripts/assemble-release.mjs archive-runtime --runtime <installed PrismatiXRuntime prefix> --out <dir>
 //     Checks one platform's runtime bundle and writes
@@ -28,7 +30,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
-import {copyFile, lstat, mkdir, mkdtemp, open, readdir, rm, stat, writeFile} from "node:fs/promises";
+import {copyFile, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm, stat, unlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, dirname, join, relative, resolve} from "node:path";
 import {checkPackedContents, checkRuntimeBundle, checkWebPlayer, packPublicPackages, releasePlatforms, releaseVersion,
@@ -98,6 +100,58 @@ async function regularFiles(directory) {
   return found;
 }
 
+async function symbolicLinks(directory) {
+  const found = [];
+  for (const entry of await readdir(directory, {withFileTypes: true})) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) found.push(...await symbolicLinks(path));
+    else if (entry.isSymbolicLink()) found.push(path);
+  }
+  return found;
+}
+
+/** The file name a shared library is loaded by: its ELF SONAME or its Mach-O install name. */
+async function loadName(path, kind) {
+  if (kind === "elf") {
+    const {stdout} = await runProcess("readelf", ["-d", "-W", path]);
+    return /\(SONAME\)\s+Library soname: \[([^\]]+)\]/u.exec(stdout)?.[1];
+  }
+  const {stdout} = await runProcess("otool", ["-D", path]);
+  const installName = stdout.trim().split("\n").filter((line) => !line.endsWith(":")).at(-1)?.trim();
+  return installName === undefined || installName === "" ? undefined : basename(installName);
+}
+
+/**
+ * Leaves every shared library under the one name the binaries load it by, as
+ * a regular file: CMake installs a library's symbolic link chain
+ * (libavcodec.so.62 -> libavcodec.so.62.28.101), and npm pack leaves symbolic
+ * links out of a package, so the native package would lack the loaded name.
+ */
+async function flattenLibraryLinks(runtime) {
+  const byTarget = new Map();
+  const root = await realpath(runtime);
+  for (const found of await symbolicLinks(root)) {
+    // By real paths, so the link and its library compare by folder.
+    const link = join(await realpath(dirname(found)), basename(found));
+    const target = await realpath(link);
+    assert.ok(!relative(root, target).startsWith(".."), `${link} points outside the runtime, to ${target}`);
+    byTarget.set(target, [...byTarget.get(target) ?? [], link]);
+  }
+  for (const [target, links] of byTarget) {
+    const kind = await binaryKind(target);
+    assert.ok(kind === "elf" || kind === "macho-library", `${links.join(", ")} link to ${target}, which is not a shared library`);
+    const name = await loadName(target, kind);
+    assert.ok(name !== undefined, `${target} names no SONAME or install name`);
+    const loaded = [target, ...links].find((path) => basename(path) === name);
+    assert.ok(loaded !== undefined && dirname(loaded) === dirname(target),
+      `${target} is loaded as ${name}, which is not beside it in the runtime`);
+    for (const link of links) await unlink(link);
+    if (loaded !== target) await rename(target, loaded);
+    process.stdout.write(`${relative(root, loaded)}: the library itself (was ${[target, ...links]
+      .filter((path) => path !== loaded).map((path) => basename(path)).join(", ")})\n`);
+  }
+}
+
 async function stripRuntime(args) {
   const runtime = resolve(option(args, "runtime") ?? assert.fail("--runtime <prefix> is required"));
   const symbolsOut = resolve(option(args, "symbols") ?? assert.fail("--symbols <dir> is required"));
@@ -108,6 +162,7 @@ async function stripRuntime(args) {
     process.stdout.write(`${platformId}: a Release build installs no debug information; nothing to strip\n`);
     return;
   }
+  await flattenLibraryLinks(runtime);
   const scratch = await mkdtemp(join(tmpdir(), "prismatix-symbols-"));
   try {
     const symbolsRoot = join(scratch, basename(symbolsArchive(version, platformId), ".tar.gz"));
@@ -158,6 +213,9 @@ async function archiveRuntime(args) {
   const platformId = option(args, "platform") ?? `${process.platform}-${process.arch}`;
   const version = await releaseVersion();
   const manifest = await checkRuntimeBundle(runtime, platformId, version);
+  const links = await symbolicLinks(runtime);
+  assert.deepEqual(links, [], "the runtime holds symbolic links, which npm pack leaves out of the native package " +
+    "(strip-runtime replaces a library's links with the library)");
   await mkdir(out, {recursive: true});
   const archive = join(out, runtimeArchive(version, platformId));
   await runProcess(tar, ["-czf", archive, "-C", runtime, "."]);
