@@ -112,8 +112,10 @@ jobs:
             runner: windows-11-arm
             triplet: arm64-windows
             project-name: first-game
+          # The oldest Ubuntu the runtimes support (docs/shipping.md): its glibc
+          # is the newest a Linux runtime may need, so never ubuntu-latest.
           - platform: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             triplet: x64-linux-prismatix
             c-compiler: clang
             cxx-compiler: clang++
@@ -292,7 +294,7 @@ jobs:
           - platform: win32-arm64
             runner: windows-11-arm
           - platform: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
           - platform: darwin-x64
