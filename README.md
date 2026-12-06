@@ -23,7 +23,7 @@ executable line has a stable ID.
 ## From a new project to a release
 
 ```bash
-pnpm add -g @prismatix/cli                    # needs Node.js 22.15+ and pnpm (corepack enable pnpm)
+pnpm add -g @prisx/prismatix-cli                    # needs Node.js 22.15+ and pnpm (corepack enable pnpm)
 prismatix create                              # asks for title, folder, template, resolution...
 prismatix create my-game --template adv       # or non-interactive: editable HUD, save/load, settings and backlog
 prismatix dev my-game                         # live Preview; --at chapter2:120 starts at a line or label
@@ -75,8 +75,8 @@ Where games run:
 (Windows Authenticode from any computer, macOS Developer ID and notarization
 on a Mac); see [Signing your game](docs/shipping.md#signing-your-game).
 
-`pnpm dlx @prismatix/cli create my-game` works without a global install. npm
-also works (`npm install -g @prismatix/cli`, `prismatix create --package-manager npm`).
+`pnpm dlx @prisx/prismatix-cli create my-game` works without a global install. npm
+also works (`npm install -g @prisx/prismatix-cli`, `prismatix create --package-manager npm`).
 The [draft notes for the first release](docs/releases/0.1.0.md) list the verified platforms and
 known limitations, and the [delivery contract](docs/releases/delivery-contract.md)
 the supported targets.

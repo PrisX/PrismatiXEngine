@@ -1,4 +1,4 @@
-# @prismatix/cli
+# @prisx/prismatix-cli
 
 The `prismatix` command creates, previews, validates, builds and packs
 [PrismatiX](https://github.com/PrisX/PrismatiXEngine) visual novels. The
@@ -12,17 +12,17 @@ Node.js 22.15 or later and pnpm (`corepack enable pnpm`, or
 https://pnpm.io/installation):
 
 ```bash
-pnpm add -g @prismatix/cli
+pnpm add -g @prisx/prismatix-cli
 prismatix create my-game
 prismatix dev my-game
 ```
 
-`pnpm dlx @prismatix/cli create my-game` creates a project without a global
-install. npm works too: `npm install -g @prismatix/cli` and
+`pnpm dlx @prisx/prismatix-cli create my-game` creates a project without a global
+install. npm works too: `npm install -g @prisx/prismatix-cli` and
 `prismatix create my-game --package-manager npm`.
 
-Each project pins `@prismatix/cli`, `@prismatix/authoring-sdk` and
-`@prismatix/runtime` to the same exact version in its `package.json`. The
+Each project pins `@prisx/prismatix-cli`, `@prisx/prismatix-authoring-sdk` and
+`@prisx/prismatix-runtime` to the same exact version in its `package.json`. The
 global command hands project commands to that pinned local CLI, so commit the
 lockfile with your source and upgrade deliberately.
 
@@ -41,7 +41,7 @@ lockfile with your source and upgrade deliberately.
 | `release [project]` | Validate, build, pack and verify in one step |
 | `add character`, `add scene` | Adds project content |
 | `add platform <platform>` | Adds another desktop platform's runtime (this CLI's exact version, integrity-checked) for `pack --platform`; `--check` lists them |
-| `add web-player` | Adds `@prismatix/web-player` (this CLI's exact version) for `pack --target web`; `--check` only reports |
+| `add web-player` | Adds `@prisx/prismatix-web-player` (this CLI's exact version) for `pack --target web`; `--check` only reports |
 | `extension create <id>` | A TypeScript (or `--lang js`) runtime extension |
 | `extension pack`, `extension publish` | A reproducible `.pxext` package of an extension, and publishing it to a registry |
 | `extension add <owner/name \| file.pxext \| url \| npm:pkg>` | Installs a shared extension into `Extensions/` after checking its SHA-256 and showing its capabilities; `update`, `outdated`, `verify`, `remove`, `search` |
@@ -63,7 +63,7 @@ An editor that runs many commands can keep one Node process (a worker) and
 call the CLI in it instead of starting `prismatix` each time:
 
 ```ts
-import {runCommand} from "@prismatix/cli/api";
+import {runCommand} from "@prisx/prismatix-cli/api";
 
 const result = await runCommand(["validate", "--json"], {
   cwd: projectFolder,
@@ -91,10 +91,10 @@ Node.js resolves its dependencies.
 
 | Package | Platform |
 | --- | --- |
-| `@prismatix/native-win32-x64` | Windows x64 |
-| `@prismatix/native-linux-x64` | Linux x64 (glibc) |
-| `@prismatix/native-darwin-x64` | macOS Intel |
-| `@prismatix/native-darwin-arm64` | macOS Apple silicon |
+| `@prisx/prismatix-native-win32-x64` | Windows x64 |
+| `@prisx/prismatix-native-linux-x64` | Linux x64 (glibc) |
+| `@prisx/prismatix-native-darwin-x64` | macOS Intel |
+| `@prisx/prismatix-native-darwin-arm64` | macOS Apple silicon |
 
 Installing with `--no-optional` or `--omit=optional` leaves the runtime out;
 the CLI then names the missing package. On any other platform the CLI says
@@ -107,9 +107,9 @@ Player under `Notices/`. Which platforms are verified for a release is listed in
 its release notes.
 
 The experimental Web Player (`pack --target web`) is the separate package
-`@prismatix/web-player`, which this CLI does not install. Add it to a project
+`@prisx/prismatix-web-player`, which this CLI does not install. Add it to a project
 that exports for the web with `prismatix add web-player`, or
-`pnpm add -D @prismatix/web-player@<this CLI's version>`.
+`pnpm add -D @prisx/prismatix-web-player@<this CLI's version>`.
 
 ## Documentation
 
@@ -123,4 +123,4 @@ that exports for the web with `prismatix add web-player`, or
 
 MIT. The native runtime packages include third-party components under their own
 licences; see `share/PrismatiX/THIRD_PARTY_NOTICES.md` in the
-`@prismatix/native-<platform>-<architecture>` package.
+`@prisx/prismatix-native-<platform>-<architecture>` package.

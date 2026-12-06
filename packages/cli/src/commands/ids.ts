@@ -6,7 +6,7 @@ import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {
   applyStoryIdentityMap, type AuthoringDiagnostic, externalizeStoryIds, moveStoryIdsIntoIdentityMap, parseStory,
   serializeStoryIdentityMap, stableSourceIdReport, synchronizeStoryIdentityMap,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
 import {writeStderr, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";

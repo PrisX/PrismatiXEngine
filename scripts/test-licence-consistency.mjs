@@ -20,7 +20,7 @@ test("ASSET_PROVENANCE.json's policy names the samples' pictures by the licence 
   if (licences.has("CC0-1.0")) assert.match(policy, /CC0-1\.0/u);
 });
 
-test("@prismatix/cli's licence field covers the terms of everything it ships", async () => {
+test("@prisx/prismatix-cli's licence field covers the terms of everything it ships", async () => {
   const manifest = await json("packages/cli/package.json");
   const field = String(manifest.license);
   const provenance = await json("ASSET_PROVENANCE.json");

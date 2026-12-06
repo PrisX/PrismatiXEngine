@@ -1,7 +1,7 @@
 # UI reference
 
 Screens are TSX files (`Content/UI/*.tsx`) built with
-`@prismatix/authoring-sdk`. `prismatix eject ui <route>` copies a stock screen
+`@prisx/prismatix-authoring-sdk`. `prismatix eject ui <route>` copies a stock screen
 to start from (see [Getting started](getting-started.md#add-characters-scenes-and-screens)).
 The [examples](examples/jsx-ui-authoring.tsx) show a complete scene.
 
@@ -28,7 +28,7 @@ Buttons run Player actions (`save.open`, `set.bgm.value`, ...). Build them with
 the typed `actions` builders instead of spelling ids:
 
 ```tsx
-import {actions} from "@prismatix/authoring-sdk";
+import {actions} from "@prisx/prismatix-authoring-sdk";
 
 <TextureButton name="Save" skin="ui/save" action={actions.screen.save} />
 <TextureButton name="Extras" skin="ui/extra" action={actions.screen.open("chapter3")} />
@@ -188,7 +188,7 @@ no `hover.*` entries.
 Two-state and one-of-many controls need no pair of hand-bound buttons:
 
 ```tsx
-import {Radio, Toggle, actions} from "@prismatix/authoring-sdk";
+import {Radio, Toggle, actions} from "@prisx/prismatix-authoring-sdk";
 
 <Toggle name="DockLock" option="dock" on="Assets/UI/mw/bt_lock" off="Assets/UI/mw/bt_unlock"
   position={[1864, 783]} size={[41, 38]} />
@@ -829,7 +829,7 @@ action. The confirmation caption is configurable with `bindingConfirmText`.
 For example:
 
 ```tsx
-import {KeyBindingButton, Scene} from "@prismatix/authoring-sdk";
+import {KeyBindingButton, Scene} from "@prisx/prismatix-authoring-sdk";
 
 export default <Scene name="Keys" width={800} height={600}>
   <KeyBindingButton name="PhotoModeKey" bindingAction="photo-mode"
@@ -857,7 +857,7 @@ const binding = ctx.input.wheelBinding("backlog");
 For a stock settings control, use `WheelBindingButton`:
 
 ```tsx
-import {Scene, WheelBindingButton} from "@prismatix/authoring-sdk";
+import {Scene, WheelBindingButton} from "@prisx/prismatix-authoring-sdk";
 
 export default <Scene name="Wheel Settings" width={800} height={600}>
   <WheelBindingButton name="BacklogWheel" bindingAction="backlog"
@@ -896,7 +896,7 @@ exercise the binding in a packaged Player before release.
 typed TSX UI control; no separate descriptor format is required.
 
 ```tsx
-import {Scene, SpriteText} from "@prismatix/authoring-sdk";
+import {Scene, SpriteText} from "@prisx/prismatix-authoring-sdk";
 
 const digits = [
   {character: "1", path: "Assets/UI/digit-1.png",
@@ -934,7 +934,7 @@ template must appear at irregular source-defined coordinates, use
 for every row.
 
 ```tsx
-import {Control, ItemsPlaced, Scene, TextureButton} from "@prismatix/authoring-sdk";
+import {Control, ItemsPlaced, Scene, TextureButton} from "@prisx/prismatix-authoring-sdk";
 
 export default <Scene name="Settings" width={1920} height={1080}>
   <Control name="Root" fill>
@@ -1050,7 +1050,7 @@ color. `backdropAction` is optional: without it, clicks outside the panel are
 still consumed, but do not dismiss the dialog.
 
 ```tsx
-import {Button, Modal, Scene, Text} from "@prismatix/authoring-sdk";
+import {Button, Modal, Scene, Text} from "@prisx/prismatix-authoring-sdk";
 
 export default <Scene name="Settings" width={1280} height={720}>
   <Modal name="Confirm" fill visible={false}

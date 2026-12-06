@@ -7,7 +7,7 @@
 // compiler and every editor share one grammar.
 //
 // Browser-safe: no Node.js imports or globals, so an editor can run it in a
-// webview (`@prismatix/authoring-sdk/story-syntax`).
+// webview (`@prisx/prismatix-authoring-sdk/story-syntax`).
 
 export type StoryLineEnding = "\n" | "\r\n";
 

@@ -33,7 +33,7 @@ import {
   type ExtensionPackageFile,
   type ExtensionPackageMetadata,
   type NativeExtensionPlatform,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 import {buildTypeScriptExtensions, bundleStudioEntry, engineCapability, rawCapability} from "./extension-build.js";
 import {directoryOf, findExtension, projectExtensions, readObject, type LocatedExtension} from "./extension-scaffold.js";

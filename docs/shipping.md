@@ -445,7 +445,7 @@ The JSON documents (`format` `PrismatiXRuntimeIR` / `PrismatiXSourceMap`,
 The binary form encodes exactly the same document:
 
 ```ts
-import {decodeRuntimeIr, decodeSourceMap, encodeRuntimeIr} from "@prismatix/authoring-sdk";
+import {decodeRuntimeIr, decodeSourceMap, encodeRuntimeIr} from "@prisx/prismatix-authoring-sdk";
 import {readFileSync, writeFileSync} from "node:fs";
 
 // Binary or JSON alike; throws RuntimeBinaryError (PXSDKIR10xx) if corrupt.
@@ -585,12 +585,12 @@ lost between file systems.
 ### Getting another platform's runtime
 
 The CLI's npm package installs only this computer's native runtime
-(`@prismatix/native-<platform>` carries `os` and `cpu` fields, so npm and pnpm
+(`@prisx/prismatix-native-<platform>` carries `os` and `cpu` fields, so npm and pnpm
 skip the others). `prismatix add platform <platform...>` adds the others to the
 project:
 
-1. It looks for `@prismatix/native-<platform>` at exactly the CLI's version:
-   first as `prismatix-native-<platform>-<version>.tgz` beside the tarballs
+1. It looks for `@prisx/prismatix-native-<platform>` at exactly the CLI's version:
+   first as `prisx-prismatix-native-<platform>-<version>.tgz` beside the tarballs
    the project's `package.json` already references (a project PrismatiX
    Studio created points at the ones it ships), then in the npm registry
    (`PRISMATIX_NPM_REGISTRY`, else the `npm_config_registry` that npm and pnpm
@@ -610,7 +610,7 @@ Nothing in the package runs: the host's own Packager copies that platform's
 Player and libraries into the distribution. `pack` checks the recorded hashes
 before using a runtime, and checks every requested platform before compiling,
 so a missing one fails at once with the command that adds it (PXCLI1270).
-After updating `@prismatix/cli`, run `add platform` again; a runtime of
+After updating `@prisx/prismatix-cli`, run `add platform` again; a runtime of
 another version is never used.
 
 `prismatix add platform --check` lists which platforms the project can pack
@@ -619,8 +619,8 @@ configuration and install that file:
 
 <!-- doc-test: skip — downloads the runtime package from the npm registry -->
 ```bash
-npm pack @prismatix/native-darwin-arm64@0.1.0
-prismatix add platform darwin-arm64 --from prismatix-native-darwin-arm64-0.1.0.tgz
+npm pack @prisx/prismatix-native-darwin-arm64@0.1.0
+prismatix add platform darwin-arm64 --from prisx-prismatix-native-darwin-arm64-0.1.0.tgz
 ```
 
 `--from` also takes a folder holding that tarball (a release's downloads),
@@ -1198,7 +1198,7 @@ Runtime IR from two releases and require a replacement for each old anchor
 that has disappeared:
 
 ```ts
-import {planSaveAnchorPolicy} from "@prismatix/authoring-sdk";
+import {planSaveAnchorPolicy} from "@prisx/prismatix-authoring-sdk";
 
 const plan = planSaveAnchorPolicy(previousRuntimeIr, nextRuntimeIr, [
   {fromOperationId: "old-op", toOperationId: "new-op"},
@@ -1414,7 +1414,7 @@ Journeys are `tests/journeys/*.ts` (or paths given on the command line).
 Each gets a fresh Player with its own user data:
 
 ```ts
-import type {PrismatixTestClient} from "@prismatix/cli/test";
+import type {PrismatixTestClient} from "@prisx/prismatix-cli/test";
 
 // The default limit is 180 s; a long tour sets its own (--timeout overrides).
 export const timeoutMs = 600_000;
@@ -1455,12 +1455,12 @@ The global command delegates project commands to the exact local CLI pinned in t
 
 `PRISMATIX_NO_DELEGATE=1` turns the handoff off: the CLI that was started
 runs every command itself, never reads or runs the project's
-`node_modules/@prismatix/cli`, and never creates or follows the junction a
+`node_modules/@prisx/prismatix-cli`, and never creates or follows the junction a
 `link:`/`file:` dependency in the project's package.json would point at.
 `create` still repairs the links it made itself to the CLI that is running.
 Any value but empty, `0`, `false`, `no` or `off` turns it on, and it is read
 once when the CLI starts. `prismatix doctor` says so, and
-`locateProjectCli` in `@prismatix/cli/api` returns nothing. PrismatiX Studio
+`locateProjectCli` in `@prisx/prismatix-cli/api` returns nothing. PrismatiX Studio
 sets it so a project builds with the Studio's engine.
 
 It is not a sandbox. A project's TSX screens still run when it is checked,
@@ -1656,7 +1656,7 @@ multi-scene, multi-locale `story.pxindex`. It does not decode KAG, SCN, PSB, or
 another game's proprietary format by itself.
 
 ```ts
-import {assembleImportedStoryProject} from "@prismatix/authoring-sdk";
+import {assembleImportedStoryProject} from "@prisx/prismatix-authoring-sdk";
 
 const imported = assembleImportedStoryProject({
   id: "example-story",
@@ -1719,7 +1719,7 @@ from an external script format to project-relative resource paths. Pass only
 paths that belong to the resource category being imported:
 
 ```ts
-import {createImportedResourceResolver} from "@prismatix/authoring-sdk";
+import {createImportedResourceResolver} from "@prisx/prismatix-authoring-sdk";
 
 const indexed = createImportedResourceResolver([
   "Assets/Characters/hero.png",
@@ -1757,7 +1757,7 @@ To write a command after resolving its resources, use
 values so the Story parser can read them back:
 
 ```ts
-import {serializeStoryCommand} from "@prismatix/authoring-sdk";
+import {serializeStoryCommand} from "@prisx/prismatix-authoring-sdk";
 
 const line = serializeStoryCommand("show", {
   character: "hero", asset: "Assets/Characters/hero smile.png",

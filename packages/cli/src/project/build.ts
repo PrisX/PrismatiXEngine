@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {existsSync} from "node:fs";
 import {copyFile, link, mkdir, readdir, rm, stat, writeFile} from "node:fs/promises";
 import {basename, dirname, join} from "node:path";
-import {type BuildArtifact, type ProjectDistribution, StoryProjectCompilationCache} from "@prismatix/authoring-sdk";
+import {type BuildArtifact, type ProjectDistribution, StoryProjectCompilationCache} from "@prisx/prismatix-authoring-sdk";
 import {buildProgress, printDiagnostics, progress, storyProgressReporter} from "../cli/diagnostics.js";
 import type {Options} from "../cli/parse.js";
 import {recordDevelopmentInputs} from "../dev-inputs.js";

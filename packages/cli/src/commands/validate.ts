@@ -1,6 +1,6 @@
 // `prismatix validate`: checks the whole project. It writes nothing but the
 // local Story cache under .prismatix/cache, which later checks and builds reuse.
-import {ENGINE_VERSION} from "@prismatix/authoring-sdk";
+import {ENGINE_VERSION} from "@prisx/prismatix-authoring-sdk";
 import {diagnostic, errorHint, printDiagnostics, storyProgressReporter} from "../cli/diagnostics.js";
 import {invocation, writeStdout} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";

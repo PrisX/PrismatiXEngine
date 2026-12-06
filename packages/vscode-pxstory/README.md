@@ -12,7 +12,7 @@ repository and install it:
 
 ```sh
 pnpm install
-pnpm --filter @prismatix/authoring-sdk run build
+pnpm --filter @prisx/prismatix-authoring-sdk run build
 pnpm --filter vscode-pxstory run build
 pnpm --filter vscode-pxstory run package   # needs registry access for @vscode/vsce
 code --install-extension packages/vscode-pxstory/dist/vscode-pxstory.vsix
@@ -75,7 +75,7 @@ labels, macro bodies, `[if]…[endif]` blocks and comment runs fold.
 ## Commands
 
 - **PrismatiX: Validate Project** runs the project's own
-  `node_modules/@prismatix/cli` with `validate --json` and lists every
+  `node_modules/@prisx/prismatix-cli` with `validate --json` and lists every
   diagnostic, including UI and packaging checks the editor does not run, in
   the Problems view. Extra flags (for example `--ui-registry …`) go in
   `prismatix.cli.validateArgs`.
@@ -90,7 +90,7 @@ labels, macro bodies, `[if]…[endif]` blocks and comment runs fold.
 
 | Setting | Default | |
 | --- | --- | --- |
-| `prismatix.languageServer.sdk` | `auto` | `auto` compiles with the project's installed `@prismatix/authoring-sdk` and falls back to the bundled SDK; `bundled` always uses the bundled one. |
+| `prismatix.languageServer.sdk` | `auto` | `auto` compiles with the project's installed `@prisx/prismatix-authoring-sdk` and falls back to the bundled SDK; `bundled` always uses the bundled one. |
 | `prismatix.validation.projectOnSave` | `true` | Whole-project Story check after saving a `.pxstory`. |
 | `prismatix.validation.debounceMs` | `250` | Delay before the open file is checked again. |
 | `prismatix.cli.path` | | A CLI to run instead of the project's own (a `cli.js` or an executable). |

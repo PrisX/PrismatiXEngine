@@ -9,7 +9,7 @@ import {
   type AuthoringDiagnostic, type ExtensionManifest, type NativeExtensionPlatform, nativeExtensionPlatforms,
   nativePlatformFiles, type ProjectDistribution, projectDistributionError, type ProjectDocument,
   type ProjectSigning, isNativeExtensionPlatform, validateDocument,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 import {diagnostic, progress, progressDue} from "../cli/diagnostics.js";
 import {writeStderr, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";

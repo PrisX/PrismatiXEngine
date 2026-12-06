@@ -19,9 +19,9 @@
 //   node scripts/assemble-release.mjs assemble --runtimes <dir of runtime archives> --out <dir>
 //       [--web-player <Web Player package>] [--allow-partial]
 //     Unpacks every platform's runtime archive and packs the npm packages in
-//     publish order: @prismatix/native-<platform>-<arch> for each runtime,
-//     @prismatix/web-player, then @prismatix/authoring-sdk, @prismatix/runtime
-//     and @prismatix/cli (whose optionalDependencies name every native
+//     publish order: @prisx/prismatix-native-<platform>-<arch> for each runtime,
+//     @prisx/prismatix-web-player, then @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime
+//     and @prisx/prismatix-cli (whose optionalDependencies name every native
 //     package). Checks what each tarball contains, reports each tarball's
 //     size, and writes SHA256SUMS over the npm tarballs, the runtime archives
 //     and their debug-symbol archives. Without --allow-partial all release
@@ -228,7 +228,7 @@ async function assemble(args) {
   const allowPartial = args.includes("--allow-partial");
   const webPlayer = option(args, "web-player") === undefined ? undefined : resolve(option(args, "web-player"));
   const version = await releaseVersion();
-  assert.ok(webPlayer !== undefined || allowPartial, "--web-player <dir> is required (a release publishes @prismatix/web-player)");
+  assert.ok(webPlayer !== undefined || allowPartial, "--web-player <dir> is required (a release publishes @prisx/prismatix-web-player)");
   if (webPlayer !== undefined) await checkWebPlayer(webPlayer, version);
   const scratch = await mkdtemp(join(tmpdir(), "prismatix-release-"));
   try {
@@ -238,7 +238,7 @@ async function assemble(args) {
       const archive = runtimeArchive(version, id);
       if (!available.has(archive)) {
         assert.ok(allowPartial, `missing ${archive} in ${runtimes}`);
-        process.stderr.write(`warning: no ${id} runtime; this release would have no @prismatix/native-${id}\n`);
+        process.stderr.write(`warning: no ${id} runtime; this release would have no @prisx/prismatix-native-${id}\n`);
         continue;
       }
       const unpacked = join(scratch, "runtime", id);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 
-import type {BuildArtifact} from "@prismatix/authoring-sdk";
+import type {BuildArtifact} from "@prisx/prismatix-authoring-sdk";
 
 import {glyphWarnings} from "../src/glyph-coverage.js";
 

@@ -2,7 +2,7 @@ import {readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 
 import {compileProject, ENGINE_VERSION, loadStorySourceFiles,
-  type StoryIndexDocument} from "@prismatix/authoring-sdk";
+  type StoryIndexDocument} from "@prisx/prismatix-authoring-sdk";
 
 // A small multi-locale test project; any canonical project.pxproject works.
 const sampleRoot = resolve("PrismatiXEngine/Tests/Fixtures/MultiLocaleVN");

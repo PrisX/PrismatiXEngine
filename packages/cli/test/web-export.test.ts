@@ -153,7 +153,7 @@ test("rejects Web Players of another version, revision or without the requested 
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
-test("finds the project's @prismatix/web-player of this version, else names the exact install command", async () => {
+test("finds the project's @prisx/prismatix-web-player of this version, else names the exact install command", async () => {
   const root = await mkdtemp(join(tmpdir(), "px-web-player-"));
   const noCheckout = {PRISMATIX_NO_CHECKOUT_RUNTIME: "1"};
   try {
@@ -162,19 +162,19 @@ test("finds the project's @prismatix/web-player of this version, else names the 
     await writeFile(join(project, "package.json"), JSON.stringify({private: true}));
     await assert.rejects(locateWebPlayer(project, noCheckout), (error: unknown) =>
       error instanceof WebPlayerMissing && error.install.manager === "pnpm" &&
-      error.install.command === `pnpm add -D @prismatix/web-player@${version}` &&
-      error.message.includes(`pnpm add -D @prismatix/web-player@${version}`) && error.message.includes("prismatix add web-player"));
+      error.install.command === `pnpm add -D @prisx/prismatix-web-player@${version}` &&
+      error.message.includes(`pnpm add -D @prisx/prismatix-web-player@${version}`) && error.message.includes("prismatix add web-player"));
     await writeFile(join(project, "package-lock.json"), "{}");
-    assert.equal((await webPlayerInstall(project)).command, `npm install -D --save-exact @prismatix/web-player@${version}`);
+    assert.equal((await webPlayerInstall(project)).command, `npm install -D --save-exact @prisx/prismatix-web-player@${version}`);
     await writeFile(join(project, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
     assert.equal((await webPlayerInstall(project)).manager, "pnpm");
 
-    const installed = join(project, "node_modules", "@prismatix", "web-player");
+    const installed = join(project, "node_modules", "@prisx", "prismatix-web-player");
     await writePlayer(installed);
-    await writeFile(join(installed, "package.json"), JSON.stringify({name: "@prismatix/web-player", version: "0.0.1"}));
+    await writeFile(join(installed, "package.json"), JSON.stringify({name: "@prisx/prismatix-web-player", version: "0.0.1"}));
     await assert.rejects(locateWebPlayer(project, noCheckout), (error: unknown) =>
-      error instanceof WebPlayerMissing && /@prismatix\/web-player@0\.0\.1, not/u.test(error.message));
-    await writeFile(join(installed, "package.json"), JSON.stringify({name: "@prismatix/web-player", version}));
+      error instanceof WebPlayerMissing && /@prisx\/prismatix-web-player@0\.0\.1, not/u.test(error.message));
+    await writeFile(join(installed, "package.json"), JSON.stringify({name: "@prisx/prismatix-web-player", version}));
     const found = await locateWebPlayer(project, noCheckout);
     assert.equal(found.source, "project");
     assert.equal(found.directory, installed);

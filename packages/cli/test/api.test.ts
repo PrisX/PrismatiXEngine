@@ -1,4 +1,4 @@
-// `@prismatix/cli/api`: several commands in one process.
+// `@prisx/prismatix-cli/api`: several commands in one process.
 import assert from "node:assert/strict";
 import {mkdtemp, mkdir, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";

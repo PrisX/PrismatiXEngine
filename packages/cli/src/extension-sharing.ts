@@ -22,7 +22,7 @@ import {
   validateExtensionPackage,
   type AuthoringDiagnostic,
   type NativeExtensionPlatform,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 import {
   addExtension,

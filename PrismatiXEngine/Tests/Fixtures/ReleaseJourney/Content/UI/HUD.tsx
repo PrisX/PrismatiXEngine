@@ -1,7 +1,7 @@
 import {
   Button, Group, Scene, Text, VBox,
   type ButtonProps, type UiAppearance,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 import {at} from "./Shared.tsx";
 
 const transparent = (styleToken: string, textColor = "#FFFFFFFF"): UiAppearance =>

@@ -1,4 +1,4 @@
-// `@prismatix/authoring-sdk/story-syntax`: the lossless Story syntax for
+// `@prisx/prismatix-authoring-sdk/story-syntax`: the lossless Story syntax for
 // editors. It parses a `.pxstory` source into blocks that keep every byte,
 // writes them back, re-parses only the lines around an edit, and edits one
 // block or argument while keeping the author's spelling. parseStory reads its

@@ -17,17 +17,17 @@ cover each part in full.
 Install Node.js (22.15 or later; 24 is what the release is tested with) and
 pnpm first (`corepack enable pnpm`, or see https://pnpm.io/installation). The
 CLI installs the native Player and Packager for your platform with it (the
-`@prismatix/native-<platform>-<arch>` package, an optional dependency pnpm and
+`@prisx/prismatix-native-<platform>-<arch>` package, an optional dependency pnpm and
 npm pick for your machine); you do not need C++, CMake or an engine checkout.
 
 <!-- doc-test: skip "pnpm add -g" — installs the published CLI from the npm registry; the test runs this checkout's CLI -->
 ```bash
-pnpm add -g @prismatix/cli
+pnpm add -g @prisx/prismatix-cli
 prismatix create my-game
 prismatix dev my-game
 ```
 
-`pnpm dlx @prismatix/cli create my-game` creates a project without a global
+`pnpm dlx @prisx/prismatix-cli create my-game` creates a project without a global
 install.
 
 Run `prismatix create` without a folder to be asked for the title, folder,
@@ -43,7 +43,7 @@ command by task, and `prismatix completion bash` (or `zsh`, `fish`,
 `create` installs the project's tools with the package manager that ran it
 (`pnpm dlx`, `npx`), else with pnpm when it is installed, else npm, or with the
 one `--package-manager pnpm|npm` names. npm works the same way:
-`npm install -g @prismatix/cli`, then `prismatix create my-game --package-manager npm`.
+`npm install -g @prisx/prismatix-cli`, then `prismatix create my-game --package-manager npm`.
 
 `create` prepares a short Traditional Chinese story with original character/background pictures, two choices and endings, a title, default dialogue HUD and save/load routes. It copies Noto Sans TC and its license, prepares editor settings, installs exact project CLI/SDK versions and writes `pnpm-lock.yaml` (pnpm, which also records its version in `packageManager`) or `package-lock.json` (npm). No `pnpm init`, second SDK install, hand-written UUIDs or initialization command is needed. Initial preparation needs registry access; failures preserve existing author data.
 
@@ -244,8 +244,8 @@ Errors cannot be turned off.
 
 The terminal shows readable diagnostics by default. Pass `--json` for stable NDJSON codes, paths and source spans on stderr; preserve stderr for editor integrations. `PXSTORY1199` identifies an unknown Story command. Unknown options and invalid typed values fail. `dev --once` tests initial apply/play and shutdown, not an interactive editing session.
 
-Normal discovery uses the native package for your platform and architecture, `@prismatix/native-<platform>-<arch>` (for example `@prismatix/native-win32-x64`), which the CLI resolves from its own installation; the CLI lists every supported platform's package as an optional dependency of exactly its version, and pnpm and npm install only the one that matches. If it is missing, for example after installing with `--no-optional` or `--omit=optional`, or on an unsupported platform, the CLI names the package and how to reinstall; reinstall without that option (in a project, `pnpm install`). Do not install C++ build tools as an author workaround. Explicit `--runtime`, per-tool options and `PRISMATIX_*` overrides are developer diagnostics.
+Normal discovery uses the native package for your platform and architecture, `@prisx/prismatix-native-<platform>-<arch>` (for example `@prisx/prismatix-native-win32-x64`), which the CLI resolves from its own installation; the CLI lists every supported platform's package as an optional dependency of exactly its version, and pnpm and npm install only the one that matches. If it is missing, for example after installing with `--no-optional` or `--omit=optional`, or on an unsupported platform, the CLI names the package and how to reinstall; reinstall without that option (in a project, `pnpm install`). Do not install C++ build tools as an author workaround. Explicit `--runtime`, per-tool options and `PRISMATIX_*` overrides are developer diagnostics.
 
-Exporting for the web needs one more package, `@prismatix/web-player`, which the CLI does not install: `prismatix add web-player` adds it at the CLI's exact version (see [Web export](web-export.md)).
+Exporting for the web needs one more package, `@prisx/prismatix-web-player`, which the CLI does not install: `prismatix add web-player` adds it at the CLI's exact version (see [Web export](web-export.md)).
 
 For registry or proxy errors during create, fix the registry/proxy configuration in `.npmrc` (pnpm and npm both read it) and retry. Do not use sudo or disable security controls. A nonempty or read-only destination is rejected. After abrupt termination, inspect a leftover create lock before removing its empty lock directory and retrying.

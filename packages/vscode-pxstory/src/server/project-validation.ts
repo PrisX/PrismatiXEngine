@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import {Worker} from "node:worker_threads";
 
-import type {AuthoringDiagnostic} from "@prismatix/authoring-sdk";
+import type {AuthoringDiagnostic} from "@prisx/prismatix-authoring-sdk";
 
 import {ProjectModel, withoutRewriteEchoes} from "./project.js";
 import type {SdkMode} from "./sdk.js";

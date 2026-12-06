@@ -118,7 +118,7 @@ ${notice.replace(/^# /u, "## ")}`, "utf8");
   const packagePath = abs("package.json");
   const pkg = JSON.parse(await readFile(packagePath, "utf8"));
   for (const dependency of Object.keys(pkg.devDependencies ?? {}))
-    if (dependency.startsWith("@prismatix/")) pkg.devDependencies[dependency] = version;
+    if (dependency.startsWith("@prisx/")) pkg.devDependencies[dependency] = version;
   // The pnpm this repository documents, not whichever one this machine has.
   pkg.packageManager = JSON.parse(await readFile(join(repositoryRoot, "package.json"), "utf8")).packageManager;
   await writeFile(packagePath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
@@ -138,7 +138,7 @@ engine repository regenerates it.
 Copy this folder somewhere outside the engine repository, then:
 
 \`\`\`bash
-pnpm install          # the pinned @prismatix/cli, authoring-sdk and runtime
+pnpm install          # the pinned @prisx/prismatix-cli, authoring-sdk and runtime
 pnpm run dev          # live preview; edit Story/main.pxstory and save
 pnpm run build        # a desktop build with the Player, in dist/
 \`\`\`

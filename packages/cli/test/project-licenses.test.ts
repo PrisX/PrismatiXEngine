@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import test from "node:test";
 
-import type {ExtensionManifest} from "@prismatix/authoring-sdk";
+import type {ExtensionManifest} from "@prisx/prismatix-authoring-sdk";
 
 import {stageNativePlugins} from "../src/extension-native.js";
 import {fontLicenceWarnings, readFontNames, stageProjectLicences} from "../src/project-licenses.js";

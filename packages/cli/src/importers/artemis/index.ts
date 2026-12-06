@@ -1,7 +1,7 @@
 import {readdir, readFile, rmdir, stat, unlink} from "node:fs/promises";
 import {join, relative, sep} from "node:path";
 
-import {createStoryAssetIndex, type StoryAssetRoots} from "@prismatix/authoring-sdk";
+import {createStoryAssetIndex, type StoryAssetRoots} from "@prisx/prismatix-authoring-sdk";
 
 import {ImportFailure, publishImportedStory, writeIfChanged} from "../publish.js";
 import {StoryForms} from "../story-forms.js";

@@ -35,7 +35,7 @@ const stringify = JSON.stringify;
 const [requestPath, mode, standbySdk] = process.argv.slice(2);
 // A standby loads the SDK now and its request when the CLI says go; the
 // CLI ending (stdin closing) ends it.
-const preloaded = mode === "--wait" ? await import(standbySdk!) as typeof import("@prismatix/authoring-sdk") : undefined;
+const preloaded = mode === "--wait" ? await import(standbySdk!) as typeof import("@prisx/prismatix-authoring-sdk") : undefined;
 if (mode === "--wait") {
   const go = await new Promise<boolean>((accept) => {
     process.stdin.once("data", () => accept(true));
@@ -72,7 +72,7 @@ registerHooks({
       const path = filePath(resolved.url);
       if (path !== undefined && (within(path, request.trusted) || within(path, [request.emitted]))) return resolved;
     }
-    throw new Error(`A screen may import only @prismatix/authoring-sdk and the project's own modules, not ${specifier}`);
+    throw new Error(`A screen may import only @prisx/prismatix-authoring-sdk and the project's own modules, not ${specifier}`);
   },
 });
 
@@ -80,7 +80,7 @@ const logs: {stream: "stdout" | "stderr"; text: string}[] = [];
 let logBytes = 0;
 
 try {
-  const sdk = preloaded ?? await import(request.sdk) as typeof import("@prismatix/authoring-sdk");
+  const sdk = preloaded ?? await import(request.sdk) as typeof import("@prisx/prismatix-authoring-sdk");
   const write = writeFileSync;
   // fetch's HTTP client (undici) and everything Node loads it for. Pinning its
   // global dispatcher to nothing makes any later load of it fail, so no

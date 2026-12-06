@@ -11,7 +11,7 @@ import * as nodeModule from "node:module";
 import {tmpdir} from "node:os";
 import {basename, dirname, join} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {type AuthoringDiagnostic, compileJsxUi, type UiDocumentIdentity, type UiNodeIdentity} from "@prismatix/authoring-sdk";
+import {type AuthoringDiagnostic, compileJsxUi, type UiDocumentIdentity, type UiNodeIdentity} from "@prisx/prismatix-authoring-sdk";
 import {onStop, writeStderr, writeStdout} from "../cli/io.js";
 
 export interface JsxNodeLocation {readonly fileName: string; readonly lineNumber: number; readonly columnNumber: number}
@@ -46,7 +46,7 @@ export function uiEvaluationInProcess(): boolean {
 }
 
 const runner = fileURLToPath(new URL("./jsx-evaluate-child.js", import.meta.url));
-const sdkEntry = import.meta.resolve("@prismatix/authoring-sdk");
+const sdkEntry = import.meta.resolve("@prisx/prismatix-authoring-sdk");
 /** Longest a batch of screens may take before the child is stopped. */
 const evaluationTimeoutMs = 120_000;
 

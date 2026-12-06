@@ -6,8 +6,8 @@ import {fileURLToPath} from "node:url";
 
 // A workspace build must match its sources; published packages carry no src
 // and skip this.
-const freshness = await import("@prismatix/authoring-sdk/build-freshness");
-freshness.assertLocalBuildFresh(fileURLToPath(new URL("../..", import.meta.url)), "@prismatix/cli");
+const freshness = await import("@prisx/prismatix-authoring-sdk/build-freshness");
+freshness.assertLocalBuildFresh(fileURLToPath(new URL("../..", import.meta.url)), "@prisx/prismatix-cli");
 
 const {launcher, runCli} = await import("./cli/main.js");
 

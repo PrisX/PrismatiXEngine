@@ -14,7 +14,7 @@
  * `native.services`.
  *
  * Scripts reach a service by name with bytes in and bytes out
- * (`@prismatix/runtime/native`); they never see a function pointer, so the
+ * (`@prisx/prismatix-runtime/native`); they never see a function pointer, so the
  * same service can be provided differently elsewhere (the Web Player loads
  * no libraries). Every call into the library happens on the game thread;
  * only post_message may be called from any thread.

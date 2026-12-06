@@ -2,7 +2,7 @@
 // state, a looping state left by a trigger, an onEnd step, hover/pressed
 // states on a button and a click handler. UiBehaviorAuthoringTests runs the
 // compiled Machine.pxui headless.
-import {Button, Group, Scene, fadeIn, fadeOut, fire, goTo, pulse, stateMachine} from "@prismatix/authoring-sdk";
+import {Button, Group, Scene, fadeIn, fadeOut, fire, goTo, pulse, stateMachine} from "@prisx/prismatix-authoring-sdk";
 
 const machine = stateMachine({
   initial: "intro",

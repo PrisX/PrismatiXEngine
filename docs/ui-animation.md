@@ -10,7 +10,7 @@ Screens move in three ways, all written in the screen's TSX:
 - [Screens with steps](#screens-with-steps): `stateMachine({...})` for a screen
   that moves through named states, with timers and triggers.
 
-Everything here is imported from `@prismatix/authoring-sdk`, is checked by
+Everything here is imported from `@prisx/prismatix-authoring-sdk`, is checked by
 TypeScript as you type, and compiles to the same `.pxui` data the Player has
 always run. Recompiling an unchanged file gives identical bytes: ids come from
 names, never from you. [Mistakes](#mistakes-the-compiler-catches) come back
@@ -20,7 +20,7 @@ compiles every example on this page.
 ## Animate a screen opening and leaving
 
 ```tsx
-import {Group, Image, Scene, Text, fadeIn, fadeOut, slideIn} from "@prismatix/authoring-sdk";
+import {Group, Image, Scene, Text, fadeIn, fadeOut, slideIn} from "@prisx/prismatix-authoring-sdk";
 
 export default (
   <Scene name="Title" width={1920} height={1080}>
@@ -100,7 +100,7 @@ A screen that moves through named states, such as an intro that fades in,
 waits, and leaves on its own or when skipped, is a state machine:
 
 ```tsx
-import {Group, Scene, actions, fadeIn, fadeOut, fire, pulse, stateMachine} from "@prismatix/authoring-sdk";
+import {Group, Scene, actions, fadeIn, fadeOut, fire, pulse, stateMachine} from "@prisx/prismatix-authoring-sdk";
 
 const intro = stateMachine({
   initial: "in",
@@ -172,10 +172,10 @@ block (PXSDKUIANIM1018), so write it with `stateMachine` instead.
 
 ## Editor support
 
-The SDK's declarations (`@prismatix/authoring-sdk`, `dist/src/index.d.ts`)
+The SDK's declarations (`@prisx/prismatix-authoring-sdk`, `dist/src/index.d.ts`)
 type every preset, curve, look, signal, step and state machine, so any editor
 with TypeScript completes them in a project's TSX through its `tsconfig.json`
-(`jsxImportSource: "@prismatix/authoring-sdk"`, which `prismatix create`
+(`jsxImportSource: "@prisx/prismatix-authoring-sdk"`, which `prismatix create`
 writes). The PrismatiX Story extension for VS Code covers `.pxstory` files only.
 How the runtime runs all this, and the JSON shapes tools read and write, are in
 the [design note](ui-behavior-design.md).

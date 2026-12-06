@@ -47,13 +47,13 @@ import {
   type ExtensionPackageContents,
   type ExtensionPackageMetadata,
   type NativeExtensionPlatform,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 import {extractTarGz} from "./archive.js";
 import {hostPlatform, integrityMatches, registryUrl} from "./platform-runtime.js";
 import {checkedUrl, RegistryClient, requireRegistry, type Located} from "./extension-registry.js";
 import {projectExtensions, projectManifest, registerText, type LocatedExtension} from "./extension-scaffold.js";
-import type {RegistryVersion} from "@prismatix/authoring-sdk";
+import type {RegistryVersion} from "@prisx/prismatix-authoring-sdk";
 import {resolvePath as resolve} from "./cli/io.js";
 
 // Sources --------------------------------------------------------------------

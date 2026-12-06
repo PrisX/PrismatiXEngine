@@ -1,4 +1,4 @@
-import {validateDocument, type GameDocument} from "@prismatix/authoring-sdk";
+import {validateDocument, type GameDocument} from "@prisx/prismatix-authoring-sdk";
 
 const game: GameDocument = {
   format: "PrismatiXGame", schemaRevision: 1,

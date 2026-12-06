@@ -105,16 +105,16 @@ export default async function storyEnd(px) {
 `;
 
 const scratch = await mkdtemp(join(tmpdir(), "prismatix-story-end-"));
-const linked = ["cli", "authoring-sdk", "runtime"].map((name) => join(scratch, "game", "node_modules", "@prismatix", name));
+const linked = ["cli", "authoring-sdk", "runtime"].map((name) => join(scratch, "game", "node_modules", "@prisx", `prismatix-${name}`));
 let failed = true;
 try {
   const project = join(scratch, "game");
   await createStarter(project, {name: "Story end", id: "story-end", empty: true,
     toolSource: "checkout", install: async (directory) => {
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
       for (const [name, path] of [["cli", "packages/cli"], ["authoring-sdk", "packages/authoring-sdk"],
         ["runtime", "runtime-sdk"]])
-        await symlink(join(repositoryRoot, ...path.split("/")), join(directory, "node_modules", "@prismatix", name),
+        await symlink(join(repositoryRoot, ...path.split("/")), join(directory, "node_modules", "@prisx", `prismatix-${name}`),
           "junction");
     }});
   await writeFile(join(project, "Story", "main.pxstory"), story);

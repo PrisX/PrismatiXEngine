@@ -6,7 +6,7 @@
 
 import {statSync} from "node:fs";
 import {join} from "node:path";
-import type {BuildArtifact} from "@prismatix/authoring-sdk";
+import type {BuildArtifact} from "@prisx/prismatix-authoring-sdk";
 
 /**
  * The size and time of every media file a build reads, by project path: a

@@ -3,7 +3,7 @@ import {constants, readFileSync, statSync} from "node:fs";
 import {createRequire} from "node:module";
 import {basename, delimiter, dirname, extname, isAbsolute, join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
-import {runtimeBinaryFormatRevision} from "@prismatix/authoring-sdk";
+import {runtimeBinaryFormatRevision} from "@prisx/prismatix-authoring-sdk";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export type RuntimeTool = "previewHost" | "packager" | "player";
@@ -208,11 +208,11 @@ export const nativePlatforms = ["win32-x64", "win32-arm64", "linux-x64", "linux-
 const hostPlatform = `${process.platform}-${process.arch}`;
 /**
  * The native runtime of this machine comes from its own npm package,
- * `@prismatix/native-<platform>-<arch>`, which the CLI lists as an
+ * `@prisx/prismatix-native-<platform>-<arch>`, which the CLI lists as an
  * exact-version optional dependency so npm and pnpm install only the one
  * matching the machine.
  */
-export const nativePackageName = `@prismatix/native-${hostPlatform}`;
+export const nativePackageName = `@prisx/prismatix-native-${hostPlatform}`;
 const requireFromCli = createRequire(import.meta.url);
 
 /**
@@ -249,9 +249,9 @@ export function nativePackageHint(): string {
   } catch { /* Not installed. */ }
   const found = installed === undefined ? "is not installed" : `is version ${installed}, not ${CLI_VERSION}`;
   return `The native runtime for ${hostPlatform} is the package ${nativePackageName}@${CLI_VERSION}, an optional ` +
-    `dependency of @prismatix/cli that ${found}. Reinstall @prismatix/cli ${CLI_VERSION} without --no-optional or ` +
+    `dependency of @prisx/prismatix-cli that ${found}. Reinstall @prisx/prismatix-cli ${CLI_VERSION} without --no-optional or ` +
     "--omit=optional (in a project: pnpm install, or npm install; globally: " +
-    `pnpm add -g @prismatix/cli@${CLI_VERSION}).`;
+    `pnpm add -g @prisx/prismatix-cli@${CLI_VERSION}).`;
 }
 /** The engine checkout's root, for a source-checkout CLI; PRISMATIX_NO_CHECKOUT_RUNTIME=1 disables it. */
 export async function checkoutRoot(environment: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
@@ -365,6 +365,6 @@ export function runtimeDiscoveryHint(error: RuntimeDiscoveryFailure): string {
   const option = error.tool === "previewHost" ? "--preview-host" : `--${error.tool}`;
   const developer = `select a runtime explicitly with ${option}, --runtime, ${toolEnvironment[error.tool]}, or PRISMATIX_RUNTIME_DIR`;
   const advice = nativePackageRoot() === undefined ? `${nativePackageHint()} Developers can also ${developer}.`
-    : `Reinstall @prismatix/cli ${CLI_VERSION} so its native package is intact, or (developers) ${developer}.`;
+    : `Reinstall @prisx/prismatix-cli ${CLI_VERSION} so its native package is intact, or (developers) ${developer}.`;
   return `${advice} Checked: ${error.attempts.join(", ")}`;
 }

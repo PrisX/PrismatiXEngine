@@ -1,12 +1,12 @@
 # PrismatiX Authoring SDK
 
-`@prismatix/authoring-sdk` is the frontend-neutral TypeScript tooling layer for PrismatiX projects. It is used at authoring and build time; the shipped Player does not require Node.js.
+`@prisx/prismatix-authoring-sdk` is the frontend-neutral TypeScript tooling layer for PrismatiX projects. It is used at authoring and build time; the shipped Player does not require Node.js.
 
 Projects created with `prismatix create` already depend on it, pinned to the
-same exact version as `@prismatix/cli`. To use it from your own tooling:
+same exact version as `@prisx/prismatix-cli`. To use it from your own tooling:
 
 ```bash
-pnpm add -D @prismatix/authoring-sdk
+pnpm add -D @prisx/prismatix-authoring-sdk
 ```
 
 The public entrypoint provides:
@@ -51,7 +51,7 @@ or generated UI documents. Use the asset catalog when a resource needs a
 stable UUID across renames.
 
 ```ts
-import {compileStory, parseStory} from "@prismatix/authoring-sdk";
+import {compileStory, parseStory} from "@prisx/prismatix-authoring-sdk";
 
 const story = parseStory(source, "Story/zh-TW/chapter01.pxstory");
 const result = compileStory(story, {
@@ -176,7 +176,7 @@ repeated Story commands. It is not a general reorder override.
 
 ## Story syntax for editors
 
-`@prismatix/authoring-sdk/story-syntax` reads a `.pxstory` the way an editor
+`@prisx/prismatix-authoring-sdk/story-syntax` reads a `.pxstory` the way an editor
 shows it and writes it back byte for byte. It is browser-safe (no Node.js
 imports), so it can run in a webview; the same names are exported from the
 package root. `parseStory` reads its nodes from these blocks, so an editor and
@@ -184,7 +184,7 @@ the compiler cannot disagree about what a line is.
 
 ```ts
 import {parseStoryCst, printStoryCst, readStoryParam, reparseStoryCst, storySpeakerScopes,
-  withStoryBlockChanges, writeStoryParam} from "@prismatix/authoring-sdk/story-syntax";
+  withStoryBlockChanges, writeStoryParam} from "@prisx/prismatix-authoring-sdk/story-syntax";
 
 const document = parseStoryCst(source);
 printStoryCst(document) === source; // always: BOM, each line's ending, spacing, quoting
@@ -281,7 +281,7 @@ the existing contract and semantic validator. Functional components are ordinary
 functions and do not require React.
 
 ```tsx
-import {Button, Scene, Text, VBox} from "@prismatix/authoring-sdk";
+import {Button, Scene, Text, VBox} from "@prisx/prismatix-authoring-sdk";
 
 export default (
   <Scene name="Title" width={1280} height={720}>
@@ -302,7 +302,7 @@ For a confirmation overlay, [`<Modal>`](../../docs/ui-reference.md#modal-dialogs
 the backdrop and panel while native input traps focus and backdrop clicks.
 
 Use `jsx: "react-jsx"` and
-`jsxImportSource: "@prismatix/authoring-sdk"` in `tsconfig.json`. A project may
+`jsxImportSource: "@prisx/prismatix-authoring-sdk"` in `tsconfig.json`. A project may
 point `uiEntryPoints` at `Content/UI/Title.tsx`; `prismatix validate/build/pack`
 evaluate it during authoring, normalize the packaged route to
 `Content/UI/Title.pxui`, and publish only canonical JSON. Existing `.pxui` and
@@ -378,7 +378,7 @@ removes an actively bound item or changes its bound value type.
 For a collection whose length or order can change, author one item subtree:
 
 ```tsx
-import {Button, Control, ItemsGrid} from "@prismatix/authoring-sdk";
+import {Button, Control, ItemsGrid} from "@prisx/prismatix-authoring-sdk";
 
 <ItemsGrid name="Slots" items={{path: "saveLoad.slots", key: "key"}}
   columns={4} itemExtent={[252, 228]} gap={[32, 18]}>
@@ -499,7 +499,7 @@ The image-layer renderer and atlas selection have framebuffer integration tests.
 See [the motion guide](../../docs/story-reference.md#camera-and-layered-motion).
 
 ```ts
-import {serializeMotion} from "@prismatix/authoring-sdk";
+import {serializeMotion} from "@prisx/prismatix-authoring-sdk";
 
 const logo = serializeMotion({
   id: "logo-reveal", canvas: {width: 1920, height: 1080}, duration: 1.5,
@@ -520,7 +520,7 @@ TSX UI scene. `position={[x, y]}` remains the normal layout coordinate;
 Standalone schema validation cannot prove that a `.pxproject` character descriptor and its `.pxcharacter` document agree, or that expression asset UUIDs exist with a Runtime-compatible kind. Use `validateProjectCharacterResources()` once the project provider has loaded those documents.
 
 ```ts
-import {validateProjectCharacterResources} from "@prismatix/authoring-sdk";
+import {validateProjectCharacterResources} from "@prisx/prismatix-authoring-sdk";
 
 const validation = validateProjectCharacterResources(
   project,
@@ -540,7 +540,7 @@ PrismatiX authoring is **path-first**. Authors may use ordinary project-relative
 Stable asset identities remain available for resources that benefit from rename/move stability or are referenced by identity-bearing authored objects such as character expressions. Those references compile to the canonical `asset:<uuid>` Runtime token and are resolved against `project.pxproject` before VM execution. The Runtime keeps both the stable UUID and the resolved last-known path.
 
 ```ts
-import {assetToken} from "@prismatix/authoring-sdk";
+import {assetToken} from "@prisx/prismatix-authoring-sdk";
 
 const stableSprite = assetToken("33333333-3333-4333-8333-333333333333");
 // asset:33333333-3333-4333-8333-333333333333

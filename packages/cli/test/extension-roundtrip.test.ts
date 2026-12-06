@@ -18,7 +18,7 @@ import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import test, {after, before} from "node:test";
 
-import {validateExtensionPackage} from "@prismatix/authoring-sdk";
+import {validateExtensionPackage} from "@prisx/prismatix-authoring-sdk";
 
 import {MockRegistry, registryToken} from "./mock-registry.js";
 

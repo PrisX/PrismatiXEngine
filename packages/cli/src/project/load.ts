@@ -7,7 +7,7 @@ import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {
   type AuthoringDiagnostic, compileProject, type CompileProjectInput, type ExtensionManifest, ignoredWarningCodes,
   type InputKeyRegistryMetadata, type SourceSpan, StoryProjectCompilationCache, type UiTypeRegistryMetadata,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 import {invocation, resolvePath as resolve} from "../cli/io.js";
 import {regularFile, resolveProjectPath} from "../cli/project-path.js";
 import {buildTypeScriptExtensions, type ExtensionBundle} from "../extension-build.js";

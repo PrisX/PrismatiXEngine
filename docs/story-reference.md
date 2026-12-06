@@ -1960,7 +1960,7 @@ transparent texture layers. Reuse the same body and clothing PNGs across face
 variants instead of exporting a complete image for each expression.
 
 ```ts
-import {serializeLayeredPortrait} from "@prismatix/authoring-sdk";
+import {serializeLayeredPortrait} from "@prisx/prismatix-authoring-sdk";
 
 const authored = serializeLayeredPortrait({
   width: 691,
@@ -2068,7 +2068,7 @@ resource is useful for composed, multi-track motion.
 
 `.pxmotion` is a UTF-8 JSON resource, not a TypeScript program. It contains a
 logical canvas, image layers, and keyed tracks. TypeScript authors can use
-`defineMotion` or `serializeMotion` from `@prismatix/authoring-sdk` to create and
+`defineMotion` or `serializeMotion` from `@prisx/prismatix-authoring-sdk` to create and
 validate that JSON; a TSX UI references the saved resource with `<Motion>`.
 
 Each layer may be an image (optionally an atlas `frames` list selected by a
@@ -2091,7 +2091,7 @@ ranges, frame indices, key times, and layer references.
 
 ```ts
 import {writeFile} from "node:fs/promises";
-import {serializeMotion} from "@prismatix/authoring-sdk";
+import {serializeMotion} from "@prisx/prismatix-authoring-sdk";
 
 const motion = serializeMotion({
   id: "logo-reveal",
@@ -2142,7 +2142,7 @@ An image `anchorX`/`anchorY` may lie outside the image (-16 to 16 image
 sizes). `withPixelPivot` sets them from a pivot in image pixels:
 
 ```ts
-import {withPixelPivot} from "@prismatix/authoring-sdk";
+import {withPixelPivot} from "@prisx/prismatix-authoring-sdk";
 
 const glyph = withPixelPivot({
   id: "glyph", image: "Assets/Motion/glyph.png",
@@ -2152,7 +2152,7 @@ const glyph = withPixelPivot({
 ```
 
 ```tsx
-import {Motion, Scene} from "@prismatix/authoring-sdk";
+import {Motion, Scene} from "@prisx/prismatix-authoring-sdk";
 
 export default <Scene name="Title" width={1280} height={720}>
   <Motion name="Logo" path="Content/Motion/logo-reveal.pxmotion"
@@ -2219,7 +2219,7 @@ For offline composition, `inlineMotion` performs the ID, parent, mask, track,
 and audio-marker rebasing and adds a transform group for you:
 
 ```ts
-import {inlineMotion, serializeMotion} from "@prismatix/authoring-sdk";
+import {inlineMotion, serializeMotion} from "@prisx/prismatix-authoring-sdk";
 
 const combined = inlineMotion(outerMotion, letterMotion, {
   id: "letter-intro", parent: "logo-group", at: 0.25, speed: 2,
@@ -2330,7 +2330,7 @@ prismatix extension create my-fx --command greet
 The command is written like a built-in one, with the parameters its manifest
 declares (`validate` checks names, types, enum choices and ranges). `main.ts`
 handles it with `defineCommand("myFx.greet", ({name}) => ...)` from
-`@prismatix/runtime`; its arguments are typed from the manifest. The build
+`@prisx/prismatix-runtime`; its arguments are typed from the manifest. The build
 bundles the TypeScript and what it imports into one JavaScript file for the
 Player and reports TypeScript errors as `PXCLIEXT2001` warnings at their line;
 a Node.js import or a syntax error stops it (`PXCLIEXT1001`). A command whose
@@ -2365,7 +2365,7 @@ own) can read every command's arguments from the Authoring SDK instead of
 copying them:
 
 ```ts
-import {storyCommandSchema} from "@prismatix/authoring-sdk";
+import {storyCommandSchema} from "@prisx/prismatix-authoring-sdk";
 
 const show = storyCommandSchema().find((command) => command.name === "show")!;
 // {name: "show", family: "stage", positionals: "shift", anyOrder: ["expression", "position"],

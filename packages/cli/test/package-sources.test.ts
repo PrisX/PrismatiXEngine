@@ -47,16 +47,16 @@ async function project(dependencies: Record<string, string> = {}): Promise<strin
 }
 
 test("a package's tarball has the name npm pack gives it", () => {
-  assert.equal(packTarballName("@prismatix/web-player", "0.1.0-rc.1"), "prismatix-web-player-0.1.0-rc.1.tgz");
-  assert.equal(packTarballName("@prismatix/native-linux-x64", "1.2.3"), "prismatix-native-linux-x64-1.2.3.tgz");
+  assert.equal(packTarballName("@prisx/prismatix-web-player", "0.1.0-rc.1"), "prisx-prismatix-web-player-0.1.0-rc.1.tgz");
+  assert.equal(packTarballName("@prisx/prismatix-native-linux-x64", "1.2.3"), "prisx-prismatix-native-linux-x64-1.2.3.tgz");
 });
 
 test("add web-player takes the tarball beside the project's own, or --from", async () => {
   const shipped = await mkdtemp(join(tmpdir(), "prismatix-shipped-"));
-  await write(join(shipped, `prismatix-cli-${version}.tgz`), "cli");
+  await write(join(shipped, `prisx-prismatix-cli-${version}.tgz`), "cli");
   await write(join(shipped, webTarball), "web");
-  const root = await project({"@prismatix/cli": `file:${join(shipped, `prismatix-cli-${version}.tgz`).split("\\").join("/")}`,
-    "@prismatix/runtime": version});
+  const root = await project({"@prisx/prismatix-cli": `file:${join(shipped, `prisx-prismatix-cli-${version}.tgz`).split("\\").join("/")}`,
+    "@prisx/prismatix-runtime": version});
   assert.deepEqual(await referencedTarballFolders(root), [shipped]);
   const environment = {PRISMATIX_RELEASE_BASE: join(shipped, "no-release")};
   const beside = await webPlayerSource(root, undefined, {environment, fetch: unreachable});
@@ -80,7 +80,7 @@ test("add web-player uses the registry's package when the registry has it", asyn
   }) as unknown as typeof fetch;
   const chosen = await webPlayerSource(root, undefined, {environment: {PRISMATIX_NPM_REGISTRY: "https://registry.example/"}, fetch: registry});
   assert.equal(chosen.spec, `${webPlayerPackageName}@${version}`);
-  assert.deepEqual(requests, [`https://registry.example/@prismatix%2fweb-player/${version}`]);
+  assert.deepEqual(requests, [`https://registry.example/@prisx%2fprismatix-web-player/${version}`]);
 });
 
 test("add web-player falls back to the GitHub Release, checked against its SHA256SUMS", async () => {
@@ -151,8 +151,8 @@ test("add platform takes the package beside the project's own tarballs, else the
   // Beside the tarballs the project references: neither registry nor release is asked.
   const shipped = await mkdtemp(join(tmpdir(), "prismatix-shipped-native-"));
   await write(join(shipped, packTarballName(name, version)), bytes);
-  await write(join(shipped, `prismatix-cli-${version}.tgz`), "cli");
-  const beside = await project({"@prismatix/cli": `file:${join(shipped, `prismatix-cli-${version}.tgz`)}`});
+  await write(join(shipped, `prisx-prismatix-cli-${version}.tgz`), "cli");
+  const beside = await project({"@prisx/prismatix-cli": `file:${join(shipped, `prisx-prismatix-cli-${version}.tgz`)}`});
   const asked: string[] = [];
   const watched = (async (url: URL) => { asked.push(String(url)); return new Response(null, {status: 404}); }) as unknown as typeof fetch;
   const local = await addPlatformRuntime(beside, platform, {environment: {PRISMATIX_RELEASE_BASE: join(base, "none")}, fetch: watched});

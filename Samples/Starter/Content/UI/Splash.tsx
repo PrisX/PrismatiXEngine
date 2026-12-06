@@ -1,4 +1,4 @@
-import {ColorRect, Group, Image, Scene, fadeIn, fadeOut} from "@prismatix/authoring-sdk";
+import {ColorRect, Group, Image, Scene, fadeIn, fadeOut} from "@prisx/prismatix-authoring-sdk";
 
 // The engine logo on black. player.splashes plays animate, holds, then plays exit.
 export default (

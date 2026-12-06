@@ -4,7 +4,7 @@
  * line syntax would trim or misread.
  */
 
-import {escapeStoryOptionText} from "@prismatix/authoring-sdk";
+import {escapeStoryOptionText} from "@prisx/prismatix-authoring-sdk";
 
 /** Literal text: brackets would start tags and `{name}` would show a variable. */
 export function escapeText(text: string): string {

@@ -1,4 +1,4 @@
-// `@prismatix/cli/api`: run CLI commands inside a long-lived process (an
+// `@prisx/prismatix-cli/api`: run CLI commands inside a long-lived process (an
 // editor's worker) instead of starting Node for each one. Every call is its
 // own invocation: output, --json records, the working directory and stop
 // requests belong to that call alone, and nothing it sets reaches the next.
@@ -7,14 +7,14 @@ import {join, resolve} from "node:path";
 import {StringDecoder} from "node:string_decoder";
 import {fileURLToPath, pathToFileURL} from "node:url";
 
-import {assertLocalBuildFresh} from "@prismatix/authoring-sdk/build-freshness";
+import {assertLocalBuildFresh} from "@prisx/prismatix-authoring-sdk/build-freshness";
 
 import {pinnedCli} from "./cli/delegate.js";
 import type {Invocation, OutputStream} from "./cli/io.js";
 import {runCli} from "./cli/main.js";
 import {cliVersion} from "./cli/version.js";
 
-assertLocalBuildFresh(fileURLToPath(new URL("../..", import.meta.url)), "@prismatix/cli");
+assertLocalBuildFresh(fileURLToPath(new URL("../..", import.meta.url)), "@prisx/prismatix-cli");
 
 export {cliVersion};
 export {commands as commandSpecs, type CommandSpec, type OptionSpec} from "./cli/spec.js";
@@ -105,7 +105,7 @@ export interface ProjectCli {
   readonly pinned: string;
   /** The pinned CLI is this one: runCommand already matches it. */
   readonly isSelf: boolean;
-  /** A file: URL of the pinned CLI's `@prismatix/cli/api`, to `import()`. */
+  /** A file: URL of the pinned CLI's `@prisx/prismatix-cli/api`, to `import()`. */
   readonly api: string;
 }
 

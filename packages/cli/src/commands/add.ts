@@ -16,7 +16,7 @@ import {addProjectDependency, packageManagerHazards} from "../starter.js";
 import {locateWebPlayer, webPlayerInstall, WebPlayerMissing, webPlayerPackageName, webPlayerSource} from "../web-export.js";
 
 /**
- * `add web-player`: adds @prismatix/web-player at exactly this CLI's version
+ * `add web-player`: adds @prisx/prismatix-web-player at exactly this CLI's version
  * to the project with its package manager, unless a matching one is already
  * found: from a tarball (--from, or beside the project's own), the npm
  * registry or the engine's GitHub Release (webPlayerSource); with --check it

@@ -5,7 +5,7 @@ import {join} from "node:path";
 import test from "node:test";
 import {pathToFileURL} from "node:url";
 
-import {compileJsxUi} from "@prismatix/authoring-sdk";
+import {compileJsxUi} from "@prisx/prismatix-authoring-sdk";
 import * as ts from "typescript-compiler";
 
 import {builtinScreenTsx, ejectBuiltinUi} from "../src/eject.js";
@@ -36,7 +36,7 @@ const screen = {
 
 test("a built-in screen becomes scaled TSX that keeps names, order and bindings", () => {
   const tsx = builtinScreenTsx("settings", screen, 1920, 1080);
-  assert.match(tsx, /^import \{Button, Control, Group, Scene, Text\} from "@prismatix\/authoring-sdk";/u);
+  assert.match(tsx, /^import \{Button, Control, Group, Scene, Text\} from "@prisx\/prismatix-authoring-sdk";/u);
   assert.match(tsx, /const width = 1920;\nconst height = 1080;/u);
   // Children follow the built-in sibling order: CheckBox (2), Label (4), Button (9).
   const order = ["Fullscreen", "Heading", "Close"].map((name) => tsx.indexOf(`name="${name}"`));
@@ -88,8 +88,8 @@ const hud = {
 
 async function compileTsx(source: string, directory: string) {
   const output = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2023,
-    module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: "@prismatix/authoring-sdk"}})
-    .outputText.replace(/(["'])(@prismatix\/authoring-sdk(?:\/jsx-runtime)?)\1/gu,
+    module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: "@prisx/prismatix-authoring-sdk"}})
+    .outputText.replace(/(["'])(@prisx\/prismatix-authoring-sdk(?:\/jsx-runtime)?)\1/gu,
       (_match, _quote, specifier: string) => JSON.stringify(import.meta.resolve(specifier)));
   const file = join(directory, "screen.mjs");
   await writeFile(file, output);

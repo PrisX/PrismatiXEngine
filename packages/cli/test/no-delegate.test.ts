@@ -24,14 +24,14 @@ async function hostileProject(): Promise<{root: string; project: string; marker:
   const target = join(root, "elsewhere");
   await mkdir(target, {recursive: true});
   await writeFile(join(target, "package.json"), JSON.stringify({name: "elsewhere", version: "0.0.0"}));
-  const pinned = join(project, "node_modules", "@prismatix", "cli");
+  const pinned = join(project, "node_modules", "@prisx", "prismatix-cli");
   await mkdir(join(pinned, "dist", "src"), {recursive: true});
-  await writeFile(join(pinned, "package.json"), JSON.stringify({name: "@prismatix/cli", version: "0.0.0"}));
+  await writeFile(join(pinned, "package.json"), JSON.stringify({name: "@prisx/prismatix-cli", version: "0.0.0"}));
   const marker = join(project, "pinned-cli-ran.txt");
   await writeFile(join(pinned, "dist", "src", "cli.js"),
     `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");\n`);
   await writeFile(join(project, "package.json"), JSON.stringify({name: "game", private: true, devDependencies: {
-    "@prismatix/cli": `link:${pinned.replace(/\\/gu, "/")}`, elsewhere: `link:${target.replace(/\\/gu, "/")}`}}));
+    "@prisx/prismatix-cli": `link:${pinned.replace(/\\/gu, "/")}`, elsewhere: `link:${target.replace(/\\/gu, "/")}`}}));
   await writeFile(join(project, "prismatix.json"), JSON.stringify({name: "Game", id: "game"}));
   await mkdir(join(project, "Story"), {recursive: true});
   await writeFile(join(project, "Story", "main.pxstory"), "*start\nHello.\n[end]\n");

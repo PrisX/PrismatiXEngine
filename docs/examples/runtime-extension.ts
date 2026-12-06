@@ -3,7 +3,7 @@ import {
   defineCommand,
   type PrismatiXEngine,
   type RuntimeValue,
-} from "@prismatix/runtime";
+} from "@prisx/prismatix-runtime";
 
 let command: ((arguments_: {amount: number}) => number | Promise<number>) | undefined;
 const variables = new Map<string, RuntimeValue>([["affection", 2]]);

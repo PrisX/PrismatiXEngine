@@ -133,8 +133,8 @@ test("the QA Player for run --at is found beside the Player, or named explicitly
 });
 
 test("without its native package the CLI names the package that holds this platform's runtime", async () => {
-  // The checkout's CLI has no @prismatix/native-* installed (release-packages.mjs adds them to a packed CLI).
-  assert.equal(nativePackageName, `@prismatix/native-${process.platform}-${process.arch}`);
+  // The checkout's CLI has no @prisx/prismatix-native-* installed (release-packages.mjs adds them to a packed CLI).
+  assert.equal(nativePackageName, `@prisx/prismatix-native-${process.platform}-${process.arch}`);
   assert.equal(nativePackageRoot(), undefined);
   let failure: RuntimeDiscoveryFailure | undefined;
   await discoverRuntimeTool("player", {environment: {}, checkoutFallback: false})
@@ -144,7 +144,7 @@ test("without its native package the CLI names the package that holds this platf
   const hint = runtimeDiscoveryHint(failure);
   if ((nativePlatforms as readonly string[]).includes(`${process.platform}-${process.arch}`)) {
     const version = (JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")) as {version: string}).version;
-    assert.ok(hint.includes(`${nativePackageName}@${version}, an optional dependency of @prismatix/cli that is not installed`), hint);
+    assert.ok(hint.includes(`${nativePackageName}@${version}, an optional dependency of @prisx/prismatix-cli that is not installed`), hint);
     assert.match(hint, /--no-optional or --omit=optional/);
   } else assert.match(hint, /has no native runtime for/);
 });

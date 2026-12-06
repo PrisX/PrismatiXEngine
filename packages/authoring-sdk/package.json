@@ -1,5 +1,5 @@
 {
-  "name": "@prismatix/authoring-sdk",
+  "name": "@prisx/prismatix-authoring-sdk",
   "version": "0.1.0-rc.1",
   "description": "Compiler, validator and JSX UI authoring SDK for PrismatiX visual novel projects.",
   "keywords": [

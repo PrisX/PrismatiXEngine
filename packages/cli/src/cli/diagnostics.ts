@@ -1,7 +1,7 @@
 // Diagnostics and progress records, readable lines or NDJSON with --json.
 // The catalogue alone: --help must not load the compiler.
-import {authorDiagnostic, diagnosticHints} from "@prismatix/authoring-sdk/diagnostic-hints";
-import type {AuthoringDiagnostic, CompileProjectInput} from "@prismatix/authoring-sdk";
+import {authorDiagnostic, diagnosticHints} from "@prisx/prismatix-authoring-sdk/diagnostic-hints";
+import type {AuthoringDiagnostic, CompileProjectInput} from "@prisx/prismatix-authoring-sdk";
 import type {ExtensionLogRecord} from "../player-output.js";
 import {cliDiagnosticHints} from "./diagnostic-hints.js";
 import {invocation, machineOutput, writeStderr} from "./io.js";

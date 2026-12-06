@@ -10,7 +10,7 @@ engine repository regenerates it.
 Copy this folder somewhere outside the engine repository, then:
 
 ```bash
-pnpm install          # the pinned @prismatix/cli, authoring-sdk and runtime
+pnpm install          # the pinned @prisx/prismatix-cli, authoring-sdk and runtime
 pnpm run dev          # live preview; edit Story/main.pxstory and save
 pnpm run build        # a desktop build with the Player, in dist/
 ```

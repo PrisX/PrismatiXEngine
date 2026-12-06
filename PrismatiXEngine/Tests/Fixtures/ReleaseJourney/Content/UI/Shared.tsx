@@ -1,4 +1,4 @@
-import {Button, type UiLayoutProps} from "@prismatix/authoring-sdk";
+import {Button, type UiLayoutProps} from "@prisx/prismatix-authoring-sdk";
 
 /** Fixed-size layout used by the HUD and the overlay screens. */
 export const at = (x: number, y: number, width: number, height: number,

@@ -23,7 +23,7 @@ Usage
   --target ios (experimental, on a Mac with Xcode) makes <name>.app from the prebuilt iOS Player
   (--ios-player), and <name>.ipa for devices, signed with distribution.signing.ios when set.
   --target web exports the WASM Player (webgl2 by default, or webgpu) with the project's
-  @prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.
+  @prisx/prismatix-web-player (prismatix add web-player) unless --web-player names another. Experimental.
 
   With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
   Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).

@@ -21,7 +21,7 @@ import {
   readExtensionNativePack,
   validateExtensionPackage,
   type ExtensionManifest,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 const cli = resolve("dist/src/cli.js");
 
@@ -77,9 +77,9 @@ test("raw and native host calls without their capability are PXCLIEXT2004 warnin
   const root = await project("raw");
   assert.equal((await run(["extension", "create", "fx", "--command", "go", "--project", root, "--json"])).status, 0);
   await write(join(root, "Content/Extensions/fx/main.ts"), [
-    "import {createPrismatiXRaw, quadVertices, QUAD_INDICES} from \"@prismatix/runtime/raw\";",
-    "import {createPrismatiXNative} from \"@prismatix/runtime/native\";",
-    "import {toBase64} from \"@prismatix/runtime/text\";",
+    "import {createPrismatiXRaw, quadVertices, QUAD_INDICES} from \"@prisx/prismatix-runtime/raw\";",
+    "import {createPrismatiXNative} from \"@prisx/prismatix-runtime/native\";",
+    "import {toBase64} from \"@prisx/prismatix-runtime/text\";",
     "const raw = createPrismatiXRaw();",
     "const mesh = raw.createMesh(\"fx.quad\", {blend: \"additive\"});",
     "mesh.vertices(quadVertices({x: 0, y: 0, w: 10, h: 10}));",

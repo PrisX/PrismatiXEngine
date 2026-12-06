@@ -1,5 +1,5 @@
 import {defineLayeredPortrait, serializeLayeredPortrait}
-  from "@prismatix/authoring-sdk";
+  from "@prisx/prismatix-authoring-sdk";
 
 const input = {width: 691, height: 1450, layers: [
   {path: "Assets/Characters/Layers/body.png", width: 691, height: 1450,

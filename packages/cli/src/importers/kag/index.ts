@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import {join, relative, sep} from "node:path";
 
-import type {StoryAssetRoots} from "@prismatix/authoring-sdk";
+import type {StoryAssetRoots} from "@prisx/prismatix-authoring-sdk";
 
 import {ImportSourceError} from "../foreign/errors.js";
 import {VariableTable} from "../foreign/expression.js";

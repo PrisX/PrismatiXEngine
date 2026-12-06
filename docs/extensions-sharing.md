@@ -217,7 +217,7 @@ added, removed or edited file shows as `modified`.
 ## The .pxext format
 
 A `.pxext` is a ZIP archive in one canonical form
-(`writeExtensionPackage` in `@prismatix/authoring-sdk` writes it, and only
+(`writeExtensionPackage` in `@prisx/prismatix-authoring-sdk` writes it, and only
 that form is accepted):
 
 - every entry is a regular file (no directory entries, links or special
@@ -255,7 +255,7 @@ Any other file makes the package invalid. Limits: 32 MiB per package, 2048
 files, 16 MiB of `dist/`, 1 MiB manifest, 64 KiB `pxext.json`.
 
 `validateExtensionPackage(bytes)` (also importable alone as
-`@prismatix/authoring-sdk/extension-package`, which uses no Node.js APIs:
+`@prisx/prismatix-authoring-sdk/extension-package`, which uses no Node.js APIs:
 `Uint8Array`, `TextDecoder` and Web Crypto only) runs every check above and
 returns `{valid, diagnostics, sha256, size, id, version, metadata, manifest,
 files}`. Errors are `PXEXTPKG1xxx`, warnings `PXEXTPKG2xxx`:
@@ -437,7 +437,7 @@ v1/extensions/<owner>/<name>/versions/<version>/index.json
 ```
 
 `scripts/extension-index.mjs` builds this tree. It needs only
-`@prismatix/authoring-sdk`, so an index repository's CI can run it (and
+`@prisx/prismatix-authoring-sdk`, so an index repository's CI can run it (and
 publish the output to GitHub Pages):
 
 <!-- doc-test: skip — needs an index repository's entries/ folder; packages/cli/test/extension-registry.test.ts builds and serves a static index with this script -->

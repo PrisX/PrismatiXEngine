@@ -253,7 +253,7 @@ has a Studio side and a matching `requiredStudioVersion`:
 - The module exports `activate(studio)`. `studio.inspectors.register`,
   `studio.parameterOptions.register`, `studio.importers.register` and `studio.project` (`readFile`,
   `readText`, `list` with `project.read`; `writeFile` with `project.write`)
-  are the whole API; the types are in `@prismatix/studio-sdk`. Paths are
+  are the whole API; the types are in `@prisx/prismatix-studio-sdk`. Paths are
   project-relative; `..` and absolute paths are refused, and a call without
   its permission fails with an error that names the permission. `writeFile`
   never writes what would run outside the sandbox: hidden files and folders

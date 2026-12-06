@@ -275,7 +275,7 @@ async function prepareWorkspace(): Promise<string> {
       locale: "zh-TW", packageManager: "pnpm", toolSource: "checkout", install: async () => {}});
     for (const [tool, source] of [["cli", "packages/cli"], ["authoring-sdk", "packages/authoring-sdk"],
       ["runtime", "runtime-sdk"]] as const) {
-      const link = join(project, "node_modules", "@prismatix", tool);
+      const link = join(project, "node_modules", "@prisx", `prismatix-${tool}`);
       if (existsSync(link)) continue;  // pnpm's link repair already made it
       await mkdir(dirname(link), {recursive: true});
       await symlink(join(repository, source), link, "junction");

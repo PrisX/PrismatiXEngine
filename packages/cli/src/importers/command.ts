@@ -1,4 +1,4 @@
-import type {AuthoringDiagnostic} from "@prismatix/authoring-sdk";
+import type {AuthoringDiagnostic} from "@prisx/prismatix-authoring-sdk";
 
 import {importArtemis} from "./artemis/index.js";
 import {ArtemisConfigError} from "./artemis/config.js";

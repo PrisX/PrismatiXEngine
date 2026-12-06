@@ -5,7 +5,7 @@ import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {gunzipSync, gzipSync} from "node:zlib";
 
-import {StoryProjectCompilationCache} from "@prismatix/authoring-sdk";
+import {StoryProjectCompilationCache} from "@prisx/prismatix-authoring-sdk";
 
 const format = "PrismatiXStoryDiskCache/2";
 const maxCompressedBytes = 128 * 1024 * 1024;
@@ -48,7 +48,7 @@ export function currentCompilerIdentity(): string {
   const hash = createHash("sha256").update(format).update("\0")
     .update(process.versions.node).update("\0");
   hashCompiledTree(hash, fileURLToPath(new URL(".", import.meta.url)));
-  hashCompiledTree(hash, dirname(fileURLToPath(import.meta.resolve("@prismatix/authoring-sdk"))));
+  hashCompiledTree(hash, dirname(fileURLToPath(import.meta.resolve("@prisx/prismatix-authoring-sdk"))));
   compilerIdentity = hash.digest("hex");
   return compilerIdentity;
 }

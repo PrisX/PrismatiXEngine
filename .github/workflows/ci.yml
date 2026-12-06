@@ -303,7 +303,7 @@ jobs:
   # Linux arm64 and Windows on Arm, built natively on GitHub's Arm64 runners
   # with the same build, test suite and runtime bundle (installed prefix plus
   # the clean-install author journey) as the x64 jobs. The release workflow
-  # builds @prismatix/native-linux-arm64 and @prismatix/native-win32-arm64
+  # builds @prisx/prismatix-native-linux-arm64 and @prisx/prismatix-native-win32-arm64
   # the same way.
   native-arm64:
     name: Native runtime (${{ matrix.platform }})

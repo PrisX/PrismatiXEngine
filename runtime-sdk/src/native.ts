@@ -1,4 +1,4 @@
-// @prismatix/runtime/native: talk to the extension's native services (layer 2).
+// @prisx/prismatix-runtime/native: talk to the extension's native services (layer 2).
 //
 // A native extension ships signed C ABI libraries (docs/native-extensions.md)
 // that register named services with the Player. Scripts never see a function

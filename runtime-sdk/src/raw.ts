@@ -1,4 +1,4 @@
-// @prismatix/runtime/raw: low-level drawing for extensions (layer 1).
+// @prisx/prismatix-runtime/raw: low-level drawing for extensions (layer 1).
 //
 // EXPERIMENTAL. The shape of this module may change in a minor release.
 //

@@ -54,7 +54,7 @@ for (const {name, root} of publicPackages) {
   expect(problem === undefined, problem);
   expect(manifest.publishConfig?.access === "public", `${name} is not publishConfig.access public`);
   for (const [dependency, range] of Object.entries(manifest.dependencies ?? {}))
-    if (dependency.startsWith("@prismatix/"))
+    if (dependency.startsWith("@prisx/"))
       expect(range === version, `${name} depends on ${dependency}@${range}, expected exactly ${version}`);
 }
 
@@ -63,7 +63,7 @@ expect(!(cli.files ?? []).includes("runtime"), "packages/cli/package.json still 
 expect(cli.optionalDependencies === undefined,
   "packages/cli/package.json lists optionalDependencies; release-packages.mjs adds the native packages when it packs");
 for (const [dependency, range] of Object.entries(cliOptionalDependencies(version)))
-  expect(range === version && nativePackageManifest(dependency.slice("@prismatix/native-".length), version, []).version === version,
+  expect(range === version && nativePackageManifest(dependency.slice("@prisx/prismatix-native-".length), version, []).version === version,
     `${dependency} is not pinned to exactly ${version}`);
 expect(webPlayerPackageManifest(version, []).version === version, "the Web Player package does not carry the release version");
 for (const manifest of [webPlayerPackageManifest(version, []),
@@ -77,16 +77,16 @@ expect(new Set(names).size === names.length && names.length === releasePlatforms
 
 const template = await readJson(join(repositoryRoot, "packages", "cli", "templates", "minimal", "package.json"));
 for (const [dependency, range] of Object.entries(template.devDependencies ?? {}))
-  if (dependency.startsWith("@prismatix/"))
+  if (dependency.startsWith("@prisx/"))
     expect(range === version, `starter template pins ${dependency}@${range}, expected ${version}`);
 const sample = await readJson(join(repositoryRoot, "Samples", "Starter", "package.json"));
 for (const [dependency, range] of Object.entries(sample.devDependencies ?? {}))
-  if (dependency.startsWith("@prismatix/"))
+  if (dependency.startsWith("@prisx/"))
     expect(range === version, `Samples/Starter pins ${dependency}@${range}, expected ${version}`);
 
 const vscode = await readJson(join(repositoryRoot, "packages", "vscode-pxstory", "package.json"));
 expect(vscode.version === version, `vscode-pxstory is ${vscode.version}, expected ${version}`);
-expect(vscode.devDependencies?.["@prismatix/authoring-sdk"] === version, "vscode-pxstory does not pin the release Authoring SDK");
+expect(vscode.devDependencies?.["@prisx/prismatix-authoring-sdk"] === version, "vscode-pxstory does not pin the release Authoring SDK");
 
 const cmake = (await text("cmake/PrismatiXContractVersions.cmake")).match(/set\(PRISMATIX_ENGINE_VERSION ([^)\s]+)\)/u)?.[1];
 expect(cmake === version, `CMake PRISMATIX_ENGINE_VERSION is ${cmake}, expected ${version}`);

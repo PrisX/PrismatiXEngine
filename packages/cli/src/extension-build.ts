@@ -1,6 +1,6 @@
 // TypeScript extensions: bundle a `.ts` entry and everything it imports into
 // the one JavaScript module the Player's QuickJS host loads, and type-check it
-// against `@prismatix/runtime`, the sandbox globals and declarations generated
+// against `@prisx/prismatix-runtime`, the sandbox globals and declarations generated
 // from the extension's own manifest.
 //
 // Every command that builds a project (validate, build, pack, run --dev, the
@@ -29,7 +29,7 @@ import {
   type AuthoringDiagnostic,
   type ExtensionManifest,
   type SourceSpan,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export interface ExtensionBundle {
@@ -58,7 +58,7 @@ async function esbuild(): Promise<typeof import("esbuild")> {
   return esbuildModule;
 }
 
-// The entries of @prismatix/runtime an extension may import: the facade and
+// The entries of @prisx/prismatix-runtime an extension may import: the facade and
 // the experimental layer-1 ("raw") and layer-2 ("native") modules. Each is a
 // single module without imports, inlined into the bundle.
 const runtimeSubpaths = ["raw", "native", "text"] as const;
@@ -67,18 +67,18 @@ interface RuntimeFiles {
   readonly entry: string;
   readonly declarations: string;
   readonly sandbox: string;
-  /** "@prismatix/runtime/raw" and the other subpath entries, by import specifier. */
+  /** "@prisx/prismatix-runtime/raw" and the other subpath entries, by import specifier. */
   readonly modules: ReadonlyMap<string, {readonly entry: string; readonly declarations: string}>;
 }
 
 let runtimeFiles: RuntimeFiles | undefined;
 function runtime(): RuntimeFiles {
   if (runtimeFiles === undefined) {
-    const entry = fileURLToPath(import.meta.resolve("@prismatix/runtime"));
+    const entry = fileURLToPath(import.meta.resolve("@prisx/prismatix-runtime"));
     const modules = new Map<string, {entry: string; declarations: string}>();
     for (const subpath of runtimeSubpaths) {
       const file = join(dirname(entry), `${subpath}.js`);
-      modules.set(`@prismatix/runtime/${subpath}`, {entry: file, declarations: file.replace(/\.js$/u, ".d.ts")});
+      modules.set(`@prisx/prismatix-runtime/${subpath}`, {entry: file, declarations: file.replace(/\.js$/u, ".d.ts")});
     }
     runtimeFiles = {entry, declarations: entry.replace(/\.js$/u, ".d.ts"),
       sandbox: join(dirname(entry), "..", "..", "sandbox.d.ts"), modules};
@@ -88,7 +88,7 @@ function runtime(): RuntimeFiles {
 
 /** The declaration file of a runtime import specifier, or undefined for any other module. */
 function runtimeDeclarations(specifier: string): string | undefined {
-  return specifier === "@prismatix/runtime" ? runtime().declarations : runtime().modules.get(specifier)?.declarations;
+  return specifier === "@prisx/prismatix-runtime" ? runtime().declarations : runtime().modules.get(specifier)?.declarations;
 }
 
 function sha256(value: string | Buffer): string {
@@ -170,18 +170,18 @@ function sandboxPlugin(runtimeSources: ReadonlyMap<string, string>): Plugin {
     name: "prismatix-sandbox",
     // esbuild filters are Go regular expressions: no JavaScript flags.
     setup(context) {
-      context.onResolve({filter: new RegExp(`^@prismatix/runtime(?:/(?:${runtimeSubpaths.join("|")}))?$`)}, (args) =>
+      context.onResolve({filter: new RegExp(`^@prisx/prismatix-runtime(?:/(?:${runtimeSubpaths.join("|")}))?$`)}, (args) =>
         ({path: args.path, namespace: runtimeNamespace}));
       // One runtime module importing another ("./text.js" in native.js).
       context.onResolve({filter: new RegExp("^\\./[a-z]+\\.js$"), namespace: runtimeNamespace}, (args) => {
         const name = args.path.slice(2, -3);
-        return {path: name === "index" ? "@prismatix/runtime" : `@prismatix/runtime/${name}`, namespace: runtimeNamespace};
+        return {path: name === "index" ? "@prisx/prismatix-runtime" : `@prisx/prismatix-runtime/${name}`, namespace: runtimeNamespace};
       });
       context.onLoad({filter: new RegExp(".*"), namespace: runtimeNamespace}, (args) =>
         ({contents: runtimeSources.get(args.path) ?? "", loader: "js"}));
-      context.onResolve({filter: new RegExp("^@prismatix/(?:runtime/sandbox|authoring-sdk|cli)(?:/.*)?$")}, (args) => ({
+      context.onResolve({filter: new RegExp("^@prisx/prismatix-(?:runtime/sandbox|authoring-sdk|cli)(?:/.*)?$")}, (args) => ({
         errors: [{text: `"${args.path}" is build-time tooling; the Player cannot load it. ` +
-          "Import \"@prismatix/runtime\" (or its \"/raw\", \"/native\" and \"/text\" entries) in extension code."}]}));
+          "Import \"@prisx/prismatix-runtime\" (or its \"/raw\", \"/native\" and \"/text\" entries) in extension code."}]}));
       context.onResolve({filter: new RegExp("^[^./]")}, (args) => nodeBuiltins.has(args.path) ? {
         errors: [{text: `"${args.path}" is a Node.js module. Extensions run in the Player's sandbox, ` +
           "which has no filesystem, network, process or timer modules."}]} : undefined);
@@ -306,7 +306,7 @@ const contextMemberCapabilities: Readonly<Record<string, string>> = {
   "renderer.upsert": "render", "renderer.remove": "render", "renderer.clear": "render",
   "input.actionPressed": "input", "input.actionDown": "input",
 };
-// @prismatix/runtime/raw and /native: the receiver's type names the capability
+// @prisx/prismatix-runtime/raw and /native: the receiver's type names the capability
 // of every member that reaches the Player (the rest only read limits or stats).
 const memberCapabilities: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   PrismatiXRaw: {createMesh: "raw.mesh", mesh: "raw.mesh", upload: "raw.mesh", createTexture: "raw.texture", createTarget: "raw.target"},
@@ -484,7 +484,7 @@ export async function buildTypeScriptExtensions(root: string,
     }
 
     const withoutMap = (file: string) => readFileSync(file, "utf8").replace(/\n\/\/# sourceMappingURL=.*\s*$/u, "\n");
-    const runtimeSources = new Map([["@prismatix/runtime", withoutMap(runtime().entry)],
+    const runtimeSources = new Map([["@prisx/prismatix-runtime", withoutMap(runtime().entry)],
       ...[...runtime().modules].map(([specifier, module]) => [specifier, withoutMap(module.entry)] as const)]);
     const outfile = resolve(root, ...joinVirtual(directory, bundleEntry).split("/"));
     let result;

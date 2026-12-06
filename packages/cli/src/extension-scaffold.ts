@@ -22,7 +22,7 @@ import {
   type ExtensionManifest,
   type ExtensionStudio,
   type GameExtensionManifest,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 import {bundleStudioEntry, studioEntrySource} from "./extension-build.js";
 import {resolvePath as resolve} from "./cli/io.js";
@@ -155,7 +155,7 @@ function entryTemplate(manifest: GameExtensionManifest, manifestFile: string, ty
     `// Every command and Action declared in ${manifestFile} needs a handler below;`,
     `// ${EXTENSION_TYPES_FILE} types their arguments (\`prismatix extension types\``,
     "// refreshes it after you edit the manifest by hand).",
-    `import {${imports.join(", ")}} from "@prismatix/runtime";`,
+    `import {${imports.join(", ")}} from "@prisx/prismatix-runtime";`,
     "",
     "const ctx = createPrismatiXContext();",
     "",
@@ -185,7 +185,7 @@ function studioTemplate(manifest: ExtensionManifest, manifestFile: string, types
     `// studio.project and ctx.readText, with the permissions ${manifestFile} asks for;`,
     "// Studio asks each user before it loads it. Games never include it.",
     ...(typescript ? ["// `prismatix extension build` bundles this file into " + `${entry}; pack does too.`,
-      "// Types for `studio`: @prismatix/studio-sdk."] : []),
+      "// Types for `studio`: @prisx/prismatix-studio-sdk."] : []),
     "",
     typescript ? "export function activate(studio: any): void {" : "export function activate(studio) {",
     "  studio.inspectors.register(\"text\", {",
@@ -211,7 +211,7 @@ const studioTsconfig = `${JSON.stringify({
 const tsconfig = `${JSON.stringify({
   compilerOptions: {
     target: "ES2022", module: "ESNext", moduleResolution: "Bundler", lib: ["ES2023"],
-    types: ["@prismatix/runtime/sandbox"], strict: true, noEmit: true, isolatedModules: true,
+    types: ["@prisx/prismatix-runtime/sandbox"], strict: true, noEmit: true, isolatedModules: true,
     allowImportingTsExtensions: true, skipLibCheck: true,
   },
   include: ["**/*.ts"],
@@ -257,21 +257,21 @@ export async function projectManifest(root: string): Promise<string> {
   throw new Error(`${root} has no prismatix.json or project.pxproject`);
 }
 
-/** The project's own @prismatix/runtime, pinned like its CLI, so editors resolve the import. */
+/** The project's own @prisx/prismatix-runtime, pinned like its CLI, so editors resolve the import. */
 async function pinRuntime(root: string): Promise<string | undefined> {
   const path = join(root, "package.json");
   if (!existsSync(path)) return undefined;
   const text = await readFile(path, "utf8");
   const value = JSON.parse(text) as Json;
   const sections = ["dependencies", "devDependencies"].map((name) => value[name] as Json | undefined);
-  if (sections.some((section) => section?.["@prismatix/runtime"] !== undefined)) return undefined;
-  const cli = sections.map((section) => section?.["@prismatix/cli"]).find((spec) => typeof spec === "string") as string | undefined;
+  if (sections.some((section) => section?.["@prisx/prismatix-runtime"] !== undefined)) return undefined;
+  const cli = sections.map((section) => section?.["@prisx/prismatix-cli"]).find((spec) => typeof spec === "string") as string | undefined;
   const runtimeRoot = fileURLToPath(new URL("../../../../runtime-sdk/", import.meta.url));
   const own = JSON.parse(await readFile(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8")) as {version: string};
   const linked = cli?.match(/^(file|link):/u)?.[1];
   const spec = linked !== undefined && existsSync(join(runtimeRoot, "package.json"))
     ? `${linked}:${slash(resolve(runtimeRoot)).replace(/\/$/u, "")}` : own.version;
-  const devDependencies = {...(value.devDependencies as Json | undefined) ?? {}, "@prismatix/runtime": spec};
+  const devDependencies = {...(value.devDependencies as Json | undefined) ?? {}, "@prisx/prismatix-runtime": spec};
   value.devDependencies = Object.fromEntries(Object.entries(devDependencies).sort(([left], [right]) => left.localeCompare(right)));
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
   return "package.json";
@@ -421,7 +421,7 @@ export async function createExtension(root: string, id: string, options: {
     const pinned = await pinRuntime(root);
     if (pinned !== undefined) {
       updated.push(pinned);
-      notes.push("Added @prismatix/runtime to package.json: install packages so editors resolve its types (builds do not need it).");
+      notes.push("Added @prisx/prismatix-runtime to package.json: install packages so editors resolve its types (builds do not need it).");
     }
   }
   return {created, updated, manifest: manifestPath,
@@ -459,10 +459,10 @@ export async function addDeclaration(root: string, reference: string, kind: "com
     const define = kind === "command" ? "defineCommand" : "defineAction";
     // A TypeScript entry needs the define function the stub calls.
     if (typescript && !new RegExp(`\\b${define}\\b`, "u").test(script)) {
-      const imported = /import\s*\{([^}]*)\}\s*from\s*["']@prismatix\/runtime["'];?/u.exec(script);
+      const imported = /import\s*\{([^}]*)\}\s*from\s*["']@prisx\/prismatix-runtime["'];?/u.exec(script);
       if (imported !== null)
-        text = script.replace(imported[0], `import {${[...imported[1]!.split(",").map((item) => item.trim()).filter(Boolean), define].sort().join(", ")}} from "@prismatix/runtime";`);
-      else stub = `import {${define}} from "@prismatix/runtime";\n${stub}`;
+        text = script.replace(imported[0], `import {${[...imported[1]!.split(",").map((item) => item.trim()).filter(Boolean), define].sort().join(", ")}} from "@prisx/prismatix-runtime";`);
+      else stub = `import {${define}} from "@prisx/prismatix-runtime";\n${stub}`;
     }
     if (typescript && /\bctx\./u.test(stub) && !/\bconst ctx\b/u.test(text))
       stub = stub.replaceAll("ctx.log.info", "console.log").replaceAll("await ctx.time.wait(0)", "await Engine.WaitSeconds(0)");

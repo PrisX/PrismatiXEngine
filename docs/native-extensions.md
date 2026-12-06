@@ -1,14 +1,14 @@
 # Low-level and native extensions
 
 An extension normally talks to the engine through the high-level facade,
-`createPrismatiXContext()` from `@prismatix/runtime`, inside the Player's
+`createPrismatiXContext()` from `@prisx/prismatix-runtime`, inside the Player's
 QuickJS sandbox. Two lower layers sit beside it for work the facade cannot
 express:
 
 | Layer | Entry | Runs where | Capabilities | Platforms |
 |---|---|---|---|---|
-| 1. Raw drawing (experimental) | `@prismatix/runtime/raw` | the sandbox | `raw.mesh`, `raw.texture`, `raw.target` | every Player: desktop, WebGL2 and WebGPU Web Players, WASM Preview |
-| 2. Native services | `@prismatix/runtime/native` + a signed C library | the game process | `native` | Windows (x64, Arm64), Linux (x64, arm64), macOS (x64, Apple silicon), Android arm64; not the Web |
+| 1. Raw drawing (experimental) | `@prisx/prismatix-runtime/raw` | the sandbox | `raw.mesh`, `raw.texture`, `raw.target` | every Player: desktop, WebGL2 and WebGPU Web Players, WASM Preview |
+| 2. Native services | `@prisx/prismatix-runtime/native` + a signed C library | the game process | `native` | Windows (x64, Arm64), Linux (x64, arm64), macOS (x64, Apple silicon), Android arm64; not the Web |
 
 - [Layer 1: raw drawing](#layer-1-raw-drawing)
 - [Layer 2: native services](#layer-2-native-services)
@@ -23,7 +23,7 @@ express:
 ## Layer 1: raw drawing
 
 ```ts
-import {createPrismatiXRaw, quadVertices, QUAD_INDICES} from "@prismatix/runtime/raw";
+import {createPrismatiXRaw, quadVertices, QUAD_INDICES} from "@prisx/prismatix-runtime/raw";
 
 const raw = createPrismatiXRaw();               // wraps the EngineRaw global
 const noise = raw.createTexture("fx.noise", 64, 64, {filter: "nearest"});
@@ -225,7 +225,7 @@ JavaScript-only extension whose `platforms` list only `win32-x64` or
 `win32-arm64` and `linux-arm64` to say so explicitly.
 
 ```ts
-import {createPrismatiXNative} from "@prismatix/runtime/native";
+import {createPrismatiXNative} from "@prisx/prismatix-runtime/native";
 
 const native = createPrismatiXNative();
 if (native.has("steam.achievements"))
@@ -411,7 +411,7 @@ services <services, sorted, comma-separated>
 file <sha256> <path>          (the library, then its files by path)
 ```
 
-`nativeSignatureMessage(manifest, platform)` in `@prismatix/authoring-sdk`
+`nativeSignatureMessage(manifest, platform)` in `@prisx/prismatix-authoring-sdk`
 builds it and `verifyNativeSignature` checks it (Web Crypto); the Player
 rebuilds it from the manifest it loads and checks it with mbedTLS. `userFiles`
 are not part of it.

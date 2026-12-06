@@ -1,4 +1,4 @@
-import {serializeStoryCommand, type JsonValue} from "@prismatix/authoring-sdk";
+import {serializeStoryCommand, type JsonValue} from "@prisx/prismatix-authoring-sdk";
 
 /**
  * Story command spellings for importers. Every short form here compiles to

@@ -30,7 +30,7 @@ import {
   type RegistrySearchResponse,
   type RegistrySearchResult,
   type RegistryVersion,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 /** The project setting that names the registry. */
 export const REGISTRY_SETTING = "extensions.registry";

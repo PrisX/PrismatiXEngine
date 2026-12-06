@@ -15,7 +15,7 @@ import {
   exportIos, iosInfoPlist, iosSettings, iosSigning, isIosResource, plistXml, resolveIosPlayer, type IosPlayer,
 } from "../src/ios-export.js";
 import {platformFindings} from "../src/extension-native.js";
-import type {ExtensionManifest} from "@prismatix/authoring-sdk";
+import type {ExtensionManifest} from "@prisx/prismatix-authoring-sdk";
 
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
 

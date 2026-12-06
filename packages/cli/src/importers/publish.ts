@@ -2,7 +2,7 @@ import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
 import {assembleImportedStoryProject, serializeStoryIdentityMap, synchronizeAlignedStoryIdentityMap,
-  type AuthoringDiagnostic, type ImportedStoryProjectInput} from "@prismatix/authoring-sdk";
+  type AuthoringDiagnostic, type ImportedStoryProjectInput} from "@prisx/prismatix-authoring-sdk";
 
 /** Shared output side of `prismatix import <format>`. */
 export class ImportFailure extends Error {

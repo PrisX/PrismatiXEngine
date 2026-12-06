@@ -1,6 +1,6 @@
 // `prismatix ui compile`: one TSX screen compiled the way build does, for editors.
 import {isAbsolute, join} from "node:path";
-import type {AuthoringDiagnostic, SourceSpan, UiDocumentIdentity, UiNodeIdentity} from "@prismatix/authoring-sdk";
+import type {AuthoringDiagnostic, SourceSpan, UiDocumentIdentity, UiNodeIdentity} from "@prisx/prismatix-authoring-sdk";
 import type * as TS from "typescript-compiler";
 import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
 import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";

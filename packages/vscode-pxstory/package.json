@@ -43,7 +43,7 @@
           "type": "string",
           "enum": ["auto", "bundled"],
           "enumDescriptions": [
-            "Use the @prismatix/authoring-sdk installed in the project, so diagnostics match its pinned CLI; fall back to the bundled SDK.",
+            "Use the @prisx/prismatix-authoring-sdk installed in the project, so diagnostics match its pinned CLI; fall back to the bundled SDK.",
             "Always use the Authoring SDK bundled with this extension."
           ],
           "default": "auto",
@@ -64,7 +64,7 @@
         "prismatix.cli.path": {
           "type": "string",
           "default": "",
-          "description": "PrismatiX CLI to run instead of the project's node_modules/@prismatix/cli (a cli.js file or an executable)."
+          "description": "PrismatiX CLI to run instead of the project's node_modules/@prisx/prismatix-cli (a cli.js file or an executable)."
         },
         "prismatix.cli.nodePath": {
           "type": "string",
@@ -93,7 +93,7 @@
     "package": "npx --yes @vscode/vsce@4.0.0 package --no-dependencies --out dist/vscode-pxstory.vsix"
   },
   "devDependencies": {
-    "@prismatix/authoring-sdk": "0.1.0-rc.1",
+    "@prisx/prismatix-authoring-sdk": "0.1.0-rc.1",
     "@types/vscode": "1.91.0",
     "esbuild": "0.28.2",
     "vscode-languageclient": "10.1.2",

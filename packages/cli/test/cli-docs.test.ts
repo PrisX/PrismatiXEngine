@@ -10,5 +10,5 @@ const docsPath = fileURLToPath(new URL("../../../../docs/cli.md", import.meta.ur
 
 test("docs/cli.md is generated from the specification", async () => {
   const actual = (await readFile(docsPath, "utf8")).replaceAll("\r\n", "\n");
-  assert.equal(actual, cliReference(), "docs/cli.md is stale; run pnpm --filter @prismatix/cli run docs");
+  assert.equal(actual, cliReference(), "docs/cli.md is stale; run pnpm --filter @prisx/prismatix-cli run docs");
 });

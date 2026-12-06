@@ -13,9 +13,9 @@ Usage
   (a project with a single Story file gets Story/story.pxindex, with that story as its first scene).
   fonts: gives every supported language its own font (Noto Sans TC, SC, JP or KR) in Content/Fonts and
   first in its fontChain; run it after adding a language.
-  platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
+  platform: installs other platforms' runtimes (@prisx/prismatix-native-<platform> at exactly this CLI's
   version) into .prismatix/platforms/ for pack --platform; --check lists what the project can pack for.
-  web-player: adds @prismatix/web-player at exactly this CLI's version with the project's package
+  web-player: adds @prisx/prismatix-web-player at exactly this CLI's version with the project's package
   manager, for pack --target web; --check only reports whether it is there.
   Both take the package from, in order: --from (its npm pack tarball, or a folder holding it; for
   platform also a runtime folder or .tar.gz), else a tarball beside those the project's package.json
@@ -28,7 +28,7 @@ Subcommands
   scene <id>              Add a scene to every locale and the story index
   fonts                   Give every language of the project its own font
   platform [platform...]  Install another desktop platform's runtime for pack --platform
-  web-player              Add @prismatix/web-player for pack --target web
+  web-player              Add @prisx/prismatix-web-player for pack --target web
 
 Options
   -p, --project <dir>         The project folder (default: the current folder)

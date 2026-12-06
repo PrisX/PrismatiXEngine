@@ -7,7 +7,7 @@ import {dirname, join, resolve} from "node:path";
 import {spawn, spawnSync} from "node:child_process";
 import {gunzipSync, gzipSync} from "node:zlib";
 import test from "node:test";
-import {decodeRuntimeIr} from "@prismatix/authoring-sdk";
+import {decodeRuntimeIr} from "@prisx/prismatix-authoring-sdk";
 
 import {buildProject} from "../src/project/build.js";
 import {createStarter} from "../src/starter.js";
@@ -308,8 +308,8 @@ test("create --empty starts without the sample character, backgrounds or story",
   try {
     await createStarter(root, {name: "Blank", locale: "zh-TW", empty: true, install: async (directory) => {
       await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-      await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+      await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
     }});
     const project = join(root, "prismatix.json");
     const validated = run(["validate", project]);
@@ -340,8 +340,8 @@ test("create starts with the PrismatiX splash, a short TSX screen the author can
   try {
     await createStarter(root, {name: "Splash", locale: "zh-TW", empty: true, width: 1920, height: 1080, install: async (directory) => {
       await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-      await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+      await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
     }});
     const project = join(root, "prismatix.json");
     type Manifest = {uiEntryPoints: Record<string, string>; settings?: Record<string, unknown>};
@@ -381,8 +381,8 @@ test("a project without storyIndex builds the scenes `add scene` lists in Story/
   try {
     await createStarter(root, {name: "Scenes", locale: "zh-TW", empty: true, install: async (directory) => {
       await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-      await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+      await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
     }});
     const project = join(root, "prismatix.json");
     assert.equal((JSON.parse(await readFile(project, "utf8")) as {storyIndex?: string}).storyIndex, undefined);
@@ -410,8 +410,8 @@ test("a project without gameCatalog builds the conventional Content/game.pxgame"
   try {
     await createStarter(root, {name: "Catalog", locale: "zh-TW", empty: true, install: async (directory) => {
       await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-      await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+      await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
     }});
     const project = join(root, "prismatix.json");
     assert.equal((JSON.parse(await readFile(project, "utf8")) as {gameCatalog?: string}).gameCatalog, undefined);
@@ -436,8 +436,8 @@ test("create scaffolds a canonical playable starter without author-supplied UUID
   const root = join(parent, "hello-game");
   await createStarter(root, {name: "Hello Game", locale: "zh-TW", install: async (directory) => {
     await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-    await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-    await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+    await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+    await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
   }}); // Actual CLI/npm installation is covered by phase1-clean-install.
 
   const project = join(root, "prismatix.json");
@@ -1588,7 +1588,7 @@ test("TSX UI authoring lowers to canonical JSON and never enters the Runtime art
     name: "Panel", source: "Content/UI/Panel.jsx"}];
   await write(value.project, JSON.stringify(project));
   await write(join(value.root, "Content/UI/components/MenuButton.tsx"), `
-    import {Button} from "@prismatix/authoring-sdk";
+    import {Button} from "@prisx/prismatix-authoring-sdk";
 
     export function MenuButton({label, action}: {label: string; action: string}) {
       return <Button name={label} action={action}
@@ -1596,7 +1596,7 @@ test("TSX UI authoring lowers to canonical JSON and never enters the Runtime art
     }
   `);
   await write(join(value.root, "Content/UI/Title.tsx"), `
-    import {Scene, Text, VBox} from "@prismatix/authoring-sdk";
+    import {Scene, Text, VBox} from "@prisx/prismatix-authoring-sdk";
     import {MenuButton} from "./components/MenuButton.tsx";
 
     export default (
@@ -1609,7 +1609,7 @@ test("TSX UI authoring lowers to canonical JSON and never enters the Runtime art
     );
   `);
   await write(join(value.root, "Content/UI/Panel.jsx"), `
-    import {Component, Text, VBox} from "@prismatix/authoring-sdk";
+    import {Component, Text, VBox} from "@prisx/prismatix-authoring-sdk";
     export default (
       <Component id="12121212-1212-4212-8212-121212121212"
         name="Panel" width={400} height={240}>
@@ -1654,14 +1654,14 @@ test("a TSX screen compiles again only when a module it read or an import it res
   project.uiEntryPoints.title = "Content/UI/Title.tsx";
   await write(value.project, JSON.stringify(project));
   const button = (name: string) => `
-    import {Button} from "@prismatix/authoring-sdk";
+    import {Button} from "@prisx/prismatix-authoring-sdk";
     export function MenuButton({action}: {action: string}) {
       return <Button name="${name}" action={action}>Start</Button>;
     }
   `;
   await write(join(value.root, "Content/UI/components/MenuButton.tsx"), button("FromTsx"));
   await write(join(value.root, "Content/UI/Title.tsx"), `
-    import {Scene, VBox} from "@prismatix/authoring-sdk";
+    import {Scene, VBox} from "@prisx/prismatix-authoring-sdk";
     import {MenuButton} from "./components/MenuButton";
     export default (
       <Scene name="Cached Title" width={1280} height={720}>
@@ -1711,14 +1711,14 @@ test("ui compile prints the canonical document, element spans, identity seeds an
     project.uiComponents = [{id: "12121212-1212-4212-8212-121212121212",
       name: "Panel", source: "Content/UI/Panel.jsx"}];
     await write(value.project, JSON.stringify(project));
-    const button =`import {Button} from "@prismatix/authoring-sdk";
+    const button =`import {Button} from "@prisx/prismatix-authoring-sdk";
 
 export function MenuButton({label, action}: {label: string; action: string}) {
   return <Button name={label} action={action}>{label}</Button>;
 }
 `;
     await write(join(value.root, "Content/UI/components/MenuButton.tsx"), button);
-    const source = `import {Scene, Text, VBox} from "@prismatix/authoring-sdk";
+    const source = `import {Scene, Text, VBox} from "@prisx/prismatix-authoring-sdk";
 import {MenuButton} from "./components/MenuButton.tsx";
 
 export default (
@@ -1734,7 +1734,7 @@ export default (
 `;
     const titlePath = join(value.root, "Content/UI/Title.tsx");
     await write(titlePath, source);
-    await write(join(value.root, "Content/UI/Panel.jsx"), `import {Component, Text, VBox} from "@prismatix/authoring-sdk";
+    await write(join(value.root, "Content/UI/Panel.jsx"), `import {Component, Text, VBox} from "@prisx/prismatix-authoring-sdk";
 export default (
   <Component id="12121212-1212-4212-8212-121212121212" name="Panel" width={400} height={240}>
     <VBox name="PanelRoot"><Text name="Caption">Panel</Text></VBox>
@@ -1823,7 +1823,7 @@ test("validate locates a missing TSX image at its authored JSX value", async () 
     };
     project.uiEntryPoints.title = "Content/UI/Title.tsx";
     await write(value.project, JSON.stringify(project));
-    const source = `import {Image, Scene, VBox} from "@prismatix/authoring-sdk";
+    const source = `import {Image, Scene, VBox} from "@prisx/prismatix-authoring-sdk";
 export default <Scene name="Title" width={1280} height={720}>
   <VBox name="Root"><Image name="Missing" path="Assets/UI/missing.png" /></VBox>
 </Scene>;
@@ -1856,13 +1856,13 @@ test("validate locates TSX resource errors at imported component JSX values", as
     project.uiEntryPoints.title = "Content/UI/Title.tsx";
     await write(value.project, JSON.stringify(project));
     await write(join(value.root, "Content/UI/Title.tsx"),
-      `import {Scene, VBox} from "@prismatix/authoring-sdk";
+      `import {Scene, VBox} from "@prisx/prismatix-authoring-sdk";
 import {MissingImage} from "./components/MissingImage.tsx";
 export default <Scene name="Title" width={1280} height={720}>
   <VBox name="Root"><MissingImage /></VBox>
 </Scene>;
 `);
-    const component = `import {Image} from "@prismatix/authoring-sdk";
+    const component = `import {Image} from "@prisx/prismatix-authoring-sdk";
 export function MissingImage() {
   return <Image name="Missing" path="Assets/UI/component-missing.png" />;
 }
@@ -1894,7 +1894,7 @@ test("validate locates resource errors inside a static JSX prop spread", async (
     };
     project.uiEntryPoints.title = "Content/UI/Title.tsx";
     await write(value.project, JSON.stringify(project));
-    const source = `import {Image, Scene, VBox} from "@prismatix/authoring-sdk";
+    const source = `import {Image, Scene, VBox} from "@prisx/prismatix-authoring-sdk";
 export default <Scene name="Title" width={1280} height={720}>
   <VBox name="Root"><Image {...{name: "Missing", path: "Assets/UI/spread-missing.png"}} /></VBox>
 </Scene>;
@@ -1926,7 +1926,7 @@ test("validate locates a cross-layer TSX binding error at its JSX value", async 
     project.uiEntryPoints.title = "Content/UI/Title.tsx";
     project.settings = {"player.uiData": {screen: {title: "Ready"}}};
     await write(value.project, JSON.stringify(project));
-    const source = `import {Scene, Text, VBox} from "@prismatix/authoring-sdk";
+    const source = `import {Scene, Text, VBox} from "@prisx/prismatix-authoring-sdk";
 export default <Scene name="Title" width={1280} height={720}>
   <VBox name="Root"><Text name="Bad" bind={{text: "screen.missing"}} /></VBox>
 </Scene>;
@@ -1958,7 +1958,7 @@ test("validate locates a lowered TSX layout error at its JSX value", async () =>
     };
     project.uiEntryPoints.title = "Content/UI/Title.tsx";
     await write(value.project, JSON.stringify(project));
-    const source = `import {Image, Scene, VBox} from "@prismatix/authoring-sdk";
+    const source = `import {Image, Scene, VBox} from "@prisx/prismatix-authoring-sdk";
 export default <Scene name="Title" width={1280} height={720}>
   <VBox name="Root"><Image name="BadSize" width={-1} /></VBox>
 </Scene>;
@@ -2020,7 +2020,7 @@ test("validate reports semantic TypeScript prop errors before JSX evaluation", a
   project.uiEntryPoints.title = "Content/UI/Invalid.tsx";
   await write(value.project, JSON.stringify(project));
   await write(join(value.root, "Content/UI/Invalid.tsx"), `
-    import {Scene, Text, VBox} from "@prismatix/authoring-sdk";
+    import {Scene, Text, VBox} from "@prisx/prismatix-authoring-sdk";
     export default (
       <Scene name="Invalid" width={1280} height={720}>
         <VBox name="Root"><Text name="Bad" width="very wide">Bad</Text></VBox>
@@ -2042,7 +2042,7 @@ test("typed image and button props reject invalid author values before native UI
   project.uiEntryPoints.title = "Content/UI/InvalidProps.tsx";
   await write(value.project, JSON.stringify(project));
   await write(join(value.root, "Content/UI/InvalidProps.tsx"), `
-    import {Image, Scene, TextureButton, VBox} from "@prismatix/authoring-sdk";
+    import {Image, Scene, TextureButton, VBox} from "@prisx/prismatix-authoring-sdk";
     export default (
       <Scene name="Invalid" width={1280} height={720}>
         <VBox name="Root">
@@ -2069,7 +2069,7 @@ test("pack invokes the native file-based request protocol", async () => {
   await write(value.project, JSON.stringify(authorProject));
   await write(join(value.root, "Extras/illustration.bin"), "author media");
   await write(join(value.root, "Content/UI/Title.tsx"), `
-    import {Scene, Text, VBox} from "@prismatix/authoring-sdk";
+    import {Scene, Text, VBox} from "@prisx/prismatix-authoring-sdk";
     console.log("PXCLI_TEST_AUTHORING_EVALUATED");
     export default (
       <Scene name="Title" width={1280} height={720}>
@@ -2505,8 +2505,8 @@ test("the Starter sample (Studio's default new project) validates and builds", a
       ["backlog", "hud", "load", "save", "settings", "splash", "title"]);
     const pinned = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {devDependencies: Record<string, string>};
     const version = (JSON.parse(await readFile("package.json", "utf8")) as {version: string}).version;
-    assert.deepEqual(pinned.devDependencies, {"@prismatix/cli": version, "@prismatix/authoring-sdk": version,
-      "@prismatix/runtime": version});
+    assert.deepEqual(pinned.devDependencies, {"@prisx/prismatix-cli": version, "@prisx/prismatix-authoring-sdk": version,
+      "@prisx/prismatix-runtime": version});
     const story = await readFile(join(root, "Story/main.pxstory"), "utf8");
     assert.match(story, /^\[bg street duration=1s\]$/mu);
     assert.match(story, /^\[show shirone normal left\]$[\s\S]*^\[show koharu normal right\]$/mu);
@@ -2555,8 +2555,8 @@ test("distribution.linkMedia hard-links project media into the artifact", async 
   try {
     await createStarter(root, {name: "Linked", install: async (directory) => {
       await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-      await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+      await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
     }});
     const projectPath = join(root, "prismatix.json");
     const manifest = JSON.parse(await readFile(projectPath, "utf8")) as Record<string, unknown>;
@@ -2577,8 +2577,8 @@ test("distribution.transcode stores smaller media under the same paths and cache
   try {
     await createStarter(root, {name: "Small", install: async (directory) => {
       await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-      await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+      await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
     }});
     const tools = join(parent, "tools");
     const packager = join(tools, "mock-packager.mjs");
@@ -2708,8 +2708,8 @@ test("pack --target android stages the Gradle template and collects the APK and 
     const root = join(parent, "game");
     await createStarter(root, {name: "Android Sample", install: async (directory) => {
       await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-      await symlink(resolve("."), join(directory, "node_modules", "@prismatix", "cli"), "junction");
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+      await symlink(resolve("."), join(directory, "node_modules", "@prisx", "prismatix-cli"), "junction");
     }});
     const projectPath = join(root, "prismatix.json");
     const manifest = JSON.parse(await readFile(projectPath, "utf8")) as Record<string, unknown>;

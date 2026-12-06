@@ -61,7 +61,7 @@ const noDelegateAtStart = parseNoDelegate(process.env.PRISMATIX_NO_DELEGATE);
 
 /**
  * `PRISMATIX_NO_DELEGATE`: this CLI runs every command itself. It never
- * hands a command to the project's pinned `node_modules/@prismatix/cli` and
+ * hands a command to the project's pinned `node_modules/@prisx/prismatix-cli` and
  * never creates or follows the `link:`/`file:` junction a project's
  * package.json names. A host such as PrismatiX Studio sets it so a project it
  * trusts builds with the host's own engine. It is not a sandbox: a project's
@@ -92,14 +92,14 @@ export async function pinnedCli(root: string): Promise<PinnedCli | undefined> {
   const manifestPath = join(root, "package.json");
   if (!await regularFile(manifestPath)) return undefined;
   const manifest = await readManifest(manifestPath);
-  const pinned = object(manifest?.devDependencies)?.["@prismatix/cli"] ?? object(manifest?.dependencies)?.["@prismatix/cli"];
+  const pinned = object(manifest?.devDependencies)?.["@prisx/prismatix-cli"] ?? object(manifest?.dependencies)?.["@prisx/prismatix-cli"];
   if (pinned === undefined) return undefined;
   // MAJOR.MINOR.PATCH, or a pre-release of it such as 0.1.0-rc.1.
   const exactVersion = typeof pinned === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u.test(pinned);
   const localPackage = typeof pinned === "string" && /^(?:file|link):/u.test(pinned);
   if (!exactVersion && !localPackage)
-    throw new Error("Project @prismatix/cli must use an exact version or a local file:/link: dependency, not a range");
-  const localRoot = join(root, "node_modules", "@prismatix", "cli");
+    throw new Error("Project @prisx/prismatix-cli must use an exact version or a local file:/link: dependency, not a range");
+  const localRoot = join(root, "node_modules", "@prisx", "prismatix-cli");
   const entry = join(localRoot, "dist", "src", "cli.js");
   // pnpm projects restore from pnpm-lock.yaml, npm projects from package-lock.json.
   const restore = await regularFile(join(root, "pnpm-lock.yaml")) ? "pnpm install --frozen-lockfile" : "npm ci";

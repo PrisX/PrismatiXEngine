@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
 
-import {normalizeProject} from "@prismatix/authoring-sdk";
+import {normalizeProject} from "@prisx/prismatix-authoring-sdk";
 
 import {addCharacter, addScene} from "../src/scaffold.js";
 

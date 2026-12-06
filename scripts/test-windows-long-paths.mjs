@@ -110,10 +110,10 @@ try {
   const project = join(deepen(scratch, 120, "project"), "game");
   await createStarter(project, {name: "Long paths", id: "long-paths",
     toolSource: "checkout", install: async (directory) => {
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
       for (const [module, path] of [["cli", "packages/cli"], ["authoring-sdk", "packages/authoring-sdk"],
         ["runtime", "runtime-sdk"]])
-        await symlink(join(repositoryRoot, ...path.split("/")), join(directory, "node_modules", "@prismatix", module),
+        await symlink(join(repositoryRoot, ...path.split("/")), join(directory, "node_modules", "@prisx", `prismatix-${module}`),
           "junction");
     }});
   const deepBackgrounds = deepen(join(project, "Assets", "Backgrounds"), 300, "backgrounds");

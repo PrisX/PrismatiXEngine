@@ -8,13 +8,13 @@ importers:
 
   .:
     devDependencies:
-      '@prismatix/authoring-sdk':
+      '@prisx/prismatix-authoring-sdk':
         specifier: workspace:*
         version: link:packages/authoring-sdk
-      '@prismatix/cli':
+      '@prisx/prismatix-cli':
         specifier: workspace:*
         version: link:packages/cli
-      '@prismatix/runtime':
+      '@prisx/prismatix-runtime':
         specifier: workspace:*
         version: link:runtime-sdk
       '@types/node':
@@ -32,10 +32,10 @@ importers:
 
   packages/cli:
     dependencies:
-      '@prismatix/authoring-sdk':
+      '@prisx/prismatix-authoring-sdk':
         specifier: 0.1.0-rc.1
         version: link:../authoring-sdk
-      '@prismatix/runtime':
+      '@prisx/prismatix-runtime':
         specifier: 0.1.0-rc.1
         version: link:../../runtime-sdk
       esbuild:
@@ -51,7 +51,7 @@ importers:
 
   packages/vscode-pxstory:
     devDependencies:
-      '@prismatix/authoring-sdk':
+      '@prisx/prismatix-authoring-sdk':
         specifier: 0.1.0-rc.1
         version: link:../authoring-sdk
       '@types/vscode':

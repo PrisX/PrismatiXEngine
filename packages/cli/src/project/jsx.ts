@@ -5,7 +5,7 @@ import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, isAbsolute, join, relative} from "node:path";
 import {fileURLToPath} from "node:url";
-import {type AuthoringDiagnostic, type SourceSpan, type UiDocumentIdentity, type UiNodeIdentity} from "@prismatix/authoring-sdk";
+import {type AuthoringDiagnostic, type SourceSpan, type UiDocumentIdentity, type UiNodeIdentity} from "@prisx/prismatix-authoring-sdk";
 import type * as TS from "typescript-compiler";
 import {diagnostic} from "../cli/diagnostics.js";
 import type {JsxUiCache, JsxUiCacheEntry, ResolutionProbe} from "../jsx-ui-cache.js";
@@ -238,18 +238,18 @@ export function canonicalUiPath(path: string, kind: "scene" | "component"): stri
     kind === "scene" ? ".pxui" : ".pxuicomponent");
 }
 
-export function sdkModuleUrl(specifier: "@prismatix/authoring-sdk" |
-  "@prismatix/authoring-sdk/jsx-runtime" |
-  "@prismatix/authoring-sdk/jsx-dev-runtime"): string {
+export function sdkModuleUrl(specifier: "@prisx/prismatix-authoring-sdk" |
+  "@prisx/prismatix-authoring-sdk/jsx-runtime" |
+  "@prisx/prismatix-authoring-sdk/jsx-dev-runtime"): string {
   return import.meta.resolve(specifier);
 }
 
 export type SdkModuleSpecifier = Parameters<typeof sdkModuleUrl>[0];
 
 export function isSdkModuleSpecifier(value: string): value is SdkModuleSpecifier {
-  return value === "@prismatix/authoring-sdk" ||
-    value === "@prismatix/authoring-sdk/jsx-runtime" ||
-    value === "@prismatix/authoring-sdk/jsx-dev-runtime";
+  return value === "@prisx/prismatix-authoring-sdk" ||
+    value === "@prisx/prismatix-authoring-sdk/jsx-runtime" ||
+    value === "@prisx/prismatix-authoring-sdk/jsx-dev-runtime";
 }
 
 export function sdkDeclarationPath(specifier: SdkModuleSpecifier): string {
@@ -261,9 +261,9 @@ export function sdkDeclarationPath(specifier: SdkModuleSpecifier): string {
  * CLI's own location (import.meta.resolve), never from the project.
  */
 export const sdkSpecifiers = [
-  "@prismatix/authoring-sdk",
-  "@prismatix/authoring-sdk/jsx-runtime",
-  "@prismatix/authoring-sdk/jsx-dev-runtime",
+  "@prisx/prismatix-authoring-sdk",
+  "@prisx/prismatix-authoring-sdk/jsx-runtime",
+  "@prisx/prismatix-authoring-sdk/jsx-dev-runtime",
 ] as const;
 
 export function rewriteSdkImports(output: string): string {
@@ -306,7 +306,7 @@ export function jsxCompilerOptions(): TS.CompilerOptions {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     jsx: ts.JsxEmit.ReactJSX,
-    jsxImportSource: "@prismatix/authoring-sdk",
+    jsxImportSource: "@prisx/prismatix-authoring-sdk",
     strict: true,
     noEmit: true,
     allowJs: true,
@@ -419,7 +419,7 @@ export async function emitJsxProgram(root: string, sourcePath: string, value: Js
         module: ts.ModuleKind.ESNext,
         moduleResolution: ts.ModuleResolutionKind.Bundler,
         jsx: ts.JsxEmit.ReactJSXDev,
-        jsxImportSource: "@prismatix/authoring-sdk",
+        jsxImportSource: "@prisx/prismatix-authoring-sdk",
         isolatedModules: true,
         verbatimModuleSyntax: true,
       },
@@ -449,10 +449,10 @@ export async function emitJsxProgram(root: string, sourcePath: string, value: Js
       .map((imported) => imported.fileName).filter((specifier) => !allowed.has(specifier));
     if (stray.length > 0) {
       throw new JsxAuthoringFailure(stray.map((specifier) => ({
-        ...diagnostic("PXCLIJSX1004", "A screen may import only @prismatix/authoring-sdk and the project's own modules",
+        ...diagnostic("PXCLIJSX1004", "A screen may import only @prisx/prismatix-authoring-sdk and the project's own modules",
           projectSourcePath(root, source.fileName) ?? source.fileName),
         details: `It imports ${specifier}`,
-        hint: "Import from @prismatix/authoring-sdk (or its jsx-runtime) and from relative paths to .ts/.tsx/.js/.jsx " +
+        hint: "Import from @prisx/prismatix-authoring-sdk (or its jsx-runtime) and from relative paths to .ts/.tsx/.js/.jsx " +
           "files in the project; other packages, node: modules and URLs are not available to screens.",
       })));
     }

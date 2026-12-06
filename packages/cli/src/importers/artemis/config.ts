@@ -1,6 +1,6 @@
 import {readFile} from "node:fs/promises";
 
-import {storyAssetRootsError, type StoryAssetRoots} from "@prismatix/authoring-sdk";
+import {storyAssetRootsError, type StoryAssetRoots} from "@prisx/prismatix-authoring-sdk";
 
 /**
  * `artemis-import.json`: everything about one Artemis game that the generic

@@ -131,7 +131,7 @@ struct AffineTransform2D {
     float ty = 0.0f;
 };
 
-// Layer-1 extension drawing (@prismatix/runtime/raw). The same calls work on
+// Layer-1 extension drawing (@prisx/prismatix-runtime/raw). The same calls work on
 // every SDL renderer the Player uses (Direct3D, Metal, OpenGL, the WebGL2 Web
 // Player and SDL_GPU on WebGPU), because they reduce to SDL geometry,
 // streaming textures and texture render targets.

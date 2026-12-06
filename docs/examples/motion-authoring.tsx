@@ -1,5 +1,5 @@
 import {Motion, Scene, compileJsxUi, inlineMotion, serializeMotion}
-  from "@prismatix/authoring-sdk";
+  from "@prisx/prismatix-authoring-sdk";
 
 const authored = serializeMotion({
   id: "logo-reveal", canvas: {width: 1280, height: 720}, duration: 1,

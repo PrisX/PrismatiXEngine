@@ -130,7 +130,7 @@ export interface Vec2Value {
  * and types the handler's arguments without hand-written generics:
  *
  * ```ts
- * declare module "@prismatix/runtime" {
+ * declare module "@prisx/prismatix-runtime" {
  *   interface ExtensionCommandDeclarations {
  *     "game.raise": {readonly args: {readonly amount: number}; readonly await: false;
  *       readonly rollback: "boundary"};
@@ -1053,7 +1053,7 @@ void engineBindingCoverage;
 declare global {
   // These globals are installed by the native/wasm JavaScriptHost before an
   // extension entry script is evaluated. `px` is an alias of `Engine`.
-  // The sandbox `console` is declared by "@prismatix/runtime/sandbox".
+  // The sandbox `console` is declared by "@prisx/prismatix-runtime/sandbox".
   var Engine: PrismatiXEngine;
   var px: PrismatiXEngine;
   var DisplayMode: DisplayModeTable;

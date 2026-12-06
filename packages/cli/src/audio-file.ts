@@ -2,7 +2,7 @@
 // reader (the Player's rules) without loading the whole file.
 import {open} from "node:fs/promises";
 
-import {readAudioLoopPoints, type AudioLoopPoints, type AuthoredAudioLoop} from "@prismatix/authoring-sdk";
+import {readAudioLoopPoints, type AudioLoopPoints, type AuthoredAudioLoop} from "@prisx/prismatix-authoring-sdk";
 
 export async function readFileLoopPoints(path: string, authored: AuthoredAudioLoop = {}): Promise<AudioLoopPoints> {
   const file = await open(path, "r");

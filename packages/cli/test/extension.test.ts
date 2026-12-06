@@ -7,7 +7,7 @@ import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import test from "node:test";
 
-import {ENGINE_HOST_BINDINGS} from "@prismatix/runtime";
+import {ENGINE_HOST_BINDINGS} from "@prisx/prismatix-runtime";
 
 import {buildTypeScriptExtensions, extensionRemapper, remapExtensionStack} from "../src/extension-build.js";
 import {PlayerOutput, type ExtensionLogRecord} from "../src/player-output.js";
@@ -61,7 +61,7 @@ test("extension create scaffolds a typed TypeScript extension and registers it",
     assert.deepEqual((manifest.commands as {id: string}[]).map((command) => command.id), ["fxKit.greet", "other.shout"]);
     assert.deepEqual((manifest.actions as {id: string}[]).map((action) => action.id), ["fxKit.open"]);
     const entry = await readFile(join(root, result.entry), "utf8");
-    assert.match(entry, /import \{createPrismatiXContext, defineAction, defineCommand\} from "@prismatix\/runtime";/u);
+    assert.match(entry, /import \{createPrismatiXContext, defineAction, defineCommand\} from "@prisx\/prismatix-runtime";/u);
     assert.match(entry, /defineCommand\("fxKit\.greet", \(\) => \{/u);
     assert.match(entry, /defineAction\("fxKit\.open", \(_args, context\) => \{/u);
     // The project text keeps its own layout; only the registration is added.
@@ -141,7 +141,7 @@ test("an extension's imports cannot read a file outside the project through a li
     for (const [importLine, use] of [["import {secret} from \"./linked/secret\";", "secret"],
       ["// @ts-expect-error -- untyped\nimport {far} from \"far-away\";", "far"]] as const) {
       await write(join(directory, "main.ts"), [
-        "import {createPrismatiXContext} from \"@prismatix/runtime\";", importLine,
+        "import {createPrismatiXContext} from \"@prisx/prismatix-runtime\";", importLine,
         "const ctx = createPrismatiXContext();", `ctx.variables.set("x", ${use});`, ""].join("\n"));
       const result = await buildTypeScriptExtensions(root, manifest, {cache: false});
       assert.equal(result.builds["Content/Extensions/fx-kit/fx-kit.pxextension"], undefined, importLine);
@@ -172,7 +172,7 @@ test("build bundles a TypeScript extension into deterministic JavaScript the Pla
     await write(join(root, "node_modules/tiny-case/package.json"), JSON.stringify({name: "tiny-case", version: "1.0.0", main: "index.js"}));
     await write(join(root, "node_modules/tiny-case/index.js"), "exports.upper = (value) => String(value).toUpperCase();\n");
     await write(join(directory, "main.ts"), [
-      "import {createPrismatiXContext, defineCommand} from \"@prismatix/runtime\";",
+      "import {createPrismatiXContext, defineCommand} from \"@prisx/prismatix-runtime\";",
       "import {greeting} from \"./lib/format\";",
       "// @ts-expect-error -- an untyped CommonJS package still bundles",
       "import {upper} from \"tiny-case\";",
@@ -185,7 +185,7 @@ test("build bundles a TypeScript extension into deterministic JavaScript the Pla
     const built = run(["build", root, "--artifact-only", "--output", output]);
     assert.equal(built.status, 0, built.stderr);
     const bundle = await readFile(join(output, "Content/Extensions/fx-kit/main.js"), "utf8");
-    assert.match(bundle, /RegisterCommand/u, "the @prismatix/runtime facade is inside the bundle");
+    assert.match(bundle, /RegisterCommand/u, "the @prisx/prismatix-runtime facade is inside the bundle");
     assert.match(bundle, /Hello, \$\{name\}/u);
     assert.match(bundle, /toUpperCase/u);
     assert.doesNotMatch(bundle, /^\s*import\s/mu, "no import is left for the Player to resolve");
@@ -250,7 +250,7 @@ test("validate reports TypeScript errors as located warnings and sandbox misuse"
   try {
     await createExtension(root, "fx-kit", {commands: ["greet"]});
     await write(join(root, "Content/Extensions/fx-kit/main.ts"), [
-      "import {defineCommand} from \"@prismatix/runtime\";",
+      "import {defineCommand} from \"@prisx/prismatix-runtime\";",
       "defineCommand(\"fxKit.greet\", ({name}) => {",
       "  const count: number = \"three\";",
       "  console.log(name, count, Date.now(), Math.random());",
@@ -296,7 +296,7 @@ test("a Node.js import or a syntax error stops the build with the source positio
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
-test("every Engine binding of the native JavaScriptHost is typed by @prismatix/runtime", (context) => {
+test("every Engine binding of the native JavaScriptHost is typed by @prisx/prismatix-runtime", (context) => {
   const source = fileURLToPath(new URL("../../../../PrismatiXEngine/Engine/Script/JavaScriptHostBindings.cpp", import.meta.url));
   if (!existsSync(source)) { context.skip("engine sources are not beside this package"); return; }
   const text = readFileSync(source, "utf8");
@@ -308,9 +308,9 @@ test("every Engine binding of the native JavaScriptHost is typed by @prismatix/r
   assert.ok(native.size > 100, "the binding list was not found in JavaScriptHostBindings.cpp");
   const typed: readonly string[] = ENGINE_HOST_BINDINGS;
   assert.deepEqual([...native].filter((name) => !typed.includes(name)), [],
-    "native Engine bindings missing from @prismatix/runtime");
+    "native Engine bindings missing from @prisx/prismatix-runtime");
   assert.deepEqual(typed.filter((name) => !native.has(name)), [],
-    "@prismatix/runtime declares Engine bindings the native host does not install");
+    "@prisx/prismatix-runtime declares Engine bindings the native host does not install");
 });
 
 test("validate warns when code uses a host capability the manifest does not declare", async () => {
@@ -318,7 +318,7 @@ test("validate warns when code uses a host capability the manifest does not decl
   try {
     await createExtension(root, "fx-kit", {commands: ["greet"]});
     await write(join(root, "Content/Extensions/fx-kit/main.ts"), [
-      "import {createPrismatiXContext, defineAction, defineCommand} from \"@prismatix/runtime\";",
+      "import {createPrismatiXContext, defineAction, defineCommand} from \"@prisx/prismatix-runtime\";",
       "const ctx = createPrismatiXContext();",
       "const saved = ctx.state.define(\"fx.saved\", {initial: 0});",
       "defineCommand(\"fxKit.greet\", () => { ctx.audio.playSE(\"a.ogg\"); Engine.Save(1); saved.set(1); });",

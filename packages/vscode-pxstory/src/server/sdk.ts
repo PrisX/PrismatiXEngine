@@ -2,7 +2,7 @@ import {readFile, realpath} from "node:fs/promises";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 
-import * as bundledSdk from "@prismatix/authoring-sdk";
+import * as bundledSdk from "@prisx/prismatix-authoring-sdk";
 
 export type Sdk = typeof bundledSdk;
 
@@ -33,7 +33,7 @@ function usable(module: Record<string, unknown>): module is Record<string, unkno
 }
 
 async function projectSdkEntry(root: string): Promise<{url: string; version?: string} | undefined> {
-  const packageRoot = join(root, "node_modules", "@prismatix", "authoring-sdk");
+  const packageRoot = join(root, "node_modules", "@prisx", "prismatix-authoring-sdk");
   let manifest: {version?: unknown; main?: unknown; exports?: unknown};
   try {
     manifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8")) as typeof manifest;

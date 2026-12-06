@@ -10,7 +10,7 @@ const expected = cliReference();
 if (process.argv.includes("--check")) {
   const actual = (await readFile(target, "utf8").catch(() => "")).replaceAll("\r\n", "\n");
   if (actual !== expected) {
-    console.error(`${target} is stale; run pnpm --filter @prismatix/cli run docs`);
+    console.error(`${target} is stale; run pnpm --filter @prisx/prismatix-cli run docs`);
     process.exitCode = 1;
   }
 } else {

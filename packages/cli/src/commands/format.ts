@@ -3,7 +3,7 @@
 // .pxids.json sidecars and the compiled game stay as they are.
 import {lstat, readdir} from "node:fs/promises";
 import {extname, join, relative} from "node:path";
-import {formatStory} from "@prismatix/authoring-sdk";
+import {formatStory} from "@prisx/prismatix-authoring-sdk";
 import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
 import {machineOutput, writeStdout, writeStderr, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";

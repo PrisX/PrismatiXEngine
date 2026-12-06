@@ -1,11 +1,11 @@
 // Stages and packs the public npm packages exactly as they are published:
 //
-//   @prismatix/native-<platform>-<arch>  one platform's native runtime bundle
+//   @prisx/prismatix-native-<platform>-<arch>  one platform's native runtime bundle
 //                                        (Player, Packager, Preview Host,
 //                                        notices) with os/cpu fields
-//   @prismatix/web-player                the experimental Web Player (both
+//   @prisx/prismatix-web-player                the experimental Web Player (both
 //                                        renderers); installed on demand
-//   @prismatix/authoring-sdk, @prismatix/runtime, @prismatix/cli
+//   @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime, @prisx/prismatix-cli
 //                                        each package's `files` plus package.json
 //
 // The CLI lists every native package as an exact-version optionalDependency
@@ -28,9 +28,9 @@ export const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "
 
 /** The packages whose package.json lives in this repository, in publish order. */
 export const publicPackages = [
-  {name: "@prismatix/authoring-sdk", root: join(repositoryRoot, "packages", "authoring-sdk")},
-  {name: "@prismatix/runtime", root: join(repositoryRoot, "runtime-sdk")},
-  {name: "@prismatix/cli", root: join(repositoryRoot, "packages", "cli")},
+  {name: "@prisx/prismatix-authoring-sdk", root: join(repositoryRoot, "packages", "authoring-sdk")},
+  {name: "@prisx/prismatix-runtime", root: join(repositoryRoot, "runtime-sdk")},
+  {name: "@prisx/prismatix-cli", root: join(repositoryRoot, "packages", "cli")},
 ];
 
 /**
@@ -47,10 +47,10 @@ export const releasePlatforms = [
   {id: "darwin-arm64", label: "macOS Apple silicon", os: "darwin", cpu: "arm64", triple: "aarch64-apple-darwin", executableSuffix: ""},
 ];
 
-/** `@prismatix/native-<platform>-<arch>`: "native" so it never reads as a build of the `@prismatix/runtime` SDK. */
-export const nativePackageName = (platformId) => `@prismatix/native-${platformId}`;
-export const webPlayerPackageName = "@prismatix/web-player";
-/** The npm pack file name of a package: `@prismatix/cli` 0.1.0 is prismatix-cli-0.1.0.tgz. */
+/** `@prisx/prismatix-native-<platform>-<arch>`: "native" so it never reads as a build of the `@prisx/prismatix-runtime` SDK. */
+export const nativePackageName = (platformId) => `@prisx/prismatix-native-${platformId}`;
+export const webPlayerPackageName = "@prisx/prismatix-web-player";
+/** The npm pack file name of a package: `@prisx/prismatix-cli` 0.1.0 is prisx-prismatix-cli-0.1.0.tgz. */
 export const tarballName = (name, version) => `${name.slice(1).replace("/", "-")}-${version}.tgz`;
 
 /** Every package name of a release in publish order: each only depends on the ones before it. */
@@ -124,7 +124,7 @@ export async function checkRuntimeBundle(runtimeRoot, platformId, version) {
   return manifest;
 }
 
-/** The Web Player renderers the @prismatix/web-player package carries. */
+/** The Web Player renderers the @prisx/prismatix-web-player package carries. */
 export const webPlayerRenderers = ["webgl2", "webgpu"];
 
 /**
@@ -212,7 +212,7 @@ export function nativePackageManifest(platformId, version, entries) {
   return {
     name: nativePackageName(platformId), version,
     description: `The PrismatiX native runtime for ${platform.label}: the Player, Packager and Preview Host that ` +
-      "@prismatix/cli runs. @prismatix/cli installs it; do not depend on it directly.",
+      "@prisx/prismatix-cli runs. @prisx/prismatix-cli installs it; do not depend on it directly.",
     keywords: ["prismatix", "visual-novel", "runtime", platform.os, platform.cpu],
     ...packageMetadata, license: bundledLicense, repository: repository("packages/cli"),
     os: [platform.os], cpu: [platform.cpu], ...(platform.libc ? {libc: [platform.libc]} : {}),
@@ -229,15 +229,15 @@ function nativeReadme(platformId, version) {
     "",
     `The native [PrismatiX](https://github.com/PrisX/PrismatiXEngine) runtime for ${platform.label}: the`,
     "Player, Packager and Preview Host that",
-    "[`@prismatix/cli`](https://www.npmjs.com/package/@prismatix/cli) runs to preview, build and pack a game.",
+    "[`@prisx/prismatix-cli`](https://www.npmjs.com/package/@prisx/prismatix-cli) runs to preview, build and pack a game.",
     "",
-    "You do not install this package yourself. `@prismatix/cli` lists the native",
+    "You do not install this package yourself. `@prisx/prismatix-cli` lists the native",
     "package of every supported platform as an optional dependency of exactly its",
     "own version, and npm and pnpm install only the one for your operating system",
     "and processor. If `prismatix` says this package is missing, reinstall",
-    "`@prismatix/cli` without `--no-optional` or `--omit=optional`.",
+    "`@prisx/prismatix-cli` without `--no-optional` or `--omit=optional`.",
     "",
-    `This is version ${version}; it only works with \`@prismatix/cli@${version}\`.`,
+    `This is version ${version}; it only works with \`@prisx/prismatix-cli@${version}\`.`,
     "",
     "## License",
     "",
@@ -263,18 +263,18 @@ export function webPlayerPackageManifest(version, entries) {
 
 function webPlayerReadme(version) {
   return [
-    "# @prismatix/web-player",
+    "# @prisx/prismatix-web-player",
     "",
     "The experimental [PrismatiX](https://github.com/PrisX/PrismatiXEngine) Web Player:",
     "the C++ Player built for WebAssembly, with a WebGL2 and a WebGPU renderer.",
     "`prismatix pack --target web` exports a game with it.",
     "",
-    "It is not part of `@prismatix/cli`. Add it to a project that exports for the",
-    "web, at exactly the version of the project's `@prismatix/cli`:",
+    "It is not part of `@prisx/prismatix-cli`. Add it to a project that exports for the",
+    "web, at exactly the version of the project's `@prisx/prismatix-cli`:",
     "",
     "```bash",
-    `pnpm add -D @prismatix/web-player@${version}`,
-    `# npm: npm install -D --save-exact @prismatix/web-player@${version}`,
+    `pnpm add -D @prisx/prismatix-web-player@${version}`,
+    `# npm: npm install -D --save-exact @prisx/prismatix-web-player@${version}`,
     "```",
     "",
     "See [Web export](https://github.com/PrisX/PrismatiXEngine/blob/master/docs/web-export.md).",
@@ -355,7 +355,7 @@ export async function packPublicPackages(packDirectory, runtimes, environment = 
       assert.ok(await exists(join(root, path)), `${name} lists ${path} in files but it does not exist (build first)`);
       await cp(join(root, path), join(stage, path), {recursive: true});
     }
-    if (name === "@prismatix/cli") {
+    if (name === "@prisx/prismatix-cli") {
       assert.equal(manifest.optionalDependencies, undefined,
         "packages/cli/package.json must not list optionalDependencies; release-packages.mjs adds the native packages");
       manifest.optionalDependencies = cliOptionalDependencies(manifest.version);
@@ -375,9 +375,9 @@ export function checkPackedContents(name, files, manifest) {
   assert.ok(!files.some((path) => /(^|\/)(src|test)\/.*\.ts$/u.test(path) && !path.endsWith(".d.ts")),
     `${name} tarball contains TypeScript sources`);
   if (manifest !== undefined) assert.equal(manifest.name, name);
-  if (name === "@prismatix/authoring-sdk") assert.ok(has("dist/src/index.js"), `${name} tarball has no dist/src/index.js`);
-  if (name === "@prismatix/runtime") assert.ok(has("dist/src/index.js") && has("sandbox.d.ts"), `${name} tarball is incomplete`);
-  if (name === "@prismatix/cli") {
+  if (name === "@prisx/prismatix-authoring-sdk") assert.ok(has("dist/src/index.js"), `${name} tarball has no dist/src/index.js`);
+  if (name === "@prisx/prismatix-runtime") assert.ok(has("dist/src/index.js") && has("sandbox.d.ts"), `${name} tarball is incomplete`);
+  if (name === "@prisx/prismatix-cli") {
     assert.ok(has("dist/src/cli.js"), `${name} tarball has no dist/src/cli.js`);
     assert.ok(has("templates/minimal/package.json"), `${name} tarball has no starter template`);
     assert.ok(has("templates/minimal/Content/Fonts/OFL-1.1.txt"), `${name} tarball has no starter font licence`);

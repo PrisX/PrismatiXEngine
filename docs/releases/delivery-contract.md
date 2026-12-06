@@ -12,8 +12,8 @@ console targets are not supported by this release.
 
 After 0.1.0 (unreleased): Windows arm64 and Linux arm64 (glibc) runtimes are
 built, tested and clean-install accepted natively on GitHub's Arm64 runners
-and published as `@prismatix/native-win32-arm64` and
-`@prismatix/native-linux-arm64`; they have not been exercised on desktop
+and published as `@prisx/prismatix-native-win32-arm64` and
+`@prisx/prismatix-native-linux-arm64`; they have not been exercised on desktop
 machines. musl Linux has no runtime. iOS is experimental: the
 `ios-simulator-arm64` Player is built and the Starter sample reaches its
 title screen in the iOS Simulator in CI; device runs, App Store submission,
@@ -43,12 +43,12 @@ its signing credentials; a game's executable is signed by its maker with
 ## Release contents
 
 The author-facing CLI tarball carries no native runtime. Each platform's runtime
-is its own package, `@prismatix/native-<platform>-<architecture>` (the runtime
+is its own package, `@prisx/prismatix-native-<platform>-<architecture>` (the runtime
 bundle at the package root, with `os`/`cpu` fields), which the CLI lists as an
 exact-version optional dependency and resolves from its installation. A
 generated manifest is not proof of inclusion: inspect and install the actual
 candidate tarballs and check that the author's machine got its native package.
-The Web Player is the separate `@prismatix/web-player` package, installed into
+The Web Player is the separate `@prisx/prismatix-web-player` package, installed into
 a project on demand at the CLI's exact version. Create
 prepares and locks the local toolchain automatically. No packages were publicly
 published by this audit.

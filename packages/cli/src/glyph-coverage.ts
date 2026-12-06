@@ -4,7 +4,7 @@
 // Chinese font is a typical case.
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
-import type {AuthoringDiagnostic, BuildArtifact} from "@prismatix/authoring-sdk";
+import type {AuthoringDiagnostic, BuildArtifact} from "@prisx/prismatix-authoring-sdk";
 import {stockFontFolder, stockFontFor} from "./locale-fonts.js";
 
 /** Sorted, merged [first, last] code point ranges a font maps to glyphs. */

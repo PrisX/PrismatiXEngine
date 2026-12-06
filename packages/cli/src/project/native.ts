@@ -2,7 +2,7 @@
 import {spawn} from "node:child_process";
 import {existsSync} from "node:fs";
 import {extname, join} from "node:path";
-import type {AuthoringDiagnostic} from "@prismatix/authoring-sdk";
+import type {AuthoringDiagnostic} from "@prisx/prismatix-authoring-sdk";
 import {diagnostic, progress} from "../cli/diagnostics.js";
 import {currentDirectory, machineOutput, onStop, writeStderr, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import {findProgram, isBareProgramName, neutralWorkingFolder} from "../program-path.js";

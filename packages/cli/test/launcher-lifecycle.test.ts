@@ -31,15 +31,15 @@ for (const mode of ["ipc-stop", "launcher-crash"] as const) {
     let cleanupProcess: () => Promise<void> = async () => {};
     // Windows can keep the folder busy for a moment after the killed processes end.
     t.after(async () => { await cleanupProcess(); await rm(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}); });
-    const local = join(root, "node_modules", "@prismatix", "cli");
+    const local = join(root, "node_modules", "@prisx", "prismatix-cli");
     await mkdir(join(root, "Story"), {recursive: true});
     await mkdir(join(root, ".prismatix"));
     await writeFile(join(root, "Story", "main.pxstory"), "Lifecycle fixture.\n[end]\n");
-    await writeFile(join(root, "package.json"), JSON.stringify({devDependencies: {"@prismatix/cli": "0.1.0"}}));
+    await writeFile(join(root, "package.json"), JSON.stringify({devDependencies: {"@prisx/prismatix-cli": "0.1.0"}}));
     await cp(dirname(entry), join(local, "dist", "src"), {recursive: true});
     await writeFile(join(local, "package.json"), JSON.stringify({type: "module", version: "0.1.0"}));
-    await symlink(dirname(dirname(dirname(fileURLToPath(import.meta.resolve("@prismatix/authoring-sdk"))))),
-      join(root, "node_modules", "@prismatix", "authoring-sdk"), process.platform === "win32" ? "junction" : "dir");
+    await symlink(dirname(dirname(dirname(fileURLToPath(import.meta.resolve("@prisx/prismatix-authoring-sdk"))))),
+      join(root, "node_modules", "@prisx", "prismatix-authoring-sdk"), process.platform === "win32" ? "junction" : "dir");
     await symlink(dirname(require.resolve("typescript-compiler/package.json")),
       join(root, "node_modules", "typescript-compiler"), process.platform === "win32" ? "junction" : "dir");
     const host = join(root, "host.mjs"), log = join(root, ".prismatix", "host-events.jsonl");

@@ -1,6 +1,6 @@
 // Ambient globals of the PrismatiX extension sandbox (QuickJS in the native
 // Player and the WASM Preview). An extension's tsconfig lists this file with
-// "types": ["@prismatix/runtime/sandbox"]; `prismatix validate` checks
+// "types": ["@prisx/prismatix-runtime/sandbox"]; `prismatix validate` checks
 // extension TypeScript against it.
 //
 // Besides the ECMAScript standard library, the sandbox has `Engine`, its alias

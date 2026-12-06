@@ -3,7 +3,7 @@ import {spawn} from "node:child_process";
 import {mkdir, readFile, readdir, rename, rm, stat, writeFile} from "node:fs/promises";
 import {extname, join} from "node:path";
 
-import type {ProjectTranscode} from "@prismatix/authoring-sdk";
+import type {ProjectTranscode} from "@prisx/prismatix-authoring-sdk";
 
 import {readFileLoopPoints} from "./audio-file.js";
 import {fingerprintFile} from "./output-safety.js";

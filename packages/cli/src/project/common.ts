@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {closeSync, fstatSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, statSync} from "node:fs";
 import {readdir} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
-import {readBoundedUtf8File} from "@prismatix/authoring-sdk";
+import {readBoundedUtf8File} from "@prisx/prismatix-authoring-sdk";
 import {resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 

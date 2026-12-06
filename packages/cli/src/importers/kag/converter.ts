@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 
-import {isStoryName, type StoryAssetCategory} from "@prismatix/authoring-sdk";
+import {isStoryName, type StoryAssetCategory} from "@prisx/prismatix-authoring-sdk";
 
 import {assignmentLine, ExpressionError, ExpressionWriter, parseForeignAssignment, parseForeignExpression, storyNameSpelling,
   type ExpressionNode, type ForeignAssignment, type NameMapper, type VariableTable} from "../foreign/expression.js";

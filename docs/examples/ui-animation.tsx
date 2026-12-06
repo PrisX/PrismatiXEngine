@@ -1,7 +1,7 @@
 // The examples of docs/ui-animation.md, compiled. `pnpm run docs:test` runs it.
 import {
   Button, Group, Scene, Text, actions, compileJsxUi, fadeIn, fadeOut, fire, goTo, pulse, slideIn, stateMachine, wait,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 const intro = stateMachine({
   initial: "in",

@@ -203,7 +203,7 @@ export function builtinScreenTsx(route: string, document: Json, width: number, h
   if (roots.length !== 1) throw new Error(`Built-in ${route} screen must have one root`);
   const body = render(roots[0]!, 2, true);
   const imports = [...used].sort().join(", ");
-  return `import {${imports}} from "@prismatix/authoring-sdk";
+  return `import {${imports}} from "@prisx/prismatix-authoring-sdk";
 
 // Ejected from the stock Player's built-in "${route}" screen (designed at
 // ${designWidth}x${designHeight}, scaled to this project). The Player finds controls by

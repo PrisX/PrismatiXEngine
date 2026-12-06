@@ -113,7 +113,7 @@ async function cliCheck(root: string | undefined): Promise<DoctorCheck> {
     const pinned = await pinnedCli(root);
     if (pinned === undefined)
       return check("cli", "PrismatiX CLI", "warn", `${cliVersion} (${location}); the project pins no CLI`, {data,
-        fix: `Pin it so everyone builds with the same tools: pnpm add -D @prismatix/cli@${cliVersion}`});
+        fix: `Pin it so everyone builds with the same tools: pnpm add -D @prisx/prismatix-cli@${cliVersion}`});
     data.pinned = pinned.pinned;
     data.pinnedEntry = pinned.entry;
     data.loadedFrom = pinned.isSelf ? "project" : "global";

@@ -1,6 +1,6 @@
 # Command line reference
 
-<!-- Generated from packages/cli/src/cli/spec.ts by `pnpm --filter @prismatix/cli run docs`; do not edit by hand. -->
+<!-- Generated from packages/cli/src/cli/spec.ts by `pnpm --filter @prisx/prismatix-cli run docs`; do not edit by hand. -->
 
 `prismatix <command> --help` (or `prismatix help <command>`) prints the same information in the terminal.
 [Getting started](getting-started.md) walks through the usual commands in order.
@@ -222,9 +222,9 @@ character has no sprite. scene: writes the scene for every locale and lists it i
 (a project with a single Story file gets Story/story.pxindex, with that story as its first scene).
 fonts: gives every supported language its own font (Noto Sans TC, SC, JP or KR) in Content/Fonts and
 first in its fontChain; run it after adding a language.
-platform: installs other platforms' runtimes (@prismatix/native-<platform> at exactly this CLI's
+platform: installs other platforms' runtimes (@prisx/prismatix-native-<platform> at exactly this CLI's
 version) into .prismatix/platforms/ for pack --platform; --check lists what the project can pack for.
-web-player: adds @prismatix/web-player at exactly this CLI's version with the project's package
+web-player: adds @prisx/prismatix-web-player at exactly this CLI's version with the project's package
 manager, for pack --target web; --check only reports whether it is there.
 Both take the package from, in order: --from (its npm pack tarball, or a folder holding it; for
 platform also a runtime folder or .tar.gz), else a tarball beside those the project's package.json
@@ -239,7 +239,7 @@ in vendor/prismatix/). PRISMATIX_NPM_REGISTRY and PRISMATIX_RELEASE_BASE replace
 | `scene <id>` | Add a scene to every locale and the story index |
 | `fonts` | Give every language of the project its own font |
 | `platform [platform...]` | Install another desktop platform's runtime for pack --platform |
-| `web-player` | Add @prismatix/web-player for pack --target web |
+| `web-player` | Add @prisx/prismatix-web-player for pack --target web |
 
 | Option | Description |
 | --- | --- |
@@ -536,7 +536,7 @@ prismatix test [journey...] [options]
 
 Journeys are tests/journeys/*.ts|.js|.mjs of the project (all of them when none is named), or
 paths. Each exports `default async function (px, context)`; px is the PrismatixTestClient that
-`import type {PrismatixTestClient} from "@prismatix/cli/test"` describes:
+`import type {PrismatixTestClient} from "@prisx/prismatix-cli/test"` describes:
   await px.click("Start"); await px.waitFor({route: "hud", idle: true});
   await px.jump("01_scene:label"); await px.choose(0); await px.screenshot("choice.png");
 The Player must be PrismatiXPlayerQA: pack with --player <build>/PrismatiXPlayerQA.exe. By default
@@ -726,7 +726,7 @@ JAVA_HOME (JDK 17+), Gradle 8.9+ and an Android SDK with platform 35 (ANDROID_HO
 --target ios (experimental, on a Mac with Xcode) makes <name>.app from the prebuilt iOS Player
 (--ios-player), and <name>.ipa for devices, signed with distribution.signing.ios when set.
 --target web exports the WASM Player (webgl2 by default, or webgpu) with the project's
-@prismatix/web-player (prismatix add web-player) unless --web-player names another. Experimental.
+@prisx/prismatix-web-player (prismatix add web-player) unless --web-player names another. Experimental.
 
 With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
 Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
@@ -916,7 +916,7 @@ prismatix extension list [--project <dir>]
 create writes <dir>/<id>.pxextension and its entry script (default dir Content/Extensions/<id>) and
 registers the manifest in the project's `extensions`; it never overwrites a file. TypeScript (the
 default) also writes tsconfig.json and prismatix-extension.d.ts, which types each handler's arguments
-from the manifest. Builds bundle main.ts with its imports ("@prismatix/runtime", relative files,
+from the manifest. Builds bundle main.ts with its imports ("@prisx/prismatix-runtime", relative files,
 pure-JavaScript npm packages) into main.js and report TypeScript errors as PXCLIEXT2001 warnings.
 A command or Action id without a dot gets the extension's namespace (`--command greet` in `my-fx`
 declares myFx.greet). <extension> is an extension id or its manifest path. add-command/add-action

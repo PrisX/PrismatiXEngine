@@ -1,15 +1,15 @@
-# @prismatix/runtime
+# @prisx/prismatix-runtime
 
 TypeScript declarations and a thin ergonomic facade for PrismatiX JavaScript extensions.
 
 The shipped game still runs the native C++ Runtime with its embedded JavaScript engine. This package is authoring/build-time tooling only; it does not add Node.js or a browser runtime to the Player.
 
 Projects created with `prismatix create` already depend on it, pinned to the
-same exact version as `@prismatix/cli` (`pnpm add -D @prismatix/runtime` adds it
+same exact version as `@prisx/prismatix-cli` (`pnpm add -D @prisx/prismatix-runtime` adds it
 to an older project).
 
 ```ts
-import {createPrismatiXContext, defineCommand} from "@prismatix/runtime";
+import {createPrismatiXContext, defineCommand} from "@prisx/prismatix-runtime";
 
 const ctx = createPrismatiXContext();
 
@@ -20,7 +20,7 @@ defineCommand("game.raiseAffection", async ({amount}) => {
 });
 ```
 
-For code that prefers the host API directly, importing the package's types also declares the existing `Engine`, `px`, and `DisplayMode` globals; `"types": ["@prismatix/runtime/sandbox"]` in a tsconfig adds the sandbox `console`.
+For code that prefers the host API directly, importing the package's types also declares the existing `Engine`, `px`, and `DisplayMode` globals; `"types": ["@prisx/prismatix-runtime/sandbox"]` in a tsconfig adds the sandbox `console`.
 
 ## TypeScript extensions
 
@@ -34,9 +34,9 @@ It writes `Content/Extensions/my-fx/`: the manifest `my-fx.pxextension` (`"entry
 
 Every command that builds the game (`validate`, `build`, `pack`, `run --dev` and so Studio's Play button, `test`, the web and Android exports) bundles a `.ts` entry with esbuild into one ES module beside it (`main.ts` -> `main.js`) and publishes that, with the manifest's `entry` pointing at it. The Player never sees TypeScript. The bundle contains:
 
-- `@prismatix/runtime` (this facade; a few KB);
+- `@prisx/prismatix-runtime` (this facade; a few KB);
 - relative imports (`./lib/util` or `./lib/util.ts`) inside the project;
-- pure-JavaScript npm packages from the project's `node_modules`, inlined. A Node.js built-in (`fs`, `node:path`, ...) or `@prismatix/authoring-sdk` is a build error (`PXCLIEXT1001`), as is a syntax error or an unresolved import. A package that calls `Date`, timers, `fetch` or `Math.random` bundles but fails in the sandbox, so prefer small, pure ones.
+- pure-JavaScript npm packages from the project's `node_modules`, inlined. A Node.js built-in (`fs`, `node:path`, ...) or `@prisx/prismatix-authoring-sdk` is a build error (`PXCLIEXT1001`), as is a syntax error or an unresolved import. A package that calls `Date`, timers, `fetch` or `Math.random` bundles but fails in the sandbox, so prefer small, pure ones.
 
 Output is deterministic (no machine paths) and cached in `.prismatix/cache/extensions` by the content hash of every input. Each build also type-checks the extension against this package, the sandbox globals (ES2023, no DOM or Node.js) and its manifest. Type errors are warnings (`PXCLIEXT2001`, with the `.ts` file and line), so a quick experiment still plays; using `Date`, `eval`, `Function` or `Math.random` is warning `PXCLIEXT2002`. `prismatix test` and `prismatix run` (so Studio's 試玩) map Player log positions in a bundle back to the `.ts` line through the cached source map.
 
@@ -64,18 +64,18 @@ Parameter types map to `boolean`, `number` (integer/number), `string` (a string 
 - `ctx.events.on(name, handler)` returns a function that removes the listener from the Player (it is not called again, not even later in the event being delivered); `once` delivers one event and then removes itself, and so do `ctx.frame.onUpdate`, `ctx.animation.onMarker` and the `observe*` functions. `ctx.events.listenerCount(name?)` counts this extension's live listeners. A listener added while an event is delivered first hears the next one. Listeners are not saved: a load or rollback keeps the listeners that exist; the Player releases all of an extension's listeners when it reloads the extension or shuts down. On the raw host, `Engine.on` returns the listener id that `Engine.off(id)` removes. Built-in events are typed: `engine.ready`, `engine.shutdown`, `frame.update` (`delta` seconds as a string; `ctx.frame.onUpdate` gives a number), `scenario.started`, `save.loaded`, `save.written` and `timeline.marker`.
 - `ctx.state.define(id, {initial, version, migrate})` returns a saved, rollback-aware value (`get`, `set`, `update`, `reset`) built on the state providers below. It needs the `persistence` capability.
 - `ctx.log.info/warn/error` write to the Player log, like the sandbox `console`.
-- The Player refuses a call whose capability the manifest's `capabilities` do not list: `ui` for `defineAction` and `ctx.ui` routes, `audio`, `video`, `animation`, `persistence` for `ctx.saves` and `ctx.state`, `render` for retained `ctx.renderer.upsert/remove/clear`, `input` for `ctx.input.actionPressed/actionDown`, `raw.mesh`/`raw.texture`/`raw.target` for `@prismatix/runtime/raw`, `native` for `@prismatix/runtime/native`, and `runtime` for the rest. Builds warn about a call the manifest does not cover (`PXCLIEXT2004`).
+- The Player refuses a call whose capability the manifest's `capabilities` do not list: `ui` for `defineAction` and `ctx.ui` routes, `audio`, `video`, `animation`, `persistence` for `ctx.saves` and `ctx.state`, `render` for retained `ctx.renderer.upsert/remove/clear`, `input` for `ctx.input.actionPressed/actionDown`, `raw.mesh`/`raw.texture`/`raw.target` for `@prisx/prismatix-runtime/raw`, `native` for `@prisx/prismatix-runtime/native`, and `runtime` for the rest. Builds warn about a call the manifest does not cover (`PXCLIEXT2004`).
 
 ### Random numbers, binary resources and text
 
-`Math.random` and `Date` are disabled in the sandbox. `ctx.random` (`next`, `int`, `range`, `chance`, `pick`, `shuffle`) draws from a generator that belongs to the extension, is seeded by the engine for each new session and is saved with the game, so after a load or rollback the same numbers follow; draws inside a command or Action are journaled like other engine operations. `ctx.assets.readBytes(path)` returns a packaged file's bytes as a `Uint8Array` (at most 64 MiB). `@prismatix/runtime/text` has the helpers the sandbox lacks: `encodeUtf8`/`decodeUtf8`, `toBase64`/`fromBase64` (standard or URL-safe) and `toHex`/`fromHex`; they need no capability.
+`Math.random` and `Date` are disabled in the sandbox. `ctx.random` (`next`, `int`, `range`, `chance`, `pick`, `shuffle`) draws from a generator that belongs to the extension, is seeded by the engine for each new session and is saved with the game, so after a load or rollback the same numbers follow; draws inside a command or Action are journaled like other engine operations. `ctx.assets.readBytes(path)` returns a packaged file's bytes as a `Uint8Array` (at most 64 MiB). `@prisx/prismatix-runtime/text` has the helpers the sandbox lacks: `encodeUtf8`/`decodeUtf8`, `toBase64`/`fromBase64` (standard or URL-safe) and `toHex`/`fromHex`; they need no capability.
 
-### Lower layers: `@prismatix/runtime/raw` and `@prismatix/runtime/native`
+### Lower layers: `@prisx/prismatix-runtime/raw` and `@prisx/prismatix-runtime/native`
 
 Two separate entries sit beside the facade ([docs/native-extensions.md](../docs/native-extensions.md)):
 
-- `@prismatix/runtime/raw` (experimental, every platform): `createPrismatiXRaw()` builds meshes from `Float32Array` vertices and `Uint16Array`/`Uint32Array` indices with blend modes and masks (one mesh or a united list, optionally inverted), writes pixels into textures and draws into render targets. `mesh.geometry(vertices, indices)` and `raw.upload([...])` send vertices and indices together, a whole batch of meshes as one upload. A screen mesh's `effect: {id, parameters, progress, seed}` draws it through a packaged node `.pxeffect` on the GPU (a render target shown through an outline or dissolve, say), with the same named values as `ctx.stage.nodeEffect`; without the GPU-effects tier it draws plain and counts in `stats().skippedEffects`. It is presentation only (never saved or rolled back) and has per-frame vertex and upload budgets.
-- `@prismatix/runtime/native` (desktop): `createPrismatiXNative()` calls the named services of the extension's signed C library with bytes in and bytes out (`request`, `requestText`, `requestJson`, `onMessage`). The Web Player loads no libraries, so there `has()` is false.
+- `@prisx/prismatix-runtime/raw` (experimental, every platform): `createPrismatiXRaw()` builds meshes from `Float32Array` vertices and `Uint16Array`/`Uint32Array` indices with blend modes and masks (one mesh or a united list, optionally inverted), writes pixels into textures and draws into render targets. `mesh.geometry(vertices, indices)` and `raw.upload([...])` send vertices and indices together, a whole batch of meshes as one upload. A screen mesh's `effect: {id, parameters, progress, seed}` draws it through a packaged node `.pxeffect` on the GPU (a render target shown through an outline or dissolve, say), with the same named values as `ctx.stage.nodeEffect`; without the GPU-effects tier it draws plain and counts in `stats().skippedEffects`. It is presentation only (never saved or rolled back) and has per-frame vertex and upload budgets.
+- `@prisx/prismatix-runtime/native` (desktop): `createPrismatiXNative()` calls the named services of the extension's signed C library with bytes in and bytes out (`request`, `requestText`, `requestJson`, `onMessage`). The Web Player loads no libraries, so there `has()` is false.
 - Player log lines and errors that name a bundle position (`main.js:12:5`) are shown at the TypeScript line by `prismatix test` and while `prismatix run` plays the game. With `--json`, `run` writes each extension log line (an error with its stack, a warning, `ctx.log`/`console` output) as a `run.extension` record whose `span` is the `.ts` file, line and column of the first authored frame; Studio's 試玩 console and its problems list show them there.
 
 ### Cancellation
@@ -96,7 +96,7 @@ A command or Action that is waiting is cancelled when:
 Cancelling one handler runs, in order and synchronously: the signal's `onabort` and its `abort` listeners (in the order they were added, each called once; `signal.aborted` is `true` and `signal.reason` is the `AbortError`), then the handler itself: the engine wait it awaits rejects with that `AbortError` (a generator gets it thrown at its `yield`, then `return()` if it yields again), so its `catch` and `finally` blocks run before the Player continues. Any engine wait started while it unwinds (`ctx.time.wait` inside `finally`) throws the same error at once. A handler that lets the `AbortError` escape ends quietly; any other error is reported as usual. A handler that finishes on its own never sees its signal abort.
 
 ```ts
-import {createPrismatiXContext, defineAction, isAbortError} from "@prismatix/runtime";
+import {createPrismatiXContext, defineAction, isAbortError} from "@prisx/prismatix-runtime";
 
 const ctx = createPrismatiXContext();
 
@@ -357,7 +357,7 @@ Custom transitions are declarative. The factory runs once and receives opaque sy
 import {
   createPrismatiXContext,
   defineScreenTransition,
-} from "@prismatix/runtime";
+} from "@prisx/prismatix-runtime";
 
 const ctx = createPrismatiXContext();
 

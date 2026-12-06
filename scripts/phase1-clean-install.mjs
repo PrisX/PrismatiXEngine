@@ -598,7 +598,7 @@ async function main() {
         if (!configuration.mock || name !== hostNativePackage) checkPackedContents(name, files, manifest);
       log("packed candidate npm artifacts with this platform's native package", candidates.map(({tarball}) => basename(tarball)).join(", "));
     } else log("using assembled release tarballs", candidates.map(({tarball}) => basename(tarball)).join(", "));
-    const cliManifest = candidates.find(({manifest}) => manifest.name === "@prismatix/cli").manifest;
+    const cliManifest = candidates.find(({manifest}) => manifest.name === "@prisx/prismatix-cli").manifest;
     assert.ok(cliManifest.optionalDependencies?.[hostNativePackage] === releaseVersion,
       `The CLI does not list ${hostNativePackage}@${releaseVersion} as an optional dependency`);
     // The other platforms' native packages exist on the real registry; here
@@ -612,7 +612,7 @@ async function main() {
     const prefix = join(temporaryRoot, "npm-prefix");
     await Promise.all([home, cache, prefix, installRoot].map((path) => mkdir(path, {recursive: true})));
     const npmrc = join(home, ".npmrc");
-    await writeFile(npmrc, `@prismatix:registry=${registry.url}\nregistry=https://registry.npmjs.org/\naudit=false\nfund=false\n`);
+    await writeFile(npmrc, `@prisx:registry=${registry.url}\nregistry=https://registry.npmjs.org/\naudit=false\nfund=false\n`);
     const usePnpm = configuration.packageManager === "pnpm";
     const pnpmHome = join(temporaryRoot, "pnpm-home");
     if (usePnpm) {
@@ -641,38 +641,38 @@ async function main() {
     let installedPackages;
     if (usePnpm) {
       const pnpmEntry = pnpmInvocation();
-      requireSuccess(await pnpm(["add", "--global", "@prismatix/cli", "--ignore-scripts"],
+      requireSuccess(await pnpm(["add", "--global", "@prisx/prismatix-cli", "--ignore-scripts"],
         {cwd: installRoot, env: toolEnvironment, timeoutMs: 300_000}),
-      `pnpm add --global @prismatix/cli (isolated candidate registry; ${[pnpmEntry.command, ...pnpmEntry.prefix].join(" ")})`);
+      `pnpm add --global @prisx/prismatix-cli (isolated candidate registry; ${[pnpmEntry.command, ...pnpmEntry.prefix].join(" ")})`);
       const globalRoot = requireSuccess(await pnpm(["root", "--global"], {cwd: installRoot, env: toolEnvironment}), "pnpm root --global");
       // pnpm 10 reports the global node_modules itself; newer pnpm reports the
       // global directory whose isolated installs each have their own node_modules.
       const reportedRoot = globalRoot.stdout.trim();
-      const layouts = [join(reportedRoot, "@prismatix")];
+      const layouts = [join(reportedRoot, "@prisx")];
       for (const entry of await readdir(reportedRoot, {withFileTypes: true}).catch(() => []))
-        if (entry.isDirectory()) layouts.push(join(reportedRoot, entry.name, "node_modules", "@prismatix"));
+        if (entry.isDirectory()) layouts.push(join(reportedRoot, entry.name, "node_modules", "@prisx"));
       installedPackages = layouts[0];
       for (const layout of layouts)
-        if (await exists(join(layout, "cli", "dist", "src", "cli.js"))) { installedPackages = layout; break; }
+        if (await exists(join(layout, "prismatix-cli", "dist", "src", "cli.js"))) { installedPackages = layout; break; }
       // Older pnpm links global commands into PNPM_HOME, newer pnpm into PNPM_HOME/bin.
       const shim = process.platform === "win32" ? "prismatix.cmd" : "prismatix";
       assert.ok(await exists(join(pnpmHome, shim)) || await exists(join(pnpmHome, "bin", shim)),
         "pnpm did not create the global command shim");
     } else {
-      requireSuccess(await npm(["install", "-g", "@prismatix/cli", "--ignore-scripts", "--no-audit", "--no-fund"],
-        {cwd: installRoot, env: toolEnvironment, timeoutMs: 180_000}), "npm install -g @prismatix/cli (isolated candidate registry)");
+      requireSuccess(await npm(["install", "-g", "@prisx/prismatix-cli", "--ignore-scripts", "--no-audit", "--no-fund"],
+        {cwd: installRoot, env: toolEnvironment, timeoutMs: 180_000}), "npm install -g @prisx/prismatix-cli (isolated candidate registry)");
       const globalModules = process.platform === "win32" ? join(prefix, "node_modules") : join(prefix, "lib", "node_modules");
-      installedPackages = join(globalModules, "@prismatix");
+      installedPackages = join(globalModules, "@prisx");
       assert.ok(await exists(join(prefix, process.platform === "win32" ? "prismatix.cmd" : "bin/prismatix")), "npm did not create the global command shim");
     }
-    const cli = join(installedPackages, "cli", "dist", "src", "cli.js");
+    const cli = join(installedPackages, "prismatix-cli", "dist", "src", "cli.js");
     assert.ok(await exists(cli), "The global CLI entrypoint is missing");
     if (usePnpm) {
       // pnpm links each package into node_modules from its content-addressed
       // store; check every installed package where it really lives.
       for (const name of await readdir(installedPackages))
         await assertSelfContainedTree(await realpath(join(installedPackages, name)), [repositoryRoot],
-          `Installed candidate package @prismatix/${name}`);
+          `Installed candidate package @prisx/${name}`);
     } else await assertSelfContainedTree(installedPackages, [repositoryRoot], "Installed candidate packages");
     log(`installed global candidate CLI with ${configuration.packageManager}`, usePnpm ? pnpmHome : prefix);
     const globalNative = await installedNativePackage(cli, "The global CLI");
@@ -693,7 +693,7 @@ async function main() {
     assert.ok(await exists(project), "create did not write the minimal prismatix.json manifest");
     assert.ok(await exists(story), "create did not write Story/main.pxstory");
     assert.ok(await exists(join(projectRoot, usePnpm ? "pnpm-lock.yaml" : "package-lock.json")), "create did not install and lock project tooling");
-    const projectCli = join(projectRoot, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
+    const projectCli = join(projectRoot, "node_modules", "@prisx", "prismatix-cli", "dist", "src", "cli.js");
     assert.ok(await exists(projectCli), "create did not prepare pinned project CLI");
     log("created prepared starter", story);
     log(`installed ${hostNativePackage} with the project CLI`, await installedNativePackage(projectCli, "The project CLI"));
@@ -761,11 +761,11 @@ async function main() {
     const consumerRoot = join(temporaryRoot, "sdk-consumer-probe");
     await mkdir(consumerRoot);
     await writeFile(join(consumerRoot, "package.json"), JSON.stringify({private: true, type: "module",
-      dependencies: {"@prismatix/authoring-sdk": releaseVersion, "@prismatix/runtime": releaseVersion}}));
+      dependencies: {"@prisx/prismatix-authoring-sdk": releaseVersion, "@prisx/prismatix-runtime": releaseVersion}}));
     requireSuccess(await npm(["install", "--ignore-scripts", "--no-audit", "--no-fund"],
       {cwd: consumerRoot, env: toolEnvironment, timeoutMs: 180_000}), "isolated SDK consumer install probe");
     const importProbe = requireSuccess(await run(process.execPath, ["--input-type=module", "--eval",
-      "const [a,r]=await Promise.all([import('@prismatix/authoring-sdk'),import('@prismatix/runtime')]);" +
+      "const [a,r]=await Promise.all([import('@prisx/prismatix-authoring-sdk'),import('@prisx/prismatix-runtime')]);" +
       "if(typeof a.compileStory!=='function'||typeof r.createPrismatiXContext!=='function')process.exit(9);"],
     {cwd: consumerRoot, env: toolEnvironment}), "installed package import probe");
     assert.equal(importProbe.stderr, "");

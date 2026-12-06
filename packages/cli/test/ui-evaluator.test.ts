@@ -18,7 +18,7 @@ test("screens compiled one after another in one CLI process share no state", asy
     for (const root of roots) {
       await writeFile(join(root, "prismatix.json"), "{}");
       await mkdir(join(root, "Content", "UI"), {recursive: true});
-      await writeFile(join(root, "Content/UI/Leak.tsx"), `import {Scene, Text} from "@prismatix/authoring-sdk";
+      await writeFile(join(root, "Content/UI/Leak.tsx"), `import {Scene, Text} from "@prisx/prismatix-authoring-sdk";
 const seen = String((globalThis as {leak?: string}).leak ?? "none");
 (globalThis as {leak?: string}).leak = "${root.replaceAll("\\", "/")}";
 export default <Scene name="Leak" width={100} height={100}><Text name={"Seen " + seen}>{seen}</Text></Scene>;
@@ -67,8 +67,8 @@ test("an evaluator whose request is written late still evaluates it", async () =
     await new Promise((accept) => setTimeout(accept, 3000));
     const entry = join(evaluator.folder, "Late.mjs");
     // Emitted modules name the SDK by its file URL, as the CLI writes them.
-    await writeFile(entry, `import {jsx} from ${JSON.stringify(import.meta.resolve("@prismatix/authoring-sdk/jsx-runtime"))};
-import {Scene} from ${JSON.stringify(import.meta.resolve("@prismatix/authoring-sdk"))};
+    await writeFile(entry, `import {jsx} from ${JSON.stringify(import.meta.resolve("@prisx/prismatix-authoring-sdk/jsx-runtime"))};
+import {Scene} from ${JSON.stringify(import.meta.resolve("@prisx/prismatix-authoring-sdk"))};
 export default jsx(Scene, {name: "Late", width: 100, height: 100});
 `);
     const [result] = await evaluator.evaluate([{entry, path: "Content/UI/Late.tsx", kind: "scene", identities: false}]);
@@ -83,7 +83,7 @@ export default jsx(Scene, {name: "Late", width: 100, height: 100});
 async function probeScreen(root: string, body: string): Promise<Record<string, string>> {
   await writeFile(join(root, "prismatix.json"), "{}");
   await mkdir(join(root, "Content", "UI"), {recursive: true});
-  await writeFile(join(root, "Content/UI/Probe.tsx"), `import * as sdk from "@prismatix/authoring-sdk";
+  await writeFile(join(root, "Content/UI/Probe.tsx"), `import * as sdk from "@prisx/prismatix-authoring-sdk";
 const g = globalThis as any;
 const outcome: Record<string, string> = {};
 async function attempt(label: string, run: () => unknown): Promise<void> {

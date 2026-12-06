@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
 
-import {compileStoryProject, type StoryIndexDocument} from "@prismatix/authoring-sdk";
+import {compileStoryProject, type StoryIndexDocument} from "@prisx/prismatix-authoring-sdk";
 
 import {importScreenplay, screenplayProse, screenplayScene, splitScreenplay}
   from "../src/importers/screenplay.js";

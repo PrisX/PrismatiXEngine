@@ -8,7 +8,7 @@
 
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
-import {decodeRuntimeIr, decodeSourceMap} from "@prismatix/authoring-sdk";
+import {decodeRuntimeIr, decodeSourceMap} from "@prisx/prismatix-authoring-sdk";
 
 import {previewChoicePaths, resolvePreviewTarget, type StoryArtifact} from "./preview-target.js";
 

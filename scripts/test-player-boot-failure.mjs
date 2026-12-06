@@ -76,10 +76,10 @@ try {
   // scripts/stage-starter-sample.mjs links them; nothing is downloaded.
   await createStarter(project, {name: "Boot failure", id: "boot-failure", empty: true,
     toolSource: "checkout", install: async (directory) => {
-      await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
+      await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
       for (const [name, path] of [["cli", "packages/cli"], ["authoring-sdk", "packages/authoring-sdk"],
         ["runtime", "runtime-sdk"]])
-        await symlink(join(repositoryRoot, ...path.split("/")), join(directory, "node_modules", "@prismatix", name),
+        await symlink(join(repositoryRoot, ...path.split("/")), join(directory, "node_modules", "@prisx", `prismatix-${name}`),
           "junction");
     }});
   runCli(["extension", "create", "boom", "--project", project]);

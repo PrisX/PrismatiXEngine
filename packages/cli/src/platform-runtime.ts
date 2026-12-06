@@ -1,7 +1,7 @@
 // The native runtimes of other desktop platforms, for packing a game for a
 // platform other than the one the CLI runs on (`pack --platform`).
 //
-// Each platform's runtime is the npm package @prismatix/native-<platform>.
+// Each platform's runtime is the npm package @prisx/prismatix-native-<platform>.
 // Package managers install only the host's (its os/cpu fields), so
 // `prismatix add platform <platform>` finds another platform's package
 // tarball at exactly this CLI's version (package-sources.ts: a tarball beside
@@ -66,7 +66,7 @@ export function parsePlatformList(values: readonly string[]): DesktopPlatform[] 
   return result;
 }
 
-export const nativePackageNameOf = (platform: DesktopPlatform) => `@prismatix/native-${platform}`;
+export const nativePackageNameOf = (platform: DesktopPlatform) => `@prisx/prismatix-native-${platform}`;
 export const addPlatformCommand = (platform: DesktopPlatform) => `prismatix add platform ${platform}`;
 
 const stampFile = "platform.json";
@@ -159,7 +159,7 @@ export interface LocateOptions {
 /**
  * Finds `platform`'s runtime for a project: a developer directory
  * (PRISMATIX_PLATFORM_RUNTIMES/<platform>), the project's `add platform`
- * install, an npm-installed @prismatix/native-<platform> of this version,
+ * install, an npm-installed @prisx/prismatix-native-<platform> of this version,
  * or an engine checkout's out/platforms/<platform>.
  */
 export async function locatePlatformRuntime(projectRoot: string, platform: DesktopPlatform,
@@ -426,7 +426,7 @@ export interface PlatformStatus {
   readonly source?: string;
   readonly directory?: string;
   readonly problem?: string;
-  /** The command that installs it (the host's comes with @prismatix/cli). */
+  /** The command that installs it (the host's comes with @prisx/prismatix-cli). */
   readonly install: string;
 }
 
@@ -439,10 +439,10 @@ export async function platformRuntimeStatus(projectRoot: string, hostRuntime: ()
       try {
         const found = await hostRuntime();
         return {...base, installed: true, source: found.source, directory: dirname(found.path),
-          install: `pnpm add -D @prismatix/cli@${cliRuntimeVersion}`};
+          install: `pnpm add -D @prisx/prismatix-cli@${cliRuntimeVersion}`};
       } catch (error) {
         return {...base, installed: false, problem: error instanceof Error ? error.message : String(error),
-          install: `pnpm add -D @prismatix/cli@${cliRuntimeVersion}`};
+          install: `pnpm add -D @prisx/prismatix-cli@${cliRuntimeVersion}`};
       }
     }
     try {

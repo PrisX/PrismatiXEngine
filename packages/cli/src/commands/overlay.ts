@@ -4,7 +4,7 @@ import {existsSync} from "node:fs";
 import {lstat, mkdtemp, realpath, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {type ProjectDocument, validateDocument} from "@prismatix/authoring-sdk";
+import {type ProjectDocument, validateDocument} from "@prisx/prismatix-authoring-sdk";
 import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
 import {machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";

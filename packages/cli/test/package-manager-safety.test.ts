@@ -81,9 +81,9 @@ test("Web export never runs a shader converter from the project, its Web Player 
   try {
     const project = join(root, "game");
     const exe = process.platform === "win32" ? ".exe" : "";
-    const player = join(project, "node_modules", "@prismatix", "web-player");
+    const player = join(project, "node_modules", "@prisx", "prismatix-web-player");
     await mkdir(join(player, "tools"), {recursive: true});
-    await writeFile(join(player, "package.json"), JSON.stringify({name: "@prismatix/web-player", version: cliVersion}));
+    await writeFile(join(player, "package.json"), JSON.stringify({name: "@prisx/prismatix-web-player", version: cliVersion}));
     await writeFile(join(player, "web-player.json"), "{}");
     await writeFile(join(player, "tools", `naga${exe}`), "not a program");
     const bin = join(project, "node_modules", ".bin");

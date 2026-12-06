@@ -15,7 +15,7 @@ import type {
   StoryAssetRoots,
   StoryIndexDocument,
   StoryProjectCompileContext,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 import {loadSdk, type LoadedSdk, type SdkMode} from "./sdk.js";
 

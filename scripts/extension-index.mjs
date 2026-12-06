@@ -19,7 +19,7 @@
 //   v1/extensions/<owner>/<name>/index.json            (+ icon.png, screenshots/)
 //   v1/extensions/<owner>/<name>/versions/<version>/index.json
 // docs/extensions-sharing.md, "Static index", describes the layout. Needs only
-// @prismatix/authoring-sdk, so an index repository's CI can run it as is.
+// @prisx/prismatix-authoring-sdk, so an index repository's CI can run it as is.
 
 import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {dirname, join, relative, resolve} from "node:path";
@@ -38,7 +38,7 @@ import {
   readExtensionNativePack,
   validateExtensionPackage,
   validateRegistryDocument,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 const usage = "Use node scripts/extension-index.mjs <entries-dir> <out-dir>";
 const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);

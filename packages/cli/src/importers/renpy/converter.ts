@@ -1,7 +1,7 @@
 import {writeFile, mkdir, readFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
-import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
+import type {StoryAssetCategory} from "@prisx/prismatix-authoring-sdk";
 
 import {assignmentLine, convertLiteral, ExpressionError, ExpressionWriter, literalText, parseForeignAssignment, parseForeignExpression,
   safeIdentifier, scopedName, storyNameOf, writtenName, type ExpressionNode, type NameMapper, type VariableTable}

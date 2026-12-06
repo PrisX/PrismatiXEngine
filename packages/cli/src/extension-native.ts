@@ -28,7 +28,7 @@ import {
   type ExtensionNativeLibrary,
   type ExtensionPackageFile,
   type NativeExtensionPlatform,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 import {resolvePath as resolve} from "./cli/io.js";
 
 /**

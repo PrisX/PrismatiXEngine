@@ -4,9 +4,9 @@ name: Release
 # native runtime on each release platform (Windows x64 and Arm64, Linux x64
 # and arm64, macOS Intel and Apple silicon; stripped on Linux and macOS, with
 # the symbols kept as a release asset) and the Web Player (both renderers, on
-# Linux), assembles the npm packages (@prismatix/native-<platform>-<arch> per
-# platform, @prismatix/web-player, @prismatix/authoring-sdk,
-# @prismatix/runtime and @prismatix/cli, whose optionalDependencies name the
+# Linux), assembles the npm packages (@prisx/prismatix-native-<platform>-<arch> per
+# platform, @prisx/prismatix-web-player, @prisx/prismatix-authoring-sdk,
+# @prisx/prismatix-runtime and @prisx/prismatix-cli, whose optionalDependencies name the
 # native packages), re-runs the clean-install author journey from those exact
 # tarballs on each platform, creates a draft GitHub Release with the assets
 # and SHA256SUMS, and then, after approval in the `release` environment,
@@ -223,7 +223,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The experimental Web Player, both renderers: the @prismatix/web-player
+  # The experimental Web Player, both renderers: the @prisx/prismatix-web-player
   # package a project adds when it exports for the web.
   web-player:
     name: Web Player (WebGL2 and WebGPU)
@@ -267,7 +267,7 @@ jobs:
         with:
           name: web-player
           path: out/web-player
-      - name: Pack the native packages, @prismatix/web-player, @prismatix/authoring-sdk, @prismatix/runtime and @prismatix/cli
+      - name: Pack the native packages, @prisx/prismatix-web-player, @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime and @prisx/prismatix-cli
         run: node scripts/assemble-release.mjs assemble --runtimes out/runtime-archives --web-player out/web-player --out out/release
       - name: List the published tarball contents
         run: |
@@ -455,7 +455,7 @@ jobs:
             done < "$RUNNER_TEMP/package-names"
           fi
           # Publish order from release.json: the native packages and the Web
-          # Player first, so @prismatix/cli never names a package that is not
+          # Player first, so @prisx/prismatix-cli never names a package that is not
           # on npm yet.
           node -e 'for (const {name, tarball} of require("./out/release/release.json").npm) console.log(`${name} ${tarball}`)' \
             > "$RUNNER_TEMP/publish-order"

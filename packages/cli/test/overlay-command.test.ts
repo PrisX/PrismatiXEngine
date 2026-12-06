@@ -125,7 +125,7 @@ test("overlay CLI plans an update and optional packs from a published artifact",
     const packagePath = join(starter.root, "package.json");
     const packageManifest = JSON.parse(await readFile(packagePath, "utf8")) as {
       devDependencies?: Record<string, string>};
-    delete packageManifest.devDependencies?.["@prismatix/cli"];
+    delete packageManifest.devDependencies?.["@prisx/prismatix-cli"];
     await writeFile(packagePath, JSON.stringify(packageManifest));
     const artifact = join(root, "artifact");
     const built = spawnSync(process.execPath,
@@ -225,7 +225,7 @@ test("native CLI builds cumulative updates and optional packs from artifacts", {
     const packagePath = join(starter.root, "package.json");
     const packageManifest = JSON.parse(await readFile(packagePath, "utf8")) as {
       devDependencies?: Record<string, string>};
-    delete packageManifest.devDependencies?.["@prismatix/cli"];
+    delete packageManifest.devDependencies?.["@prisx/prismatix-cli"];
     await writeFile(packagePath, JSON.stringify(packageManifest));
     const run = (args: string[]): Record<string, unknown> => {
       const result = spawnSync(process.execPath, [cli, ...args, "--json"], {

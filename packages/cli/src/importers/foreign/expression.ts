@@ -12,7 +12,7 @@
  * (VariableTable.note*), a second emits with the types that settled.
  */
 
-import {isStoryName, isStoryVariableName} from "@prismatix/authoring-sdk";
+import {isStoryName, isStoryVariableName} from "@prisx/prismatix-authoring-sdk";
 
 export type Dialect = "tjs" | "python";
 export type ValueType = "boolean" | "integer" | "number" | "string";

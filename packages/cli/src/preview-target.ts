@@ -1,4 +1,4 @@
-import type {BuildArtifact} from "@prismatix/authoring-sdk";
+import type {BuildArtifact} from "@prisx/prismatix-authoring-sdk";
 
 /**
  * Resolves `prismatix dev --at` to the Runtime IR operation Preview seeks to.

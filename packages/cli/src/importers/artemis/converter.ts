@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
-import type {ImportedStoryLine, StoryAssetIndex, StoryAssetRoots} from "@prismatix/authoring-sdk";
+import type {ImportedStoryLine, StoryAssetIndex, StoryAssetRoots} from "@prisx/prismatix-authoring-sdk";
 
 import {cropImage, decodePng, encodePng, readImageHeader, thumbnailImage} from "../images.js";
 import {storyToken, StoryForms} from "../story-forms.js";

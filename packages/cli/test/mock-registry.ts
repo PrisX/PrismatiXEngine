@@ -13,7 +13,7 @@ import {
   validateExtensionPackage,
   validateRegistryDocument,
   type RegistryVersion,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 /** The publish token the stand-in accepts. */
 export const registryToken = "secret-token";

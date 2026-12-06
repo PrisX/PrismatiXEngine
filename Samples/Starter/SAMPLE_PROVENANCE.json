@@ -69,19 +69,19 @@
     },
     {
       "path": "Content/UI/Backlog.tsx",
-      "sha256": "82b25c04cbf84e85ec9b1b72587f53bf5a99ce0021e223a389af0af2ea909ebf",
+      "sha256": "455731c16bfa8a2284af62b1aba13feee9be507892ca88c500e5ec6ff8e91532",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
     {
       "path": "Content/UI/HUD.tsx",
-      "sha256": "a275a906d5e65254d2eed27b82988048173a4ad3a369b154a9705666b688f9ff",
+      "sha256": "49153702a9f54d63354f7067af9975981c75425e359150fde423413fae2fd026",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
     {
       "path": "Content/UI/Load.tsx",
-      "sha256": "34d8d2e45f12d5043af2892b5271e556e0d8578810aa2088bbd20f59d38b04d1",
+      "sha256": "9a77e10dfb0d8cb4737819f2594599b503c0320b3d12c485c8b5041b1222c3d3",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -100,31 +100,31 @@
     },
     {
       "path": "Content/UI/Save.tsx",
-      "sha256": "4e50548227abe8579f3f664c60334b6e89cfb12983e67454d2f67744c0d847f5",
+      "sha256": "b120524ba4d4b9c5a1c9e069db161fd1305e4309f3a60f08386e0815dbc8f4a9",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
     {
       "path": "Content/UI/Settings.tsx",
-      "sha256": "5f43d39f7fd5c43db3447474bf86a6ac72c505abc5b32d7e7b820d0394f8eaf0",
+      "sha256": "a66fc03ccc3808aebdc50e7d30f42c61795aa8567af5f8c4b6ba5de2ba8558be",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
     {
       "path": "Content/UI/Splash.tsx",
-      "sha256": "aae416bae8308a801f42802715bcd5df94028a7808110e1a40a22cdf57ea5879",
+      "sha256": "274c8e849399bca7d57db45526ca5fc461c91d596d2dc51425d0b6dfb9b9004b",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
     {
       "path": "Content/UI/Title.tsx",
-      "sha256": "907d38b7288cd2651739c71242122197f837b87dbe62b1480aef759e9043a4e1",
+      "sha256": "ef4cb536c0f9ed46d0558e323f1953a3a94d56a8e6ee91f66bda8215fed16c0c",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
     {
       "path": "README.md",
-      "sha256": "047a3e07289579ad8e8258bd9c96a361fe90d528713ac4258efb901b68bd6c0f",
+      "sha256": "28cc977926e65ea5e532c25eec669471696989b0de4c5e15d1f72d990d4d827d",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -142,7 +142,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "c3aef6e058b1931324661d2f85aa0eea75ff01d5ea938940e9d7286bad33f894",
+      "sha256": "c955adbb17a22288f38dba383839b99c12f34dd151ee5c526a73d06dab045245",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -154,7 +154,7 @@
     },
     {
       "path": "tsconfig.json",
-      "sha256": "9e096ca6307cfea2b4b9c590aa59f41929f1bfff0e15a47c61f66acbdc9c0254",
+      "sha256": "b3751812a2362fc9167da66d578cc0952ae5a49f7298fd02478ebbcdfaf56e5f",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     }

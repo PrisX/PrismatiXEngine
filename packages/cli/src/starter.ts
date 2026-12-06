@@ -3,7 +3,8 @@ import {randomUUID} from "node:crypto";
 import {copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, stat, symlink, unlink, writeFile} from "node:fs/promises";
 import {basename, dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
-import {externalizeStoryIds, serializeStoryIdentityMap} from "@prismatix/authoring-sdk";
+import {externalizeStoryIds, serializeStoryIdentityMap} from "@prisx/prismatix-authoring-sdk";
+import {packTarballName} from "./package-sources.js";
 import {hostPlatform} from "./platform-runtime.js";
 import {splashSource, splashTsx} from "./splash.js";
 import {onStop, writeStderr, resolvePath as resolve} from "./cli/io.js";
@@ -308,7 +309,7 @@ export async function repairLocalLinks(root: string, reason: "pinned" | "create"
  */
 /**
  * The tools as `file:` tarballs from PRISMATIX_PACKAGES, a folder of this
- * version's npm tarballs (`prismatix-cli-<version>.tgz`...) that an
+ * version's npm tarballs (`prisx-prismatix-cli-<version>.tgz`...) that an
  * application such as the Studio ships, for a version the registry does not
  * have; undefined without it. The CLI's optional native dependency is met by
  * this platform's tarball, so the other platforms' are not needed.
@@ -320,12 +321,12 @@ async function ownVersion(): Promise<string> {
 export async function shippedTools(version: string): Promise<Record<string, string> | undefined> {
   const directory = process.env.PRISMATIX_PACKAGES;
   if (!directory) return undefined;
-  const tarball = (name: string) => join(directory, `prismatix-${name}-${version}.tgz`);
+  const tarball = (name: string) => join(directory, packTarballName(`@prisx/prismatix-${name}`, version));
   if (!await isFile(tarball("cli"))) return undefined;
   const file = (path: string) => `file:${resolve(path).split("\\").join("/")}`;
   const tools: Record<string, string> = {};
   for (const name of ["cli", "authoring-sdk", "runtime", `native-${hostPlatform}`])
-    if (await isFile(tarball(name))) tools[`@prismatix/${name}`] = file(tarball(name));
+    if (await isFile(tarball(name))) tools[`@prisx/prismatix-${name}`] = file(tarball(name));
   return tools;
 }
 
@@ -333,7 +334,7 @@ async function pinTools(packagePath: string, id: string, source: "registry" | "c
   manager: PackageManager, managerVersion: string | undefined): Promise<void> {
   const cliRoot = fileURLToPath(new URL("../../", import.meta.url));
   const sdkRoot = join(cliRoot, "..", "authoring-sdk");
-  // TypeScript extensions import @prismatix/runtime; editors resolve it here.
+  // TypeScript extensions import @prisx/prismatix-runtime; editors resolve it here.
   const runtimeRoot = join(cliRoot, "..", "..", "runtime-sdk");
   const own = JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8")) as {version: string};
   const isCheckout = source === "checkout" || (source === undefined &&
@@ -343,11 +344,11 @@ async function pinTools(packagePath: string, id: string, source: "registry" | "c
   const project = JSON.parse(await readFile(packagePath, "utf8")) as Record<string, unknown>;
   project.name = id.toLowerCase().replace(/[^a-z0-9._-]+/gu, "-");
   project.devDependencies = isCheckout
-    ? {"@prismatix/cli": link(cliRoot), "@prismatix/authoring-sdk": link(sdkRoot),
+    ? {"@prisx/prismatix-cli": link(cliRoot), "@prisx/prismatix-authoring-sdk": link(sdkRoot),
       ...(await lstat(join(runtimeRoot, "package.json")).then(() => true, () => false)
-        ? {"@prismatix/runtime": link(runtimeRoot)} : {})}
-    : source !== "registry" && await shippedTools(own.version) || {"@prismatix/cli": own.version,
-      "@prismatix/authoring-sdk": own.version, "@prismatix/runtime": own.version};
+        ? {"@prisx/prismatix-runtime": link(runtimeRoot)} : {})}
+    : source !== "registry" && await shippedTools(own.version) || {"@prisx/prismatix-cli": own.version,
+      "@prisx/prismatix-authoring-sdk": own.version, "@prisx/prismatix-runtime": own.version};
   if (manager === "pnpm" && managerVersion !== undefined && /^\d+\.\d+\.\d+$/u.test(managerVersion))
     project.packageManager = `pnpm@${managerVersion}`;
   await writeFile(packagePath, `${JSON.stringify(project, null, 2)}\n`, "utf8");
@@ -534,7 +535,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
     await writeFile(join(staging, splashSource), splashTsx(width, height), "utf8");
     // The test seam installs nothing, so it does not probe PATH for pnpm.
     // Shipped tarballs install with npm: it meets the CLI's own
-    // @prismatix dependencies with them, where pnpm asks the registry.
+    // @prisx dependencies with them, where pnpm asks the registry.
     const manager = options.packageManager ??
       (options.install === undefined
         ? await shippedTools(await ownVersion()) !== undefined ? "npm" : await defaultPackageManager()

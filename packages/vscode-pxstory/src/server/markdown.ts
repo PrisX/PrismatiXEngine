@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
-import type {StoryCommandCompletion} from "@prismatix/authoring-sdk";
+import type {StoryCommandCompletion} from "@prisx/prismatix-authoring-sdk";
 
 import type {MacroInfo} from "./analysis.js";
 import type {CharacterInfo, ExpressionInfo, ProjectModel} from "./project.js";

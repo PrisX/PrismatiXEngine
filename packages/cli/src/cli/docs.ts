@@ -1,5 +1,5 @@
 // docs/cli.md, generated from the command specification so the reference
-// never drifts from what the CLI accepts. `pnpm --filter @prismatix/cli run
+// never drifts from what the CLI accepts. `pnpm --filter @prisx/prismatix-cli run
 // docs` rewrites it; a test fails when it is stale.
 import {optionDescription, optionSignature} from "./help.js";
 import {
@@ -63,7 +63,7 @@ export function cliReference(): string {
   const lines = [
     "# Command line reference",
     "",
-    "<!-- Generated from packages/cli/src/cli/spec.ts by `pnpm --filter @prismatix/cli run docs`; do not edit by hand. -->",
+    "<!-- Generated from packages/cli/src/cli/spec.ts by `pnpm --filter @prisx/prismatix-cli run docs`; do not edit by hand. -->",
     "",
     "`prismatix <command> --help` (or `prismatix help <command>`) prints the same information in the terminal.",
     "[Getting started](getting-started.md) walks through the usual commands in order.",

@@ -1,4 +1,4 @@
-import {Control, Group, Scene, Text} from "@prismatix/authoring-sdk";
+import {Control, Group, Scene, Text} from "@prisx/prismatix-authoring-sdk";
 import {OverlayCloseButton, at} from "./Shared.tsx";
 
 export default (

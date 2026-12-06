@@ -1,5 +1,5 @@
 // The Starter splash as it was before the typed animation API: the canonical block written by hand.
-import {ColorRect, Group, Image, Scene} from "@prismatix/authoring-sdk";
+import {ColorRect, Group, Image, Scene} from "@prisx/prismatix-authoring-sdk";
 
 export default (
   <Scene name="Splash"

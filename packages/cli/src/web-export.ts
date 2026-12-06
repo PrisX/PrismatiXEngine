@@ -130,7 +130,7 @@ export async function resolveWebPlayer(directory: string, renderer: WebRenderer 
 }
 
 /** The npm package holding the Web Player (both renderers), installed on demand at exactly the CLI's version. */
-export const webPlayerPackageName = "@prismatix/web-player";
+export const webPlayerPackageName = "@prisx/prismatix-web-player";
 
 export interface WebPlayerLocation {
   readonly directory: string;
@@ -160,7 +160,7 @@ const isFile = (path: string) => stat(path).then(info => info.isFile(), () => fa
 
 /**
  * How a project adds the Web Player: pinned exactly, like the project's other
- * @prismatix packages, with the package manager whose lockfile the project has
+ * @prisx packages, with the package manager whose lockfile the project has
  * (pnpm, the documented tool, when it has none).
  */
 export async function webPlayerInstall(projectRoot: string | undefined,
@@ -205,7 +205,7 @@ export async function webPlayerSource(projectRoot: string, from: string | undefi
 
 /**
  * The Web Player `prismatix pack --target web` uses without --web-player:
- * @prismatix/web-player as the project resolves it (its own devDependency),
+ * @prisx/prismatix-web-player as the project resolves it (its own devDependency),
  * else as this CLI resolves it, else (CLI running from an engine checkout)
  * that checkout's out/package/wasm-player. A package of another version is
  * reported, not used.
@@ -270,9 +270,9 @@ export async function programOnPath(name: string, projectRoot: string | undefine
 /**
  * A host shader converter: the environment override (PRISMATIX_SPIRV_CROSS,
  * PRISMATIX_NAGA), else the tools/ folder of a Web Player this CLI itself
- * resolves (its own @prismatix/web-player, or an engine checkout's build),
+ * resolves (its own @prisx/prismatix-web-player, or an engine checkout's build),
  * else PATH (programOnPath). Never a program from the project's folders: a
- * project's own @prismatix/web-player supplies data files only.
+ * project's own @prisx/prismatix-web-player supplies data files only.
  */
 export async function findShaderTool(name: "spirv-cross" | "naga", variable: string, projectRoot: string | undefined,
   environment: NodeJS.ProcessEnv = process.env): Promise<string> {

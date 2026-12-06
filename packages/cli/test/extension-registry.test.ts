@@ -16,7 +16,7 @@ import {
   readExtensionPackage,
   validateExtensionPackage,
   writeExtensionPackage,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 import {parseExtensionSource} from "../src/extension-install.js";
 import {MockRegistry} from "./mock-registry.js";

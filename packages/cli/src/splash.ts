@@ -29,7 +29,7 @@ function layout(width: number, height: number) {
 export function splashTsx(width: number, height: number): string {
   const at = layout(width, height);
   const pair = (value: readonly number[]) => `[${value.join(", ")}]`;
-  return `import {ColorRect, Group, Image, Scene, fadeIn, fadeOut} from "@prismatix/authoring-sdk";
+  return `import {ColorRect, Group, Image, Scene, fadeIn, fadeOut} from "@prisx/prismatix-authoring-sdk";
 
 // The engine logo on black. player.splashes plays animate, holds, then plays exit.
 export default (

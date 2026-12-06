@@ -1,4 +1,4 @@
-import {Button, ColorRect, Group, Image, Scene, Text, actions} from "@prismatix/authoring-sdk";
+import {Button, ColorRect, Group, Image, Scene, Text, actions} from "@prisx/prismatix-authoring-sdk";
 
 // The title screen. Positions are fractions of the game resolution and sizes
 // scale with it, so the layout holds at 1280x720, 1920x1080 or anything else.

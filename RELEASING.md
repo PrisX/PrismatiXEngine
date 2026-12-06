@@ -1,15 +1,15 @@
 # Releasing PrismatiX
 
-A release is one version shared by `@prismatix/cli`, `@prismatix/authoring-sdk`,
-`@prismatix/runtime`, the native runtime packages
-`@prismatix/native-win32-x64`, `@prismatix/native-win32-arm64`,
-`@prismatix/native-linux-x64`, `@prismatix/native-linux-arm64`,
-`@prismatix/native-darwin-x64` and `@prismatix/native-darwin-arm64`, the Web
-Player package `@prismatix/web-player`, and a GitHub Release. Authors install
-only `@prismatix/cli`: it lists the native packages as exact-version
+A release is one version shared by `@prisx/prismatix-cli`, `@prisx/prismatix-authoring-sdk`,
+`@prisx/prismatix-runtime`, the native runtime packages
+`@prisx/prismatix-native-win32-x64`, `@prisx/prismatix-native-win32-arm64`,
+`@prisx/prismatix-native-linux-x64`, `@prisx/prismatix-native-linux-arm64`,
+`@prisx/prismatix-native-darwin-x64` and `@prisx/prismatix-native-darwin-arm64`, the Web
+Player package `@prisx/prismatix-web-player`, and a GitHub Release. Authors install
+only `@prisx/prismatix-cli`: it lists the native packages as exact-version
 `optionalDependencies` (added by `scripts/release-packages.mjs` when it packs
 the CLI, so `packages/cli/package.json` does not list them), and pnpm and npm
-install the one matching the machine. `@prismatix/web-player` is not a
+install the one matching the machine. `@prisx/prismatix-web-player` is not a
 dependency; a project adds it to export for the web. The native and Web Player
 `package.json` files are generated from the CLI's version when they are packed.
 Pushing a tag `vX.Y.Z` runs [.github/workflows/release.yml](.github/workflows/release.yml),
@@ -49,7 +49,7 @@ which does all of it. Nothing is published from a developer machine.
    the pinned Emscripten (`.github/actions/web-player-build`,
    `scripts/build-wasm-player.mjs --no-host-tools`).
 4. **assemble**: `node scripts/assemble-release.mjs assemble` packs the npm
-   packages in publish order (the four native packages, `@prismatix/web-player`,
+   packages in publish order (the four native packages, `@prisx/prismatix-web-player`,
    authoring-sdk, runtime, cli; `out/release/release.json` records it),
    checks each tarball's contents (LICENSE, README, notices, each native
    package's manifest, tools and `os`/`cpu`, the CLI's optional dependencies
@@ -59,7 +59,7 @@ which does all of it. Nothing is published from a developer machine.
    from those exact tarballs (pnpm, then npm), which must bring this
    platform's native package and no other, create, dev, build and a packaged
    Player launch; `pack --target web` must fail with the install command, then
-   `prismatix add web-player` installs `@prismatix/web-player` and the web
+   `prismatix add web-player` installs `@prisx/prismatix-web-player` and the web
    export succeeds.
 6. **github-release**: a draft GitHub Release with `docs/releases/X.Y.Z.md` as
    its notes, the npm tarballs, the runtime archives, the Linux and macOS
@@ -112,7 +112,7 @@ Do these once, before the first tag.
 3. **First publish credentials**: npm can only attach a trusted publisher to
    a package that already exists, so the first release publishes with a
    token. Create a granular access token (Access Tokens, Generate New Token,
-   Granular): packages and scopes read and write, limited to the `@prismatix`
+   Granular): packages and scopes read and write, limited to the `@prisx`
    scope (or all packages for a not-yet-existing scope), with a short expiry.
    Add it as the secret `NPM_TOKEN` of the `release` environment (next step).
 4. **The `release` environment**: Settings, Environments, New environment,
@@ -120,10 +120,10 @@ Do these once, before the first tag.
    Deployment branches and tags allow only tags matching `v*`. Add the
    `NPM_TOKEN` secret here.
 5. **After the first release**, for each of the eight packages on npmjs.com
-   (`@prismatix/native-win32-x64`, `@prismatix/native-linux-x64`,
-   `@prismatix/native-darwin-x64`, `@prismatix/native-darwin-arm64`,
-   `@prismatix/web-player`, `@prismatix/authoring-sdk`, `@prismatix/runtime`
-   and `@prismatix/cli`): Settings, Trusted Publisher, GitHub Actions, with organization or user `PrisX`,
+   (`@prisx/prismatix-native-win32-x64`, `@prisx/prismatix-native-linux-x64`,
+   `@prisx/prismatix-native-darwin-x64`, `@prisx/prismatix-native-darwin-arm64`,
+   `@prisx/prismatix-web-player`, `@prisx/prismatix-authoring-sdk`, `@prisx/prismatix-runtime`
+   and `@prisx/prismatix-cli`): Settings, Trusted Publisher, GitHub Actions, with organization or user `PrisX`,
    repository `PrismatiXEngine`, workflow filename `release.yml` and
    environment `release`. Then delete the `NPM_TOKEN` secret and revoke the
    token; set each package's publishing access to "Require two-factor
@@ -131,7 +131,7 @@ Do these once, before the first tag.
    with no stored secret. A package added to the release later (a new
    platform, say) has no trusted publisher yet either: its first publish needs
    `NPM_TOKEN` again, then the same Trusted Publisher setup. The arm64
-   packages `@prismatix/native-win32-arm64` and `@prismatix/native-linux-arm64`
+   packages `@prisx/prismatix-native-win32-arm64` and `@prisx/prismatix-native-linux-arm64`
    are such packages for the first release that carries them.
 
 ## Code signing
@@ -232,7 +232,7 @@ as `D:\a\vcpkg` either way.
 ## Each release
 
 1. Update the version everywhere it is stated (the CLI's `package.json` is the
-   source): the three `package.json` files and their exact `@prismatix/*`
+   source): the three `package.json` files and their exact `@prisx/prismatix-*`
    pins (the native and Web Player packages take the CLI's version when they
    are packed), `packages/vscode-pxstory/package.json` (and the language server's
    `serverInfo`), `packages/cli/templates/minimal/package.json`,

@@ -5,7 +5,7 @@ import {
   VBox,
   canonicalJson,
   compileJsxUi,
-} from "@prismatix/authoring-sdk";
+} from "@prisx/prismatix-authoring-sdk";
 
 const authored = (
   <Scene name="JSX UI Example" width={1280} height={720}>

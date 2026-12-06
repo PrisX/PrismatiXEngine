@@ -2,8 +2,8 @@ import {readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 
 import type {AuthoringDiagnostic, ExtensionCommand, JsonValue, StoryCommandCompletion,
-  StoryCompileResult} from "@prismatix/authoring-sdk";
-import {storyBuiltinRules} from "@prismatix/authoring-sdk";
+  StoryCompileResult} from "@prisx/prismatix-authoring-sdk";
+import {storyBuiltinRules} from "@prisx/prismatix-authoring-sdk";
 import {
   CompletionItemKind, DiagnosticSeverity, FoldingRangeKind, MarkupKind, SymbolKind,
   type CompletionItem, type CompletionList, type Diagnostic, type DocumentSymbol,

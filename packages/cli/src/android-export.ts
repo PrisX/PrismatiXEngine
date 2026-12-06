@@ -9,7 +9,7 @@ import {existsSync} from "node:fs";
 import {basename, delimiter, dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 
-import type {ProjectAndroidDistribution} from "@prismatix/authoring-sdk";
+import type {ProjectAndroidDistribution} from "@prisx/prismatix-authoring-sdk";
 import {writeStderr, resolvePath as resolve} from "./cli/io.js";
 
 export const androidTemplateRoot = fileURLToPath(new URL("../../templates/android", import.meta.url));

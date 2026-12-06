@@ -1,4 +1,4 @@
-import {Button, Control, Group, Scene, Text} from "@prismatix/authoring-sdk";
+import {Button, Control, Group, Scene, Text} from "@prisx/prismatix-authoring-sdk";
 
 // Ejected from the stock Player's built-in "load" screen (designed at
 // 1280x720, scaled to this project). The Player finds controls by

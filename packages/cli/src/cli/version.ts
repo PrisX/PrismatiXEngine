@@ -19,7 +19,7 @@ export const cliVersion = packageVersion(cliPackageRoot) ?? "0.0.0";
 export function sdkPackageRoot(): string | undefined {
   try {
     // dist/src/index.js -> the package root.
-    return dirname(dirname(dirname(fileURLToPath(import.meta.resolve("@prismatix/authoring-sdk")))));
+    return dirname(dirname(dirname(fileURLToPath(import.meta.resolve("@prisx/prismatix-authoring-sdk")))));
   } catch { return undefined; }
 }
 
@@ -52,7 +52,7 @@ export async function versionReport(): Promise<VersionReport> {
 export function formatVersionReport(report: VersionReport): string {
   return [
     `prismatix ${report.cli.version}`,
-    `engine    ${report.engine.version ?? "not found"}${report.engine.path === undefined ? "" : `  (@prismatix/authoring-sdk, ${report.engine.path})`}`,
+    `engine    ${report.engine.version ?? "not found"}${report.engine.path === undefined ? "" : `  (@prisx/prismatix-authoring-sdk, ${report.engine.path})`}`,
     `runtime   ${report.runtime.version ?? (report.runtime.path !== undefined ? "unversioned" : "not found")}` +
       (report.runtime.path === undefined ? "  (run prismatix doctor)" : `  (${report.runtime.source}: ${report.runtime.path})`),
     `node      ${report.node} ${report.platform}`,

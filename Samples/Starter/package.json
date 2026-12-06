@@ -8,9 +8,9 @@
     "build": "prismatix build ."
   },
   "devDependencies": {
-    "@prismatix/cli": "0.1.0-rc.1",
-    "@prismatix/authoring-sdk": "0.1.0-rc.1",
-    "@prismatix/runtime": "0.1.0-rc.1"
+    "@prisx/prismatix-cli": "0.1.0-rc.1",
+    "@prisx/prismatix-authoring-sdk": "0.1.0-rc.1",
+    "@prisx/prismatix-runtime": "0.1.0-rc.1"
   },
   "packageManager": "pnpm@10.6.5"
 }

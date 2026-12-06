@@ -7,7 +7,7 @@ import {readFile} from "node:fs/promises";
 import {isAbsolute, join, relative, sep} from "node:path";
 
 import {canonicalJson, externalizeStoryIds, parseStory, serializeStoryIdentityMap,
-  storyIdentityMapMarker, synchronizeStoryIdentityMap, validateDocument} from "@prismatix/authoring-sdk";
+  storyIdentityMapMarker, synchronizeStoryIdentityMap, validateDocument} from "@prisx/prismatix-authoring-sdk";
 
 import {ImportFailure, writeIfChanged} from "./publish.js";
 import {resolvePath as resolve} from "../cli/io.js";

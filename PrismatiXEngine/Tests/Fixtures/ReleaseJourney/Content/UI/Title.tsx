@@ -1,4 +1,4 @@
-import {Button, Group, Image, Scene, Text, type UiStyle} from "@prismatix/authoring-sdk";
+import {Button, Group, Image, Scene, Text, type UiStyle} from "@prisx/prismatix-authoring-sdk";
 
 const look = (styleToken: string, backgroundColor: string, textColor: string,
   opacity = 1): UiStyle =>

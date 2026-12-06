@@ -9,7 +9,7 @@ import {build} from "esbuild";
 
 // Importing the workspace SDK runs its local build-freshness check, so a
 // stale SDK dist fails here instead of being frozen into the bundle.
-await import("@prismatix/authoring-sdk");
+await import("@prisx/prismatix-authoring-sdk");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
@@ -64,8 +64,8 @@ for (const input of [...Object.keys(client.metafile.inputs), ...Object.keys(serv
   while (directory !== dirname(directory)) {
     const manifest = await readFile(join(directory, "package.json"), "utf8").then(JSON.parse, () => undefined);
     if (manifest?.name !== undefined && manifest.version !== undefined) {
-      // First-party @prismatix packages are covered by this extension's LICENSE.
-      if (directory !== root && !manifest.name.startsWith("@prismatix/")) packages.set(`${manifest.name}@${manifest.version}`, {directory, manifest});
+      // First-party @prisx packages are covered by this extension's LICENSE.
+      if (directory !== root && !manifest.name.startsWith("@prisx/")) packages.set(`${manifest.name}@${manifest.version}`, {directory, manifest});
       break;
     }
     directory = dirname(directory);

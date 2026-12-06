@@ -2,7 +2,7 @@
 // IPC protocol of PrismatiXPlayerQA (newline-delimited JSON, documented in
 // PrismatiXEngine/Applications/Player/QaIpc.h). Journeys import only types:
 //
-//   import type {PrismatixTestClient} from "@prismatix/cli/test";
+//   import type {PrismatixTestClient} from "@prisx/prismatix-cli/test";
 //   export default async function title(px: PrismatixTestClient) {
 //     await px.waitFor({route: "title", idle: true});
 //     await px.screenshot("title.png");

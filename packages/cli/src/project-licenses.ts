@@ -8,7 +8,7 @@
 import {copyFile, mkdir, readFile, rm} from "node:fs/promises";
 import {basename, join} from "node:path";
 
-import type {ExtensionManifest} from "@prismatix/authoring-sdk";
+import type {ExtensionManifest} from "@prisx/prismatix-authoring-sdk";
 
 import {extensionLicenceFiles} from "./extension-native.js";
 

@@ -63,7 +63,7 @@ The Studio finds the module of the project's engine: `PRISMATIX_PREVIEW_DIR`,
 then the engine checkout its CLI comes from (the build output above, then
 `out/package/wasm-preview`), then the engine bundled with the Studio. It uses one
 only if `preview-contract.json` has the protocol it speaks, the `memory` surface
-and the same `engineVersion` as the project's `@prismatix/cli`; otherwise it says
+and the same `engineVersion` as the project's `@prisx/prismatix-cli`; otherwise it says
 which and keeps its own sketch.
 
 It compiles the game with `prismatix build --artifact-only`, writes the compiled

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileStory, parseStory, type BuildArtifact} from "@prismatix/authoring-sdk";
+import {compileStory, parseStory, type BuildArtifact} from "@prisx/prismatix-authoring-sdk";
 import {previewChoicePaths, resolvePreviewTarget, seekStoryTarget} from "../src/preview-target.js";
 
 const source = "Story/zh-TW/chapter2.pxstory";

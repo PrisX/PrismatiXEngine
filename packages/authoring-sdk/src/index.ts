@@ -1,7 +1,7 @@
 import {fileURLToPath} from "node:url";
 import {assertLocalBuildFresh} from "./build-freshness.js";
 
-assertLocalBuildFresh(fileURLToPath(new URL("../..", import.meta.url)), "@prismatix/authoring-sdk");
+assertLocalBuildFresh(fileURLToPath(new URL("../..", import.meta.url)), "@prisx/prismatix-authoring-sdk");
 
 export {assertLocalBuildFresh, localSourceFingerprint, writeLocalBuildStamp} from "./build-freshness.js";
 export * from "./bounded-utf8.js";

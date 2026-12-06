@@ -10,7 +10,7 @@ import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import test from "node:test";
 
-import {readExtensionPackage} from "@prismatix/authoring-sdk";
+import {readExtensionPackage} from "@prisx/prismatix-authoring-sdk";
 
 const cli = resolve("dist/src/cli.js");
 

@@ -1,5 +1,5 @@
-import {storyCharacterPositions, storyTransitionStyles} from "@prismatix/authoring-sdk";
-import type {ExtensionCommand, JsonValue, StoryAssetCategory, StoryArgument} from "@prismatix/authoring-sdk";
+import {storyCharacterPositions, storyTransitionStyles} from "@prisx/prismatix-authoring-sdk";
+import type {ExtensionCommand, JsonValue, StoryAssetCategory, StoryArgument} from "@prisx/prismatix-authoring-sdk";
 
 /** What an argument slot of a Story command refers to. The slots follow the
  * SDK compiler's own `named(...) ?? positional(n)` reads for each command. */

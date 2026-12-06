@@ -11,7 +11,7 @@ does not.
 |---|---|---|
 | TSX/JSX screens and components (`uiEntryPoints`, `uiComponents`) and the modules they import | `validate`, `build`, `dev`, `run`, `pack`, `doctor`, `ui compile` | A child Node process under Node's permission model (below) |
 | Journey tests (`tests/journeys/*`) | `prismatix test` | None: running them is what the command is for |
-| The project's pinned CLI (`@prismatix/cli` in package.json) | Any project command from a global `prismatix` | None; `PRISMATIX_NO_DELEGATE` skips it |
+| The project's pinned CLI (`@prisx/prismatix-cli` in package.json) | Any project command from a global `prismatix` | None; `PRISMATIX_NO_DELEGATE` skips it |
 | Runtime extensions (JavaScript/TypeScript) | In the game | The Player's QuickJS sandbox (below) |
 | Native extension libraries | In the game | None: they run in the game process |
 
@@ -24,7 +24,7 @@ A screen's code runs in a separate Node process started with
 - write only the file it returns its result in.
 
 It may not start programs or workers, load native addons, or use WASI or the
-inspector. A screen may import only `@prismatix/authoring-sdk` (and its
+inspector. A screen may import only `@prisx/prismatix-authoring-sdk` (and its
 `/jsx-runtime`), resolved from the CLI, and its own project's modules: no
 `node:` modules, other packages or URLs. `fetch` and its HTTP client
 (`Request`, `Response`, `Headers`, `FormData`), `WebSocket`, `process.stdin`
@@ -66,7 +66,7 @@ resolved. A path is refused when it:
 - **Shader converters and ffmpeg** (`pack --target web`): taken from
   `PRISMATIX_SPIRV_CROSS`/`PRISMATIX_NAGA`, the CLI's own Web Player, or PATH.
   A PATH entry inside the project is skipped. A project's own
-  `@prismatix/web-player` supplies data files only.
+  `@prisx/prismatix-web-player` supplies data files only.
 - **`doctor`** starts `pnpm`, `npm`, `java` and similar from Node's folder, so
   a program of the same name in the project folder is never picked.
 - **Signing and packaging tools** (`codesign`, `xcrun`, `ditto`, `signtool`,
@@ -90,7 +90,7 @@ resolved. A path is refused when it:
 Set it (any value but empty, `0`, `false`, `no` or `off`) and the CLI you
 started runs every command itself:
 
-- It never reads or runs the project's `node_modules/@prismatix/cli`.
+- It never reads or runs the project's `node_modules/@prisx/prismatix-cli`.
 - It never makes the link a `link:`/`file:` dependency names.
 
 It is read once at start. It is **not a sandbox**: screens still run (as

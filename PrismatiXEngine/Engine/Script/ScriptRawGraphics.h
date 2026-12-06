@@ -39,7 +39,7 @@ struct ScriptRawLimits {
     std::size_t textureBytes = 64U * 1024U * 1024U;
 };
 
-// One extension's layer-1 drawing resources (@prismatix/runtime/raw): meshes,
+// One extension's layer-1 drawing resources (@prisx/prismatix-runtime/raw): meshes,
 // writable textures and render targets. They are presentation state only:
 // nothing here is saved, journaled or rolled back, and a load keeps them.
 class ScriptRawGraphics {

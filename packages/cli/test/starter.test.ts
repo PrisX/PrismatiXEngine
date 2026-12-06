@@ -6,19 +6,19 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import test from "node:test";
 import {fileURLToPath} from "node:url";
-import {ENGINE_VERSION, formatStory} from "@prismatix/authoring-sdk";
+import {ENGINE_VERSION, formatStory} from "@prisx/prismatix-authoring-sdk";
 import {createStarter, detectPackageManager, repairLocalLinks, shippedTools} from "../src/starter.js";
 import {hostPlatform} from "../src/platform-runtime.js";
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 const prepared = async (directory: string): Promise<void> => {
   const pkg = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
-  assert.equal(pkg.devDependencies["@prismatix/cli"], ENGINE_VERSION);
-  assert.equal(pkg.devDependencies["@prismatix/authoring-sdk"], ENGINE_VERSION);
-  assert.equal(pkg.devDependencies["@prismatix/runtime"], ENGINE_VERSION);
+  assert.equal(pkg.devDependencies["@prisx/prismatix-cli"], ENGINE_VERSION);
+  assert.equal(pkg.devDependencies["@prisx/prismatix-authoring-sdk"], ENGINE_VERSION);
+  assert.equal(pkg.devDependencies["@prisx/prismatix-runtime"], ENGINE_VERSION);
   await writeFile(join(directory, "package-lock.json"), JSON.stringify({lockfileVersion: 3}));
-  await mkdir(join(directory, "node_modules", "@prismatix"), {recursive: true});
-  await symlink(packageRoot, join(directory, "node_modules", "@prismatix", "cli"), process.platform === "win32" ? "junction" : "dir");
+  await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
+  await symlink(packageRoot, join(directory, "node_modules", "@prisx", "prismatix-cli"), process.platform === "win32" ? "junction" : "dir");
 };
 
 test("create --placeholder-art stages a story with the built-in placeholder art", async () => {
@@ -255,10 +255,10 @@ test("checkout tools link with file: for npm and link: for pnpm", async () => {
     }
     const checkout = (name: string) => resolve(packageRoot, "..", name).split("\\").join("/");
     const runtime = resolve(packageRoot, "..", "..", "runtime-sdk").split("\\").join("/");
-    assert.deepEqual(pins.npm, {"@prismatix/cli": `file:${checkout("cli")}`,
-      "@prismatix/authoring-sdk": `file:${checkout("authoring-sdk")}`, "@prismatix/runtime": `file:${runtime}`});
-    assert.deepEqual(pins.pnpm, {"@prismatix/cli": `link:${checkout("cli")}`,
-      "@prismatix/authoring-sdk": `link:${checkout("authoring-sdk")}`, "@prismatix/runtime": `link:${runtime}`});
+    assert.deepEqual(pins.npm, {"@prisx/prismatix-cli": `file:${checkout("cli")}`,
+      "@prisx/prismatix-authoring-sdk": `file:${checkout("authoring-sdk")}`, "@prisx/prismatix-runtime": `file:${runtime}`});
+    assert.deepEqual(pins.pnpm, {"@prisx/prismatix-cli": `link:${checkout("cli")}`,
+      "@prisx/prismatix-authoring-sdk": `link:${checkout("authoring-sdk")}`, "@prisx/prismatix-runtime": `link:${runtime}`});
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
@@ -280,8 +280,8 @@ test("create --package-manager pnpm writes pnpm-lock.yaml and a working node_mod
       const validated = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target],
         {encoding: "utf8"});
       assert.equal(validated.status, 0, validated.stdout + validated.stderr);
-      const sdk = await readFile(join(target, "node_modules", "@prismatix", "authoring-sdk", "package.json"), "utf8");
-      assert.equal(JSON.parse(sdk).name, "@prismatix/authoring-sdk");
+      const sdk = await readFile(join(target, "node_modules", "@prisx", "prismatix-authoring-sdk", "package.json"), "utf8");
+      assert.equal(JSON.parse(sdk).name, "@prisx/prismatix-authoring-sdk");
     } finally { await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); }
   });
 
@@ -290,19 +290,19 @@ test("repairLocalLinks points link: dependencies back at their absolute paths", 
   try {
     const engine = join(root, "engine", "cli");
     await mkdir(engine, {recursive: true});
-    await writeFile(join(engine, "package.json"), JSON.stringify({name: "@prismatix/cli"}));
+    await writeFile(join(engine, "package.json"), JSON.stringify({name: "@prisx/prismatix-cli"}));
     const project = join(root, "game");
-    const kept = join(project, "node_modules", "@prismatix", "authoring-sdk");
+    const kept = join(project, "node_modules", "@prisx", "prismatix-authoring-sdk");
     await mkdir(kept, {recursive: true});
     await writeFile(join(project, "package.json"), JSON.stringify({devDependencies: {
-      "@prismatix/cli": `link:${engine.split("\\").join("/")}`,
-      "@prismatix/authoring-sdk": `link:${engine.split("\\").join("/")}`,
-      "@prismatix/runtime": "link:../relative/runtime",
+      "@prisx/prismatix-cli": `link:${engine.split("\\").join("/")}`,
+      "@prisx/prismatix-authoring-sdk": `link:${engine.split("\\").join("/")}`,
+      "@prisx/prismatix-runtime": "link:../relative/runtime",
     }}));
     // What pnpm leaves for a checkout on another drive: a link joined onto the project folder.
-    const link = join(project, "node_modules", "@prismatix", "cli");
+    const link = join(project, "node_modules", "@prisx", "prismatix-cli");
     await symlink(join(project, "C-drive", "engine", "cli"), link, process.platform === "win32" ? "junction" : "dir");
-    assert.deepEqual(await repairLocalLinks(project, "pinned"), ["@prismatix/cli"]);
+    assert.deepEqual(await repairLocalLinks(project, "pinned"), ["@prisx/prismatix-cli"]);
     assert.equal(await realpath(link), await realpath(engine));
     assert.deepEqual(await repairLocalLinks(project, "pinned"), [], "a right link is left alone");
     assert.deepEqual(await readdir(kept), [], "a real folder is never replaced");
@@ -316,11 +316,11 @@ test("shipped tool tarballs (PRISMATIX_PACKAGES) pin a version the registry does
     process.env.PRISMATIX_PACKAGES = directory;
     assert.equal(await shippedTools("9.9.9"), undefined, "no CLI tarball, no shipped tools");
     for (const name of ["cli", "authoring-sdk", "runtime", `native-${hostPlatform}`])
-      await writeFile(join(directory, `prismatix-${name}-9.9.9.tgz`), "");
+      await writeFile(join(directory, `prisx-prismatix-${name}-9.9.9.tgz`), "");
     const tools = await shippedTools("9.9.9");
-    const file = (name: string) => `file:${resolve(directory, `prismatix-${name}-9.9.9.tgz`).split("\\").join("/")}`;
-    assert.deepEqual(tools, {"@prismatix/cli": file("cli"), "@prismatix/authoring-sdk": file("authoring-sdk"),
-      "@prismatix/runtime": file("runtime"), [`@prismatix/native-${hostPlatform}`]: file(`native-${hostPlatform}`)});
+    const file = (name: string) => `file:${resolve(directory, `prisx-prismatix-${name}-9.9.9.tgz`).split("\\").join("/")}`;
+    assert.deepEqual(tools, {"@prisx/prismatix-cli": file("cli"), "@prisx/prismatix-authoring-sdk": file("authoring-sdk"),
+      "@prisx/prismatix-runtime": file("runtime"), [`@prisx/prismatix-native-${hostPlatform}`]: file(`native-${hostPlatform}`)});
     delete process.env.PRISMATIX_PACKAGES;
     assert.equal(await shippedTools("9.9.9"), undefined);
   } finally {

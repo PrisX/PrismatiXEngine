@@ -7,7 +7,7 @@
 // release) before the save/load checks; PRISMATIX_TEST_EXPECT_REMOVED_RESOURCE=1
 // first checks that a signed update hid a removed resource.
 
-/** @param {import("@prismatix/cli/test").PrismatixTestClient} px */
+/** @param {import("@prisx/prismatix-cli/test").PrismatixTestClient} px */
 export default async function catalog(px) {
   const check = (condition, message) => {
     if (!condition) throw new Error(message);

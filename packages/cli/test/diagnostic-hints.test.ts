@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
 import test from "node:test";
 
-import {diagnosticHints, holdsInternalName, parseStory, storyBracketLength} from "@prismatix/authoring-sdk";
+import {diagnosticHints, holdsInternalName, parseStory, storyBracketLength} from "@prisx/prismatix-authoring-sdk";
 import {cliDiagnosticHints, cliInformationCodes} from "../src/cli/diagnostic-hints.js";
 import {catalogueHint, forAuthors} from "../src/cli/diagnostics.js";
 

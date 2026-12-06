@@ -5,7 +5,7 @@ import {join} from "node:path";
 import test from "node:test";
 import {crc32} from "node:zlib";
 
-import {applyStoryIdentityMap, compileStory, externalizeStoryIds, parseStory} from "@prismatix/authoring-sdk";
+import {applyStoryIdentityMap, compileStory, externalizeStoryIds, parseStory} from "@prisx/prismatix-authoring-sdk";
 
 import {numbered, parseArtemisTables, type LuaTable} from "../src/importers/artemis/ast.js";
 import {parseArtemisImportConfig} from "../src/importers/artemis/config.js";

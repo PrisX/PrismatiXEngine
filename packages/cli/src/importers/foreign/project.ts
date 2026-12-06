@@ -9,7 +9,7 @@ import {copyFile, lstat, mkdir, readdir, readFile, realpath, rm, stat} from "nod
 import {dirname, isAbsolute, join, relative as relativePath} from "node:path";
 
 import {canonicalJson, createStoryAssetIndex, isStoryName, validateDocument,
-  type StoryAssetCategory, type StoryAssetIndex, type StoryAssetRoots} from "@prismatix/authoring-sdk";
+  type StoryAssetCategory, type StoryAssetIndex, type StoryAssetRoots} from "@prisx/prismatix-authoring-sdk";
 
 import {encodePng} from "../images.js";
 import {ImportFailure, writeIfChanged} from "../publish.js";

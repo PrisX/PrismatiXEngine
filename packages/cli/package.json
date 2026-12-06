@@ -1,5 +1,5 @@
 {
-  "name": "@prismatix/cli",
+  "name": "@prisx/prismatix-cli",
   "version": "0.1.0-rc.1",
   "description": "The PrismatiX command line: create, preview, validate, build and pack PrismatiX visual novels with the native Player runtime for your platform.",
   "keywords": [
@@ -51,8 +51,8 @@
     "docs": "node scripts/generate-cli-docs.mjs"
   },
   "dependencies": {
-    "@prismatix/authoring-sdk": "0.1.0-rc.1",
-    "@prismatix/runtime": "0.1.0-rc.1",
+    "@prisx/prismatix-authoring-sdk": "0.1.0-rc.1",
+    "@prisx/prismatix-runtime": "0.1.0-rc.1",
     "esbuild": "0.28.2",
     "typescript-compiler": "npm:typescript@5.9.2"
   },

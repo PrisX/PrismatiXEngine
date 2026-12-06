@@ -1,4 +1,4 @@
-import type {StoryArgument, StoryDocument, StoryNode} from "@prismatix/authoring-sdk";
+import type {StoryArgument, StoryDocument, StoryNode} from "@prisx/prismatix-authoring-sdk";
 
 import type {LabelInfo} from "./project.js";
 import type {Sdk} from "./sdk.js";

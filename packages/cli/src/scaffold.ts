@@ -1,4 +1,4 @@
-import {isStoryName, normalizeStoryName, storyNameHint} from "@prismatix/authoring-sdk";
+import {isStoryName, normalizeStoryName, storyNameHint} from "@prisx/prismatix-authoring-sdk";
 import {mkdir, readdir, readFile, writeFile} from "node:fs/promises";
 import {basename, extname, join, relative, sep} from "node:path";
 import {resolvePath as resolve} from "./cli/io.js";

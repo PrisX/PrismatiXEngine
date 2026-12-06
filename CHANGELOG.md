@@ -1,9 +1,9 @@
 # Changelog
 
-All notable changes to the published PrismatiX packages (`@prismatix/cli`,
-`@prismatix/authoring-sdk`, `@prismatix/runtime`, the per-platform
-`@prismatix/native-<platform>-<arch>` runtime packages and
-`@prismatix/web-player`) are recorded here. The format follows
+All notable changes to the published PrismatiX packages (`@prisx/prismatix-cli`,
+`@prisx/prismatix-authoring-sdk`, `@prisx/prismatix-runtime`, the per-platform
+`@prisx/prismatix-native-<platform>-<arch>` runtime packages and
+`@prisx/prismatix-web-player`) are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the major
 version is 0, a minor release (0.x.0) may break authoring APIs and is a new
@@ -19,16 +19,16 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Packages
 
-- `@prismatix/cli`: the `prismatix` command. It installs the native Player,
+- `@prisx/prismatix-cli`: the `prismatix` command. It installs the native Player,
   Packager and Preview Host for the machine from one of
-  `@prismatix/native-win32-x64`, `-win32-arm64`, `-linux-x64`,
+  `@prisx/prismatix-native-win32-x64`, `-win32-arm64`, `-linux-x64`,
   `-linux-arm64`, `-darwin-x64` and `-darwin-arm64` (exact-version optional
   dependencies), and names the missing package when there is none.
-- `@prismatix/web-player`: the experimental Web Player, added on demand
+- `@prisx/prismatix-web-player`: the experimental Web Player, added on demand
   (`prismatix add web-player`).
-- `@prismatix/authoring-sdk`: Story compiler, validators, the JSX runtime for
+- `@prisx/prismatix-authoring-sdk`: Story compiler, validators, the JSX runtime for
   TSX screens and the editor APIs below.
-- `@prismatix/runtime`: types and a thin facade for runtime extensions.
+- `@prisx/prismatix-runtime`: types and a thin facade for runtime extensions.
 
 ### Story language (`.pxstory`)
 
@@ -202,7 +202,7 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - Did-you-mean for commands and options, `help workflows`, shell
   completions, documented exit codes, NDJSON progress with `--json`, and
   `docs/cli.md` generated from the CLI's own specification.
-- `@prismatix/cli/api` runs CLI commands inside a long-lived process; a
+- `@prisx/prismatix-cli/api` runs CLI commands inside a long-lived process; a
   project's pinned CLI takes over from the global one.
 - QA: `prismatix test` drives a QA Player with journey scripts (`click`,
   `jump`, `choose`, `screenshot`, `setting`, `rollbackStats`).
@@ -219,7 +219,7 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Editor support (PrismatiX Studio, VS Code)
 
-- `@prismatix/authoring-sdk/story-syntax`: a lossless Story syntax tree that
+- `@prisx/prismatix-authoring-sdk/story-syntax`: a lossless Story syntax tree that
   prints back byte for byte, re-parses only the edited lines and edits one
   block or argument keeping the author's spelling.
 - Schemas and helpers for editors: `storyCommandSchema` (author macros

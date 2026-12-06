@@ -132,7 +132,7 @@ test("extension type declarations follow the manifest", () => {
     actions: [{id: "game.open", reentry: "ignoreWhileRunning", parameters: [
       {name: "at", type: "vec2", required: true}, {name: "tint", type: "color"}]}],
   }), "Content/Extensions/typed/typed.pxextension");
-  assert.match(text, /import type \{Color, Rect, ResourceValue, RuntimeValue, Vec2Value\} from "@prismatix\/runtime";/u);
+  assert.match(text, /import type \{Color, Rect, ResourceValue, RuntimeValue, Vec2Value\} from "@prisx\/prismatix-runtime";/u);
   assert.match(text, /readonly id: "typed";/u);
   assert.match(text, /readonly capabilities: "runtime" \| "ui";/u);
   assert.match(text, /"game\.raise": \{\n {6}readonly args: \{\n/u);

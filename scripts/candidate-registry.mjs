@@ -15,14 +15,14 @@ import {pathToFileURL} from "node:url";
 export async function startCandidateRegistry(candidates, {absent = []} = {}) {
   const packages = new Map();
   for (const {manifest, tarball} of candidates) {
-    if (!manifest.name.startsWith("@prismatix/")) throw new Error("Only PrismatiX candidates may enter this registry");
+    if (!manifest.name.startsWith("@prisx/")) throw new Error("Only PrismatiX candidates may enter this registry");
     const bytes = await readFile(tarball);
     packages.set(manifest.name, {manifest, bytes,
       integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
       shasum: createHash("sha1").update(bytes).digest("hex")});
   }
   for (const {name, version, ...platform} of absent) {
-    if (!name.startsWith("@prismatix/") || packages.has(name)) throw new Error(`${name} cannot be both a candidate and absent`);
+    if (!name.startsWith("@prisx/") || packages.has(name)) throw new Error(`${name} cannot be both a candidate and absent`);
     packages.set(name, {manifest: {name, version, ...platform}, bytes: undefined,
       integrity: `sha512-${createHash("sha512").update("").digest("base64")}`, shasum: createHash("sha1").update("").digest("hex")});
   }

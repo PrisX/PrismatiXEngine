@@ -29,7 +29,7 @@ export type CliLine =
 export class CliNotFoundError extends Error {}
 
 /**
- * The project's own pinned CLI (`node_modules/@prismatix/cli`) is used, as the
+ * The project's own pinned CLI (`node_modules/@prisx/prismatix-cli`) is used, as the
  * global `prismatix` launcher would delegate to it anyway. `configuredPath`
  * (the `prismatix.cli.path` setting) overrides it with a cli.js or an
  * executable.
@@ -43,12 +43,12 @@ export function resolveCli(root: string, nodePath: string, configuredPath?: stri
     return {command: path, args: [], shell: process.platform === "win32" && /\.(?:cmd|bat)$/iu.test(path),
       description: `${path} (prismatix.cli.path)`};
   }
-  const local = join(root, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
-  if (existsSync(local)) return script(local, "the project's @prismatix/cli");
+  const local = join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src", "cli.js");
+  if (existsSync(local)) return script(local, "the project's @prisx/prismatix-cli");
   // The restore command follows the project's lock; pnpm is the default.
   const install = existsSync(join(root, "package-lock.json")) && !existsSync(join(root, "pnpm-lock.yaml"))
     ? "npm install" : "pnpm install";
-  throw new CliNotFoundError(`This project has no local @prismatix/cli. Run \`${install}\` in the project ` +
+  throw new CliNotFoundError(`This project has no local @prisx/prismatix-cli. Run \`${install}\` in the project ` +
     "folder, or set prismatix.cli.path to a PrismatiX CLI.");
 }
 
@@ -99,7 +99,7 @@ export function describePreviewFailure(exitCode: number | null, diagnostics: rea
     /Unknown option|Invalid command arguments/iu.test(`${diagnostic.message} ${diagnostic.hint ?? ""} ${diagnostic.details ?? ""}`));
   if (unsupported !== undefined)
     return "This project's PrismatiX CLI does not support `prismatix dev --at` yet, so Preview From Here " +
-      `cannot start at a line. Update @prismatix/cli in the project. CLI: ${
+      `cannot start at a line. Update @prisx/prismatix-cli in the project. CLI: ${
         (unsupported.hint ?? unsupported.details ?? unsupported.message).replace(/^Error:\s*/u, "")}`;
   const first = diagnostics.find((diagnostic) => diagnostic.severity === "error") ?? diagnostics[0];
   if (first !== undefined) {

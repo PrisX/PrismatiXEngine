@@ -2,7 +2,7 @@
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, join} from "node:path";
-import {type ProjectDistribution, projectDistributionError} from "@prismatix/authoring-sdk";
+import {type ProjectDistribution, projectDistributionError} from "@prisx/prismatix-authoring-sdk";
 import {
   AndroidExportError, androidSettings, checkAndroidInputs, checkKeystoreEnvironment, claimAndroidOutput,
   collectAndroidOutputs, findAndroidSdk, findGradle, resolveAndroidPlayer, runGradle, stageGradleProject,

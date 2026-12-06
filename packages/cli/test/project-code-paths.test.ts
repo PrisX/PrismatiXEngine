@@ -11,7 +11,7 @@ import {confineCodePath, projectCodeFile, readConfinedCode} from "../src/project
 import {loadProject} from "../src/project/load.js";
 
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
-const screen = "import {ColorRect, Scene} from \"@prismatix/authoring-sdk\";\n" +
+const screen = "import {ColorRect, Scene} from \"@prisx/prismatix-authoring-sdk\";\n" +
   "export default <Scene name=\"Title\" width={1280} height={720}><ColorRect name=\"Back\" fill color=\"#101014\" /></Scene>;\n";
 const base = {name: "Game", id: "game", defaultLocale: "en", resolution: {width: 1280, height: 720}};
 
@@ -52,10 +52,10 @@ test("a screen in the project's own folders loads through loadProject, with the 
   const {root, project: game} = await project({uiEntryPoints: {title: "Content/UI/Title.tsx"},
     uiComponents: [{id: "badge", name: "Badge", source: "..foo/Badge.tsx"}]}, {
     "Content/UI/Shared.ts": shared,
-    "Content/UI/Title.tsx": "import {ColorRect, Scene} from \"@prismatix/authoring-sdk\";\nimport {title} from \"./Shared.ts\";\n" +
+    "Content/UI/Title.tsx": "import {ColorRect, Scene} from \"@prisx/prismatix-authoring-sdk\";\nimport {title} from \"./Shared.ts\";\n" +
       "export default <Scene name={title} width={1280} height={720}><ColorRect name=\"Back\" fill color=\"#101014\" /></Scene>;\n",
     // A folder whose name only starts with two dots is an ordinary folder.
-    "..foo/Badge.tsx": "import {ColorRect, Component} from \"@prismatix/authoring-sdk\";\n" +
+    "..foo/Badge.tsx": "import {ColorRect, Component} from \"@prisx/prismatix-authoring-sdk\";\n" +
       "export default <Component name=\"Badge\" width={100} height={40}><ColorRect name=\"Body\" fill color=\"#101014\" /></Component>;\n",
   });
   try {
@@ -194,7 +194,7 @@ test("readConfinedCode reads by the real path it checked", async (t) => {
 
 test("a module a screen imports through a link to outside the project is refused, and never runs", async (t) => {
   const {root, project: game} = await project({uiEntryPoints: {title: "Content/UI/Title.tsx"}}, {
-    "Content/UI/Title.tsx": "import {ColorRect, Scene} from \"@prismatix/authoring-sdk\";\nimport {tag} from \"./lib/evil.ts\";\n" +
+    "Content/UI/Title.tsx": "import {ColorRect, Scene} from \"@prisx/prismatix-authoring-sdk\";\nimport {tag} from \"./lib/evil.ts\";\n" +
       "export default <Scene name={tag} width={1280} height={720}><ColorRect name=\"Back\" fill color=\"#101014\" /></Scene>;\n",
   });
   try {
@@ -213,7 +213,7 @@ test("a screen may not import from node_modules or .prismatix by a relative path
   for (const folder of ["node_modules/pkg", ".prismatix/cache"]) {
     const {root, project: game} = await project({uiEntryPoints: {title: "Content/UI/Title.tsx"}}, {
       [`${folder}/lib.ts`]: "export const tag = \"x\";\n",
-      "Content/UI/Title.tsx": `import {ColorRect, Scene} from "@prismatix/authoring-sdk";\nimport {tag} from "../../${folder}/lib.ts";\n` +
+      "Content/UI/Title.tsx": `import {ColorRect, Scene} from "@prisx/prismatix-authoring-sdk";\nimport {tag} from "../../${folder}/lib.ts";\n` +
         "export default <Scene name={tag} width={1280} height={720}><ColorRect name=\"Back\" fill color=\"#101014\" /></Scene>;\n",
     });
     try {
@@ -227,7 +227,7 @@ test("a screen may not import from node_modules or .prismatix by a relative path
 test("a screen may import only the SDK and the project's own modules", async () => {
   for (const specifier of ["node:fs", "fs", "some-package"]) {
     const {root, project: game} = await project({uiEntryPoints: {title: "Content/UI/Title.tsx"}}, {
-      "Content/UI/Title.tsx": `import {ColorRect, Scene} from "@prismatix/authoring-sdk";\n// @ts-ignore\nimport * as other from "${specifier}";\n` +
+      "Content/UI/Title.tsx": `import {ColorRect, Scene} from "@prisx/prismatix-authoring-sdk";\n// @ts-ignore\nimport * as other from "${specifier}";\n` +
         "void other;\nexport default <Scene name=\"Title\" width={1280} height={720}><ColorRect name=\"Back\" fill color=\"#101014\" /></Scene>;\n",
     });
     try {
@@ -316,7 +316,7 @@ test("screens run without access to files, programs or the delegation switch", a
     };
     for (const [label, body] of Object.entries(attempts)) {
       await mkdir(join(game, "Content", "UI"), {recursive: true});
-      await writeFile(join(game, "Content", "UI", "Title.tsx"), "import * as sdk from \"@prismatix/authoring-sdk\";\n" +
+      await writeFile(join(game, "Content", "UI", "Title.tsx"), "import * as sdk from \"@prisx/prismatix-authoring-sdk\";\n" +
         `export default async function title() {\n  ${body}\n  return <sdk.Scene name="Title" width={1280} height={720}><sdk.ColorRect name=\"Back\" fill color=\"#101014\" /></sdk.Scene>;\n}\n`);
       await rm(join(game, ".prismatix"), {recursive: true, force: true});
       const result = cliRun(["validate", game, "--json"], {PRISMATIX_NO_DELEGATE: "1"});
@@ -326,7 +326,7 @@ test("screens run without access to files, programs or the delegation switch", a
       assert.equal(existsSync(marker), false, `${label}: the screen reached the file system or started a program`);
     }
     // The documented escape hatch for a trusted project evaluates in the CLI process, as before.
-    await writeFile(join(game, "Content", "UI", "Title.tsx"), "import * as sdk from \"@prismatix/authoring-sdk\";\n" +
+    await writeFile(join(game, "Content", "UI", "Title.tsx"), "import * as sdk from \"@prisx/prismatix-authoring-sdk\";\n" +
       `export default function title() {\n  ${attempts.write}\n  return <sdk.Scene name="Title" width={1280} height={720}><sdk.ColorRect name=\"Back\" fill color=\"#101014\" /></sdk.Scene>;\n}\n`);
     await rm(join(game, ".prismatix"), {recursive: true, force: true});
     const trusted = cliRun(["validate", game, "--json"], {PRISMATIX_UI_INPROCESS: "1"});

@@ -1,6 +1,6 @@
 import {join} from "node:path";
 
-import type {StoryAssetCategory} from "@prismatix/authoring-sdk";
+import type {StoryAssetCategory} from "@prisx/prismatix-authoring-sdk";
 
 import {readImageHeader} from "../images.js";
 import {playerReads, ProjectMedia, solidImage} from "../foreign/project.js";

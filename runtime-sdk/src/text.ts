@@ -1,4 +1,4 @@
-// @prismatix/runtime/text: bytes and text without TextEncoder, atob or btoa.
+// @prisx/prismatix-runtime/text: bytes and text without TextEncoder, atob or btoa.
 //
 // The Player's sandbox has none of the Web text APIs, so extensions that read
 // binary resources (`ctx.assets.readBytes`) or talk to native services in
