@@ -142,7 +142,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "c955adbb17a22288f38dba383839b99c12f34dd151ee5c526a73d06dab045245",
+      "sha256": "951c4a8c1485bd0abbbc00b9b23c27efe5deefe16d0b23246b1ed78fdbc364d0",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },

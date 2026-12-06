@@ -33,10 +33,10 @@ importers:
   packages/cli:
     dependencies:
       '@prisx/prismatix-authoring-sdk':
-        specifier: 0.1.0-rc.1
+        specifier: 0.1.0-rc.2
         version: link:../authoring-sdk
       '@prisx/prismatix-runtime':
-        specifier: 0.1.0-rc.1
+        specifier: 0.1.0-rc.2
         version: link:../../runtime-sdk
       esbuild:
         specifier: 0.28.2
@@ -52,7 +52,7 @@ importers:
   packages/vscode-pxstory:
     devDependencies:
       '@prisx/prismatix-authoring-sdk':
-        specifier: 0.1.0-rc.1
+        specifier: 0.1.0-rc.2
         version: link:../authoring-sdk
       '@types/vscode':
         specifier: 1.91.0

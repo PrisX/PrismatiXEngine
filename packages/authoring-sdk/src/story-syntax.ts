@@ -10,7 +10,7 @@ export * from "./story-names.js";
 export * from "./story-syntax-format.js";
 
 /** The version of the Authoring SDK this syntax comes from (package.json; a test keeps them equal). */
-export const storySyntaxSdkVersion = "0.1.0-rc.1";
+export const storySyntaxSdkVersion = "0.1.0-rc.2";
 
 /**
  * Bumped whenever a source can read into other blocks or nodes. An editor

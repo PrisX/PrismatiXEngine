@@ -2,7 +2,7 @@
 #
 # Templates and the generated C++ header consume these values. Do not duplicate
 # public revision numbers in manifests or source headers.
-set(PRISMATIX_ENGINE_VERSION 0.1.0-rc.1)
+set(PRISMATIX_ENGINE_VERSION 0.1.0-rc.2)
 # MAJOR.MINOR.PATCH, or a SemVer pre-release of it such as 0.1.0-rc.1. The
 # numeric MAJOR.MINOR.PATCH is what extension ranges are checked against and
 # what Apple bundle versions take.

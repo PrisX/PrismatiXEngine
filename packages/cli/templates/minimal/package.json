@@ -1,5 +1,5 @@
 {
   "name":"prismatix-story-project","private":true,"version":"1.0.0","type":"module",
   "scripts":{"dev":"prismatix dev .","build":"prismatix build ."},
-  "devDependencies":{"@prisx/prismatix-cli":"0.1.0-rc.1","@prisx/prismatix-authoring-sdk":"0.1.0-rc.1","@prisx/prismatix-runtime":"0.1.0-rc.1"}
+  "devDependencies":{"@prisx/prismatix-cli":"0.1.0-rc.2","@prisx/prismatix-authoring-sdk":"0.1.0-rc.2","@prisx/prismatix-runtime":"0.1.0-rc.2"}
 }
