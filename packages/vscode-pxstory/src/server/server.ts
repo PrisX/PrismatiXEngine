@@ -129,7 +129,7 @@ export function startServer(connection: Connection): void {
         documentFormattingProvider: true,
         documentOnTypeFormattingProvider: {firstTriggerCharacter: "\n"},
       },
-      serverInfo: {name: "PrismatiX Story language server", version: "0.1.0"},
+      serverInfo: {name: "PrismatiX Story language server", version: "0.1.0-rc.1"},
     };
   });
 

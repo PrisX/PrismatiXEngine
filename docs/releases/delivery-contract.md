@@ -26,7 +26,7 @@ its signing credentials; a game's executable is signed by its maker with
 ## Compatibility
 
 - This candidate pins CLI, authoring SDK, the native runtime packages and the
-  Web Player package to exact `0.1.0`.
+  Web Player package to exact `0.1.0-rc.1`.
   The global command delegates project operations to their pinned local CLI;
   missing or mismatched local installations are diagnosed. The runtime SDK
   belongs to the same contract line, but a minor-line match alone is not proof

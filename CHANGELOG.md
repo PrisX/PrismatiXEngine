@@ -296,3 +296,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   PrismatiX Studio creates by default; its pictures are the project owner's,
   released under CC0-1.0. `--placeholder-art` adds CC0 placeholder
   backgrounds and mannequins.
+
+## [0.1.0-rc.1] - 2026-12-06
+
+A release candidate on GitHub only, for testing PrismatiX Studio's
+installers; not published to npm and not for making games. It contains what
+[Unreleased] lists above, as of its tag. Its notes are
+[docs/releases/0.1.0-rc.1.md](docs/releases/0.1.0-rc.1.md).

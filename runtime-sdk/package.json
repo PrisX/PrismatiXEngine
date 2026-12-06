@@ -1,6 +1,6 @@
 {
   "name": "@prismatix/runtime",
-  "version": "0.1.0",
+  "version": "0.1.0-rc.1",
   "description": "Typed API for PrismatiX runtime extensions (sandboxed JavaScript/TypeScript running inside the PrismatiX Player).",
   "keywords": [
     "prismatix",
