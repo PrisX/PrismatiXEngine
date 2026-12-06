@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileProject, compileStoryProject, externalizeStoryIds, stableSourceIdReport, StoryProjectCompilationCache,
+import {compileProject, compileStoryProject, externalizeStoryIds, moveStoryIdsIntoIdentityMap, stableSourceIdReport,
+  StoryProjectCompilationCache,
   synchronizeAlignedStoryIdentityMap, synchronizeStoryIdentityMap,
   type StoryIdentityMap, type StoryIndexDocument} from "../src/index.js";
 
@@ -255,4 +256,96 @@ test("a shared cache never hands provisional ids to a strict compile", () => {
   assert.equal(strict.valid, false);
   assert.ok(strict.diagnostics.some(diagnostic =>
     diagnostic.code === "PXSTORY1405" && diagnostic.severity === "error"));
+});
+
+// The identity of every operation of a compiled Story, the build's own scene operations aside.
+function identities(source: string, map: StoryIdentityMap): string[] {
+  const compiled = compile(source, map);
+  assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
+  return compiled.runtimeIr!.operations.map(operation => operation.sourceId)
+    .filter(sourceId => !sourceId.startsWith("story-project-"));
+}
+// What an [id] line names its line, as the build read [id] lines.
+function named(source: string): Map<number, string> {
+  const report = stableSourceIdReport(source, {path: sourcePath, documentId: "legacy:main"});
+  return new Map(report.entries.flatMap((entry, index) => entry.authoredId === undefined ? []
+    : [[index, entry.sourceId] as [number, string]]));
+}
+
+test("[id] lines beside a sidecar move into it: every line keeps its identity, the rest of the file is untouched", () => {
+  // An editor's project: the marker and a sidecar, with greet already named.
+  const made = externalizeStoryIds("*start\n[id greet]\nHello.\nAlice: \"Hi.\"\n[end]\n", {path: sourcePath});
+  assert.equal(made.valid, true, JSON.stringify(made.diagnostics));
+  const before = identities(made.source!, made.map!);
+  // The author writes [id] lines into it: one for a line the sidecar names
+  // so already, one for a new line. A BOM, CRLF and one LF line.
+  const edited = "\uFEFF; @prismatix-ids\r\n*start\r\n[id greet]\r\nHello.\r\nAlice: \"Hi.\"\n" +
+    "[id fresh.line]\r\nA new line.\r\n[end]\r\n";
+  assert.ok(compile(edited, made.map).diagnostics.some(({code}) => code === "PXSTORY1404"));
+  const moved = moveStoryIdsIntoIdentityMap(edited, made.map, {path: sourcePath});
+  assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
+  assert.equal(moved.source, "\uFEFF; @prismatix-ids\r\n*start\r\nHello.\r\nAlice: \"Hi.\"\nA new line.\r\n[end]\r\n");
+  assert.deepEqual(moved.moves.map(({line, operationLine, operation, id, result}) =>
+    ({line, operationLine, operation, id, result})), [
+    {line: 3, operationLine: 4, operation: 2, id: "greet", result: "already"},
+    {line: 6, operationLine: 7, operation: 4, id: "fresh.line", result: "new"},
+  ]);
+  assert.deepEqual(moved.addedOperations.map(({operation}) => operation), [4]);
+  assert.deepEqual(moved.removedOperations, []);
+  // Before: what the [id] lines name, the sidecar's identity for the others.
+  const pinned = named(edited);
+  const expected = [before[0]!, pinned.get(1)!, before[2]!, pinned.get(3)!, before[3]!];
+  assert.deepEqual(identities(moved.source!, moved.map!), expected);
+  // Idempotent: nothing left to move, nothing changes.
+  const again = moveStoryIdsIntoIdentityMap(moved.source!, moved.map, {path: sourcePath});
+  assert.equal(again.valid, true);
+  assert.equal(again.source, moved.source);
+  assert.deepEqual(again.map, moved.map);
+  assert.deepEqual(again.moves, []);
+});
+
+test("moving [id] lines works with errors elsewhere in the Story", () => {
+  const made = externalizeStoryIds("*start\n[bg street]\nHello.\n[bogus x=1]\nBye.\n[end]\n", {path: sourcePath});
+  assert.equal(made.valid, true, JSON.stringify(made.diagnostics));
+  // An unknown command (a build error) and a broken line (a parse error that
+  // drops the line, so the sidecar no longer lines up with the Story).
+  const edited = "; @prismatix-ids\n*start\n[bg street\n[id hello]\nHello.\n[bogus x=1]\nBye.\n[end]\n";
+  const moved = moveStoryIdsIntoIdentityMap(edited, made.map, {path: sourcePath, replace: true});
+  assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
+  assert.equal(moved.source, "; @prismatix-ids\n*start\n[bg street\nHello.\n[bogus x=1]\nBye.\n[end]\n");
+  assert.deepEqual(moved.moves.map(({operationLine, id, result, previous}) => ({operationLine, id, result, previous})),
+    [{operationLine: 5, id: "hello", result: "replaced", previous: `source:${made.map!.entries[2]!.sourceId}`}]);
+  // Only that line's entry changed: the sidecar is otherwise as it was.
+  assert.deepEqual(moved.map!.entries.map(entry => entry.id ?? entry.sourceId),
+    made.map!.entries.map((entry, index) => index === 2 ? "hello" : entry.id ?? entry.sourceId));
+  // A new line with an [id] cannot be placed while the Story cannot be lined up: said on that line.
+  const placed = moveStoryIdsIntoIdentityMap(`${edited}[id later]\nLater.\n`, made.map, {path: sourcePath, replace: true});
+  assert.equal(placed.valid, false);
+  assert.deepEqual(placed.diagnostics.map(({code, span}) => [code, span?.start.line]), [["PXSTORY1424", 9]]);
+  assert.match(placed.diagnostics[0]!.hint!, /line 3/u);
+});
+
+test("an [id] that disagrees with the identity a line already has is reported on its line, never resolved silently", () => {
+  const made = externalizeStoryIds("*start\n[id greet]\nHello.\nAlice: \"Hi.\"\n[end]\n", {path: sourcePath});
+  const edited = "; @prismatix-ids\n*start\n[id welcome]\nHello.\n[id alice]\nAlice: \"Hi.\"\n[end]\n";
+  const refused = moveStoryIdsIntoIdentityMap(edited, made.map, {path: sourcePath});
+  assert.equal(refused.valid, false);
+  assert.equal(refused.source, undefined);
+  assert.deepEqual(refused.diagnostics.map(({code, span}) => [code, span?.start.line]),
+    [["PXSTORY1422", 3], ["PXSTORY1422", 5]]);
+  assert.match(refused.diagnostics[0]!.message, /id:greet/u);
+  assert.match(refused.diagnostics[1]!.message, new RegExp(`source:${made.map!.entries[2]!.sourceId}`, "u"));
+  assert.match(refused.diagnostics[0]!.hint!, /delete the line \[id welcome\].*--replace-ids/u);
+  // A name another line already has is never taken, --replace-ids or not.
+  const taken = moveStoryIdsIntoIdentityMap("; @prismatix-ids\n*start\nHello.\n[id greet]\nAlice: \"Hi.\"\n[end]\n",
+    made.map, {path: sourcePath, replace: true});
+  assert.deepEqual(taken.diagnostics.map(({code, span}) => [code, span?.start.line]), [["PXSTORY1423", 4]]);
+  // --replace-ids: the [id] wins, and the report names what it replaced.
+  const replaced = moveStoryIdsIntoIdentityMap(edited, made.map, {path: sourcePath, replace: true});
+  assert.equal(replaced.valid, true, JSON.stringify(replaced.diagnostics));
+  assert.deepEqual(replaced.moves.map(({id, result, previous}) => [id, result, previous]),
+    [["welcome", "replaced", "id:greet"], ["alice", "replaced", `source:${made.map!.entries[2]!.sourceId}`]]);
+  const pinned = named(edited);
+  const before = identities(made.source!, made.map!);
+  assert.deepEqual(identities(replaced.source!, replaced.map!), [before[0]!, pinned.get(1)!, pinned.get(2)!, before[3]!]);
 });

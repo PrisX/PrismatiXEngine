@@ -570,14 +570,15 @@ prismatix test tests/journeys/choice.ts --keep-data
 Write or check the stable save identities of Story lines.
 
 ```text
-prismatix ids [project] [--check | --write]
+prismatix ids [project] [--check | --write [--replace-ids] [--accept-removals]]
 prismatix ids [project] --sync [--write] [--accept-removals]
 ```
 
 ```text
-Every executable Story line has a stable ID so saves keep loading across releases. --sync reviews
-the external .pxids.json maps after adding or removing lines (a dry run unless --write). validate and
-dev only warn about lines without IDs; pack and release fail until --sync --write has run.
+Every executable Story line has a stable ID so saves keep loading across releases. --write moves
+[id] lines into the .pxids.json file beside the Story (made if missing). --sync reviews the files
+after adding or removing lines (a dry run unless --write). validate and dev only warn about lines
+without IDs; pack and release fail until --sync --write has run.
 ```
 
 | Option | Description |
@@ -585,7 +586,8 @@ dev only warn about lines without IDs; pack and release fail until --sync --writ
 | `--check` | Fail when identities are missing or stale |
 | `--write` | Write the identities |
 | `--sync` | Update external identity maps after editing lines |
-| `--accept-removals` | With --sync --write: accept removed lines |
+| `--accept-removals` | With --write: accept removed lines |
+| `--replace-ids` | With --write: an [id] wins over the ID the file already gives its line |
 | `--document-id <id>` | Document id the identities belong to |
 | `--backup <dir>` | Where to keep the replaced files |
 

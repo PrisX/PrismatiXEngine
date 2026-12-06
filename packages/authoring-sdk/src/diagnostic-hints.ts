@@ -202,7 +202,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   // Saved identity files (.pxids.json).
   PXSTORY1402: "Run prismatix ids <project> --sync to review the change before writing it",
   PXSTORY1403: "Restore the .pxids.json file from version control, or delete it and run prismatix ids <project> --sync --write",
-  PXSTORY1404: "Use either [id] lines or a .pxids.json file: remove the [id] lines, or the ; @prismatix-ids line",
+  PXSTORY1404: "Run prismatix ids <project> --write: it moves the [id] lines into the .pxids.json file",
   PXSTORY1405: "Run prismatix ids <project> --sync to review, then --sync --write",
   PXSTORY1406: "Restore the .pxids.json file from version control, or run prismatix ids <project> --sync --write",
   PXSTORY1407: "Restore the .pxids.json file from version control, or run prismatix ids <project> --sync --write",
@@ -220,6 +220,9 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1419: "Run prismatix ids <project> --write: it moves the [id] lines into the .pxids.json file",
   PXSTORY1420: "[input var=hero prompt=\"Your name?\"] stores the text in the variable hero",
   PXSTORY1421: "Write max= from 1 to 256: max=12",
+  PXSTORY1422: "Delete the [id] line to keep the identity saves already use, or rerun prismatix ids --write --replace-ids",
+  PXSTORY1423: "Give the line another name in its [id], or delete the [id] line",
+  PXSTORY1424: "Fix the errors that keep the Story from lining up with its .pxids.json file, then rerun prismatix ids --write",
 
   // The project build.
   PXBUILD1001: "Create the file, or fix its path in prismatix.json",

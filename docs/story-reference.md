@@ -274,7 +274,21 @@ written in a Story is `PXSTORY1419`. For an older or separately authored Story
 (with or without such lines), run `prismatix ids my-game --write` once to move
 its `[id]` lines and the identities of its other lines into adjacent
 `.pxstory.pxids.json` files while keeping the prose readable. The command backs up original Story sources. `prismatix ids my-game
---check` then audits coverage. Do not delete a sidecar: the source marker makes
+--check` then audits coverage.
+
+The same command moves `[id]` lines written into a Story that already has a
+sidecar (every project `create` or the editor made): each name becomes the
+identity of the line it names, and the `[id]` lines leave the Story, which
+keeps its BOM and line endings. Errors elsewhere in the Story do not stop it.
+When the sidecar already gives that line another identity, saves made by
+earlier builds use that one, so the line is reported (`PXSTORY1422`) and
+nothing is written: delete the `[id]` line to keep the identity, or rerun with
+`--write --replace-ids` to use the name instead. A name another line already
+has is `PXSTORY1423`. If the sidecar is behind the Story (lines added or
+removed since it was written), it is brought in line as `--sync` does, and
+removals need `--accept-removals`.
+
+Do not delete a sidecar: the source marker makes
 the compiler reject a missing one rather than silently changing save ids.
 After adding or removing executable Story lines, preview the identity update
 with `prismatix ids my-game --sync`. The JSON report includes each new

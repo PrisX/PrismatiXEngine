@@ -4,7 +4,7 @@ import {constants} from "node:fs";
 import {copyFile, mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {
-  applyStoryIdentityMap, type AuthoringDiagnostic, externalizeStoryIds, parseStory,
+  applyStoryIdentityMap, type AuthoringDiagnostic, externalizeStoryIds, moveStoryIdsIntoIdentityMap, parseStory,
   serializeStoryIdentityMap, stableSourceIdReport, synchronizeStoryIdentityMap,
 } from "@prismatix/authoring-sdk";
 import {diagnostic, printDiagnostics} from "../cli/diagnostics.js";
@@ -184,8 +184,13 @@ export async function externalIdsCommand(collection: Awaited<ReturnType<typeof i
     path: report.path, total: report.total, anchored: report.anchored,
     fallback: report.fallback, valid: report.valid,
   });
+  const write = options.flags.has("write");
+  const replace = options.flags.has("replace-ids");
   const plans: Array<{value: StoryIdentitySource; mapPath: string; previousMap: boolean;
-    assigned: number; before: ReturnType<typeof summarize>; after: ReturnType<typeof summarize>}> = [];
+    assigned: number; before: ReturnType<typeof summarize>; after: ReturnType<typeof summarize>;
+    // [id] lines moved into an existing sidecar.
+    moved?: {source: string; mapText: string; previousMapText: string;
+      result: ReturnType<typeof moveStoryIdsIntoIdentityMap>}}> = [];
   const diagnostics: AuthoringDiagnostic[] = [];
   let invalid = false;
   // Process one source at a time: commercial imports can have hundreds of
@@ -194,12 +199,37 @@ export async function externalIdsCommand(collection: Awaited<ReturnType<typeof i
     const mapPath = `${value.absolutePath}.pxids.json`;
     const previousMap = await regularFile(mapPath);
     if (previousMap) {
-      const map = JSON.parse(await readBoundedText(mapPath)) as unknown;
-      const applied = applyStoryIdentityMap(parseStory(value.source, value.virtualPath), map,
-        `${value.virtualPath}.pxids.json`);
+      const previousMapText = await readBoundedText(mapPath);
+      const map = JSON.parse(previousMapText) as unknown;
+      const document = parseStory(value.source, value.virtualPath);
+      if (document.nodes.some((node) => node.kind === "command" && node.name === "id")) {
+        // [id] lines beside a sidecar: moved into it. Only their own
+        // problems stop the move, not other errors in the Story.
+        const result = moveStoryIdsIntoIdentityMap(value.source, map, {path: value.virtualPath,
+          mapPath: `${value.virtualPath}.pxids.json`, documentId, replace,
+          acceptRemovals: options.flags.has("accept-removals")});
+        diagnostics.push(...result.diagnostics);
+        if (!result.valid || result.source === undefined || result.map === undefined) {
+          invalid = true;
+          plans.push({value, mapPath, previousMap, assigned: 0,
+            before: summarize(stableSourceIdReport(document, {documentId})),
+            after: summarize(stableSourceIdReport(document, {documentId})),
+            moved: {source: value.source, mapText: previousMapText, previousMapText, result}});
+          continue;
+        }
+        const after = stableSourceIdReport(applyStoryIdentityMap(parseStory(result.source, value.virtualPath),
+          result.map, `${value.virtualPath}.pxids.json`), {documentId});
+        plans.push({value, mapPath, previousMap, assigned: 0,
+          before: summarize(stableSourceIdReport(document, {documentId})), after: summarize(after),
+          moved: {source: result.source, mapText: serializeStoryIdentityMap(result.map), previousMapText, result}});
+        continue;
+      }
+      const applied = applyStoryIdentityMap(document, map, `${value.virtualPath}.pxids.json`);
       const report = stableSourceIdReport(applied, {documentId});
       diagnostics.push(...report.diagnostics);
-      if (!report.valid) invalid = true;
+      // Nothing to write here: with --write its problems are reported for
+      // the author and do not stop the other Stories' [id] lines moving.
+      if (!report.valid && !write) invalid = true;
       plans.push({value, mapPath, previousMap, assigned: 0,
         before: summarize(report), after: summarize(report)});
       continue;
@@ -215,27 +245,47 @@ export async function externalIdsCommand(collection: Awaited<ReturnType<typeof i
     plans.push({value, mapPath, previousMap, assigned: converted.assigned,
       before: summarize(before), after: summarize(after)});
   }
+  // What moving the [id] lines does (or would do), per Story.
+  const moves = plans.flatMap((plan) => plan.moved === undefined ? [] : [{path: plan.value.virtualPath,
+    moves: plan.moved.result.moves,
+    ...(plan.moved.result.addedOperations.length === 0 ? {} : {addedOperations: plan.moved.result.addedOperations}),
+    ...(plan.moved.result.removedOperations.length === 0 ? {} : {removedOperations: plan.moved.result.removedOperations}),
+  }]);
   printDiagnostics(diagnostics);
   if (invalid) {
-    writeStdout(`${JSON.stringify({external: true, dryRun: !options.flags.has("write"),
-      assigned: 0, diagnostics}, null, 2)}\n`);
+    writeStdout(`${JSON.stringify({external: true, dryRun: !write,
+      assigned: 0, ...(moves.length === 0 ? {} : {movedIds: moves}), diagnostics}, null, 2)}\n`);
     return 1;
   }
-  const write = options.flags.has("write");
+  const rewrites = (plan: typeof plans[number]) => !plan.previousMap || plan.moved !== undefined;
   let backup: string | undefined;
-  if (write && plans.some((plan) => !plan.previousMap)) {
+  if (write && plans.some(rewrites)) {
     backup = resolve(options.values.get("backup") ?? join(collection.root, ".prismatix",
       `identity-backup-${new Date().toISOString().replaceAll(":", "-")}`));
     for (const plan of plans) {
-      if (plan.previousMap) continue;
-      if (await readBoundedText(plan.value.absolutePath) !== plan.value.source)
+      if (!rewrites(plan)) continue;
+      if (await readBoundedText(plan.value.absolutePath) !== plan.value.source ||
+          (plan.moved !== undefined && await readBoundedText(plan.mapPath) !== plan.moved.previousMapText))
         throw new Error(`Story source changed during identity map preparation: ${plan.value.absolutePath}`);
-      const relativePath = relative(collection.root, plan.value.absolutePath);
-      if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
-        throw new Error(`Story source is outside the project backup root: ${plan.value.absolutePath}`);
-      const backupPath = join(backup, relativePath);
-      await mkdir(dirname(backupPath), {recursive: true});
-      await copyFile(plan.value.absolutePath, backupPath);
+      for (const file of plan.moved === undefined ? [plan.value.absolutePath] : [plan.value.absolutePath, plan.mapPath]) {
+        const relativePath = relative(collection.root, file);
+        if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
+          throw new Error(`Story source is outside the project backup root: ${file}`);
+        const backupPath = join(backup, relativePath);
+        await mkdir(dirname(backupPath), {recursive: true});
+        await copyFile(file, backupPath);
+      }
+    }
+    for (const plan of plans) {
+      if (plan.moved === undefined) continue;
+      // The sidecar first: should the Story not be written, the old one is put back.
+      await replaceTextWithBackup(plan.mapPath, plan.moved.mapText);
+      try {
+        await replaceTextWithBackup(plan.value.absolutePath, plan.moved.source);
+      } catch (error) {
+        await replaceTextWithBackup(plan.mapPath, plan.moved.previousMapText);
+        throw error;
+      }
     }
     for (const plan of plans) {
       if (plan.previousMap) continue;
@@ -261,6 +311,7 @@ export async function externalIdsCommand(collection: Awaited<ReturnType<typeof i
     total: reports.reduce((sum, report) => sum + report.total, 0),
     anchored: reports.reduce((sum, report) => sum + report.anchored, 0),
     fallback: reports.reduce((sum, report) => sum + report.fallback, 0),
+    ...(moves.length === 0 ? {} : {movedIds: moves}),
     ...(backup === undefined ? {} : {backup}), reports};
   writeStdout(`${JSON.stringify(result, null, 2)}\n`);
   return options.flags.has("check") && result.fallback > 0 ? 1 : 0;
@@ -268,9 +319,10 @@ export async function externalIdsCommand(collection: Awaited<ReturnType<typeof i
 
 export async function idsCommand(options: Options): Promise<number> {
   try {
-    if (options.flags.has("accept-removals") &&
-        (!options.flags.has("sync") || !options.flags.has("write")))
-      throw new Error("--accept-removals requires ids --sync --write");
+    if (options.flags.has("accept-removals") && !options.flags.has("write"))
+      throw new Error("--accept-removals requires --write (ids --sync --write, or ids --write moving [id] lines)");
+    if (options.flags.has("replace-ids") && options.flags.has("sync"))
+      throw new Error("--replace-ids is for ids --write moving [id] lines, not --sync");
     const collection = await identitySources(options.positional[0]);
     if (options.flags.has("sync")) return syncExternalIdsCommand(collection, options);
     return externalIdsCommand(collection, options);

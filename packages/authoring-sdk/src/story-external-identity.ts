@@ -172,8 +172,28 @@ export function validateStoryIdentityMap(value: unknown,
     : {value: value as StoryIdentityMap, diagnostics: [], valid: true};
 }
 
+// The problems of the [id] lines themselves (not an identifier, two in a
+// row, a name used twice, nothing after it): the only errors that stop
+// moving them out. Other errors in the Story stay for the author to fix.
+const inlineIdCodes = new Set(["PXSTORY1210", "PXSTORY1211", "PXSTORY1212", "PXSTORY1213"]);
+
+/** The Story without the `[id]` lines of `document`: every other line keeps
+ * its own line ending, and a BOM stays the first character. */
+function withoutIdLines(source: string, document: StoryDocument): {
+  readonly bom: string; readonly text: string; readonly newline: string;
+} {
+  const removed = new Set(document.nodes.filter((node) =>
+    node.kind === "command" && node.name === "id").map((node) => node.span.start.line));
+  const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const lines = source.slice(bom.length).match(/[^\n]*\n|[^\n]+$/gu) ?? [];
+  const newline = source.includes("\r\n") ? "\r\n" : "\n";
+  return {bom, newline, text: lines.filter((_, index) => !removed.has(index + 1)).join("")};
+}
+
 /** Move inline `[id ...]` directives into a sidecar, or assign durable ids
- * without modifying a clean Story. Existing authored ids are never changed. */
+ * without modifying a clean Story. Existing authored ids are never changed.
+ * Errors elsewhere in the Story do not stop it; the lines that do not parse
+ * get their identity from `prismatix ids --sync` once they are fixed. */
 export function externalizeStoryIds(source: string, options: {
   readonly path?: string; readonly documentId?: string;
 } = {}): ExternalizeStoryIdsResult {
@@ -184,17 +204,14 @@ export function externalizeStoryIds(source: string, options: {
   const document = parseStory(source, path);
   const report = stableSourceIdReport(document,
     options.documentId === undefined ? {} : {documentId: options.documentId});
-  if (!report.valid) return {assigned: 0, diagnostics: report.diagnostics, valid: false};
-  const removedLines = new Set(document.nodes.filter((node) =>
-    node.kind === "command" && node.name === "id").map((node) => node.span.start.line));
-  const newline = source.includes("\r\n") ? "\r\n" : "\n";
-  // A BOM stays the file's first character, before the marker line.
-  const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
-  const cleanSource = source.slice(bom.length).split(/\r\n|\n/u).filter((_, index) =>
-    !removedLines.has(index + 1)).join(newline);
+  const idProblems = report.diagnostics.filter((item) => inlineIdCodes.has(item.code));
+  if (idProblems.length > 0) return {assigned: 0, diagnostics: idProblems, valid: false};
+  const {bom, text: cleanSource, newline} = withoutIdLines(source, document);
   const cleanDocument = parseStory(cleanSource, path);
   const nodes = cleanDocument.nodes.filter(observable);
-  if (nodes.length !== report.entries.length || cleanDocument.diagnostics.some((item) => item.severity === "error"))
+  if (nodes.length !== report.entries.length ||
+      cleanDocument.diagnostics.filter((item) => item.severity === "error").length >
+        document.diagnostics.filter((item) => item.severity === "error").length)
     return {assigned: 0, diagnostics: [issue("PXSTORY1402",
       "Removing inline ids changed Story operation topology", path), ...cleanDocument.diagnostics], valid: false};
 
@@ -211,6 +228,180 @@ export function externalizeStoryIds(source: string, options: {
   return {source: `${bom}${storyIdentityMapMarker}${newline}${cleanSource}`,
     map: {format: "PrismatiXStoryIdentityMap", schemaRevision: 1, entries},
     assigned, diagnostics: [], valid: true};
+}
+
+/** One `[id]` line moved into an existing sidecar. */
+export interface StoryIdMove {
+  /** One-based line of the `[id]` in the Story before the move. */
+  readonly line: number;
+  /** One-based line of the operation it names, in the Story before the move. */
+  readonly operationLine: number;
+  /** One-based executable-operation index (the same before and after). */
+  readonly operation: number;
+  readonly id: string;
+  /**
+   * already: the sidecar gave the line this ID before; new: the line was not
+   * in the sidecar yet and is added with this ID; replaced: with `replace`,
+   * this ID took the place of `previous`.
+   */
+  readonly result: "already" | "new" | "replaced";
+  /** The identity the sidecar gave the line before (`id:<name>` or `source:<story-...>`). */
+  readonly previous?: string;
+}
+
+export interface MoveStoryIdsResult {
+  /** The Story without its `[id]` lines (BOM and line endings kept). */
+  readonly source?: string;
+  readonly map?: StoryIdentityMap;
+  readonly moves: readonly StoryIdMove[];
+  /**
+   * When the sidecar was behind the Story (lines added or removed since it
+   * was written), it was brought in line first, as `prismatix ids --sync`
+   * does: these are the lines that got a new identity and the anchors that
+   * are gone. Removals need `acceptRemovals`.
+   */
+  readonly addedOperations: readonly StoryIdentityAddedOperation[];
+  readonly removedOperations: readonly StoryIdentityRemovedOperation[];
+  readonly diagnostics: readonly AuthoringDiagnostic[];
+  readonly valid: boolean;
+}
+
+/**
+ * Move the `[id]` lines of a Story that already has a sidecar into it: the
+ * name each `[id]` gives becomes the identity of the line it names, and the
+ * `[id]` lines leave the Story. A line the sidecar already gives another
+ * identity (saves made by earlier builds may use it) is a conflict reported
+ * on that line, never resolved silently; `replace` makes the `[id]` win.
+ * Errors elsewhere in the Story do not stop the move as long as the lines the
+ * `[id]`s name can be found in the sidecar. Never writes.
+ */
+export function moveStoryIdsIntoIdentityMap(source: string, value: unknown, options: {
+  readonly path?: string; readonly mapPath?: string; readonly documentId?: string;
+  readonly replace?: boolean; readonly acceptRemovals?: boolean;
+} = {}): MoveStoryIdsResult {
+  const path = options.path ?? "Story/main.pxstory";
+  const mapPath = options.mapPath ?? `${path}.pxids.json`;
+  const failed = (diagnostics: readonly AuthoringDiagnostic[], moves: readonly StoryIdMove[] = []):
+    MoveStoryIdsResult => ({moves, addedOperations: [], removedOperations: [], diagnostics, valid: false});
+  const validated = validateStoryIdentityMap(value, mapPath);
+  if (!validated.valid || validated.value === undefined) return failed(validated.diagnostics);
+  const document = parseStory(source, path);
+  const report = stableSourceIdReport(document,
+    options.documentId === undefined ? {} : {documentId: options.documentId});
+  const idProblems = report.diagnostics.filter((item) => inlineIdCodes.has(item.code));
+  if (idProblems.length > 0) return failed(idProblems);
+  // Each [id] with the operation it names (the next one, as the build read it).
+  const named: Array<{idNode: StoryNode; node: StoryNode; operation: number; id: string}> = [];
+  let pending: StoryNode | undefined;
+  let operation = 0;
+  for (const node of document.nodes) {
+    if (node.kind === "command" && node.name === "id") {
+      pending = node;
+      continue;
+    }
+    if (!observable(node)) continue;
+    if (pending !== undefined)
+      named.push({idNode: pending, node, operation, id: report.entries[operation]!.authoredId!});
+    pending = undefined;
+    operation += 1;
+  }
+  const {bom, text} = withoutIdLines(source, document);
+  const cleanSource = `${bom}${text}`;
+  if (named.length === 0) return {source, map: validated.value, moves: [],
+    addedOperations: [], removedOperations: [], diagnostics: [], valid: true};
+  const cleanDocument = parseStory(cleanSource, path);
+  const nodes = cleanDocument.nodes.filter(observable);
+  if (nodes.length !== report.entries.length)
+    return failed([issue("PXSTORY1402", "Removing inline ids changed Story operation topology", path)]);
+
+  const old = validated.value.entries;
+  const sameShape = (entry: StoryIdentityMapEntry, node: StoryNode) =>
+    entry.kind === node.kind && (entry.kind !== "command" || entry.command === node.name);
+  // Where each named line is in the sidecar: in place when the sidecar lines
+  // up with the Story; else after bringing it in line (ids --sync); else,
+  // when the Story cannot be synced (errors elsewhere), by its unique text.
+  let entries: StoryIdentityMapEntry[] = [...old];
+  let indexOf: (operationIndex: number) => number | undefined = (operationIndex) => operationIndex;
+  let fresh = new Set<number>();
+  let addedOperations: readonly StoryIdentityAddedOperation[] = [];
+  let removedOperations: readonly StoryIdentityRemovedOperation[] = [];
+  let behind: AuthoringDiagnostic | undefined;
+  if (old.length !== nodes.length || old.some((entry, index) => !sameShape(entry, nodes[index]!))) {
+    const synced = synchronizeStoryIdentityMap(cleanSource, validated.value, {path, mapPath});
+    if (synced.valid && synced.map !== undefined) {
+      if (synced.removedOperations.length > 0 && options.acceptRemovals !== true)
+        return {...failed([withHint(issue("PXSTORY1418",
+          "The identity file is behind the Story, and bringing it in line removes saved operation anchors",
+          path), "Check the lines that are gone (removedOperations in the report), then rerun with --write --accept-removals")]),
+        removedOperations: synced.removedOperations};
+      entries = [...synced.map.entries];
+      fresh = new Set(synced.addedOperations.map((added) => added.operation - 1));
+      addedOperations = synced.addedOperations;
+      removedOperations = synced.removedOperations;
+    } else {
+      behind = synced.diagnostics[0];
+      const current = nodes.map(fingerprint);
+      indexOf = (operationIndex) => {
+        const key = current[operationIndex]!;
+        const inSidecar = old.flatMap((entry, index) => entry.fingerprint === key ? [index] : []);
+        return inSidecar.length === 1 && current.filter((other) => other === key).length === 1 &&
+          sameShape(old[inSidecar[0]!]!, nodes[operationIndex]!) ? inSidecar[0] : undefined;
+      };
+    }
+  }
+
+  const identityOf = (entry: StoryIdentityMapEntry) => entry.id === undefined ? `source:${entry.sourceId}` : `id:${entry.id}`;
+  const diagnostics: AuthoringDiagnostic[] = [];
+  const moves: StoryIdMove[] = [];
+  const at = (item: typeof named[number]) => `Line ${item.idNode.span.start.line}`;
+  for (const item of named) {
+    const index = indexOf(item.operation);
+    const base = {line: item.idNode.span.start.line, operationLine: item.node.span.start.line,
+      operation: item.operation + 1, id: item.id};
+    if (index === undefined) {
+      diagnostics.push(withHint(issue("PXSTORY1424",
+        `The line [id ${item.id}] names cannot be found in the identity file`, path, item.idNode),
+        `The identity file is behind the Story (lines were added or removed since it was written) and ${
+          behind === undefined ? "the Story cannot be lined up with it" : `line ${behind.span?.start.line ?? "?"
+          } stops it being brought in line: ${behind.message}`}. Fix that, then rerun prismatix ids --write`));
+      continue;
+    }
+    const entry = entries[index]!;
+    const {id: _id, sourceId: _sourceId, ...rest} = entry;
+    if (entry.id === item.id) {
+      moves.push({...base, result: "already"});
+      continue;
+    }
+    if (fresh.has(index)) {
+      entries[index] = {id: item.id, ...rest};
+      moves.push({...base, result: "new"});
+      continue;
+    }
+    if (options.replace !== true) {
+      diagnostics.push(withHint(issue("PXSTORY1422",
+        `${at(item)}: [id ${item.id}] names line ${item.node.span.start.line}, which the identity file already knows as ${
+          identityOf(entry)}`, path, item.idNode),
+        `Saves made by earlier builds find that line by ${identityOf(entry)}. To keep it, delete the line [id ${
+          item.id}]; to use ${item.id} instead (saves made at that line will not find it), rerun prismatix ids --write --replace-ids`));
+      continue;
+    }
+    entries[index] = {id: item.id, ...rest};
+    moves.push({...base, result: "replaced", previous: identityOf(entry)});
+  }
+  // A name the identity file already gives another line.
+  for (const item of named) {
+    const index = indexOf(item.operation);
+    if (index === undefined) continue;
+    const other = entries.findIndex((entry, position) => position !== index && entry.id === item.id);
+    if (other >= 0) diagnostics.push(withHint(issue("PXSTORY1423",
+      `${at(item)}: the identity file already gives ${item.id} to operation ${other + 1}`, path, item.idNode),
+      `Each name is one line's. Give this line another name in [id ${item.id}], or delete the line`));
+  }
+  if (diagnostics.length > 0) return failed(diagnostics, moves);
+  const map: StoryIdentityMap = {...validated.value, entries};
+  const checked = validateStoryIdentityMap(map, mapPath);
+  if (!checked.valid) return failed(checked.diagnostics, moves);
+  return {source: cleanSource, map, moves, addedOperations, removedOperations, diagnostics: [], valid: true};
 }
 
 /** Reconcile an edited Story against its existing sidecar without changing

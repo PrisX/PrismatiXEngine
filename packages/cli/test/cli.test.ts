@@ -1004,6 +1004,65 @@ test("[id] lines fail the build, and ids --write moves them to a sidecar that ke
   assert.match(invalid.stderr, /PXSTORY1405/u);
 });
 
+test("ids --write moves [id] lines into the sidecar an editor's project already has", async () => {
+  const value = await fixture();
+  const sourcePath = join(value.root, "Story", "main.pxstory");
+  const mapPath = `${sourcePath}.pxids.json`;
+  await write(sourcePath, "Hello.\nBye.\n[end]\n");
+  assert.equal(run(["ids", value.project, "--write"]).status, 0);
+  const operations = async (root: string) => (decodeRuntimeIr(await readFile(join(root, "Runtime/main.pxir"))) as unknown as {
+    operations: Array<{operationId: string}>;
+  }).operations.map(operation => operation.operationId);
+  const before = join(value.root, "before-artifact");
+  assert.equal(run(["build", value.project, "--artifact-only", "--output", before]).status, 0);
+  // The author writes an [id] for a new line, in CRLF, next to an unrelated error.
+  const marked = (await readFile(sourcePath, "utf8")).replaceAll("\n", "\r\n");
+  await write(sourcePath, marked.replace("Bye.\r\n", "[id pin.new]\r\nA new line.\r\nBye.\r\n[jump nowhere]\r\n"));
+  const rejected = run(["build", value.project, "--artifact-only", "--output", join(value.root, "rejected")]);
+  assert.match(rejected.stderr, /PXSTORY1419/u);
+  const moved = run(["ids", value.project, "--write"]);
+  assert.equal(moved.status, 0, moved.stderr);
+  const report = JSON.parse(moved.stdout) as {movedIds: Array<{path: string; moves: Array<{id: string; result: string}>}>};
+  assert.deepEqual(report.movedIds.map(({path, moves}) => [path, moves.map(({id, result}) => [id, result])]),
+    [["Story/main.pxstory", [["pin.new", "new"]]]]);
+  const story = await readFile(sourcePath, "utf8");
+  assert.equal(story, marked.replace("Bye.\r\n", "A new line.\r\nBye.\r\n[jump nowhere]\r\n"));
+  assert.match(await readFile(mapPath, "utf8"), /"id":"pin\.new"/u);
+  // What is left is the unrelated error.
+  const unrelated = run(["build", value.project, "--artifact-only", "--output", join(value.root, "unrelated")]);
+  assert.equal(unrelated.status, 1);
+  assert.doesNotMatch(unrelated.stderr, /PXSTORY14(?:04|19)/u);
+  assert.match(unrelated.stderr, /nowhere/u);
+  // Again: nothing to move, nothing written.
+  const sidecar = await readFile(mapPath, "utf8");
+  const again = run(["ids", value.project, "--write"]);
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal((JSON.parse(again.stdout) as {movedIds?: unknown}).movedIds, undefined);
+  assert.equal(await readFile(sourcePath, "utf8"), story);
+  assert.equal(await readFile(mapPath, "utf8"), sidecar);
+  // Fixed, the old lines keep their identities and the new one has its name.
+  await write(sourcePath, story.replace("[jump nowhere]\r\n", ""));
+  assert.equal(run(["ids", value.project, "--sync", "--write", "--accept-removals"]).status, 0);
+  const after = join(value.root, "after-artifact");
+  const built = run(["build", value.project, "--artifact-only", "--output", after]);
+  assert.equal(built.status, 0, built.stderr);
+  const kept = await operations(before);
+  const now = await operations(after);
+  assert.deepEqual(now.filter(id => kept.includes(id)), kept);
+  assert.equal(now.length, kept.length + 1);
+  // An [id] for a line that already has another identity: reported, nothing written.
+  const fixed = await readFile(sourcePath, "utf8");
+  const fixedMap = await readFile(mapPath, "utf8");
+  await write(sourcePath, fixed.replace("Hello.", "[id pin.hello]\r\nHello."));
+  const conflict = run(["ids", value.project, "--write"]);
+  assert.equal(conflict.status, 1);
+  assert.match(conflict.stderr, /PXSTORY1422/u);
+  assert.match(conflict.stderr, /--replace-ids/u);
+  assert.equal(await readFile(mapPath, "utf8"), fixedMap);
+  assert.match(await readFile(sourcePath, "utf8"), /\[id pin\.hello\]/u);
+  await rm(value.root, {recursive: true, force: true});
+});
+
 test("a missing picture: validate errs, --placeholder-images warns, and an artifact built so never ships", async () => {
   const root = await mkdtemp(join(tmpdir(), "prismatix-cli-placeholder-"));
   const value = {root, project: join(root, "prismatix.json")};
