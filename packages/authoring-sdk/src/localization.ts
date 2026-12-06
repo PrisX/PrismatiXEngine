@@ -4,8 +4,16 @@ function controlSignature(node: StoryNode): string | undefined {
   if (node.kind === "label") return `label:${node.name ?? ""}`;
   if (node.kind !== "command") return undefined;
   if (!["jump", "call", "return", "end", "choice", "choice.wait", "if", "else", "endif"].includes(node.name ?? "")) return undefined;
-  const identity = (node.arguments ?? []).find((argument) => argument.name === "id" || argument.name === "goto" || argument.name === "target");
-  return `${node.name}:${identity?.value === undefined ? "" : String(identity.value)}`;
+  // The label the line goes to: [jump end] or [jump target=end], [call aside],
+  // an option's -> end or goto=end; and the scene, when it is another one.
+  const args = node.arguments ?? [];
+  const named = (name: string) => args.find((argument) => argument.name === name);
+  const target = node.name === "choice" ? named("goto") ?? args.find((argument) => argument.name === undefined)
+    : node.name === "jump" || node.name === "call" ? named("target") ?? args.find((argument) => argument.name === undefined)
+    : undefined;
+  const scene = named("scene");
+  return `${node.name}:${scene?.value === undefined ? "" : `${String(scene.value)}/`}${
+    target?.value === undefined ? "" : String(target.value)}`;
 }
 
 export function validateStoryLocalizationStructure(reference: StoryDocument, localized: StoryDocument): readonly AuthoringDiagnostic[] {
