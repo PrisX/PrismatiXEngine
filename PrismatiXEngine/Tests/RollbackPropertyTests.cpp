@@ -4,6 +4,10 @@
 // full-screen text, with random rollbacks, backlog jumps, language switches
 // and save round trips, checks that every step restores byte for byte the
 // state a ring of full snapshots (kept here, in the test only) holds.
+//
+// Eight seeds of 250 actions each; a sanitized build (Debug with ASan and
+// UBSan, many times slower) plays two of them, with the same per-seed
+// expectations, so every kind of action still runs there.
 
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Graphics/AssetCache.h"
@@ -118,18 +122,21 @@ std::string Bytes(const SaveSnapshot& snapshot) {
 }
 
 // The ring as it was before steps were kept as changes: a full snapshot per
-// step, with the same step bookkeeping.
+// step, with the same step bookkeeping, and the bytes a save writes of it
+// (serialized once: the snapshot never changes while it is held).
 struct FullRing {
     struct Entry {
         SaveSnapshot checkpoint;
         RollbackHistory::Step step;
+        std::string bytes;
     };
     std::deque<Entry> entries;
     std::size_t capacity = 64;
 
     void Record(SaveSnapshot checkpoint, const std::uint64_t first, const std::uint64_t last, const bool flowsOn,
                 const bool startsWithLine) {
-        Entry entry{std::move(checkpoint), {first, last, flowsOn}};
+        std::string bytes = Bytes(checkpoint);
+        Entry entry{std::move(checkpoint), {first, last, flowsOn}, std::move(bytes)};
         if (!entries.empty() && entries.back().step.flowsOn && startsWithLine) {
             entry.step.firstBacklogSequence = entries.back().step.firstBacklogSequence;
             entries.pop_back();
@@ -236,9 +243,10 @@ void Play(const unsigned seed, const int actions, const std::shared_ptr<const px
         Expect(ring.size() == full.entries.size(), context(when + ": the rings have as many steps"));
         for (std::size_t index = 0; index < std::min(ring.size(), full.entries.size()); ++index) {
             const auto restored = ring.Snapshot(index);
-            const std::string expected = Bytes(full.entries[index].checkpoint);
-            if (restored && Bytes(*restored) != expected) ShowDifference(Bytes(*restored), expected);
-            Expect(restored && Bytes(*restored) == expected &&
+            const std::string& expected = full.entries[index].bytes;
+            const std::string actual = restored ? Bytes(*restored) : std::string();
+            if (restored && actual != expected) ShowDifference(actual, expected);
+            Expect(restored && actual == expected &&
                        restored->runtimeProgram == full.entries[index].checkpoint.runtimeProgram,
                    context(when + ": step " + std::to_string(index) + " restores the full snapshot"));
             Expect(ring[index].firstBacklogSequence == full.entries[index].step.firstBacklogSequence &&
@@ -275,7 +283,7 @@ void Play(const unsigned seed, const int actions, const std::shared_ptr<const px
         const auto snapshot = ring.Snapshot(index);
         totals.restoreMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
         ++totals.restored;
-        Expect(snapshot && Bytes(*snapshot) == Bytes(full.entries[index].checkpoint),
+        Expect(snapshot && Bytes(*snapshot) == full.entries[index].bytes,
                context("the step rolled back to is the full snapshot"));
         if (!snapshot) return false;
         const auto state = StateOf(*snapshot, ring[index].backlogSequence, session.Backlog().Entries());
@@ -347,8 +355,10 @@ void Play(const unsigned seed, const int actions, const std::shared_ptr<const px
                     auto checkpoint = entry.checkpoint;
                     const auto result = rewrite(checkpoint, entry.step);
                     if (result == RollbackHistory::Rewrite::Fail) fullFailed = true;
-                    if (result == RollbackHistory::Rewrite::Keep)
-                        localizedFull.entries.push_back({std::move(checkpoint), entry.step});
+                    if (result == RollbackHistory::Rewrite::Keep) {
+                        std::string bytes = Bytes(checkpoint);
+                        localizedFull.entries.push_back({std::move(checkpoint), entry.step, std::move(bytes)});
+                    }
                 }
                 Expect(localized.has_value() == !fullFailed, context("both rings switch language or neither"));
                 if (localized && session.RestoreState(state, now)) {
@@ -375,7 +385,7 @@ void Play(const unsigned seed, const int actions, const std::shared_ptr<const px
                 const std::size_t offset = full.entries.size() - saved.size();
                 for (std::size_t index = 0; index < loaded->size(); ++index) {
                     const auto restored = loaded->Snapshot(index);
-                    Expect(restored && Bytes(*restored) == Bytes(full.entries[offset + index].checkpoint),
+                    Expect(restored && Bytes(*restored) == full.entries[offset + index].bytes,
                            context("a loaded step restores the full snapshot"));
                 }
             }
@@ -387,7 +397,7 @@ void Play(const unsigned seed, const int actions, const std::shared_ptr<const px
     compareAll("at the end");
     totals.steps += ring.size();
     totals.compactBytes += ring.Bytes();
-    for (const auto& entry : full.entries) totals.fullBytes += Bytes(entry.checkpoint).size();
+    for (const auto& entry : full.entries) totals.fullBytes += entry.bytes.size();
 }
 
 }  // namespace
@@ -406,10 +416,13 @@ int main() {
     const auto zh = LoadIr(PRISMATIX_ROLLBACK_PROPERTY_IR_PATH, false);
     const auto ja = LoadIr(PRISMATIX_ROLLBACK_PROPERTY_IR_PATH, true);
     Totals totals;
-    for (unsigned seed = 1; seed <= 8; ++seed) Play(seed, 250, zh, ja, {vfs, audio, renderer, assets}, totals);
-    Expect(totals.rollbacks > 100 && totals.jumps > 20 && totals.switches > 10 && totals.saves > 20,
+    constexpr unsigned seeds = px::test::kSanitizedBuild ? 2 : 8;
+    for (unsigned seed = 1; seed <= seeds; ++seed) Play(seed, 250, zh, ja, {vfs, audio, renderer, assets}, totals);
+    // Every kind of action ran, as often per seed however many seeds play.
+    Expect(totals.rollbacks > 100 * seeds / 8 && totals.jumps > 20 * seeds / 8 && totals.switches > 10 * seeds / 8 &&
+               totals.saves > 20 * seeds / 8,
            "random play rolled back, jumped, switched language and saved");
-    std::cout << "rollback property: " << totals.steps << " steps held, compact "
+    std::cout << "rollback property: " << seeds << " seeds; " << totals.steps << " steps held, compact "
               << totals.compactBytes / std::max<std::size_t>(1, totals.steps) << " bytes/step, full snapshot "
               << totals.fullBytes / std::max<std::size_t>(1, totals.steps) << " bytes/step; "
               << totals.restored << " restores, " << totals.restoreMs / std::max<std::size_t>(1, totals.restored)

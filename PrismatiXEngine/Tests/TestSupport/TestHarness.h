@@ -52,6 +52,22 @@ inline bool Headless() {
     return value && *value && std::string_view(value) != "0";
 }
 
+// True in a build with AddressSanitizer (PRISMATIX_ENABLE_SANITIZERS):
+// every allocation is checked and memory use is inflated, so a randomized
+// test runs fewer rounds there and a memory budget cannot be measured. The
+// unsanitized builds run the full set.
+#if defined(__SANITIZE_ADDRESS__)
+inline constexpr bool kSanitizedBuild = true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+inline constexpr bool kSanitizedBuild = true;
+#else
+inline constexpr bool kSanitizedBuild = false;
+#endif
+#else
+inline constexpr bool kSanitizedBuild = false;
+#endif
+
 class Suite {
 public:
     explicit Suite(std::string name) : m_name(std::move(name)) {}

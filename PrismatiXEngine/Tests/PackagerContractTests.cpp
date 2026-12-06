@@ -2392,17 +2392,7 @@ int main() {
         // peak RSS by hundreds of MiB regardless of what the Packager buffers
         // (the unsanitized jobs, which run this same test, hold the budget), so
         // the measurement is meaningless in a sanitized build.
-#if defined(__SANITIZE_ADDRESS__)
-        constexpr bool rssMeasurable = false;
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-        constexpr bool rssMeasurable = false;
-#else
-        constexpr bool rssMeasurable = true;
-#endif
-#else
-        constexpr bool rssMeasurable = true;
-#endif
+        constexpr bool rssMeasurable = !px::test::kSanitizedBuild;
         suite.Expect(
             !rssMeasurable || residentBefore == 0 || residentAfter == 0 ||
                 residentAfter <= residentBefore + memoryBudget,
