@@ -13,6 +13,7 @@ import {validateHostActionContract, validateUiActionUsage,
   type HostActionContract} from "./project-actions.js";
 import {validatePlayerUiBindings} from "./project-ui-bindings.js";
 import {closestName} from "./player-ui-contract.js";
+import {builtInInputActions, builtInPlayerRoutes} from "./player-builtins.js";
 import {contractSchemas} from "./generated/contracts.js";
 import {createStoryPortraitIndex, type LayeredPortraitDocument,
   type StoryPortraitIndex} from "./portrait.js";
@@ -272,15 +273,10 @@ function pointerSegment(value: string): string {
   return value.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
-// Input::ActionName registers these even when a game does not redeclare them.
-// Other hosts may register more actions at runtime, so an unknown name is a
+// The Player binds these even when a game does not redeclare them. Other
+// hosts may register more actions at runtime, so an unknown name is a
 // warning rather than a build error.
-const builtInInputActions = new Set([
-  "navigate-up", "navigate-down", "navigate-left", "navigate-right",
-  "accept", "cancel", "focus-next", "focus-previous", "advance", "menu",
-  "backlog", "toggle-auto", "toggle-skip", "toggle-ui", "quick-save",
-  "quick-load", "save.open", "rollback", "pause",
-]);
+const knownInputActions: ReadonlySet<string> = new Set(builtInInputActions);
 
 function validateUiInputBindings(document: JsonValue, game: GameDocument,
   path: string, source?: string): AuthoringDiagnostic[] {
@@ -319,7 +315,7 @@ function validateUiInputBindings(document: JsonValue, game: GameDocument,
       diagnostics.push({severity: "error", code: "PXBUILD1071",
         message: "UI input binding must name a non-empty action", path,
         details: location, ...(span === undefined ? {} : {span})});
-    } else if (!declared.has(action) && !builtInInputActions.has(action)) {
+    } else if (!declared.has(action) && !knownInputActions.has(action)) {
       const span = at(`/nodes/${index}/runtimeProperties/bindingAction`);
       diagnostics.push({severity: "warning", code: "PXBUILD1072",
         message: "UI input binding is not declared by the game or built-in Input",
@@ -827,8 +823,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     if (input.inputKeyRegistry !== undefined)
       diagnostics.push(...validateInputKeyUsage(game, project.gameCatalog,
         input.inputKeyRegistry, input.documentSources?.[project.gameCatalog]));
-    const routes = new Set(["title", "hud", "backlog", "save", "load",
-      "gallery", "settings", "video", "licenses", ...Object.keys(project.uiEntryPoints)]);
+    const routes = new Set([...builtInPlayerRoutes, ...Object.keys(project.uiEntryPoints)]);
     for (const [index, action] of (game.inputActions ?? []).entries()) if (action.route !== undefined &&
         !routes.has(action.route))
       diagnostics.push(locatedIssue("PXBUILD1061", "Input action route is not registered by this project",
@@ -1493,8 +1488,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       !Array.isArray(presentationTransitions)) {
     const overrides = (presentationTransitions as Record<string, JsonValue>).routeOverrides;
     if (Array.isArray(overrides)) {
-      const availableRoutes = new Set(["title", "hud", "backlog", "save", "load",
-        "gallery", "settings", "video", "licenses", ...Object.keys(project.uiEntryPoints)]);
+      const availableRoutes = new Set([...builtInPlayerRoutes, ...Object.keys(project.uiEntryPoints)]);
       const seenPairs = new Set<string>();
       for (const [index, value] of overrides.entries()) {
         if (value === null || typeof value !== "object" || Array.isArray(value)) continue;
@@ -1522,7 +1516,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
   // game screen itself, and never the title as a right-click menu).
   const navigation = settings["player.navigation"];
   if (navigation !== null && typeof navigation === "object" && !Array.isArray(navigation)) {
-    const screens = new Set(["title", "backlog", "save", "load", "gallery", "settings", "licenses",
+    const screens = new Set([...builtInPlayerRoutes,
       ...Object.keys(project.uiEntryPoints)]);
     for (const name of ["hud", "game", "video"]) screens.delete(name);
     const keywords: Record<string, readonly string[]> = {

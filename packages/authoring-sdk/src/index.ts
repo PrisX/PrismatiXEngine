@@ -17,6 +17,7 @@ export * from "./jsx-ui.js";
 export * from "./ui-actions.js";
 export * from "./ui-animation.js";
 export * from "./player-actions.js";
+export * from "./player-builtins.js";
 export * from "./project-resources.js";
 export * from "./project-actions.js";
 export * from "./project-normalization.js";
