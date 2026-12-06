@@ -29,7 +29,8 @@ for (const mode of ["ipc-stop", "launcher-crash"] as const) {
   test(`global to pinned local CLI to PreviewHost exits cleanly on ${mode}`, {timeout: 3 * STEP_TIMEOUT_MS}, async t => {
     const root = await mkdtemp(join(tmpdir(), "prismatix-launcher-lifecycle-"));
     let cleanupProcess: () => Promise<void> = async () => {};
-    t.after(async () => { await cleanupProcess(); await rm(root, {recursive: true, force: true}); });
+    // Windows can keep the folder busy for a moment after the killed processes end.
+    t.after(async () => { await cleanupProcess(); await rm(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}); });
     const local = join(root, "node_modules", "@prismatix", "cli");
     await mkdir(join(root, "Story"), {recursive: true});
     await mkdir(join(root, ".prismatix"));
