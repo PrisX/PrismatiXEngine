@@ -173,7 +173,8 @@ PlayerApp::Boot PlayerApp::LoadBootConfig(const bool allowOverlay,
     if (allowOverlay) {
         std::vector<std::string> enabledOptionalIds;
         const auto userData = progress::ResolvePackagedUserDataDirectory(
-            parsed.manifest.gameId);
+            parsed.manifest.gameId, parsed.manifest.looseContent ? progress::UserDataKind::Development
+                                                                 : progress::UserDataKind::Release);
         if (userData && allowOptionalPack) {
             auto selected = progress::ReadEnabledOptionalPackIds(userData.Value());
             if (selected) enabledOptionalIds = selected.TakeValue();

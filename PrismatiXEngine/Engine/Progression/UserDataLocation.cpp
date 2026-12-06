@@ -41,13 +41,14 @@ bool ValidOptionalPackId(const std::string_view value) {
 }  // namespace
 
 Result<std::filesystem::path> ResolvePackagedUserDataDirectory(
-    const std::string_view gameId) {
+    const std::string_view gameId, const UserDataKind kind) {
     if (gameId.empty())
         return Result<std::filesystem::path>::Failure(DataError(
             {}, "Cannot resolve user data without a game ID"));
     // Only letters, numbers and spaces enter SDL_GetPrefPath's app name.
     // Hashing also avoids collisions between identifiers containing punctuation.
-    const std::string appName = "Game " + crypto::Sha256Hex(gameId);
+    const std::string appName = "Game " + crypto::Sha256Hex(gameId) +
+                                (kind == UserDataKind::Development ? " Dev" : "");
     std::filesystem::path directory;
 #if defined(PRISMATIX_WEB_PLAYER)
     // SDL captures its environment before callMain, and its default Web

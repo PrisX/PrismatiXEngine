@@ -174,8 +174,9 @@ int SetOptionalPack(int argc, char* argv[]) {
         std::cerr << "Optional packs require an adjacent packaged game\n";
         return 1;
     }
-    const auto userData =
-        px::progress::ResolvePackagedUserDataDirectory(*gameId);
+    const auto userData = px::progress::ResolvePackagedUserDataDirectory(
+        *gameId, PackagedForDevelopment(packageRoot) ? px::progress::UserDataKind::Development
+                                                     : px::progress::UserDataKind::Release);
     if (!userData) {
         for (const auto& diagnostic : userData.Diagnostics())
             std::cerr << diagnostic.code << ": " << diagnostic.message << '\n';
@@ -312,8 +313,11 @@ int main(int argc, char* argv[]) {
                              error.message().c_str());
                 return 1;
             }
+            developmentPackage = PackagedForDevelopment(packageRoot);
             const auto userData = px::progress::ResolvePackagedUserDataDirectory(
-                PackagedGameId(packageRoot).value_or("invalid-package"));
+                PackagedGameId(packageRoot).value_or("invalid-package"),
+                developmentPackage ? px::progress::UserDataKind::Development
+                                   : px::progress::UserDataKind::Release);
             if (!userData) {
                 for (const auto& diagnostic : userData.Diagnostics())
                     std::fprintf(stderr, "%s: %s (%s)\n",
@@ -323,7 +327,6 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
             logDirectory = userData.Value() / "logs";
-            developmentPackage = PackagedForDevelopment(packageRoot);
         }
     }
     if (!Logger::Initialize("PrismatiXPlayer", logDirectory)) return 1;

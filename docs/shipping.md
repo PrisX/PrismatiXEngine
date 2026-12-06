@@ -1274,9 +1274,15 @@ is `PrismatiXEngine`; the application directory is `Game ` followed by the
 SHA-256 of the package's stable `gameId`. It does not change when content is
 repacked or the installation is moved.
 
+The game played from `prismatix run --dev` (an editor's Play) keeps its data
+in `Game <SHA-256(gameId)> Dev` beside it, so saves, settings and progress
+made while writing never appear in the shipped game, and the shipped game's
+never appear in a playtest. `run --dev --pack-media` and a plain `run` play a
+packed game and use the shipped game's directory.
+
 To choose another parent directory, set `PRISMATIX_PLAYER_DATA_ROOT` to an
 **absolute** path before starting Player. Player still creates a separate
-`Game <SHA-256(gameId)>` child within that parent. This is useful for isolated
+`Game <SHA-256(gameId)>` (or `… Dev`) child within that parent. This is useful for isolated
 tests or portable deployments; put it outside an artifact/distribution output
 if you want the ownership-safe CLI to update that output in place. An invalid
 or unwritable data location fails startup rather than silently falling back to

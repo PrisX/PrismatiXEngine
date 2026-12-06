@@ -92,8 +92,10 @@ bool PlayerApp::Init(int argc, char* argv[]) {
 
 bool PlayerApp::PrepareUserData() {
     if (m_boot.packaged) {
+        // A development Play package keeps saves of its own (UserDataLocation.h).
         const auto userData = progress::ResolvePackagedUserDataDirectory(
-            m_boot.gameId);
+            m_boot.gameId, m_boot.development ? progress::UserDataKind::Development
+                                              : progress::UserDataKind::Release);
         if (!userData) {
             for (const auto& diagnostic : userData.Diagnostics())
                 diag::Emit(diagnostic);

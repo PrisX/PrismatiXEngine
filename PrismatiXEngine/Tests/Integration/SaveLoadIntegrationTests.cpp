@@ -13,6 +13,7 @@
 #include "Engine/Animation/Timeline.h"
 #include "Engine/Core/TypeRegistry.h"
 #include "Engine/IO/Archive.h"
+#include "Engine/IO/Crypto.h"
 #include "Engine/IO/VFS.h"
 #include "Engine/Platform/Input.h"
 #include "Engine/Progression/GameSettings.h"
@@ -1199,6 +1200,37 @@ void TestPackagedUserDataPaths() {
           "UTF-8 save-slot path can be deleted without ACP conversion");
 }
 
+// A development Play package (`prismatix run --dev`) and the shipped game of the
+// same game ID keep their saves apart.
+void TestDevelopmentUserDataIsSeparate() {
+#if !defined(PRISMATIX_WEB_PLAYER)
+    px::test::TempDirectory temp("development-user-data");
+    SDL_Environment* environment = SDL_GetEnvironment();
+    const char* before = SDL_GetEnvironmentVariable(environment, "PRISMATIX_PLAYER_DATA_ROOT");
+    const std::string previous = before ? before : "";
+    Check(SDL_SetEnvironmentVariable(environment, "PRISMATIX_PLAYER_DATA_ROOT",
+                                     px::PathToUtf8(temp.path).c_str(), true),
+          "the data root can be set for the test");
+    const auto release = px::progress::ResolvePackagedUserDataDirectory(
+        "user-data-test", px::progress::UserDataKind::Release);
+    const auto development = px::progress::ResolvePackagedUserDataDirectory(
+        "user-data-test", px::progress::UserDataKind::Development);
+    if (previous.empty()) SDL_UnsetEnvironmentVariable(environment, "PRISMATIX_PLAYER_DATA_ROOT");
+    else SDL_SetEnvironmentVariable(environment, "PRISMATIX_PLAYER_DATA_ROOT", previous.c_str(), true);
+    Check(release && development, "both user data directories resolve");
+    if (!release || !development) return;
+    const std::string hash = px::crypto::Sha256Hex("user-data-test");
+    Check(release.Value().filename() == px::PathFromUtf8("Game " + hash),
+          "the shipped game keeps the directory it always had");
+    Check(development.Value().filename() == px::PathFromUtf8("Game " + hash + " Dev"),
+          "a development package has its own directory");
+    Check(release.Value().parent_path() == development.Value().parent_path() &&
+              std::filesystem::is_directory(release.Value()) &&
+              std::filesystem::is_directory(development.Value()),
+          "both sit side by side under the data root");
+#endif
+}
+
 void TestSlotManagement() {
     px::test::TempDirectory temp("save-slot-management");
     const auto key = px::crypto::DeriveKey("slot-management");
@@ -1325,6 +1357,7 @@ int main() {
     Run("Persistence_KeySelection", TestPersistenceKeySelection);
     Run("Persistence_PackagedUserDataPaths",
         TestPackagedUserDataPaths);
+    Run("Persistence_DevelopmentUserDataIsSeparate", TestDevelopmentUserDataIsSeparate);
     Run("Save_SlotCommentCopyMoveDelete", TestSlotManagement);
     Run("Persistence_OptionalPackPreferenceAtomicWrite",
         TestOptionalPackPreferenceAtomicWrite);
