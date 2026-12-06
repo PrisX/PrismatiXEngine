@@ -6,6 +6,9 @@ import {dirname, join, resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 
 const executable = process.argv[2];
+// The engine version the Player expects in a manifest: the release version
+// (verify-release-version.mjs keeps the CLI's package.json and CMake equal).
+const engineVersion = JSON.parse(await readFile(new URL("../packages/cli/package.json", import.meta.url), "utf8")).version;
 if (!executable) throw new Error("Usage: test-package-verifier-cold-start.mjs <PrismatiXPackager>");
 const temporaryParent = resolve(tmpdir());
 const directory = await mkdtemp(join(temporaryParent, "prismatix-verifier-cold-"));
@@ -65,7 +68,7 @@ try {
   const packageFingerprint = "f".repeat(64);
   const gameId = "package-verifier-cold-start";
   await writeFile(join(directory, "Package/manifest.json"), JSON.stringify({
-    format: "PrismatiXPackageManifest", schemaRevision: 1, engineVersion: "0.1.0",
+    format: "PrismatiXPackageManifest", schemaRevision: 1, engineVersion,
     gameId, title: "Verifier cold start", contentVersion: "1", saveVersion: 1,
     graphicsTier: "basic", packageFingerprint, resolution: {width: 1280, height: 720},
     encryption: {enabled: false, archiveKey: ""}, archives, customEffects: [],
