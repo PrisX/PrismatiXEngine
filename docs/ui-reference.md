@@ -678,8 +678,9 @@ How the stock Player moves between screens, and what decides each step:
    `route` to open a menu with it). A key's or gamepad button's `route` opens
    its screen; a right click does what `player.navigation.gameRightClick`
    says. Escape or a right click closes an open menu.
-5. **The end**: when the Story reaches `[end]` or runs off its last line,
-   `player.navigation.afterStoryEnd` decides what follows. The Story can also
+5. **The end**: when the Story reaches `[end]` or runs off its last line
+   (the reader has clicked past it), `player.navigation.afterStoryEnd`
+   decides what follows: by default the game returns to the title. The Story can also
    leave earlier with `[ui route=... operation=replace]`. A save made on the
    last screen, before `[end]` runs or after it while the game stays on screen,
    loads back to that screen. On the title there is no game to save:
@@ -700,7 +701,7 @@ the Player's own behaviour:
 
 | Field | Values | Default |
 | --- | --- | --- |
-| `afterStoryEnd` | `stay`, `title` (as `title.open`, without asking), `quit`, or a route shown in place of the HUD | `stay`: the last line stays on screen |
+| `afterStoryEnd` | `title` (as `title.open`, without asking), `stay` (the last line stays on screen), `quit`, or a route shown in place of the HUD | `title` |
 | `gameRightClick` | `hideHud`, `none`, or a route opened as a menu (not `title`) | `hideHud`: a right click hides or shows the message window |
 
 A route here must be one the Player can show: a `uiEntryPoints` route or a

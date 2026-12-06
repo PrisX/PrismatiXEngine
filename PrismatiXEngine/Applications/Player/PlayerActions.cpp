@@ -1011,6 +1011,8 @@ void PlayerApp::ReturnToTitle() {
 bool PlayerApp::FollowStoryEnd() {
     const NavigationTarget& target = m_navigation.afterStoryEnd;
     switch (target.kind) {
+        // A project that says nothing returns to the title, as readers expect.
+        case NavigationTarget::Kind::Default:
         case NavigationTarget::Kind::Title:
             PX_LOG_INFO("Player story ended; returning to the title");
             ReturnToTitle();

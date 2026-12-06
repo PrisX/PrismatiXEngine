@@ -247,8 +247,10 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
             px::ui::ApplyCharacterNameStyle(view, character->nameColor, character->nameStyle);
     view.autoMode = m_autoMode;
     view.skipMode = m_skipMode;
+    // No click-wait mark once the Story has finished: a click there does nothing.
     view.waiting = dialogue.finished && !dialogue.fullText.empty() &&
-                   m_choiceTexts.empty() && !m_skipMode;
+                   m_choiceTexts.empty() && !m_skipMode &&
+                   m_session->VM().State() != vn::VMState::Finished;
     view.textScale=m_settings.textScale;view.reducedMotion=m_settings.reducedMotion;
     view.windowOpacity = m_messageWindowOpacity;
     view.dimReadText = m_dimReadText && m_session->VM().CurrentLineSeen();

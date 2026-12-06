@@ -15,10 +15,11 @@ namespace px::player {
 // that no screen button decides. Every field left out keeps the Player's own
 // default, so a project without the setting behaves exactly as before.
 //
-//   afterStoryEnd   the Story reached [end] or ran off its last line:
-//                   "stay" (default: the last line stays on screen), "title"
-//                   (as the title.open action), "quit", or a route id shown
-//                   in place of the HUD (a credits or after-ending screen).
+//   afterStoryEnd   the Story reached [end] or ran off its last line (after
+//                   the reader clicked past it): "title" (default: as the
+//                   title.open action, without asking), "stay" (the last line
+//                   stays on screen), "quit", or a route id shown in place of
+//                   the HUD (a credits or after-ending screen).
 //   gameRightClick  a right click during the game (a two-finger tap, the
 //                   Android Back button): "hideHud" (default: hide or show
 //                   the message window), "none", or a route id opened as a
@@ -36,8 +37,11 @@ struct NavigationSettings {
     NavigationTarget gameRightClick;
 
     [[nodiscard]] bool StaysAfterStoryEnd() const {
+        return afterStoryEnd.kind == NavigationTarget::Kind::Stay;
+    }
+    [[nodiscard]] bool TitleAfterStoryEnd() const {
         return afterStoryEnd.kind == NavigationTarget::Kind::Default ||
-               afterStoryEnd.kind == NavigationTarget::Kind::Stay;
+               afterStoryEnd.kind == NavigationTarget::Kind::Title;
     }
     [[nodiscard]] bool RightClickHidesHud() const {
         return gameRightClick.kind == NavigationTarget::Kind::Default ||

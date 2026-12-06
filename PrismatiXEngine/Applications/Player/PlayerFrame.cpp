@@ -418,7 +418,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     }
 
     // The Story reached its end: player.navigation.afterStoryEnd decides what
-    // follows (by default nothing, and the last line stays on screen).
+    // follows (by default the title).
     if (m_session->VM().State() != vn::VMState::Finished) {
         m_storyEndHandled = false;
     } else if (!m_storyEndHandled) {

@@ -30,12 +30,16 @@ int main() {
         const auto parsed = Parse("{}");
         suite.Require(parsed.settings.has_value(), "an empty object is valid", parsed.error);
         suite.Expect(parsed.settings->afterStoryEnd.kind == Kind::Default, "afterStoryEnd default");
-        suite.Expect(parsed.settings->StaysAfterStoryEnd(), "the last line stays by default");
+        suite.Expect(parsed.settings->TitleAfterStoryEnd(), "the story returns to the title by default");
+        suite.Expect(!parsed.settings->StaysAfterStoryEnd(), "the last line does not stay by default");
         suite.Expect(parsed.settings->RightClickHidesHud(), "a right click hides the HUD by default");
         // The defaults spelled out mean the same.
-        const auto spelled = Parse(R"({"afterStoryEnd": "stay", "gameRightClick": "hideHud"})");
+        const auto spelled = Parse(R"({"afterStoryEnd": "title", "gameRightClick": "hideHud"})");
         suite.Require(spelled.settings.has_value(), "the default words parse", spelled.error);
-        suite.Expect(spelled.settings->StaysAfterStoryEnd(), "stay");
+        suite.Expect(spelled.settings->TitleAfterStoryEnd(), "title");
+        const auto stay = Parse(R"({"afterStoryEnd": "stay"})");
+        suite.Require(stay.settings.has_value(), "stay parses", stay.error);
+        suite.Expect(stay.settings->StaysAfterStoryEnd() && !stay.settings->TitleAfterStoryEnd(), "stay");
         suite.Expect(spelled.settings->RightClickHidesHud(), "hideHud");
     });
 

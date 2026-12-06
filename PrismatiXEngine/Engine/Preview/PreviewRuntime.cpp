@@ -396,7 +396,9 @@ ui::DialoguePresentation DialogueView(const RuntimeSession& session,
     }
     view.effect = dialogue.effect;
     view.effectProgress = dialogue.effectProgress;
-    view.waiting = dialogue.finished && !dialogue.fullText.empty() && choices.empty();
+    // No click-wait mark once the Story has finished, as in the Player.
+    view.waiting = dialogue.finished && !dialogue.fullText.empty() && choices.empty() &&
+                   session.VM().State() != vn::VMState::Finished;
     // The speaker's nameColor and nameStyle, as the Player shows them.
     if (catalog && !view.speaker.empty() && !dialogue.faceCharacter.empty())
         if (const auto* character = catalog->FindCharacter(dialogue.faceCharacter))
