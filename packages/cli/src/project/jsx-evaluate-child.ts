@@ -5,9 +5,10 @@
 // use WASI or the inspector. Before any screen runs it also takes away what
 // the permission model of Node 22 and 24 leaves open: a screen may import
 // only the emitted project modules and the SDK (no node: modules, packages or
-// URLs), and fetch, WebSocket, process.getBuiltinModule, process.binding,
-// process.dlopen and process.kill are removed. Its stdout and stderr are the
-// null device.
+// URLs), and fetch with its HTTP client, WebSocket, process.stdin (a socket),
+// process.getBuiltinModule, process.binding, process.dlopen, process.execve,
+// process.kill and process._debugProcess are removed. Its stdout and stderr
+// are the null device.
 //
 // Started with `--wait <sdk>` (as the CLI always starts it) it loads the
 // SDK, then waits for one line on stdin, which the CLI sends once the request
@@ -81,10 +82,18 @@ let logBytes = 0;
 try {
   const sdk = preloaded ?? await import(request.sdk) as typeof import("@prismatix/authoring-sdk");
   const write = writeFileSync;
-  for (const name of ["fetch", "WebSocket", "EventSource"]) delete (globalThis as Record<string, unknown>)[name];
+  // fetch's HTTP client (undici) and everything Node loads it for. Pinning its
+  // global dispatcher to nothing makes any later load of it fail, so no
+  // route a global might take to it can make a request.
+  for (const name of ["fetch", "WebSocket", "EventSource", "Request", "Response", "Headers", "FormData", "MessageEvent",
+    "CloseEvent", "WebSocketStream"]) delete (globalThis as Record<string, unknown>)[name];
+  Object.defineProperty(globalThis, Symbol.for("undici.globalDispatcher.1"), {value: undefined, writable: false, configurable: false});
   const unavailable = (): never => { throw new Error("This is not available to a screen"); };
-  for (const name of ["getBuiltinModule", "binding", "_linkedBinding", "dlopen", "kill", "loadEnvFile"])
+  for (const name of ["getBuiltinModule", "binding", "_linkedBinding", "dlopen", "kill", "_kill", "execve", "loadEnvFile",
+    "_debugProcess", "_debugEnd", "_getActiveHandles", "_getActiveRequests", "openStdin"])
     Object.defineProperty(process, name, {value: unavailable, writable: false, configurable: false});
+  // stdin is a pipe from the CLI: a network socket, whose class could open connections.
+  Object.defineProperty(process, "stdin", {get: unavailable, configurable: false});
   Object.defineProperty(process, "env", {value: {}, writable: false, configurable: false});
   for (const level of ["log", "info", "warn", "error", "debug", "trace"] as const) {
     const stream = level === "log" || level === "info" || level === "debug" ? "stdout" : "stderr";

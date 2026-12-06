@@ -26,8 +26,10 @@ A screen's code runs in a separate Node process started with
 It may not start programs or workers, load native addons, or use WASI or the
 inspector. A screen may import only `@prismatix/authoring-sdk` (and its
 `/jsx-runtime`), resolved from the CLI, and its own project's modules: no
-`node:` modules, other packages or URLs. `fetch`, `WebSocket` and
-`process.getBuiltinModule` are removed.
+`node:` modules, other packages or URLs. `fetch` and its HTTP client
+(`Request`, `Response`, `Headers`, `FormData`), `WebSocket`, `process.stdin`
+(a pipe from the CLI), `process.getBuiltinModule` and `process.execve` are
+removed.
 
 - **Network:** on Node.js 25 and later the permission model refuses it. On
   Node.js 22 and 24 it does not cover the network, so the CLI only removes
