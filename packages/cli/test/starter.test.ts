@@ -340,8 +340,12 @@ test("every kind of new project validates without a warning", async () => {
       const checked = spawnSync(process.execPath, [join(packageRoot, "dist/src/cli.js"), "validate", target, "--json"],
         {encoding: "utf8"});
       assert.equal(checked.status, 0, `${label}: ${checked.stdout}${checked.stderr}`);
+      // About the project only: PXCLI1042 says this machine has no native
+      // runtime to check screens against (a CI job without one), not that the
+      // project is wrong.
       const warnings = `${checked.stdout}\n${checked.stderr}`.split(/\r?\n/u).filter((line) => line.startsWith("{"))
-        .map((line) => JSON.parse(line) as {severity?: string}).filter((record) => record.severity === "warning");
+        .map((line) => JSON.parse(line) as {severity?: string; code?: string})
+        .filter((record) => record.severity === "warning" && record.code !== "PXCLI1042");
       assert.deepEqual(warnings, [], label);
     }
   } finally { await rm(root, {recursive: true, force: true}); }
