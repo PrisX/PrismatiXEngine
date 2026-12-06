@@ -391,7 +391,13 @@ if(NOT EMSCRIPTEN)
     add_library(PrismatiX::RuntimePlatformNative ALIAS
         PrismatiXRuntimePlatformNative)
     prismatix_configure_target(PrismatiXRuntimePlatformNative)
-    prismatix_use_pch(PrismatiXRuntimePlatformNative PrismatiXPch)
+    # On macOS this library also compiles the Objective-C++ accessibility
+    # adapter, and the shared precompiled header is C++ only: CMake cannot
+    # reuse it for an Objective-C++ target ("Unable to resolve full path of
+    # PCH-header ... cmake_pch.objcxx.hxx"), so there it builds without one.
+    if(NOT (APPLE AND NOT IOS))
+        prismatix_use_pch(PrismatiXRuntimePlatformNative PrismatiXPch)
+    endif()
     prismatix_unity_build(PrismatiXRuntimePlatformNative)
     target_include_directories(PrismatiXRuntimePlatformNative PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
