@@ -22,9 +22,12 @@ env:
 # Everything here runs on GitHub-hosted standard runners, which are free for
 # public repositories. The build, test and runtime-bundle steps live in
 # .github/actions so the release workflow runs exactly the same gates.
+# Linux jobs run on ubuntu-24.04, the oldest Ubuntu the runtimes support
+# (docs/shipping.md), never ubuntu-latest: CI builds against the glibc we
+# promise, as the release workflow does.
 jobs:
   authoring-sdk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - uses: ./.github/actions/setup-js
@@ -38,7 +41,7 @@ jobs:
         run: node --test scripts/test-licence-consistency.mjs scripts/test-web-files.mjs
 
   sdk-architecture:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -57,7 +60,7 @@ jobs:
             sanitizers: "ON"
           - configuration: RelWithDebInfo
             sanitizers: "OFF"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -369,7 +372,7 @@ jobs:
   cross-platform-pack-linux:
     name: Cross-platform pack from Linux (Windows, Apple silicon)
     needs: [linux-clang-sanitizer, windows-msvc-sdk, macos-apple-clang-sdk]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -437,7 +440,7 @@ jobs:
       matrix:
         include:
           - host: linux
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
           - host: windows
             runner: windows-latest
     runs-on: ${{ matrix.runner }}
@@ -496,7 +499,7 @@ jobs:
             packed-on: linux
             archive: StarterGame-darwin-arm64.zip
           - platform: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             packed-on: windows
             archive: StarterGame-linux-x64.tar.gz
     runs-on: ${{ matrix.runner }}
@@ -613,7 +616,7 @@ jobs:
           retention-days: 14
 
   emscripten-preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -692,7 +695,7 @@ jobs:
   # Emscripten (the same pin as emscripten-preview). See docs/web-export.md.
   web-player:
     name: Web Player (WebGL2 and WebGPU)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -718,7 +721,7 @@ jobs:
   web-player-browser:
     name: Web Player in headless Chrome (Starter, both renderers)
     needs: [web-player, linux-clang-sanitizer]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
