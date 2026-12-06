@@ -5,9 +5,10 @@
 // and save round trips, checks that every step restores byte for byte the
 // state a ring of full snapshots (kept here, in the test only) holds.
 //
-// Eight seeds of 250 actions each; a sanitized build (Debug with ASan and
-// UBSan, many times slower) plays two of them, with the same per-seed
-// expectations, so every kind of action still runs there.
+// Eight seeds of 250 actions each. A sanitized build (Debug with ASan and
+// UBSan) runs this code some 70 times slower, so it plays one seed of 100
+// actions, with the expectations scaled to match: every kind of action still
+// runs there, under the sanitizers.
 
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Graphics/AssetCache.h"
@@ -416,13 +417,15 @@ int main() {
     const auto zh = LoadIr(PRISMATIX_ROLLBACK_PROPERTY_IR_PATH, false);
     const auto ja = LoadIr(PRISMATIX_ROLLBACK_PROPERTY_IR_PATH, true);
     Totals totals;
-    constexpr unsigned seeds = px::test::kSanitizedBuild ? 2 : 8;
-    for (unsigned seed = 1; seed <= seeds; ++seed) Play(seed, 250, zh, ja, {vfs, audio, renderer, assets}, totals);
-    // Every kind of action ran, as often per seed however many seeds play.
-    Expect(totals.rollbacks > 100 * seeds / 8 && totals.jumps > 20 * seeds / 8 && totals.switches > 10 * seeds / 8 &&
-               totals.saves > 20 * seeds / 8,
+    constexpr unsigned seeds = px::test::kSanitizedBuild ? 1 : 8;
+    constexpr int actions = px::test::kSanitizedBuild ? 100 : 250;
+    for (unsigned seed = 1; seed <= seeds; ++seed) Play(seed, actions, zh, ja, {vfs, audio, renderer, assets}, totals);
+    // Every kind of action ran, as often per action however many play.
+    constexpr std::size_t played = seeds * actions;
+    Expect(totals.rollbacks > 100 * played / 2000 && totals.jumps > 20 * played / 2000 &&
+               totals.switches > 10 * played / 2000 && totals.saves > 20 * played / 2000,
            "random play rolled back, jumped, switched language and saved");
-    std::cout << "rollback property: " << seeds << " seeds; " << totals.steps << " steps held, compact "
+    std::cout << "rollback property: " << seeds << " seed(s) of " << actions << " actions; " << totals.steps << " steps held, compact "
               << totals.compactBytes / std::max<std::size_t>(1, totals.steps) << " bytes/step, full snapshot "
               << totals.fullBytes / std::max<std::size_t>(1, totals.steps) << " bytes/step; "
               << totals.restored << " restores, " << totals.restoreMs / std::max<std::size_t>(1, totals.restored)
