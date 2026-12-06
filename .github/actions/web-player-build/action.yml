@@ -58,12 +58,18 @@ runs:
         key: emscripten-cache-${{ runner.os }}-${{ inputs.emscripten-version }}-${{ hashFiles('cmake/PrismatiXWasmDependencies.cmake', 'PrismatiXEngine/CMakeLists.txt', 'CMakeLists.txt') }}
         restore-keys: |
           emscripten-cache-${{ runner.os }}-${{ inputs.emscripten-version }}-
+    # naga is a host program linked against the runner's glibc: a build from
+    # a newer image does not start on an older one, so its cache is per image.
+    - name: Name the runner image
+      id: image
+      shell: bash
+      run: echo "os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
     - name: Restore naga-cli
       id: naga-cache
       uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
       with:
         path: out/tools/naga
-        key: naga-cli-${{ runner.os }}-${{ inputs.naga-version }}
+        key: naga-cli-${{ runner.os }}-${{ steps.image.outputs.os }}-${{ inputs.naga-version }}
     - name: Install naga-cli
       if: steps.naga-cache.outputs.cache-hit != 'true'
       shell: bash
@@ -74,7 +80,7 @@ runs:
       uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
       with:
         path: out/tools/naga
-        key: naga-cli-${{ runner.os }}-${{ inputs.naga-version }}
+        key: naga-cli-${{ runner.os }}-${{ steps.image.outputs.os }}-${{ inputs.naga-version }}
     - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2
       with:
         vcpkgDirectory: ${{ runner.temp }}/vcpkg
