@@ -430,8 +430,8 @@ the center anchor while sitting close together, while another scene can keep one
 the center and one at the side.
 
 ```pxstory
-[show character=guide position=center x=-150 y=180 scale=0.82]
-[show character=friend position=center x=150 y=180 scale=0.82]
+[show guide center x=-150 y=180 scale=0.82]
+[show friend center x=150 y=180 scale=0.82]
 
 ; Move an existing actor to the right anchor and adjust the close-up smoothly.
 [move friend right x=-80 y=140 scale=0.9 duration=450ms ease=easeInOut wait=true]

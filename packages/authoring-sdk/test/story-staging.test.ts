@@ -47,7 +47,8 @@ test("spellings from elsewhere are errors whose hint is the line to write", () =
   assert.equal(problem("[show kei centre]", "PXSTORY1128").hint, "[show kei center]");
   // A number is no position (nor suggested as one).
   problem("[show kei 2]", "PXSTORY1114");
-  assert.equal(problem("[show kei position=middle z=1]", "PXSTORY1128").hint, "[show kei position=center z=1]");
+  assert.equal(problem("[show kei middle z=1]", "PXSTORY1128").hint, "[show kei center z=1]");
+  assert.equal(problem("[show kei position=middle z=1]", "PXSTORY1017").hint, "[show kei center z=1]");
   assert.equal(problem("[move kei position=far_left]", "PXSTORY1017").hint, "[move kei far-left]");
   assert.equal(problem("[move kei kei far-left ease=inSine]", "PXSTORY1016").hint, "[move kei far-left ease=inSine]");
 });

@@ -36,6 +36,40 @@ void Add(GameCatalogResourcesLoadResult& result, std::string code, std::string m
                                   .line = line});
 }
 
+// Keys are bound by inputActions only. The message shows a catalogue that
+// still has inputBindings the same keys as input actions: screen.open opens
+// a screen by route, any other command is a UI command.
+std::string InputBindingsMessage(const Json& bindings) {
+    std::string entries;
+    if (bindings.is_array()) {
+        for (const auto& binding : bindings) {
+            if (!binding.is_object() || entries.size() > 2048) continue;
+            const auto text = [&binding](const char* key, const char* fallback) {
+                const auto found = binding.find(key);
+                return found != binding.end() && found->is_string() ? found->get<std::string>()
+                                                                    : std::string(fallback);
+            };
+            const std::string command = text("command", "<command>");
+            const bool hasArgument = binding.contains("argument") && binding["argument"].is_string();
+            Json entry{{"context", "game"}, {"keys", Json::array({text("key", "<key>")})}};
+            if (command == "screen.open" && hasArgument) {
+                entry["id"] = "screen.open." + binding["argument"].get<std::string>();
+                entry["route"] = binding["argument"];
+            } else {
+                // A UI command's action is named after the command (and its argument).
+                entry["id"] = hasArgument ? command + "." + binding["argument"].get<std::string>() : command;
+                entry["uiAction"] = {{"command", command}};
+                if (hasArgument) entry["uiAction"]["argument"] = binding["argument"];
+            }
+            entries += (entries.empty() ? "" : ", ") + entry.dump();
+        }
+    }
+    if (entries.empty())
+        entries = R"({"context":"game","id":"screen.open.settings","keys":["Escape"],"route":"settings"})";
+    return "inputBindings is not a GameCatalog field; keys are bound by inputActions: write \"inputActions\": [" +
+           entries + "]";
+}
+
 bool ImageKind(const std::string_view kind) {
     return kind == "background" || kind == "character" || kind == "cg" ||
            kind == "uiImage";
@@ -166,9 +200,11 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
     }
     static const std::unordered_set<std::string> allowed{
         "format", "schemaRevision", "variables", "progressionFlags", "gallery",
-        "unlockables", "inputBindings", "inputActions", "extensions"};
+        "unlockables", "inputActions", "extensions"};
     for (auto item = root.begin(); item != root.end(); ++item) {
-        if (!allowed.contains(item.key()))
+        if (item.key() == "inputBindings")
+            Add(result, "PXCAT1116", InputBindingsMessage(item.value()), path, 0, {}, "inputBindings");
+        else if (!allowed.contains(item.key()))
             Add(result, "PXCAT1102", "Unknown canonical GameCatalog field: " + item.key(), path);
     }
     try {
@@ -331,29 +367,6 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
             }
             result.document.unlockables.push_back(std::move(unlockable));
         }
-        if (const auto bindings = root.find("inputBindings"); bindings != root.end()) {
-            if (!bindings->is_array() || bindings->size() > kMaxEntries) {
-                Add(result, "PXCAT1116", "inputBindings must be a bounded array", path);
-            } else {
-                std::unordered_set<std::string> keys;
-                for (const auto& source : *bindings) {
-                    if (!source.is_object()) {
-                        Add(result, "PXCAT1116", "input binding must be an object", path);
-                        continue;
-                    }
-                    GameCatalogInputBinding binding;
-                    binding.key = source.value("key", std::string{});
-                    binding.command = source.value("command", std::string{});
-                    binding.argument = source.value("argument", std::string{});
-                    if (binding.key.empty() || binding.command.empty() ||
-                        !keys.insert(binding.key).second) {
-                        Add(result, "PXCAT1117", "input binding is invalid or duplicates a key", path, 0, binding.key);
-                        continue;
-                    }
-                    result.document.inputBindings.push_back(std::move(binding));
-                }
-            }
-        }
         if (const auto actions = root.find("inputActions"); actions != root.end()) {
             if (!actions->is_array() || actions->size() > 1024) {
                 Add(result, "PXCAT1118", "inputActions must be an array of at most 1024 actions", path);
@@ -370,9 +383,6 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
                     return true;
                 };
                 std::unordered_set<std::string> ids;
-                for (const auto& binding : result.document.inputBindings)
-                    if (binding.command == "screen.open" && !binding.argument.empty())
-                        ids.insert("screen.open." + binding.argument);
                 for (const auto& source : *actions) {
                     if (!source.is_object()) {
                         Add(result, "PXCAT1118", "input action must be an object", path);

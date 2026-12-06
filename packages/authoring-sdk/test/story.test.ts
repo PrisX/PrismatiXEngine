@@ -146,7 +146,7 @@ const source = `; Chapter 1
 
 *start
 [bg classroom]
-[show yuki expression=smile position=center x=-12 y=8 scale=0.67]
+[show yuki smile center x=-12 y=8 scale=0.67]
 
 @yuki
 早安。
@@ -181,7 +181,7 @@ test("line-oriented parser retains source spans without indentation semantics", 
 });
 
 test("Story rejects duplicate named arguments and locates values after bracket padding", () => {
-  const source = "  [  show character=雪 character=other ]\n";
+  const source = "  [  hide character=雪 character=other ]\n";
   const parsed = parseStory(source, "Story/duplicate.pxstory");
   const argument = parsed.nodes[0]?.arguments?.[0];
   assert.equal(argument?.span.start.column, source.indexOf("雪") + 1);
@@ -206,7 +206,7 @@ test("invalid Story resource points to its authored argument value", () => {
 });
 
 test("Story rejects misspelled built-in parameters before packaging", () => {
-  const source = "[show character=yuki transision=auto]\n";
+  const source = "[show yuki transision=auto]\n";
   const compiled = compileStory(parseStory(source, "Story/typo.pxstory"),
     {documentId: "typo", characters: [character]});
   const issue = compiled.diagnostics.find((item) => item.code === "PXSTORY1017");
@@ -246,14 +246,25 @@ test("blank lines end speaker scope so the next text paragraph is narration", ()
   );
 });
 
+/**
+ * A Story with its save identities in a sidecar, as a project build reads it:
+ * the sidecar is written for `source` (its [id] lines move into it), and
+ * `edit` changes the Story afterwards.
+ */
+function withSidecar(source: string, path: string, edit = (text: string) => text) {
+  const moved = externalizeStoryIds(source, {path});
+  assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
+  return applyStoryIdentityMap(parseStory(edit(moved.source!), path), moved.map!);
+}
+
 test("chapter authors a durable in-story presentation title", () => {
-  const compiled = compileStory(parseStory("[id chapter-one]\n[chapter title=\"CHAPTER 1-1\"]\nDialogue.\n", "chapter.pxstory"),
-    {documentId: "chapter-fixture"});
+  const source = "[chapter title=\"CHAPTER 1-1\"]\nDialogue.\n";
+  const compiled = compileStory(withSidecar(source, "chapter.pxstory"), {documentId: "chapter-fixture"});
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
   const chapter = compiled.runtimeIr!.operations.find((operation) => operation.kind === "scene");
   assert.equal(chapter?.arguments.title, "CHAPTER 1-1");
-  const shifted = compileStory(parseStory("; inserted note\n[id chapter-one]\n[chapter title=\"CHAPTER 1-1\"]\nDialogue.\n", "chapter.pxstory"),
-    {documentId: "chapter-fixture"});
+  const shifted = compileStory(withSidecar(source, "chapter.pxstory",
+    (text) => text.replace("[chapter", "; inserted note\n[chapter")), {documentId: "chapter-fixture"});
   assert.equal(chapter?.operationId,
     shifted.runtimeIr!.operations.find((operation) => operation.kind === "scene")?.operationId);
   const missing = compileStory(parseStory("[chapter]\n", "missing.pxstory"),
@@ -265,7 +276,7 @@ test("chapter authors a durable in-story presentation title", () => {
 test("single-document Story compilation points cross-scene authors to the project API", () => {
   for (const command of ["jump", "call", "choice"] as const) {
     const syntax = command === "choice"
-      ? '[choice text="Continue" scene=next target=start]'
+      ? '[choice text="Continue" scene=next goto=start]'
       : `[${command} scene=next target=start]`;
     const compiled = compileStory(parseStory(`*start\n${syntax}\n`, "Story/one.pxstory"),
       {documentId: "one"});
@@ -568,7 +579,7 @@ test("Story spans use UTF-8 offsets without changing generated operation ids", (
 
 test("character placement names and authored moves lower to explicit Runtime commands", () => {
   const compiled = compileStory(
-    parseStory(`[show yuki position=left x=24 scale=0.8]\n[move yuki right x=-48 y=32 scale=1 duration=450ms ease=easeInOut wait=true]\n`, "Story/placement.pxstory"),
+    parseStory(`[show yuki left x=24 scale=0.8]\n[move yuki right x=-48 y=32 scale=1 duration=450ms ease=easeInOut wait=true]\n`, "Story/placement.pxstory"),
     {documentId:"placement", characters:[character]},
   );
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
@@ -578,7 +589,7 @@ test("character placement names and authored moves lower to explicit Runtime com
   ]);
 
   const invalid = compileStory(
-    parseStory(`[show yuki position=somewhere]\n`, "Story/invalid-placement.pxstory"),
+    parseStory(`[show yuki centre]\n`, "Story/invalid-placement.pxstory"),
     {documentId:"invalid-placement", characters:[character]},
   );
   assert.equal(invalid.valid, false);
@@ -587,7 +598,7 @@ test("character placement names and authored moves lower to explicit Runtime com
 
 test("show accepts a path-first sprite without a character catalog", () => {
   const compiled = compileStory(
-    parseStory("[show character=yoshino asset=Assets/Characters/yoshino.png position=center y=24 scale=0.65 transition=none]\n", "Story/direct-sprite.pxstory"),
+    parseStory("[show yoshino center asset=Assets/Characters/yoshino.png y=24 scale=0.65 transition=none]\n", "Story/direct-sprite.pxstory"),
     {documentId:"direct-sprite"},
   );
   assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
@@ -596,11 +607,11 @@ test("show accepts a path-first sprite without a character catalog", () => {
   }]);
   assert.deepEqual(compiled.resourceDependencies, ["Assets/Characters/yoshino.png"]);
   const automatic = compileStory(parseStory(
-    "[show character=yoshino asset=Assets/Characters/yoshino.pxportrait transition=auto]\n",
+    "[show yoshino asset=Assets/Characters/yoshino.pxportrait transition=auto]\n",
     "Story/auto-expression.pxstory"), {documentId:"auto-expression"});
   assert.equal(automatic.valid, true, JSON.stringify(automatic.diagnostics));
   assert.equal(automatic.runtimeIr?.operations[0]?.arguments.transition, "auto");
-  const invalid = compileStory(parseStory("[show character=yoshino transition=maybe]\n", "Story/invalid-show.pxstory"), {documentId:"invalid-show"});
+  const invalid = compileStory(parseStory("[show yoshino transition=maybe]\n", "Story/invalid-show.pxstory"), {documentId:"invalid-show"});
   assert.equal(invalid.valid, false);
   assert.ok(invalid.diagnostics.some((diagnostic) => diagnostic.code === "PXSTORY1285"));
 });
@@ -738,8 +749,9 @@ test("Story compiler fails closed for unresolved flow and extension contracts", 
   assert.ok(compiled.diagnostics.some((item) => item.code === "PXSTORY1199"));
 });
 
-test("authored Story ids survive prose edits, insertions, and source path changes", () => {
-  const compile = (text: string, path: string) => compileStory(parseStory(text, path), {
+test("sidecar Story ids survive prose edits, insertions, and source path changes", () => {
+  // Written as [id] lines, which the sidecar keeps by name.
+  const compile = (text: string, path: string) => compileStory(withSidecar(text, path), {
     documentId: "commercial.prologue",
   });
   const first = compile(
@@ -764,6 +776,9 @@ test("authored Story ids fail closed when duplicated or dangling", () => {
     "Story/invalid-identity.pxstory",
   ), {documentId: "identity-test"});
   assert.equal(compiled.valid, false);
+  // Each written [id] line is itself the error; the sidecar is where an identity lives.
+  assert.deepEqual(compiled.diagnostics.filter((diagnostic) => diagnostic.code === "PXSTORY1419")
+    .map((diagnostic) => diagnostic.span?.start.line), [1, 3, 5]);
   assert.ok(compiled.diagnostics.some((diagnostic) => diagnostic.code === "PXSTORY1212"));
   assert.ok(compiled.diagnostics.some((diagnostic) => diagnostic.code === "PXSTORY1213"));
 });
@@ -815,6 +830,20 @@ test("Story language golden output is the IR the Player's tests run", () => {
     if (process.env.PRISMATIX_UPDATE_GOLDENS === "1") writeFileSync(url(name), text);
     assert.equal(text, fixture(name), name);
   }
+});
+
+// The Story the Player's rollback property test plays (RollbackProperty in
+// PrismatiXContractTests).
+test("rollback property Story output is the IR the Player's tests run", () => {
+  const url = (name: string) => new URL(`../../../../Contracts/fixtures/${name}`, import.meta.url);
+  const context = {documentId: "contract.rollback-property", committedRevision: 1,
+    game: {format: "PrismatiXGame" as const, schemaRevision: 1 as const, variables: [], gallery: [], unlockables: []}};
+  const source = readFileSync(url("rollback-property.pxstory"), "utf8");
+  const compiled = compileStory(parseStory(source, "Contracts/fixtures/rollback-property.pxstory"), context);
+  assert.deepEqual(compiled.diagnostics, []);
+  const text = canonicalJson(compiled.runtimeIr!);
+  if (process.env.PRISMATIX_UPDATE_GOLDENS === "1") writeFileSync(url("rollback-property.pxir"), text);
+  assert.equal(text, readFileSync(url("rollback-property.pxir"), "utf8"));
 });
 
 // Indentation means nothing: formatStory, and any other indentation, compiles

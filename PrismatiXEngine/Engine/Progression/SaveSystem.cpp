@@ -6,6 +6,7 @@
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/IO/AtomicFile.h"
 
+#include <algorithm>
 #include <charconv>
 #include <filesystem>
 #include <limits>
@@ -1071,18 +1072,10 @@ bool SaveSystem::Save(int slot, const SaveSnapshot& s) {
     return text && SaveJsonText(path, *text, m_encrypt ? &m_key : nullptr, replaced);
 }
 
-std::optional<std::string> SerializeSaveEnvelope(const SaveSnapshot& s,
-                                                 const std::string_view diagnosticPath) {
+namespace save_json {
+
+Json SnapshotToJson(const SaveSnapshot& s) {
     Json j;
-    try {
-    if (s.engineVersion.empty() || s.gameId.empty() ||
-        s.packageFingerprint.empty() || s.contentVersion.empty() ||
-        s.anchor.runtimeDocumentId.empty() || s.anchor.sourceId.empty() ||
-        s.anchor.operationId.empty()) {
-        SaveLoadError(std::string(diagnosticPath),
-                      "Save identity or stable execution anchor is missing");
-        return std::nullopt;
-    }
     j["format"] = kSaveFormat;
     j["schemaRevision"] = kSaveSchemaRevision;
     j["engineVersion"] = s.engineVersion;
@@ -1126,9 +1119,92 @@ std::optional<std::string> SerializeSaveEnvelope(const SaveSnapshot& s,
         state["thumb"] = Base64Encode(s.thumbnailPng);
     }
     if (!s.comment.empty()) state["comment"] = s.comment;
+    // The rollback steps before the saved one; only a save that keeps some
+    // writes them.
+    if (!s.rollback.empty()) state["rollback"] = RollbackStepsToJson(s.rollback);
     j["state"] = std::move(state);
-    j["integrityHash"] = crypto::Sha256Hex(j.dump());
-    return j.dump();
+    return j;
+}
+
+SaveSnapshot SnapshotFromJson(const Json& j) {
+    const Json& payload = j.at("state");
+    const Json& anchor = j.at("anchor");
+    if (!payload.is_object() || !anchor.is_object())
+        throw std::invalid_argument("Save envelope is incomplete");
+    SaveSnapshot s;
+    s.engineVersion = j.value("engineVersion", std::string{});
+    s.gameId = j.value("gameId", std::string{});
+    s.packageFingerprint = j.value("packageFingerprint", std::string{});
+    s.contentVersion = j.value("contentVersion", std::string{});
+    s.saveVersion = IntegerField<std::uint32_t>(j, "saveVersion");
+    s.anchor.runtimeDocumentId = anchor.value("runtimeDocumentId", std::string{});
+    s.anchor.sourceId = anchor.value("sourceId", std::string{});
+    s.anchor.operationId = anchor.value("operationId", std::string{});
+    s.scriptPath = payload.value("scriptPath", std::string{});
+    s.pc = IntegerField<int>(payload, "pc");
+    s.chapter = payload.value("chapter", std::string{});
+    s.bgmPath = payload.value("bgmPath", std::string{});
+    s.nvlMode = payload.value("nvlMode", false);
+    if (const auto story = payload.find("storyAuto");
+        story != payload.end() && story->is_object()) {
+        s.storyAuto = true;
+        s.storyAutoSpeedMs = std::clamp(story->value("speedMs", -1), -1, 1000);
+        s.storyAutoWaitMs = std::clamp(story->value("waitMs", -1), -1, 60'000);
+        s.storyAutoLocked = story->value("locked", false);
+    }
+    s.skipDisabled = payload.value("skipDisabled", false);
+    s.nvlLines = BacklogFromJson(payload.value("nvlLines", Json::array()));
+    if (!payload.contains("values") || !payload["values"].is_object() ||
+        payload["values"].size() > kMaxSaveCollectionItems)
+        throw std::invalid_argument("Save values field must be a bounded object");
+    for (auto value = payload["values"].begin(); value != payload["values"].end(); ++value)
+        s.typedVariables.emplace(value.key(), RuntimeValueFromJson(value.value(), 0));
+    if (!payload.contains("vm") || !payload.contains("dialogue") || !payload.contains("routes") ||
+        !payload.contains("timelines") || !payload.contains("animationClips") || !payload.contains("stage") ||
+        !payload.contains("audio") || !payload.contains("scriptPending") || !payload.contains("scriptActions") ||
+        !payload.contains("ui"))
+        throw std::invalid_argument("Save is missing exact runtime state");
+    s.vm = VMStateFromJson(payload["vm"]);
+    s.stage = StageFromJson(payload["stage"]);
+    s.audio = AudioFromJson(payload["audio"]);
+    s.dialogue = DialogueFromJson(payload["dialogue"]);
+    s.routes = RouteStateFromJson(payload["routes"]);
+    s.timelines = TimelinesFromJson(payload["timelines"]);
+    s.animationClips = AnimationClipsFromJson(payload["animationClips"]);
+    s.scriptPending = ScriptPendingFromJson(payload["scriptPending"]);
+    s.scriptActions = ScriptActionsFromJson(payload["scriptActions"]);
+    s.extensionState = ExtensionStateFromJson(
+        payload.value("extensionState", Json::array()));
+    s.ui = UIRuntimeStateFromJson(payload["ui"]);
+    s.backlog = BacklogFromJson(payload.value("backlog", Json::array()));
+    s.timestamp = IntegerField<std::uint64_t>(payload, "timestamp");
+    s.playtimeMs = IntegerField<std::uint64_t>(payload, "playtimeMs");
+    if (payload.contains("thumb")) {
+        if (!payload["thumb"].is_string()) throw std::invalid_argument("Save thumbnail must be a string");
+        s.thumbnailPng = Base64Decode(payload["thumb"].get<std::string>());
+    }
+    s.comment = payload.value("comment", std::string{});
+    if (const auto rollback = payload.find("rollback"); rollback != payload.end())
+        s.rollback = RollbackStepsFromJson(*rollback);
+    return s;
+}
+
+}  // namespace save_json
+
+std::optional<std::string> SerializeSaveEnvelope(const SaveSnapshot& s,
+                                                 const std::string_view diagnosticPath) {
+    if (s.engineVersion.empty() || s.gameId.empty() ||
+        s.packageFingerprint.empty() || s.contentVersion.empty() ||
+        s.anchor.runtimeDocumentId.empty() || s.anchor.sourceId.empty() ||
+        s.anchor.operationId.empty()) {
+        SaveLoadError(std::string(diagnosticPath),
+                      "Save identity or stable execution anchor is missing");
+        return std::nullopt;
+    }
+    try {
+        Json j = save_json::SnapshotToJson(s);
+        j["integrityHash"] = crypto::Sha256Hex(j.dump());
+        return j.dump();
     } catch (const std::exception& error) {
         SaveLoadError(std::string(diagnosticPath), "Save contains unsupported runtime state",
                       error.what());
@@ -1166,17 +1242,7 @@ std::optional<SaveSnapshot> ParseSaveEnvelope(
             SaveLoadError(path, "Save integrity verification failed");
             return std::nullopt;
         }
-        const Json& payload = j["state"];
-        const Json& anchor = j["anchor"];
-        SaveSnapshot s;
-        s.engineVersion = j.value("engineVersion", std::string{});
-        s.gameId = j.value("gameId", std::string{});
-        s.packageFingerprint = j.value("packageFingerprint", std::string{});
-        s.contentVersion = j.value("contentVersion", std::string{});
-        s.saveVersion = IntegerField<std::uint32_t>(j, "saveVersion");
-        s.anchor.runtimeDocumentId = anchor.value("runtimeDocumentId", std::string{});
-        s.anchor.sourceId = anchor.value("sourceId", std::string{});
-        s.anchor.operationId = anchor.value("operationId", std::string{});
+        SaveSnapshot s = save_json::SnapshotFromJson(j);
         if (s.engineVersion.empty() || s.gameId.empty() ||
             s.packageFingerprint.empty() || s.contentVersion.empty() ||
             s.saveVersion == 0 || s.anchor.runtimeDocumentId.empty() ||
@@ -1184,54 +1250,6 @@ std::optional<SaveSnapshot> ParseSaveEnvelope(
             SaveLoadError(path, "Save identity or stable execution anchor is invalid");
             return std::nullopt;
         }
-        s.scriptPath = payload.value("scriptPath", std::string{});
-        s.pc = IntegerField<int>(payload, "pc");
-        s.chapter = payload.value("chapter", std::string{});
-        s.bgmPath = payload.value("bgmPath", std::string{});
-        s.nvlMode = payload.value("nvlMode", false);
-        if (const auto story = payload.find("storyAuto");
-            story != payload.end() && story->is_object()) {
-            s.storyAuto = true;
-            s.storyAutoSpeedMs = std::clamp(story->value("speedMs", -1), -1, 1000);
-            s.storyAutoWaitMs = std::clamp(story->value("waitMs", -1), -1, 60'000);
-            s.storyAutoLocked = story->value("locked", false);
-        }
-        s.skipDisabled = payload.value("skipDisabled", false);
-        s.nvlLines = BacklogFromJson(payload.value("nvlLines", Json::array()));
-        if (!payload.contains("values") || !payload["values"].is_object() ||
-            payload["values"].size() > kMaxSaveCollectionItems) {
-            SaveLoadError(path, "Save values field must be a bounded object");
-            return std::nullopt;
-        }
-        for (auto value = payload["values"].begin(); value != payload["values"].end(); ++value)
-            s.typedVariables.emplace(value.key(), RuntimeValueFromJson(value.value(), 0));
-        if (!payload.contains("vm") || !payload.contains("dialogue") || !payload.contains("routes") ||
-            !payload.contains("timelines") || !payload.contains("animationClips") || !payload.contains("stage") || !payload.contains("audio") ||
-            !payload.contains("scriptPending") || !payload.contains("scriptActions") ||
-            !payload.contains("ui")) {
-            SaveLoadError(path, "Save is missing exact runtime state");
-            return std::nullopt;
-        }
-        s.vm = VMStateFromJson(payload["vm"]);
-        s.stage = StageFromJson(payload["stage"]);
-        s.audio = AudioFromJson(payload["audio"]);
-        s.dialogue = DialogueFromJson(payload["dialogue"]);
-        s.routes = RouteStateFromJson(payload["routes"]);
-        s.timelines = TimelinesFromJson(payload["timelines"]);
-        s.animationClips = AnimationClipsFromJson(payload["animationClips"]);
-        s.scriptPending = ScriptPendingFromJson(payload["scriptPending"]);
-        s.scriptActions = ScriptActionsFromJson(payload["scriptActions"]);
-        s.extensionState = ExtensionStateFromJson(
-            payload.value("extensionState", Json::array()));
-        s.ui = UIRuntimeStateFromJson(payload["ui"]);
-        s.backlog = BacklogFromJson(payload.value("backlog", Json::array()));
-        s.timestamp = IntegerField<std::uint64_t>(payload, "timestamp");
-        s.playtimeMs = IntegerField<std::uint64_t>(payload, "playtimeMs");
-        if (payload.contains("thumb")) {
-            if(!payload["thumb"].is_string()){SaveLoadError(path,"Save thumbnail must be a string");return std::nullopt;}
-            s.thumbnailPng = Base64Decode(payload["thumb"].get<std::string>());
-        }
-        s.comment = payload.value("comment", std::string{});
         return s;
     } catch(const Json::exception& error) {
         SaveLoadError(path,"Save payload has invalid field types",error.what());

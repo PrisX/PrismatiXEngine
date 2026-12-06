@@ -445,7 +445,6 @@ interface GameDocumentBase {
   readonly variables: readonly GameVariable[];
   readonly gallery?: readonly JsonValue[];
   readonly unlockables?: readonly JsonValue[];
-  readonly inputBindings?: readonly JsonValue[];
 }
 
 export type GameDocument = GameDocumentBase & {readonly schemaRevision: 1;

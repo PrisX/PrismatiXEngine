@@ -398,7 +398,9 @@ A condition is a flag name (true when the profile variable is `true` or `1`),
 or `all`, `any` or `not` of conditions. A plain condition publishes a boolean
 at its key (`bind={{visible: "title.extraOpen"}}`). A `cases` rule publishes the
 first matching value as an integer, plus `title.ending.is0`, `.is1`, `.is2`
-booleans. `player.titleBgm` plays the first rule that matches. `validate`
+booleans. `player.titleBgm` plays the first rule that matches; it is always a
+list, so one track is `[{"path": "Assets/Music/title.ogg"}]` (a bare path is
+`PXBUILD1112`). `validate`
 checks the rules and warns about a `player.*` key the Player does not read.
 
 ## Settings and options
@@ -705,11 +707,12 @@ leads back with a `title.open` button; a right-click menu closes with
 
 ## Input actions and key bindings
 
-Put named actions in the project's `Content/game.pxgame` document. This is
-versioned JSON, but the `GameInputAction` TypeScript type can be used by
-generators. Unlike `inputBindings` command/key pairs, one entry
-declares the action identity, input context, default keyboard keys, wheel gesture, and an
-optional Player route or UI command together:
+Keys are bound by named actions in the project's `Content/game.pxgame`
+document, its `inputActions` list; this is the only way a game binds keys.
+It is versioned JSON, but the `GameInputAction` TypeScript type can be used
+by generators. One entry declares the action identity, input context,
+default keyboard keys, wheel gesture, and an optional Player route or UI
+command together:
 
 ```json
 {
@@ -735,7 +738,18 @@ An authored `uiAction` shortcut calls the same Player UI command handler
 as a button, with an optional string `argument`. It is active only in the
 declared input context (`ui` while in menus, `game` during gameplay), and is
 suppressed during splash, preload, video, and full-screen CG presentation.
-One action may have a `route` or a `uiAction`, not both. A misspelled command
+One action may have a `route` or a `uiAction`, not both.
+
+The two things a key can do besides a built-in action:
+
+| A key that... | Entry |
+| --- | --- |
+| opens a screen by its route | `{"id": "screen.open.gallery", "context": "game", "keys": ["G"], "route": "gallery"}` |
+| runs a UI command (with an optional argument) | `{"id": "settings.keys", "context": "ui", "keys": ["F2"], "uiAction": {"command": "settings.page7"}}` |
+
+A catalogue with an `inputBindings` field is rejected (`PXSDKSEM1121` in
+`validate`, `PXCAT1116` in the Player); the hint is the same keys written as
+`inputActions` entries. A misspelled command
 cannot be checked against every host extension at build time; an unhandled
 Player command emits `PXPLAYER5023` when pressed. Authors should still
 exercise the resulting shortcut in a packaged Player test.
@@ -763,11 +777,10 @@ fires on any movement. The UI still receives its independent raw Scroll event.
 The equivalent typed authoring example is
 [input-actions.ts](examples/input-actions.ts).
 
-The project compiler checks route names, duplicate action IDs, and collisions
-with legacy `screen.open` bindings.
+The project compiler checks route names and duplicate action IDs.
 With `--runtime` (or a Packager selected for a fresh distribution build),
-`prismatix validate` and `build` check both `inputActions[].keys` and legacy
-`inputBindings[].key` against that table before Player starts. A misspelled key
+`prismatix validate` and `build` check `inputActions[].keys` against that
+table before Player starts. A misspelled key
 is `PXBUILD1068`; a runtime without the manifest emits `PXCLI1043`, so it is
 clear that only structural validation ran. Native builds that have the exporter
 but lack a current manifest fail rather than silently skipping this check.

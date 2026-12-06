@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  assignStableSourceIds,
   compileProject,
+  compileStory,
+  externalizeStoryIds,
+  parseStory,
   normalizeProject,
   stableSourceIdReport,
   validateDocument,
@@ -214,8 +216,9 @@ test("compileProject runs the production character graph validator on readable p
   assert.ok(drift.diagnostics.some((item) => item.code === "PXSDKRES2003"));
 });
 
-test("stable source id assignment is idempotent and reports durable anchors", () => {
+test("[id] lines are an error whose hint moves them into the sidecar, which keeps their identities", () => {
   const source = "[id opening]\n*start\n@hero\nHello.\n[end]\n";
+  // The migration (prismatix ids --write) still reads them.
   const before = stableSourceIdReport(source, {
     path: "Story/main.pxstory", documentId: "first-game:main",
   });
@@ -224,28 +227,17 @@ test("stable source id assignment is idempotent and reports durable anchors", ()
   assert.equal(before.anchored, 1);
   assert.equal(before.fallback, 2);
 
-  const assigned = assignStableSourceIds(source, {
-    path: "Story/main.pxstory", documentId: "first-game:main",
-  });
-  assert.equal(assigned.valid, true, JSON.stringify(assigned.diagnostics));
-  assert.equal(assigned.assigned, 2);
-  assert.equal(assigned.report.anchored, assigned.report.total);
-  assert.ok(assigned.source);
+  const compiled = compileStory(parseStory(source, "Story/main.pxstory"), {documentId: "first-game:main"});
+  assert.equal(compiled.valid, false);
+  const written = compiled.diagnostics.find((item) => item.code === "PXSTORY1419");
+  assert.equal(written?.span?.start.line, 1);
+  assert.match(written?.hint ?? "", /prismatix ids <project> --write/u);
 
-  const second = assignStableSourceIds(assigned.source!, {
-    path: "Story/main.pxstory", documentId: "first-game:main",
-  });
-  assert.equal(second.assigned, 0);
-  assert.equal(second.source, assigned.source);
-
-  const edited = stableSourceIdReport(assigned.source!.replace("Hello.", "Changed prose."), {
-    path: "Story/renamed.pxstory", documentId: "first-game:main",
-  });
-  const originalDialogue = assigned.report.entries.find((entry) =>
-    entry.kind === "dialogue")?.sourceId;
-  const editedDialogue = edited.entries.find((entry) =>
-    entry.kind === "dialogue")?.sourceId;
-  assert.equal(editedDialogue, originalDialogue);
+  const moved = externalizeStoryIds(source, {path: "Story/main.pxstory", documentId: "first-game:main"});
+  assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
+  assert.doesNotMatch(moved.source!, /\[id /u);
+  assert.equal(moved.map!.entries[0]!.id, "opening");
+  assert.equal(moved.assigned, 2);
 });
 
 test("a project with a title route starts on it even when other routes sort first", () => {

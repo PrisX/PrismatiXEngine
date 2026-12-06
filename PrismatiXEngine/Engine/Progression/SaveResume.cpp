@@ -247,16 +247,6 @@ std::size_t ForgetMissingMedia(SaveSnapshot& snapshot,
     return dropped;
 }
 
-bool SameProgramLines(const vn::Program& left, const vn::Program& right) {
-    if (left.documentId != right.documentId || left.code.size() != right.code.size()) return false;
-    for (std::size_t index = 0; index < left.code.size(); ++index)
-        if (left.code[index].sourceId != right.code[index].sourceId ||
-            left.code[index].operationId != right.code[index].operationId ||
-            left.code[index].opcode != right.code[index].opcode)
-            return false;
-    return true;
-}
-
 std::string SceneTitleAt(const vn::Program& program, const int pc) {
     const int end = std::min(pc, static_cast<int>(program.code.size()));
     for (int index = end - 1; index >= 0; --index) {

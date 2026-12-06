@@ -13,8 +13,8 @@
     "unlockFlag":"evening-ending"
   }],
   "unlockables":[{"id":"evening-ending","kind":"gallery","condition":"endingUnlocked == true","payload":{"route":"gallery"}}],
-  "inputBindings":[
-    {"key":"G","command":"screen.open","argument":"gallery"},
-    {"key":"B","command":"screen.open","argument":"backlog"}
+  "inputActions":[
+    {"id":"screen.open.gallery","context":"game","keys":["G"],"route":"gallery"},
+    {"id":"screen.open.backlog","context":"game","keys":["B"],"route":"backlog"}
   ]
 }

@@ -150,7 +150,10 @@ export interface PrismatixTestClient {
   uiData(key: string): Promise<unknown>;
   setUiData(key: string, value: unknown): Promise<unknown>;
   variable(name: string): Promise<unknown>;
-  /** Starts (from the title) or restarts the story at "scene", "scene:label" or an IR label. */
+  /**
+   * Starts (from the title) or restarts the story at "scene", "scene:label" or an IR label. The
+   * label is written without the `*` of its label line ("scene:*label" fails with PXQA1008).
+   */
   jump(target: string): Promise<PlayerState>;
   /** A click on the text: finishes the line, or goes to the next one. */
   advance(): Promise<{readonly completedLine: boolean}>;

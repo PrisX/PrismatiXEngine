@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 
-import {compileStory, createStoryPortraitIndex, parseStory, storyCommandSchema} from "../src/index.js";
+import {applyStoryIdentityMap, compileStory, createStoryPortraitIndex, externalizeStoryIds, parseStory,
+  storyCommandSchema} from "../src/index.js";
 import type {CharacterDocument, StoryCommandParameter, StoryCommandSchema, StoryValueKind} from "../src/index.js";
 
 /**
@@ -130,6 +131,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   unlock: ["[unlock cg first {}]"],
   macro: ["[macro greet]\nHi\n[endmacro]\n[greet]"],
   endmacro: ["[macro greet]\nHi\n[endmacro]\n[greet]"],
+  // Made by a build from the .pxids.json sidecar (see the compile below), never written.
   id: ["[id pinned]\nHello"],
   "list.add": ["[var x=[]]\n[list.add x \"a\" {}]"], "list.remove": ["[var x=[]]\n[list.remove x \"a\" {}]"],
   "list.clear": ["[var x=[]]\n[list.clear x {}]"],
@@ -290,8 +292,10 @@ test("every Story command compiles to Runtime IR the engine maps without droppin
     if (command.extension === true) continue;
     for (const line of linesFor(command)) {
       const label = `[${command.name}${line.parameter === undefined ? "" : ` ${line.parameter}=`}]`;
-      const result = compileStory(parseStory(`${line.source}\n`, "Story/drift.pxstory"),
-        {documentId: "drift", ...(command.name === "face" ? faceContext : {})});
+      const moved = command.name === "id" ? externalizeStoryIds(`${line.source}\n`, {path: "Story/drift.pxstory"}) : undefined;
+      const document = moved === undefined ? parseStory(`${line.source}\n`, "Story/drift.pxstory")
+        : applyStoryIdentityMap(parseStory(moved.source!, "Story/drift.pxstory"), moved.map!);
+      const result = compileStory(document, {documentId: "drift", ...(command.name === "face" ? faceContext : {})});
       if (!result.valid || result.runtimeIr === undefined) {
         drift.push(`${label} does not compile: ${result.diagnostics.map((item) => item.message).join("; ")}`);
         continue;

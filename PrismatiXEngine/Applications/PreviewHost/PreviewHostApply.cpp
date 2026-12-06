@@ -158,7 +158,6 @@ void PreviewHost::Apply(const Json& request, const bool incremental) {
     response["characterResourcesRevision"] = m_characterResourcesDeclared ? px::sdk::kCharacterResourcesContractRevision : 0;
     response["gameCatalogResourcesRevision"] = m_gameCatalogResourcesDeclared ? px::sdk::kGameCatalogResourcesContractRevision : 0;
     response["gameCatalogVariableCount"] = m_gameCatalogVariableCount;
-    response["gameCatalogInputBindingCount"] = m_gameCatalogInputBindingCount;
     response["gameCatalogGalleryItemCount"] = m_gameCatalogGalleryItemCount;
     response["renderMode"] = "nativeWindow";
     response["logicalWidth"] = m_resolution.width;

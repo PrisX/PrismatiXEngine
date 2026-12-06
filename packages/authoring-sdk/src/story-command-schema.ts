@@ -111,8 +111,6 @@ export interface StoryCommandParameter {
   readonly required?: boolean;
   /** What the engine uses when the argument is left out, as authored text. */
   readonly default?: string;
-  /** Other names compileStory reads for the same argument. */
-  readonly aliases?: readonly string[];
   /** Only valid together with these arguments. */
   readonly requires?: readonly string[];
   /** Not valid together with these arguments. */
@@ -283,9 +281,9 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("duration", duration(), {positional: 1}),
   ]),
   command("show", "stage", "Shows a character, or changes its expression or position. Without a position a new character joins the others, spread evenly ([arrange off] turns that off).", [
-    p("character", {type: "character"}, {positional: 0, required: true}),
-    p("expression", {type: "expression"}, {positional: 1}),
-    p("position", position, {positional: 2}),
+    p("character", {type: "character"}, {positional: 0, positionalOnly: true, required: true}),
+    p("expression", {type: "expression"}, {positional: 1, positionalOnly: true}),
+    p("position", position, {positional: 2, positionalOnly: true}),
     p("z", integer(-99, 99), {description: "Who stands in front: higher is nearer. Kept until changed."}),
     p("flip", boolean, {description: "true faces the other way. Kept until changed."}),
     ...transitionParameters(true),
@@ -293,7 +291,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("y", number({unit: "px"}), {advanced: true}),
     p("scale", number({min: 0, exclusiveMin: true}), {advanced: true}),
     p("rotate", number({unit: "deg"}), {advanced: true}),
-    p("asset", asset("sprite"), {aliases: ["sprite"], advanced: true,
+    p("asset", asset("sprite"), {advanced: true,
       description: "An image to show instead of the expression's."}),
   ], {positionals: "shift", anyOrder: ["expression", "position"]}),
   command("hide", "stage", "Hides a character (or all), or an image layer with image=.", [
@@ -399,7 +397,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   // Flow -----------------------------------------------------------------------
   command("choice", "flow", "A choice option; a bare [choice] opens a block of `- text` options, each with the lines after it, up to the next option or [endchoice], that run when it is picked (then the story goes on after [endchoice], or to `-> label`).", [
     p("text", text, {required: true}),
-    p("goto", {type: "label"}, {positional: 0, aliases: ["target"],
+    p("goto", {type: "label"}, {positional: 0,
       description: "Where picking it goes. Left out (block: `- text`), the story goes on after the choice."}),
     p("scene", {type: "scene", values: ["next"]}),
     p("if", {type: "condition"}, {description: "Hides the option while false."}),
@@ -414,11 +412,11 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("endchoice", "flow", "Closes a [choice] block, lined up with its [choice] line.", [], {closes: "choice", hidden: true}),
   command("choice.wait", "flow", "Waits for the choices written so far.", [], {hidden: true}),
   command("jump", "flow", "Continues at a label, or at another scene with scene=.", [
-    p("target", {type: "label"}, {positional: 0, aliases: ["goto"]}),
+    p("target", {type: "label"}, {positional: 0}),
     p("scene", {type: "scene", values: ["next"]}),
   ], {requiresAnyOf: ["target", "scene"]}),
   command("call", "flow", "Runs a label (or scene) and comes back at its [return]: [call shop_price item=\"sword\" -> price].", [
-    p("target", {type: "label"}, {positional: 0, aliases: ["goto"]}),
+    p("target", {type: "label"}, {positional: 0}),
     p("scene", {type: "scene", values: ["next"]}),
   ], {requiresAnyOf: ["target", "scene"], subroutine: true}),
   command("return", "flow", "Returns from a [call]; [return value] gives the call its result.", [
@@ -586,7 +584,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
     p("name", identifier, {positional: 0, required: true}),
   ], {block: "macro", variadic: true}),
   command("endmacro", "system", "Closes a [macro].", [], {closes: "macro", hidden: true}),
-  command("id", "system", "Pins the save identity of the next operation.", [
+  command("id", "system", "Pins the save identity of the next operation; a build makes it from the .pxids.json sidecar, never written in Story (PXSTORY1419).", [
     p("value", identifier, {positional: 0, required: true}),
   ], {hidden: true}),
 ];

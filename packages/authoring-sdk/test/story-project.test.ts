@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileStoryProject, StoryProjectCompilationCache, validateDocument} from "../src/index.js";
+import {compileStoryProject, externalizeStoryIds, serializeStoryIdentityMap, StoryProjectCompilationCache,
+  validateDocument} from "../src/index.js";
 import type {StoryIndexDocument} from "../src/index.js";
+
+/** A Story file and its .pxids.json sidecar, its [id] lines moved there. */
+function withSidecar(path: string, source: string): Record<string, string> {
+  const moved = externalizeStoryIds(source, {path});
+  assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
+  return {[path]: moved.source!, [`${path}.pxids.json`]: serializeStoryIdentityMap(moved.map!)};
+}
 
 const storyIndex: StoryIndexDocument = {
   format: "PrismatiXStoryIndex",
@@ -238,9 +246,9 @@ test("Story scene identityNamespace preserves explicit operation anchors after s
   };
   const source = "*start\n[id line-1]\nFirst line.\n[end]\n";
   const oldResult = compileStoryProject({storyIndex: oldIndex, locale: "zh-TW",
-    sourceFiles: {"old.pxstory": source}});
+    sourceFiles: withSidecar("old.pxstory", source)});
   const newResult = compileStoryProject({storyIndex: newIndex, locale: "zh-TW",
-    sourceFiles: {"opening.pxstory": source}});
+    sourceFiles: withSidecar("opening.pxstory", source)});
   assert.equal(oldResult.valid, true, JSON.stringify(oldResult.diagnostics));
   assert.equal(newResult.valid, true, JSON.stringify(newResult.diagnostics));
   assert.equal(validateDocument("storyIndex", newIndex).valid, true);
@@ -257,10 +265,10 @@ test("shared Story identityNamespace rejects duplicate authored ids", () => {
     ...storyIndex,
     scenes: storyIndex.scenes.map((scene) => ({...scene, identityNamespace: "legacy:main"})),
   };
-  const duplicateSource = "*start\n[id duplicate]\n雪: Second.\n*aside\n[end]\n";
+  const second = withSidecar("zh-TW/ch01/scene02.pxstory", "*start\n[id duplicate]\n雪: Second.\n*aside\n[end]\n");
+  const duplicateSource = second["zh-TW/ch01/scene02.pxstory"]!;
   const compiled = compileStoryProject({storyIndex: index, locale: "zh-TW", sourceFiles: {
-    "zh-TW/ch01/scene01.pxstory": "*start\n[id duplicate]\nFirst.\n[end]\n",
-    "zh-TW/ch01/scene02.pxstory": duplicateSource,
+    ...withSidecar("zh-TW/ch01/scene01.pxstory", "*start\n[id duplicate]\nFirst.\n[end]\n"), ...second,
   }});
   assert.equal(compiled.valid, false);
   const duplicate = compiled.diagnostics.find((diagnostic) => diagnostic.code === "PXSTORY1308");

@@ -157,6 +157,8 @@ bool PlayerApp::LoadSlot(int slot) {
         return false;
     }
     const bool fromPreviousGeneration = snap->fromPreviousGeneration;
+    const std::string savedContentVersion = snap->contentVersion;
+    const std::uint32_t savedSaveVersion = snap->saveVersion;
     m_hudFadeSnap = true;
     // A save taken at the end answers afterStoryEnd again once it is loaded.
     m_storyEndHandled = false;
@@ -173,6 +175,7 @@ bool PlayerApp::LoadSlot(int slot) {
         return false;
     }
     *snap = admitted.TakeValue();
+    const bool migrated = snap->contentVersion != savedContentVersion || snap->saveVersion != savedSaveVersion;
     const std::string activeLocaleScript =
         LocaleRuntimeIrPath(m_settings.language);
     const std::string candidateScript =
@@ -292,16 +295,22 @@ bool PlayerApp::LoadSlot(int slot) {
         m_nvlLines = std::move(nvlState.backlog);
     else
         m_nvlLines = snap->nvlLines;
-    // Rollback does not cross a load from disk, except a quick-load: the save
-    // this run last made, loaded unchanged into the same program at its line,
-    // keeps the steps that led to it.
-    if (m_savedRollback && m_savedRollback->slot == slot && m_savedRollback->timestamp == snap->timestamp &&
-        m_savedRollback->playtimeMs == snap->playtimeMs && resume.kind == progress::SaveResumeKind::Exact &&
-        forgottenMedia == 0 && m_savedRollback->program &&
-        progress::SameProgramLines(*m_savedRollback->program, *runtimeProgram))
-        m_rollback = m_savedRollback->steps;
-    else
-        m_rollback.clear();
+    // The rollback steps the save keeps, each placed in this program by its
+    // line's stable identity like the save itself. A step whose line is gone
+    // is left out: restoring it would run its effects again. Steps from
+    // before a save migration are not kept (their state is the old game's).
+    m_rollback.clear();
+    if (!snap->rollback.empty() && !migrated) {
+        const auto saved = progress::RollbackHistory::FromSaved(snap->rollback, runtimeProgram);
+        const auto& backlog = m_session->Backlog().Entries();
+        auto placed = !saved ? std::nullopt
+            : saved->Rewritten([&](progress::SaveSnapshot& step, const progress::RollbackHistory::Step& meta) {
+                  return PlaceRollbackStep(step, meta, runtimeProgram, candidateScript, m_langTable,
+                                           m_settings.language, backlog, true);
+              });
+        if (placed) m_rollback = std::move(*placed);
+        else PX_LOG_WARN("Slot {}: its rollback steps could not be read; rollback starts at the saved line", slot);
+    }
     m_lastBacklogSequence = m_session->Backlog().LastSequence();
     m_playtimeBaseMs = snap->playtimeMs;
     m_playtimeStartedAtMs = m_runtime.GetClock().NowMs();
@@ -405,7 +414,11 @@ std::optional<progress::SaveSnapshot> PlayerApp::MakeSnapshot(
         }
         snap.extensionState = extensionState.TakeValue();
     }
-    if (includeBacklog) snap.backlog = state.backlog;
+    // A save also keeps the newest rollback steps (player.rollbackStepsInSaves).
+    if (includeBacklog) {
+        snap.backlog = state.backlog;
+        snap.rollback = m_rollback.Saved(m_saveRollbackSteps);
+    }
     snap.nvlMode = m_nvlMode;
     snap.nvlLines = m_nvlLines;
     snap.storyAuto = m_storyAuto.has_value();
@@ -456,10 +469,7 @@ bool PlayerApp::SaveSlot(int slot, std::vector<std::uint8_t> thumbnail) {
     auto captured = MakeSnapshot(/*includeBacklog=*/true);
     if (!captured) return false;
     captured->thumbnailPng = std::move(thumbnail);
-    SavedRollback steps{slot, captured->timestamp, captured->playtimeMs, captured->runtimeProgram, m_rollback};
-    if (!WriteSaveSlot(slot, std::move(*captured))) return false;
-    m_savedRollback = std::move(steps);
-    return true;
+    return WriteSaveSlot(slot, std::move(*captured));
 }
 
 bool PlayerApp::WriteSaveSlot(const int slot, progress::SaveSnapshot snap) {
@@ -473,8 +483,11 @@ bool PlayerApp::WriteSaveSlot(const int slot, progress::SaveSnapshot snap) {
     return true;
 }
 
-bool PlayerApp::ApplyRollback(const RollbackEntry& entry) {
-    const progress::SaveSnapshot& s = entry.checkpoint;
+bool PlayerApp::ApplyRollback(const std::size_t index) {
+    const auto snapshot = m_rollback.Snapshot(index);
+    if (!snapshot) return false;
+    const progress::SaveSnapshot& s = *snapshot;
+    const std::uint64_t backlogSequence = m_rollback[index].backlogSequence;
     RuntimeSession::GameState state;
     state.vm = s.vm;
     state.dialogue = s.dialogue;
@@ -488,8 +501,8 @@ bool PlayerApp::ApplyRollback(const RollbackEntry& entry) {
     state.runtimeProgram = s.runtimeProgram;
     state.backlog = m_session->Backlog().Entries();
     const auto rollbackLine = std::ranges::find_if(
-        state.backlog, [&entry](const vn::BacklogEntry& line) {
-            return line.sequence == entry.backlogSequence;
+        state.backlog, [backlogSequence](const vn::BacklogEntry& line) {
+            return line.sequence == backlogSequence;
         });
     if (rollbackLine == state.backlog.end()) return false;
     state.backlog.erase(std::next(rollbackLine), state.backlog.end());
@@ -546,19 +559,72 @@ bool PlayerApp::ApplyRollback(const RollbackEntry& entry) {
 void PlayerApp::RollbackOneLine() {
     // The newest entry is the step on screen; an [nw] line and what it
     // flowed into are one step (RollbackHistory).
-    const RollbackEntry* target = m_rollback.StepBackTarget();
-    if (!target) return;
-    const RollbackEntry copy = *target;
-    if (ApplyRollback(copy)) m_rollback.StepBack();
+    const auto target = m_rollback.StepBackTarget();
+    if (target && ApplyRollback(*target)) m_rollback.StepBack();
 }
 
 bool PlayerApp::RollbackToBacklogSequence(const std::uint64_t sequence) {
     const auto index = m_rollback.Find(sequence);
     if (!index) return false;  // line is older than the rollback window
-    const RollbackEntry target = m_rollback[*index];
-    if (!ApplyRollback(target)) return false;
+    if (!ApplyRollback(*index)) return false;
     m_rollback.TruncateAfter(*index);
     return true;
+}
+
+progress::RollbackHistory::Rewrite PlayerApp::PlaceRollbackStep(
+    progress::SaveSnapshot& step, const progress::RollbackHistory::Step& meta,
+    const std::shared_ptr<const vn::Program>& program, const std::string& script,
+    const std::unordered_map<std::string, std::string>& langTable, const std::string& locale,
+    const std::vector<vn::BacklogEntry>& backlog, const bool relocate) {
+    using Rewrite = progress::RollbackHistory::Rewrite;
+    // Restoring a step keeps the backlog up to its last line, which must be there.
+    if (std::ranges::none_of(backlog, [&meta](const vn::BacklogEntry& line) {
+            return line.sequence == meta.backlogSequence;
+        }))
+        return Rewrite::Drop;
+    if (relocate) {
+        const auto resume = progress::PlaceSaveInProgram(
+            *program, step, [this](const std::string& path) { return m_session->VM().CompileScript(path); });
+        if (resume.kind != progress::SaveResumeKind::Exact) return Rewrite::Drop;
+        (void)progress::ForgetMissingMedia(step, [this](const std::string_view path) {
+            return m_runtime.VFS().Exists(path);
+        });
+        for (auto& frame : step.vm.callStack)
+            if (frame.script == step.vm.scriptPath) frame.script = script;
+        step.vm.scriptPath = script;
+    }
+    RuntimeSession::GameState state;
+    state.vm = step.vm;
+    state.dialogue = step.dialogue;
+    state.typedVariables = step.typedVariables;
+    state.stage = step.stage;
+    state.audio = step.audio;
+    state.backlog = step.backlog;
+    state.routes = step.routes;
+    state.timelines = step.timelines;
+    state.animationClips = step.animationClips;
+    state.ui = step.ui;
+    state.runtimeProgram = step.runtimeProgram;
+    // A step keeps no backlog: an [extend]ed message on it is rebuilt from
+    // the backlog lines up to its own.
+    std::vector<vn::BacklogEntry> history;
+    for (const auto& entry : backlog)
+        if (entry.sequence <= meta.backlogSequence) history.push_back(entry);
+    const Rewrite unplaced = relocate ? Rewrite::Drop : Rewrite::Fail;
+    if (!RelocalizeRuntimeState(state, program, script, langTable, m_session->Variables(), locale, &history))
+        return unplaced;
+    auto nvl = state;
+    nvl.backlog = step.nvlLines;
+    if (!RelocalizeRuntimeState(nvl, program, script, langTable, m_session->Variables(), locale, &history))
+        return unplaced;
+    step.vm = state.vm;
+    step.dialogue = state.dialogue;
+    step.backlog = state.backlog;
+    step.runtimeProgram = state.runtimeProgram;
+    step.scriptPath = script;
+    step.pc = state.vm.pc;
+    step.nvlLines = std::move(nvl.backlog);
+    return Rewrite::Keep;
 }
 
 }  // namespace px::player

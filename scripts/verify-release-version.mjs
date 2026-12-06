@@ -95,7 +95,10 @@ expect(provenance.release === version, `ASSET_PROVENANCE.json release is ${prove
 
 expect(await exists(join("docs", "releases", `${version}.md`)), `docs/releases/${version}.md (the release notes) is missing`);
 const changelog = await text("CHANGELOG.md").catch(() => "");
-expect(new RegExp(`^## \\[${version.replaceAll(".", "\\.")}\\]`, "mu").test(changelog), `CHANGELOG.md has no [${version}] section`);
+// Before the release the section is "## [Unreleased]"; a tagged release names its version.
+const versionSection = new RegExp(`^## \\[${version.replaceAll(".", "\\.")}\\]`, "mu").test(changelog);
+expect(versionSection || (tag === undefined && /^## \[Unreleased\]/mu.test(changelog)),
+  `CHANGELOG.md has no [${tag === undefined ? "Unreleased" : version}] section`);
 expect((await text("docs/releases/delivery-contract.md")).includes(`exact \`${version}\``),
   `docs/releases/delivery-contract.md does not state the exact ${version} pin`);
 

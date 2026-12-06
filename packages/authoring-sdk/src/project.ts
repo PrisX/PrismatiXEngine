@@ -1591,7 +1591,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
         `The Player does not read ${key}${suggestion === undefined ? "" : `; did you mean ${suggestion}?`}`,
         projectPath, `/settings/${pointerSegment(key)}`, key, `settings.${key}`), severity: "warning"});
     }
-  for (const key of ["player.titleBgm", "player.uiHoverSound", "player.uiActivateSound",
+  for (const key of ["player.uiHoverSound", "player.uiActivateSound",
     "player.uiCancelSound", "player.uiFont"]) {
     const value = settings[key];
     if (typeof value === "string") addResourceRef(value, `settings.${key}`,

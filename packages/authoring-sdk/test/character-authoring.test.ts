@@ -19,7 +19,7 @@ test("path-first character expressions lower to canonical ids and an owned asset
   const input = {project: {id: "path-first-game", name: "Path First",
     characters: [{source: characterPath, displayName: "Yuki", alias: "yuki"}]},
     documents: {[characterPath]: author},
-    sourceFiles: {"Story/main.pxstory": "*start\n[show yuki expression=smile]\n@yuki\nHello.\n[end]\n"},
+    sourceFiles: {"Story/main.pxstory": "*start\n[show yuki smile]\n@yuki\nHello.\n[end]\n"},
     resourceExists: (path: string) => path === imagePath};
   const first = compileProject(input);
   const second = compileProject(input);

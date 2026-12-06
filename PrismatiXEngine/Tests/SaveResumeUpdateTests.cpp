@@ -378,11 +378,7 @@ int main() {
         Expect((readOn() == std::vector<std::string>{"After 150"}), "after the choice, the [add] counted once");
     }
 
-    // 6. Rollback steps survive a quick-load only into the same program.
-    Expect(px::progress::SameProgramLines(*original, *WalkProgram({})), "the same Story is the same program");
-    Expect(!px::progress::SameProgramLines(*original, *updated), "an updated Story is another program");
-
-    // 7. A save inside a subroutine of another scene file, loaded after lines
+    // 6. A save inside a subroutine of another scene file, loaded after lines
     // were added above the [call] in the caller's file: the frame finds its
     // [call] by identity in the caller's file as it is now, and the [return]
     // lands right after it.

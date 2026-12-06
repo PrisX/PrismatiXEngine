@@ -84,13 +84,6 @@ using ScriptProgramLookup = std::function<std::shared_ptr<const vn::Program>(con
 std::size_t ForgetMissingMedia(SaveSnapshot& snapshot,
                                const std::function<bool(std::string_view)>& exists);
 
-// Whether two compiled programs have the same lines in the same places (the
-// same stable identities at every instruction): rollback steps recorded in
-// one restore into the other. A quick-load of the save this run of the Player
-// just made keeps its rollback steps only then; rollback never crosses a load
-// from disk otherwise.
-[[nodiscard]] bool SameProgramLines(const vn::Program& left, const vn::Program& right);
-
 // The scene title that is current at instruction `pc`: the last [chapter]
 // (Story scene) before it, or empty.
 [[nodiscard]] std::string SceneTitleAt(const vn::Program& program, int pc);

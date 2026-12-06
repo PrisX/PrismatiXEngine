@@ -2617,32 +2617,6 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "maxItems": 1024,
         "type": "array"
       },
-      "inputBindings": {
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "argument": {
-              "maxLength": 4096,
-              "type": "string"
-            },
-            "command": {
-              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
-            },
-            "key": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "key",
-            "command"
-          ],
-          "type": "object"
-        },
-        "maxItems": 100000,
-        "type": "array"
-      },
       "progressionFlags": {
         "items": {
           "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
@@ -4197,6 +4171,11 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             },
             "type": "object"
           },
+          "player.rollbackStepsInSaves": {
+            "maximum": 64,
+            "minimum": 0,
+            "type": "integer"
+          },
           "player.saveLayout": {
             "additionalProperties": false,
             "properties": {
@@ -4301,31 +4280,24 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "type": "object"
           },
           "player.titleBgm": {
-            "oneOf": [
-              {
-                "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
-              },
-              {
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "path": {
-                      "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
-                    },
-                    "when": {
-                      "$ref": "#/$defs/profileCondition"
-                    }
-                  },
-                  "required": [
-                    "path"
-                  ],
-                  "type": "object"
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
                 },
-                "maxItems": 64,
-                "minItems": 1,
-                "type": "array"
-              }
-            ]
+                "when": {
+                  "$ref": "#/$defs/profileCondition"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
           },
           "player.titleVoiceVariants": {
             "items": {

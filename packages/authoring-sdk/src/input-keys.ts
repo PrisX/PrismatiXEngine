@@ -56,11 +56,5 @@ export function validateInputKeyUsage(game: GameDocument, path: string,
     for (const [keyIndex, key] of (action.keys ?? []).entries())
       check(key, `inputActions.${action.id}`,
         `/inputActions/${actionIndex}/keys/${keyIndex}`);
-  for (const [index, entry] of (game.inputBindings ?? []).entries()) {
-    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
-    const key = entry.key;
-    if (typeof key === "string") check(key, `inputBindings[${index}]`,
-      `/inputBindings/${index}/key`);
-  }
   return diagnostics;
 }

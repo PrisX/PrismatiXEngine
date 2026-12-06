@@ -287,7 +287,7 @@ list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Accessibility/
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Accessibility/PlatformSemanticAdapterLinux\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Video/VideoPlayer\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/IO/")
-list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Progression/(GameSettings|GlobalProfileStore|Persist|SaveSystem|SaveStageJson|SaveAudioJson)\\.cpp$")
+list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/Progression/(GameSettings|GlobalProfileStore|Persist|SaveSystem|SaveStageJson|SaveAudioJson|SnapshotSections|RollbackHistory)\\.cpp$")
 list(FILTER PRISMATIX_RUNTIME_CORE_SOURCES EXCLUDE REGEX "/Engine/UI/UITypeManifest\\.cpp$")
 
 # The rule images every Player carries for Story wipes (Resources/Rules,
@@ -376,6 +376,8 @@ if(NOT EMSCRIPTEN)
         Engine/Progression/SaveSystem.cpp
         Engine/Progression/SaveStageJson.cpp
         Engine/Progression/SaveAudioJson.cpp
+        Engine/Progression/SnapshotSections.cpp
+        Engine/Progression/RollbackHistory.cpp
     )
     if(APPLE AND NOT IOS)
         list(APPEND PRISMATIX_NATIVE_PLATFORM_SOURCES
@@ -1035,7 +1037,9 @@ extern const char kBuiltInCompositorWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_COMPOSITOR
         Engine/Progression/Persist.cpp
         Engine/Progression/SaveSystem.cpp
         Engine/Progression/SaveStageJson.cpp
-        Engine/Progression/SaveAudioJson.cpp)
+        Engine/Progression/SaveAudioJson.cpp
+        Engine/Progression/SnapshotSections.cpp
+        Engine/Progression/RollbackHistory.cpp)
     target_compile_definitions(PrismatiXRuntimePlatformWeb PRIVATE PRISMATIX_WEB_PLAYER=1)
     target_include_directories(PrismatiXRuntimePlatformWeb PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/Engine)
@@ -1420,6 +1424,13 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         DEFINITIONS
             "PRISMATIX_STORY_LANGUAGE_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-language-golden.pxir\""
             "PRISMATIX_STORY_LANGUAGE_GOLDEN_EDITED_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-language-golden-edited.pxir\"")
+
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID RollbackProperty SOURCE Tests/RollbackPropertyTests.cpp
+        NAME PrismatiX.Runtime.RollbackProperty
+        LABELS "runtime;contract;save;rollback"
+        DEFINITIONS
+            "PRISMATIX_ROLLBACK_PROPERTY_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/rollback-property.pxir\"")
 
     prismatix_suite_add_test(PrismatiXContractTests
         ID SaveResumeUpdate SOURCE Tests/SaveResumeUpdateTests.cpp

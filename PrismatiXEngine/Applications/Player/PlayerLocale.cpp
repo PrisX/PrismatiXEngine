@@ -149,7 +149,7 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
 
     std::optional<RuntimeSession::PreparedRestore> preparedRuntime;
     std::vector<vn::BacklogEntry> localizedNvl;
-    auto localizedRollback = m_rollback;
+    std::optional<progress::RollbackHistory> localizedRollback;
     if (replacingRunningProgram) {
         auto state = m_session->CaptureState();
         if (!RelocalizeRuntimeState(state, runtimeProgram, runtimePath,
@@ -169,49 +169,19 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
             return false;
         localizedNvl = std::move(nvlState.backlog);
         const auto& liveBacklog = m_session->Backlog().Entries();
-        for (auto& rollback : localizedRollback) {
-            auto& snapshot = rollback.checkpoint;
-            RuntimeSession::GameState rollbackState;
-            rollbackState.vm = snapshot.vm;
-            rollbackState.dialogue = snapshot.dialogue;
-            rollbackState.typedVariables = snapshot.typedVariables;
-            rollbackState.stage = snapshot.stage;
-            rollbackState.audio = snapshot.audio;
-            rollbackState.backlog = snapshot.backlog;
-            rollbackState.routes = snapshot.routes;
-            rollbackState.timelines = snapshot.timelines;
-            rollbackState.animationClips = snapshot.animationClips;
-            rollbackState.ui = snapshot.ui;
-            rollbackState.runtimeProgram = snapshot.runtimeProgram;
-            // A checkpoint keeps no backlog: an [extend]ed message on it is
-            // rebuilt from the backlog lines up to its own.
-            std::vector<vn::BacklogEntry> history;
-            for (const auto& entry : liveBacklog)
-                if (entry.sequence <= rollback.backlogSequence) history.push_back(entry);
-            if (!RelocalizeRuntimeState(rollbackState, runtimeProgram,
-                                        runtimePath, candidate,
-                                        m_session->Variables(), locale, &history)) {
-                diag::Emit(diag::Diagnostic{
-                    .severity = diag::Severity::Error,
-                    .code = "PXPLAYER5019",
-                    .category = "Player.Localization",
-                    .message = "Rollback history cannot be mapped to the requested locale",
-                    .details = snapshot.anchor.operationId});
-                return false;
-            }
-            snapshot.vm = rollbackState.vm;
-            snapshot.dialogue = rollbackState.dialogue;
-            snapshot.backlog = rollbackState.backlog;
-            snapshot.runtimeProgram = rollbackState.runtimeProgram;
-            snapshot.scriptPath = runtimePath;
-            snapshot.pc = rollbackState.vm.pc;
-            auto rollbackNvl = rollbackState;
-            rollbackNvl.backlog = snapshot.nvlLines;
-            if (!RelocalizeRuntimeState(rollbackNvl, runtimeProgram,
-                                        runtimePath, candidate,
-                                        m_session->Variables(), locale, &history))
-                return false;
-            snapshot.nvlLines = std::move(rollbackNvl.backlog);
+        localizedRollback = m_rollback.Rewritten(
+            [&](progress::SaveSnapshot& step, const progress::RollbackHistory::Step& meta) {
+                return PlaceRollbackStep(step, meta, runtimeProgram, runtimePath, candidate, locale,
+                                         liveBacklog, false);
+            });
+        if (!localizedRollback) {
+            diag::Emit(diag::Diagnostic{
+                .severity = diag::Severity::Error,
+                .code = "PXPLAYER5019",
+                .category = "Player.Localization",
+                .message = "Rollback history cannot be mapped to the requested locale",
+                .details = runtimePath});
+            return false;
         }
         auto prepared = m_session->PrepareRestore(
             state, m_runtime.GetClock().NowMs());
@@ -253,7 +223,7 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
         BeginRuntimeIrPreload();
     if (!localizedNvl.empty() || m_nvlLines.empty())
         m_nvlLines = std::move(localizedNvl);
-    m_rollback = std::move(localizedRollback);
+    if (localizedRollback) m_rollback = std::move(*localizedRollback);
     // Controls without a font use the locale's first font unless the project
     // chose one (player.uiFont), so a game need not ship the stock UI font.
     if (!fontChain.empty() && !m_uiFontAuthored) (void)m_ui.SetDefaultFont(fontChain.front());

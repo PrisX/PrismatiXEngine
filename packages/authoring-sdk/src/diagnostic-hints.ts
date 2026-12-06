@@ -122,7 +122,6 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1211: "Put each [id] directly above one line it names; delete an extra [id]",
   PXSTORY1212: "Give each [id] its own name, such as intro_2",
   PXSTORY1213: "Put a line the player sees (text, [bg], a choice ...) directly under the [id]",
-  PXSTORY1214: "Use a prefix of letters, digits, _ and -: --prefix chapter1",
   PXSTORY1215: "Build the whole project (prismatix build); scene= is resolved there",
   PXSTORY1219: "Give the lines different [id]s",
   PXSTORY1220: "Name the motion file: [motion Assets/motion/wave.pxmotion]",
@@ -218,6 +217,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1416: "Make the inserted line read differently, or give it an [id] of its own",
   PXSTORY1417: "Pass the Story as it was when the sidecar was last written, with the moves made since",
   PXSTORY1418: "Preview with prismatix ids --sync; after reviewing the removals, rerun with --sync --write --accept-removals",
+  PXSTORY1419: "Run prismatix ids <project> --write: it moves the [id] lines into the .pxids.json file",
   PXSTORY1420: "[input var=hero prompt=\"Your name?\"] stores the text in the variable hero",
   PXSTORY1421: "Write max= from 1 to 256: max=12",
 
@@ -304,6 +304,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1108: "Name the Label or RichTextLabel that shows the Story's text Dialogue",
   PXBUILD1110: "Check the setting's spelling, or remove it",
   PXBUILD1111: "Use one of the listed values, or a route the Player can show",
+  PXBUILD1112: "Write player.titleBgm as a list of rules, each with a path; one track is a list of one",
   PXBUILD1120: "List storyMacros files inside the project: \"storyMacros\": [\"Story/macros.pxstory\"]",
   PXBUILD1121: "Create the macro file, or remove it from storyMacros in prismatix.json",
   PXBUILD1130: "Run prismatix build <project>; it bundles the extension's TypeScript",

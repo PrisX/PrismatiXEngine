@@ -556,13 +556,18 @@ interface FlowArguments {
   readonly targetWasPositional: boolean;
 }
 
+/** Where a flow command names its label: [choice ... goto=], [jump target=], [call target=]. */
+function flowTargetName(node: StoryNode): string {
+  return node.name === "choice" ? "goto" : "target";
+}
+
 function flowArguments(node: StoryNode): FlowArguments {
   let scene: StoryArgument | undefined;
   let target: StoryArgument | undefined;
   let firstPositional: StoryArgument | undefined;
   for (const argument of node.arguments ?? []) {
     if (argument.name === "scene") scene = argument;
-    else if (argument.name === "target" || argument.name === "goto") target ??= argument;
+    else if (argument.name === flowTargetName(node)) target ??= argument;
     else if (argument.name === undefined && firstPositional === undefined) firstPositional = argument;
   }
   if (target !== undefined) return {scene, target, targetWasPositional: false};
@@ -574,7 +579,7 @@ function replaceFlowTarget(node: StoryNode, flow: FlowArguments, target: string)
   let positionalConsumed = false;
   const arguments_: StoryArgument[] = [];
   for (const argument of node.arguments ?? []) {
-    if (argument.name === "scene" || argument.name === "target" || argument.name === "goto") continue;
+    if (argument.name === "scene" || argument.name === flowTargetName(node)) continue;
     if (flow.targetWasPositional && argument.name === undefined && !positionalConsumed) {
       positionalConsumed = true;
       continue;
@@ -583,7 +588,7 @@ function replaceFlowTarget(node: StoryNode, flow: FlowArguments, target: string)
   }
   const source = flow.target ?? flow.scene;
   arguments_.push({
-    name: "target",
+    name: flowTargetName(node),
     raw: target,
     value: target,
     span: source?.span ?? node.span,
@@ -674,7 +679,10 @@ function rewriteScene(
           ? `*${scene.descriptor.id}:${node.name}` : node.raw});
       continue;
     }
-    if (node.kind !== "command" || node.name === undefined || !["choice", "jump", "call"].includes(node.name)) {
+    // A flow line with the other command's spelling (goto= on [jump], target=
+    // on [choice]) goes to the scene compiler as written, which shows the fix.
+    if (node.kind !== "command" || node.name === undefined || !["choice", "jump", "call"].includes(node.name) ||
+        (node.arguments ?? []).some((argument) => argument.name === (node.name === "choice" ? "target" : "goto"))) {
       nodes.push(node);
       continue;
     }

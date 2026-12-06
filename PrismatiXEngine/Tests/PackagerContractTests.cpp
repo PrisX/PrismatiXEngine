@@ -182,7 +182,7 @@ std::string RuntimeGameCatalog() {
     return R"({
       "format":"PrismatiXGame","schemaRevision":1,
       "variables":[{"name":"affinity","type":"integer","default":7,"scope":"profile"}],
-      "inputBindings":[{"key":"Escape","command":"screen.open","argument":"settings"}],
+      "inputActions":[{"id":"screen.open.settings","context":"game","keys":["Escape"],"route":"settings"}],
       "gallery":[{"id":"ending-rin","title":"Rin Ending",
         "image":{"id":"33333333-3333-4333-8333-333333333333","path":"Assets/rin.png"},
         "thumbnail":{"id":"33333333-3333-4333-8333-333333333333","path":"Assets/rin.png"}}],
@@ -733,7 +733,7 @@ int main() {
         suite.Expect(
             catalog.Valid() && catalog.document.variables.size() == 1 &&
                 catalog.document.variables.front().defaultValue == 7 &&
-                catalog.document.inputBindings.size() == 1 &&
+                catalog.document.inputActions.size() == 1 &&
                 catalog.document.gallery.size() == 1,
             "Packager and Player share canonical GameCatalog semantics");
         const auto resolvedCatalog =

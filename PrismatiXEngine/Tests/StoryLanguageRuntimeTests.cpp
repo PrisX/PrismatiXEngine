@@ -56,6 +56,44 @@ px::vn::Program Compile(std::vector<px::sdk::RuntimeIrOperation> operations) {
 }
 
 // Encoded expressions, as the SDK writes them.
+// The Player's rollback checkpoint of a session state (PlayerApp::MakeSnapshot)
+// and the state a rollback restores from it (PlayerApp::ApplyRollback).
+px::progress::SaveSnapshot Checkpoint(const px::RuntimeSession::GameState& state) {
+    px::progress::SaveSnapshot snapshot;
+    snapshot.vm = state.vm;
+    snapshot.dialogue = state.dialogue;
+    snapshot.typedVariables = state.typedVariables;
+    snapshot.stage = state.stage;
+    snapshot.audio = state.audio;
+    snapshot.routes = state.routes;
+    snapshot.timelines = state.timelines;
+    snapshot.animationClips = state.animationClips;
+    snapshot.ui = state.ui;
+    snapshot.runtimeProgram = state.runtimeProgram;
+    return snapshot;
+}
+
+// The state step `index` of the ring restores, with the backlog up to its line.
+px::RuntimeSession::GameState Restored(const px::progress::RollbackHistory& ring, const std::size_t index,
+                                       const std::vector<px::vn::BacklogEntry>& backlog) {
+    const auto snapshot = ring.Snapshot(index);
+    assert(snapshot);
+    px::RuntimeSession::GameState state;
+    state.vm = snapshot->vm;
+    state.dialogue = snapshot->dialogue;
+    state.typedVariables = snapshot->typedVariables;
+    state.stage = snapshot->stage;
+    state.audio = snapshot->audio;
+    state.routes = snapshot->routes;
+    state.timelines = snapshot->timelines;
+    state.animationClips = snapshot->animationClips;
+    state.ui = snapshot->ui;
+    state.runtimeProgram = snapshot->runtimeProgram;
+    for (const auto& entry : backlog)
+        if (entry.sequence <= ring[index].backlogSequence) state.backlog.push_back(entry);
+    return state;
+}
+
 std::string Var(const std::string& name) { return R"({"kind":"variable","name":")" + name + R"("})"; }
 std::string Lit(const long long value) { return R"({"kind":"literal","value":)" + std::to_string(value) + "}"; }
 std::string Bin(const std::string& op, const std::string& left, const std::string& right) {
@@ -405,17 +443,19 @@ int main() {
         }));
         px::RuntimeSession session({vfs, audio, renderer, assets});
         session.VM().SetDefaultTextSpeed(28);
-        px::progress::RollbackHistory<px::RuntimeSession::GameState> ring;
+        px::progress::RollbackHistory ring;
         std::uint64_t seen = 0;
         std::uint64_t now = 1000;
         // What PlayerFrame does after each frame.
         const auto record = [&] {
             const auto added = session.Backlog().EntriesAfter(seen);
             if (added.empty()) return;
-            auto checkpoint = session.CaptureState(0, false);
+            const auto checkpoint = Checkpoint(session.CaptureState(0, false));
             const bool flowsOn = checkpoint.dialogue.state.advanceAtEnd;
-            ring.Record(std::move(checkpoint), added.front().sequence, added.back().sequence, flowsOn,
-                        !added.front().isChoice);
+            const bool recorded = ring.Record(checkpoint, added.front().sequence, added.back().sequence, flowsOn,
+                                              !added.front().isChoice);
+            assert(recorded);
+            (void)recorded;
             seen = session.Backlog().LastSequence();
         };
         const auto frames = [&](const int count) {
@@ -427,11 +467,9 @@ int main() {
         };
         // What PlayerApp::RollbackOneLine does.
         const auto rollback = [&] {
-            const auto* target = ring.StepBackTarget();
+            const auto target = ring.StepBackTarget();
             assert(target);
-            auto state = target->checkpoint;
-            for (const auto& entry : session.Backlog().Entries())
-                if (entry.sequence <= target->backlogSequence) state.backlog.push_back(entry);
+            const auto state = Restored(ring, *target, session.Backlog().Entries());
             assert(session.RestoreState(state, now));
             ring.StepBack();
             seen = session.Backlog().LastSequence();
@@ -477,10 +515,13 @@ int main() {
         assert(session.Dialogue().State().fullText == "Before.");
         // A backlog jump to X's entry finds the step X is part of.
         const auto ringOf = [](std::uint64_t first, std::uint64_t last, bool flows) {
-            px::progress::RollbackHistory<int> history;
-            history.Record(1, 1, 1, false, true);
-            history.Record(2, first, first, flows, true);
-            history.Record(3, last, last, false, true);
+            px::progress::RollbackHistory history;
+            const px::progress::SaveSnapshot blank;
+            const bool recorded = history.Record(blank, 1, 1, false, true) &&
+                                  history.Record(blank, first, first, flows, true) &&
+                                  history.Record(blank, last, last, false, true);
+            assert(recorded);
+            (void)recorded;
             return history;
         };
         const auto grouped = ringOf(2, 3, true);
@@ -785,16 +826,18 @@ int main() {
         // A session with the Player's rollback ring (as in finding 3 above).
         struct Played {
             px::RuntimeSession session;
-            px::progress::RollbackHistory<px::RuntimeSession::GameState> ring{64};
+            px::progress::RollbackHistory ring{64};
             std::uint64_t seen = 0;
         };
         const auto record = [](Played& played) {
             const auto added = played.session.Backlog().EntriesAfter(played.seen);
             if (added.empty()) return;
-            auto checkpoint = played.session.CaptureState(0, false);
+            const auto checkpoint = Checkpoint(played.session.CaptureState(0, false));
             const bool flowsOn = checkpoint.dialogue.state.advanceAtEnd;
-            played.ring.Record(std::move(checkpoint), added.front().sequence, added.back().sequence, flowsOn,
-                               !added.front().isChoice);
+            const bool recorded = played.ring.Record(checkpoint, added.front().sequence, added.back().sequence,
+                                                     flowsOn, !added.front().isChoice);
+            assert(recorded);
+            (void)recorded;
             played.seen = played.session.Backlog().LastSequence();
         };
         const auto step = [&](Played& played) {
@@ -803,11 +846,9 @@ int main() {
             record(played);
         };
         const auto rollback = [&](Played& played) {
-            const auto* target = played.ring.StepBackTarget();
+            const auto target = played.ring.StepBackTarget();
             assert(target);
-            auto state = target->checkpoint;
-            for (const auto& entry : played.session.Backlog().Entries())
-                if (entry.sequence <= target->backlogSequence) state.backlog.push_back(entry);
+            const auto state = Restored(played.ring, *target, played.session.Backlog().Entries());
             assert(played.session.RestoreState(state, now));
             played.ring.StepBack();
             played.seen = played.session.Backlog().LastSequence();

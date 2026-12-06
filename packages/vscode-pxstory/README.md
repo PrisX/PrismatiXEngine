@@ -50,11 +50,11 @@ about 3 s on a worker thread.
   including in `@alias[…]` options.
 - `storyAssets` short names per kind: `[bg]` and `[image]` backgrounds,
   `rule=`, `[bgm]`, `[se]`, `[voice]` and `voice=`, `[ambience]`, `[video]`
-  and `sprite=`. Each name is the shortest one the SDK's resolver maps back
+  and `[show]`'s `asset=`. Each name is the shortest one the SDK's resolver maps back
   to that file, so `night/street` is offered when a bare `street` would pick
   another file. Projects without `storyAssets` get project paths instead.
 - Labels of the current scene for `[jump]`, `[call]` and `[choice goto=]`;
-  `scene:label` entries write `scene=… target=…` for another scene, and
+  `scene:label` entries write `scene=…` and the label for another scene, and
   `scene=` completes scene ids.
 - Macros defined in the file, game variables for `[set]`/`[if]`/`[add]`,
   image layer names, action presets, easing names and inline text tags.

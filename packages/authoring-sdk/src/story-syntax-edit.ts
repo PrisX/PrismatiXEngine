@@ -154,16 +154,13 @@ function positionalIndexes(args: readonly StoryArg[]): number[] {
 
 /** Where a parameter currently lives in `args`, or -1. */
 export function locateStoryParam(spec: StoryCommandLayout, param: StoryParamLayout, args: readonly StoryArg[]): number {
-  const named = args.findIndex((arg) => arg.name === param.name ||
-    (param.name === "target" && arg.name === "goto") ||
-    (param.name === "asset" && spec.name === "show" && arg.name === "sprite"));
+  const named = param.positionalOnly === true ? -1 : args.findIndex((arg) => arg.name === param.name);
   if (named >= 0) return named;
   if (param.positional === undefined) return -1;
   const slots = positionalIndexes(args);
   if (spec.name === "show" && (param.name === "expression" || param.name === "position")) {
     // After the alias, positional words are the position or the expression in either order.
-    const startSlot = args.some((arg) => arg.name === "character") ? 0 : 1;
-    for (const slot of slots.slice(startSlot)) {
+    for (const slot of slots.slice(1)) {
       const isPosition = positionWords.has(args[slot]!.raw);
       if (param.name === "position" ? isPosition : !isPosition) return slot;
     }
@@ -256,7 +253,7 @@ export function writeStoryParam(block: StoryCommandBlock, paramName: string, val
       const owner = new Map<number, string>();
       for (const item of spec.params) {
         const at = locateStoryParam(spec, item, block.args);
-        if (at >= 0) owner.set(at, item.name);
+        if (at >= 0 && item.positionalOnly !== true) owner.set(at, item.name);
       }
       for (let at = index; at < args.length; at += 1) {
         const name = owner.get(at + 1);
@@ -277,7 +274,9 @@ export function writeStoryParam(block: StoryCommandBlock, paramName: string, val
     (param.positional === slots.length &&
       (param.positional === 0 || spec?.name === "show" || spec?.name === "image" || spec?.name === "act" || spec?.name === "face")));
   if (naturalPositional) {
-    const insertAt = slots.length > 0 ? slots[slots.length - 1]! + 1 : 0;
+    // One written only by place goes before the word now in its place ([show kei smile left]).
+    const insertAt = param.positionalOnly === true && slots[param.positional!] !== undefined ? slots[param.positional!]!
+      : slots.length > 0 ? slots[slots.length - 1]! + 1 : 0;
     args.splice(insertAt, 0, {raw});
   } else args.push({name: paramName, raw});
   return args;

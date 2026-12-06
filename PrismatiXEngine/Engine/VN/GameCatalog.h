@@ -50,7 +50,6 @@ struct CatalogGalleryItem {
     ResourceRefValue imageReference;
     std::optional<ResourceRefValue> thumbnailReference{};
 };
-struct CatalogInputBinding { std::string key; std::string command; std::string argument; };
 struct CatalogInputAction {
     std::string id;
     std::string context;
@@ -79,7 +78,6 @@ public:
     [[nodiscard]] const std::vector<CatalogVariable>& Variables() const { return m_variables; }
     [[nodiscard]] const std::vector<CatalogCharacter>& Characters() const { return m_characters; }
     [[nodiscard]] const std::vector<CatalogGalleryItem>& Gallery() const { return m_gallery; }
-    [[nodiscard]] const std::vector<CatalogInputBinding>& InputBindings() const { return m_input; }
     [[nodiscard]] const std::vector<CatalogInputAction>& InputActions() const { return m_inputActions; }
     [[nodiscard]] const CatalogCharacter* FindCharacter(std::string_view idOrName) const;
     [[nodiscard]] const CatalogCharacterExpression* FindExpression(
@@ -92,7 +90,6 @@ private:
     std::vector<CatalogVariable> m_variables;
     std::vector<CatalogCharacter> m_characters;
     std::vector<CatalogGalleryItem> m_gallery;
-    std::vector<CatalogInputBinding> m_input;
     std::vector<CatalogInputAction> m_inputActions;
 };
 

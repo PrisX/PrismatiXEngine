@@ -114,8 +114,6 @@ std::vector<std::string> StoryLabelCandidates(const std::string& target) {
     if (const auto colon = target.rfind(':'); colon != std::string::npos) {
         const std::string scene = target.substr(0, colon);
         const std::string label = target.substr(colon + 1);
-        if (!label.empty() && label.front() == '*')
-            candidates.push_back("pxscene.label." + Fnv1a64("scene-label:" + scene + ":" + label.substr(1)));
         candidates.push_back("pxscene.label." + Fnv1a64("scene-label:" + scene + ":" + label));
     } else {
         candidates.push_back("pxscene.entry." + Fnv1a64("scene-entry:" + target));
@@ -511,6 +509,11 @@ struct QaOps {
     }
 
     static void Jump(PlayerApp& app, const std::string& target) {
+        // A target names its label without the `*` of the label line: scene:label.
+        const std::string::size_type colon = target.rfind(':');
+        const std::string::size_type at = colon == std::string::npos ? 0 : colon + 1;
+        if (at < target.size() && target[at] == '*')
+            Fail("PXQA1008", "write the label without its *: '" + target.substr(0, at) + target.substr(at + 1) + "'");
         const auto& program = app.m_session->VM().CurrentProgram();
         std::string label;
         // Runtime IR labels are stored as `@pxscene.label.<hash>`.
@@ -631,27 +634,54 @@ struct QaOps {
             return Json{{"frames", std::move(frames)}};
         }
         if (op == "rollbackStats") {
-            // What keeping the rollback ring in a save would cost: each step's
-            // save envelope (no backlog: the save has its own), and the time
-            // to write and read them all back.
+            // What the rollback ring holds and costs: its memory (keyframes
+            // and changes), each step as a whole save envelope (what a step
+            // took when it was a full snapshot), the time to restore every
+            // step, and the steps a save keeps (player.rollbackStepsInSaves).
             Json steps = Json::array();
-            std::uint64_t bytes = 0;
-            std::vector<std::string> texts;
+            std::uint64_t fullBytes = 0;
+            std::size_t restored = 0;
             const auto start = SDL_GetTicksNS();
-            for (std::size_t index = 0; index < app.m_rollback.size(); ++index) {
-                auto text = progress::SerializeSaveEnvelope(app.m_rollback[index].checkpoint);
-                const std::size_t size = text ? text->size() : 0;
-                bytes += size;
-                steps.push_back(size);
-                if (text) texts.push_back(std::move(*text));
+            std::vector<progress::SaveSnapshot> snapshots;
+            for (std::size_t index = 0; index < app.m_rollback.size(); ++index)
+                if (auto snapshot = app.m_rollback.Snapshot(index)) {
+                    snapshots.push_back(std::move(*snapshot));
+                    ++restored;
+                }
+            const auto restoredAt = SDL_GetTicksNS();
+            // What a restore cost when every step was a full snapshot: a copy.
+            std::size_t copied = 0;
+            for (const auto& snapshot : snapshots) {
+                const progress::SaveSnapshot copy = snapshot;
+                copied += copy.typedVariables.size();
             }
-            const auto written = SDL_GetTicksNS();
-            std::size_t parsed = 0;
-            for (const auto& text : texts) parsed += progress::ParseSaveEnvelope(text).has_value() ? 1 : 0;
-            const auto read = SDL_GetTicksNS();
-            return Json{{"steps", steps}, {"count", app.m_rollback.size()}, {"bytes", bytes},
-                        {"parsed", parsed}, {"serializeMs", static_cast<double>(written - start) / 1e6},
-                        {"parseMs", static_cast<double>(read - written) / 1e6}};
+            const auto copiedAt = SDL_GetTicksNS();
+            for (const auto& snapshot : snapshots) {
+                const auto text = progress::SerializeSaveEnvelope(snapshot);
+                const std::size_t size = text ? text->size() : 0;
+                fullBytes += size;
+                steps.push_back(size);
+            }
+            // What the steps add to a save of the newest step.
+            const auto savedStart = SDL_GetTicksNS();
+            const auto saved = app.m_rollback.Saved(app.m_saveRollbackSteps);
+            std::size_t savedBytes = 0;
+            if (!snapshots.empty()) {
+                progress::SaveSnapshot carrier = snapshots.back();
+                const auto without = progress::SerializeSaveEnvelope(carrier);
+                carrier.rollback = saved;
+                const auto with = progress::SerializeSaveEnvelope(carrier);
+                if (with && without) savedBytes = with->size() - without->size();
+            }
+            const auto savedAt = SDL_GetTicksNS();
+            return Json{{"steps", steps}, {"count", app.m_rollback.size()},
+                        {"keyframes", app.m_rollback.KeyframeCount()},
+                        {"memoryBytes", app.m_rollback.Bytes()}, {"fullBytes", fullBytes},
+                        {"restored", restored},
+                        {"restoreMs", static_cast<double>(restoredAt - start) / 1e6},
+                        {"fullCopyMs", static_cast<double>(copiedAt - restoredAt) / 1e6}, {"copiedValues", copied},
+                        {"savedSteps", saved.size()}, {"savedBytes", savedBytes},
+                        {"savedSerializeMs", static_cast<double>(savedAt - savedStart) / 1e6}};
         }
         if (op == "controls") {
             Json out = Json::array();

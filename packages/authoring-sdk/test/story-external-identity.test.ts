@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileProject, compileStoryProject, externalizeStoryIds, StoryProjectCompilationCache,
+import {compileProject, compileStoryProject, externalizeStoryIds, stableSourceIdReport, StoryProjectCompilationCache,
   synchronizeAlignedStoryIdentityMap, synchronizeStoryIdentityMap,
   type StoryIdentityMap, type StoryIndexDocument} from "../src/index.js";
 
@@ -21,9 +21,12 @@ function compile(source: string, map?: StoryIdentityMap) {
   }});
 }
 
-test("external identity maps preserve inline operation ids without cluttering Story", () => {
+test("external identity maps keep the identities [id] lines named, without them in the Story", () => {
   const original = "*start\n[id legacy.greeting]\nHello.\n[id legacy.end]\n[end]\n";
-  const before = compile(original);
+  // Written in a Story, [id] lines are an error that points to the migration.
+  assert.deepEqual(compile(original).diagnostics.map(({code}) => code), ["PXSTORY1419", "PXSTORY1419"]);
+  // What the lines were named, as the migration reads them.
+  const named = stableSourceIdReport(original, {path: sourcePath, documentId: "legacy:main"});
   const converted = externalizeStoryIds(original, {path: sourcePath});
   assert.equal(converted.valid, true, JSON.stringify(converted.diagnostics));
   assert.equal(converted.assigned, 1); // The label had no inline id.
@@ -31,11 +34,10 @@ test("external identity maps preserve inline operation ids without cluttering St
   assert.deepEqual(converted.map!.entries.map(entry => entry.id).slice(1),
     ["legacy.greeting", "legacy.end"]);
   const after = compile(converted.source!, converted.map);
-  assert.equal(before.valid, true, JSON.stringify(before.diagnostics));
   assert.equal(after.valid, true, JSON.stringify(after.diagnostics));
-  const identities = (result: typeof before) => result.runtimeIr!.operations
-    .map(operation => [operation.sourceId, operation.operationId]);
-  assert.deepEqual(identities(after), identities(before));
+  // The build's own scene operations aside.
+  assert.deepEqual(after.runtimeIr!.operations.map(operation => operation.sourceId)
+    .filter(sourceId => !sourceId.startsWith("story-project-")), named.entries.map(entry => entry.sourceId));
   assert.equal(after.sourceMap!.mappings.find(mapping =>
     mapping.operationId === after.runtimeIr!.operations.find(operation =>
       operation.text === "Hello.")?.operationId)?.startLine, 3);
@@ -147,13 +149,13 @@ test("sidecar sync with renew gives unmatched operations new identities instead 
 });
 
 test("aligned sidecar sync preserves repeated show commands after a proven argument edit", () => {
-  const original = "*start\n[show character=hero asset=Assets/hero.pxportrait]\n" +
-    "First.\n[show character=hero asset=Assets/hero.pxportrait]\nSecond.\n[end]\n";
+  const original = "*start\n[show hero asset=Assets/hero.pxportrait]\n" +
+    "First.\n[show hero asset=Assets/hero.pxportrait]\nSecond.\n[end]\n";
   const converted = externalizeStoryIds(original, {path: sourcePath});
   assert.equal(converted.valid, true);
   const changed = converted.source!.replace(
-    "[show character=hero asset=Assets/hero.pxportrait]",
-    "[show character=hero asset=Assets/hero.pxportrait transition=none]");
+    "[show hero asset=Assets/hero.pxportrait]",
+    "[show hero asset=Assets/hero.pxportrait transition=none]");
   assert.equal(synchronizeStoryIdentityMap(changed, converted.map,
     {path: sourcePath}).valid, false,
   "fingerprint-only matching cannot prove which repeated show was edited");

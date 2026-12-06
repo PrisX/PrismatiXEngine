@@ -1102,9 +1102,8 @@ bool PlayerApp::LoadGameCatalog() {
                  characterResourcesDeclared ? "characterResources=2"
                                             : "canonical project without characters");
     PX_LOG_DEBUG(
-        "Player boot: GameCatalog resources variables={} bindings={} actions={} gallery={}",
-        m_catalog.Variables().size(), m_catalog.InputBindings().size(),
-        m_catalog.InputActions().size(),
+        "Player boot: GameCatalog resources variables={} actions={} gallery={}",
+        m_catalog.Variables().size(), m_catalog.InputActions().size(),
         m_catalog.Gallery().size());
     return true;
 }
@@ -1221,23 +1220,6 @@ bool PlayerApp::DefineUiDataModel() {
 }
 
 bool PlayerApp::RegisterCatalogInput() {
-    for (const auto& binding : m_catalog.InputBindings()) {
-        if (binding.command == "screen.open" && !binding.argument.empty()) {
-            const auto sc = Input::KeyCode(binding.key);
-            if (sc) {
-                const std::string action = "screen.open." + binding.argument;
-                auto& input = m_runtime.GetInput();
-                if (!input.HasAction(action)) (void)input.RegisterAction(action);
-                (void)input.SetActionContext(action, "game");
-                (void)input.SetDefaultKeyboardBindings(action, {*sc});
-                if (!m_settings.keyboardBindings.contains(action))
-                    (void)input.BindKey(action, *sc);
-                m_screenTriggers[action] = binding.argument;
-                PX_LOG_INFO("Player input binding registered key={} route={}",
-                            binding.key, binding.argument);
-            }
-        }
-    }
     for (const auto& action : m_catalog.InputActions()) {
         auto& input = m_runtime.GetInput();
         std::vector<int> keys;

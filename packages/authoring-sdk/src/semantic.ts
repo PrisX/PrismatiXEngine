@@ -210,6 +210,31 @@ function studioSideDiagnostics(root: ObjectValue, path?: string): AuthoringDiagn
  * revision-1 manifest, a manifest with neither side, a Studio-only manifest
  * with game fields. `validateDocument` puts them before the schema errors.
  */
+/**
+ * A game catalogue binds keys with `inputActions` only. One `inputBindings`
+ * field is one error whose hint is the same keys written as input actions:
+ * `screen.open` opens a screen by route, any other command is a UI command.
+ */
+export function gameShapeDiagnostics(value: unknown, path?: string): AuthoringDiagnostic[] {
+  const root = object(value);
+  if (root === undefined || root.format !== "PrismatiXGame" || root.inputBindings === undefined) return [];
+  const entries = objects(root.inputBindings).map((binding) => {
+    const key = typeof binding.key === "string" ? binding.key : "<key>";
+    const command = typeof binding.command === "string" ? binding.command : "<command>";
+    const argument = typeof binding.argument === "string" ? binding.argument : undefined;
+    return JSON.stringify(command === "screen.open" && argument !== undefined
+      ? {id: `screen.open.${argument}`, context: "game", keys: [key], route: argument}
+      : {id: argument === undefined ? command : `${command}.${argument}`, context: "game", keys: [key],
+        uiAction: argument === undefined ? {command} : {command, argument}});
+  });
+  return [{severity: "error", code: "PXSDKSEM1121",
+    message: "inputBindings is not a game catalogue field; keys are bound by inputActions",
+    ...(path === undefined ? {} : {path}),
+    hint: `Replace "inputBindings" with "inputActions": [${entries.length === 0
+      ? `{"id": "screen.open.settings", "context": "game", "keys": ["Escape"], "route": "settings"}`
+      : entries.join(", ")}]`}];
+}
+
 export function extensionShapeDiagnostics(value: unknown, path?: string): AuthoringDiagnostic[] {
   const root = object(value);
   if (root === undefined || root.format !== "PrismatiXExtension") return [];
@@ -821,11 +846,6 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
       for (const variable of variables) if (!variableDefaultMatches(variable)) diagnostics.push(issue("PXSDKSEM1106", "Game variable default does not match its declared type", path, String(variable.name)));
       const inputActions = objects(root.inputActions);
       diagnostics.push(...uniqueIdentities(inputActions, "id", "Game input action", path));
-      const legacyActions = new Set(objects(root.inputBindings)
-        .filter((binding) => binding.command === "screen.open" && typeof binding.argument === "string")
-        .map((binding) => `screen.open.${String(binding.argument)}`));
-      for (const action of inputActions) if (legacyActions.has(action.id as string))
-        diagnostics.push(issue("PXSDKSEM1121", "Game input action duplicates a legacy screen.open binding", path, String(action.id)));
       for (const action of inputActions) if (action.route !== undefined && action.context !== "game")
         diagnostics.push(issue("PXSDKSEM1122", "Player route input actions require the game context", path, String(action.id)));
       for (const action of inputActions) if (action.route !== undefined && action.uiAction !== undefined)

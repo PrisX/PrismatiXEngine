@@ -268,11 +268,12 @@ to the right-hand column when it meets the left-hand one.
 
 ## Keeping saves working while you edit
 
-`create` already prepares an identity sidecar for the starter Story. For an
-older or separately authored Story with save/seen history, run
-`prismatix ids my-game --write` once to move line-by-line `[id]`
-anchors into adjacent `.pxstory.pxids.json` files while keeping the prose
-readable. The command backs up original Story sources. `prismatix ids my-game
+`create` already prepares an identity sidecar for the starter Story. The
+sidecar is the one place a line's save identity is kept: an `[id ...]` line
+written in a Story is `PXSTORY1419`. For an older or separately authored Story
+(with or without such lines), run `prismatix ids my-game --write` once to move
+its `[id]` lines and the identities of its other lines into adjacent
+`.pxstory.pxids.json` files while keeping the prose readable. The command backs up original Story sources. `prismatix ids my-game
 --check` then audits coverage. Do not delete a sidecar: the source marker makes
 the compiler reject a missing one rather than silently changing save ids.
 After adding or removing executable Story lines, preview the identity update
@@ -356,7 +357,9 @@ save identities and the Runtime IR do not depend on which spelling you use.
   its ideographic space, and `[chapter 第一章 天台]` takes every word as the
   chapter title (shown in the HUD notice and in save slots).
 - In `[show alias ...]`, words after the alias are the expression or the
-  position in either order. Showing a visible character again without a
+  position in either order. The alias, expression and position are written
+  only by place: `[show kei position=left]` is `PXSTORY1017`, whose hint gives
+  `[show kei left]`. Showing a visible character again without a
   position keeps its slot, offset and scale, so expression changes no longer
   snap it back to the center. Giving a position starts a fresh placement:
   omitted `x`, `y`, `scale` and `rotate` return to their defaults (the
@@ -767,8 +770,8 @@ something new):
   name the macro, where it is defined and, for a syntax error inside the
   expanded body, its body line.
 - Each expanded operation takes the call's identity plus its line in the body
-  (`<call>/m0`, `<call>/m1`, ...). An `[id]` before the call or the file's
-  `.pxids.json` entry for it pins the whole expansion, so saves and read-text
+  (`<call>/m0`, `<call>/m1`, ...). The call's entry in the file's
+  `.pxids.json` pins the whole expansion, so saves and read-text
   marks survive edits elsewhere. Changing a macro's body renumbers the lines
   of every call, like editing those lines in place.
 
@@ -869,7 +872,7 @@ The sample story `prismatix create` makes registers two characters, `shirone` (�
 
 ```pxstory
 [bg street]
-[show shirone expression=normal position=left x=0 y=0 scale=0.5]
+[show shirone normal left x=0 y=0 scale=0.5]
 @shirone
 這裡就是新的背景。
 [move shirone right duration=400 wait=true]
@@ -1972,7 +1975,7 @@ change during a facial transition. A partial role table is rejected.
 Reference the saved descriptor in Story just like a sprite:
 
 ```pxstory
-[show character=hero asset=Assets/Characters/Smile.pxportrait position=center transition=auto]
+[show hero center asset=Assets/Characters/Smile.pxportrait transition=auto]
 ```
 
 With `transition=auto`, a new actor uses the ordinary entrance fade. An
@@ -2362,9 +2365,10 @@ expression, stage position, label, scene, duration with `minMs`/`maxMs`,
 number or integer with its range, boolean, enum, colour, condition, formula (a
 `[set]` value or calculation, with the functions it may call), variable,
 text, `x,y` pair, easing name, image layer, UI route or identifier), its
-`default`, `aliases` such as `goto` for `target`, and `requires`/`conflicts`
-with other arguments. `positional` says where the short form writes it
-without a name: with `positionals: "fixed"` it is the index among unnamed
+`default`, and `requires`/`conflicts` with other arguments. Every argument has
+one name (`[choice ... goto=]`, `[jump target=]`, `[show ... asset=]`).
+`positional` says where the short form writes it without a name, and
+`positionalOnly` that it is never written by name (`[show kei smile left]`): with `positionals: "fixed"` it is the index among unnamed
 words (`[image.hide cg 300ms]`); with `"shift"` unnamed words fill the
 positional parameters in order, skipping the ones written by name
 (`[act image=cg float]`). Ranges are the ones `compileStory` checks (values

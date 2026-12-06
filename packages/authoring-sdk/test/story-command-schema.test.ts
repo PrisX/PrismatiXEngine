@@ -41,14 +41,18 @@ test("the schema describes every built-in command compileStory knows, once", () 
   assert.deepEqual(JSON.parse(JSON.stringify(schema)), schema);
 });
 
-test("every named parameter and alias is one compileStory accepts", () => {
+test("every named parameter is one compileStory accepts", () => {
   for (const item of schema) {
     if (item.expression === true || item.assignment === true || item.variadic === true) continue;
-    for (const name of item.parameters.filter((value) => value.positionalOnly !== true)
-      .flatMap((value) => [value.name, ...value.aliases ?? []])) {
+    for (const name of item.parameters.filter((value) => value.positionalOnly !== true).map((value) => value.name)) {
       const result = compile(`[${item.name} ${name}=x]`);
       assert.ok(!result.diagnostics.some((diagnostic) => diagnostic.code === "PXSTORY1017"),
         `[${item.name} ${name}=...] is rejected as unknown`);
+    }
+    // Written only without its name: by name it is unknown, with a hint giving the line by place.
+    for (const name of item.parameters.filter((value) => value.positionalOnly === true).map((value) => value.name)) {
+      const unknown = compile(`[${item.name} kei ${name}=left]`).diagnostics.find((diagnostic) => diagnostic.code === "PXSTORY1017");
+      assert.ok(unknown?.hint?.startsWith(`[${item.name} `), `[${item.name} ${name}=...] is accepted by name`);
     }
   }
 });
@@ -145,7 +149,8 @@ test("positionals follow compileStory's short forms", () => {
   assert.deepEqual(command("show").anyOrder, ["expression", "position"]);
   assert.equal(operation("[show kei left smile]").arguments.position, "1");
   assert.equal(operation("[show kei smile right]").arguments.position, "3");
-  assert.equal(operation("[show character=kei right]").arguments.position, "3");
+  for (const name of ["character", "expression", "position"])
+    assert.equal(parameter("show", name).positionalOnly, true);
   // act shifts: without the alias the first unnamed word is the preset.
   assert.equal(command("act").positionals, "shift");
   assert.equal(parameter("act", "preset").positional, 1);
@@ -167,9 +172,11 @@ test("positionals follow compileStory's short forms", () => {
   assert.equal(parameter("chapter", "title").rest, true);
   assert.equal(operation("[chapter 第一章 天台]").arguments.title, "第一章 天台");
   assert.equal(command("if").expression, true);
-  // jump/call/choice read target=, goto= or the first word.
-  assert.deepEqual(parameter("jump", "target").aliases, ["goto"]);
-  assert.equal(operation("*a\n[jump goto=a]").arguments.target, "a");
+  // jump/call read target= or the first word, choice goto= or the first word: one spelling each.
+  assert.equal(operation("*a\n[jump target=a]").arguments.target, "a");
+  assert.equal(operation("*a\n[choice text=Go goto=a]").arguments.target, "a");
+  for (const item of schema) for (const value of item.parameters)
+    assert.equal((value as {aliases?: unknown}).aliases, undefined, `${item.name} ${value.name} has a second spelling`);
   // Defaults the compiler fills in itself.
   assert.equal(parameter("transition", "duration").default, "500ms");
   assert.equal(operation("[transition]").arguments.duration, "500ms");

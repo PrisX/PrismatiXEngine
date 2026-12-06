@@ -81,20 +81,20 @@ export function commandArgumentRole(command: string, slot: string,
     case "arrange":
       if (slot === "mode" || slot === "$0") return {kind: "values", values: ["on", "off"]};
       break;
-    case "show":
-      if (slot === "character" || (slot === "$0" && namedArgument(args, "character") === undefined))
-        return {kind: "character"};
-      if (slot === "expression") return {kind: "expression", ...(character === undefined ? {} : {character})};
-      if (slot.startsWith("$")) return {kind: "expressionOrPosition", ...(character === undefined ? {} : {character})};
-      if (slot === "position") return {kind: "position"};
-      if (slot === "asset" || slot === "sprite") return {kind: "asset", category: "sprite"};
+    case "show": {
+      // [show kei smile left]: the character, then the expression and position, all by place.
+      const shown = positionalArgument(args, 0);
+      if (slot === "$0") return {kind: "character"};
+      if (slot.startsWith("$")) return {kind: "expressionOrPosition", ...(shown === undefined ? {} : {character: shown})};
+      if (slot === "asset") return {kind: "asset", category: "sprite"};
       if (slot === "transition") return {kind: "values", values: [...transitionValues, "auto"]};
       if (slot === "flip") return {kind: "values", values: [true, false]};
       if (slot === "rule") return {kind: "asset", category: "rule"};
       break;
+    }
     case "move":
       if (slot === "character" || slot === "$0") return {kind: "character"};
-      if (slot === "position" || slot === "$1") return {kind: "position"};
+      if (slot === "$1") return {kind: "position"};
       if (slot === "wait") return {kind: "values", values: [true, false]};
       if (slot === "ease") return {kind: "values", values: easeValues};
       break;
@@ -139,7 +139,7 @@ export function commandArgumentRole(command: string, slot: string,
       break;
     case "jump": case "call": case "choice":
       if (slot === "scene") return {kind: "scene"};
-      if (slot === "target" || slot === "goto" || (command !== "choice" && slot === "$0")) {
+      if (slot === (command === "choice" ? "goto" : "target") || (command !== "choice" && slot === "$0")) {
         const scene = namedArgument(args, "scene");
         return {kind: "label", ...(scene === undefined ? {} : {scene})};
       }

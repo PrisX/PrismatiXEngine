@@ -87,11 +87,41 @@ test("spellings from other engines and English point to this language's", () => 
   assert.equal(hint("[move yuki position=right duration=2s]\n", "PXSTORY1017"), "[move yuki right duration=2s]");
   assert.equal(hint("[bgm theme intro=op volume=80]\n", "PXSTORY1017"),
     "[bgm op then theme volume=80]: the first track plays once, then the next one loops");
+  // [show] takes the character, expression and position by place only.
+  assert.equal(hint("[show character=yuki asset=X position=center transition=auto]\n", "PXSTORY1017"),
+    "[show yuki center asset=X transition=auto]");
+  assert.equal(hint("[show yuki expression=smile position=middle x=-12 scale=0.67]\n", "PXSTORY1017"),
+    "[show yuki smile center x=-12 scale=0.67]");
+  assert.equal(hint("[show character=yuki smile z=1]\n", "PXSTORY1017"), "[show yuki smile z=1]");
+  // One spelling each: goto= on an option, target= on [jump]/[call], asset= on [show].
+  assert.equal(hint("*a\n[choice text=Go target=a if=\"affection > 1\"]\n", "PXSTORY1017"),
+    "[choice text=Go goto=a if=\"affection > 1\"]");
+  assert.equal(hint("*a\n[jump goto=a]\n", "PXSTORY1017"), "[jump target=a]");
+  assert.equal(hint("*a\n[jump goto=a target=a]\n", "PXSTORY1017"), "[jump target=a]");
+  assert.equal(hint("*a\n[call goto=a]\n*a\n[return]\n", "PXSTORY1017"), "[call target=a]");
+  assert.equal(hint("[show yuki smile sprite=Assets/a.png z=1]\n", "PXSTORY1017"), "[show yuki smile asset=Assets/a.png z=1]");
   // Our own abandoned names get the ordinary error, listing what the command takes.
   assert.match(hint("[bg street vague=64]\n", "PXSTORY1017") ?? "", /softness=/u);
   // A macro call missing a value shows the parameter with a placeholder, not a made-up name.
   assert.equal(hint("[macro greet who:character]\n@%who Hi.\n[endmacro]\n[greet]\n", "PXSTORY1195"),
     "Write the call as [greet who=…]");
+});
+
+test("the line a second spelling's hint gives compiles", () => {
+  for (const [before, line] of [
+    ["[show character=yuki position=left x=4]", ""],
+    ["[show yuki expression=smile position=centre]", ""],
+    ["[show yuki sprite=Assets/a.png]", ""],
+    ["*a\n[choice text=Go target=a]", "*a\n"],
+    ["*a\n[jump goto=a]", "*a\n"],
+    ["[call goto=a]\n[end]\n*a\n[return]", "\n[end]\n*a\n[return]"],
+  ] as const) {
+    const fixed = hint(`${before}\n`, "PXSTORY1017")!;
+    const source = before.startsWith("[call") ? `${fixed}${line}\n` : `${line}${fixed}\n`;
+    const compiled = compileStory(parseStory(source), {documentId: "hints", characters: [yuki], game,
+      missingImages: "placeholder"});
+    assert.deepEqual(compiled.diagnostics.filter((item) => item.severity === "error"), [], `${before} -> ${fixed}`);
+  }
 });
 
 // Every hint that shows the line corrected keeps the arguments it does not
@@ -119,6 +149,13 @@ test("a hint that rewrites a line keeps every argument it does not correct", () 
     ["[hud false time=1s]", ["time", "duration"]],
     ["[se.stop channel=2 fade=1s]", ["fade", "duration"]],
     ["[bgm theme intro=op volume=80]", ["intro", "$0", "$1", "$2"]],
+    ["[show character=yuki asset=X position=center transition=auto]", ["character", "position", "$0", "$1"]],
+    ["[show yuki expression=smile position=left x=-12 y=8 scale=0.67]", ["expression", "position", "$1", "$2"]],
+    ["[show character=yuki smile z=1 flip=true]", ["character", "$0", "$1"]],
+    ["[show yuki smile sprite=Assets/a.png z=1]", ["sprite", "asset"]],
+    ["[choice text=Go target=a if=\"affection > 1\"]", ["target", "goto"]],
+    ["[jump goto=a]", ["goto", "target"]],
+    ["[call goto=a n=1]", ["goto", "target"]],
   ];
   const words = (node: StoryNode) => {
     let positional = 0;

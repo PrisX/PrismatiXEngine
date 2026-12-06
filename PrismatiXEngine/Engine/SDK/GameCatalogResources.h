@@ -53,13 +53,6 @@ struct GameCatalogGalleryItem {
     int sourceLine = 0;
 };
 
-struct GameCatalogInputBinding {
-    std::string nodeId;
-    std::string key;
-    std::string command;
-    std::string argument;
-};
-
 struct GameCatalogInputAction {
     std::string id;
     std::string context;
@@ -83,7 +76,6 @@ struct GameCatalogResourcesDocument {
     std::string documentId;
     std::vector<GameCatalogVariable> variables;
     std::vector<GameCatalogGalleryItem> gallery;
-    std::vector<GameCatalogInputBinding> inputBindings;
     std::vector<GameCatalogInputAction> inputActions;
     std::vector<std::string> progressionFlags;
     std::vector<GameCatalogUnlockable> unlockables;

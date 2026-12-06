@@ -38,6 +38,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <string>
 #include <utility>
 
 namespace px::player {
@@ -101,12 +102,12 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
         if (!safe || !m_runtime.VFS().Exists(*safe)) return std::nullopt;
         return safe;
     };
-    // player.titleBgm: a path, or rules [{"when"?: condition, "path"}].
+    // player.titleBgm: rules [{"when"?: condition, "path"}]; one track is a list of one.
     if (const auto titleBgm = settings->find("player.titleBgm"); titleBgm != settings->end()) {
-        if (titleBgm->is_string()) {
-            if (auto path = existingPath(*titleBgm))
-                m_titleBgmRules.push_back({std::nullopt, std::move(*path)});
-        } else if (titleBgm->is_array() && titleBgm->size() <= 64) {
+        if (titleBgm->is_string())
+            return badSetting("player.titleBgm",
+                              "player.titleBgm must be a list of rules: [{\"path\": " + titleBgm->dump() + "}]");
+        if (titleBgm->is_array() && titleBgm->size() <= 64) {
             for (const auto& rule : *titleBgm) {
                 const auto path = rule.is_object() ? rule.find("path") : rule.end();
                 if (path == rule.end())
@@ -123,7 +124,7 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
                 }
             }
         } else {
-            return badSetting("player.titleBgm", "player.titleBgm must be a path or a list of rules");
+            return badSetting("player.titleBgm", "player.titleBgm must be a list of rules: [{\"when\"?: condition, \"path\": ...}]");
         }
     }
     if (const auto data = settings->find("player.profileUiData"); data != settings->end()) {
@@ -289,6 +290,14 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
             m_runtime.Assets().SetTextureBudget(value * 1024u * 1024u);
             PX_LOG_INFO("Player texture budget {} MiB ({})", value, platform);
         }
+    }
+    // player.rollbackStepsInSaves: how many rollback steps a save keeps, so
+    // a loaded game rolls back through them (0 keeps none; the ring holds 64).
+    if (const auto steps = settings->find("player.rollbackStepsInSaves"); steps != settings->end()) {
+        if (!steps->is_number_unsigned() || steps->get<std::uint64_t>() > 64)
+            return badSetting("player.rollbackStepsInSaves",
+                              "player.rollbackStepsInSaves must be a whole number from 0 to 64");
+        m_saveRollbackSteps = steps->get<std::size_t>();
     }
     // player.framePacing: the frame cap, background caps and idle sleep
     // (docs/shipping.md, Frame rate and power).

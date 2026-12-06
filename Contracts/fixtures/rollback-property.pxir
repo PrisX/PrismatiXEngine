@@ -1,0 +1,511 @@
+{
+  "committedRevision": 1,
+  "documentId": "contract.rollback-property",
+  "format": "PrismatiXRuntimeIR",
+  "operations": [
+    {
+      "arguments": {
+        "target": "開始"
+      },
+      "kind": "label",
+      "operationId": "op-158002c53c437421",
+      "sourceId": "story-b2336516dd53da10",
+      "sourceLine": 7,
+      "text": "*開始"
+    },
+    {
+      "arguments": {
+        "asset": "Assets/a.png",
+        "duration": "300ms",
+        "transition": "dissolve"
+      },
+      "kind": "background",
+      "operationId": "op-75ae4022604128ab",
+      "sourceId": "story-4bb9e68b6ed8929c",
+      "sourceLine": 8,
+      "text": "[bg Assets/a.png transition=dissolve duration=300ms]"
+    },
+    {
+      "arguments": {
+        "asset": "Assets/a.ogg"
+      },
+      "kind": "bgm",
+      "operationId": "op-979188b8ce20f419",
+      "sourceId": "story-8e0b0483546d2e2f",
+      "sourceLine": 9,
+      "text": "[bgm Assets/a.ogg]"
+    },
+    {
+      "arguments": {
+        "character": "",
+        "speaker": "湊",
+        "text": "こんにちは、{名前}。{回数}回目。"
+      },
+      "kind": "dialogue",
+      "operationId": "op-9b01035add138e37",
+      "sourceId": "story-e0d62e2f54c28e5b",
+      "sourceLine": 10,
+      "text": "こんにちは、{名前}。{回数}回目。"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"call\",\"name\":\"listAdd\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"所持品\"},{\"kind\":\"literal\",\"value\":\"薬草\"}]}",
+        "name": "所持品",
+        "scope": "session",
+        "type": "list"
+      },
+      "kind": "setVariable",
+      "operationId": "op-b25c990d09df9ac4",
+      "sourceId": "story-ab66fb4af5b825e6",
+      "sourceLine": 11,
+      "text": "[list.add 所持品 \"薬草\"]"
+    },
+    {
+      "arguments": {
+        "target": "pxloop.a348089059462d3f.top"
+      },
+      "kind": "label",
+      "operationId": "op-70b0b9c22323450b",
+      "sourceId": "story-fb13c5a8d3379285/while",
+      "sourceLine": 12,
+      "text": "[while count(所持品) > 3]"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"binary\",\"op\":\"greater\",\"left\":{\"kind\":\"call\",\"name\":\"count\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"所持品\"}]},\"right\":{\"kind\":\"literal\",\"value\":3}}"
+      },
+      "kind": "condition",
+      "operationId": "op-5e55fd343629254e",
+      "sourceId": "story-fb13c5a8d3379285",
+      "sourceLine": 12,
+      "text": "[while count(所持品) > 3]"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"call\",\"name\":\"listRemove\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"所持品\"},{\"kind\":\"literal\",\"value\":\"薬草\"}]}",
+        "name": "所持品",
+        "scope": "session",
+        "type": "list"
+      },
+      "kind": "setVariable",
+      "operationId": "op-d7f716ef13cac7c8",
+      "sourceId": "story-e3657e99b5e47685",
+      "sourceLine": 13,
+      "text": "[list.remove 所持品 \"薬草\"]"
+    },
+    {
+      "arguments": {
+        "target": "pxloop.a348089059462d3f.top"
+      },
+      "kind": "jump",
+      "operationId": "op-4d8f5208c2a34ec9",
+      "sourceId": "story-9992adb3b76ae064",
+      "sourceLine": 14,
+      "text": "[endwhile]"
+    },
+    {
+      "arguments": {},
+      "kind": "endCondition",
+      "operationId": "op-defbc73cf56d24a4",
+      "sourceId": "story-9992adb3b76ae064/endwhile",
+      "sourceLine": 14,
+      "text": "[endwhile]"
+    },
+    {
+      "arguments": {
+        "target": "pxloop.a348089059462d3f.end"
+      },
+      "kind": "label",
+      "operationId": "op-6f7815a016b1cca9",
+      "sourceId": "story-9992adb3b76ae064/break",
+      "sourceLine": 14,
+      "text": "[endwhile]"
+    },
+    {
+      "arguments": {
+        "interpolations": "[{\"kind\":\"call\",\"name\":\"count\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"所持品\"}]}]",
+        "text": "持ち物は{=0}個。"
+      },
+      "kind": "narration",
+      "operationId": "op-4bb8767146876ad2",
+      "sourceId": "story-b67872d96471ab6a",
+      "sourceLine": 15,
+      "text": "持ち物は{count(所持品)}個。"
+    },
+    {
+      "arguments": {
+        "args": "{\"n\":{\"kind\":\"variable\",\"name\":\"回数\"}}",
+        "result": "回数",
+        "resultScope": "session",
+        "resultType": "integer",
+        "target": "数える"
+      },
+      "kind": "callFragment",
+      "operationId": "op-e36be0ad7f2d91b5",
+      "sourceId": "story-4854b38b9af35770",
+      "sourceLine": 16,
+      "text": "[call 数える n=回数 -> 回数]"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.2407d01c9ef552dc.body",
+        "text": "進む"
+      },
+      "kind": "choiceOption",
+      "operationId": "op-805458627efb8e22",
+      "sourceId": "story-018b61f4de4ee514",
+      "sourceLine": 18,
+      "text": "進む"
+    },
+    {
+      "arguments": {
+        "target": "開始",
+        "text": "戻る"
+      },
+      "kind": "choiceOption",
+      "operationId": "op-50b3bae97157ae08",
+      "sourceId": "story-0960405cf9bad05e",
+      "sourceLine": 22,
+      "text": "戻る"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.1257950a163f8f18.body",
+        "text": "休む"
+      },
+      "kind": "choiceOption",
+      "operationId": "op-c49ce41666b1c432",
+      "sourceId": "story-f967848556d3ece9",
+      "sourceLine": 23,
+      "text": "休む"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.2407d01c9ef552dc.end"
+      },
+      "kind": "jump",
+      "operationId": "op-da4f51ff67303bca",
+      "sourceId": "story-018b61f4de4ee514/choice-skip",
+      "sourceLine": 18,
+      "text": "- 進む"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.2407d01c9ef552dc.body"
+      },
+      "kind": "label",
+      "operationId": "op-100ccd6103d14077",
+      "sourceId": "story-018b61f4de4ee514/choice-body",
+      "sourceLine": 18,
+      "text": "- 進む"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"binary\",\"op\":\"add\",\"left\":{\"kind\":\"variable\",\"name\":\"名前\"},\"right\":{\"kind\":\"literal\",\"value\":\"!\"}}",
+        "name": "名前",
+        "scope": "session",
+        "type": "string"
+      },
+      "kind": "setVariable",
+      "operationId": "op-5e02d4a66eb35182",
+      "sourceId": "story-8d9b4b2cf5b29111",
+      "sourceLine": 19,
+      "text": "[set 名前 = 名前 + \"!\"]"
+    },
+    {
+      "arguments": {
+        "text": "進んだ。[nw]"
+      },
+      "kind": "narration",
+      "operationId": "op-f94bdc87d309e430",
+      "sourceId": "story-3679e8178302e2c0",
+      "sourceLine": 20,
+      "text": "進んだ。[nw]"
+    },
+    {
+      "arguments": {
+        "extend": "true",
+        "text": "そして止まった。"
+      },
+      "kind": "narration",
+      "operationId": "op-6206cb94323b0aad",
+      "sourceId": "story-77d4fb0c3634cb99",
+      "sourceLine": 21,
+      "text": "[extend]そして止まった。"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.2407d01c9ef552dc.end"
+      },
+      "kind": "jump",
+      "operationId": "op-fb57a7f7816536b7",
+      "sourceId": "story-018b61f4de4ee514/choice-body-end",
+      "sourceLine": 18,
+      "text": "- 進む"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.1257950a163f8f18.body"
+      },
+      "kind": "label",
+      "operationId": "op-1cdcae779bdf29c7",
+      "sourceId": "story-f967848556d3ece9/choice-body",
+      "sourceLine": 23,
+      "text": "- 休む"
+    },
+    {
+      "arguments": {
+        "asset": "Assets/b.ogg",
+        "fade": "200ms"
+      },
+      "kind": "bgm",
+      "operationId": "op-a8264e8c765d7f02",
+      "sourceId": "story-a34a86f98aeaba65",
+      "sourceLine": 24,
+      "text": "[bgm Assets/b.ogg fade=200ms]"
+    },
+    {
+      "arguments": {
+        "text": "休んだ。"
+      },
+      "kind": "narration",
+      "operationId": "op-07e9cd0b591bb18e",
+      "sourceId": "story-96abee24e3180b42",
+      "sourceLine": 25,
+      "text": "休んだ。"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.1257950a163f8f18.end"
+      },
+      "kind": "jump",
+      "operationId": "op-a178d2b31a2dbfe7",
+      "sourceId": "story-f967848556d3ece9/choice-body-end",
+      "sourceLine": 23,
+      "text": "- 休む"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.2407d01c9ef552dc.end"
+      },
+      "kind": "label",
+      "operationId": "op-8c2595c6fd79a820",
+      "sourceId": "story-018b61f4de4ee514/choice-end",
+      "sourceLine": 18,
+      "text": "- 進む"
+    },
+    {
+      "arguments": {
+        "target": "pxchoice.1257950a163f8f18.end"
+      },
+      "kind": "label",
+      "operationId": "op-5a1234e15b702070",
+      "sourceId": "story-f967848556d3ece9/choice-end",
+      "sourceLine": 18,
+      "text": "- 進む"
+    },
+    {
+      "arguments": {
+        "duration": "300ms",
+        "style": "fade"
+      },
+      "kind": "transition",
+      "operationId": "op-de6fda9b7e21c79b",
+      "sourceId": "story-75cd7a3eca855004",
+      "sourceLine": 27,
+      "text": "[transition fade 300ms]"
+    },
+    {
+      "arguments": {
+        "mode": "nvl"
+      },
+      "kind": "textMode",
+      "operationId": "op-ba966da9e866a734",
+      "sourceId": "story-a61eb9fd7a458ff4",
+      "sourceLine": 28,
+      "text": "[nvl]"
+    },
+    {
+      "arguments": {
+        "text": "一行目。"
+      },
+      "kind": "narration",
+      "operationId": "op-cedc0654e76562c6",
+      "sourceId": "story-488a0369973a549f",
+      "sourceLine": 29,
+      "text": "一行目。"
+    },
+    {
+      "arguments": {
+        "text": "二行目。"
+      },
+      "kind": "narration",
+      "operationId": "op-9bc6f16cc50d241d",
+      "sourceId": "story-f7d051a58456ef5d",
+      "sourceLine": 30,
+      "text": "二行目。"
+    },
+    {
+      "arguments": {
+        "mode": "adv"
+      },
+      "kind": "textMode",
+      "operationId": "op-fc6ae61e2ceb0308",
+      "sourceId": "story-5277fb8a3359b56d",
+      "sourceLine": 31,
+      "text": "[adv]"
+    },
+    {
+      "arguments": {
+        "asset": "Assets/b.png",
+        "duration": "400ms",
+        "pattern": "horizontal",
+        "reverse": "true",
+        "transition": "wipe"
+      },
+      "kind": "background",
+      "operationId": "op-871758e671a1ae0f",
+      "sourceId": "story-f54bdad586e5dfb5",
+      "sourceLine": 32,
+      "text": "[bg Assets/b.png transition=wipe-left duration=400ms]"
+    },
+    {
+      "arguments": {
+        "name": "pxfor.a19b9067588cc2a5",
+        "scope": "session",
+        "type": "integer",
+        "value": "0"
+      },
+      "kind": "setVariable",
+      "operationId": "op-7e5195a212543c11",
+      "sourceId": "story-963c04728d611cf1/for",
+      "sourceLine": 33,
+      "text": "[for もの in 所持品]"
+    },
+    {
+      "arguments": {
+        "target": "pxloop.a19b9067588cc2a5.top"
+      },
+      "kind": "label",
+      "operationId": "op-fc42d65c1fe86529",
+      "sourceId": "story-963c04728d611cf1/while",
+      "sourceLine": 33,
+      "text": "[for もの in 所持品]"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"binary\",\"op\":\"less\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.a19b9067588cc2a5\"},\"right\":{\"kind\":\"call\",\"name\":\"count\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"所持品\"}]}}"
+      },
+      "kind": "condition",
+      "operationId": "op-fb0511857273a424",
+      "sourceId": "story-963c04728d611cf1",
+      "sourceLine": 33,
+      "text": "[for もの in 所持品]"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"binary\",\"op\":\"add\",\"left\":{\"kind\":\"variable\",\"name\":\"pxfor.a19b9067588cc2a5\"},\"right\":{\"kind\":\"literal\",\"value\":1}}",
+        "name": "pxfor.a19b9067588cc2a5",
+        "scope": "session",
+        "type": "integer"
+      },
+      "kind": "setVariable",
+      "operationId": "op-fb09093e93915a47",
+      "sourceId": "story-963c04728d611cf1/next",
+      "sourceLine": 33,
+      "text": "[for もの in 所持品]"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"call\",\"name\":\"item\",\"arguments\":[{\"kind\":\"variable\",\"name\":\"所持品\"},{\"kind\":\"variable\",\"name\":\"pxfor.a19b9067588cc2a5\"}]}",
+        "name": "もの",
+        "scope": "session"
+      },
+      "kind": "setVariable",
+      "operationId": "op-82df94a3e4c22651",
+      "sourceId": "story-963c04728d611cf1/item",
+      "sourceLine": 33,
+      "text": "[for もの in 所持品]"
+    },
+    {
+      "arguments": {
+        "text": "{もの}を見た。"
+      },
+      "kind": "narration",
+      "operationId": "op-6d3c130c65e22080",
+      "sourceId": "story-b486816c100baa28",
+      "sourceLine": 34,
+      "text": "{もの}を見た。"
+    },
+    {
+      "arguments": {
+        "target": "pxloop.a19b9067588cc2a5.top"
+      },
+      "kind": "jump",
+      "operationId": "op-0b7eaa552b535403",
+      "sourceId": "story-2b93f32da7167f7d",
+      "sourceLine": 35,
+      "text": "[endfor]"
+    },
+    {
+      "arguments": {},
+      "kind": "endCondition",
+      "operationId": "op-5ab0a1ea8c86c83a",
+      "sourceId": "story-2b93f32da7167f7d/endwhile",
+      "sourceLine": 35,
+      "text": "[endfor]"
+    },
+    {
+      "arguments": {
+        "target": "pxloop.a19b9067588cc2a5.end"
+      },
+      "kind": "label",
+      "operationId": "op-01edb006f4fb263f",
+      "sourceId": "story-2b93f32da7167f7d/break",
+      "sourceLine": 35,
+      "text": "[endfor]"
+    },
+    {
+      "arguments": {
+        "target": "開始"
+      },
+      "kind": "jump",
+      "operationId": "op-ef0d6bbdebef4498",
+      "sourceId": "story-c1e0d59f7cf30db1",
+      "sourceLine": 36,
+      "text": "[jump 開始]"
+    },
+    {
+      "arguments": {
+        "params": "[{\"name\":\"n\",\"value\":\"0\",\"type\":\"integer\"}]",
+        "target": "数える"
+      },
+      "kind": "label",
+      "operationId": "op-38cd9e348a5e049c",
+      "sourceId": "story-979fa204bb5fad1d",
+      "sourceLine": 37,
+      "text": "*数える n=0"
+    },
+    {
+      "arguments": {
+        "text": "数えている。"
+      },
+      "kind": "narration",
+      "operationId": "op-0209045e5f13baa2",
+      "sourceId": "story-7b98503384de9a81",
+      "sourceLine": 38,
+      "text": "数えている。"
+    },
+    {
+      "arguments": {
+        "expression": "{\"kind\":\"binary\",\"op\":\"add\",\"left\":{\"kind\":\"variable\",\"name\":\"n\"},\"right\":{\"kind\":\"literal\",\"value\":1}}"
+      },
+      "kind": "return",
+      "operationId": "op-90f3f59c24e40c99",
+      "sourceId": "story-39718f27599ae1d9",
+      "sourceLine": 39,
+      "text": "[return n + 1]"
+    }
+  ],
+  "schemaRevision": 1
+}

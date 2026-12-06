@@ -31,19 +31,6 @@ export interface StableSourceIdReportOptions {
   readonly documentId?: string;
 }
 
-export interface AssignStableSourceIdsOptions extends StableSourceIdReportOptions {
-  /** Prefix for generated authored ids. Defaults to `auto`. */
-  readonly prefix?: string;
-}
-
-export interface StableSourceIdAssignmentResult {
-  readonly source?: string;
-  readonly assigned: number;
-  readonly report: StableSourceIdReport;
-  readonly diagnostics: readonly AuthoringDiagnostic[];
-  readonly valid: boolean;
-}
-
 interface ScannedEntry {
   readonly node: StoryNode;
   readonly authoredId?: string;
@@ -150,63 +137,5 @@ export function stableSourceIdReport(
     fallback: entries.length - anchored,
     diagnostics: scanned.diagnostics,
     valid: !scanned.diagnostics.some((item) => item.severity === "error"),
-  };
-}
-
-/** Inserts an `[id ...]` directive before every unanchored observable Story
- * operation. This is deliberately an explicit source rewrite: after the first
- * run, prose edits, inserted lines, and source-file renames preserve identity. */
-export function assignStableSourceIds(
-  source: string,
-  options: AssignStableSourceIdsOptions = {},
-): StableSourceIdAssignmentResult {
-  const path = options.path ?? "Story/main.pxstory";
-  const documentId = options.documentId ?? "main";
-  const prefix = options.prefix ?? "auto";
-  const before = parseStory(source, path);
-  const scanned = scan(before, documentId);
-  if (!identifierPattern.test(prefix)) {
-    const badPrefix = diagnostic("PXSTORY1214",
-      "Stable Story id prefix must be an identifier", undefined, prefix);
-    const report = stableSourceIdReport(before, {documentId});
-    return {assigned: 0, report, diagnostics: [...scanned.diagnostics, badPrefix], valid: false};
-  }
-  if (scanned.diagnostics.some((item) => item.severity === "error")) {
-    const report = stableSourceIdReport(before, {documentId});
-    return {assigned: 0, report, diagnostics: scanned.diagnostics, valid: false};
-  }
-
-  const existing = new Set(scanned.entries
-    .map((entry) => entry.authoredId)
-    .filter((value): value is string => value !== undefined));
-  const insertions = new Map<number, string>();
-  let ordinal = 0;
-  for (const entry of scanned.entries) {
-    if (entry.authoredId !== undefined) continue;
-    let candidate = `${prefix}.${hash64(`${path}:${entry.node.id}:${ordinal}`)}`;
-    for (let collision = 1; existing.has(candidate); collision += 1)
-      candidate = `${prefix}.${hash64(`${path}:${entry.node.id}:${ordinal}:${collision}`)}`;
-    existing.add(candidate);
-    const indentation = entry.node.raw.match(/^\s*/u)?.[0] ?? "";
-    insertions.set(entry.node.span.start.line, `${indentation}[id ${candidate}]`);
-    ordinal += 1;
-  }
-
-  const newline = source.includes("\r\n") ? "\r\n" : "\n";
-  const lines = source.split(/\r\n|\n/u);
-  const output: string[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const insertion = insertions.get(index + 1);
-    if (insertion !== undefined) output.push(insertion);
-    output.push(lines[index]!);
-  }
-  const rewritten = output.join(newline);
-  const report = stableSourceIdReport(rewritten, {path, documentId});
-  return {
-    source: rewritten,
-    assigned: insertions.size,
-    report,
-    diagnostics: report.diagnostics,
-    valid: report.valid,
   };
 }

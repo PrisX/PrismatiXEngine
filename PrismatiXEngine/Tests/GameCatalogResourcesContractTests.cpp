@@ -31,9 +31,6 @@ constexpr std::string_view kCanonicalCatalog = R"({
   "unlockables":[
     {"id":"extra.rin","kind":"route","condition":"ending.rin","payload":{"route":"rin","chapter":2}}
   ],
-  "inputBindings":[
-    {"key":"Escape","command":"screen.open","argument":"settings"}
-  ],
   "inputActions":[
     {"id":"quick-save","context":"game","keys":["F8"],"wheel":{"direction":"none"}},
     {"id":"screen.open.gallery","context":"game","keys":["G"],"wheel":{"direction":"up","threshold":1},"route":"gallery"}
@@ -52,8 +49,7 @@ constexpr std::string_view kCanonicalRuntimeCatalog = R"({
     "image":{"id":"00000000-0000-4000-8000-000000000013","path":"Content/Old/rin-ending.png","kind":"cg"},
     "thumbnail":{"id":"00000000-0000-4000-8000-000000000014","path":"Content/Old/rin-ending-thumb.png","kind":"uiImage"}}],
   "unlockables":[],
-  "inputBindings":[{"key":"Escape","command":"screen.open","argument":"settings"}],
-  "inputActions":[]
+  "inputActions":[{"id":"screen.open.settings","context":"game","keys":["Escape"],"route":"settings"}]
 })";
 
 bool HasCode(const px::sdk::GameCatalogResourcesLoadResult& result, const std::string_view code) {
@@ -101,9 +97,8 @@ int main() {
             loaded.document.progressionFlags.size() == 1 &&
                 loaded.document.unlockables.size() == 1 &&
                 loaded.document.unlockables.front().payloadJson ==
-                    R"({"chapter":2,"route":"rin"})" &&
-                loaded.document.inputBindings.size() == 1,
-            "progression, unlockable payloads, and input bindings survive canonical lowering");
+                    R"({"chapter":2,"route":"rin"})",
+            "progression and unlockable payloads survive canonical lowering");
         suite.Expect(loaded.document.inputActions.size() == 2 &&
                          loaded.document.inputActions[0].id == "quick-save" &&
                          loaded.document.inputActions[0].keys == std::vector<std::string>{"F8"} &&
@@ -149,7 +144,7 @@ int main() {
                        uri == "Content/CG/rin-ending-thumb.png";
             });
         suite.Require(status.IsOk(), "VN GameCatalog accepts the SDK contract");
-        suite.Expect(catalog.InputBindings().size() == 1 && catalog.Variables().size() == 1 &&
+        suite.Expect(catalog.InputActions().size() == 1 && catalog.Variables().size() == 1 &&
                          catalog.Gallery().size() == 1 && catalog.Variables().front().defaultValue == 7,
                      "Player and Preview runtime adapter retain all residual semantics");
         suite.Expect(
@@ -208,10 +203,22 @@ int main() {
         constexpr std::string_view prefix = R"({"format":"PrismatiXGame","schemaRevision":1,"variables":[],"gallery":[],"unlockables":[],)";
         const auto duplicates = px::sdk::LoadCanonicalGameCatalogResources(
             std::string(prefix) +
-            R"("inputBindings":[{"key":"G","command":"screen.open","argument":"gallery"}],)"
-            R"("inputActions":[{"id":"screen.open.gallery","context":"game","keys":["F8"]}]})");
-        suite.Expect(HasCode(duplicates, "PXCAT1119"),
-                     "new and legacy action spellings cannot silently override each other");
+            R"("inputActions":[{"id":"screen.open.gallery","context":"game","keys":["G"],"route":"gallery"},)"
+            R"({"id":"screen.open.gallery","context":"game","keys":["F8"]}]})");
+        suite.Expect(HasCode(duplicates, "PXCAT1119"), "an action id is declared once");
+        // inputBindings is gone: one error that shows the same keys as input actions.
+        const auto bindings = px::sdk::LoadCanonicalGameCatalogResources(
+            std::string(prefix) +
+            R"("inputBindings":[{"key":"G","command":"screen.open","argument":"gallery"},)"
+            R"({"key":"F2","command":"settings.page7"}]})");
+        suite.Expect(bindings.diagnostics.size() == 1 && HasCode(bindings, "PXCAT1116") &&
+                         bindings.diagnostics.front().message.find(
+                             R"({"context":"game","id":"screen.open.gallery","keys":["G"],"route":"gallery"})") !=
+                             std::string::npos &&
+                         bindings.diagnostics.front().message.find(
+                             R"({"context":"game","id":"settings.page7","keys":["F2"],)"
+                             R"("uiAction":{"command":"settings.page7"}})") != std::string::npos,
+                     "inputBindings is one error whose message shows the equivalent inputActions");
         const auto malformed = px::sdk::LoadCanonicalGameCatalogResources(
             std::string(prefix) + R"("inputActions":[{"id":"quick-save","context":"game","keys":["F8","F8"]}]})");
         suite.Expect(HasCode(malformed, "PXCAT1120"),

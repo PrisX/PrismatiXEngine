@@ -906,6 +906,11 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
   if (ignoreError !== undefined)
     return {diagnostics: [issue("PXBUILD1142", ignoreError, projectPath)], valid: false};
   const ignoreWarnings = raw.ignoreWarnings as readonly string[] | undefined;
+  // player.titleBgm is a list of rules; one track is a list of one.
+  const titleBgm = object(raw.settings)?.["player.titleBgm"];
+  if (typeof titleBgm === "string")
+    return {diagnostics: [{...issue("PXBUILD1112", "player.titleBgm is a list of rules, not a path", projectPath,
+      "settings.player.titleBgm"), hint: `"player.titleBgm": [{"path": ${JSON.stringify(titleBgm)}}]`}], valid: false};
   const runtimeSource = {...raw};
   delete runtimeSource.resourceIncludes;
   delete runtimeSource.storyAssets;

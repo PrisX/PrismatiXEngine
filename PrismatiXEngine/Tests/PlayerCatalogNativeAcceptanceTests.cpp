@@ -552,8 +552,8 @@ Engine.RegisterAction("acceptance.phase2-menu", async () => {
         {"name":"affinity","type":"integer","default":7,"scope":"profile"},
         {"name":"routeName","type":"string","default":"common","scope":"session"}
       ],
-      "inputBindings":[{"key":"Escape","command":"screen.open","argument":"settings"}],
       "inputActions":[
+        {"id":"screen.open.settings","context":"game","keys":["Escape"],"route":"settings"},
         {"id":"screen.open.gallery","context":"game","keys":["G"],"route":"gallery"},
         {"id":"acceptance.close-gallery","context":"ui","keys":["F6"],
          "uiAction":{"command":"overlay.close"}}

@@ -4,10 +4,13 @@
 
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Progression/Persist.h"
+#include "Engine/Progression/SaveSystem.h"
+#include "Engine/Progression/SnapshotSections.h"
 #include "Engine/VN/Runtime/Stage.h"
 #include "Engine/VN/Runtime/VM.h"
 
 #include <cstddef>
+#include <vector>
 
 namespace px::progress::save_json {
 
@@ -29,5 +32,16 @@ audio::AudioEngine::RuntimeState AudioFromJson(const Json& json);
 // OptionBodyFromJson throws std::invalid_argument on a malformed object.
 Json OptionBodyToJson(const vn::OptionBodyResume& body);
 vn::OptionBodyResume OptionBodyFromJson(const Json& json);
+
+// A snapshot as its save envelope without the integrity hash, and back.
+// Neither checks the save's identity (ParseSaveEnvelope does). Both throw on
+// state a save cannot keep or a malformed field.
+Json SnapshotToJson(const SaveSnapshot& snapshot);
+SaveSnapshot SnapshotFromJson(const Json& envelope);
+
+// A save's rollback steps (its "rollback" array), and back;
+// RollbackStepsFromJson throws std::invalid_argument on a malformed step.
+Json RollbackStepsToJson(const std::vector<SavedRollbackStep>& steps);
+std::vector<SavedRollbackStep> RollbackStepsFromJson(const Json& json);
 
 }  // namespace px::progress::save_json

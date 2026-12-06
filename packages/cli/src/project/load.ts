@@ -585,11 +585,10 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
   if (inputKeyRegistry === undefined && Object.values(loaded.documents).some((document) => {
     const game = object(document);
     return game?.format === "PrismatiXGame" &&
-      ((Array.isArray(game.inputActions) && game.inputActions.some((entry: unknown) => {
+      Array.isArray(game.inputActions) && game.inputActions.some((entry: unknown) => {
         const keys = object(entry)?.keys;
         return Array.isArray(keys) && keys.length > 0;
-      })) ||
-      (Array.isArray(game.inputBindings) && game.inputBindings.length > 0));
+      });
   })) warnings.push({severity: "warning", code: "PXCLI1043",
     message: "Native input key names were not checked; select a Runtime with PrismatiXInputKeyRegistry.json"});
   if (result.valid && result.artifact !== undefined)

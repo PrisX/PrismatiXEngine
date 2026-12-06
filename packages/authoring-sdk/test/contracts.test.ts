@@ -128,9 +128,20 @@ test("game input actions declare contexts and default keys without legacy key co
   assert.equal(validateDocument("game", {...game, inputActions: [
     {id: "advance", context: "game", wheel: {direction: "none", threshold: 1}},
   ]}).valid, false);
-  assert.equal(validateDocument("game", {...game, inputBindings: [
+  // inputBindings is gone: one error whose hint is the same keys as input actions.
+  const bindings = validateDocument("game", {...game, inputBindings: [
     {key: "G", command: "screen.open", argument: "gallery"},
-  ]}).diagnostics.some((item) => item.code === "PXSDKSEM1121"), true);
+    {key: "F2", command: "settings.page7"},
+  ]});
+  assert.deepEqual(bindings.diagnostics.map((item) => item.code), ["PXSDKSEM1121"]);
+  const hint = bindings.diagnostics[0]!.hint ?? "";
+  const written = JSON.parse(`{${hint.slice(hint.indexOf('"inputActions"'))}}`) as {inputActions: unknown[]};
+  assert.deepEqual(written.inputActions, [
+    {id: "screen.open.gallery", context: "game", keys: ["G"], route: "gallery"},
+    {id: "settings.page7", context: "game", keys: ["F2"], uiAction: {command: "settings.page7"}},
+  ]);
+  // The hint's entries are valid input actions.
+  assert.equal(validateDocument("game", {...game, ...written}).valid, true);
   assert.equal(validateDocument("game", {...game, inputActions: [
     {id: "screen.open.gallery", context: "ui", keys: ["G"], route: "gallery"},
   ]}).diagnostics.some((item) => item.code === "PXSDKSEM1122"), true);

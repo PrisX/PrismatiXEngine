@@ -77,7 +77,7 @@ on a Mac); see [Signing your game](docs/shipping.md#signing-your-game).
 
 `pnpm dlx @prismatix/cli create my-game` works without a global install. npm
 also works (`npm install -g @prismatix/cli`, `prismatix create --package-manager npm`).
-The [0.1.0 release notes](docs/releases/0.1.0.md) (and the [unreleased notes](docs/releases/unreleased.md)) list the verified platforms and
+The [draft notes for the first release](docs/releases/0.1.0.md) list the verified platforms and
 known limitations, and the [delivery contract](docs/releases/delivery-contract.md)
 the supported targets.
 

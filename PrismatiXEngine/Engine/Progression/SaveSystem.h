@@ -3,6 +3,7 @@
 #include "Engine/IO/Crypto.h"
 #include "Engine/SDK/ContractVersions.h"
 #include "Engine/Core/Result.h"
+#include "Engine/Progression/SnapshotSections.h"
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Animation/Timeline.h"
 #include "Engine/VN/Runtime/Backlog.h"
@@ -72,6 +73,9 @@ struct SaveSnapshot {
     std::vector<std::uint8_t> thumbnailPng;
     // The player's note on the slot (save.comment); a new save has none.
     std::string comment;
+    // A save: the rollback steps up to the one on screen when it was saved,
+    // oldest first, so a load can roll back through them.
+    std::vector<SavedRollbackStep> rollback;
     // In-memory only: SaveSystem::Load found the slot's file damaged and read
     // its previous generation.
     bool fromPreviousGeneration = false;
@@ -122,6 +126,12 @@ using SaveMigrationReadText =
 // without touching the disk.
 [[nodiscard]] std::optional<std::string> SerializeSaveEnvelope(
     const SaveSnapshot& snapshot, std::string_view diagnosticPath = "<memory-save>");
+
+// A snapshot's state as sections of its save JSON, or nothing when it holds
+// state a save cannot keep; and back (nothing when a section is malformed).
+// The in-memory runtime program is not part of it.
+[[nodiscard]] std::optional<SnapshotSections> SnapshotToSections(const SaveSnapshot& snapshot);
+[[nodiscard]] std::optional<SaveSnapshot> SnapshotFromSections(const SnapshotSections& sections);
 
 // Finds one unambiguous ordered chain and applies it to an isolated copy.
 // Failure never mutates the source snapshot or the live RuntimeSession.

@@ -230,11 +230,19 @@ private:
         bool includeBacklog);
     bool LoadLocale(std::string locale, bool refreshPresentation);
 
-    // --- Rollback (per-step snapshot ring, Engine/Progression/RollbackHistory.h) ---
-    using RollbackEntry = progress::RollbackHistory<progress::SaveSnapshot>::Entry;
-    [[nodiscard]] bool ApplyRollback(const RollbackEntry& entry);
+    // --- Rollback (per-step ring, Engine/Progression/RollbackHistory.h) ---
+    // Restores step `index` of the ring.
+    [[nodiscard]] bool ApplyRollback(std::size_t index);
     void RollbackOneLine();
     bool RollbackToBacklogSequence(std::uint64_t sequence);
+    // A rollback step placed in `program` (a load, a language switch): its
+    // line by stable identity, its words in `locale`. Drop: the step's line
+    // is gone, so restoring it would run its effects again.
+    [[nodiscard]] progress::RollbackHistory::Rewrite PlaceRollbackStep(
+        progress::SaveSnapshot& step, const progress::RollbackHistory::Step& meta,
+        const std::shared_ptr<const vn::Program>& program, const std::string& script,
+        const std::unordered_map<std::string, std::string>& langTable, const std::string& locale,
+        const std::vector<vn::BacklogEntry>& backlog, bool relocate);
 
     void OpenScreen(const std::string& route);
     void PresentRoute(const std::string& route, const std::string& operation);
@@ -581,18 +589,9 @@ private:
 
     bool m_nvlMode = false;
     std::vector<vn::BacklogEntry> m_nvlLines;
-    progress::RollbackHistory<progress::SaveSnapshot> m_rollback;
-    // The rollback steps at the last save this run of the Player made: loading
-    // that save again, unchanged and in the same program (a quick-load), keeps
-    // them. Rollback never crosses a load from disk otherwise.
-    struct SavedRollback {
-        int slot = -1;
-        std::uint64_t timestamp = 0;
-        std::uint64_t playtimeMs = 0;
-        std::shared_ptr<const vn::Program> program;
-        progress::RollbackHistory<progress::SaveSnapshot> steps;
-    };
-    std::optional<SavedRollback> m_savedRollback;
+    progress::RollbackHistory m_rollback;
+    // How many rollback steps a save keeps (player.rollbackStepsInSaves).
+    std::size_t m_saveRollbackSteps = 24;
     std::uint64_t m_lastBacklogSequence = 0;
 
     bool m_slotSaveMode = false;

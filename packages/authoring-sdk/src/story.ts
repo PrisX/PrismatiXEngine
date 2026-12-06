@@ -66,15 +66,15 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   transition: ["style", "duration", ...storyTransitionArguments, "wait", "effect"],
   "transition.default": ["style", "duration", ...storyTransitionArguments],
   arrange: ["mode"],
-  show: ["character", "expression", "asset", "sprite", "position", "x", "y", "scale", "rotate", "z", "flip",
-    "transition", "duration", ...storyTransitionArguments],
+  // [show kei smile left]: the character, expression and position go by place only.
+  show: ["asset", "x", "y", "scale", "rotate", "z", "flip", "transition", "duration", ...storyTransitionArguments],
   move: ["character", "x", "y", "scale", "rotate", "duration", "ease", "wait"],
   hide: ["character", "transition", "image", "duration", ...storyTransitionArguments],
   face: ["character", "face", "transition", "duration", ...storyTransitionArguments],
   credits: ["duration", "skippable", "size", "color", "font"],
-  choice: ["text", "goto", "target", "scene", "if", "else", "reason", "duration", "default"],
-  jump: ["goto", "target", "scene"],
-  call: ["goto", "target", "scene"],
+  choice: ["text", "goto", "scene", "if", "else", "reason", "duration", "default"],
+  jump: ["target", "scene"],
+  call: ["target", "scene"],
   return: [], end: [], wait: ["duration"],
   add: ["name", "amount"],
   voice: ["asset", "fade", "loop", "volume"],
@@ -795,6 +795,29 @@ function writtenElsewhere(node: StoryNode, name: string,
   if (name === "position" && command === "move")
     return storyLineWith(command, node.arguments, {drop: ["position"],
       append: [storyPositionSuggestion(stringValue(args.get(name)) ?? value) ?? value]});
+  // [show kei smile left]: the character first, then the expression and the
+  // position, all without their names.
+  if (command === "show" && ["character", "expression", "position"].includes(name)) {
+    const word = (key: string): string | undefined => args.has(key) ? stringValue(args.get(key)) ?? args.get(key)!.raw
+      : undefined;
+    const unnamed = [...args.keys()].filter((key) => key.startsWith("$"));
+    const place = word("position");
+    const named = [word("expression"), place === undefined ? undefined : storyPositionSuggestion(place) ?? place]
+      .filter((text): text is string => text !== undefined);
+    const character = word("character");
+    return character === undefined
+      ? storyLineWith(command, node.arguments, {drop: ["expression", "position"], append: named})
+      : storyLineWith(command, node.arguments, {drop: ["character", "expression", "position", ...unnamed],
+        append: [character, ...unnamed.map((key) => word(key)!), ...named]});
+  }
+  // One spelling each: [choice text=... goto=...], [jump target=...], [show ... asset=...].
+  const renamed: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    choice: {target: "goto"}, jump: {goto: "target"}, call: {goto: "target"}, show: {sprite: "asset"}};
+  const canonical = Object.hasOwn(renamed, command) && Object.hasOwn(renamed[command]!, name)
+    ? renamed[command]![name] : undefined;
+  if (canonical !== undefined)
+    return args.has(canonical) ? storyLineWith(command, node.arguments, {drop: [name]})
+      : storyLineWith(command, node.arguments, {rename: {[name]: canonical}});
   if ((name === "time" && (command === "act" || command === "hud")) ||
       (name === "fade" && ["bgm.stop", "ambience.stop", "se.stop"].includes(command)))
     return args.has("duration") ? storyLineWith(command, node.arguments, {drop: [name]})
@@ -1080,6 +1103,14 @@ function macroArgumentChecker(context: StoryCompileContext): StoryMacroArgumentC
 
 export function compileStory(document: StoryDocument, context: StoryCompileContext): StoryCompileResult {
   const diagnostics = [...document.diagnostics];
+  // A line's save identity lives in the .pxids.json sidecar. The only [id]
+  // nodes compiled are the ones applyStoryIdentityMap makes from it (their
+  // ids start with story-map-); `prismatix ids --write` moves written ones there.
+  for (const node of document.nodes)
+    if (node.kind === "command" && node.name === "id" && !node.id.startsWith("story-map-"))
+      diagnostics.push({...error("PXSTORY1419",
+        "[id] lines are not Story: a line's save identity is kept in the .pxids.json file beside it", node.span),
+      hint: "Run prismatix ids <project> --write: it moves the [id] lines into the .pxids.json file"});
   const expansion = expandStoryMacros(document, {
     documentId: context.documentId,
     reserved: reservedMacroNames(context.extensions),
@@ -1618,12 +1649,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     return table;
   };
 
-  // A [show] line with the word `written` (by name or not) as `meant`, the
-  // rest as written; for an inline `@alias[...]` option, the [show] it means.
+  // A [show] line with the word `written` as `meant`, the rest as written;
+  // for an inline `@alias[...]` option, the [show] it means.
   const showLine = (node: StoryNode, alias: string, written: string, meant: string): string => {
     if (node.kind !== "command" || node.name !== "show") return `[show ${alias} ${meant}]`;
-    const named = (node.arguments ?? []).find((argument) => argument.name !== undefined && stringValue(argument) === written);
-    if (named !== undefined) return storyLineWith("show", node.arguments, {set: {[named.name!]: meant}});
     let positional = 0;
     for (const argument of node.arguments ?? []) {
       if (argument.name !== undefined) continue;
@@ -1745,8 +1774,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   const synthetic = (node: StoryNode): boolean => node.id.startsWith("story-project-");
   const flowTargetOf = (node: StoryNode): string | undefined => {
     const flowArgs = argumentMap(node);
-    const written = stringValue(flowArgs.get("target")) ?? stringValue(flowArgs.get("goto")) ??
-      stringValue(flowArgs.get("$0"));
+    const written = stringValue(flowArgs.get("target")) ?? stringValue(flowArgs.get("$0"));
     return written === undefined ? undefined : normalizeStoryName(written);
   };
   const called = new Set<string>();
@@ -1947,8 +1975,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   }
   const optionTarget = (option: StoryNode): string | undefined => {
     const optionArgs = argumentMap(option);
-    const written = stringValue(optionArgs.get("target")) ?? stringValue(optionArgs.get("goto")) ??
-      stringValue(optionArgs.get("$0"));
+    const written = stringValue(optionArgs.get("goto")) ?? stringValue(optionArgs.get("$0"));
     return written === undefined ? undefined : normalizeStoryName(written);
   };
   // Open [while] loops, innermost last: their labels, where they start in
@@ -2182,6 +2209,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       }
       if (unknown) continue;
     }
+    // [call] takes its subroutine's parameters by name, but not goto= (its label is target=).
+    if (node.name === "call" && args.has("goto")) {
+      diagnostics.push(withHint(error("PXSTORY1017", "Unknown call argument: goto", args.get("goto")!.span),
+        writtenElsewhere(node, "goto", args)!));
+      continue;
+    }
     const positional = (index: number): string | undefined => stringValue(args.get(`$${index}`));
     const named = (name: string): string | undefined => stringValue(args.get(name));
     // The project effect uniforms as the JSON `params` argument, or null
@@ -2202,7 +2235,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       return {params: JSON.stringify(values)};
     };
     // Labels are read in NFC, so a target spelled with combining marks finds its label.
-    const authoredTarget = named("target") ?? named("goto") ?? positional(0);
+    const authoredTarget = named(node.name === "choice" ? "goto" : "target") ?? positional(0);
     const target = authoredTarget === undefined ? undefined : normalizeStoryName(authoredTarget);
     switch (node.name) {
       case "id": {
@@ -2419,15 +2452,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "show": {
         // [show kei smile left]: after the alias, each positional token is a
         // stage position keyword or the expression, in any order.
-        const alias = named("character") ?? positional(0);
-        const authoredAsset = named("asset") ?? named("sprite");
-        let expressionAlias = named("expression");
-        let authoredPosition = named("position");
+        const alias = positional(0);
+        const authoredAsset = named("asset");
+        let expressionAlias: string | undefined;
+        let authoredPosition: string | undefined;
         let extrasValid = true;
         const shown = alias === undefined ? undefined : characters.get(alias);
         const isExpression = (word: string): boolean => shown?.expressions.some((value) =>
           value.id === word || value.name === word || value.aliases.includes(word)) ?? false;
-        for (let index = named("character") === undefined ? 1 : 0; args.has(`$${index}`); index += 1) {
+        for (let index = 1; args.has(`$${index}`); index += 1) {
           const value = positional(index);
           const isPosition = characterPosition(value) !== undefined;
           // [show kei happy centre]: a spelling of a position (centre, middle)
@@ -2843,7 +2876,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const written: StoryArgument[] = [];
         for (const argument of node.arguments ?? []) {
           const previous = written.at(-1);
-          if (previous?.name !== undefined && !["target", "goto", "scene"].includes(previous.name) &&
+          if (previous?.name !== undefined && !["target", "scene"].includes(previous.name) &&
               argument.name === undefined && argument.raw !== "->" &&
               !/^(?:=>|→|⇒|➡|ー[>＞]|[－−][>＞]|＞)$/u.test(argument.raw) &&
               (operatorWord.test(argument.raw) || operatorWord.test(previous.raw.split(" ").at(-1)!) ||
@@ -2855,7 +2888,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           }
           written.push(argument);
         }
-        const targetArgument = args.get("target") ?? args.get("goto") ?? args.get("$0");
+        const targetArgument = args.get("target") ?? args.get("$0");
         const arrow = written.findIndex((argument) => argument.name === undefined && argument.raw === "->");
         const skipped = new Set<number>();
         for (const [position, argument] of written.entries()) {
@@ -2876,7 +2909,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             if (misspelled && next !== undefined && next.name === undefined) skipped.add(position + 1);
             continue;
           }
-          if (["target", "goto"].includes(argument.name)) continue;
+          if (argument.name === "target") continue;
           const parameterName = normalizeStoryName(argument.name);
           const parameter = parameters.find((entry) => entry.name === parameterName);
           if (parameter === undefined) {

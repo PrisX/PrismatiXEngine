@@ -56,7 +56,6 @@ bool PreviewHost::LoadCharacterCatalog(px::Runtime& runtime, px::vn::GameCatalog
     }
     m_gameCatalogResourcesDeclared = true;
     m_gameCatalogVariableCount = catalog.Variables().size();
-    m_gameCatalogInputBindingCount = catalog.InputBindings().size();
     m_gameCatalogGalleryItemCount = catalog.Gallery().size();
     return true;
 }
@@ -288,7 +287,6 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     m_characterResourcesDeclared = false;
     m_gameCatalogResourcesDeclared = false;
     m_gameCatalogVariableCount = 0;
-    m_gameCatalogInputBindingCount = 0;
     m_gameCatalogGalleryItemCount = 0;
     m_extensionBuildIdentity.clear();
     auto runtime = std::make_unique<px::Runtime>();

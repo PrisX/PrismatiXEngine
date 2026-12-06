@@ -873,10 +873,30 @@ as saved (a removed line keeps the text the player read). The player sees a
 short notice (`notice.text`; see the [UI reference](ui-reference.md)) and the
 log records `PXSAVE6116`.
 
-Rollback does not cross a load from disk: after loading a save, the player
-can roll back only from the lines read since. The one exception is a
-quick-load of the save the running game just made, into the same Story: it
-keeps the rollback steps that led to that save.
+### Rolling back after a load
+
+A save keeps the last rollback steps before it, so after loading the player
+can roll back through them, choices made before the save included, as if the
+game had never been closed. Each step comes back as it was read, in the
+language the game is shown in now.
+
+| Setting (project `settings`) | Values | Default |
+| --- | --- | --- |
+| `player.rollbackStepsInSaves` | 0 (none) to 64 (the whole rollback history) | 24 |
+
+Each step adds a few KB to a save (the first one about the size of the save's
+own state); 24 steps added 50 to 70 KB on the samples measured.
+
+Limits:
+
+- Loaded into an updated Story, each step is placed by its line's stable
+  identity like the save itself. A step whose line the update removed is left
+  out, since restoring it would run that line's effects again; rolling back
+  then skips from the step after it to the step before it.
+- A save that a [save migration](#save-migration-anchors) changes keeps no
+  steps: they hold the game as it was before the migration.
+- Rollback reaches only as far back as the steps the save kept, and never
+  past the start of the backlog the save kept.
 
 When the package declares a [save migration](#save-migration-anchors) from the
 save's content/save version, it runs first: it is how you say that Story

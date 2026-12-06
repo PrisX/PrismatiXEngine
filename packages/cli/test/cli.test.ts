@@ -633,8 +633,8 @@ test("validate and build reject keyboard names absent from the selected native R
   const value = await fixture();
   const gamePath = join(value.root, "Content/game.pxgame");
   const game = JSON.parse(await readFile(gamePath, "utf8")) as Record<string, unknown>;
-  game.inputActions = [{id: "quick-save", context: "game", keys: ["F88"]}];
-  game.inputBindings = [{key: "Escape", command: "screen.open", argument: "settings"}];
+  game.inputActions = [{id: "quick-save", context: "game", keys: ["F88"]},
+    {id: "screen.open.settings", context: "game", keys: ["Escape"], route: "settings"}];
   await write(gamePath, JSON.stringify(game));
   const runtime = join(value.root, "native-build");
   await write(join(runtime, "PrismatiXUiTypeRegistry.json"), JSON.stringify({
@@ -652,7 +652,8 @@ test("validate and build reject keyboard names absent from the selected native R
   assert.equal(rejectedBuild.status, 1);
   assert.match(rejectedBuild.stderr, /PXBUILD1068/u);
 
-  game.inputActions = [{id: "quick-save", context: "game", keys: ["F8"]}];
+  game.inputActions = [{id: "quick-save", context: "game", keys: ["F8"]},
+    {id: "screen.open.settings", context: "game", keys: ["Escape"], route: "settings"}];
   await write(gamePath, JSON.stringify(game));
   const valid = run(["validate", value.project, "--runtime", runtime]);
   assert.equal(valid.status, 0, valid.stderr);
@@ -967,12 +968,14 @@ test("ids defaults to readable Story and external stable identities with a backu
   assert.equal(checkedAfter.status, 0, checkedAfter.stderr);
 });
 
-test("ids --write moves inline anchors to a sidecar without changing compiled operation ids", async () => {
+test("[id] lines fail the build, and ids --write moves them to a sidecar that keeps their names", async () => {
   const value = await fixture();
   const sourcePath = join(value.root, "Story", "main.pxstory");
   await write(sourcePath, "[id pin.hello]\nHello.\n[id pin.end]\n[end]\n");
-  const before = join(value.root, "before-artifact");
-  assert.equal(run(["build", value.project, "--artifact-only", "--output", before]).status, 0);
+  const rejected = run(["build", value.project, "--artifact-only", "--output", join(value.root, "rejected")]);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /PXSTORY1419/u);
+  assert.match(rejected.stderr, /prismatix ids <project> --write/u);
   const converted = run(["ids", value.project, "--write"]);
   assert.equal(converted.status, 0, converted.stderr);
   const report = JSON.parse(converted.stdout) as {external: boolean; fallback: number; backup: string};
@@ -988,7 +991,12 @@ test("ids --write moves inline anchors to a sidecar without changing compiled op
   const operations = async (root: string) => (decodeRuntimeIr(await readFile(join(root, "Runtime/main.pxir"))) as unknown as {
     operations: Array<{operationId: string; text: string}>;
   }).operations.map(operation => operation.operationId);
-  assert.deepEqual(await operations(after), await operations(before));
+  assert.match(await readFile(`${sourcePath}.pxids.json`, "utf8"), /"id":"pin\.hello"/u);
+  // The names keep the lines' save identities through a prose edit.
+  await write(sourcePath, (await readFile(sourcePath, "utf8")).replace("Hello.", "Hello again."));
+  const edited = join(value.root, "edited-artifact");
+  assert.equal(run(["build", value.project, "--artifact-only", "--output", edited]).status, 0);
+  assert.deepEqual(await operations(edited), await operations(after));
   assert.equal((await readdir(join(after, "Story"))).some(name => name.endsWith(".pxids.json")), false);
   await write(sourcePath, "Hello.\nNew operation.\n[end]\n");
   const invalid = run(["validate", value.project]);

@@ -272,7 +272,6 @@ private:
     bool m_characterResourcesDeclared = false;
     bool m_gameCatalogResourcesDeclared = false;
     std::size_t m_gameCatalogVariableCount = 0;
-    std::size_t m_gameCatalogInputBindingCount = 0;
     std::size_t m_gameCatalogGalleryItemCount = 0;
     std::string m_runtimeStartupErrorCode;
     std::string m_runtimeStartupErrorMessage;

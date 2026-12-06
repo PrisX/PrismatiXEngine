@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileProject, compileStory, createStoryAssetIndex, normalizeProject,
-  parseStory} from "../src/index.js";
+import {applyStoryIdentityMap, compileProject, compileStory, createStoryAssetIndex, externalizeStoryIds,
+  normalizeProject, parseStory, synchronizeStoryIdentityMap} from "../src/index.js";
 import type {CharacterDocument} from "../src/index.js";
 
 const yuki: CharacterDocument = {
@@ -32,6 +32,24 @@ const assets = createStoryAssetIndex({
 
 function operations(source: string, context: Partial<Parameters<typeof compileStory>[1]> = {}) {
   const result = compileStory(parseStory(source, "Story/short.pxstory"),
+    {documentId: "short", ...context});
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  return result.runtimeIr!.operations;
+}
+
+/**
+ * The operations of `source` with its save identities in a sidecar (its [id]
+ * lines moved there), after `edit` changed the Story and the sidecar was synced.
+ */
+function sidecarOperations(source: string, edit: (text: string) => string = (text) => text,
+  context: Partial<Parameters<typeof compileStory>[1]> = {}) {
+  const path = "Story/short.pxstory";
+  const moved = externalizeStoryIds(source, {path});
+  assert.equal(moved.valid, true, JSON.stringify(moved.diagnostics));
+  const edited = edit(moved.source!);
+  const synced = synchronizeStoryIdentityMap(edited, moved.map, {path});
+  assert.equal(synced.valid, true, JSON.stringify(synced.diagnostics));
+  const result = compileStory(applyStoryIdentityMap(parseStory(edited, path), synced.map!),
     {documentId: "short", ...context});
   assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
   return result.runtimeIr!.operations;
@@ -92,12 +110,12 @@ test("speaker options change expression and position before the line", () => {
   assert.ok(codes("@yuki[mood=smile] hi\n", {characters: [yuki]}).includes("PXSTORY1017"));
 });
 
-test("an authored id pins every operation from one inline line", () => {
-  const ops = operations("[id greet]\n@yuki[smile] やあ\n", {characters: [yuki]});
+test("a sidecar id pins every operation from one inline line", () => {
+  const ops = sidecarOperations("[id greet]\n@yuki[smile] やあ\n", undefined, {characters: [yuki]});
   assert.equal(ops.length, 2);
   assert.equal(ops[0]!.sourceId, `${ops[1]!.sourceId}/showCharacter`);
-  assert.equal(ops[1]!.sourceId, operations("[id greet]\n@yuki[smile] 違う文\n",
-    {characters: [yuki]})[1]!.sourceId);
+  assert.equal(ops[1]!.sourceId, sidecarOperations("[id greet]\n@yuki[smile] やあ\n",
+    (text) => text.replace("やあ", "違う文"), {characters: [yuki]})[1]!.sourceId);
 });
 
 test("show classifies extra positional words as expression or position", () => {
@@ -412,14 +430,16 @@ test("macros expand at the call with parameters and defaults", () => {
   assert.equal(new Set(ops.map(({sourceId}) => sourceId)).size, ops.length);
 });
 
-test("an [id] before a macro call pins its whole expansion", () => {
+test("the sidecar entry of a macro call pins its whole expansion", () => {
   const source = "[macro pair]\n一行目\n二行目\n[endmacro]\n[id intro]\n[pair]\n";
-  const ops = operations(source);
+  const ops = sidecarOperations(source);
   assert.deepEqual(ops.map(({kind}) => kind), ["narration", "narration"]);
   assert.match(ops[0]!.sourceId, /^story-[0-9a-f]+\/m0$/u);
-  // Editing prose outside the macro keeps the pinned ids.
-  const moved = operations(`前置き。\n${source}`);
+  // A line added before the call keeps the pinned ids once the sidecar is synced.
+  const moved = sidecarOperations(source, (text) => text.replace("[macro", "前置き。\n[macro"));
   assert.deepEqual(moved.slice(1).map(({sourceId}) => sourceId), ops.map(({sourceId}) => sourceId));
+  // Written in the Story, the [id] line is an error even before a macro call.
+  assert.ok(codes(source).includes("PXSTORY1419"));
 });
 
 test("macro mistakes are reported at the definition or the call", () => {

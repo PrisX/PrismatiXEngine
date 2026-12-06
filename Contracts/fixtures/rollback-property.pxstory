@@ -1,0 +1,39 @@
+; The Story the rollback property test plays at random (PrismatiXContractTests
+; RollbackProperty): choices, calls, loops, list edits, transitions, music,
+; full-screen text. It loops for ever; the test makes its other language.
+[var 所持品=[]]
+[var 回数=0]
+[var 名前="湊"]
+*開始
+[bg Assets/a.png transition=dissolve duration=300ms]
+[bgm Assets/a.ogg]
+@湊 こんにちは、{名前}。{回数}回目。
+[list.add 所持品 "薬草"]
+[while count(所持品) > 3]
+[list.remove 所持品 "薬草"]
+[endwhile]
+持ち物は{count(所持品)}個。
+[call 数える n=回数 -> 回数]
+[choice]
+- 進む
+  [set 名前 = 名前 + "!"]
+  進んだ。[nw]
+  [extend]そして止まった。
+- 戻る -> 開始
+- 休む
+  [bgm Assets/b.ogg fade=200ms]
+  休んだ。
+[endchoice]
+[transition fade 300ms]
+[nvl]
+一行目。
+二行目。
+[adv]
+[bg Assets/b.png transition=wipe-left duration=400ms]
+[for もの in 所持品]
+{もの}を見た。
+[endfor]
+[jump 開始]
+*数える n=0
+数えている。
+[return n + 1]

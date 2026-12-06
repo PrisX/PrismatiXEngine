@@ -309,11 +309,11 @@ test("project compilation reports unresolved key-binding buttons before Player s
 });
 
 test("project compilation checks keyboard defaults against a native key registry", () => {
-  const compile = (actionKey: string, legacyKey: string,
+  const compile = (actionKey: string, settingsKey: string,
     sourceOverride?: string) => {
     const catalog = {...game,
-        inputActions: [{id: "quick-save", context: "game", keys: [actionKey]}],
-        inputBindings: [{key: legacyKey, command: "screen.open", argument: "settings"}]};
+        inputActions: [{id: "quick-save", context: "game", keys: [actionKey]},
+          {id: "screen.open.settings", context: "game", keys: [settingsKey], route: "settings"}]};
     return compileProject({project,
       inputKeyRegistry: {format: "PrismatiXInputKeyRegistry", schemaRevision: 1,
         keys: ["Return", "Escape", "F8"]},
@@ -332,7 +332,7 @@ test("project compilation checks keyboard defaults against a native key registry
   const invalid = compile("F88", "Escap");
   assert.equal(invalid.valid, false);
   assert.deepEqual(invalid.diagnostics.filter((item) => item.code === "PXBUILD1068")
-    .map((item) => item.details), ["inputActions.quick-save: F88", "inputBindings[0]: Escap"]);
+    .map((item) => item.details), ["inputActions.quick-save: F88", "inputActions.screen.open.settings: Escap"]);
   assert.ok(invalid.diagnostics.every((item) => item.code !== "PXBUILD1068" ||
     item.path === "Content/game.pxgame"));
   assert.match(invalid.diagnostics.find((item) => item.details?.endsWith("F88"))?.hint ?? "", /F8/u);
@@ -343,7 +343,7 @@ test("project compilation checks keyboard defaults against a native key registry
     assert.equal(item?.span?.path, "Content/game.pxgame");
     assert.equal(item.span.end.offset - item.span.start.offset, Buffer.byteLength(token));
   }
-  const stale = compile("F88", "Escap", JSON.stringify({...game, inputActions: [], inputBindings: []}));
+  const stale = compile("F88", "Escap", JSON.stringify({...game, inputActions: []}));
   assert.ok(stale.diagnostics.filter((item) => item.code === "PXBUILD1068")
     .every((item) => item.span === undefined));
 });
@@ -620,7 +620,7 @@ test("missing UI dependencies point to their authored values only for matching s
 
 test("missing Player setting audio points to the source project field", () => {
   const authoredProject = {...project, settings: {
-    "player.titleBgm": "Assets/Audio/missing-title.ogg"}};
+    "player.titleBgm": [{path: "Assets/Audio/missing-title.ogg"}]}};
   const source = JSON.stringify(authoredProject, null, 2);
   const result = compileProject({project: authoredProject,
     documentSources: {"project.pxproject": source},
@@ -935,6 +935,11 @@ test("compileProject checks profile rules, flags replaced settings and unknown P
     {"player.titleBgm": [{when: "a"}]},
     {"player.saveLayout": {pages: 0}},
   ]) assert.equal(compile(invalid).valid, false, JSON.stringify(invalid));
+  // One spelling: a list of rules. A bare path is an error whose hint is that list.
+  const bare = compile({"player.titleBgm": "Assets/Music/one.ogg"});
+  assert.equal(bare.valid, false);
+  assert.deepEqual(bare.diagnostics.map(({code, hint}) => [code, hint]),
+    [["PXBUILD1112", '"player.titleBgm": [{"path": "Assets/Music/one.ogg"}]']]);
   const unknown = compile({"player.titelBgm": "Assets/Music/one.ogg"});
   assert.equal(unknown.valid, true, JSON.stringify(unknown.diagnostics));
   assert.deepEqual(unknown.diagnostics.map(({code, severity}) => [code, severity]), [["PXBUILD1110", "warning"]]);

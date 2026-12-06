@@ -4,8 +4,8 @@
   "variables": [
     {"name": "affinity", "type": "integer", "default": 7, "scope": "profile"}
   ],
-  "inputBindings": [
-    {"key": "Escape", "command": "screen.open", "argument": "settings"}
+  "inputActions": [
+    {"id": "screen.open.settings", "context": "game", "keys": ["Escape"], "route": "settings"}
   ],
   "gallery": [
     {

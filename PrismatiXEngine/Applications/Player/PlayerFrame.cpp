@@ -517,8 +517,10 @@ void PlayerApp::RecordStorySteps() {
             // A line that goes on by itself ([nw]) is one step with the
             // line it flows into (RollbackHistory).
             const bool flowsOn = snapshot->dialogue.state.advanceAtEnd;
-            m_rollback.Record(std::move(*snapshot), firstEntry->sequence, latestEntry->sequence,
-                              flowsOn, !firstEntry->isChoice);
+            // A step holding state a save cannot keep is no step.
+            if (!m_rollback.Record(*snapshot, firstEntry->sequence, latestEntry->sequence, flowsOn,
+                                   !firstEntry->isChoice))
+                PX_LOG_DEBUG("Rollback step not kept at backlog line {}", latestEntry->sequence);
         }
     }
     m_lastBacklogSequence = backlogSequence;

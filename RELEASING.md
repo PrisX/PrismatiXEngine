@@ -218,8 +218,10 @@ as `D:\a\vcpkg` either way.
    `ASSET_PROVENANCE.json` (`release`) and the exact pin in
    `docs/releases/delivery-contract.md`. Run `pnpm install` to refresh
    `pnpm-lock.yaml`.
-2. Move the `[Unreleased]` notes in `CHANGELOG.md` to a dated `[X.Y.Z]`
-   section and write `docs/releases/X.Y.Z.md`.
+2. Rename the `## [Unreleased]` section of `CHANGELOG.md` to the version
+   and its date, `## [X.Y.Z] - YYYY-MM-DD` (`--tag` below requires it). Write
+   `docs/releases/X.Y.Z.md`, or finish its draft and delete the draft line
+   at its top, since the release workflow publishes the file as it is.
 3. `node scripts/verify-release-version.mjs` and
    `node scripts/check-sample-provenance.mjs --release` must pass, and
    `pnpm test` and `ctest` must pass locally. When PrismatiX Studio's default

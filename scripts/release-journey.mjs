@@ -226,9 +226,17 @@ async function prepare(root, version) {
   for (const name of ["NotoSansTC-Bold.ttf", "NotoSerifJP-Bold.ttf", "OFL-1.1.txt"])
     await copyFile(join(repositoryRoot, "Resources/Fonts", name), join(root, "Content/Fonts", name));
   await writeFile(join(root, "ASSET_PROVENANCE.md"), provenance, "utf8");
+  // The same named save identities in every locale and version, kept in each
+  // Story's .pxids.json sidecar: story() writes them as [id] lines, moved there.
+  const {externalizeStoryIds, serializeStoryIdentityMap} = await import(
+    pathToFileURL(join(repositoryRoot, "packages/authoring-sdk/dist/src/index.js")).href);
   for (const locale of Object.keys(lines)) {
     await mkdir(join(root, "Story", locale), {recursive: true});
-    await writeFile(join(root, "Story", locale, "main.pxstory"), story(locale, version), "utf8");
+    const path = `Story/${locale}/main.pxstory`;
+    const moved = externalizeStoryIds(story(locale, version), {path});
+    assert.ok(moved.valid, JSON.stringify(moved.diagnostics));
+    await writeFile(join(root, path), moved.source, "utf8");
+    await writeFile(join(root, `${path}.pxids.json`), serializeStoryIdentityMap(moved.map), "utf8");
   }
   if (version === 2) return;
 

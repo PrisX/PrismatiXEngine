@@ -5,7 +5,7 @@ import {join} from "node:path";
 import test from "node:test";
 import {crc32} from "node:zlib";
 
-import {compileStory, parseStory} from "@prismatix/authoring-sdk";
+import {applyStoryIdentityMap, compileStory, externalizeStoryIds, parseStory} from "@prismatix/authoring-sdk";
 
 import {numbered, parseArtemisTables, type LuaTable} from "../src/importers/artemis/ast.js";
 import {parseArtemisImportConfig} from "../src/importers/artemis/config.js";
@@ -239,10 +239,13 @@ test("short Story forms compile to the same operations as the long forms", () =>
     forms.stopSound(3, "500ms"), forms.stopSound(undefined, "500ms"), forms.flash("ffffff", "0.50", "100ms", 1),
     forms.flash("ff0000", "1.00", "80ms", 2), forms.choice("Go", "start"), "[choice.wait]",
     forms.transfer("jump", undefined, "start"), forms.transfer("call", undefined, "sub"), "[end]", "*sub", "[return]"]
-    // Importers pin every operation's identity, as the sidecar does.
+    // Importers pin every operation's identity in the sidecar, by name.
     .map((line, index) => line === "[choice.wait]" ? line : `[id l${index}]\n${line}`).join("\n");
   const operations = (source: string) => {
-    const compiled = compileStory(parseStory(source, "Story/main.pxstory"), {documentId: "forms"});
+    const moved = externalizeStoryIds(source, {path: "Story/main.pxstory"});
+    assert.ok(moved.valid, JSON.stringify(moved.diagnostics));
+    const compiled = compileStory(applyStoryIdentityMap(parseStory(moved.source!, "Story/main.pxstory"), moved.map!),
+      {documentId: "forms"});
     assert.deepEqual(compiled.diagnostics.filter((item) => item.severity === "error"), []);
     return compiled.runtimeIr!.operations.map((operation) =>
       [operation.operationId, operation.sourceLine, operation.kind, operation.arguments]);
