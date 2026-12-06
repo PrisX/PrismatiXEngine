@@ -495,6 +495,12 @@ rejects a `dontAskOption` that `player.options` does not declare
 
 ## Saving and loading
 
+Every save's picture is the Stage as the player left it, without the
+message window or a menu: a quick save and the autosave take it from the
+frame they are made in, and the Save screen, however it is opened, from the
+frame before it opens. A game with nothing on its Stage saves a black
+picture.
+
 Save and load screens can delete, copy and move saves and let the player
 write a comment on a slot:
 

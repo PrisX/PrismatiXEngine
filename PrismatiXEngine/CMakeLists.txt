@@ -1275,6 +1275,16 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.StoryEnd PROPERTIES
             LABELS "native;e2e;player" TIMEOUT 300 PROCESSORS 2)
+        # Every save's picture is the Stage alone, however it is made
+        # (scripts/test-save-thumbnails.mjs).
+        add_test(NAME PrismatiX.Player.SaveThumbnails
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-save-thumbnails.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
+        set_tests_properties(PrismatiX.Player.SaveThumbnails PROPERTIES
+            LABELS "native;e2e;player" TIMEOUT 300 PROCESSORS 2)
         # packages/cli's overlay tests with this build's Packager and Player:
         # a signed overlay built straight from an artifact against a packed
         # distribution in the platform's default layout, then a chained one.

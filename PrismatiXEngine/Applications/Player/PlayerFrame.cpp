@@ -294,6 +294,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         syncChoiceTexts();
         if (!m_session->Routes().CurrentModalRoute().empty()) {
             RenderStageWithScripts();
+            AfterStageDrawn();
             RenderUIWithScripts();
             return;
         }
@@ -446,12 +447,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         m_autoSavedChoice = false;
     }
 
-    if (m_pendingSaveScreen) {
-        m_menuThumb = graphics::CaptureThumbnailPng(m_runtime.Renderer().Handle(), 256, 144);
-        m_slotSaveMode = true;
-        OpenScreen("save");
-        m_pendingSaveScreen = false;
-    }
+    AfterStageDrawn();
 
     PublishDock();
     const bool hudWanted = (m_storyHudVisible && !m_hudHidden) ||
@@ -476,11 +472,20 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         RenderUIWithScripts(m_hudFade);
     }
 
-    if (m_saveRequested) {
-        SaveSlotInBackground(0);
-        m_saveRequested = false;
-    }
+}
 
+void PlayerApp::AfterStageDrawn() {
+    if (m_saveRequested) {
+        m_saveRequested = false;
+        SaveSlotInBackground(0);
+    }
+    if (m_pendingSaveScreen) {
+        m_pendingSaveScreen = false;
+        m_menuThumb = graphics::CaptureThumbnailPng(m_runtime.Renderer().Handle(), 256, 144);
+        m_slotSaveMode = true;
+        m_saveScreenThumbTaken = true;
+        OpenScreen("save");
+    }
 }
 
 // New dialogue lines feed the NVL page and the rollback ring. Called after

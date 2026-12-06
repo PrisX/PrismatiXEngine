@@ -151,6 +151,10 @@ private:
     // Autosave and quicksave: state and pixels are captured now, the thumbnail
     // encode and encrypted write happen on a worker.
     void SaveSlotInBackground(int slot);
+    // Right after the Stage is drawn, before any UI: a quick save and the Save
+    // screen take their thumbnail from that frame, so every save shows the
+    // scene without the message window or a menu.
+    void AfterStageDrawn();
     void HarvestBackgroundSave(bool wait);
     bool SaveSettingsIfWritable();
     bool ApplyFullscreenSetting(bool fullscreen);
@@ -365,6 +369,8 @@ private:
     jobs::Job<bool> m_settingsWrite;
     jobs::Job<bool> m_saveWrite;
     int m_saveWriteSlot = 0;
+    // The thumbnail's size, written by the worker before its result is ready.
+    std::size_t m_saveWriteThumbBytes = 0;
     bool m_settingsWritable = true;
     // Settings a fresh install and "reset" start from: engine defaults with the
     // project's `player.defaultVolumes` percentages applied.
@@ -597,7 +603,10 @@ private:
     bool m_slotSaveMode = false;
     bool m_autoSavedChoice = false;
     bool m_saveRequested = false;
+    // The Save screen opens after the next Stage frame, its thumbnail taken
+    // from it, whatever opened it (OpenScreen).
     bool m_pendingSaveScreen = false;
+    bool m_saveScreenThumbTaken = false;
     struct SavePresentationState {
         ui::UIRuntimeState ui;
         ui::RouteState routes;

@@ -443,9 +443,11 @@ void PlayerApp::SaveSlotInBackground(const int slot) {
     SDL_Surface* frame =
         graphics::CaptureFrameSurface(m_runtime.Renderer().Handle());
     m_saveWriteSlot = slot;
+    m_saveWriteThumbBytes = 0;
     m_saveWrite = m_persistenceWrites.Submit(
         [this, slot, frame, snap = std::move(*captured)]() mutable {
             snap.thumbnailPng = graphics::EncodeThumbnailPng(frame, 256, 144);
+            m_saveWriteThumbBytes = snap.thumbnailPng.size();
             return m_saves.Save(slot, snap);
         });
 }
@@ -463,7 +465,7 @@ void PlayerApp::HarvestBackgroundSave(const bool wait) {
         return;
     }
     if (m_scriptHost) m_scriptHost->Emit("save.written", VariantObject{{"slot", std::to_string(slot)}});
-    PX_LOG_INFO("Saved slot {}", slot);
+    PX_LOG_INFO("Saved slot {} (thumb {} bytes)", slot, m_saveWriteThumbBytes);
 }
 
 bool PlayerApp::SaveSlot(int slot, std::vector<std::uint8_t> thumbnail) {

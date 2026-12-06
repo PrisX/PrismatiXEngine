@@ -578,10 +578,7 @@ PlayerApp::ActionHandlers() {
             // after it while the game stays on screen, saves and loads back.
             if (app.m_appState != AppState::Game) return;
             app.m_slotSaveMode = true;
-            if (app.m_ui.CurrentScreen() == ui::GalgameUI::Screen::Load)
-                app.OpenScreen("save");
-            else
-                app.m_pendingSaveScreen = true;
+            app.m_pendingSaveScreen = true;
         });
         on("load.open", [](PlayerApp& app, A) {
             app.m_slotSaveMode = false;

@@ -78,6 +78,14 @@ void PlayerApp::OpenScreen(const std::string& route) {
     // Slot pages list files on disk; a pending autosave must land first.
     HarvestBackgroundSave(true);
     std::string target=route;if(target=="saveload")target="load";
+    // However the Save screen is reached (its action, screen.open, a key, a
+    // right click, the Load screen's tab), its thumbnail is the Stage of the
+    // next frame (AfterStageDrawn), never one left from an earlier visit.
+    if (target == "save" && m_appState == AppState::Game &&
+        !std::exchange(m_saveScreenThumbTaken, false)) {
+        m_pendingSaveScreen = true;
+        return;
+    }
     const auto current = m_session->Routes().CurrentModalRoute();
     const auto extraMode = [](const std::string_view value) {
         return value == "gallery" || value == "replay" || value == "music";
@@ -409,7 +417,11 @@ void PlayerApp::ScreensFrame(float dt) {
     } else {
         (void)m_ui.Update(input, w, h, dt);
     }
-    if (m_appState == AppState::Game) RenderStageWithScripts();
+    if (m_appState == AppState::Game) {
+        RenderStageWithScripts();
+        // A menu's Save or Quick Save button, or the Load screen's Save tab.
+        AfterStageDrawn();
+    }
     RenderUIWithScripts();
 }
 
