@@ -220,13 +220,9 @@ the `darwin` platforms and a `.so` for `linux-x64`, `linux-arm64` and
 Each platform needs its own library, built for that CPU: an x64 library does
 not stand in for `win32-arm64` or `linux-arm64`, and a native extension that
 lists only x64 platforms is refused for an arm64 build (`PXCLIEXT1103`). A
-JavaScript-only extension that predates the arm64 names, with `platforms`
-that list only `win32-x64` or `linux-x64`, still runs on the same system's
-arm64 platform; name `win32-arm64` and `linux-arm64` to say so explicitly.
-An extension that names an arm64 desktop platform is read only by an engine
-that knows it (an older CLI reports the value as outside the contract), so
-set its `requiredEngineVersion` to the first release that lists the arm64
-desktop platforms ([CHANGELOG](../CHANGELOG.md)).
+JavaScript-only extension whose `platforms` list only `win32-x64` or
+`linux-x64` also runs on the same system's arm64 platform; name
+`win32-arm64` and `linux-arm64` to say so explicitly.
 
 ```ts
 import {createPrismatiXNative} from "@prismatix/runtime/native";

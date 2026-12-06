@@ -221,8 +221,8 @@ export type BuildTarget =
  * out (PXCLIEXT1103), a native library missing for a desktop platform or
  * Android (PXCLIEXT1104). Android is the platform android-arm64. A
  * JavaScript-only extension that lists only win32-x64 or linux-x64 also runs
- * on that system's arm64 platform (manifests could not name it before); a
- * native one needs the library, and so the platform, named.
+ * on that system's arm64 platform; a native one needs the library, and so
+ * the platform, named.
  */
 export function platformFindings(extensions: readonly {readonly manifestPath: string; readonly manifest: ExtensionManifest;
   readonly available?: readonly NativeExtensionPlatform[]}[], target: BuildTarget): AuthoringDiagnostic[] {
