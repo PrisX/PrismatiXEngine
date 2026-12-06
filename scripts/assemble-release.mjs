@@ -55,17 +55,33 @@ async function exists(path) {
   return stat(path).then(() => true, () => false);
 }
 
-/** "elf", "macho-executable", "macho-library" or undefined, from the file's first bytes. */
+/**
+ * "elf", "macho-executable", "macho-library" or undefined, from the file's
+ * header; a universal (fat) Mach-O file is what its first architecture is.
+ */
 async function binaryKind(path) {
   const handle = await open(path, "r");
+  const read = async (position, length) => {
+    const bytes = Buffer.alloc(length);
+    const {bytesRead} = await handle.read(bytes, 0, length, position);
+    return bytesRead === length ? bytes : undefined;
+  };
   try {
-    const header = Buffer.alloc(16);
-    const {bytesRead} = await handle.read(header, 0, 16, 0);
-    if (bytesRead < 16) return undefined;
+    const header = await read(0, 16);
+    if (header === undefined) return undefined;
     if (header.readUInt32BE(0) === 0x7f454c46) return "elf";
-    const magic = header.readUInt32LE(0);
-    if (magic === 0xfeedfacf || magic === 0xfeedface) return header.readUInt32LE(12) === 2 ? "macho-executable" : "macho-library";
-    if (header.readUInt32BE(0) === 0xcafebabe) return "macho-executable";
+    let machHeader = header;
+    const fat = header.readUInt32BE(0);
+    if (fat === 0xcafebabe || fat === 0xcafebabf) {
+      // fat_header, then fat_arch (offset at byte 8) or fat_arch_64 (a 64-bit offset at byte 8).
+      if (header.readUInt32BE(4) === 0) return undefined;
+      const arch = await read(8, 16);
+      if (arch === undefined) return undefined;
+      machHeader = await read(fat === 0xcafebabe ? arch.readUInt32BE(8) : Number(arch.readBigUInt64BE(8)), 16);
+      if (machHeader === undefined) return undefined;
+    }
+    const magic = machHeader.readUInt32LE(0);
+    if (magic === 0xfeedfacf || magic === 0xfeedface) return machHeader.readUInt32LE(12) === 2 ? "macho-executable" : "macho-library";
     return undefined;
   } finally {
     await handle.close();
@@ -115,6 +131,8 @@ async function stripRuntime(args) {
         // The unstripped binary carries the same LC_UUID; lldb and atos
         // symbolicate a crash report with it.
         await copyFile(path, join(symbolsRoot, name));
+        // A library keeps the symbols it exports and imports (-x removes only
+        // local ones); strip refuses to remove those from it.
         await runProcess("strip", kind === "macho-executable" ? [path] : ["-x", path]);
         // Stripping invalidates the linker's ad-hoc signature, which arm64 macOS requires.
         await runProcess("codesign", ["--force", "--sign", "-", path]);
