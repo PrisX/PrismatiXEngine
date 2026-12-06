@@ -295,7 +295,7 @@ const builtinSchema: readonly StoryCommandSchema[] = [
       description: "An image to show instead of the expression's."}),
   ], {positionals: "shift", anyOrder: ["expression", "position"]}),
   command("hide", "stage", "Hides a character (or all), or an image layer with image=.", [
-    p("character", {type: "character", allowAll: true}, {positional: 0, conflicts: ["image"]}),
+    p("character", {type: "character", allowAll: true}, {positional: 0, positionalOnly: true, conflicts: ["image"]}),
     ...transitionParameters(false).map((parameter) => parameter.name === "duration"
       ? {...parameter, positional: 1}
       : {...parameter, conflicts: ["image"]}),

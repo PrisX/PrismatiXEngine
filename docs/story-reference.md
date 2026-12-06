@@ -912,7 +912,7 @@ Characters and image layers are hidden with the same verb:
 
 | Hides | Short form | Long form |
 | --- | --- | --- |
-| one character | `[hide guide]` | `[hide character=guide transition=dissolve]` |
+| one character | `[hide guide]` | `[hide guide transition=dissolve]` |
 | every character | `[hide all]` | — |
 | one `[image]` layer | `[hide image=cg1 400ms]` | `[image.hide cg1 400ms]` |
 | every image layer | `[hide image=all]` | `[image.hide all]` |

@@ -107,11 +107,11 @@ test("hide all clears actors with one readable operation and optional instant tr
     {documentId: "invalid-clear"});
   assert.equal(invalid.valid, false);
   assert.deepEqual(invalid.diagnostics.map((item) => item.code), ["PXSTORY1285", "PXSTORY1145"]);
-  const namedAll = compileStory(parseStory("[hide character=all]\n"),
-    {documentId: "named-all", characters: [{...character, aliases:["all"]}]});
-  assert.equal(namedAll.valid, true, JSON.stringify(namedAll.diagnostics));
-  assert.deepEqual(namedAll.runtimeIr?.operations.map(({kind, arguments: args}) => [kind, args]), [
-    ["hideCharacter", {character:character.id}],
+  // One spelling: the character goes by place, and the hint writes it so.
+  const named = compileStory(parseStory("[hide character=yuki transition=fade 1s]\n"),
+    {documentId: "named", characters: [character]});
+  assert.deepEqual(named.diagnostics.map(({code, hint}) => [code, hint]), [
+    ["PXSTORY1017", "[hide yuki 1s transition=fade]"],
   ]);
 });
 const game: GameDocument = {

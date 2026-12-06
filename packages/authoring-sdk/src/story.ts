@@ -69,7 +69,8 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   // [show kei smile left]: the character, expression and position go by place only.
   show: ["asset", "x", "y", "scale", "rotate", "z", "flip", "transition", "duration", ...storyTransitionArguments],
   move: ["character", "x", "y", "scale", "rotate", "duration", "ease", "wait"],
-  hide: ["character", "transition", "image", "duration", ...storyTransitionArguments],
+  // [hide yuki]: the character goes by place only.
+  hide: ["transition", "image", "duration", ...storyTransitionArguments],
   face: ["character", "face", "transition", "duration", ...storyTransitionArguments],
   credits: ["duration", "skippable", "size", "color", "font"],
   choice: ["text", "goto", "scene", "if", "else", "reason", "duration", "default"],
@@ -809,6 +810,13 @@ function writtenElsewhere(node: StoryNode, name: string,
       ? storyLineWith(command, node.arguments, {drop: ["expression", "position"], append: named})
       : storyLineWith(command, node.arguments, {drop: ["character", "expression", "position", ...unnamed],
         append: [character, ...unnamed.map((key) => word(key)!), ...named]});
+  }
+  // [hide yuki 800ms]: the character first, without its name.
+  if (command === "hide" && name === "character") {
+    const unnamed = [...args.keys()].filter((key) => key.startsWith("$"));
+    const word = (key: string): string => stringValue(args.get(key)) ?? args.get(key)!.raw;
+    return storyLineWith(command, node.arguments, {drop: ["character", ...unnamed],
+      append: [word("character"), ...unnamed.map(word)]});
   }
   // One spelling each: [choice text=... goto=...], [jump target=...], [show ... asset=...].
   const renamed: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -2687,9 +2695,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const image = named("image");
         if (image !== undefined) {
           const duration = named("duration") ?? positional(0);
-          if (named("character") !== undefined || named("transition") !== undefined ||
+          // [hide yuki image=cg1]: a character as well as the image.
+          const word = named("duration") === undefined ? positional(0) : undefined;
+          if (named("transition") !== undefined ||
               storyTransitionArguments.some((name) => named(name) !== undefined) ||
-              args.has(`$${named("duration") === undefined ? 1 : 0}`))
+              args.has(`$${named("duration") === undefined ? 1 : 0}`) ||
+              (word !== undefined && characters.get(word) !== undefined))
             diagnostics.push(error("PXSTORY1245",
               "hide image= takes only a duration; hide characters in a separate [hide]", node.span));
           else if (image !== "all" && !identifierPattern.test(image))
@@ -2700,19 +2711,18 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             ...(duration === undefined ? {} : {duration})});
           break;
         }
-        const alias = named("character") ?? positional(0);
+        const alias = positional(0);
         const character = alias === undefined ? undefined : characters.get(alias);
         if (alias === undefined) {
           diagnostics.push(error("PXSTORY1115", "hide requires a character alias", node.span));
           break;
         }
         // [hide yuki 800ms]: a time after the character is the fade's.
-        const hiding = (name: string) => name === "duration"
-          ? named("duration") ?? positional(named("character") === undefined ? 1 : 0) : named(name);
+        const hiding = (name: string) => name === "duration" ? named("duration") ?? positional(1) : named(name);
         const transition = writesTransition(hiding)
           ? transitionArguments(node, hiding, named("transition")) : {};
         if (transition === null) break;
-        if (named("character") === undefined && positional(0) === "all") emit(node, "hideCharacters", transition);
+        if (positional(0) === "all") emit(node, "hideCharacters", transition);
         else emit(node, "hideCharacter", {character: character?.id ?? alias, ...transition});
         break;
       }

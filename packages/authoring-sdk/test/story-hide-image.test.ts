@@ -3,8 +3,9 @@ import test from "node:test";
 
 import {compileStory, parseStory} from "../src/index.js";
 
-function compile(source: string) {
-  return compileStory(parseStory(source, "Story/hide.pxstory"), {documentId: "hide"});
+function compile(source: string, characters?: Parameters<typeof compileStory>[1]["characters"]) {
+  return compileStory(parseStory(source, "Story/hide.pxstory"),
+    {documentId: "hide", ...(characters === undefined ? {} : {characters})});
 }
 
 test("[hide image=...] compiles to the [image.hide] operation", () => {
@@ -22,7 +23,9 @@ test("[hide image=...] compiles to the [image.hide] operation", () => {
 test("[hide image=...] rejects character options", () => {
   const codes = (source: string) => compile(`${source}\n`).diagnostics.map(({code}) => code);
   assert.deepEqual(codes("[hide image=cg1 transition=none]"), ["PXSTORY1245"]);
-  assert.deepEqual(codes("[hide character=yuki image=cg1]"), ["PXSTORY1245"]);
+  const yuki = {format: "PrismatiXCharacter" as const, schemaRevision: 1 as const,
+    id: "11111111-1111-4111-8111-111111111111", displayName: "雪", aliases: ["yuki"], expressions: []};
+  assert.deepEqual(compile("[hide yuki image=cg1]\n", [yuki]).diagnostics.map(({code}) => code), ["PXSTORY1245"]);
   assert.deepEqual(codes("[hide image=cg1 1s 2s]"), ["PXSTORY1245"]);
   // A character's own fade takes a duration too.
   assert.deepEqual(codes("[hide yuki duration=1s]"), []);
