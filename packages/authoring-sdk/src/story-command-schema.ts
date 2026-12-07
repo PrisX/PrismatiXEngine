@@ -37,6 +37,15 @@ export const storyActorEaseAliases = ["none", "in", "out", "inout"] as const;
 
 export {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from "./story-staging.js";
 
+/**
+ * What an editor shows for a command, an argument or a value in another
+ * language, as the Studio's own labels do: standard, concise terms (not a
+ * paraphrase). Only Traditional Chinese for now.
+ */
+export interface StoryLabels {
+  readonly "zh-TW": string;
+}
+
 export type StoryValueKind =
   /**
    * A resource that may use a short name through `storyAssets` roots.
@@ -69,7 +78,9 @@ export type StoryValueKind =
     /** Values inside [min, max] that are still rejected. */
     readonly excluded?: readonly number[]; readonly unit?: string}
   | {readonly type: "boolean"}
-  | {readonly type: "enum"; readonly values: readonly string[]}
+  | {readonly type: "enum"; readonly values: readonly string[];
+    /** Labels of some values, by value. */
+    readonly labels?: Readonly<Record<string, StoryLabels>>}
   /** `#RRGGBB` (the `#` is optional), with `alpha` also `#RRGGBBAA`. */
   | {readonly type: "color"; readonly alpha: boolean}
   /** A Story condition expression (`affection >= 3 && met_aoi`). */
@@ -123,6 +134,7 @@ export interface StoryCommandParameter {
    */
   readonly separator?: string;
   readonly description?: string;
+  readonly labels?: StoryLabels;
   /** An extension parameter's `optionsFrom`: where Studio gets choices to offer. */
   readonly optionsFrom?: ExtensionOptionsFrom;
 }
@@ -131,6 +143,7 @@ export interface StoryCommandSchema {
   readonly name: string;
   readonly family: StoryCommandFamily;
   readonly description: string;
+  readonly labels?: StoryLabels;
   readonly parameters: readonly StoryCommandParameter[];
   /** How unnamed arguments map to parameters (see StoryCommandParameter.positional). */
   readonly positionals: "fixed" | "shift";
@@ -176,6 +189,12 @@ const integer = (min?: number, max?: number,
   ({type: "integer", ...(min === undefined ? {} : {min}), ...(max === undefined ? {} : {max}), ...extra});
 const boolean: StoryValueKind = {type: "boolean"};
 const enumeration = (...values: string[]): StoryValueKind => ({type: "enum", values});
+const zh = (label: string): StoryLabels => ({"zh-TW": label});
+/** An enumeration whose values have labels: [value, zh-TW label] pairs. */
+const labelledEnumeration = (...values: readonly (readonly [string, string])[]): StoryValueKind =>
+  ({type: "enum", values: values.map(([value]) => value),
+    labels: Object.fromEntries(values.map(([value, label]) => [value, zh(label)]))});
+const onOff = labelledEnumeration(["on", "開"], ["off", "關"]);
 const asset = (category: StoryAssetCategory): StoryValueKind => ({type: "asset", category});
 const text: StoryValueKind = {type: "text"};
 const identifier: StoryValueKind = {type: "identifier"};
@@ -304,6 +323,15 @@ const builtinSchema: readonly StoryCommandSchema[] = [
   command("arrange", "stage", "Turns the even spreading of characters shown without a position on or off; it lasts until changed.", [
     p("mode", enumeration("on", "off"), {positional: 0, required: true}),
   ]),
+  command("direction", "stage", "Automatic direction from here on: the speaker in focus, entrances and exits by side, a gentle camera. [direction off] turns it off, [direction camera=off] one part; on returns to the project's settings.", [
+    p("mode", onOff, {positional: 0, description: "on: the project's automatic direction; off: none of it."}),
+    p("focus", onOff, {labels: zh("聚焦"),
+      description: "The speaking character in focus, the others a little dimmer and smaller."}),
+    p("camera", onOff, {labels: zh("運鏡"),
+      description: "A new background settles in; the camera leans gently towards someone joining the scene."}),
+    p("motion", onOff, {labels: zh("進退場"),
+      description: "Characters slide in and out by the side they stand on; the others make room unhurried."}),
+  ], {requiresAnyOf: ["mode", "focus", "camera", "motion"], labels: zh("自動演出")}),
   command("move", "stage", "Moves, scales or turns a character on stage.", [
     p("character", {type: "character"}, {positional: 0, required: true}),
     p("position", position, {positional: 1, positionalOnly: true}),
@@ -764,4 +792,26 @@ export const storyTextTags: readonly StoryTextTagSchema[] = [
     description: "Once the whole line is shown, the story goes on without a click; with the lines it flows into, one rollback step."},
   {name: "extend", form: "[extend]", where: "start", inChoice: false,
     description: "The line goes on in the message on screen instead of replacing it; it keeps the speaker, so it names none."},
+];
+
+/** One option of a dialogue line, `@name[...]`; each applies to that line only. */
+export interface StoryLineOptionSchema {
+  readonly name: string;
+  readonly kind: StoryValueKind;
+  /** Written as a bare word (`@kei[smile left]`), never by name. */
+  readonly bare?: boolean;
+  readonly description: string;
+  readonly labels?: StoryLabels;
+}
+
+/** The options a dialogue line takes: `@kei[smile left voice=k042 act=nod]`. */
+export const storyLineOptions: readonly StoryLineOptionSchema[] = [
+  {name: "expression", kind: {type: "expression"}, bare: true, description: "Shows the speaker with this expression."},
+  {name: "position", kind: position, bare: true, description: "Shows the speaker at this position."},
+  {name: "voice", kind: asset("voice"), description: "Plays this voice with the line."},
+  {name: "act", kind: enumeration(...storyActorActions), description: "Plays a character action with the line."},
+  {name: "face", kind: {type: "expression"},
+    description: "The face the message window shows for this line (none hides it)."},
+  {name: "direction", kind: labelledEnumeration(["off", "關"]), labels: zh("自動演出"),
+    description: "off: the line leaves automatic direction as it is (the focus stays where it was)."},
 ];

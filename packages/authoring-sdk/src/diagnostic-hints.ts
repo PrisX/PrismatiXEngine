@@ -223,6 +223,11 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1422: "Delete the [id] line to keep the identity saves already use, or rerun prismatix ids --write --replace-ids",
   PXSTORY1423: "Give the line another name in its [id], or delete the [id] line",
   PXSTORY1424: "Fix the errors that keep the Story from lining up with its .pxids.json file, then rerun prismatix ids --write",
+  // Automatic direction.
+  PXSTORY1430: "[direction off] turns automatic direction off; [direction camera=off] only its camera",
+  PXSTORY1431: "Write [direction on] or [direction off]",
+  PXSTORY1432: "Write focus=, camera= or motion= with on or off: [direction camera=off]",
+  PXSTORY1433: "@name[direction=off] text keeps the focus where it is for that line",
 
   // The project build.
   PXBUILD1001: "Create the file, or fix its path in prismatix.json",

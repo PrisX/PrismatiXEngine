@@ -6,6 +6,9 @@ The guide is split by task:
   while it plays, and build a game to share.
 - [Story reference](story-reference.md): Story scripts, text, characters,
   sound, variables, scenes, importing drafts, layered portraits and motion.
+  A scene is directed for you out of the box ([automatic
+  direction](story-reference.md#automatic-direction)); turn it off or down
+  with one line.
 - [UI reference](ui-reference.md): TSX screens, Player actions and data,
   settings, save management, input, custom effects.
 - [UI animation and behaviour](ui-animation.md): screens that fade, slide and

@@ -943,14 +943,16 @@ compiles to exactly the `[image.hide]` operation.
   space on one side still stands where it should.
 - A character shown without a position is *arranged*: everyone arranged
   shares the stage evenly, in the order they came on, and slides aside
-  (0.3 s) when someone arrives or leaves. A character given a position stays
+  (0.45 s, eased at both ends; 0.3 s with automatic motion off) when someone
+  arrives or leaves. A character given a position stays
   there. `[arrange off]` stops this: characters shown without a position go to
   `center` and nobody moves for others; `[arrange on]` turns it back on. The
   setting holds from that line on, across scenes, and is saved.
 - Showing a visible character at another position moves it there (0.4 s).
   `[move name position]` moves with `duration=` (600 ms when left out) and
   `ease=` (`outCubic`; the names `[bg]` takes); `wait=true` holds the Story
-  until it arrives. A newcomer slides in a little as it fades in.
+  until it arrives. A newcomer comes in as [automatic
+  direction](#automatic-direction) has it.
 - `x=`/`y=` shift a character by that many pixels from its position, `z=`
   (−99 to 99, 0 when left out) puts it in front of characters with a lower
   `z`, and `flip=true` mirrors it to face the other way (`flip=false` turns it
@@ -960,6 +962,56 @@ compiles to exactly the `[image.hide]` operation.
   with the move from where it was. Skipping finishes moves at once.
 - Spellings from elsewhere are errors with the line to write:
   `[show kei centre]` is `PXSTORY1128` with the hint `[show kei center]`.
+
+### Automatic direction
+
+With no staging written, the Player directs a scene the way a commercial VN
+does. Everything is small, eased at both ends and finished at once while
+skipping:
+
+- **Focus.** While two or more characters stand on stage, the one speaking
+  is drawn as usual and the others a little dimmer (78%, a touch cool) and
+  1.5% smaller, changing over 0.3 s. It follows whoever speaks, also someone
+  who was not the last speaker; narration, or a voice from off stage, lights
+  everyone. A newcomer who is not speaking comes in already dimmed.
+- **Entrances and exits.** A character comes in from the side it stands on
+  (2% of the stage width over 0.5 s; at the centre it rises 1.2% of the
+  height) while it fades in, and drifts 1.5% towards the nearer edge as it
+  fades out. The others make room as described above.
+- **Camera.** A new background (with its own dissolve) settles in from 3.5%
+  closer over 2.6 s. When someone joins a scene already under way, the
+  camera leans 1.5% closer and 3% of the way towards them, holds, and
+  returns (4.4 s in all).
+- **Expressions** cross-fade without the character going see-through: the
+  old picture stays opaque under the new one until that is mostly in.
+
+```pxstory
+[direction off]
+[direction camera=off]
+[direction on]
+@白音[direction=off] （小聲）……。
+```
+
+| Write | 中文 | What it does |
+| --- | --- | --- |
+| `[direction off]` / `[direction on]` | 自動演出 關／開 | from this line on, across scenes, saved; `on` returns to the project's settings |
+| `focus=on\|off` | 聚焦 | the speaker in focus |
+| `camera=on\|off` | 運鏡 | the settle and the lean |
+| `motion=on\|off` | 進退場 | slides in and out, unhurried making room |
+| `@name[direction=off]` | 自動演出 關 | this line leaves the focus where it is |
+
+- Per project: `"player.direction": false` in `prismatix.json`'s `settings`
+  turns it all off, `{"camera": false}` a part; on when left out. Every Player,
+  the Preview Host and the Web Preview read it.
+- Explicit staging wins: a `[camera]` move (the lean eases out of its way and
+  waits until the camera is back at rest), a framed `[bg]` (no settle),
+  `transition=none` or another `transition=` style (no slide, no settle), an
+  offstage position (no slide).
+- The player's **reduced motion** setting keeps the focus but drops the
+  camera and the slides: characters only fade.
+- Saves and rollback keep `[direction]` and whom the focus is on; a loaded
+  save or a rolled-back line shows the focus and the camera settled. Mistakes
+  are `PXSTORY1430`–`PXSTORY1433`, with the line to write.
 
 Character actions move a visible character relative to where it stands and
 always return it to rest, so they never change its slot or saved placement:
@@ -2391,6 +2443,11 @@ outside them are build errors). A `rule` parameter lists the Player's
 built-in rule images in `builtins`, and a loop point has its own kind,
 `loopPoint`. Pass a project's extension commands to include them:
 `storyCommandSchema(commands)`. The result is plain JSON.
+
+Newer commands carry `labels` (`{"zh-TW": "自動演出"}`) on the command, on
+each argument and, for an `enum`, on its values, the terms an editor shows in
+Traditional Chinese. `storyLineOptions` describes the options of a dialogue
+line (`@kei[smile left voice=k042 act=nod direction=off]`) the same way.
 
 Author-defined commands (typed [macros](#typed-parameters-your-own-commands))
 are listed too with `storyCommandSchema(commands, {macros})`, where `macros`

@@ -83,6 +83,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   shown without one share the stage and make room automatically
   (`[arrange off|on]`). `z=`, `flip=`, and `[move name position]` with
   `duration=` and `ease=`.
+- Automatic direction, on unless a project says otherwise: the speaker in
+  focus and the others a little dimmer, entrances and exits by side, a new
+  background settling in and a gentle lean towards someone joining a scene,
+  expressions that cross-fade without turning see-through. `[direction
+  off|on]`, `focus=`, `camera=`, `motion=`, `@name[direction=off]` for one
+  line, `"player.direction"` per project; explicit staging and the reduced
+  motion setting take the automatic part away.
 - GPU stage with effects, camera motion, layered portraits and timelines
   (`.pxtimeline`; `.pxanim` files also play).
 - Saves and rollback keep moves in progress; a save made during a

@@ -79,6 +79,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   "bgm.queue.clear": ["[bgm.queue.clear {}]"], "bgm.next": ["[bgm.next {}]"],
   "bgm.pause": ["[bgm.pause {}]"], "bgm.resume": ["[bgm.resume {}]"],
   arrange: ["[arrange off {}]"],
+  direction: ["[direction off {}]"],
   "transition.default": ["[transition.default fade 1s {}]\n[bg Assets/bg/a.png]"],
   "bgm.stop": ["[bgm.stop {}]"],
   se: ["[se Assets/se/a.ogg channel=2 {}]"],

@@ -66,6 +66,7 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   transition: ["style", "duration", ...storyTransitionArguments, "wait", "effect"],
   "transition.default": ["style", "duration", ...storyTransitionArguments],
   arrange: ["mode"],
+  direction: ["mode", "focus", "camera", "motion"],
   // [show kei smile left]: the character, expression and position go by place only.
   show: ["asset", "x", "y", "scale", "rotate", "z", "flip", "transition", "duration", ...storyTransitionArguments],
   move: ["character", "x", "y", "scale", "rotate", "duration", "ease", "wait"],
@@ -2093,10 +2094,22 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       let voice: string | undefined;
       let act: string | undefined;
       let face: string | undefined;
+      let direction: string | undefined;
       let optionsValid = true;
       for (const option of node.options ?? []) {
         const value = stringValue(option);
         const slot = option.name ?? (characterPosition(value) === undefined ? "expression" : "position");
+        if (slot === "direction") {
+          // `@name[direction=off]`: this line leaves automatic direction as it is.
+          // (Twice is the parser's PXSTORY1016.)
+          if (value !== "off") {
+            diagnostics.push(withHint(error("PXSTORY1433",
+              `A line's direction= is off (the line leaves the focus where it is), not ${value ?? ""}`, option.span),
+              "@name[direction=off] text, or [direction off] before the lines"));
+            optionsValid = false;
+          } else direction = value;
+          continue;
+        }
         if (value === undefined || !["expression", "position", "voice", "act", "face"].includes(slot)) {
           diagnostics.push(error("PXSTORY1017", `Unknown speaker option: ${option.name ?? option.raw}`, option.span));
           optionsValid = false;
@@ -2171,7 +2184,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       emit(node, "dialogue", {speaker: localizedName ?? character?.displayName ?? node.name ?? "", character: literal ? "" : character?.id ?? node.name ?? "", text: spokenShown.text,
         ...spokenShown.args, ...(spoken.extend ? {extend: "true"} : {}),
         ...(resolvedVoice === undefined ? {} : {voice: resolvedVoice}),
-        ...(faceArgument === undefined ? {} : {face: faceArgument})}, node.text ?? "", sourceId);
+        ...(faceArgument === undefined ? {} : {face: faceArgument}),
+        ...(direction === undefined ? {} : {direction})}, node.text ?? "", sourceId);
       continue;
     }
     if (node.kind === "narration") {
@@ -2529,6 +2543,30 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         if (mode !== "on" && mode !== "off" || args.has("$1"))
           diagnostics.push(withHint(error("PXSTORY1263", "arrange must be on or off", node.span), "[arrange off]"));
         else emit(node, "timeline", {mode: "arrange", value: mode});
+        break;
+      }
+      case "direction": {
+        // [direction off], [direction camera=off]: automatic direction, from
+        // this line on (saved, across scenes); on returns to the project's.
+        const mode = named("mode") ?? positional(0);
+        const parts = (["focus", "camera", "motion"] as const).filter((part) => named(part) !== undefined);
+        const badPart = parts.find((part) => named(part) !== "on" && named(part) !== "off");
+        if (mode === undefined && parts.length === 0)
+          diagnostics.push(withHint(error("PXSTORY1430",
+            "[direction] needs on or off, or a part to set (focus=, camera=, motion=)", node.span),
+            "[direction off] turns automatic direction off; [direction camera=off] only its camera"));
+        else if ((mode !== undefined && mode !== "on" && mode !== "off") || args.has("$1")) {
+          const written = mode !== "on" && mode !== "off" ? mode : stringValue(args.get("$1"));
+          const meant = /^(?:true|yes|enable[d]?|1)$/iu.test(written ?? "") ? "on" : mode === "on" ? "on" : "off";
+          diagnostics.push(withHint(error("PXSTORY1431", `direction must be on or off, not ${written ?? ""}`,
+            node.span), storyLineWith("direction", node.arguments, {replace: {$0: meant},
+              drop: [...args.keys()].filter((key) => /^\$[1-9]/u.test(key))})));
+        }
+        else if (badPart !== undefined)
+          diagnostics.push(withHint(error("PXSTORY1432", `direction ${badPart}= is on or off, not ${named(badPart) ?? ""}`,
+            args.get(badPart)?.span ?? node.span), storyLineWith("direction", node.arguments, {set: {[badPart]: "off"}})));
+        else emit(node, "timeline", {mode: "direction", ...(mode === undefined ? {} : {value: mode}),
+          ...Object.fromEntries(parts.map((part) => [part, named(part) === "on" ? "true" : "false"]))});
         break;
       }
       case "credits": {
@@ -4030,6 +4068,6 @@ function playerDecodesAudio(reference: string): boolean {
   return dot <= reference.lastIndexOf("/") || playerAudioExtensions.includes(reference.slice(dot).toLowerCase());
 }
 
-const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
+const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
   "list.add", "list.remove", "list.clear", "table.set", "table.add", "table.remove", "table.clear", "for", "endfor",
   "local"];
