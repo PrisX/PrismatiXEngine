@@ -1701,11 +1701,14 @@ test("compileProject rejects unknown and unsupported-tier Story effects before p
   assert.ok(wrongTier.diagnostics.some((diagnostic) =>
     diagnostic.code === "PXBUILD1025"));
 
-  // The diagnostics point at the Story line, and a sepia tone names itself.
-  const located = compile("Opening.\n[tone sepia]\n[effect missing-effect]\n[end]\n");
+  // The diagnostics point at the Story line, and a gray tone names itself;
+  // the other looks draw on every tier.
+  const located = compile("Opening.\n[tone gray]\n[effect missing-effect]\n[end]\n");
   const tone = located.diagnostics.find((diagnostic) => diagnostic.code === "PXBUILD1025");
   assert.equal(tone?.span?.start.line, 2, JSON.stringify(located.diagnostics));
-  assert.match(tone?.message ?? "", /tone sepia/u);
+  assert.match(tone?.message ?? "", /tone gray/u);
+  const looks = compile("[tone sepia]\n[tone memory]\n[tone evening 1s]\n[tone color=#ff9966 amount=0.5]\n[tone none]\n[end]\n");
+  assert.equal(looks.valid, true, JSON.stringify(looks.diagnostics));
   const missing = located.diagnostics.find((diagnostic) => diagnostic.code === "PXBUILD1024");
   assert.equal(missing?.span?.start.line, 3);
   assert.match(missing?.message ?? "", /missing-effect/u);

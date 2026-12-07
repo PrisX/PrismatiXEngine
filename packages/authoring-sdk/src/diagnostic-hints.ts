@@ -59,7 +59,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1139: "Write target=stage or target=window",
   PXSTORY1140: "Write a volume from 0 to 100: volume=80",
   PXSTORY1141: "[flash color=#FFFFFF alpha=0.8 duration=200ms]",
-  PXSTORY1142: "Write [tone gray], [tone sepia] or [tone none]",
+  PXSTORY1142: "Write [tone evening], [tone night], [tone sepia], [tone memory], [tone gray], [tone none] or [tone color=#FFB070]",
   PXSTORY1144: "Give the chapter a title: [chapter 第一章]",
   PXSTORY1145: "transition=auto is for [show] and [face]; elsewhere name a transition: transition=dissolve",
   PXSTORY1146: "Write a fade such as fade=2s; voice and se without channel= cannot fade",
@@ -228,6 +228,15 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1431: "Write [direction on] or [direction off]",
   PXSTORY1432: "Write focus=, camera= or motion= with on or off: [direction camera=off]",
   PXSTORY1433: "@name[direction=off] text keeps the focus where it is for that line",
+  // Stage dressing.
+  PXSTORY1434: "[particles snow], [particles rain], [particles petals], [particles dust], [particles embers] or [particles none]",
+  PXSTORY1435: "[particles snow amount=heavy wind=-1 layer=back]",
+  PXSTORY1436: "[tone evening amount=0.6], or [tone color=#FFB070] for a colour of your own",
+  PXSTORY1437: "[mask vignette], [mask memory], [mask scope], [mask keyhole], [mask image=heart] or [mask none]",
+  PXSTORY1438: "[letterbox on size=0.12], [curtain on], then off to lift them",
+  PXSTORY1439: "[caption 三年前 · 東京], [caption 歌詞 style=subtitle at=bottom] or [caption none]",
+  PXSTORY1440: "Write a time of at most 60s: duration=1s",
+  PXSTORY1441: "Write a colour as #RRGGBB: color=#000000",
 
   // The project build.
   PXBUILD1001: "Create the file, or fix its path in prismatix.json",

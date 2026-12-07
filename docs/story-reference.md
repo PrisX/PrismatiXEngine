@@ -324,7 +324,8 @@ see [save migration anchors](shipping.md#save-migration-anchors), including the 
 
 `duration=` is how long a command takes, on every command that takes time:
 `[bg]`, `[image]`, `[transition]`, `[move]`, `[camera]`, `[effect]`, `[flash]`,
-`[shake]`, `[wait]`, `[credits]`, `[act]`, `[hud]` and the fade-out of `[bgm.stop]`,
+`[shake]`, `[wait]`, `[credits]`, `[act]`, `[hud]`, the [stage
+dressing](#stage-dressing) commands and the fade-out of `[bgm.stop]`,
 `[ambience.stop]` and `[se.stop]`. `time=` (as KAG writes it) and `fade=` on
 a stop are `PXSTORY1017`, whose hint is the line with `duration=`.
 Starting music or sound fades in with `fade=`, since its `duration` would
@@ -1012,6 +1013,69 @@ skipping:
 - Saves and rollback keep `[direction]` and whom the focus is on; a loaded
   save or a rolled-back line shows the focus and the camera settled. Mistakes
   are `PXSTORY1430`–`PXSTORY1433`, with the line to write.
+
+### Stage dressing
+
+One line each, with tasteful defaults; each fades in and out eased,
+finishes at once while skipping, is saved by what it is going to (a loaded
+save or a rolled-back line shows it settled) and draws with the 2D renderer
+alone, so it looks the same on every graphics tier and in the Web Player
+(only `[tone gray]` needs `graphicsTier: "gpu-effects"`). A worked example
+on the Starter's art is [docs/examples/stage-direction.pxstory](examples/stage-direction.pxstory).
+
+```pxstory
+[particles snow]
+[particles rain amount=heavy wind=-1 layer=back]
+[particles none]
+[tone evening]
+[tone color=#FFB070 amount=0.5 2s]
+[tone none]
+[mask vignette]
+[mask image=heart]
+[mask none]
+[letterbox on]
+[curtain on color=#FFFFFF]
+[caption 三年前 · 東京]
+[caption 遠い日の歌 style=subtitle]
+[caption none]
+```
+
+| Write | 中文 | Values (default first) | Takes |
+| --- | --- | --- | --- |
+| `[particles kind]` | 粒子 | `snow` 雪, `rain` 雨, `petals` 花瓣, `dust` 塵埃, `embers` 火星, `none` 無 | `amount=` 數量 `normal` 適中 / `light` 稀疏 / `heavy` 濃密; `wind=` 風 −3…3 (0); `layer=` 層 `front` 角色前 / `back` 角色後; `duration=` (1s; 1.5s for `none`) |
+| `[tone look]` | 色調 | `evening` 黃昏, `night` 夜晚, `sepia` 懷舊, `memory` 回憶, `gray` 灰階, `none` 無 | `color=` 顏色 instead of a look; `amount=` 強度 0…1 (1); `duration=` (800ms) |
+| `[mask shape]` | 遮罩 | `vignette` 暗角, `memory` 回憶, `scope` 望遠鏡, `keyhole` 鑰匙孔, `none` 無 | `image=` 圖片 instead of a shape; `amount=` 強度 0…1 (1); `duration=` (800ms) |
+| `[letterbox on\|off]` | 遮幅 | | `size=` 高度, each bar, 0…0.4 of the screen (0.12); `color=` (black); `duration=` (800ms) |
+| `[curtain on\|off]` | 布幕 | | `color=` (black); `duration=` (1s) |
+| `[caption words]` | 字幕 | `none` clears it | `style=` 樣式 `place` 地點時間 / `subtitle` 字幕; `at=` 位置 `top-left`…`bottom-right` (top-left for a card, top for a subtitle: captions stand under the message window, so `bottom` is for a hidden window); `duration=` how long it stays (4s for a card; a subtitle stays until the next caption) |
+
+- **Particles** are the Player's own sprites (a soft flake, a rain streak, a
+  petal, a glow), in depth: nearer ones are bigger, faster and brighter. A
+  field starts already full and fades in. One field per layer: `front` is in
+  front of the characters, `back` behind them and in front of the
+  background. Caps at `heavy`: rain 828, snow 810, petals 297, embers 198,
+  dust 108 particles per layer (about half at `normal`), one draw call per
+  layer, worked out from a seed, so a replay, a save and a rollback show the
+  same flakes.
+- **Tone** multiplies the Stage by a colour and adds a little light: evening
+  is warm, night dark and cool, memory pale with lifted blacks. Where the
+  game has `graphicsTier: "gpu-effects"`, `sepia` and `memory` also
+  desaturate; elsewhere they keep the picture's colours under their tint.
+  `gray` desaturates only, so it needs that tier (`PXBUILD1025`).
+- **Masks** draw over the Stage and particles, under captions and the
+  message window: `vignette` darkens the edges (most at the corners),
+  `memory` washes them out white, `scope` and `keyhole` cover all but their
+  shape. `image=` is your own picture: its dark parts cover, its white parts
+  show the Stage.
+- **Letterbox** bars and the **curtain** cover the Stage; captions and the
+  message window stay above them, so `[curtain on]` then a caption or
+  narration is text on a black screen.
+- A **caption** card rises a little into place with a thin rule under it and
+  leaves by itself; a subtitle sits on a soft band. Its words are Story text:
+  a translated Story translates them.
+- Mistakes are `PXSTORY1142` and `PXSTORY1434`–`PXSTORY1441`, each with the
+  line to write (`[particles sakura]` hints `[particles petals]`,
+  `[mask off]` hints `[mask none]`).
 
 Character actions move a visible character relative to where it stands and
 always return it to rest, so they never change its slot or saved placement:

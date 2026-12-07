@@ -225,3 +225,22 @@ export function storyTransitionIr(spec: StoryTransitionSpec,
     ...(reverse === undefined || reverse === "false" ? {} : {reverse: "true"}),
   };
 }
+
+// Stage dressing: the names [tone], [particles], [mask] and [caption] take.
+
+/** [tone] looks; `none` clears, `color=` makes a tone of the author's own. */
+export const storyToneLooks: readonly string[] = ["evening", "night", "sepia", "memory", "gray", "none"];
+/** [particles] kinds (the Player's built-in weather); `none` clears. */
+export const storyParticleKinds: readonly string[] = ["snow", "rain", "petals", "dust", "embers"];
+/** Words from elsewhere for a kind, as the hint suggests them. */
+export const storyParticleSynonyms: Readonly<Record<string, string>> = {
+  sakura: "petals", blossom: "petals", blossoms: "petals", cherry: "petals", leaves: "petals",
+  sparks: "embers", fire: "embers", ash: "embers", motes: "dust", light: "dust", drizzle: "rain",
+};
+/** [particles] amount= words and what each multiplies the field by. */
+export const storyParticleAmounts: Readonly<Record<string, number>> = {light: 0.5, normal: 1, heavy: 1.8};
+/** [mask] shapes; an image= mask is a picture of the author's own. */
+export const storyMaskKinds: readonly string[] = ["vignette", "memory", "scope", "keyhole"];
+/** Where a [caption] stands. */
+export const storyCaptionPlaces: readonly string[] =
+  ["top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right"];

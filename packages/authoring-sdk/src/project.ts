@@ -332,10 +332,11 @@ const builtInScreenEffects = new Set([
   "color-grade",
 ]);
 const gpuOnlyScreenEffects = new Set(["blur", "vignette", "color-grade"]);
-// `[tone gray|sepia]` grades through the GPU compositor; `[tone none]` only clears it.
+// `[tone gray]` desaturates through the GPU compositor; every other look is
+// drawn on any tier (sepia and memory desaturate too where the compositor is).
 function needsGpuEffects(operation: {readonly arguments: Readonly<Record<string, string>>}, preset: string): boolean {
   return gpuOnlyScreenEffects.has(preset) ||
-    (preset === "tone" && operation.arguments.mode !== "none");
+    (preset === "tone" && operation.arguments.mode === "gray");
 }
 
 function validateStoryEffects(
@@ -444,7 +445,9 @@ function validateStoryEffects(
         ...span,
         documentId: runtimeIr.documentId,
         sourceId: operation.sourceId,
-        hint: "Set project.graphicsTier to gpu-effects or select a basic-tier effect.",
+        hint: preset === "tone"
+          ? "Set project.graphicsTier to gpu-effects, or use [tone memory] or [tone sepia], which every tier draws"
+          : "Set project.graphicsTier to gpu-effects or select a basic-tier effect.",
       });
     }
   }

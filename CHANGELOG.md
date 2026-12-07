@@ -90,6 +90,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   off|on]`, `focus=`, `camera=`, `motion=`, `@name[direction=off]` for one
   line, `"player.direction"` per project; explicit staging and the reduced
   motion setting take the automatic part away.
+- Stage dressing in one line each, the same on every graphics tier and on
+  the web: `[particles snow|rain|petals|dust|embers]`, `[tone evening|night|
+  sepia|memory|gray]` or `color=`, `[mask vignette|memory|scope|keyhole]` or
+  `image=`, `[letterbox on]`, `[curtain on]`, and `[caption]` place cards and
+  subtitles; saved, kept by rollback and finished at once while skipping.
 - GPU stage with effects, camera motion, layered portraits and timelines
   (`.pxtimeline`; `.pxanim` files also play).
 - Saves and rollback keep moves in progress; a save made during a

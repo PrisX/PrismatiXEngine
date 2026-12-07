@@ -1,0 +1,59 @@
+; Automatic direction and stage dressing, on the Starter's characters and
+; background (Samples/Starter). Every line below is one command; nothing
+; else is staged: who is in focus, how characters come in and leave and the
+; camera's settle and lean are the Player's automatic direction.
+*start
+[bg street]
+[tone evening]
+[particles petals]
+[caption 三年前 · 東京]
+[show shirone normal left]
+@白音 你好，我是白音。歡迎你來。
+[show koharu normal right]
+@小春 我、我是小春……
+@白音 花瓣好多呢。
+@小春[direction=off] （……她沒在聽。）
+
+; Night falls; the rain comes in behind the characters, in front of the street.
+[tone night 2s]
+[particles none]
+[particles rain amount=heavy wind=-0.5 layer=back]
+@白音 下雨了。回去吧。
+[hide koharu]
+@白音 ……
+
+; A memory: paler, its edges washed out, letterbox bars like a film.
+[particles none]
+[letterbox on]
+[tone memory]
+[mask memory]
+[caption 遠い日の歌 style=subtitle]
+那是很久以前的事了。
+[caption none]
+[mask none]
+[letterbox off]
+
+; Through binoculars, then a keyhole, then a vignette over embers.
+[tone none]
+[mask scope]
+@白音 看得見嗎？
+[mask keyhole]
+@白音 從鑰匙孔看……
+[mask vignette]
+[particles embers]
+@白音 好熱。
+
+; Time passes on a black screen; snow is falling when it lifts.
+[particles none]
+[mask none]
+[curtain on]
+[caption 一年後 at=center]
+……
+[particles snow]
+[curtain off 2s]
+[show koharu normal right]
+@小春 下雪了！
+[direction off]
+@白音 這一句沒有自動演出。
+[direction on]
+[end]

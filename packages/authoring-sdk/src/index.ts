@@ -45,7 +45,8 @@ export * from "./audio-loop-points.js";
 export * from "./story-stage-placement.js";
 export {isStoryTransitionStyle, readStoryTransition, storyDurationMs,
   storyPositionCode, storyPositionFractions, storyPositionSuggestion, storyTransitionArguments, storyTransitionIr,
-  storyTransitionSuggestion,
+  storyTransitionSuggestion, storyToneLooks, storyParticleKinds, storyParticleAmounts, storyMaskKinds,
+  storyCaptionPlaces,
   type StoryCharacterPosition, type StoryTransitionEdit, type StoryTransitionProblem, type StoryTransitionSpec,
   type StoryTransitionStyle} from "./story-staging.js";
 export {storyLineWith, storyWordText, type StoryLineEdit} from "./story-line-hint.js";

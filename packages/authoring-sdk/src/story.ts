@@ -22,7 +22,8 @@ import {choiceBodyBlocks, choiceBodyLabel, choiceBodySourceId, choiceEndLabel, c
 import {calculationArgument, leftoverDiagnostic, splitTopLevelCommas} from "./story-collection-args.js";
 import {isStoryTransitionProblem, readStoryTransition, storyBuiltinRules, storyCharacterPositions,
   storyDurationMs, storyPositionCode, storyPositionSuggestion, storyTransitionArguments,
-  storyTransitionIr, type StoryTransitionEdit} from "./story-staging.js";
+  storyTransitionIr, type StoryTransitionEdit, storyToneLooks, storyParticleKinds, storyParticleSynonyms,
+  storyParticleAmounts, storyMaskKinds, storyCaptionPlaces} from "./story-staging.js";
 import {storyLineWith} from "./story-line-hint.js";
 import {isStoryMusicProblem, storyLoopPointsProblem, storyMusicTracks} from "./story-music.js";
 import {mergeStoryVariables, storyVariableDeclaration,
@@ -50,6 +51,11 @@ const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const audioDurationPattern = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:ms|s)?$/u;
 const positiveNumberPattern = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
 const signedNumberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u;
+const hexColorPattern = /^#?[0-9a-fA-F]{6}$/u;
+/** A number from 0 to 1 (an amount). */
+function unitNumber(value: string): boolean {
+  return positiveNumberPattern.test(value) && Number(value) <= 1;
+}
 // Built-in command parameters are closed. `set` accepts a variable name as a
 // key, `if` is an expression, and extension commands have their own contract.
 const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
@@ -98,7 +104,13 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   auto: ["mode", "speed", "wait", "lock"], "skip.stop": [], "skip.disable": [], "skip.enable": [],
   unlock: ["kind", "id"],
   effect: ["value", "duration"], shake: ["duration", "amplitude", "target", "dir", "count"],
-  flash: ["color", "alpha", "duration", "loop"], tone: ["mode"],
+  flash: ["color", "alpha", "duration", "loop"], tone: ["mode", "color", "amount", "duration"],
+  // Stage dressing.
+  particles: ["kind", "amount", "wind", "layer", "duration"],
+  mask: ["kind", "image", "amount", "duration"],
+  letterbox: ["mode", "size", "color", "duration"],
+  curtain: ["mode", "color", "duration"],
+  caption: ["text", "style", "at", "duration"],
   camera: ["value", "x", "y", "zoom", "duration", "ease", "wait"],
   else: [], endif: [], endwhile: [], break: [], continue: [],
   // Lists and tables ([list.add 所持品 "薬草"], [table.add 回数 会話 1], [for x in list]).
@@ -1290,6 +1302,19 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     span = node.span): void => {
     resourceDependencies.add(source);
     if (!resourceLocations.has(source)) resourceLocations.set(source, span);
+  };
+  // A stage dressing's fade (or how long a caption stays): a time of at most a minute.
+  const dressingDuration = (node: StoryNode, duration: string | undefined): boolean => {
+    if (duration === undefined) return true;
+    if (validAudioDuration(duration) && (durationMilliseconds(duration) ?? Infinity) <= 60_000) return true;
+    // Written by name, or in place: the hint mends it where it is.
+    const written = argumentMap(node);
+    const place = written.has("duration") ? undefined
+      : [...written.entries()].find(([key, argument]) => key.startsWith("$") && stringValue(argument) === duration)?.[0];
+    diagnostics.push(withHint(error("PXSTORY1440", `[${node.name}] duration must be a time of at most 60s, not ${duration}`,
+      written.get(place ?? "duration")?.span ?? node.span), storyLineWith(node.name!, node.arguments,
+        place === undefined ? {set: {duration: "1s"}} : {replace: {[place]: "1s"}})));
+    return false;
   };
   const authoredSourceIds = new Set<string>();
   let pendingAuthoredSourceId: string | undefined;
@@ -3914,11 +3939,141 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "tone": {
-        // A whole-screen tone (Artemis colortone), lowered to the effect operation.
+        // A whole-screen tone (Artemis colortone), lowered to the effect
+        // operation: a look, or a colour of the author's own (color=).
         const mode = named("mode") ?? positional(0);
-        if (mode !== "gray" && mode !== "sepia" && mode !== "none")
-          diagnostics.push(error("PXSTORY1142", "tone mode must be gray, sepia or none", node.span));
-        else emit(node, "effect", {value: "tone", mode});
+        const color = named("color");
+        const amount = named("amount");
+        const duration = named("duration") ?? (mode === undefined ? positional(0) : positional(1));
+        if (mode === undefined && color === undefined)
+          diagnostics.push(withHint(error("PXSTORY1142", "[tone] needs a look or a colour", node.span),
+            "[tone evening], [tone night] or [tone color=#FFB070]"));
+        else if (mode !== undefined && !storyToneLooks.includes(mode)) {
+          const meant = mode === "off" || mode === "clear" ? "none" : closestName(mode, storyToneLooks, 3);
+          diagnostics.push(withHint(error("PXSTORY1142", `tone is ${storyToneLooks.join(", ")}, not ${mode}`, node.span),
+            meant === undefined ? `[tone evening], or [tone color=#FFB070] for a colour of your own`
+              : storyLineWith("tone", node.arguments, {replace: {$0: meant}})));
+        } else if (color !== undefined && (mode !== undefined || !hexColorPattern.test(color)))
+          diagnostics.push(withHint(error("PXSTORY1436", mode !== undefined
+            ? `tone ${mode} has its own colour; color= is for a tone of your own` : "tone color must be #RRGGBB", node.span),
+            mode !== undefined ? `[tone ${mode}], or [tone color=${color}]` : "[tone color=#FFB070]"));
+        else if (amount !== undefined && !unitNumber(amount))
+          diagnostics.push(withHint(error("PXSTORY1436", "tone amount is from 0 to 1", args.get("amount")?.span ?? node.span),
+            storyLineWith("tone", node.arguments, {set: {amount: "0.5"}})));
+        else if (!dressingDuration(node, duration)) break;
+        else emit(node, "effect", {value: "tone", ...(mode === undefined ? {} : {mode}),
+          ...(color === undefined ? {} : {color: color.replace(/^#/u, "")}),
+          ...(amount === undefined ? {} : {amount}), ...(duration === undefined ? {} : {duration})});
+        break;
+      }
+      case "particles": {
+        // [particles snow amount=heavy wind=-1 layer=back]; [particles none].
+        const kind = named("kind") ?? positional(0);
+        const amount = named("amount");
+        const wind = named("wind");
+        const layer = named("layer");
+        const duration = named("duration") ?? positional(1);
+        const kinds = [...storyParticleKinds, "none"];
+        if (kind === undefined || !kinds.includes(kind)) {
+          const meant = kind === undefined ? undefined : kind === "off" || kind === "stop" ? "none"
+            : storyParticleSynonyms[kind] ?? closestName(kind, kinds, 3);
+          diagnostics.push(withHint(error("PXSTORY1434", kind === undefined ? "[particles] needs what falls or floats"
+            : `particles are ${kinds.join(", ")}, not ${kind}`, node.span),
+            meant === undefined ? "[particles snow], [particles rain] or [particles none]"
+              : storyLineWith("particles", node.arguments, {replace: {$0: meant}})));
+        } else if (amount !== undefined && !(amount in storyParticleAmounts))
+          diagnostics.push(withHint(error("PXSTORY1435", `particles amount is light, normal or heavy, not ${amount}`,
+            args.get("amount")?.span ?? node.span), storyLineWith("particles", node.arguments, {set: {amount: "heavy"}})));
+        else if (wind !== undefined && (!signedNumberPattern.test(wind) || Math.abs(Number(wind)) > 3))
+          diagnostics.push(withHint(error("PXSTORY1435", "particles wind is a number from -3 (to the left) to 3 (to the right)",
+            args.get("wind")?.span ?? node.span), storyLineWith("particles", node.arguments, {set: {wind: "1"}})));
+        else if (layer !== undefined && layer !== "front" && layer !== "back")
+          diagnostics.push(withHint(error("PXSTORY1435", `particles layer is front (before the characters) or back, not ${layer}`,
+            args.get("layer")?.span ?? node.span), storyLineWith("particles", node.arguments, {set: {layer: "back"}})));
+        else if (kind === "none" && (amount !== undefined || wind !== undefined))
+          diagnostics.push(withHint(error("PXSTORY1435", "[particles none] takes only layer= and duration=", node.span),
+            "[particles none]"));
+        else if (dressingDuration(node, duration)) emit(node, "timeline", {mode: "particles", value: kind,
+          ...(amount === undefined ? {} : {amount: String(storyParticleAmounts[amount])}),
+          ...(wind === undefined ? {} : {wind}), ...(layer === undefined ? {} : {layer}),
+          ...(duration === undefined ? {} : {duration})});
+        break;
+      }
+      case "mask": {
+        // [mask vignette]; [mask image=keyhole_mask]; [mask none].
+        const written = named("kind") ?? positional(0);
+        const image = named("image");
+        const amount = named("amount");
+        const duration = named("duration") ?? positional(written === undefined ? 0 : 1);
+        const kinds = [...storyMaskKinds, "none"];
+        if (written === undefined && image === undefined)
+          diagnostics.push(withHint(error("PXSTORY1437", "[mask] needs a shape or an image", node.span),
+            "[mask vignette], [mask scope] or [mask image=mask_heart]"));
+        else if (written !== undefined && (!kinds.includes(written) || image !== undefined)) {
+          const meant = written === "off" ? "none" : closestName(written, kinds, 3);
+          diagnostics.push(withHint(error("PXSTORY1437", image !== undefined
+            ? `a mask is a shape (${storyMaskKinds.join(", ")}) or an image=, not both`
+            : `mask is ${kinds.join(", ")} or image=, not ${written}`, node.span),
+            image !== undefined ? `[mask image=${image}]` : meant === undefined ? "[mask vignette]"
+              : storyLineWith("mask", node.arguments, {replace: {$0: meant}})));
+        } else if (amount !== undefined && !unitNumber(amount))
+          diagnostics.push(withHint(error("PXSTORY1437", "mask amount is from 0 to 1", args.get("amount")?.span ?? node.span),
+            storyLineWith("mask", node.arguments, {set: {amount: "0.6"}})));
+        else if (dressingDuration(node, duration)) {
+          const resolved = image === undefined ? undefined : resolveResource(node, image, "bg");
+          if (image === undefined || resolved !== undefined) emit(node, "timeline", {mode: "mask",
+            value: written ?? "image", ...(resolved === undefined ? {} : {image: resolved}),
+            ...(amount === undefined ? {} : {amount}), ...(duration === undefined ? {} : {duration})});
+        }
+        break;
+      }
+      case "letterbox":
+      case "curtain": {
+        // [letterbox on size=0.1]; [curtain on color=#FFFFFF 2s]; ... off.
+        const mode = named("mode") ?? positional(0);
+        const size = node.name === "letterbox" ? named("size") : undefined;
+        const color = named("color");
+        const duration = named("duration") ?? positional(1);
+        if (mode !== "on" && mode !== "off") {
+          const meant = mode === undefined ? "on" : /^(?:none|false|no|hide|out)$/iu.test(mode) ? "off" : "on";
+          diagnostics.push(withHint(error("PXSTORY1438", `${node.name} is on or off${mode === undefined ? "" : `, not ${mode}`}`,
+            node.span), mode === undefined ? `[${node.name} on]` : storyLineWith(node.name, node.arguments, {replace: {$0: meant}})));
+        } else if (size !== undefined && (!positiveNumberPattern.test(size) || Number(size) > 0.4))
+          diagnostics.push(withHint(error("PXSTORY1438", "letterbox size is each bar's height, a fraction of the screen from 0 to 0.4",
+            args.get("size")?.span ?? node.span), storyLineWith("letterbox", node.arguments, {set: {size: "0.12"}})));
+        else if (color !== undefined && !hexColorPattern.test(color))
+          diagnostics.push(withHint(error("PXSTORY1441", `${node.name} color must be #RRGGBB`, args.get("color")?.span ?? node.span),
+            storyLineWith(node.name, node.arguments, {set: {color: "#000000"}})));
+        else if (dressingDuration(node, duration)) emit(node, "timeline", {mode: node.name, value: mode,
+          ...(size === undefined ? {} : {size}), ...(color === undefined ? {} : {color: color.replace(/^#/u, "")}),
+          ...(duration === undefined ? {} : {duration})});
+        break;
+      }
+      case "caption": {
+        // [caption 三年前 · 東京]: a place or time card; style=subtitle for
+        // song or voice subtitles; [caption none] clears it.
+        const words: string[] = [];
+        for (let index = 0; positional(index) !== undefined; index += 1) words.push(positional(index)!);
+        const text = named("text") ?? (words.length > 0 ? words.join(" ") : undefined);
+        const style = named("style");
+        const at = named("at");
+        const duration = named("duration");
+        if (text === undefined || text.length === 0)
+          diagnostics.push(withHint(error("PXSTORY1439", "[caption] needs its words", node.span),
+            "[caption 三年前 · 東京], or [caption none] to clear it"));
+        else if (style !== undefined && style !== "place" && style !== "subtitle")
+          diagnostics.push(withHint(error("PXSTORY1439", `caption style is place or subtitle, not ${style}`,
+            args.get("style")?.span ?? node.span), storyLineWith("caption", node.arguments, {set: {style: "subtitle"}})));
+        else if (at !== undefined && !storyCaptionPlaces.includes(at))
+          diagnostics.push(withHint(error("PXSTORY1439", `caption at= is ${storyCaptionPlaces.join(", ")}, not ${at}`,
+            args.get("at")?.span ?? node.span), storyLineWith("caption", node.arguments,
+              {set: {at: closestName(at, storyCaptionPlaces, 4) ?? "top"}})));
+        else if (text === "none" && (style !== undefined || at !== undefined || duration !== undefined))
+          diagnostics.push(withHint(error("PXSTORY1439", "[caption none] takes nothing else", node.span), "[caption none]"));
+        else if (dressingDuration(node, duration))
+          emit(node, "timeline", {mode: "caption", ...(text === "none" ? {} : {text}),
+            ...(style === undefined ? {} : {style}), ...(at === undefined ? {} : {at}),
+            ...(duration === undefined ? {} : {hold: duration})});
         break;
       }
       case "flash": {
@@ -4068,6 +4223,6 @@ function playerDecodesAudio(reference: string): boolean {
   return dot <= reference.lastIndexOf("/") || playerAudioExtensions.includes(reference.slice(dot).toLowerCase());
 }
 
-const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
+const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "particles", "mask", "letterbox", "curtain", "caption", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
   "list.add", "list.remove", "list.clear", "table.set", "table.add", "table.remove", "table.clear", "for", "endfor",
   "local"];

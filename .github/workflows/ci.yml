@@ -755,6 +755,21 @@ jobs:
           PRISMATIX_WEB_TEST_STORY: "1"
           PRISMATIX_WEB_TEST_SAVES: "1"
         run: node scripts/test-web-player-browser.mjs out/ci/web-starter/dist/web-webgl2 "$(command -v google-chrome)"
+      - name: Stage direction example in the WebGL2 Web Player
+        # docs/examples/stage-direction.pxstory on the Starter's art: weather,
+        # tone, captions and automatic direction play, save and load on the web.
+        env:
+          PRISMATIX_WEB_TEST_STORY: "1"
+          PRISMATIX_WEB_TEST_FIRST_LINE: "歡迎你來"
+        run: |
+          node scripts/stage-starter-sample.mjs out/ci/web-dressing
+          cp docs/examples/stage-direction.pxstory out/ci/web-dressing/Story/main.pxstory
+          rm -f out/ci/web-dressing/Story/main.pxstory.pxids.json
+          node packages/cli/dist/src/cli.js ids out/ci/web-dressing --write
+          node packages/cli/dist/src/cli.js pack out/ci/web-dressing --target web \
+            --web-renderer webgl2 --web-player out/ci/web-player \
+            --runtime out/ci/runtime-linux --output out/ci/web-starter/dist/web-dressing
+          node scripts/test-web-player-browser.mjs out/ci/web-starter/dist/web-dressing "$(command -v google-chrome)"
       - name: WebGPU export in headless Chrome (best-effort, SwiftShader)
         continue-on-error: true
         env:

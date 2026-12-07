@@ -113,7 +113,12 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
     "[transition wipe 1s rule=iris softness=0.2 reverse=true {}]", "[transition wipe 1s rule=Assets/rule/a.png {}]"],
   shake: ["[shake 300ms dir=h {}]"],
   flash: ["[flash {}]"],
-  tone: ["[tone gray {}]"],
+  tone: ["[tone gray {}]", "[tone color=#ff9966 {}]"],
+  particles: ["[particles snow {}]"],
+  mask: ["[mask vignette {}]", "[mask image=Assets/bg/a.png {}]"],
+  letterbox: ["[letterbox on {}]"],
+  curtain: ["[curtain on {}]"],
+  caption: ["[caption Tokyo {}]"],
   effect: ["[effect fade {}]"],
   motion: ["[motion Assets/a.pxmotion {}]"],
   "motion.stop": ["[motion.stop {}]"],
@@ -165,6 +170,9 @@ const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
   "table.set": ["name", "key", "value"], "table.add": ["name", "key", "amount"],
   "table.remove": ["name", "key"], "table.clear": ["name"], for: ["loop"], local: ["type"],
   return: ["value"],
+  // Written by place: the kind, the words, the look.
+  particles: ["kind"], mask: ["kind", "image"], caption: ["text"], tone: ["mode", "color"],
+  letterbox: ["mode"], curtain: ["mode"],
 };
 
 // [face] needs a layered portrait character (as in story-face.test.ts).
