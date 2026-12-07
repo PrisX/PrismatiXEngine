@@ -33,10 +33,24 @@ export function packTarballName(name: string, version: string): string {
   return `${name.replace(/^@/u, "").replace("/", "-")}-${version}.tgz`;
 }
 
+/**
+ * What a package source reports as `add` finds and fetches a package, for
+ * the structured --json progress records (commands/add.ts): which source was
+ * chosen (with the tarball's size when it is known), then each chunk of a
+ * download the CLI makes itself.
+ */
+export type PackageSourceEvent =
+  | {readonly kind: "source"; readonly source: "local" | "registry" | "release"; readonly location: string;
+    readonly totalBytes?: number}
+  | {readonly kind: "download"; readonly source: "registry" | "release"; readonly location: string;
+    readonly receivedBytes: number; readonly totalBytes?: number; readonly done: boolean};
+
 export interface PackageSourceOptions {
   readonly environment?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
   readonly onProgress?: (message: string) => void;
+  /** Structured counterpart of onProgress: the chosen source and download progress. */
+  readonly onEvent?: (event: PackageSourceEvent) => void;
   /** The project being added to: its .npmrc may name the registry (packageRegistryUrl). */
   readonly projectRoot?: string;
 }
@@ -208,6 +222,14 @@ export async function registryEntry(name: string, version: string, options: Pack
   return {registry, tarball: metadata.dist.tarball, ...(integrity === undefined ? {} : {integrity}), ...(shasum === undefined ? {} : {shasum})};
 }
 
+/** A response's Content-Length, when it states a plain byte count. */
+export function contentLength(response: Response): number | undefined {
+  const value = response.headers.get("content-length");
+  if (value === null || !/^\d+$/u.test(value.trim())) return undefined;
+  const bytes = Number(value.trim());
+  return Number.isSafeInteger(bytes) ? bytes : undefined;
+}
+
 function reason(error: unknown): string {
   const cause = error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : "";
   return `${error instanceof Error ? error.message : String(error)}${cause}`;
@@ -238,13 +260,14 @@ export async function releaseTarball(name: string, version: string, folder: stri
   const file = packTarballName(name, version);
   const where = releaseLocation(version, environment);
   const release = `the release v${version} of ${releaseRepository} (${where.shown})`;
-  const open = async (entry: string, limit: number): Promise<Readable | PackageNotThere> => {
+  interface Opened { readonly stream: Readable; readonly location: string; readonly totalBytes?: number }
+  const open = async (entry: string, limit: number): Promise<Opened | PackageNotThere> => {
     if (where.folder !== undefined) {
       const path = join(where.folder, entry);
       const info = await stat(path).catch(() => undefined);
       if (!info?.isFile()) return new PackageNotThere(`${release} has no ${entry}`);
       if (info.size > limit) throw new Error(`${path} is larger than ${limit} bytes`);
-      return Readable.from(await readFile(path));
+      return {stream: Readable.from(await readFile(path)), location: path, totalBytes: info.size};
     }
     const url = new URL(entry, where.url);
     let response: Response;
@@ -256,13 +279,15 @@ export async function releaseTarball(name: string, version: string, folder: stri
     if (response.status === 404) return new PackageNotThere(`${release} has no ${entry}`);
     if (!response.ok || response.body === null)
       return new PackageNotThere(`${url.href} answered ${response.status} ${response.statusText}`);
-    return Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>);
+    const totalBytes = contentLength(response);
+    return {stream: Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>),
+      location: url.href, ...(totalBytes === undefined ? {} : {totalBytes})};
   };
   options.onProgress?.(`Looking for ${file} in ${release}`);
   const sumsStream = await open("SHA256SUMS", 1024 * 1024);
   if (sumsStream instanceof PackageNotThere) return sumsStream;
   let sums = "";
-  for await (const chunk of sumsStream as AsyncIterable<Buffer>) {
+  for await (const chunk of sumsStream.stream as AsyncIterable<Buffer>) {
     sums += chunk.toString("utf8");
     if (sums.length > 1024 * 1024) throw new Error(`The SHA256SUMS of ${release} is larger than 1 MiB`);
   }
@@ -270,21 +295,27 @@ export async function releaseTarball(name: string, version: string, folder: stri
     .find((match) => match?.[2] === file);
   if (listed === undefined || listed === null) return new PackageNotThere(`The SHA256SUMS of ${release} does not list ${file}`);
   const expected = listed[1]!.toLowerCase();
-  const tarball = await open(file, maxDownload);
-  if (tarball instanceof PackageNotThere) return tarball;
+  const opened = await open(file, maxDownload);
+  if (opened instanceof PackageNotThere) return opened;
+  const {stream: tarball, location, totalBytes} = opened;
+  const sized = totalBytes === undefined ? {} : {totalBytes};
+  options.onEvent?.({kind: "source", source: "release", location, ...sized});
   options.onProgress?.(`Downloading ${file} from ${release}`);
   await mkdir(folder, {recursive: true});
   const target = join(folder, file);
   const partial = `${target}.download-${process.pid}`;
   const hash = createHash("sha256");
   let received = 0;
+  options.onEvent?.({kind: "download", source: "release", location, receivedBytes: 0, ...sized, done: false});
   tarball.on("data", (chunk: Buffer) => {
     received += chunk.length;
     if (received > maxDownload) tarball.destroy(new Error(`${file} is larger than 2 GiB`));
     hash.update(chunk);
+    options.onEvent?.({kind: "download", source: "release", location, receivedBytes: received, ...sized, done: false});
   });
   try {
     await pipeline(tarball, createWriteStream(partial, {flags: "wx"}));
+    options.onEvent?.({kind: "download", source: "release", location, receivedBytes: received, ...sized, done: true});
     const actual = hash.digest("hex");
     if (actual !== expected)
       throw new Error(`${file} from ${release} does not match its SHA256SUMS (${actual}, listed ${expected}); nothing was installed`);

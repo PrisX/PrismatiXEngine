@@ -102,6 +102,20 @@ With `--json`, long steps write `progress` records on stderr: `phase`, `current`
 appear. The Packager's own records, which `build` and `pack` pass on to stdout, follow the same rate,
 one per archive entry. New fields may appear; existing ones keep their meaning.
 
+`create` (code `PXCLI1505`) writes `create-template` (`done` true) once the starter template is
+copied, then `create-install` with `packageManager` (`npm` or `pnpm`) when the tools' install starts
+(`done` false) and when it has finished (`done` true). The readable "Preparing the project's pinned
+PrismatiX tools" line on stderr is still written.
+
+`add web-player` (`PXCLI1241`) and `add platform` (`PXCLI1274`, with `platform`) name the package in
+`package` and `version`. `add-source` says where it comes from: `source` is `local` (a tarball or,
+for a platform, a runtime folder), `registry` or `release` (the GitHub Release), `location` the path
+or URL, and `totalBytes` its size when known (not for a registry package that the package manager
+downloads). While the CLI downloads a tarball itself (the GitHub Release; for a platform also the
+registry), `add-download` records carry `current` and `bytes` (bytes received so far), `total`
+(the size, when the server states it) and `done`. The earlier records of these commands, with only
+`message`, are still written.
+
 ## Exit codes
 
 | Code | Meaning |

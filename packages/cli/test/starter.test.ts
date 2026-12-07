@@ -7,7 +7,8 @@ import {join, resolve} from "node:path";
 import test from "node:test";
 import {fileURLToPath} from "node:url";
 import {ENGINE_VERSION, formatStory} from "@prisx/prismatix-authoring-sdk";
-import {createStarter, detectPackageManager, repairLocalLinks, shippedTools} from "../src/starter.js";
+import {createProgressRecord} from "../src/commands/create.js";
+import {createStarter, type CreateStep, detectPackageManager, repairLocalLinks, shippedTools} from "../src/starter.js";
 import {hostPlatform} from "../src/platform-runtime.js";
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -203,6 +204,34 @@ test("starter prepares a compilable branch story and preserves binary font/image
     // PrismatiX Studio keeps deleted assets and temporary files there.
     assert.match(ignored, /^\.prismatix-studio\/$/mu);
     assert.deepEqual(await readdir(root), ["繁中 story"]);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("create reports its steps in order: template copied, install started, install finished", async () => {
+  const root = await mkdtemp(join(tmpdir(), "px-starter-steps-"));
+  try {
+    const steps: CreateStep[] = [];
+    let copiedBeforeInstall = false;
+    await createStarter(join(root, "game"), {name: "Steps", packageManager: "npm", toolSource: "registry",
+      onStep: (step) => steps.push(step),
+      install: async (directory) => {
+        copiedBeforeInstall = steps.map((step) => step.step).join() === "template-copied,install-started";
+        await prepared(directory);
+      }});
+    assert.ok(copiedBeforeInstall, "the template is copied and the install announced before the install runs");
+    assert.deepEqual(steps, [{step: "template-copied"}, {step: "install-started", packageManager: "npm"},
+      {step: "install-finished", packageManager: "npm"}]);
+    // As `create --json` writes them (docs/cli.md, Progress records).
+    assert.deepEqual(steps.map(createProgressRecord).map(({phase, done, packageManager, code, event}) =>
+      ({phase, done, packageManager, code, event})), [
+      {phase: "create-template", done: true, packageManager: undefined, code: "PXCLI1505", event: "progress"},
+      {phase: "create-install", done: false, packageManager: "npm", code: "PXCLI1505", event: "progress"},
+      {phase: "create-install", done: true, packageManager: "npm", code: "PXCLI1505", event: "progress"}]);
+    // A failed install reports no finish.
+    const failed: CreateStep[] = [];
+    await assert.rejects(createStarter(join(root, "other"), {packageManager: "npm", toolSource: "registry",
+      onStep: (step) => failed.push(step), install: async () => { throw new Error("registry unavailable"); }}));
+    assert.deepEqual(failed.map((step) => step.step), ["template-copied", "install-started"]);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 

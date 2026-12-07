@@ -50,11 +50,22 @@ export interface StarterOptions {
   readonly quiet?: boolean;
   /** Called when the install starts, with the package manager that runs it. */
   readonly onInstall?: (manager: PackageManager) => void;
+  /**
+   * Each step of create as it happens, for `create --json`'s progress
+   * records: the template copied into the staging folder, then the tools'
+   * install started and finished (pnpm's relink included).
+   */
+  readonly onStep?: (step: CreateStep) => void;
   /** Dependency-injection seam for isolated tests, not a CLI skip-install option. */
   readonly install?: (directory: string) => Promise<void>;
 }
 
 export type PackageManager = "npm" | "pnpm";
+
+/** A step of createStarter (StarterOptions.onStep). */
+export type CreateStep =
+  | {readonly step: "template-copied"}
+  | {readonly step: "install-started" | "install-finished"; readonly packageManager: PackageManager};
 
 /**
  * The package manager that launched this process (`pnpm dlx`, `npx`, a
@@ -533,6 +544,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
     // The "Made with PrismatiX" startup screen, laid out for this resolution
     // (player.splashes shows it).
     await writeFile(join(staging, splashSource), splashTsx(width, height), "utf8");
+    options.onStep?.({step: "template-copied"});
     // The test seam installs nothing, so it does not probe PATH for pnpm.
     // Shipped tarballs install with npm: it meets the CLI's own
     // @prisx dependencies with them, where pnpm asks the registry.
@@ -553,6 +565,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
         .map((item) => `${item.code}: ${item.message}`).join("; ")}`);
     await writeFile(storyPath, identities.source, "utf8");
     await writeFile(`${storyPath}.pxids.json`, serializeStoryIdentityMap(identities.map), "utf8");
+    options.onStep?.({step: "install-started", packageManager: manager});
     await (options.install ?? ((directory) => installDependencies(directory, options, manager, command)))(staging);
     if (await emptyDestination(target)) { await rmdir(target); removedEmptyTarget = true; }
     await rename(staging, target);
@@ -563,6 +576,7 @@ export async function createStarter(targetArgument: string, options: StarterOpti
 `);
       });
     if (manager === "pnpm") await repairLocalLinks(target, "create");
+    options.onStep?.({step: "install-finished", packageManager: manager});
     return {root: target, project: join(target, "prismatix.json")};
   } catch (error) {
     if (removedEmptyTarget) await mkdir(target).catch(() => {});

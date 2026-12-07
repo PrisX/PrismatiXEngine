@@ -20,8 +20,8 @@ import {pipeline} from "node:stream/promises";
 
 import {extractTarGz, type ArchiveEntry} from "./archive.js";
 import {
-  localTarball, PackageNotThere, PackageUnavailable, packTarballName, registryEntry, registryUrl, releaseRepository,
-  releaseTarball,
+  contentLength, localTarball, PackageNotThere, type PackageSourceEvent, PackageUnavailable, packTarballName, registryEntry,
+  registryUrl, releaseRepository, releaseTarball,
 } from "./package-sources.js";
 import {checkRuntimeManifest, checkoutRoot, cliRuntimeVersion, nativePlatforms} from "./runtime-discovery.js";
 import {resolvePath as resolve} from "./cli/io.js";
@@ -209,6 +209,8 @@ export interface RegistryOptions {
   readonly environment?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
   readonly onProgress?: (message: string) => void;
+  /** The chosen source and download progress, for --json (package-sources.ts PackageSourceEvent). */
+  readonly onEvent?: (event: PackageSourceEvent) => void;
   readonly projectRoot?: string;
 }
 
@@ -236,17 +238,24 @@ async function downloadTarball(platform: DesktopPlatform, target: string, option
   options.onProgress?.(`Downloading ${tarballUrl.href}`);
   const download = await fetchImpl(tarballUrl, {redirect: "follow"});
   if (!download.ok || download.body === null) throw new Error(`${tarballUrl.href} answered ${download.status} ${download.statusText}`);
+  const totalBytes = contentLength(download);
+  const sized = totalBytes === undefined ? {} : {totalBytes};
+  const location = tarballUrl.href;
+  options.onEvent?.({kind: "source", source: "registry", location, ...sized});
   const sha512 = createHash("sha512");
   const sha1 = createHash("sha1");
   const limit = 1024 ** 3;
   let received = 0;
   const body = Readable.fromWeb(download.body as import("node:stream/web").ReadableStream<Uint8Array>);
+  options.onEvent?.({kind: "download", source: "registry", location, receivedBytes: 0, ...sized, done: false});
   body.on("data", (chunk: Buffer) => {
     received += chunk.length;
     if (received > limit) body.destroy(new Error(`${tarballUrl.href} is larger than 1 GiB`));
     sha512.update(chunk); sha1.update(chunk);
+    options.onEvent?.({kind: "download", source: "registry", location, receivedBytes: received, ...sized, done: false});
   });
   await pipeline(body, createWriteStream(target, {flags: "wx"}));
+  options.onEvent?.({kind: "download", source: "registry", location, receivedBytes: received, ...sized, done: true});
   if (!integrityMatches({sha512: sha512.digest("base64"), sha1: sha1.digest("hex")}, integrity, shasum))
     throw new Error(`${tarballUrl.href} does not match the integrity ${integrity ?? `sha1 ${shasum}`} the registry lists; nothing was installed`);
   return {source: tarballUrl.href, integrity: integrity ?? `sha1-${shasum}`};
@@ -331,6 +340,7 @@ export async function addPlatformRuntime(projectRoot: string, platform: DesktopP
         .then((info) => info.isFile(), () => false);
     if (fromInfo?.isDirectory() === true && !tarballFolder) {
       source = `directory ${resolve(options.from!)}`;
+      options.onEvent?.({kind: "source", source: "local", location: resolve(options.from!)});
       await cp(resolve(options.from!), extracted, {recursive: true, dereference: true,
         filter: (path) => !relative(resolve(options.from!), path).split(sep).includes("node_modules")});
     } else {
@@ -402,6 +412,8 @@ async function findTarball(projectRoot: string, platform: DesktopPlatform, work:
   const local = await localTarball(name, cliRuntimeVersion, projectRoot, options.from, options.environment);
   if (!(local instanceof PackageNotThere)) {
     options.onProgress?.(`Using ${local.path}`);
+    const totalBytes = await stat(local.path).then((info) => info.size, () => undefined);
+    options.onEvent?.({kind: "source", source: "local", location: local.path, ...(totalBytes === undefined ? {} : {totalBytes})});
     return {...local, integrity: await sha512(local.path)};
   }
   attempts.push(local.message);

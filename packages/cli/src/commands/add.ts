@@ -1,19 +1,53 @@
 // `prismatix add character | scene | fonts | platform | web-player`.
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
-import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
+import {diagnostic, printDiagnostics, progress, progressDue} from "../cli/diagnostics.js";
 import {machineOutput, writeStderr, writeStdout} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {resolveProjectPath} from "../cli/project-path.js";
 import {cliVersion} from "../interactive.js";
 import {ensureLocaleFonts} from "../locale-fonts.js";
 import {
-  addPlatformRuntime, hostPlatform, parsePlatformList, platformLabels, platformRuntimeStatus,
+  addPlatformRuntime, hostPlatform, nativePackageNameOf, parsePlatformList, platformLabels, platformRuntimeStatus,
 } from "../platform-runtime.js";
 import {discoverRuntimeTool} from "../runtime-discovery.js";
 import {addCharacter, addScene} from "../scaffold.js";
+import type {PackageSourceEvent} from "../package-sources.js";
 import {addProjectDependency, packageManagerHazards} from "../starter.js";
 import {locateWebPlayer, webPlayerInstall, WebPlayerMissing, webPlayerPackageName, webPlayerSource} from "../web-export.js";
+
+const sourceLabels: Readonly<Record<PackageSourceEvent["source"], string>> = {
+  local: "the tarball", registry: "the npm registry", release: "the GitHub Release",
+};
+const mebibytes = (bytes: number): string => `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+
+/**
+ * The structured --json records of `add web-player` and `add platform`
+ * (docs/cli.md, Progress records): `add-source` once a source is chosen, with
+ * the tarball's size in `totalBytes` when it is known, then `add-download`
+ * with `current`/`total` in bytes while the CLI downloads the tarball itself
+ * (the GitHub Release, and the npm registry for `add platform`). The
+ * readable output does not change: these records go out with --json only.
+ */
+export function packageSourceReporter(code: string, packageName: string, extra: Readonly<Record<string, unknown>> = {}):
+  (event: PackageSourceEvent) => void {
+  return (event) => {
+    if (!machineOutput()) return;
+    const common = {event: "progress", severity: "information", code, ...extra, package: packageName, version: cliVersion,
+      source: event.source, location: event.location};
+    if (event.kind === "source") {
+      progress({...common, phase: "add-source", ...(event.totalBytes === undefined ? {} : {totalBytes: event.totalBytes}),
+        message: `Taking ${packageName}@${cliVersion} from ${sourceLabels[event.source]} (${event.location})` +
+          `${event.totalBytes === undefined ? "" : `, ${mebibytes(event.totalBytes)}`}`});
+      return;
+    }
+    if (!progressDue(`add-download ${packageName}`, event.receivedBytes, event.totalBytes, event.done)) return;
+    progress({...common, phase: "add-download", current: event.receivedBytes,
+      ...(event.totalBytes === undefined ? {} : {total: event.totalBytes}), bytes: event.receivedBytes, done: event.done,
+      message: `Downloading ${packageName}@${cliVersion}: ${mebibytes(event.receivedBytes)}` +
+        `${event.totalBytes === undefined ? "" : ` of ${mebibytes(event.totalBytes)}`}${event.done ? " (done)" : ""}`});
+  };
+}
 
 /**
  * `add web-player`: adds @prisx/prismatix-web-player at exactly this CLI's version
@@ -37,7 +71,8 @@ export async function addWebPlayerCommand(root: string, check: boolean, from?: s
     if ((await packageManagerHazards(root, install.manager)).length > 0)
       await addProjectDependency(root, install.manager, install.args, machineOutput());
     const chosen = await webPlayerSource(root, from, {
-      onProgress: (message) => progress({severity: "information", code: "PXCLI1241", message})});
+      onProgress: (message) => progress({severity: "information", code: "PXCLI1241", message}),
+      onEvent: packageSourceReporter("PXCLI1241", webPlayerPackageName)});
     const installing = await webPlayerInstall(root, chosen.spec);
     if (!machineOutput()) writeStderr(`Adding ${webPlayerPackageName}@${cliVersion} from ${chosen.source} with ${installing.manager}…\n`);
     await addProjectDependency(root, installing.manager, installing.args, machineOutput());
@@ -66,7 +101,8 @@ export async function addPlatformsCommand(root: string, options: Options): Promi
       if (!machineOutput()) writeStderr(`Adding the ${platformLabels[platform]} runtime (${platform})…\n`);
       const from = options.values.get("from");
       added.push(await addPlatformRuntime(root, platform, {...(from === undefined ? {} : {from}),
-        onProgress: (message) => progress({severity: "information", code: "PXCLI1274", platform, message})}));
+        onProgress: (message) => progress({severity: "information", code: "PXCLI1274", platform, message}),
+        onEvent: packageSourceReporter("PXCLI1274", nativePackageNameOf(platform), {platform})}));
     }
   }
   const status = await platformRuntimeStatus(root, async () => {

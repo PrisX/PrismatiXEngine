@@ -1,12 +1,12 @@
 // `prismatix create`: a new project, asking for the rest in a terminal.
 import {isAbsolute, join, relative} from "node:path";
-import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
+import {diagnostic, printDiagnostics, progress as reportProgress} from "../cli/diagnostics.js";
 import {currentDirectory, machineOutput, writeStdout, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {regularFile} from "../cli/project-path.js";
 import {ejectBuiltinUi} from "../eject.js";
 import {changeDirectory, cliVersion, type CreateAnswers, createWizard, runScript, say} from "../interactive.js";
-import {createStarter, defaultPackageManager, type PackageManager, pnpmInstalled} from "../starter.js";
+import {createStarter, type CreateStep, defaultPackageManager, type PackageManager, pnpmInstalled} from "../starter.js";
 import * as tui from "../tui.js";
 import {canPrompt} from "../tui.js";
 import {integerOption} from "../project/common.js";
@@ -21,6 +21,22 @@ export function packageManagerOption(options: Options): PackageManager {
   const value = options.values.get("package-manager");
   if (value !== "npm" && value !== "pnpm") throw new RangeError("--package-manager must be npm or pnpm");
   return value;
+}
+
+/**
+ * `create --json`'s progress records (docs/cli.md, Progress records), code
+ * PXCLI1505: `create-template` once the template is copied, then
+ * `create-install` when the tools' install starts (done false) and when it
+ * has finished (done true), with the `packageManager` that runs it.
+ */
+export function createProgressRecord(step: CreateStep): Record<string, unknown> {
+  const base = {event: "progress", severity: "information", code: "PXCLI1505"};
+  if (step.step === "template-copied")
+    return {...base, phase: "create-template", done: true, message: "Copied the starter template"};
+  const done = step.step === "install-finished";
+  return {...base, phase: "create-install", done, packageManager: step.packageManager,
+    message: done ? `Installed the project's tools with ${step.packageManager}`
+      : `Installing the project's tools with ${step.packageManager}`};
 }
 
 export async function createCommand(options: Options): Promise<number> {
@@ -69,6 +85,8 @@ export async function createCommand(options: Options): Promise<number> {
         : options.values.has("package-manager") ? {packageManager: packageManagerOption(options)} : {}),
       ...(progress ? {quiet: true, onInstall: (manager: PackageManager) =>
         progress.message(say(`用 ${manager} 安裝專案工具`, `Installing the project's tools with ${manager}`))} : {}),
+      // --json: each step as a progress record; the readable lines stay as they were.
+      ...(machineOutput() ? {onStep: (step: CreateStep) => reportProgress(createProgressRecord(step))} : {}),
     });
     // The "adv" template starts from editable copies of the stock screens
     // a typical ADV game restyles first.

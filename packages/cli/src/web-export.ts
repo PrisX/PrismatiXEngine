@@ -186,11 +186,18 @@ export async function webPlayerSource(projectRoot: string, from: string | undefi
   const fileSpec = (path: string) => `file:${resolve(path).split("\\").join("/")}`;
   const attempts: string[] = [];
   const local = await localTarball(webPlayerPackageName, CLI_VERSION, projectRoot, from, options.environment);
-  if (!(local instanceof PackageNotThere)) return {spec: fileSpec(local.path), source: local.source};
+  if (!(local instanceof PackageNotThere)) {
+    const totalBytes = await stat(local.path).then((info) => info.size, () => undefined);
+    options.onEvent?.({kind: "source", source: "local", location: local.path, ...(totalBytes === undefined ? {} : {totalBytes})});
+    return {spec: fileSpec(local.path), source: local.source};
+  }
   attempts.push(local.message);
   const registered = await registryEntry(webPlayerPackageName, CLI_VERSION, {...options, projectRoot});
-  if (!(registered instanceof PackageNotThere))
+  if (!(registered instanceof PackageNotThere)) {
+    // The package manager downloads it; its size is not known here.
+    options.onEvent?.({kind: "source", source: "registry", location: registered.tarball});
     return {spec: `${webPlayerPackageName}@${CLI_VERSION}`, source: `the npm registry (${registered.tarball})`};
+  }
   attempts.push(registered.message);
   const released = await releaseTarball(webPlayerPackageName, CLI_VERSION, join(projectRoot, webPlayerVendorFolder), options);
   if (!(released instanceof PackageNotThere)) {

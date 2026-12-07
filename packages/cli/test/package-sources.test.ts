@@ -12,7 +12,8 @@ import {dirname, join} from "node:path";
 import test from "node:test";
 
 import {archiveTree, writeTarGz} from "../src/archive.js";
-import {packTarballName, PackageUnavailable, referencedTarballFolders} from "../src/package-sources.js";
+import {runCommand} from "../src/api.js";
+import {packTarballName, type PackageSourceEvent, PackageUnavailable, referencedTarballFolders} from "../src/package-sources.js";
 import {addPlatformRuntime, hostPlatform, nativePackageNameOf, platformCacheDirectory} from "../src/platform-runtime.js";
 import {webPlayerPackageName, webPlayerSource} from "../src/web-export.js";
 
@@ -149,7 +150,8 @@ test("add web-player found nowhere says where it looked and what to do, in a sen
   assert.match(none!.message, /has no SHA256SUMS/u);
 });
 
-test("add platform takes the package beside the project's own tarballs, else the GitHub Release", async () => {
+/** Another platform's native package as `npm pack` writes it (a Player that passes the format check, and its manifest). */
+async function nativePackage(): Promise<{platform: "linux-x64" | "win32-x64"; name: string; bytes: Buffer}> {
   const platform = (["linux-x64", "win32-x64"] as const).find((item) => item !== hostPlatform)!;
   const name = nativePackageNameOf(platform);
   const staging = await mkdtemp(join(tmpdir(), "prismatix-native-package-"));
@@ -167,7 +169,11 @@ test("add platform takes the package beside the project's own tarballs, else the
   await write(join(runtime, "package.json"), JSON.stringify({name, version}));
   const packed = join(await mkdtemp(join(tmpdir(), "prismatix-packed-")), packTarballName(name, version));
   await writeTarGz(packed, {entries: await archiveTree(staging), fileOf: (entry) => join(staging, ...entry.path.split("/"))});
-  const bytes = await readFile(packed);
+  return {platform, name, bytes: await readFile(packed)};
+}
+
+test("add platform takes the package beside the project's own tarballs, else the GitHub Release", async () => {
+  const {platform, name, bytes} = await nativePackage();
 
   // From the GitHub Release when the registry has nothing.
   const base = await release({[packTarballName(name, version)]: bytes});
@@ -197,4 +203,80 @@ test("add platform takes the package beside the project's own tarballs, else the
     {environment: {PRISMATIX_RELEASE_BASE: join(base, "none")}, fetch: emptyRegistry}),
   (error: Error) => error instanceof PackageUnavailable && /has no SHA256SUMS/u.test(error.message) &&
     new RegExp(`prismatix add platform ${platform} --from`, "u").test(error.message));
+});
+
+test("add reports the source it chose and, from the GitHub Release, the download in bytes", async () => {
+  const {platform, name, bytes} = await nativePackage();
+  const base = await release({[packTarballName(name, version)]: bytes});
+  const events: PackageSourceEvent[] = [];
+  await addPlatformRuntime(await project(), platform, {environment: {PRISMATIX_RELEASE_BASE: base}, fetch: emptyRegistry,
+    onEvent: (event) => events.push(event)});
+  const location = join(base, `v${version}`, packTarballName(name, version));
+  assert.deepEqual(events[0], {kind: "source", source: "release", location, totalBytes: bytes.length});
+  const downloads = events.filter((event) => event.kind === "download");
+  assert.deepEqual(downloads[0], {kind: "download", source: "release", location, receivedBytes: 0, totalBytes: bytes.length, done: false});
+  assert.deepEqual(downloads.at(-1), {kind: "download", source: "release", location, receivedBytes: bytes.length,
+    totalBytes: bytes.length, done: true});
+  assert.ok(downloads.every((event, index) => index === 0 || event.receivedBytes >= downloads[index - 1]!.receivedBytes),
+    "the byte count only grows");
+
+  // A tarball beside the project's own: the local source and its size, nothing downloaded.
+  const shipped = await mkdtemp(join(tmpdir(), "prismatix-shipped-events-"));
+  await write(join(shipped, packTarballName(name, version)), bytes);
+  await write(join(shipped, `prisx-prismatix-cli-${version}.tgz`), "cli");
+  const local: PackageSourceEvent[] = [];
+  await addPlatformRuntime(await project({"@prisx/prismatix-cli": `file:${join(shipped, `prisx-prismatix-cli-${version}.tgz`)}`}),
+    platform, {fetch: unreachable, onEvent: (event) => local.push(event)});
+  assert.deepEqual(local, [{kind: "source", source: "local", location: join(shipped, packTarballName(name, version)),
+    totalBytes: bytes.length}]);
+
+  // The Web Player: a tarball beside the project's (its size), or the registry (the package manager downloads it).
+  await write(join(shipped, webTarball), "web");
+  const web: PackageSourceEvent[] = [];
+  await webPlayerSource(await project({"@prisx/prismatix-cli": `file:${join(shipped, `prisx-prismatix-cli-${version}.tgz`)}`}),
+    undefined, {fetch: unreachable, onEvent: (event) => web.push(event)});
+  const registry = (async () => Response.json({name: webPlayerPackageName, versions: {[version]: {
+    dist: {tarball: "https://registry.example/web.tgz", integrity: "sha512-x"}}}})) as unknown as typeof fetch;
+  await webPlayerSource(await project(), undefined, {environment: {PRISMATIX_NPM_REGISTRY: "https://registry.example/"},
+    fetch: registry, onEvent: (event) => web.push(event)});
+  assert.deepEqual(web, [{kind: "source", source: "local", location: join(shipped, webTarball), totalBytes: 3},
+    {kind: "source", source: "registry", location: "https://registry.example/web.tgz"}]);
+});
+
+test("add --json writes add-source and add-download progress records; the readable output is unchanged", async () => {
+  const {platform, name, bytes} = await nativePackage();
+  const base = await release({[packTarballName(name, version)]: bytes});
+  const run = async (json: boolean) => {
+    const root = await project();
+    await write(join(root, "prismatix.json"), JSON.stringify({name: "Game", id: "game", defaultLocale: "en-US"}));
+    const saved = {release: process.env.PRISMATIX_RELEASE_BASE, registry: process.env.PRISMATIX_NPM_REGISTRY};
+    // The release is a folder; the registry a closed local port, so nothing reaches the network.
+    process.env.PRISMATIX_RELEASE_BASE = base;
+    process.env.PRISMATIX_NPM_REGISTRY = "http://127.0.0.1:9/";
+    try {
+      return await runCommand(["add", "platform", platform, "--project", root, ...(json ? ["--json"] : [])]);
+    } finally {
+      for (const [key, value] of [["PRISMATIX_RELEASE_BASE", saved.release], ["PRISMATIX_NPM_REGISTRY", saved.registry]] as const)
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  };
+  const result = await run(true);
+  const records = result.records.filter((item) => item.stream === "stderr").map((item) => item.record);
+  const source = records.find((record) => record.phase === "add-source");
+  assert.equal(source?.event, "progress");
+  assert.equal(source?.code, "PXCLI1274");
+  assert.equal(source?.platform, platform);
+  assert.equal(source?.package, name);
+  assert.equal(source?.version, version);
+  assert.equal(source?.source, "release");
+  assert.equal(source?.totalBytes, bytes.length);
+  const downloads = records.filter((record) => record.phase === "add-download");
+  assert.ok(downloads.length >= 2, JSON.stringify(records));
+  assert.deepEqual([downloads[0]!.current, downloads[0]!.done], [0, false]);
+  assert.deepEqual([downloads.at(-1)!.current, downloads.at(-1)!.bytes, downloads.at(-1)!.total, downloads.at(-1)!.done],
+    [bytes.length, bytes.length, bytes.length, true]);
+  // The records that were there before keep their shape.
+  assert.ok(records.some((record) => record.code === "PXCLI1274" && record.phase === undefined && typeof record.message === "string"));
+  const readable = await run(false);
+  assert.doesNotMatch(readable.stderr, /add-source|add-download|"phase"/u, "no new lines without --json");
 });
