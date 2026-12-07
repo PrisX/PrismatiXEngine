@@ -313,6 +313,7 @@ Stage::RuntimeState Stage::CaptureState() const {
     state.autoArrange = m_autoArrange;
     if (m_direction != m_directionDefaults) state.direction = m_direction;
     state.focus = m_focus;
+    state.dressing = CaptureDressing();
     state.particleEmitters = m_particles.Capture();
     if (m_motion) {
         state.motion = SavedMotion{m_motion->path, m_motion->position,
@@ -432,6 +433,7 @@ Status Stage::RestoreState(const RuntimeState& state) {
     for (const auto& [name, actor] : m_actors)
         if (!actor.exiting) m_appearedInScene.push_back(name);
     SettleDirection();
+    RestoreDressing(state.dressing);
     RestoreLayers(state.layers);
     if (!state.nodes.empty()) {
         if (Status restored = RestoreNodes(state.nodes); !restored) return restored;

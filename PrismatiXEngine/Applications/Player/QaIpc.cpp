@@ -172,6 +172,7 @@ struct QaOps {
                        std::abs(actor.x - actor.targetX) > 0.5f;
             }));
             mark("direction", app.m_session->Stage().DirectionMoving());
+            mark("dressing", app.m_session->Stage().DressingMoving());
         }
         return busy;
     }

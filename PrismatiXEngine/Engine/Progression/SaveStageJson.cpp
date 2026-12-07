@@ -399,6 +399,10 @@ Json ParticleEmittersToJson(
                           {"duration", spec.duration}, {"advanced", spec.advanced},
                           {"ticks", emitter.ticks},
                           {"tickRemainder", emitter.tickRemainder}});
+        // Story [particles]: its fade, and a fade-out under way.
+        if (spec.prewarm > 0.0f) values.back()["prewarm"] = spec.prewarm;
+        if (spec.fade > 0.0f) values.back()["fade"] = spec.fade;
+        if (emitter.stopping) values.back()["stopTick"] = emitter.stopTick;
     }
     return values;
 }
@@ -473,11 +477,90 @@ std::vector<vn::ParticleEmitterState> ParticleEmittersFromJson(
         spec.loop = value.value("loop", true);
         spec.duration = value.value("duration", 0.0f);
         spec.advanced = value.value("advanced", false);
-        emitters.push_back({value.value("name", std::string{}), spec,
-                            value.value("ticks", std::uint64_t{0}),
-                            value.value("tickRemainder", 0.0)});
+        spec.prewarm = value.value("prewarm", 0.0f);
+        spec.fade = value.value("fade", 0.0f);
+        vn::ParticleEmitterState state{value.value("name", std::string{}), spec,
+                                       value.value("ticks", std::uint64_t{0}),
+                                       value.value("tickRemainder", 0.0)};
+        if (const auto stop = value.find("stopTick"); stop != value.end()) {
+            state.stopping = true;
+            state.stopTick = stop->get<std::uint64_t>();
+        }
+        emitters.push_back(std::move(state));
     }
     return emitters;
+}
+
+std::string ColorHex(const Color color) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string hex;
+    for (const std::uint8_t channel : {color.r, color.g, color.b}) {
+        hex += kDigits[channel >> 4];
+        hex += kDigits[channel & 15];
+    }
+    return hex;
+}
+
+Color ColorFromHex(const Json& value) {
+    if (!value.is_string() || value.get_ref<const std::string&>().size() != 6)
+        throw std::invalid_argument("stage dressing colour must be RRGGBB");
+    const std::string& hex = value.get_ref<const std::string&>();
+    const auto channel = [&hex](const std::size_t at) {
+        std::uint8_t result = 0;
+        for (std::size_t index = at; index < at + 2; ++index) {
+            const char c = hex[index];
+            const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                            : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (digit < 0) throw std::invalid_argument("stage dressing colour must be RRGGBB");
+            result = static_cast<std::uint8_t>(result * 16 + digit);
+        }
+        return result;
+    };
+    return {channel(0), channel(2), channel(4), 255};
+}
+
+vn::Stage::RuntimeState::SavedDressing DressingFromJson(const Json& json) {
+    if (!json.is_object()) throw std::invalid_argument("stage dressing must be an object");
+    vn::Stage::RuntimeState::SavedDressing d;
+    const auto text = [](const Json& object, const char* key) {
+        const auto found = object.find(key);
+        if (found == object.end()) return std::string{};
+        if (!found->is_string() || found->get_ref<const std::string&>().size() > 4096)
+            throw std::invalid_argument("stage dressing text is invalid");
+        return found->get<std::string>();
+    };
+    const auto number = [](const Json& object, const char* key, const float fallback) {
+        const auto found = object.find(key);
+        if (found == object.end()) return fallback;
+        if (!found->is_number() || !std::isfinite(found->get<double>()))
+            throw std::invalid_argument("stage dressing number is invalid");
+        return found->get<float>();
+    };
+    if (const auto tone = json.find("tone"); tone != json.end()) {
+        d.tone = text(*tone, "kind");
+        d.toneColor = ColorFromHex(tone->value("color", Json("ffffff")));
+        d.toneAmount = number(*tone, "amount", 1.0f);
+    }
+    if (const auto mask = json.find("mask"); mask != json.end()) {
+        d.mask = text(*mask, "kind");
+        d.maskImage = text(*mask, "image");
+        d.maskAmount = number(*mask, "amount", 1.0f);
+    }
+    if (const auto letterbox = json.find("letterbox"); letterbox != json.end()) {
+        d.letterbox = number(*letterbox, "size", 0.0f);
+        d.letterboxColor = ColorFromHex(letterbox->value("color", Json("000000")));
+    }
+    if (const auto curtain = json.find("curtain"); curtain != json.end()) {
+        d.curtain = number(*curtain, "level", 0.0f);
+        d.curtainColor = ColorFromHex(curtain->value("color", Json("000000")));
+    }
+    if (const auto caption = json.find("caption"); caption != json.end()) {
+        d.caption = text(*caption, "text");
+        d.captionStyle = text(*caption, "style");
+        d.captionAt = text(*caption, "at");
+        d.captionHold = number(*caption, "hold", -1.0f);
+    }
+    return d;
 }
 
 }  // namespace
@@ -532,6 +615,23 @@ Json StageToJson(const vn::Stage::RuntimeState& state) {
                               {"camera", state.direction->camera},
                               {"motion", state.direction->motion}};
     if (state.focus) stage["focus"] = *state.focus;
+    // [tone], [mask], [letterbox], [curtain], [caption]: absent while none is up.
+    if (!state.dressing.Empty()) {
+        const auto& d = state.dressing;
+        Json dressing = Json::object();
+        if (!d.tone.empty())
+            dressing["tone"] = {{"kind", d.tone}, {"color", ColorHex(d.toneColor)}, {"amount", d.toneAmount}};
+        if (!d.mask.empty())
+            dressing["mask"] = {{"kind", d.mask}, {"image", d.maskImage}, {"amount", d.maskAmount}};
+        if (d.letterbox > 0.0f)
+            dressing["letterbox"] = {{"size", d.letterbox}, {"color", ColorHex(d.letterboxColor)}};
+        if (d.curtain > 0.0f)
+            dressing["curtain"] = {{"level", d.curtain}, {"color", ColorHex(d.curtainColor)}};
+        if (!d.caption.empty())
+            dressing["caption"] = {{"text", d.caption}, {"style", d.captionStyle}, {"at", d.captionAt},
+                                   {"hold", d.captionHold}};
+        stage["dressing"] = std::move(dressing);
+    }
     return stage;
 }
 
@@ -602,6 +702,8 @@ vn::Stage::RuntimeState StageFromJson(const Json& json) {
         settings.motion = direction->value("motion", true);
         state.direction = settings;
     }
+    if (const auto dressing = json.find("dressing"); dressing != json.end())
+        state.dressing = DressingFromJson(*dressing);
     if (const auto focus = json.find("focus"); focus != json.end()) {
         if (!focus->is_string() || focus->get_ref<const std::string&>().size() > 256)
             throw std::invalid_argument("stage focus must be a short string");

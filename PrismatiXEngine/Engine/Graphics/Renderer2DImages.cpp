@@ -706,6 +706,94 @@ void Renderer2D::DrawRawGeometry(const TextureHandle texture,
     m_geometryBatchItems += static_cast<std::uint64_t>(vertexCount);
 }
 
+void Renderer2D::DrawSpriteBatch(const TextureHandle texture,
+                                 const std::vector<SpriteBatchItem>& items,
+                                 const RawBlendMode blend) {
+    if (items.empty()) return;
+    std::vector<RawVertex> vertices;
+    std::vector<int> indices;
+    vertices.reserve(items.size() * 4u);
+    indices.reserve(items.size() * 6u);
+    for (const auto& item : items) {
+        if (item.destination.w <= 0.0f || item.destination.h <= 0.0f || !std::isfinite(item.rotation) ||
+            item.color.a == 0)
+            continue;
+        const float centerX = item.destination.x + item.destination.w * 0.5f;
+        const float centerY = item.destination.y + item.destination.h * 0.5f;
+        const float radians = item.rotation * 0.017453292519943295f;
+        const float cosine = std::cos(radians);
+        const float sine = std::sin(radians);
+        const float r = item.color.r / 255.0f, g = item.color.g / 255.0f, b = item.color.b / 255.0f,
+                    a = item.color.a / 255.0f;
+        const float u0 = item.source.x, v0 = item.source.y;
+        const float u1 = item.source.x + item.source.w, v1 = item.source.y + item.source.h;
+        const auto corner = [&](const float x, const float y, const float u, const float v) {
+            const float dx = x - centerX;
+            const float dy = y - centerY;
+            return RawVertex{centerX + dx * cosine - dy * sine, centerY + dx * sine + dy * cosine, u, v, r, g, b, a};
+        };
+        const int base = static_cast<int>(vertices.size());
+        const Rect& d = item.destination;
+        vertices.push_back(corner(d.x, d.y, u0, v0));
+        vertices.push_back(corner(d.x + d.w, d.y, u1, v0));
+        vertices.push_back(corner(d.x + d.w, d.y + d.h, u1, v1));
+        vertices.push_back(corner(d.x, d.y + d.h, u0, v1));
+        indices.insert(indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+    }
+    if (vertices.empty()) return;
+    DrawRawGeometry(texture, vertices.data(), static_cast<int>(vertices.size()), indices.data(),
+                    static_cast<int>(indices.size()), blend, {});
+}
+
+TextureHandle Renderer2D::BuiltinParticleAtlas() {
+    if (m_particleAtlas || !m_renderer) return m_particleAtlas.Handle();
+    constexpr int kCell = 64;
+    constexpr int kWidth = kCell * 4;
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kWidth) * kCell * 4u, 0);
+    const auto put = [&](const int cell, const int x, const int y, const float shade, const float alpha) {
+        const std::size_t at = (static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(cell * kCell + x)) * 4u;
+        const auto byte = [](const float value) {
+            return static_cast<std::uint8_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+        };
+        pixels[at] = pixels[at + 1] = pixels[at + 2] = byte(shade);
+        pixels[at + 3] = byte(alpha);
+    };
+    const auto smooth = [](const float edge0, const float edge1, const float value) {
+        const float t = std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
+    for (int y = 0; y < kCell; ++y) {
+        for (int x = 0; x < kCell; ++x) {
+            // -1 .. 1 across the cell, sampled at pixel centres.
+            const float nx = (static_cast<float>(x) + 0.5f) / kCell * 2.0f - 1.0f;
+            const float ny = (static_cast<float>(y) + 0.5f) / kCell * 2.0f - 1.0f;
+            const float r = std::sqrt(nx * nx + ny * ny);
+            // 0: a soft dot (snow), solid in the middle, feathered edge.
+            put(0, x, y, 1.0f, 1.0f - smooth(0.35f, 1.0f, r));
+            // 1: a rain streak, thin across, tapering at both ends, the
+            // lower end brighter (the drop's head).
+            // Wide across the cell: a streak is drawn a few pixels wide,
+            // so the cell's width is all of its width.
+            const float across = std::exp(-(nx * nx) / (2.0f * 0.42f * 0.42f));
+            const float along = smooth(-1.0f, -0.2f, ny) * (1.0f - smooth(0.75f, 1.0f, ny));
+            put(1, x, y, 1.0f, across * along * (0.55f + 0.45f * (ny * 0.5f + 0.5f)));
+            // 2: a petal, an oval with a notch at its tip, lighter at the
+            // heart and a little darker at the edge.
+            const float oval = std::sqrt((nx / 0.62f) * (nx / 0.62f) + (ny / 0.92f) * (ny / 0.92f));
+            const float notch = std::sqrt(nx * nx * 9.0f + (ny + 0.98f) * (ny + 0.98f) * 4.0f);
+            const float petal = (1.0f - smooth(0.88f, 1.0f, oval)) * smooth(0.55f, 0.75f, notch);
+            put(2, x, y, 1.0f - 0.16f * smooth(0.2f, 1.0f, oval), petal);
+            // 3: a glow (dust, embers): a bright core in a soft halo.
+            put(3, x, y, 1.0f, std::clamp(std::exp(-r * r * 4.0f) + 0.3f * std::exp(-r * r * 1.5f) - 0.06f, 0.0f, 1.0f));
+        }
+    }
+    m_particleAtlas = CreateRawTexture(kWidth, kCell, true);
+    if (m_particleAtlas)
+        (void)UpdateRawTexture(m_particleAtlas, {0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kCell)},
+                               pixels.data(), static_cast<std::size_t>(kWidth) * 4u);
+    return m_particleAtlas.Handle();
+}
+
 std::string Renderer2D::BackendName() const {
     const char* name = m_renderer ? SDL_GetRendererName(m_renderer) : nullptr;
     return name ? name : "none";

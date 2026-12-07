@@ -470,7 +470,13 @@ void Stage::Render() {
                 item.sourceNormalized = !particle.texture.empty();
                 batch.push_back(item);
             }
-            m_renderer.DrawSpriteBatch(drawable.emitter->spec.texture, batch);
+            // A built-in preset draws the Player's own sprites; glows add light.
+            if (!particles.empty() && particles.front().builtinFrame >= 0)
+                m_renderer.DrawSpriteBatch(m_renderer.BuiltinParticleAtlas(), batch,
+                                           particles.front().additive ? graphics::RawBlendMode::Additive
+                                                                      : graphics::RawBlendMode::Normal);
+            else
+                m_renderer.DrawSpriteBatch(drawable.emitter->spec.texture, batch);
         }
     }
     while (!activeEffects.empty()) closeEffect();
@@ -494,8 +500,10 @@ void Stage::Render() {
         graphics::StagePostEffects effects;
         effects.blur = effect("blur");
         effects.vignette = effect("vignette");
-        effects.colorGrade = effect("color-grade");
-        effects.grayscale = effect("grayscale");
+        // [tone] gray, sepia and memory desaturate here, beside its tint.
+        const ToneLook tone = CurrentToneLook();
+        effects.colorGrade = std::max(effect("color-grade"), tone.sepia);
+        effects.grayscale = std::max(effect("grayscale"), tone.gray);
         effects.randomSeed = static_cast<float>(m_customEffectSeed);
         effects.customEffect = m_customEffect;
         effects.customProgress = m_customEffectProgress;
@@ -568,6 +576,8 @@ void Stage::RenderCredits() {
 }
 
 void Stage::RenderScreenEffects() {
+    // Tone, mask, letterbox, curtain and captions, under a flash.
+    RenderDressing();
     int width = 0, height = 0;
     m_renderer.GetLogicalSize(width, height);
     if (m_flash.total > 0.0f) {

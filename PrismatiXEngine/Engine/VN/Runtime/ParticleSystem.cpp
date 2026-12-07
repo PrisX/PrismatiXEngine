@@ -39,6 +39,7 @@ Color PresetColor(const ParticlePreset preset, const float opacity) {
         case ParticlePreset::Snow: return {245, 250, 255, alpha};
         case ParticlePreset::Sakura: return {255, 174, 201, alpha};
         case ParticlePreset::Dust: return {255, 239, 184, alpha};
+        case ParticlePreset::Embers: return {255, 170, 80, alpha};
     }
     return {255, 255, 255, alpha};
 }
@@ -143,6 +144,130 @@ Color SampleColor(const std::vector<ParticleColorPoint>& curve,
     return curve.back().value;
 }
 
+// A built-in preset's particle `age` seconds after it was born, or nothing
+// once it has gone. Every particle has a depth (0 far .. 1 near) that sets its
+// size, speed and opacity together, so a field reads as deep; sizes and speeds
+// follow the stage height (1080 is the reference). Cells of the built-in
+// sprite sheet: 0 soft dot, 1 rain streak, 2 petal, 3 glow.
+std::optional<ParticleSample> PresetSample(const ParticleEmitterSpec& spec, const std::uint64_t id,
+                                           const float age, const int width, const int height,
+                                           const float emitterFade) {
+    if (age < 0.0f) return std::nullopt;
+    const float W = static_cast<float>(width);
+    const float H = static_cast<float>(height);
+    const float hs = H / 1080.0f;
+    const std::uint32_t seed = spec.seed;
+    const float u = Unit(seed, id, 0);
+    const float phase = Unit(seed, id, 1) * 6.2831853f;
+    const float r2 = Unit(seed, id, 2);
+    const float depth = Unit(seed, id, 5);
+    const float r6 = Unit(seed, id, 6);
+    const float r7 = Unit(seed, id, 7);
+    const auto smooth = [](const float edge0, const float edge1, const float value) {
+        const float t = std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
+    float x = 0.0f, y = 0.0f, w = 1.0f, h = 1.0f, rotation = 0.0f, alpha = 1.0f;
+    float red = 255.0f, green = 255.0f, blue = 255.0f;
+    int frame = 0;
+    bool additive = false;
+    switch (spec.preset) {
+        case ParticlePreset::Rain: {
+            const float fall = (1250.0f + 650.0f * depth) * spec.speed * hs;
+            const float lean = 0.04f + spec.wind * 0.12f;
+            if (age > 1.3f * H / fall) return std::nullopt;
+            y = -0.12f * H + fall * age;
+            x = (u * 1.12f - 0.06f - lean * 0.6f) * W + lean * fall * age;
+            h = (42.0f + 58.0f * depth) * hs * spec.size;
+            w = std::max(1.5f, (2.2f + 2.6f * depth) * hs * spec.size);
+            rotation = -std::atan(lean) * 57.29578f;
+            red = 214.0f; green = 226.0f; blue = 242.0f;
+            alpha = 0.3f + 0.4f * depth;
+            frame = 1;
+            break;
+        }
+        case ParticlePreset::Snow: {
+            const float fall = (38.0f + 82.0f * depth) * spec.speed * hs;
+            if (age > 1.15f * H / fall) return std::nullopt;
+            y = -0.05f * H + fall * age;
+            x = (u * 1.3f - 0.15f - spec.wind * 0.1f) * W +
+                std::sin(age * (0.5f + 0.7f * r6) + phase) * (8.0f + 24.0f * depth) * hs +
+                spec.wind * (12.0f + 30.0f * depth) * hs * age;
+            w = h = (4.0f + 15.0f * std::pow(depth, 1.4f)) * hs * spec.size;
+            red = 248.0f; green = 251.0f; blue = 255.0f;
+            alpha = 0.62f + 0.38f * depth;
+            frame = 0;
+            break;
+        }
+        case ParticlePreset::Sakura: {
+            const float fall = (42.0f + 58.0f * depth) * spec.speed * hs;
+            if (age > 1.2f * H / fall) return std::nullopt;
+            y = -0.06f * H + fall * age;
+            const float drift = (20.0f + spec.wind * 24.0f) * hs * (0.6f + 0.8f * depth);
+            x = (u * 1.4f - 0.25f) * W + drift * age + std::sin(age * 1.1f + phase) * (18.0f + 30.0f * depth) * hs;
+            const float base = (22.0f + 18.0f * depth) * hs * spec.size;
+            // A petal turns over as it falls: it narrows and darkens edge-on.
+            const float flutter = std::abs(std::cos(age * (1.8f + 1.6f * r6) + phase));
+            w = base * (0.3f + 0.7f * flutter);
+            h = base * 0.78f;
+            rotation = phase * 57.29578f + age * (35.0f + 55.0f * r7) * (r2 > 0.5f ? 1.0f : -1.0f);
+            const float shade = 0.86f + 0.14f * flutter;
+            red = 255.0f * shade;
+            green = (186.0f + 42.0f * r7) * shade;
+            blue = (204.0f + 30.0f * r7) * shade;
+            alpha = 0.78f + 0.22f * depth;
+            frame = 2;
+            break;
+        }
+        case ParticlePreset::Dust: {
+            const float lifetime = 9.0f + 5.0f * r7;
+            if (age > lifetime) return std::nullopt;
+            x = u * W + std::sin(age * 0.33f + phase) * 30.0f * hs + spec.wind * age * 6.0f * hs;
+            y = Unit(seed, id, 4) * H * 0.95f + std::sin(age * 0.27f + phase * 1.3f) * 22.0f * hs - age * 5.0f * hs;
+            w = h = (5.0f + 9.0f * depth) * hs * spec.size;
+            const float twinkle = 0.7f + 0.3f * std::sin(age * 1.6f + phase * 2.0f);
+            alpha = (0.25f + 0.45f * depth) * twinkle * std::min(1.0f, age / 1.5f) *
+                    std::min(1.0f, (lifetime - age) / 1.5f);
+            red = 255.0f; green = 238.0f; blue = 205.0f;
+            frame = 3;
+            additive = true;
+            break;
+        }
+        case ParticlePreset::Embers: {
+            const float lifetime = 3.5f + 4.0f * r7;
+            if (age > lifetime) return std::nullopt;
+            const float rise = (70.0f + 90.0f * depth) * spec.speed * hs;
+            y = H * 1.03f - rise * age;
+            x = (u * 1.2f - 0.1f) * W + std::sin(age * 1.3f + phase) * (12.0f + 20.0f * depth) * hs +
+                spec.wind * age * 16.0f * hs;
+            w = h = (5.0f + 8.0f * depth) * hs * spec.size;
+            const float t = age / lifetime;
+            red = 255.0f;
+            green = 205.0f - 115.0f * t;
+            blue = 120.0f - 85.0f * t;
+            const float flicker = 0.7f + 0.3f * std::sin(age * 9.0f + phase * 3.0f);
+            alpha = (0.55f + 0.45f * depth) * flicker * std::min(1.0f, age / 0.3f) * (1.0f - smooth(0.55f, 1.0f, t));
+            frame = 3;
+            additive = true;
+            break;
+        }
+    }
+    ParticleSample sample;
+    sample.id = id;
+    sample.position = {x - w * 0.5f, y - h * 0.5f};
+    sample.extent = {w, h};
+    sample.rotation = rotation;
+    const float a = std::clamp(alpha * spec.opacity * emitterFade, 0.0f, 1.0f);
+    sample.color = {static_cast<std::uint8_t>(std::clamp(red, 0.0f, 255.0f)),
+                    static_cast<std::uint8_t>(std::clamp(green, 0.0f, 255.0f)),
+                    static_cast<std::uint8_t>(std::clamp(blue, 0.0f, 255.0f)),
+                    static_cast<std::uint8_t>(std::lround(a * 255.0f))};
+    sample.source = {static_cast<float>(frame) * 0.25f, 0.0f, 0.25f, 1.0f};
+    sample.builtinFrame = frame;
+    sample.additive = additive;
+    return sample;
+}
+
 }  // namespace
 
 std::string_view ParticlePresetName(const ParticlePreset preset) {
@@ -151,6 +276,7 @@ std::string_view ParticlePresetName(const ParticlePreset preset) {
         case ParticlePreset::Snow: return "snow";
         case ParticlePreset::Sakura: return "sakura";
         case ParticlePreset::Dust: return "dust";
+        case ParticlePreset::Embers: return "embers";
     }
     return "rain";
 }
@@ -159,7 +285,8 @@ std::optional<ParticlePreset> ParticlePresetFromName(
     const std::string_view name) {
     if (name == "rain") return ParticlePreset::Rain;
     if (name == "snow") return ParticlePreset::Snow;
-    if (name == "sakura") return ParticlePreset::Sakura;
+    if (name == "sakura" || name == "petals") return ParticlePreset::Sakura;
+    if (name == "embers") return ParticlePreset::Embers;
     if (name == "dust" || name == "light" || name == "motes")
         return ParticlePreset::Dust;
     return std::nullopt;
@@ -217,26 +344,45 @@ bool ParticleSystem::Valid(const ParticleEmitterSpec& spec) {
            std::isfinite(spec.variation) && spec.variation >= 0.0f &&
            spec.variation <= 1.0f && spec.burst <= spec.maxParticles &&
            std::isfinite(spec.duration) && spec.duration >= 0.0f &&
-           spec.duration <= 86'400.0f;
+           spec.duration <= 86'400.0f && std::isfinite(spec.prewarm) &&
+           spec.prewarm >= 0.0f && spec.prewarm <= 120.0f &&
+           std::isfinite(spec.fade) && spec.fade >= 0.0f && spec.fade <= 60.0f;
 }
 
 bool ParticleSystem::Set(std::string name, const ParticleEmitterSpec& spec) {
     if (name.empty() || name.size() > 128 || !Valid(spec)) return false;
+    // A prewarmed field starts that far in, already full.
+    const auto start = static_cast<std::uint64_t>(std::llround(spec.prewarm * kTicksPerSecond));
     auto found = m_emitters.find(name);
     if (found == m_emitters.end()) {
-        m_emitters.emplace(name, ParticleEmitterState{name, spec, 0, 0.0});
+        m_emitters.emplace(name, ParticleEmitterState{name, spec, start, 0.0});
     } else {
         // Changing an emitter is an authored reset, not a nondeterministic
         // mutation of the existing particle stream.
         found->second.spec = spec;
-        found->second.ticks = 0;
+        found->second.ticks = start;
         found->second.tickRemainder = 0.0;
+        found->second.stopping = false;
+        found->second.stopTick = 0;
     }
     return true;
 }
 
 void ParticleSystem::Clear(const std::string_view name) {
     m_emitters.erase(std::string(name));
+}
+
+void ParticleSystem::Stop(const std::string_view name, const float fadeSeconds) {
+    const auto found = m_emitters.find(std::string(name));
+    if (found == m_emitters.end()) return;
+    if (!std::isfinite(fadeSeconds) || fadeSeconds <= 0.0f) {
+        m_emitters.erase(found);
+        return;
+    }
+    if (found->second.stopping) return;
+    found->second.spec.fade = std::min(fadeSeconds, 60.0f);
+    found->second.stopping = true;
+    found->second.stopTick = found->second.ticks;
 }
 
 void ParticleSystem::ClearAll() { m_emitters.clear(); }
@@ -257,6 +403,12 @@ void ParticleSystem::Update(const float deltaSeconds) {
         }
         emitter.tickRemainder -= static_cast<double>(whole);
     }
+    // A field that has faded out is gone.
+    std::erase_if(m_emitters, [](const auto& entry) {
+        const auto& emitter = entry.second;
+        return emitter.stopping &&
+               static_cast<double>(emitter.ticks - emitter.stopTick) >= emitter.spec.fade * kTicksPerSecond;
+    });
 }
 
 std::vector<ParticleSample> ParticleSystem::Samples(
@@ -297,6 +449,19 @@ std::vector<ParticleSample> ParticleSystem::Samples(
     }
     const std::uint64_t first =
         totalSpawned > spec.maxParticles ? totalSpawned - spec.maxParticles : 0;
+    // The field fades in from where it started, and out once stopped.
+    float emitterFade = 1.0f;
+    if (spec.fade > 0.0f) {
+        const double fadeTicks = spec.fade * kTicksPerSecond;
+        const double started = static_cast<double>(std::llround(spec.prewarm * kTicksPerSecond));
+        const auto ease = [](const double t) {
+            const double x = std::clamp(t, 0.0, 1.0);
+            return static_cast<float>(x * x * (3.0 - 2.0 * x));
+        };
+        emitterFade = ease((now - started) / fadeTicks);
+        if (emitter.stopping)
+            emitterFade *= 1.0f - ease((now - static_cast<double>(emitter.stopTick)) / fadeTicks);
+    }
     std::vector<ParticleSample> samples;
     samples.reserve(static_cast<std::size_t>(totalSpawned - first));
     for (std::uint64_t id = first; id < totalSpawned; ++id) {
@@ -315,6 +480,12 @@ std::vector<ParticleSample> ParticleSystem::Samples(
             born = static_cast<double>(id + 1u) * interval;
         }
         const float age = static_cast<float>(seconds - born);
+        // A built-in preset without a texture of its own: the Player's look.
+        if (!spec.advanced && spec.texture.empty()) {
+            if (auto sample = PresetSample(spec, id, age, width, height, emitterFade))
+                samples.push_back(std::move(*sample));
+            continue;
+        }
         const float variation = Unit(spec.seed, id, 3);
         float lifetime = spec.advanced
                              ? SampleRange(spec.lifetime, spec.seed, id, 3)
@@ -325,6 +496,7 @@ std::vector<ParticleSample> ParticleSystem::Samples(
                 case ParticlePreset::Snow: lifetime = 5.0f + variation * 3.0f; break;
                 case ParticlePreset::Sakura: lifetime = 5.5f + variation * 3.5f; break;
                 case ParticlePreset::Dust: lifetime = 7.0f + variation * 4.0f; break;
+                case ParticlePreset::Embers: lifetime = 3.5f + variation * 4.0f; break;
             }
         }
         if (age < 0.0f || age > lifetime) continue;
@@ -403,6 +575,11 @@ std::vector<ParticleSample> ParticleSystem::Samples(
                         std::sin(age * 0.7f + phase) * 14.0f;
                     extent = {2.2f * particleScale, 2.2f * particleScale};
                     break;
+                case ParticlePreset::Embers:
+                    x += std::sin(age * 1.3f + phase) * 16.0f + age * spec.wind * 16.0f;
+                    y = static_cast<float>(height) - age * 110.0f * spec.speed;
+                    extent = {2.0f * particleScale, 2.0f * particleScale};
+                    break;
             }
         }
         const float normalized = std::clamp(age / lifetime, 0.0f, 1.0f);
@@ -474,7 +651,12 @@ void ParticleSystem::Render(const bool front) const {
             batch.push_back(item);
         }
         const auto before = m_renderer.GeometryBatchCount();
-        m_renderer.DrawSpriteBatch(emitter->spec.texture, batch);
+        if (!particles.empty() && particles.front().builtinFrame >= 0)
+            m_renderer.DrawSpriteBatch(m_renderer.BuiltinParticleAtlas(), batch,
+                                       particles.front().additive ? graphics::RawBlendMode::Additive
+                                                                  : graphics::RawBlendMode::Normal);
+        else
+            m_renderer.DrawSpriteBatch(emitter->spec.texture, batch);
         if (m_renderer.GeometryBatchCount() != before) {
             ++m_lastRenderStats.batches;
             m_lastRenderStats.particles += batch.size();
@@ -498,6 +680,7 @@ Status ParticleSystem::Restore(
             !Valid(emitter.spec) || !std::isfinite(emitter.tickRemainder) ||
             emitter.ticks > kMaxEmitterTicks ||
             emitter.tickRemainder < 0.0 || emitter.tickRemainder >= 1.0 ||
+            (emitter.stopping && emitter.stopTick > emitter.ticks) ||
             !candidate.emplace(emitter.name, emitter).second)
             return Status::Fail(diag::Diagnostic{
                 .severity = diag::Severity::Error,

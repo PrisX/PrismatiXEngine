@@ -46,7 +46,8 @@ struct Program;
     X(extend, "extend") X(click, "click") X(flip, "flip") X(queue, "queue")      \
     X(loopStart, "loopStart") X(loopEnd, "loopEnd") X(op, "op") X(mode, "mode")  \
     X(focus, "focus") X(camera, "camera") X(motion, "motion")                    \
-    X(direction, "direction")
+    X(direction, "direction") X(amount, "amount") X(wind, "wind")                \
+    X(layer, "layer") X(style, "style") X(at, "at") X(hold, "hold")
 
 enum class OperandKey : std::uint8_t {
 #define PX_VN_OPERAND_ENUM(name, text) name,

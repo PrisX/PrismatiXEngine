@@ -253,6 +253,42 @@ public:
     // True while automatic direction is still moving something (a focus
     // change, a rise, the settle or a lean); QA waits for it as for a fade.
     [[nodiscard]] bool DirectionMoving() const;
+
+    // Stage dressing (StageDressing.cpp). Each fades over `durationMs`
+    // (eased), finishes at once while skipping, and is saved by its target.
+    // [tone]: evening, night, sepia, memory, gray, tint (with `color`) or
+    // none; `amount` 0..1.
+    void SetTone(const std::string& kind, Color color, float amount, int durationMs);
+    // [mask]: vignette, memory, scope, keyhole, image (with `image`, whose
+    // dark parts cover) or none.
+    void SetMask(const std::string& kind, const std::string& image, float amount, int durationMs);
+    // [letterbox]: bars `size` (0..0.4 of the height) each, top and bottom.
+    void SetLetterbox(bool on, float size, Color color, int durationMs);
+    // [curtain]: the Stage under one colour.
+    void SetCurtain(bool on, Color color, int durationMs);
+    // [caption]: a place or time card ("place") or a subtitle ("subtitle")
+    // at `at`; it leaves by itself after `holdMs` (<= 0: when replaced or
+    // cleared). Empty text clears it.
+    void ShowCaption(std::string text, std::string style, std::string at, int holdMs);
+    // [particles]: weather on the layer in front of ("front") or behind
+    // ("back") the characters; Clear fades one layer (or both) out.
+    bool SetWeather(const std::string& layer, ParticlePreset preset, float amount, float wind,
+                    int durationMs);
+    void ClearWeather(const std::string& layer, int durationMs);
+    // What dressing is up, for QA and tests.
+    struct DressingView {
+        std::string tone;
+        float toneLevel = 0.0f;  // how far in the current tone is, 0..1
+        std::string mask;
+        float maskAmount = 0.0f;
+        float letterbox = 0.0f;   // bar height, a fraction of the stage height
+        float curtain = 0.0f;
+        std::string caption;
+        float captionShown = 0.0f;
+    };
+    [[nodiscard]] DressingView Dressing() const;
+    // True while a dressing fades in or out (QA waits for it).
+    [[nodiscard]] bool DressingMoving() const;
     // Snapshot of where a visible actor stands, for QA and previews.
     struct ActorView {
         std::string name;
@@ -490,6 +526,27 @@ public:
         // Left out while they are the project's defaults (saves made before
         // automatic direction load with the defaults).
         std::optional<DirectionSettings> direction;
+        // Stage dressing, by target; left out while none is up.
+        struct SavedDressing {
+            std::string tone;
+            Color toneColor{255, 255, 255, 255};
+            float toneAmount = 1.0f;
+            std::string mask;
+            std::string maskImage;
+            float maskAmount = 1.0f;
+            float letterbox = 0.0f;
+            Color letterboxColor{0, 0, 0, 255};
+            float curtain = 0.0f;
+            Color curtainColor{0, 0, 0, 255};
+            std::string caption;
+            std::string captionStyle;
+            std::string captionAt;
+            float captionHold = -1.0f;  // seconds left; < 0 until cleared
+            [[nodiscard]] bool Empty() const {
+                return tone.empty() && mask.empty() && letterbox <= 0.0f && curtain <= 0.0f && caption.empty();
+            }
+        };
+        SavedDressing dressing;
         // The character the focus is on ("" for none). A session leaves it
         // out while it is the speaker of the line on screen, which a saved
         // dialogue already names.
@@ -675,6 +732,69 @@ private:
     float m_leanPan = 0.0f;
     float m_bgSettle = 0.0f;        // seconds into the settle; < 0: none
     bool m_bgSettling = false;
+
+    // Stage dressing (StageDressing.cpp).
+    struct DressingFade {
+        float from = 0.0f;
+        float to = 0.0f;
+        float elapsed = 0.0f;
+        float duration = 0.0f;
+        [[nodiscard]] float Value() const;
+        void Start(float target, float seconds);
+        void Advance(float dt);
+        void Finish();
+    };
+    struct ToneLook {
+        std::array<float, 3> multiply{1.0f, 1.0f, 1.0f};
+        std::array<float, 3> add{0.0f, 0.0f, 0.0f};
+        float gray = 0.0f;
+        float sepia = 0.0f;
+    };
+    struct ToneState {
+        std::string kind;
+        Color color{255, 255, 255, 255};
+        float amount = 1.0f;
+    };
+    struct MaskState {
+        std::string kind;
+        std::string image;
+        float amount = 1.0f;
+        bool leaving = false;
+    };
+    struct CaptionState {
+        std::string text;
+        std::string style;
+        std::string at;
+        float hold = -1.0f;
+        bool leaving = false;
+        DressingFade fade;
+    };
+    [[nodiscard]] ToneLook ToneLookOf(const std::string& kind, Color color, float amount) const;
+    [[nodiscard]] ToneLook CurrentToneLook() const;
+    [[nodiscard]] float MaskCover(float x, float y, float width, float height) const;
+    [[nodiscard]] float SecondsOf(int durationMs) const {
+        return m_fastForward ? 0.0f : static_cast<float>(std::max(0, durationMs)) / 1000.0f;
+    }
+    void UpdateDressing(float dt);
+    void SettleDressing();
+    void RenderDressing();
+    void RenderMask(float width, float height);
+    void RenderCaption(float width, float height);
+    using SavedDressing = RuntimeState::SavedDressing;
+    [[nodiscard]] SavedDressing CaptureDressing() const;
+    void RestoreDressing(const SavedDressing& saved);
+    ToneState m_tone;
+    ToneLook m_toneFrom;
+    ToneLook m_toneTo;
+    DressingFade m_toneFade;
+    MaskState m_mask;
+    DressingFade m_maskFade;
+    DressingFade m_letterbox;
+    float m_letterboxSize = 0.0f;
+    Color m_letterboxColor{0, 0, 0, 255};
+    DressingFade m_curtain;
+    Color m_curtainColor{0, 0, 0, 255};
+    CaptionState m_caption;
     bool m_restoringActors = false;
     // A picture missing while the author writes (a `PrismatiX-missing/<name>`
     // reference the compiler kept, or any file that is not there when

@@ -762,6 +762,197 @@
     {
       "allowAdditionalParameters": true,
       "host": "vm",
+      "id": "particles",
+      "parameters": [
+        {
+          "name": "value",
+          "options": [
+            "snow",
+            "rain",
+            "petals",
+            "dust",
+            "embers",
+            "none"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "wind",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "layer",
+          "options": [
+            "front",
+            "back"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "letterbox",
+      "parameters": [
+        {
+          "name": "value",
+          "options": [
+            "on",
+            "off"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "size",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "curtain",
+      "parameters": [
+        {
+          "name": "value",
+          "options": [
+            "on",
+            "off"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "color",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "mask",
+      "parameters": [
+        {
+          "name": "value",
+          "options": [
+            "vignette",
+            "memory",
+            "scope",
+            "keyhole",
+            "image",
+            "none"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "image",
+          "required": false,
+          "type": "resource"
+        },
+        {
+          "name": "amount",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "caption",
+      "parameters": [
+        {
+          "name": "text",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "style",
+          "options": [
+            "place",
+            "subtitle"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "at",
+          "options": [
+            "top-left",
+            "top",
+            "top-right",
+            "center",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "hold",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
       "id": "char_move",
       "parameters": [
         {
@@ -1682,6 +1873,11 @@
           "name": "params",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "amount",
+          "required": false,
+          "type": "number"
         }
       ],
       "previewSafe": true,
@@ -2860,6 +3056,136 @@
     },
     {
       "arguments": {
+        "amount": {
+          "conversion": "copy",
+          "native": "amount"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "layer": {
+          "conversion": "copy",
+          "native": "layer"
+        },
+        "mode": null,
+        "value": {
+          "conversion": "copy",
+          "native": "value"
+        },
+        "wind": {
+          "conversion": "copy",
+          "native": "wind"
+        }
+      },
+      "command": "particles",
+      "kind": "timeline",
+      "when": {
+        "mode": "particles"
+      }
+    },
+    {
+      "arguments": {
+        "color": {
+          "conversion": "copy",
+          "native": "color"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "mode": null,
+        "size": {
+          "conversion": "copy",
+          "native": "size"
+        },
+        "value": {
+          "conversion": "copy",
+          "native": "value"
+        }
+      },
+      "command": "letterbox",
+      "kind": "timeline",
+      "when": {
+        "mode": "letterbox"
+      }
+    },
+    {
+      "arguments": {
+        "color": {
+          "conversion": "copy",
+          "native": "color"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "mode": null,
+        "value": {
+          "conversion": "copy",
+          "native": "value"
+        }
+      },
+      "command": "curtain",
+      "kind": "timeline",
+      "when": {
+        "mode": "curtain"
+      }
+    },
+    {
+      "arguments": {
+        "amount": {
+          "conversion": "copy",
+          "native": "amount"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "image": {
+          "conversion": "copy",
+          "native": "image"
+        },
+        "mode": null,
+        "value": {
+          "conversion": "copy",
+          "native": "value"
+        }
+      },
+      "command": "mask",
+      "kind": "timeline",
+      "when": {
+        "mode": "mask"
+      }
+    },
+    {
+      "arguments": {
+        "at": {
+          "conversion": "copy",
+          "native": "at"
+        },
+        "hold": {
+          "conversion": "duration",
+          "native": "hold"
+        },
+        "mode": null,
+        "style": {
+          "conversion": "copy",
+          "native": "style"
+        },
+        "text": {
+          "conversion": "copy",
+          "native": "text"
+        }
+      },
+      "command": "caption",
+      "kind": "timeline",
+      "when": {
+        "mode": "caption"
+      }
+    },
+    {
+      "arguments": {
         "camera": {
           "conversion": "copy",
           "native": "camera"
@@ -2950,6 +3276,10 @@
         "alpha": {
           "conversion": "copy",
           "native": "alpha"
+        },
+        "amount": {
+          "conversion": "copy",
+          "native": "amount"
         },
         "color": {
           "conversion": "copy",

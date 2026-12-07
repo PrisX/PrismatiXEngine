@@ -282,6 +282,14 @@ public:
                            const Rect& dst, std::uint8_t alpha = 255);
     void DrawSpriteBatch(const std::string& texture,
                          const std::vector<SpriteBatchItem>& items);
+    // The same with a texture handle and a blend (Story weather: additive
+    // glows); the items' sources are normalized to the texture.
+    void DrawSpriteBatch(TextureHandle texture, const std::vector<SpriteBatchItem>& items,
+                         RawBlendMode blend);
+    // The Player's own particle sprites, drawn once on first use: four 64 px
+    // cells side by side, a soft dot, a rain streak, a petal and a glow.
+    // Empty without a renderer.
+    [[nodiscard]] TextureHandle BuiltinParticleAtlas();
     [[nodiscard]] std::uint64_t GeometryBatchCount() const {
         return m_geometryBatchCount;
     }
@@ -666,6 +674,7 @@ private:
     std::uint64_t m_lastFrameDigest = 0;
     std::uint64_t m_frameChanges = 0;
     std::uint64_t m_rawUploads = 0;
+    TextureResource m_particleAtlas;
     std::unordered_map<std::string, float> m_opticalOffsets;
     // The last offset asked for: every centred label asks each frame, and
     // building the map key allocated each time.

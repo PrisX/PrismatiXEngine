@@ -371,6 +371,39 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                          Param("focus", VariantType::Bool), Param("camera", VariantType::Bool),
                          Param("motion", VariantType::Bool)}),
              {Sample({{"mode", "off"}}), Sample({{"focus", "false"}, {"camera", "true"}})}));
+    // Stage dressing. `duration`: the fade in or out, in milliseconds.
+    add(With(Descriptor("particles", Particles, H::Vm, "Stage",
+                        {Param("value", VariantType::String, true, {}, CommandEditorWidget::Default,
+                               {"snow", "rain", "petals", "dust", "embers", "none"}),
+                         Param("amount", VariantType::Number), Param("wind", VariantType::Number),
+                         Param("layer", VariantType::String, false, {}, CommandEditorWidget::Default,
+                               {"front", "back"}),
+                         Param("duration", VariantType::Integer)}),
+             {Sample({{"value", "snow"}, {"amount", "1.8"}, {"wind", "-1"}, {"duration", "0"}}),
+              Sample({{"value", "none"}, {"layer", "back"}})}));
+    add(With(Descriptor("letterbox", Letterbox, H::Vm, "Stage",
+                        {Param("value", VariantType::String, true, {}, CommandEditorWidget::Default, {"on", "off"}),
+                         Param("size", VariantType::Number), Param("color", VariantType::String),
+                         Param("duration", VariantType::Integer)}),
+             {Sample({{"value", "on"}, {"size", "0.1"}, {"duration", "0"}}), Sample({{"value", "off"}})}));
+    add(With(Descriptor("curtain", Curtain, H::Vm, "Stage",
+                        {Param("value", VariantType::String, true, {}, CommandEditorWidget::Default, {"on", "off"}),
+                         Param("color", VariantType::String), Param("duration", VariantType::Integer)}),
+             {Sample({{"value", "on"}, {"color", "ffffff"}, {"duration", "0"}}), Sample({{"value", "off"}})}));
+    add(With(Descriptor("mask", Mask, H::Vm, "Stage",
+                        {Param("value", VariantType::String, true, {}, CommandEditorWidget::Default,
+                               {"vignette", "memory", "scope", "keyhole", "image", "none"}),
+                         Param("image", VariantType::ResourceRef, false, {}, CommandEditorWidget::Resource),
+                         Param("amount", VariantType::Number), Param("duration", VariantType::Integer)}),
+             {Sample({{"value", "vignette"}, {"amount", "0.6"}, {"duration", "0"}}),
+              Sample({{"value", "image"}, {"image", kImage}}), Sample({{"value", "none"}})}));
+    add(With(Descriptor("caption", Caption, H::Vm, "Stage",
+                        {Param("text", VariantType::String), Param("style", VariantType::String, false, {},
+                               CommandEditorWidget::Default, {"place", "subtitle"}),
+                         Param("at", VariantType::String, false, {}, CommandEditorWidget::Default,
+                               {"top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right"}),
+                         Param("hold", VariantType::Integer)}),
+             {Sample({{"text", "Three years ago"}, {"style", "place"}, {"hold", "4000"}}), Sample({})}));
     const auto moveParams = std::vector<CommandParameterDescriptor>{Param("id", VariantType::String, true, {},
                                                                           CommandEditorWidget::Character),
                                                                     Param("pos", VariantType::Integer),
@@ -526,7 +559,7 @@ std::vector<CommandDescriptor> MakeBuiltins() {
     add(With(Descriptor("screen_effect", ScreenEffect, H::Session, "Animation",
                         {Param("preset", VariantType::String, true, {}, CommandEditorWidget::Preset),
                          Param("duration", VariantType::Integer), Param("await", VariantType::Bool),
-                         Param("params", VariantType::String)},
+                         Param("params", VariantType::String), Param("amount", VariantType::Number)},
                         W::Async),
              {Sample({{"preset", "tone"}, {"mode", "sepia"}})}));
     add(With(Descriptor("cg", Cg, H::Vm, "Stage",

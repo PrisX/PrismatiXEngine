@@ -44,6 +44,8 @@ enum class CommandOpcode : std::uint8_t {
     Arrange, BgmControl,
     // Stage: [direction] (automatic direction)
     Direction,
+    // Stage dressing: [particles], [letterbox], [curtain], [mask], [caption]
+    Particles, Letterbox, Curtain, Mask, Caption,
     Count,
 };
 

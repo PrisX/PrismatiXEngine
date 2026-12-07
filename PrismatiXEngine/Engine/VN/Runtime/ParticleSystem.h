@@ -21,6 +21,7 @@ enum class ParticlePreset : std::uint8_t {
     Snow,
     Sakura,
     Dust,
+    Embers,
 };
 
 enum class ParticleSpawnShape : std::uint8_t { Point, Box, Line, Ellipse };
@@ -86,6 +87,10 @@ struct ParticleEmitterSpec {
     bool loop = true;
     float duration = 0.0f;
     bool advanced = false;
+    // Story [particles]: the field starts this many seconds in (already
+    // full), and fades in over `fade` seconds (and out when stopped).
+    float prewarm = 0.0f;
+    float fade = 0.0f;
 };
 
 struct ParticleEmitterState {
@@ -93,6 +98,9 @@ struct ParticleEmitterState {
     ParticleEmitterSpec spec;
     std::uint64_t ticks = 0;
     double tickRemainder = 0.0;
+    // Fading out since this tick; the emitter goes once it is out.
+    bool stopping = false;
+    std::uint64_t stopTick = 0;
 };
 
 struct ParticleSample {
@@ -103,6 +111,11 @@ struct ParticleSample {
     float rotation = 0.0f;
     Rect source;
     std::string texture;
+    // A built-in preset draws one cell of the Player's own particle sprites
+    // (Renderer2D::BuiltinParticleAtlas), added onto the picture when
+    // `additive`; -1 for none (a texture, or a plain square).
+    int builtinFrame = -1;
+    bool additive = false;
 };
 
 struct ParticleRenderStats {
@@ -119,6 +132,11 @@ public:
 
     bool Set(std::string name, const ParticleEmitterSpec& spec);
     void Clear(std::string_view name);
+    // Fades an emitter out over `fadeSeconds` (0: at once), then removes it.
+    void Stop(std::string_view name, float fadeSeconds);
+    [[nodiscard]] bool Has(std::string_view name) const {
+        return m_emitters.contains(std::string(name));
+    }
     void ClearAll();
     void Update(float deltaSeconds);
     void Render(bool front) const;

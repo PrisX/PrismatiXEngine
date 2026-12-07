@@ -183,6 +183,7 @@ void Stage::FinishFades() {
     }
     for (const auto& name : gone) RemoveNode(name);
     SettleDirection();
+    SettleDressing();
 }
 
 }  // namespace px::vn

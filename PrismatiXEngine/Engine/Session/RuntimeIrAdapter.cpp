@@ -954,6 +954,16 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 AddArgument(command, "mode", Take(operation, "value"));
                 for (const char* name : {"focus", "camera", "motion"})
                     AddArgument(command, name, Take(operation, name));
+            } else if (Argument(operation, "mode") == "particles" || Argument(operation, "mode") == "letterbox" ||
+                       Argument(operation, "mode") == "curtain" || Argument(operation, "mode") == "mask" ||
+                       Argument(operation, "mode") == "caption") {
+                // Stage dressing: [particles], [letterbox], [curtain], [mask], [caption].
+                command.type = std::string(Argument(operation, "mode"));
+                for (const char* name : {"value", "amount", "wind", "layer", "size", "color", "image",
+                                         "text", "style", "at"})
+                    AddArgument(command, name, Take(operation, name));
+                AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+                AddArgument(command, "hold", DurationMilliseconds(Argument(operation, "hold")));
             } else if (Argument(operation, "mode") == "animate") {
                 command.type = "anim";
                 for (const char* name : {"target", "x", "y", "scale", "alpha", "ease", "wait"}) {
@@ -969,7 +979,7 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
         } else if (operation.kind == "effect") {
             command.type = "screen_effect";
             AddArgument(command, "preset", Take(operation, "value"));
-            for (const char* name : {"color", "alpha", "loop", "mode", "params"})
+            for (const char* name : {"color", "alpha", "loop", "mode", "params", "amount"})
                 AddArgument(command, name, Take(operation, name));
             AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
         } else if (operation.kind == "shake") {

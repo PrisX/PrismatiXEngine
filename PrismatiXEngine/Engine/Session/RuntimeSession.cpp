@@ -477,12 +477,18 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         return true;
     }
     if (opcode == ScreenEffect && command.Get("preset") == "tone") {
-        // Whole-screen tone: gray, sepia or none (Artemis colortone).
-        const std::string mode = command.Get("mode", "none");
-        m_stage.ClearScreenEffect("grayscale");
-        m_stage.ClearScreenEffect("color-grade");
-        if (mode == "gray") (void)m_stage.SetScreenEffect("grayscale", 1.0f);
-        else if (mode == "sepia") (void)m_stage.SetScreenEffect("color-grade", 1.0f);
+        // Whole-screen tone (Artemis colortone): evening, night, sepia,
+        // memory, gray, a colour, or none, fading over `duration` (800 ms).
+        const std::string mode = command.Get("mode", command.Has("color") ? "tint" : "none");
+        Color color{255, 255, 255, 255};
+        if (const std::string hex = command.Get("color"); hex.size() == 6) {
+            const auto channel = [&hex](const std::size_t at) {
+                return static_cast<std::uint8_t>(std::strtoul(hex.substr(at, 2).c_str(), nullptr, 16));
+            };
+            color = {channel(0), channel(2), channel(4), 255};
+        }
+        m_stage.SetTone(mode, color, static_cast<float>(CommandNumber(command, "amount", 1.0)),
+                        static_cast<int>(CommandNumber(command, "duration", 800.0)));
         return true;
     }
     if (opcode == ScreenEffect && command.Get("preset") == "flash" &&

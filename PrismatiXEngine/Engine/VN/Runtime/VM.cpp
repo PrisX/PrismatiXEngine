@@ -20,6 +20,23 @@ namespace px::vn {
 namespace {
 using K = OperandKey;
 
+// A Story colour written RRGGBB (the compiler drops the #), or `fallback`.
+Color HexColor(const std::string& text, const Color fallback) {
+    if (text.size() != 6) return fallback;
+    const auto digit = [](const char c) {
+        return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
+             : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+    };
+    std::uint8_t channels[3]{};
+    for (int index = 0; index < 3; ++index) {
+        const int high = digit(text[index * 2]);
+        const int low = digit(text[index * 2 + 1]);
+        if (high < 0 || low < 0) return fallback;
+        channels[index] = static_cast<std::uint8_t>(high * 16 + low);
+    }
+    return {channels[0], channels[1], channels[2], 255};
+}
+
 // A cue's own level in 0..1, from the story's `volume` percentage.
 float CueGain(const Operands& ops) {
     return std::clamp(ops.Float(K::volume, 100.0f), 0.0f, 100.0f) / 100.0f;
@@ -764,6 +781,40 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             if (ops.Has(K::camera)) settings.camera = !ops.TextIs(K::camera, operand::kFalse);
             if (ops.Has(K::motion)) settings.motion = !ops.TextIs(K::motion, operand::kFalse);
             m_stage.SetDirection(settings);
+            return Step::Next;
+        }
+        // Stage dressing; `duration` is the fade, in milliseconds.
+        case CommandOpcode::Particles: {
+            const std::string& value = ops.Text(K::value);
+            const std::string& layer = ops.Text(K::layer);
+            if (value == "none") {
+                m_stage.ClearWeather(layer, ops.Int(K::duration, 1500));
+            } else if (const auto preset = ParticlePresetFromName(value)) {
+                (void)m_stage.SetWeather(layer.empty() ? std::string("front") : layer, *preset,
+                                         ops.Float(K::amount, 1.0f), ops.Float(K::wind, 0.0f),
+                                         ops.Int(K::duration, 1000));
+            }
+            return Step::Next;
+        }
+        case CommandOpcode::Letterbox:
+            m_stage.SetLetterbox(ops.Text(K::value) != "off", ops.Float(K::size, 0.12f),
+                                 HexColor(ops.Text(K::color), {0, 0, 0, 255}), ops.Int(K::duration, 800));
+            return Step::Next;
+        case CommandOpcode::Curtain:
+            m_stage.SetCurtain(ops.Text(K::value) != "off", HexColor(ops.Text(K::color), {0, 0, 0, 255}),
+                               ops.Int(K::duration, 1000));
+            return Step::Next;
+        case CommandOpcode::Mask: {
+            const std::string& image = ops.Text(K::image);
+            m_stage.SetMask(ops.Text(K::value), image.empty() ? std::string{} : Resolve(m_config.bgDir, image),
+                            ops.Float(K::amount, 1.0f), ops.Int(K::duration, 800));
+            return Step::Next;
+        }
+        case CommandOpcode::Caption: {
+            // A place card stays 4 s by default; a subtitle until the next.
+            const std::string& style = ops.Text(K::style);
+            m_stage.ShowCaption(ops.Text(K::text), style, ops.Text(K::at),
+                                ops.Int(K::hold, style == "subtitle" ? 0 : 4000));
             return Step::Next;
         }
         case CommandOpcode::StopBgm:

@@ -64,6 +64,7 @@ void Stage::ClearAll() {
     m_leanZoom = 1.0f;
     m_leanPan = 0.0f;
     m_bgSettling = false;
+    RestoreDressing({});
     m_renderer.ResetCamera();
 }
 
@@ -173,6 +174,7 @@ void Stage::Update(float dt, float realDt) {
     for (const auto& name : expiredActors) RemoveNode(name);
     UpdateMoves(dt);
     UpdateDirection(dt);
+    UpdateDressing(dt);
 
     // Tweens run last so an animated property wins over the slot position.
     UpdateTweens(dt);
