@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {cp, mkdir, mkdtemp, readFile, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import test from "node:test";
@@ -11,6 +11,7 @@ import {decodeScript} from "../src/importers/foreign/text-decode.js";
 import {parseKagImportConfig} from "../src/importers/kag/config.js";
 import {importKag} from "../src/importers/kag/index.js";
 import {parseKag} from "../src/importers/kag/parser.js";
+import {removeTemporary} from "./temporary.js";
 
 // An original fixture game (no other game's script or assets): four
 // scenarios in four encodings covering text, macros, layers, sound,
@@ -160,7 +161,7 @@ test("import kag writes the golden Story, characters, media and report, and the 
     assert.equal(after.entries.length, before.entries.length + 1);
     const kept = new Set(after.entries.map((entry) => entry.sourceId));
     assert.ok(before.entries.every((entry) => kept.has(entry.sourceId)));
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 /** Imports one scenario/first.ks into a new project: its Story (without comments), report, and whether it validates. */
@@ -185,7 +186,7 @@ async function importScenario(scenario: string): Promise<{story: string; report:
     const report = JSON.parse(await read(target, "docs/conversion-report.json")) as MiniReport;
     const result = await runCommand(["validate", "--json"], {cwd: target});
     return {story, report, validated: {exitCode: result.exitCode, output: result.stdout + result.stderr}};
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 }
 
 test("import kag: cond= on [jump], [call], [return] and [s] runs them only while it holds (finding 18)", async () => {
@@ -409,5 +410,5 @@ test("prismatix import kag runs from the command line and refuses an unknown enc
     const refused = await runCommand(["import", "kag", data, target, "--encoding", "klingon", "--json"]);
     assert.equal(refused.exitCode, 1);
     assert.match(refused.stderr, /Unknown text encoding/u);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });

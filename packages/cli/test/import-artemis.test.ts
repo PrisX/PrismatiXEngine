@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdtemp, mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {mkdtemp, mkdir, readFile, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
@@ -13,6 +13,7 @@ import {importArtemis} from "../src/importers/artemis/index.js";
 import {cropImage, decodePng, encodePng, imageHeaderFromBytes, thumbnailImage} from "../src/importers/images.js";
 import {StoryForms} from "../src/importers/story-forms.js";
 import {formatG, roundHalfEven} from "../src/importers/text-format.js";
+import {removeTemporary} from "./temporary.js";
 
 function png(width: number, height: number, comment?: string): Buffer {
   const pixels = new Uint8Array(width * height * 4);
@@ -203,7 +204,7 @@ test("import artemis writes Story, sidecars, characters, gallery and report", as
       {unsupported: Record<string, number>; galleryImportedVariants: number};
     assert.deepEqual(report.unsupported, {unknowntag: 1});
     assert.equal(report.galleryImportedVariants, 1);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 test("long forms keep the same operations and earlier sidecar IDs survive re-spelling", async () => {
@@ -227,7 +228,7 @@ test("long forms keep the same operations and earlier sidecar IDs survive re-spe
     await writeFile(mapPath, (await readFile(mapPath, "utf8")).replace("\"artemis.intro.00000.005\"", "\"other\""));
     const changed = await importArtemis({extracted, project});
     assert.deepEqual(changed.regeneratedIdentities, ["Story/ja-JP/intro.pxstory"]);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 test("short Story forms compile to the same operations as the long forms", () => {

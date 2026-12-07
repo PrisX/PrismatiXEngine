@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import test from "node:test";
@@ -13,6 +13,7 @@ import {parseForeignExpression} from "../src/importers/foreign/expression.js";
 import {importRenpy} from "../src/importers/renpy/index.js";
 import {parseRpy, pythonLiteral} from "../src/importers/renpy/parser.js";
 import {renpyText} from "../src/importers/renpy/text.js";
+import {removeTemporary} from "./temporary.js";
 
 // An original fixture game: a main script with characters, a menu with a
 // condition, NVL text, transitions and audio; an ending with a loop,
@@ -141,7 +142,7 @@ test("import renpy writes golden Story for every locale, characters and a layere
     const kept = new Set(after.entries.map((entry) => entry.sourceId));
     assert.ok(before.entries.every((entry) => kept.has(entry.sourceId)));
     assert.equal((await runCommand(["validate", "--json"], {cwd: target})).exitCode, 0);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 test("import renpy refuses a folder with only compiled scripts", async () => {
@@ -153,7 +154,7 @@ test("import renpy refuses a folder with only compiled scripts", async () => {
     const result = await runCommand(["import", "renpy", join(root, "game"), root, "--json"]);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /only compiled \.rpyc or \.rpa/u);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 test("import renpy into a `create --empty` project: no story left behind, image tags get a display name, it validates", async () => {
@@ -177,7 +178,7 @@ test("import renpy into a `create --empty` project: no story left behind, image 
     assert.deepEqual([cg.displayName, cg.aliases], ["Cg", ["cg"]]);
     const validated = await runCommand(["validate", "--json"], {cwd: target});
     assert.equal(validated.exitCode, 0, validated.stderr);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 test("import renpy: a character whose only alias is its name validates and keeps that name", async () => {
@@ -201,7 +202,7 @@ test("import renpy: a character whose only alias is its name validates and keeps
     const validated = await runCommand(["validate", "--json"], {cwd: target});
     assert.equal(validated.exitCode, 0, validated.stdout + validated.stderr);
     assert.doesNotMatch(validated.stdout + validated.stderr, /PXSDKRES2014|PXCHAR1027/u);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 test("import renpy follows no link in the source game and reports each", async (t) => {
@@ -239,7 +240,7 @@ test("import renpy follows no link in the source game and reports each", async (
     const text = await readFile(join(target, "docs", "conversion-report.json"), "utf8");
     assert.match(text, /images\/linked/u);
     if (fileLink) assert.match(text, /images\/bg other\.png/u);
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
 
 interface MiniReport {
@@ -277,7 +278,7 @@ async function importScript(script: string, options: {files?: Record<string, str
     const report = JSON.parse(await read(target, "docs/conversion-report.json")) as MiniReport;
     const result = await runCommand(["validate", "--json"], {cwd: target});
     return {story, report, validated: {exitCode: result.exitCode, output: result.stdout + result.stderr}};
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 }
 
 test("import renpy: a menu with no choices goes on past it instead of aborting the import (finding 19a)", async () => {
@@ -640,5 +641,5 @@ test("import renpy keeps a story the author wrote in Story/main.pxstory as a sce
     assert.match(await read(target, "Story/main.pxstory"), /我自己寫的開場/u);
     const index = JSON.parse(await read(target, "Story/story.pxindex")) as {scenes: {id: string; sources: Record<string, string>}[]};
     assert.deepEqual(index.scenes.find((scene) => scene.id === "main")?.sources, {"zh-TW": "Story/main.pxstory"});
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });

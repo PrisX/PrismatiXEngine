@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {mkdtemp, readFile, rm, writeFile, mkdir} from "node:fs/promises";
+import {mkdtemp, readFile, writeFile, mkdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
@@ -8,6 +8,7 @@ import {compileStoryProject, type StoryIndexDocument} from "@prisx/prismatix-aut
 
 import {importScreenplay, screenplayProse, screenplayScene, splitScreenplay}
   from "../src/importers/screenplay.js";
+import {removeTemporary} from "./temporary.js";
 
 const draft = [
   "## 第一幕 教堂",
@@ -115,5 +116,5 @@ test("import screenplay writes scenes, sidecars and the index; a re-import keeps
     assert.equal(after.entries.length, before.entries.length + 1);
     const kept = new Set(after.entries.map((entry) => entry.sourceId));
     assert.ok(before.entries.every((entry) => kept.has(entry.sourceId)));
-  } finally { await rm(root, {recursive: true, force: true}); }
+  } finally { await removeTemporary(root); }
 });
