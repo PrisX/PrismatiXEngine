@@ -171,7 +171,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     const bool locked = m_storyAuto && m_storyAuto->locked;
     if (m_dialog == std::nullopt && !locked) {
         if (input.ActionPressed(InputAction::QuickLoad))
-            RequestConfirm("quickLoad", [this] { LoadSlot(0); });
+            RequestQuickLoad();
         else if (input.ActionPressed(InputAction::QuickSave))
             RequestConfirm("quickSave", [this] { m_saveRequested = true; });
     }
@@ -477,7 +477,9 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
 void PlayerApp::AfterStageDrawn() {
     if (m_saveRequested) {
         m_saveRequested = false;
-        SaveSlotInBackground(0);
+        // A quick save says so once it is on disk (HarvestBackgroundSave).
+        if (SaveSlotInBackground(0)) m_saveWriteAnnounced = true;
+        else m_ui.ShowSaveNotice(PlayerText("ui.hud.saveFailed"));
     }
     if (m_pendingSaveScreen) {
         m_pendingSaveScreen = false;

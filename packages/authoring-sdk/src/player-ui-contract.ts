@@ -22,6 +22,8 @@ const namedNodes: Readonly<Record<string, Readonly<Record<string, readonly strin
     ModeState: labelTypes, ChapterNotice: labelTypes, MusicNotice: labelTypes,
     SkipHint: labelTypes, Choices: ["VBoxContainer"],
     NoticePanel: ["EdgeRevealContainer"], EdgeToolbar: ["EdgeRevealContainer"],
+    // What a quick save or load says (GalgameUI::ShowSaveNotice).
+    SaveNotice: ["EdgeRevealContainer"], SaveNoticeText: labelTypes,
     ChapterNumber: ["SpriteText"], ChapterBanner: anyType, ChoiceList: anyType,
     Face: ["TextureRect"], NVLPanel: anyType, ADVPanel: anyType, MessageWindow: anyType,
     DockArea: anyType,

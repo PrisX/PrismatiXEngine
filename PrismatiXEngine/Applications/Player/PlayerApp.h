@@ -149,8 +149,9 @@ private:
     // Writes settings on a worker; used where the UI must not wait on disk.
     void SaveSettingsInBackground();
     // Autosave and quicksave: state and pixels are captured now, the thumbnail
-    // encode and encrypted write happen on a worker.
-    void SaveSlotInBackground(int slot);
+    // encode and encrypted write happen on a worker. False when the state
+    // could not be captured (nothing is written).
+    bool SaveSlotInBackground(int slot);
     // Right after the Stage is drawn, before any UI: a quick save and the Save
     // screen take their thumbnail from that frame, so every save shows the
     // scene without the message window or a menu.
@@ -221,6 +222,9 @@ private:
     void ReleaseForReload();
     void GameStartTransitionFrame(float dt, std::uint64_t now);
     bool LoadSlot(int slot);
+    // Q.Load and its key: loads the quick save and says so, or says there is
+    // none (without asking first) or that it could not be loaded.
+    void RequestQuickLoad();
     // Tells the player, calmly, that a game update moved where a loaded save
     // continues or what it shows.
     void ShowUpdatedSaveNotice(progress::SaveResumeKind kind, std::size_t forgottenMedia);
@@ -369,6 +373,8 @@ private:
     jobs::Job<bool> m_settingsWrite;
     jobs::Job<bool> m_saveWrite;
     int m_saveWriteSlot = 0;
+    // The write in flight is a quick save, which says so once it is on disk.
+    bool m_saveWriteAnnounced = false;
     // The thumbnail's size, written by the worker before its result is ready.
     std::size_t m_saveWriteThumbBytes = 0;
     bool m_settingsWritable = true;

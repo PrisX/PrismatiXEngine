@@ -8,9 +8,16 @@
 //      take the message window with it.
 //   2. The Save screen opened through screen.open, or from the Load screen,
 //      takes its picture as its own action does: the slot has one.
+//   3. Once a background is up, a quick save and a save from the Save screen
+//      both picture it: their PNGs are the same size and far larger than
+//      the empty Stage's flat one.
+//   4. A quick save and a quick load say so on screen, in the game's
+//      language (stock text hud.quickSaved, hud.quickLoaded); a quick load
+//      with no quick save says there is none instead of asking.
 //
-// The project is an empty Starter, created by this script with this checkout's
-// tools, with a Story of three lines (the Starter's own first line kept).
+// The project is a Starter with the built-in placeholder art, created by
+// this script with this checkout's tools, with a Story of three lines on an
+// empty Stage and one on a background.
 //
 //   node scripts/test-save-thumbnails.mjs --cli packages/cli/dist/src/cli.js
 //     --packager <PrismatiXPackager> --player-qa <PrismatiXPlayerQA>
@@ -53,11 +60,13 @@ function runCli(cliArguments) {
   return result;
 }
 
-const story = `; @prismatix-ids
-*start
+// A new Story: \`ids --write\` gives its lines their identities.
+const story = `*start
 故事從這裡開始。
 第二行。
 第三行。
+[bg room]
+背景出現了。
 [end]
 `;
 
@@ -76,10 +85,28 @@ export default async function saveThumbnails(px) {
   const saveScreen = () => px.waitUntil((state) => !state.busy.pendingSaveScreen && state.ui.screen === "save",
     {timeoutMs: 10_000});
 
+  // PRISMATIX_SAVE_THUMBNAILS_SHOTS=<folder>: also keep pictures of the
+  // notices and of the Load screen's slots, to look at.
+  const shots = process.env.PRISMATIX_SAVE_THUMBNAILS_SHOTS;
+  const shot = async (name) => { if (shots) await px.screenshot(shots + "/" + name + ".png"); };
+  const notice = async (expected) => {
+    await px.waitFor({frames: 5});
+    await shot("notice-" + expected);
+    const text = await px.uiData("notice.text");
+    if (text !== expected) throw new Error("the quick save or load said " + JSON.stringify(text) + ", not " + JSON.stringify(expected));
+    await px.setUiData("notice.text", "");
+  };
+  if (!(await px.controls("SaveNotice")).some((control) => control.name === "SaveNotice"))
+    throw new Error("the stock HUD has no SaveNotice");
+  // No quick save yet: Q.Load says so, without asking first.
+  await px.action("load.quick");
+  if (await px.uiData("dialog.visible").catch(() => false) === true) throw new Error("Q.Load asked to load a quick save that is not there");
+  await notice("還沒有快速存檔");
+
   // The message window shows the line while the quick save is made.
   await px.action("save.quick");
   await confirm();
-  await px.waitFor({frames: 5});
+  await notice("已快速存檔");
 
   // The Save screen through screen.open, not its own action.
   await px.action("screen.open", "save");
@@ -102,6 +129,32 @@ export default async function saveThumbnails(px) {
   await px.waitFor({frames: 3});
   const fourth = await slot(4);
   if (!fourth?.occupied || !fourth.image) throw new Error("a save from the Save screen opened from the Load screen has no picture: " + JSON.stringify(fourth));
+  await px.action("overlay.close");
+  await px.waitFor({frames: 3});
+
+  // On the background: a quick save, then the Save screen.
+  await px.advanceUntil({textContains: "背景出現了"}, {timeoutMs: 30_000});
+  await px.waitFor({textContains: "背景出現了", idle: true, frames: 30}, {timeoutMs: 30_000});
+  await px.action("save.quick");
+  await confirm();
+  await notice("已快速存檔");
+  await px.action("screen.open", "save");
+  await saveScreen();
+  await px.action("save.slot", 5);
+  await confirm();
+  await px.waitFor({frames: 3});
+  await px.action("overlay.close");
+  await px.waitFor({frames: 3});
+  await px.action("load.open");
+  await px.waitUntil((state) => state.ui.screen === "load", {timeoutMs: 10_000});
+  await px.waitFor({frames: 10});
+  await shot("load-screen");
+  await px.action("overlay.close");
+  await px.waitFor({frames: 3});
+  // Q.Load loads it and says so.
+  await px.action("load.quick");
+  await confirm();
+  await notice("已讀取快速存檔");
   await px.log("save-thumbnails: every save has its picture");
 }
 `;
@@ -111,7 +164,7 @@ const linked = ["cli", "authoring-sdk", "runtime"].map((name) => join(scratch, "
 let failed = true;
 try {
   const project = join(scratch, "game");
-  await createStarter(project, {name: "Save thumbnails", id: "save-thumbnails", empty: true,
+  await createStarter(project, {name: "Save thumbnails", id: "save-thumbnails", placeholderArt: true,
     toolSource: "checkout", install: async (directory) => {
       await mkdir(join(directory, "node_modules", "@prisx"), {recursive: true});
       for (const [name, path] of [["cli", "packages/cli"], ["authoring-sdk", "packages/authoring-sdk"],
@@ -119,8 +172,10 @@ try {
         await symlink(join(repositoryRoot, ...path.split("/")), join(directory, "node_modules", "@prisx", `prismatix-${name}`),
           "junction");
     }});
+  // A Story of its own: the placeholder Story's line identities go with it.
   await writeFile(join(project, "Story", "main.pxstory"), story);
-  runCli(["ids", project, "--sync", "--write"]);
+  await rm(join(project, "Story", "main.pxstory.pxids.json"), {force: true});
+  runCli(["ids", project, "--write"]);
   await mkdir(join(project, "tests", "journeys"), {recursive: true});
   await writeFile(join(project, "tests", "journeys", "save-thumbnails.mjs"), journey);
   const output = join(scratch, "qa");
@@ -134,18 +189,22 @@ try {
   // The Player logs each save with its thumbnail's size.
   const hash = createHash("sha256").update("save-thumbnails").digest("hex");
   const log = await readFile(join(dataRoot, `Game ${hash}`, "logs", "PrismatiXPlayer.log"), "utf8");
-  const thumb = (slot) => {
+  const thumbs = (slot) => {
     const sizes = [...log.matchAll(new RegExp(`Saved slot ${slot} \\(thumb (\\d+) bytes\\)`, "gu"))]
       .map((match) => Number(match[1]));
     assert.ok(sizes.length > 0, `slot ${slot} was not saved:\n${log}`);
-    return sizes.at(-1);
+    return sizes;
   };
-  const [quick, third, fourth] = [thumb(0), thumb(3), thumb(4)];
+  const [[quick, quickOnBackground], [third], [fourth], [fifth]] = [thumbs(0), thumbs(3), thumbs(4), thumbs(5)];
   assert.ok(third > 0, "the save from the Save screen has a picture");
   assert.equal(quick, third, "the quick save's picture is the Stage alone, as the Save screen's is");
   assert.equal(fourth, third, "the Save screen from the Load screen takes the same picture");
+  // The empty Stage is one flat colour; the background is a picture.
+  assert.ok(quickOnBackground > 2 * third, `the quick save on the background has its picture (${quickOnBackground} bytes, empty Stage ${third})`);
+  assert.equal(fifth, quickOnBackground, "the Save screen on the background takes the same picture as the quick save");
   failed = false;
-  process.stdout.write(`${basename(process.argv[1])}: a quick save and the Save screen take the same Stage picture\n`);
+  process.stdout.write(`${basename(process.argv[1])}: a quick save and the Save screen take the same Stage picture, ` +
+    "and quick save and load say so\n");
 } finally {
   if (failed) process.stderr.write(`Kept ${scratch}\n`);
   else {

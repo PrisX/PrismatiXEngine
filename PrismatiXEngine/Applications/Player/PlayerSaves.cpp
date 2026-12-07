@@ -336,6 +336,20 @@ bool PlayerApp::LoadSlot(int slot) {
     return true;
 }
 
+void PlayerApp::RequestQuickLoad() {
+    // A quick save still being written counts as there.
+    HarvestBackgroundSave(true);
+    if (!m_saves.Peek(0).exists) {
+        m_ui.ShowSaveNotice(PlayerText("ui.hud.noQuickSave"));
+        return;
+    }
+    RequestConfirm("quickLoad", [this] {
+        // After the load, so the HUD it shows is the one that says it.
+        if (LoadSlot(0)) m_ui.ShowSaveNotice(PlayerText("ui.hud.quickLoaded"));
+        else m_ui.ShowSaveNotice(PlayerText("ui.hud.loadFailed"));
+    });
+}
+
 void PlayerApp::ShowUpdatedSaveNotice(const progress::SaveResumeKind kind,
                                       const std::size_t forgottenMedia) {
     const char* where = "";
@@ -435,11 +449,11 @@ std::optional<progress::SaveSnapshot> PlayerApp::MakeSnapshot(
     return snap;
 }
 
-void PlayerApp::SaveSlotInBackground(const int slot) {
+bool PlayerApp::SaveSlotInBackground(const int slot) {
     diag::FrameProfiler::Instance().Note("save-slot-async");
     HarvestBackgroundSave(true);
     auto captured = MakeSnapshot(/*includeBacklog=*/true);
-    if (!captured) return;
+    if (!captured) return false;
     SDL_Surface* frame =
         graphics::CaptureFrameSurface(m_runtime.Renderer().Handle());
     m_saveWriteSlot = slot;
@@ -450,6 +464,7 @@ void PlayerApp::SaveSlotInBackground(const int slot) {
             m_saveWriteThumbBytes = snap.thumbnailPng.size();
             return m_saves.Save(slot, snap);
         });
+    return true;
 }
 
 void PlayerApp::HarvestBackgroundSave(const bool wait) {
@@ -458,14 +473,18 @@ void PlayerApp::HarvestBackgroundSave(const bool wait) {
                      std::future_status::ready)
         return;
     const int slot = m_saveWriteSlot;
+    const bool announced = std::exchange(m_saveWriteAnnounced, false);
     if (!m_saveWrite.get()) {
         diag::Emit({.severity = diag::Severity::Error, .code = "PXPLAYER6001",
                     .category = "Player.Save",
                     .message = "Could not save slot " + std::to_string(slot)});
+        if (announced) m_ui.ShowSaveNotice(PlayerText("ui.hud.saveFailed"));
         return;
     }
     if (m_scriptHost) m_scriptHost->Emit("save.written", VariantObject{{"slot", std::to_string(slot)}});
     PX_LOG_INFO("Saved slot {} (thumb {} bytes)", slot, m_saveWriteThumbBytes);
+    // The quick save is on disk: say so (stock text hud.quickSaved).
+    if (announced) m_ui.ShowSaveNotice(PlayerText("ui.hud.quickSaved"));
 }
 
 bool PlayerApp::SaveSlot(int slot, std::vector<std::uint8_t> thumbnail) {

@@ -342,6 +342,27 @@ sdk::UiDocument Hud() {
     accept.appearance.hoverTextColor = "#000000FF";
     accept.appearance.focusColor = "#FFFFFF80";
     accept.appearance.cornerRadius = 6.0f;
+    // Last, so the nodes above keep their ids (saves hold them).
+    // A quick save or load answers in a small dark tag just above the quick
+    // menu that was clicked, rising a few pixels as it fades in and leaving
+    // after a moment, in the player's language (stock text hud.quickSaved
+    // and others; GalgameUI::ShowSaveNotice finds these names).
+    auto& saveNotice = screen.Node(root, sdk::UiNodeKind::Group, "EdgeRevealContainer", "SaveNotice",
+                                   Layout(1056, 492, 200, 32), "status", "Save notice");
+    saveNotice.runtimeProperties.emplace("edge", std::string("Bottom"));
+    saveNotice.runtimeProperties.emplace("revealTrigger", std::string("Manual"));
+    saveNotice.runtimeProperties.emplace("revealDistance", 8.0);
+    saveNotice.runtimeProperties.emplace("fadeWithReveal", true);
+    const std::string saveNoticeId = saveNotice.id;
+    auto& tag = screen.Box(saveNoticeId, "SaveNoticeTag", Layout(0, 0, 200, 32), kWindowBottom);
+    tag.appearance.cornerRadius = 4.0f;
+    tag.appearance.borderWidth = 1.0f;
+    tag.appearance.borderColor = kLine;
+    const std::string tagId = tag.id;
+    auto& saveText = screen.Label(tagId, "Label", "SaveNoticeText", Layout(12, 6, 176, 20), "", 15, kText,
+                                  "status");
+    saveText.runtimeProperties.emplace("horizontalAlignment", std::string("Center"));
+    saveText.runtimeProperties.emplace("fontPath", std::string("|b"));
     return screen.Finish();
 }
 

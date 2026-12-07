@@ -314,7 +314,11 @@ public:
     Status RefreshHUD(const DialoguePresentation& presentation);
     // Shows a short Player message: publishes notice.text and, on a HUD with
     // a NoticePanel, reveals it in the ChapterNotice label for a few seconds.
-    void ShowNotice(const std::string& text);
+    void ShowNotice(const std::string& text, float seconds = 6.0f);
+    // What a quick save or load says once done ("Quick saved"): publishes
+    // notice.text and, on a HUD with a SaveNotice, shows it in SaveNoticeText
+    // for a moment; on a HUD with only a NoticePanel, shows it there briefly.
+    void ShowSaveNotice(const std::string& text);
     Status ToggleHudToolbarPinned();
     Status ActivateChoice(std::size_t index);
     // Preview tooling uses the same Runtime control tree for toolbar/context
@@ -427,6 +431,8 @@ private:
     Control* m_waitGlyph = nullptr;
     bool m_waitMarkAtLineEnd = true;
     EdgeRevealContainer* m_noticePanel = nullptr;
+    EdgeRevealContainer* m_saveNotice = nullptr;
+    Label* m_saveNoticeText = nullptr;
     std::string m_lastChapterTitle;
     std::string m_lastMusicTitle;
     std::string m_activeDialogueEffect;

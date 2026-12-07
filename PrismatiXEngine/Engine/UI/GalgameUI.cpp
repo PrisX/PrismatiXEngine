@@ -713,6 +713,8 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
             m_choices = nullptr;
             m_presentedChoices.clear();
             m_noticePanel = nullptr;
+            m_saveNotice = nullptr;
+            m_saveNoticeText = nullptr;
         }
         m_screen = screen;
         m_route = route;
@@ -731,6 +733,8 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
         m_noticePanel = galgame::FindNamed<EdgeRevealContainer>(m_context.Root(), "NoticePanel");
         m_chapterNotice = galgame::FindNamed<Label>(m_context.Root(), "ChapterNotice");
         m_musicNotice = galgame::FindNamed<Label>(m_context.Root(), "MusicNotice");
+        m_saveNotice = galgame::FindNamed<EdgeRevealContainer>(m_context.Root(), "SaveNotice");
+        m_saveNoticeText = galgame::FindNamed<Label>(m_context.Root(), "SaveNoticeText");
         m_waitGlyph = galgame::FindNamed<Control>(m_context.Root(), "WaitGlyph");
         m_messageWindow = galgame::FindNamed<Control>(m_context.Root(), "MessageWindow");
         m_choiceList = galgame::FindNamed<Control>(m_context.Root(), "ChoiceList");

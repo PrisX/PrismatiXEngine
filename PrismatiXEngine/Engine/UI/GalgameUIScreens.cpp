@@ -101,14 +101,26 @@ Status GalgameUI::ShowHUD(const DialoguePresentation& p) {
     return RefreshHUD(p);
 }
 
-void GalgameUI::ShowNotice(const std::string& text) {
+void GalgameUI::ShowNotice(const std::string& text, const float seconds) {
     (void)m_viewModel.Write("notice.text", Variant(text));
     // A HUD without its own binding shows it where chapter titles appear.
     if (!m_noticePanel || !m_chapterNotice) return;
     galgame::SetPresentationText(m_chapterNotice, text);
     m_chapterNotice->SetVisibility(Visibility::Visible);
     if (m_musicNotice) m_musicNotice->SetVisibility(Visibility::Collapsed);
-    m_noticePanel->RevealFor(6.0f);
+    m_noticePanel->RevealFor(seconds);
+}
+
+void GalgameUI::ShowSaveNotice(const std::string& text) {
+    if (!m_saveNotice || !m_saveNoticeText) {
+        // A HUD of the project's own: notice.text, and its NoticePanel briefly.
+        ShowNotice(text, 2.0f);
+        return;
+    }
+    (void)m_viewModel.Write("notice.text", Variant(text));
+    galgame::SetPresentationText(m_saveNoticeText, text);
+    // Long enough to read at a glance, short enough not to stay in the scene.
+    m_saveNotice->RevealFor(1.6f);
 }
 
 Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {

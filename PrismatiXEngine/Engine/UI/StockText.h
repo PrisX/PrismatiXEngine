@@ -57,6 +57,12 @@ inline constexpr StockTextEntry kStockTexts[] = {
     {"hud.load", {"Load", "讀檔", "读档", "ロード"}},
     {"hud.config", {"Config", "設定", "设置", "設定"}},
     {"hud.hide", {"Hide", "隱藏", "隐藏", "非表示"}},
+    // What a quick save or load says once it is done (GalgameUI::ShowSaveNotice).
+    {"hud.quickSaved", {"Quick saved", "已快速存檔", "已快速存档", "クイックセーブしました"}},
+    {"hud.quickLoaded", {"Quick loaded", "已讀取快速存檔", "已读取快速存档", "クイックロードしました"}},
+    {"hud.noQuickSave", {"No quick save yet", "還沒有快速存檔", "还没有快速存档", "クイックセーブがありません"}},
+    {"hud.saveFailed", {"Could not save", "無法存檔", "无法存档", "セーブできませんでした"}},
+    {"hud.loadFailed", {"Could not load", "無法讀取存檔", "无法读取存档", "ロードできませんでした"}},
     {"save.empty", {"Empty", "空白", "空白", "NO DATA"}},
     {"licenses.title", {"Licenses", "授權資訊", "授权信息", "ライセンス"}},
 };

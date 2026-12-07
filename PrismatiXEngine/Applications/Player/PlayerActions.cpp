@@ -732,11 +732,7 @@ PlayerApp::ActionHandlers() {
             // Written after the Stage renders, so the thumbnail has no HUD.
             app.RequestConfirm("quickSave", [&app] { app.m_saveRequested = true; });
         });
-        on("load.quick", [](PlayerApp& app, A) {
-            app.RequestConfirm("quickLoad", [&app] {
-                if (app.m_saves.Peek(0).exists) (void)app.LoadSlot(0);
-            });
-        });
+        on("load.quick", [](PlayerApp& app, A) { app.RequestQuickLoad(); });
 
         // --- Settings ---
         for (const std::string_view bus : {"master", "bgm", "se", "voice"}) {

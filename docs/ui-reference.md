@@ -544,6 +544,17 @@ write a comment on a slot:
 
 A failed operation shows `saveLoad.error.visible`.
 
+A quick save (`save.quick`, F5) says so once it is on disk, and a quick load
+(`load.quick`, F9) once the game is back: the stock HUD shows the words for a
+moment in a small tag above its quick menu (an `EdgeRevealContainer` named
+`SaveNotice` holding a label `SaveNoticeText`); a HUD of your own gets them
+in `notice.text`, and in its `NoticePanel` for two seconds when it has one.
+With no quick save yet, `load.quick` says so instead of asking to load. The
+words are stock text, in the locale's language unless a locale string
+`ui.<key>` replaces them: `hud.quickSaved` (Quick saved), `hud.quickLoaded`
+(Quick loaded), `hud.noQuickSave` (No quick save yet), `hud.saveFailed`
+(Could not save) and `hud.loadFailed` (Could not load).
+
 When a game update changed the Story since a save was made, loading it shows
 a short message in `notice.text` (and, on a HUD with a `NoticePanel`, in its
 `ChapterNotice` label for a few seconds): `player.saveResumedEarlier` when
