@@ -42,6 +42,8 @@ enum class CommandOpcode : std::uint8_t {
     Unlock,
     // Stage: [arrange on|off]; Audio: [bgm.queue], [bgm.next], [bgm.pause]...
     Arrange, BgmControl,
+    // Stage: [direction] (automatic direction)
+    Direction,
     Count,
 };
 

@@ -1,6 +1,7 @@
 // WasmPreview: construction, resizing, ticks, frame capture and the
 // compiled project's presentation (canvas, UI routes, strings and fonts).
 #include "Applications/PreviewWasm/WasmPreview.h"
+#include "Engine/VN/Runtime/DirectionSettings.h"
 
 #if defined(__EMSCRIPTEN__)
 #include <SDL3/SDL_hints.h>
@@ -389,6 +390,10 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
         const int height = resolution->value("height", 0);
         if (width > 0 && height > 0) m_hud.SetBuiltinCanvas(width, height);
     }
+    // The project's automatic direction, as the Player reads it.
+    if (const auto settings = project.find("settings"); settings != project.end() && m_session)
+        if (const auto direction = px::vn::ReadProjectDirection(*settings))
+            m_session->Stage().SetDirectionDefaults(*direction);
     if (const auto entries = project.find("uiEntryPoints");
         entries != project.end() && entries->is_object()) {
         for (auto entry = entries->begin(); entry != entries->end(); ++entry) {

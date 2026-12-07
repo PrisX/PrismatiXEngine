@@ -40,6 +40,22 @@ inline int BlinkFrame(const float seconds, const std::size_t count) {
     return frame >= 0 ? frame : -1;
 }
 
+// Automatic direction: a character out of focus is drawn a little dimmer
+// (a touch cooler than grey, as if just out of the light) and 1.5% smaller,
+// both through a smoothstep of its focus (0 out of focus .. 1).
+inline float FocusSmooth(const float focus) {
+    const float x = std::clamp(focus, 0.0f, 1.0f);
+    return x * x * (3.0f - 2.0f * x);
+}
+inline Color FocusModulate(const float focus) {
+    const float s = FocusSmooth(focus);
+    const auto channel = [s](const float dimmed) {
+        return static_cast<std::uint8_t>(std::lround(255.0f * (dimmed + (1.0f - dimmed) * s)));
+    };
+    return {channel(0.78f), channel(0.78f), channel(0.82f), 255};
+}
+inline float FocusScale(const float focus) { return 0.985f + 0.015f * FocusSmooth(focus); }
+
 inline float Approach(float value, float target, float rate, float dt) {
     const float t = std::min(1.0f, rate * dt);
     return value + (target - value) * t;

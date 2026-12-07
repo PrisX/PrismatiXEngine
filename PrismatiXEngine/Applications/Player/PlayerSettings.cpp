@@ -1,4 +1,5 @@
 #include "Applications/Player/PlayerApp.h"
+#include "Engine/VN/Runtime/DirectionSettings.h"
 #include "Applications/Player/PlayerControls.h"
 #include "Applications/Player/PlayerSupport.h"
 #include "Applications/Player/QaHooks.h"
@@ -477,6 +478,13 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
     if (const auto mark = settings->find("player.clickWaitMark");
         mark != settings->end() && mark->is_string())
         m_ui.SetClickWaitMarkAtLineEnd(mark->get<std::string>() != "corner");
+    // player.direction: the game's automatic direction (on when left out).
+    if (settings->find("player.direction") != settings->end()) {
+        std::string error;
+        const auto direction = vn::ReadProjectDirection(*settings, &error);
+        if (!direction) return badSetting("player.direction", error);
+        m_directionDefaults = *direction;
+    }
     if (const auto navigation = settings->find("player.navigation");
         navigation != settings->end()) {
         const auto parsed = ParseNavigationSettings(*navigation, [this](const std::string_view route) {

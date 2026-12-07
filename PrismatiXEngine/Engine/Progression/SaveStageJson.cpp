@@ -525,6 +525,13 @@ Json StageToJson(const vn::Stage::RuntimeState& state) {
             {"tweens", std::move(tweens)}, {"motion", motion}};
     // [arrange off]; absent while characters arrange themselves (the default).
     if (!state.autoArrange) stage["arrange"] = false;
+    // [direction ...] when it is not the project's defaults, and the
+    // character the focus is on; both absent otherwise.
+    if (state.direction)
+        stage["direction"] = {{"focus", state.direction->focus},
+                              {"camera", state.direction->camera},
+                              {"motion", state.direction->motion}};
+    if (state.focus) stage["focus"] = *state.focus;
     return stage;
 }
 
@@ -587,6 +594,19 @@ vn::Stage::RuntimeState StageFromJson(const Json& json) {
     state.screenEffects = json.at("effects").get<std::unordered_map<std::string, float>>();
     state.actors = ActorsFromJson(json.at("actors"));
     state.autoArrange = json.value("arrange", true);
+    if (const auto direction = json.find("direction"); direction != json.end()) {
+        if (!direction->is_object()) throw std::invalid_argument("stage direction must be an object");
+        vn::Stage::DirectionSettings settings;
+        settings.focus = direction->value("focus", true);
+        settings.camera = direction->value("camera", true);
+        settings.motion = direction->value("motion", true);
+        state.direction = settings;
+    }
+    if (const auto focus = json.find("focus"); focus != json.end()) {
+        if (!focus->is_string() || focus->get_ref<const std::string&>().size() > 256)
+            throw std::invalid_argument("stage focus must be a short string");
+        state.focus = focus->get<std::string>();
+    }
     state.layers = LayersFromJson(json.at("layers"));
     if (const auto nodes = json.find("nodes"); nodes != json.end())
         state.nodes = NodesFromJson(*nodes);

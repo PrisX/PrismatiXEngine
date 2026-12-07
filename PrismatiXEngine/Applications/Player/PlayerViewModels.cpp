@@ -252,6 +252,8 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
                    m_choiceTexts.empty() && !m_skipMode &&
                    m_session->VM().State() != vn::VMState::Finished;
     view.textScale=m_settings.textScale;view.reducedMotion=m_settings.reducedMotion;
+    // Reduced motion also takes the Stage's automatic camera and slides away.
+    m_session->Stage().SetReducedMotion(m_settings.reducedMotion);
     view.windowOpacity = m_messageWindowOpacity;
     view.dimReadText = m_dimReadText && m_session->VM().CurrentLineSeen();
     const auto page = NvlPageLines(m_nvlLines);

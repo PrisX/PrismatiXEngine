@@ -44,7 +44,9 @@ struct Program;
     X(timeout, "timeout") X(timeoutTarget, "timeoutTarget")                      \
     X(timeoutOption, "timeoutOption") X(otherwise, "else") X(reason, "reason")   \
     X(extend, "extend") X(click, "click") X(flip, "flip") X(queue, "queue")      \
-    X(loopStart, "loopStart") X(loopEnd, "loopEnd") X(op, "op") X(mode, "mode")
+    X(loopStart, "loopStart") X(loopEnd, "loopEnd") X(op, "op") X(mode, "mode")  \
+    X(focus, "focus") X(camera, "camera") X(motion, "motion")                    \
+    X(direction, "direction")
 
 enum class OperandKey : std::uint8_t {
 #define PX_VN_OPERAND_ENUM(name, text) name,

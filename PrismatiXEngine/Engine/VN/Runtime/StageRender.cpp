@@ -17,17 +17,27 @@ void Stage::Render() {
     const bool compositing = m_renderer.BeginStageLayer();
     int logicalW = 0, logicalH = 0;
     m_renderer.GetLogicalSize(logicalW, logicalH);
-    m_renderer.PushTransform(
-        {static_cast<float>(logicalW) * 0.5f,
-         static_cast<float>(logicalH) * 0.5f},
-        {m_cameraZoom, m_cameraZoom});
+    // The authored camera, and on top of it the automatic lean (a little
+    // closer and towards a character), about the stage centre.
+    const auto autoCamera = AutoCamera();
+    const float centreX = static_cast<float>(logicalW) * 0.5f;
+    const float centreY = static_cast<float>(logicalH) * 0.5f;
+    const float zoom = m_cameraZoom * autoCamera.zoom;
+    m_renderer.PushAffineTransform(
+        {zoom, 0.0f, 0.0f, zoom, centreX - zoom * centreX + autoCamera.panX, centreY - zoom * centreY});
     if (!m_prevBgPath.empty() && m_bgFade < 1.0f) {
         DrawBackgroundImage(m_prevBgPath, m_prevBgPlacement, 255);
     }
     if (!m_bgPath.empty()) {
         const auto alpha = static_cast<std::uint8_t>(std::clamp(m_bgFade, 0.0f, 1.0f) * 255.0f);
+        // A new background settling in from slightly closer.
+        const bool settling = autoCamera.backgroundZoom != 1.0f;
+        if (settling)
+            m_renderer.PushTransform({centreX, centreY},
+                                     {autoCamera.backgroundZoom, autoCamera.backgroundZoom});
         DrawBackgroundImage(m_bgPath, m_bgPlacement, alpha,
                             m_bgAction.Active() ? &m_bgAction.pose : nullptr);
+        if (settling) m_renderer.PopTransform();
     }
 
     enum class DrawableKind : std::uint8_t { Layer, Actor, Particle };
@@ -291,7 +301,7 @@ void Stage::Render() {
         const Rect local{
             actor.x - width * actor.anchorX + actor.offsetX + actor.effectOffsetX + actor.action.pose.x,
             static_cast<float>(logicalH) - height + actor.offsetY +
-                actor.effectOffsetY + actor.action.pose.y,
+                actor.effectOffsetY + actor.action.pose.y + actor.rise,
             width, height};
         const auto world = ResolveNodeTransform(
             name, {local.x + local.w * 0.5f,
@@ -299,6 +309,10 @@ void Stage::Render() {
         if (!world.visible || world.opacity <= 0.0f) return;
         m_renderer.PushAffineTransform(
             {world.a, world.b, world.c, world.d, world.tx, world.ty});
+        // Out of focus: a little dimmer and smaller, about the feet.
+        const float focusScale = FocusScale(actor.focus);
+        m_renderer.PushTransform({local.x + local.w * 0.5f, local.y + local.h},
+                                 {focusScale, focusScale}, 0.0f, FocusModulate(actor.focus));
         // Action rotation pivots at the sprite's feet, like a swaying body.
         if (actor.rotation != 0.0f)
             m_renderer.PushTransform({local.x + local.w * 0.5f, local.y + local.h * 0.5f},
@@ -347,6 +361,13 @@ void Stage::Render() {
         m_renderer.PopTransform();
         if (actor.rotation != 0.0f) m_renderer.PopTransform();
         m_renderer.PopTransform();
+        m_renderer.PopTransform();
+    };
+    // The outgoing expression stays opaque under the incoming one until that
+    // one is mostly in, so the character never turns see-through halfway
+    // through a cross-fade; only what the new picture does not cover fades.
+    const auto underAlpha = [](const Actor& actor) {
+        return std::min(actor.targetAlpha, actor.prevAlpha * 3.0f);
     };
 
     for (const Drawable& drawable : drawables) {
@@ -388,7 +409,7 @@ void Stage::Render() {
                         } else {
                             drawActorImage(drawable.name,
                                            drawable.actor->prevImagePath,
-                                           *drawable.actor, drawable.actor->prevAlpha,
+                                           *drawable.actor, underAlpha(*drawable.actor),
                                            index, index + 1);
                             drawActorImage(drawable.name, drawable.actor->imagePath,
                                            *drawable.actor, drawable.actor->alpha,
@@ -417,7 +438,7 @@ void Stage::Render() {
                     }
                     drawActorImage(drawable.name,
                                    drawable.actor->prevImagePath,
-                                   *drawable.actor, drawable.actor->prevAlpha,
+                                   *drawable.actor, underAlpha(*drawable.actor),
                                    sharedLayers);
                     drawActorImage(drawable.name, drawable.actor->imagePath,
                                    *drawable.actor, drawable.actor->alpha,
@@ -426,7 +447,7 @@ void Stage::Render() {
                     drawActorImage(drawable.name,
                                    drawable.actor->prevImagePath,
                                    *drawable.actor,
-                                   drawable.actor->prevAlpha);
+                                   underAlpha(*drawable.actor));
                     drawActorImage(drawable.name, drawable.actor->imagePath,
                                    *drawable.actor, drawable.actor->alpha);
                 }

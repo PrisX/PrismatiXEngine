@@ -17,6 +17,7 @@ using namespace stage_detail;
 namespace {
 // Seconds the others take to close up or make room.
 constexpr float kArrangeSeconds = 0.3f;
+constexpr float kDirectedArrangeSeconds = 0.45f;
 }  // namespace
 
 float Stage::SlotFraction(const int slot) {
@@ -101,7 +102,10 @@ void Stage::Arrange(const std::string& entering) {
             actor->targetX = actor->x = target;
             actor->moveDuration = 0.0f;
         } else if (std::abs(actor->targetX - target) >= 0.5f) {
-            StartMove(*actor, target, kArrangeSeconds, "outCubic");
+            // With automatic direction the others make room unhurried,
+            // easing out of and into rest.
+            if (DirectionMotion()) StartMove(*actor, target, kDirectedArrangeSeconds, "inOutSine");
+            else StartMove(*actor, target, kArrangeSeconds, "outCubic");
         }
     }
 }
@@ -178,6 +182,7 @@ void Stage::FinishFades() {
         if (actor.exiting) gone.push_back(name);
     }
     for (const auto& name : gone) RemoveNode(name);
+    SettleDirection();
 }
 
 }  // namespace px::vn

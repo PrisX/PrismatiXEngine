@@ -79,6 +79,10 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
     // its speaker, colours and face. Without a message it is an ordinary line.
     const bool extend = ops.Has(K::extend) && !ops.TextIs(K::extend, operand::kFalse) &&
                         (m_dialogue.Active() || (m_seeking && m_pendingLine));
+    // Automatic direction: the speaker comes into focus (narration takes it
+    // away); an [extend] keeps its speaker, and `@name[direction=off]`
+    // leaves the focus where it is.
+    if (!extend) m_stage.SetSpeaker(character, ops.Text(K::direction) == "off");
     PendingLine line{speaker, text, speed, m_textColor, m_outlineColor, voice,
                      effect ? ops.Text(effect) : m_textEffect, character, ops.Text(K::face), extend};
     const std::size_t shownBefore = extend ? m_dialogue.State().fullText.size() : 0;

@@ -13,10 +13,6 @@ namespace px::vn {
 
 using namespace stage_detail;
 
-namespace {
-constexpr float kSlideOffset = 40.0f;
-}  // namespace
-
 const Stage::LayeredPortrait* Stage::ResolveLayeredPortrait(
     const std::string& path) {
     if(!path.ends_with(".pxportrait"))return nullptr;
@@ -111,11 +107,12 @@ void Stage::SetCharacter(const std::string& name, const std::string& imagePath, 
     if (slot != kSlotArranged) {
         const float target = SlotX(slot, actor);
         if (isNew) {
-            // A newcomer slides in a little while it fades in.
+            // A newcomer comes in from the side it stands on while it fades
+            // in (automatic direction), or just fades in.
             actor.targetX = target;
-            actor.x = transition ? target + kSlideOffset : target;
+            actor.x = target;
             actor.moveDuration = 0.0f;
-            if (transition) StartMove(actor, target, 0.3f, "outCubic");
+            if (transition && !m_restoringActors) StartEntrance(actor);
         } else if (moved || actor.targetX != target) {
             StartMove(actor, target, transition ? 0.4f : 0.0f, "outCubic");
         }
@@ -127,9 +124,17 @@ void Stage::SetCharacter(const std::string& name, const std::string& imagePath, 
         actor.prevAlpha = 0.0f;
     }
     if (!m_restoringActors) Arrange(isNew ? name : std::string{});
-    if (isNew && slot == kSlotArranged && transition && !m_restoringActors) {
-        actor.x = actor.targetX + kSlideOffset;
-        StartMove(actor, actor.targetX, 0.3f, "outCubic");
+    if (isNew && slot == kSlotArranged && transition && !m_restoringActors) StartEntrance(actor);
+    if (isNew && !m_restoringActors) {
+        // A newcomer is drawn with its focus from the start (no flash of
+        // brightness while it fades in), and the camera leans towards a
+        // character's first entrance in the scene.
+        actor.focus = FocusTarget(name);
+        if (std::ranges::find(m_appearedInScene, name) == m_appearedInScene.end()) {
+            m_appearedInScene.push_back(name);
+            if (transition && slot != kSlotOffstageLeft && slot != kSlotOffstageRight)
+                LeanCameraTowards(actor.targetX);
+        }
     }
 }
 
@@ -299,6 +304,7 @@ void Stage::ClearCharacter(const std::string& name, bool transition) {
     } else {
         it->second.exiting = true;
         it->second.targetAlpha = 0.0f;
+        StartExit(it->second);
     }
     // The others close up while it fades where it stood.
     Arrange();
@@ -308,6 +314,7 @@ void Stage::ClearCharacters(const bool transition) {
     if (transition) {
         for (auto& entry : m_actors) {
             auto& actor = entry.second;
+            if (!actor.exiting) StartExit(actor);
             actor.exiting = true;
             actor.targetAlpha = 0.0f;
         }

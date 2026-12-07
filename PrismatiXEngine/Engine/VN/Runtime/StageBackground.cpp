@@ -40,6 +40,13 @@ void Stage::SetBackground(const std::string& path, bool transition,
     // change; transition=false still shows it at once.
     m_bgInstant = !transition;
     m_bgFade = 0.0f;
+    // A new scene: its background settles in (automatic direction), and
+    // whoever comes on next makes a first entrance again.
+    m_appearedInScene.clear();
+    for (const auto& [name, actor] : m_actors)
+        if (!actor.exiting) m_appearedInScene.push_back(name);
+    if (transition) SettleBackgroundIn();
+    else m_bgSettling = false;
     if (m_prevBgPath.empty() && !m_bgInstant) (void)BackgroundSettled(path);
     if (!m_prevBgPath.empty() && !BackgroundSettled(path) && m_bgInstant) return;
     if (m_bgInstant) {

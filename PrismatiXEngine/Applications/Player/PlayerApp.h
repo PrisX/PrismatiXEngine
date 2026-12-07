@@ -295,6 +295,8 @@ private:
     void ReturnToTitle();
     // `player.navigation`; defaults keep the Player's own behaviour.
     NavigationSettings m_navigation;
+    // `player.direction`: the project's automatic direction.
+    vn::Stage::DirectionSettings m_directionDefaults;
     // The Story's end was answered (afterStoryEnd); cleared while it runs.
     bool m_storyEndHandled = false;
     // Does what afterStoryEnd asks once the Story has finished; true when it

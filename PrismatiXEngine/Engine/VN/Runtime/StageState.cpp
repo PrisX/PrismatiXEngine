@@ -311,6 +311,8 @@ Stage::RuntimeState Stage::CaptureState() const {
     state.layers = SnapshotLayers();
     state.nodes = SnapshotNodes();
     state.autoArrange = m_autoArrange;
+    if (m_direction != m_directionDefaults) state.direction = m_direction;
+    state.focus = m_focus;
     state.particleEmitters = m_particles.Capture();
     if (m_motion) {
         state.motion = SavedMotion{m_motion->path, m_motion->position,
@@ -423,6 +425,13 @@ Status Stage::RestoreState(const RuntimeState& state) {
         node.z = actor.z;
     }
     m_autoArrange = state.autoArrange;
+    m_direction = state.direction.value_or(m_directionDefaults);
+    m_focus = state.focus.value_or(std::string{});
+    // Everyone on stage has made their entrance; the focus is shown settled.
+    m_appearedInScene.clear();
+    for (const auto& [name, actor] : m_actors)
+        if (!actor.exiting) m_appearedInScene.push_back(name);
+    SettleDirection();
     RestoreLayers(state.layers);
     if (!state.nodes.empty()) {
         if (Status restored = RestoreNodes(state.nodes); !restored) return restored;

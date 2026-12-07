@@ -213,6 +213,46 @@ public:
     // off, they stand at the centre and nobody is moved for them.
     void SetAutoArrange(bool enabled);
     [[nodiscard]] bool AutoArrange() const { return m_autoArrange; }
+
+    // Automatic direction (Story [direction], project player.direction):
+    // `focus` keeps the speaking character bright and the others a little
+    // dimmer and smaller; `camera` settles a new background in and leans
+    // the camera gently towards a character's first entrance in a scene;
+    // `motion` slides characters in and out by the side they stand on.
+    // Explicit staging always wins: a framed background, a [camera] move or
+    // transition=none leave the automatic part out.
+    struct DirectionSettings {
+        bool focus = true;
+        bool camera = true;
+        bool motion = true;
+        bool operator==(const DirectionSettings&) const = default;
+    };
+    // The project's defaults: what a new game starts with and what [direction
+    // on] returns to. Not saved; the current settings are.
+    void SetDirectionDefaults(const DirectionSettings& defaults);
+    [[nodiscard]] const DirectionSettings& DirectionDefaults() const { return m_directionDefaults; }
+    void SetDirection(const DirectionSettings& settings);
+    [[nodiscard]] const DirectionSettings& Direction() const { return m_direction; }
+    // The player's reduced-motion preference: no camera moves and no slides,
+    // fades only. Not saved (it belongs to the player, not the game).
+    void SetReducedMotion(bool reduced) { m_reducedMotion = reduced; }
+    [[nodiscard]] bool ReducedMotion() const { return m_reducedMotion; }
+    // The character who speaks the line on screen ("" for narration). With
+    // `hold` the line leaves the focus where it is (@name[direction=off]).
+    void SetSpeaker(const std::string& character, bool hold = false);
+    [[nodiscard]] const std::string& FocusedCharacter() const { return m_focus; }
+    // How focused a visible character is drawn now, 0 (dimmed) to 1, and
+    // the extra zoom and pan the automatic camera adds; for QA and tests.
+    [[nodiscard]] std::optional<float> CharacterFocus(const std::string& name) const;
+    struct AutoCameraView {
+        float zoom = 1.0f;
+        float panX = 0.0f;
+        float backgroundZoom = 1.0f;
+    };
+    [[nodiscard]] AutoCameraView AutoCamera() const;
+    // True while automatic direction is still moving something (a focus
+    // change, a rise, the settle or a lean); QA waits for it as for a fade.
+    [[nodiscard]] bool DirectionMoving() const;
     // Snapshot of where a visible actor stands, for QA and previews.
     struct ActorView {
         std::string name;
@@ -447,6 +487,13 @@ public:
         std::vector<ParticleEmitterState> particleEmitters;
         std::optional<SavedMotion> motion;
         bool autoArrange = true;
+        // Left out while they are the project's defaults (saves made before
+        // automatic direction load with the defaults).
+        std::optional<DirectionSettings> direction;
+        // The character the focus is on ("" for none). A session leaves it
+        // out while it is the speaker of the line on screen, which a saved
+        // dialogue already names.
+        std::optional<std::string> focus;
     };
     [[nodiscard]] RuntimeState CaptureState() const;
     Status RestoreState(const RuntimeState& state);
@@ -487,6 +534,12 @@ private:
         float moveDuration = 0.0f;  // seconds; 0 when standing still
         std::string moveEase = "outCubic";
         float fadeSeconds = 0.0f;   // its own fade time; 0 eases at the default rate
+        // Automatic direction, not saved (a loaded game shows it settled):
+        // how focused it is drawn (0 dimmed .. 1) and the rise of an
+        // entrance at the centre, in pixels, easing to 0.
+        float focus = 1.0f;
+        float rise = 0.0f;
+        float riseElapsed = 0.0f;
         // Face animation is not saved; a loaded game blinks on a new timer.
         float blinkWait = -1.0f;  // seconds until the next blink, <0 unset
         float blinkTime = -1.0f;  // seconds into the current blink, <0 none
@@ -581,6 +634,47 @@ private:
     void Arrange(const std::string& entering = {});
     void UpdateMoves(float dt);
     bool m_autoArrange = true;
+
+    // Automatic direction (StageDirection.cpp).
+    [[nodiscard]] bool DirectionMotion() const {
+        return m_direction.motion && !m_reducedMotion;
+    }
+    [[nodiscard]] bool DirectionCamera() const {
+        return m_direction.camera && !m_reducedMotion;
+    }
+    [[nodiscard]] float FocusTarget(const std::string& name) const;
+    // A newcomer's entrance: a short slide in from the side it stands on
+    // (a rise at the centre), or a plain fade without automatic motion.
+    void StartEntrance(Actor& actor);
+    // A leaving character drifts a little towards the nearer edge.
+    void StartExit(Actor& actor);
+    // A character's first entrance in this scene: the camera leans in.
+    void LeanCameraTowards(float x);
+    // A new background settles in from slightly closer.
+    void SettleBackgroundIn();
+    void UpdateDirection(float dt);
+    // Ends every automatic movement and focus change as if its time had passed.
+    void SettleDirection();
+    // The automatic camera on top of the authored one; at rest while the
+    // author moves the camera.
+    [[nodiscard]] bool AuthoredCameraActive() const;
+    DirectionSettings m_directionDefaults;
+    DirectionSettings m_direction;
+    bool m_reducedMotion = false;
+    std::string m_focus;
+    std::vector<std::string> m_appearedInScene;
+    struct CameraLean {
+        float fromZoom = 1.0f;
+        float fromPan = 0.0f;
+        float peakZoom = 1.0f;
+        float peakPan = 0.0f;
+        float elapsed = 0.0f;
+        bool active = false;
+    } m_lean;
+    float m_leanZoom = 1.0f;
+    float m_leanPan = 0.0f;
+    float m_bgSettle = 0.0f;        // seconds into the settle; < 0: none
+    bool m_bgSettling = false;
     bool m_restoringActors = false;
     // A picture missing while the author writes (a `PrismatiX-missing/<name>`
     // reference the compiler kept, or any file that is not there when

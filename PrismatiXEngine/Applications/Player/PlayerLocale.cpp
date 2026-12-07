@@ -231,6 +231,7 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
     // stand-in; a shipped game never has one (build and pack refuse it).
     m_session->Stage().SetMissingPicturePlaceholders(m_boot.development || m_qa != nullptr,
                                                      fontChain.empty() ? std::string{} : fontChain.front());
+    m_session->Stage().SetDirectionDefaults(m_directionDefaults);
     m_runtime.Renderer().SetTextLocale(m_settings.language,
                                        std::move(fontChain));
     // Locale and font-chain changes invalidate both render and measurement

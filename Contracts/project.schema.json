@@ -81,6 +81,9 @@
       }}},
       "player.allowWebLinks":{"type":"boolean"},"player.rollbackStepsInSaves":{"type":"integer","minimum":0,"maximum":64},
       "player.clickWaitMark":{"enum":["lineEnd","corner"]},
+      "player.direction":{"oneOf":[{"type":"boolean"},{"type":"object","additionalProperties":false,"properties":{
+        "focus":{"type":"boolean"},"camera":{"type":"boolean"},"motion":{"type":"boolean"}
+      }}]},
       "player.navigation":{"type":"object","additionalProperties":false,"properties":{
         "afterStoryEnd":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"},
         "gameRightClick":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"}

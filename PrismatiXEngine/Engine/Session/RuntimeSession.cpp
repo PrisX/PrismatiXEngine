@@ -970,6 +970,10 @@ RuntimeSession::GameState RuntimeSession::CaptureState(const std::uint64_t playt
             state.typedVariables.emplace(name, entry.value.Clone());
     }
     state.stage = m_stage.CaptureState();
+    // The focus is on the line's own speaker almost always: the dialogue
+    // names it, so the Stage leaves it out.
+    if (state.stage.focus && *state.stage.focus == state.dialogue.state.faceCharacter)
+        state.stage.focus.reset();
     state.audio = m_services.audio.CaptureState();
     if (includeBacklog) state.backlog = m_backlog.Entries();
     state.routes = m_routes.CaptureState();
@@ -1179,7 +1183,14 @@ Status RuntimeSession::ApplyState(const GameState& state,
     }
     for (auto& [name, value] : profileVariables)
         m_variables.SetValue(name, std::move(value), vn::VariableScope::Profile);
-    if (const Status stageStatus = m_stage.RestoreState(state.stage); !stageStatus) {
+    // The focus left out of the Stage is on the saved line's speaker.
+    const auto restoreStage = [&] {
+        if (state.stage.focus) return m_stage.RestoreState(state.stage);
+        auto stage = state.stage;
+        stage.focus = state.dialogue.state.faceCharacter;
+        return m_stage.RestoreState(stage);
+    };
+    if (const Status stageStatus = restoreStage(); !stageStatus) {
         return stageStatus;
     }
     // A save file loaded during a transition shows its end; moves resume.

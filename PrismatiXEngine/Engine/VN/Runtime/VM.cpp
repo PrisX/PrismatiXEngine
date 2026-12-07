@@ -752,6 +752,20 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
         case CommandOpcode::Arrange:
             m_stage.SetAutoArrange(ops.Text(K::mode) != "off");
             return Step::Next;
+        case CommandOpcode::Direction: {
+            // [direction on|off] sets every part (on: the project's
+            // defaults); focus=, camera=, motion= set one each.
+            Stage::DirectionSettings settings = m_stage.Direction();
+            if (ops.Has(K::mode)) {
+                settings = ops.Text(K::mode) == "off" ? Stage::DirectionSettings{false, false, false}
+                                                       : m_stage.DirectionDefaults();
+            }
+            if (ops.Has(K::focus)) settings.focus = !ops.TextIs(K::focus, operand::kFalse);
+            if (ops.Has(K::camera)) settings.camera = !ops.TextIs(K::camera, operand::kFalse);
+            if (ops.Has(K::motion)) settings.motion = !ops.TextIs(K::motion, operand::kFalse);
+            m_stage.SetDirection(settings);
+            return Step::Next;
+        }
         case CommandOpcode::StopBgm:
             m_currentBgm.clear();
             m_audio.StopBGM(ops.Int(K::fade, 0));

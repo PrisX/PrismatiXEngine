@@ -3908,6 +3908,28 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             },
             "type": "object"
           },
+          "player.direction": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "camera": {
+                    "type": "boolean"
+                  },
+                  "focus": {
+                    "type": "boolean"
+                  },
+                  "motion": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            ]
+          },
           "player.fonts": {
             "items": {
               "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"

@@ -1726,6 +1726,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         ID StagePlacement SOURCE Tests/Unit/Runtime/StagePlacementTests.cpp
         NAME PrismatiX.Unit.Runtime.StagePlacement LABELS "unit;runtime;stage;save")
     prismatix_suite_add_test(PrismatiXUnitTests
+        ID StageDirection SOURCE Tests/Unit/Runtime/StageDirectionTests.cpp
+        NAME PrismatiX.Unit.Runtime.StageDirection LABELS "unit;runtime;stage;save;rollback")
+    prismatix_suite_add_test(PrismatiXUnitTests
         ID MusicLoop SOURCE Tests/Unit/Audio/MusicLoopTests.cpp
         NAME PrismatiX.Unit.Audio.MusicLoop LABELS "unit;audio;save")
     prismatix_suite_add_test(PrismatiXUnitTests

@@ -57,6 +57,13 @@ void Stage::ClearAll() {
     m_customEffectSequence = 0;
     m_customEffectParameters = {};
     m_autoArrange = true;
+    m_direction = m_directionDefaults;
+    m_focus.clear();
+    m_appearedInScene.clear();
+    m_lean = {};
+    m_leanZoom = 1.0f;
+    m_leanPan = 0.0f;
+    m_bgSettling = false;
     m_renderer.ResetCamera();
 }
 
@@ -165,6 +172,7 @@ void Stage::Update(float dt, float realDt) {
     }
     for (const auto& name : expiredActors) RemoveNode(name);
     UpdateMoves(dt);
+    UpdateDirection(dt);
 
     // Tweens run last so an animated property wins over the slot position.
     UpdateTweens(dt);

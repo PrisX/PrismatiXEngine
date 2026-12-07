@@ -49,6 +49,14 @@
           "name": "extend",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "direction",
+          "options": [
+            "off"
+          ],
+          "required": false,
+          "type": "string"
         }
       ],
       "previewSafe": true,
@@ -104,6 +112,14 @@
           "name": "extend",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "direction",
+          "options": [
+            "off"
+          ],
+          "required": false,
+          "type": "string"
         }
       ],
       "previewSafe": true,
@@ -703,6 +719,40 @@
           ],
           "required": true,
           "type": "string"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "direction",
+      "parameters": [
+        {
+          "name": "mode",
+          "options": [
+            "on",
+            "off"
+          ],
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "focus",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "camera",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "motion",
+          "required": false,
+          "type": "boolean"
         }
       ],
       "previewSafe": true,
@@ -1913,6 +1963,10 @@
           "conversion": "transform",
           "native": "conditions"
         },
+        "direction": {
+          "conversion": "copy",
+          "native": "direction"
+        },
         "effect": {
           "conversion": "copy",
           "native": "effect"
@@ -2802,6 +2856,32 @@
       "kind": "timeline",
       "when": {
         "mode": "arrange"
+      }
+    },
+    {
+      "arguments": {
+        "camera": {
+          "conversion": "copy",
+          "native": "camera"
+        },
+        "focus": {
+          "conversion": "copy",
+          "native": "focus"
+        },
+        "mode": null,
+        "motion": {
+          "conversion": "copy",
+          "native": "motion"
+        },
+        "value": {
+          "conversion": "copy",
+          "native": "mode"
+        }
+      },
+      "command": "direction",
+      "kind": "timeline",
+      "when": {
+        "mode": "direction"
       }
     },
     {

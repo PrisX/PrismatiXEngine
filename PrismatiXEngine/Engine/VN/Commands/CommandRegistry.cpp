@@ -202,7 +202,9 @@ std::vector<CommandDescriptor> MakeBuiltins() {
             Param("outline", VariantType::String),
             Param("effect", VariantType::String),
             // Story [extend]: the line goes on in the message on screen.
-            Param("extend", VariantType::Bool)};
+            Param("extend", VariantType::Bool),
+            // `@name[direction=off]`: the line leaves automatic direction as it is.
+            Param("direction", VariantType::String, false, {}, CommandEditorWidget::Default, {"off"})};
     };
     add(With(Descriptor("say", Say, H::Vm, "Dialogue", textParams(), W::Input),
              {Sample({{"speaker", "Aoi"},
@@ -363,6 +365,12 @@ std::vector<CommandDescriptor> MakeBuiltins() {
     add(With(Descriptor("arrange", Arrange, H::Vm, "Stage",
                         {Param("mode", VariantType::String, true, {}, CommandEditorWidget::Default, {"on", "off"})}),
              {Sample({{"mode", "off"}})}));
+    // [direction on|off focus= camera= motion=]: automatic direction.
+    add(With(Descriptor("direction", Direction, H::Vm, "Stage",
+                        {Param("mode", VariantType::String, false, {}, CommandEditorWidget::Default, {"on", "off"}),
+                         Param("focus", VariantType::Bool), Param("camera", VariantType::Bool),
+                         Param("motion", VariantType::Bool)}),
+             {Sample({{"mode", "off"}}), Sample({{"focus", "false"}, {"camera", "true"}})}));
     const auto moveParams = std::vector<CommandParameterDescriptor>{Param("id", VariantType::String, true, {},
                                                                           CommandEditorWidget::Character),
                                                                     Param("pos", VariantType::Integer),

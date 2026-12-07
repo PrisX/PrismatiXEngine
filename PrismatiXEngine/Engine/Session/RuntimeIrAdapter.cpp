@@ -579,6 +579,8 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             AddArgument(command, "face", Take(operation, "face"));
             // Story [extend]: goes on in the message on screen.
             AddArgument(command, "extend", Take(operation, "extend"));
+            // `@name[direction=off]`: the line leaves automatic direction as it is.
+            AddArgument(command, "direction", Take(operation, "direction"));
             // Story [if x]...[/if] in the line (`[if=N]` reads conditions[N])
             // and {=N} (interpolations[N]).
             if (!TextExpressions(operation, command)) {
@@ -946,6 +948,12 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 // [arrange on|off]: whether characters without a position spread out.
                 command.type = "arrange";
                 AddArgument(command, "mode", Take(operation, "value"));
+            } else if (Argument(operation, "mode") == "direction") {
+                // [direction on|off focus= camera= motion=]: automatic direction.
+                command.type = "direction";
+                AddArgument(command, "mode", Take(operation, "value"));
+                for (const char* name : {"focus", "camera", "motion"})
+                    AddArgument(command, name, Take(operation, name));
             } else if (Argument(operation, "mode") == "animate") {
                 command.type = "anim";
                 for (const char* name : {"target", "x", "y", "scale", "alpha", "ease", "wait"}) {

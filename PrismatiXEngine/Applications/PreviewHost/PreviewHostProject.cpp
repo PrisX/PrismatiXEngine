@@ -1,6 +1,7 @@
 // PreviewHost: reading the project (characters, extensions, resolution),
 // sizing the window and starting the Runtime.
 #include "Applications/PreviewHost/PreviewHost.h"
+#include "Engine/VN/Runtime/DirectionSettings.h"
 
 namespace px::preview_host {
 
@@ -367,6 +368,10 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     // The Preview is where an author writes before the art exists: a missing
     // picture is a labelled stand-in.
     session->Stage().SetMissingPicturePlaceholders(true, fonts.empty() ? std::string{} : fonts.front());
+    // The project's automatic direction, as the Player reads it.
+    if (const auto settings = project.find("settings"); settings != project.end())
+        if (const auto direction = px::vn::ReadProjectDirection(*settings))
+            session->Stage().SetDirectionDefaults(*direction);
     runtime->Renderer().SetTextLocale(locale, std::move(fonts));
     m_hud.SetStockTextLocale(locale);
     session->VM().SetCharacterLocale(locale);
