@@ -9,6 +9,10 @@
 
 namespace px {
 
+void ApplyInputHints() {
+    (void)SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+}
+
 namespace {
 std::optional<InputAction> BuiltinAction(const std::string_view name) {
     for (std::size_t index = 0;

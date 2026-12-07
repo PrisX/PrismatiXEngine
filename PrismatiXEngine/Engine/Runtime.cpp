@@ -34,6 +34,7 @@ bool Runtime::Init(const RuntimeConfig& config) {
     m_config = config;
     m_initFailure.clear();
 
+    ApplyInputHints();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS)) {
         RecordInitFailure(std::string("SDL could not start: ") + SDL_GetError());
         return false;

@@ -3,8 +3,8 @@
 // test`, the way a reader plays it: Enter on each line, a choice, then Enter
 // on the last line.
 //
-//   1. With no player.navigation, Enter past the last line returns to the
-//      title (the default), and the last line shows no click-wait mark.
+//   1. With no player.navigation, a click past the last line returns to the
+//      title (the default), and one click on its Start begins the story again.
 //   2. With afterStoryEnd "stay" the last line stays on screen, the game
 //      stays, and it shows no click-wait mark either.
 //
@@ -84,23 +84,32 @@ export default async function storyEnd(px) {
   if (last.appState !== "game") throw new Error("the game left before its last line");
   // The last line waits for the reader; nothing leaves it by itself.
   await px.waitFor({appState: "game", vmState: "waitingClick", textContains: "結束了", stable: 30}, {timeoutMs: 15_000});
-  // The reader clicks past the last line.
-  await enter();
   if (expected === "title") {
-    await px.waitFor({appState: "title"}, {timeoutMs: 15_000});
+    // The reader clicks past the last line with the mouse, in the middle of the screen.
+    await px.tap(640, 240);
+    await px.waitFor({appState: "title", frames: 10}, {timeoutMs: 15_000});
     await px.log("story-end: returned to the title");
-  } else {
-    await px.waitFor({vmState: "finished", frames: 30}, {timeoutMs: 15_000});
-    const state = await px.state();
-    if (state.appState !== "game" || !state.dialogue.text.includes("結束了"))
-      throw new Error("afterStoryEnd stay left the last line: " + JSON.stringify({appState: state.appState, dialogue: state.dialogue}));
-    const mark = await px.uiData("dialogue.waiting");
-    if (mark !== false) throw new Error("the finished story still shows a click-wait mark: " + JSON.stringify(mark));
-    // Another Enter changes nothing.
-    await enter();
-    if ((await px.state()).appState !== "game") throw new Error("afterStoryEnd stay left the game on Enter");
-    await px.log("story-end: the last line stayed");
+    // One click on New Game starts the game again: the first click on the
+    // title after [end] used to be reported as only highlighting the item.
+    const start = (await px.controls("Start")).find((control) => control.name === "Start");
+    if (!start?.rect || start.rect.width <= 0) throw new Error("the title has no Start button to click: " + JSON.stringify(start));
+    await px.tap(start.rect.x + start.rect.width / 2, start.rect.y + start.rect.height / 2);
+    await px.waitFor({appState: "game", textContains: "故事從這裡開始"}, {timeoutMs: 15_000});
+    await px.log("story-end: one click on the title's Start began the story");
+    return;
   }
+  // The reader presses Enter on the last line.
+  await enter();
+  await px.waitFor({vmState: "finished", frames: 30}, {timeoutMs: 15_000});
+  const state = await px.state();
+  if (state.appState !== "game" || !state.dialogue.text.includes("結束了"))
+    throw new Error("afterStoryEnd stay left the last line: " + JSON.stringify({appState: state.appState, dialogue: state.dialogue}));
+  const mark = await px.uiData("dialogue.waiting");
+  if (mark !== false) throw new Error("the finished story still shows a click-wait mark: " + JSON.stringify(mark));
+  // Another Enter changes nothing.
+  await enter();
+  if ((await px.state()).appState !== "game") throw new Error("afterStoryEnd stay left the game on Enter");
+  await px.log("story-end: the last line stayed");
 }
 `;
 

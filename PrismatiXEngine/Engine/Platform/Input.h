@@ -104,6 +104,14 @@ struct KeyRebindResult {
 
 using KeyboardBindingMap = std::map<std::string, std::vector<int>, std::less<>>;
 
+// SDL's input settings the engine's windows need, set before the window is
+// made (Runtime::Init). A click that brings the window to the front also
+// acts, as in any desktop application: SDL drops that click by default, so
+// the first click on a title menu item after another window had the focus
+// only highlighted it. An SDL_MOUSE_FOCUS_CLICKTHROUGH environment variable
+// still decides.
+void ApplyInputHints();
+
 class Input {
 public:
     Input();

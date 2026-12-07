@@ -361,6 +361,9 @@ struct QaOps {
             Json entry{{"name", control.Name()}, {"visible", control.IsVisibleInTree()},
                        {"enabled", control.Enabled()},
                        {"button", dynamic_cast<ui::Button*>(&control) != nullptr}};
+            // Where it is, in logical game pixels: a `tap` at its centre clicks it.
+            const Rect rect = control.LayoutRect();
+            entry["rect"] = Json{{"x", rect.x}, {"y", rect.y}, {"width", rect.w}, {"height", rect.h}};
             if (const auto* label = dynamic_cast<ui::Label*>(&control)) entry["text"] = label->Text();
             else if (const auto* button = dynamic_cast<ui::Button*>(&control)) entry["text"] = button->Text();
             out.push_back(std::move(entry));

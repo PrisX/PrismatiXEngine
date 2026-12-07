@@ -1,6 +1,7 @@
 #include "Engine/Platform/Input.h"
 #include "Engine/Platform/TouchGestures.h"
 #include "Engine/UI/InputRouter.h"
+#include "Engine/UI/Widgets.h"
 #include "Tests/TestSupport/TestHarness.h"
 
 #include <SDL3/SDL.h>
@@ -327,6 +328,49 @@ int main() {
             suite.Expect(input.LeftClick() && router.LastFrameConsumed() == stop,
                          stop ? "a tap on a button is consumed"
                               : "a tap on a passive control is not consumed");
+        }
+    });
+
+    // Engine 0.1.0-rc.2 testing: the first click on a title menu item only
+    // highlighted it, as SDL dropped the click that brought the window to
+    // the front.
+    suite.Run("TheClickThatFocusesTheWindowActs", [&] {
+        px::ApplyInputHints();
+        suite.Expect(SDL_GetHintBoolean(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, false),
+                     "SDL passes on the click that activates the window");
+    });
+
+    // A screen just installed (the title after [end]) has a new router: one
+    // press and release on a button activates it, whether they come in one
+    // frame or two, and a release that began on the previous screen does
+    // nothing.
+    suite.Run("OneClickActivatesAButtonOnAFreshScreen", [&] {
+        for (const bool sameFrame : {false, true}) {
+            px::ui::Container root;
+            auto button = std::make_unique<px::ui::Button>("New Game", "Start");
+            button->SetAnchors({0.0f, 0.0f, 0.5f, 0.5f});
+            int activated = 0;
+            (void)button->ConnectSignal("activated", [&](const px::ui::Control::SignalArguments&) { ++activated; });
+            (void)root.AddChild(std::move(button));
+            root.Arrange({0.0f, 0.0f, 1000.0f, 500.0f});
+            px::ui::InputRouter router(root);
+            auto input = TouchInput(px::TouchProfile::Off);
+            // The release of the click that ended the story, on this screen.
+            input.Process(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, 1));
+            router.Update(input);
+            input.NewFrame();
+            router.Update(input);
+            suite.Expect(activated == 0, "a release without its press activates nothing");
+            input.NewFrame();
+            input.Process(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 1));
+            if (!sameFrame) {
+                router.Update(input);
+                input.NewFrame();
+            }
+            input.Process(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, 1));
+            router.Update(input);
+            suite.Expect(activated == 1, sameFrame ? "a click within one frame activates the button once"
+                                                   : "a click over two frames activates the button once");
         }
     });
 
