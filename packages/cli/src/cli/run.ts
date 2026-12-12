@@ -25,6 +25,7 @@ const implementations: Readonly<Record<string, () => Promise<Command>>> = {
   ui: async () => (await import("../commands/ui.js")).uiCommand,
   release: async () => (await import("../commands/release.js")).releaseCommand,
   pack: async () => (await import("../commands/pack.js")).packCommand,
+  publish: async () => (await import("../commands/publish.js")).publishCommand,
   "verify-package": async () => (await import("../commands/patch.js")).verifyPackageCommand,
   "plan-patch": async () => (await import("../commands/patch.js")).planPatchCommand,
   "create-overlay": async () => {

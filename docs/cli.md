@@ -35,6 +35,7 @@
 | --- | --- |
 | [`release`](#prismatix-release) | Validate, build, pack and verify a release in one step |
 | [`pack`](#prismatix-pack) | Package a game for desktop platforms, Android or the web |
+| [`publish`](#prismatix-publish) | Put the game online: a web version to host, or an upload to itch.io |
 | [`verify-package`](#prismatix-verify-package) | Verify every archive and resource hash of a distribution |
 | [`plan-patch`](#prismatix-plan-patch) | Compare two distributions and report what a patch would carry |
 | [`create-overlay`](#prismatix-create-overlay) | Create an update.pdx or an optional pack for an installed distribution |
@@ -797,6 +798,98 @@ prismatix pack -t web   # browser version (docs/web-export.md)
 ```
 
 See also: [build](#prismatix-build), [release](#prismatix-release), [add](#prismatix-add), [which command when](#which-command-when).
+
+### prismatix publish
+
+Put the game online: a web version to host, or an upload to itch.io.
+
+Use it when the game is ready for players: a web version to host, or a build on your itch.io page.
+
+```text
+prismatix publish web [--project <dir>] [--output <dir>] [--zip <file>] [--serve [--port <n>]] [--json]
+prismatix publish web --from <web build> --serve [--no-headers]   try the exact folder you will upload
+prismatix publish itch --target <user/game:channel> [--dry-run] [--butler <file>] [--json]
+```
+
+```text
+web: builds the web version (as pack --target web, into dist/web), checks it for hosting and writes
+dist/<game id>-web.zip with index.html at its root. It reports the size, what makes it heavy (fonts,
+movies) with what to do, whether itch.io takes it as an HTML5 game (at most 1,000 files, 500 MB, no file
+over 200 MB; PXCLI1825 names what is too big) and checks the licences and notices a web build must carry
+(PXCLI1827 otherwise). The folder works as it is on itch.io (upload the .zip), GitHub Pages (it has
+.nojekyll), Netlify and Cloudflare Pages (they read its _headers) or any static host: paths are
+relative and the game needs no SharedArrayBuffer or special headers. --from checks and zips an existing
+web build instead of building. --serve then serves the folder on http://127.0.0.1:<port>/ (8080, else a
+free port) until stopped; --no-headers serves it as GitHub Pages and itch.io do, without _headers.
+itch: uploads to itch.io with butler, itch.io's own upload tool, found with --butler, PRISMATIX_BUTLER
+or on PATH; the CLI never downloads butler and never handles an API key (butler keeps its own login:
+butler login). The channel says what goes up: html5 (or web) the web version, built as publish web
+does; windows, mac or linux a desktop build pack already wrote (dist/<platform>, or dist/<project id>
+for this computer; --platform picks one, --from names another; a mac or linux build packed on Windows
+goes up as a .zip that keeps its executables executable). --userversion defaults to the project's
+version. --dry-run does everything but the upload and prints the butler command it would run.
+--json: stdout is one result object; stderr has progress records: web-build (PXCLI1820), web-check
+(PXCLI1821, sizes), web-zip (PXCLI1822, current/total bytes), serve (PXCLI1823, url), itch-plan
+(PXCLI1830: source, bytes, butler, command), itch-upload (PXCLI1831: current/total bytes, progress,
+bytesPerSecond, etaSeconds, done) and itch-butler (PXCLI1832, butler's messages). Failures: PXCLI1841
+butler not found, 1842 a bad --target, 1843 no desktop build, 1844 butler failed, 1845 butler not logged
+in, 1846 too big for itch.io. docs/publishing.md walks through itch.io's settings.
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `web` | Build, check and zip the web version (--serve to try it) |
+| `itch` | Upload the web version or a desktop build to itch.io with butler |
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `-o, --output <dir>` | Where to write the game |
+| `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling |
+| `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
+| `--archive-shards <n>` | Split the game into this many PDX archives |
+| `--encrypt` | Encrypt the PDX archives |
+| `--publisher-key <file>` | Public overlay key (overlay-keygen) that later signed overlays must match |
+| `--ignore-disk-space` | Pack even when the output drive looks too full |
+| `--no-transcode` | Pack the original media, ignoring distribution.transcode |
+| `--no-sign` | Skip distribution.signing and signing certificates in the environment (an unsigned test build) |
+| `--player <file>` | Player executable to pack (PrismatiXPlayerQA for `prismatix test`) (env PRISMATIX_PLAYER) |
+| `--zip <file>` | web: where to write the .zip (default dist/<game id>-web.zip) (needs web; not with --no-zip) |
+| `--no-zip` | web: do not write the .zip (needs web) |
+| `--from <dir>` | An existing build to publish instead of building one |
+| `--serve` | web: serve the folder on 127.0.0.1 afterwards (needs web) |
+| `--port <n>` | web --serve: the port (default 8080, else a free one; 0 any free one) (needs web; needs --serve) |
+| `--no-headers` | web --serve: answer without _headers, as GitHub Pages and itch.io do (needs web; needs --serve) |
+| `--web-player <dir>` | A WASM Player folder to use |
+| `--web-renderer <renderer>` | The web renderer (webgl2\|webgpu; default webgl2) |
+| `--web-package <dir>` | Export this desktop distribution instead of packing one |
+| `--ffmpeg <file>` | ffmpeg for movie conversion |
+| `--target <user/game:channel>` | itch: the itch.io account, game and channel (html5, windows, mac, linux) (needs itch) |
+| `--butler <file>` | itch: the butler program (env PRISMATIX_BUTLER; needs itch) |
+| `--platform <platform>` | itch: which desktop build a windows, mac or linux channel uploads (win32-x64\|win32-arm64\|linux-x64\|linux-arm64\|darwin-x64\|darwin-arm64; needs itch) |
+| `--userversion <version>` | itch: the version itch.io shows (default: the project's) (needs itch) |
+| `--dry-run` | itch: do everything but the upload (needs itch) |
+
+Developer options:
+
+| Option | Description |
+| --- | --- |
+| `--ui-registry <file>` | PrismatiXUiTypeRegistry.json to check screens against |
+| `--runtime <dir>` | Engine build or install folder to take the Player, Packager and PreviewHost from (env PRISMATIX_RUNTIME_DIR) |
+| `--packager <file>` | PrismatiXPackager executable to use (env PRISMATIX_PACKAGER) |
+
+<!-- doc-test: skip "prismatix publish web" — needs the Web Player, which prismatix add web-player downloads -->
+<!-- doc-test: skip "prismatix publish web --from dist/web --serve" — serves until stopped -->
+<!-- doc-test: skip "prismatix publish itch --target owen/my-novel:html5 --dry-run" — needs the Web Player -->
+<!-- doc-test: skip "prismatix publish itch --target owen/my-novel:windows" — uploads to itch.io with butler -->
+```bash
+prismatix publish web   # the web version and its .zip, checked for itch.io
+prismatix publish web --from dist/web --serve   # play the exact folder you will upload
+prismatix publish itch --target owen/my-novel:html5 --dry-run   # what an upload would do
+prismatix publish itch --target owen/my-novel:windows   # upload the Windows build
+```
+
+See also: [pack](#prismatix-pack), [add](#prismatix-add), [which command when](#which-command-when).
 
 ### prismatix verify-package
 

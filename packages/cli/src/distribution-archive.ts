@@ -28,7 +28,7 @@ export interface DistributionArchive {
  * a macOS distribution is already one .app.
  */
 export async function archiveDistribution(directory: string, archive: string, platform: DesktopPlatform,
-  topFolder?: string): Promise<DistributionArchive> {
+  topFolder?: string, format: ".zip" | ".tar.gz" = archiveExtension(platform)): Promise<DistributionArchive> {
   const tree = await archiveTree(directory, (path) => !path.includes("/") && basename(path).startsWith(".prismatix"));
   const executables: string[] = [];
   const entries: ArchiveEntry[] = [];
@@ -50,7 +50,7 @@ export async function archiveDistribution(directory: string, archive: string, pl
   const partial = join(dirname(archive), `.${basename(archive)}.${randomUUID()}.partial`);
   const source = {entries, fileOf: (entry: ArchiveEntry) => sources.get(entry.path)!};
   try {
-    if (archiveExtension(platform) === ".zip") await writeZip(partial, source);
+    if (format === ".zip") await writeZip(partial, source);
     else await writeTarGz(partial, source);
     await rm(archive, {force: true});
     await rename(partial, archive);

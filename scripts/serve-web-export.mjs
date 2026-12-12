@@ -7,6 +7,8 @@ import {pathToFileURL} from "node:url";
 // A local static host for a Web export that behaves like the hosts the export
 // targets (Cloudflare Pages, Netlify): its response headers come from the
 // export's own `_headers` file, so a test fails when that file is wrong.
+// {headers: false} answers as GitHub Pages and itch.io do, without them.
+// (`prismatix publish web --serve` is the CLI's copy, packages/cli/src/web-serve.ts.)
 
 /** Parses `_headers`: a URL pattern on its own line, then indented `Name: value` or `! Name` lines. */
 export function parseHeaders(text) {
@@ -56,17 +58,18 @@ export function headersFor(rules, pathname) {
   return Object.fromEntries([...headers.values()].map(({name, value}) => [name, value]));
 }
 
-export function webExportServer(directory, overrides = new Map()) {
+export function webExportServer(directory, overrides = new Map(), {headers = true} = {}) {
   const root = resolve(directory);
-  const rules = parseHeaders(readFileSync(join(root, "_headers"), "utf8"));
+  const rules = headers ? parseHeaders(readFileSync(join(root, "_headers"), "utf8")) : [];
   // What a static host infers from the extension when `_headers` says nothing.
   const types = {".html": "text/html; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
     ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
-    ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json"};
+    ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json",
+    ".wasm": "application/wasm", ".ico": "image/x-icon"};
   return createServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-      const path = join(root, pathname === "/" ? "index.html" : pathname);
+      const path = join(root, pathname.endsWith("/") ? `${pathname}index.html` : pathname);
       const within = relative(root, path);
       if (within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within) || within === "_headers")
         throw new Error("Invalid path");

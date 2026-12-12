@@ -262,6 +262,8 @@ export interface ArchiveSource {
   readonly fileOf: (entry: ArchiveEntry) => string;
   /** Modification time recorded for every entry. */
   readonly modified?: Date;
+  /** Called after each entry is written, with the bytes it holds (zip only). */
+  readonly onEntry?: (entry: ArchiveEntry, bytes: number) => void;
 }
 
 /**
@@ -328,6 +330,7 @@ export async function writeZip(output: string, source: ArchiveSource): Promise<v
       else if (!directory) {
         for await (const chunk of createReadStream(source.fileOf(entry)) as AsyncIterable<Buffer>) await write(chunk);
       }
+      source.onEntry?.(entry, size);
       const centralZip64 = zip64 || localOffset >= 0xffffffff;
       const extra = centralZip64 ? Buffer.alloc(28) : Buffer.alloc(0);
       if (centralZip64) {

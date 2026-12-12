@@ -58,11 +58,13 @@ Player of another version is reported, not used; upgrade it together with
 export would use. PrismatiX Studio's Web card offers the same install with one
 click.
 
-Serve the folder from any static host that sends the headers in
-[Hosting and updates](#hosting-and-updates); from an engine checkout,
-`node scripts/serve-web-export.mjs dist/web 8080` serves it locally with the
-headers its `_headers` file asks for, as Cloudflare Pages does. Open
-`http://127.0.0.1:8080/` and press Start to enable audio.
+To put it online, `prismatix publish web` builds the same folder, checks it
+for hosting (size, itch.io's limits, the notices it must carry) and zips it
+for upload, and `publish itch` uploads it with butler: see
+[Publishing your game](publishing.md). `prismatix publish web --from dist/web
+--serve` serves the folder on `http://127.0.0.1:8080/` with the headers its
+`_headers` file asks for, as Cloudflare Pages does (`--no-headers`: as GitHub
+Pages and itch.io serve it). Press Play to enable audio.
 
 | Option | Meaning |
 | --- | --- |
@@ -179,14 +181,26 @@ diagnosis, with `?webgpu-effects` in the page address.
 
 ## Hosting and updates
 
-Upload the entire export to one HTTPS origin. Localhost is allowed for testing;
-opening `index.html` with `file:` is insufficient. Serve `.wasm` as
-`application/wasm` and `.mjs` as JavaScript. Apply the generated `_headers`
-directives, or their equivalent in your own server/CDN: COOP `same-origin`,
-COEP `require-corp`, and `no-cache` for the shell, manifest and service worker.
-Only `_data/` is immutable. The host need not implement byte ranges: the service
-worker assembles verified chunks into seekable video responses, including
-offline responses. A working Service Worker is required for movie playback.
+Upload the entire export to one HTTPS origin (at its root or in any folder:
+every path is relative). Localhost is allowed for testing; opening
+`index.html` with `file:` is insufficient. Serve `.wasm` as
+`application/wasm` and `.mjs` as JavaScript. The Player uses no
+SharedArrayBuffer, so it needs no cross-origin isolation: hosts that send no
+custom headers (GitHub Pages, itch.io) work. The generated `_headers` (read by
+Netlify and Cloudflare Pages) adds COOP `same-origin`, COEP `require-corp`,
+`no-cache` for the shell, manifest and service worker, and makes only `_data/`
+immutable; apply its equivalent on your own server or CDN if you like. The
+`.nojekyll` file keeps GitHub Pages from leaving out `_data/`. The host need
+not implement byte ranges: the service worker assembles verified chunks into
+seekable video responses, including offline responses. A working Service
+Worker is required for movie playback; without one (a browser that refuses
+it), a game without movies plays from the chunks directly and the page says
+offline play is unavailable.
+
+The page around the game (its title, icon from `distribution.icon`, and the
+words of the welcome screen and Web options) is written at export time in
+the game's language (English, Traditional or Simplified Chinese, Japanese;
+others get English).
 
 Publish updates as a complete, consistent export. Upload new immutable chunks
 first, then promote the shell/manifest/service worker together; retain older
@@ -274,6 +288,7 @@ renderer. Its optional journeys use environment variables set to `1`:
 | `PRISMATIX_WEB_TEST_UPDATE`, `PRISMATIX_WEB_TEST_OFFLINE` | Update approval; complete download and offline reload |
 | `PRISMATIX_WEB_TEST_PLATFORM` | Viewport layout, fullscreen and, with the video fixture, tab visibility and media suspension |
 | `PRISMATIX_WEB_MOBILE` | Android metrics and touch emulation in Chromium (not a substitute for a phone) |
+| `PRISMATIX_WEB_PLAIN_HOST` | Serve without `_headers`, as GitHub Pages and itch.io do (CI plays the published .zip, extracted, this way) |
 
 `PRISMATIX_WEB_HARDWARE=1` uses the machine's GPU; otherwise Chrome draws with
 SwiftShader. `PRISMATIX_WEB_REQUIRE_WEBGPU=1` requires the opt-in WebGPU effect

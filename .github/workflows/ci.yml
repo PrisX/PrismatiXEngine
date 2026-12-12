@@ -768,6 +768,24 @@ jobs:
           PRISMATIX_WEB_TEST_STORY: "1"
           PRISMATIX_WEB_TEST_SAVES: "1"
         run: node scripts/test-web-player-browser.mjs out/ci/web-starter/dist/web-webgl2 "$(command -v google-chrome)"
+      - name: The published .zip, extracted as a static host would, without _headers
+        # prismatix publish web writes the .zip an author uploads to itch.io;
+        # extracted and served with content types only (as GitHub Pages and
+        # itch.io serve it: no COOP/COEP, no caching rules), the Starter still
+        # starts, plays its first line and saves and loads.
+        env:
+          PRISMATIX_WEB_TEST_STORY: "1"
+          PRISMATIX_WEB_PLAIN_HOST: "1"
+        run: |
+          node packages/cli/dist/src/cli.js publish web --project out/ci/web-starter \
+            --web-player out/ci/web-player --runtime out/ci/runtime-linux \
+            --output out/ci/web-starter/dist/web-published --zip out/ci/web-published.zip --json \
+            > out/ci/web-published.json
+          node -e "const r=JSON.parse(require('fs').readFileSync('out/ci/web-published.json','utf8'));if(!r.hosts.itch.ok||!r.notices.ok)throw new Error(JSON.stringify(r))"
+          mkdir -p out/ci/web-unzipped
+          unzip -q out/ci/web-published.zip -d out/ci/web-unzipped
+          test -f out/ci/web-unzipped/index.html && test -f out/ci/web-unzipped/.nojekyll
+          node scripts/test-web-player-browser.mjs out/ci/web-unzipped "$(command -v google-chrome)"
       - name: Stage direction example in the WebGL2 Web Player
         # docs/examples/stage-direction.pxstory on the Starter's art: weather,
         # tone, captions and automatic direction play, save and load on the web.

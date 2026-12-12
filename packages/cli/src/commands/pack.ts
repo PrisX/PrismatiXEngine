@@ -227,10 +227,15 @@ export async function packCommand(options: Options): Promise<number> {
   }
 }
 
-export async function webPackCommand(options: Options): Promise<number> {
+/**
+ * The web build of `pack --target web` and `publish web`: packs a temporary
+ * desktop distribution (unless --web-package names one) and exports it with
+ * the project's Web Player into --output (default dist/web).
+ */
+export async function exportWebGame(options: Options, onProgress: (message: string) => void) {
   let temporary: string | undefined;
   try {
-    const location = await resolveProjectPath(options.positional[0]);
+    const location = await resolveProjectPath(options.positional[0] ?? options.values.get("project"));
     await checkExtensionTargets(location.root, {kind: "web"});
     // Both renderers are experimental; WebGL2 runs in more browsers.
     const renderer = (options.values.get("web-renderer") ?? "webgl2") as WebRenderer;
@@ -241,23 +246,39 @@ export async function webPackCommand(options: Options): Promise<number> {
     if (!distribution) {
       temporary = await mkdtemp(join(tmpdir(), "prismatix-web-"));
       const values = new Map(options.values);
-      for (const name of ["target", "web-player", "web-renderer", "web-package", "ffmpeg"]) values.delete(name);
+      for (const name of ["target", "web-player", "web-renderer", "web-package", "ffmpeg", "project", "zip", "from",
+        "port", "serve", "butler", "userversion", "platform"]) values.delete(name);
       values.set("output", join(temporary, "package"));
-      distribution = (await packProject({values, flags: new Set(options.flags), positional: [...options.positional]},
+      const positional = options.positional[0] === undefined && options.values.has("project")
+        ? [options.values.get("project")!] : [...options.positional];
+      distribution = (await packProject({values, flags: new Set(options.flags), positional},
         {intermediate: true})).output;
     }
     const result = await exportWeb({projectRoot: location.root, distribution,
       playerDirectory, renderer, output,
-      ...(options.values.has("ffmpeg") ? {ffmpeg: options.values.get("ffmpeg")!} : {}),
-      onProgress: message => progress({severity: "information", code: "PXCLI1261", message})});
-    writeStdout(machineOutput() ? `${JSON.stringify({packed: true, ...result})}\n`
+      ...(options.values.has("ffmpeg") ? {ffmpeg: options.values.get("ffmpeg")!} : {}), onProgress});
+    return {...result, projectRoot: location.root};
+  } finally { if (temporary) await rm(temporary, {recursive: true, force: true}); }
+}
+
+/** A web export's failure as the diagnostics a command prints. */
+export function webExportDiagnostics(error: unknown, project: string | undefined) {
+  return error instanceof PackagerFailure || error instanceof JsxAuthoringFailure ? error.diagnostics :
+    error instanceof WebPlayerMissing ? [diagnostic("PXCLI1262", "The Web Player is not installed", project,
+      error.message)] :
+    [diagnostic("PXCLI1260", "Web export failed", project, String(error))];
+}
+
+export async function webPackCommand(options: Options): Promise<number> {
+  try {
+    const result = await exportWebGame(options,
+      message => progress({severity: "information", code: "PXCLI1261", message}));
+    const {projectRoot: _root, ...reported} = result;
+    writeStdout(machineOutput() ? `${JSON.stringify({packed: true, ...reported})}\n`
       : `Web game exported (${result.renderer}, experimental): ${result.output}\n  ${result.files} resource files, ${result.videos} videos\n`);
     return 0;
   } catch (error) {
-    printDiagnostics(error instanceof PackagerFailure || error instanceof JsxAuthoringFailure ? error.diagnostics :
-      error instanceof WebPlayerMissing ? [diagnostic("PXCLI1262", "The Web Player is not installed", options.positional[0],
-        error.message)] :
-      [diagnostic("PXCLI1260", "Web export failed", options.positional[0], String(error))]);
+    printDiagnostics(webExportDiagnostics(error, options.positional[0]));
     return 1;
-  } finally { if (temporary) await rm(temporary, {recursive: true, force: true}); }
+  }
 }

@@ -139,6 +139,8 @@ and Ogg as Opus in builds, which can make a game's media several times smaller.
 - [Studio extensions](docs/studio-extensions.md): give an extension a
   Studio side (asset types, inspectors, parameter choices) that PrismatiX
   Studio loads in a sandbox and games never include.
+- [Publishing your game](docs/publishing.md): the web version for itch.io,
+  GitHub Pages or any static host, and uploads to itch.io with butler.
 - [Web export](docs/web-export.md): export a game with the WebGL2 or WebGPU
   renderer (both experimental), preview it locally, deploy offline-capable
   browser versions and build the WASM Player.

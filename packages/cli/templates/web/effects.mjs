@@ -10,7 +10,7 @@ export class WebEffects {
     this.programs = new Map(); this.next = 1; this.backend = "webgl2";
   }
   async initialize(gl, {webgpu = new URL(location.href).searchParams.has("webgpu-effects")} = {}) {
-    if (!(gl instanceof WebGL2RenderingContext)) throw new Error("完整特效需要 WebGL2");
+    if (!(gl instanceof WebGL2RenderingContext)) throw new Error("Full effects need WebGL2");
     this.gl = gl;
     this.framebuffer = gl.createFramebuffer(); this.vao = gl.createVertexArray();
     this.vertices = gl.createBuffer(); this.uniforms = gl.createBuffer();
@@ -33,7 +33,7 @@ export class WebEffects {
       } catch (error) { this.fallback(error.message); }
     }
     const response = await fetch(new URL("web-shaders.json", this.base));
-    if (!response.ok) throw new Error("無法載入 Web 特效");
+    if (!response.ok) throw new Error("The web effects could not be loaded");
     const shaders = await response.json();
     await this.compile(shaders.compositor); // Handle 1 is the built-in stage pass.
     console.info(`Web effects initialized backend=${this.backend}`);

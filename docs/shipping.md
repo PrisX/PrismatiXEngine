@@ -22,6 +22,7 @@ importing an existing game, and the Android build.
 - [iOS (experimental)](#ios-experimental)
 - [Verifying a runtime bundle release](#verifying-a-runtime-bundle-release)
 - [Web export](web-export.md)
+- [Publishing your game](publishing.md) (itch.io, static hosts)
 
 ## Building a distribution
 

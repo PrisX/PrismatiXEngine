@@ -15,6 +15,7 @@ import {
 import {convertWebShader, sdlGpuWgsl} from "./web-shader.js";
 import {distributionDataRoot} from "./distribution-layout.js";
 import {resolvePath as resolve} from "./cli/io.js";
+import {renderWebIndex, webShellText} from "./web-shell-text.js";
 
 export const webTemplateRoot = fileURLToPath(new URL("../../templates/web", import.meta.url));
 const chunkSize = 1024 * 1024;
@@ -29,6 +30,18 @@ export interface WebExportOptions {
   output: string;
   ffmpeg?: string;
   onProgress?: (message: string) => void;
+}
+/** The project's distribution.icon as the page's icon (a .png or .ico in the project), if it has one. */
+async function webIcon(projectRoot: string, configured: unknown): Promise<{source: string; name: string} | undefined> {
+  if (typeof configured !== "string" || configured === "") return undefined;
+  const extension = extname(configured).toLowerCase();
+  if (extension !== ".png" && extension !== ".ico") return undefined;
+  const source = resolve(projectRoot, configured);
+  const within = relative(projectRoot, source);
+  if (within.startsWith("..") || isAbsolute(within)) return undefined;
+  const info = await stat(source).catch(() => undefined);
+  if (info === undefined || !info.isFile() || info.size > 4 * 1024 * 1024) return undefined;
+  return {source, name: `icon${extension}`};
 }
 function safePath(path: string): boolean {
   return path.length > 0 && !path.startsWith("/") && !/[\\:\0]/u.test(path) &&
@@ -431,11 +444,27 @@ export async function exportWeb(options: WebExportOptions) {
     await writeFile(join(staging, "web-player.json"), `${JSON.stringify(resolved.exportManifest, null, 2)}\n`);
     const notices = resolved.notices;
     const templates = ["index.html", "player.mjs", "files.mjs", "video.mjs", "effects.mjs", "accessibility.mjs", "sw.mjs", "styles.css"];
-    for (const filename of templates) await copyFile(join(webTemplateRoot, filename), join(staging, filename));
-    const projectConfig = JSON.parse(await readFile(join(options.projectRoot, "prismatix.json"), "utf8").catch(() => "{}")) as {defaultLocale?: string};
+    const projectConfig = JSON.parse(await readFile(join(options.projectRoot, "prismatix.json"), "utf8").catch(() => "{}")) as
+      {defaultLocale?: string; distribution?: {icon?: unknown}};
+    const locale = packageManifest.defaultLocale ?? projectConfig.defaultLocale ?? "und";
+    // The game's icon (distribution.icon, as on the desktop) is the page's.
+    const icon = await webIcon(options.projectRoot, projectConfig.distribution?.icon);
+    if (icon !== undefined) {
+      await copyFile(icon.source, join(staging, icon.name));
+      templates.push(icon.name);
+    }
+    for (const filename of templates.filter(name => name !== "index.html" && name !== icon?.name))
+      await copyFile(join(webTemplateRoot, filename), join(staging, filename));
+    // The page is the game's from its first paint: its title, language and
+    // words (the game's language) are in the HTML, not only set by script.
+    await writeFile(join(staging, "index.html"), renderWebIndex(await readFile(join(webTemplateRoot, "index.html"), "utf8"),
+      {title: packageManifest.title, locale, ...(icon === undefined ? {} : {icon: icon.name})}));
+    // GitHub Pages runs a site through Jekyll, which leaves out _data/ and
+    // _headers: this empty file turns that off. Other hosts ignore it.
+    await writeFile(join(staging, ".nojekyll"), "");
     const manifest = {format: "PrismatiXWebExport", schemaRevision: 1,
       gameId: packageManifest.gameId, title: packageManifest.title,
-      locale: packageManifest.defaultLocale ?? projectConfig.defaultLocale ?? "und",
+      locale, text: webShellText(locale).text,
       packageFingerprint: packageManifest.packageFingerprint, resolution: packageManifest.resolution,
       renderer: resolved.renderer, engineVersion: resolved.engineVersion,
       files: files.sort((a, b) => a.path.localeCompare(b.path)), videos, effects,

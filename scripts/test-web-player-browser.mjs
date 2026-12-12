@@ -11,7 +11,10 @@ const root = resolve(process.argv[2]);
 const qaRoot = `${root}-qa`;
 await mkdir(qaRoot, {recursive: true});
 const overrides=new Map();
-const server = webExportServer(root,overrides);
+// PRISMATIX_WEB_PLAIN_HOST=1: no `_headers` (no COOP/COEP, no caching rules),
+// as GitHub Pages and itch.io serve an upload.
+const plainHost = process.env.PRISMATIX_WEB_PLAIN_HOST === "1";
+const server = webExportServer(root,overrides,{headers: !plainHost});
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const url = `http://127.0.0.1:${server.address().port}/`;
 const candidates = [process.argv[3], process.env.PRISMATIX_BROWSER,
@@ -24,7 +27,8 @@ for (const candidate of candidates) if (candidate) {
 assert.ok(executable, "A Chrome/Chromium browser is required");
 const exported = JSON.parse(await readFile(join(root, "web-export.json"), "utf8"));
 const renderer = exported.renderer ?? "webgl2";
-console.log(`Web export: ${exported.title} (renderer ${renderer}, engine ${exported.engineVersion ?? "unknown"})`);
+console.log(`Web export: ${exported.title} (renderer ${renderer}, engine ${exported.engineVersion ?? "unknown"}` +
+  `${plainHost ? ", served without _headers" : ""})`);
 const profile = await mkdtemp(join(tmpdir(), "px-web-player-"));
 const hardware = process.env.PRISMATIX_WEB_HARDWARE === "1";
 // Without a GPU, a WebGPU export runs on Dawn's SwiftShader fallback adapter,

@@ -7,9 +7,15 @@ import {WebAccessibility} from "./accessibility.mjs";
 const $ = id => document.getElementById(id);
 const base = new URL("./", import.meta.url);
 let module, manifest, running = false;
+// The page's words in the game's language (web-export.json "text", written by
+// the exporter); English until the manifest is read.
+const fallbackText = {manifestFailed: "The game's information could not be loaded ({status})",
+  incompatible: "This page cannot read this web build's format"};
+const T = (key, values = {}) => (manifest?.text?.[key] ?? fallbackText[key] ?? key)
+  .replace(/\{(\w+)\}/gu, (whole, name) => name in values ? String(values[name]) : whole);
 const error = value => { console.error(value); $("status").textContent = value.message ?? String(value); };
 function abort(reason) {
-  const problem = new Error(`遊戲執行中止：${reason}`);
+  const problem = new Error(T("aborted", {reason}));
   const service = module?.prismatix;
   service?.flushRequested?.reject(problem); service?.flushActive?.reject(problem);
   if (service) { service.flushRequested = null; service.flushActive = null; }
@@ -29,7 +35,7 @@ async function flushPersistence() {
     pending.promise=new Promise((resolve,reject)=>{pending.resolve=resolve;pending.reject=reject;});
     service.flushRequested=pending;
   }
-  if(!await pending.promise)throw new Error("無法儲存目前的設定與進度");
+  if(!await pending.promise)throw new Error(T("persistFailed"));
 }
 const encode = bytes => {
   let binary = "";
@@ -46,16 +52,17 @@ function saveFiles(path = "/persist") {
 }
 async function boot() {
   const response = await fetch(new URL("web-export.json", base));
-  if (!response.ok) throw new Error(`無法載入遊戲資訊 (${response.status})`);
-  manifest = await response.json();
-  if (manifest.format !== "PrismatiXWebExport" || manifest.schemaRevision !== 1)
-    throw new Error("不相容的 Web 匯出格式");
+  if (!response.ok) throw new Error(T("manifestFailed", {status: response.status}));
+  const read = await response.json();
+  if (read.format !== "PrismatiXWebExport" || read.schemaRevision !== 1)
+    throw new Error(T("incompatible"));
+  manifest = read;
   document.title = $("title").textContent = manifest.title;
   document.documentElement.lang = manifest.locale ?? "und";
   // A WebGPU export has no WebGL fallback inside it; its author exports a
   // WebGL2 build for browsers without WebGPU.
   if (manifest.renderer === "webgpu" && !(await navigator.gpu?.requestAdapter().catch(() => null)))
-    throw new Error("此遊戲的網頁版使用 WebGPU，但這個瀏覽器無法使用 WebGPU。請改用支援 WebGPU 的瀏覽器。");
+    throw new Error(T("noWebGpu"));
   const accessibility = new WebAccessibility($("semantics"), manifest.locale ?? "und");
   const files = new WebFiles(manifest, base);
   const video = new WebVideo(manifest, base, resume => {
@@ -64,7 +71,10 @@ async function boot() {
   }, error);
   // The media service worker serves byte ranges from immutable chunks. This
   // also supplies seekable video while offline without loading a whole film.
-  if ("serviceWorker" in navigator) {
+  // Where a page cannot have one (some browsers in a site's iframe, private
+  // windows), a game without videos plays from the chunks directly.
+  let serviceWorker = false;
+  if ("serviceWorker" in navigator) try {
     const registration = await navigator.serviceWorker.register(new URL("sw.mjs", base), {type: "module", scope: base.href, updateViaCache: "none"});
     const offerUpdate = () => {
       if (!registration.waiting || !navigator.serviceWorker.controller) return;
@@ -82,7 +92,12 @@ async function boot() {
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller)
       await new Promise(resolve => navigator.serviceWorker.addEventListener("controllerchange", resolve, {once: true}));
-  } else if (Object.keys(manifest.videos).length) throw new Error("此瀏覽器需要 Service Worker 才能播放遊戲影片");
+    serviceWorker = true;
+  } catch (problem) { console.warn("Service Worker unavailable:", problem); }
+  if (!serviceWorker) {
+    if (Object.keys(manifest.videos).length) throw new Error(T("needsServiceWorker"));
+    $("download-status").textContent = T("noServiceWorker");
+  }
   module = await createPlayer({canvas: $("canvas"), noInitialRun: true,
     locateFile: path => new URL(path, base).href,
     print: text => console.log(text), printErr: text => console.error(text),
@@ -90,11 +105,11 @@ async function boot() {
     prismatix: {files, video, effects: new WebEffects(manifest, files, base), accessibility, error,
       stopped: code => { running = false; $("welcome").hidden = false;
         const service = module.prismatix;
-        const problem = new Error("遊戲已結束，請重新開始後再操作存檔");
+        const problem = new Error(T("ended"));
         service.flushRequested?.reject(problem); service.flushActive?.reject(problem);
         service.flushRequested = null; service.flushActive = null;
-        $("start").textContent = "重新開始"; $("start").onclick = () => location.reload();
-        if (code) error(new Error(`遊戲結束，錯誤代碼 ${code}`)); }}});
+        $("start").textContent = T("restart"); $("start").onclick = () => location.reload();
+        if (code) error(new Error(T("endedCode", {code}))); }}});
   module.FS.mkdirTree("/game"); module.FS.mkdirTree("/persist");
   module.FS.mount(module.FS.filesystems.IDBFS, {}, "/persist");
   await sync(true);
@@ -127,6 +142,7 @@ async function boot() {
   }
   pendingDatabase.close();
   $("start").disabled = false;
+  $("loading").hidden = true; $("start-hint").hidden = false;
   $("export-saves").disabled = $("import-saves").disabled = false;
   $("start").onclick = () => {
     if (running) return;
@@ -142,10 +158,10 @@ async function boot() {
       await navigator.storage?.persist?.();
       await files.downloadAll((done, total) => {
         $("download-progress").max = total; $("download-progress").value = done;
-        $("download-status").textContent = `下載 ${Math.round(done / total * 100)}%`;
+        $("download-status").textContent = T("downloading", {percent: Math.round(done / total * 100)});
       });
-      $("download-status").textContent = "完整遊戲已儲存，可離線遊玩。";
-    } catch (problem) { error(problem); $("download-status").textContent = "離線下載尚未完成。"; }
+      $("download-status").textContent = T("downloaded");
+    } catch (problem) { error(problem); $("download-status").textContent = T("downloadIncomplete"); }
     finally { $("download").disabled = false; }
   };
   $("export-saves").onclick = async () => {
@@ -162,19 +178,19 @@ async function boot() {
   $("import-saves").onchange = async event => {
     try {
       const file = event.target.files[0];
-      if (!file || file.size > 128 * 1024 * 1024) throw new Error("存檔檔案超過 128 MiB");
+      if (!file || file.size > 128 * 1024 * 1024) throw new Error(T("savesTooLarge"));
       const data = JSON.parse(await file.text());
       if (data.format !== "PrismatiXWebSaves" || data.schemaRevision !== 1 || data.gameId !== manifest.gameId ||
-          !Array.isArray(data.files) || data.files.length > 10000) throw new Error("存檔屬於不同遊戲或格式不相容");
+          !Array.isArray(data.files) || data.files.length > 10000) throw new Error(T("savesOtherGame"));
       const prepared = data.files.map(entry => {
         if (typeof entry.path !== "string" || !/^Game [a-f0-9]{64}\/Save\/(?:save_\d+\.pxsav|autosave\.pxsav|profile\.dat|config\.dat)$/u.test(entry.path))
-          throw new Error("存檔路徑不合法");
+          throw new Error(T("savePathInvalid"));
         return {path: `/persist/${entry.path}`, bytes: Uint8Array.from(atob(entry.bytes), c => c.charCodeAt(0))};
       });
       const gameHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(manifest.gameId)))]
         .map(value => value.toString(16).padStart(2, "0")).join("");
       if (prepared.some(entry => !entry.path.startsWith(`/persist/Game ${gameHash}/Save/`)))
-        throw new Error("存檔資料識別與此遊戲不符");
+        throw new Error(T("saveIdentity"));
       // Stop the page's game before replacing its saved state, so it cannot
       // overwrite imported slots on a subsequent frame or shutdown.
       if (running) {

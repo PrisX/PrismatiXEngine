@@ -282,6 +282,17 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   UI language, the HUD in each passing state (the `[input]` panel, a
   confirmation, auto, skip, hidden), and draws any project of its major.minor line
   (`previewCompatibility`), saying which side is older otherwise.
+- `prismatix publish web` builds the web version and makes it ready to put
+  online as it is: one folder and one `.zip` with `index.html` at its root,
+  the game's title, icon and language on the page, `.nojekyll` for GitHub
+  Pages, no headers needed by any host; it reports the size and what makes
+  it heavy (fonts, movies) with what to do, checks itch.io's HTML5 limits
+  (PXCLI1825) and the licences and notices the build must carry, and
+  `--serve` tries the exact folder locally. `prismatix publish itch --target
+  user/game:channel` uploads the web version or a desktop build with butler,
+  itch.io's own tool (never downloaded by the CLI, which never handles an
+  API key), with `--dry-run` and `--json` progress records
+  ([Publishing your game](docs/publishing.md)).
 - A VS Code extension for `.pxstory` (diagnostics, completion, navigation,
   formatting) in `packages/vscode-pxstory`; not on the Marketplace.
 
