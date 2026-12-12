@@ -103,3 +103,39 @@ export function listen(server: Server, port: number): Promise<string> {
     });
   });
 }
+
+/** Why a port could not be listened on, in an author's words. */
+export function portProblem(port: number, error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === "EADDRINUSE") return `port ${port} is in use by another program`;
+  if (code === "EACCES") return `port ${port} may not be used here (Windows reserves some port ranges for ` +
+    "Hyper-V, WSL and Docker; ports below 1024 need administrator rights elsewhere)";
+  if (code === "EADDRNOTAVAIL") return `127.0.0.1:${port} is not available on this computer`;
+  return `port ${port} could not be used (${error instanceof Error ? error.message : String(error)})`;
+}
+
+export type ServeAttempt =
+  | {readonly ok: true; readonly server: Server; readonly url: string; readonly fallbackFrom?: {port: number; problem: string}}
+  | {readonly ok: false; readonly problem: string};
+
+/**
+ * Listens on `port`; when that fails for any reason (taken, or refused as on
+ * Windows' excluded port ranges) and the author did not choose the port,
+ * listens on any free one instead. A chosen port that fails is the answer.
+ */
+export async function listenWithFallback(make: () => Server, port: number, chosen: boolean,
+    start: (server: Server, port: number) => Promise<string> = listen): Promise<ServeAttempt> {
+  const first = make();
+  try { return {ok: true, server: first, url: await start(first, port)}; }
+  catch (error) {
+    first.close();
+    const problem = portProblem(port, error);
+    if (chosen || port === 0) return {ok: false, problem};
+    const second = make();
+    try { return {ok: true, server: second, url: await start(second, 0), fallbackFrom: {port, problem}}; }
+    catch (fallback) {
+      second.close();
+      return {ok: false, problem: `${problem}, and no free port was given either (${portProblem(0, fallback)})`};
+    }
+  }
+}

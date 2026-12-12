@@ -65,7 +65,9 @@ missing. The page links them under Web options; keep them when you upload.
 
 `publish web --serve` (or `--from dist/web --serve` for a folder you already
 built) serves the exact folder on `http://127.0.0.1:8080/` (another free port
-when 8080 is taken) until you stop it. Open the address and play: that is
+when 8080 is taken or refused, as in the port ranges Windows reserves for
+Hyper-V, WSL and Docker) until you stop it. A port you choose with `--port`
+is used or the command fails with `PXCLI1828`. Open the address and play: that is
 what players get. `--no-headers` serves it as GitHub Pages and itch.io do,
 without `_headers`. Opening `index.html` from the disk does not work:
 browsers do not run a game from `file:`.

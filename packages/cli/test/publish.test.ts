@@ -4,12 +4,14 @@
 
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
+import {createServer, type Server} from "node:http";
 import {mkdir, mkdtemp, readFile, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import test from "node:test";
 import {inflateRawSync} from "node:zlib";
 import {checkWebHosting} from "../src/web-publish.js";
+import {listen, listenWithFallback} from "../src/web-serve.js";
 import {webShellText} from "../src/web-shell-text.js";
 import {writeDistribution, writePlayer} from "./web-fixture.js";
 
@@ -250,6 +252,46 @@ test("publish web --serve serves the exact folder, with its _headers or as GitHu
       }
     }
   } finally { await rm(value.root, {recursive: true, force: true}); }
+});
+
+test("--serve falls back to a free port on any bind failure, unless --port chose the port", async () => {
+  const refused = (code: string) => async (server: Server, port: number): Promise<string> => {
+    if (port !== 0) throw Object.assign(new Error(`listen ${code}: 127.0.0.1:${port}`), {code});
+    return listen(server, port);
+  };
+  // EACCES is what Windows answers for a port in an excluded range (netsh int ipv4 show excludedportrange).
+  for (const code of ["EACCES", "EADDRINUSE", "EADDRNOTAVAIL", "EPERM"]) {
+    const moved = await listenWithFallback(() => createServer(), 8080, false, refused(code));
+    assert.ok(moved.ok, code);
+    try {
+      assert.match(moved.url, /^http:\/\/127\.0\.0\.1:\d+\/$/u);
+      assert.equal(moved.fallbackFrom?.port, 8080);
+      assert.match(moved.fallbackFrom!.problem, /:8080|port 8080/u);
+    } finally { moved.server.close(); }
+    const chosen = await listenWithFallback(() => createServer(), 8080, true, refused(code));
+    assert.equal(chosen.ok, false, code);
+    assert.match(chosen.ok ? "" : chosen.problem, /:8080|port 8080/u);
+  }
+  const reserved = await listenWithFallback(() => createServer(), 8080, true, refused("EACCES"));
+  assert.match(reserved.ok ? "" : reserved.problem, /Windows reserves/u);
+
+  // Through the command: a chosen port that is taken fails with PXCLI1828 instead of moving.
+  const value = await fixture();
+  const blocker = createServer();
+  try {
+    assert.equal(publish(["web", ...value.build, "--no-zip"]).status, 0);
+    const taken = Number(new URL(await listen(blocker, 0)).port);
+    const run = publish(["web", "--project", value.project, "--from", join(value.project, "dist", "web"), "--no-zip",
+      "--serve", "--port", String(taken)]);
+    assert.equal(run.status, 1, run.stdout);
+    const failure = run.records.find((record) => record.code === "PXCLI1828");
+    assert.ok(failure, run.stdout);
+    assert.match(String(failure.message), new RegExp(`port ${taken} is in use by another program`, "u"));
+    assert.match(String(failure.hint), /--port/u);
+  } finally {
+    blocker.close();
+    await rm(value.root, {recursive: true, force: true});
+  }
 });
 
 test("publish has no upload: the author uploads the web version", () => {

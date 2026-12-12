@@ -8,7 +8,7 @@ import {diagnostic, printDiagnostics, progress, progressDue} from "../cli/diagno
 import {machineOutput, onStop, resolvePath as resolve, writeStdout} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {checkWebHosting, type WebHostingReport, zipWebBuild} from "../web-publish.js";
-import {listen, webBuildServer} from "../web-serve.js";
+import {listenWithFallback, webBuildServer} from "../web-serve.js";
 import {exportWebGame, webExportDiagnostics} from "./pack.js";
 
 const mib = (bytes: number): string => `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
@@ -128,21 +128,22 @@ async function serve(output: string, options: Options): Promise<number> {
       "Give a port from 1 to 65535, or 0 for any free one")]);
     return 1;
   }
-  let server = webBuildServer(output, {headers});
-  let url: string;
-  try { url = await listen(server, requested); }
-  catch (error) {
-    // The port is taken: any free one, unless the author asked for this one.
-    if (options.values.has("port") || (error as NodeJS.ErrnoException).code !== "EADDRINUSE") {
-      printDiagnostics([diagnostic("PXCLI1828", `The web version could not be served on port ${requested}`, undefined,
-        String(error))]);
-      return 1;
-    }
-    server = webBuildServer(output, {headers});
-    url = await listen(server, 0);
+  // Any free port when 8080 cannot be used (taken, or refused as in Windows'
+  // excluded port ranges), unless the author chose the port.
+  const chosen = options.values.has("port");
+  const attempt = await listenWithFallback(() => webBuildServer(output, {headers}), requested, chosen);
+  if (!attempt.ok) {
+    printDiagnostics([diagnostic("PXCLI1828", `The web version could not be served: ${attempt.problem}`, undefined,
+      chosen ? "Give another port with --port, 0 for any free one, or leave --port out to let PrismatiX pick one"
+        : "Give a free port with --port")]);
+    return 1;
   }
+  const {server, url, fallbackFrom} = attempt;
+  const moved = fallbackFrom === undefined ? ""
+    : `${fallbackFrom.problem[0]!.toUpperCase()}${fallbackFrom.problem.slice(1)}, so a free one is used. `;
   progress({event: "progress", severity: "information", code: "PXCLI1823", phase: "serve", url, output, headers,
-    message: `Serving ${output} at ${url} (${headers ? "with its _headers, as Netlify and Cloudflare Pages"
+    ...(fallbackFrom === undefined ? {} : {requestedPort: fallbackFrom.port, portProblem: fallbackFrom.problem}),
+    message: `${moved}Serving ${output} at ${url} (${headers ? "with its _headers, as Netlify and Cloudflare Pages"
       : "without custom headers, as GitHub Pages and itch.io"}); stop with Ctrl+C`});
   await new Promise<void>((accept) => {
     const release = onStop(() => { server.close(); });

@@ -819,11 +819,13 @@ over 200 MB; PXCLI1825 names what is too big) and checks the licences and notice
 .nojekyll), Netlify and Cloudflare Pages (they read its _headers) or any static host: paths are
 relative and the game needs no SharedArrayBuffer or special headers. --from checks and zips an existing
 web build instead of building. --serve then serves the folder on http://127.0.0.1:<port>/ (8080, else a
-free port) until stopped; --no-headers serves it as GitHub Pages and itch.io do, without _headers.
+free port when 8080 cannot be used; a --port that cannot be used fails, PXCLI1828) until stopped;
+--no-headers serves it as GitHub Pages and itch.io do, without _headers.
 Nothing goes online: you upload the .zip or the folder yourself; docs/publishing.md walks through
 itch.io's settings and the other hosts.
 --json: stdout is one result object; stderr has progress records: web-build (PXCLI1820), web-check
-(PXCLI1821, sizes), web-zip (PXCLI1822, current/total bytes) and serve (PXCLI1823, url).
+(PXCLI1821, sizes), web-zip (PXCLI1822, current/total bytes) and serve (PXCLI1823, url; requestedPort
+and portProblem when another port was used).
 ```
 
 | Subcommand | What it does |
