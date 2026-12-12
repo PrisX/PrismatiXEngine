@@ -540,7 +540,10 @@ void Control::Draw(graphics::Renderer2D& renderer, const Theme& theme) {
         if (box.shadow.a > 0)
             renderer.DrawSoftShadow({area.x + box.shadowOffset.x, area.y + box.shadowOffset.y,
                                      area.w, area.h}, box.radius, box.shadowBlur, box.shadow);
-        const bool hover = m_hovered && m_enabled;
+        // Focus from the keyboard or a gamepad shows the hover look too, as
+        // a TextureButton shows its hover image: the control under the
+        // focus reads as the one the pointer would be on.
+        const bool hover = (m_hovered || FocusVisible()) && m_enabled;
         // Pressed: held down with the pointer still over it.
         const bool pressed = hover && m_pressed;
         std::optional<Color> stateFill;

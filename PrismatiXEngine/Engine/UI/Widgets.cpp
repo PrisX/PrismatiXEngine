@@ -561,20 +561,27 @@ Color Button::DisabledCaptionColor(const Color themeDisabled) const {
     return color;
 }
 
+Color Button::CaptionColor(const Color themeText, const Color themeDisabled) const {
+    Color color = Enabled() ? (m_hasTextColor ? m_textColor : themeText) : DisabledCaptionColor(themeDisabled);
+    if (const auto& box = GetBoxDecoration(); box && Enabled()) {
+        if (Hovered() && Pressed() && (box->pressedText || box->hoverText)) {
+            color = box->pressedText ? *box->pressedText : *box->hoverText;
+        } else if ((Hovered() || FocusVisible()) && box->hoverText) {
+            // Keyboard or gamepad focus reads like the pointer on it: the
+            // hover caption over the hover look (a TextureButton's hover skin).
+            color = *box->hoverText;
+        }
+    }
+    return color;
+}
+
 void Button::DrawTextContent(graphics::Renderer2D& renderer,
                              const Theme& theme) const {
     if (m_text.empty()) return;
     const auto& style = theme.Resolve(*this);
     const int fontSize = m_fontSize > 0 ? m_fontSize : style.fontSize;
     const Rect textArea = CaptionArea();
-    Color color = Enabled() ? (m_hasTextColor ? m_textColor : style.text) : DisabledCaptionColor(style.textDisabled);
-    if (const auto& box = GetBoxDecoration(); box && Enabled()) {
-        if (Hovered() && Pressed() && (box->pressedText || box->hoverText)) {
-            color = box->pressedText ? *box->pressedText : *box->hoverText;
-        } else if (Hovered() && box->hoverText) {
-            color = *box->hoverText;
-        }
-    }
+    const Color color = CaptionColor(style.text, style.textDisabled);
     const std::string font = widgets::ControlFont(m_fontPath, style.font);
     // A caption with inline styles (a Story choice option's [b], [i], [u],
     // [s], [color], [size]) is drawn styled, never with its tags showing.

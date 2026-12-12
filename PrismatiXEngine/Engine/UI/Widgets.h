@@ -191,6 +191,8 @@ public:
     void SetDisabledOpacity(float value) { m_disabledOpacity = std::clamp(value, 0.0f, 1.0f); }
     [[nodiscard]] float DisabledOpacity() const { return m_disabledOpacity; }
     [[nodiscard]] Color DisabledCaptionColor(Color themeDisabled) const;
+    // The caption colour for the button's state (hover, focus, pressed, disabled).
+    [[nodiscard]] Color CaptionColor(Color themeText, Color themeDisabled) const;
     void SetOnActivated(Activated value) { m_activated = std::move(value); }
     // Authored onClick action id, kept so hosts can choose default feedback
     // (for example a cancel sound) without parsing the UI document again.

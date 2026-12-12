@@ -172,11 +172,33 @@ void TestDisabledCaptionRule() {
     Check(authored.r == 1 && authored.a == 4, "the button's own disabled text colour stands as written");
 }
 
+// A TextureButton focused by keyboard or gamepad shows its hover skin, so
+// its caption takes the hover text colour too (a dark caption on a light
+// hover skin stayed light and vanished: the washi preset's Cancel).
+void TestFocusedCaptionTakesHoverColour() {
+    const px::Color themeText{255, 255, 255, 255};
+    const px::Color themeDisabled{140, 145, 158, 255};
+    px::ui::TextureButton button("Cancel");
+    button.SetTextColor({250, 240, 220, 255});
+    px::ui::BoxDecoration panel;
+    panel.hoverText = px::Color{60, 40, 30, 255};
+    button.SetBoxDecoration(panel);
+    Check(button.CaptionColor(themeText, themeDisabled).r == 250, "at rest the caption keeps its own colour");
+    button.SetInteractionState(false, false, true, true);
+    Check(button.CaptionColor(themeText, themeDisabled).r == 60, "a visibly focused button takes the hover caption colour");
+    button.SetInteractionState(false, false, true, false);
+    Check(button.CaptionColor(themeText, themeDisabled).r == 250,
+          "focus the pointer gave (focus not shown) keeps the caption as at rest");
+    button.SetInteractionState(true, false, false, true);
+    Check(button.CaptionColor(themeText, themeDisabled).r == 60, "hovered: the hover caption colour");
+}
+
 }  // namespace
 
 int main() {
     TestButtonStatesAndUnknownWords();
     TestDisabledCaptionRule();
+    TestFocusedCaptionTakesHoverColour();
     std::cout << "Button states and unknown engine words passed\n";
     return 0;
 }

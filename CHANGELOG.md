@@ -151,7 +151,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - Buttons have pressed and disabled looks (`pressedBackgroundColor`,
   `disabledTextColor`, ...; a styled button presses a shade deeper without
   them; a disabled caption without `disabledTextColor` is its own colour at
-  `disabledOpacity`, the same in every drawing path). A screen naming stock words an older engine lacks keeps its own text
+  `disabledOpacity`, the same in every drawing path). Keyboard or gamepad
+  focus shows the hover look, background, border and caption colour alike,
+  as a TextureButton shows its hover skin. A screen naming stock words an older engine lacks keeps its own text
   (`PXUI2124`) instead of failing.
 - Stock screens in English, Traditional and Simplified Chinese and Japanese,
   following the player's language (`ui.<key>` overrides any word).
