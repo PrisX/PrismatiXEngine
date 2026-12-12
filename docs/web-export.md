@@ -101,7 +101,7 @@ offline support. They differ only in how a frame reaches the canvas.
 | | WebGL2 | WebGPU |
 | --- | --- | --- |
 | Status | Experimental | Experimental |
-| SDL | 3.4.10, the engine's pin | The unmerged WebGPU backend from [libsdl-org/SDL#16020](https://github.com/libsdl-org/SDL/pull/16020), pinned to one commit |
+| SDL | 3.4.10, the engine's pin | SDL's own WebGPU backend ([libsdl-org/SDL#16020](https://github.com/libsdl-org/SDL/pull/16020), merged), from one commit of SDL main |
 | Drawing | SDL's WebGL 2 renderer | SDL's GPU renderer on one WebGPU device, shared with the compositor |
 | Built-in and custom effects | WebGL 2 versions of the same shaders (`effects.mjs`) | The desktop `Compositor2D` path on SDL_GPU, with WGSL shaders |
 | Movies | Decoded by the browser, uploaded as a WebGL texture | Decoded by the browser, copied through the CPU (about half the frame rate) |
@@ -116,18 +116,17 @@ diagnosis, with `?webgpu-effects` in the page address.
 
 ### WebGPU status
 
-- **SDL has no official WebGPU backend yet.** The WebGPU renderer is built
-  from `TheeStickmahn/SDL_wgpu` at commit `09026288bffe2bf9d7451255b766256a34bd8963`,
-  the source of the open pull request libsdl-org/SDL#16020 (SDL 3.5.0-dev),
-  fetched as GitHub's archive of that commit and checked by its SHA-256 (the
-  fork was force-pushed and the commit is on none of its branches, so git
-  cannot fetch it; `-DPRISMATIX_WEB_SDL_URL=<archive> -DPRISMATIX_WEB_SDL_URL_HASH=SHA256=<hex>`
-  points the build at a mirror of the same source),
-  with Dawn's emdawnwebgpu bindings `v20260423.175430` (the version Emscripten
-  6.0.5 pins; the build refuses another). The pull request's own checklist
-  lists missing thread safety, sparse error handling and a WGSL parser that
-  does not accept all valid WGSL. Nothing outside the WebGPU Web Player uses
-  this SDL.
+- **SDL's WebGPU backend is new and not yet in a release.** It was merged
+  into SDL main on 2026-11-28 (libsdl-org/SDL#16020, then the fixes #16850,
+  #16853, #16905, #16918, #16920 and #16925). The WebGPU renderer is built
+  from SDL main at commit `e6c2806289a970d8a57dd5563dd7a630c981850b`
+  (2026-12-08, the merge of #16925; SDL calls it 3.5.0), fetched with git
+  like the WebGL2 renderer's SDL 3.4.10, with Dawn's emdawnwebgpu bindings
+  `v20260423.175430` (the version Emscripten 6.0.5 pins; the build refuses
+  another). SDL marks the backend experimental. It needs Asyncify, which
+  both Web Players link. The two renderers move to one SDL pin once a
+  release contains the backend (SDL_gpu.h names 3.6.0). Nothing outside the
+  WebGPU Web Player uses this SDL.
 - **Browsers.** A browser without WebGPU cannot run a WebGPU export; export
   the WebGL2 renderer for those. Only Chrome and Edge on Windows were tested
   (with a hardware GPU). Firefox, Safari and mobile browsers are untested.

@@ -175,10 +175,9 @@ export async function collectSharedNotices(build,destination){
     'This Web runtime uses the source-built browser dependencies recorded in CMakeCache.txt.\n'+
     'Build and relink from the accompanying PrismatiXEngine source and scripts/build-wasm-player.mjs.\n'+
     'The WebGL2 renderer uses SDL 3.4.10 (https://github.com/libsdl-org/SDL).\n'+
-    'The experimental WebGPU renderer uses the SDL WebGPU backend proposed in\n'+
-    'https://github.com/libsdl-org/SDL/pull/16020, built from\n'+
-    'https://github.com/TheeStickmahn/SDL_wgpu at a pinned commit, and Dawn\'s\n'+
-    'emdawnwebgpu bindings (https://github.com/google/dawn).\n'+
+    'The experimental WebGPU renderer uses SDL\'s WebGPU backend from SDL main at commit\n'+
+    'e6c2806289a970d8a57dd5563dd7a630c981850b (https://github.com/libsdl-org/SDL; 3.5.0, not yet\n'+
+    'in a release), and Dawn\'s emdawnwebgpu bindings (https://github.com/google/dawn).\n'+
     'FriBidi 1.0.16 source: https://github.com/fribidi/fribidi/releases/tag/v1.0.16\n'+
     'PrismatiXEngine source: https://github.com/PrisX/PrismatiXEngine\n'+
     'Naga and SPIRV-Cross are export-time host tools, not browser runtime modules.\n');

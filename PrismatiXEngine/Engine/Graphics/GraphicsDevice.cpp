@@ -60,7 +60,7 @@ bool GraphicsDevice::Create(SDL_Window* window,
 #if defined(PRISMATIX_WEB_WEBGPU)
     // The WebGPU Web Player draws every tier through SDL's GPU renderer, so
     // a basic game also renders (and uploads video) on WebGPU, never on the
-    // GLES2 renderer that the SDL fork still builds.
+    // GLES2 renderer that this SDL also builds.
     m_renderer = SDL_CreateRenderer(window, "gpu");
 #else
     m_renderer = SDL_CreateRenderer(window, nullptr);

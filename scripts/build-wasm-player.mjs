@@ -41,11 +41,10 @@ export const renderers = {
   webgl2: {preset: "wasm-player", build: "out/build/wasm-player",
     sdl: {repository: "https://github.com/libsdl-org/SDL", commit: "8e37db5e797b6167f3a00d697d816a684bd259c7", version: "3.4.10"}},
   webgpu: {preset: "wasm-player-webgpu", build: "out/build/wasm-player-webgpu",
-    // Fetched as the commit's archive (cmake/PrismatiXWasmDependencies.cmake says why).
-    sdl: {repository: "https://github.com/TheeStickmahn/SDL_wgpu", commit: "09026288bffe2bf9d7451255b766256a34bd8963",
-      archive: "https://github.com/TheeStickmahn/SDL_wgpu/archive/09026288bffe2bf9d7451255b766256a34bd8963.tar.gz",
-      sha256: "81550a1a2f2f326684c30dbad6f1485e7fb2270226e085e4cfb7294a47c14584",
-      version: "3.5.0-dev", proposal: "https://github.com/libsdl-org/SDL/pull/16020"},
+    // SDL main with the merged WebGPU backend; no release has it yet
+    // (cmake/PrismatiXWasmDependencies.cmake says why this commit).
+    sdl: {repository: "https://github.com/libsdl-org/SDL", commit: "e6c2806289a970d8a57dd5563dd7a630c981850b",
+      version: "3.5.0 (main, 2026-12-08)", backend: "https://github.com/libsdl-org/SDL/pull/16020"},
     emdawnwebgpu: "v20260423.175430"},
 };
 
