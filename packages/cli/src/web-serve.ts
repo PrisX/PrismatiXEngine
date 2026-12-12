@@ -6,9 +6,11 @@
 // also run on. This is the one implementation: scripts/serve-web-export.mjs,
 // the checkout's server for the browser tests, imports it from the built CLI.
 
+import {execFile} from "node:child_process";
 import {createReadStream, readFileSync} from "node:fs";
 import {stat} from "node:fs/promises";
 import {createServer, type Server} from "node:http";
+import {connect} from "node:net";
 import {extname, isAbsolute, join, relative, resolve, sep} from "node:path";
 
 interface HeaderRule {
@@ -129,6 +131,51 @@ export function portProblem(port: number, error: unknown): string {
   return `port ${port} could not be used (${error instanceof Error ? error.message : String(error)})`;
 }
 
+/** Whether a program answers on 127.0.0.1:`port` (a connection is accepted within a moment). */
+export function portAnswers(port: number, timeoutMs = 400): Promise<boolean> {
+  return new Promise((accept) => {
+    const socket = connect({host: "127.0.0.1", port});
+    const done = (answer: boolean) => { socket.destroy(); accept(answer); };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+/** Windows' excluded TCP port ranges (netsh int ipv4 show excludedportrange): [start, end] pairs. */
+export function excludedPortRanges(netshOutput: string): Array<readonly [number, number]> {
+  const ranges: Array<readonly [number, number]> = [];
+  for (const match of netshOutput.matchAll(/^\s*(\d{1,5})\s+(\d{1,5})\b/gmu))
+    ranges.push([Number(match[1]), Number(match[2])]);
+  return ranges;
+}
+
+/**
+ * Why a port could not be listened on, telling apart on Windows a port
+ * another program holds (EACCES too when it listens on every address) from
+ * one Windows reserves: a program that answers there holds it; otherwise
+ * the excluded ranges say whether Windows reserves it.
+ */
+export async function explainPortProblem(port: number, error: unknown,
+    probes: {answers?: (port: number) => Promise<boolean>; excluded?: () => Promise<string | undefined>} = {}): Promise<string> {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code !== "EACCES" || port === 0) return portProblem(port, error);
+  if (await (probes.answers ?? portAnswers)(port)) return `port ${port} is in use by another program`;
+  const table = await (probes.excluded ?? windowsExcludedPorts)();
+  const range = table === undefined ? undefined : excludedPortRanges(table).find(([start, end]) => port >= start && port <= end);
+  if (range !== undefined)
+    return `port ${port} is reserved by Windows (excluded range ${range[0]}-${range[1]}, often for Hyper-V, WSL or Docker)`;
+  return portProblem(port, error);
+}
+
+async function windowsExcludedPorts(): Promise<string | undefined> {
+  if (process.platform !== "win32") return undefined;
+  return await new Promise((accept) => {
+    execFile("netsh", ["interface", "ipv4", "show", "excludedportrange", "protocol=tcp"], {windowsHide: true, timeout: 3000},
+      (failure, stdout) => accept(failure ? undefined : stdout));
+  });
+}
+
 export type ServeAttempt =
   | {readonly ok: true; readonly server: Server; readonly url: string; readonly fallbackFrom?: {port: number; problem: string}}
   | {readonly ok: false; readonly problem: string};
@@ -144,7 +191,7 @@ export async function listenWithFallback(make: () => Server, port: number, chose
   try { return {ok: true, server: first, url: await start(first, port)}; }
   catch (error) {
     first.close();
-    const problem = portProblem(port, error);
+    const problem = await explainPortProblem(port, error);
     if (chosen || port === 0) return {ok: false, problem};
     const second = make();
     try { return {ok: true, server: second, url: await start(second, 0), fallbackFrom: {port, problem}}; }

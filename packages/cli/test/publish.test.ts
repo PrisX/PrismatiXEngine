@@ -11,7 +11,7 @@ import {join, resolve} from "node:path";
 import test from "node:test";
 import {inflateRawSync} from "node:zlib";
 import {checkWebHosting} from "../src/web-publish.js";
-import {listen, listenWithFallback} from "../src/web-serve.js";
+import {excludedPortRanges, explainPortProblem, listen, listenWithFallback} from "../src/web-serve.js";
 import {webShellText} from "../src/web-shell-text.js";
 import {writeDistribution, writePlayer} from "./web-fixture.js";
 
@@ -273,7 +273,17 @@ test("--serve falls back to a free port on any bind failure, unless --port chose
     assert.match(chosen.ok ? "" : chosen.problem, /:8080|port 8080/u);
   }
   const reserved = await listenWithFallback(() => createServer(), 8080, true, refused("EACCES"));
-  assert.match(reserved.ok ? "" : reserved.problem, /Windows reserves/u);
+  assert.match(reserved.ok ? "" : reserved.problem, /Windows reserves|reserved by Windows|in use by another program/u);
+  // EACCES on Windows: a program answering there holds the port; else the excluded ranges say it is reserved.
+  const denied = Object.assign(new Error("listen EACCES"), {code: "EACCES"});
+  const table = "Start Port    End Port\n----------    --------\n      5357        5357\n     49680       49779\n";
+  assert.equal(await explainPortProblem(8080, denied, {answers: async () => true, excluded: async () => table}),
+    "port 8080 is in use by another program");
+  assert.match(await explainPortProblem(49700, denied, {answers: async () => false, excluded: async () => table}),
+    /^port 49700 is reserved by Windows \(excluded range 49680-49779/u);
+  assert.match(await explainPortProblem(8080, denied, {answers: async () => false, excluded: async () => table}),
+    /may not be used here/u);
+  assert.deepEqual(excludedPortRanges(table), [[5357, 5357], [49680, 49779]]);
 
   // Through the command: a chosen port that is taken fails with PXCLI1828 instead of moving.
   const value = await fixture();
