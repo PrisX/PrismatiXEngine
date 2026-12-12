@@ -96,7 +96,13 @@ export default async function catalog(px) {
     // show until its playback ends (audio.voice is empty after that, a
     // backlog voice only follows the line once it is read): read the state in
     // the frame of the switch, not in a later round trip.
-    const [, switched] = await px.batch([{op: "setting", name: "language", value: locale}, {op: "state"}]);
+    // The fixture's voice plays from the game's start (60 s): if a slow build
+    // got here after it ended, there is no voice to carry over, and that is
+    // the journey's timing, not the switch's fault: say so.
+    const [before, , switched] = await px.batch([{op: "state"},
+      {op: "setting", name: "language", value: locale}, {op: "state"}]);
+    check(before.audio.voice !== "" || before.backlog.lastVoice !== "",
+      "the fixture voice ended before the language switch; lengthen it (WriteFixtureVoice)");
     state = switched;
     await px.log(`Player E2E locale switched locale=${locale} text=${state.dialogue.text}`);
     const voice = state.audio.voice || state.backlog.lastVoice;

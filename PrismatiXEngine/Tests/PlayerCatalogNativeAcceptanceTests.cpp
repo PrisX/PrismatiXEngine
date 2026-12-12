@@ -64,11 +64,13 @@ void Copy(const std::filesystem::path& source,
 // The localized [voice] must still be playing when the journey switches the
 // language, well over a second after the story starts: the switch replaces
 // only a voice that is on (StoryRelocalize). The fixture writes its own
-// voice, an 8 s quiet tone in 16-bit PCM WAV (`hz` tells the languages apart),
-// so the test depends on no sound file the engine ships.
+// voice, a 60 s quiet tone in 16-bit PCM WAV (`hz` tells the languages apart),
+// so the test depends on no sound file the engine ships. It plays from the
+// game's start until the journey switches language, which a sanitizer build
+// reached after more than 8 s: long enough that it is still playing then.
 void WriteFixtureVoice(const std::filesystem::path& destination, const double hz) {
-    constexpr std::uint32_t rate = 22050;
-    constexpr std::uint32_t frames = rate * 8u;
+    constexpr std::uint32_t rate = 8000;
+    constexpr std::uint32_t frames = rate * 60u;
     std::string out;
     const auto u32 = [&out](std::uint32_t value) {
         for (int byte = 0; byte < 4; ++byte) out.push_back(static_cast<char>((value >> (8 * byte)) & 0xFFu));
