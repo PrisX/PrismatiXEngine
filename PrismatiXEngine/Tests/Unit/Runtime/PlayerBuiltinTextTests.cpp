@@ -116,6 +116,36 @@ int main() {
         }
     });
 
+    // Legibility: a white sprite or sky behind the dialogue must not show
+    // through at a brightness that competes with the white words. The window
+    // body under the line keeps at most a fifth of the picture's brightness
+    // (alpha 0xCC or more), and the line sits on it, not on the fade above.
+    suite.Run("TheStockMessageWindowIsDeepUnderTheDialogue", [&] {
+        for (const auto& entry : px::ui::CreateBuiltinUiPackage(1920, 1080)) {
+            if (entry.route != "hud") continue;
+            const auto named = [&](const std::string_view name) {
+                const auto found = std::ranges::find_if(entry.document.nodes,
+                                                        [&](const auto& node) { return node.name == name; });
+                return found == entry.document.nodes.end() ? nullptr : &*found;
+            };
+            const auto* body = named("WindowBody");
+            const auto* dialogue = named("Dialogue");
+            suite.Expect(body && dialogue, "the stock HUD has its window body and dialogue", "");
+            if (!body || !dialogue) return;
+            const auto alpha = [](const std::string& hex) {
+                return hex.size() == 9 ? std::stoi(hex.substr(7, 2), nullptr, 16) : 255;
+            };
+            suite.Expect(alpha(body->appearance.backgroundColor) >= 0xCC &&
+                             (!body->appearance.gradientColor ||
+                              alpha(*body->appearance.gradientColor) >= 0xCC),
+                         "the window body darkens the picture to at most a fifth of its brightness",
+                         body->appearance.backgroundColor);
+            suite.Expect(dialogue->layout.y >= body->layout.y, "the dialogue sits on the window body", "");
+            suite.Expect(dialogue->runtimeProperties.contains("textShadowColor"),
+                         "the dialogue has a soft shadow", "");
+        }
+    });
+
     suite.Run("UiDataPathsTakeNamesInAnyLanguage", [&] {
         px::ui::ObservableViewModel model;
         suite.Expect(static_cast<bool>(model.Define("vars.所持品.items", px::Variant(px::VariantArray{}))),

@@ -227,6 +227,7 @@ void TestSpeakerNameStyle() {
     const auto authoredHasColor = speaker->HasColor();
     const auto authoredFont = speaker->FontPath();
     const auto authoredOutline = speaker->OutlineSize();
+    const auto authoredShadow = speaker->TextShadowColor();
     const auto plateData = [&]() {
         const auto path = hud.ReadUiData("dialogue.speakerPlate");
         const auto has = hud.ReadUiData("dialogue.hasSpeakerPlate");
@@ -269,7 +270,7 @@ void TestSpeakerNameStyle() {
     Check(hud.RefreshHUD(colourOnly), "HUD refreshes for a nameColor speaker");
     Check(speaker->GetColor().r == 0xE0 && speaker->GetColor().g == 0x9A &&
               speaker->FontPath() == authoredFont && speaker->OutlineSize() == authoredOutline &&
-              speaker->TextShadowColor().a == 0 && speaker->TextGradientFrom().a == 0 &&
+              speaker->TextShadowColor() == authoredShadow && speaker->TextGradientFrom().a == 0 &&
               speaker->FauxBold() == 0.0f && speaker->FauxItalic() == 0.0f &&
               plateData() == std::pair{std::string{}, false},
           "a speaker without nameStyle gets the authored look back, keeping nameColor");

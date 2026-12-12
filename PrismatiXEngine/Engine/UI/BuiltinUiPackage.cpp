@@ -221,10 +221,16 @@ sdk::UiDocument Hud() {
     nvlText.runtimeProperties.emplace("lineHeight", 1.5);
     // The message window: a dark band across the bottom that fades in from
     // the picture above it (WindowFade, WindowBody: drawn first, below).
-    // Measured with WCAG 2 contrast against a white picture behind it (the
-    // worst case, colours blended in sRGB), every HUD text passes AA:
-    // dialogue 8.6:1, names 5.1:1 where the plate is brightest (large bold
-    // text), quick menu 6.0:1, click-wait mark 9.7:1.
+    // The fade is long, so it reads as the picture darkening rather than a
+    // box, and deep under the words: behind the dialogue a white sprite or
+    // sky keeps at most a sixth of its brightness (an eighth by the last
+    // line), so its shapes stay quiet under the text. Measured with WCAG 2
+    // contrast against a white picture behind it (the worst case, colours
+    // blended in sRGB): dialogue 11.7:1 on its first line and more below,
+    // names 5.2:1 where the plate is brightest and quick menu 6.2:1 (the
+    // middle of their row), click-wait mark 10:1. A soft shadow under the
+    // name and the line keeps their edges against what is left of the
+    // picture.
     auto& window = screen.Box(root, "ADVPanel", Layout(0, 474, 1280, 246), "#00000000");
     window.accessibilityLabel = "Dialogue panel";
     const std::string adv = window.id;
@@ -238,6 +244,12 @@ sdk::UiDocument Hud() {
                                   Layout(164, 114, 952, 118), "", 24);
     dialogue.runtimeProperties.emplace("wrap", true);
     dialogue.runtimeProperties.emplace("lineHeight", 1.5);
+    for (sdk::UiNode* text : {&speaker, &dialogue}) {
+        text->runtimeProperties.emplace("textShadowColor", sdk::UiValue{sdk::UiColorValue{"#000000A6"}});
+        text->runtimeProperties.emplace("textShadowOffsetX", 0.0);
+        text->runtimeProperties.emplace("textShadowOffsetY", 1.0);
+        text->runtimeProperties.emplace("textShadowBlur", 2.0);
+    }
     // Click-wait mark, shown once the line is complete, right after its last
     // glyph (GalgameUI moves it there and lets it bob gently).
     auto& glyph = screen.Label(adv, "Label", "WaitGlyph", Layout(1120, 200, 18, 18), "▼", 13,
@@ -309,20 +321,28 @@ sdk::UiDocument Hud() {
     auto& mode = screen.Label(root, "Label", "ModeState", Layout(1040, 20, 216, 20), "", 12, kHudMuted);
     mode.runtimeProperties.emplace("horizontalAlignment", std::string("Right"));
     // Player notices (a refused web link, a save that resumes earlier) and a
-    // new chapter's or song's title: a quiet pill that slides in at the top
-    // for a few seconds (GalgameUI::ShowNotice finds these names).
+    // new chapter's or song's title: a plate in the name plate's style (a
+    // dark wash, even under the words and fading out to the right after
+    // them, NoticeTail, with a bright edge at its left, NoticeEdge; both
+    // below) that slides in at the top left for a few seconds
+    // (GalgameUI::ShowNotice finds these names).
     auto& notice = screen.Node(root, sdk::UiNodeKind::Group, "EdgeRevealContainer", "NoticePanel",
-                               Layout(240, 16, 800, 36), "status", "Notice");
-    notice.runtimeProperties.emplace("edge", std::string("Top"));
+                               Layout(40, 28, 560, 40), "status", "Notice");
+    notice.runtimeProperties.emplace("edge", std::string("Left"));
     notice.runtimeProperties.emplace("revealTrigger", std::string("Manual"));
-    notice.runtimeProperties.emplace("revealDistance", 24.0);
+    notice.runtimeProperties.emplace("revealDistance", 28.0);
     notice.runtimeProperties.emplace("fadeWithReveal", true);
-    auto& pill = screen.Box(notice.id, "NoticePill", Layout(0, 0, 800, 36), kWindowBottom);
-    pill.appearance.cornerRadius = 18.0f;
+    auto& pill = screen.Box(notice.id, "NoticePill", Layout(0, 0, 360, 40), "#000000BD");
     const std::string pillId = pill.id;
+    const std::string noticeId = notice.id;
     for (const char* name : {"ChapterNotice", "MusicNotice"}) {
-        auto& label = screen.Label(pillId, "Label", name, Layout(16, 7, 768, 22), "", 15, kText, "status");
-        label.runtimeProperties.emplace("horizontalAlignment", std::string("Center"));
+        auto& label = screen.Label(noticeId, "Label", name, Layout(22, 9, 520, 22), "", 16, kText, "status");
+        label.runtimeProperties.emplace("horizontalAlignment", std::string("Left"));
+        label.runtimeProperties.emplace("letterSpacing", 1.0);
+        if (std::string_view(name) == "ChapterNotice") label.runtimeProperties.emplace("fontPath", std::string("|b"));
+        label.runtimeProperties.emplace("textShadowColor", sdk::UiValue{sdk::UiColorValue{"#00000099"}});
+        label.runtimeProperties.emplace("textShadowOffsetY", 1.0);
+        label.runtimeProperties.emplace("textShadowBlur", 2.0);
     }
     // Story [input]: the game dims and a card rises with the prompt, a text
     // field holding the default (selected, so typing replaces it), Cancel
@@ -395,11 +415,11 @@ sdk::UiDocument Hud() {
     // The message window's backdrop and the name plate, added last so every
     // node above keeps its id; their sibling order (1 to 4, below the
     // Speaker's) draws them under the words.
-    auto& fade = screen.Box(adv, "WindowFade", Layout(0, 0, 1280, 60), "#00000000");
-    fade.appearance.gradientColor = "#000000B0";
+    auto& fade = screen.Box(adv, "WindowFade", Layout(0, 0, 1280, 100), "#00000000");
+    fade.appearance.gradientColor = "#020408D1";
     fade.order = 1;
-    auto& body = screen.Box(adv, "WindowBody", Layout(0, 60, 1280, 186), "#000000B0");
-    body.appearance.gradientColor = "#000000D6";
+    auto& body = screen.Box(adv, "WindowBody", Layout(0, 100, 1280, 146), "#020408D1");
+    body.appearance.gradientColor = "#020408EB";
     body.order = 2;
     // The name plate: a wash that fades out to the right, a bright edge at
     // its left; both only while someone speaks.
@@ -413,6 +433,12 @@ sdk::UiDocument Hud() {
     edge.order = 4;
     edge.visible = false;
     edge.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.hasSpeaker", {}});
+    // The notice plate's fading tail and bright left edge, under its words.
+    // Children of the plate, so they draw with it, before the words.
+    auto& tail = screen.Box(pillId, "NoticeTail", Layout(360, 0, 200, 40), "#000000BD");
+    tail.appearance.gradientColor = "#00000000";
+    tail.appearance.gradientHorizontal = true;
+    screen.Box(pillId, "NoticeEdge", Layout(0, 6, 3, 28), "#FFFFFFD9");
     return screen.Finish();
 }
 
@@ -660,7 +686,8 @@ void ScaleDocument(sdk::UiDocument& document, const int width, const int height)
                 if (auto* integer = std::get_if<std::int64_t>(&value))
                     *integer = std::max<std::int64_t>(
                         1, std::llround(static_cast<double>(*integer) * sf));
-            } else if (name == "letterSpacing" || name == "showOffsetY") {
+            } else if (name == "letterSpacing" || name == "showOffsetY" || name == "revealDistance" ||
+                       name == "textShadowOffsetX" || name == "textShadowOffsetY" || name == "textShadowBlur") {
                 if (auto* number = std::get_if<double>(&value)) *number *= sf;
             } else if (name == "itemExtent" || name == "gap") {
                 if (auto* vector = std::get_if<sdk::UiVec2Value>(&value)) {
