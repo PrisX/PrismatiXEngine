@@ -1,0 +1,29 @@
+; Map select sample: the choice after [map.open] is drawn on the town map.
+[var 商店街開門=false]
+[var 知道神社=true]
+
+*放學後
+放學了。要去哪裡呢？
+[map.open map=Content/Maps/town/town.map.json]
+[choice]
+- 學校 -> school
+- 商店街 -> shops if 商店街開門 else disabled "今天公休"
+- 神社 -> shrine if 知道神社
+- 直接回家 -> home
+[endchoice]
+
+*school
+回到教室拿忘了的筆記。
+[end]
+
+*shops
+商店街很熱鬧。
+[end]
+
+*shrine
+神社的鈴聲在風裡響著。
+[end]
+
+*home
+今天就早點回家吧。
+[end]

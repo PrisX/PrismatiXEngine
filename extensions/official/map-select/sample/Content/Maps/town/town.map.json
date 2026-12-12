@@ -1,0 +1,12 @@
+{
+  "format": "PrismatiXMap",
+  "picture": "town.jpg",
+  "width": 1920,
+  "height": 1080,
+  "title": {"zh-TW": "櫻丘町", "zh-CN": "樱丘町", "ja": "桜丘町", "en": "Sakuragaoka"},
+  "spots": [
+    {"target": "school", "x": 300, "y": 380, "width": 320, "height": 260},
+    {"target": "shops", "x": 980, "y": 530, "width": 360, "height": 190},
+    {"target": "shrine", "x": 1460, "y": 220, "width": 220, "height": 230}
+  ]
+}

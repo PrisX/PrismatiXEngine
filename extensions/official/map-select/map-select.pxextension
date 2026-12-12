@@ -1,0 +1,66 @@
+{
+  "format": "PrismatiXExtension",
+  "schemaRevision": 1,
+  "language": "typescript",
+  "id": "map-select",
+  "version": "1.0.0",
+  "requiredEngineVersion": ">=0.1.0 <0.2.0",
+  "entry": "main.ts",
+  "capabilities": ["runtime", "ui", "persistence"],
+  "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
+  "commands": [
+    {
+      "id": "map.open",
+      "displayName": "Show the next choice on a map",
+      "description": "The choice that follows is shown as places on a picture map: each option whose jump target a place of the map names is a hotspot there. Options hidden by their condition are not on the map; options written else disabled are locked places.",
+      "labels": {"zh-TW": "地圖選擇", "zh-CN": "地图选择", "ja": "マップ選択", "en": "Map select"},
+      "descriptions": {
+        "zh-TW": "接下來的選項會顯示成地圖上的地點：選項跳去的標籤若是地圖上某個地點的目的地，就成為那裡的熱點。條件不成立而隱藏的選項不會出現；寫了 else disabled 的選項是上鎖的地點。",
+        "zh-CN": "接下来的选项会显示成地图上的地点：选项跳去的标签若是地图上某个地点的目的地，就成为那里的热点。条件不成立而隐藏的选项不会出现；写了 else disabled 的选项是上锁的地点。",
+        "ja": "次の選択肢を地図上の場所として表示します。選択肢のジャンプ先が地図の場所の行き先なら、その場所がホットスポットになります。条件で隠れた選択肢は出ず、else disabled の選択肢は鍵のかかった場所になります。",
+        "en": "The choice that follows is shown as places on a picture map: each option whose jump target a place of the map names is a hotspot there. Options hidden by their condition are not on the map; options written else disabled are locked places."
+      },
+      "category": "Map",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": [
+        {
+          "name": "map",
+          "type": "resource",
+          "required": true,
+          "resourceFilter": "*.map.json",
+          "resourceBundle": "directory",
+          "displayName": "Map",
+          "description": "The map file (PrismatiXMap JSON). Its picture and the rest of its folder ship with the game.",
+          "labels": {"zh-TW": "地圖", "zh-CN": "地图", "ja": "マップ", "en": "Map"},
+          "descriptions": {
+            "zh-TW": "地圖檔（PrismatiXMap JSON）。它的圖片和同一資料夾裡的檔案會一起放進遊戲。",
+            "zh-CN": "地图文件（PrismatiXMap JSON）。它的图片和同一文件夹里的文件会一起放进游戏。",
+            "ja": "マップファイル（PrismatiXMap JSON）。画像と同じフォルダーのファイルがゲームに含まれます。",
+            "en": "The map file (PrismatiXMap JSON). Its picture and the rest of its folder ship with the game."
+          }
+        }
+      ]
+    },
+    {
+      "id": "map.close",
+      "displayName": "Stop showing choices on the map",
+      "description": "Disarms a map opened with map.open before its choice came.",
+      "labels": {"zh-TW": "關閉地圖", "zh-CN": "关闭地图", "ja": "マップを閉じる", "en": "Close map"},
+      "descriptions": {
+        "zh-TW": "取消 map.open：之後的選項照常以選項列顯示。",
+        "zh-CN": "取消 map.open：之后的选项照常以选项列显示。",
+        "ja": "map.open を取り消し、次の選択肢を通常どおり表示します。",
+        "en": "Cancels map.open: the next choice shows as usual."
+      },
+      "category": "Map",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": []
+    }
+  ],
+  "actions": [],
+  "ui": {"routes": {"map": "ui/Map.tsx"}}
+}

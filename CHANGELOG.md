@@ -233,6 +233,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   them with `ctx.ui.setData("ext.…")`, label commands and parameters in
   zh-TW, zh-CN, ja and en (`labels`, `descriptions`), and read the authored
   `label` of each choice option.
+- Official extension packs (`prisx/<name>`, sources in
+  `extensions/official/`): Map select, a choice shown as places on a
+  picture map.
 - Raw drawing (experimental, every Player including the Web Players):
   meshes, textures, render targets, masks and GPU node effects, under
   per-frame budgets.

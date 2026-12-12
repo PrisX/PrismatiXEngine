@@ -1,0 +1,21 @@
+# Official extension packs
+
+Packs the PrismatiX project makes and keeps, published as `prisx/<name>` on
+the official registry (`https://illyasviel.dev`). Install one with
+`prismatix extension add prisx/<name>`, or in PrismatiX Studio from
+Extensions > Explore; both use the same registry, lock and consent as any
+shared extension ([Sharing extensions](../extensions-sharing.md)).
+
+| Pack | What it adds |
+|---|---|
+| [Map select](map-select.md) (`prisx/map-select`) | a choice shown as places on a picture map |
+
+Their sources are in `extensions/official/<name>/` of the engine repository,
+each with a `sample/` (a scene, its files and journeys).
+`node scripts/official-extensions.mjs` packs every one, installs it into a
+new Starter project with its sample and validates it (the repository's
+tests do this); with `--player <PrismatiXPlayerQA> --packager <PrismatiXPackager>`
+it also plays the sample's journeys and keeps their screenshots. The maintainers publish the packed files
+with `prismatix extension publish` (the registry token is theirs); the
+output's `entries/` folder also suits a static index made with
+`scripts/extension-index.mjs`.

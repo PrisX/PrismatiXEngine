@@ -1,0 +1,12 @@
+{
+  "format": "PrismatiXExtensionPackage",
+  "formatVersion": 1,
+  "id": "prisx/map-select",
+  "displayName": "Map select",
+  "description": "A choice shown as places on a picture map: hotspots that jump where the Story says, hidden or locked by variables, named on hover and focus, with keyboard and gamepad navigation.",
+  "author": {"name": "PrisX", "url": "https://github.com/PrisX/PrismatiXEngine"},
+  "license": "MIT",
+  "homepage": "https://github.com/PrisX/PrismatiXEngine/blob/master/docs/official/map-select.md",
+  "repository": "https://github.com/PrisX/PrismatiXEngine",
+  "keywords": ["official", "map", "choice", "hotspot"]
+}
