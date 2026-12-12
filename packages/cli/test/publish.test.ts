@@ -168,6 +168,63 @@ test("publish web builds the web version, checks it for hosting and zips it with
   } finally { await rm(value.root, {recursive: true, force: true}); }
 });
 
+test("publish web --json keeps stdout to its one result while the Packager reports progress", async () => {
+  // Packing for the web (no --web-package): the Packager's own records must
+  // become progress on stderr, not lines before the result on stdout.
+  const value = await fixture();
+  try {
+    const game = join(value.root, "packed-game");
+    const id = "11111111-1111-4111-8111-111111111111";
+    const files: Record<string, unknown> = {
+      "project.pxproject": {format: "PrismatiXProject", schemaRevision: 1, id: "fixture", name: "Fixture",
+        version: "1.2.3", contentVersion: "chapter-1", saveVersion: 1, resolution: {width: 1280, height: 720},
+        entry: {story: "main", ui: "title"}, defaultLocale: "en", supportedLocales: ["en"],
+        storyIndex: "Story/story.pxindex", gameCatalog: "Content/game.pxgame", extensions: [],
+        uiEntryPoints: {title: "Content/UI/Title.pxui"}, assets: []},
+      "Story/story.pxindex": {format: "PrismatiXStoryIndex", schemaRevision: 1, id: "main", entryScene: "main",
+        chapters: [{id: "chapter", title: "Chapter", scenes: ["main"]}],
+        scenes: [{id: "main", sources: {en: "Story/main.pxstory"}}]},
+      "Content/game.pxgame": {format: "PrismatiXGame", schemaRevision: 1, variables: [], gallery: [], unlockables: []},
+      "Content/UI/Title.pxui": {format: "PrismatiXUIScene", schemaRevision: 1, id, revision: 1, name: "Title",
+        width: 1280, height: 720, rootId: id, nodes: [{id, parentId: null, order: 0, kind: "control",
+          runtimeType: "Control", name: "Root", visible: true, locked: false,
+          layout: {mode: "free", x: 0, y: 0, width: 1280, height: 720, anchorX: 0, anchorY: 0, anchorRight: 0,
+            anchorBottom: 0, pivotX: 0, pivotY: 0, margin: 0, alignment: "start", sizeRule: "fixed"},
+          runtimeProperties: {}, bindings: {}}], theme: [],
+        behaviorGraph: {nodes: [], links: [], groups: []}, behaviorTriggers: [], visualStateGroups: []},
+      "Content/Localization/en.json": {format: "PrismatiXLocale", schemaRevision: 1, locale: "en", strings: {}},
+    };
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(game, path, ".."), {recursive: true});
+      await writeFile(join(game, path), JSON.stringify(content));
+    }
+    await writeFile(join(game, "Story/main.pxstory"), "Hello.\n[end]\n");
+    // A stand-in Packager: progress records on stdout, as the native one
+    // writes them, then the fixture distribution as its output.
+    const packager = join(value.root, "mock-packager.mjs");
+    await writeFile(packager, `
+      import {cp, readFile} from "node:fs/promises";
+      const [flag, path] = process.argv.slice(2);
+      if (flag !== "--request") process.exit(43);
+      const request = JSON.parse(await readFile(path, "utf8"));
+      const line = (value) => process.stdout.write(JSON.stringify({protocolVersion: 1, requestId: request.requestId, ...value}) + "\\n");
+      line({event: "progress", phase: "validate", current: 0, total: 1, message: "Validating package request"});
+      await cp(${JSON.stringify(value.distribution)}, request.outputDir, {recursive: true});
+      line({event: "progress", phase: "validate", current: 1, total: 1, message: "Checked package inputs"});
+      line({event: "completed"});
+    `);
+    const player = join(value.root, process.platform === "win32" ? "Player.exe" : "Player");
+    await writeFile(player, "fixture", {mode: 0o755});
+    const run = publish(["web", "--project", join(game, "project.pxproject"), "--web-player", value.player,
+      "--packager", packager, "--player", player, "--output", join(value.root, "web"), "--no-zip"]);
+    assert.equal(run.status, 0, run.stdout);
+    assert.ok(run.result !== undefined, `stdout is one JSON object: ${run.stdout}`);
+    assert.equal(run.result.target, "web");
+    assert.ok(run.records.some((record) => record.code === "PXCLI1210" && record.phase === "validate"), run.stdout);
+    assert.ok(!run.records.some((record) => "requestId" in record), "Packager records are passed on as progress");
+  } finally { await rm(value.root, {recursive: true, force: true}); }
+});
+
 test("the web page speaks the game's language", async () => {
   for (const [locale, start] of [["zh-TW", "開始遊玩"], ["zh-CN", "开始游戏"], ["ja", "プレイ"], ["fr", "Play"]] as const) {
     const value = await fixture({locale});

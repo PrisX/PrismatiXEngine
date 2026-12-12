@@ -231,8 +231,11 @@ export async function packCommand(options: Options): Promise<number> {
  * The web build of `pack --target web` and `publish web`: packs a temporary
  * desktop distribution (unless --web-package names one) and exports it with
  * the project's Web Player into --output (default dist/web).
+ * `packagerRecordsOnStdout: false` (publish, whose --json stdout is one
+ * result object) turns the Packager's records into progress records on stderr.
  */
-export async function exportWebGame(options: Options, onProgress: (message: string) => void) {
+export async function exportWebGame(options: Options, onProgress: (message: string) => void,
+  settings: {readonly packagerRecordsOnStdout?: boolean} = {}) {
   let temporary: string | undefined;
   try {
     const location = await resolveProjectPath(options.positional[0] ?? options.values.get("project"));
@@ -252,7 +255,7 @@ export async function exportWebGame(options: Options, onProgress: (message: stri
       const positional = options.positional[0] === undefined && options.values.has("project")
         ? [options.values.get("project")!] : [...options.positional];
       distribution = (await packProject({values, flags: new Set(options.flags), positional},
-        {intermediate: true})).output;
+        {intermediate: true, ...settings})).output;
     }
     const result = await exportWeb({projectRoot: location.root, distribution,
       playerDirectory, renderer, output,

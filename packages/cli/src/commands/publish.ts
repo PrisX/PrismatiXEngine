@@ -64,7 +64,9 @@ async function webBuild(options: Options, itchProblemsAreWarnings: boolean): Pro
     progress({event: "progress", severity: "information", code: "PXCLI1820", phase: "web-build", done: false,
       message: "Building the web version"});
     const result = await exportWebGame(projectOptions(options), (message) =>
-      progress({event: "progress", severity: "information", code: "PXCLI1261", message}));
+      progress({event: "progress", severity: "information", code: "PXCLI1261", message}),
+    // --json: stdout is the one result object (docs/cli.md).
+    {packagerRecordsOnStdout: false});
     output = result.output;
     progress({event: "progress", severity: "information", code: "PXCLI1820", phase: "web-build", done: true,
       output, renderer: result.renderer, message: `Web version built (${result.renderer}): ${output}`});

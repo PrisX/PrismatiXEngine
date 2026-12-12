@@ -219,6 +219,12 @@ export async function packProject(options: Options, settings: {
    * the result says `held` (the running Player has to go first).
    */
   readonly keepPackage?: boolean;
+  /**
+   * --json: whether the Packager's own records go on to stdout, as `build`
+   * and `pack` pass them. false for a command whose stdout is one result
+   * object (`publish`): the records become progress records on stderr.
+   */
+  readonly packagerRecordsOnStdout?: boolean;
 } = {}): Promise<{output: string; player: string;
   validatedOnly?: boolean; deferredMediaCount?: number; retained?: boolean;
   /** keepPackage: the package needs rebuilding and was left alone. */
@@ -442,7 +448,7 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
       const result = await runProcess(scriptTool ? process.execPath : packager,
         [...(scriptTool ? [packager] : []), "--validate-request", requestPath,
           ...(options.flags.has("verify-media") ? ["--verify-media"] : [])],
-        undefined, root, false, packageOutputObserver());
+        undefined, root, false, packageOutputObserver("Packaging", settings.packagerRecordsOnStdout !== false));
       if (result.stderr.length > 0) writeStderr(result.stderr);
       const events = packageEvents(result.stdout);
       const failed = failedPackageDiagnostics(events);
@@ -607,7 +613,7 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
     const result = await runProcess(
       scriptTool ? process.execPath : packageTool,
       [...(scriptTool ? [packageTool] : []), "--request", requestPath],
-      undefined, root, false, packageOutputObserver(),
+      undefined, root, false, packageOutputObserver("Packaging", settings.packagerRecordsOnStdout !== false),
     );
     if (result.stderr.length > 0) writeStderr(result.stderr);
     const events = packageEvents(result.stdout);
