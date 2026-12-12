@@ -39,6 +39,7 @@ const implementations: Readonly<Record<string, () => Promise<Command>>> = {
   "overlay-keygen": async () => (await import("../commands/overlay.js")).overlayKeygenCommand,
   extension: async () => (await import("../commands/extension.js")).extensionCliCommand,
   augment: async () => (await import("../commands/augment.js")).augmentCommand,
+  licenses: async () => (await import("../commands/licenses.js")).licensesCommand,
   "inspect-save": async () => (await import("../commands/inspect-save.js")).inspectSaveCommand,
   "inspect-audio": async () => (await import("../commands/inspect-audio.js")).inspectAudioCommand,
   doctor: async () => (await import("../commands/doctor.js")).doctorCommand,

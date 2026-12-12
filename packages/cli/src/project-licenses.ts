@@ -1,12 +1,12 @@
 /**
  * The game's own licences in a release: the licence assets the project lists
- * (its fonts', its art's) and its native extensions' licence files go to
+ * (its fonts', its art's) and its extensions' licence files go to
  * `Notices/licenses/project/`, which the Licenses screen shows; a shipped
  * font with no licence beside it is a warning that says what the font's own
  * name table claims (licence, holder), so the author can add the right text.
  */
 import {copyFile, mkdir, readFile, rm} from "node:fs/promises";
-import {basename, join} from "node:path";
+import {basename, join, resolve} from "node:path";
 
 import type {ExtensionManifest} from "@prisx/prismatix-authoring-sdk";
 
@@ -129,11 +129,13 @@ export async function fontLicenceWarnings(root: string, project: {readonly asset
 export const PROJECT_LICENCES_FOLDER = "Notices/licenses/project";
 
 /**
- * Copies the project's licence assets and its native extensions' licence
- * files into `<dataRoot>/Notices/licenses/project/` (flat, as the Licenses
- * screen lists it: by file name, or by its path when two share a name).
- * Returns the copied paths and one warning per native extension that ships
- * libraries without a licence file.
+ * Copies the project's licence assets and its extensions' licence files
+ * (a LICENSE, COPYING or NOTICE next to the manifest, script or native)
+ * into `<dataRoot>/Notices/licenses/project/` (flat, as the Licenses screen
+ * lists it: by file name, or by its path when two share a name). Returns the
+ * copied paths and one warning per native extension that ships libraries
+ * without a licence file; a script extension without one is its author's own
+ * code.
  */
 export async function stageProjectLicences(root: string, project: {readonly assets?: readonly unknown[]},
   dataRoot: string, extensions: readonly {readonly manifestPath: string; readonly manifest: ExtensionManifest}[] = []):
@@ -142,13 +144,14 @@ export async function stageProjectLicences(root: string, project: {readonly asse
     .map((asset) => ({source: join(root, ...asset.source.split("/")), path: asset.source}));
   const warnings: string[] = [];
   for (const {manifestPath, manifest} of extensions) {
-    if (manifest.native === undefined) continue;
     const files = await extensionLicenceFiles(root, manifestPath);
-    if (files.length === 0)
+    if (files.length === 0 && manifest.native !== undefined)
       warnings.push(`Warning: the native extension ${manifest.id} ships libraries without a licence: put its LICENSE ` +
         `next to ${manifestPath}; release then ships it with its libraries and in Notices/licenses/project/`);
+    // A licence file the project also lists as a licence asset is copied once.
     for (const file of files)
-      sources.push({source: file, path: `extension-${manifest.id.split("/").join("-")}-${basename(file)}`});
+      if (!sources.some((listed) => resolve(listed.source) === resolve(file)))
+        sources.push({source: file, path: `extension-${manifest.id.split("/").join("-")}-${basename(file)}`});
   }
   const folder = join(dataRoot, ...PROJECT_LICENCES_FOLDER.split("/"));
   await rm(folder, {recursive: true, force: true});

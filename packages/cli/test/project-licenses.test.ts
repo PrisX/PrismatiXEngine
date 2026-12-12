@@ -85,17 +85,33 @@ test("release warns for each shipped font without its own licence and copies the
   await write(join(root, "Content/Extensions/natfx/native/win32-x64/natfx.dll"), "MZ");
   await write(join(root, "Content/Extensions/natfx/LICENSE"), "natfx licence");
   await write(join(root, "Content/Extensions/bare/native/win32-x64/bare.dll"), "MZ");
-  const extensions = [{manifestPath: "Content/Extensions/natfx/natfx.pxextension", manifest},
+  // A script extension's LICENSE reaches the Licenses screen by itself; one
+  // without a licence is its author's own code, no warning.
+  const script = {id: "scriptfx", main: "main.js"} as unknown as ExtensionManifest;
+  const own = {id: "ownfx", main: "main.js"} as unknown as ExtensionManifest;
+  await write(join(root, "Content/Extensions/scriptfx/LICENSE.txt"), "scriptfx licence");
+  await write(join(root, "Content/Extensions/ownfx/main.js"), "");
+  const nativeExtensions = [{manifestPath: "Content/Extensions/natfx/natfx.pxextension", manifest},
     {manifestPath: "Content/Extensions/bare/bare.pxextension", manifest: bare}];
+  const extensions = [...nativeExtensions, {manifestPath: "Content/Extensions/scriptfx/scriptfx.pxextension", manifest: script},
+    {manifestPath: "Content/Extensions/ownfx/ownfx.pxextension", manifest: own}];
   const dataRoot = join(root, "dist/Engine");
-  const plugins = await stageNativePlugins(root, extensions, "win32-x64", dataRoot);
+  const plugins = await stageNativePlugins(root, nativeExtensions, "win32-x64", dataRoot);
   assert.ok(plugins.includes("Plugins/natfx/LICENSE"), "the extension's LICENSE travels with its libraries");
   const staged = await stageProjectLicences(root, covered, dataRoot, extensions);
   assert.deepEqual(staged.copied.sort(), ["Notices/licenses/project/AuthorSerif-OFL.txt", "Notices/licenses/project/NOTICE.md",
-    "Notices/licenses/project/OFL-1.1.txt", "Notices/licenses/project/extension-natfx-LICENSE"]);
+    "Notices/licenses/project/OFL-1.1.txt", "Notices/licenses/project/extension-natfx-LICENSE",
+    "Notices/licenses/project/extension-scriptfx-LICENSE.txt"]);
   assert.equal(await readFile(join(dataRoot, "Notices/licenses/project/extension-natfx-LICENSE"), "utf8"), "natfx licence");
+  assert.equal(await readFile(join(dataRoot, "Notices/licenses/project/extension-scriptfx-LICENSE.txt"), "utf8"),
+    "scriptfx licence");
   assert.equal(staged.warnings.length, 1);
   assert.match(staged.warnings[0]!, /native extension bare ships libraries without a licence/u);
+  // A script extension's licence the project also lists as an asset (as
+  // PrismatiX Studio used to add it) is copied once.
+  const listed = {assets: [...covered.assets, {kind: "license", source: "Content/Extensions/scriptfx/LICENSE.txt"}]};
+  const once = await stageProjectLicences(root, listed, dataRoot, extensions);
+  assert.equal(once.copied.filter((path) => path.includes("LICENSE.txt")).length, 1, once.copied.join("\n"));
   // A second pack replaces the folder: nothing stale stays.
   await stageProjectLicences(root, {assets: []}, dataRoot, []);
   assert.deepEqual(await readdir(join(dataRoot, "Notices/licenses")).catch(() => []), []);

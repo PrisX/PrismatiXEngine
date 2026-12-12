@@ -740,6 +740,23 @@ export const commands: readonly CommandSpec[] = [
     seeAlso: ["pack", "build", "create-overlay", "help workflows"],
   },
   {
+    name: "licenses", group: "ship", project: "option",
+    summary: "List what the game ships under a licence and whether its Licenses screen shows it",
+    whenToUse: "before you sell or share a game: fonts, extensions, art, codecs and the Licenses screen at a glance",
+    usage: ["prismatix licenses [--project <dir>] [--json]"],
+    description: [
+      "The engine's notices, starter art, the PrismatiX logo, fonts, extensions, licence assets, and every",
+      "movie and sound with its codecs, by the rules release applies. Coverage: shown (on the Licenses",
+      "screen), missing (release warns PXCLI1233/PXCLI1234), author (a codec such as H.264 or AAC may need",
+      "a patent licence: the game author's responsibility) or free. --json prints one",
+      "PrismatiXLicenceInventory object (docs/shipping.md, Licences and media formats).",
+    ],
+    examples: [["prismatix licenses --project my-game", ""],
+      ["prismatix licenses --project my-game --json", "the same as one JSON object, for tools"]],
+    options: [project()],
+    seeAlso: ["release"],
+  },
+  {
     name: "pack", group: "ship", project: "positional",
     summary: "Package a game for desktop platforms, Android or the web",
     whenToUse: "you need other platforms, a .zip to upload, Android, iOS or the web",

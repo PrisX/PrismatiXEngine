@@ -41,6 +41,7 @@ export const cliDiagnosticHints: Readonly<Record<string, string>> = {
   PXCLI1232: "Install ffmpeg (prismatix doctor shows where it is looked for) to transcode media",
   PXCLI1233: "Read the warning; the game still packs",
   PXCLI1234: "Build the native extension for this platform, or leave the platform out",
+  PXCLI1236: "Check that the folder holds prismatix.json and that its files can be read",
   PXCLI1240: "Run prismatix help add for what it adds and the names it takes",
   PXCLI1245: "Run prismatix help extension for the steps an extension takes",
   PXCLI1250: "Run prismatix help eject for what it copies",

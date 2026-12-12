@@ -34,6 +34,7 @@
 | Command | What it does |
 | --- | --- |
 | [`release`](#prismatix-release) | Validate, build, pack and verify a release in one step |
+| [`licenses`](#prismatix-licenses) | List what the game ships under a licence and whether its Licenses screen shows it |
 | [`pack`](#prismatix-pack) | Package a game for desktop platforms, Android or the web |
 | [`publish`](#prismatix-publish) | Build the web version to upload: checked and zipped for itch.io or any static host |
 | [`verify-package`](#prismatix-verify-package) | Verify every archive and resource hash of a distribution |
@@ -715,6 +716,35 @@ prismatix release my-game -o "release/First Light"
 ```
 
 See also: [pack](#prismatix-pack), [build](#prismatix-build), [create-overlay](#prismatix-create-overlay), [which command when](#which-command-when).
+
+### prismatix licenses
+
+List what the game ships under a licence and whether its Licenses screen shows it.
+
+Use it when before you sell or share a game: fonts, extensions, art, codecs and the Licenses screen at a glance.
+
+```text
+prismatix licenses [--project <dir>] [--json]
+```
+
+```text
+The engine's notices, starter art, the PrismatiX logo, fonts, extensions, licence assets, and every
+movie and sound with its codecs, by the rules release applies. Coverage: shown (on the Licenses
+screen), missing (release warns PXCLI1233/PXCLI1234), author (a codec such as H.264 or AAC may need
+a patent licence: the game author's responsibility) or free. --json prints one
+PrismatiXLicenceInventory object (docs/shipping.md, Licences and media formats).
+```
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+
+```bash
+prismatix licenses --project my-game
+prismatix licenses --project my-game --json   # the same as one JSON object, for tools
+```
+
+See also: [release](#prismatix-release).
 
 ### prismatix pack
 

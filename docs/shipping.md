@@ -544,9 +544,9 @@ libraries the game really holds (`PXPKG1333`).
 
 Your own licences go in too: every asset of kind `license` in
 `prismatix.json` (your fonts' OFL text, an art pack's terms) and the
-`LICENSE`/`COPYING`/`NOTICE` file next to a native extension's manifest are
-copied into `Notices/licenses/project/` (the extension's also beside its
-libraries in `Plugins/<id>/`). `release` warns (`PXCLI1233`) for each shipped
+`LICENSE`/`COPYING`/`NOTICE` file next to an extension's manifest, script or
+native, are copied into `Notices/licenses/project/` (a native extension's also
+beside its libraries in `Plugins/<id>/`). `release` warns (`PXCLI1233`) for each shipped
 font with no licence next to it that names it, and says what the font's own
 name table claims (licence, copyright holder); it warns (`PXCLI1234`) for a
 native extension without a licence file. Players read it all on the Licenses
@@ -555,6 +555,41 @@ formats the Player can decode (H.264, HEVC, AAC, AC-3 and others) may need
 patent licences in some countries; checking that is the game author's
 responsibility, and WebM movies (VP9 or AV1 video with Opus or Vorbis audio)
 avoid the question.
+
+`prismatix licenses` lists all of this for a project before you ship: the
+engine's notices, the starter art (CC0) and the PrismatiX logo with its
+notice, each font and the licence that covers it, each extension and its
+licence file, your other licence assets, every movie and sound with the codecs
+it uses (`author` where a codec may need a patent licence, `free` where none
+does), and whether players can reach the Licenses screen. Each item says
+whether the Licenses screen shows it (`shown`), lacks it (`missing`, with the
+warning `release` gives), needs your own check (`author`) or needs nothing
+(`free`). `--json` prints one object, `{"format": "PrismatiXLicenceInventory",
+"schemaRevision": 1, "items": [...], "screen": {...}, "attention", "authorChecks"}`,
+for tools such as PrismatiX Studio's Ship page:
+
+```bash
+prismatix licenses --project my-game
+prismatix licenses --project my-game --json > licences.json
+```
+
+Every item has `kind` and `coverage`; the rest by kind (paths are relative to
+the project):
+
+| `kind` | Fields |
+| --- | --- |
+| `engine` | none: the engine's notices are always on screen |
+| `starterArt` | `paths`: pictures `create` copied, unchanged, and PrismatiX Studio's preset looks under `Content/UI/Library/` |
+| `logo` | `path`, `notice` (the licence asset beside it, or `null`) |
+| `font` | `path`, `licence` (or `null`), `names` (copyright, family, licence, licenceUrl from its name table), `bundled` (a Noto font PrismatiX supplies), `diagnostic` when missing |
+| `movie`, `sound` | `path`, `codecs` (`[{name, patents}]`), `identified` (false when no codec could be named) |
+| `extension` | `id`, `manifest`, `native`, `licenceFiles`, `diagnostic` when missing |
+| `licence` | `path`, `name`: a licence asset that belongs to none of the above |
+
+`screen` is `{reachable, via: "stock" | "own" | null}` with a `diagnostic`
+when unreachable; `attention` counts the `missing` items plus an unreachable
+screen, `authorChecks` the `author` items. A `diagnostic` is
+`{code, severity, message}` worded as `release` words it.
 
 ## Packing for other platforms
 

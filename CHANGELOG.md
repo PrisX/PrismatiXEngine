@@ -323,6 +323,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   Windows game with only its executable at the top level (`"layout":
   "flat"` keeps one folder). Windows games open no console window.
 - A game ships exactly the libraries its Player loads.
+- `prismatix licenses [--project <dir>] [--json]`: what a game ships with
+  licence obligations (engine notices, starter art, the logo and its notice,
+  fonts, extensions, licence assets, the codecs of every movie and sound, with
+  H.264, HEVC, AAC and AC-3 marked as the author's to check) and whether the
+  Licenses screen shows each. A script extension's `LICENSE` next to its
+  manifest now reaches the Licenses screen by itself, as a native one's does.
 - `pack --platform <list|all>` packs for every desktop platform from any
   computer (`prismatix add platform` fetches the runtimes; `--archive` keeps
   the executable bit). Off a Mac, rcodesign signs the `.app`.

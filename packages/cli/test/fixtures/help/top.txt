@@ -29,6 +29,7 @@ Develop
 
 Ship
   release         Validate, build, pack and verify a release in one step
+  licenses        List what the game ships under a licence and whether its Licenses screen shows it
   pack            Package a game for desktop platforms, Android or the web
   publish         Build the web version to upload: checked and zipped for itch.io or any static host
   verify-package  Verify every archive and resource hash of a distribution

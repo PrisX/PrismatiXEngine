@@ -662,12 +662,11 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
           message: `Copied ${copied.length} native extension file(s) for ${platform}`});
       }
     }
-    // The game's own licences (its fonts', its native extensions') go where
-    // the Licenses screen reads them; a font without one is a warning.
+    // The game's own licences (its fonts', its extensions') go where the
+    // Licenses screen reads them; a font without one is a warning.
     {
-      const nativeExtensions = (await sealedArtifactExtensions(root, artifactRoot, project))
-        .filter((item) => item.manifest.native !== undefined);
-      const licences = await stageProjectLicences(root, project, await distributionDataRoot(staging), nativeExtensions);
+      const extensions = await sealedArtifactExtensions(root, artifactRoot, project);
+      const licences = await stageProjectLicences(root, project, await distributionDataRoot(staging), extensions);
       if (licences.copied.length > 0)
         progress({severity: "information", code: "PXCLI1235",
           message: `Copied ${licences.copied.length} licence file(s) of the project into Notices/licenses/project`});
