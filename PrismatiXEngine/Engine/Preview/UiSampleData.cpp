@@ -92,11 +92,13 @@ diag::Diagnostic Problem(const diag::Severity severity, std::string code, std::s
 
 // "2026-04-03T21:14" (seconds and a zone are allowed and ignored) as the
 // Player writes a save's time: "  04/03 21:14".
-std::optional<std::string> SaveTime(const std::string& iso) {
-    static const std::regex pattern(R"(^\d{4}-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$)");
+std::optional<std::string> SaveTime(const std::string& iso, std::string* full = nullptr) {
+    static const std::regex pattern(R"(^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$)");
     std::smatch match;
     if (!std::regex_match(iso, match, pattern)) return std::nullopt;
-    return "  " + match[1].str() + "/" + match[2].str() + " " + match[3].str() + ":" + match[4].str();
+    // The full date as saveLoad.slots' `date` carries it: "2026/04/03 21:14".
+    if (full) *full = match[1].str() + "/" + match[2].str() + "/" + match[3].str() + " " + match[4].str() + ":" + match[5].str();
+    return "  " + match[2].str() + "/" + match[3].str() + " " + match[4].str() + ":" + match[5].str();
 }
 
 class Reader {
@@ -204,16 +206,26 @@ public:
             if (Flag(entry, "auto", field).value_or(false)) slot.slot = -1;
             slot.chapter = Text(entry, "chapter", field).value_or("");
             slot.comment = Text(entry, "comment", field).value_or("");
-            if (const auto subtitle = Text(entry, "subtitle", field)) slot.subtitle = *subtitle;
-            else if (const auto date = Text(entry, "date", field)) {
-                if (const auto shown = SaveTime(*date)) slot.subtitle = *shown;
-                else Warn(field + ".date", field + ".date must read like 2026-04-03T21:14.");
+            slot.line = Text(entry, "line", field).value_or("");
+            slot.speaker = Text(entry, "speaker", field).value_or("");
+            if (const auto group = Text(entry, "group", field)) {
+                if (*group == "quick" || *group == "auto" || group->empty()) slot.group = *group;
+                else Warn(field + ".group", field + ".group must be \"quick\", \"auto\" or \"\".");
             }
+            if (slot.slot < 0 && slot.group.empty()) slot.group = "auto";
+            if (const auto date = Text(entry, "date", field)) {
+                std::string full;
+                if (const auto shown = SaveTime(*date, &full)) {
+                    slot.date = full;
+                    slot.subtitle = *shown;
+                } else Warn(field + ".date", field + ".date must read like 2026-04-03T21:14.");
+            }
+            if (const auto subtitle = Text(entry, "subtitle", field)) slot.subtitle = *subtitle;
             if (entry.contains("image") && !entry["image"].is_null())
                 slot.image = Picture(entry["image"], field + ".image");
             const bool empty = Flag(entry, "empty", field).value_or(false);
             slot.occupied = !empty;
-            if (empty) slot = {slot.slot, false, {}, {}, {}, {}};
+            if (empty) slot = {slot.slot, false, {}, {}, {}, {}, {}, {}, {}, {}};
             read.push_back(std::move(slot));
         }
         m_data.saves = std::move(read);
@@ -374,11 +386,17 @@ UiSampleData BuiltinUiSampleData(const UiSampleContext& context) {
     // Saves: three with a picture, one without, two empty (the auto save is
     // shown on the load screen only, as the Player does).
     data.saves.push_back({-1, true, Pick(kChapters[1], locale), std::string(kSaveTimes[4]), {}, PictureAt(context, 1)});
+    data.saves.back().group = "auto";
+    // The full date of a built-in sample: "  04/03 21:14" as "2026/04/03 21:14".
+    const auto fullDate = [](const std::string_view shown) { return "2026/" + std::string(shown.substr(2)); };
+    data.saves.back().date = fullDate(kSaveTimes[4]);
     for (int slot = 0; slot < 6; ++slot) {
         SampleSaveSlot entry{slot, slot < 4, {}, {}, {}, {}};
         if (entry.occupied) {
             entry.chapter = Pick(kChapters[static_cast<std::size_t>(slot) % kChapters.size()], locale);
             entry.subtitle = std::string(kSaveTimes[static_cast<std::size_t>(slot)]);
+            entry.date = fullDate(kSaveTimes[static_cast<std::size_t>(slot)]);
+            if (slot == 0) entry.group = "quick";
             if (slot < 3) entry.image = PictureAt(context, static_cast<std::size_t>(slot));
             if (slot == 1) entry.comment = Pick(kComment, locale);
         }
@@ -495,6 +513,11 @@ std::vector<ui::GalgameItem> SampleSaveItems(const UiSampleData& data, const boo
             if (item.title.empty()) item.title = Pick(kUntitled, data.locale);
             item.image = slot.image;
             item.comment = slot.comment;
+            item.date = slot.date;
+            item.chapter = slot.chapter;
+            item.line = slot.line;
+            item.speaker = slot.speaker;
+            item.group = slot.group;
         }
         item.disabled = !saveMode && !slot.occupied;
         items.push_back(std::move(item));

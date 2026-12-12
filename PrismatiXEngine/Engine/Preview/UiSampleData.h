@@ -33,6 +33,13 @@ struct SampleSaveSlot {
     std::string comment;
     // A project picture shown as the save's thumbnail; empty for none.
     std::string image;
+    // As the Player publishes them (saveLoad.slots): the full date
+    // ("2026/04/03 21:14"), the line on screen and its speaker, and the
+    // group ("quick", "auto" or empty).
+    std::string date;
+    std::string line;
+    std::string speaker;
+    std::string group;
 };
 
 struct SampleBacklogLine {
