@@ -3,8 +3,8 @@
 // headers (the default) each response carries what the export's `_headers`
 // asks for, as Netlify and Cloudflare Pages do; without them it answers as
 // GitHub Pages and itch.io do (content types only), which the game must
-// also run on. (scripts/serve-web-export.mjs is the checkout's copy for the
-// browser tests.)
+// also run on. This is the one implementation: scripts/serve-web-export.mjs,
+// the checkout's server for the browser tests, imports it from the built CLI.
 
 import {createReadStream, readFileSync} from "node:fs";
 import {stat} from "node:fs/promises";
@@ -65,11 +65,19 @@ const types: Readonly<Record<string, string>> = {".html": "text/html; charset=ut
   ".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json", ".wasm": "application/wasm", ".png": "image/png", ".ico": "image/x-icon",
   ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8",
-  ".mp4": "video/mp4", ".gz": "application/gzip"};
+  ".mp4": "video/mp4", ".gz": "application/gzip", ".webmanifest": "application/manifest+json"};
 
-/** A server for `directory`; `headers` false answers without `_headers`. Not yet listening. */
-export function webBuildServer(directory: string, options: {readonly headers?: boolean} = {}): Server {
+export interface WebBuildServerOptions {
+  /** False answers without `_headers`, as GitHub Pages and itch.io do. */
+  readonly headers?: boolean;
+  /** Bodies served instead of the files at these URL paths (the browser tests' fault injection). */
+  readonly overrides?: ReadonlyMap<string, string | Uint8Array>;
+}
+
+/** A server for `directory`. Not yet listening. */
+export function webBuildServer(directory: string, options: WebBuildServerOptions = {}): Server {
   const root = resolve(directory);
+  const overrides = options.overrides ?? new Map<string, string | Uint8Array>();
   const rules = options.headers === false ? [] : parseHeaders(readFileSync(join(root, "_headers"), "utf8"));
   return createServer((request, response) => {
     void (async () => {
@@ -79,11 +87,12 @@ export function webBuildServer(directory: string, options: {readonly headers?: b
         const within = relative(root, path);
         if (within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within) || within === "_headers")
           throw new Error("Invalid path");
-        const file = await stat(path);
-        if (!file.isFile()) throw new Error("Not a file");
+        const override = overrides.get(pathname);
+        const size = override === undefined ? await fileSize(path) : Buffer.byteLength(override);
         response.writeHead(200, {"Content-Type": types[extname(path).toLowerCase()] ?? "application/octet-stream",
-          ...headersFor(rules, pathname), "Content-Length": String(file.size)});
+          ...headersFor(rules, pathname), "Content-Length": String(size)});
         if (request.method === "HEAD") response.end();
+        else if (override !== undefined) response.end(override);
         else createReadStream(path).pipe(response);
       } catch {
         response.writeHead(404, {"Content-Type": "text/plain; charset=utf-8"});
@@ -91,6 +100,12 @@ export function webBuildServer(directory: string, options: {readonly headers?: b
       }
     })();
   });
+}
+
+async function fileSize(path: string): Promise<number> {
+  const file = await stat(path);
+  if (!file.isFile()) throw new Error("Not a file");
+  return file.size;
 }
 
 /** Starts serving on 127.0.0.1 (port 0: any free one); resolves with the address. */
