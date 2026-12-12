@@ -8,7 +8,8 @@
 // Carried by the WASM Preview (px_preview_control {"command": "debug",
 // "request": ...}, answered by a "debug" event {"scope": "story", ...}), the
 // native Preview Host (request {"type": "storyDebug", "request": ...}) and the
-// development Player of `prismatix run --dev` (DevSession op "debug").
+// development Player of `prismatix run --dev` (DevSession op "debug"; its op
+// "debugEvents" waits for the next events, so an editor need not poll).
 //
 // Breakpoints belong to the engine's debugger, not to one program: sent
 // before the story is loaded they are kept (`pending`), and after each apply

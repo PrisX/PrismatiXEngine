@@ -220,6 +220,33 @@ nlohmann::json DevSession::ApplyDebugRequests(const nlohmann::json& requests) {
     return responses;
 }
 
+void DevSession::WaitForDebugEvents(Request request, const std::uint64_t nowMs) {
+    std::uint64_t timeout = 25'000;
+    if (const auto given = request.body.find("timeoutMs"); given != request.body.end()) {
+        if (!given->is_number_unsigned() || given->get<std::uint64_t>() > 60'000) {
+            Fail(request, "PXPLAYER5042", "timeoutMs is a whole number of milliseconds up to 60000");
+            return;
+        }
+        timeout = given->get<std::uint64_t>();
+    }
+    if (m_debugWait) Reply(*m_debugWait, {{"events", nlohmann::json::array()}, {"replaced", true}});
+    m_debugWait = std::move(request);
+    m_debugWaitDeadline = nowMs + timeout;
+    ServeDebugWait(nowMs);
+}
+
+void DevSession::ServeDebugWait(const std::uint64_t nowMs) {
+    if (!m_debugWait) return;
+    nlohmann::json events = nlohmann::json::array();
+    if (m_storyDebugger)
+        for (auto& event : m_storyDebugger->TakeEvents()) events.push_back(std::move(event));
+    if (events.empty() && nowMs < m_debugWaitDeadline) return;
+    nlohmann::json result{{"events", std::move(events)}};
+    if (result["events"].empty()) result["timedOut"] = true;
+    Reply(*m_debugWait, std::move(result));
+    m_debugWait.reset();
+}
+
 void DevSession::Reply(const Request& request, nlohmann::json result) {
     if (!m_server) return;
     m_server->Send(request.connection,

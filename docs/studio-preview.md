@@ -230,7 +230,7 @@ every host the Studio talks to:
 | --- | --- | --- | --- |
 | WASM Preview | `px_preview_control` command `debug`, payload `{"request": {...}}` | `debug` event `{"kind": "storyDebug", "response": {...}}` | `debug` events `{"kind": "storyDebug", "event": {...}}` |
 | native Preview Host (`prismatix dev`) | request `{"type": "storyDebug", "request": {...}}` | response type `storyDebugResult`, `result` | `debug` events `{"scope": "storyDebug", "event": {...}}` |
-| development Player (`prismatix run --dev`, DevSession) | op `debug`, body `{"request": {...}}` | reply `{"response": {...}, "events": [...]}` | in the next reply's `events` (a `state` request asks) |
+| development Player (`prismatix run --dev`, DevSession) | op `debug`, body `{"request": {...}}` | reply `{"response": {...}, "events": [...]}` | op `debugEvents` (below), or the next `debug` reply's `events` |
 
 A shipped game has none of these channels (the development session only
 exists in a development Play package), so it cannot be debugged. A WASM
@@ -258,6 +258,27 @@ applied by the Player before its story's first line runs; with `--reuse`
 they go with the reload (whose answer carries their responses as `debug`).
 DevSession's `reload` op takes the same array as `"debug"`. With `--at`, a
 breakpoint on the line the game opens at stops it there.
+
+**Waiting for events in the development Player.** Its loopback channel
+answers requests; the op `debugEvents` (`{"timeoutMs": 25000}` by default,
+at most 60000) is answered as soon as the debugger has events
+(`{"events": [...]}`) or when the time is up (`{"events": [], "timedOut":
+true}`), so an editor keeps one waiting instead of asking every few hundred
+milliseconds:
+
+```js
+for (;;) {
+  const answer = await session.request("debugEvents", {timeoutMs: 25_000}, 30_000);
+  if (!answer.ok) break;              // the game closed
+  for (const event of answer.result.events) show(event);
+}
+```
+
+Requests sent meanwhile are answered first, so match answers by `id` (the
+CLI's `PlaySessionClient` does); a newer `debugEvents` answers the waiting
+one with no events (`replaced: true`). Each event is delivered once, in the
+first answer that goes out after it (a `debug` reply or `debugEvents`). The
+channel serves one client at a time.
 
 ### Requests
 

@@ -59,6 +59,7 @@ void PlayerApp::PumpDevSession() {
     }
     if (m_dev->KeepWarm() && m_dev->TakeCloseRequest() && !m_devHidden) SetDevWindowVisible(false);
     for (auto& request : m_dev->TakeRequests()) HandleDevRequest(std::move(request));
+    m_dev->ServeDebugWait(SDL_GetTicks());
 }
 
 void PlayerApp::HandleDevRequest(DevSession::Request request) {
@@ -97,6 +98,12 @@ void PlayerApp::HandleDevRequest(DevSession::Request request) {
         nlohmann::json events = nlohmann::json::array();
         for (auto& event : debugger.TakeEvents()) events.push_back(std::move(event));
         m_dev->Reply(request, {{"response", std::move(response)}, {"events", std::move(events)}});
+        return;
+    }
+    if (op == "debugEvents") {
+        // Waits for the debugger's next events (DevSession.h), so an editor
+        // need not ask again and again.
+        m_dev->WaitForDebugEvents(std::move(request), SDL_GetTicks());
         return;
     }
     if (op != "reload") {

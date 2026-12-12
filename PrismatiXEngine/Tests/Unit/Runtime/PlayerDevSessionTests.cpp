@@ -237,6 +237,37 @@ int main() {
         suite.Expect(replied, "the reply carries the request's id and result", answers);
     });
 
+    suite.Run("DebugEventsWaitsAndTimesOut", [&] {
+        std::string error;
+        const auto session = DevSession::Start(kToken, error);
+        suite.Require(session != nullptr, "the session starts", error);
+        Client client(session->Port());
+        suite.Require(client.Connected(), "a loopback client connects");
+        client.Send(nlohmann::json{{"id", 1}, {"op", "debugEvents"}, {"timeoutMs", 60'001}, {"token", kToken}}.dump());
+        client.Send(nlohmann::json{{"id", 2}, {"op", "debugEvents"}, {"timeoutMs", 5'000}, {"token", kToken}}.dump());
+        client.Send(nlohmann::json{{"id", 3}, {"op", "debugEvents"}, {"timeoutMs", 150}, {"token", kToken}}.dump());
+        auto requests = WaitForRequests(*session, 3);
+        suite.Require(requests.size() == 3, "three waits came through");
+        const std::uint64_t start = SDL_GetTicks();
+        for (auto& request : requests) session->WaitForDebugEvents(std::move(request), start);
+        std::vector<nlohmann::json> answers;
+        for (int index = 0; index < 2; ++index)
+            answers.push_back(nlohmann::json::parse(client.Line(*session).value_or("null"), nullptr, false));
+        suite.Expect(answers[0].value("id", 0) == 1 && answers[0]["error"].value("code", "") == "PXPLAYER5042",
+                     "a wait longer than a minute is refused", answers[0].dump());
+        suite.Expect(answers[1].value("id", 0) == 2 && answers[1]["result"].value("replaced", false) &&
+                         answers[1]["result"]["events"].empty(),
+                     "a newer wait answers the older one with no events", answers[1].dump());
+        // Nothing happens: the last wait is answered when its time is up.
+        session->ServeDebugWait(start + 100);
+        suite.Expect(!client.Line(*session, 200).has_value(), "not before its time");
+        session->ServeDebugWait(start + 150);
+        const auto timedOut = nlohmann::json::parse(client.Line(*session).value_or("null"), nullptr, false);
+        suite.Expect(timedOut.value("id", 0) == 3 && timedOut["result"].value("timedOut", false) &&
+                         timedOut["result"]["events"].empty(),
+                     "then with timedOut", timedOut.dump());
+    });
+
     suite.Run("BreakpointsFromTheStart", [&] {
         // PRISMATIX_DEV_DEBUG: debug requests applied before there is a game,
         // kept for the story (StoryDebuggerTests shows them binding to it).

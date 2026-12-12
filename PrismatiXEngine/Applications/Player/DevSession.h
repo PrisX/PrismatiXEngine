@@ -52,7 +52,18 @@
 //   show | hide           show and raise the window, or hide it
 //   debug {request}       the Story debugger (Engine/Session/StoryDebugger.h):
 //                         {"response": ..., "events": [...]}, the events
-//                         since the last debug request
+//                         not yet delivered
+//   debugEvents [timeoutMs]
+//                         waits for the debugger's next events (the story
+//                         stopped, ended, breakpoints bound to a reloaded
+//                         story) and answers {"events": [...]} as soon as
+//                         there are any, or {"events": [], "timedOut": true}
+//                         after timeoutMs (default 25000, at most 60000). The
+//                         one exception to "in order": requests sent while it
+//                         waits are answered first, so match answers by id.
+//                         A newer debugEvents answers the waiting one with no
+//                         events. Each event is delivered once, in whichever
+//                         answer (debug or debugEvents) goes out first.
 //   quit                  answer, then exit
 //
 // The debugger belongs to the session, not to one game: breakpoints and
@@ -109,12 +120,19 @@ public:
     [[nodiscard]] debug::StoryDebugger* StoryDebuggerIfAny() { return m_storyDebugger.get(); }
     // Applies debug requests (an array) in order; their responses.
     nlohmann::json ApplyDebugRequests(const nlohmann::json& requests);
+    // A debugEvents request: waits until `nowMs` passes `deadlineMs`.
+    void WaitForDebugEvents(Request request, std::uint64_t nowMs);
+    // Answers a waiting debugEvents when the debugger has events or its time
+    // is up. Called once per frame.
+    void ServeDebugWait(std::uint64_t nowMs);
 
 private:
     DevSession() = default;
     void WatchWindowClose();
 
     std::unique_ptr<debug::StoryDebugger> m_storyDebugger;
+    std::optional<Request> m_debugWait;
+    std::uint64_t m_debugWaitDeadline = 0;
     std::unique_ptr<LoopbackLineServer> m_server;
     std::string m_token;
     bool m_keepWarm = false;
