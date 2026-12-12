@@ -12,8 +12,7 @@ export const cliInformationCodes: ReadonlySet<string> = new Set([
   "PXCLI1253", "PXCLI1255", "PXCLI1261", "PXCLI1272", "PXCLI1274", "PXCLI1280", "PXCLI1292", "PXCLI1310",
   "PXCLI1311", "PXCLI1312", "PXCLI1313", "PXCLI1316", "PXCLI1317", "PXCLI1318", "PXCLI1319", "PXCLI1321",
   "PXCLI1322", "PXCLI1323", "PXCLI1505", "PXCLI1602", "PXCLI1603", "PXCLI1604", "PXCLI1611", "PXCLI1612",
-  "PXCLI1613", "PXCLI1615", "PXCLI1616", "PXCLI1820", "PXCLI1821", "PXCLI1822", "PXCLI1823", "PXCLI1830",
-  "PXCLI1831", "PXCLI1832",
+  "PXCLI1613", "PXCLI1615", "PXCLI1616", "PXCLI1820", "PXCLI1821", "PXCLI1822", "PXCLI1823",
 ]);
 
 export const cliDiagnosticHints: Readonly<Record<string, string>> = {
@@ -55,13 +54,6 @@ export const cliDiagnosticHints: Readonly<Record<string, string>> = {
   PXCLI1826: "Export with the released @prisx/prismatix-web-player, whose notices include the engine's licence",
   PXCLI1827: "Export again with prismatix publish web; keep Notices/ and the source archives in the folder",
   PXCLI1828: "Give a free port with --port, or 0 for any free one",
-  PXCLI1840: "Run the command again with --json and check the record before the failure",
-  PXCLI1841: "Install butler from https://itch.io/docs/butler/ and log in once with butler login, or pass --butler",
-  PXCLI1842: "Write --target user/game:channel, such as owen/my-novel:html5",
-  PXCLI1843: "Build it with prismatix pack --platform <platform>, or name the build with --from",
-  PXCLI1844: "Check the game exists on itch.io under that account, and read butler's messages",
-  PXCLI1845: "Run butler login once in a terminal, then publish again",
-  PXCLI1846: "Make the game smaller, or host the web version elsewhere and link it from itch.io",
   PXCLI1270: "Run prismatix add platform <platform> once in this project",
   PXCLI1271: "Choose an empty folder for --output",
   PXCLI1273: "Archive the game with --archive, or pack it on macOS or Linux, so the executable bit is kept",

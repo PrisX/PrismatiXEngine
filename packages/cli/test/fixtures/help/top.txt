@@ -30,7 +30,7 @@ Develop
 Ship
   release         Validate, build, pack and verify a release in one step
   pack            Package a game for desktop platforms, Android or the web
-  publish         Put the game online: a web version to host, or an upload to itch.io
+  publish         Build the web version to upload: checked and zipped for itch.io or any static host
   verify-package  Verify every archive and resource hash of a distribution
   plan-patch      Compare two distributions and report what a patch would carry
   create-overlay  Create an update.pdx or an optional pack for an installed distribution

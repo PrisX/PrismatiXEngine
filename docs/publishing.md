@@ -1,16 +1,15 @@
 # Publishing your game
 
-`prismatix publish` takes a finished project to something players can open:
-a web version you can put on itch.io or any website, and uploads to your
-itch.io page. PrismatiX Studio's Publish button runs the same commands.
+`prismatix publish web` takes a finished project to a web version you can
+put on itch.io or any website. PrismatiX Studio's Publish button runs the
+same command.
 
 ```bash
 pnpm exec prismatix publish web                               # dist/web and dist/<game id>-web.zip
 pnpm exec prismatix publish web --from dist/web --serve       # try the exact folder you will upload
-pnpm exec prismatix publish itch --target you/your-game:html5 # upload the web version with butler
 ```
 
-Nothing goes online until you run `publish itch` without `--dry-run`.
+Nothing goes online: you upload the `.zip` or the folder yourself, as below.
 
 ## The web version
 
@@ -101,38 +100,13 @@ and no file over 200 MB. `publish web` checks this (`hosts.itch` in its
 itch.io's player can be hosted elsewhere (below) and linked from its page, or
 offered there as a desktop download only.
 
-### Uploading with butler
+### Desktop builds
 
-`publish itch` uploads to an itch.io channel with butler, itch.io's own upload
-tool. It replaces the upload form, and only what changed goes up again.
-
-1. Install butler from <https://itch.io/docs/butler/installing.html> (or in
-   the itch app: Manage > butler) and log in once: `butler login` opens the
-   browser. PrismatiX never downloads butler and never sees your itch.io
-   login or API key: butler keeps it.
-2. Create the project on itch.io once (as above; for a desktop game choose
-   **Kind of project: Downloadable**).
-3. Upload:
-
-```bash
-pnpm exec prismatix publish itch --target you/your-game:html5 --dry-run   # what it would do
-pnpm exec prismatix publish itch --target you/your-game:html5
-pnpm exec prismatix pack --platform win32-x64 && pnpm exec prismatix publish itch --target you/your-game:windows
-```
-
-`--target` is your itch.io account, the game's address name (the part of
-`you.itch.io/your-game` after the slash) and a channel. The channel says what
-goes up, and itch.io tags the upload's platform from it: `html5` (or `web`)
-the web version, built as `publish web` builds it; `windows`, `mac` or
-`linux` a desktop build `pack` already wrote (`dist/<platform>`, or
-`dist/<project id>` for this computer). A suffix such as `windows-beta` is
-fine. With two builds for one channel (x64 and arm64), `--platform` picks
-one; push the other to a channel of its own. A Mac or Linux build packed on
-Windows goes up as a `.zip` that keeps its programs executable. butler is
-found with `--butler <file>`, `PRISMATIX_BUTLER`, or on `PATH`. The version
-itch.io shows is the project's `version` (`--userversion` to change it).
-After an html5 upload, tick **This file will be played in the browser** on
-the upload once.
+For a downloadable game choose **Kind of project: Downloadable**, then
+**Uploads > Upload files** for each build and tick its platform. Upload the
+archive `pack --archive` writes beside each platform folder (`.zip`, or
+`.tar.gz` for Linux): it keeps the game's programs executable, even for a
+Mac or Linux build packed on Windows.
 
 ## Other hosts
 
@@ -162,28 +136,17 @@ records (`event: "progress"`, with `code`, `phase`, `message`):
 | `web-check` | PXCLI1821 | `output`, `files`, `bytes`, `runtimeBytes`, `content` (`fonts`, `video`, `audio`, `images`, `other`: `bytes`, `share`), `itch`, `notices` |
 | `web-zip` | PXCLI1822 | `current`, `total`, `bytes` (bytes zipped), `done` |
 | `serve` | PXCLI1823 | `url`, `output`, `headers` |
-| `itch-archive` | PXCLI1830 | `archive`, `executables` |
-| `itch-plan` | PXCLI1830 | `itch`, `channel`, `kind`, `source`, `platform`, `files`, `bytes`, `userVersion`, `butler` (`found`, `path` or `checked` and `install`), `command`, `dryRun` |
-| `itch-upload` | PXCLI1831 | `current`, `total`, `bytes` (bytes uploaded), `progress` (0-1), `bytesPerSecond`, `etaSeconds`, `done` |
-| `itch-butler` | PXCLI1832 | `level`, `message` (butler's own) |
 
 Warnings (`severity: "warning"`, with `hint`): `PXCLI1824` fonts or movies
-dominate, `PXCLI1826` the engine's licence is missing from the notices,
-`PXCLI1841` (dry run) butler was not found.
+dominate, `PXCLI1825` too big for itch.io's HTML5 player, `PXCLI1826` the
+engine's licence is missing from the notices.
 
 The result of `publish web`: `output`, `zip`, `zipBytes`, `built`, `title`,
 `gameId`, `renderer`, `files`, `bytes`, `runtimeBytes`,
 `videoRenditionBytes`, `content`, `largestContent`, `largestFiles`,
 `notices` (`ok`, `files`, `missing`), `hosts` (`itch`: `ok`, `problems`;
-`staticHost`: `notes`) and `warnings`. The result of `publish itch`: the
-plan's fields, `dryRun` or `published`, and after an upload `build` and
-`page`.
+`staticHost`: `notes`) and `warnings`.
 
 Failures (exit code 1, a diagnostic on stderr): `PXCLI1260` the web build
-failed, `PXCLI1262` the Web Player is not installed, `PXCLI1825`/`PXCLI1846`
-too big for itch.io, `PXCLI1827` a notice is missing, `PXCLI1828` the port
-cannot be used, `PXCLI1840` anything else, `PXCLI1841` butler not found (the
-result's `butler.install` says how to get it), `PXCLI1842` a `--target` that
-is not `user/game:channel`, `PXCLI1843` no desktop build for the channel (or
-two), `PXCLI1844` butler failed (its last messages in `butlerMessages`),
-`PXCLI1845` butler is not logged in.
+failed, `PXCLI1262` the Web Player is not installed, `PXCLI1827` a notice is
+missing, `PXCLI1828` the port cannot be used.

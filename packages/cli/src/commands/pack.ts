@@ -250,7 +250,7 @@ export async function exportWebGame(options: Options, onProgress: (message: stri
       temporary = await mkdtemp(join(tmpdir(), "prismatix-web-"));
       const values = new Map(options.values);
       for (const name of ["target", "web-player", "web-renderer", "web-package", "ffmpeg", "project", "zip", "from",
-        "port", "serve", "butler", "userversion", "platform"]) values.delete(name);
+        "port", "serve"]) values.delete(name);
       values.set("output", join(temporary, "package"));
       const positional = options.positional[0] === undefined && options.values.has("project")
         ? [options.values.get("project")!] : [...options.positional];

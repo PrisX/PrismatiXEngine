@@ -60,8 +60,7 @@ click.
 
 To put it online, `prismatix publish web` builds the same folder, checks it
 for hosting (size, itch.io's limits, the notices it must carry) and zips it
-for upload, and `publish itch` uploads it with butler: see
-[Publishing your game](publishing.md). `prismatix publish web --from dist/web
+for upload: see [Publishing your game](publishing.md). `prismatix publish web --from dist/web
 --serve` serves the folder on `http://127.0.0.1:8080/` with the headers its
 `_headers` file asks for, as Cloudflare Pages does (`--no-headers`: as GitHub
 Pages and itch.io serve it). Press Play to enable audio.
