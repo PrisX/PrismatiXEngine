@@ -87,6 +87,7 @@ export const cliDiagnosticHints: Readonly<Record<string, string>> = {
   PXCLI1614: "Start the preview again; prismatix doctor checks the Player",
   PXCLI1700: "Fix the screen file at the place the message names",
   PXCLI1701: "Run prismatix ids <project> --sync to review the Story's identities",
+  PXCLI1702: "If the lines were written anew, run prismatix ids --sync --write --accept-removals",
   PXCLI1720: "Check the paths given to prismatix format",
   PXCLI1801: "Check the folder given with --artifact: it is a built game",
   PXCLI1901: "prismatix import <renpy|kag|artemis|screenplay> <source folder> <project folder>",

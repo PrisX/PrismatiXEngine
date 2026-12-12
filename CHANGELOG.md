@@ -72,7 +72,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - Stable save identities: every executable line keeps an ID in
   `.pxids.json`, so saves survive edits, reordered options and moved blocks
   (`prismatix ids --sync`). Formatting, line endings and a BOM never change
-  an ID.
+  an ID. A Story replaced as a whole gets new IDs with `ids --sync --write
+  --accept-removals` (lines that read as before keep theirs); only the Story
+  and its sidecar decide, never what `.prismatix` keeps.
 - Every diagnostic has a hint showing the line to write, including the
   common habits from Ren'Py and KAG; warnings catch input-method slips such
   as full-width brackets.

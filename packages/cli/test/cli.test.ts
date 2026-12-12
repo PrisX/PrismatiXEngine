@@ -1232,6 +1232,50 @@ test("ids --sync previews changes, backs up only sidecars, and preserves publish
   assert.equal(run(["validate", value.project]).status, 0);
 });
 
+test("a Story replaced as a whole gets new save IDs with --accept-removals; nothing under .prismatix decides", async () => {
+  const value = await fixture();
+  const sourcePath = join(value.root, "Story", "main.pxstory");
+  const mapPath = `${sourcePath}.pxids.json`;
+  await write(sourcePath, "Hello.\nThe old opening.\n@Guide Welcome back.\n[end]\n");
+  assert.equal(run(["ids", value.project, "--write"]).status, 0);
+  // The project was opened: checked, built, played. Its caches and the last
+  // run's copy now hold the old Story and sidecar.
+  assert.equal(run(["validate", value.project]).status, 0);
+  const staleStory = await readFile(sourcePath, "utf8");
+  const staleMap = await readFile(mapPath, "utf8");
+  await write(join(value.root, ".prismatix", "run-artifact", "Story", "main.pxstory"), staleStory);
+  await write(join(value.root, ".prismatix", "run-artifact", "Story", "main.pxstory.pxids.json"), staleMap);
+  // The whole Story is replaced: one line reads as before, the rest is new
+  // and of another length.
+  const replaced = "; @prismatix-ids\nHello.\nA new story starts here.\nIt has more lines.\n" +
+    "[choice]\n- Go on\n  It goes on.\n- Stop\n[endchoice]\nThe end.\n[end]\n";
+  await write(sourcePath, replaced);
+  const preview = run(["ids", value.project, "--sync"]);
+  assert.equal(preview.status, 1);
+  assert.match(preview.stderr, /PXSTORY141[3-6]/u);
+  assert.match(preview.stderr, /PXCLI1702/u);
+  assert.match(preview.stderr, /--accept-removals/u);
+  assert.equal(await readFile(mapPath, "utf8"), staleMap, "a dry run writes nothing");
+  const refused = run(["ids", value.project, "--sync", "--write"]);
+  assert.equal(refused.status, 1, "without accepting removals nothing is written");
+  assert.equal(await readFile(mapPath, "utf8"), staleMap);
+  const written = run(["ids", value.project, "--sync", "--write", "--accept-removals"]);
+  assert.equal(written.status, 0, written.stdout + written.stderr);
+  const report = JSON.parse(written.stdout) as {preserved: number; added: number;
+    removedOperations: Array<{kind: string}>};
+  assert.ok(report.preserved >= 1, "a line that reads as before keeps its save ID");
+  assert.ok(report.added >= 6 && report.removedOperations.length >= 2, written.stdout);
+  const map = JSON.parse(await readFile(mapPath, "utf8")) as {entries: unknown[]};
+  assert.equal(map.entries.length, report.preserved + report.added);
+  assert.equal(run(["ids", value.project, "--sync", "--check"]).status, 0);
+  assert.equal(run(["ids", value.project, "--check"]).status, 0);
+  const strict = run(["validate", value.project, "--strict-ids"]);
+  assert.equal(strict.status, 0, strict.stdout + strict.stderr);
+  // The stale copies stay as they were and change nothing.
+  assert.equal(await readFile(join(value.root, ".prismatix", "run-artifact", "Story", "main.pxstory"), "utf8"), staleStory);
+  await rm(value.root, {recursive: true, force: true});
+});
+
 test("validate and build use the same canonical project compiler", async () => {
   const value = await fixture();
   const validated = run(["validate", value.project]);

@@ -300,6 +300,17 @@ were removed, the write is refused until you review their effect on old saves;
 then pass `--sync --write --accept-removals` to acknowledge those removals.
 This flag does not migrate saves or prove compatibility.
 
+Lines rewritten in the same place where others were added or removed (a
+Story replaced as a whole, or rewritten from scratch) cannot be paired with
+their old lines, so `--sync` stops with `PXSTORY1414` (or `1413`, `1415`,
+`1416`) and says how many save IDs it could drop and how many lines it would
+give new ones (`PXCLI1702`). When the lines really were written anew,
+`--sync --write --accept-removals` does that: lines that still read as before
+keep their IDs, every other old ID is dropped (listed in `removedOperations`)
+and the new lines get new ones, the same IDs checks and playtests already
+used for them. Only the Story and its sidecar decide: nothing kept under
+`.prismatix` (caches, the last run's copy) is read.
+
 What `--sync` guarantees: a line keeps its save identity when it can be
 told which line it was. Options are matched as units, an option with its
 lines, within their choice (by the option's text and its lines, then by its

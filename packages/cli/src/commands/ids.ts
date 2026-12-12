@@ -61,6 +61,9 @@ export async function replaceTextWithBackup(path: string, text: string): Promise
   }
 }
 
+/** Ambiguities a renewed map resolves by giving the lines new save IDs. */
+const renewableIdentityCodes: ReadonlySet<string | undefined> = new Set(["PXSTORY1413", "PXSTORY1414", "PXSTORY1415", "PXSTORY1416"]);
+
 export async function syncExternalIdsCommand(collection: Awaited<ReturnType<typeof identitySources>>,
   options: Options): Promise<number> {
   const digest = (source: string) => createHash("sha256").update(source).digest("hex");
@@ -70,6 +73,7 @@ export async function syncExternalIdsCommand(collection: Awaited<ReturnType<type
     removedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["removedOperations"];
     movedOperations: ReturnType<typeof synchronizeStoryIdentityMap>["movedOperations"]}> = [];
   const diagnostics: AuthoringDiagnostic[] = [];
+  const acceptRemovals = options.flags.has("write") && options.flags.has("accept-removals");
   for (const value of collection.sources) {
     const mapPath = `${value.absolutePath}.pxids.json`;
     if (!await regularFile(mapPath)) {
@@ -88,8 +92,24 @@ export async function syncExternalIdsCommand(collection: Awaited<ReturnType<type
         `${value.virtualPath}.pxids.json`, String(error)));
       continue;
     }
-    const synced = synchronizeStoryIdentityMap(value.source, map,
-      {path: value.virtualPath, mapPath: `${value.virtualPath}.pxids.json`});
+    const options = {path: value.virtualPath, mapPath: `${value.virtualPath}.pxids.json`};
+    let synced = synchronizeStoryIdentityMap(value.source, map, options);
+    // Lines rewritten while others were added or removed (a Story replaced
+    // as a whole, say) cannot be paired with their old save IDs. Accepting
+    // removals gives them new IDs, as checks and playtests already do (the
+    // renewed map), and drops the old ones: listed as removed below.
+    if (!synced.valid && synced.diagnostics.some((item) => renewableIdentityCodes.has(item.code))) {
+      const renewed = synchronizeStoryIdentityMap(value.source, map, {...options, renew: true});
+      if (renewed.valid && renewed.map !== undefined) {
+        if (acceptRemovals) synced = renewed;
+        else diagnostics.push({...diagnostic("PXCLI1702",
+          `${renewed.removedOperations.length} save ID${renewed.removedOperations.length === 1 ? "" : "s"} of ` +
+          `${value.virtualPath} can be dropped and ${renewed.addedOperations.length} line` +
+          `${renewed.addedOperations.length === 1 ? "" : "s"} given new ones`, value.virtualPath,
+          "If these lines were written anew (a Story replaced as a whole), run prismatix ids --sync --write " +
+          "--accept-removals: a save made on a dropped line resumes at the nearest earlier label"), severity: "warning"});
+      }
+    }
     if (!synced.valid || synced.map === undefined) {
       diagnostics.push(...synced.diagnostics);
       continue;
