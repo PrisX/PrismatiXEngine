@@ -893,7 +893,9 @@ export const storyLineOptions: readonly StoryLineOptionSchema[] = [
   {name: "expression", kind: {type: "expression"}, bare: true, description: "Shows the speaker with this expression."},
   {name: "position", kind: position, bare: true, description: "Shows the speaker at this position."},
   {name: "voice", kind: asset("voice"), description: "Plays this voice with the line."},
-  {name: "act", kind: enumeration(...storyActorActions), description: "Plays a character action with the line."},
+  {name: "act", kind: {type: "enum", values: [...storyActorActions], labels: Object.fromEntries(storyActorActions
+    .flatMap((action) => { const found = storyValueLabels[`act.preset.${action}`]; return found ? [[action, found]] : []; }))},
+  description: "Plays a character action with the line."},
   {name: "face", kind: {type: "expression"},
     description: "The face the message window shows for this line (none hides it)."},
   {name: "direction", kind: labelledEnumeration(["off", "關"]), labels: zh("自動演出"),

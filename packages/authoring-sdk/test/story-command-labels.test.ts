@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {storyCommandSchema} from "../src/index.js";
+import {storyActorActions, storyCommandSchema, storyLineOptions, storyTransitionStyles} from "../src/index.js";
+import type {StoryLabels} from "../src/index.js";
 
 const schema = storyCommandSchema();
 const command = (name: string) => {
@@ -41,6 +42,29 @@ test("the newest commands keep their own Traditional Chinese and gain the other 
     at.kind.labels["top-left"].ja !== undefined);
 });
 
+test("transition styles and character actions have labels in four languages", () => {
+  const four = (labels: StoryLabels | undefined, what: string) =>
+    assert.ok(labels?.["zh-TW"] && labels["zh-CN"] && labels.ja && labels.en, what);
+  for (const name of ["bg", "show", "hide", "face", "transition", "transition.default"]) {
+    const style = command(name).parameters.find((parameter) => parameter.name === "transition" || parameter.name === "style")!;
+    assert.ok(style.kind.type === "enum", name);
+    for (const value of storyTransitionStyles) four(style.kind.labels?.[value], `${name} ${value}`);
+  }
+  const transition = command("transition").parameters.find((parameter) => parameter.name === "style")!;
+  assert.ok(transition.kind.type === "enum");
+  assert.deepEqual(transition.kind.labels?.dissolve, {"zh-TW": "溶解", "zh-CN": "溶解", ja: "ディゾルブ", en: "Dissolve"});
+  assert.equal(transition.kind.labels?.fade?.["zh-TW"], "淡入淡出");
+  assert.equal(transition.kind.labels?.["slide-left"]?.["zh-TW"], "向左滑入");
+  const preset = command("act").parameters.find((parameter) => parameter.name === "preset")!;
+  assert.ok(preset.kind.type === "enum");
+  for (const action of storyActorActions) four(preset.kind.labels?.[action], `act ${action}`);
+  assert.deepEqual(preset.kind.labels?.nod, {"zh-TW": "點頭", "zh-CN": "点头", ja: "うなずく", en: "Nod"});
+  // A line's act= names the same actions the same way.
+  const line = storyLineOptions.find((option) => option.name === "act")!;
+  assert.ok(line.kind.type === "enum");
+  assert.deepEqual(line.kind.labels, preset.kind.labels);
+});
+
 test("values the Studio has no words for stay unlabelled, not invented", () => {
   const unlabelled = new Set<string>();
   for (const entry of schema.filter((item) => !item.hidden))
@@ -48,11 +72,6 @@ test("values the Studio has no words for stay unlabelled, not invented", () => {
       if (parameter.kind.type === "enum" || parameter.kind.type === "position")
         for (const value of parameter.kind.values)
           if (parameter.kind.labels?.[value] === undefined) unlabelled.add(value);
-  // Transition styles and [act] actions are written as they are.
-  const actions = ["hop", "jump", "startle", "yawn", "bow", "nod", "nods", "tremble", "shake-head", "sway", "float",
-    "wiggle", "dip", "lift", "nudge-right", "nudge-left", "bob", "waver", "stop", "hide"];
-  for (const value of unlabelled)
-    assert.ok(/^(dissolve|fade|pixellate|wipe|(slide|push|wipe)-(left|right|up|down)|disabled)$/u.test(value) ||
-      actions.includes(value), value);
-  assert.ok(!unlabelled.has("left") && !unlabelled.has("on") && !unlabelled.has("evening"));
+  // A choice's else= keeps its own words.
+  assert.deepEqual([...unlabelled].sort(), ["disabled", "hide"]);
 });

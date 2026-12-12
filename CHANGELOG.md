@@ -255,7 +255,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   prints back byte for byte, re-parses only the edited lines and edits one
   block or argument keeping the author's spelling.
 - Schemas and helpers for editors: `storyCommandSchema` (author macros
-  included), `storyTextTags`, `storyExpressionFunctions`,
+  included; every built-in command, argument and value, transition styles
+  and `[act]` actions included, labelled in zh-TW, zh-CN, ja and en), `storyTextTags`, `storyExpressionFunctions`,
   `storyIndentationAfter`, `storyLineWith`, `diagnosticHints`, stage layout
   (`arrangeStoryStage`), `readAudioLoopPoints` and
   `synchronizeStoryIdentityMap`.

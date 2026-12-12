@@ -64,7 +64,9 @@ test("value kinds use the engine's names", () => {
   const native = [...easing.slice(easing.indexOf("inline float Ease(")).matchAll(/name == "([A-Za-z]+)"\) return/gu)]
     .map((match) => match[1]);
   assert.deepEqual([...storyEaseNames], native);
-  assert.deepEqual(parameter("act", "preset").kind, {type: "enum", values: [...storyActorActions]});
+  const preset = parameter("act", "preset").kind;
+  assert.ok(preset.type === "enum");
+  assert.deepEqual(preset.values, [...storyActorActions]);
   for (const item of schema) for (const value of item.parameters) {
     if (value.kind.type === "asset") assert.ok(storyAssetCategories.includes(value.kind.category));
     if (value.kind.type === "ease") assert.ok(storyEaseNames.every((name) => (value.kind as {values: readonly string[]}).values.includes(name)));
