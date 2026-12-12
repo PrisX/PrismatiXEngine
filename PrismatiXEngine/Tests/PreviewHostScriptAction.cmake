@@ -27,6 +27,10 @@ execute_process(
     OUTPUT_VARIABLE OUTPUT
     ERROR_VARIABLE ERRORS
     RESULT_VARIABLE RESULT
+    # The Preview Host writes UTF-8 JSON; without this CMake decodes it in
+    # the console's code page (950 on a Traditional Chinese Windows) and
+    # cannot parse a line that holds a non-ASCII glyph.
+    ENCODING UTF-8
     TIMEOUT 20
 )
 if(NOT RESULT EQUAL 0)
