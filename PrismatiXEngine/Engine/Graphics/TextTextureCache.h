@@ -51,7 +51,11 @@ struct TextCacheKeyHash {
 // during the current frame is never evicted (callers hold its value until
 // the frame is drawn), so the bound may be exceeded for one frame that
 // draws more text than the budget.
-template <typename Value>
+//
+// The index's keys view strings owned by the entries, so the index must
+// never outlive (or be cleared after) the entries it points into: some
+// standard libraries hash every key again while clearing a sparse table.
+template <typename Value, typename Hash = TextCacheKeyHash>
 class TextTextureCache {
 public:
     using Destroy = std::function<void(Value&)>;
@@ -107,10 +111,11 @@ public:
     [[nodiscard]] std::uint64_t Evictions() const { return m_evictions; }
 
     void Clear() {
+        // The index first, while the strings its keys view are still alive.
+        m_index.clear();
         for (auto& entry : m_entries)
             if (m_destroy) m_destroy(entry.value);
         m_entries.clear();
-        m_index.clear();
         m_bytes = 0;
     }
 
@@ -145,7 +150,7 @@ private:
     std::size_t m_budget;
     Destroy m_destroy;
     std::list<Entry> m_entries;
-    std::unordered_map<TextCacheKey, Node, TextCacheKeyHash> m_index;
+    std::unordered_map<TextCacheKey, Node, Hash> m_index;
     std::size_t m_bytes = 0;
     std::uint64_t m_evictions = 0;
 };

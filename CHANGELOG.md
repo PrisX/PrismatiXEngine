@@ -198,7 +198,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 ### Localisation
 
 - Translated Stories per locale; switching language at any time rebuilds the
-  message on screen and keeps the place, also inside subroutines.
+  message on screen and keeps the place, also inside subroutines, with the
+  stock HUD or a screen of the project's own (the text cache is emptied
+  without reading the keys of freed entries, which crashed the Player).
 - The Player's own notices and stock labels in English, Traditional and
   Simplified Chinese and Japanese, chosen by the locale as CLDR does; a
   locale's own strings win.

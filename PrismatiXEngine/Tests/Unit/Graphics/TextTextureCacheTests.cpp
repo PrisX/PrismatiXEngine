@@ -2,6 +2,7 @@
 #include "Tests/TestSupport/TestHarness.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -11,6 +12,34 @@ using px::graphics::TextTextureCache;
 
 struct Fake {
     int id = 0;
+};
+
+// A value that counts how many cached values are alive, and a hash that
+// notes being asked about a key once none is: the keys view strings in the
+// entries that hold these values, so such a hash reads freed memory.
+int g_liveValues = 0;
+bool g_hashedDeadKey = false;
+
+struct Tracked {
+    bool live = false;
+    Tracked() = default;
+    explicit Tracked(bool) : live(true) { ++g_liveValues; }
+    Tracked(Tracked&& other) noexcept : live(std::exchange(other.live, false)) {}
+    Tracked& operator=(Tracked&& other) noexcept {
+        if (this != &other) {
+            if (live) --g_liveValues;
+            live = std::exchange(other.live, false);
+        }
+        return *this;
+    }
+    ~Tracked() { if (live) --g_liveValues; }
+};
+
+struct CheckingHash {
+    std::size_t operator()(const TextCacheKey& key) const noexcept {
+        if (g_liveValues == 0) g_hashedDeadKey = true;
+        return std::hash<int>{}(key.size);
+    }
 };
 
 TextCacheKey Key(const std::string& text, const int size = 24) {
@@ -78,6 +107,32 @@ int main() {
         cache.Clear();
         suite.Expect(cache.Size() == 0 && cache.Bytes() == 0 && destroyed.size() == 5,
                      "clear destroys every value");
+    });
+
+    // Switching language clears the cache. A sparse index (many entries
+    // trimmed to a few) is cleared key by key, hashing each key again; that
+    // must happen while the entries whose strings the keys view still exist
+    // (the Player crashed with heap corruption on a language switch).
+    suite.Run("clearing a sparse cache never reads the keys of freed entries", [&] {
+        g_hashedDeadKey = false;
+        {
+            TextTextureCache<Tracked, CheckingHash> cache(1u << 30, {});
+            for (int index = 0; index < 200; ++index)
+                (void)cache.Insert(TextCacheKey{.text = "a label long enough to live on the heap",
+                                                .font = "Fonts/Test.ttf", .size = index},
+                                   Tracked(true), 100, 1);
+            cache.SetBudget(200, 2);
+            suite.Expect(cache.Size() == 2 && g_liveValues == 2, "the budget trims to two entries");
+            cache.Clear();
+            suite.Expect(cache.Size() == 0 && g_liveValues == 0, "clear releases every value");
+            for (int index = 0; index < 200; ++index)
+                (void)cache.Insert(TextCacheKey{.text = "a label long enough to live on the heap",
+                                                .font = "Fonts/Test.ttf", .size = index},
+                                   Tracked(true), 100, 3);
+            cache.SetBudget(200, 4);
+        }
+        suite.Expect(g_liveValues == 0, "destroying the cache releases every value");
+        suite.Expect(!g_hashedDeadKey, "no key is hashed after the entries holding its strings are gone");
     });
 
     return suite.Finish();

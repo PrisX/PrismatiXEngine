@@ -522,6 +522,8 @@ sdk::PreviewApplyResult PreviewSession::Install(const sdk::PreviewApplyRequest& 
     if (!inPlace) {
         m_replaying = false;
         if (!m_runtime.StartPreparedRuntimeIr(program, request.sourcePath)) {
+            // The map's keys view this document's ids: emptied while they live.
+            m_operationBySource.clear();
             m_document = std::move(previousDocument);
             m_sourcePath = previousSourcePath;
             m_hasDocument = previousHasDocument;
@@ -617,7 +619,9 @@ bool PreviewSession::OperationIsSafe(const vn::Command& command, const bool seek
 }
 
 void PreviewSession::BuildOperationMap() {
-    m_operationBySource.clear();
+    // Clearing may hash the old keys again, which view the ids of the
+    // document in place when the map was built; replaced, not cleared.
+    decltype(m_operationBySource){}.swap(m_operationBySource);
     for (std::size_t index = 0; index < m_document.sourceIds.size();
          ++index) {
         m_operationBySource.try_emplace(
