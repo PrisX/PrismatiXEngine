@@ -259,7 +259,9 @@ story's first line stops before that line shows.
 applied by the Player before its story's first line runs; with `--reuse`
 they go with the reload (whose answer carries their responses as `debug`).
 DevSession's `reload` op takes the same array as `"debug"`. With `--at`, a
-breakpoint on the line the game opens at stops it there.
+breakpoint on the line the game opens at stops it there, also on a line that
+does not wait (`[bg]`, `[show]`, `[set]`: it has run, and the story stands
+before the next line).
 
 **Waiting for events in the development Player.** Its loopback channel
 answers requests; the op `debugEvents` (`{"timeoutMs": 25000}` by default,

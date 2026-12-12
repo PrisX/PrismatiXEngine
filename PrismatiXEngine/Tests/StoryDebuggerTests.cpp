@@ -396,6 +396,53 @@ void AuthorLabels() {
 
 }  // namespace
 
+// Opened at a line that does not wait ([local] here; [bg], [show] and [set]
+// alike), as the development Player's --at replays it: the replay runs that
+// line and stands paused before the next one. A breakpoint on the opened line
+// still stops the story, on that line; going on stops on the next line when
+// stepping, and runs it when continuing.
+void OpenedAtALineThatDoesNotWait() {
+    Game game({}, false);
+    game.Load(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH));
+    auto& vm = game.session.VM();
+    const auto& code = vm.CurrentProgram().code;
+    const auto lineOf = [&](const px::vn::Command& command) {
+        const auto* mapping = game.session.SourceMapping(command.operationId);
+        return mapping ? static_cast<int>(mapping->startLine) : 0;
+    };
+    int target = -1;
+    for (std::size_t index = 0; index < code.size() && target < 0; ++index)
+        if (code[index].type != "label" && lineOf(code[index]) == 27) target = static_cast<int>(index);
+    Check(target >= 0, "line 27 ([local]) has an operation");
+    px::debug::StoryDebugger debugger;
+    (void)debugger.Handle({{"command", "setBreakpoints"}, {"breakpoints", {{{"file", "Story/main.pxstory"}, {"line", 27}}}}});
+    (void)vm.RestartAt(0, /*run=*/false);
+    Check(vm.ReplayCompiledProgramAt(target) == px::vn::ProgramSeekStatus::Applied, "the replay reaches line 27");
+    Check(vm.State() == px::vn::VMState::Paused && vm.ProgramCounter() != target,
+          "the replay ran line 27 and stands before the next operation");
+    debugger.Attach(&game.session);
+    (void)debugger.TakeEvents();
+    Check(debugger.StopAtOpenedLine(target), "the breakpoint on the line opened at stops it");
+    game.Settle(&debugger);
+    Check(debugger.Paused(), "it stays stopped while frames run");
+    auto events = Events(debugger);
+    const Json* stop = Stopped(events);
+    Check(stop && (*stop)["reason"] == "breakpoint" && (*stop)["frames"][0]["line"] == 27 &&
+              (*stop)["frames"][0]["kind"] == "subroutine",
+          "stopped on line 27 in the subroutine: " + Json(events).dump());
+    // next: the line after it, before it runs (the say on line 28 is not shown yet).
+    Check(debugger.Handle({{"command", "next"}})["ok"] == true, "next");
+    game.Settle(&debugger);
+    events = Events(debugger);
+    stop = Stopped(events);
+    Check(stop && (*stop)["frames"][0]["line"] == 28, "next stops on line 28: " + Json(events).dump());
+    Check(game.session.Dialogue().State().fullText != "算一下。", "before line 28 shows");
+    Check(debugger.Handle({{"command", "continue"}})["ok"] == true, "it goes on");
+    game.Settle(&debugger);
+    Check(vm.State() == px::vn::VMState::WaitingClick && game.session.Dialogue().State().fullText == "算一下。",
+          "line 28 shows: " + game.session.Dialogue().State().fullText);
+}
+
 int main() {
     Contract();
     SaveInsideCommand();
@@ -403,6 +450,7 @@ int main() {
     PendingBreakpoints();
     AuthorLabels();
     OpenedAtABreakpoint();
+    OpenedAtALineThatDoesNotWait();
     SessionGoneFirst();
     if (failures == 0) std::cout << "Story debugger contract passed\n";
     return failures == 0 ? 0 : 1;

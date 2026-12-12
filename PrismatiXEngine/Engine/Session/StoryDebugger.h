@@ -69,8 +69,11 @@ public:
     [[nodiscard]] bool Attached() const { return m_session != nullptr; }
     // The story was just opened at a line (replayed up to it, without asking
     // the debugger): stops it there when a breakpoint is on that line, as if
-    // it had arrived there by playing. True when it stopped.
-    bool StopAtOpenedLine();
+    // it had arrived there by playing. `openedAt` is the operation it was
+    // opened at: a line that does not wait ([bg], [show], [set]) has run on
+    // the way to the next one, where the story stands paused, and still
+    // counts. True when it stopped.
+    bool StopAtOpenedLine(int openedAt = -1);
     StoryDebugger(const StoryDebugger&) = delete;
     StoryDebugger& operator=(const StoryDebugger&) = delete;
 

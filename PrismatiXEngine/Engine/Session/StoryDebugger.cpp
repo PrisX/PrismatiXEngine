@@ -463,25 +463,36 @@ std::optional<std::pair<int, std::size_t>> StoryDebugger::MatchBreakpoints(const
     return hit;
 }
 
-bool StoryDebugger::StopAtOpenedLine() {
+bool StoryDebugger::StopAtOpenedLine(const int openedAt) {
     if (!m_session || m_breakpoints.empty()) return false;
     BindIfProgramChanged();
     auto& vm = Session().VM();
-    // Paused at a line that does not wait ([bg]): it has not run yet.
-    // Otherwise the line has run and waits for the player (a say, a choice).
+    // Paused: the story stands before the operation at the program counter.
+    // The line opened at did not wait ([bg], [show], [set]) and ran on the way
+    // there, so it is asked about first, then the operation the story stands
+    // before. Otherwise the line has run and waits for the player (a say, a
+    // choice).
     const bool notRun = vm.State() == vn::VMState::Paused;
-    const int index = notRun ? vm.ProgramCounter() : vm.CurrentOperationIndex();
+    const int here = notRun ? vm.ProgramCounter() : vm.CurrentOperationIndex();
     const auto& program = vm.CurrentProgram();
-    if (index < 0 || index >= static_cast<int>(program.code.size())) return false;
-    const auto& command = program.code[static_cast<std::size_t>(index)];
-    if (command.type == "label") return false;
-    auto frames = Stack(index);
-    if (frames.empty()) return false;
-    m_lastHits.clear();
-    const auto hit = MatchBreakpoints(command, frames);
-    if (!hit || (!notRun && !vm.DebugPause())) return false;
-    StopAt("breakpoint", index, std::move(frames), hit->second, hit->first);
-    return true;
+    // A [call] opened at has entered its subroutine: the call's line is the
+    // outer frame of where the story stands, which the check below covers.
+    const std::size_t depth = vm.CallDepth();
+    const bool entered = depth > 0 && openedAt >= 0 && IndexOf(vm.CallOperationIdAt(depth - 1)) == openedAt;
+    for (const int index : {entered ? -1 : openedAt, here == openedAt ? -1 : here}) {
+        if (index < 0 || index >= static_cast<int>(program.code.size())) continue;
+        const auto& command = program.code[static_cast<std::size_t>(index)];
+        if (command.type == "label") continue;
+        auto frames = Stack(index);
+        if (frames.empty()) continue;
+        m_lastHits.clear();
+        const auto hit = MatchBreakpoints(command, frames);
+        if (!hit) continue;
+        if (!notRun && !vm.DebugPause()) return false;
+        StopAt("breakpoint", index, std::move(frames), hit->second, hit->first);
+        return true;
+    }
+    return false;
 }
 
 bool StoryDebugger::OnCommand(const int pc) {
@@ -637,7 +648,9 @@ Json StoryDebugger::Resume(const StepMode mode, const std::string& command) {
     m_stepFocus = stop.focus;
     m_stepIndex = stop.operationIndex;
     m_stop.reset();
-    vm.DebugContinue();
+    // Stopped on a line that already ran (opened at a line that does not
+    // wait): the operation the story stands before is asked about as it runs.
+    vm.DebugContinue(stop.operationIndex == vm.ProgramCounter());
     return Success(command, {{"running", !Paused()}});
 }
 

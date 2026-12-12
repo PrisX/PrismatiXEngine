@@ -359,7 +359,10 @@ public:
     void ClearBreakpoints() { m_breakpoints.clear(); }
     [[nodiscard]] const std::set<int>& Breakpoints() const { return m_breakpoints; }
     bool DebugPause();     // pause without discarding the current waiting/running state
-    void DebugContinue();  // resume past the current breakpoint
+    // Resumes past the current breakpoint. `skipCurrent` false: the command
+    // at the program counter is asked about again (its line has not been
+    // stopped on yet: a debugger stopped on the line before it, which ran).
+    void DebugContinue(bool skipCurrent = true);
     void DebugStep();      // execute exactly one command, then pause again
     [[nodiscard]] bool ManuallyPaused() const { return m_debugResumeState.has_value(); }
     // The Story debugger (Engine/Session/StoryDebugger.h): asked before each

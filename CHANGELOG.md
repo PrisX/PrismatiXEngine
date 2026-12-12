@@ -275,7 +275,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `breakpoints` event says when that changed them, and `state` lists every
   breakpoint as bound, pending or unbound with the reason, for an editor
   that connects late); `run --dev --debug <file>` sets them before the
-  first line runs, also for `--at` and `--reuse`.
+  first line runs, also for `--at` (a breakpoint on the line opened at
+  stops there, a line that does not wait such as `[bg]` or `[set]`
+  included) and `--reuse`.
 - Previews: the native Preview Host and the WASM Preview (which can draw to
   memory inside a Web Worker) share breakpoints, watches and checkpoints.
   Preview builds can use temporary IDs and stand-in pictures; pack and

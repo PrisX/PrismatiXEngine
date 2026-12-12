@@ -1387,7 +1387,7 @@ bool VM::DebugPause() {
     return true;
 }
 
-void VM::DebugContinue() {
+void VM::DebugContinue(const bool skipCurrent) {
     if (m_state != VMState::Paused) {
         return;
     }
@@ -1400,7 +1400,7 @@ void VM::DebugContinue() {
         }
         return;
     }
-    m_skipBreakOnce = true;
+    m_skipBreakOnce = skipCurrent;
     m_stepping = false;
     m_stepBudget = 0;
     Run();

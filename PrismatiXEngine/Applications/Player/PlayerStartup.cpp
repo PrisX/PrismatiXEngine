@@ -398,8 +398,9 @@ void PlayerApp::StartAtStoryPosition(const StoryStart& request) {
     vm.SetPassWaits(false);
     vm.SetFastForward(false);
     if (debugger) debugger->Attach(m_session.get());
-    // A breakpoint on the line opened at stops the story there.
-    const bool stopped = reached >= 0 && debugger && debugger->StopAtOpenedLine();
+    // A breakpoint on the line opened at stops the story there, also when
+    // that line does not wait ([bg], [show], [set]) and ran on the way.
+    const bool stopped = reached >= 0 && debugger && debugger->StopAtOpenedLine(target);
     if (pausedAtTarget && !stopped) vm.DebugContinue();
     if (committed && reached < 0) {
         // The last start is the scene's own first line: play from there.
