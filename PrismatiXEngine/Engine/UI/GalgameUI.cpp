@@ -213,6 +213,17 @@ void GalgameUI::SetBuiltinCanvas(const int width, const int height) {
     }
 }
 
+void GalgameUI::ResetTemplates(const int width, const int height) {
+    m_templates.clear();
+    for (auto& entry : CreateBuiltinUiPackage(width, height)) {
+        if (!ScreenFromId(entry.route)) continue;
+        Template value;
+        value.document = std::move(entry.document);
+        value.sourcePath = "BuiltinUI/" + std::string(entry.route) + ".pxui";
+        m_templates.emplace(std::string(entry.route), std::move(value));
+    }
+}
+
 GalgameUI::~GalgameUI() {
     for (const auto& sourceId : m_hostActionSourceIds)
         (void)m_context.Actions().Catalog().RemoveSource(

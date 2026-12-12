@@ -101,9 +101,11 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
         {"language", Variant("preview")},
         {"textScale", Variant(1.0)},
         {"highContrast", Variant(false)},
-        {"reducedMotion", Variant(false)},
+        {"reducedMotion", Variant(m_reducedMotion)},
         {"selfVoicing", Variant(false)},
         {"supportedLocales", Variant(VariantArray{})}});
+    m_settings = settings;
+    session.Stage().SetReducedMotion(m_reducedMotion);
     m_services.querySettings = [settings] {
         VariantObject copy;
         for (const auto& [name, value] : *settings) copy.emplace(name, value.Clone());
@@ -130,10 +132,12 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
         return true;
     };
     m_services.rollbackBacklog = [](std::uint64_t) { return false; };
-    m_services.updateSetting = [settings](const std::string_view name, const Variant& value) {
+    m_services.updateSetting = [this, settings](const std::string_view name, const Variant& value) {
         auto found = settings->find(std::string(name));
         if (found == settings->end()) return false;
         found->second = value.Clone();
+        if (const auto* reduced = value.TryGet<bool>(); reduced && name == "reducedMotion")
+            SetReducedMotion(*reduced);
         return true;
     };
     m_services.console = m_options.console;
@@ -334,6 +338,12 @@ void PreviewRuntime::AdvanceScripts(const float deltaSeconds) {
     });
 }
 
+void PreviewRuntime::SetReducedMotion(const bool reduced) {
+    m_reducedMotion = reduced;
+    if (m_settings) (*m_settings)["reducedMotion"] = Variant(reduced);
+    if (m_session) m_session->Stage().SetReducedMotion(reduced);
+}
+
 void PreviewRuntime::Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer) {
     if (m_scripts) m_scripts->RenderRetained(script::RenderPhase::BeforeStage);
     m_session->Stage().Render();
@@ -396,6 +406,8 @@ ui::DialoguePresentation DialogueView(const RuntimeSession& session,
     }
     view.effect = dialogue.effect;
     view.effectProgress = dialogue.effectProgress;
+    // The Player's reduced motion, as the session's Stage has it.
+    view.reducedMotion = session.Stage().ReducedMotion();
     // No click-wait mark once the Story has finished, as in the Player.
     view.waiting = dialogue.finished && !dialogue.fullText.empty() && choices.empty() &&
                    session.VM().State() != vn::VMState::Finished;

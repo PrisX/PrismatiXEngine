@@ -102,6 +102,12 @@ public:
     // The Stage and the HUD with the scripts' retained drawing around them.
     void Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer);
 
+    // The Player's reducedMotion setting, for this preview: automatic
+    // direction keeps still, dialogue effects and HUD slides are off, and
+    // scripts read it from their settings. Kept across applies.
+    void SetReducedMotion(bool reduced);
+    [[nodiscard]] bool ReducedMotion() const { return m_reducedMotion; }
+
 private:
     struct ScriptCheckpoint;
     std::optional<sdk::PreviewSafety> InspectOperationSafety(
@@ -117,11 +123,14 @@ private:
     std::unique_ptr<script::ScriptHost> m_scripts;
     std::unique_ptr<PreviewSession> m_preview;
     std::vector<script::DebugBreakpoint> m_scriptBreakpoints;
+    std::shared_ptr<VariantObject> m_settings;
+    bool m_reducedMotion = false;
 };
 
 [[nodiscard]] std::string_view VMStateName(vn::VMState state);
 [[nodiscard]] std::string_view PreviewSeverityName(sdk::PreviewDiagnosticSeverity severity);
-// The HUD's view of the dialogue, with the speaker's name style.
+// The HUD's view of the dialogue, with the speaker's name style; reduced
+// motion as the session's Stage has it.
 [[nodiscard]] ui::DialoguePresentation DialogueView(
     const RuntimeSession& session, const std::vector<std::string>& choices,
     const vn::GameCatalog* catalog = nullptr);

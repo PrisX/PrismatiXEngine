@@ -94,6 +94,18 @@ int WasmPreview::Control(const char* envelopeUtf8) {
             EmitPreviewDiagnostics(previewResult, "PXWASM-CHOICE-001");
             return 0;
         }
+    } else if (command == "setReducedMotion") {
+        // The Player's reducedMotion setting: automatic direction holds still,
+        // dialogue effects and HUD slides are off.
+        const auto value = payload.find("value");
+        if (value == payload.end() || !value->is_boolean()) {
+            EmitControlDiagnostic("PXWASM-SETTINGS-004",
+                                  "setReducedMotion takes {\"value\": true} or {\"value\": false}.");
+            return 0;
+        }
+        m_previewSettings.reducedMotion = value->get<bool>();
+        m_core.SetReducedMotion(value->get<bool>());
+        m_protocol.Emit("state", Json{{"status", "settings"}, {"reducedMotion", m_core.ReducedMotion()}}.dump());
     } else if (command == "setAudioLevels") {
         const auto levels = payload.find("levels");
         if (levels == payload.end() || !levels->is_object() ||

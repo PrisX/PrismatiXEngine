@@ -1,6 +1,7 @@
 // WasmPreview: construction, resizing, ticks, frame capture and the
 // compiled project's presentation (canvas, UI routes, strings and fonts).
 #include "Applications/PreviewWasm/WasmPreview.h"
+#include "Engine/Text/LanguageTag.h"
 #include "Engine/VN/Runtime/DirectionSettings.h"
 
 #if defined(__EMSCRIPTEN__)
@@ -261,6 +262,9 @@ WasmPreview::WasmPreview(const char* optionsUtf8) {
                               .code = "PXWASM-CHECKPOINT-SCRIPT-001",
                               .category = "Preview.Script",
                               .message = "Script checkpoint cannot be restored without the JavaScript host."}};
+    // The Player's reducedMotion setting, until the Studio or a screen's
+    // settings change it.
+    m_previewSettings.reducedMotion = options.value("reducedMotion", false);
     if (!m_core.Start(m_runtime, *m_session, std::move(scriptOptions))) {
         m_protocol.Emit(
             "crashed",
@@ -270,6 +274,7 @@ WasmPreview::WasmPreview(const char* optionsUtf8) {
                 .dump());
         return;
     }
+    m_core.SetReducedMotion(m_previewSettings.reducedMotion);
     m_ready = true;
     m_protocol.Emit("state",
                     Json{{"status", "ready"}, {"mode", "wasm"}}.dump());
@@ -384,12 +389,20 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
                             {"source", {{"documentId", documentId},
                                         {"path", std::move(path)}}}});
     };
+    // A screen an earlier apply previewed (uiScene) is not this project's:
+    // the stock screens and the project's routes start afresh each apply.
+    int canvasWidth = 1280;
+    int canvasHeight = 720;
     if (const auto resolution = project.find("resolution");
         resolution != project.end() && resolution->is_object()) {
         const int width = resolution->value("width", 0);
         const int height = resolution->value("height", 0);
-        if (width > 0 && height > 0) m_hud.SetBuiltinCanvas(width, height);
+        if (width > 0 && height > 0) {
+            canvasWidth = width;
+            canvasHeight = height;
+        }
     }
+    m_hud.ResetTemplates(canvasWidth, canvasHeight);
     // The project's automatic direction, as the Player reads it.
     if (const auto settings = project.find("settings"); settings != project.end() && m_session)
         if (const auto direction = px::vn::ReadProjectDirection(*settings))
@@ -407,24 +420,10 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
     }
     const std::string locale = project.value("defaultLocale", std::string{});
     if (!locale.empty()) {
-        const std::string path = "Content/Localization/" + locale + ".json";
-        const auto text = m_runtime.VFS().ReadText(path);
-        const Json document = text ? Json::parse(*text, nullptr, false) : Json{};
-        if (document.is_object() &&
-            document.value("format", std::string{}) == "PrismatiXLocale" &&
-            document.value("locale", std::string{}) == locale) {
-            presentation.locale = locale;
-            if (const auto strings = document.find("strings");
-                strings != document.end() && strings->is_object())
-                for (auto item = strings->begin(); item != strings->end(); ++item)
-                    if (item.value().is_string())
-                        presentation.strings.emplace(item.key(), item.value().get<std::string>());
-            if (const auto chain = document.find("fontChain");
-                chain != document.end() && chain->is_array())
-                for (const auto& font : *chain)
-                    if (font.is_string() && m_runtime.VFS().Exists(font.get<std::string>()))
-                        presentation.fonts.push_back(font.get<std::string>());
+        if (auto read = ReadProjectLocale(locale)) {
+            presentation = std::move(*read);
         } else {
+            const std::string path = "Content/Localization/" + locale + ".json";
             problem("PXWASM-LOCALE-001",
                     "The project's default locale is missing or invalid: " + path, path);
         }
@@ -433,6 +432,124 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
         m_protocol.Emit("diagnostics",
                         Json{{"diagnostics", std::move(problems)}}.dump());
     return presentation;
+}
+
+std::optional<WasmPreview::ProjectPresentation> WasmPreview::ReadProjectLocale(const std::string& locale) {
+    const std::string path = "Content/Localization/" + locale + ".json";
+    const auto text = m_runtime.VFS().ReadText(path);
+    const Json document = text ? Json::parse(*text, nullptr, false) : Json{};
+    if (!document.is_object() || document.value("format", std::string{}) != "PrismatiXLocale" ||
+        document.value("locale", std::string{}) != locale)
+        return std::nullopt;
+    ProjectPresentation presentation;
+    presentation.locale = locale;
+    if (const auto strings = document.find("strings"); strings != document.end() && strings->is_object())
+        for (auto item = strings->begin(); item != strings->end(); ++item)
+            if (item.value().is_string()) presentation.strings.emplace(item.key(), item.value().get<std::string>());
+    if (const auto chain = document.find("fontChain"); chain != document.end() && chain->is_array())
+        for (const auto& font : *chain)
+            if (font.is_string() && m_runtime.VFS().Exists(font.get<std::string>()))
+                presentation.fonts.push_back(font.get<std::string>());
+    return presentation;
+}
+
+void WasmPreview::ApplyUiLocale(const ProjectPresentation& presentation) {
+    const std::string& locale = presentation.locale;
+    m_previewSettings.language = locale;
+    m_previewSettings.languages = {locale};
+    m_previewSettings.languageNames = {px::language::DisplayName(locale)};
+    m_runtime.Renderer().SetTextLocale(locale, presentation.fonts);
+    // Locale and font chain changes invalidate the UI's text layouts.
+    m_hud.SetTextRenderer(&m_runtime.Renderer());
+    m_session->VM().SetCharacterLocale(locale);
+    m_session->VM().SetTextFilter(
+        [strings = presentation.strings](const std::string& id, const std::string& fallback) {
+            const auto found = strings.find(id);
+            return found == strings.end() ? fallback : found->second;
+        });
+    // As the Player: locale strings are UI data (a TSX textKey binds
+    // strings.<key>), and a project's ui.<key> replaces the stock wording.
+    std::set<std::string> published;
+    for (const auto& [key, text] : presentation.strings) {
+        const std::string path = "strings." + key;
+        if (m_uiStringPaths.contains(path)) (void)m_hud.UpdateUiData(path, px::Variant(text));
+        else (void)m_hud.DefineUiData(path, px::Variant(text));
+        published.insert(path);
+    }
+    for (const auto& path : m_uiStringPaths)
+        if (!published.contains(path)) (void)m_hud.UpdateUiData(path, px::Variant(std::string{}));
+    m_uiStringPaths.insert(published.begin(), published.end());
+    m_hud.SetStockTextLocale(locale, [&strings = presentation.strings](const std::string_view key) {
+        const auto found = strings.find("ui." + std::string(key));
+        return found == strings.end() ? std::string{} : found->second;
+    });
+}
+
+void WasmPreview::ApplyRequestedUiLocale(const std::string& uiLocaleJson, const std::string& documentId) {
+    const Json request = Json::parse(uiLocaleJson, nullptr, false);
+    const std::string locale = request.is_object() ? request.value("locale", std::string{}) : std::string{};
+    if (locale.empty()) return;
+    // Without a Story localization document: the project's own locale file
+    // for the tag when there is one, else the engine's stock text alone.
+    ProjectPresentation presentation;
+    if (auto project = ReadProjectLocale(locale)) {
+        presentation = std::move(*project);
+    } else if (!request.contains("strings")) {
+        m_protocol.Emit(
+            "diagnostics",
+            Json{{"diagnostics",
+                  Json::array({{{"severity", "info"},
+                                {"code", "PXWASM-LOCALE-002"},
+                                {"category", "Preview.Project"},
+                                {"message", "The project has no " + locale +
+                                                " strings: screens show the engine's own words in that language."},
+                                {"quickFix", "Add Content/Localization/" + locale +
+                                                 ".json (prismatix locale add " + locale + ") to translate the game."},
+                                {"source", {{"documentId", documentId},
+                                            {"path", "Content/Localization/" + locale + ".json"}}}}})}}
+                .dump());
+    }
+    presentation.locale = locale;
+    if (const auto strings = request.find("strings"); strings != request.end() && strings->is_object())
+        for (auto item = strings->begin(); item != strings->end(); ++item)
+            if (item.value().is_string()) presentation.strings[item.key()] = item.value().get<std::string>();
+    if (const auto fonts = request.find("fonts"); fonts != request.end() && fonts->is_array()) {
+        presentation.fonts.clear();
+        for (const auto& font : *fonts)
+            if (font.is_string() && m_runtime.VFS().Exists(font.get<std::string>()))
+                presentation.fonts.push_back(font.get<std::string>());
+    }
+    ApplyUiLocale(presentation);
+}
+
+std::vector<std::string> WasmPreview::ProjectPictures(const std::string& projectManifest,
+                                                     const px::vn::GameCatalog& catalog) {
+    const Json project = Json::parse(projectManifest, nullptr, false);
+    std::vector<std::string> backgrounds;
+    std::vector<std::string> others;
+    const auto lower = [](std::string text) {
+        for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    if (project.is_object() && project.contains("assets") && project["assets"].is_array())
+        for (const auto& asset : project["assets"]) {
+            if (!asset.is_object() || !asset.contains("source") || !asset["source"].is_string()) continue;
+            const std::string source = asset["source"].get<std::string>();
+            const std::string name = lower(source);
+            const bool picture = name.ends_with(".png") || name.ends_with(".jpg") || name.ends_with(".jpeg") ||
+                                 name.ends_with(".webp") || name.ends_with(".avif");
+            if (!picture || !m_runtime.VFS().Exists(source)) continue;
+            if (name.find("background") != std::string::npos || name.find("/bg/") != std::string::npos)
+                backgrounds.push_back(source);
+            else if (name.find("/cg") != std::string::npos || name.find("gallery") != std::string::npos)
+                others.push_back(source);
+        }
+    for (const auto& entry : catalog.Gallery())
+        if (!entry.image.empty() && m_runtime.VFS().Exists(entry.image)) others.push_back(entry.image);
+    backgrounds.insert(backgrounds.end(), others.begin(), others.end());
+    backgrounds.erase(std::unique(backgrounds.begin(), backgrounds.end()), backgrounds.end());
+    if (backgrounds.size() > 12) backgrounds.resize(12);
+    return backgrounds;
 }
 
 void WasmPreview::CaptureFrame() {

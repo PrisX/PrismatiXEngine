@@ -245,6 +245,18 @@ void PreviewHost::Handle(const Json& request) {
                                     { "ambience", applied.ambienceVolume } };
         Write(response);
     }
+    else if (*type == "setReducedMotion") {
+        // The Player's reducedMotion setting, kept across documents.
+        const auto value = request.find("value");
+        if (value == request.end() || !value->is_boolean()) {
+            Write(Error(request, "invalid-setting", "setReducedMotion takes \"value\": true or false"));
+            return;
+        }
+        m_core.SetReducedMotion(value->get<bool>());
+        Json response = Response(request, "reducedMotionSet");
+        response["reducedMotion"] = m_core.ReducedMotion();
+        Write(response);
+    }
     else if (*type == "play" || *type == "continue") {
         if (!m_session) {
             Write(Error(request, "runtime-not-loaded", "Load a document before controlling Preview"));

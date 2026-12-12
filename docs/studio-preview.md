@@ -62,9 +62,32 @@ same drive as the Emscripten SDK.
 The Studio finds the module of the project's engine: `PRISMATIX_PREVIEW_DIR`,
 then the engine checkout its CLI comes from (the build output above, then
 `out/package/wasm-preview`), then the engine bundled with the Studio. It uses one
-only if `preview-contract.json` has the protocol it speaks, the `memory` surface
-and the same `engineVersion` as the project's `@prisx/prismatix-cli`; otherwise it says
-which and keeps its own sketch.
+only if `preview-contract.json` passes `checkPreviewContract()` from
+`@prisx/prismatix-authoring-sdk`: the protocol and schema it speaks, the `memory`
+surface, and the [version rule](#version-rule) against the project's
+`@prisx/prismatix-cli`; otherwise it says which and keeps its own sketch.
+
+### Version rule
+
+| Preview | Project | Result |
+| --- | --- | --- |
+| same version | | drawn |
+| `0.1.0` | `0.1.0-rc.2`, `0.1.3` | drawn; `PXPREVIEW-VERSION-002` (info) names the older side |
+| `0.1.x` | `0.2.0` | refused: `PXPREVIEW-VERSION-001`, older side and what to update |
+| any | unreadable | drawn; `PXPREVIEW-VERSION-003` (warning) |
+
+The same major.minor line draws; protocol and schema revisions must match
+exactly. `previewCompatibility(previewVersion, projectVersion)` returns
+`{compatible, code, severity, older, message, fix}`; an apply carrying
+`projectEngineVersion` is checked the same way by the module, and a refused
+one is not applied. Both sides are tested against
+`Contracts/fixtures/preview-compatibility.json`. `preview-contract.json` says
+`compatibility.rule: "sameMajorMinor"` and its `engineLine`.
+
+A UI screen made for a newer engine may bind stock words this engine lacks
+(`stockText.<key>`) or a locale string the project lacks (`strings.<key>`):
+the control keeps its own text and `PXUI2124` (warning) names the key,
+instead of the screen failing.
 
 It compiles the game with `prismatix build --artifact-only`, writes the compiled
 files under `/project` in the module's file system, and drives it through the
@@ -103,3 +126,64 @@ compiled `Runtime/main.pxir` as it is: its binary form (format revision 2,
 [shipping.md](shipping.md#runtime-ir-format)) is several times smaller than
 JSON and parses faster; JSON text (revision 1) is still accepted. The
 envelope's own `runtimeIr` field stays JSON text.
+
+## One screen (Screens editor)
+
+An apply may show one UI screen with sample data instead of the story. Payload
+fields, all optional:
+
+| Field | Value |
+| --- | --- |
+| `uiScreen` | `title`, `hud`, `dialogue`, `choice`, `nvl`, `save`, `load`, `backlog`, `gallery`, `settings`, `licenses`, or a route in `uiEntryPoints` |
+| `uiScene` | the edited screen document; it replaces that screen (`dialogue`, `choice` and `nvl` are the `hud`). Without `uiScreen` it is the title, as before |
+| `uiSampleData` | sample data, below |
+| `uiLocale` | `"ja"` or `{"locale": "ja", "strings": {...}, "fonts": [...]}` |
+| `projectEngineVersion` | the project's CLI version, for the [version rule](#version-rule) |
+
+With `uiScreen` the story holds still behind the screen (on the sample's
+`background`, else the project's first background). The `state` event says
+`uiScreen`, `uiLocale`, `sampleDataVersion` and `previewEngineVersion`.
+Malformed fields are refused: `PXWASM-PROTOCOL-011` (uiScreen), `-012`
+(uiSampleData), `-013` (uiLocale), `-014` (projectEngineVersion).
+
+**UI language.** `uiLocale` needs no Story localization document: the
+project's `Content/Localization/<locale>.json` strings when it has them (as
+`strings.<key>` UI data, the Story's text and `ui.<key>` replacing stock
+words), the engine's stock words in that language, and the locale's font
+chain. `strings` and `fonts` given in the field win. Without project strings
+for the tag, `PXWASM-LOCALE-002` (info) says so. The project's default locale
+is applied the same way when no `uiLocale` is sent.
+
+**Sample data** (`Engine/Preview/UiSampleData.h`). Every section or field left
+out is a built-in sample in the UI language (English, Traditional or
+Simplified Chinese, Japanese), with the project's pictures:
+
+```json
+{"format": "PrismatiXUiSampleData", "version": 1, "locale": "ja",
+ "background": "Assets/Backgrounds/street.png",
+ "saves": {"page": 1, "pages": 5, "slots": [
+   {"slot": 0, "chapter": "第一章", "date": "2026-04-03T21:14", "comment": "…", "image": "Assets/…png"},
+   {"slot": 1, "empty": true}, {"auto": true, "date": "2026-04-03T21:20"}]},
+ "backlog": [{"speaker": "白音", "text": "…", "voice": true}, {"text": "…", "choice": true}],
+ "choices": {"options": ["駅まで走る", {"text": "…", "disabled": true, "reason": "…"}],
+             "timed": true, "timeLeft": 0.65, "seconds": 7},
+ "dialogue": {"speaker": "白音", "text": "…", "nvl": false, "nvlLines": [], "face": "…"},
+ "settings": {"master": 100, "bgm": 80, "se": 90, "voice": 100, "textSpeed": 30, "textScale": 1,
+              "skipReadOnly": true, "fullscreen": false, "highContrast": false, "reducedMotion": false,
+              "selfVoicing": false, "timedChoices": true, "language": "ja", "languages": ["ja", "en"]},
+ "gallery": [{"title": "…", "image": "…", "locked": false}]}
+```
+
+`date` is shown as the Player shows a save (`04/03 21:14`; `subtitle`
+replaces it); volumes are percent. Pictures must be in the build. Without a
+Studio `gallery` the project's gallery is shown, its later half locked.
+Problems never stop the screen: `PXPREVIEW-SAMPLE-001` (not sample data,
+error), `-002` (a newer `version`: known fields read), `-003` (a field of
+the wrong type, named in `source.property`), `-004` (a picture not in the
+project); the built-in sample is shown there.
+
+**Reduced motion** follows the Player's `reducedMotion` setting: the
+`reducedMotion` create option, the control command
+`{"command": "setReducedMotion", "value": true}` (native Preview: request
+`setReducedMotion`), or the settings screen's own toggle. It stills
+automatic direction, dialogue effects and HUD slides, and scripts read it.

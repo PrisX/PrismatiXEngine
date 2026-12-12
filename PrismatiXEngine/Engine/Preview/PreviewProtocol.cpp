@@ -1,9 +1,11 @@
 #include "Engine/Preview/PreviewProtocol.h"
 
+#include "Engine/Preview/PreviewCompatibility.h"
 #include "Engine/SDK/RuntimeIr.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <nlohmann/json.hpp>
 
 namespace px::preview {
@@ -195,6 +197,76 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
         }
         runtimeFilesJson = runtimeFiles->dump();
     }
+    // The Screens editor's fields (docs/studio-preview.md#one-screen).
+    std::string uiScreen;
+    if (const auto screen = payload->find("uiScreen"); screen != payload->end() && !screen->is_null()) {
+        const bool valid = screen->is_string() && !screen->get_ref<const std::string&>().empty() &&
+                           screen->get_ref<const std::string&>().size() <= 128 &&
+                           std::ranges::all_of(screen->get_ref<const std::string&>(), [](const unsigned char c) {
+                               return std::isalnum(c) || c == '.' || c == '_' || c == '-';
+                           });
+        if (!valid) {
+            EmitError("PXWASM-PROTOCOL-011",
+                      "Preview uiScreen must name a screen: title, hud, dialogue, choice, nvl, save, load, "
+                      "backlog, gallery, settings, licenses or a route of the project.",
+                      *requestId);
+            return result;
+        }
+        uiScreen = screen->get<std::string>();
+    }
+    std::string uiSampleDataJson;
+    if (const auto sample = payload->find("uiSampleData"); sample != payload->end() && !sample->is_null()) {
+        if (!sample->is_object()) {
+            EmitError("PXWASM-PROTOCOL-012",
+                      "Preview uiSampleData must be an object (format PrismatiXUiSampleData) or null.",
+                      *requestId);
+            return result;
+        }
+        uiSampleDataJson = sample->dump();
+    }
+    std::string uiLocaleJson;
+    if (const auto locale = payload->find("uiLocale"); locale != payload->end() && !locale->is_null()) {
+        const bool named = locale->is_string() && !locale->get_ref<const std::string&>().empty();
+        const bool described = locale->is_object() && locale->contains("locale") &&
+                               (*locale)["locale"].is_string() && !(*locale)["locale"].get_ref<const std::string&>().empty();
+        if (!named && !described) {
+            EmitError("PXWASM-PROTOCOL-013",
+                      "Preview uiLocale must be a language tag (\"ja\") or {\"locale\": \"ja\", \"strings\": {...}, "
+                      "\"fonts\": [...]}.",
+                      *requestId);
+            return result;
+        }
+        uiLocaleJson = named ? Json{{"locale", *locale}}.dump() : locale->dump();
+    }
+    std::string projectEngineVersion;
+    if (const auto version = payload->find("projectEngineVersion");
+        version != payload->end() && !version->is_null()) {
+        if (!version->is_string()) {
+            EmitError("PXWASM-PROTOCOL-014", "Preview projectEngineVersion must be the project's CLI version text.",
+                      *requestId);
+            return result;
+        }
+        projectEngineVersion = version->get<std::string>();
+        // Same major.minor draws; another line is refused saying which side
+        // is older and what to update.
+        const auto compatibility = CheckPreviewCompatibility(sdk::kEngineVersion, projectEngineVersion);
+        if (!compatibility.code.empty()) {
+            m_requestId = *requestId;
+            Emit("diagnostics",
+                 Json{{"diagnostics",
+                       Json::array({{{"severity", diag::ToString(compatibility.severity)},
+                                     {"code", compatibility.code},
+                                     {"category", "Preview.Version"},
+                                     {"message", compatibility.message},
+                                     {"quickFix", compatibility.fix},
+                                     {"details", Json{{"previewEngineVersion", sdk::kEngineVersion},
+                                                      {"projectEngineVersion", projectEngineVersion},
+                                                      {"older", OlderSideName(compatibility.older)}}
+                                                     .dump()}}})}}
+                     .dump());
+        }
+        if (!compatibility.compatible) return result;
+    }
 
     const auto requestedRevision = revision->get<std::uint64_t>();
     m_correlationSessionId = *sessionId;
@@ -272,7 +344,11 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
                                   std::move(uiComponentsJson),
                                   std::move(localizationJson),
                                   std::move(runtimeFilesJson), patch,
-                                  std::move(runtimeIrDocument)};
+                                  std::move(runtimeIrDocument),
+                                  std::move(uiScreen),
+                                  std::move(uiSampleDataJson),
+                                  std::move(uiLocaleJson),
+                                  std::move(projectEngineVersion)};
     Emit("state", Json{{"status", "applying"},
                        {"mode", "wasm"},
                        {"patch", patch}}

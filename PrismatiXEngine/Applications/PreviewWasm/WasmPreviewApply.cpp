@@ -178,22 +178,15 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
                 return found == entries.end() ? fallback
                                               : found->second.text;
             });
+    } else if (!request.uiLocaleJson.empty()) {
+        // A UI language without a Story localization document (the Screens
+        // editor): the project's strings for it, the engine's stock words in
+        // it and its font chain.
+        ApplyRequestedUiLocale(request.uiLocaleJson, request.documentId);
     } else if (!presentation.locale.empty()) {
         // Like the Player and the native Preview: the project's default
         // locale, its strings and its font chain.
-        m_previewSettings.language = presentation.locale;
-        m_previewSettings.languages = {presentation.locale};
-        m_previewSettings.languageNames = {px::language::DisplayName(presentation.locale)};
-        m_runtime.Renderer().SetTextLocale(presentation.locale,
-                                           presentation.fonts);
-        m_hud.SetStockTextLocale(presentation.locale);
-        m_session->VM().SetCharacterLocale(presentation.locale);
-        m_session->VM().SetTextFilter(
-            [strings = presentation.strings](const std::string& id,
-                                             const std::string& fallback) {
-                const auto found = strings.find(id);
-                return found == strings.end() ? fallback : found->second;
-            });
+        ApplyUiLocale(presentation);
     } else {
         m_session->VM().SetTextFilter({});
         m_previewSettings.language.clear();
@@ -286,6 +279,34 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
         return 0;
     }
     m_choices.clear();
+    // One screen (the Screens editor): which one, and the sample data it
+    // shows. Without uiScreen a uiScene is the title screen, as before.
+    const bool screenPreview = !request.uiScreen.empty();
+    const std::string screen = screenPreview ? request.uiScreen
+                                             : (uiPreviewRequested ? std::string("title") : std::string{});
+    m_uiScreen = screenPreview ? screen : std::string{};
+    m_sample.reset();
+    if (screenPreview) {
+        px::preview::UiSampleContext context;
+        context.locale = m_previewSettings.language.empty() ? std::string("en") : m_previewSettings.language;
+        context.pictures = ProjectPictures(*projectManifest, catalog);
+        context.exists = [this](const std::string_view path) { return m_runtime.VFS().Exists(std::string(path)); };
+        m_sample = px::preview::ReadUiSampleData(request.uiSampleDataJson, context);
+        if (m_sample->background.empty() && !context.pictures.empty())
+            m_sample->background = context.pictures.front();
+        if (!m_sample->diagnostics.empty()) {
+            Json diagnostics = Json::array();
+            for (const auto& diagnostic : m_sample->diagnostics)
+                diagnostics.push_back({{"severity", px::diag::ToString(diagnostic.severity)},
+                                       {"code", diagnostic.code},
+                                       {"category", diagnostic.category},
+                                       {"message", diagnostic.message},
+                                       {"quickFix", diagnostic.quickFix},
+                                       {"source", {{"documentId", request.documentId},
+                                                   {"property", diagnostic.source.property}}}});
+            m_protocol.Emit("diagnostics", Json{{"diagnostics", std::move(diagnostics)}}.dump());
+        }
+    }
     if (uiPreviewRequested) {
         std::unordered_map<std::string, std::string> uiAssets;
         const Json manifest = Json::parse(*projectManifest, nullptr, false);
@@ -323,10 +344,14 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
         const std::string uiSource =
             "memory://preview/ui/" +
             uiScene.value("id", std::string{"scene"}) + ".pxui";
-        const auto registered = m_hud.RegisterTemplate(
-            px::ui::GalgameUI::Screen::Title, request.uiSceneJson,
-            uiSource);
-        const auto shown = registered ? m_hud.ShowTitle() : registered;
+        // The screen it is: dialogue, choice and nvl are the HUD's.
+        const std::string route = screen == "dialogue" || screen == "choice" || screen == "nvl"
+                                      ? std::string("hud")
+                                      : screen;
+        const auto registered = m_hud.RegisterRouteTemplate(route, request.uiSceneJson, uiSource);
+        const auto shown = !registered ? registered
+                           : screenPreview ? PresentSampleScreen(screen)
+                                           : m_hud.ShowTitle();
         if (!shown) {
             Json diagnostics = Json::array();
             for (const auto& diagnostic : shown.Diagnostics()) {
@@ -347,6 +372,12 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
                             Json{{"diagnostics", diagnostics}}.dump());
             return 0;
         }
+    } else if (screenPreview) {
+        // A stock screen, or the project's own for that route.
+        if (const auto shown = PresentSampleScreen(screen); !shown) {
+            EmitStatusDiagnostics(shown, "PXWASM-UI-ROUTE-002");
+            return 0;
+        }
     } else {
         (void)m_hud.ShowHUD(CurrentDialogueView());
     }
@@ -354,8 +385,10 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
     m_catalog = catalog;
     m_projectManifestJson = *projectManifest;
     m_operationSourceIds = std::move(operationSourceIds);
-    m_uiPreviewActive = uiPreviewRequested;
-    m_paused = false;
+    m_uiPreviewActive = uiPreviewRequested || screenPreview;
+    // A screen with sample data holds still: the story underneath does not
+    // play on and change what is behind it.
+    m_paused = screenPreview;
     m_operationFocusOverride.reset();
     m_lastFocus.clear();
     m_lastVmState.clear();
@@ -379,13 +412,13 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
               localizationTable ? localizationTable->focusSourceId
                                 : std::string{}},
              {"uiSceneId",
-              m_uiPreviewActive
+              uiPreviewRequested
                   ? uiScene.value("id", std::string{})
                   : std::string{}},
              {"uiRevision",
-              m_uiPreviewActive ? uiScene.value("revision", 0ULL) : 0ULL},
+              uiPreviewRequested ? uiScene.value("revision", 0ULL) : 0ULL},
              {"uiNodeCount",
-              m_uiPreviewActive && uiScene.contains("nodes") &&
+              uiPreviewRequested && uiScene.contains("nodes") &&
                       uiScene["nodes"].is_array()
                   ? uiScene["nodes"].size()
                   : 0},
@@ -397,6 +430,10 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
               patch && !previewApply.inPlace
                   ? std::string(PreviewStatusName(previewApply.status))
                   : std::string{}},
+             {"uiScreen", m_uiScreen},
+             {"uiLocale", m_previewSettings.language},
+             {"sampleDataVersion", m_sample ? px::preview::kUiSampleDataVersion : 0},
+             {"previewEngineVersion", px::sdk::kEngineVersion},
              {"appliedRevision", request.revision}}
             .dump());
     (void)m_core.Preview()->Events();

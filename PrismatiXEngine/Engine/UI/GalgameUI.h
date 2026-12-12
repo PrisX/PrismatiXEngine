@@ -155,6 +155,9 @@ public:
     // Lays the stock screens out for the project's logical resolution.
     // Authored route templates are left untouched.
     void SetBuiltinCanvas(int width, int height);
+    // Every stock screen back to the engine's own and no authored routes, laid
+    // out for this canvas: a preview applies a project afresh.
+    void ResetTemplates(int width = 1280, int height = 720);
     [[nodiscard]] Result<std::vector<std::string>> RouteImageDependencies(
         std::string_view route) const;
     [[nodiscard]] std::vector<std::string> MountedImageDependencies() const {

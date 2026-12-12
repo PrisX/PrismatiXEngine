@@ -1,0 +1,242 @@
+// The Screens editor's preview contract: sample data for one UI screen
+// (Engine/Preview/UiSampleData) and the engine version rule between a preview
+// and a project (Engine/Preview/PreviewCompatibility), the latter against the
+// cases the authoring SDK is tested with (Contracts/fixtures/
+// preview-compatibility.json).
+#include "Engine/Preview/PreviewCompatibility.h"
+#include "Engine/Preview/UiSampleData.h"
+
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <nlohmann/json.hpp>
+#include <sstream>
+#include <string>
+
+namespace {
+
+using Json = nlohmann::json;
+int failures = 0;
+
+void Check(const bool condition, const std::string& message) {
+    if (condition) return;
+    std::cerr << "FAILED: " << message << '\n';
+    ++failures;
+}
+
+bool HasCode(const px::preview::UiSampleData& data, const std::string& code) {
+    for (const auto& diagnostic : data.diagnostics)
+        if (diagnostic.code == code) return true;
+    return false;
+}
+
+px::preview::UiSampleContext Context(std::string locale) {
+    px::preview::UiSampleContext context;
+    context.locale = std::move(locale);
+    context.pictures = {"Assets/Backgrounds/street.png", "Assets/Backgrounds/room.png"};
+    context.exists = [](const std::string_view path) { return path.starts_with("Assets/Backgrounds/"); };
+    return context;
+}
+
+void BuiltinSamples() {
+    using namespace px::preview;
+    const auto japanese = ReadUiSampleData({}, Context("ja-JP"));
+    Check(japanese.diagnostics.empty(), "no sample data is the built-in samples, without diagnostics");
+    Check(japanese.speaker == "白音" && japanese.text.find("終電") != std::string::npos,
+          "the built-in dialogue is written in the UI language");
+    Check(japanese.choices.size() == 3 && japanese.choices[2].disabled && !japanese.choices[2].reason.empty(),
+          "the built-in choice menu has a greyed-out option with its reason");
+    Check(japanese.choiceTimed, "the built-in choice menu is timed");
+
+    const auto load = SampleSaveItems(japanese, false);
+    const auto save = SampleSaveItems(japanese, true);
+    Check(load.size() == 7 && load.front().argument == "-1", "the load screen starts with the auto save");
+    Check(save.size() == 6, "the save screen has no auto save");
+    Check(!load[1].title.empty() && !load[1].image.empty() && load[1].subtitle == "  04/03 21:14",
+          "a built-in save has a chapter, a picture and the time as the Player writes it");
+    Check(!load[2].comment.empty(), "a built-in save has a comment");
+    Check(load.back().title.empty() && load.back().disabled, "an empty slot cannot be loaded");
+    Check(!save.back().disabled, "an empty slot can be saved to");
+
+    const auto entries = SampleBacklogEntries(japanese);
+    Check(entries.size() == 6 && entries[1].voice && entries[4].choice && entries[4].speaker == "▶ 選択肢",
+          "the built-in backlog has voiced lines and a choice in the Player's words");
+    const auto stock = SampleBacklogItems(japanese);
+    Check(stock[1].command == "backlog.voice" && stock[1].subtitle == "♪ ボイスを再生",
+          "a voiced backlog line replays its voice");
+    const auto gallery = SampleGalleryItems(japanese);
+    Check(gallery.size() == 6 && !gallery[0].image.empty() && gallery[5].disabled && gallery[5].image.empty() &&
+              gallery[5].title == "？？？",
+          "the built-in gallery has pictures and locked entries");
+
+    const auto english = ReadUiSampleData({}, Context("en"));
+    Check(english.speaker == "Shirone" && english.saves[1].chapter == "Chapter 1  Spring Rain",
+          "English samples for an English UI");
+    Check(ReadUiSampleData({}, Context("zh-CN")).choices[0].text == "跑向车站", "Simplified Chinese samples");
+
+    auto noPictures = Context("zh-TW");
+    noPictures.pictures.clear();
+    const auto plain = ReadUiSampleData({}, noPictures);
+    Check(SampleSaveItems(plain, false)[1].image.empty(), "without project pictures a save has none");
+
+    const auto view = SampleDialogue(japanese, true);
+    Check(view.choices.size() == 3 && view.choiceDisabled[2] && view.choiceTimed &&
+              view.choiceSecondsLeft == 7 && !view.waiting,
+          "the choice preview is the line with its options on a timer");
+    Check(SampleDialogue(japanese, false).waiting, "a line without choices waits for a click");
+}
+
+void StudioSamples() {
+    using namespace px::preview;
+    const Json document{
+        {"format", "PrismatiXUiSampleData"},
+        {"version", 1},
+        {"locale", "en"},
+        {"background", "Assets/Backgrounds/room.png"},
+        {"saves", {{"page", 2}, {"pages", 4},
+                   {"slots", Json::array({
+                       {{"slot", 6}, {"chapter", "Epilogue"}, {"date", "2026-12-24T23:59:30+09:00"},
+                        {"comment", "True ending"}, {"image", "Assets/Backgrounds/street.png"}},
+                       {{"slot", 7}, {"empty", true}},
+                       {{"slot", 8}, {"chapter", "Missing picture"}, {"image", "Assets/Nope.png"}},
+                       {{"auto", true}, {"date", "2026-12-24T23:00"}}})}}},
+        {"backlog", Json::array({{{"speaker", "Ayame Kurosawa-Fitzgerald"}, {"text", "A very long name."}, {"voice", true}},
+                                 {{"text", "Narration"}}})},
+        {"choices", {{"options", Json::array({"Yes", {{"text", "No"}, {"disabled", true}, {"reason", "Locked"}}})},
+                     {"timed", false}}},
+        {"dialogue", {{"speaker", "A"}, {"text", "Short."}}},
+        {"settings", {{"bgm", 50}, {"textSpeed", 60}, {"reducedMotion", true}, {"languages", Json::array({"ja", "en"})},
+                      {"language", "ja"}}},
+        {"gallery", Json::array({{{"title", "First"}, {"image", "Assets/Backgrounds/room.png"}},
+                                 {{"title", "Second"}, {"locked", true}}})}};
+    const auto data = ReadUiSampleData(document.dump(), Context("ja"));
+    Check(data.background == "Assets/Backgrounds/room.png", "the Studio's background is kept");
+    Check(data.savePage == 2 && data.savePages == 4, "the save page is kept");
+    const auto load = SampleSaveItems(data, false);
+    Check(load.size() == 4 && load[0].title == "Epilogue" && load[0].subtitle == "  12/24 23:59" &&
+              load[0].comment == "True ending" && !load[0].image.empty(),
+          "a Studio save slot keeps its chapter, date, comment and picture");
+    Check(load[1].title.empty() && load[1].disabled, "a Studio empty slot is empty");
+    Check(load[2].image.empty() && HasCode(data, "PXPREVIEW-SAMPLE-004"),
+          "a picture the project does not have is left out and reported");
+    Check(load[3].argument == "-1" && load[3].title == "12/24 23:00",
+          "an auto save without a chapter shows when it was made");
+    Check(SampleSaveItems(data, true).size() == 3, "the auto save is not on the save screen");
+    Check(data.backlog.size() == 2 && data.backlog[0].voice, "the Studio's backlog replaces the built-in one");
+    Check(data.choices.size() == 2 && data.choices[0].text == "Yes" && data.choices[1].disabled && !data.choiceTimed,
+          "options may be plain text or objects");
+    Check(data.speaker == "A" && data.text == "Short.", "the Studio's line is shown");
+    Check(data.settings.bgm == 64 && data.settings.textSpeedMs == 60 && data.settings.reducedMotion &&
+              data.settings.languages.size() == 2 && data.settings.languageNames[0] == "日本語" &&
+              data.settings.language == "ja",
+          "settings are read in percent and keep their languages");
+    Check(SampleGalleryItems(data).size() == 2 && SampleGalleryItems(data)[1].disabled, "the Studio's gallery");
+    Check(data.locale == "en" && data.nvlLines.front().text == "It had been raining since morning.",
+          "fields left out are the built-in samples in the sample data's locale");
+
+    // Partial sample data: only the dialogue; the rest is built in.
+    const auto partial = ReadUiSampleData(R"({"dialogue":{"speaker":"X"}})", Context("ja"));
+    Check(partial.diagnostics.empty() && partial.speaker == "X" && partial.text.find("終電") != std::string::npos &&
+              partial.saves.size() == 7,
+          "missing fields fall back to the built-in samples");
+
+    // Mistakes never stop the screen from drawing.
+    const auto wrong = ReadUiSampleData(R"({"format":"Other"})", Context("ja"));
+    Check(HasCode(wrong, "PXPREVIEW-SAMPLE-001") && wrong.saves.size() == 7, "another format is refused, samples stay");
+    Check(HasCode(ReadUiSampleData("[1,2]", Context("ja")), "PXPREVIEW-SAMPLE-001"), "a list is not sample data");
+    const auto newer = ReadUiSampleData(R"({"version":3,"dialogue":{"text":"T"},"future":{"x":1}})", Context("ja"));
+    Check(HasCode(newer, "PXPREVIEW-SAMPLE-002") && newer.text == "T",
+          "newer sample data is read as far as this preview knows it");
+    const auto mistyped = ReadUiSampleData(
+        R"({"saves":{"slots":"many"},"settings":{"bgm":"loud","textScale":9},"choices":{"options":[3]}})",
+        Context("ja"));
+    Check(HasCode(mistyped, "PXPREVIEW-SAMPLE-003") && mistyped.saves.size() == 7 &&
+              mistyped.settings.textScale == 2.0f && mistyped.choices.empty(),
+          "a mistyped field is reported and the rest is read");
+    bool namesField = false;
+    for (const auto& diagnostic : mistyped.diagnostics)
+        namesField = namesField || diagnostic.source.property == "settings.bgm";
+    Check(namesField, "a diagnostic names the field it is about");
+}
+
+// The samples on the engine's stock screens, as the preview shows them.
+void StockScreens() {
+    using namespace px::preview;
+    const auto data = ReadUiSampleData({}, Context("zh-TW"));
+    px::ui::GalgameUI ui;
+    ui.SetStockTextLocale("zh-TW");
+    Check(ui.ShowSaveLoad(false, SampleSaveItems(data, false)).IsOk(), "the stock load screen takes the samples");
+    const auto slots = ui.ReadUiData("saveLoad.slots");
+    const auto* list = slots ? slots.Value().AsArray() : nullptr;
+    Check(list && list->size() == 7, "every sample slot is on the load screen");
+    if (list && list->size() == 7) {
+        const auto field = [&](const std::size_t index, const char* name) {
+            const auto* object = (*list)[index].AsObject();
+            if (!object) return px::Variant();
+            const auto found = object->find(name);
+            return found != object->end() ? found->second.Clone() : px::Variant();
+        };
+        const auto titleValue = field(1, "title");
+        const auto imageValue = field(1, "image");
+        const auto occupiedValue = field(6, "occupied");
+        const auto* title = titleValue.TryGet<std::string>();
+        const auto* image = imageValue.TryGet<std::string>();
+        const auto* occupied = occupiedValue.TryGet<bool>();
+        Check(title && *title == "第一章　春雨" && image && !image->empty(), "a sample save shows its chapter and picture");
+        Check(occupied && !*occupied, "an empty sample slot is empty");
+    }
+    Check(ui.ShowBacklog(SampleBacklogEntries(data), SampleBacklogItems(data)).IsOk(),
+          "the stock backlog takes the samples");
+    const auto entries = ui.ReadUiData("backlog.entries");
+    Check(entries && entries.Value().AsArray() && entries.Value().AsArray()->size() == 6,
+          "the backlog publishes the sample lines");
+    Check(ui.ShowGallery(SampleGalleryItems(data)).IsOk(), "the stock gallery takes the samples");
+    Check(ui.ShowSettings(data.settings).IsOk(), "the stock settings screen takes the samples");
+    Check(ui.ShowHUD(SampleDialogue(data, true)).IsOk(), "the stock HUD takes the sample choices");
+    const auto timed = ui.ReadUiData("dialogue.choiceTimed");
+    const auto* isTimed = timed ? timed.Value().TryGet<bool>() : nullptr;
+    Check(isTimed && *isTimed, "the sample choice menu shows its timer");
+    const auto speaker = ui.ReadUiData("dialogue.speaker");
+    const auto* name = speaker ? speaker.Value().TryGet<std::string>() : nullptr;
+    Check(name && *name == "白音", "the sample line has its speaker");
+}
+
+void VersionRule() {
+    using namespace px::preview;
+    std::ifstream file(std::filesystem::path(PRISMATIX_REPOSITORY_DIR) / "Contracts" / "fixtures" /
+                       "preview-compatibility.json");
+    std::stringstream text;
+    text << file.rdbuf();
+    const Json fixture = Json::parse(text.str(), nullptr, false);
+    Check(fixture.is_object() && fixture["cases"].is_array() && !fixture["cases"].empty(), "the shared cases load");
+    if (!fixture.is_object()) return;
+    for (const auto& item : fixture["cases"]) {
+        const std::string preview = item["preview"];
+        const std::string project = item["project"];
+        const auto result = CheckPreviewCompatibility(preview, project);
+        const std::string name = preview + " / " + project;
+        Check(result.compatible == item["compatible"].get<bool>(), name + ": compatible");
+        Check(result.code == item["code"].get<std::string>(), name + ": code " + result.code);
+        Check(std::string(OlderSideName(result.older)) == item["older"].get<std::string>(), name + ": older side");
+        if (!result.code.empty())
+            Check(!result.message.empty() && !result.fix.empty(), name + ": says what is wrong and what to do");
+    }
+    const auto older = CheckPreviewCompatibility("0.1.0", "0.2.1");
+    Check(older.message.find("older than this project") != std::string::npos &&
+              older.fix.find("0.2") != std::string::npos,
+          "an older preview says to update the Studio to the project's line");
+    const auto oldProject = CheckPreviewCompatibility("0.2.0", "0.1.0-rc.2");
+    Check(oldProject.fix.find("0.2.x") != std::string::npos && oldProject.fix.find("0.1") != std::string::npos,
+          "an older project says to update its packages or use a matching Studio");
+}
+
+}  // namespace
+
+int main() {
+    BuiltinSamples();
+    StudioSamples();
+    StockScreens();
+    VersionRule();
+    if (failures == 0) std::cout << "UI sample data and preview version rule passed\n";
+    return failures == 0 ? 0 : 1;
+}

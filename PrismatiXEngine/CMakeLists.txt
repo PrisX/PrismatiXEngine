@@ -1174,6 +1174,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         LABELS "preview;wasm;localization;contract")
 
     prismatix_suite_add_test(PrismatiXPreviewContractTests
+        ID UiSamplePreview SOURCE Tests/UiSamplePreviewContractTests.cpp
+        NAME PrismatiX.Preview.UiSampleContract
+        LABELS "preview;wasm;ui;contract"
+        DEFINITIONS PRISMATIX_REPOSITORY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
+
+    prismatix_suite_add_test(PrismatiXPreviewContractTests
         ID ProgressionPreview SOURCE Tests/ProgressionPreviewContractTests.cpp
         NAME PrismatiX.Preview.ProgressionContract
         LABELS "preview;wasm;progression;contract")

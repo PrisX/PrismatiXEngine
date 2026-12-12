@@ -1,6 +1,7 @@
 #include "Engine/Preview/PreviewProtocol.h"
 
 #include <cassert>
+#include <cstdio>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -255,6 +256,77 @@ int main() {
         assert(inPayload.Accepted());
         assert(beside == RuntimeIr(4));
         assert(inPayload.request->runtimeIrDocument->committedRevision == 3);
+    }
+
+    // The Screens editor: which screen, its sample data, the UI language and
+    // the project's engine version.
+    {
+        const auto screenEnvelope = [](const Json& fields) {
+            Json envelope = Json::parse(Envelope("apply", 2, RuntimeIr(2)));
+            for (auto field = fields.begin(); field != fields.end(); ++field)
+                envelope["payload"][field.key()] = field.value();
+            return envelope.dump();
+        };
+        px::preview::PreviewProtocol screens;
+        const Json sample{{"format", "PrismatiXUiSampleData"}, {"version", 1},
+                          {"dialogue", {{"speaker", "A"}}}};
+        const auto accepted = screens.AcceptApply(
+            screenEnvelope({{"uiScreen", "save"}, {"uiSampleData", sample}, {"uiLocale", "ja"},
+                            {"projectEngineVersion", std::string(px::sdk::kEngineVersion)}}),
+            false);
+        assert(accepted.Accepted());
+        assert(accepted.request->uiScreen == "save");
+        assert(Json::parse(accepted.request->uiSampleDataJson) == sample);
+        assert(Json::parse(accepted.request->uiLocaleJson) == (Json{{"locale", "ja"}}));
+        assert(accepted.request->projectEngineVersion == px::sdk::kEngineVersion);
+        // The same version says nothing.
+        assert(!ContainsCode(Json::parse(screens.DrainEvents()), "PXPREVIEW-VERSION-002"));
+
+        const Json described{{"locale", "zh-TW"}, {"strings", {{"ui.title.start", "開始"}}},
+                             {"fonts", Json::array({"Content/Fonts/a.ttf"})}};
+        const auto withStrings = screens.AcceptApply(screenEnvelope({{"uiLocale", described}}), false);
+        assert(withStrings.Accepted() && Json::parse(withStrings.request->uiLocaleJson) == described);
+        assert(withStrings.request->uiScreen.empty() && withStrings.request->uiSampleDataJson.empty());
+        (void)screens.DrainEvents();
+
+        for (const auto& [fields, code] : std::initializer_list<std::pair<Json, const char*>>{
+                 {{{"uiScreen", "save screen"}}, "PXWASM-PROTOCOL-011"},
+                 {{{"uiScreen", 3}}, "PXWASM-PROTOCOL-011"},
+                 {{{"uiSampleData", "saves"}}, "PXWASM-PROTOCOL-012"},
+                 {{{"uiLocale", Json::object()}}, "PXWASM-PROTOCOL-013"},
+                 {{{"uiLocale", ""}}, "PXWASM-PROTOCOL-013"},
+                 {{{"projectEngineVersion", 1}}, "PXWASM-PROTOCOL-014"}}) {
+            assert(!screens.AcceptApply(screenEnvelope(fields), false).Accepted());
+            assert(ContainsCode(Json::parse(screens.DrainEvents()), code));
+        }
+
+        // Version rule: another major.minor is refused, saying which side
+        // is older; the same line with another patch or prerelease is shown.
+        const std::string engine(px::sdk::kEngineVersion);
+        const auto newer = screens.AcceptApply(screenEnvelope({{"projectEngineVersion", "99.0.0"}}), false);
+        assert(!newer.Accepted());
+        events = Json::parse(screens.DrainEvents());
+        assert(ContainsCode(events, "PXPREVIEW-VERSION-001"));
+        bool namesOlder = false;
+        for (const auto& event : events)
+            if (event.contains("diagnostics"))
+                for (const auto& diagnostic : event["diagnostics"])
+                    namesOlder = namesOlder ||
+                                 (diagnostic.value("code", std::string{}) == "PXPREVIEW-VERSION-001" &&
+                                  Json::parse(diagnostic.value("details", std::string("{}"))).value("older", "") ==
+                                      "preview" &&
+                                  !diagnostic.value("quickFix", std::string{}).empty());
+        assert(namesOlder);
+        const auto prerelease = screens.AcceptApply(
+            screenEnvelope({{"projectEngineVersion", engine.find('-') == std::string::npos
+                                                   ? engine + "-rc.1"
+                                                   : engine.substr(0, engine.find('-'))}}),
+            false);
+        const auto prereleaseEvents = Json::parse(screens.DrainEvents());
+        if (!ContainsCode(prereleaseEvents, "PXPREVIEW-VERSION-002"))
+            std::fprintf(stderr, "engine %s events %s\n", engine.c_str(), prereleaseEvents.dump().c_str());
+        assert(prerelease.Accepted());
+        assert(ContainsCode(prereleaseEvents, "PXPREVIEW-VERSION-002"));
     }
 
     return 0;

@@ -30,6 +30,15 @@ struct ApplyRequest {
     // runtimeIr as AcceptApply parsed and checked it, for the composition
     // to hand on (sdk::PreviewApplyRequest::runtimeIrDocument).
     std::shared_ptr<sdk::RuntimeIrDocument> runtimeIrDocument;
+    // Screens editor (docs/studio-preview.md): which screen uiScene is, or
+    // which stock screen to show without one; the sample data it shows; the
+    // UI language. Empty when not sent.
+    std::string uiScreen;
+    std::string uiSampleDataJson;
+    std::string uiLocaleJson;
+    // The project's engine version (its @prisx/prismatix-cli), checked with
+    // CheckPreviewCompatibility; empty when not sent.
+    std::string projectEngineVersion;
 };
 
 struct ApplyResult {

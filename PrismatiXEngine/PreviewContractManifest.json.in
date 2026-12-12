@@ -5,6 +5,14 @@
   "previewSessionRevision": @PRISMATIX_PREVIEW_SESSION_CONTRACT_REVISION@,
   "engineVersion": "@PRISMATIX_ENGINE_VERSION@",
   "engineCommit": "@PRISMATIX_ENGINE_COMMIT@",
+  "compatibility": {
+    "rule": "sameMajorMinor",
+    "engineLine": "@PRISMATIX_ENGINE_VERSION_MAJOR@.@PRISMATIX_ENGINE_VERSION_MINOR@",
+    "check": "previewCompatibility() in @prisx/prismatix-authoring-sdk; an apply with projectEngineVersion is checked the same way"
+  },
+  "uiSampleDataVersion": 1,
+  "uiScreens": ["title", "hud", "dialogue", "choice", "nvl", "save", "load", "backlog", "gallery", "settings", "licenses"],
+  "controls": ["setReducedMotion"],
   "runtimeCoreCommit": "@PRISMATIX_ENGINE_COMMIT@",
   "emscriptenVersion": "@EMSCRIPTEN_VERSION@",
   "moduleFactory": "createPrismatiXPreview",

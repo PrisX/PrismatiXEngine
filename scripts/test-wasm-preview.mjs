@@ -89,6 +89,20 @@ assert.equal(rejected.accepted, false);
 assert.ok(rejected.events.some((event) =>
   event.diagnostics?.some((diagnostic) => diagnostic.code === "PXWASM-PROTOCOL-003")));
 
+// The Screens editor's fields reach the module: a screen with sample data in a
+// UI language is accepted; another engine line is refused with the side that
+// is older (docs/studio-preview.md).
+const screen = structuredClone(envelope);
+Object.assign(screen.payload, {uiScreen: "save", uiLocale: "ja",
+  uiSampleData: {format: "PrismatiXUiSampleData", version: 1, dialogue: {speaker: "雪"}}});
+assert.equal(invoke({ kind: "protocol", envelope: screen }).accepted, true);
+const newer = structuredClone(envelope);
+newer.payload.projectEngineVersion = "99.0.0";
+const refused = invoke({ kind: "protocol", envelope: newer });
+assert.equal(refused.accepted, false);
+assert.ok(refused.events.some((event) => event.diagnostics?.some((diagnostic) =>
+  diagnostic.code === "PXPREVIEW-VERSION-001" && JSON.parse(diagnostic.details).older === "preview")));
+
 // The memory surface draws without a page: Node has no DOM, canvas or Web
 // Audio, as a Web Worker has none. A frame is RGBA at the requested size.
 const createSession = module.cwrap("px_preview_create", "number", ["string"]);

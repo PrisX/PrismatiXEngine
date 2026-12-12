@@ -9,6 +9,7 @@
 #include "Engine/Preview/LocalizationPreview.h"
 #include "Engine/Preview/ProgressionPreview.h"
 #include "Engine/Preview/PreviewRuntime.h"
+#include "Engine/Preview/UiSampleData.h"
 
 #include "Engine/Runtime.h"
 #include "Engine/SDK/RuntimeIr.h"
@@ -86,6 +87,25 @@ private:
     // font chain. A part that cannot be read is reported and left out.
     ProjectPresentation LoadProjectPresentation(
         const std::string& projectManifest, const std::string& documentId);
+    // A locale of the compiled project (Content/Localization/<locale>.json):
+    // its strings and the fonts of its chain that the build has. Nullopt
+    // when the project has no such locale.
+    std::optional<ProjectPresentation> ReadProjectLocale(const std::string& locale);
+    // The UI in `presentation.locale`, as the Player shows it: stock screen
+    // text (a project string ui.<key> replaces the engine's), project
+    // strings as strings.<key> UI data and the Story's text filter, the
+    // font chain and the characters' names.
+    void ApplyUiLocale(const ProjectPresentation& presentation);
+    // uiLocale of an apply: a tag, or {locale, strings?, fonts?}; strings and
+    // fonts left out come from the project's locale of that tag.
+    void ApplyRequestedUiLocale(const std::string& uiLocaleJson, const std::string& documentId);
+    // One screen with sample data (uiScreen): title, hud, dialogue, choice,
+    // nvl, save, load, backlog, gallery, settings, licenses or an authored
+    // route.
+    px::Status PresentSampleScreen(const std::string& screen);
+    // Project pictures the built-in samples may show (backgrounds, CGs).
+    std::vector<std::string> ProjectPictures(const std::string& projectManifest,
+                                             const px::vn::GameCatalog& catalog);
 
     // Copies the software renderer's window surface (what SDL presented)
     // into m_frame as RGBA bytes.
@@ -212,6 +232,12 @@ private:
     std::unordered_map<int, px::RuntimeSession::GameState> m_previewSaves;
     std::set<std::string> m_registeredRoutes;
     px::ui::SettingsPresentation m_previewSettings;
+    // The UI strings published as strings.<key> (so a new locale empties
+    // the keys it lacks).
+    std::set<std::string> m_uiStringPaths;
+    // A one-screen preview's screen and sample data (uiScreen).
+    std::string m_uiScreen;
+    std::optional<px::preview::UiSampleData> m_sample;
     bool m_runtimeFilesInstalled = false;
     bool m_memorySurface = false;
     std::vector<std::uint8_t> m_frame;

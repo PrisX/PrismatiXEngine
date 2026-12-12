@@ -1,0 +1,18 @@
+{
+  "description": "Which WASM Preview draws which project, by engine version (docs/studio-preview.md#version-rule). Both the native preview (Engine/Preview/PreviewCompatibility.cpp) and the authoring SDK (previewCompatibility) are tested against these cases.",
+  "cases": [
+    {"preview": "0.1.0", "project": "0.1.0", "compatible": true, "code": "", "older": "none"},
+    {"preview": "0.1.0", "project": "0.1.0-rc.2", "compatible": true, "code": "PXPREVIEW-VERSION-002", "older": "project"},
+    {"preview": "0.1.0-rc.2", "project": "0.1.0", "compatible": true, "code": "PXPREVIEW-VERSION-002", "older": "preview"},
+    {"preview": "0.1.0-rc.10", "project": "0.1.0-rc.2", "compatible": true, "code": "PXPREVIEW-VERSION-002", "older": "project"},
+    {"preview": "0.1.3", "project": "0.1.1", "compatible": true, "code": "PXPREVIEW-VERSION-002", "older": "project"},
+    {"preview": "0.1.0", "project": "0.1.0+build.7", "compatible": true, "code": "", "older": "none"},
+    {"preview": "0.1.4", "project": "0.2.0-rc.1", "compatible": false, "code": "PXPREVIEW-VERSION-001", "older": "preview"},
+    {"preview": "0.2.0", "project": "0.1.9", "compatible": false, "code": "PXPREVIEW-VERSION-001", "older": "project"},
+    {"preview": "1.0.0", "project": "0.9.0", "compatible": false, "code": "PXPREVIEW-VERSION-001", "older": "project"},
+    {"preview": "1.2.0", "project": "1.3.0", "compatible": false, "code": "PXPREVIEW-VERSION-001", "older": "preview"},
+    {"preview": "0.1.0", "project": "", "compatible": true, "code": "", "older": "none"},
+    {"preview": "0.1.0", "project": "latest", "compatible": true, "code": "PXPREVIEW-VERSION-003", "older": "none"},
+    {"preview": "@PRISMATIX_ENGINE_VERSION@", "project": "0.1.0", "compatible": true, "code": "PXPREVIEW-VERSION-003", "older": "none"}
+  ]
+}

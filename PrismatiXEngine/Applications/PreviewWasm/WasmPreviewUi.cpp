@@ -19,10 +19,58 @@ px::Status WasmPreview::EnsurePreviewRoute(const std::string_view route) {
     return registered;
 }
 
+px::Status WasmPreview::PresentSampleScreen(const std::string& screen) {
+    if (!m_sample) return UiFailure("PXWASM-UI-SAMPLE-001", "No screen preview is active.");
+    const auto& sample = *m_sample;
+    // Behind a HUD or an overlay: the sample's picture, still.
+    if (screen != "title" && !sample.background.empty() && m_runtime.VFS().Exists(sample.background))
+        m_session->Stage().SetBackground(sample.background, false);
+    const auto view = [&](const bool withChoices, const bool nvl) {
+        auto data = sample;
+        data.nvl = nvl || data.nvl;
+        auto presentation = px::preview::SampleDialogue(data, withChoices);
+        presentation.reducedMotion = m_core.ReducedMotion();
+        presentation.textScale = m_previewSettings.textScale;
+        return presentation;
+    };
+    if (screen == "title") return m_hud.ShowTitle();
+    if (screen == "hud" || screen == "dialogue") return m_hud.ShowHUD(view(false, false));
+    if (screen == "choice" || screen == "choices") return m_hud.ShowHUD(view(true, false));
+    if (screen == "nvl") return m_hud.ShowHUD(view(false, true));
+    if (screen == "save" || screen == "load")
+        return m_hud.ShowSaveLoad(screen == "save", PreviewSaveItems(screen == "save"));
+    if (screen == "backlog")
+        return m_hud.ShowBacklog(px::preview::SampleBacklogEntries(sample), PreviewBacklogItems());
+    if (screen == "gallery") return m_hud.ShowGallery(PreviewGalleryItems());
+    if (screen == "settings") {
+        // What the screen shows; the preview's own motion stays as set.
+        m_previewSettings = sample.settings;
+        if (m_previewSettings.language.empty()) m_previewSettings.language = sample.locale;
+        return m_hud.ShowSettings(m_previewSettings);
+    }
+    if (screen == "licenses")
+        return m_hud.ShowLicenses({{"license-1", "PrismatiX Engine — MIT License", "", "", false, "", ""},
+                                   {"license-2", "SDL 3 — zlib License", "", "", false, "", ""},
+                                   {"license-3", "FreeType — The FreeType Project License", "", "", false, "", ""},
+                                   {"license-4", "HarfBuzz — Old MIT License", "", "", false, "", ""},
+                                   {"license-5", "Noto Sans CJK — SIL Open Font License 1.1", "", "", false, "", ""}});
+    // An authored route of the project's.
+    if (const auto shown = m_hud.ShowRoute(screen); !shown)
+        return UiFailure("PXWASM-UI-ROUTE-002",
+                         "This project has no screen called " + screen + " to preview.",
+                         "uiScreen=" + screen,
+                         "Use title, hud, dialogue, choice, nvl, save, load, backlog, gallery, settings, licenses or "
+                         "a route listed in the project's uiEntryPoints.");
+    return px::Status::Ok();
+}
+
 px::Status WasmPreview::PresentPreviewScreen(const std::string_view requestedRoute) {
     const std::string route = requestedRoute == "saveload"
                                   ? "load"
                                   : std::string(requestedRoute);
+    if (m_sample && (route == "save" || route == "load" || route == "settings" || route == "backlog" ||
+                     route == "gallery"))
+        return PresentSampleScreen(route);
     if (route == "save")
         return m_hud.ShowSaveLoad(true, PreviewSaveItems(true));
     if (route == "load")
@@ -144,12 +192,13 @@ px::ui::DialoguePresentation WasmPreview::CurrentDialogueView() const {
     view.autoMode = m_autoMode;
     view.skipMode = m_skipMode;
     view.textScale = m_previewSettings.textScale;
-    view.reducedMotion = m_previewSettings.reducedMotion;
+    view.reducedMotion = m_core.ReducedMotion();
     return view;
 }
 
 std::vector<px::ui::GalgameItem> WasmPreview::PreviewSaveItems(
     const bool saveMode) const {
+    if (m_sample) return px::preview::SampleSaveItems(*m_sample, saveMode);
     std::vector<px::ui::GalgameItem> items;
     for (int slot = 0; slot < 6; ++slot) {
         const auto saved = m_previewSaves.find(slot);
@@ -173,6 +222,7 @@ std::vector<px::ui::GalgameItem> WasmPreview::PreviewSaveItems(
 }
 
 std::vector<px::ui::GalgameItem> WasmPreview::PreviewBacklogItems() const {
+    if (m_sample) return px::preview::SampleBacklogItems(*m_sample);
     std::vector<px::ui::GalgameItem> items;
     const auto& entries = m_session->Backlog().Entries();
     items.reserve(entries.size());
@@ -194,6 +244,22 @@ std::vector<px::ui::GalgameItem> WasmPreview::PreviewBacklogItems() const {
 }
 
 std::vector<px::ui::GalgameItem> WasmPreview::PreviewGalleryItems() const {
+    // A screen preview: the Studio's gallery, else the project's (its later
+    // half locked, to show both looks), else the built-in one.
+    if (m_sample) {
+        if (m_sample->galleryGiven || m_catalog.Gallery().empty())
+            return px::preview::SampleGalleryItems(*m_sample);
+        std::vector<px::ui::GalgameItem> items;
+        const auto& entries = m_catalog.Gallery();
+        for (std::size_t index = 0; index < entries.size(); ++index) {
+            const auto& entry = entries[index];
+            const bool locked = entries.size() > 1 && index >= (entries.size() + 1) / 2;
+            items.push_back({entry.id, locked ? std::string("？？？") : entry.title, "",
+                             locked ? std::string{} : (entry.thumbnail.empty() ? entry.image : entry.thumbnail),
+                             locked, "cg.view", entry.image});
+        }
+        return items;
+    }
     std::vector<px::ui::GalgameItem> items;
     items.reserve(m_catalog.Gallery().size());
     for (const auto& entry : m_catalog.Gallery()) {
@@ -407,8 +473,11 @@ px::Status WasmPreview::ExecuteUiAction(
             m_previewSettings.skipReadOnly = *value;
         else if (action == "set.highcontrast.value")
             m_previewSettings.highContrast = *value;
-        else
+        else {
+            // As in the Player: the setting moves the Stage and the HUD too.
             m_previewSettings.reducedMotion = *value;
+            m_core.SetReducedMotion(*value);
+        }
         return complete(px::Status::Ok());
     }
     if (action == "set.skipread.toggle") {
