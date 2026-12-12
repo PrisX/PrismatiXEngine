@@ -308,7 +308,10 @@ paused only (`PXDEBUG1101`).
 
 `reason` is `breakpoint`, `step` or `pause`. `frames` are innermost first;
 `kind` is `scene`, `subroutine` or `command` (your own command, with its
-name and the line of its body). `setVariable` sends `stopped` again, so the
+name and the line of its body). A scene or subroutine frame's `name` is the
+label the author wrote (`*價格` gives `價格`, also in a project build, which
+renames labels internally), or the scene's file name before its first
+label. `setVariable` sends `stopped` again, so the
 watches show the new value.
 
 Errors: `PXDEBUG1001` unknown command, `1002` malformed request, `1003`

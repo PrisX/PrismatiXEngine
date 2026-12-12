@@ -297,17 +297,48 @@ std::vector<StoryDebugger::Frame> StoryDebugger::Stack(const int operationIndex)
     return frames;
 }
 
-// Scene and subroutine names: the label a subroutine was called by, else the
-// nearest label above.
-void StoryDebugger::Name(std::vector<Frame>& frames) {
-    auto& vm = m_session.VM();
-    const auto& program = vm.CurrentProgram();
-    const auto labelName = [](std::string name) {
-        // A project build names labels <scene>:<label>; a label's target starts with @.
+namespace {
+
+enum class LabelKind : std::uint8_t { Authored, SceneStart, Internal };
+
+// What a label of the running program is to the author. A project build
+// renames every label (pxscene.label.<hash>) and keeps the authored spelling
+// as its "alias" ("*價格 個數=1" gives 價格, "*scene:label" gives label); the
+// start of each scene is pxscene.entry.<hash>; branches, loops and choices
+// have labels of the engine's own that no author wrote.
+std::pair<LabelKind, std::string> DescribeLabel(const vn::Command& label) {
+    const auto shortName = [](std::string name) {
+        if (const auto space = name.find_first_of(" \t"); space != std::string::npos) name.erase(space);
         if (const auto colon = name.rfind(':'); colon != std::string::npos) name.erase(0, colon + 1);
         if (name.starts_with('@')) name.erase(0, 1);
         return name;
     };
+    if (std::string alias = label.Get("alias"); !alias.empty()) return {LabelKind::Authored, shortName(alias)};
+    std::string name = label.Get("name");
+    if (name.starts_with('@')) name.erase(0, 1);
+    if (name.starts_with("pxscene.entry.")) return {LabelKind::SceneStart, {}};
+    for (const std::string_view prefix : {"pxscene.", "pxloop.", "pxchoice.", "pxfor.", "if-true-", "if-else-",
+                                          "if-end-"})
+        if (name.starts_with(prefix)) return {LabelKind::Internal, {}};
+    if (name == "document-end") return {LabelKind::Internal, {}};
+    return {LabelKind::Authored, shortName(name)};
+}
+
+// A scene's name when the story stands before its first label: its file's.
+std::string SceneName(const std::string& file) {
+    std::string name = file.substr(file.find_last_of("/\\") + 1);
+    if (const auto dot = name.rfind('.'); dot != std::string::npos && dot > 0) name.erase(dot);
+    return name;
+}
+
+}  // namespace
+
+// Scene and subroutine names as the author wrote them: the label a
+// subroutine was called by, else the nearest label above that the author
+// wrote, else the scene's file.
+void StoryDebugger::Name(std::vector<Frame>& frames) {
+    auto& vm = m_session.VM();
+    const auto& program = vm.CurrentProgram();
     for (auto& frame : frames) {
         if (frame.kind == "command" || !frame.name.empty()) continue;
         if (frame.kind == "subroutine" && frame.level > 0 && frame.level <= vm.CallDepth()) {
@@ -315,9 +346,13 @@ void StoryDebugger::Name(std::vector<Frame>& frames) {
             if (call >= 0) {
                 const auto& command = program.code[static_cast<std::size_t>(call)];
                 const std::string target = command.Get("target", command.Get("name"));
-                if (!target.empty()) {
-                    frame.name = labelName(target);
-                    continue;
+                const int label = target.empty() ? -1 : program.LabelIndex(target);
+                if (label >= 0) {
+                    auto [kind, name] = DescribeLabel(program.code[static_cast<std::size_t>(label)]);
+                    if (kind == LabelKind::Authored) {
+                        frame.name = std::move(name);
+                        continue;
+                    }
                 }
             }
         }
@@ -325,9 +360,12 @@ void StoryDebugger::Name(std::vector<Frame>& frames) {
              --index) {
             const auto& command = program.code[static_cast<std::size_t>(index)];
             if (command.type != "label") continue;
-            frame.name = labelName(command.Get("name"));
+            auto [kind, name] = DescribeLabel(command);
+            if (kind == LabelKind::Internal) continue;
+            frame.name = kind == LabelKind::Authored ? std::move(name) : SceneName(frame.file);
             break;
         }
+        if (frame.name.empty()) frame.name = SceneName(frame.file);
     }
 }
 

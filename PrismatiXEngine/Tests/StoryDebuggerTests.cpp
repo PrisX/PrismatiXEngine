@@ -4,7 +4,8 @@
 // authoring SDK's story-debug-protocol tests read the same file. Then what a
 // fixture cannot show: a save made inside an author-defined command loads
 // back inside it (the debugger still sees the command's line), and no
-// debugger means the story runs exactly as without one.
+// debugger means the story runs exactly as without one, and frames carry the
+// labels the author wrote when a project build renamed them.
 //
 // To write the fixture's responses after a deliberate protocol change, run
 // with PRISMATIX_RECORD_STORY_DEBUG=<path> and review the file it writes.
@@ -55,12 +56,11 @@ struct Game {
     px::RuntimeSession session{{vfs, audio, renderer, assets}};
     std::uint64_t now = 0;
 
-    Game() {
+    explicit Game(const std::string& ir = ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH),
+                  const std::string& map = ReadFile(PRISMATIX_STORY_DEBUG_MAP_PATH)) {
         session.VM().SetDefaultTextSpeed(0);
-        Check(session.StartRuntimeIrText(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH), "memory://story-debug.pxir"),
-              "the debug story starts");
-        Check(static_cast<bool>(session.SetSourceMapText(ReadFile(PRISMATIX_STORY_DEBUG_MAP_PATH), "story-debug.pxmap")),
-              "its source map reads");
+        Check(session.StartRuntimeIrText(ir, "memory://story-debug.pxir"), "the debug story starts");
+        Check(static_cast<bool>(session.SetSourceMapText(map, "story-debug.pxmap")), "its source map reads");
         session.Variables().SetValue("gold", px::Variant(std::int64_t{5}));
         session.Variables().SetValue("名字", px::Variant(std::string("湊")));
     }
@@ -182,12 +182,93 @@ void SameStoryWithDebugger() {
     Check(plain.size() == 5 && read(true) == plain, "a debugger with nothing set changes nothing");
 }
 
+std::vector<Json> Events(px::debug::StoryDebugger& debugger) {
+    std::vector<Json> events;
+    for (auto& event : debugger.TakeEvents()) events.push_back(std::move(event));
+    return events;
+}
+
+const Json* Stopped(const std::vector<Json>& events) {
+    for (const auto& event : events)
+        if (event.value("event", std::string{}) == "stopped") return &event;
+    return nullptr;
+}
+
+// The Story as a project build compiles it: every label renamed
+// (pxscene.label.<hash>, the authored spelling kept as its text), and the
+// scene's start a label of its own (pxscene.entry.<hash>).
+std::pair<std::string, std::string> ProjectBuild(const bool withStartLabel) {
+    Json ir = Json::parse(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH));
+    Json map = Json::parse(ReadFile(PRISMATIX_STORY_DEBUG_MAP_PATH));
+    std::string startOperation;
+    Json operations = Json::array();
+    operations.push_back({{"operationId", "op-scene-entry"},
+                          {"sourceId", "story-scene-entry"},
+                          {"sourceLine", 18},
+                          {"kind", "label"},
+                          {"text", "*pxscene.entry.0123456789abcdef"},
+                          {"arguments", {{"target", "pxscene.entry.0123456789abcdef"}}}});
+    for (auto operation : ir["operations"]) {
+        auto& arguments = operation["arguments"];
+        if (operation["kind"] == "label" && arguments["target"] == "start") {
+            startOperation = operation["operationId"].get<std::string>();
+            if (!withStartLabel) continue;
+            arguments["target"] = "pxscene.label.1111111111111111";
+        }
+        if (arguments.value("target", std::string{}) == "價格") arguments["target"] = "pxscene.label.2222222222222222";
+        operations.push_back(std::move(operation));
+    }
+    ir["operations"] = std::move(operations);
+    Json mappings = Json::array();
+    for (auto mapping : map["mappings"]) {
+        if (mapping["operationId"] == startOperation) {
+            Json entry = mapping;
+            entry["operationId"] = "op-scene-entry";
+            entry["sourceId"] = "story-scene-entry";
+            mappings.push_back(std::move(entry));
+            if (!withStartLabel) continue;
+        }
+        mappings.push_back(std::move(mapping));
+    }
+    map["mappings"] = std::move(mappings);
+    return {ir.dump(), map.dump()};
+}
+
+void AuthorLabels() {
+    for (const bool withStartLabel : {true, false}) {
+        const auto [ir, map] = ProjectBuild(withStartLabel);
+        Game game(ir, map);
+        px::debug::StoryDebugger debugger(game.session);
+        game.Settle(&debugger);
+        (void)debugger.Handle({{"command", "setBreakpoints"},
+                               {"breakpoints",
+                                {{{"file", "Story/main.pxstory"}, {"line", 27}},
+                                 {{"file", "Story/main.pxstory"}, {"line", 23}}}}});
+        const std::string scene = withStartLabel ? "start" : "main";
+        for (int click = 0; click < 4 && !debugger.Paused(); ++click) game.Click(&debugger);
+        auto events = Events(debugger);
+        const Json* stop = Stopped(events);
+        Check(stop && (*stop)["frames"].size() == 2 && (*stop)["frames"][0]["kind"] == "subroutine" &&
+                  (*stop)["frames"][0]["name"] == "價格" && (*stop)["frames"][0]["line"] == 27 &&
+                  (*stop)["frames"][1]["name"] == scene && (*stop)["frames"][1]["file"] == "Story/main.pxstory",
+              "the subroutine frame is the author's label, not the build's: " + Json(events).dump());
+        Check(debugger.Handle({{"command", "continue"}})["ok"] == true, "out of the subroutine");
+        for (int click = 0; click < 4 && !debugger.Paused(); ++click) game.Click(&debugger);
+        events = Events(debugger);
+        stop = Stopped(events);
+        Check(stop && (*stop)["frames"][0]["kind"] == "scene" && (*stop)["frames"][0]["name"] == scene &&
+                  (*stop)["frames"][0]["line"] == 23,
+              "the scene frame is named " + scene + ": " + Json(events).dump());
+    }
+}
+
 }  // namespace
 
 int main() {
     Contract();
     SaveInsideCommand();
     SameStoryWithDebugger();
+    AuthorLabels();
     if (failures == 0) std::cout << "Story debugger contract passed\n";
     return failures == 0 ? 0 : 1;
 }
