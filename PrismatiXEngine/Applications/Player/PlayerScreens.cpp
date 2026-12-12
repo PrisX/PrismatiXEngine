@@ -109,8 +109,10 @@ void PlayerApp::OpenScreen(const std::string& route) {
                                     Variant(page == 1));
     }
     if (target == "save" || target == "load") {
-        // A copy, move or comment edit does not outlive its screen.
+        // A copy, move, comment edit or delete mode does not outlive its screen.
         m_slotOperation.reset();
+        m_saveDeleteMode = false;
+        (void)m_ui.UpdateUiData("saveLoad.deleteMode", Variant(false));
         if (m_commentSlot) FinishSlotComment(false);
         for (const char* field : {"visible", "copy", "move"})
             (void)m_ui.UpdateUiData(std::string("saveLoad.pending.") + field, Variant(false));

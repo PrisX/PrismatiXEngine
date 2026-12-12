@@ -18,7 +18,9 @@
 #include "Engine/UI/Widgets.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
+#include <cstdio>
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -529,6 +531,11 @@ Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
             {"comment", Variant(item->comment)},
             {"pending", Variant(item->pending)},
             {"enabled", Variant(item && !item->disabled)},
+            {"date", Variant(item->date)},
+            {"chapter", Variant(item->chapter)},
+            {"line", Variant(item->line)},
+            {"speaker", Variant(item->speaker)},
+            {"group", Variant(item->group)},
         });
     }
     const Status populated = m_viewModel.Write("saveLoad.slots", Variant(std::move(slotValues)));
@@ -541,11 +548,25 @@ Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
         m_items.reset();
         return Status::Ok();
     }
+    const auto stock = [this](const std::string_view key, std::string fallback) {
+        if (auto text = m_viewModel.Read("stockText." + std::string(key)))
+            if (const auto* value = text.Value().TryGet<std::string>(); value && !value->empty()) return *value;
+        return fallback;
+    };
+    galgame::SlotCardText words{stock("save.empty", "—"), stock("save.quick", "QUICK"),
+                                stock("save.auto", "AUTO"), false};
+    if (auto mode = m_viewModel.Read("saveLoad.deleteMode"))
+        if (const auto* on = mode.Value().TryGet<bool>()) words.deleting = *on;
     // An empty slot reads "#3  Empty" in the player's language.
-    std::string empty = "—";
-    if (auto text = m_viewModel.Read("stockText.save.empty"))
-        if (const auto* value = text.Value().TryGet<std::string>(); value && !value->empty()) empty = *value;
+    const std::string& empty = words.empty;
     for (auto& item : slots) {
+        // A slot from a host that gives only a title and a subtitle (the
+        // Preview's samples): its card shows them as chapter and date.
+        if (!item.title.empty() && item.chapter.empty() && item.line.empty() && item.date.empty()) {
+            item.chapter = item.title;
+            item.date = item.subtitle;
+            item.date.erase(0, item.date.find_first_not_of(' '));
+        }
         std::string prefix = item.argument == "-1" ? "AUTO" : std::string{};
         for (std::size_t index = 0; index < 12 && prefix.empty(); ++index)
             if (item.argument == std::to_string(index))
@@ -553,8 +574,221 @@ Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
         if (!prefix.empty()) item.title = prefix + "  " + (item.title.empty() ? empty : item.title);
     }
     m_items = std::make_shared<ItemSource>(std::move(slots), *this);
-    return grid->SetSource(m_items, [] { return std::make_unique<galgame::CardButton>(); });
+    return grid->SetSource(m_items, [words] { return std::make_unique<galgame::SlotCard>(words); });
 }
+
+namespace galgame {
+namespace {
+Color Faded(Color color, const float opacity) {
+    color.a = static_cast<std::uint8_t>(std::lround(static_cast<float>(color.a) * std::clamp(opacity, 0.0f, 1.0f)));
+    return color;
+}
+
+// Whether the text is written in Han, kana or Hangul (its first letter).
+bool EastAsian(const std::string_view text) {
+    for (std::size_t at = 0; at < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[at]);
+        if (lead < 0x80) {
+            if (std::isalpha(lead)) return false;
+            ++at;
+            continue;
+        }
+        // Three-byte UTF-8 from U+1100: Hangul, CJK punctuation, kana, Han.
+        return lead >= 0xE1 && lead <= 0xED;
+    }
+    return false;
+}
+
+std::size_t CodepointCount(const std::string_view text) {
+    std::size_t count = 0;
+    for (const char c : text)
+        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++count;
+    return count;
+}
+
+std::string FirstCodepoints(const std::string_view text, const std::size_t count) {
+    std::size_t seen = 0;
+    for (std::size_t at = 0; at < text.size(); ++at)
+        if ((static_cast<unsigned char>(text[at]) & 0xC0) != 0x80 && seen++ == count)
+            return std::string(text.substr(0, at));
+    return std::string(text);
+}
+}  // namespace
+
+void SlotCard::SetSlot(const GalgameItem& item) {
+    m_item = item;
+    m_occupied = !item.chapter.empty() || !item.line.empty() || !item.date.empty() || !item.image.empty();
+    // One line for its name ("#3  Chapter 1"); assistive technology reads
+    // when it was saved and the line after it.
+    SetText(item.title);
+    SetAccessibilityLabel(item.title);
+    std::string description = item.subtitle;
+    description.erase(0, description.find_first_not_of(' '));
+    if (!item.line.empty())
+        description += (description.empty() ? "" : " ") +
+                       (item.speaker.empty() ? item.line : item.speaker + " " + item.line);
+    SetAccessibilityDescription(description);
+}
+
+const std::string& SlotCard::Fit(graphics::Renderer2D& renderer, const std::size_t which, const std::string& text,
+                                 const std::string& font, const int size, const float width, const int lines) {
+    Fitted& fitted = m_fitted[which];
+    if (fitted.source == text && fitted.font == font && fitted.size == size &&
+        fitted.width == width && fitted.lines == lines)
+        return fitted.result;
+    fitted = {text, font, size, width, lines, text};
+    const int wrap = std::max(1, static_cast<int>(std::floor(width)));
+    const float line = renderer.MeasureText("Ag中", font, size).y;
+    const float allowed = line * static_cast<float>(lines) + line * 0.5f;
+    const auto fits = [&](const std::string& candidate) {
+        const Vec2 measured = renderer.MeasureText(candidate, font, size, lines > 1 ? wrap : 0);
+        return measured.y <= allowed && (lines > 1 || measured.x <= width + 0.5f);
+    };
+    if (line <= 0.0f || fits(text)) return fitted.result;
+    std::size_t low = 0, high = CodepointCount(text);
+    while (low + 1 < high) {
+        const std::size_t middle = (low + high) / 2;
+        if (fits(FirstCodepoints(text, middle) + "…")) low = middle;
+        else high = middle;
+    }
+    std::string cut = FirstCodepoints(text, low);
+    while (!cut.empty() && cut.back() == ' ') cut.pop_back();
+    fitted.result = cut + "…";
+    return fitted.result;
+}
+
+void SlotCard::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
+    const auto& style = theme.Resolve(*this);
+    const Rect area = LayoutRect();
+    if (area.w <= 0.0f || area.h <= 0.0f) return;
+    // Sizes are for a 376 x 100 slot of the 1280 x 720 design.
+    const float s = std::max(0.5f, std::min(area.w / 376.0f, area.h / 100.0f));
+    const auto u = [s](const float value) { return value * s; };
+    const auto size = [s](const float value) { return std::max(10, static_cast<int>(std::lround(value * s))); };
+    const bool enabled = Enabled();
+    const bool lit = enabled && (Hovered() || Focused() || Pressed());
+    const float opacity = enabled ? 1.0f : 0.42f;
+    const bool deleting = m_text.deleting && m_occupied && enabled;
+    const Color danger{229, 72, 77, 255};
+    const Color gold{232, 194, 122, 255};
+
+    // The card: a quiet glass panel that brightens under the pointer and
+    // darkens a touch more while held.
+    const float radius = u(4.0f);
+    const Color fill = !enabled ? Color{255, 255, 255, 8}
+        : Pressed() ? Color{255, 255, 255, 40}
+        : lit ? Color{255, 255, 255, 26} : Color{255, 255, 255, 12};
+    renderer.DrawRoundedRect(area, radius, fill);
+    Color edge = m_item.pending ? gold
+        : deleting && lit ? danger
+        : lit ? Color{255, 255, 255, 96} : Color{255, 255, 255, 30};
+    renderer.DrawRoundedBorder(area, std::max(1.0f, u(m_item.pending ? 1.5f : 1.0f)), radius, Faded(edge, opacity));
+    // Keyboard and gamepad focus: a ring just outside the card.
+    if (Focused() && enabled) {
+        const float gap = std::max(2.0f, u(3.0f));
+        const Rect ring{area.x - gap, area.y - gap, area.w + gap * 2.0f, area.h + gap * 2.0f};
+        renderer.DrawRoundedBorder(ring, std::max(1.5f, u(2.0f)), radius + gap,
+                                   deleting ? danger : Color{255, 255, 255, 220});
+    }
+
+    renderer.PushClip(area);
+    const float pad = u(8.0f);
+    float thumbH = area.h - pad * 2.0f;
+    float thumbW = thumbH * 16.0f / 9.0f;
+    if (thumbW > area.w * 0.42f) {
+        thumbW = area.w * 0.42f;
+        thumbH = thumbW * 9.0f / 16.0f;
+    }
+    const Rect thumb{area.x + pad, area.y + (area.h - thumbH) * 0.5f, thumbW, thumbH};
+    const std::string bold = text::StyledFontPath(style.font, true, false);
+    const std::string& regular = style.font;
+    const std::string number = [this] {
+        int slot = 0;
+        const auto parsed = std::from_chars(m_item.argument.data(), m_item.argument.data() + m_item.argument.size(), slot);
+        if (parsed.ec != std::errc{} || slot < 0) return std::string{};
+        char buffer[16];
+        std::snprintf(buffer, sizeof buffer, "%02d", slot + 1);
+        return std::string(buffer);
+    }();
+    if (!m_occupied) {
+        // An empty slot: a faint outlined frame where the picture goes.
+        renderer.DrawRoundedRect(thumb, u(2.0f), Faded({255, 255, 255, 8}, opacity));
+        renderer.DrawRoundedBorder(thumb, 1.0f, u(2.0f), Faded({255, 255, 255, lit ? std::uint8_t{70} : std::uint8_t{34}}, opacity));
+        renderer.DrawTextInRect(m_text.empty, thumb, bold, size(12.0f), Faded({255, 255, 255, 110}, opacity),
+                                graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center, false);
+    } else if (!m_item.image.empty()) {
+        renderer.DrawRect(thumb, {0, 0, 0, 255});
+        renderer.DrawImage(m_item.image, thumb,
+                           static_cast<std::uint8_t>(std::lround((lit ? 255.0f : 215.0f) * opacity)));
+    } else {
+        // A save from before pictures were kept: a dark plate with its number.
+        renderer.DrawRoundedRectGradient(thumb, u(2.0f), Faded({44, 46, 58, 255}, opacity),
+                                         Faded({22, 23, 30, 255}, opacity));
+        renderer.DrawTextInRect(number.empty() ? std::string("—") : number, thumb, bold, size(26.0f),
+                                Faded({255, 255, 255, 56}, opacity), graphics::HorizontalAlignment::Center,
+                                graphics::VerticalAlignment::Center, false);
+    }
+
+    // The words beside the picture.
+    const float left = thumb.x + thumb.w + u(14.0f);
+    const float width = std::max(0.0f, area.x + area.w - u(12.0f) - left);
+    float y = area.y + u(9.0f);
+    const int metaSize = size(13.0f);
+    const float metaLine = renderer.MeasureText("Ag中", bold, metaSize).y;
+    // The slot's name: its number, or a tag for the quick save and the autosave.
+    const std::string& tag = m_item.group == "auto" ? m_text.autoSave
+                             : m_item.group == "quick" ? m_text.quick : std::string{};
+    float metaRight = left;
+    if (!tag.empty()) {
+        const Vec2 tagSize = renderer.MeasureText(tag, bold, size(11.5f));
+        const Rect pill{left, y + (metaLine - tagSize.y - u(2.0f)) * 0.5f, tagSize.x + u(12.0f), tagSize.y + u(2.0f)};
+        renderer.DrawRoundedRect(pill, pill.h * 0.5f, Faded({255, 255, 255, 225}, opacity));
+        renderer.DrawTextInRect(tag, pill, bold, size(11.5f), Faded({14, 14, 18, 255}, opacity),
+                                graphics::HorizontalAlignment::Center, graphics::VerticalAlignment::Center, false);
+        metaRight = pill.x + pill.w;
+    } else if (!number.empty()) {
+        const std::string label = "No." + number;
+        renderer.DrawTextInRect(label, {left, y, width, metaLine}, bold, metaSize,
+                                Faded(deleting && lit ? danger : Color{255, 255, 255, 150}, opacity),
+                                graphics::HorizontalAlignment::Left, graphics::VerticalAlignment::Center, false);
+        metaRight = left + renderer.MeasureText(label, bold, metaSize).x;
+    }
+    if (m_occupied && !m_item.date.empty()) {
+        const float dateLeft = metaRight + u(8.0f);
+        renderer.DrawTextInRect(m_item.date, {dateLeft, y, std::max(0.0f, left + width - dateLeft), metaLine}, regular,
+                                metaSize, Faded({255, 255, 255, 150}, opacity), graphics::HorizontalAlignment::Right,
+                                graphics::VerticalAlignment::Center, false);
+    }
+    y += metaLine + u(4.0f);
+    if (m_occupied) {
+        const int chapterSize = size(16.0f);
+        const float chapterLine = renderer.MeasureText("Ag中", bold, chapterSize).y;
+        if (!m_item.chapter.empty()) {
+            renderer.DrawText(Fit(renderer, 0, m_item.chapter, bold, chapterSize, width, 1), left, y, bold,
+                              chapterSize, Faded(style.text, opacity));
+            y += chapterLine + u(3.0f);
+        }
+        std::string said = m_item.line;
+        if (!m_item.speaker.empty() && !said.empty()) {
+            const bool eastAsian = EastAsian(m_item.speaker);
+            said = eastAsian && EastAsian(said) ? m_item.speaker + "「" + said + "」"
+                 : m_item.speaker + (eastAsian ? "：" : ": ") + said;
+        }
+        if (said.empty() && !m_item.comment.empty()) said = m_item.comment;
+        const int lineSize = size(14.0f);
+        const float lineHeight = renderer.MeasureText("Ag中", regular, lineSize).y;
+        const float bottom = area.y + area.h - u(7.0f);
+        const int lines = lineHeight > 0.0f
+            ? std::clamp(static_cast<int>((bottom - y) / lineHeight), 0, 3) : 0;
+        if (lines > 0 && !said.empty() && width > 0.0f)
+            renderer.DrawText(Fit(renderer, 1, said, regular, lineSize, width, lines), left, y, regular, lineSize,
+                              Faded({255, 255, 255, 178}, opacity), 255,
+                              lines > 1 ? std::max(1, static_cast<int>(std::floor(width))) : 0);
+    }
+    renderer.PopClip();
+}
+
+}  // namespace galgame
 
 void GalgameUI::RevealSaveSlot(const std::string_view argument) {
     const auto current = m_viewModel.Read("saveLoad.slots");
@@ -588,16 +822,39 @@ bool GalgameUI::SupportsSaveLoadConfirmation() const {
            galgame::FindNamed<Control>(m_context.Root(), "SaveLoadConfirm") != nullptr;
 }
 
+bool GalgameUI::SupportsStockSlotConfirmation() const {
+    return (m_screen == Screen::Save || m_screen == Screen::Load) &&
+           galgame::FindNamed<Control>(m_context.Root(), "SlotConfirm") != nullptr &&
+           galgame::FindNamed<Control>(m_context.Root(), "SaveLoadConfirm") == nullptr;
+}
+
 Status GalgameUI::SetSaveLoadConfirmation(const SaveLoadPrompt prompt) {
     for (const auto& [name, enabled] : {
              std::pair{"visible", prompt != SaveLoadPrompt::None},
              std::pair{"save", prompt == SaveLoadPrompt::Save},
              std::pair{"load", prompt == SaveLoadPrompt::Load},
-             std::pair{"overwrite", prompt == SaveLoadPrompt::Overwrite}}) {
+             std::pair{"overwrite", prompt == SaveLoadPrompt::Overwrite},
+             std::pair{"delete", prompt == SaveLoadPrompt::Delete}}) {
         const Status written = m_viewModel.Write(
             std::string("saveLoad.confirm.") + name, Variant(enabled));
         if (!written) return written;
     }
+    // The stock panel: keyboard and gamepad start on its safe answer, and
+    // go back to the slots once it is answered.
+    if (m_screen == Screen::Save || m_screen == Screen::Load)
+        if (auto* router = m_context.InputRouting()) {
+            auto* panel = galgame::FindNamed<Control>(m_context.Root(), "SlotConfirm");
+            if (panel && prompt != SaveLoadPrompt::None) {
+                if (auto* cancel = galgame::FindNamed<Control>(panel, "SlotConfirmCancel"))
+                    router->SetFocus(cancel);
+            } else if (panel) {
+                for (const scene::Node* at = router->Focused(); at; at = at->Parent())
+                    if (at == panel) {
+                        router->SetFocus(nullptr);
+                        break;
+                    }
+            }
+        }
     return Status::Ok();
 }
 

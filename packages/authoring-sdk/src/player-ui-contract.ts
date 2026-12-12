@@ -89,7 +89,7 @@ export function playerLookupNames(): {readonly names: ReadonlySet<string>;
 
 const itemFields: Readonly<Record<string, readonly string[]>> = {
   "saveLoad.slots": ["key", "number", "argument", "image", "occupied", "title", "subtitle",
-    "comment", "pending", "enabled"],
+    "comment", "pending", "enabled", "date", "chapter", "line", "speaker", "group"],
   "gallery.items": ["key", "title", "image", "enabled", "locked"],
   "backlog.entries": ["key", "speaker", "text", "voice", "choice"],
   "dialogue.choices": ["key", "text", "rect", "enabled", "disabled", "reason"],
@@ -166,8 +166,8 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
     ...["fullscreen", "windowed", "skipReadOnly", "skipAll", "masterValue", "bgmValue",
       "seValue", "voiceValue", "textSpeedValue", "textScaleValue", "duckOn", "duckOff",
       "voiceCarryOn", "voiceCarryOff", "preview", "previewWaiting"].map((field) => `settings.${field}`),
-    ...["visible", "save", "load", "overwrite"].map((field) => `saveLoad.confirm.${field}`),
-    "saveLoad.error.visible", "notice.text",
+    ...["visible", "save", "load", "overwrite", "delete"].map((field) => `saveLoad.confirm.${field}`),
+    "saveLoad.error.visible", "saveLoad.deleteMode", "saveLoad.pageText", "notice.text",
     ...["visible", "copy", "move", "slot"].map((field) => `saveLoad.pending.${field}`),
     ...["visible", "slot"].map((field) => `saveLoad.comment.${field}`),
     ...["visible", "reset", "exit"].map((field) => `system.confirm.${field}`),

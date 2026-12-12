@@ -40,6 +40,15 @@ struct GalgameItem {
     // source of a copy or move waiting for its target.
     std::string comment;
     bool pending = false;
+    // Save slots only, for the stock slot card and saveLoad.slots: when it
+    // was saved ("2026/12/13 21:04"), the chapter, the line on screen and
+    // its speaker (plain text). Empty for an empty slot.
+    std::string date;
+    std::string chapter;
+    std::string line;
+    std::string speaker;
+    // "auto" for the autosave, "quick" for the quick-save slot, else empty.
+    std::string group;
 };
 // One line of the backlog as authored UI sees it (backlog.entries).
 struct BacklogEntryPresentation {
@@ -163,7 +172,8 @@ public:
                                  const std::string& sourcePath = {});
     // Lays the stock screens out for the project's logical resolution.
     // Authored route templates are left untouched.
-    void SetBuiltinCanvas(int width, int height);
+    // `savePages`: the Save and Load screens' pages, for their page tabs.
+    void SetBuiltinCanvas(int width, int height, int savePages = 1);
     // Every stock screen back to the engine's own and no authored routes, laid
     // out for this canvas: a preview applies a project afresh.
     void ResetTemplates(int width = 1280, int height = 720);
@@ -307,8 +317,12 @@ public:
     // Hides the just-written slot's `item.occupied` for a couple of frames, so
     // a control bound to it with a showTransition fades the new save in.
     void RevealSaveSlot(std::string_view argument);
-    enum class SaveLoadPrompt { None, Save, Load, Overwrite };
+    enum class SaveLoadPrompt { None, Save, Load, Overwrite, Delete };
     [[nodiscard]] bool SupportsSaveLoadConfirmation() const;
+    // The stock Save and Load screens' own panel (a control named
+    // SlotConfirm): it asks before a save is written over or deleted, and
+    // nothing else. A screen with a SaveLoadConfirm asks as that one does.
+    [[nodiscard]] bool SupportsStockSlotConfirmation() const;
     Status SetSaveLoadConfirmation(SaveLoadPrompt prompt);
     [[nodiscard]] bool SupportsTitleConfirmation() const;
     void FocusControl(Control* control) {

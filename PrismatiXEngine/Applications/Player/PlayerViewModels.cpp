@@ -5,7 +5,9 @@
 
 #include "Engine/IO/FileSource.h"
 #include "Engine/Support/Utf8Path.h"
+#include "Engine/Text/Typography.h"
 
+#include <algorithm>
 #include <ctime>
 
 namespace px::player {
@@ -65,13 +67,36 @@ std::vector<ui::GalgameItem> PlayerApp::SaveItems(bool saveMode) {
             }
         }
         // While a copy or move waits for its target, every other slot can
-        // receive it, in either screen.
+        // receive it, in either screen. In delete mode every save, and only
+        // a save, can be picked.
         const bool picking = m_slotOperation && slot != kAutoSaveSlot;
-        items.push_back({"slot-" + std::to_string(slot), label, subtitle, image,
-                         !picking && ((saveMode && m_appState != AppState::Game) ||
-                                      (!saveMode && !info.exists)),
-                         action, std::to_string(slot), info.comment,
-                         m_slotOperation && m_slotOperation->slot == slot});
+        const bool disabled = m_saveDeleteMode && !m_slotOperation
+            ? !info.exists
+            : !picking && ((saveMode && m_appState != AppState::Game) || (!saveMode && !info.exists));
+        ui::GalgameItem item{"slot-" + std::to_string(slot), label, subtitle, image, disabled,
+                             action, std::to_string(slot), info.comment,
+                             m_slotOperation && m_slotOperation->slot == slot};
+        if (info.exists) {
+            if (info.timestamp != 0) {
+                const std::time_t t = static_cast<std::time_t>(info.timestamp);
+                std::tm localTime{};
+#ifdef _WIN32
+                const bool converted = localtime_s(&localTime, &t) == 0;
+#else
+                const bool converted = localtime_r(&t, &localTime) != nullptr;
+#endif
+                char buffer[32];
+                if (converted && std::strftime(buffer, sizeof buffer, "%Y/%m/%d %H:%M", &localTime))
+                    item.date = buffer;
+            }
+            item.chapter = info.chapter;
+            // The line as the player read it: no Story markup, one paragraph.
+            item.line = text::ParseRubyMarkup(info.line).plain;
+            std::ranges::replace(item.line, '\n', ' ');
+            item.speaker = text::ParseRubyMarkup(info.speaker).plain;
+        }
+        item.group = slot == kAutoSaveSlot ? "auto" : slot == 0 ? "quick" : "";
+        items.push_back(std::move(item));
     };
 
     if (!saveMode && m_savePages == 1 && m_saveFirstSlot == 0) {

@@ -156,6 +156,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - The stock HUD: quick menu marking Auto and Skip, WCAG AA contrast, a
   timed-choice bar, greyed-out options with their reason, styled option
   text, and a pill for notices and chapter titles.
+- The stock Save and Load screens: slots with the save's picture, number
+  (QUICK and AUTO tags), date and time, chapter and the line on screen; an
+  outlined empty slot and a numbered plate for a save without a picture;
+  page tabs; hover, pressed, focus-ring and disabled looks; a question
+  before saving over a save; delete mode with its own question
+  (`saveLoad.deleteMode`). `saveLoad.slots` items gain `date`, `chapter`,
+  `line`, `speaker` and `group`, read from every save, old ones included.
 - Accessibility: accessibility adapters, self-voicing, text scale and a
   setting to turn timed choices off.
 - Keys: named input actions in `Content/game.pxgame` (`inputActions`) set

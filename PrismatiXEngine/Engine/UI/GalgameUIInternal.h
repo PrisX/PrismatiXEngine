@@ -66,6 +66,46 @@ private:
     std::string m_subtitle;
 };
 
+// The stock Save and Load screens' slot: the save's picture at the left,
+// then its number (or Quick / Auto), when it was saved, the chapter and the
+// line on screen. Laid out from its own size, so a slot stays whole at any
+// aspect ratio. Words it draws itself, in the player's language.
+struct SlotCardText {
+    std::string empty;
+    std::string quick;
+    std::string autoSave;
+    // Delete mode: hovering or focusing a save shows it about to go.
+    bool deleting = false;
+};
+
+class SlotCard final : public Button {
+public:
+    explicit SlotCard(SlotCardText text) : m_text(std::move(text)) {}
+    void SetSlot(const GalgameItem& item);
+    void CollectImageDependencies(std::vector<std::string>& paths) const override {
+        if (!m_item.image.empty()) paths.push_back(m_item.image);
+    }
+protected:
+    void DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) override;
+private:
+    // `text` cut to `lines` lines of `width` at `size`, ending in an
+    // ellipsis when it had to be cut; remembered until the inputs change.
+    const std::string& Fit(graphics::Renderer2D& renderer, std::size_t which, const std::string& text,
+                           const std::string& font, int size, float width, int lines);
+    SlotCardText m_text;
+    GalgameItem m_item;
+    bool m_occupied = false;
+    struct Fitted {
+        std::string source;
+        std::string font;
+        int size = 0;
+        float width = 0.0f;
+        int lines = 0;
+        std::string result;
+    };
+    Fitted m_fitted[2];
+};
+
 template <typename T>
 T* FindNamed(Control* root, std::string_view name) {
     if (!root) return nullptr;
@@ -139,6 +179,7 @@ public:
             card->SetImage(value.image);
             card->SetCaption(value.title, value.subtitle);
         }
+        if (auto* slot = dynamic_cast<galgame::SlotCard*>(button)) slot->SetSlot(value);
         button->SetOnActivated([this, index] {
             if (index < m_items.size()) m_owner.Emit(m_items[index].command, m_items[index].argument);
         });

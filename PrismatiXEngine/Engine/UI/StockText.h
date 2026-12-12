@@ -64,6 +64,17 @@ inline constexpr StockTextEntry kStockTexts[] = {
     {"hud.saveFailed", {"Could not save", "無法存檔", "无法存档", "セーブできませんでした"}},
     {"hud.loadFailed", {"Could not load", "無法讀取存檔", "无法读取存档", "ロードできませんでした"}},
     {"save.empty", {"Empty", "空白", "空白", "NO DATA"}},
+    // The stock Save and Load screens' slot tags, delete mode and questions.
+    {"save.quick", {"QUICK", "快速", "快速", "QUICK"}},
+    {"save.auto", {"AUTO", "自動", "自动", "AUTO"}},
+    {"save.delete", {"Delete", "刪除", "删除", "削除"}},
+    {"save.deleteHint", {"Choose a save to delete", "選擇要刪除的存檔", "选择要删除的存档",
+                         "削除するデータを選んでください"}},
+    {"save.overwriteAsk", {"Save over this save?", "要覆蓋這個存檔嗎？", "要覆盖这个存档吗？",
+                           "このデータに上書きしますか？"}},
+    {"save.overwrite", {"Save over", "覆蓋", "覆盖", "上書き"}},
+    {"save.deleteAsk", {"Delete this save? This cannot be undone.", "要刪除這個存檔嗎？刪除後無法復原。",
+                        "要删除这个存档吗？删除后无法恢复。", "このデータを削除しますか？元には戻せません。"}},
     {"licenses.title", {"Licenses", "授權資訊", "授权信息", "ライセンス"}},
 };
 

@@ -107,6 +107,9 @@ inline constexpr PlayerActionSpec kPlayerActions[] = {
     detail::With("save.copy", "slot", detail::Integer, "Save"),
     detail::With("save.move", "slot", detail::Integer, "Save"),
     detail::Plain("saveLoad.pending.cancel", "Save"),
+    // Turns delete mode on or off (saveLoad.deleteMode): the next save picked
+    // is deleted, after asking, instead of saved over or loaded.
+    detail::Plain("saveLoad.deleteMode", "Save"),
     // Edits the slot's comment in the screen's SlotComment LineEdit.
     detail::With("save.comment", "slot", detail::Integer, "Save"),
     detail::Plain("saveLoad.comment.accept", "Save"),

@@ -408,6 +408,138 @@ sdk::UiDocument Collection(const int screenNumber, const std::string& documentId
     return screen.Finish();
 }
 
+// The Save and Load screens: the title, the page tabs when the game has
+// more than one page, three columns of slot cards (GalgameUI's SlotCard draws
+// each from the slot's data), Delete and Back along the bottom, and the panel
+// that asks before a save is written over or deleted.
+sdk::UiDocument SaveLoad(const bool save, const int pages) {
+    const int number = save ? 4 : 8;
+    const std::string name = save ? "Save" : "Load";
+    Screen screen(number, save ? "70000000-0000-4000-8000-000000000004" : "70000000-0000-4000-8000-000000000008",
+                  "PrismatiX Builtin " + name);
+    auto& page = screen.Box(std::nullopt, name + "Root", Layout(0, 0, kDesignWidth, kDesignHeight, true),
+                            "#06060AE6");
+    page.appearance.gradientColor = "#0A0A10F7";
+    page.accessibilityRole = "dialog";
+    page.accessibilityLabel = name;
+    const std::string root = page.id;
+    auto& heading = screen.Label(root, "Label", "ScreenHeading", Layout(64, 34, 640, 44), name, 30, kText,
+                                 "heading");
+    heading.runtimeProperties.emplace("fontPath", std::string("|b"));
+    Screen::Localized(heading, save ? "save.title" : "load.title");
+    screen.Box(root, "HeadingRule", Layout(64, 90, 1152, 1), kLine);
+    // The slots and Back keep the places (and node ids) the screen had
+    // before it gained tabs, Delete and its question.
+    auto& list = screen.Node(root, sdk::UiNodeKind::Grid, "GridView", "Slots", Layout(64, 108, 1152, 540), "list",
+                             name + " entries");
+    list.runtimeProperties.emplace("columns", 3.0);
+    list.runtimeProperties.emplace("itemExtent", sdk::UiVec2Value{376, 100});
+    list.runtimeProperties.emplace("gap", sdk::UiVec2Value{12, 10});
+    Screen::Localized(screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "Back", "overlay.close", 16),
+                      "back");
+    // Page tabs, right-aligned on the title's line: the current page wears a
+    // bar beneath its number (saveLoad.page<N>). Past ten pages, arrows and
+    // "3 / 24" (saveLoad.pageText) instead.
+    if (pages > 1 && pages <= 10) {
+        constexpr float pitch = 44.0f;
+        const float first = 1216.0f - static_cast<float>(pages) * pitch + 4.0f;
+        for (int index = 1; index <= pages; ++index) {
+            const float x = first + static_cast<float>(index - 1) * pitch;
+            auto& tab = screen.TextButton(root, "Page" + std::to_string(index), Layout(x, 40, pitch - 4, 36),
+                                          std::to_string(index), "saveLoad.page", 17);
+            tab.onClick->arguments.emplace("argument", std::to_string(index));
+            tab.accessibilityRole = "tab";
+            auto& bar = screen.Box(root, "Page" + std::to_string(index) + "On", Layout(x + 10, 76, pitch - 24, 2), kText);
+            bar.visible = false;
+            bar.bindings.emplace("visible", sdk::UiPropertyBinding{"saveLoad.page" + std::to_string(index), {}});
+        }
+    } else if (pages > 10) {
+        screen.TextButton(root, "PagePrevious", Layout(1040, 40, 40, 36), "‹", "saveLoad.page", 20)
+            .onClick->arguments.emplace("argument", std::string("previous"));
+        auto& where = screen.Label(root, "Label", "PageText", Layout(1084, 40, 88, 36), "", 17, kText, "status");
+        where.runtimeProperties.emplace("horizontalAlignment", std::string("Center"));
+        where.runtimeProperties.emplace("verticalAlignment", std::string("Center"));
+        where.bindings.emplace("text", sdk::UiPropertyBinding{"saveLoad.pageText", {}});
+        screen.TextButton(root, "PageNext", Layout(1176, 40, 40, 36), "›", "saveLoad.page", 20)
+            .onClick->arguments.emplace("argument", std::string("next"));
+    }
+    // Delete mode: the button's words turn red with a bar beneath, and a
+    // hint says what to do; picking a save then asks before deleting it.
+    Screen::Localized(screen.TextButton(root, "DeleteMode", Layout(64, 662, 80, 34), "Delete",
+                                        "saveLoad.deleteMode", 16),
+                      "save.delete");
+    auto& deleteOn = screen.Box(root, "DeleteModeOn", Layout(88, 694, 32, 2), "#E5484DFF");
+    deleteOn.visible = false;
+    deleteOn.bindings.emplace("visible", sdk::UiPropertyBinding{"saveLoad.deleteMode", {}});
+    auto& hint = Screen::Localized(screen.Label(root, "Label", "DeleteHint", Layout(160, 662, 700, 34),
+                                                "Choose a save to delete", 15, "#FF8A8EFF", "status"),
+                                   "save.deleteHint");
+    hint.runtimeProperties.emplace("verticalAlignment", std::string("Center"));
+    hint.visible = false;
+    hint.bindings.emplace("visible", sdk::UiPropertyBinding{"saveLoad.deleteMode", {}});
+    // The question, over the slots: Cancel first (where focus lands), then
+    // the answer that does it, white for writing over and red for deleting.
+    auto& ask = screen.Box(root, "SlotConfirm", Layout(0, 0, kDesignWidth, kDesignHeight), "#000000A6");
+    ask.visible = false;
+    ask.bindings.emplace("visible", sdk::UiPropertyBinding{"saveLoad.confirm.visible", {}});
+    ask.accessibilityRole = "dialog";
+    ask.accessibilityLabel = "Confirm";
+    ask.runtimeProperties.emplace("showTransitionSeconds", 0.15);
+    ask.runtimeProperties.emplace("modalCapture", true);
+    auto& card = screen.Box(ask.id, "SlotConfirmCard", Layout(400, 276, 480, 168), "#15151BF7");
+    card.appearance.cornerRadius = 10.0f;
+    card.appearance.borderWidth = 1.0f;
+    card.appearance.borderColor = kLine;
+    card.appearance.shadowColor = "#000000B3";
+    card.appearance.shadowBlur = 48.0f;
+    card.appearance.shadowOffsetY = 16.0f;
+    card.runtimeProperties.emplace("showTransitionSeconds", 0.2);
+    card.runtimeProperties.emplace("showOffsetY", 8.0);
+    card.runtimeProperties.emplace("showScale", 0.98);
+    card.runtimeProperties.emplace("showTransitionEase", std::string("cubic"));
+    const std::string cardId = card.id;
+    for (const auto& [control, key, when, words] :
+         {std::tuple{"SlotConfirmOverwrite", "save.overwriteAsk", "saveLoad.confirm.overwrite", "Save over this save?"},
+          std::tuple{"SlotConfirmDeleteAsk", "save.deleteAsk", "saveLoad.confirm.delete",
+                     "Delete this save? This cannot be undone."}}) {
+        auto& question = Screen::Localized(
+            screen.Label(cardId, "RichTextLabel", control, Layout(32, 28, 416, 60), words, 19, kText, "text"), key);
+        question.runtimeProperties.emplace("wrap", true);
+        question.visible = false;
+        question.bindings.emplace("visible", sdk::UiPropertyBinding{when, {}});
+    }
+    Screen::Localized(screen.TextButton(cardId, "SlotConfirmCancel", Layout(212, 104, 116, 40), "Cancel",
+                                        "saveLoad.confirm.cancel", 16),
+                      "input.cancel");
+    auto& overwrite = Screen::Localized(
+        screen.TextButton(cardId, "SlotConfirmAccept", Layout(340, 104, 116, 40), "Save over",
+                          "saveLoad.confirm.accept", 16, false, "#0C0C0EFF"),
+        "save.overwrite");
+    overwrite.appearance.backgroundColor = "#FFFFFFE6";
+    overwrite.appearance.hoverBackgroundColor = "#FFFFFFFF";
+    overwrite.appearance.hoverTextColor = "#000000FF";
+    overwrite.appearance.pressedBackgroundColor = "#FFFFFFB3";
+    overwrite.appearance.pressedTextColor = "#000000FF";
+    overwrite.appearance.focusColor = "#FFFFFF80";
+    overwrite.appearance.cornerRadius = 6.0f;
+    overwrite.visible = false;
+    overwrite.bindings.emplace("visible", sdk::UiPropertyBinding{"saveLoad.confirm.overwrite", {}});
+    auto& erase = Screen::Localized(
+        screen.TextButton(cardId, "SlotConfirmDelete", Layout(340, 104, 116, 40), "Delete",
+                          "saveLoad.confirm.accept", 16, false, "#FFFFFFFF"),
+        "save.delete");
+    erase.appearance.backgroundColor = "#D93F45FF";
+    erase.appearance.hoverBackgroundColor = "#E5484DFF";
+    erase.appearance.hoverTextColor = "#FFFFFFFF";
+    erase.appearance.pressedBackgroundColor = "#B8353AFF";
+    erase.appearance.pressedTextColor = "#FFFFFFE6";
+    erase.appearance.focusColor = "#FFFFFFCC";
+    erase.appearance.cornerRadius = 6.0f;
+    erase.visible = false;
+    erase.bindings.emplace("visible", sdk::UiPropertyBinding{"saveLoad.confirm.delete", {}});
+    return screen.Finish();
+}
+
 sdk::UiDocument Settings() {
     Screen screen(6, "70000000-0000-4000-8000-000000000006", "PrismatiX Builtin Settings");
     const std::string root = screen.Overlay("SettingsRoot", "dialog", "Settings");
@@ -513,16 +645,14 @@ void ScaleDocument(sdk::UiDocument& document, const int width, const int height)
 
 }  // namespace
 
-std::vector<BuiltinUiEntry> CreateBuiltinUiPackage(const int width, const int height) {
+std::vector<BuiltinUiEntry> CreateBuiltinUiPackage(const int width, const int height, const int savePages) {
     std::vector<BuiltinUiEntry> entries{
         {"title", Title()},
         {"hud", Hud()},
         {"backlog", Collection(3, "70000000-0000-4000-8000-000000000003", "Backlog", "backlog.title",
                                "ListView", "Entries", 1, {1152, 56}, {0, 4})},
-        {"save", Collection(4, "70000000-0000-4000-8000-000000000004", "Save", "save.title",
-                            "GridView", "Slots", 3, {376, 92}, {12, 12})},
-        {"load", Collection(8, "70000000-0000-4000-8000-000000000008", "Load", "load.title",
-                            "GridView", "Slots", 3, {376, 92}, {12, 12})},
+        {"save", SaveLoad(true, savePages)},
+        {"load", SaveLoad(false, savePages)},
         {"gallery", Collection(5, "70000000-0000-4000-8000-000000000005", "Gallery", "gallery.title",
                                "GridView", "Items", 4, {279, 160}, {12, 12})},
         {"settings", Settings()},

@@ -624,6 +624,12 @@ private:
     std::optional<SavePresentationState> m_beforeSavePresentation;
     std::optional<int> m_pendingSaveLoadSlot;
     bool m_pendingSaveLoadSaveMode = false;
+    // The pending slot is to be deleted (the stock screens' SlotConfirm).
+    bool m_pendingSaveLoadDelete = false;
+    // saveLoad.deleteMode: the next save picked on the Save or Load screen
+    // is deleted (after asking) instead of saved over or loaded.
+    bool m_saveDeleteMode = false;
+    void SetSaveDeleteMode(bool on);
     // A copy or move waiting for its target slot.
     struct SlotOperation {
         bool move = false;

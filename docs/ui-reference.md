@@ -522,6 +522,27 @@ frame they are made in, and the Save screen, however it is opened, from the
 frame before it opens. A game with nothing on its Stage saves a black
 picture.
 
+The stock Save and Load screens show three columns of slots. Each slot has the
+save's picture, its number (or a `QUICK` / `AUTO` tag for the quick save in
+slot 0 and the autosave), when it was saved, the chapter and the line that was
+on screen with its speaker. An empty slot shows an outlined frame; a save from
+before pictures were kept shows its number on a dark plate. Page tabs appear
+from two pages on (`player.saveLayout`), arrows and `3 / 24` past ten. The
+Save screen asks before it writes over a save. **Delete** at the bottom left
+turns on delete mode: the next save picked is deleted after a question, and
+Escape or Delete again leaves it. Keyboard and gamepad focus shows as a ring
+around the slot.
+
+Every slot in `saveLoad.slots` carries, besides `title`, `subtitle`,
+`image`, `occupied`, `comment`, `pending` and `enabled`: `date`
+(`2026/12/13 21:04`), `chapter`, `line` and `speaker` (the line on screen as
+plain text, or the newest backlog line for a save made at a choice) and
+`group` (`"auto"`, `"quick"` or empty). Saves made by older versions have all
+of these except the picture when they had none. `saveLoad.deleteMode`
+(`actions.saveLoad.deleteMode` toggles it), `saveLoad.confirm.delete` and
+`saveLoad.pageText` serve screens of your own as well; `actions.save.page("next")`
+and `("previous")` step through the pages.
+
 Save and load screens can delete, copy and move saves and let the player
 write a comment on a slot:
 

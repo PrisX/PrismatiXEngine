@@ -1300,6 +1300,24 @@ SlotInfo SaveSystem::Peek(int slot) const {
             info.thumbnailPng = Base64Decode(payload["thumb"].get<std::string>());
         }
         info.comment = payload.value("comment", std::string{});
+        info.playtimeMs = payload.contains("playtimeMs") ? IntegerField<std::uint64_t>(payload, "playtimeMs") : 0;
+        // What the slot shows of the scene: the message on screen, else the
+        // newest backlog line (a save made at a choice). Older saves have both.
+        const auto text = [](const Json& owner, const char* key) {
+            const auto found = owner.find(key);
+            return found != owner.end() && found->is_string() ? found->get<std::string>() : std::string{};
+        };
+        if (const auto dialogue = payload.find("dialogue"); dialogue != payload.end() && dialogue->is_object()) {
+            info.line = text(*dialogue, "fullText");
+            if (!info.line.empty()) info.speaker = text(*dialogue, "speaker");
+        }
+        if (const auto backlog = payload.find("backlog");
+            info.line.empty() && backlog != payload.end() && backlog->is_array())
+            for (auto entry = backlog->rbegin(); entry != backlog->rend() && info.line.empty(); ++entry)
+                if (entry->is_object() && !entry->value("choice", false)) {
+                    info.line = text(*entry, "text");
+                    info.speaker = text(*entry, "speaker");
+                }
         info.previousGeneration = loaded.previousGeneration;
         info.exists = true;
     } catch(const std::exception& error) {

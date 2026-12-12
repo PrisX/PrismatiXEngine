@@ -182,6 +182,13 @@ bool PlayerApp::ManagedSlot(const int slot) const {
             slot < m_saveFirstSlot + m_savePages * m_saveSlotsPerPage);
 }
 
+void PlayerApp::SetSaveDeleteMode(const bool on) {
+    if (on) m_slotOperation.reset();
+    m_saveDeleteMode = on;
+    (void)m_ui.UpdateUiData("saveLoad.deleteMode", Variant(on));
+    RefreshSaveLoad();
+}
+
 void PlayerApp::RefreshSaveLoad() {
     const auto& operation = m_slotOperation;
     (void)m_ui.UpdateUiData("saveLoad.pending.visible", Variant(operation.has_value()));
@@ -293,6 +300,21 @@ void PlayerApp::ActivateSlot(const bool saveMode, const std::string& argument) {
         if (const auto target = IntegerArgument(argument)) FinishSlotOperation(*target);
         return;
     }
+    if (m_saveDeleteMode) {
+        // Delete mode on the stock screens asks in their own SlotConfirm
+        // panel, unless the project lists deleteSave with a ConfirmDialog of
+        // its own; save.delete itself asks only as player.confirmations says.
+        const auto slot = IntegerArgument(argument);
+        if (slot && ManagedSlot(*slot) && m_saves.Peek(*slot).exists && !AsksBefore("deleteSave") &&
+            m_ui.SupportsStockSlotConfirmation()) {
+            m_pendingSaveLoadSlot = *slot;
+            m_pendingSaveLoadDelete = true;
+            (void)m_ui.SetSaveLoadConfirmation(ui::GalgameUI::SaveLoadPrompt::Delete);
+            return;
+        }
+        DeleteSlot(argument);
+        return;
+    }
     const auto slot = IntegerArgument(argument);
     const bool valid = slot && *slot >= m_saveFirstSlot &&
         *slot < m_saveFirstSlot + m_savePages * m_saveSlotsPerPage &&
@@ -324,6 +346,12 @@ void PlayerApp::ActivateSlot(const bool saveMode, const std::string& argument) {
                 ? ui::GalgameUI::SaveLoadPrompt::Overwrite
                 : ui::GalgameUI::SaveLoadPrompt::Save;
         (void)m_ui.SetSaveLoadConfirmation(prompt);
+    } else if (saveMode && valid && m_ui.SupportsStockSlotConfirmation() && m_saves.Peek(*slot).exists) {
+        // The stock Save screen asks before it writes over a save.
+        m_pendingSaveLoadSlot = *slot;
+        m_pendingSaveLoadSaveMode = true;
+        m_pendingSaveLoadDelete = false;
+        (void)m_ui.SetSaveLoadConfirmation(ui::GalgameUI::SaveLoadPrompt::Overwrite);
     } else if (saveMode) {
         const int number = std::atoi(argument.c_str());
         const bool saved = SaveSlot(number, m_menuThumb);
@@ -604,7 +632,13 @@ PlayerApp::ActionHandlers() {
             }
             if (app.m_pendingSaveLoadSlot) {
                 app.m_pendingSaveLoadSlot.reset();
+                app.m_pendingSaveLoadDelete = false;
                 (void)app.m_ui.SetSaveLoadConfirmation(ui::GalgameUI::SaveLoadPrompt::None);
+                return;
+            }
+            // Delete mode ends before the screen closes.
+            if (app.m_saveDeleteMode) {
+                app.SetSaveDeleteMode(false);
                 return;
             }
             const bool restoreTitleMusic = app.m_musicTrackSelected &&
@@ -681,20 +715,31 @@ PlayerApp::ActionHandlers() {
         on("save.slot", [](PlayerApp& app, A action) { app.ActivateSlot(true, action.argument); });
         on("load.slot", [](PlayerApp& app, A action) { app.ActivateSlot(false, action.argument); });
         on("saveLoad.page", [](PlayerApp& app, A action) {
-            const auto page = IntegerArgument(action.argument);
-            if (!page || *page < 1 || *page > app.m_savePages) return;
+            // A page number, or "next" / "previous" (wrapping around).
+            const int pages = app.m_savePages;
+            auto page = IntegerArgument(action.argument);
+            if (action.argument == "next") page = app.m_saveLoadPage % pages + 1;
+            else if (action.argument == "previous") page = (app.m_saveLoadPage + pages - 2) % pages + 1;
+            if (!page || *page < 1 || *page > pages) return;
             app.m_saveLoadPage = *page;
             for (int index = 1; index <= app.m_savePages; ++index)
                 (void)app.m_ui.UpdateUiData("saveLoad.page" + std::to_string(index),
                                             Variant(index == app.m_saveLoadPage));
+            (void)app.m_ui.UpdateUiData("saveLoad.pageText",
+                Variant(std::to_string(app.m_saveLoadPage) + " / " + std::to_string(pages)));
             const bool saveMode = app.m_ui.CurrentScreen() == ui::GalgameUI::Screen::Save;
             (void)app.m_ui.ShowSaveLoad(saveMode, app.SaveItems(saveMode));
         });
         on("saveLoad.confirm.accept", [](PlayerApp& app, A) {
             const auto pending = std::exchange(app.m_pendingSaveLoadSlot, std::nullopt);
+            const bool erase = std::exchange(app.m_pendingSaveLoadDelete, false);
             (void)app.m_ui.SetSaveLoadConfirmation(ui::GalgameUI::SaveLoadPrompt::None);
             if (!pending) return;
-            if (app.m_pendingSaveLoadSaveMode) {
+            if (erase) {
+                if (!app.m_saves.Delete(*pending))
+                    (void)app.m_ui.UpdateUiData("saveLoad.error.visible", Variant(true));
+                app.RefreshSaveLoad();
+            } else if (app.m_pendingSaveLoadSaveMode) {
                 if (app.SaveSlot(*pending, app.m_menuThumb)) {
                     (void)app.m_ui.ShowSaveLoad(true, app.SaveItems(true));
                     app.m_ui.RevealSaveSlot(std::to_string(*pending));
@@ -720,7 +765,12 @@ PlayerApp::ActionHandlers() {
         on("save.comment", [](PlayerApp& app, A action) { app.BeginSlotComment(action.argument); });
         on("saveLoad.comment.accept", [](PlayerApp& app, A) { app.FinishSlotComment(true); });
         on("saveLoad.comment.cancel", [](PlayerApp& app, A) { app.FinishSlotComment(false); });
+        on("saveLoad.deleteMode", [](PlayerApp& app, A action) {
+            app.SetSaveDeleteMode(action.argument == "on" ? true : action.argument == "off" ? false
+                                                                                         : !app.m_saveDeleteMode);
+        });
         on("saveLoad.confirm.cancel", [](PlayerApp& app, A) {
+            app.m_pendingSaveLoadDelete = false;
             app.m_pendingSaveLoadSlot.reset();
             (void)app.m_ui.SetSaveLoadConfirmation(ui::GalgameUI::SaveLoadPrompt::None);
         });

@@ -87,6 +87,11 @@ struct SlotInfo {
     std::uint64_t timestamp = 0;
     std::vector<std::uint8_t> thumbnailPng;
     std::string comment;
+    // The line on screen when it was saved (its Story markup kept) and who
+    // said it, else the newest backlog line; every save records them.
+    std::string speaker;
+    std::string line;
+    std::uint64_t playtimeMs = 0;
     // The slot's file is damaged; this describes its previous generation.
     bool previousGeneration = false;
 };

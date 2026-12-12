@@ -39,7 +39,8 @@ export const actions = {
   save: {
     quick: action("save.quick"),
     slot: (value: Slot) => slot("save.slot", value),
-    page: (page: number) => action("saveLoad.page", {argument: String(page)}),
+    /** A page by number, or the next / previous one (wrapping around). */
+    page: (page: number | "next" | "previous") => action("saveLoad.page", {argument: String(page)}),
     /** Deletes the slot (asks first when `player.confirmations.deleteSave` is set). */
     delete: (value: Slot) => slot("save.delete", value),
     /** Picks the slot to copy; the next slot the player activates receives it. */
@@ -52,13 +53,16 @@ export const actions = {
   load: {
     quick: action("load.quick"),
     slot: (value: Slot) => slot("load.slot", value),
-    page: (page: number) => action("saveLoad.page", {argument: String(page)}),
+    /** A page by number, or the next / previous one (wrapping around). */
+    page: (page: number | "next" | "previous") => action("saveLoad.page", {argument: String(page)}),
   },
   saveLoad: {
     accept: action("saveLoad.confirm.accept"), cancel: action("saveLoad.confirm.cancel"),
     dismissError: action("saveLoad.error.dismiss"),
     /** Drops a copy or move that is waiting for its target slot. */
     cancelPending: action("saveLoad.pending.cancel"),
+    /** Turns delete mode on or off (`saveLoad.deleteMode`): the next save picked is deleted, after asking. */
+    deleteMode: action("saveLoad.deleteMode"),
     acceptComment: action("saveLoad.comment.accept"),
     cancelComment: action("saveLoad.comment.cancel"),
   },

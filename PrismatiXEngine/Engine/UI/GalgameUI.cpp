@@ -136,9 +136,13 @@ GalgameUI::GalgameUI() {
                                  "voiceValue", "textSpeedValue", "textScaleValue"})
         (void)m_viewModel.Define(std::string("settings.") + property,
                                  Variant(std::string{}), true);
-    for (const char* property : {"visible", "save", "load", "overwrite"})
+    for (const char* property : {"visible", "save", "load", "overwrite", "delete"})
         (void)m_viewModel.Define(
             std::string("saveLoad.confirm.") + property, Variant(false), true);
+    // Delete mode (saveLoad.deleteMode) and "3 / 24" for a game with many
+    // save pages, which the stock screens show.
+    (void)m_viewModel.Define("saveLoad.deleteMode", Variant(false), true);
+    (void)m_viewModel.Define("saveLoad.pageText", Variant(std::string{}), true);
     (void)m_viewModel.Define("saveLoad.error.visible", Variant(false), true);
     // A short Player message (ShowNotice), such as a save that continues at
     // an earlier point after a game update.
@@ -208,8 +212,8 @@ GalgameUI::GalgameUI() {
     }
 }
 
-void GalgameUI::SetBuiltinCanvas(const int width, const int height) {
-    for (auto& entry : CreateBuiltinUiPackage(width, height)) {
+void GalgameUI::SetBuiltinCanvas(const int width, const int height, const int savePages) {
+    for (auto& entry : CreateBuiltinUiPackage(width, height, savePages)) {
         const auto found = m_templates.find(std::string(entry.route));
         if (found == m_templates.end() ||
             !found->second.sourcePath.starts_with("BuiltinUI/"))

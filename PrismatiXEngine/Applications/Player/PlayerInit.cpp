@@ -991,7 +991,7 @@ bool PlayerApp::ConnectGameUi() {
             return m_ui.ApplyAnimationProperty(binding, value);
         },
         validateUiAnimation);
-    m_ui.SetBuiltinCanvas(m_boot.config.logicalWidth, m_boot.config.logicalHeight);
+    m_ui.SetBuiltinCanvas(m_boot.config.logicalWidth, m_boot.config.logicalHeight, m_savePages);
     PX_LOG_DEBUG("Player boot: registering typed UI templates");
     const auto registerTemplate = [this](const std::string& route, const std::string& path) {
         auto text = m_runtime.VFS().ReadText(path);
@@ -1212,6 +1212,7 @@ bool PlayerApp::DefineUiDataModel() {
     }
     ApplyAllOptions();
     PublishMuteData();
+    (void)m_ui.UpdateUiData("saveLoad.pageText", Variant("1 / " + std::to_string(m_savePages)));
     for (int page = 1; page <= m_savePages; ++page) {
         if (const Status defined =
                 m_ui.DefineUiData("saveLoad.page" + std::to_string(page), Variant(page == 1));

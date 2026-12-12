@@ -71,6 +71,7 @@ export const playerActions: Readonly<Record<string, PlayerActionSpec>> = {
   "save.copy": {argument: {key: "slot", type: "integer"}, category: "Save"},
   "save.move": {argument: {key: "slot", type: "integer"}, category: "Save"},
   "saveLoad.pending.cancel": {category: "Save"},
+  "saveLoad.deleteMode": {category: "Save"},
   "save.comment": {argument: {key: "slot", type: "integer"}, category: "Save"},
   "saveLoad.comment.accept": {category: "Save"},
   "saveLoad.comment.cancel": {category: "Save"},
