@@ -607,6 +607,8 @@ private:
     // How many rollback steps a save keeps (player.rollbackStepsInSaves).
     std::size_t m_saveRollbackSteps = 24;
     std::uint64_t m_lastBacklogSequence = 0;
+    // The Stage caption self-voicing last read aloud.
+    std::string m_spokenCaption;
 
     bool m_slotSaveMode = false;
     bool m_autoSavedChoice = false;

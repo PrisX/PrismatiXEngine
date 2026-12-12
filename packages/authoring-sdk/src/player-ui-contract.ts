@@ -27,6 +27,8 @@ const namedNodes: Readonly<Record<string, Readonly<Record<string, readonly strin
     ChapterNumber: ["SpriteText"], ChapterBanner: anyType, ChoiceList: anyType,
     Face: ["TextureRect"], NVLPanel: anyType, ADVPanel: anyType, MessageWindow: anyType,
     DockArea: anyType,
+    // Under letterbox bars the window gives way to this subtitle band (GalgameUI::PresentCinema).
+    CinemaBand: anyType, CinemaLine: labelTypes,
     // The click-wait mark: moved to just after the line's last glyph (player.clickWaitMark).
     WaitGlyph: anyType,
     // Story [input] types into this field (PlayerActions BeginTextInput).
@@ -183,6 +185,9 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
     "hud.auto", "hud.skip", "dialog.visible", "dialog.skipNext", "platform.touch",
     "platform.os", "platform.mobile", "platform.desktop",
     "input.visible", "input.prompt",
+    // The Stage's dressing a HUD may follow: letterbox bars (a share of the
+    // screen height each) and the caption on screen (for a status label).
+    "stage.letterbox", "stage.letterboxOn", "stage.caption",
     // The stock screens' words in the player's language (a project's locale
     // string ui.<key> replaces one), for screens written in TSX.
     ...["title.start", "title.continue", "title.load", "title.gallery", "title.settings", "title.quit",

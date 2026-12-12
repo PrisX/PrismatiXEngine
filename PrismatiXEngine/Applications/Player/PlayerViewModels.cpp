@@ -254,6 +254,14 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
     view.textScale=m_settings.textScale;view.reducedMotion=m_settings.reducedMotion;
     // Reduced motion also takes the Stage's automatic camera and slides away.
     m_session->Stage().SetReducedMotion(m_settings.reducedMotion);
+    // Letterbox turns the stock window into a subtitle band; a caption keeps
+    // clear of the window and is read by screen readers.
+    const auto dressing = m_session->Stage().Dressing();
+    view.letterbox = dressing.letterbox;
+    view.letterboxColor = dressing.letterboxColor;
+    view.caption = dressing.captionShown > 0.0f ? dressing.caption : std::string{};
+    const auto safe = m_ui.CaptionSafeArea();
+    m_session->Stage().SetCaptionSafeArea(safe.top, safe.bottom);
     view.windowOpacity = m_messageWindowOpacity;
     view.dimReadText = m_dimReadText && m_session->VM().CurrentLineSeen();
     const auto page = NvlPageLines(m_nvlLines);

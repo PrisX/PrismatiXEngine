@@ -95,6 +95,13 @@ test("[caption] shows a place card or a subtitle, and none clears it", () => {
   // A quoted word is the caption whole, an `=` in it included.
   assert.deepEqual(operations("[caption \"a = b\"]\n[caption 'x=y' style=subtitle]\n").map(({args}) => args), [
     {mode: "caption", text: "a = b"}, {mode: "caption", text: "x=y", style: "subtitle"}]);
+  // Filled in as a line is: a name kept for the Player, a calculation
+  // compiled, inline tags checked.
+  const filled = operations("[var gold=3]\n[caption text=\"[b]{gold}[/b] · {gold * 2}\"]\n").at(-1)!.args;
+  assert.equal(filled.mode, "caption");
+  assert.equal(filled.text, "[b]{gold}[/b] · {=0}");
+  assert.ok(String(filled.interpolations).includes("gold"), String(filled.interpolations));
+  assert.equal(problems("[caption text=\"[b]open\"]\n")[0]?.code !== undefined, true);
   assert.deepEqual(problems("[caption 東京 style=card]\n"), [{code: "PXSTORY1439", hint: "[caption 東京 style=subtitle]"}]);
   assert.deepEqual(problems("[caption 東京 at=topleft]\n"), [{code: "PXSTORY1439", hint: "[caption 東京 at=top-left]"}]);
   assert.deepEqual(problems("[caption none style=subtitle]\n"), [{code: "PXSTORY1439", hint: "[caption none]"}]);

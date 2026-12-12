@@ -641,6 +641,12 @@ private:
     float m_caretClock=0.0f;
 };
 
+// Story text with its inline tags ([b], [i], [u], [s], [color], [size],
+// [ruby]) drawn styled in `area`, vertically centred, as a Button caption
+// draws them. `plainInk` draws every run in `color` (a shadow).
+void DrawStyledText(graphics::Renderer2D& renderer, std::string_view markup, Rect area, const std::string& font,
+                    int size, Color color, bool centred, bool plainInk = false);
+
 class RichTextLabel : public Label {
 public:
     explicit RichTextLabel(std::string markup={},std::string name="RichTextLabel");

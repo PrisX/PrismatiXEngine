@@ -95,6 +95,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   sepia|memory|gray]` or `color=`, `[mask vignette|memory|scope|keyhole]` or
   `image=`, `[letterbox on]`, `[curtain on]`, and `[caption]` place cards and
   subtitles; saved, kept by rollback and finished at once while skipping.
+  Evening reads as a low sun and sepia and memory as old and faded on every
+  tier; under letterbox the stock window becomes a film subtitle in the
+  bottom bar; captions fill in `{values}` and tags, keep clear of the
+  message window and are read by screen readers and self-voicing.
 - GPU stage with effects, camera motion, layered portraits and timelines
   (`.pxtimeline`; `.pxanim` files also play).
 - Saves and rollback keep moves in progress; a save made during a

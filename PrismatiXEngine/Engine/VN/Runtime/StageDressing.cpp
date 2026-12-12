@@ -11,6 +11,8 @@
 
 #include "Engine/Graphics/AssetCache.h"
 #include "Engine/Support/Easing.h"
+#include "Engine/Text/Typography.h"
+#include "Engine/UI/Widgets.h"
 
 #include <algorithm>
 #include <array>
@@ -390,6 +392,30 @@ void Stage::RenderDressing() {
     RenderCaption(width, height);
 }
 
+Vec2 Stage::PlaceCaption(const std::string_view at, const bool subtitle, const Vec2 measured, const float width,
+                         const float height, const float safeTopIn, const float safeBottomIn) {
+    const float marginX = width * 0.055f;
+    const float marginY = height * 0.075f;
+    // Never on the HUD: the room between the top and the message window (or
+    // the subtitle band) the host reports.
+    const float safeTop = std::clamp(safeTopIn, 0.0f, height);
+    const float safeBottom = safeBottomIn > 0.0f ? std::clamp(safeBottomIn, safeTop, height) : height;
+    float x = marginX;
+    float y = safeTop + marginY;
+    if (at == "top" || at == "bottom" || at == "center") x = (width - measured.x) * 0.5f;
+    if (at == "top-right" || at == "bottom-right") x = width - marginX - measured.x;
+    if (at.starts_with("bottom")) {
+        // As far down as the screen allows, or above the window with the same
+        // breathing room a top caption has under the screen's edge.
+        const float room = safeBottom < height ? height * 0.045f : marginY + (subtitle ? 0.0f : height * 0.02f);
+        y = safeBottom - room - measured.y;
+    }
+    if (at == "center") y = safeTop + (safeBottom - safeTop - measured.y) * 0.5f;
+    const float least = safeTop + height * 0.02f;
+    y = std::clamp(y, least, std::max(least, safeBottom - measured.y - height * 0.02f));
+    return {x, y};
+}
+
 void Stage::RenderCaption(const float width, const float height) {
     if (m_caption.text.empty()) return;
     const float shown = std::clamp(m_caption.fade.Value(), 0.0f, 1.0f);
@@ -400,18 +426,17 @@ void Stage::RenderCaption(const float width, const float height) {
     if (font.empty()) return;
     const bool subtitle = m_caption.style == "subtitle";
     const int size = std::max(12, static_cast<int>(std::lround(height * (subtitle ? 0.034f : 0.036f))));
-    const Vec2 measured = m_renderer.MeasureText(m_caption.text, font, size);
+    // Inline tags ([b], [color], [size], [ruby]) as in dialogue: measured
+    // without them, drawn styled.
+    const bool styled = m_caption.text.find('[') != std::string::npos;
+    const std::string plain = styled ? text::ParseRubyMarkup(m_caption.text).plain : m_caption.text;
+    const Vec2 measured = m_renderer.MeasureText(plain, font, size);
     std::string at = m_caption.at;
     // Above the message window: a subtitle at the top, a card at the top left.
     if (at.empty()) at = subtitle ? "top" : "top-left";
-    const float marginX = width * 0.055f;
-    const float marginY = height * 0.075f;
-    float x = marginX;
-    float y = marginY;
-    if (at == "top" || at == "bottom" || at == "center") x = (width - measured.x) * 0.5f;
-    if (at == "top-right" || at == "bottom-right") x = width - marginX - measured.x;
-    if (at.starts_with("bottom")) y = height - marginY - measured.y - (subtitle ? 0.0f : height * 0.02f);
-    if (at == "center") y = (height - measured.y) * 0.5f;
+    const Vec2 placed = PlaceCaption(at, subtitle, measured, width, height, m_captionSafeTop, m_captionSafeBottom);
+    float x = placed.x;
+    float y = placed.y;
     // In: a short rise into place; out: a fade where it stands.
     const float rise = m_caption.leaving ? 0.0f : (1.0f - support::EaseOutCubic(shown)) * height * 0.008f;
     y += rise;
@@ -458,6 +483,13 @@ void Stage::RenderCaption(const float width, const float height) {
     const Color shadow{0, 0, 0, 255};
     const auto shadowAlpha = static_cast<std::uint8_t>(std::lround(shown * 150.0f));
     const float offset = std::max(1.0f, size * 0.06f);
+    if (styled) {
+        const Rect area{x, y, measured.x + static_cast<float>(size), measured.y};
+        ui::DrawStyledText(m_renderer, m_caption.text, {area.x + offset, area.y + offset, area.w, area.h}, font, size,
+                           {0, 0, 0, shadowAlpha}, false, true);
+        ui::DrawStyledText(m_renderer, m_caption.text, area, font, size, {255, 255, 255, alpha}, false);
+        return;
+    }
     m_renderer.DrawText(m_caption.text, x + offset, y + offset, font, size, shadow, shadowAlpha);
     m_renderer.DrawText(m_caption.text, x, y, font, size, {255, 255, 255, 255}, alpha);
 }
@@ -572,6 +604,7 @@ Stage::DressingView Stage::Dressing() const {
     view.mask = m_mask.kind;
     view.maskAmount = m_maskFade.Value();
     view.letterbox = m_letterbox.Value();
+    view.letterboxColor = m_letterboxColor;
     view.curtain = m_curtain.Value();
     view.caption = m_caption.text;
     view.captionShown = m_caption.text.empty() ? 0.0f : m_caption.fade.Value();

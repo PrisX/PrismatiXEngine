@@ -964,6 +964,16 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                     AddArgument(command, name, Take(operation, name));
                 AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
                 AddArgument(command, "hold", DurationMilliseconds(Argument(operation, "hold")));
+                if (command.type == "caption") {
+                    // Shown as a line is: its translation (textId), inline
+                    // [if]s and {=N} values.
+                    AddArgument(command, "textId", std::string(operation.sourceId));
+                    if (!TextExpressions(operation, command)) {
+                        adapterErrors.push_back("invalid text conditions or interpolations at Runtime IR operation " +
+                                                std::to_string(index));
+                        continue;
+                    }
+                }
             } else if (Argument(operation, "mode") == "animate") {
                 command.type = "anim";
                 for (const char* name : {"target", "x", "y", "scale", "alpha", "ease", "wait"}) {

@@ -150,6 +150,11 @@ GalgameUI::GalgameUI() {
     // Story [input]: the HUD's TextInput panel and its prompt.
     (void)m_viewModel.Define("input.visible", Variant(false), true);
     (void)m_viewModel.Define("input.prompt", Variant(std::string{}), true);
+    // The Stage's dressing a HUD may follow: the letterbox bars (a share of
+    // the screen height each) and the caption on screen, for screen readers.
+    (void)m_viewModel.Define("stage.letterbox", Variant(0.0), true);
+    (void)m_viewModel.Define("stage.letterboxOn", Variant(false), true);
+    (void)m_viewModel.Define("stage.caption", Variant(std::string{}), true);
     // The stock screens' words, in English until a host names its locale.
     for (const auto& entry : kStockTexts)
         (void)m_viewModel.Define("stockText." + std::string(entry.key), Variant(std::string{}), true);
@@ -721,6 +726,8 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
         if (screen != Screen::HUD) {
             m_speaker = m_dialogue = m_nvlText = m_mode = m_chapterNotice = m_musicNotice = nullptr;
             m_waitGlyph = nullptr;
+            m_advPanel = m_cinemaBand = nullptr;
+            m_cinemaLine = nullptr;
             m_choices = nullptr;
             m_presentedChoices.clear();
             m_noticePanel = nullptr;
@@ -749,6 +756,12 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
         m_waitGlyph = galgame::FindNamed<Control>(m_context.Root(), "WaitGlyph");
         m_messageWindow = galgame::FindNamed<Control>(m_context.Root(), "MessageWindow");
         m_choiceList = galgame::FindNamed<Control>(m_context.Root(), "ChoiceList");
+        m_advPanel = galgame::FindNamed<Control>(m_context.Root(), "ADVPanel");
+        m_cinemaBand = galgame::FindNamed<Control>(m_context.Root(), "CinemaBand");
+        m_cinemaLine = galgame::FindNamed<Label>(m_context.Root(), "CinemaLine");
+        if (!m_cinemaBand || !m_cinemaLine) m_cinemaBand = nullptr, m_cinemaLine = nullptr;
+        if (m_cinemaLine) m_cinemaBaseFont = m_cinemaLine->FontSize() > 0 ? m_cinemaLine->FontSize() : 22;
+        m_cinema = 0.0f;
         m_lastChapterTitle.clear();
         m_lastMusicTitle.clear();
         m_activeDialogueEffect.clear();
@@ -888,6 +901,8 @@ Status GalgameUI::Install(std::unique_ptr<Control> root, Screen screen,
     if (screen != Screen::HUD) {
         m_speaker = m_dialogue = m_nvlText = m_mode = nullptr;
         m_choices = nullptr;
+        m_advPanel = m_cinemaBand = nullptr;
+        m_cinemaLine = nullptr;
         m_presentedChoices.clear();
     }
     const Status status = m_context.SetRoot(std::move(root));

@@ -61,8 +61,10 @@ inline std::vector<text::TextRun> RunsOver(const std::vector<text::TextRun>& run
 // A caption with inline style runs, wrapped to the area and centred in it
 // vertically: each run in its font, size and colour on a shared baseline,
 // with [u] and [s] lines (WidgetsText.cpp).
+// `plainInk`: every run in `color`, its own [color] ignored (a shadow).
 void DrawStyledCaption(graphics::Renderer2D& renderer, const text::RichText& parsed, Rect area,
-                       const std::string& font, int size, Color color, HorizontalTextAlignment alignment);
+                       const std::string& font, int size, Color color, HorizontalTextAlignment alignment,
+                       bool plainInk = false);
 
 inline void DrawBox(graphics::Renderer2D& renderer, Rect area, const StyleBox& box) {
     renderer.DrawRoundedRect(area, box.cornerRadius, box.background);

@@ -265,6 +265,22 @@ sdk::UiDocument Hud() {
             on.bindings.emplace("visible", sdk::UiPropertyBinding{index == 0 ? "hud.auto" : "hud.skip", {}});
         }
     }
+    // While letterbox bars are up the window gives way to a subtitle band in
+    // the bottom bar (GalgameUI::PresentCinema): the line centred, at most two
+    // lines at reading size, the speaker's name before it.
+    auto& band = screen.Box(root, "CinemaBand", Layout(0, 634, 1280, 86), "#000000FF");
+    // A plain Control: its fill is a panel GalgameUI recolours to the bars.
+    band.runtimeType = "Control";
+    band.visible = false;
+    band.accessibilityLabel = "Subtitles";
+    auto& cinemaLine = screen.Label(band.id, "RichTextLabel", "CinemaLine", Layout(176, 8, 928, 70), "", 22);
+    cinemaLine.runtimeProperties.emplace("wrap", true);
+    cinemaLine.runtimeProperties.emplace("horizontalAlignment", std::string("Center"));
+    cinemaLine.runtimeProperties.emplace("verticalAlignment", std::string("Center"));
+    // A Stage caption ([caption]) for screen readers: read, never drawn.
+    auto& announcer = screen.Label(root, "Label", "CaptionAnnouncer", Layout(0, 0, 1280, 1), "", 12,
+                                   "#00000000", "status");
+    announcer.bindings.emplace("text", sdk::UiPropertyBinding{"stage.caption", {}});
     auto& choices = screen.Node(root, sdk::UiNodeKind::VBox, "VBoxContainer", "Choices",
                                 Layout(340, 180, 600, 300), "listbox", "Choices");
     choices.runtimeProperties.emplace("separation", std::int64_t{10});

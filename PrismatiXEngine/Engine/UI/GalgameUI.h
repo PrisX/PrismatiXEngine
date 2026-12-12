@@ -105,6 +105,15 @@ struct DialoguePresentation {
     float windowOpacity = 1.0f;
     // Draw the line in the read-text colour (already-read prose).
     bool dimReadText = false;
+    // The Stage's letterbox bars now (each a share of the screen height,
+    // 0..0.4) and their colour. While they are up the stock HUD becomes a
+    // cinematic subtitle band in the bottom bar; any HUD reads
+    // stage.letterbox and stage.letterboxOn.
+    float letterbox = 0.0f;
+    Color letterboxColor{0, 0, 0, 255};
+    // The caption on the Stage ([caption]), for screen readers
+    // (stage.caption); empty when none.
+    std::string caption;
 };
 // Fills `view.speakerColor` and `view.speakerStyle` from the speaking
 // character's nameColor and nameStyle (nameStyle.color wins).
@@ -186,6 +195,14 @@ public:
         float halfPitch = 0.0f;
         std::map<std::size_t, std::vector<double>> offsets;
     };
+    // Where the Stage may put a caption without meeting the HUD: from `top`
+    // to `bottom`, logical pixels (the top of the shown message window or of
+    // the subtitle band; the full height without one).
+    struct CaptionArea {
+        float top = 0.0f;
+        float bottom = 0.0f;
+    };
+    [[nodiscard]] CaptionArea CaptionSafeArea() const;
     /** True when the mounted route contains a control with this name. */
     [[nodiscard]] bool HasControlNamed(std::string_view name) const;
     // Whether these NVL lines fit the HUD's NVLText box at its font size.
@@ -351,6 +368,13 @@ private:
     void Emit(std::string command, std::string argument = {});
     void BindOptionSliders(Control* root);
     Control* m_messageWindow = nullptr;
+    // The stock HUD's window and its cinematic subtitle band (letterbox).
+    Control* m_advPanel = nullptr;
+    Control* m_cinemaBand = nullptr;
+    Label* m_cinemaLine = nullptr;
+    float m_cinema = 0.0f;
+    int m_cinemaBaseFont = 22;
+    void PresentCinema(const DialoguePresentation& presentation);
     // Name of the control under the pointer; authored `hover.<name>` data
     // (declared in player.uiData) follows it, for tooltips.
     std::string m_hoverName;

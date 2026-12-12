@@ -346,6 +346,9 @@ void PreviewRuntime::SetReducedMotion(const bool reduced) {
 
 void PreviewRuntime::Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer) {
     if (m_scripts) m_scripts->RenderRetained(script::RenderPhase::BeforeStage);
+    // Captions keep clear of the HUD's message window, as in the Player.
+    const auto safe = hud.CaptionSafeArea();
+    m_session->Stage().SetCaptionSafeArea(safe.top, safe.bottom);
     m_session->Stage().Render();
     if (m_scripts) {
         m_scripts->RenderRetained(script::RenderPhase::AfterStage);
@@ -406,8 +409,12 @@ ui::DialoguePresentation DialogueView(const RuntimeSession& session,
     }
     view.effect = dialogue.effect;
     view.effectProgress = dialogue.effectProgress;
-    // The Player's reduced motion, as the session's Stage has it.
+    // The Player's reduced motion and the Stage's dressing the HUD follows.
     view.reducedMotion = session.Stage().ReducedMotion();
+    const auto dressing = session.Stage().Dressing();
+    view.letterbox = dressing.letterbox;
+    view.letterboxColor = dressing.letterboxColor;
+    view.caption = dressing.captionShown > 0.0f ? dressing.caption : std::string{};
     // No click-wait mark once the Story has finished, as in the Player.
     view.waiting = dialogue.finished && !dialogue.fullText.empty() && choices.empty() &&
                    session.VM().State() != vn::VMState::Finished;

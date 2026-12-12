@@ -306,6 +306,15 @@ named `WaitGlyph` moves to just after the last glyph of the shown line while
 the line waits; `"player.clickWaitMark": "corner"` in `prismatix.json` keeps
 it where the HUD places it.
 
+The Stage's dressing is UI data too: `stage.letterbox` (each letterbox bar's
+height, a share of the screen, 0 to 0.4, as it slides in), `stage.letterboxOn`
+and `stage.caption` (the `[caption]` on screen; bind a `status` label's text to
+it so screen readers read it). The stock HUD turns its window into a subtitle
+band in the bottom bar while `[letterbox on]` lasts; a HUD of your own can do
+the same with `visibleWhen="stage.letterboxOn"`, or name a group `CinemaBand`
+holding a label `CinemaLine` to get the stock behaviour. Captions keep clear
+of the HUD's `ADVPanel` (or `MessageWindow`).
+
 The stock title (bottom right) and settings (bottom left) open the Licenses
 screen (`licenses.open`, `actions.screen.licenses`): the licence texts in the
 game's `Notices/` folder, one line per row, scrolled by keyboard, gamepad,

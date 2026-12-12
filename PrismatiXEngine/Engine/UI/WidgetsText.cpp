@@ -655,7 +655,7 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
 
 void widgets::DrawStyledCaption(graphics::Renderer2D& renderer, const text::RichText& parsed, const Rect area,
                                 const std::string& font, const int size, const Color color,
-                                const HorizontalTextAlignment alignment) {
+                                const HorizontalTextAlignment alignment, const bool plainInk) {
     const std::string& plain = parsed.plain;
     const auto styleRuns = RunsOver(parsed.runs, plain.size());
     const auto runs = FontRuns(styleRuns, font, size);
@@ -698,7 +698,7 @@ void widgets::DrawStyledCaption(graphics::Renderer2D& renderer, const text::Rich
             const auto& style = styleRuns[run].style;
             // A run's own [color] keeps the caption's opacity (a greyed-out option stays greyed).
             Color ink = color;
-            if (style.color)
+            if (style.color && !plainInk)
                 ink = {style.color->r, style.color->g, style.color->b,
                        static_cast<std::uint8_t>(style.color->a * color.a / 255)};
             renderer.DrawTextInRect(piece, {left, top, width + static_cast<float>(runs[run].size), head.bounds.h},
@@ -710,6 +710,20 @@ void widgets::DrawStyledCaption(graphics::Renderer2D& renderer, const text::Rich
         }
         first = last + 1;
     }
+}
+
+void DrawStyledText(graphics::Renderer2D& renderer, const std::string_view markup, const Rect area,
+                    const std::string& font, const int size, const Color color, const bool centred,
+                    const bool plainInk) {
+    const auto parsed = text::ParseRubyMarkup(markup);
+    if (parsed.runs.empty()) {
+        renderer.DrawTextInRect(parsed.plain.empty() ? std::string(markup) : parsed.plain, area, font, size, color,
+                                centred ? graphics::HorizontalAlignment::Center : graphics::HorizontalAlignment::Left,
+                                graphics::VerticalAlignment::Center, false);
+        return;
+    }
+    widgets::DrawStyledCaption(renderer, parsed, area, font, size, color,
+                               centred ? HorizontalTextAlignment::Center : HorizontalTextAlignment::Left, plainInk);
 }
 
 TextEdit::TextEdit(std::string text, std::string name)

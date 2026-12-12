@@ -172,5 +172,35 @@ int main() {
                      "a Stage without dressing writes nothing for it");
     });
 
+    suite.Run("CaptionsKeepClearOfTheMessageWindow", [&] {
+        // The stock window's top at 75% of a 1080-line screen; a subtitle
+        // band's top at 88%; no HUD at all.
+        const px::Vec2 size{420.0f, 40.0f};
+        for (const float safeBottom : {810.0f, 950.0f, 0.0f}) {
+            for (const char* at : {"top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right"}) {
+                for (const bool subtitle : {false, true}) {
+                    const auto placed = Stage::PlaceCaption(at, subtitle, size, 1920.0f, 1080.0f, 0.0f, safeBottom);
+                    const float limit = safeBottom > 0.0f ? safeBottom : 1080.0f;
+                    suite.Expect(placed.y >= 0.0f && placed.y + size.y <= limit - 1080.0f * 0.02f + 0.5f &&
+                                     placed.x >= 0.0f && placed.x + size.x <= 1920.0f,
+                                 "a caption stays on screen and off the message window", at);
+                }
+            }
+        }
+        // Without a HUD a bottom caption sits where it always did.
+        const auto free = Stage::PlaceCaption("bottom", true, size, 1920.0f, 1080.0f, 0.0f, 0.0f);
+        suite.Expect(std::abs(free.y - (1080.0f - 1080.0f * 0.075f - size.y)) < 0.5f,
+                     "without a HUD a bottom subtitle keeps its place");
+        // Above the window it keeps a little room.
+        const auto above = Stage::PlaceCaption("bottom-left", false, size, 1920.0f, 1080.0f, 0.0f, 810.0f);
+        suite.Expect(above.y + size.y <= 810.0f - 40.0f && above.y + size.y >= 810.0f - 60.0f,
+                     "a bottom caption sits just above the window");
+        StageFixture f;
+        f.stage.SetLetterbox(true, 0.12f, px::Color{16, 32, 48, 255}, 0);
+        const auto view = f.stage.Dressing();
+        suite.Expect(view.letterboxColor.r == 16 && view.letterboxColor.b == 48 && std::abs(view.letterbox - 0.12f) < 1e-4f,
+                     "the HUD learns the bars' height and colour");
+    });
+
     return suite.Finish();
 }

@@ -7,6 +7,7 @@
 #include "Engine/Script/ScriptFrameScheduler.h"
 #include "Engine/Support/Logger.h"
 #include "Engine/Support/Utf8Path.h"
+#include "Engine/Text/Typography.h"
 #include "Engine/UI/Layout.h"
 #include "Engine/UI/Widgets.h"
 
@@ -494,6 +495,12 @@ void PlayerApp::AfterStageDrawn() {
 // every line skip or a QA advance passes, not only once a frame: each line
 // is its own rollback step however many lines one frame goes through.
 void PlayerApp::RecordStorySteps() {
+    // A caption ([caption]) is read aloud as it appears, like a line.
+    if (const auto dressing = m_session->Stage().Dressing(); dressing.caption != m_spokenCaption) {
+        m_spokenCaption = dressing.caption;
+        if (m_settings.selfVoicing && !m_spokenCaption.empty() && !m_session->VM().FastForward())
+            m_speech.Speak(text::ParseRubyMarkup(m_spokenCaption).plain);
+    }
     const std::uint64_t backlogSequence = m_session->Backlog().LastSequence();
     if (backlogSequence <= m_lastBacklogSequence) return;
     m_storyHudVisible = true;

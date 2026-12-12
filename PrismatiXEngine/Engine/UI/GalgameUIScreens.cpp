@@ -260,6 +260,7 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
         show(m_speaker, !p.nvlMode);
         show(m_messageWindow, !p.nvlMode);
     }
+    PresentCinema(p);
     if (m_mode) m_mode->SetText(std::string(p.autoMode ? "● AUTO  " : "") + (p.skipMode ? "▶▶ SKIP" : ""));
     if (auto* toolbar = galgame::FindNamed<EdgeRevealContainer>(m_context.Root(), "EdgeToolbar"))
         toolbar->SetReducedMotion(p.reducedMotion);
@@ -357,6 +358,71 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
         m_choices->InvalidateLayout();
     }
     return Status::Ok();
+}
+
+// Letterbox with the stock HUD: the bars frame the picture like a film, so the
+// message window does not sit half on a bar and half on the picture. It fades
+// out and the line becomes a subtitle centred in the bottom bar (the band is
+// at least 12% of the screen, two lines; a taller bar centres it), the
+// speaker's name before the words in their colour. The quick menu goes with
+// the window; keys and the right-click menu still work. Any HUD can follow
+// the bars through stage.letterbox and stage.letterboxOn.
+void GalgameUI::PresentCinema(const DialoguePresentation& p) {
+    const bool on = p.letterbox > 0.001f;
+    (void)m_viewModel.Write("stage.letterbox", Variant(static_cast<double>(p.letterbox)));
+    (void)m_viewModel.Write("stage.letterboxOn", Variant(on));
+    (void)m_viewModel.Write("stage.caption", Variant(p.caption));
+    if (!m_cinemaBand || !m_cinemaLine) return;
+    // Wholly a subtitle once the bars are half their usual 12% height.
+    const float k = p.nvlMode ? 0.0f : std::clamp(p.letterbox / 0.06f, 0.0f, 1.0f);
+    m_cinema = k;
+    if (m_advPanel && !p.nvlMode) {
+        m_advPanel->SetOpacity((1.0f - k) * std::clamp(p.windowOpacity, 0.0f, 1.0f));
+        m_advPanel->SetVisibility(k >= 0.999f ? Visibility::Hidden : Visibility::Visible);
+    }
+    m_cinemaBand->SetVisibility(k > 0.0f ? Visibility::Visible : Visibility::Collapsed);
+    m_cinemaBand->SetOpacity(k);
+    if (k <= 0.0f) return;
+    if (const auto& box = m_cinemaBand->GetBoxDecoration(); box && box->fill != p.letterboxColor) {
+        BoxDecoration recoloured = *box;
+        recoloured.fill = p.letterboxColor;
+        m_cinemaBand->SetBoxDecoration(recoloured);
+    }
+    // Centred in a bar taller than the band.
+    const float screen = m_context.Root() ? m_context.Root()->LayoutRect().h : static_cast<float>(m_context.Height());
+    const float bar = p.letterbox * screen;
+    // Not laid out yet on the frame it first shows: the stock band is 12%.
+    const float band = m_cinemaBand->LayoutRect().h > 0.0f ? m_cinemaBand->LayoutRect().h : screen * 0.1194f;
+    m_cinemaBand->SetTranslation({0.0f, -std::max(0.0f, bar - band) * 0.5f});
+    std::string prefix;
+    if (!p.speaker.empty()) {
+        const Color name = p.speakerColor.value_or(Color{255, 255, 255, 178});
+        char hex[8];
+        std::snprintf(hex, sizeof hex, "%02X%02X%02X", name.r, name.g, name.b);
+        prefix = "[color=#" + std::string(hex) + "]" + p.speaker + "[/color]　";
+    }
+    galgame::SetPresentationText(m_cinemaLine, prefix + p.text);
+    const std::string full = prefix + (p.fullText.empty() ? p.text : p.fullText);
+    if (auto* rich = dynamic_cast<RichTextLabel*>(m_cinemaLine)) rich->SetLayoutReferenceMarkup(full);
+    const Rect bounds = m_cinemaLine->LayoutRect();
+    const int requested = static_cast<int>(std::lround(m_cinemaBaseFont * std::clamp(p.textScale, .75f, 2.0f)));
+    if (bounds.w > 0.0f && bounds.h > 0.0f)
+        m_cinemaLine->SetFontSize(m_cinemaLine->FontSizeToFit(full, requested, bounds.w, bounds.h));
+}
+
+GalgameUI::CaptionArea GalgameUI::CaptionSafeArea() const {
+    CaptionArea area{0.0f, m_context.Root() && m_context.Root()->LayoutRect().h > 0.0f
+                               ? m_context.Root()->LayoutRect().h : static_cast<float>(m_context.Height())};
+    if (m_screen != Screen::HUD || !m_context.Root()) return area;
+    if (m_cinema > 0.0f && m_cinemaBand && m_cinemaBand->IsVisibleInTree()) {
+        area.bottom = std::min(area.bottom, m_cinemaBand->LayoutRect().y + m_cinemaBand->Translation().y);
+        return area;
+    }
+    const Control* window = m_advPanel ? m_advPanel : m_messageWindow;
+    if (!window) window = m_dialogue;
+    if (window && window->IsVisibleInTree() && window->Opacity() > 0.0f && window->LayoutRect().h > 0.0f)
+        area.bottom = std::min(area.bottom, window->LayoutRect().y);
+    return area;
 }
 
 Status GalgameUI::ShowBacklog(std::vector<BacklogEntryPresentation> entries,

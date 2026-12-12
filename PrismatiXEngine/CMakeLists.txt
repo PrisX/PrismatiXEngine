@@ -1396,6 +1396,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.SDK.UiButtonState LABELS "sdk;runtime;contract;ui")
 
     prismatix_suite_add_test(PrismatiXContractTests
+        ID UiStockHud SOURCE Tests/UiStockHudTests.cpp
+        NAME PrismatiX.SDK.UiStockHud LABELS "sdk;runtime;contract;ui;stage")
+
+    prismatix_suite_add_test(PrismatiXContractTests
         ID VirtualizedView SOURCE Tests/VirtualizedViewTests.cpp
         NAME PrismatiX.SDK.VirtualizedView LABELS "sdk;runtime;ui")
 

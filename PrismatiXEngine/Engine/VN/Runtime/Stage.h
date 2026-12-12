@@ -282,11 +282,24 @@ public:
         std::string mask;
         float maskAmount = 0.0f;
         float letterbox = 0.0f;   // bar height, a fraction of the stage height
+        Color letterboxColor{0, 0, 0, 255};
         float curtain = 0.0f;
         std::string caption;
         float captionShown = 0.0f;
     };
     [[nodiscard]] DressingView Dressing() const;
+    // Where captions may go without meeting the HUD (its message window or
+    // subtitle band): logical pixels from the top; bottom <= 0 is the full
+    // height. Hosts set it each frame from GalgameUI::CaptionSafeArea.
+    // Where a caption `measured` big stands for `at` (top-left .. bottom-right,
+    // center) on a width x height Stage, kept within [safeTop, safeBottom]
+    // (safeBottom <= 0: the full height).
+    [[nodiscard]] static Vec2 PlaceCaption(std::string_view at, bool subtitle, Vec2 measured, float width,
+                                           float height, float safeTop, float safeBottom);
+    void SetCaptionSafeArea(float top, float bottom) {
+        m_captionSafeTop = top;
+        m_captionSafeBottom = bottom;
+    }
     // True while a dressing fades in or out (QA waits for it).
     [[nodiscard]] bool DressingMoving() const;
     // Snapshot of where a visible actor stands, for QA and previews.
@@ -800,6 +813,8 @@ private:
     DressingFade m_curtain;
     Color m_curtainColor{0, 0, 0, 255};
     CaptionState m_caption;
+    float m_captionSafeTop = 0.0f;
+    float m_captionSafeBottom = 0.0f;
     bool m_restoringActors = false;
     // A picture missing while the author writes (a `PrismatiX-missing/<name>`
     // reference the compiler kept, or any file that is not there when

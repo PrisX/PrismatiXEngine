@@ -1047,7 +1047,7 @@ on the Starter's art is [docs/examples/stage-direction.pxstory](examples/stage-d
 | `[mask shape]` | 遮罩 | `vignette` 暗角, `memory` 回憶, `scope` 望遠鏡, `keyhole` 鑰匙孔, `none` 無 | `image=` 圖片 instead of a shape; `amount=` 強度 0…1 (1); `duration=` (800ms) |
 | `[letterbox on\|off]` | 遮幅 | | `size=` 高度, each bar, 0…0.4 of the screen (0.12); `color=` (black); `duration=` (800ms) |
 | `[curtain on\|off]` | 布幕 | | `color=` (black); `duration=` (1s) |
-| `[caption words]` | 字幕 | `none` clears it | `style=` 樣式 `place` 地點時間 / `subtitle` 字幕; `at=` 位置 `top-left`…`bottom-right` (top-left for a card, top for a subtitle: captions stand under the message window, so `bottom` is for a hidden window); `duration=` how long it stays (4s for a card; a subtitle stays until the next caption) |
+| `[caption words]` | 字幕 | `none` clears it | `style=` 樣式 `place` 地點時間 / `subtitle` 字幕; `at=` 位置 `top-left`…`bottom-right` (top-left for a card, top for a subtitle; every place keeps clear of the message window); `duration=` how long it stays (4s for a card; a subtitle stays until the next caption) |
 
 - **Particles** are the Player's own sprites (a soft flake, a rain streak, a
   petal, a glow), in depth: nearer ones are bigger, faster and brighter. A
@@ -1070,10 +1070,19 @@ on the Starter's art is [docs/examples/stage-direction.pxstory](examples/stage-d
   show the Stage.
 - **Letterbox** bars and the **curtain** cover the Stage; captions and the
   message window stay above them, so `[curtain on]` then a caption or
-  narration is text on a black screen.
+  narration is text on a black screen. With the stock HUD the message window
+  becomes a film subtitle while the bars are up: the line centred in the
+  bottom bar (at least 12% of the screen, two lines), the speaker's name
+  before it, the quick menu away (keys and the right-click menu still work).
+  A HUD of your own follows the bars through `stage.letterbox` and
+  `stage.letterboxOn` (ui-reference.md).
 - A **caption** card rises a little into place with a thin rule under it and
-  leaves by itself; a subtitle sits on a soft band. Its words are Story text:
-  a translated Story translates them.
+  leaves by itself; a subtitle sits on a soft band. Its words are Story text,
+  filled in as a line is: `{name}` values, `{gold * 2}`, inline `[if]` and
+  tags such as `[b]`; a translated Story translates them. Every `at=` keeps
+  clear of the message window. Screen readers read it (`stage.caption`, the
+  stock HUD's status label) and self-voicing reads it aloud. Quote words that
+  hold `=`: `[caption "1 = 2"]`.
 - Mistakes are `PXSTORY1142` and `PXSTORY1434`–`PXSTORY1441`, each with the
   line to write (`[particles sakura]` hints `[particles petals]`,
   `[mask off]` hints `[mask none]`).

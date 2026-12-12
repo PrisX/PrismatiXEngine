@@ -4074,10 +4074,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
               {set: {at: closestName(at, storyCaptionPlaces, 4) ?? "top"}})));
         else if (text === "none" && (style !== undefined || at !== undefined || duration !== undefined))
           diagnostics.push(withHint(error("PXSTORY1439", "[caption none] takes nothing else", node.span), "[caption none]"));
-        else if (dressingDuration(node, duration))
-          emit(node, "timeline", {mode: "caption", ...(text === "none" ? {} : {text}),
-            ...(style === undefined ? {} : {style}), ...(at === undefined ? {} : {at}),
-            ...(duration === undefined ? {} : {hold: duration})});
+        else if (dressingDuration(node, duration)) {
+          // Filled in as a dialogue line is: inline tags checked, [if] and
+          // {name} values written for the Player.
+          const shown = text === "none" ? undefined : shownText(node, text);
+          if (text === "none" || shown !== undefined)
+            emit(node, "timeline", {mode: "caption", ...(shown === undefined ? {} : {text: shown.text, ...shown.args}),
+              ...(style === undefined ? {} : {style}), ...(at === undefined ? {} : {at}),
+              ...(duration === undefined ? {} : {hold: duration})});
+        }
         break;
       }
       case "flash": {

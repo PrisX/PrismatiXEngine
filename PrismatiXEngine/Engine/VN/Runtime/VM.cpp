@@ -813,7 +813,10 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
         case CommandOpcode::Caption: {
             // A place card stays 4 s by default; a subtitle until the next.
             const std::string& style = ops.Text(K::style);
-            m_stage.ShowCaption(ops.Text(K::text), style, ops.Text(K::at),
+            // Filled in as a line is: its translation, inline [if]s, {name}.
+            const std::string& written = ops.Text(K::text);
+            m_stage.ShowCaption(written.empty() ? written : ShowText(FilterText(written, ops.Text(K::textId)), cmd),
+                                style, ops.Text(K::at),
                                 ops.Int(K::hold, style == "subtitle" ? 0 : 4000));
             return Step::Next;
         }
