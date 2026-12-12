@@ -9,9 +9,12 @@ on:
     - cron: "17 19 * * 5"
   workflow_dispatch:
 
+# One group per event and ref: a newer push or pull request update cancels
+# the older run of its own kind, but a scheduled or manual run never cancels
+# a push run (or is cancelled by one) on the same branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
