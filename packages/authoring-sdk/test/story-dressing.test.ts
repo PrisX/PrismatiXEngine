@@ -92,6 +92,9 @@ test("[caption] shows a place card or a subtitle, and none clears it", () => {
     {mode: "caption"},
   ]);
   assert.equal(problems("[caption]\n")[0]?.code, "PXSTORY1439");
+  // A quoted word is the caption whole, an `=` in it included.
+  assert.deepEqual(operations("[caption \"a = b\"]\n[caption 'x=y' style=subtitle]\n").map(({args}) => args), [
+    {mode: "caption", text: "a = b"}, {mode: "caption", text: "x=y", style: "subtitle"}]);
   assert.deepEqual(problems("[caption 東京 style=card]\n"), [{code: "PXSTORY1439", hint: "[caption 東京 style=subtitle]"}]);
   assert.deepEqual(problems("[caption 東京 at=topleft]\n"), [{code: "PXSTORY1439", hint: "[caption 東京 at=top-left]"}]);
   assert.deepEqual(problems("[caption none style=subtitle]\n"), [{code: "PXSTORY1439", hint: "[caption none]"}]);

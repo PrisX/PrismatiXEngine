@@ -301,7 +301,11 @@ function parseArguments(path: string, line: SourceLine, tokens: readonly StoryTo
   return tokens.map((token) => {
     // `if` is an expression, not a command's name=value argument list.
     // Preserve operators and quoted '=' characters for the expression parser.
-    const equals = namedArguments ? token.raw.indexOf("=") : -1;
+    // A quoted word is a value however it reads (`"a = b"`): an `=` names an
+    // argument only before any quote.
+    const firstEquals = namedArguments ? token.raw.indexOf("=") : -1;
+    const firstQuote = token.raw.search(/["']/u);
+    const equals = firstEquals > 0 && (firstQuote < 0 || firstQuote > firstEquals) ? firstEquals : -1;
     const name = equals > 0 ? token.raw.slice(0, equals) : undefined;
     const raw = equals > 0 ? token.raw.slice(equals + 1) : token.raw;
     const start = argumentBaseColumn + token.start + (equals > 0 ? equals + 1 : 0);
