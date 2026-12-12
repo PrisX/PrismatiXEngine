@@ -176,6 +176,12 @@ std::shared_ptr<const Program> VM::CompileScript(const std::string& scriptPath) 
     return std::make_shared<const Program>(std::move(program));
 }
 
+VM::~VM() {
+    // The debugger lets go of this VM (VM.h, SetDebugStopHook).
+    m_debugStopHook = {};
+    if (auto gone = std::exchange(m_debugGone, {})) gone();
+}
+
 bool VM::LoadScript(const std::string& scriptPath) {
     m_callStack.clear(); m_vars.SetLocalFrames({});
     m_debugResumeState.reset();

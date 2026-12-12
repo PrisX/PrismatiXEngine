@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -322,6 +323,39 @@ void OpenedAtABreakpoint() {
     Check(game.session.VM().State() == px::vn::VMState::WaitingClick, "waiting on the line again");
 }
 
+// A debugger outlives the sessions it debugs (a development Player's reload
+// makes a new one, the Preview Host replaces one per project). Destroying the
+// session first, on purpose and on the heap so a sanitizer sees any touch of
+// it afterwards: the debugger lets go, keeps its breakpoints pending, binds
+// them to the next session, and its own end touches nothing that is gone.
+void SessionGoneFirst() {
+    px::debug::StoryDebugger debugger;
+    (void)debugger.Handle({{"command", "setBreakpoints"}, {"breakpoints", {{{"file", "Story/main.pxstory"}, {"line", 19}}}}});
+    auto first = std::make_unique<Game>(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH), false);
+    debugger.Attach(&first->session);
+    first->Load(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH));
+    Check(debugger.Paused(), "it stops on the first line");
+    first.reset();
+    Check(!debugger.Attached(), "the session's end detaches the debugger");
+    const Json state = debugger.Handle({{"command", "state"}});
+    Check(state["vmState"] == "notLoaded" && state["breakpoints"] == 1, "and it waits for the next story: " + state.dump());
+    Check(debugger.Handle({{"command", "continue"}})["error"]["code"] == "PXDEBUG1103", "nothing to continue");
+    (void)debugger.TakeEvents();
+    auto second = std::make_unique<Game>(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH), false);
+    debugger.Attach(&second->session);
+    second->Load(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH));
+    Check(debugger.Paused(), "the breakpoint stops the next session's story");
+    // A paused story whose session ends under the debugger, then the debugger.
+    second.reset();
+    Check(!debugger.Attached(), "detached again");
+    {
+        auto third = std::make_unique<Game>(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH), false);
+        auto scoped = std::make_unique<px::debug::StoryDebugger>(third->session);
+        third.reset();
+        Check(!scoped->Attached(), "a debugger made for a session lets go when it ends");
+    }
+}
+
 void AuthorLabels() {
     for (const bool withStartLabel : {true, false}) {
         const auto [ir, map] = ProjectBuild(withStartLabel);
@@ -360,6 +394,7 @@ int main() {
     PendingBreakpoints();
     AuthorLabels();
     OpenedAtABreakpoint();
+    SessionGoneFirst();
     if (failures == 0) std::cout << "Story debugger contract passed\n";
     return failures == 0 ? 0 : 1;
 }

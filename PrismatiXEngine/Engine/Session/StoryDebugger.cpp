@@ -211,9 +211,7 @@ StoryDebugger::~StoryDebugger() {
     if (m_stop && Session().VM().State() == vn::VMState::Paused) Session().VM().DebugContinue();
 }
 
-void StoryDebugger::Attach(RuntimeSession* session) {
-    if (m_session) m_session->VM().SetDebugStopHook({});
-    m_session = session;
+void StoryDebugger::ResetSessionState() {
     m_stop.reset();
     m_step = StepMode::None;
     m_stepFrom.clear();
@@ -227,11 +225,23 @@ void StoryDebugger::Attach(RuntimeSession* session) {
     m_linesIndexed.reset();
     m_codeLines.clear();
     m_bound.reset();
+}
+
+void StoryDebugger::SessionGone() {
+    m_session = nullptr;
+    ResetSessionState();
+    for (auto& breakpoint : m_breakpoints) Bind(breakpoint);
+}
+
+void StoryDebugger::Attach(RuntimeSession* session) {
+    if (m_session) m_session->VM().SetDebugStopHook({});
+    m_session = session;
+    ResetSessionState();
     if (!m_session) {
         for (auto& breakpoint : m_breakpoints) Bind(breakpoint);
         return;
     }
-    m_session->VM().SetDebugStopHook([this](const int pc) { return OnCommand(pc); });
+    m_session->VM().SetDebugStopHook([this](const int pc) { return OnCommand(pc); }, [this] { SessionGone(); });
     BindIfProgramChanged();
 }
 

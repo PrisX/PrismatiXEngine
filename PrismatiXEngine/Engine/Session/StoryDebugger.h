@@ -61,6 +61,10 @@ public:
     // Debugs `session` from now on (nullptr: none, the story is gone). The
     // previous session is left as it stands, without resuming it: it is
     // being replaced. Breakpoints, watches and undelivered events stay.
+    // The debugger may outlive a session it is attached to: the session's VM
+    // detaches it as it is destroyed (VM::SetDebugStopHook), so a host that
+    // replaces or tears down a session never leaves the debugger pointing
+    // at it, whatever order it does that in.
     void Attach(RuntimeSession* session);
     [[nodiscard]] bool Attached() const { return m_session != nullptr; }
     // The story was just opened at a line (replayed up to it, without asking
@@ -131,6 +135,10 @@ private:
     };
 
     bool OnCommand(int pc);
+    // The session's VM is being destroyed: forget it without touching it.
+    void SessionGone();
+    // Forgets everything that belongs to the attached session and program.
+    void ResetSessionState();
     // The breakpoint that stops `command` with these frames (its id and the
     // frame it is in), once per arrival; remembers what matched.
     std::optional<std::pair<int, std::size_t>> MatchBreakpoints(const vn::Command& command,
