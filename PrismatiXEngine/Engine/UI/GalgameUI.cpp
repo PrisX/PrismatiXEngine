@@ -246,6 +246,18 @@ Status GalgameUI::SetDefaultFont(std::string path) {
     return m_context.ActiveTheme().SetStyleData(std::move(style));
 }
 
+Status GalgameUI::PublishSavePages(const int pages, const int current) {
+    const int count = std::clamp(pages, 1, 100);
+    const auto publish = [this](const std::string& path, Variant value) {
+        return HasUiData(path) ? UpdateUiData(path, value) : DefineUiData(path, std::move(value));
+    };
+    for (int page = 1; page <= count; ++page)
+        if (const Status written = publish("saveLoad.page" + std::to_string(page), Variant(page == current)); !written)
+            return written;
+    return publish("saveLoad.pageText", Variant(std::to_string(std::clamp(current, 1, count)) + " / " +
+                                                std::to_string(count)));
+}
+
 Status GalgameUI::DefineUiData(std::string path, Variant value) {
     constexpr std::string_view hover = "hover.";
     if (path.starts_with(hover)) m_hoverDeclared.insert(path.substr(hover.size()));

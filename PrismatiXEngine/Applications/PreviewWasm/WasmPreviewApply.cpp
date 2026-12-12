@@ -349,6 +349,16 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
                                           px::preview::IsHudState(screen)
                                       ? std::string("hud")
                                       : screen;
+        // Page tabs bind saveLoad.page<N>: as many pages as the project's
+        // player.saveLayout, the sample's, and ten at least, the current one
+        // the sample's (PXUI2116 otherwise left such screens without a frame).
+        int savePages = m_sample ? m_sample->savePages : 1;
+        if (const auto settings = project.is_object() ? project.find("settings") : project.end();
+            project.is_object() && settings != project.end() && settings->is_object())
+            if (const auto layout = settings->find("player.saveLayout"); layout != settings->end() && layout->is_object())
+                if (const auto pages = layout->find("pages"); pages != layout->end() && pages->is_number_integer())
+                    savePages = std::max(savePages, pages->get<int>());
+        (void)m_hud.PublishSavePages(std::max(savePages, 10), m_sample ? m_sample->savePage : 1);
         const auto registered = m_hud.RegisterRouteTemplate(route, request.uiSceneJson, uiSource);
         const auto shown = !registered ? registered
                            : screenPreview ? PresentSampleScreen(screen)

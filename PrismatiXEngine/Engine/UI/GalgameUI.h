@@ -240,6 +240,17 @@ public:
     [[nodiscard]] Result<Variant> ReadUiData(std::string_view path) const {
         return m_viewModel.Read(path);
     }
+    /**
+     * The Save and Load screens' page data, as the Player publishes it:
+     * saveLoad.page1..page<pages> (true on `current`) and saveLoad.pageText
+     * ("2 / 5"), defined where missing. For hosts other than the Player
+     * (the Previews), so screens with page tabs bind.
+     */
+    Status PublishSavePages(int pages, int current);
+    /** True when `path` names defined UI data (quietly, unlike ReadUiData). */
+    [[nodiscard]] bool HasUiData(std::string_view path) const {
+        return m_viewModel.Describe(path).has_value();
+    }
     /** Register a host formatter before mounting routes that reference it. */
     Status RegisterUiFormatter(Formatter formatter);
     /** Check and retain the author's host contract for later data updates. */
