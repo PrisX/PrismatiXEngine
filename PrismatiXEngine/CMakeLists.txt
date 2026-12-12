@@ -1270,6 +1270,24 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.BootFailure PROPERTIES
             LABELS "native;e2e;player" TIMEOUT 300 PROCESSORS 2)
+        # The Story debugger over the native channels an editor uses: the
+        # Preview Host's storyDebug request and the development Player of
+        # `prismatix run --dev` (--debug, DevSession debug/debugEvents, a
+        # --reuse reload keeping the breakpoints) (scripts/test-story-debugger.mjs).
+        add_test(NAME PrismatiX.Preview.StoryDebugger
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-story-debugger.mjs"
+                    --preview-host $<TARGET_FILE:PrismatiXPreviewHost>)
+        set_tests_properties(PrismatiX.Preview.StoryDebugger PROPERTIES
+            LABELS "preview;debugger;contract" TIMEOUT 120)
+        add_test(NAME PrismatiX.Player.StoryDebugger
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-story-debugger.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player $<TARGET_FILE:PrismatiXPlayer>)
+        set_tests_properties(PrismatiX.Player.StoryDebugger PROPERTIES
+            LABELS "native;e2e;player;debugger" TIMEOUT 300 PROCESSORS 2)
         # What follows the Story's end, played as a reader plays it: the title
         # by default, the last line with afterStoryEnd "stay"
         # (scripts/test-story-end.mjs).

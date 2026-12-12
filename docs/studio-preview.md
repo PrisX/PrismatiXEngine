@@ -363,4 +363,9 @@ level, `1301`/`1302` an expression that cannot be read or worked out.
 does not define) and `storyDebugExpression`. Both sides are tested against
 `Contracts/fixtures/story-debug-protocol.json`, a recorded session on
 `story-debug.pxstory` (`PrismatiX.Runtime.StoryDebugger` and the SDK's
-`story-debug-protocol` tests).
+`story-debug-protocol` tests). Each channel is also exercised end to end:
+`scripts/test-story-debugger.mjs` drives the Preview Host's `storyDebug`
+(`PrismatiX.Preview.StoryDebugger`) and a development Player started by
+`prismatix run --dev --debug` (`PrismatiX.Player.StoryDebugger`: a stop where
+the game opens, `debugEvents`, the same breakpoint after `--reuse`), and
+`scripts/test-wasm-preview.mjs` the WASM Preview's `debug` control in CI.

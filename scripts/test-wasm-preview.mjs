@@ -191,4 +191,113 @@ assert.ok(truncatedCodes.includes("PXWASM-RUNTIME-IR-001"), JSON.stringify(trunc
 assert.ok(truncatedCodes.includes("PXSDKIR1030"), JSON.stringify(truncatedCodes));
 destroy(handle);
 
-console.log("PrismatiX WASM Preview protocol, Unicode parity, memory surface and staged (JSON and binary) Runtime IR passed");
+// A project in the module's file system, as the Studio writes it under
+// /project: the Preview Host's fixture project, with the Story debugger's
+// contract story and its source map at Runtime/main.pxmap.
+const repository = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { readFileSync, readdirSync, statSync } = await import("node:fs");
+const seed = (from, to) => {
+  module.FS.mkdirTree(to);
+  for (const name of readdirSync(from)) {
+    const source = path.join(from, name);
+    if (statSync(source).isDirectory()) seed(source, `${to}/${name}`);
+    else module.FS.writeFile(`${to}/${name}`, readFileSync(source));
+  }
+};
+seed(path.join(repository, "PrismatiXEngine", "Tests", "Fixtures", "PreviewHostScript"), "/project");
+module.FS.mkdirTree("/project/Runtime");
+module.FS.writeFile("/project/Runtime/main.pxmap",
+  readFileSync(path.join(repository, "Contracts", "fixtures", "story-debug.pxmap")));
+const debugIr = JSON.parse(readFileSync(path.join(repository, "Contracts", "fixtures", "story-debug.pxir"), "utf8"));
+const control = module.cwrap("px_preview_control", "number", ["number", "string"]);
+const story = createSession(JSON.stringify({surface: "memory", width: 320, height: 180,
+  logicalWidth: 1280, logicalHeight: 720}));
+assert.ok(story, "px_preview_create returned no handle for the story session");
+JSON.parse(drain(story));
+const storyEnvelope = (revision, extra = {}) => ({...envelope, sessionId: "wasm-ci-debug",
+  requestId: `wasm-ci-debug-apply-${revision}`, documentId: "contract.story-debug", revision,
+  payload: {runtimeIr: JSON.stringify({...debugIr, committedRevision: revision}), ...extra}});
+const applyStory = (revision, extra) => {
+  const bytes = new TextEncoder().encode(JSON.stringify(storyEnvelope(revision, extra)));
+  const pointer = module._malloc(bytes.length + 1);
+  module.HEAPU8.set(bytes, pointer);
+  module.HEAPU8[pointer + bytes.length] = 0;
+  try { return applyAt(story, pointer); } finally { module._free(pointer); }
+};
+// Runs frames and returns every event they and `action` sent.
+const run = (action, frames = 4) => {
+  const result = action?.();
+  const events = [];
+  for (let index = 0; index < frames; index++) {
+    tick(story, 16);
+    events.push(...JSON.parse(drain(story)));
+  }
+  return {result, events};
+};
+const errorsIn = (events) => events.flatMap((event) => (event.diagnostics ?? [])
+  .filter((diagnostic) => diagnostic.severity === "error" || diagnostic.severity === "fatal"));
+let revision = 1;
+const applied = run(() => applyStory(revision));
+assert.equal(applied.result, 1, JSON.stringify(applied.events));
+assert.deepEqual(errorsIn(applied.events), []);
+assert.ok(applied.events.some((event) => event.type === "state" && event.status === "running" &&
+  event.appliedRevision === revision), JSON.stringify(applied.events));
+
+// The Story debugger over the control channel (docs/studio-preview.md, "Story
+// debugger"): {"command": "debug", "request": ...} is answered by a debug
+// event {"kind": "storyDebug", "response": ...}; stops follow as events.
+const debug = (request) => {
+  const {result, events} = run(() => control(story, JSON.stringify({...envelope, type: "control",
+    sessionId: "wasm-ci-debug", requestId: `wasm-ci-debug-${request.command}`, documentId: "contract.story-debug",
+    revision, payload: {command: "debug", request}})));
+  assert.equal(result, 1, `${request.command}: ${JSON.stringify(events)}`);
+  const response = events.find((event) => event.type === "debug" && event.kind === "storyDebug" && event.response);
+  assert.ok(response, `${request.command} has no answer: ${JSON.stringify(events)}`);
+  return {response: response.response, events: events.filter((event) => event.type === "debug" &&
+    event.kind === "storyDebug" && event.event).map((event) => event.event)};
+};
+const initialize = debug({command: "initialize", protocol: 1});
+assert.equal(initialize.response.ok, true, JSON.stringify(initialize));
+assert.equal(initialize.response.sourceMap, true, "the debugger reads Runtime/main.pxmap");
+assert.equal(initialize.response.loaded, true);
+const paused = debug({command: "pause"});
+assert.equal(paused.response.ok, true, JSON.stringify(paused));
+const pauseStop = paused.events.find((event) => event.event === "stopped");
+assert.equal(pauseStop?.frames[0]?.line, 19, JSON.stringify(paused));
+assert.equal(pauseStop.frames[0].name, "start");
+const trace = debug({command: "stackTrace"});
+assert.equal(trace.response.paused, true, JSON.stringify(trace));
+const set = debug({command: "setBreakpoints", breakpoints: [{file: "Story/main.pxstory", line: 18}]});
+assert.deepEqual(set.response.breakpoints, [{id: 1, verified: true, file: "Story/main.pxstory", line: 19,
+  requestedLine: 18}]);
+assert.equal(debug({command: "continue"}).response.ok, true);
+// A new revision: the same breakpoint stops the new program on its first
+// line, without being sent again.
+revision = 2;
+const reapplied = run(() => applyStory(revision));
+assert.equal(reapplied.result, 1, JSON.stringify(reapplied.events));
+const reStop = reapplied.events.find((event) => event.type === "debug" && event.kind === "storyDebug" &&
+  event.event?.event === "stopped");
+assert.equal(reStop?.event.reason, "breakpoint", JSON.stringify(reapplied.events));
+assert.equal(reStop.event.frames[0].line, 19);
+assert.equal(debug({command: "continue"}).response.ok, true);
+assert.equal(debug({command: "setBreakpoints", breakpoints: []}).response.ok, true);
+
+// The HUD in each passing state (uiScreen input, confirm, auto, skip, hidden)
+// applies and draws, with sample data.
+for (const state of ["input", "confirm", "auto", "skip", "hidden"]) {
+  revision += 1;
+  const shown = run(() => applyStory(revision, {uiScreen: state, uiLocale: "en",
+    uiSampleData: {format: "PrismatiXUiSampleData", version: 1, dialogue: {speaker: "雪", text: "晚安"}}}));
+  assert.equal(shown.result, 1, `${state}: ${JSON.stringify(shown.events)}`);
+  assert.deepEqual(errorsIn(shown.events), [], state);
+  assert.ok(shown.events.some((event) => event.type === "state" && event.status === "running" &&
+    event.uiScreen === state && event.appliedRevision === revision), `${state}: ${JSON.stringify(shown.events)}`);
+  const before = module.HEAPU32[frame(story) >>> 2];
+  assert.equal(tick(story, 16), 1);
+  assert.ok(module.HEAPU32[frame(story) >>> 2] > before, `${state} draws a frame`);
+}
+destroy(story);
+
+console.log("PrismatiX WASM Preview protocol, Unicode parity, memory surface, staged (JSON and binary) Runtime IR, " +
+  "the Story debugger control and the HUD state screens passed");
