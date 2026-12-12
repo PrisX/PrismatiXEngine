@@ -1,6 +1,7 @@
 import type {JsonValue, ExtensionCommand, ExtensionOptionsFrom, ExtensionParameter} from "./types.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {storyActorActions} from "./story.js";
+import {storyCommandLabels, storyParameterLabels, storyValueLabels} from "./story-command-labels.js";
 import {storyExpressionFunctions} from "./story-expression.js";
 import {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from "./story-staging.js";
 import type {StoryMacroDefinition} from "./story-macros.js";
@@ -40,10 +41,14 @@ export {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from 
 /**
  * What an editor shows for a command, an argument or a value in another
  * language, as the Studio's own labels do: standard, concise terms (not a
- * paraphrase). Only Traditional Chinese for now.
+ * paraphrase). Traditional Chinese always; Simplified Chinese, Japanese and
+ * English where they are known (story-command-labels.ts).
  */
 export interface StoryLabels {
   readonly "zh-TW": string;
+  readonly "zh-CN"?: string;
+  readonly ja?: string;
+  readonly en?: string;
 }
 
 export type StoryValueKind =
@@ -64,7 +69,9 @@ export type StoryValueKind =
     readonly targets?: readonly string[]}
   /** An expression id, alias or name of the command's character. */
   | {readonly type: "expression"}
-  | {readonly type: "position"; readonly values: readonly string[]}
+  | {readonly type: "position"; readonly values: readonly string[];
+    /** Labels of some values, by value. */
+    readonly labels?: Readonly<Record<string, StoryLabels>>}
   /** A label in this Story. */
   | {readonly type: "label"}
   /** A scene id from the story index; `values` lists keywords such as `next`. */
@@ -258,7 +265,7 @@ function framing(withAlpha: boolean): StoryCommandParameter[] {
 const volume = p("volume", number({min: 0, max: 100, unit: "%"}), {default: "100",
   description: "Per-play gain in percent of the bus volume."});
 
-const builtinSchema: readonly StoryCommandSchema[] = [
+const unlabelledBuiltinSchema: readonly StoryCommandSchema[] = [
   // Text -----------------------------------------------------------------------
   command("say", "text", "A dialogue line written as a command.", [
     p("speaker", text, {required: true}),
@@ -694,6 +701,34 @@ function extensionDefault(value: JsonValue | undefined): string | undefined {
 }
 
 /** Describes a .pxextension command. Extension arguments are always named. */
+// The built-in commands with every label the editors use (the schema's own
+// zh-TW labels win; story-command-labels.ts adds the rest and the other
+// languages).
+const mergeLabels = (own: StoryLabels | undefined, found: StoryLabels | undefined): StoryLabels | undefined =>
+  found === undefined ? own : own === undefined ? found : {...found, ...own};
+
+function withLabels(command: StoryCommandSchema): StoryCommandSchema {
+  const parameters = command.parameters.map((parameter): StoryCommandParameter => {
+    const labels = mergeLabels(parameter.labels,
+      storyParameterLabels[`${command.name}.${parameter.name}`] ?? storyParameterLabels[parameter.name]);
+    const kind = parameter.kind;
+    let labelledKind: StoryValueKind = kind;
+    if (kind.type === "enum" || kind.type === "position") {
+      const values = Object.fromEntries(kind.values.flatMap((value) => {
+        const found = mergeLabels(kind.labels?.[value],
+          storyValueLabels[`${command.name}.${parameter.name}.${value}`] ?? storyValueLabels[value]);
+        return found === undefined ? [] : [[value, found] as const];
+      }));
+      if (Object.keys(values).length > 0) labelledKind = {...kind, labels: values};
+    }
+    return {...parameter, ...(labels === undefined ? {} : {labels}), kind: labelledKind};
+  });
+  const labels = mergeLabels(command.labels, storyCommandLabels[command.name]);
+  return {...command, ...(labels === undefined ? {} : {labels}), parameters};
+}
+
+const builtinSchema: readonly StoryCommandSchema[] = unlabelledBuiltinSchema.map(withLabels);
+
 export function extensionCommandSchema(descriptor: ExtensionCommand): StoryCommandSchema {
   return {
     name: descriptor.id,

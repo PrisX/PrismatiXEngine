@@ -136,10 +136,12 @@ test("music lists, loop points and the queue", () => {
 test("the schema offers every style, position and the built-in rules to editors", () => {
   const schema = storyCommandSchema();
   const show = schema.find((item) => item.name === "show")!;
-  assert.deepEqual(show.parameters.find((item) => item.name === "position")!.kind,
-    {type: "position", values: storyCharacterPositions});
+  const position = show.parameters.find((item) => item.name === "position")!.kind;
+  assert.ok(position.type === "position");
+  assert.deepEqual(position.values, storyCharacterPositions);
   const transition = show.parameters.find((item) => item.name === "transition")!.kind;
-  assert.deepEqual(transition, {type: "enum", values: [...storyTransitionStyles, "auto"]});
+  assert.ok(transition.type === "enum");
+  assert.deepEqual(transition.values, [...storyTransitionStyles, "auto"]);
   const rule = schema.find((item) => item.name === "transition")!.parameters.find((item) => item.name === "rule")!;
   assert.deepEqual(rule.kind, {type: "asset", category: "rule",
     builtins: ["horizontal", "vertical", "diagonal", "iris", "blinds", "checker", "noise"]});
