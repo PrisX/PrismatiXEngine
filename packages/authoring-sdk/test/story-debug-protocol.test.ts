@@ -70,7 +70,7 @@ test("everything the engine answered passes the editor's checks", () => {
     .filter((event): event is StoryDebugStoppedEvent => "event" in event && event.event === "stopped");
   const top = stops.map((stop) => `${stop.frames[0]!.kind}:${stop.frames[0]!.name}:${stop.frames[0]!.line}`);
   assert.deepEqual(top.slice(0, 6), ["scene:start:21", "command:登場:7", "command:登場:8", "command:招手:12",
-    "scene:start:22", "subroutine:價格:26"]);
+    "scene:start:22", "subroutine:價格:27"]);
   assert.deepEqual(protocol.steps.flatMap((step) => step.events).at(-1), {event: "ended"});
 });
 

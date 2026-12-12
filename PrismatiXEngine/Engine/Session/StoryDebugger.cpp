@@ -337,6 +337,9 @@ void StoryDebugger::IndexLines() {
     if (m_linesIndexed == program) return;
     m_codeLines.clear();
     for (const auto& command : program->code) {
+        // A label is where lines start, not a line that runs: a breakpoint on
+        // one stops on the line after it.
+        if (command.type == "label") continue;
         const auto* mapping = m_session.SourceMapping(command.operationId);
         if (!mapping) continue;
         m_codeLines[mapping->sourceUri].push_back(static_cast<int>(mapping->startLine));
@@ -352,10 +355,14 @@ void StoryDebugger::IndexLines() {
 
 bool StoryDebugger::OnCommand(const int pc) {
     if (m_step == StepMode::None && m_breakpoints.empty() && !m_pauseRequested) return false;
+    const auto& program = m_session.VM().CurrentProgram();
+    if (pc < 0 || pc >= static_cast<int>(program.code.size())) return false;
+    const auto& command = program.code[static_cast<std::size_t>(pc)];
+    // Labels are not lines: a step into a [call] stops on the subroutine's
+    // first line, not on its *label.
+    if (command.type == "label") return false;
     auto frames = Stack(pc);
     if (frames.empty()) return false;
-    const auto& program = m_session.VM().CurrentProgram();
-    const auto& command = program.code[static_cast<std::size_t>(pc)];
 
     // Breakpoints: the innermost frame on a breakpoint's line, once per
     // arrival there (the rest of that line's operations, and of a command
@@ -595,8 +602,8 @@ Json StoryDebugger::SetBreakpoints(const Json& request) {
         } else if (const auto sourceId = item.find("sourceId"); sourceId != item.end() && sourceId->is_string()) {
             breakpoint.sourceId = sourceId->get<std::string>();
             const auto found = std::ranges::find_if(program.code, [&](const vn::Command& command) {
-                return command.sourceId == breakpoint.sourceId ||
-                       command.sourceId.starts_with(breakpoint.sourceId + "/m");
+                return command.type != "label" && (command.sourceId == breakpoint.sourceId ||
+                                                   command.sourceId.starts_with(breakpoint.sourceId + "/m"));
             });
             if (found == program.code.end()) {
                 breakpoint.message = "No line of the running story has this identity";
@@ -622,8 +629,8 @@ Json StoryDebugger::SetBreakpoints(const Json& request) {
                                              ? "This file has no line the running story uses"
                                              : "The story has no source map, so its lines are unknown";
                 } else {
-                    // On a line with no command (a comment, a blank line), the
-                    // next line that has one.
+                    // On a line with no command (a comment, a blank line, a
+                    // label), the next line that has one.
                     const auto next = std::ranges::lower_bound(lines->second, breakpoint.requestedLine);
                     if (next == lines->second.end()) {
                         breakpoint.message = "No line after " + std::to_string(breakpoint.requestedLine) +

@@ -266,7 +266,8 @@ revision is refused (`PXDEBUG1003`). The answer is `{"ok": true, "command":
 **Breakpoints** are by the Story file and line the author sees, in a scene
 or in a command's lines (in the Story or a `storyMacros` file). On a line
 with no command (a comment, a blank line) a breakpoint moves to the next
-line that has one (`requestedLine` keeps the line asked for). A breakpoint
+line that has one (`requestedLine` keeps the line asked for); so does one on
+a `*label` line, which is where lines start rather than a line. A breakpoint
 by `sourceId` (a line's save identity in `.pxids.json`) follows the line
 however the file is edited. A breakpoint stops once per arrival at its line:
 a command called there, or a line that runs several operations, does not
@@ -274,7 +275,8 @@ stop again on each.
 
 **Stepping.** `next` runs to the next line of the frame the author is in,
 running a command or a call on the line whole; `stepIn` goes into the command
-or the call on the line (when the line is a command's call, `stepIn` shows
+or the call on the line, stopping on a subroutine's first line, never on its
+`*label` (when the line is a command's call, `stepIn` shows
 its first line at once, without running anything; `hiddenFrames` in the
 stopped event says how many such frames there are); `stepOut` runs to the
 next line of the frame that called this one. A line that waits for the
