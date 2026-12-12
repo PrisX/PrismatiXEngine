@@ -33,6 +33,15 @@ the protocol, Unicode parity and the memory surface). The output, in
 `scripts/bundle-engine.mjs --preview <folder>` in the Studio, which ships them
 inside an installer next to the CLI of the same version.
 
+CI builds and checks the same files on every push and pull request (the
+`emscripten-preview` job) and uploads them, laid out as `--package` lays them
+out, as the artifact `PrismatiX-WASM-Preview-<commit sha>` (kept 14 days), so
+the Studio can test against any commit's Preview without Emscripten:
+
+```bash
+gh run download <run id> -R PrisX/PrismatiXEngine -n PrismatiX-WASM-Preview-<sha> -D <folder>
+```
+
 By hand, the same build is:
 
 ```bash

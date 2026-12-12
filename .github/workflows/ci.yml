@@ -690,6 +690,19 @@ jobs:
           echo "module=$module"
           echo "wasm=$wasm"
           echo "contract=$contract"
+          # The checked files, flat, as `pnpm run build:wasm-preview -- --package`
+          # lays them out, so the Studio can test against this commit's Preview.
+          package=out/ci/wasm-preview-package
+          mkdir -p "$package"
+          cp "$module" "$wasm" "$contract" "$package/"
+          map="$(dirname "$wasm")/prismatix-preview.wasm.map"
+          if [ -f "$map" ]; then cp "$map" "$package/"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-WASM-Preview-${{ github.sha }}
+          path: out/ci/wasm-preview-package
+          if-no-files-found: error
+          retention-days: 14
 
   # The shipping Web Player, both renderers, built on Linux with the pinned
   # Emscripten (the same pin as emscripten-preview). See docs/web-export.md.
