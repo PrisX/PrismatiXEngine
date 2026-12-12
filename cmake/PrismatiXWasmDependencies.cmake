@@ -15,8 +15,25 @@ if(PRISMATIX_WEB_RENDERER STREQUAL "webgpu")
     # unmerged libsdl-org/SDL#16020 (SDL 3.5.0-dev), pinned to one commit of
     # its source repository. Its CMake enables SDL_GPU, the GPU 2D renderer
     # and Emscripten's emdawnwebgpu port. Nothing else builds this SDL.
-    set(PRISMATIX_WEB_SDL_REPOSITORY "https://github.com/TheeStickmahn/SDL_wgpu.git")
+    #
+    # Fetched as GitHub's archive of that commit, not with git: the fork was
+    # force-pushed on 2026-12-08 and the pinned commit is on none of its
+    # branches any more, so a clone cannot check it out, while the archive
+    # of the commit is still served. The SHA-256 below is that archive's
+    # (16,830,719 bytes). PRISMATIX_WEB_SDL_URL and PRISMATIX_WEB_SDL_URL_HASH
+    # may point at a mirror of the same commit; nothing here or in the
+    # notices needs the source's .git (SDL then reports its revision as
+    # "no-vcs"). REPOSITORY and COMMIT stay the provenance the notices and
+    # scripts/build-wasm-player.mjs record.
+    set(PRISMATIX_WEB_SDL_REPOSITORY "https://github.com/TheeStickmahn/SDL_wgpu")
     set(PRISMATIX_WEB_SDL_COMMIT "09026288bffe2bf9d7451255b766256a34bd8963")
+    set(PRISMATIX_WEB_SDL_URL
+        "https://github.com/TheeStickmahn/SDL_wgpu/archive/${PRISMATIX_WEB_SDL_COMMIT}.tar.gz"
+        CACHE STRING "Archive of the WebGPU Web Player's SDL source (the pinned SDL_wgpu commit, or a mirror of it)")
+    set(PRISMATIX_WEB_SDL_URL_HASH
+        "SHA256=81550a1a2f2f326684c30dbad6f1485e7fb2270226e085e4cfb7294a47c14584"
+        CACHE STRING "Hash of PRISMATIX_WEB_SDL_URL (ALGORITHM=hex)")
+    set(prismatix_web_sdl_url "${PRISMATIX_WEB_SDL_URL}")
     # emdawnwebgpu is a "remote" port: Emscripten downloads the version its
     # tools/ports/emdawnwebgpu.py names and checks its SHA-512. Emscripten
     # 6.0.5 (the CI pin) names this one; refuse a different Dawn silently
@@ -40,13 +57,26 @@ if(PRISMATIX_WEB_RENDERER STREQUAL "webgpu")
 else()
     set(PRISMATIX_WEB_SDL_REPOSITORY "https://github.com/libsdl-org/SDL.git")
     set(PRISMATIX_WEB_SDL_COMMIT "8e37db5e797b6167f3a00d697d816a684bd259c7")
+    set(prismatix_web_sdl_url "")
 endif()
-FetchContent_Declare(
-    SDL3
-    GIT_REPOSITORY ${PRISMATIX_WEB_SDL_REPOSITORY}
-    GIT_TAG        ${PRISMATIX_WEB_SDL_COMMIT}
-    GIT_SHALLOW    FALSE
-)
+if(prismatix_web_sdl_url)
+    if(NOT PRISMATIX_WEB_SDL_URL_HASH)
+        message(FATAL_ERROR "PRISMATIX_WEB_SDL_URL needs PRISMATIX_WEB_SDL_URL_HASH (for example SHA256=<hex>)")
+    endif()
+    FetchContent_Declare(
+        SDL3
+        URL      ${prismatix_web_sdl_url}
+        URL_HASH ${PRISMATIX_WEB_SDL_URL_HASH}
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+else()
+    FetchContent_Declare(
+        SDL3
+        GIT_REPOSITORY ${PRISMATIX_WEB_SDL_REPOSITORY}
+        GIT_TAG        ${PRISMATIX_WEB_SDL_COMMIT}
+        GIT_SHALLOW    FALSE
+    )
+endif()
 FetchContent_MakeAvailable(SDL3)
 if(PRISMATIX_WEB_RENDERER STREQUAL "webgpu" AND NOT EXISTS "${sdl3_SOURCE_DIR}/src/gpu/webgpu")
     message(FATAL_ERROR "${sdl3_SOURCE_DIR} has no SDL_GPU WebGPU backend (src/gpu/webgpu)")

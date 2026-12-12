@@ -119,6 +119,10 @@ diagnosis, with `?webgpu-effects` in the page address.
 - **SDL has no official WebGPU backend yet.** The WebGPU renderer is built
   from `TheeStickmahn/SDL_wgpu` at commit `09026288bffe2bf9d7451255b766256a34bd8963`,
   the source of the open pull request libsdl-org/SDL#16020 (SDL 3.5.0-dev),
+  fetched as GitHub's archive of that commit and checked by its SHA-256 (the
+  fork was force-pushed and the commit is on none of its branches, so git
+  cannot fetch it; `-DPRISMATIX_WEB_SDL_URL=<archive> -DPRISMATIX_WEB_SDL_URL_HASH=SHA256=<hex>`
+  points the build at a mirror of the same source),
   with Dawn's emdawnwebgpu bindings `v20260423.175430` (the version Emscripten
   6.0.5 pins; the build refuses another). The pull request's own checklist
   lists missing thread safety, sparse error handling and a WGSL parser that
