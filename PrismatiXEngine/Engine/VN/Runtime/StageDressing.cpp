@@ -62,35 +62,48 @@ Stage::ToneLook Stage::ToneLookOf(const std::string& kind, const Color color, co
     ToneLook look;
     const bool gpu = m_renderer.SupportsStagePostEffects();
     if (kind == "evening") {
-        // Golden hour: warm highlights, a little amber in the shadows.
-        look.multiply = {1.0f, 0.86f, 0.70f};
-        look.add = {0.055f, 0.022f, 0.0f};
+        // A low sun: the sky warm and bright from above, blue pulled well
+        // down, the street a little deeper and amber so the light reads as
+        // late. Strong enough to tell from midday at a glance, never orange.
+        look.multiply = {1.0f, 0.70f, 0.48f};
+        look.multiplyBottom = {0.86f, 0.62f, 0.46f};
+        look.glow = {0.40f, 0.08f, 0.0f};
+        look.add = {0.012f, 0.004f, 0.0f};
     } else if (kind == "night") {
-        // Moonlight: darker and cool, the blacks a touch blue.
+        // Moonlight: darker and cool, the blacks a touch blue, the ground
+        // deeper than the sky.
         look.multiply = {0.42f, 0.50f, 0.72f};
+        look.multiplyBottom = {0.34f, 0.40f, 0.60f};
         look.add = {0.0f, 0.008f, 0.035f};
     } else if (kind == "sepia") {
         if (gpu) look.sepia = 1.0f;
         else {
-            look.multiply = {0.97f, 0.84f, 0.64f};
-            look.add = {0.05f, 0.03f, 0.01f};
+            // Without the GPU there is no desaturating: an even brown wash
+            // that lifts the blacks and flattens colour towards old paper.
+            look.multiply = {0.56f, 0.44f, 0.30f};
+            look.multiplyBottom = look.multiply;
+            look.add = {0.31f, 0.23f, 0.12f};
         }
     } else if (kind == "memory") {
         // A remembered scene: paler, warmer, blacks lifted.
         look.gray = gpu ? 0.55f : 0.0f;
-        look.multiply = gpu ? std::array<float, 3>{1.0f, 0.95f, 0.86f} : std::array<float, 3>{0.92f, 0.88f, 0.80f};
-        look.add = {0.11f, 0.10f, 0.085f};
+        look.multiply = gpu ? std::array<float, 3>{1.0f, 0.95f, 0.86f} : std::array<float, 3>{0.62f, 0.58f, 0.50f};
+        look.multiplyBottom = look.multiply;
+        look.add = gpu ? std::array<float, 3>{0.11f, 0.10f, 0.085f} : std::array<float, 3>{0.33f, 0.28f, 0.20f};
     } else if (kind == "gray") {
         look.gray = 1.0f;
     } else if (kind == "tint") {
         // A custom colour: the picture multiplied halfway towards it.
         look.multiply = {1.0f + (Channel(color.r) - 1.0f) * 0.55f, 1.0f + (Channel(color.g) - 1.0f) * 0.55f,
                          1.0f + (Channel(color.b) - 1.0f) * 0.55f};
+        look.multiplyBottom = look.multiply;
     }
     const float k = std::clamp(amount, 0.0f, 1.0f);
     for (int c = 0; c < 3; ++c) {
         look.multiply[c] = 1.0f + (look.multiply[c] - 1.0f) * k;
+        look.multiplyBottom[c] = 1.0f + (look.multiplyBottom[c] - 1.0f) * k;
         look.add[c] *= k;
+        look.glow[c] *= k;
     }
     look.gray *= k;
     look.sepia *= k;
@@ -103,7 +116,10 @@ Stage::ToneLook Stage::CurrentToneLook() const {
     ToneLook look;
     for (int c = 0; c < 3; ++c) {
         look.multiply[c] = m_toneFrom.multiply[c] + (m_toneTo.multiply[c] - m_toneFrom.multiply[c]) * t;
+        look.multiplyBottom[c] =
+            m_toneFrom.multiplyBottom[c] + (m_toneTo.multiplyBottom[c] - m_toneFrom.multiplyBottom[c]) * t;
         look.add[c] = m_toneFrom.add[c] + (m_toneTo.add[c] - m_toneFrom.add[c]) * t;
+        look.glow[c] = m_toneFrom.glow[c] + (m_toneTo.glow[c] - m_toneFrom.glow[c]) * t;
     }
     look.gray = m_toneFrom.gray + (m_toneTo.gray - m_toneFrom.gray) * t;
     look.sepia = m_toneFrom.sepia + (m_toneTo.sepia - m_toneFrom.sepia) * t;
@@ -335,14 +351,31 @@ void Stage::RenderDressing() {
             {rect.x, rect.y + rect.h, 0.0f, 0.0f, r, g, b, a}};
         m_renderer.DrawRawGeometry({}, vertices, 4, quad, 6, blend, {});
     };
-    // Tone: the Stage multiplied by a colour, then light added.
+    // Tone: the Stage multiplied by a colour shading from top to bottom, then
+    // light added evenly and as a glow from the top.
+    const auto vertical = [&](const std::array<float, 3>& top, const std::array<float, 3>& bottom, const float bottomY,
+                              const graphics::RawBlendMode blend) {
+        const graphics::RawVertex vertices[4] = {
+            {0.0f, 0.0f, 0.0f, 0.0f, top[0], top[1], top[2], 1.0f},
+            {width, 0.0f, 0.0f, 0.0f, top[0], top[1], top[2], 1.0f},
+            {width, bottomY, 0.0f, 0.0f, bottom[0], bottom[1], bottom[2], 1.0f},
+            {0.0f, bottomY, 0.0f, 0.0f, bottom[0], bottom[1], bottom[2], 1.0f}};
+        m_renderer.DrawRawGeometry({}, vertices, 4, quad, 6, blend, {});
+    };
     const ToneLook tone = CurrentToneLook();
-    const auto& mul = tone.multiply;
-    if (mul[0] < 0.999f || mul[1] < 0.999f || mul[2] < 0.999f)
-        fill({0.0f, 0.0f, width, height}, mul[0], mul[1], mul[2], 1.0f, graphics::RawBlendMode::Multiply);
+    const auto below = [](const std::array<float, 3>& value, const float limit) {
+        return value[0] < limit || value[1] < limit || value[2] < limit;
+    };
+    const auto above = [](const std::array<float, 3>& value, const float limit) {
+        return value[0] > limit || value[1] > limit || value[2] > limit;
+    };
+    if (below(tone.multiply, 0.999f) || below(tone.multiplyBottom, 0.999f))
+        vertical(tone.multiply, tone.multiplyBottom, height, graphics::RawBlendMode::Multiply);
     const auto& add = tone.add;
-    if (add[0] > 0.001f || add[1] > 0.001f || add[2] > 0.001f)
+    if (above(add, 0.001f))
         fill({0.0f, 0.0f, width, height}, add[0], add[1], add[2], 1.0f, graphics::RawBlendMode::Additive);
+    if (above(tone.glow, 0.001f))
+        vertical(tone.glow, {0.0f, 0.0f, 0.0f}, height * 0.62f, graphics::RawBlendMode::Additive);
     RenderMask(width, height);
     // Letterbox: bars from the top and bottom edges.
     if (const float bar = m_letterbox.Value() * height; bar > 0.25f) {

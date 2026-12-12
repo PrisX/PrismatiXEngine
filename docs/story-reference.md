@@ -1057,10 +1057,11 @@ on the Starter's art is [docs/examples/stage-direction.pxstory](examples/stage-d
   dust 108 particles per layer (about half at `normal`), one draw call per
   layer, worked out from a seed, so a replay, a save and a rollback show the
   same flakes.
-- **Tone** multiplies the Stage by a colour and adds a little light: evening
-  is warm, night dark and cool, memory pale with lifted blacks. Where the
-  game has `graphicsTier: "gpu-effects"`, `sepia` and `memory` also
-  desaturate; elsewhere they keep the picture's colours under their tint.
+- **Tone** grades the Stage, darker or warmer towards the ground: evening is
+  a low sun (a warm glow from the sky, blue pulled down), night dark and cool,
+  sepia an old brown photograph, memory pale and hazy with lifted blacks.
+  Where the game has `graphicsTier: "gpu-effects"`, `sepia` and `memory` also
+  desaturate; elsewhere they flatten the colours under their wash.
   `gray` desaturates only, so it needs that tier (`PXBUILD1025`).
 - **Masks** draw over the Stage and particles, under captions and the
   message window: `vignette` darkens the edges (most at the corners),

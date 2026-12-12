@@ -745,8 +745,13 @@ private:
         void Finish();
     };
     struct ToneLook {
+        // The Stage multiplied by `multiply` at the top, shading to
+        // `multiplyBottom` at the bottom; light added evenly (`add`) and as a
+        // glow from the top that fades out by mid-height (`glow`, a low sun).
         std::array<float, 3> multiply{1.0f, 1.0f, 1.0f};
+        std::array<float, 3> multiplyBottom{1.0f, 1.0f, 1.0f};
         std::array<float, 3> add{0.0f, 0.0f, 0.0f};
+        std::array<float, 3> glow{0.0f, 0.0f, 0.0f};
         float gray = 0.0f;
         float sepia = 0.0f;
     };
