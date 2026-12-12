@@ -4,7 +4,10 @@
 // commands"). The characters, files and stage positions the lines name become
 // typed parameters, so an editor shows the new command as a block with
 // pickers, and the lines are replaced by a call that does exactly what they
-// did.
+// did. Values are lifted from built-in commands, extension commands, the
+// author's own commands and [call] arguments alike, and one character is one
+// parameter however the lines spell it (@小春 and koharu, given the project's
+// characters).
 //
 // Pure text in, text out: the caller decides where the definition goes (the
 // same Story, or a storyMacros file every scene can call).
@@ -15,7 +18,7 @@ import {collectStoryMacros, compileStory, parseStory} from "./story.js";
 import {storyMacroAssetTypes, type StoryMacroAssetType} from "./story-macro-types.js";
 import {normalizeStoryName, isStoryVariableName} from "./story-names.js";
 import type {StoryMacroLibrary} from "./story-macros.js";
-import type {AuthoringDiagnostic, ExtensionManifest, StoryArgument, StoryNode} from "./types.js";
+import type {AuthoringDiagnostic, CharacterDocument, ExtensionManifest, StoryArgument, StoryNode} from "./types.js";
 
 /** What may become a parameter: a character, a stage position or a file of a Story kind. */
 export type StoryCommandLiftKind = "character" | "position" | StoryMacroAssetType;
@@ -39,8 +42,14 @@ export interface StoryCommandExtractionOptions {
   readonly parameterNames?: Partial<Readonly<Record<StoryCommandLiftKind, string>>>;
   /** Commands of the project's extensions, so their arguments are understood and their names are taken. */
   readonly extensions?: readonly ExtensionManifest[];
-  /** The project's storyMacros, whose names are taken. */
+  /** The project's storyMacros, whose names are taken and whose calls' typed arguments are lifted. */
   readonly storyMacros?: StoryMacroLibrary;
+  /**
+   * The project's characters: a speaker's name, an alias and a display name
+   * of one character become one parameter, passed as the character's id.
+   * Without them, the same spelling is the same character.
+   */
+  readonly characters?: readonly CharacterDocument[];
 }
 
 export interface StoryCommandExtractedParameter {
@@ -151,12 +160,14 @@ export function extractStoryCommand(source: string, options: StoryCommandExtract
       "Use letters and digits of any language, _ and -, without . or spaces: 角色登場, enter_scene");
 
   const document = parseStory(source, path);
-  const taken = new Set([...storyCommandSchema().map((command) => command.name),
-    ...(options.extensions ?? []).flatMap((extension) => (extension.commands ?? []).map((command) => command.id)),
-    ...collectStoryMacros(document, {
+  const macros = collectStoryMacros(document, {
     ...(options.extensions === undefined ? {} : {extensions: options.extensions}),
     ...(options.storyMacros === undefined ? {} : {storyMacros: options.storyMacros}),
-  }).map((macro) => macro.name)]);
+  });
+  const extensionCommands = (options.extensions ?? []).flatMap((extension) => extension.commands ?? []);
+  // Built-ins, extension commands and the author's own commands, as an editor shows them.
+  const allSchemas = storyCommandSchema(extensionCommands, {macros});
+  const taken = new Set(allSchemas.map((command) => command.name));
   if (taken.has(name)) {
     const free = [2, 3, 4, 5, 6, 7, 8, 9].map((suffix) => `${name}${suffix}`).find((candidate) => !taken.has(candidate));
     return fail("PXSTORY1191", `[${name}] is already a command`,
@@ -215,12 +226,25 @@ export function extractStoryCommand(source: string, options: StoryCommandExtract
       "Select a whole block: an [if] with its [endif], a [while] with its [endwhile]", open.at(-1)!.span.start.line);
 
   // What the lines name, in order of first use, one parameter per value.
-  const schemas = new Map(storyCommandSchema().map((schema) => [schema.name, schema]));
+  const schemas = new Map(allSchemas.map((schema) => [normalizeStoryName(schema.name), schema]));
+  // A character's every spelling (id, alias, display name in any language)
+  // leads to its id; an unknown name stands for itself.
+  const characterIds = new Map<string, string>();
+  for (const character of options.characters ?? []) {
+    for (const name of [character.displayName, ...Object.values(character.displayNames ?? {})])
+      if (!characterIds.has(normalizeStoryName(name))) characterIds.set(normalizeStoryName(name), character.id);
+  }
+  for (const character of options.characters ?? []) {
+    characterIds.set(normalizeStoryName(character.id), character.id);
+    for (const alias of character.aliases) characterIds.set(normalizeStoryName(alias), character.id);
+  }
+  const characterOf = (value: string): string => characterIds.get(normalizeStoryName(value)) ?? value;
   const lift = new Set(options.lift ?? defaultLift);
   const parameters: StoryCommandExtractedParameter[] = [];
   const byValue = new Map<string, StoryCommandExtractedParameter>();
   const used = new Map<StoryCommandLiftKind, number>();
-  const parameterFor = (kind: StoryCommandLiftKind, value: string): StoryCommandExtractedParameter => {
+  const parameterFor = (kind: StoryCommandLiftKind, spelled: string): StoryCommandExtractedParameter => {
+    const value = kind === "character" ? characterOf(spelled) : spelled;
     const key = `${kind}\u0000${value}`;
     const existing = byValue.get(key);
     if (existing !== undefined) return existing;
@@ -239,6 +263,36 @@ export function extractStoryCommand(source: string, options: StoryCommandExtract
   const replace = (line: number, start: number, end: number, text: string) => {
     replacements.set(line, [...replacements.get(line) ?? [], [start, end, text]]);
   };
+  // What the lines name with a known kind, so a [call] argument of the same
+  // value (a subroutine's parameters have no kind of their own) is lifted too.
+  const named = new Map<string, StoryCommandLiftKind>();
+  const knownValue = (kind: StoryCommandLiftKind, value: string) => {
+    const key = kind === "character" ? characterOf(value) : value;
+    if (!named.has(key)) named.set(key, kind);
+  };
+  for (const node of selected) {
+    if (node.kind === "dialogue" && node.name !== undefined && (node.literalSpeaker !== true || node.displaySpeaker === true))
+      knownValue("character", node.name);
+    const schema = node.kind === "command" && node.name !== undefined ? schemas.get(normalizeStoryName(node.name)) : undefined;
+    if (schema === undefined || node.name === "call") continue;
+    const filled = argumentParameters(node, schema);
+    (node.arguments ?? []).forEach((argument, index) => {
+      const kind = liftKind(filled[index]);
+      if (kind !== undefined && typeof argument.value === "string" && argument.value !== "") knownValue(kind, argument.value);
+    });
+  }
+  const liftArgument = (kind: StoryCommandLiftKind, argument: StoryArgument, value: string) => {
+    const parameter = parameterFor(kind, value);
+    const valueText = argument.name === undefined ? argument.raw : argument.raw.slice(argument.raw.indexOf("=") + 1);
+    const quoted = /^["']/u.test(valueText);
+    replace(argument.span.start.line, argument.span.end.column - valueText.length, argument.span.end.column,
+      quoted ? `"%${parameter.name}"` : `%${parameter.name}`);
+  };
+  const liftable = (argument: StoryArgument): string | undefined => {
+    const value = typeof argument.value === "string" ? argument.value : undefined;
+    return value === undefined || value === "" || value.includes("%") ||
+      argument.span.start.line !== argument.span.end.line ? undefined : value;
+  };
   for (const node of selected) {
     if (node.kind === "dialogue" && lift.has("character") && node.name !== undefined &&
         (node.literalSpeaker !== true || node.displaySpeaker === true)) {
@@ -249,19 +303,26 @@ export function extractStoryCommand(source: string, options: StoryCommandExtract
         replace(node.span.start.line, at + 2, at + 2 + node.name.length, `%${parameterFor("character", node.name).name}`);
     }
     if (node.kind !== "command" || node.name === undefined) continue;
-    const schema = schemas.get(node.name);
+    if (node.name === "call") {
+      // A subroutine's arguments: a registered character, or a value the
+      // other lines name with a kind (the same character, file or position).
+      for (const argument of node.arguments ?? []) {
+        const value = argument.name === undefined ? undefined : liftable(argument);
+        if (value === undefined) continue;
+        const kind = characterIds.has(normalizeStoryName(value)) ? "character"
+          : named.get(characterOf(value)) ?? named.get(value);
+        if (kind !== undefined && lift.has(kind)) liftArgument(kind, argument, value);
+      }
+      continue;
+    }
+    const schema = schemas.get(normalizeStoryName(node.name));
     if (schema === undefined) continue;
     const filled = argumentParameters(node, schema);
     (node.arguments ?? []).forEach((argument: StoryArgument, index) => {
       const kind = liftKind(filled[index]);
-      const value = typeof argument.value === "string" ? argument.value : undefined;
-      if (kind === undefined || !lift.has(kind) || value === undefined || value === "" || value.includes("%") ||
-          argument.span.start.line !== argument.span.end.line) return;
-      const parameter = parameterFor(kind, value);
-      const valueText = argument.name === undefined ? argument.raw : argument.raw.slice(argument.raw.indexOf("=") + 1);
-      const quoted = /^["']/u.test(valueText);
-      replace(argument.span.start.line, argument.span.end.column - valueText.length, argument.span.end.column,
-        quoted ? `"%${parameter.name}"` : `%${parameter.name}`);
+      const value = liftable(argument);
+      if (kind === undefined || !lift.has(kind) || value === undefined) return;
+      liftArgument(kind, argument, value);
     });
   }
 

@@ -880,11 +880,19 @@ import {extractStoryCommand} from "@prisx/prismatix-authoring-sdk";
 const {extraction, diagnostics} = extractStoryCommand(source, {
   startLine: 12, endLine: 15, name: "登場", description: "白音走進來",
   parameterNames: {character: "誰"},   // default names: who, where, bg, sound, music, ...
+  characters,                          // the project's characters: @小春 and koharu are one 誰
 });
 // extraction.call       "[登場 誰=白音]"
 // extraction.definition "; 白音走進來\n[macro 登場 誰:character where:position=left sound:se=door]\n…[endmacro]\n"
 // extraction.source     the Story with the call in place and the definition at its end
 ```
+
+Values are lifted wherever the lines name them: built-in commands, extension
+commands, your own commands (their typed fields) and `[call]` arguments (a
+registered character, or a value the other lines name). One character is one
+parameter however the lines spell it (its id, an alias, its display name in
+any language) when `characters` is given, and the call passes its id; without
+them, each spelling is a character of its own.
 
 Put `extraction.definition` in a [shared macro file](#typed-parameters-your-own-commands)
 instead to let every scene call it. The selection must be whole lines and

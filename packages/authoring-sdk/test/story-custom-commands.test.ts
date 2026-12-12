@@ -142,3 +142,36 @@ test("lines that cannot be a command are refused with what to do", () => {
   const characters = extractStoryCommand(scene, {startLine: 3, endLine: 4, name: "y", lift: ["character"]});
   assert.equal(characters.extraction!.definition.split("\n")[0], "[macro y who:character]");
 });
+
+test("lines that call the author's own commands and [call] lift their values too, one character per character", () => {
+  const source = `[macro 招手 who:character]
+@%who （揮手）
+[endmacro]
+
+*start
+@小春 早安。
+[show koharu]
+[招手 小春]
+[call 打招呼 who=koharu]
+[end]
+
+*打招呼 who="nobody"
+@{who} 嗨。
+[return]
+`;
+  const koharu = {format: "PrismatiXCharacter", schemaRevision: 1, id: "koharu", displayName: "小春",
+    aliases: ["koharu"], expressions: []} as const;
+  const {extraction, diagnostics} = extractStoryCommand(source, {startLine: 6, endLine: 9, name: "見面",
+    characters: [koharu], path: "Story/main.pxstory"});
+  assert.deepEqual(diagnostics, []);
+  assert.ok(extraction);
+  assert.deepEqual(extraction.parameters, [{name: "who", type: "character", value: "koharu", required: true}]);
+  assert.equal(extraction.call, "[見面 who=koharu]");
+  assert.equal(extraction.definition, ["[macro 見面 who:character]", "@%who 早安。", "[show %who]", "[招手 %who]",
+    "[call 打招呼 who=%who]", "[endmacro]", ""].join("\n"));
+  // Without the project's characters, a spelling is a character of its own.
+  const apart = extractStoryCommand(source, {startLine: 6, endLine: 9, name: "見面"}).extraction!;
+  assert.deepEqual(apart.parameters.map((parameter) => [parameter.name, parameter.value]),
+    [["who", "小春"], ["who2", "koharu"]]);
+  assert.equal(apart.definition.split("\n")[4], "[call 打招呼 who=%who2]");
+});

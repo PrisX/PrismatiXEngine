@@ -64,7 +64,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   its fields' descriptions (`; 誰：登場的角色`) and labels in the Studio's
   languages (`; 誰@en: Who`, `; @en: Character enters`), which editors show
   as a block with pickers. `extractStoryCommand` turns selected lines into
-  such a command and a call that does what they did; a misspelt call
+  such a command and a call that does what they did (lifting values from
+  built-in, extension and author commands and `[call]`s, one parameter per
+  character however it is spelt); a misspelt call
   suggests the command. Source maps say which command lines each operation
   runs in (`macroFrames`), so debuggers step into commands.
 - Stable save identities: every executable line keeps an ID in
