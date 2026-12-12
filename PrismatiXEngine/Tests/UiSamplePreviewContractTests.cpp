@@ -391,54 +391,6 @@ void SlotFieldsAndPages() {
     Check(ui.PublishSavePages(10, 1).IsOk() && ui.HasUiData("saveLoad.page10"), "publishing again defines more pages");
 }
 
-// Sample save slots carry what the Player's do (date, line, speaker,
-// group), the quick and auto tags come as booleans and a localized label,
-// and a Preview publishes the page data that page tabs bind.
-void SlotFieldsAndPages() {
-    using namespace px::preview;
-    const auto data = ReadUiSampleData(R"({"version":1,"saves":{"page":2,"pages":3,"slots":[
-        {"slot":0,"chapter":"第一章","date":"2026-04-03T21:14","line":"雨還在下。","speaker":"白音","group":"quick"},
-        {"auto":true,"chapter":"第二章","date":"2026-04-02T08:05"},
-        {"slot":1,"group":"weekly"}]}})", Context("zh-TW"));
-    Check(HasCode(data, "PXPREVIEW-SAMPLE-003"), "an unknown group is reported");
-    px::ui::GalgameUI ui;
-    ui.SetStockTextLocale("zh-TW");
-    Check(ui.ShowSaveLoad(false, SampleSaveItems(data, false)).IsOk(), "the load screen takes the slots");
-    const auto slots = ui.ReadUiData("saveLoad.slots");
-    const auto* list = slots ? slots.Value().AsArray() : nullptr;
-    const auto field = [&](const std::size_t index, const char* name) {
-        const auto* object = list && index < list->size() ? (*list)[index].AsObject() : nullptr;
-        if (!object) return px::Variant();
-        const auto found = object->find(name);
-        return found != object->end() ? found->second.Clone() : px::Variant();
-    };
-    const auto text = [&](const std::size_t index, const char* name) {
-        const auto value = field(index, name);
-        const auto* string = value.TryGet<std::string>();
-        return string ? *string : std::string("<none>");
-    };
-    const auto flag = [&](const std::size_t index, const char* name) {
-        const auto value = field(index, name);
-        const auto* boolean = value.TryGet<bool>();
-        return boolean && *boolean;
-    };
-    Check(text(0, "date") == "2026/04/03 21:14" && text(0, "line") == "雨還在下。" && text(0, "speaker") == "白音",
-          "a sample slot keeps its full date, line and speaker");
-    Check(text(0, "group") == "quick" && flag(0, "isQuick") && !flag(0, "isAuto") && text(0, "groupLabel") == "快速",
-          "the quick tag: group, isQuick and the label in the player's language");
-    Check(text(1, "group") == "auto" && flag(1, "isAuto") && text(1, "groupLabel") == "自動",
-          "the auto save is the auto group");
-    Check(text(2, "groupLabel").empty() && !flag(2, "isQuick"), "an ordinary slot has no tag");
-    Check(ui.PublishSavePages(data.savePages, data.savePage).IsOk(), "page data is published");
-    const auto second = ui.ReadUiData("saveLoad.page2");
-    const auto third = ui.ReadUiData("saveLoad.page3");
-    const auto pageText = ui.ReadUiData("saveLoad.pageText");
-    Check(second && second.Value().TryGet<bool>() && *second.Value().TryGet<bool>() && third &&
-              pageText && pageText.Value().TryGet<std::string>() && *pageText.Value().TryGet<std::string>() == "2 / 3",
-          "saveLoad.page<N> and pageText for page tabs");
-    Check(ui.PublishSavePages(10, 1).IsOk() && ui.HasUiData("saveLoad.page10"), "publishing again defines more pages");
-}
-
 // A condition on a field of the wrong type (visible bound to the string
 // item.group) leaves that one binding out with a warning; the screen shows
 // and the game goes on (it used to stop the Player with PXUISTUDIO2146/2147).
@@ -456,6 +408,7 @@ void MistypedItemConditionKeepsRunning() {
 }
 
 int main() {
+    MistypedItemConditionKeepsRunning();
     SlotFieldsAndPages();
     BuiltinSamples();
     StudioSamples();

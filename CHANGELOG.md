@@ -157,6 +157,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   (`PXUI2124`) instead of failing.
 - Stock screens in English, Traditional and Simplified Chinese and Japanese,
   following the player's language (`ui.<key>` overrides any word).
+- A binding in an item template whose value has the wrong type (a condition
+  on a text field) is left out with a warning (`PXUISTUDIO2146`/`2147`); the
+  screen shows and the game goes on.
 - Save slots in `saveLoad.slots` carry `isQuick` and `isAuto` (booleans for
   conditions) and `groupLabel` (the QUICK / AUTO tag in the player's
   language), so a screen's own slot look can show the tag.

@@ -723,19 +723,25 @@ public:
             Variant formatted;
             if (!binding.formatter.empty()) {
                 const auto* formatter = m_formatters.Find(binding.formatter);
-                if (!formatter || formatter->input != value->Type())
-                    return Status::Fail(ApplicationError("PXUISTUDIO2146",
+                if (!formatter || formatter->input != value->Type()) {
+                    // A condition on a field of another type (visibleWhen on a
+                    // string): that one binding is left out, the screen runs.
+                    ReportOnce(ApplicationError("PXUISTUDIO2146",
                         "UI item formatter input type does not match: " + binding.formatter,
                         m_sourcePath, binding.nodeId, "bindings." + binding.property));
+                    continue;
+                }
                 auto result = formatter->format(*value);
                 if (!result) return Status::Fail(result.Diagnostics());
                 formatted = result.TakeValue();
                 output = &formatted;
             }
-            if (property->type != output->Type())
-                return Status::Fail(ApplicationError("PXUISTUDIO2147",
+            if (property->type != output->Type()) {
+                ReportOnce(ApplicationError("PXUISTUDIO2147",
                     "UI item binding output type does not match target: " + binding.property,
                     m_sourcePath, binding.nodeId, "bindings." + binding.property));
+                continue;
+            }
             if (const auto status = property->set(*target, *output); !status) return status;
         }
         return Status::Ok();
@@ -837,18 +843,22 @@ private:
                 VariantType outputType = field->Type();
                 if (!binding.formatter.empty()) {
                     const auto* formatter = m_formatters.Find(binding.formatter);
-                    if (!formatter || formatter->input != outputType)
-                        return Status::Fail(ApplicationError("PXUISTUDIO2146",
+                    if (!formatter || formatter->input != outputType) {
+                        ReportOnce(ApplicationError("PXUISTUDIO2146",
                             "UI item formatter input type does not match: " + binding.formatter,
                             m_sourcePath, binding.nodeId, "bindings." + binding.property));
+                        continue;
+                    }
                     auto formatted = formatter->format(*field);
                     if (!formatted) return Status::Fail(formatted.Diagnostics());
                     outputType = formatted.Value().Type();
                 }
-                if (outputType != binding.targetType)
-                    return Status::Fail(ApplicationError("PXUISTUDIO2147",
+                if (outputType != binding.targetType) {
+                    ReportOnce(ApplicationError("PXUISTUDIO2147",
                         "UI item binding type does not match target: " + binding.property,
                         m_sourcePath, binding.nodeId, "bindings." + binding.property));
+                    continue;
+                }
             }
             items.push_back(item.Clone()); rawKeys.push_back(raw->Clone());
             keys.push_back(std::move(key));
@@ -891,6 +901,13 @@ private:
     UiMotionLoader m_motionLoader;
     UiActionSink m_actions;
     std::string m_sourcePath;
+    // Bindings left out for a type mismatch, each reported once.
+    std::unordered_set<std::string> m_reported;
+    void ReportOnce(diag::Diagnostic diagnostic) {
+        diagnostic.severity = diag::Severity::Warning;
+        if (m_reported.insert(diagnostic.code + "|" + diagnostic.source.nodeId + "|" + diagnostic.source.property).second)
+            diag::Emit(diagnostic);
+    }
     std::uint64_t m_subscription = 0;
     std::uint64_t m_revision = 0;
     std::vector<Variant> m_items;
