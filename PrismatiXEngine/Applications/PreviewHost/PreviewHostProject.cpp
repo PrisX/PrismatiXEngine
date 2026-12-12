@@ -453,6 +453,7 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
                               .code = "PXPREVIEW-NATIVE-SCRIPT-001",
                               .category = "Preview.Session",
                               .message = "JavaScript checkpoint cannot be restored without the script host."}};
+    options.screens = &m_hud;
     if (const auto status = m_core.Start(*m_runtime, *m_session, std::move(options)); !status) {
         spdlog::error("Preview script Action provider registration failed: {}", StatusMessage(status, "unknown error"));
         return false;

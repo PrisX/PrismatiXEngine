@@ -141,10 +141,22 @@ export interface StoryDocument {
   readonly diagnostics: readonly AuthoringDiagnostic[];
 }
 
+/** The same words in each editor language (PrismatiX Studio, the command schema). */
+export interface ExtensionLocalizedText {
+  readonly "zh-TW"?: string;
+  readonly "zh-CN"?: string;
+  readonly ja?: string;
+  readonly en?: string;
+}
+
 export interface ExtensionParameter {
   readonly name: string;
   readonly displayName?: string;
   readonly description?: string;
+  /** The parameter's name in each editor language. */
+  readonly labels?: ExtensionLocalizedText;
+  /** Its description in each editor language. */
+  readonly descriptions?: ExtensionLocalizedText;
   readonly type: "null" | "boolean" | "integer" | "number" | "string" | "vec2" | "rect" | "color" | "uuid" | "resource" | "token" | "array" | "object";
   readonly required?: boolean;
   readonly default?: JsonValue;
@@ -197,6 +209,10 @@ export interface ExtensionCommand {
   readonly id: string;
   readonly displayName?: string;
   readonly description?: string;
+  /** The command's name in each editor language (PrismatiX Studio's catalogue). */
+  readonly labels?: ExtensionLocalizedText;
+  /** Its description in each editor language. */
+  readonly descriptions?: ExtensionLocalizedText;
   readonly category?: string;
   readonly await?: boolean;
   readonly rollback?: "reversible" | "boundary" | "transient";
@@ -210,6 +226,8 @@ export interface ExtensionAction {
   readonly id: string;
   readonly displayName?: string;
   readonly description?: string;
+  readonly labels?: ExtensionLocalizedText;
+  readonly descriptions?: ExtensionLocalizedText;
   readonly category?: string;
   readonly reentry?: "allow" | "ignoreWhileRunning" | "restart";
   readonly capabilities?: readonly string[];
@@ -253,6 +271,17 @@ export interface ExtensionManifest {
   readonly actions?: readonly ExtensionAction[];
   /** The Studio side (schemaRevision 2); see docs/studio-extensions.md. Never part of a game. */
   readonly studio?: ExtensionStudio;
+  /** Screens the extension brings (game side only); see docs/extensions-sharing.md. */
+  readonly ui?: ExtensionUi;
+}
+
+/**
+ * Screens an extension brings: route -> a TSX screen (in a project) or its
+ * compiled `.pxui` (in a package), relative to the manifest. A project's own
+ * `uiEntryPoints` entry for the same route wins.
+ */
+export interface ExtensionUi {
+  readonly routes: Readonly<Record<string, string>>;
 }
 
 /** A manifest with a game side: what validate, build, run and pack of a game use. */

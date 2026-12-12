@@ -465,6 +465,8 @@ export interface ChoiceModel {
   readonly index: number;
   readonly text: string;
   readonly target: string;
+  /** The label the option goes to as written in the Story (`school` for `- 學校 -> school`); "" without one. */
+  readonly label: string;
   readonly sourceId: string;
   readonly operationId: string;
   /** Story `else disabled`: shown greyed out; selectChoice refuses it. */
@@ -721,6 +723,9 @@ export interface PrismatiXEngine {
   BackRoute(transition?: RouteTransitionOptions): boolean;
   ShowModal(route: string, transition?: RouteTransitionOptions): boolean;
   CloseModal(transition?: RouteTransitionOptions): boolean;
+  /** Writes screen data under "ext." (needs "ui"); false where no screens are shown. */
+  SetUiData(path: string, value: RuntimeValue): boolean;
+  GetUiData(path: string): RuntimeValue | null;
   SetRouteTransition(outgoing: string, incoming: string, transition: RouteTransitionOptions): boolean;
 
   HasSeen(id: string): boolean;
@@ -902,6 +907,8 @@ export const ENGINE_HOST_BINDINGS = [
   "BackRoute",
   "ShowModal",
   "CloseModal",
+  "SetUiData",
+  "GetUiData",
   "SetRouteTransition",
   "HasSeen",
   "MarkSeen",
@@ -1124,6 +1131,17 @@ export interface PrismatiXContext {
     replace(route: string, transition?: RouteTransitionOptions): boolean;
     back(transition?: RouteTransitionOptions): boolean;
     showModal(route: string, transition?: RouteTransitionOptions): boolean;
+    /**
+     * Publishes data the project's screens bind to (`bind={{text: "ext.myFx.title"}}`,
+     * `ItemsPlaced items={{path: "ext.myFx.rows", ...}}`). Paths start with
+     * `ext.`; the first write defines the path, later writes update every
+     * bound control. Presentation only: never saved, so publish again from
+     * saved state (`ctx.state`) after a load. Returns false in a host that
+     * shows no screens. Needs the "ui" capability.
+     */
+    setData(path: string, value: RuntimeValue): boolean;
+    /** What `setData` last wrote at `path` (null when nothing has). */
+    getData(path: string): RuntimeValue | null;
     closeModal(transition?: RouteTransitionOptions): boolean;
     setTransition(outgoing: string, incoming: string, transition: RouteTransitionOptions): boolean;
   };
@@ -1507,6 +1525,8 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       back: (transition) => engine.BackRoute(transition),
       showModal: (route, transition) => engine.ShowModal(route, transition),
       closeModal: (transition) => engine.CloseModal(transition),
+      setData: (path, value) => engine.SetUiData(path, value),
+      getData: (path) => engine.GetUiData(path),
       setTransition: (outgoing, incoming, transition) => engine.SetRouteTransition(outgoing, incoming, transition),
     },
     progress: {

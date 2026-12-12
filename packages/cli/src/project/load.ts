@@ -174,6 +174,35 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
         uiSourceToRuntime.set(value, runtimeSource);
       } else await loadDocument(value);
     }
+    // Screens extensions bring (manifest `ui.routes`), for routes the
+    // project does not name itself: a TSX screen of a project's own
+    // extension compiles like the project's; an installed package brings
+    // the compiled .pxui. Two extensions may not bring one route.
+    const extensionRoutes = new Map<string, string>();
+    for (const extensionPath of Array.isArray(raw.extensions) ? raw.extensions : []) {
+      if (typeof extensionPath !== "string") continue;
+      const routes = object(object(object(documents[extensionPath])?.ui)?.routes);
+      const folder = extensionPath.includes("/") ? extensionPath.slice(0, extensionPath.lastIndexOf("/") + 1) : "";
+      for (const [route, relativePath] of Object.entries(routes ?? {})) {
+        if (typeof relativePath !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u.test(route)) continue;
+        if (Object.hasOwn(authoredEntryPoints, route)) continue;
+        const owner = extensionRoutes.get(route);
+        if (owner !== undefined)
+          throw new JsxAuthoringFailure([{severity: "error", code: "PXBUILD1058",
+            message: `Two extensions bring the screen "${route}" (${owner} and ${extensionPath})`, path: extensionPath,
+            hint: `Name your own "${route}" in uiEntryPoints, or remove one of the extensions`}]);
+        extensionRoutes.set(route, extensionPath);
+        const screenPath = `${folder}${relativePath}`;
+        if (isJsxUiPath(screenPath)) {
+          projectCodeFile(root, screenPath, `${extensionPath} ui.routes.${route}`);
+          runtimeEntryPoints[route] = await loadJsxDocument(screenPath, "scene");
+        } else {
+          await loadDocument(screenPath);
+          runtimeEntryPoints[route] = screenPath;
+        }
+      }
+    }
+    if (extensionRoutes.size > 0) raw.uiEntryPoints = runtimeEntryPoints;
     // Startup settings may refer to the same TSX source the author put in
     // uiEntryPoints. Publish its compiled route, never a build-time .tsx path.
     const runtimeSplashes = object(raw.settings)?.["player.splashes"];

@@ -71,6 +71,8 @@ void ScriptHost::Impl::BindEngine() {
                 BackRoute: { value: bindRuntime("route.back") },
                 ShowModal: { value: bindRuntime("route.showModal") },
                 CloseModal: { value: bindRuntime("route.closeModal") },
+                SetUiData: { value: bindRuntime("ui.setData") },
+                GetUiData: { value: bindRuntime("ui.getData") },
                 SetRouteTransition: { value: bindRuntime("route.defaultTransition") },
                 HasSeen: { value: bindRuntime("profile.hasSeen") },
                 MarkSeen: { value: bindRuntime("profile.markSeen") },

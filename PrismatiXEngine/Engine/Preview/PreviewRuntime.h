@@ -58,6 +58,8 @@ public:
         // The failure when a checkpoint with script state is restored
         // without a script host.
         diag::Diagnostic missingScriptHost;
+        // The screens extensions publish their data to (ctx.ui.setData).
+        ui::GalgameUI* screens = nullptr;
     };
 
     PreviewRuntime() = default;

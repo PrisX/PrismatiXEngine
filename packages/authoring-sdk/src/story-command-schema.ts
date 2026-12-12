@@ -1,4 +1,4 @@
-import type {JsonValue, ExtensionCommand, ExtensionOptionsFrom, ExtensionParameter} from "./types.js";
+import type {JsonValue, ExtensionCommand, ExtensionLocalizedText, ExtensionOptionsFrom, ExtensionParameter} from "./types.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {storyActorActions} from "./story.js";
 import {storyCommandLabels, storyParameterLabels, storyValueLabels} from "./story-command-labels.js";
@@ -46,6 +46,14 @@ export {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from 
  */
 export interface StoryLabels {
   readonly "zh-TW": string;
+  readonly "zh-CN"?: string;
+  readonly ja?: string;
+  readonly en?: string;
+}
+
+/** A description in each editor language an extension gives one for. */
+export interface StoryDescriptions {
+  readonly "zh-TW"?: string;
   readonly "zh-CN"?: string;
   readonly ja?: string;
   readonly en?: string;
@@ -142,6 +150,8 @@ export interface StoryCommandParameter {
   readonly separator?: string;
   readonly description?: string;
   readonly labels?: StoryLabels;
+  /** An extension parameter's description in each editor language. */
+  readonly descriptions?: StoryDescriptions;
   /** An extension parameter's `optionsFrom`: where Studio gets choices to offer. */
   readonly optionsFrom?: ExtensionOptionsFrom;
 }
@@ -151,6 +161,8 @@ export interface StoryCommandSchema {
   readonly family: StoryCommandFamily;
   readonly description: string;
   readonly labels?: StoryLabels;
+  /** An extension command's description in each editor language. */
+  readonly descriptions?: StoryDescriptions;
   readonly parameters: readonly StoryCommandParameter[];
   /** How unnamed arguments map to parameters (see StoryCommandParameter.positional). */
   readonly positionals: "fixed" | "shift";
@@ -729,21 +741,41 @@ function withLabels(command: StoryCommandSchema): StoryCommandSchema {
 
 const builtinSchema: readonly StoryCommandSchema[] = unlabelledBuiltinSchema.map(withLabels);
 
+/** A manifest's `labels` as StoryLabels (zh-TW first, else English, else the display name). */
+function extensionLabels(labels: ExtensionLocalizedText | undefined, displayName: string | undefined): StoryLabels | undefined {
+  if (labels === undefined) return undefined;
+  const base = labels["zh-TW"] ?? labels.en ?? displayName;
+  if (base === undefined) return undefined;
+  return {...labels, "zh-TW": base};
+}
+
+function extensionDescriptions(descriptions: ExtensionLocalizedText | undefined): StoryDescriptions | undefined {
+  return descriptions === undefined || Object.keys(descriptions).length === 0 ? undefined : {...descriptions};
+}
+
 export function extensionCommandSchema(descriptor: ExtensionCommand): StoryCommandSchema {
+  const labels = extensionLabels(descriptor.labels, descriptor.displayName);
+  const descriptions = extensionDescriptions(descriptor.descriptions);
   return {
     name: descriptor.id,
     family: "system",
     description: descriptor.description ?? descriptor.displayName ?? descriptor.id,
+    ...(labels === undefined ? {} : {labels}),
+    ...(descriptions === undefined ? {} : {descriptions}),
     positionals: "fixed",
     extension: true,
     parameters: descriptor.parameters.map((parameter) => {
       const fallback = extensionDefault(parameter.default);
+      const parameterLabels = extensionLabels(parameter.labels, parameter.displayName);
+      const parameterDescriptions = extensionDescriptions(parameter.descriptions);
       return {
         name: parameter.name,
         kind: extensionKind(parameter),
         ...(parameter.required === true ? {required: true} : {}),
         ...(fallback === undefined ? {} : {default: fallback}),
         ...(parameter.description === undefined ? {} : {description: parameter.description}),
+        ...(parameterLabels === undefined ? {} : {labels: parameterLabels}),
+        ...(parameterDescriptions === undefined ? {} : {descriptions: parameterDescriptions}),
         ...(parameter.optionsFrom === undefined ? {} : {optionsFrom: parameter.optionsFrom}),
       };
     }),

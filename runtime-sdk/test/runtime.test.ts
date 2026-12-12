@@ -3,6 +3,7 @@ import type {PrismatiXEngine, RuntimeValue} from "../src/index.js";
 
 const calls: string[] = [];
 const variables = new Map<string, RuntimeValue>();
+const uiData = new Map<string, RuntimeValue>();
 const eventHandlers = new Map<string, Array<(payload: RuntimeValue) => void | Promise<void>>>();
 let dialogueText = "Hel";
 let commandHandler: ((args: Record<string, RuntimeValue>) => unknown) | undefined;
@@ -33,6 +34,8 @@ const engine = {
   BackRoute: () => true,
   ShowModal: () => true,
   CloseModal: () => true,
+  SetUiData: (path: string, value: RuntimeValue) => { uiData.set(path, value); calls.push(`ui-data:${path}`); return true; },
+  GetUiData: (path: string) => uiData.get(path) ?? null,
   SetRouteTransition: (outgoing: string, incoming: string) => { calls.push(`route-effect:${outgoing}:${incoming}`); return true; },
   HasSeen: () => false,
   MarkSeen: () => undefined,
@@ -48,7 +51,7 @@ const engine = {
     textColor: {r: 245, g: 248, b: 255, a: 255},
     outlineColor: {r: 0, g: 0, b: 0, a: 255}, effect: "wave", effectProgress: 0.4,
   }),
-  GetChoices: () => [{index: 0, text: "Go", target: "route-a", sourceId: "story", operationId: "choice-1"}],
+  GetChoices: () => [{index: 0, text: "Go", target: "route-a", label: "route-a", sourceId: "story", operationId: "choice-1"}],
   AdvanceDialogue: () => { calls.push("advance"); return true; },
   Say: async (text: string, speaker?: string, character?: string, voice?: string, textId?: string) => {
     calls.push(`say:${text}:${speaker ?? ""}:${character ?? ""}:${voice ?? ""}:${textId ?? ""}`);
@@ -213,6 +216,9 @@ if (ctx.variables.get("affection") !== 12) throw new Error("variables facade is 
 if (!ctx.assets.exists("Assets/ok.txt")) throw new Error("asset facade is not wired");
 ctx.ui.push("settings");
 ctx.ui.setTransition("title", "hud", {preset: "tile", durationSeconds: 0.8});
+if (!ctx.ui.setData("ext.map.title", "桜丘町") || ctx.ui.getData("ext.map.title") !== "桜丘町" ||
+    ctx.ui.getData("ext.map.none") !== null)
+  throw new Error("screen data facade is not wired");
 if (ctx.session.dialogue().speaker !== "Yuki" || ctx.session.choices()[0]?.target !== "route-a" ||
     !ctx.session.advance() || !ctx.session.selectChoice(0))
   throw new Error("session model facade is not wired");
@@ -323,6 +329,7 @@ const expected = [
   "var:affection:profile",
   "push:settings",
   "route-effect:title:hud",
+  "ui-data:ext.map.title",
   "advance",
   "choice:0",
   "say:Hello:Yuki::Assets/Voice/001.ogg:",

@@ -42,6 +42,28 @@ inline Variant BuildDialogueModel(const vn::Dialogue& dialogue) {
         {"effectProgress", Variant(state.effectProgress)}});
 }
 
+// The label a choice option goes to as its author wrote it ("school" for
+// `- 學校 -> school`), from the label's alias in the program: a project
+// build renames labels (pxscene.label.<hash>). Empty for an option without
+// a jump or a label no author named.
+inline std::string AuthoredChoiceLabel(const vn::VM& vm, const std::string& target) {
+    if (target.empty()) return {};
+    const auto& program = vm.CurrentProgram();
+    int index = program.LabelIndex(target);
+    if (index < 0 && target.front() == '@') index = program.LabelIndex(target.substr(1));
+    if (index < 0 && target.front() != '@') index = program.LabelIndex("@" + target);
+    std::string name;
+    if (index >= 0 && static_cast<std::size_t>(index) < program.code.size()) {
+        name = program.code[static_cast<std::size_t>(index)].Get("alias");
+        if (name.empty()) name = program.code[static_cast<std::size_t>(index)].Get("name");
+    }
+    if (name.empty()) name = target;
+    if (const auto space = name.find_first_of(" \t"); space != std::string::npos) name.erase(space);
+    if (const auto colon = name.rfind(':'); colon != std::string::npos) name.erase(0, colon + 1);
+    while (!name.empty() && (name.front() == '@' || name.front() == '*')) name.erase(0, 1);
+    return name.starts_with("pxscene.") || name.starts_with("pxchoice.") ? std::string{} : name;
+}
+
 inline Variant BuildChoiceModels(const vn::VM& vm) {
     VariantArray values;
     const auto& choices = vm.Choices();
@@ -55,6 +77,7 @@ inline Variant BuildChoiceModels(const vn::VM& vm) {
             {"index", Variant(static_cast<std::int64_t>(index))},
             {"text", Variant(choice.text)},
             {"target", Variant(choice.target)},
+            {"label", Variant(AuthoredChoiceLabel(vm, choice.target))},
             {"sourceId", Variant(choice.sourceId)},
             {"operationId", Variant(choice.operationId)},
             {"disabled", Variant(choice.disabled)},

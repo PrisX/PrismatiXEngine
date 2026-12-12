@@ -265,6 +265,7 @@ WasmPreview::WasmPreview(const char* optionsUtf8) {
     // The Player's reducedMotion setting, until the Studio or a screen's
     // settings change it.
     m_previewSettings.reducedMotion = options.value("reducedMotion", false);
+    scriptOptions.screens = &m_hud;
     if (!m_core.Start(m_runtime, *m_session, std::move(scriptOptions))) {
         m_protocol.Emit(
             "crashed",

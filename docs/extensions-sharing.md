@@ -57,6 +57,18 @@ The first `pack` with `--owner` writes `pxext.json` beside the manifest, and a
 }
 ```
 
+An extension can bring screens of its own: `"ui": {"routes": {"map":
+"ui/Map.tsx"}}` in the manifest (game side only). In a project the TSX
+compiles like the project's screens; `pack` compiles it into
+`ui/<route>.pxui`, so installing and building a game never runs code from
+a package. The route joins the game's `uiEntryPoints` unless the project
+names its own screen for it (the project's wins), may not be one of the
+Player's (`title`, `hud`, `save`, ... are `PXSDKSEM1142`), and two
+extensions may not bring the same one (`PXBUILD1058`). The extension's
+script fills the screen with `ctx.ui.setData("ext.<name>.<field>", value)`
+([runtime-sdk/README.md](../runtime-sdk/README.md#screen-data)) and opens it
+with `ctx.ui.showModal` or `push`.
+
 Only `format`, `formatVersion` and `id` are required
 (`Contracts/extension-package.schema.json`). `icon` is a PNG of at most
 256 KiB (256×256 is best); `screenshots` are up to 8 PNG, JPEG or WebP files
@@ -246,6 +258,7 @@ Contents:
 | `<name>.pxextension` | Required. The manifest: `language` `javascript`, `entry`, `modules` and `studio.entry` in `dist/`, `id` = name, `version` = `pxext.json` version, a valid `requiredEngineVersion` range. |
 | `dist/**/*.js` | Required: the entry (and modules) and the Studio entry. For TypeScript, the bundle. |
 | `types/**/*.d.ts` | Handler types generated from the manifest (with a game side). |
+| `ui/<route>.pxui` | The screens the manifest's `ui.routes` names, compiled from TSX by pack: UI documents, data only. |
 | `README.md`, `LICENSE`, `LICENSE.md`, `LICENSE.txt`, `CHANGELOG.md` | Optional (pack warns without a README or LICENSE). |
 | `icon.png` | Only when `pxext.json` names it. |
 | `screenshots/<file>` | Only the files `pxext.json` lists. |

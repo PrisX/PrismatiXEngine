@@ -38,6 +38,7 @@ import {
 import {buildTypeScriptExtensions, bundleStudioEntry, engineCapability, rawCapability} from "./extension-build.js";
 import {directoryOf, findExtension, projectExtensions, readObject, type LocatedExtension} from "./extension-scaffold.js";
 import {nativePackFiles, readSigningKey, sealNativeManifest, SIGNING_KEY_ENVIRONMENT} from "./extension-native.js";
+import {isJsxUiPath, loadJsxUiDocument} from "./project/jsx.js";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export interface NativePackResult {
@@ -217,6 +218,31 @@ export async function packExtension(root: string, reference: string | undefined,
     }
     packaged = {...manifest, entry: `dist/${manifest.entry}`,
       ...(manifest.modules === undefined ? {} : {modules: manifest.modules.map((module) => `dist/${module}`)})};
+  }
+
+  // Screens (ui.routes): a TSX screen is compiled, as a build compiles the
+  // project's own, into a .pxui under ui/ (data, never code: installing and
+  // building a game run nothing from the package); a .pxui is copied.
+  if (manifest.ui !== undefined) {
+    const routes: Record<string, string> = {};
+    for (const [route, source] of Object.entries(manifest.ui.routes)) {
+      const path = within(directory, source);
+      if (!existsSync(absolute(root, path))) throw new Error(`${manifestPath} names the screen ${source}, which does not exist`);
+      const target = `ui/${route}.pxui`;
+      let document: unknown;
+      if (isJsxUiPath(path)) {
+        const compiled = await loadJsxUiDocument(root, path, "scene", {typeCheck: true});
+        const errors = compiled.warnings.filter((item) => item.severity === "error");
+        if (errors.length > 0) throw new ExtensionPackFailure(errors);
+        warnings.push(...compiled.warnings);
+        document = compiled.value;
+      } else document = JSON.parse(await readFile(absolute(root, path), "utf8")) as unknown;
+      const checkedScreen = validateDocument("ui", document, target);
+      if (!checkedScreen.valid) throw new ExtensionPackFailure(checkedScreen.diagnostics);
+      files.push({path: target, data: text(`${JSON.stringify(document, null, 2)}\n`)});
+      routes[route] = target;
+    }
+    packaged = {...packaged, ui: {routes}};
   }
 
   // The Studio side's entry: bundled from a TypeScript source next to it, or copied.

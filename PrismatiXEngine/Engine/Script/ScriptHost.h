@@ -141,6 +141,12 @@ struct ScriptServices {
     std::function<bool(std::uint64_t sequence)> replayBacklogVoice;
     std::function<bool(std::uint64_t sequence)> rollbackBacklog;
     std::function<bool(std::string_view name, const Variant& value)> updateSetting;
+    // Presentation data for the project's screens (ctx.ui.setData): writes
+    // `path` (always under "ext.") into the UI ViewModel, defining it first
+    // when no screen data has that path yet. Never saved: an extension
+    // publishes it again from its saved state after a load.
+    std::function<Status(const std::string& path, const Variant& value)> setUiData;
+    std::function<std::optional<Variant>(const std::string& path)> readUiData;
     std::function<std::uint64_t(const std::string& path, float volume,
                                 bool skippable)> playVideo;
     std::function<bool(std::uint64_t handle)> pauseVideo;

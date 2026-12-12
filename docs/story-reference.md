@@ -2626,6 +2626,11 @@ built-in rule images in `builtins`, and a loop point has its own kind,
 `loopPoint`. Pass a project's extension commands to include them:
 `storyCommandSchema(commands)`. The result is plain JSON.
 
+An extension's manifest gives its commands and their parameters the same
+`labels` and also `descriptions` (`{"zh-TW": ..., "zh-CN": ..., "ja": ...,
+"en": ...}`), which the schema passes on (an editor shows the one for its
+language, else `description`).
+
 Newer commands carry `labels` (`{"zh-TW": "自動演出"}`) on the command, on
 each argument and, for an `enum`, on its values, the terms an editor shows in
 Traditional Chinese. `storyLineOptions` describes the options of a dialogue

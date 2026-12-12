@@ -644,6 +644,13 @@ export function readExtensionPackage(bytes: Uint8Array): ExtensionPackageContent
       else if (!files.has(script)) diagnostics.push(error("PXEXTPKG1010", `The package has no ${script}`, manifestPath, script));
     }
     diagnostics.push(...nativeManifestDiagnostics(manifest, manifestPath!, true));
+    // Screens: compiled UI documents in ui/, one per route (pack compiles TSX).
+    for (const [route, screen] of Object.entries(manifest.ui?.routes ?? {})) {
+      referenced.add(screen);
+      if (screen !== `ui/${route}.pxui`)
+        diagnostics.push(error("PXEXTPKG1010", `A packaged screen is ui/<route>.pxui; the route ${route} names ${screen}`, manifestPath, screen));
+      else if (!files.has(screen)) diagnostics.push(error("PXEXTPKG1010", `The package has no ${screen}`, manifestPath, screen));
+    }
   }
 
   let distBytes = 0;
@@ -658,6 +665,16 @@ export function readExtensionPackage(bytes: Uint8Array): ExtensionPackageContent
       continue;
     }
     if (path.startsWith("types/") && path.endsWith(".d.ts")) continue;
+    if (path.startsWith("ui/") && path.endsWith(".pxui") && referenced.has(path)) {
+      // Data only: a UI document the build loads as the project's own.
+      let screen: unknown;
+      try { screen = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(data)); }
+      catch { diagnostics.push(error("PXEXTPKG1011", "A screen in ui/ is not UTF-8 JSON", path)); continue; }
+      const checked = validateDocument("ui", screen, path);
+      if (!checked.valid) diagnostics.push(...checked.diagnostics.map((item) =>
+        ({...item, severity: "error" as const, code: "PXEXTPKG1011", message: `A screen in ui/ is not a UI document: ${item.message}`, path})));
+      continue;
+    }
     if (path === "icon.png" && metadata?.icon === path) {
       if (data.length > limits.iconBytes || imageKind(path, data) !== "png")
         diagnostics.push(error("PXEXTPKG1012", `icon.png must be a PNG of at most ${limits.iconBytes / 1024} KiB`, path));
@@ -672,8 +689,9 @@ export function readExtensionPackage(bytes: Uint8Array): ExtensionPackageContent
       diagnostics.push(error("PXEXTPKG1011", "Native libraries go in each platform's native pack, not the main package", path));
       continue;
     }
-    diagnostics.push(error("PXEXTPKG1011", "A package holds pxext.json, the manifest, dist/*.js, types/*.d.ts, README.md, " +
-      "LICENSE, CHANGELOG.md, the icon and screenshots pxext.json names, and src/; not this file", path));
+    diagnostics.push(error("PXEXTPKG1011", "A package holds pxext.json, the manifest, dist/*.js, types/*.d.ts, the screens " +
+      "the manifest names (ui/*.pxui), README.md, LICENSE, CHANGELOG.md, the icon and screenshots pxext.json names, and src/; " +
+      "not this file", path));
   }
   if (distBytes > limits.distBytes)
     diagnostics.push(error("PXEXTPKG1002", `dist/ is larger than ${limits.distBytes / 1024 / 1024} MiB`));

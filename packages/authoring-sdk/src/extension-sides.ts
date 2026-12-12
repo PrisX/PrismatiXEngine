@@ -34,8 +34,9 @@ export function extensionSides(manifest: Pick<ExtensionManifest, "entry" | "stud
  * returned as it is.
  */
 export function gameExtensionManifest<T extends GameExtensionManifest>(manifest: T): T {
-  if (manifest.schemaRevision === 1 && manifest.studio === undefined) return manifest;
-  const {studio: _studio, ...rest} = manifest;
+  if (manifest.schemaRevision === 1 && manifest.studio === undefined && manifest.ui === undefined) return manifest;
+  // Its screens are compiled into the game's own routes; the Player never reads `ui`.
+  const {studio: _studio, ui: _ui, ...rest} = manifest;
   return {...rest, schemaRevision: 1} as T;
 }
 

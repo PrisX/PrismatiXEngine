@@ -228,6 +228,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   state, logging, a seeded `ctx.random`, resource bytes, cancellation through
   `abortSignal`, and handler types generated from the manifest. Errors point
   at the `.ts` file and line in `run` and `test`.
+- Extensions can bring screens (`ui.routes`: TSX in a project, compiled
+  `.pxui` in a package; the project's own screen for a route wins), fill
+  them with `ctx.ui.setData("ext.…")`, label commands and parameters in
+  zh-TW, zh-CN, ja and en (`labels`, `descriptions`), and read the authored
+  `label` of each choice option.
 - Raw drawing (experimental, every Player including the Web Players):
   meshes, textures, render targets, masks and GPU node effects, under
   per-frame budgets.

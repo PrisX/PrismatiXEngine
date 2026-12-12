@@ -70,6 +70,18 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
     m_services.stage = &session.Stage();
     m_services.variables = &session.Variables();
     m_services.routes = &session.Routes();
+    if (auto* screens = m_options.screens) {
+        m_services.setUiData = [screens](const std::string& path, const Variant& value) {
+            if (screens->HasUiData(path)) return screens->UpdateUiData(path, value);
+            return screens->DefineUiData(path, value.Clone());
+        };
+        m_services.readUiData = [screens](const std::string& path) -> std::optional<Variant> {
+            if (!screens->HasUiData(path)) return std::nullopt;
+            auto value = screens->ReadUiData(path);
+            if (!value) return std::nullopt;
+            return value.Value().Clone();
+        };
+    }
     m_services.timeline = &session.Timeline();
     m_services.commands = session.SharedCommands();
     m_services.playScreenTransition = [this](const graphics::ScreenTransitionSpec& spec) {

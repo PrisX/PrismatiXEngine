@@ -1645,6 +1645,34 @@ export const contractSchemas: Readonly<Record<string, object>> = {
   },
   "extension.schema.json": {
     "$defs": {
+      "localizedText": {
+        "additionalProperties": false,
+        "description": "The same words in each editor language: what PrismatiX Studio and the command schema show.",
+        "minProperties": 1,
+        "properties": {
+          "en": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ja": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "zh-CN": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "zh-TW": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "native": {
         "additionalProperties": false,
         "properties": {
@@ -1842,6 +1870,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "maxLength": 4096,
             "type": "string"
           },
+          "descriptions": {
+            "$ref": "#/$defs/localizedText"
+          },
           "displayName": {
             "maxLength": 512,
             "type": "string"
@@ -1871,6 +1902,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "maxItems": 1024,
             "type": "array",
             "uniqueItems": true
+          },
+          "labels": {
+            "$ref": "#/$defs/localizedText"
           },
           "name": {
             "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
@@ -2220,7 +2254,8 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "native": false,
             "platforms": false,
             "safety": false,
-            "studio": {}
+            "studio": {},
+            "ui": false
           },
           "required": [
             "studio"
@@ -2270,12 +2305,18 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "maxLength": 4096,
               "type": "string"
             },
+            "descriptions": {
+              "$ref": "#/$defs/localizedText"
+            },
             "displayName": {
               "maxLength": 512,
               "type": "string"
             },
             "id": {
               "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+            },
+            "labels": {
+              "$ref": "#/$defs/localizedText"
             },
             "parameters": {
               "items": {
@@ -2350,12 +2391,18 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "maxLength": 4096,
               "type": "string"
             },
+            "descriptions": {
+              "$ref": "#/$defs/localizedText"
+            },
             "displayName": {
               "maxLength": 512,
               "type": "string"
             },
             "id": {
               "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+            },
+            "labels": {
+              "$ref": "#/$defs/localizedText"
             },
             "parameters": {
               "items": {
@@ -2451,6 +2498,36 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       },
       "studio": {
         "$ref": "#/$defs/studio"
+      },
+      "ui": {
+        "additionalProperties": false,
+        "description": "Screens the extension brings, by route: a TSX screen in a project, its compiled .pxui in a package, relative to the manifest. A project's own uiEntryPoints entry for the route wins.",
+        "properties": {
+          "routes": {
+            "additionalProperties": {
+              "allOf": [
+                {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                },
+                {
+                  "pattern": "\\.(?:tsx|pxui)$",
+                  "type": "string"
+                }
+              ]
+            },
+            "maxProperties": 32,
+            "minProperties": 1,
+            "propertyNames": {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "routes"
+        ],
+        "type": "object"
       },
       "version": {
         "maxLength": 64,

@@ -472,6 +472,16 @@ void PlayerApp::ConfigureScriptHostServices() {
     m_scriptServices.stage = &m_session->Stage();
     m_scriptServices.variables = &m_session->Variables();
     m_scriptServices.routes = &m_session->Routes();
+    m_scriptServices.setUiData = [this](const std::string& path, const Variant& value) {
+        if (m_ui.HasUiData(path)) return m_ui.UpdateUiData(path, value);
+        return m_ui.DefineUiData(path, value.Clone());
+    };
+    m_scriptServices.readUiData = [this](const std::string& path) -> std::optional<Variant> {
+        if (!m_ui.HasUiData(path)) return std::nullopt;
+        auto value = m_ui.ReadUiData(path);
+        if (!value) return std::nullopt;
+        return value.Value().Clone();
+    };
     m_scriptServices.timeline = &m_session->Timeline();
     m_scriptServices.commands = m_session->SharedCommands();
     m_scriptServices.playScreenTransition = [this](const graphics::ScreenTransitionSpec& spec) {

@@ -253,8 +253,22 @@ export function extensionShapeDiagnostics(value: unknown, path?: string): Author
       diagnostics.push(issue("PXSDKSEM1128", `A Studio-only extension (no "entry") cannot have "${field}"; add an "entry" to give it a game side`,
         path, field));
   }
+  diagnostics.push(...extensionScreenDiagnostics(root, path));
   return diagnostics;
 }
+
+// Screens an extension brings take routes of their own, never the game's
+// stock screens: a project replaces those itself (uiEntryPoints).
+function extensionScreenDiagnostics(root: ObjectValue, path?: string): AuthoringDiagnostic[] {
+  const routes = object(object(root.ui)?.routes);
+  return Object.keys(routes ?? {}).filter((route) => playerScreenRoutes.has(route)).map((route) =>
+    issue("PXSDKSEM1142", `An extension screen cannot take the Player's route "${route}"`, path,
+      `Give it a route of its own (for example "${String(root.id ?? "extension")}.${route}")`));
+}
+
+/** Routes the Player's own screens use; an extension's screens take others. */
+const playerScreenRoutes: ReadonlySet<string> = new Set(["splash", "title", "hud", "save", "load", "settings",
+  "backlog", "gallery", "licenses", "video"]);
 
 function timelineSemantics(root: ObjectValue, path?: string): AuthoringDiagnostic[] {
   const diagnostics: AuthoringDiagnostic[] = [];
@@ -853,6 +867,7 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
       break;
     }
     case "extension": {
+      diagnostics.push(...extensionScreenDiagnostics(root, path));
       const commands = objects(root.commands);
       const actions = objects(root.actions);
       const inheritedSafety = hasCompleteSafety(root.safety);

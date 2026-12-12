@@ -17,7 +17,7 @@ std::uint64_t SplitMix64(std::uint64_t& state) {
 }
 
 std::string_view CapabilityForOperation(const std::string_view operation) {
-    if (operation.starts_with("route.")) return "ui";
+    if (operation.starts_with("route.") || operation.starts_with("ui.")) return "ui";
     if (operation.starts_with("audio.") || operation == "await.audio" ||
         operation == "wait.audio")
         return "audio";
@@ -227,6 +227,29 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
             return JS_ThrowRangeError(context, "unknown variable scope: %s", scope.c_str());
         services.variables->SetValue(first, std::move(*value), selected);
         return JS_UNDEFINED;
+    }
+    if (operation == "ui.setData" || operation == "ui.getData") {
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "ui data needs a path");
+        // Extensions publish under "ext." only: the Player's own data
+        // (dialogue.*, settings.*, ...) stays the Player's.
+        if (!first.starts_with("ext.") || first.size() <= 4 || first.size() > 256)
+            return JS_ThrowRangeError(context, "ui data paths of extensions start with \"ext.\": %s",
+                                      first.c_str());
+        if (operation == "ui.getData") {
+            if (!services.readUiData) return JS_NULL;
+            const auto value = services.readUiData(first);
+            return value ? ToJavaScript(*value) : JS_NULL;
+        }
+        if (count < 2) return JS_ThrowTypeError(context, "SetUiData requires a path and a value");
+        auto value = FromJavaScript(values[1]);
+        if (!value) return JS_ThrowTypeError(context, "SetUiData received an unsupported value");
+        if (!services.setUiData) return JS_FALSE;
+        const Status written = services.setUiData(first, *value);
+        if (!written)
+            return JS_ThrowTypeError(context, "%s",
+                                     diag::Describe(written.Diagnostics().front()).c_str());
+        return JS_TRUE;
     }
     if (operation == "resource.exists") {
         if (!services.vfs) return JS_ThrowInternalError(context, "VFS is unavailable");
@@ -673,8 +696,11 @@ bool ScriptHost::Impl::JournaledOperation(
     const std::string_view operation) const {
     // Packaged bytes never change during a session, so a replay reads
     // them again instead of keeping them in the journal.
+    // Screen data is presentation: a replayed handler publishes it again
+    // live, so the screens show what the restored state says.
     return operation != "debug.point" &&
            operation != "resource.readBytes" &&
+           !operation.starts_with("ui.") &&
            !operation.starts_with("await.") &&
            !operation.starts_with("wait.") &&
            !operation.starts_with("video.");

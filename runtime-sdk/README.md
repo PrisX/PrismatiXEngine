@@ -118,6 +118,24 @@ The `AbortError` has `name: "AbortError"`, `code: "PXJS7301"` and `kind` from th
 
 The facade deliberately wraps the existing host instead of defining a second scripting runtime. Native Player and WASM Preview therefore keep identical ScriptHost semantics.
 
+## Screen data
+
+An extension that brings a screen (`"ui": {"routes": {...}}` in its
+manifest, see [Sharing extensions](../docs/extensions-sharing.md)) fills it
+with UI data: `ctx.ui.setData(path, value)` (the `ui` capability) writes a
+value the screen binds to (`bind={{text: "ext.map.title"}}`,
+`ItemsPlaced items={{path: "ext.map.spots", key: "key", placement: "rect"}}`).
+Paths start with `ext.` (the Player's own data stays the Player's; others
+throw a `RangeError`); the first write defines a path, later ones update
+every bound control; `ctx.ui.getData(path)` reads it back (null when
+unset). Screen data is presentation: it is never saved and never journaled,
+so publish it again from saved state (`ctx.state`) when a save is loaded.
+`setData` returns false in a host that shows no screens.
+
+Each choice model (`ctx.session.choices()`) also says where the option
+goes as the Story wrote it: `label` (`school` for `- 學校 -> school`; the
+`target` is the compiled label).
+
 ## Production runtime services
 
 Long-running media and persistent state are exposed as typed engine services. Video
