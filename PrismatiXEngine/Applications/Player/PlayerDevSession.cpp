@@ -85,6 +85,22 @@ void PlayerApp::HandleDevRequest(DevSession::Request request) {
         m_quitRequested = true;
         return;
     }
+    if (op == "debug") {
+        // The Story debugger (docs/studio-preview.md#story-debugger): the
+        // reply is its response and the events since the last debug request
+        // (a "state" request asks for them). A reload starts a new debugger.
+        if (!m_session) {
+            m_dev->Fail(request, "PXPLAYER5046", "the game has no story to debug yet");
+            return;
+        }
+        if (!m_storyDebugger) m_storyDebugger = std::make_unique<debug::StoryDebugger>(*m_session);
+        nlohmann::json response = m_storyDebugger->Handle(request.body.value("request", nlohmann::json()));
+        m_storyDebugger->Poll();
+        nlohmann::json events = nlohmann::json::array();
+        for (auto& event : m_storyDebugger->TakeEvents()) events.push_back(std::move(event));
+        m_dev->Reply(request, {{"response", std::move(response)}, {"events", std::move(events)}});
+        return;
+    }
     if (op != "reload") {
         m_dev->Fail(request, "PXPLAYER5042", "unknown op " + op);
         return;

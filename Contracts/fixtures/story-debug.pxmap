@@ -1,0 +1,125 @@
+{
+  "format": "PrismatiXSourceMap",
+  "schemaRevision": 1,
+  "documentId": "contract.story-debug",
+  "mappings": [
+    {
+      "operationId": "op-3a15bf936a128aec",
+      "sourceId": "story-e25a83d775cdfaf7",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 18,
+      "startColumn": 1,
+      "endLine": 18,
+      "endColumn": 7
+    },
+    {
+      "operationId": "op-8961b0a7567e9b99",
+      "sourceId": "story-88de29c0a60af020",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 19,
+      "startColumn": 1,
+      "endLine": 19,
+      "endColumn": 6
+    },
+    {
+      "operationId": "op-7826b940e024ea96",
+      "sourceId": "story-f426e3d3b2331fce/m0",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 21,
+      "startColumn": 1,
+      "endLine": 21,
+      "endColumn": 8,
+      "macroFrames": [
+        {
+          "name": "登場",
+          "sourceUri": "Story/main.pxstory",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "operationId": "op-ff5feea36589a081",
+      "sourceId": "story-f426e3d3b2331fce/m1/m0",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 21,
+      "startColumn": 1,
+      "endLine": 21,
+      "endColumn": 8,
+      "macroFrames": [
+        {
+          "name": "登場",
+          "sourceUri": "Story/main.pxstory",
+          "line": 8
+        },
+        {
+          "name": "招手",
+          "sourceUri": "Story/main.pxstory",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "operationId": "op-0493f6c0f4989474",
+      "sourceId": "story-94e60f953c609735",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 22,
+      "startColumn": 1,
+      "endLine": 22,
+      "endColumn": 23
+    },
+    {
+      "operationId": "op-274cf34015ec3658",
+      "sourceId": "story-e4acb296c8d97b63",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 23,
+      "startColumn": 1,
+      "endLine": 23,
+      "endColumn": 11
+    },
+    {
+      "operationId": "op-bb33d1a27324e4d0",
+      "sourceId": "story-9c9954f5d23a688b",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 24,
+      "startColumn": 1,
+      "endLine": 24,
+      "endColumn": 6
+    },
+    {
+      "operationId": "op-b259a36f74b70571",
+      "sourceId": "story-dbb0cfe96f3f2ad6",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 26,
+      "startColumn": 1,
+      "endLine": 26,
+      "endColumn": 9
+    },
+    {
+      "operationId": "op-d1b56c147e104f5d",
+      "sourceId": "story-b59a71e5bf88e1a3",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 27,
+      "startColumn": 1,
+      "endLine": 27,
+      "endColumn": 14
+    },
+    {
+      "operationId": "op-2c9f5034484e60ea",
+      "sourceId": "story-92ba556a3782d4e2",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 28,
+      "startColumn": 1,
+      "endLine": 28,
+      "endColumn": 9
+    },
+    {
+      "operationId": "op-3b84d921fe41013e",
+      "sourceId": "story-87584656b45816a6",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 29,
+      "startColumn": 1,
+      "endLine": 29,
+      "endColumn": 17
+    }
+  ]
+}

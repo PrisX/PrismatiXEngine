@@ -837,7 +837,9 @@ called, so a call another macro makes is checked too. A misspelt name
 built-in command.
 
 A typed macro is the Story language's one way to make a command of your
-own: there is no separate "custom command" construct. Use a
+own: there is no separate "custom command" construct. A complete example on
+the Starter's characters, with a shared command file and a subroutine, is
+[docs/examples/custom-commands](examples/custom-commands/main.pxstory). Use a
 [subroutine](#subroutines-call-with-values-and-a-result) instead when the
 lines compute a value to give back (`[call] … -> result`) or must keep their
 own local variables.
@@ -2498,6 +2500,33 @@ rocks a layer. Running tweens, their pass and direction are Stage state:
 saves, loads and rollback resume them where they were.
 
 Runtime extensions run in QuickJS, without Node filesystem/process/network modules or unrestricted time/random/eval APIs. Installing a Node package does not make it a runtime dependency. TSX authoring is evaluated during the build in Node and is a separate trust boundary: only build projects and dependencies you trust. Runtime sandbox limits do not make arbitrary build-time project code safe.
+
+## Debugging a story
+
+While a game runs in a preview or from `prismatix run --dev`, an editor that
+speaks the [Story debugger](studio-preview.md#story-debugger) can stop it at
+a line of a scene, of a subroutine or of one of your own commands, and then:
+
+- go on to the next line (`next`), into the command or `[call]` on this line
+  (`stepIn`), or back out to the line that called it (`stepOut`);
+- show where the story is: the scene, the subroutines called and the
+  commands running, innermost first, each with its file and line;
+- show every variable with its type and where it lives (a game variable, a
+  profile one that every save shares, or a parameter or `[local]` of a
+  running call), and change one while the story is stopped (it keeps its
+  type, as `[set]` does);
+- show watched values (`gold`, `gold * 2`, `count(所持品)`) every time it
+  stops;
+- stop only when something is true (a breakpoint with `gold > 100`).
+
+[docs/examples/custom-commands](examples/custom-commands/main.pxstory) is a
+story to try it on.
+
+A breakpoint can also follow a line by its save identity, so it stays on that
+line however the file is edited. A line that waits for the player waits as
+usual: stepping past dialogue finishes when the player clicks. A shipped game
+can never be stopped this way: only previews and a development Play
+(`prismatix run --dev`) carry the debugger.
 
 ## Extension commands
 

@@ -49,6 +49,9 @@
 //                         when the change needs a new Player (graphics tier,
 //                         resolution, effects, native extensions).
 //   show | hide           show and raise the window, or hide it
+//   debug {request}       the Story debugger (Engine/Session/StoryDebugger.h):
+//                         {"response": ..., "events": [...]}, the events
+//                         since the last debug request
 //   quit                  answer, then exit
 namespace px::player {
 

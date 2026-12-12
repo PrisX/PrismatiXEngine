@@ -259,6 +259,14 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `synchronizeStoryIdentityMap`.
 - `prismatix ui compile --json` with `--typecheck-only` and
   `--no-typecheck`.
+- The Story debugger: breakpoints by file and line or by a line's save
+  identity (with conditions), pause, continue, step to the next line, into
+  and out of your own commands and subroutine calls, the call stack, every
+  variable with its type and scope, setting one while paused, and watches at
+  every stop. One protocol in the WASM Preview, the native Preview Host and
+  the development Player of `run --dev`; a shipped game has no way in. The
+  authoring SDK has the editor's side (`parseStoryDebugMessage`,
+  `storyDebugExpression`); both are tested against one recorded session.
 - Previews: the native Preview Host and the WASM Preview (which can draw to
   memory inside a Web Worker) share breakpoints, watches and checkpoints.
   Preview builds can use temporary IDs and stand-in pictures; pack and

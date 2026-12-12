@@ -229,6 +229,7 @@ int PreviewHost::Run() {
     }
     px::diag::Global().SetListener({});
     m_core.Stop();
+    m_storyDebugger.reset();
     m_session.reset();
     m_runtime.reset();
     return 0;
@@ -496,6 +497,10 @@ void PreviewHost::Frame() {
     }
     const auto ticked =
         m_core.Preview()->Tick(now, delta, m_runtime->GetClock().RealDeltaSeconds());
+    if (m_storyDebugger) {
+        m_storyDebugger->Poll();
+        PushStoryDebugEvents();
+    }
     if (!ticked.accepted) {
         Json diagnostics = Json::array();
         for (const auto& diagnostic : ticked.diagnostics)

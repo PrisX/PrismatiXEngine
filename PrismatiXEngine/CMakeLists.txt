@@ -1460,6 +1460,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.Runtime.StorySyntax
         LABELS "runtime;contract;narrative")
 
+    # The Story debugger against its protocol fixture (the authoring SDK's
+    # story-debug-protocol tests read the same file).
+    prismatix_suite_add_test(PrismatiXContractTests
+        ID StoryDebugger SOURCE Tests/StoryDebuggerTests.cpp
+        NAME PrismatiX.Runtime.StoryDebugger
+        LABELS "runtime;contract;debugger;preview"
+        DEFINITIONS
+            "PRISMATIX_STORY_DEBUG_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-debug.pxir\""
+            "PRISMATIX_STORY_DEBUG_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-debug.pxmap\""
+            "PRISMATIX_STORY_DEBUG_PROTOCOL_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-debug-protocol.json\"")
+
     prismatix_suite_add_test(PrismatiXContractTests
         ID StoryLanguage SOURCE Tests/StoryLanguageRuntimeTests.cpp
         NAME PrismatiX.Runtime.StoryLanguage

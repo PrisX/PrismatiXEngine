@@ -362,6 +362,17 @@ public:
     void DebugContinue();  // resume past the current breakpoint
     void DebugStep();      // execute exactly one command, then pause again
     [[nodiscard]] bool ManuallyPaused() const { return m_debugResumeState.has_value(); }
+    // The Story debugger (Engine/Session/StoryDebugger.h): asked before each
+    // command runs, except while seeking to a position and for the command a
+    // resume starts with; true pauses the story there, as a breakpoint does.
+    using DebugStopHook = std::function<bool(int pc)>;
+    void SetDebugStopHook(DebugStopHook hook) { m_debugStopHook = std::move(hook); }
+    // The running subroutine calls, outermost first: the [call] each came
+    // from (its operation id; empty for a frame restored without it).
+    [[nodiscard]] std::size_t CallDepth() const { return m_callStack.size(); }
+    [[nodiscard]] const std::string& CallOperationIdAt(std::size_t index) const {
+        return m_callStack[index].callOperationId;
+    }
 
     [[nodiscard]] VMState State() const { return m_state; }
     [[nodiscard]] bool Blocking() const;
@@ -618,6 +629,7 @@ private:
     [[nodiscard]] bool AnyChoiceSelectable() const;
     std::vector<CallFrame> m_callStack;
     std::set<int> m_breakpoints;
+    DebugStopHook m_debugStopHook;
     bool m_skipBacklogOnce = false;  // set when a load re-executes the saved say
     bool m_skipBreakOnce = false;
     bool m_stepping = false;

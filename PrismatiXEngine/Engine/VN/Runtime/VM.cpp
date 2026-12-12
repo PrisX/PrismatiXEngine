@@ -527,8 +527,9 @@ VMRunResult VM::RunSlice(const std::size_t maxInstructions) {
                 return finishSlice(VMRunStatus::AwaitingInput, true);
             }
             --m_stepBudget;
-        } else if (!m_breakpoints.empty() && m_breakpoints.count(cmd.line) != 0 &&
-                   !m_skipBreakOnce) {
+        } else if (!m_skipBreakOnce &&
+                   ((!m_breakpoints.empty() && m_breakpoints.count(cmd.line) != 0) ||
+                    (m_debugStopHook && !m_seeking && m_debugStopHook(m_pc)))) {
             m_state = VMState::Paused;
             return finishSlice(VMRunStatus::AwaitingInput, true);
         }

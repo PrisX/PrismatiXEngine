@@ -349,6 +349,10 @@ int WasmPreview::Tick(const double) {
     }
     UpdatePlaybackModes(nowMs);
     EmitScriptDebugStateIfChanged();
+    if (m_storyDebugger) {
+        m_storyDebugger->Poll();
+        EmitStoryDebugEvents();
+    }
     m_choices = px::preview::CurrentChoices(*m_session);
     if (!m_uiPreviewActive &&
         m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD)

@@ -302,6 +302,20 @@ void PreviewHost::Handle(const Json& request) {
         m_session->VM().DebugStep();
         Write(RuntimeStateResponse(request, "stepAccepted"));
     }
+    else if (*type == "storyDebug") {
+        // The Story debugger (docs/studio-preview.md#story-debugger): the
+        // response carries its answer as `result`; stops and the story's end
+        // follow as "debug" events {"scope": "storyDebug", "event": {...}}.
+        if (!m_session) {
+            Write(Error(request, "runtime-not-loaded", "Load a document before debugging the Story"));
+            return;
+        }
+        if (!m_storyDebugger) m_storyDebugger = std::make_unique<px::debug::StoryDebugger>(*m_session);
+        Json response = Response(request, "storyDebugResult");
+        response["result"] = m_storyDebugger->Handle(request.value("request", Json()));
+        Write(response);
+        PushStoryDebugEvents();
+    }
     else if (*type == "capture") {
         if (!m_session) {
             Write(Error(request, "runtime-not-loaded", "Load a document before capturing Preview state"));
@@ -461,6 +475,7 @@ void PreviewHost::Handle(const Json& request) {
     }
     else if (*type == "stop") {
         m_core.Stop();
+        m_storyDebugger.reset();
         m_session.reset();
         m_runtime.reset();
         m_projectRoot.clear();

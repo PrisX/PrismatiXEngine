@@ -39,6 +39,7 @@
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Preview/PreviewProtocol.h"
+#include "Engine/Session/StoryDebugger.h"
 #include "Engine/Preview/PreviewRuntime.h"
 #include "Engine/Runtime.h"
 #include "Engine/SDK/RuntimeIr.h"
@@ -253,6 +254,14 @@ private:
     // After m_session and m_uiPreview: stopped before the session it runs on
     // and the Action dispatcher its provider is registered with.
     px::preview::PreviewRuntime m_core;
+    // The Story debugger of m_session (request "storyDebug"); dropped before
+    // the session it hooks into is replaced or stopped.
+    std::unique_ptr<px::debug::StoryDebugger> m_storyDebugger;
+    void PushStoryDebugEvents() {
+        if (!m_storyDebugger) return;
+        for (auto& event : m_storyDebugger->TakeEvents())
+            m_events->Push("debug", Json{{"scope", "storyDebug"}, {"event", std::move(event)}});
+    }
     std::filesystem::path m_projectRoot;
     PreviewResolution m_resolution;
     std::string m_extensionBuildIdentity;

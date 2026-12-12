@@ -271,6 +271,7 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     m_previewSaves.clear();
     m_pendingPreviewSave.reset();
     m_previewActions.clear();
+    m_storyDebugger.reset();
     m_session.reset();
     const auto previousWindow = CurrentWindowSize();
     m_runtime.reset();
@@ -402,6 +403,7 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     });
     m_projectRoot = projectRoot;
     m_runtime = std::move(runtime);
+    m_storyDebugger.reset();
     m_session = std::move(session);
     m_hud.SetTextRenderer(&m_runtime->Renderer());
     m_uiPreview.SetTextRenderer(&m_runtime->Renderer());

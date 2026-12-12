@@ -42,6 +42,7 @@ export * from "./story-import-project.js";
 export * from "./story-macros.js";
 export * from "./story-macro-types.js";
 export * from "./story-command-extract.js";
+export * from "./story-debug-protocol.js";
 export * from "./story-music.js";
 export * from "./audio-loop-points.js";
 export * from "./story-stage-placement.js";

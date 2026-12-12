@@ -16,6 +16,7 @@
 #include "Engine/SDK/RuntimeIr.h"
 #include "Engine/SDK/Ui.h"
 #include "Engine/Session/RuntimeSession.h"
+#include "Engine/Session/StoryDebugger.h"
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/Actions/BuiltInActionProvider.h"
 #include "Engine/UI/GalgameUI.h"
@@ -207,6 +208,9 @@ private:
         Json unresolvedBreakpoints = nullptr,
         Json extra = Json::object());
     void EmitScriptDebugStateIfChanged();
+    // The Story debugger's stops and the story's end, as "debug" events
+    // {"kind": "storyDebug", "event": {...}}.
+    void EmitStoryDebugEvents();
     void EmitFocus(const bool force);
 
     px::preview::PreviewProtocol m_protocol;
@@ -216,6 +220,9 @@ private:
     // After m_session and m_hud: stopped before the session it runs on and
     // the Action dispatcher its provider is registered with.
     px::preview::PreviewRuntime m_core;
+    // The Story debugger, made by the first "debug" control; after the
+    // session, so it is gone before the session it hooks into.
+    std::unique_ptr<px::debug::StoryDebugger> m_storyDebugger;
     std::vector<std::string> m_choices;
     std::string m_lastFocus;
     std::string m_lastVmState;

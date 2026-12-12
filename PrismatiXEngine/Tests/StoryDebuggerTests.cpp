@@ -1,0 +1,193 @@
+// The Story debugger (Engine/Session/StoryDebugger.h) against its contract,
+// Contracts/fixtures/story-debug-protocol.json: every response and event the
+// engine sends for a scripted session on story-debug.pxstory, exactly. The
+// authoring SDK's story-debug-protocol tests read the same file. Then what a
+// fixture cannot show: a save made inside an author-defined command loads
+// back inside it (the debugger still sees the command's line), and no
+// debugger means the story runs exactly as without one.
+//
+// To write the fixture's responses after a deliberate protocol change, run
+// with PRISMATIX_RECORD_STORY_DEBUG=<path> and review the file it writes.
+#include "Engine/Audio/AudioEngine.h"
+#include "Engine/Graphics/AssetCache.h"
+#include "Engine/Graphics/Renderer2D.h"
+#include "Engine/IO/VFS.h"
+#include "Engine/Session/RuntimeSession.h"
+#include "Engine/Session/StoryDebugger.h"
+#include "Engine/VN/Runtime/VM.h"
+#include "Engine/VN/Runtime/VariableStore.h"
+
+#include <SDL3/SDL_stdinc.h>
+#include <nlohmann/json.hpp>
+
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+using Json = nlohmann::json;
+int failures = 0;
+
+void Check(const bool condition, const std::string& message) {
+    if (condition) return;
+    std::cerr << "FAILED: " << message << '\n';
+    ++failures;
+}
+
+std::string ReadFile(const char* path) {
+    std::ifstream file(path, std::ios::binary);
+    std::stringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+struct Game {
+    px::io::VFS vfs;
+    px::audio::AudioEngine audio{vfs};
+    px::graphics::AssetCache assets{nullptr, vfs};
+    px::graphics::Renderer2D renderer{nullptr, assets};
+    px::RuntimeSession session{{vfs, audio, renderer, assets}};
+    std::uint64_t now = 0;
+
+    Game() {
+        session.VM().SetDefaultTextSpeed(0);
+        Check(session.StartRuntimeIrText(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH), "memory://story-debug.pxir"),
+              "the debug story starts");
+        Check(static_cast<bool>(session.SetSourceMapText(ReadFile(PRISMATIX_STORY_DEBUG_MAP_PATH), "story-debug.pxmap")),
+              "its source map reads");
+        session.Variables().SetValue("gold", px::Variant(std::int64_t{5}));
+        session.Variables().SetValue("名字", px::Variant(std::string("湊")));
+    }
+    // Runs frames until the story waits for the player or the debugger.
+    void Settle(px::debug::StoryDebugger* debugger = nullptr) {
+        for (int frame = 0; frame < 120; ++frame) {
+            now += 16;
+            session.Update(now, 0.016f);
+            if (debugger) debugger->Poll();
+            const auto state = session.VM().State();
+            if (state == px::vn::VMState::WaitingClick || state == px::vn::VMState::Paused ||
+                state == px::vn::VMState::Finished)
+                return;
+        }
+    }
+    void Click(px::debug::StoryDebugger* debugger = nullptr) {
+        session.Advance();
+        Settle(debugger);
+    }
+};
+
+void Contract() {
+    Json fixture = Json::parse(ReadFile(PRISMATIX_STORY_DEBUG_PROTOCOL_PATH), nullptr, false);
+    Check(fixture.is_object() && fixture["steps"].is_array(), "the protocol fixture reads");
+    if (!fixture.is_object()) return;
+    const char* record = SDL_getenv("PRISMATIX_RECORD_STORY_DEBUG");
+    Game game;
+    px::debug::StoryDebugger debugger(game.session);
+    // The story starts on a frame of the host's; before that nothing runs.
+    std::size_t index = 0;
+    for (auto& step : fixture["steps"]) {
+        const std::string where = "step " + std::to_string(index++);
+        Json response;
+        if (step.contains("request")) {
+            response = debugger.Handle(step["request"]);
+            debugger.Poll();
+        } else if (step["host"] == "start") {
+            game.Settle(&debugger);
+        } else if (step["host"] == "advance") {
+            game.Click(&debugger);
+        }
+        Json events = Json::array();
+        for (auto& event : debugger.TakeEvents()) events.push_back(std::move(event));
+        if (record) {
+            if (step.contains("request")) step["response"] = response;
+            step["events"] = events;
+            continue;
+        }
+        if (step.contains("request")) {
+            Check(response == step["response"], where + " response\n  got      " + response.dump() +
+                                                    "\n  expected " + step["response"].dump());
+        }
+        const Json expected = step.value("events", Json::array());
+        Check(events == expected,
+              where + " events\n  got      " + events.dump() + "\n  expected " + expected.dump());
+    }
+    if (record) {
+        std::ofstream out(record, std::ios::binary);
+        out << fixture.dump(2) << '\n';
+        std::cout << "Recorded " << record << '\n';
+    }
+}
+
+// A save made on a line inside an author-defined command (two deep) loads
+// back there: the same lines follow, and the debugger shows that line in the
+// command. Rollback and skip restore the same state.
+void SaveInsideCommand() {
+    Game game;
+    game.Settle();
+    game.Click();  // the command's first line: 白音「我來了。」
+    game.Click();  // the inner command's line: 白音「（揮手）」
+    Check(game.session.Dialogue().State().fullText == "（揮手）", "the inner command's line is on screen");
+    const auto saved = game.session.CaptureState();
+
+    std::vector<std::string> after;
+    for (int line = 0; line < 4 && game.session.VM().State() == px::vn::VMState::WaitingClick; ++line) {
+        game.Click();
+        after.push_back(game.session.Dialogue().State().fullText);
+    }
+
+    Game loaded;
+    loaded.Settle();
+    Check(loaded.session.RestoreState(saved, loaded.now).IsOk(), "the save inside the command loads");
+    loaded.Settle();
+    Check(loaded.session.Dialogue().State().fullText == "（揮手）", "it shows the line it was saved on");
+    px::debug::StoryDebugger debugger(loaded.session);
+    const Json pause = debugger.Handle({{"command", "pause"}});
+    Check(pause["ok"] == true, "a loaded story pauses");
+    const Json trace = debugger.Handle({{"command", "stackTrace"}});
+    Check(trace["frames"].size() == 3 && trace["frames"][0]["name"] == "招手" && trace["frames"][0]["line"] == 12 &&
+              trace["frames"][1]["name"] == "登場" && trace["frames"][1]["line"] == 8 &&
+              trace["frames"][2]["kind"] == "scene" && trace["frames"][2]["line"] == 21,
+          "the loaded story stands in both commands: " + trace.dump());
+    Check(debugger.Handle({{"command", "continue"}})["ok"] == true, "it goes on");
+    std::vector<std::string> again;
+    for (int line = 0; line < 4 && loaded.session.VM().State() == px::vn::VMState::WaitingClick; ++line) {
+        loaded.Click(&debugger);
+        again.push_back(loaded.session.Dialogue().State().fullText);
+    }
+    Check(again == after, "the same lines follow the loaded save");
+}
+
+// Breakpoints on a story nothing debugs cost nothing and change nothing:
+// with a debugger attached and nothing set, the story reads the same.
+void SameStoryWithDebugger() {
+    const auto read = [](const bool attach) {
+        Game game;
+        std::optional<px::debug::StoryDebugger> debugger;
+        if (attach) debugger.emplace(game.session);
+        game.Settle();
+        std::vector<std::string> lines;
+        while (game.session.VM().State() == px::vn::VMState::WaitingClick && lines.size() < 16) {
+            lines.push_back(game.session.Dialogue().State().fullText);
+            game.Click();
+        }
+        return lines;
+    };
+    const auto plain = read(false);
+    Check(plain.size() == 5 && read(true) == plain, "a debugger with nothing set changes nothing");
+}
+
+}  // namespace
+
+int main() {
+    Contract();
+    SaveInsideCommand();
+    SameStoryWithDebugger();
+    if (failures == 0) std::cout << "Story debugger contract passed\n";
+    return failures == 0 ? 0 : 1;
+}

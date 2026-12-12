@@ -1,0 +1,29 @@
+; The Story debugger's contract (Contracts/fixtures/story-debug-protocol.json):
+; breakpoints, stepping into and out of a command and a subroutine, variables,
+; watches. Compiled by the authoring SDK into story-debug.pxir / .pxmap.
+; 登場：角色走進來並說一句話
+; 誰：登場的角色
+[macro 登場 誰:character]
+@%誰 我來了。
+[招手 who=%誰]
+[endmacro]
+
+[macro 招手 who:character]
+@%who （揮手）
+[endmacro]
+
+[var gold=5]
+[var 名字="湊"]
+
+*start
+旁白開始。
+
+[登場 白音]
+[call 價格 個數=2 -> gold]
+旁白：{gold}。
+[end]
+
+*價格 個數=1
+[local 單價=50]
+@店主 算一下。
+[return 單價 * 個數]

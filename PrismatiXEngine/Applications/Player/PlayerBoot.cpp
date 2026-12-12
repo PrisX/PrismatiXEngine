@@ -453,6 +453,7 @@ void PlayerApp::ReleaseSubsystems(const bool keepRuntime) {
     // before Runtime::Shutdown quits SDL.
     m_video.reset();
     if (m_runtimePreload.valid()) m_runtimePreload.wait();
+    m_storyDebugger.reset();
     m_session.reset();
     if (!keepRuntime) m_runtime.Shutdown();
 }

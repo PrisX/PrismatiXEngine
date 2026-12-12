@@ -109,6 +109,10 @@ public:
     // The authored source of one Runtime IR operation of the running program,
     // loading a deferred source map on first use; nullptr when unknown.
     [[nodiscard]] const sdk::SourceMapMapping* SourceMapping(std::string_view operationId);
+    // Whether a source map is loaded, or set to load on first use.
+    [[nodiscard]] bool HasSourceMap() const { return m_sourceMap.has_value() || !m_sourceMapPath.empty(); }
+    // The files the session reads (the game's package, or a preview's memory).
+    [[nodiscard]] io::VFS& Files() { return m_services.vfs; }
     [[nodiscard]] std::shared_ptr<const vn::Program> RuntimeProgramIdentity() const {
         return m_runtimeProgramIdentity;
     }

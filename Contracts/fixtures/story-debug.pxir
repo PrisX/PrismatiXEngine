@@ -1,0 +1,130 @@
+{
+  "format": "PrismatiXRuntimeIR",
+  "schemaRevision": 1,
+  "documentId": "contract.story-debug",
+  "committedRevision": 1,
+  "operations": [
+    {
+      "operationId": "op-3a15bf936a128aec",
+      "sourceId": "story-e25a83d775cdfaf7",
+      "sourceLine": 18,
+      "kind": "label",
+      "text": "*start",
+      "arguments": {
+        "target": "start"
+      }
+    },
+    {
+      "operationId": "op-8961b0a7567e9b99",
+      "sourceId": "story-88de29c0a60af020",
+      "sourceLine": 19,
+      "kind": "narration",
+      "text": "旁白開始。",
+      "arguments": {
+        "text": "旁白開始。"
+      }
+    },
+    {
+      "operationId": "op-7826b940e024ea96",
+      "sourceId": "story-f426e3d3b2331fce/m0",
+      "sourceLine": 21,
+      "kind": "dialogue",
+      "text": "我來了。",
+      "arguments": {
+        "speaker": "白音",
+        "character": "",
+        "text": "我來了。"
+      }
+    },
+    {
+      "operationId": "op-ff5feea36589a081",
+      "sourceId": "story-f426e3d3b2331fce/m1/m0",
+      "sourceLine": 21,
+      "kind": "dialogue",
+      "text": "（揮手）",
+      "arguments": {
+        "speaker": "白音",
+        "character": "",
+        "text": "（揮手）"
+      }
+    },
+    {
+      "operationId": "op-0493f6c0f4989474",
+      "sourceId": "story-94e60f953c609735",
+      "sourceLine": 22,
+      "kind": "callFragment",
+      "text": "[call 價格 個數=2 -> gold]",
+      "arguments": {
+        "target": "價格",
+        "args": "{\"個數\":{\"kind\":\"literal\",\"value\":2}}",
+        "result": "gold",
+        "resultType": "integer",
+        "resultScope": "session"
+      }
+    },
+    {
+      "operationId": "op-274cf34015ec3658",
+      "sourceId": "story-e4acb296c8d97b63",
+      "sourceLine": 23,
+      "kind": "narration",
+      "text": "旁白：{gold}。",
+      "arguments": {
+        "text": "旁白：{gold}。"
+      }
+    },
+    {
+      "operationId": "op-bb33d1a27324e4d0",
+      "sourceId": "story-9c9954f5d23a688b",
+      "sourceLine": 24,
+      "kind": "endStory",
+      "text": "[end]",
+      "arguments": {}
+    },
+    {
+      "operationId": "op-b259a36f74b70571",
+      "sourceId": "story-dbb0cfe96f3f2ad6",
+      "sourceLine": 26,
+      "kind": "label",
+      "text": "*價格 個數=1",
+      "arguments": {
+        "target": "價格",
+        "params": "[{\"name\":\"個數\",\"value\":\"1\",\"type\":\"integer\"}]"
+      }
+    },
+    {
+      "operationId": "op-d1b56c147e104f5d",
+      "sourceId": "story-b59a71e5bf88e1a3",
+      "sourceLine": 27,
+      "kind": "setVariable",
+      "text": "[local 單價=50]",
+      "arguments": {
+        "name": "單價",
+        "value": "50",
+        "scope": "local",
+        "type": "integer"
+      }
+    },
+    {
+      "operationId": "op-2c9f5034484e60ea",
+      "sourceId": "story-92ba556a3782d4e2",
+      "sourceLine": 28,
+      "kind": "dialogue",
+      "text": "算一下。",
+      "arguments": {
+        "speaker": "店主",
+        "character": "",
+        "text": "算一下。"
+      }
+    },
+    {
+      "operationId": "op-3b84d921fe41013e",
+      "sourceId": "story-87584656b45816a6",
+      "sourceLine": 29,
+      "kind": "return",
+      "text": "[return 單價 * 個數]",
+      "arguments": {
+        "expression": "{\"kind\":\"binary\",\"op\":\"multiply\",\"left\":{\"kind\":\"variable\",\"name\":\"單價\"},\"right\":{\"kind\":\"variable\",\"name\":\"個數\"}}"
+      }
+    }
+  ]
+}

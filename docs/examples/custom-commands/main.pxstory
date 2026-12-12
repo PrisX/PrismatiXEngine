@@ -1,0 +1,19 @@
+; Your own commands and a subroutine, on the Starter's characters
+; (Samples/Starter): [角色登場] and [雙人退場] come from _commands.pxstory.
+; To try the Story debugger: set a breakpoint on the first [角色登場] line,
+; step into it, then into [call 打招呼], and watch 好感度.
+[var 好感度=0]
+
+*start
+[bg street duration=1s]
+[角色登場 shirone left 你好，我是白音。]
+[角色登場 koharu right 台詞=我、我是小春……]
+[call 打招呼 次數=2 -> 好感度]
+@白音 好感度是{好感度}。
+[雙人退場 shirone koharu]
+[end]
+
+*打招呼 次數=1
+[local 加分=3]
+@小春 （揮手）
+[return 加分 * 次數]

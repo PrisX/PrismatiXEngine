@@ -1,0 +1,821 @@
+{
+  "description": "A Story debugger session on story-debug.pxstory (compiled to story-debug.pxir and .pxmap; gold=5 and 名字=\"湊\" set before it starts). Each step is a request with the engine's exact response and the events it caused, or a host action (start the story, the player clicks) with its events. StoryDebuggerTests replays it against the engine; the authoring SDK's story-debug-protocol tests check that its builders write these requests and its checks accept these messages.",
+  "format": "PrismatiXStoryDebugFixture",
+  "steps": [
+    {
+      "events": [],
+      "note": "Hello: the protocol and what this engine can do.",
+      "request": {
+        "command": "initialize",
+        "protocol": 1
+      },
+      "response": {
+        "capabilities": {
+          "breakpointsByLine": true,
+          "breakpointsBySourceId": true,
+          "conditionalBreakpoints": true,
+          "setVariable": true,
+          "stepInto": [
+            "command",
+            "subroutine"
+          ],
+          "watches": true
+        },
+        "command": "initialize",
+        "ok": true,
+        "protocol": 1,
+        "sourceMap": true
+      }
+    },
+    {
+      "events": [],
+      "note": "Line 20 is blank: it stops on line 21. A condition that is false never stops. A file the story does not use is not verified.",
+      "request": {
+        "breakpoints": [
+          {
+            "file": "Story/main.pxstory",
+            "line": 20
+          },
+          {
+            "condition": {
+              "encoded": {
+                "kind": "binary",
+                "left": {
+                  "kind": "variable",
+                  "name": "gold"
+                },
+                "op": "greater",
+                "right": {
+                  "kind": "literal",
+                  "value": 100
+                }
+              },
+              "expression": "gold > 100"
+            },
+            "file": "Story/main.pxstory",
+            "line": 29
+          },
+          {
+            "file": "Story/other.pxstory",
+            "line": 1
+          }
+        ],
+        "command": "setBreakpoints"
+      },
+      "response": {
+        "breakpoints": [
+          {
+            "file": "Story/main.pxstory",
+            "id": 1,
+            "line": 21,
+            "requestedLine": 20,
+            "verified": true
+          },
+          {
+            "condition": "gold > 100",
+            "file": "Story/main.pxstory",
+            "id": 2,
+            "line": 29,
+            "verified": true
+          },
+          {
+            "file": "Story/other.pxstory",
+            "id": 3,
+            "message": "This file has no line the running story uses",
+            "requestedLine": 1,
+            "verified": false
+          }
+        ],
+        "command": "setBreakpoints",
+        "ok": true
+      }
+    },
+    {
+      "events": [],
+      "host": "start",
+      "note": "The story starts and shows its first line."
+    },
+    {
+      "events": [
+        {
+          "breakpoint": 1,
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "scene",
+              "level": 0,
+              "line": 21,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 1,
+          "reason": "breakpoint",
+          "watches": []
+        }
+      ],
+      "host": "advance",
+      "note": "The player clicks: the breakpoint on the command call stops before it runs."
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "command",
+              "level": 0,
+              "line": 7,
+              "name": "登場"
+            },
+            {
+              "file": "Story/main.pxstory",
+              "index": 1,
+              "kind": "scene",
+              "level": 0,
+              "line": 21,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "step",
+          "watches": []
+        }
+      ],
+      "note": "Into the command: its first line, nothing runs.",
+      "request": {
+        "command": "stepIn"
+      },
+      "response": {
+        "command": "stepIn",
+        "ok": true,
+        "running": false
+      }
+    },
+    {
+      "events": [],
+      "note": "Next line of the command: its line is said first.",
+      "request": {
+        "command": "next"
+      },
+      "response": {
+        "command": "next",
+        "ok": true,
+        "running": true
+      }
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "command",
+              "level": 0,
+              "line": 8,
+              "name": "登場"
+            },
+            {
+              "file": "Story/main.pxstory",
+              "index": 1,
+              "kind": "scene",
+              "level": 0,
+              "line": 21,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 1,
+          "reason": "step",
+          "watches": []
+        }
+      ],
+      "host": "advance"
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "command",
+              "level": 0,
+              "line": 12,
+              "name": "招手"
+            },
+            {
+              "file": "Story/main.pxstory",
+              "index": 1,
+              "kind": "command",
+              "level": 0,
+              "line": 8,
+              "name": "登場"
+            },
+            {
+              "file": "Story/main.pxstory",
+              "index": 2,
+              "kind": "scene",
+              "level": 0,
+              "line": 21,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "step",
+          "watches": []
+        }
+      ],
+      "note": "Into the command called on that line.",
+      "request": {
+        "command": "stepIn"
+      },
+      "response": {
+        "command": "stepIn",
+        "ok": true,
+        "running": false
+      }
+    },
+    {
+      "events": [],
+      "note": "Out of both commands back to the scene (after the inner line is read).",
+      "request": {
+        "command": "stepOut"
+      },
+      "response": {
+        "command": "stepOut",
+        "ok": true,
+        "running": true
+      }
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "scene",
+              "level": 0,
+              "line": 22,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "step",
+          "watches": []
+        }
+      ],
+      "host": "advance"
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "subroutine",
+              "level": 1,
+              "line": 26,
+              "name": "價格"
+            },
+            {
+              "file": "Story/main.pxstory",
+              "index": 1,
+              "kind": "scene",
+              "level": 0,
+              "line": 22,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "step",
+          "watches": []
+        }
+      ],
+      "note": "Into the subroutine call.",
+      "request": {
+        "command": "stepIn"
+      },
+      "response": {
+        "command": "stepIn",
+        "ok": true,
+        "running": false
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "variables"
+      },
+      "response": {
+        "command": "variables",
+        "ok": true,
+        "variables": [
+          {
+            "name": "gold",
+            "scope": "game",
+            "type": "integer",
+            "value": 5
+          },
+          {
+            "name": "名字",
+            "scope": "game",
+            "type": "text",
+            "value": "湊"
+          },
+          {
+            "level": 1,
+            "name": "個數",
+            "scope": "local",
+            "type": "integer",
+            "value": 2
+          }
+        ]
+      }
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "subroutine",
+              "level": 1,
+              "line": 26,
+              "name": "價格"
+            },
+            {
+              "file": "Story/main.pxstory",
+              "index": 1,
+              "kind": "scene",
+              "level": 0,
+              "line": 22,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "step",
+          "watches": []
+        }
+      ],
+      "note": "A local of the running call, while paused.",
+      "request": {
+        "command": "setVariable",
+        "name": "個數",
+        "scope": "local",
+        "value": 3
+      },
+      "response": {
+        "command": "setVariable",
+        "name": "個數",
+        "ok": true,
+        "scope": "local",
+        "type": "integer",
+        "value": 3
+      }
+    },
+    {
+      "events": [],
+      "note": "A variable keeps its type.",
+      "request": {
+        "command": "setVariable",
+        "name": "gold",
+        "value": "很多"
+      },
+      "response": {
+        "command": "setVariable",
+        "error": {
+          "code": "PXDEBUG1201",
+          "fix": "Send a whole number, like its value now: 5",
+          "message": "gold holds a whole number, not text"
+        },
+        "ok": false
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "setVariable",
+        "name": "nothing",
+        "value": 1
+      },
+      "response": {
+        "command": "setVariable",
+        "error": {
+          "code": "PXDEBUG1202",
+          "fix": "Pick a variable the story declares with [var]",
+          "message": "There is no variable nothing"
+        },
+        "ok": false
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "setWatches",
+        "watches": [
+          {
+            "expression": "gold"
+          },
+          "個數",
+          {
+            "encoded": {
+              "kind": "binary",
+              "left": {
+                "kind": "variable",
+                "name": "gold"
+              },
+              "op": "multiply",
+              "right": {
+                "kind": "literal",
+                "value": 2
+              }
+            },
+            "expression": "gold * 2"
+          },
+          {
+            "expression": "gold +"
+          }
+        ]
+      },
+      "response": {
+        "command": "setWatches",
+        "ok": true,
+        "watches": [
+          {
+            "expression": "gold",
+            "type": "integer",
+            "value": 5
+          },
+          {
+            "expression": "個數",
+            "type": "integer",
+            "value": 3
+          },
+          {
+            "expression": "gold * 2",
+            "type": "integer",
+            "value": 10
+          },
+          {
+            "error": "Only a variable's name can be sent as text; send a calculation compiled (storyDebugExpression)",
+            "expression": "gold +"
+          }
+        ]
+      }
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "subroutine",
+              "level": 1,
+              "line": 27,
+              "name": "價格"
+            },
+            {
+              "file": "Story/main.pxstory",
+              "index": 1,
+              "kind": "scene",
+              "level": 0,
+              "line": 22,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "step",
+          "watches": [
+            {
+              "expression": "gold",
+              "type": "integer",
+              "value": 5
+            },
+            {
+              "expression": "個數",
+              "type": "integer",
+              "value": 3
+            },
+            {
+              "expression": "gold * 2",
+              "type": "integer",
+              "value": 10
+            },
+            {
+              "error": "Only a variable's name can be sent as text; send a calculation compiled (storyDebugExpression)",
+              "expression": "gold +"
+            }
+          ]
+        }
+      ],
+      "request": {
+        "command": "next"
+      },
+      "response": {
+        "command": "next",
+        "ok": true,
+        "running": false
+      }
+    },
+    {
+      "events": [],
+      "note": "Out of the subroutine; the conditional breakpoint on its [return] does not stop (gold is 5).",
+      "request": {
+        "command": "stepOut"
+      },
+      "response": {
+        "command": "stepOut",
+        "ok": true,
+        "running": true
+      }
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "scene",
+              "level": 0,
+              "line": 23,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "step",
+          "watches": [
+            {
+              "expression": "gold",
+              "type": "integer",
+              "value": 150
+            },
+            {
+              "error": "Unknown variable '個數'",
+              "expression": "個數"
+            },
+            {
+              "expression": "gold * 2",
+              "type": "integer",
+              "value": 300
+            },
+            {
+              "error": "Only a variable's name can be sent as text; send a calculation compiled (storyDebugExpression)",
+              "expression": "gold +"
+            }
+          ]
+        }
+      ],
+      "host": "advance"
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "evaluate",
+        "encoded": {
+          "kind": "binary",
+          "left": {
+            "kind": "variable",
+            "name": "gold"
+          },
+          "op": "add",
+          "right": {
+            "kind": "literal",
+            "value": 1
+          }
+        },
+        "expression": "gold + 1"
+      },
+      "response": {
+        "command": "evaluate",
+        "ok": true,
+        "type": "integer",
+        "value": 151
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "stackTrace"
+      },
+      "response": {
+        "command": "stackTrace",
+        "frames": [
+          {
+            "file": "Story/main.pxstory",
+            "index": 0,
+            "kind": "scene",
+            "level": 0,
+            "line": 23,
+            "name": "start"
+          }
+        ],
+        "ok": true,
+        "paused": true
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "continue"
+      },
+      "response": {
+        "command": "continue",
+        "ok": true,
+        "running": true
+      }
+    },
+    {
+      "events": [
+        {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "scene",
+              "level": 0,
+              "line": 23,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "pause",
+          "watches": [
+            {
+              "expression": "gold",
+              "type": "integer",
+              "value": 150
+            },
+            {
+              "error": "Unknown variable '個數'",
+              "expression": "個數"
+            },
+            {
+              "expression": "gold * 2",
+              "type": "integer",
+              "value": 300
+            },
+            {
+              "error": "Only a variable's name can be sent as text; send a calculation compiled (storyDebugExpression)",
+              "expression": "gold +"
+            }
+          ]
+        }
+      ],
+      "note": "Paused while the line waits for a click.",
+      "request": {
+        "command": "pause"
+      },
+      "response": {
+        "command": "pause",
+        "ok": true,
+        "running": false
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "state"
+      },
+      "response": {
+        "breakpoints": 3,
+        "command": "state",
+        "ok": true,
+        "paused": true,
+        "stop": {
+          "event": "stopped",
+          "frames": [
+            {
+              "file": "Story/main.pxstory",
+              "index": 0,
+              "kind": "scene",
+              "level": 0,
+              "line": 23,
+              "name": "start"
+            }
+          ],
+          "hiddenFrames": 0,
+          "reason": "pause",
+          "watches": [
+            {
+              "expression": "gold",
+              "type": "integer",
+              "value": 150
+            },
+            {
+              "error": "Unknown variable '個數'",
+              "expression": "個數"
+            },
+            {
+              "expression": "gold * 2",
+              "type": "integer",
+              "value": 300
+            },
+            {
+              "error": "Only a variable's name can be sent as text; send a calculation compiled (storyDebugExpression)",
+              "expression": "gold +"
+            }
+          ]
+        },
+        "vmState": "paused",
+        "watches": 4
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "continue"
+      },
+      "response": {
+        "command": "continue",
+        "ok": true,
+        "running": true
+      }
+    },
+    {
+      "events": [
+        {
+          "event": "ended"
+        }
+      ],
+      "host": "advance"
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "next"
+      },
+      "response": {
+        "command": "next",
+        "error": {
+          "code": "PXDEBUG1101",
+          "fix": "Pause it, or wait for a breakpoint",
+          "message": "The story is not paused"
+        },
+        "ok": false
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "state"
+      },
+      "response": {
+        "breakpoints": 3,
+        "command": "state",
+        "ok": true,
+        "paused": false,
+        "vmState": "finished",
+        "watches": 4
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "jump"
+      },
+      "response": {
+        "command": "jump",
+        "error": {
+          "code": "PXDEBUG1001",
+          "fix": "Commands: initialize, setBreakpoints, pause, continue, next, stepIn, stepOut, stackTrace, variables, setVariable, setWatches, evaluate, state",
+          "message": "Unknown debug command jump"
+        },
+        "ok": false
+      }
+    },
+    {
+      "events": [],
+      "request": {
+        "command": "state",
+        "protocol": 2
+      },
+      "response": {
+        "command": "state",
+        "error": {
+          "code": "PXDEBUG1003",
+          "fix": "Use an editor and an engine of the same release",
+          "message": "This engine speaks Story debug protocol 1"
+        },
+        "ok": false
+      }
+    }
+  ],
+  "story": "story-debug.pxstory"
+}

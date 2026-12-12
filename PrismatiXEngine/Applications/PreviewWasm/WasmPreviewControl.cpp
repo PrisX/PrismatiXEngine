@@ -490,6 +490,21 @@ int WasmPreview::Control(const char* envelopeUtf8) {
             command, false, nullptr, nullptr,
             Json{{"scriptWatches", std::move(*results)}});
         return 1;
+    } else if (command == "debug") {
+        // The Story debugger (Engine/Session/StoryDebugger.h,
+        // docs/studio-preview.md#story-debugger): {"request": {...}} is
+        // answered by {"kind": "storyDebug", "response": {...}}.
+        if (!m_storyDebugger) {
+            m_storyDebugger = std::make_unique<px::debug::StoryDebugger>(*m_session);
+            m_storyDebugger->SetSourceMapFile("Runtime/main.pxmap");
+        }
+        const auto found = payload.find("request");
+        const Json response = m_storyDebugger->Handle(found != payload.end() ? *found : Json());
+        m_protocol.Emit("debug", Json{{"kind", "storyDebug"}, {"response", response}}.dump());
+        EmitStoryDebugEvents();
+        // A resumed story runs on the preview's frames again.
+        if (response.value("ok", false) && response.value("running", false)) m_paused = false;
+        return 1;
     } else if (command == "capture") {
         const auto checkpoint = m_core.Preview()->CaptureCheckpoint();
         if (!checkpoint.accepted || !checkpoint.checkpoint) {
@@ -617,6 +632,12 @@ void WasmPreview::EmitDebugControlResult(
             state, kRuntimeSnapshotItemLimit, state.ui.behavior, "runtime");
     }
     m_protocol.Emit("debug", event.dump());
+}
+
+void WasmPreview::EmitStoryDebugEvents() {
+    if (!m_storyDebugger) return;
+    for (auto& event : m_storyDebugger->TakeEvents())
+        m_protocol.Emit("debug", Json{{"kind", "storyDebug"}, {"event", std::move(event)}}.dump());
 }
 
 void WasmPreview::EmitScriptDebugStateIfChanged() {

@@ -1,0 +1,23 @@
+; Your own commands, shared by every scene: listed in prismatix.json as
+; "storyMacros": ["Story/_commands.pxstory"]. The comment lines above each
+; [macro] are what an editor shows for it (docs/story-reference.md).
+
+; 角色登場：角色從畫面左邊走到位置上，說一句開場白
+; 誰：登場的角色
+; 誰@en: Who enters
+; 位置：站到哪裡
+; 位置@en: Where they stand
+; 台詞：登場時說的話
+; @en: Character enters
+[macro 角色登場 誰:character 位置:position=center 台詞:text=……]
+[show %誰 normal offstage-left transition=none]
+[move %誰 %位置 duration=800ms]
+@%誰 %台詞
+[endmacro]
+
+; 雙人退場：兩個角色一起離開
+; @en: Both leave
+[macro 雙人退場 甲:character 乙:character]
+[hide %甲]
+[hide %乙]
+[endmacro]

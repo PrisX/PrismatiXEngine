@@ -215,3 +215,109 @@ the operation: the Player does it at once).
 `{"command": "setReducedMotion", "value": true}` (native Preview: request
 `setReducedMotion`), or the settings screen's own toggle. It stills
 automatic direction, dialogue effects and HUD slides, and scripts read it.
+
+## Story debugger
+
+The Story debugger stops a running story at a line, steps through it line by
+line, into and out of [your own commands](story-reference.md#typed-parameters-your-own-commands)
+and [subroutines](story-reference.md#subroutines-call-with-values-and-a-result),
+shows the call stack and every variable with its type and scope, sets a
+variable while the story is paused, and evaluates watch expressions at every
+stop. One protocol (`Engine/Session/StoryDebugger.h`, revision 1), carried by
+every host the Studio talks to:
+
+| Host | Send | Answer | Later |
+| --- | --- | --- | --- |
+| WASM Preview | `px_preview_control` command `debug`, payload `{"request": {...}}` | `debug` event `{"kind": "storyDebug", "response": {...}}` | `debug` events `{"kind": "storyDebug", "event": {...}}` |
+| native Preview Host (`prismatix dev`) | request `{"type": "storyDebug", "request": {...}}` | response type `storyDebugResult`, `result` | `debug` events `{"scope": "storyDebug", "event": {...}}` |
+| development Player (`prismatix run --dev`, DevSession) | op `debug`, body `{"request": {...}}` | reply `{"response": {...}, "events": [...]}` | in the next reply's `events` (a `state` request asks) |
+
+A shipped game has none of these channels (the development session only
+exists in a development Play package), so it cannot be debugged. A WASM
+Preview that has the debugger says so in `preview-contract.json`
+(`"controls"` lists `debug`, and `"storyDebugProtocol": 1`).
+
+The WASM Preview reads the story's source map from `Runtime/main.pxmap` in
+its file system (the build the Studio writes under `/project`), again after
+each apply; `initialize` may send one instead. Send `setBreakpoints` again
+after an apply that changed the story, and after a reload of the
+development Player (a reload starts a new debugger).
+
+### Requests
+
+Each is `{"command": ..., ...}`; `"protocol": 1` is optional and another
+revision is refused (`PXDEBUG1003`). The answer is `{"ok": true, "command":
+..., ...}` or `{"ok": false, "command": ..., "error": {"code", "message",
+"fix"}}`.
+
+| Command | Fields | Answer |
+| --- | --- | --- |
+| `initialize` | `sourceMap?` (a source map document or text), `sourceMapPath?` | `protocol`, `sourceMap` (whether lines are known), `capabilities` |
+| `setBreakpoints` | `breakpoints`: `{file, line, condition?}` or `{sourceId, condition?}`; replaces all | `breakpoints`: `{id, verified, file, line, requestedLine?, sourceId?, condition?, message?}` |
+| `pause` | | `running` (false: stopped at once, on the line on screen) |
+| `continue`, `next`, `stepIn`, `stepOut` | | `running` (false when it stopped again at once) |
+| `stackTrace` | | `frames`, `paused` |
+| `variables` | | `variables`: `{name, scope, level?, type, value}` |
+| `setVariable` | `name`, `value`, `scope?` (`local` for a call's), `level?` | `name`, `value`, `type`, `scope` |
+| `setWatches` | `watches`: expressions; replaces all | `watches`: `{expression, value, type}` or `{expression, error}` |
+| `evaluate` | an expression | `value`, `type` |
+| `state` | | `paused`, `vmState`, `breakpoints`, `watches`, `stop?` (the last stopped event) |
+
+**Breakpoints** are by the Story file and line the author sees, in a scene
+or in a command's lines (in the Story or a `storyMacros` file). On a line
+with no command (a comment, a blank line) a breakpoint moves to the next
+line that has one (`requestedLine` keeps the line asked for). A breakpoint
+by `sourceId` (a line's save identity in `.pxids.json`) follows the line
+however the file is edited. A breakpoint stops once per arrival at its line:
+a command called there, or a line that runs several operations, does not
+stop again on each.
+
+**Stepping.** `next` runs to the next line of the frame the author is in,
+running a command or a call on the line whole; `stepIn` goes into the command
+or the call on the line (when the line is a command's call, `stepIn` shows
+its first line at once, without running anything; `hiddenFrames` in the
+stopped event says how many such frames there are); `stepOut` runs to the
+next line of the frame that called this one. A line that waits for the
+player (dialogue, a choice) waits as usual: the step finishes when the
+player has clicked and the story reaches the next line.
+
+**Expressions** (watches, conditions, `evaluate`) are a variable's bare name
+or the compiled form the Story compiler writes, `{"expression": "gold * 2",
+"encoded": {...}}`, which `storyDebugExpression(text, variables?)` from the
+Authoring SDK makes, so the engine reads them exactly as it reads `[if]` and
+`[set]`. `random()` and `chance()` fail in a watch: watching never changes
+what the story draws.
+
+**Variables**: `scope` is `game`, `profile`, `temporary` or `local` (a
+subroutine's parameters and `[local]`s, with the `level` of its call, 1 the
+outermost); `type` is `boolean`, `integer`, `number`, `text`, `list`,
+`table` or `null`. `setVariable` keeps the variable's type, as `[set]` does
+(`PXDEBUG1201` otherwise, with the value it holds now), and works while
+paused only (`PXDEBUG1101`).
+
+### Events
+
+```json
+{"event": "stopped", "reason": "breakpoint", "breakpoint": 1, "hiddenFrames": 1,
+ "frames": [{"index": 0, "kind": "scene", "name": "start", "file": "Story/main.pxstory", "line": 21, "level": 0}],
+ "watches": [{"expression": "gold", "type": "integer", "value": 5}]}
+{"event": "ended"}
+```
+
+`reason` is `breakpoint`, `step` or `pause`. `frames` are innermost first;
+`kind` is `scene`, `subroutine` or `command` (your own command, with its
+name and the line of its body). `setVariable` sends `stopped` again, so the
+watches show the new value.
+
+Errors: `PXDEBUG1001` unknown command, `1002` malformed request, `1003`
+another protocol revision, `1101` not paused, `1102` the story is not
+running, `1201` wrong type, `1202` no such variable, `1203` no call at that
+level, `1301`/`1302` an expression that cannot be read or worked out.
+
+`@prisx/prismatix-authoring-sdk` has the editor's side
+(`story-debug-protocol.ts`): the request and message types,
+`isStoryDebugRequest`, `parseStoryDebugMessage` (refuses what this revision
+does not define) and `storyDebugExpression`. Both sides are tested against
+`Contracts/fixtures/story-debug-protocol.json`, a recorded session on
+`story-debug.pxstory` (`PrismatiX.Runtime.StoryDebugger` and the SDK's
+`story-debug-protocol` tests).
