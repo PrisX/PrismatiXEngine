@@ -366,7 +366,7 @@ int WasmPreview::Tick(const double) {
         m_skipMode = false;
         m_autoTimerStartedAtMs = 0;
     }
-    m_core.Render(m_hud, m_runtime.Renderer());
+    m_core.Render(m_hud, m_runtime.Renderer(), !m_hudHidden);
     m_runtime.EndFrame();
     if (m_memorySurface) CaptureFrame();
     EmitFocus(false);
@@ -407,6 +407,12 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
     if (const auto settings = project.find("settings"); settings != project.end() && m_session)
         if (const auto direction = px::vn::ReadProjectDirection(*settings))
             m_session->Stage().SetDirectionDefaults(*direction);
+    // The dialogs the project asks with, defined as the Player defines them.
+    const auto settings = project.find("settings");
+    m_confirmKinds = settings != project.end() ? px::preview::ReadConfirmKinds(settings->dump())
+                                               : px::preview::ConfirmKinds{};
+    px::preview::ResetHudStates(m_hud, m_confirmKinds);
+    m_hudHidden = false;
     if (const auto entries = project.find("uiEntryPoints");
         entries != project.end() && entries->is_object()) {
         for (auto entry = entries->begin(); entry != entries->end(); ++entry) {

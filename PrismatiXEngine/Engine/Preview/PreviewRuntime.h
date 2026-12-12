@@ -100,7 +100,8 @@ public:
     // command it waited on finished.
     void AdvanceScripts(float deltaSeconds);
     // The Stage and the HUD with the scripts' retained drawing around them.
-    void Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer);
+    // The Stage, then the HUD unless `drawUi` is false (the player hid it).
+    void Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer, bool drawUi = true);
 
     // The Player's reducedMotion setting, for this preview: automatic
     // direction keeps still, dialogue effects and HUD slides are off, and

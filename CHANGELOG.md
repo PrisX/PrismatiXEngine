@@ -255,7 +255,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   Preview builds can use temporary IDs and stand-in pictures; pack and
   release refuse such builds. The WASM Preview shows one UI screen with
   sample data (saves, backlog, choices, dialogue, settings, gallery) in any
-  UI language, and draws any project of its major.minor line
+  UI language, the HUD in each passing state (the `[input]` panel, a
+  confirmation, auto, skip, hidden), and draws any project of its major.minor line
   (`previewCompatibility`), saying which side is older otherwise.
 - A VS Code extension for `.pxstory` (diagnostics, completion, navigation,
   formatting) in `packages/vscode-pxstory`; not on the Marketplace.

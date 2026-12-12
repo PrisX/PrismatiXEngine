@@ -3,8 +3,11 @@
 // and a project (Engine/Preview/PreviewCompatibility), the latter against the
 // cases the authoring SDK is tested with (Contracts/fixtures/
 // preview-compatibility.json).
+#include "Engine/Preview/HudStatePreview.h"
 #include "Engine/Preview/PreviewCompatibility.h"
 #include "Engine/Preview/UiSampleData.h"
+#include "Engine/SDK/UiJson.h"
+#include "Engine/UI/Widgets.h"
 
 #include <filesystem>
 #include <fstream>
@@ -201,6 +204,114 @@ void StockScreens() {
     Check(name && *name == "白音", "the sample line has its speaker");
 }
 
+px::ui::Control* Named(px::ui::Control* root, const std::string_view name) {
+    if (!root) return nullptr;
+    if (root->Name() == name) return root;
+    for (const auto& child : root->Children())
+        if (auto* control = dynamic_cast<px::ui::Control*>(child.get()))
+            if (auto* found = Named(control, name)) return found;
+    return nullptr;
+}
+
+bool Flag(const px::ui::GalgameUI& ui, const std::string& path) {
+    const auto value = ui.ReadUiData(path);
+    const auto* flag = value ? value.Value().TryGet<bool>() : nullptr;
+    return flag && *flag;
+}
+
+// The HUD's passing states (uiScreen input, confirm, auto, skip, hidden).
+void HudStatePreviews() {
+    using namespace px::preview;
+    Check(IsHudState("input") && IsHudState("hidden") && !IsHudState("hud") && HudStates().size() == 5,
+          "five HUD states can be previewed");
+    const auto japanese = ReadUiSampleData({}, Context("ja"));
+    Check(japanese.inputPrompt == "名前を入力してください" && japanese.inputValue == "湊" &&
+              japanese.confirmOperation == "exit",
+          "the built-in [input] prompt and value are in the UI language; confirm asks before exit");
+    const auto studio = ReadUiSampleData(
+        R"({"format": "PrismatiXUiSampleData", "version": 1, "input": {"prompt": "Your name?", "value": "Aoi"},
+            "confirm": {"operation": "returnToTitle"}})",
+        Context("en"));
+    Check(studio.diagnostics.empty() && studio.inputPrompt == "Your name?" && studio.inputValue == "Aoi" &&
+              studio.confirmOperation == "returnToTitle",
+          "the editor's input and confirm samples are read");
+    const auto wrong = ReadUiSampleData(R"({"format": "PrismatiXUiSampleData", "input": {"prompt": 3}})", Context("en"));
+    Check(HasCode(wrong, "PXPREVIEW-SAMPLE-003") && !wrong.inputPrompt.empty(),
+          "a prompt that is not text is reported and the built-in one shown");
+
+    const ConfirmKinds kinds = ReadConfirmKinds(
+        R"({"player.confirmations": {"exit": {"kind": "leave"}, "returnToTitle": {}, "bad": 3}})");
+    Check(kinds.size() == 3 && kinds.at("exit") == "leave" && kinds.at("returnToTitle") == "returnToTitle",
+          "player.confirmations names each operation's dialog kind");
+
+    const auto data = ReadUiSampleData({}, Context("en"));
+    px::ui::GalgameUI ui;
+    ResetHudStates(ui, kinds);
+    auto input = PresentHudState(ui, "input", data, SampleDialogue(data, false), kinds);
+    Check(input && !input.Value().hidden && input.Value().notes.empty(), "the stock HUD shows the [input] panel");
+    Check(Flag(ui, "input.visible"), "the input panel is up");
+    const auto prompt = ui.ReadUiData("input.prompt");
+    Check(prompt && prompt.Value().TryGet<std::string>() && *prompt.Value().TryGet<std::string>() == data.inputPrompt,
+          "the input panel shows the sample prompt");
+    const auto* field = dynamic_cast<px::ui::LineEdit*>(Named(ui.Root(), "TextInput"));
+    Check(field && field->Text() == data.inputValue, "the field holds the sample value");
+
+    auto automatic = PresentHudState(ui, "auto", data, SampleDialogue(data, false), kinds);
+    Check(automatic && Flag(ui, "hud.auto") && !Flag(ui, "hud.skip") && !Flag(ui, "input.visible"),
+          "auto shows the auto mark and closes the input panel");
+    auto skipping = PresentHudState(ui, "skip", data, SampleDialogue(data, false), kinds);
+    Check(skipping && Flag(ui, "hud.skip") && !Flag(ui, "hud.auto"), "skip shows the skip mark");
+    auto hidden = PresentHudState(ui, "hidden", data, SampleDialogue(data, false), kinds);
+    Check(hidden && hidden.Value().hidden && !Flag(ui, "hud.skip"), "hidden draws the Stage alone");
+    auto stockConfirm = PresentHudState(ui, "confirm", data, SampleDialogue(data, false), kinds);
+    Check(stockConfirm && stockConfirm.Value().notes.size() == 1 &&
+              stockConfirm.Value().notes.front().code == "PXPREVIEW-HUD-002",
+          "a HUD with nothing to ask before exit says the Player quits at once");
+
+    // A HUD of the project's with its own confirmation dialog.
+    px::sdk::UiDocument scene;
+    scene.id = "14000000-0000-4000-8000-000000000001";
+    scene.rootId = "14000000-0000-4000-8000-000000000002";
+    scene.name = "HUD";
+    scene.width = 1280;
+    scene.height = 720;
+    const auto group = [&](const char* id, const char* name, const std::optional<std::string>& parent) {
+        px::sdk::UiNode node;
+        node.id = id;
+        if (parent) node.parentId = *parent;
+        node.kind = px::sdk::UiNodeKind::Group;
+        node.runtimeType = "Control";
+        node.name = name;
+        node.layout.mode = px::sdk::UiLayoutMode::Free;
+        node.layout.alignment = "start";
+        node.layout.sizeRule = "fixed";
+        node.layout.width = 200;
+        node.layout.height = 100;
+        return node;
+    };
+    scene.nodes.push_back(group("14000000-0000-4000-8000-000000000002", "Root", std::nullopt));
+    auto dialog = group("14000000-0000-4000-8000-000000000003", "ConfirmDialog", scene.rootId);
+    dialog.bindings.emplace("visible", px::sdk::UiPropertyBinding{"dialog.visible", {}});
+    scene.nodes.push_back(dialog);
+    auto leave = group("14000000-0000-4000-8000-000000000004", "LeaveText", std::string(dialog.id));
+    leave.bindings.emplace("visible", px::sdk::UiPropertyBinding{"dialog.kind.leave", {}});
+    scene.nodes.push_back(leave);
+    const auto written = px::sdk::WriteUiSceneJson(scene);
+    px::ui::GalgameUI authored;
+    ResetHudStates(authored, kinds);
+    Check(written && authored.RegisterTemplate(px::ui::GalgameUI::Screen::HUD, *written, "hud.pxui").IsOk(),
+          "a HUD with a confirmation dialog registers");
+    auto asked = PresentHudState(authored, "confirm", data, SampleDialogue(data, false), kinds);
+    if (!asked)
+        for (const auto& diagnostic : asked.Diagnostics()) std::cerr << diagnostic.code << ' ' << diagnostic.message << '\n';
+    Check(asked && asked.Value().notes.empty() && Flag(authored, "dialog.visible") &&
+              Flag(authored, "dialog.kind.leave"),
+          "confirm opens the project's dialog with the kind it lists for exit");
+    auto after = PresentHudState(authored, "skip", data, SampleDialogue(data, false), kinds);
+    Check(after && !Flag(authored, "dialog.visible") && !Flag(authored, "dialog.kind.leave"),
+          "another state closes the dialog");
+}
+
 void VersionRule() {
     using namespace px::preview;
     std::ifstream file(std::filesystem::path(PRISMATIX_REPOSITORY_DIR) / "Contracts" / "fixtures" /
@@ -236,6 +347,7 @@ int main() {
     BuiltinSamples();
     StudioSamples();
     StockScreens();
+    HudStatePreviews();
     VersionRule();
     if (failures == 0) std::cout << "UI sample data and preview version rule passed\n";
     return failures == 0 ? 0 : 1;

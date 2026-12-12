@@ -42,6 +42,8 @@ constexpr std::array<Words, 3> kChoices{{
     {"Wait for the rain to pass", "等雨停", "等雨停", "雨が止むのを待つ"},
     {"Call Koharu", "打電話給小春", "打电话给小春", "小春に電話する"},
 }};
+constexpr Words kInputPrompt{"What is your name?", "請輸入你的名字", "请输入你的名字", "名前を入力してください"};
+constexpr Words kMinato{"Minato", "湊", "湊", "湊"};
 constexpr Words kChoiceReason{"Not brave enough yet", "還沒有足夠的勇氣", "还没有足够的勇气", "まだ勇気が足りない"};
 constexpr std::array<Words, 4> kChapters{{
     {"Chapter 1  Spring Rain", "第一章　春雨", "第一章　春雨", "第一章　春の雨"},
@@ -282,6 +284,20 @@ public:
             m_data.face = Picture((*dialogue)["face"], "dialogue.face");
     }
 
+    void Input(const Json& root) {
+        const Json* input = Object(root, "input");
+        if (!input) return;
+        if (const auto prompt = Text(*input, "prompt", "input")) m_data.inputPrompt = *prompt;
+        if (const auto value = Text(*input, "value", "input")) m_data.inputValue = *value;
+    }
+
+    void Confirm(const Json& root) {
+        const Json* confirm = Object(root, "confirm");
+        if (!confirm) return;
+        if (const auto operation = Text(*confirm, "operation", "confirm"); operation && !operation->empty())
+            m_data.confirmOperation = *operation;
+    }
+
     void Settings(const Json& root) {
         const Json* settings = Object(root, "settings");
         if (!settings) return;
@@ -389,6 +405,8 @@ UiSampleData BuiltinUiSampleData(const UiSampleContext& context) {
     data.choiceSeconds = 7;
     data.speaker = Pick(kShirone, locale);
     data.text = Pick(kLine, locale);
+    data.inputPrompt = Pick(kInputPrompt, locale);
+    data.inputValue = Pick(kMinato, locale);
     for (std::size_t index = 0; index < 4; ++index) {
         SampleBacklogLine line;
         line.text = Pick(kBacklog[index], locale);
@@ -450,6 +468,8 @@ UiSampleData ReadUiSampleData(const std::string_view json, const UiSampleContext
     reader.Backlog(root);
     reader.Choices(root);
     reader.Dialogue(root);
+    reader.Input(root);
+    reader.Confirm(root);
     reader.Settings(root);
     reader.Gallery(root);
     return data;

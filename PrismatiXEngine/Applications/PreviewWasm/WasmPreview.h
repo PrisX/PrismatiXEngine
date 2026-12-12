@@ -9,6 +9,7 @@
 #include "Engine/Preview/LocalizationPreview.h"
 #include "Engine/Preview/ProgressionPreview.h"
 #include "Engine/Preview/PreviewRuntime.h"
+#include "Engine/Preview/HudStatePreview.h"
 #include "Engine/Preview/UiSampleData.h"
 
 #include "Engine/Runtime.h"
@@ -100,8 +101,8 @@ private:
     // fonts left out come from the project's locale of that tag.
     void ApplyRequestedUiLocale(const std::string& uiLocaleJson, const std::string& documentId);
     // One screen with sample data (uiScreen): title, hud, dialogue, choice,
-    // nvl, save, load, backlog, gallery, settings, licenses or an authored
-    // route.
+    // nvl, the HUD states input, confirm, auto, skip and hidden, save, load,
+    // backlog, gallery, settings, licenses or an authored route.
     px::Status PresentSampleScreen(const std::string& screen);
     // Project pictures the built-in samples may show (backgrounds, CGs).
     std::vector<std::string> ProjectPictures(const std::string& projectManifest,
@@ -238,6 +239,11 @@ private:
     // A one-screen preview's screen and sample data (uiScreen).
     std::string m_uiScreen;
     std::optional<px::preview::UiSampleData> m_sample;
+    // The project's player.confirmations (operation to dialog kind).
+    px::preview::ConfirmKinds m_confirmKinds;
+    // uiScreen hidden: the Stage is drawn without the HUD, as the Player
+    // does after hud.hide.
+    bool m_hudHidden = false;
     bool m_runtimeFilesInstalled = false;
     bool m_memorySurface = false;
     std::vector<std::uint8_t> m_frame;

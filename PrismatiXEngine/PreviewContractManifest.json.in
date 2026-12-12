@@ -11,7 +11,7 @@
     "check": "previewCompatibility() in @prisx/prismatix-authoring-sdk; an apply with projectEngineVersion is checked the same way"
   },
   "uiSampleDataVersion": 1,
-  "uiScreens": ["title", "hud", "dialogue", "choice", "nvl", "save", "load", "backlog", "gallery", "settings", "licenses"],
+  "uiScreens": ["title", "hud", "dialogue", "choice", "nvl", "input", "confirm", "auto", "skip", "hidden", "save", "load", "backlog", "gallery", "settings", "licenses"],
   "controls": ["setReducedMotion"],
   "runtimeCoreCommit": "@PRISMATIX_ENGINE_COMMIT@",
   "emscriptenVersion": "@EMSCRIPTEN_VERSION@",

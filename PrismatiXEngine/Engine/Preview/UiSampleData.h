@@ -74,6 +74,12 @@ struct UiSampleData {
     bool nvl = false;
     std::vector<SampleBacklogLine> nvlLines;
     std::string face;
+    // The HUD states (uiScreen input, confirm): the [input] prompt and the
+    // text in its field; the operation the Player asks about (a
+    // player.confirmations key: exit, returnToTitle, resetSettings, ...).
+    std::string inputPrompt;
+    std::string inputValue;
+    std::string confirmOperation = "exit";
     ui::SettingsPresentation settings;
     std::vector<SampleGalleryEntry> gallery;
     // The editor sent the gallery (else a project's own may be shown).

@@ -207,7 +207,8 @@ ApplyResult PreviewProtocol::AcceptApply(const std::string_view envelope,
                            });
         if (!valid) {
             EmitError("PXWASM-PROTOCOL-011",
-                      "Preview uiScreen must name a screen: title, hud, dialogue, choice, nvl, save, load, "
+                      "Preview uiScreen must name a screen: title, hud, dialogue, choice, nvl, input, confirm, auto, "
+                      "skip, hidden, save, load, "
                       "backlog, gallery, settings, licenses or a route of the project.",
                       *requestId);
             return result;

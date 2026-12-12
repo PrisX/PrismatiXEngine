@@ -344,7 +344,7 @@ void PreviewRuntime::SetReducedMotion(const bool reduced) {
     if (m_session) m_session->Stage().SetReducedMotion(reduced);
 }
 
-void PreviewRuntime::Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer) {
+void PreviewRuntime::Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer, const bool drawUi) {
     if (m_scripts) m_scripts->RenderRetained(script::RenderPhase::BeforeStage);
     // Captions keep clear of the HUD's message window, as in the Player.
     const auto safe = hud.CaptionSafeArea();
@@ -354,7 +354,7 @@ void PreviewRuntime::Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer) 
         m_scripts->RenderRetained(script::RenderPhase::AfterStage);
         m_scripts->RenderRetained(script::RenderPhase::BeforeUI);
     }
-    hud.Render(renderer);
+    if (drawUi) hud.Render(renderer);
     if (m_scripts) m_scripts->RenderRetained(script::RenderPhase::AfterUI);
 }
 

@@ -143,8 +143,8 @@ fields, all optional:
 
 | Field | Value |
 | --- | --- |
-| `uiScreen` | `title`, `hud`, `dialogue`, `choice`, `nvl`, `save`, `load`, `backlog`, `gallery`, `settings`, `licenses`, or a route in `uiEntryPoints` |
-| `uiScene` | the edited screen document; it replaces that screen (`dialogue`, `choice` and `nvl` are the `hud`). Without `uiScreen` it is the title, as before |
+| `uiScreen` | `title`, `hud`, `dialogue`, `choice`, `nvl`, a [HUD state](#hud-states) (`input`, `confirm`, `auto`, `skip`, `hidden`), `save`, `load`, `backlog`, `gallery`, `settings`, `licenses`, or a route in `uiEntryPoints` |
+| `uiScene` | the edited screen document; it replaces that screen (`dialogue`, `choice`, `nvl` and the HUD states are the `hud`). Without `uiScreen` it is the title, as before |
 | `uiSampleData` | sample data, below |
 | `uiLocale` | `"ja"` or `{"locale": "ja", "strings": {...}, "fonts": [...]}` |
 | `projectEngineVersion` | the project's CLI version, for the [version rule](#version-rule) |
@@ -177,6 +177,8 @@ Simplified Chinese, Japanese), with the project's pictures:
  "choices": {"options": ["駅まで走る", {"text": "…", "disabled": true, "reason": "…"}],
              "timed": true, "timeLeft": 0.65, "seconds": 7},
  "dialogue": {"speaker": "白音", "text": "…", "nvl": false, "nvlLines": [], "face": "…"},
+ "input": {"prompt": "名前を入力してください", "value": "湊"},
+ "confirm": {"operation": "exit"},
  "settings": {"master": 100, "bgm": 80, "se": 90, "voice": 100, "textSpeed": 30, "textScale": 1,
               "skipReadOnly": true, "fullscreen": false, "highContrast": false, "reducedMotion": false,
               "selfVoicing": false, "timedChoices": true, "language": "ja", "languages": ["ja", "en"]},
@@ -190,6 +192,23 @@ Problems never stop the screen: `PXPREVIEW-SAMPLE-001` (not sample data,
 error), `-002` (a newer `version`: known fields read), `-003` (a field of
 the wrong type, named in `source.property`), `-004` (a picture not in the
 project); the built-in sample is shown there.
+
+<a id="hud-states"></a>**HUD states.** Each is the HUD with the sample line, as the
+Player shows it in that state:
+
+| `uiScreen` | What shows |
+| --- | --- |
+| `input` | the `[input]` panel: `input.prompt` from `input.prompt`, the `TextInput` field holding `input.value` (selected, focused) |
+| `confirm` | what the Player asks before `confirm.operation` (default `exit`; any `player.confirmations` key): the project's `ConfirmDialog` with `dialog.kind.<kind>` when the project lists the operation, else the screen's `SystemConfirm` (`exit`, `resetSettings`) or `TitleConfirm` (`returnToTitle`) |
+| `auto`, `skip` | the line with `hud.auto` / `hud.skip` on |
+| `hidden` | the Stage alone, as after `hud.hide` |
+
+The preview defines `dialog.visible`, `dialog.skipNext` and
+`dialog.kind.<kind>` for the project's `player.confirmations`, as the Player
+does, so a HUD with a `ConfirmDialog` binds in every preview. A HUD that would
+show nothing says so (info): `PXPREVIEW-HUD-001` (no `TextInput`: `[input]`
+stores its default without asking), `PXPREVIEW-HUD-002` (nothing asks before
+the operation: the Player does it at once).
 
 **Reduced motion** follows the Player's `reducedMotion` setting: the
 `reducedMotion` create option, the control command

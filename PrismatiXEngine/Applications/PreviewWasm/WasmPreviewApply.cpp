@@ -345,7 +345,8 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
             "memory://preview/ui/" +
             uiScene.value("id", std::string{"scene"}) + ".pxui";
         // The screen it is: dialogue, choice and nvl are the HUD's.
-        const std::string route = screen == "dialogue" || screen == "choice" || screen == "nvl"
+        const std::string route = screen == "dialogue" || screen == "choice" || screen == "nvl" ||
+                                          px::preview::IsHudState(screen)
                                       ? std::string("hud")
                                       : screen;
         const auto registered = m_hud.RegisterRouteTemplate(route, request.uiSceneJson, uiSource);

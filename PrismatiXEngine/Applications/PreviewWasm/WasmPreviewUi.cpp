@@ -33,6 +33,26 @@ px::Status WasmPreview::PresentSampleScreen(const std::string& screen) {
         presentation.textScale = m_previewSettings.textScale;
         return presentation;
     };
+    m_hudHidden = false;
+    if (px::preview::IsHudState(screen)) {
+        // The HUD as the Player shows it in a passing state.
+        auto shown = px::preview::PresentHudState(m_hud, screen, sample, view(false, false), m_confirmKinds);
+        if (!shown) return px::Status::Fail(shown.Diagnostics());
+        m_hudHidden = shown.Value().hidden;
+        if (!shown.Value().notes.empty()) {
+            Json notes = Json::array();
+            for (const auto& note : shown.Value().notes)
+                notes.push_back({{"severity", px::diag::ToString(note.severity)},
+                                 {"code", note.code},
+                                 {"category", note.category},
+                                 {"message", note.message},
+                                 {"quickFix", note.quickFix},
+                                 {"source", {{"property", note.source.property}}}});
+            m_protocol.Emit("diagnostics", Json{{"diagnostics", std::move(notes)}}.dump());
+        }
+        return px::Status::Ok();
+    }
+    px::preview::ResetHudStates(m_hud, m_confirmKinds);
     if (screen == "title") return m_hud.ShowTitle();
     if (screen == "hud" || screen == "dialogue") return m_hud.ShowHUD(view(false, false));
     if (screen == "choice" || screen == "choices") return m_hud.ShowHUD(view(true, false));
@@ -59,7 +79,8 @@ px::Status WasmPreview::PresentSampleScreen(const std::string& screen) {
         return UiFailure("PXWASM-UI-ROUTE-002",
                          "This project has no screen called " + screen + " to preview.",
                          "uiScreen=" + screen,
-                         "Use title, hud, dialogue, choice, nvl, save, load, backlog, gallery, settings, licenses or "
+                         "Use title, hud, dialogue, choice, nvl, input, confirm, auto, skip, hidden, save, load, backlog, "
+                         "gallery, settings, licenses or "
                          "a route listed in the project's uiEntryPoints.");
     return px::Status::Ok();
 }
