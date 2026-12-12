@@ -10,7 +10,6 @@
 #include "Engine/Progression/SaveResume.h"
 #include "Engine/Progression/SaveSystem.h"
 #include "Engine/SDK/Motion.h"
-#include "Engine/Session/StoryDebugger.h"
 #include "Engine/Script/ScriptHost.h"
 #include "Engine/Runtime.h"
 #include "Engine/Session/RuntimeSession.h"
@@ -499,9 +498,6 @@ private:
     Status DefineDialogData();
 
     std::unique_ptr<RuntimeSession> m_session;
-    // The Story debugger of a development session (op "debug"); never made in
-    // a shipped game, which has no development session. Gone before m_session.
-    std::unique_ptr<debug::StoryDebugger> m_storyDebugger;
     std::unique_ptr<script::ScriptHost> m_scriptHost;
     script::ScriptServices m_scriptServices;
     std::unordered_map<std::string, std::string> m_langTable;

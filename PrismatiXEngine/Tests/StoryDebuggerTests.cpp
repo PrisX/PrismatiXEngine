@@ -3,9 +3,12 @@
 // engine sends for a scripted session on story-debug.pxstory, exactly. The
 // authoring SDK's story-debug-protocol tests read the same file. Then what a
 // fixture cannot show: a save made inside an author-defined command loads
-// back inside it (the debugger still sees the command's line), and no
-// debugger means the story runs exactly as without one, and frames carry the
-// labels the author wrote when a project build renamed them.
+// back inside it (the debugger still sees the command's line), no debugger
+// means the story runs exactly as without one, breakpoints sent before the
+// story loads wait for it and stop on its first line, the same breakpoints
+// bind again to a reloaded story (a new session, or a new program in the
+// same one) without being sent again, and frames carry the labels the
+// author wrote when a project build renamed them.
 //
 // To write the fixture's responses after a deliberate protocol change, run
 // with PRISMATIX_RECORD_STORY_DEBUG=<path> and review the file it writes.
@@ -56,11 +59,17 @@ struct Game {
     px::RuntimeSession session{{vfs, audio, renderer, assets}};
     std::uint64_t now = 0;
 
-    explicit Game(const std::string& ir = ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH),
-                  const std::string& map = ReadFile(PRISMATIX_STORY_DEBUG_MAP_PATH)) {
+    // Loading runs the story to its first wait: a debugger that should see
+    // the first line is attached to an unloaded game, then Load.
+    explicit Game(const std::string& ir = ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH), const bool load = true) {
         session.VM().SetDefaultTextSpeed(0);
-        Check(session.StartRuntimeIrText(ir, "memory://story-debug.pxir"), "the debug story starts");
+        if (load) Load(ir);
+    }
+    // Loads (again) a program: what a preview's apply does to its session.
+    // The source map first, as the hosts give it: the first line's lines are known.
+    void Load(const std::string& ir, const std::string& map = ReadFile(PRISMATIX_STORY_DEBUG_MAP_PATH)) {
         Check(static_cast<bool>(session.SetSourceMapText(map, "story-debug.pxmap")), "its source map reads");
+        Check(session.StartRuntimeIrText(ir, "memory://story-debug.pxir"), "the debug story starts");
         session.Variables().SetValue("gold", px::Variant(std::int64_t{5}));
         session.Variables().SetValue("名字", px::Variant(std::string("湊")));
     }
@@ -194,6 +203,65 @@ const Json* Stopped(const std::vector<Json>& events) {
     return nullptr;
 }
 
+// Breakpoints sent before there is a story wait for it ("pending"), bind when
+// the debugger is attached to a session, and one on the story's first line
+// (here on its *start label, which moves to the line after it) stops before
+// that line shows.
+void PendingBreakpoints() {
+    px::debug::StoryDebugger debugger;
+    const Json set = debugger.Handle(
+        {{"command", "setBreakpoints"},
+         {"breakpoints", {{{"file", "Story/main.pxstory"}, {"line", 18}}, {{"file", "Story/other.pxstory"}, {"line", 1}}}}});
+    Check(set["ok"] == true && set["breakpoints"].size() == 2 && set["breakpoints"][0]["pending"] == true &&
+              set["breakpoints"][0]["verified"] == false && set["breakpoints"][0]["line"] == 18 &&
+              set["breakpoints"][1]["pending"] == true,
+          "breakpoints before the story are pending: " + set.dump());
+    Check(debugger.Handle({{"command", "continue"}})["error"]["code"] == "PXDEBUG1103",
+          "the rest waits for the story");
+    Check(debugger.Handle({{"command", "state"}})["vmState"] == "notLoaded", "state says the story is not loaded");
+
+    Game game({}, false);
+    debugger.Attach(&game.session);
+    game.Load(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH));
+    auto events = Events(debugger);
+    Check(events.size() == 2 && events[0]["event"] == "breakpoints" &&
+              events[0]["breakpoints"][0] == Json{{"id", 1}, {"verified", true}, {"file", "Story/main.pxstory"},
+                                                  {"line", 19}, {"requestedLine", 18}} &&
+              events[0]["breakpoints"][1]["verified"] == false && !events[0]["breakpoints"][1].contains("pending"),
+          "loading the story binds them and says so: " + Json(events).dump());
+    // Loading runs the story to its first line, where it stops.
+    const Json* stop = Stopped(events);
+    Check(stop && (*stop)["reason"] == "breakpoint" && (*stop)["breakpoint"] == 1 && (*stop)["frames"][0]["line"] == 19 &&
+              (*stop)["frames"][0]["name"] == "start",
+          "a breakpoint on the first line stops there: " + Json(events).dump());
+    Check(game.session.Dialogue().State().fullText.empty(), "before the first line shows");
+    Check(debugger.Handle({{"command", "continue"}})["ok"] == true, "it goes on");
+    game.Settle(&debugger);
+    Check(game.session.Dialogue().State().fullText == "旁白開始。", "and the first line shows");
+
+    // A development Player's reload: a new game, the same debugger. Nothing
+    // is sent again, and the breakpoint stops the new game on its first line.
+    debugger.Attach(nullptr);
+    Game reloaded({}, false);
+    debugger.Attach(&reloaded.session);
+    reloaded.Load(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH));
+    events = Events(debugger);
+    Check(events.size() == 1, "bound the same as before, so no breakpoints event: " + Json(events).dump());
+    stop = Stopped(events);
+    Check(stop && (*stop)["breakpoint"] == 1 && (*stop)["frames"][0]["line"] == 19,
+          "the reloaded game stops on its first line: " + Json(events).dump());
+
+    // A preview's apply: a new program in the same session.
+    Check(debugger.Handle({{"command", "continue"}})["ok"] == true, "the reloaded game goes on");
+    reloaded.Settle(&debugger);
+    (void)Events(debugger);
+    reloaded.Load(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH));
+    events = Events(debugger);
+    stop = Stopped(events);
+    Check(stop && (*stop)["breakpoint"] == 1 && (*stop)["frames"][0]["line"] == 19,
+          "a new program in the same session stops on its first line: " + Json(events).dump());
+}
+
 // The Story as a project build compiles it: every label renamed
 // (pxscene.label.<hash>, the authored spelling kept as its text), and the
 // scene's start a label of its own (pxscene.entry.<hash>).
@@ -234,11 +302,32 @@ std::pair<std::string, std::string> ProjectBuild(const bool withStartLabel) {
     return {ir.dump(), map.dump()};
 }
 
+// A story opened at a line (replayed there without the debugger, as the
+// development Player's --at does): a breakpoint on that line stops it there,
+// and it stays stopped until the editor goes on.
+void OpenedAtABreakpoint() {
+    Game game;
+    game.Settle();
+    Check(game.session.VM().State() == px::vn::VMState::WaitingClick, "the story shows its first line");
+    px::debug::StoryDebugger debugger(game.session);
+    (void)debugger.Handle({{"command", "setBreakpoints"}, {"breakpoints", {{{"file", "Story/main.pxstory"}, {"line", 19}}}}});
+    Check(debugger.StopAtOpenedLine(), "the breakpoint on the line opened at stops it");
+    game.Settle(&debugger);
+    Check(debugger.Paused(), "it stays stopped while frames run");
+    const auto events = Events(debugger);
+    const Json* stop = Stopped(events);
+    Check(stop && (*stop)["frames"][0]["line"] == 19, "stopped on that line: " + Json(events).dump());
+    Check(debugger.Handle({{"command", "continue"}})["ok"] == true, "it goes on");
+    game.Settle(&debugger);
+    Check(game.session.VM().State() == px::vn::VMState::WaitingClick, "waiting on the line again");
+}
+
 void AuthorLabels() {
     for (const bool withStartLabel : {true, false}) {
         const auto [ir, map] = ProjectBuild(withStartLabel);
-        Game game(ir, map);
+        Game game(ir, false);
         px::debug::StoryDebugger debugger(game.session);
+        game.Load(ir, map);
         game.Settle(&debugger);
         (void)debugger.Handle({{"command", "setBreakpoints"},
                                {"breakpoints",
@@ -268,7 +357,9 @@ int main() {
     Contract();
     SaveInsideCommand();
     SameStoryWithDebugger();
+    PendingBreakpoints();
     AuthorLabels();
+    OpenedAtABreakpoint();
     if (failures == 0) std::cout << "Story debugger contract passed\n";
     return failures == 0 ? 0 : 1;
 }

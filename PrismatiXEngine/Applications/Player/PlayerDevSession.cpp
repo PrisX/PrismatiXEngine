@@ -87,17 +87,15 @@ void PlayerApp::HandleDevRequest(DevSession::Request request) {
     }
     if (op == "debug") {
         // The Story debugger (docs/studio-preview.md#story-debugger): the
-        // reply is its response and the events since the last debug request
-        // (a "state" request asks for them). A reload starts a new debugger.
-        if (!m_session) {
-            m_dev->Fail(request, "PXPLAYER5046", "the game has no story to debug yet");
-            return;
-        }
-        if (!m_storyDebugger) m_storyDebugger = std::make_unique<debug::StoryDebugger>(*m_session);
-        nlohmann::json response = m_storyDebugger->Handle(request.body.value("request", nlohmann::json()));
-        m_storyDebugger->Poll();
+        // reply is its response and the events not yet delivered. It belongs
+        // to the session: breakpoints set before the story loads wait for it,
+        // and a reload keeps them.
+        auto& debugger = m_dev->StoryDebugger();
+        if (!debugger.Attached() && m_session) debugger.Attach(m_session.get());
+        nlohmann::json response = debugger.Handle(request.body.value("request", nlohmann::json()));
+        debugger.Poll();
         nlohmann::json events = nlohmann::json::array();
-        for (auto& event : m_storyDebugger->TakeEvents()) events.push_back(std::move(event));
+        for (auto& event : debugger.TakeEvents()) events.push_back(std::move(event));
         m_dev->Reply(request, {{"response", std::move(response)}, {"events", std::move(events)}});
         return;
     }
@@ -114,6 +112,12 @@ void PlayerApp::HandleDevRequest(DevSession::Request request) {
         m_dev->Fail(request, "PXPLAYER5042", "start is not a Story start request ({operation, attempts})");
         return;
     }
+    const auto debugRequests = request.body.find("debug");
+    if (debugRequests != request.body.end() && !debugRequests->is_null() &&
+        (!debugRequests->is_array() || debugRequests->size() > 64)) {
+        m_dev->Fail(request, "PXPLAYER5042", "debug is an array of Story debug requests (setBreakpoints, setWatches)");
+        return;
+    }
     // The package as the CLI left it: what cannot change in this window
     // needs a new Player.
     const Boot next = LoadBootConfig();
@@ -123,6 +127,10 @@ void PlayerApp::HandleDevRequest(DevSession::Request request) {
         return;
     }
     PX_LOG_INFO("Development session: reloading the game");
+    // Breakpoints sent with the reload: set now, bound when the new story loads.
+    m_dev->reloadDebugResponses = debugRequests != request.body.end() && debugRequests->is_array()
+                                      ? m_dev->ApplyDebugRequests(*debugRequests)
+                                      : nlohmann::json();
     m_dev->showAfterReload = request.body.value("show", true);
     m_dev->reloadRequestedMs = MillisecondsSinceProcessStart();
     m_dev->reload = std::move(request);

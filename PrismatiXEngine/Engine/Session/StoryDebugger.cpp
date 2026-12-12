@@ -201,28 +201,54 @@ bool SamePlace(const StoryDebugger::Frame& left, const StoryDebugger::Frame& rig
 
 }  // namespace
 
-StoryDebugger::StoryDebugger(RuntimeSession& session) : m_session(session) {
-    m_session.VM().SetDebugStopHook([this](const int pc) { return OnCommand(pc); });
-}
+StoryDebugger::StoryDebugger() = default;
+
+StoryDebugger::StoryDebugger(RuntimeSession& session) { Attach(&session); }
 
 StoryDebugger::~StoryDebugger() {
-    m_session.VM().SetDebugStopHook({});
-    if (m_stop && m_session.VM().State() == vn::VMState::Paused) m_session.VM().DebugContinue();
+    if (!m_session) return;
+    Session().VM().SetDebugStopHook({});
+    if (m_stop && Session().VM().State() == vn::VMState::Paused) Session().VM().DebugContinue();
+}
+
+void StoryDebugger::Attach(RuntimeSession* session) {
+    if (m_session) m_session->VM().SetDebugStopHook({});
+    m_session = session;
+    m_stop.reset();
+    m_step = StepMode::None;
+    m_stepFrom.clear();
+    m_pauseRequested = false;
+    m_lastHits.clear();
+    m_ended = false;
+    m_mapProgram.reset();
+    m_mapFromFile = false;
+    m_indexed.reset();
+    m_operationIndex.clear();
+    m_linesIndexed.reset();
+    m_codeLines.clear();
+    m_bound.reset();
+    if (!m_session) {
+        for (auto& breakpoint : m_breakpoints) Bind(breakpoint);
+        return;
+    }
+    m_session->VM().SetDebugStopHook([this](const int pc) { return OnCommand(pc); });
+    BindIfProgramChanged();
 }
 
 bool StoryDebugger::Paused() const {
-    return m_stop.has_value() && m_session.VM().State() == vn::VMState::Paused;
+    return m_session && m_stop.has_value() && Session().VM().State() == vn::VMState::Paused;
 }
 
 void StoryDebugger::SetSourceMapFile(std::string path) { m_sourceMapFile = std::move(path); }
 
 void StoryDebugger::EnsureSourceMap() {
+    if (!m_session) return;
     // A map from a file follows the program: a new apply brings a new map.
-    const auto& program = m_session.VM().SharedProgram();
-    if (m_sourceMapFile.empty() || (m_session.HasSourceMap() && m_mapProgram == program)) return;
-    if (m_session.HasSourceMap() && !m_mapFromFile) return;
-    if (!m_session.Files().Exists(m_sourceMapFile)) return;
-    if (m_session.LoadSourceMap(m_sourceMapFile)) {
+    const auto& program = Session().VM().SharedProgram();
+    if (m_sourceMapFile.empty() || (Session().HasSourceMap() && m_mapProgram == program)) return;
+    if (Session().HasSourceMap() && !m_mapFromFile) return;
+    if (!Session().Files().Exists(m_sourceMapFile)) return;
+    if (Session().LoadSourceMap(m_sourceMapFile)) {
         m_mapProgram = program;
         m_mapFromFile = true;
     }
@@ -231,7 +257,9 @@ void StoryDebugger::EnsureSourceMap() {
 std::vector<nlohmann::json> StoryDebugger::TakeEvents() { return std::exchange(m_events, {}); }
 
 void StoryDebugger::Poll() {
-    const auto state = m_session.VM().State();
+    if (!m_session) return;
+    BindIfProgramChanged();
+    const auto state = Session().VM().State();
     if (state == vn::VMState::Finished && !m_ended) {
         m_ended = true;
         m_stop.reset();
@@ -245,7 +273,7 @@ void StoryDebugger::Poll() {
 }
 
 int StoryDebugger::IndexOf(const std::string& operationId) {
-    const auto& program = m_session.VM().SharedProgram();
+    const auto& program = Session().VM().SharedProgram();
     if (m_indexed != program) {
         m_operationIndex.clear();
         for (std::size_t index = 0; index < program->code.size(); ++index)
@@ -260,7 +288,7 @@ int StoryDebugger::IndexOf(const std::string& operationId) {
 // command bodies the operation it stands at runs in.
 std::vector<StoryDebugger::Frame> StoryDebugger::Stack(const int operationIndex) {
     EnsureSourceMap();
-    auto& vm = m_session.VM();
+    auto& vm = Session().VM();
     const auto& program = vm.CurrentProgram();
     std::vector<Frame> frames;
     const std::size_t depth = vm.CallDepth();
@@ -271,7 +299,7 @@ std::vector<StoryDebugger::Frame> StoryDebugger::Stack(const int operationIndex)
         const vn::Command* command = index >= 0 && index < static_cast<int>(program.code.size())
                                          ? &program.code[static_cast<std::size_t>(index)]
                                          : nullptr;
-        const auto* mapping = command ? m_session.SourceMapping(command->operationId) : nullptr;
+        const auto* mapping = command ? Session().SourceMapping(command->operationId) : nullptr;
         Frame frame;
         frame.kind = level == 0 ? "scene" : "subroutine";
         frame.file = mapping ? mapping->sourceUri : vm.CurrentScript();
@@ -337,7 +365,7 @@ std::string SceneName(const std::string& file) {
 // subroutine was called by, else the nearest label above that the author
 // wrote, else the scene's file.
 void StoryDebugger::Name(std::vector<Frame>& frames) {
-    auto& vm = m_session.VM();
+    auto& vm = Session().VM();
     const auto& program = vm.CurrentProgram();
     for (auto& frame : frames) {
         if (frame.kind == "command" || !frame.name.empty()) continue;
@@ -371,14 +399,14 @@ void StoryDebugger::Name(std::vector<Frame>& frames) {
 
 void StoryDebugger::IndexLines() {
     EnsureSourceMap();
-    const auto& program = m_session.VM().SharedProgram();
+    const auto& program = Session().VM().SharedProgram();
     if (m_linesIndexed == program) return;
     m_codeLines.clear();
     for (const auto& command : program->code) {
         // A label is where lines start, not a line that runs: a breakpoint on
         // one stops on the line after it.
         if (command.type == "label") continue;
-        const auto* mapping = m_session.SourceMapping(command.operationId);
+        const auto* mapping = Session().SourceMapping(command.operationId);
         if (!mapping) continue;
         m_codeLines[mapping->sourceUri].push_back(static_cast<int>(mapping->startLine));
         for (const auto& macro : mapping->macroFrames)
@@ -391,17 +419,8 @@ void StoryDebugger::IndexLines() {
     m_linesIndexed = program;
 }
 
-bool StoryDebugger::OnCommand(const int pc) {
-    if (m_step == StepMode::None && m_breakpoints.empty() && !m_pauseRequested) return false;
-    const auto& program = m_session.VM().CurrentProgram();
-    if (pc < 0 || pc >= static_cast<int>(program.code.size())) return false;
-    const auto& command = program.code[static_cast<std::size_t>(pc)];
-    // Labels are not lines: a step into a [call] stops on the subroutine's
-    // first line, not on its *label.
-    if (command.type == "label") return false;
-    auto frames = Stack(pc);
-    if (frames.empty()) return false;
-
+std::optional<std::pair<int, std::size_t>> StoryDebugger::MatchBreakpoints(const vn::Command& command,
+                                                                          const std::vector<Frame>& frames) {
     // Breakpoints: the innermost frame on a breakpoint's line, once per
     // arrival there (the rest of that line's operations, and of a command
     // called on it, go on).
@@ -417,7 +436,7 @@ bool StoryDebugger::OnCommand(const int pc) {
                                          command.sourceId.starts_with(breakpoint.sourceId + "/m"));
             if (!here) continue;
             if (breakpoint.condition) {
-                const auto result = m_session.Variables().Evaluate(*breakpoint.condition);
+                const auto result = Session().Variables().Evaluate(*breakpoint.condition);
                 const bool* yes = result ? result.Value().TryGet<bool>() : nullptr;
                 if (!yes || !*yes) continue;
             }
@@ -431,6 +450,43 @@ bool StoryDebugger::OnCommand(const int pc) {
         }
     }
     m_lastHits = std::move(matched);
+    return hit;
+}
+
+bool StoryDebugger::StopAtOpenedLine() {
+    if (!m_session || m_breakpoints.empty()) return false;
+    BindIfProgramChanged();
+    auto& vm = Session().VM();
+    // Paused at a line that does not wait ([bg]): it has not run yet.
+    // Otherwise the line has run and waits for the player (a say, a choice).
+    const bool notRun = vm.State() == vn::VMState::Paused;
+    const int index = notRun ? vm.ProgramCounter() : vm.CurrentOperationIndex();
+    const auto& program = vm.CurrentProgram();
+    if (index < 0 || index >= static_cast<int>(program.code.size())) return false;
+    const auto& command = program.code[static_cast<std::size_t>(index)];
+    if (command.type == "label") return false;
+    auto frames = Stack(index);
+    if (frames.empty()) return false;
+    m_lastHits.clear();
+    const auto hit = MatchBreakpoints(command, frames);
+    if (!hit || (!notRun && !vm.DebugPause())) return false;
+    StopAt("breakpoint", index, std::move(frames), hit->second, hit->first);
+    return true;
+}
+
+bool StoryDebugger::OnCommand(const int pc) {
+    if (m_step == StepMode::None && m_breakpoints.empty() && !m_pauseRequested) return false;
+    BindIfProgramChanged();
+    const auto& program = Session().VM().CurrentProgram();
+    if (pc < 0 || pc >= static_cast<int>(program.code.size())) return false;
+    const auto& command = program.code[static_cast<std::size_t>(pc)];
+    // Labels are not lines: a step into a [call] stops on the subroutine's
+    // first line, not on its *label.
+    if (command.type == "label") return false;
+    auto frames = Stack(pc);
+    if (frames.empty()) return false;
+
+    const auto hit = MatchBreakpoints(command, frames);
     if (hit) {
         StopAt("breakpoint", pc, std::move(frames), hit->second, hit->first);
         return true;
@@ -508,7 +564,7 @@ Json StoryDebugger::StoppedEvent() const {
 }
 
 Json StoryDebugger::VariablesJson() const {
-    const auto& variables = m_session.Variables();
+    const auto& variables = Session().Variables();
     Json list = Json::array();
     std::vector<std::string> names;
     for (const auto& [name, entry] : variables.Values())
@@ -535,9 +591,11 @@ Json StoryDebugger::WatchesJson() const {
         Json item{{"expression", watch.expression}};
         if (!watch.compiled) {
             item["error"] = watch.error;
+        } else if (!m_session) {
+            item["error"] = "Worked out once the story runs";
         } else {
             // No random(): a watch never changes what the story draws.
-            const auto value = m_session.Variables().Evaluate(*watch.compiled);
+            const auto value = Session().Variables().Evaluate(*watch.compiled);
             if (value) {
                 item["value"] = ValueJson(value.Value());
                 item["type"] = TypeName(value.Value());
@@ -552,7 +610,7 @@ Json StoryDebugger::WatchesJson() const {
 }
 
 Json StoryDebugger::Resume(const StepMode mode, const std::string& command) {
-    auto& vm = m_session.VM();
+    auto& vm = Session().VM();
     if (!Paused())
         return Failure(command, "PXDEBUG1101", "The story is not paused", "Pause it, or wait for a breakpoint");
     Stop stop = *m_stop;
@@ -574,7 +632,7 @@ Json StoryDebugger::Resume(const StepMode mode, const std::string& command) {
 }
 
 Json StoryDebugger::Pause() {
-    auto& vm = m_session.VM();
+    auto& vm = Session().VM();
     if (Paused()) return Success("pause", {{"running", false}});
     const auto state = vm.State();
     if (state == vn::VMState::Finished || state == vn::VMState::Idle)
@@ -599,28 +657,155 @@ Json StoryDebugger::Pause() {
 }
 
 Json StoryDebugger::Initialize(const Json& request) {
+    bool remap = false;
     if (const auto map = request.find("sourceMap"); map != request.end() && !map->is_null()) {
+        if (!m_session)
+            return Failure("initialize", "PXDEBUG1103", "The story is not loaded yet",
+                           "Send the source map once the story is loaded, or give sourceMapPath");
         const std::string text = map->is_string() ? map->get<std::string>() : map->dump();
-        if (!m_session.SetSourceMapText(text, "debugger"))
+        if (!Session().SetSourceMapText(text, "debugger"))
             return Failure("initialize", "PXDEBUG1002", "The source map could not be read",
                            "Send the Runtime/main.pxmap the build wrote for this story");
         m_mapFromFile = false;
         m_indexed.reset();
         m_linesIndexed.reset();
+        remap = true;
     }
     if (const auto path = request.find("sourceMapPath"); path != request.end() && path->is_string())
         m_sourceMapFile = path->get<std::string>();
     EnsureSourceMap();
+    // Lines are known anew: the breakpoints bind to them.
+    if (remap) {
+        m_bound.reset();
+        BindIfProgramChanged();
+    }
     return Success("initialize",
                    {{"protocol", kStoryDebugProtocol},
-                    {"sourceMap", m_session.HasSourceMap()},
+                    {"sourceMap", m_session && Session().HasSourceMap()},
+                    {"loaded", m_session && !Session().VM().CurrentProgram().code.empty()},
                     {"capabilities",
                      {{"breakpointsByLine", true},
                       {"breakpointsBySourceId", true},
+                      {"pendingBreakpoints", true},
                       {"conditionalBreakpoints", true},
                       {"stepInto", {"command", "subroutine"}},
                       {"setVariable", true},
                       {"watches", true}}}});
+}
+
+void StoryDebugger::Bind(Breakpoint& breakpoint) {
+    const Json& item = breakpoint.request;
+    const bool conditionFailed = !breakpoint.condition && item.is_object() && item.contains("condition");
+    breakpoint.verified = false;
+    breakpoint.pending = false;
+    breakpoint.message.clear();
+    breakpoint.file.clear();
+    breakpoint.line = 0;
+    breakpoint.sourceId.clear();
+    breakpoint.requestedLine = 0;
+    if (!item.is_object()) {
+        breakpoint.message = "A breakpoint is {file, line} or {sourceId}";
+        return;
+    }
+    const auto sourceId = item.find("sourceId");
+    const auto file = item.find("file");
+    const auto line = item.find("line");
+    const bool bySourceId = sourceId != item.end() && sourceId->is_string();
+    if (bySourceId) {
+        breakpoint.sourceId = sourceId->get<std::string>();
+    } else if (file == item.end() || !file->is_string() || line == item.end() || !line->is_number_integer() ||
+               line->get<std::int64_t>() < 1 || line->get<std::int64_t>() > 10'000'000) {
+        breakpoint.message = "A breakpoint needs a file and a line number from 1";
+        return;
+    } else {
+        breakpoint.file = file->get<std::string>();
+        breakpoint.requestedLine = static_cast<int>(line->get<std::int64_t>());
+    }
+    if (conditionFailed) {
+        // The condition's own reason, kept from when it was sent.
+        breakpoint.message = breakpoint.conditionError;
+        return;
+    }
+    // Nothing to bind to yet: kept, and bound when the story loads.
+    if (!m_session || Session().VM().CurrentProgram().code.empty()) {
+        breakpoint.pending = true;
+        breakpoint.message = "Waits for the story to load";
+        if (!breakpoint.file.empty()) breakpoint.line = breakpoint.requestedLine;
+        return;
+    }
+    IndexLines();
+    const auto& program = Session().VM().CurrentProgram();
+    if (bySourceId) {
+        const auto found = std::ranges::find_if(program.code, [&](const vn::Command& command) {
+            return command.type != "label" && (command.sourceId == breakpoint.sourceId ||
+                                               command.sourceId.starts_with(breakpoint.sourceId + "/m"));
+        });
+        if (found == program.code.end()) {
+            breakpoint.message = "No line of the running story has this identity";
+        } else {
+            breakpoint.verified = true;
+            if (const auto* mapping = Session().SourceMapping(found->operationId)) {
+                breakpoint.file = mapping->sourceUri;
+                breakpoint.line = static_cast<int>(mapping->startLine);
+            }
+        }
+        return;
+    }
+    const auto lines = m_codeLines.find(breakpoint.file);
+    if (lines == m_codeLines.end()) {
+        breakpoint.message = Session().HasSourceMap() ? "This file has no line the running story uses"
+                                                      : "The story has no source map, so its lines are unknown";
+        return;
+    }
+    // On a line with no command (a comment, a blank line, a label), the next
+    // line that has one.
+    const auto next = std::ranges::lower_bound(lines->second, breakpoint.requestedLine);
+    if (next == lines->second.end()) {
+        breakpoint.message = "No line after " + std::to_string(breakpoint.requestedLine) + " in this file runs";
+        return;
+    }
+    breakpoint.line = *next;
+    breakpoint.verified = true;
+}
+
+Json StoryDebugger::BreakpointJson(const Breakpoint& breakpoint) const {
+    Json result{{"id", breakpoint.id}, {"verified", breakpoint.verified}};
+    if (breakpoint.pending) result["pending"] = true;
+    if (!breakpoint.file.empty()) result["file"] = breakpoint.file;
+    if (breakpoint.line > 0) result["line"] = breakpoint.line;
+    if (breakpoint.requestedLine > 0 && breakpoint.requestedLine != breakpoint.line)
+        result["requestedLine"] = breakpoint.requestedLine;
+    if (!breakpoint.sourceId.empty()) result["sourceId"] = breakpoint.sourceId;
+    if (!breakpoint.conditionText.empty()) result["condition"] = breakpoint.conditionText;
+    if (!breakpoint.message.empty()) result["message"] = breakpoint.message;
+    return result;
+}
+
+Json StoryDebugger::BreakpointsJson() const {
+    Json results = Json::array();
+    for (const auto& breakpoint : m_breakpoints) results.push_back(BreakpointJson(breakpoint));
+    return results;
+}
+
+void StoryDebugger::BindIfProgramChanged() {
+    if (!m_session) return;
+    const auto& program = Session().VM().SharedProgram();
+    // Also once a source map arrives after its program: its lines are known.
+    const bool mapped = Session().HasSourceMap();
+    if (program == m_bound && (m_boundWithMap || !mapped)) return;
+    m_bound = program;
+    m_boundWithMap = mapped;
+    m_linesIndexed.reset();
+    m_lastHits.clear();
+    m_step = StepMode::None;
+    if (m_breakpoints.empty()) return;
+    for (auto& breakpoint : m_breakpoints) Bind(breakpoint);
+    // No story yet (a new game before it loads): the editor hears when it does.
+    if (Session().VM().CurrentProgram().code.empty()) return;
+    Json now = BreakpointsJson();
+    if (now == m_announced) return;
+    m_announced = now;
+    m_events.push_back({{"event", "breakpoints"}, {"breakpoints", std::move(now)}});
 }
 
 Json StoryDebugger::SetBreakpoints(const Json& request) {
@@ -628,85 +813,32 @@ Json StoryDebugger::SetBreakpoints(const Json& request) {
     if (list == request.end() || !list->is_array() || list->size() > 1000)
         return Failure("setBreakpoints", "PXDEBUG1002", "setBreakpoints needs a list of breakpoints",
                        R"(Send {"command": "setBreakpoints", "breakpoints": [{"file": "Story/main.pxstory", "line": 12}]})");
-    IndexLines();
-    const auto& program = m_session.VM().CurrentProgram();
+    if (m_session) {
+        m_bound = Session().VM().SharedProgram();
+        m_boundWithMap = Session().HasSourceMap();
+    }
     std::vector<Breakpoint> breakpoints;
-    Json results = Json::array();
     for (const auto& item : *list) {
         Breakpoint breakpoint;
         breakpoint.id = m_nextBreakpointId++;
-        if (!item.is_object()) {
-            breakpoint.message = "A breakpoint is {file, line} or {sourceId}";
-        } else if (const auto sourceId = item.find("sourceId"); sourceId != item.end() && sourceId->is_string()) {
-            breakpoint.sourceId = sourceId->get<std::string>();
-            const auto found = std::ranges::find_if(program.code, [&](const vn::Command& command) {
-                return command.type != "label" && (command.sourceId == breakpoint.sourceId ||
-                                                   command.sourceId.starts_with(breakpoint.sourceId + "/m"));
-            });
-            if (found == program.code.end()) {
-                breakpoint.message = "No line of the running story has this identity";
-            } else {
-                breakpoint.verified = true;
-                if (const auto* mapping = m_session.SourceMapping(found->operationId)) {
-                    breakpoint.file = mapping->sourceUri;
-                    breakpoint.line = static_cast<int>(mapping->startLine);
-                }
-            }
-        } else {
-            const auto file = item.find("file");
-            const auto line = item.find("line");
-            if (file == item.end() || !file->is_string() || line == item.end() || !line->is_number_integer() ||
-                line->get<std::int64_t>() < 1) {
-                breakpoint.message = "A breakpoint needs a file and a line number from 1";
-            } else {
-                breakpoint.file = file->get<std::string>();
-                breakpoint.requestedLine = static_cast<int>(line->get<std::int64_t>());
-                const auto lines = m_codeLines.find(breakpoint.file);
-                if (lines == m_codeLines.end()) {
-                    breakpoint.message = m_session.HasSourceMap()
-                                             ? "This file has no line the running story uses"
-                                             : "The story has no source map, so its lines are unknown";
-                } else {
-                    // On a line with no command (a comment, a blank line, a
-                    // label), the next line that has one.
-                    const auto next = std::ranges::lower_bound(lines->second, breakpoint.requestedLine);
-                    if (next == lines->second.end()) {
-                        breakpoint.message = "No line after " + std::to_string(breakpoint.requestedLine) +
-                                             " in this file runs";
-                    } else {
-                        breakpoint.line = *next;
-                        breakpoint.verified = true;
-                    }
-                }
-            }
-        }
-        if (breakpoint.verified && item.is_object() && item.contains("condition")) {
-            std::string error;
+        breakpoint.request = item;
+        if (item.is_object() && item.contains("condition")) {
             const Json& condition = item["condition"];
             breakpoint.conditionText = condition.is_object() ? condition.value("expression", std::string{})
                                        : condition.is_string() ? condition.get<std::string>()
                                                                : std::string{};
+            std::string error;
             breakpoint.condition = condition.is_object() ? Compile(condition, "expression", "encoded", error)
                                                          : Compile(item, "condition", "conditionEncoded", error);
-            if (!breakpoint.condition) {
-                breakpoint.verified = false;
-                breakpoint.message = "Condition: " + error;
-            }
+            if (!breakpoint.condition) breakpoint.conditionError = "Condition: " + error;
         }
-        Json result{{"id", breakpoint.id}, {"verified", breakpoint.verified}};
-        if (!breakpoint.file.empty()) result["file"] = breakpoint.file;
-        if (breakpoint.line > 0) result["line"] = breakpoint.line;
-        if (breakpoint.requestedLine > 0 && breakpoint.requestedLine != breakpoint.line)
-            result["requestedLine"] = breakpoint.requestedLine;
-        if (!breakpoint.sourceId.empty()) result["sourceId"] = breakpoint.sourceId;
-        if (!breakpoint.conditionText.empty()) result["condition"] = breakpoint.conditionText;
-        if (!breakpoint.message.empty()) result["message"] = breakpoint.message;
-        results.push_back(std::move(result));
+        Bind(breakpoint);
         breakpoints.push_back(std::move(breakpoint));
     }
     m_breakpoints = std::move(breakpoints);
     m_lastHits.clear();
-    return Success("setBreakpoints", {{"breakpoints", std::move(results)}});
+    m_announced = BreakpointsJson();
+    return Success("setBreakpoints", {{"breakpoints", m_announced}});
 }
 
 Json StoryDebugger::SetVariable(const Json& request) {
@@ -723,7 +855,7 @@ Json StoryDebugger::SetVariable(const Json& request) {
     if (!converted)
         return Failure("setVariable", "PXDEBUG1002", "The value is not one a Story variable holds",
                        "Send a number, text, true or false, a list or a table");
-    auto& variables = m_session.Variables();
+    auto& variables = Session().Variables();
     const std::string scope = request.value("scope", std::string{});
     // Locals of a running call: level 1 is the outermost call.
     std::size_t level = 0;
@@ -807,7 +939,7 @@ Json StoryDebugger::Evaluate(const Json& request) {
     if (!compiled)
         return Failure("evaluate", "PXDEBUG1301", error,
                        "Compile the expression with storyDebugExpression from the Authoring SDK");
-    const auto value = m_session.Variables().Evaluate(*compiled);
+    const auto value = Session().Variables().Evaluate(*compiled);
     if (!value)
         return Failure("evaluate", "PXDEBUG1302",
                        value.Diagnostics().empty() ? std::string("The expression cannot be worked out here")
@@ -827,8 +959,16 @@ Json StoryDebugger::Handle(const Json& request) {
                        "This engine speaks Story debug protocol " + std::to_string(kStoryDebugProtocol),
                        "Use an editor and an engine of the same release");
     try {
+        if (m_session) BindIfProgramChanged();
         if (command == "initialize") return Initialize(request);
         if (command == "setBreakpoints") return SetBreakpoints(request);
+        if (command == "setWatches") return SetWatches(request);
+        if (command == "state" && !m_session)
+            return Success(command, {{"paused", false}, {"vmState", "notLoaded"},
+                                     {"breakpoints", m_breakpoints.size()}, {"watches", m_watches.size()}});
+        if (!m_session)
+            return Failure(command, "PXDEBUG1103", "The story is not loaded yet",
+                           "Breakpoints and watches can be set now; the rest works once the story runs");
         if (command == "pause") return Pause();
         if (command == "continue") return Resume(StepMode::None, command);
         if (command == "next") return Resume(StepMode::Over, command);
@@ -837,7 +977,7 @@ Json StoryDebugger::Handle(const Json& request) {
         if (command == "stackTrace") {
             if (!m_stop) {
                 // Running: where the story stands now, every frame.
-                auto& vm = m_session.VM();
+                auto& vm = Session().VM();
                 auto frames = Stack(vm.CurrentOperationIndex());
                 Name(frames);
                 Json list = Json::array();
@@ -850,10 +990,9 @@ Json StoryDebugger::Handle(const Json& request) {
         }
         if (command == "variables") return Success(command, {{"variables", VariablesJson()}});
         if (command == "setVariable") return SetVariable(request);
-        if (command == "setWatches") return SetWatches(request);
         if (command == "evaluate") return Evaluate(request);
         if (command == "state") {
-            Json state{{"paused", Paused()}, {"vmState", StateName(m_session.VM().State())},
+            Json state{{"paused", Paused()}, {"vmState", StateName(Session().VM().State())},
                        {"breakpoints", m_breakpoints.size()}, {"watches", m_watches.size()}};
             if (m_stop) state["stop"] = StoppedEvent();
             return Success(command, std::move(state));

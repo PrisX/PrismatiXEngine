@@ -82,6 +82,7 @@ void PlayerApp::FinishBootTimeline() {
     }
     result["timeline"] = std::move(timeline);
     if (m_dev && m_dev->reload) {
+        if (!m_dev->reloadDebugResponses.is_null()) result["debug"] = std::exchange(m_dev->reloadDebugResponses, {});
         m_dev->Reply(*m_dev->reload, std::move(result));
         m_dev->reload.reset();
         return;
@@ -105,7 +106,9 @@ PlayerApp::PlayerApp(std::unique_ptr<Runtime> warmRuntime, DevSession* devSessio
       m_runtime(*m_ownedRuntime),
       m_dev(devSession) {}
 
-PlayerApp::~PlayerApp() = default;
+PlayerApp::~PlayerApp() {
+    if (m_dev && m_dev->StoryDebuggerIfAny()) m_dev->StoryDebuggerIfAny()->Attach(nullptr);
+}
 
 bool ShowWindowed(SDL_Window* window, int width, int height) {
     width = std::max(320, width);
@@ -453,7 +456,9 @@ void PlayerApp::ReleaseSubsystems(const bool keepRuntime) {
     // before Runtime::Shutdown quits SDL.
     m_video.reset();
     if (m_runtimePreload.valid()) m_runtimePreload.wait();
-    m_storyDebugger.reset();
+    // The development session's Story debugger outlives this game: it lets
+    // go of the session before it goes.
+    if (m_dev && m_dev->StoryDebuggerIfAny()) m_dev->StoryDebuggerIfAny()->Attach(nullptr);
     m_session.reset();
     if (!keepRuntime) m_runtime.Shutdown();
 }

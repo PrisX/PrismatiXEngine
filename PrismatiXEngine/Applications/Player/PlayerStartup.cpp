@@ -343,6 +343,12 @@ void PlayerApp::StartAtStoryPosition(const StoryStart& request) {
         return !m_scriptHost->HasPendingCommand() && !m_scriptHost->HasPendingAction();
     });
     nlohmann::json result{{"operation", request.operation}, {"reached", false}};
+    // The development session's Story debugger looks away while the story is
+    // started and replayed (nothing it would stop on is really played), then
+    // looks at the line the game opens at.
+    auto* debugger = m_dev ? m_dev->StoryDebuggerIfAny() : nullptr;
+    if (debugger) debugger->Attach(nullptr);
+    bool pausedAtTarget = false;
     const bool committed = CommitStartGame();
     const auto& code = vm.CurrentProgram().code;
     const auto codeIndex = [&code](const std::string& operation) {
@@ -377,8 +383,8 @@ void PlayerApp::StartAtStoryPosition(const StoryStart& request) {
         const auto status = vm.ReplayCompiledProgramAt(target, attempt.choices, &consumed);
         if (status == vn::ProgramSeekStatus::Applied) {
             // A target that does not wait itself ([bg], a character) is
-            // passed on to the line the story shows next.
-            if (vm.State() == vn::VMState::Paused) vm.DebugContinue();
+            // passed on to the line the story shows next (below).
+            pausedAtTarget = vm.State() == vn::VMState::Paused;
             reached = static_cast<int>(index);
             result["choices"] = std::vector<int>(attempt.choices.begin(),
                 attempt.choices.begin() + static_cast<std::ptrdiff_t>(consumed));
@@ -391,6 +397,10 @@ void PlayerApp::StartAtStoryPosition(const StoryStart& request) {
     }
     vm.SetPassWaits(false);
     vm.SetFastForward(false);
+    if (debugger) debugger->Attach(m_session.get());
+    // A breakpoint on the line opened at stops the story there.
+    const bool stopped = reached >= 0 && debugger && debugger->StopAtOpenedLine();
+    if (pausedAtTarget && !stopped) vm.DebugContinue();
     if (committed && reached < 0) {
         // The last start is the scene's own first line: play from there.
         const int from = codeIndex(request.attempts.back().from);

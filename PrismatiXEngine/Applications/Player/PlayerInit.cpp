@@ -249,6 +249,9 @@ void PlayerApp::ApplyStartupSettings() {
 void PlayerApp::ConnectSessionAndUi() {
     m_session = std::make_unique<RuntimeSession>(RuntimeSession::Services{
         m_runtime.VFS(), m_runtime.Audio(), m_runtime.Renderer(), m_runtime.Assets()});
+    // A development session's Story debugger (breakpoints set at `run --dev`
+    // or before a reload) watches this game's story from its first line.
+    if (m_dev && m_dev->StoryDebuggerIfAny()) m_dev->StoryDebuggerIfAny()->Attach(m_session.get());
     // A development game plays on past a missing picture (a labelled stand-in).
     m_session->SetMissingPicturesAllowed(m_boot.development);
     m_ui.SetTextRenderer(&m_runtime.Renderer());

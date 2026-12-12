@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Applications/Player/LoopbackServer.h"
+#include "Engine/Session/StoryDebugger.h"
 
 #include <nlohmann/json.hpp>
 
@@ -53,6 +54,13 @@
 //                         {"response": ..., "events": [...]}, the events
 //                         since the last debug request
 //   quit                  answer, then exit
+//
+// The debugger belongs to the session, not to one game: breakpoints and
+// watches stay through reloads and bind to the reloaded story by themselves.
+// PRISMATIX_DEV_DEBUG names a JSON file holding an array of debug requests
+// (setBreakpoints, setWatches) applied before the story's first line runs, so
+// a breakpoint there stops; `reload` takes the same array as "debug" and
+// answers their responses as "debug".
 namespace px::player {
 
 class DevSession {
@@ -92,11 +100,21 @@ public:
     double reloadRequestedMs = 0.0;
     // The reload asked for the window to be shown with the new game.
     bool showAfterReload = false;
+    // The responses to the debug requests the reload came with.
+    nlohmann::json reloadDebugResponses;
+
+    // The Story debugger (op "debug"): made by the first debug request or
+    // by PRISMATIX_DEV_DEBUG, attached to each game's session in turn.
+    [[nodiscard]] debug::StoryDebugger& StoryDebugger();
+    [[nodiscard]] debug::StoryDebugger* StoryDebuggerIfAny() { return m_storyDebugger.get(); }
+    // Applies debug requests (an array) in order; their responses.
+    nlohmann::json ApplyDebugRequests(const nlohmann::json& requests);
 
 private:
     DevSession() = default;
     void WatchWindowClose();
 
+    std::unique_ptr<debug::StoryDebugger> m_storyDebugger;
     std::unique_ptr<LoopbackLineServer> m_server;
     std::string m_token;
     bool m_keepWarm = false;

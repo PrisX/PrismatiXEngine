@@ -9,6 +9,11 @@
 // "request": ...}, answered by a "debug" event {"scope": "story", ...}), the
 // native Preview Host (request {"type": "storyDebug", "request": ...}) and the
 // development Player of `prismatix run --dev` (DevSession op "debug").
+//
+// Breakpoints belong to the engine's debugger, not to one program: sent
+// before the story is loaded they are kept (`pending`), and after each apply
+// or reload the engine binds them again; a "breakpoints" event says when
+// that changed what they are bound to.
 // Browser-safe: no Node.js imports.
 
 import {parseStoryValueExpression} from "./story-expression.js";
@@ -81,6 +86,8 @@ export interface StoryDebugBreakpointResult {
   readonly requestedLine?: number;
   readonly sourceId?: string;
   readonly condition?: string;
+  /** Kept until the story is loaded; bound then (a "breakpoints" event tells). */
+  readonly pending?: boolean;
   /** Why it is not verified. */
   readonly message?: string;
 }
@@ -96,7 +103,13 @@ export interface StoryDebugStoppedEvent {
   readonly hiddenFrames: number;
 }
 
-export type StoryDebugEvent = StoryDebugStoppedEvent | {readonly event: "ended"};
+/** The breakpoints were bound again (the story loaded, an apply or a reload) and that changed them. */
+export interface StoryDebugBreakpointsEvent {
+  readonly event: "breakpoints";
+  readonly breakpoints: readonly StoryDebugBreakpointResult[];
+}
+
+export type StoryDebugEvent = StoryDebugStoppedEvent | StoryDebugBreakpointsEvent | {readonly event: "ended"};
 
 export interface StoryDebugError {
   readonly code: string;
@@ -149,6 +162,7 @@ function isVariable(value: unknown): value is StoryDebugVariable {
 function isBreakpointResult(value: unknown): value is StoryDebugBreakpointResult {
   return isObject(value) && isWhole(value.id) && typeof value.verified === "boolean" &&
     (value.verified || typeof value.message === "string") &&
+    (value.pending === undefined || value.pending === true) &&
     (value.line === undefined || isWhole(value.line)) && (value.file === undefined || typeof value.file === "string");
 }
 
@@ -160,6 +174,9 @@ function isBreakpointResult(value: unknown): value is StoryDebugBreakpointResult
 export function parseStoryDebugMessage(value: unknown): StoryDebugResponse | StoryDebugEvent | undefined {
   if (!isObject(value)) return undefined;
   if (value.event === "ended") return {event: "ended"};
+  if (value.event === "breakpoints")
+    return Array.isArray(value.breakpoints) && value.breakpoints.every(isBreakpointResult)
+      ? value as unknown as StoryDebugBreakpointsEvent : undefined;
   if (value.event === "stopped") {
     const reason = value.reason;
     return (reason === "breakpoint" || reason === "step" || reason === "pause") && Array.isArray(value.frames) &&

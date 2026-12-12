@@ -267,6 +267,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   the development Player of `run --dev`; a shipped game has no way in. The
   authoring SDK has the editor's side (`parseStoryDebugMessage`,
   `storyDebugExpression`); both are tested against one recorded session.
+  Breakpoints belong to the debugger: sent before the story loads they wait
+  (`pending`), and every apply or reload binds them again by itself (a
+  `breakpoints` event says when that changed them); `run --dev --debug
+  <file>` sets them before the first line runs, also for `--at` and
+  `--reuse`.
 - Previews: the native Preview Host and the WASM Preview (which can draw to
   memory inside a Web Worker) share breakpoints, watches and checkpoints.
   Preview builds can use temporary IDs and stand-in pictures; pack and

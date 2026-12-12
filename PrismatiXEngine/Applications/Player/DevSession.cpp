@@ -129,6 +129,19 @@ std::unique_ptr<DevSession> DevSession::StartFromEnvironment(const bool developm
     }
     PX_LOG_INFO("Development session listening on 127.0.0.1:{} keepWarm={}", session->Port(),
                 session->m_keepWarm);
+    // Breakpoints from the start: bound when the story loads, so one on its
+    // first line stops there.
+    if (const char* debugFile = SDL_getenv("PRISMATIX_DEV_DEBUG"); debugFile && *debugFile) {
+        std::ifstream stream(PathFromUtf8(debugFile), std::ios::binary);
+        const auto requests = nlohmann::json::parse(stream, nullptr, false);
+        if (!requests.is_array() || requests.size() > 64) {
+            PX_LOG_WARN("PRISMATIX_DEV_DEBUG is not an array of Story debug requests: {}", debugFile);
+        } else {
+            for (const auto& response : session->ApplyDebugRequests(requests))
+                if (!response.value("ok", false))
+                    PX_LOG_WARN("Development session debug request failed: {}", response.dump());
+        }
+    }
     return session;
 #else
     (void)developmentPackage;
@@ -192,6 +205,19 @@ std::vector<DevSession::Request> DevSession::TakeRequests() {
         accepted.push_back(std::move(request));
     }
     return accepted;
+}
+
+debug::StoryDebugger& DevSession::StoryDebugger() {
+    if (!m_storyDebugger) m_storyDebugger = std::make_unique<debug::StoryDebugger>();
+    return *m_storyDebugger;
+}
+
+nlohmann::json DevSession::ApplyDebugRequests(const nlohmann::json& requests) {
+    nlohmann::json responses = nlohmann::json::array();
+    if (!requests.is_array()) return responses;
+    auto& debugger = StoryDebugger();
+    for (const auto& request : requests) responses.push_back(debugger.Handle(request));
+    return responses;
 }
 
 void DevSession::Reply(const Request& request, nlohmann::json result) {

@@ -18,6 +18,14 @@
 // "error": {"code": "PXDEBUG...", "message": "...", "fix": "..."}}. What
 // happens later (the story stops, ends) is an event, {"event": "stopped",
 // ...} or {"event": "ended"}, taken with TakeEvents.
+//
+// Breakpoints and watches belong to the debugger, not to one program: set
+// before the story is loaded they wait ("pending"), and whenever the running
+// program changes (a preview's apply, a development Player's reload, which
+// attaches the same debugger to the new session) every breakpoint is bound
+// again from what the editor sent, keeping its id. When that changes what a
+// breakpoint is bound to, a {"event": "breakpoints", "breakpoints": [...]}
+// event says so.
 
 #include <nlohmann/json.hpp>
 
@@ -33,6 +41,7 @@
 namespace px {
 class RuntimeSession;
 namespace vn {
+struct Command;
 struct Expression;
 struct Program;
 }  // namespace vn
@@ -45,8 +54,19 @@ inline constexpr int kStoryDebugProtocol = 1;
 
 class StoryDebugger {
 public:
+    // A debugger for no session yet: breakpoints and watches wait for Attach.
+    StoryDebugger();
     explicit StoryDebugger(RuntimeSession& session);
     ~StoryDebugger();
+    // Debugs `session` from now on (nullptr: none, the story is gone). The
+    // previous session is left as it stands, without resuming it: it is
+    // being replaced. Breakpoints, watches and undelivered events stay.
+    void Attach(RuntimeSession* session);
+    [[nodiscard]] bool Attached() const { return m_session != nullptr; }
+    // The story was just opened at a line (replayed up to it, without asking
+    // the debugger): stops it there when a breakpoint is on that line, as if
+    // it had arrived there by playing. True when it stopped.
+    bool StopAtOpenedLine();
     StoryDebugger(const StoryDebugger&) = delete;
     StoryDebugger& operator=(const StoryDebugger&) = delete;
 
@@ -82,6 +102,9 @@ public:
 private:
     struct Breakpoint {
         int id = 0;
+        // What the editor sent, bound again to each new program.
+        nlohmann::json request;
+        bool pending = false;
         std::string file;
         int line = 0;
         int requestedLine = 0;
@@ -90,6 +113,8 @@ private:
         std::string message;
         std::string conditionText;
         std::shared_ptr<const vn::Expression> condition;
+        // Why the condition could not be read; the breakpoint never binds.
+        std::string conditionError;
     };
     struct Watch {
         std::string expression;
@@ -106,6 +131,16 @@ private:
     };
 
     bool OnCommand(int pc);
+    // The breakpoint that stops `command` with these frames (its id and the
+    // frame it is in), once per arrival; remembers what matched.
+    std::optional<std::pair<int, std::size_t>> MatchBreakpoints(const vn::Command& command,
+                                                               const std::vector<Frame>& frames);
+    [[nodiscard]] RuntimeSession& Session() const { return *m_session; }
+    // The running program changed: binds every breakpoint to it.
+    void BindIfProgramChanged();
+    void Bind(Breakpoint& breakpoint);
+    [[nodiscard]] nlohmann::json BreakpointJson(const Breakpoint& breakpoint) const;
+    [[nodiscard]] nlohmann::json BreakpointsJson() const;
     [[nodiscard]] std::vector<Frame> Stack(int operationIndex);
     void Name(std::vector<Frame>& frames);
     [[nodiscard]] int IndexOf(const std::string& operationId);
@@ -126,8 +161,13 @@ private:
     nlohmann::json Pause();
     nlohmann::json Initialize(const nlohmann::json& request);
 
-    RuntimeSession& m_session;
+    RuntimeSession* m_session = nullptr;
     std::vector<Breakpoint> m_breakpoints;
+    // The program the breakpoints are bound to, and what the editor was last
+    // told about them.
+    std::shared_ptr<const vn::Program> m_bound;
+    bool m_boundWithMap = false;
+    nlohmann::json m_announced;
     int m_nextBreakpointId = 1;
     std::vector<Watch> m_watches;
     std::optional<Stop> m_stop;

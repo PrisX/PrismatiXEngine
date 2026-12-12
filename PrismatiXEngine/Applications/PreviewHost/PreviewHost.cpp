@@ -229,7 +229,7 @@ int PreviewHost::Run() {
     }
     px::diag::Global().SetListener({});
     m_core.Stop();
-    m_storyDebugger.reset();
+    if (m_storyDebugger) m_storyDebugger->Attach(nullptr);
     m_session.reset();
     m_runtime.reset();
     return 0;

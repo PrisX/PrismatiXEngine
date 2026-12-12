@@ -237,5 +237,35 @@ int main() {
         suite.Expect(replied, "the reply carries the request's id and result", answers);
     });
 
+    suite.Run("BreakpointsFromTheStart", [&] {
+        // PRISMATIX_DEV_DEBUG: debug requests applied before there is a game,
+        // kept for the story (StoryDebuggerTests shows them binding to it).
+        const auto debugFile = std::filesystem::temp_directory_path() /
+                               ("prismatix-dev-debug-" + px::test::ProcessSuffix() + ".json");
+        const auto portFile = std::filesystem::temp_directory_path() /
+                              ("prismatix-dev-session-debug-" + px::test::ProcessSuffix() + ".json");
+        {
+            std::ofstream out(debugFile, std::ios::binary);
+            out << R"([{"command": "setBreakpoints", "breakpoints": [{"file": "Story/main.pxstory", "line": 1}]},
+                       {"command": "setWatches", "watches": ["gold"]}])";
+        }
+        const std::string debugPath = debugFile.string();
+        const std::string portPath = portFile.string();
+        SetEnvironment("PRISMATIX_DEV_SESSION", portPath.c_str());
+        SetEnvironment("PRISMATIX_DEV_SESSION_TOKEN", kToken.c_str());
+        SetEnvironment("PRISMATIX_DEV_DEBUG", debugPath.c_str());
+        const auto session = DevSession::StartFromEnvironment(true);
+        suite.Require(session != nullptr, "the session starts");
+        suite.Require(session->StoryDebuggerIfAny() != nullptr, "the debug file made a debugger");
+        const auto state = session->StoryDebugger().Handle({{"command", "state"}});
+        suite.Expect(state.value("breakpoints", 0) == 1 && state.value("watches", 0) == 1 &&
+                         state.value("vmState", "") == "notLoaded",
+                     "its breakpoint and watch wait for the story", state.dump());
+        SetEnvironment("PRISMATIX_DEV_SESSION", nullptr);
+        SetEnvironment("PRISMATIX_DEV_DEBUG", nullptr);
+        std::filesystem::remove(debugFile);
+        std::filesystem::remove(portFile);
+    });
+
     return suite.Finish();
 }

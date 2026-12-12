@@ -239,9 +239,25 @@ Preview that has the debugger says so in `preview-contract.json`
 
 The WASM Preview reads the story's source map from `Runtime/main.pxmap` in
 its file system (the build the Studio writes under `/project`), again after
-each apply; `initialize` may send one instead. Send `setBreakpoints` again
-after an apply that changed the story, and after a reload of the
-development Player (a reload starts a new debugger).
+each apply; `initialize` may send one instead.
+
+**Breakpoints belong to the debugger, not to one story.** Sent before the
+story is loaded (before the first apply, while the development Player shows
+its splash or title) they are kept and answered `pending: true`; each time
+the running story changes (an apply, a development Player's reload, a new
+project in the Preview Host) the engine binds every breakpoint again from
+what was sent, keeping its id, so the editor never sends them again. When
+binding changes what a breakpoint is bound to (pending to verified, another
+line), a `breakpoints` event lists them all. A breakpoint on the story's
+first line stops before that line shows.
+
+**Breakpoints from the start of Play.** `prismatix run --dev --debug
+<file>` takes a JSON array of `initialize`, `setBreakpoints` and
+`setWatches` requests (at most 64), checked before the game starts and
+applied by the Player before its story's first line runs; with `--reuse`
+they go with the reload (whose answer carries their responses as `debug`).
+DevSession's `reload` op takes the same array as `"debug"`. With `--at`, a
+breakpoint on the line the game opens at stops it there.
 
 ### Requests
 
@@ -252,8 +268,8 @@ revision is refused (`PXDEBUG1003`). The answer is `{"ok": true, "command":
 
 | Command | Fields | Answer |
 | --- | --- | --- |
-| `initialize` | `sourceMap?` (a source map document or text), `sourceMapPath?` | `protocol`, `sourceMap` (whether lines are known), `capabilities` |
-| `setBreakpoints` | `breakpoints`: `{file, line, condition?}` or `{sourceId, condition?}`; replaces all | `breakpoints`: `{id, verified, file, line, requestedLine?, sourceId?, condition?, message?}` |
+| `initialize` | `sourceMap?` (a source map document or text), `sourceMapPath?` | `protocol`, `sourceMap` (whether lines are known), `loaded` (whether a story is), `capabilities` (`pendingBreakpoints` among them) |
+| `setBreakpoints` | `breakpoints`: `{file, line, condition?}` or `{sourceId, condition?}`; replaces all | `breakpoints`: `{id, verified, pending?, file, line, requestedLine?, sourceId?, condition?, message?}` |
 | `pause` | | `running` (false: stopped at once, on the line on screen) |
 | `continue`, `next`, `stepIn`, `stepOut` | | `running` (false when it stopped again at once) |
 | `stackTrace` | | `frames`, `paused` |
@@ -303,6 +319,7 @@ paused only (`PXDEBUG1101`).
 {"event": "stopped", "reason": "breakpoint", "breakpoint": 1, "hiddenFrames": 1,
  "frames": [{"index": 0, "kind": "scene", "name": "start", "file": "Story/main.pxstory", "line": 21, "level": 0}],
  "watches": [{"expression": "gold", "type": "integer", "value": 5}]}
+{"event": "breakpoints", "breakpoints": [{"id": 1, "verified": true, "file": "Story/main.pxstory", "line": 19, "requestedLine": 18}]}
 {"event": "ended"}
 ```
 
@@ -316,7 +333,7 @@ watches show the new value.
 
 Errors: `PXDEBUG1001` unknown command, `1002` malformed request, `1003`
 another protocol revision, `1101` not paused, `1102` the story is not
-running, `1201` wrong type, `1202` no such variable, `1203` no call at that
+running, `1103` no story is loaded yet (breakpoints and watches can be set), `1201` wrong type, `1202` no such variable, `1203` no call at that
 level, `1301`/`1302` an expression that cannot be read or worked out.
 
 `@prisx/prismatix-authoring-sdk` has the editor's side

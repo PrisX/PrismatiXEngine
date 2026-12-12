@@ -4,7 +4,7 @@ import {existsSync} from "node:fs";
 import {mkdtemp, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {delimiter, join} from "node:path";
-import type {BuildArtifact} from "@prisx/prismatix-authoring-sdk";
+import {isStoryDebugRequest, type BuildArtifact, type StoryDebugRequest} from "@prisx/prismatix-authoring-sdk";
 import {diagnostic, extensionRecord, printDiagnostics, progress} from "../cli/diagnostics.js";
 import {invocation, machineOutput, onStop, resolvePath as resolve} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
@@ -74,6 +74,11 @@ export async function runCommand(options: Options): Promise<number> {
       throw new Error("--reuse, --reuse-only and --keep-open need --dev (or --at)");
     if (prepare && (reuse || keepOpen))
       throw new Error("--prepare does not start or reload the game; drop --reuse and --keep-open");
+    // --debug: Story debug requests the game applies before its first line.
+    const debugRequests = options.values.has("debug")
+      ? await readDebugRequests(resolve(options.values.get("debug")!)) : undefined;
+    if (debugRequests !== undefined && (!development || prepare))
+      throw new Error("--debug needs a game to start or reload: use it with --dev (or --at), without --prepare");
     // The game a previous dev run left open: a prepare must leave its
     // package alone, and --reuse reloads it.
     let session: PlaySessionClient | undefined;
@@ -180,7 +185,8 @@ export async function runCommand(options: Options): Promise<number> {
       }
       const reloadStarted = Date.now();
       const reloaded = await session.request("reload", {show: true,
-        ...(startPlan === undefined ? {} : {start: {operation: startPlan.operation, attempts: startPlan.attempts}})},
+        ...(startPlan === undefined ? {} : {start: {operation: startPlan.operation, attempts: startPlan.attempts}}),
+        ...(debugRequests === undefined ? {} : {debug: debugRequests})},
       120_000);
       if (reloaded.ok) {
         const outcome = reloaded.result as unknown as StoryStartOutcome;
@@ -223,6 +229,12 @@ export async function runCommand(options: Options): Promise<number> {
     // --at: the Player waits for the request file before leaving its boot.
     let startRequestPath: string | undefined;
     if (at !== undefined || development) scratch = await mkdtemp(join(tmpdir(), "prismatix-run-"));
+    if (debugRequests !== undefined) {
+      // The Player reads them once, as it starts (DevSession.h).
+      const debugPath = join(scratch!, "debug.json");
+      await writeFile(debugPath, JSON.stringify(debugRequests));
+      environment.PRISMATIX_DEV_DEBUG = debugPath;
+    }
     if (at !== undefined) {
       startRequestPath = join(scratch!, "start-at.json");
       environment.PRISMATIX_START_AT = startRequestPath;
@@ -329,6 +341,24 @@ export async function runCommand(options: Options): Promise<number> {
     if (sessionRecorded) await removePlaySession(sessionRoot, process.pid).catch(() => {});
     if (scratch !== undefined) await rm(scratch, {recursive: true, force: true}).catch(() => {});
   }
+}
+
+/**
+ * The --debug file: a JSON array of at most 64 Story debug requests, the
+ * kinds that make sense before the story runs (initialize, setBreakpoints,
+ * setWatches).
+ */
+async function readDebugRequests(path: string): Promise<readonly StoryDebugRequest[]> {
+  let value: unknown;
+  try { value = JSON.parse(await readFile(path, "utf8")); } catch (error) {
+    throw new Error(`--debug ${path} is not a JSON file: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const before = new Set(["initialize", "setBreakpoints", "setWatches"]);
+  if (!Array.isArray(value) || value.length > 64 || !value.every((item) => isStoryDebugRequest(item) &&
+      before.has(item.command)))
+    throw new Error(`--debug ${path} must be an array of up to 64 Story debug requests (initialize, setBreakpoints, ` +
+      "setWatches), such as [{\"command\": \"setBreakpoints\", \"breakpoints\": [{\"file\": \"Story/main.pxstory\", \"line\": 3}]}]");
+  return value as StoryDebugRequest[];
 }
 
 /** Reports where the game opened (`run.at`), or why it could not reach the line. */

@@ -3040,6 +3040,9 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
         const owner = Number(process.env.PRISMATIX_EXIT_WITH_PROCESS);
         setInterval(() => { try { process.kill(owner, 0); } catch { process.exit(0); } }, 100);
         const refuse = process.env.FAKE_REFUSE_RELOAD === "1";
+        if (process.env.PRISMATIX_DEV_DEBUG)
+          fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({pid: process.pid, op: "start-debug",
+            debug: JSON.parse(fs.readFileSync(process.env.PRISMATIX_DEV_DEBUG, "utf8"))}) + "\\n");
         const server = net.createServer((socket) => {
           let buffer = "";
           socket.setEncoding("utf8");
@@ -3050,7 +3053,8 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
               buffer = buffer.slice(index + 1);
               const answer = (body) => socket.write(JSON.stringify({id: request.id, ...body}) + "\\n");
               if (request.token !== token) { answer({ok: false, error: {code: "PXPLAYER5041", message: "token"}}); socket.destroy(); continue; }
-              fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({pid: process.pid, op: request.op, start: request.start ?? null}) + "\\n");
+              fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({pid: process.pid, op: request.op, start: request.start ?? null,
+                debug: request.debug ?? null}) + "\\n");
               if (request.op === "hello") answer({ok: true, result: {pid: process.pid}});
               else if (request.op === "reload" && refuse) answer({ok: false, error: {code: "PXPLAYER5043", message: "the resolution changed"}});
               else if (request.op === "reload") answer({ok: true, result: request.start
@@ -3096,7 +3100,7 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
     const exitOf = (child: ReturnType<typeof spawn>) => new Promise<number | null>((accept) =>
       child.exitCode !== null || child.signalCode !== null ? accept(child.exitCode) : child.once("exit", (code) => accept(code)));
     const asked = async () => (await readFile(requests, "utf8").catch(() => "")).split("\n").filter(Boolean)
-      .map((line) => JSON.parse(line) as {pid: number; op: string; start: {operation: string} | null});
+      .map((line) => JSON.parse(line) as {pid: number; op: string; start: {operation: string} | null; debug: unknown});
 
     // Nothing is open: --reuse-only starts nothing and says so.
     const none = play(["--dev", "--reuse-only"]);
@@ -3131,8 +3135,22 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
     await exitOf(resumed.owner);
     assert.deepEqual((await leftovers()).filter((name) => name !== "run"), []);
 
+    // --debug: Story debug requests, checked before anything is built.
+    const breakpoints = [{command: "setBreakpoints", breakpoints: [{file: "Story/main.pxstory", line: 1}]}];
+    const debugFile = join(tools, "debug.json");
+    await write(debugFile, JSON.stringify(breakpoints));
+    const badDebug = join(tools, "bad-debug.json");
+    await write(badDebug, JSON.stringify([{command: "continue"}]));
+    const refusedDebug = play(["--dev", "--debug", badDebug]);
+    assert.equal(refusedDebug.status, 1, refusedDebug.stderr);
+    assert.match(refusedDebug.stderr, /setBreakpoints, setWatches/u);
+    assert.equal(play(["--dev", "--prepare", "--debug", debugFile]).status, 1);
+
     // A dev run leaves its game open; the session names it, with a secret.
-    const first = await startOwner(["--keep-open"]);
+    // Its Player is given the --debug requests to apply before the story runs.
+    const first = await startOwner(["--keep-open", "--debug", debugFile]);
+    assert.deepEqual((await asked()).find((request) => request.op === "start-debug" &&
+      request.pid === first.record.playerPid)?.debug, breakpoints);
     const session = JSON.parse(await readFile(sessionPath, "utf8")) as Record<string, unknown>;
     assert.equal(session.format, "PrismatiXPlaySession");
     assert.match(String(session.token), /^[A-Za-z0-9_-]{43}$/u);
@@ -3140,7 +3158,7 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
 
     if (native !== undefined) {
       // --reuse-only reloads that game at the line, without a new Player.
-      const reused = play(["--dev", "--reuse-only", "--at", "main:1"]);
+      const reused = play(["--dev", "--reuse-only", "--at", "main:1", "--debug", debugFile]);
       assert.equal(reused.status, 0, reused.stderr);
       assert.ok(reused.records.some((record) => record.event === "run.reuse" && record.phase === "done"));
       const at = reused.records.find((record) => record.code === "PXCLI1310");
@@ -3150,6 +3168,8 @@ test("run --dev --reuse reloads the open game, --reuse-only never starts one, an
       const reload = (await asked()).find((request) => request.op === "reload");
       assert.equal(reload?.pid, first.record.playerPid);
       assert.equal(typeof reload?.start?.operation, "string");
+      // --debug goes with the reload.
+      assert.deepEqual(reload?.debug, breakpoints);
       // Without --at the game reloads at its title.
       const title = play(["--dev", "--reuse-only"]);
       assert.equal(title.status, 0, title.stderr);

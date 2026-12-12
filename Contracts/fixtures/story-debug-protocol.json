@@ -14,6 +14,7 @@
           "breakpointsByLine": true,
           "breakpointsBySourceId": true,
           "conditionalBreakpoints": true,
+          "pendingBreakpoints": true,
           "setVariable": true,
           "stepInto": [
             "command",
@@ -22,6 +23,7 @@
           "watches": true
         },
         "command": "initialize",
+        "loaded": true,
         "ok": true,
         "protocol": 1,
         "sourceMap": true

@@ -81,5 +81,10 @@ test("messages a revision does not define are refused, never guessed at", () => 
   assert.equal(parseStoryDebugMessage({ok: false, command: "next", error: {code: "E1", message: "", fix: ""}}), undefined);
   assert.equal(parseStoryDebugMessage({ok: true, command: "teleport"}), undefined);
   assert.equal(parseStoryDebugMessage("stopped"), undefined);
+  // Breakpoints bound again after a reload; pending ones wait for the story.
+  const bound = {event: "breakpoints", breakpoints: [{id: 1, verified: true, file: "Story/main.pxstory", line: 2},
+    {id: 2, verified: false, pending: true, file: "Story/main.pxstory", line: 9, message: "Waits for the story to load"}]};
+  assert.deepEqual(parseStoryDebugMessage(bound), bound);
+  assert.equal(parseStoryDebugMessage({event: "breakpoints", breakpoints: [{id: 1, verified: false}]}), undefined);
   assert.ok("error" in storyDebugExpression("gold >"));
 });

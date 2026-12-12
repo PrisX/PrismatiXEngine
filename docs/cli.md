@@ -492,6 +492,10 @@ starting a Player; it starts a new one when no game is open or the change needs 
 resolution, graphics tier, effects or native extensions, or a new Player build). --reuse-only never
 starts one: it exits with 3 instead. --keep-open: closing the window hides the game until the next
 --reuse. --prepare leaves an open game's package alone.
+--debug <file>: a JSON array of Story debug requests (setBreakpoints, setWatches; docs/studio-preview.md,
+Story debugger) the game applies before its story's first line runs, so a breakpoint on that line stops;
+with --reuse they are sent with the reload. The debugger then answers on the development session (ops
+debug and debugEvents) and keeps its breakpoints through later reloads.
 --json: stderr is NDJSON: event diagnostic, progress, run.build start/done (output, retained,
     durationMs), run.player start (pid, qa)/exit (pid, exitCode)/hidden/shown, run.reuse
     done (durationMs, timeline)/unavailable (reason) and run.at (reached, line, branchPath, timeline:
@@ -508,6 +512,7 @@ starts one: it exits with 3 instead. --keep-open: closing the window hides the g
 | `--reuse` | With --dev: reload the game a dev run left open instead of starting one |
 | `--reuse-only` | Like --reuse, but never start a game: exit 3 when none can reload |
 | `--keep-open` | With --dev: closing the window hides the game for the next --reuse |
+| `--debug <file>` | With --dev: Story debug requests (breakpoints, watches) applied before the first line runs |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
