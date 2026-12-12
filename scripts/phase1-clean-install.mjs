@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {constants, readFileSync, statSync} from "node:fs";
+import {constants, readFileSync} from "node:fs";
 import {
   access, appendFile, cp, lstat, mkdir, mkdtemp, readFile, readdir,
   realpath, rm, writeFile,
@@ -12,7 +12,7 @@ import {homedir, tmpdir} from "node:os";
 import {
   basename, delimiter, dirname, extname, isAbsolute, join, resolve,
 } from "node:path";
-import {fileURLToPath} from "node:url";
+import {fileURLToPath, pathToFileURL} from "node:url";
 import {startCandidateRegistry} from "./candidate-registry.mjs";
 import {checkPackedContents, nativePackageName, packPublicPackages, publicPackages, releasePlatforms, tarballName,
   webPlayerPackageName} from "./release-packages.mjs";
@@ -163,30 +163,28 @@ function npmInvocation() {
   return {command: process.execPath, prefix: [candidates[0]]};
 }
 
-function existsSyncSafe(path) {
-  try { return statSync(path).isFile(); } catch { return false; }
+let pnpmEntry;
+
+/**
+ * The pnpm this run uses, found the way the CLI finds it
+ * (packages/cli/src/pnpm-command.ts, built): the running pnpm under `pnpm
+ * run`, else the first on PATH, in any shape a PATH holds it (an executable,
+ * npm's or Corepack's shim, pnpm's own global bin). `directory` is the PATH
+ * entry the clean room keeps, so the CLI there finds the same pnpm.
+ */
+async function resolvePnpm() {
+  const {locatePnpm} = await import(pathToFileURL(join(repositoryRoot, "packages", "cli", "dist", "src",
+    "pnpm-command.js")).href);
+  let found = await locatePnpm();
+  if (found.directory === undefined)
+    found = found.command.length === 1 ? {...found, directory: dirname(found.command[0])} : await locatePnpm({launcher: ""});
+  pnpmEntry = {command: found.command[0], prefix: found.command.slice(1), directory: found.directory};
 }
 
-/** The pnpm an author has on PATH, run without a shell, and the directory holding it. */
+/** The pnpm an author has on PATH, run without a shell, and the directory holding it (resolvePnpm). */
 function pnpmInvocation() {
-  const windows = process.platform === "win32";
-  const pathDirectories = (process.env.PATH ?? process.env.Path ?? "").split(delimiter).filter(Boolean);
-  const directory = pathDirectories.find((candidate) => windows
-    ? existsSyncSafe(join(candidate, "pnpm.exe")) || existsSyncSafe(join(candidate, "pnpm.cmd"))
-    : existsSyncSafe(join(candidate, "pnpm")));
-  assert.ok(directory !== undefined,
-    "pnpm is not on PATH; install pnpm or run `corepack enable pnpm`, or pass --package-manager npm");
-  // Under `pnpm run`, npm_execpath is the running pnpm's JavaScript entry.
-  const launcher = process.env.npm_execpath;
-  if (launcher !== undefined && /^pnpm(\.c?js)?$/u.test(basename(launcher)) && existsSyncSafe(launcher))
-    return extname(launcher) === "" ? {command: launcher, prefix: [], directory}
-      : {command: process.execPath, prefix: [launcher], directory};
-  if (!windows) return {command: join(directory, "pnpm"), prefix: [], directory};
-  if (existsSyncSafe(join(directory, "pnpm.exe"))) return {command: join(directory, "pnpm.exe"), prefix: [], directory};
-  for (const script of [join(directory, "node_modules", "pnpm", "bin", "pnpm.cjs"),
-    join(directory, "node_modules", "corepack", "dist", "pnpm.js")])
-    if (existsSyncSafe(script)) return {command: process.execPath, prefix: [script], directory};
-  throw new Error(`Found a pnpm shim in ${directory} but not its JavaScript entry`);
+  assert.ok(pnpmEntry !== undefined, "resolvePnpm() runs before pnpm is used");
+  return pnpmEntry;
 }
 
 async function pnpm(args, options = {}) {
@@ -627,6 +625,7 @@ async function main() {
     const corepackHome = process.env.COREPACK_HOME ?? (process.platform === "win32"
       ? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "node", "corepack")
       : join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "node", "corepack"));
+    if (usePnpm) await resolvePnpm();
     if (usePnpm) log(`pnpm ${await warmPnpm(temporaryRoot, corepackHome)} ready`, pnpmInvocation().directory);
     const toolEnvironment = cleanToolEnvironment(undefined, {HOME: home, USERPROFILE: home,
       APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"),
@@ -640,10 +639,10 @@ async function main() {
     Object.assign(toolEnvironment, {npm_config_prefix: prefix, npm_config_cache: cache, npm_config_userconfig: npmrc});
     let installedPackages;
     if (usePnpm) {
-      const pnpmEntry = pnpmInvocation();
+      const usedPnpm = pnpmInvocation();
       requireSuccess(await pnpm(["add", "--global", "@prisx/prismatix-cli", "--ignore-scripts"],
         {cwd: installRoot, env: toolEnvironment, timeoutMs: 300_000}),
-      `pnpm add --global @prisx/prismatix-cli (isolated candidate registry; ${[pnpmEntry.command, ...pnpmEntry.prefix].join(" ")})`);
+      `pnpm add --global @prisx/prismatix-cli (isolated candidate registry; ${[usedPnpm.command, ...usedPnpm.prefix].join(" ")})`);
       const globalRoot = requireSuccess(await pnpm(["root", "--global"], {cwd: installRoot, env: toolEnvironment}), "pnpm root --global");
       // pnpm 10 reports the global node_modules itself; newer pnpm reports the
       // global directory whose isolated installs each have their own node_modules.

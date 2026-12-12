@@ -215,6 +215,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   edits), `validate`, `build`, `run`, `pack`, `release`, `test`, `format`,
   `ids`, `add character|scene|fonts|platform|web-player`, `eject`, `import`,
   `ui compile`, `extension`, `doctor`, `completion`, `help`, `version`.
+  `create` and `add` find pnpm in every shape a PATH holds it on Windows
+  (`pnpm.exe`, npm's or Corepack's shim, pnpm's own global bin under
+  `PNPM_HOME`), and name a shim whose target is missing.
 - Play fast: `run --dev` plays from the project folder without packing, skips
   the build when nothing changed, and `--reuse` reloads an open game in about
   70 ms; `run --at chapter2:120` opens the game at a line.

@@ -11,6 +11,7 @@ import {onStop, writeStderr, resolvePath as resolve} from "./cli/io.js";
 import {delegationDisabled} from "./cli/delegate.js";
 import {emptyStory} from "./empty-story.js";
 import {ensureLocaleFonts} from "./locale-fonts.js";
+import {locatePnpm} from "./pnpm-command.js";
 
 export interface StarterOptions {
   readonly name?: string;
@@ -101,8 +102,6 @@ async function emptyDestination(target: string): Promise<boolean> {
 }
 
 const isFile = (path: string): Promise<boolean> => lstat(path).then((info) => info.isFile(), () => false);
-/** A PATH entry may be a link (Corepack and Homebrew install pnpm as one); follow it. */
-const isFileOrLink = (path: string): Promise<boolean> => stat(path).then((info) => info.isFile(), () => false);
 
 /**
  * Finds npm's JS entry beside Node.js, so Windows needs no shell command
@@ -122,30 +121,12 @@ async function npmCommand(): Promise<string[]> {
 }
 
 /**
- * Finds pnpm without a shell: the pnpm that launched this process, else the
- * first pnpm on PATH, as a standalone executable, an npm-installed package
- * or a Corepack shim.
+ * Finds pnpm without a shell, in whatever shape an author's PATH holds it
+ * (pnpm-command.ts): the pnpm that launched this process, else the first
+ * pnpm on PATH outside `project`.
  */
 export async function pnpmCommand(project?: string): Promise<string[]> {
-  const launcher = process.env.npm_execpath;
-  if (launcher !== undefined && /^pnpm(\.c?js)?$/u.test(basename(launcher)) && await isFile(launcher))
-    return extname(launcher) === "" ? [launcher] : [process.execPath, launcher];
-  const windows = process.platform === "win32";
-  const projectReal = project === undefined ? undefined : await realpath(project).catch(() => resolve(project));
-  for (const directory of (process.env.PATH ?? process.env.Path ?? "").split(windows ? ";" : ":")) {
-    // Never a relative PATH entry (the working folder) or one inside the
-    // project, such as node_modules/.bin that a package script puts on PATH.
-    if (!directory || !isAbsolute(directory)) continue;
-    if (projectReal !== undefined && insideFolder(projectReal, await realpath(directory).catch(() => resolve(directory)))) continue;
-    if (windows && await isFile(join(directory, "pnpm.exe"))) return [join(directory, "pnpm.exe")];
-    if (!windows && await isFileOrLink(join(directory, "pnpm"))) return [join(directory, "pnpm")];
-    const shim = windows ? await isFile(join(directory, "pnpm.cmd")) : false;
-    if (!windows || !shim) continue;
-    for (const script of [join(directory, "node_modules", "pnpm", "bin", "pnpm.cjs"),
-      join(directory, "node_modules", "corepack", "dist", "pnpm.js")])
-      if (await isFile(script)) return [process.execPath, script];
-  }
-  throw new Error("pnpm was not found on PATH. Install pnpm (https://pnpm.io/installation) or enable it with `corepack enable pnpm`, then retry create, or pass --package-manager npm.");
+  return (await locatePnpm(project === undefined ? {} : {project})).command;
 }
 
 /** Whether pnpm can be found, so interactive create offers it. */
