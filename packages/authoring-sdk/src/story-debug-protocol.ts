@@ -110,6 +110,19 @@ export interface StoryDebugBreakpointsEvent {
   readonly breakpoints: readonly StoryDebugBreakpointResult[];
 }
 
+/** The answer to `state`, after `ok` and `command`. */
+export interface StoryDebugState {
+  readonly paused: boolean;
+  /** The VM's state; "notLoaded" before there is a story. */
+  readonly vmState: string;
+  /** Every breakpoint as bound now (as setBreakpoints answers): an editor that connects late draws these. */
+  readonly breakpoints: readonly StoryDebugBreakpointResult[];
+  /** How many watches are set. */
+  readonly watches: number;
+  /** The last stopped event while paused. */
+  readonly stop?: StoryDebugStoppedEvent;
+}
+
 export type StoryDebugEvent = StoryDebugStoppedEvent | StoryDebugBreakpointsEvent | {readonly event: "ended"};
 
 export interface StoryDebugError {
@@ -207,7 +220,8 @@ export function parseStoryDebugMessage(value: unknown): StoryDebugResponse | Sto
         types.has(value.type) && typeof value.scope === "string" && scopes.has(value.scope);
       case "setWatches": return Array.isArray(value.watches) && value.watches.every(isWatch);
       case "evaluate": return "value" in value && typeof value.type === "string" && types.has(value.type);
-      case "state": return typeof value.paused === "boolean" && typeof value.vmState === "string";
+      case "state": return typeof value.paused === "boolean" && typeof value.vmState === "string" &&
+        Array.isArray(value.breakpoints) && value.breakpoints.every(isBreakpointResult) && isWhole(value.watches);
       default: return false;
     }
   })();

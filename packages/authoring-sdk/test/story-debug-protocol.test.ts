@@ -86,5 +86,9 @@ test("messages a revision does not define are refused, never guessed at", () => 
     {id: 2, verified: false, pending: true, file: "Story/main.pxstory", line: 9, message: "Waits for the story to load"}]};
   assert.deepEqual(parseStoryDebugMessage(bound), bound);
   assert.equal(parseStoryDebugMessage({event: "breakpoints", breakpoints: [{id: 1, verified: false}]}), undefined);
+  // state lists the same breakpoints, so an editor that connects late draws them; a count is an older engine's.
+  const state = {ok: true, command: "state", paused: false, vmState: "notLoaded", breakpoints: bound.breakpoints, watches: 0};
+  assert.deepEqual(parseStoryDebugMessage(state), state);
+  assert.equal(parseStoryDebugMessage({...state, breakpoints: 2}), undefined);
   assert.ok("error" in storyDebugExpression("gold >"));
 });

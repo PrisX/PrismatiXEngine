@@ -973,9 +973,11 @@ Json StoryDebugger::Handle(const Json& request) {
         if (command == "initialize") return Initialize(request);
         if (command == "setBreakpoints") return SetBreakpoints(request);
         if (command == "setWatches") return SetWatches(request);
+        // Every breakpoint as it is bound now, so an editor that connects
+        // late draws them without waiting for a "breakpoints" event.
         if (command == "state" && !m_session)
             return Success(command, {{"paused", false}, {"vmState", "notLoaded"},
-                                     {"breakpoints", m_breakpoints.size()}, {"watches", m_watches.size()}});
+                                     {"breakpoints", BreakpointsJson()}, {"watches", m_watches.size()}});
         if (!m_session)
             return Failure(command, "PXDEBUG1103", "The story is not loaded yet",
                            "Breakpoints and watches can be set now; the rest works once the story runs");
@@ -1003,7 +1005,7 @@ Json StoryDebugger::Handle(const Json& request) {
         if (command == "evaluate") return Evaluate(request);
         if (command == "state") {
             Json state{{"paused", Paused()}, {"vmState", StateName(Session().VM().State())},
-                       {"breakpoints", m_breakpoints.size()}, {"watches", m_watches.size()}};
+                       {"breakpoints", BreakpointsJson()}, {"watches", m_watches.size()}};
             if (m_stop) state["stop"] = StoppedEvent();
             return Success(command, std::move(state));
         }

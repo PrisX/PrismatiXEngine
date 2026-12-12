@@ -248,8 +248,9 @@ the running story changes (an apply, a development Player's reload, a new
 project in the Preview Host) the engine binds every breakpoint again from
 what was sent, keeping its id, so the editor never sends them again. When
 binding changes what a breakpoint is bound to (pending to verified, another
-line), a `breakpoints` event lists them all. A breakpoint on the story's
-first line stops before that line shows.
+line), a `breakpoints` event lists them all. An editor that connects later
+(or missed that event) reads the same list from `state`. A breakpoint on the
+story's first line stops before that line shows.
 
 **Breakpoints from the start of Play.** `prismatix run --dev --debug
 <file>` takes a JSON array of `initialize`, `setBreakpoints` and
@@ -298,7 +299,7 @@ revision is refused (`PXDEBUG1003`). The answer is `{"ok": true, "command":
 | `setVariable` | `name`, `value`, `scope?` (`local` for a call's), `level?` | `name`, `value`, `type`, `scope` |
 | `setWatches` | `watches`: expressions; replaces all | `watches`: `{expression, value, type}` or `{expression, error}` |
 | `evaluate` | an expression | `value`, `type` |
-| `state` | | `paused`, `vmState`, `breakpoints`, `watches`, `stop?` (the last stopped event) |
+| `state` | | `paused`, `vmState` (`notLoaded` before a story), `breakpoints` (every breakpoint as `setBreakpoints` answers it: bound, or `pending` or unverified with its `message`), `watches` (how many), `stop?` (the last stopped event) |
 
 **Breakpoints** are by the Story file and line the author sees, in a scene
 or in a command's lines (in the Story or a `storyMacros` file). On a line

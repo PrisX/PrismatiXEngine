@@ -219,7 +219,9 @@ void PendingBreakpoints() {
           "breakpoints before the story are pending: " + set.dump());
     Check(debugger.Handle({{"command", "continue"}})["error"]["code"] == "PXDEBUG1103",
           "the rest waits for the story");
-    Check(debugger.Handle({{"command", "state"}})["vmState"] == "notLoaded", "state says the story is not loaded");
+    const Json waiting = debugger.Handle({{"command", "state"}});
+    Check(waiting["vmState"] == "notLoaded" && waiting["breakpoints"] == set["breakpoints"],
+          "state says the story is not loaded and lists the pending breakpoints: " + waiting.dump());
 
     Game game({}, false);
     debugger.Attach(&game.session);
@@ -230,6 +232,10 @@ void PendingBreakpoints() {
                                                   {"line", 19}, {"requestedLine", 18}} &&
               events[0]["breakpoints"][1]["verified"] == false && !events[0]["breakpoints"][1].contains("pending"),
           "loading the story binds them and says so: " + Json(events).dump());
+    // An editor that connects now reads the same from state, bound or with why not.
+    const Json late = debugger.Handle({{"command", "state"}});
+    Check(late["breakpoints"] == events[0]["breakpoints"] && late["breakpoints"][1].contains("message"),
+          "state lists each breakpoint as bound: " + late.dump());
     // Loading runs the story to its first line, where it stops.
     const Json* stop = Stopped(events);
     Check(stop && (*stop)["reason"] == "breakpoint" && (*stop)["breakpoint"] == 1 && (*stop)["frames"][0]["line"] == 19 &&
@@ -338,7 +344,10 @@ void SessionGoneFirst() {
     first.reset();
     Check(!debugger.Attached(), "the session's end detaches the debugger");
     const Json state = debugger.Handle({{"command", "state"}});
-    Check(state["vmState"] == "notLoaded" && state["breakpoints"] == 1, "and it waits for the next story: " + state.dump());
+    Check(state["vmState"] == "notLoaded" && state["breakpoints"].size() == 1 &&
+              state["breakpoints"][0].value("pending", false) && state["breakpoints"][0]["line"] == 19 &&
+              state["breakpoints"][0].contains("message"),
+          "and it waits for the next story: " + state.dump());
     Check(debugger.Handle({{"command", "continue"}})["error"]["code"] == "PXDEBUG1103", "nothing to continue");
     (void)debugger.TakeEvents();
     auto second = std::make_unique<Game>(ReadFile(PRISMATIX_STORY_DEBUG_IR_PATH), false);

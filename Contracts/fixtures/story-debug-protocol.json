@@ -696,7 +696,29 @@
         "command": "state"
       },
       "response": {
-        "breakpoints": 3,
+        "breakpoints": [
+          {
+            "file": "Story/main.pxstory",
+            "id": 1,
+            "line": 21,
+            "requestedLine": 20,
+            "verified": true
+          },
+          {
+            "condition": "gold > 100",
+            "file": "Story/main.pxstory",
+            "id": 2,
+            "line": 29,
+            "verified": true
+          },
+          {
+            "file": "Story/other.pxstory",
+            "id": 3,
+            "message": "This file has no line the running story uses",
+            "requestedLine": 1,
+            "verified": false
+          }
+        ],
         "command": "state",
         "ok": true,
         "paused": true,
@@ -779,7 +801,29 @@
         "command": "state"
       },
       "response": {
-        "breakpoints": 3,
+        "breakpoints": [
+          {
+            "file": "Story/main.pxstory",
+            "id": 1,
+            "line": 21,
+            "requestedLine": 20,
+            "verified": true
+          },
+          {
+            "condition": "gold > 100",
+            "file": "Story/main.pxstory",
+            "id": 2,
+            "line": 29,
+            "verified": true
+          },
+          {
+            "file": "Story/other.pxstory",
+            "id": 3,
+            "message": "This file has no line the running story uses",
+            "requestedLine": 1,
+            "verified": false
+          }
+        ],
         "command": "state",
         "ok": true,
         "paused": false,

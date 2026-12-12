@@ -289,8 +289,10 @@ int main() {
         suite.Require(session != nullptr, "the session starts");
         suite.Require(session->StoryDebuggerIfAny() != nullptr, "the debug file made a debugger");
         const auto state = session->StoryDebugger().Handle({{"command", "state"}});
-        suite.Expect(state.value("breakpoints", 0) == 1 && state.value("watches", 0) == 1 &&
-                         state.value("vmState", "") == "notLoaded",
+        const auto& breakpoints = state["breakpoints"];
+        suite.Expect(breakpoints.is_array() && breakpoints.size() == 1 && breakpoints[0].value("pending", false) &&
+                         breakpoints[0].value("file", "") == "Story/main.pxstory" && breakpoints[0].value("line", 0) == 1 &&
+                         state.value("watches", 0) == 1 && state.value("vmState", "") == "notLoaded",
                      "its breakpoint and watch wait for the story", state.dump());
         SetEnvironment("PRISMATIX_DEV_SESSION", nullptr);
         SetEnvironment("PRISMATIX_DEV_DEBUG", nullptr);
