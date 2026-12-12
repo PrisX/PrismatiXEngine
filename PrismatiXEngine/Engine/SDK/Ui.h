@@ -59,6 +59,15 @@ struct UiAppearance {
     std::optional<std::string> borderColor;
     std::optional<std::string> hoverBorderColor;
     std::optional<std::string> hoverTextColor;
+    // While the pointer holds a button down; while a control is disabled.
+    // Left out: pressed is the hover look a shade deeper (as at rest without
+    // one); disabled is the control's own colours at disabledOpacity.
+    std::optional<std::string> pressedBackgroundColor;
+    std::optional<std::string> pressedBorderColor;
+    std::optional<std::string> pressedTextColor;
+    std::optional<std::string> disabledBackgroundColor;
+    std::optional<std::string> disabledBorderColor;
+    std::optional<std::string> disabledTextColor;
     // The background fades from backgroundColor to gradientColor.
     std::optional<std::string> gradientColor;
     bool gradientHorizontal = false;

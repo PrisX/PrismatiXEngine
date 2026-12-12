@@ -91,6 +91,12 @@ OrderedJson Node(const UiNode& node) {
     if (box.borderColor) appearance["borderColor"] = *box.borderColor;
     if (box.hoverBorderColor) appearance["hoverBorderColor"] = *box.hoverBorderColor;
     if (box.hoverTextColor) appearance["hoverTextColor"] = *box.hoverTextColor;
+    if (box.pressedBackgroundColor) appearance["pressedBackgroundColor"] = *box.pressedBackgroundColor;
+    if (box.pressedBorderColor) appearance["pressedBorderColor"] = *box.pressedBorderColor;
+    if (box.pressedTextColor) appearance["pressedTextColor"] = *box.pressedTextColor;
+    if (box.disabledBackgroundColor) appearance["disabledBackgroundColor"] = *box.disabledBackgroundColor;
+    if (box.disabledBorderColor) appearance["disabledBorderColor"] = *box.disabledBorderColor;
+    if (box.disabledTextColor) appearance["disabledTextColor"] = *box.disabledTextColor;
     if (box.gradientColor) appearance["gradientColor"] = *box.gradientColor;
     if (box.gradientHorizontal) appearance["gradientDirection"] = "horizontal";
     if (box.shadowColor) appearance["shadowColor"] = *box.shadowColor;

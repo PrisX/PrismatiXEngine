@@ -36,11 +36,31 @@ struct BoxDecoration {
     std::optional<Color> hoverBorder;
     // Caption colour on hover, for buttons that draw text.
     std::optional<Color> hoverText;
+    // While pressed (the pointer holds it down). Unset: the hover fill a
+    // shade deeper (BoxDecoration::PressedShade), else the hover look.
+    std::optional<Color> pressedFill;
+    std::optional<Color> pressedBorder;
+    std::optional<Color> pressedText;
+    // While disabled, as authored (not dimmed again). Unset: the control's
+    // own colours at disabledOpacity.
+    std::optional<Color> disabledFill;
+    std::optional<Color> disabledBorder;
+    std::optional<Color> disabledText;
     Color shadow{0, 0, 0, 0};
     float shadowBlur = 0.0f;
     Vec2 shadowOffset{};
     // Alpha multiplier while the control is disabled.
     float disabledOpacity = 1.0f;
+
+    // The stock pressed look of a hover colour: a little denser and darker,
+    // so a light wash reads as pushed in and a solid colour as pressed.
+    [[nodiscard]] static Color PressedShade(Color hover) {
+        const auto darker = [](const std::uint8_t channel) {
+            return static_cast<std::uint8_t>((static_cast<int>(channel) * 222 + 127) / 255);
+        };
+        const int alpha = hover.a + hover.a * 4 / 5 + 4;
+        return {darker(hover.r), darker(hover.g), darker(hover.b), static_cast<std::uint8_t>(std::min(255, alpha))};
+    }
 };
 
 enum class Visibility { Visible, Hidden, Collapsed };

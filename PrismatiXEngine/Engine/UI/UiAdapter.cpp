@@ -579,24 +579,42 @@ public:
           m_text(ParseColor(appearance.textColor)),
           m_hoverText(appearance.hoverTextColor
                           ? ParseColor(*appearance.hoverTextColor) : m_text),
+          m_pressed(appearance.pressedBackgroundColor
+                        ? ParseColor(*appearance.pressedBackgroundColor)
+                        : appearance.hoverBackgroundColor ? BoxDecoration::PressedShade(m_hover) : m_background),
+          m_pressedText(appearance.pressedTextColor ? ParseColor(*appearance.pressedTextColor) : m_hoverText),
+          m_disabledBackground(appearance.disabledBackgroundColor
+                                   ? std::optional<Color>(ParseColor(*appearance.disabledBackgroundColor))
+                                   : std::nullopt),
+          m_disabledText(appearance.disabledTextColor
+                             ? std::optional<Color>(ParseColor(*appearance.disabledTextColor))
+                             : std::nullopt),
           m_disabledOpacity(appearance.disabledOpacity) {}
 
 protected:
     void DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) override {
         // With a box decoration Control::Draw has already painted the panel
-        // (including its hover state); otherwise keep the stock rounded fill.
+        // (including its hover, pressed and disabled looks); otherwise keep
+        // the stock rounded fill.
         const auto& box = GetBoxDecoration();
         const float radius = box ? box->radius : 8.0f;
+        const bool pressed = Hovered() && Pressed() && Enabled();
         if (!box) {
-            Color fill = Hovered() ? m_hover : m_background;
-            if (!Enabled()) fill.a = static_cast<std::uint8_t>(fill.a * m_disabledOpacity);
+            Color fill = pressed ? m_pressed : Hovered() ? m_hover : m_background;
+            if (!Enabled()) {
+                if (m_disabledBackground) fill = *m_disabledBackground;
+                else fill.a = static_cast<std::uint8_t>(m_background.a * m_disabledOpacity);
+            }
             renderer.DrawRoundedRect(LayoutRect(), 8.0f, fill);
         }
         if (FocusVisible() || (!box && Focused()))
             renderer.DrawRoundedBorder(LayoutRect(), 2.0f, radius, m_focus);
         const Rect textArea = CaptionArea();
-        Color textColor = Hovered() && Enabled() ? m_hoverText : m_text;
-        if (!Enabled()) textColor.a = static_cast<std::uint8_t>(textColor.a * m_disabledOpacity);
+        Color textColor = pressed ? m_pressedText : Hovered() && Enabled() ? m_hoverText : m_text;
+        if (!Enabled()) {
+            if (m_disabledText) textColor = *m_disabledText;
+            else textColor.a = static_cast<std::uint8_t>(m_text.a * m_disabledOpacity);
+        }
         const auto style = theme.Resolve(*this);
         renderer.DrawTextInRect(Text(), textArea, widgets::ControlFont(FontPath(), style.font),
                                 FontSize() > 0 ? FontSize() : style.fontSize,
@@ -611,6 +629,10 @@ private:
     Color m_focus;
     Color m_text;
     Color m_hoverText;
+    Color m_pressed;
+    Color m_pressedText;
+    std::optional<Color> m_disabledBackground;
+    std::optional<Color> m_disabledText;
     float m_disabledOpacity;
 };
 
@@ -628,6 +650,12 @@ std::optional<BoxDecoration> DecorationFor(const sdk::UiAppearance& appearance) 
     if (appearance.borderColor) box.border = ParseColor(*appearance.borderColor);
     if (appearance.hoverBorderColor) box.hoverBorder = ParseColor(*appearance.hoverBorderColor);
     if (appearance.hoverTextColor) box.hoverText = ParseColor(*appearance.hoverTextColor);
+    if (appearance.pressedBackgroundColor) box.pressedFill = ParseColor(*appearance.pressedBackgroundColor);
+    if (appearance.pressedBorderColor) box.pressedBorder = ParseColor(*appearance.pressedBorderColor);
+    if (appearance.pressedTextColor) box.pressedText = ParseColor(*appearance.pressedTextColor);
+    if (appearance.disabledBackgroundColor) box.disabledFill = ParseColor(*appearance.disabledBackgroundColor);
+    if (appearance.disabledBorderColor) box.disabledBorder = ParseColor(*appearance.disabledBorderColor);
+    if (appearance.disabledTextColor) box.disabledText = ParseColor(*appearance.disabledTextColor);
     if (appearance.shadowColor) box.shadow = ParseColor(*appearance.shadowColor);
     box.shadowBlur = appearance.shadowBlur;
     box.shadowOffset = {appearance.shadowOffsetX, appearance.shadowOffsetY};

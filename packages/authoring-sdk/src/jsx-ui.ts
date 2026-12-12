@@ -72,6 +72,17 @@ export interface UiAppearance {
   readonly borderColor?: string | null;
   readonly hoverBorderColor?: string | null;
   readonly hoverTextColor?: string | null;
+  /**
+   * While the pointer holds the button down. Left out: the hover colour a
+   * shade deeper (a Button with hoverBackgroundColor), else as at rest.
+   */
+  readonly pressedBackgroundColor?: string | null;
+  readonly pressedBorderColor?: string | null;
+  readonly pressedTextColor?: string | null;
+  /** While the control is disabled. Left out: its own colours at `disabledOpacity`. */
+  readonly disabledBackgroundColor?: string | null;
+  readonly disabledBorderColor?: string | null;
+  readonly disabledTextColor?: string | null;
   /** The background fades from `backgroundColor` to this colour. */
   readonly gradientColor?: string | null;
   readonly gradientDirection?: "vertical" | "horizontal";
@@ -87,6 +98,10 @@ export interface UiStyle extends UiAppearance {
   readonly color?: string;
   readonly token?: string | null;
   readonly hoverBackground?: string | null;
+  /** `pressedBackgroundColor` */
+  readonly pressedBackground?: string | null;
+  /** `disabledBackgroundColor` */
+  readonly disabledBackground?: string | null;
   readonly focus?: string | null;
   /** `cornerRadius` */
   readonly radius?: number;
@@ -99,7 +114,8 @@ export interface UiStyle extends UiAppearance {
 }
 
 const boxAppearanceKeys = ["cornerRadius", "borderWidth", "borderColor", "hoverBorderColor",
-  "hoverTextColor", "gradientColor", "gradientDirection", "shadowColor", "shadowBlur",
+  "hoverTextColor", "pressedBorderColor", "pressedTextColor", "disabledBorderColor", "disabledTextColor",
+  "gradientColor", "gradientDirection", "shadowColor", "shadowBlur",
   "shadowOffsetX", "shadowOffsetY"] as const;
 
 export interface UiBinding {
@@ -1437,6 +1453,10 @@ function nodeAppearance(props: UiNodeProps): UiAppearance | undefined {
       ? {} : {styleToken: style.styleToken ?? style.token}),
     ...(style?.hoverBackgroundColor === undefined && style?.hoverBackground === undefined
       ? {} : {hoverBackgroundColor: style.hoverBackgroundColor ?? style.hoverBackground}),
+    ...(style?.pressedBackgroundColor === undefined && style?.pressedBackground === undefined
+      ? {} : {pressedBackgroundColor: style.pressedBackgroundColor ?? style.pressedBackground}),
+    ...(style?.disabledBackgroundColor === undefined && style?.disabledBackground === undefined
+      ? {} : {disabledBackgroundColor: style.disabledBackgroundColor ?? style.disabledBackground}),
     ...(style?.focusColor === undefined && style?.focus === undefined
       ? {} : {focusColor: style.focusColor ?? style.focus}),
     ...(style?.disabledOpacity === undefined ? {} : {disabledOpacity: style.disabledOpacity}),

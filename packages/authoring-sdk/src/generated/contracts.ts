@@ -5738,10 +5738,28 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                 "minimum": 0,
                 "type": "number"
               },
+              "disabledBackgroundColor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "disabledBorderColor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "disabledOpacity": {
                 "maximum": 1,
                 "minimum": 0,
                 "type": "number"
+              },
+              "disabledTextColor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "focusColor": {
                 "type": [
@@ -5783,6 +5801,24 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                 "maximum": 1,
                 "minimum": 0,
                 "type": "number"
+              },
+              "pressedBackgroundColor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pressedBorderColor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pressedTextColor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "shadowBlur": {
                 "maximum": 2048,

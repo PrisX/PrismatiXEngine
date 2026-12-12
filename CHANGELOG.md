@@ -132,6 +132,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   rejects a misspelled action). Nine-slice skins, transitions, hover scaling
   and data bindings. `create --template adv` or `prismatix eject ui` gives
   editable copies of the stock screens.
+- Buttons have pressed and disabled looks (`pressedBackgroundColor`,
+  `disabledTextColor`, ...; a styled button presses a shade deeper without
+  them). A screen naming stock words an older engine lacks keeps its own text
+  (`PXUI2124`) instead of failing.
 - Stock screens in English, Traditional and Simplified Chinese and Japanese,
   following the player's language (`ui.<key>` overrides any word).
 - A Licences screen that reads the game's `Notices/`, opened from the stock

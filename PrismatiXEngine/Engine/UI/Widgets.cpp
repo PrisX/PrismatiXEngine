@@ -558,7 +558,15 @@ void Button::DrawTextContent(graphics::Renderer2D& renderer,
     const int fontSize = m_fontSize > 0 ? m_fontSize : style.fontSize;
     const Rect textArea = CaptionArea();
     Color color = Enabled() ? (m_hasTextColor ? m_textColor : style.text) : style.textDisabled;
-    if(Hovered()&&Enabled()&&GetBoxDecoration()&&GetBoxDecoration()->hoverText)color=*GetBoxDecoration()->hoverText;
+    if (const auto& box = GetBoxDecoration()) {
+        if (!Enabled()) {
+            if (box->disabledText) color = *box->disabledText;
+        } else if (Hovered() && Pressed() && (box->pressedText || box->hoverText)) {
+            color = box->pressedText ? *box->pressedText : *box->hoverText;
+        } else if (Hovered() && box->hoverText) {
+            color = *box->hoverText;
+        }
+    }
     const std::string font = widgets::ControlFont(m_fontPath, style.font);
     // A caption with inline styles (a Story choice option's [b], [i], [u],
     // [s], [color], [size]) is drawn styled, never with its tags showing.

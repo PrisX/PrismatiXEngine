@@ -71,7 +71,15 @@ panel; the engine draws it behind the control's content:
 `borderWidth`/`borderColor`, `backgroundColor`/`gradientColor`/`gradientDirection`
 and `shadowColor`/`shadowBlur`/`shadowOffsetX`/`shadowOffsetY`;
 `hoverBackgroundColor`, `hoverBorderColor` and `hoverTextColor` style the
-pointer-over state. A transparent circle with only a large `shadow` makes a
+pointer-over state; `pressedBackgroundColor`, `pressedBorderColor` and
+`pressedTextColor` the moment a button is held down (left out: the hover
+colour a shade denser and darker, so every styled button gives feedback);
+`disabledBackgroundColor`, `disabledBorderColor` and `disabledTextColor` a
+disabled control (left out: its own colours at `disabledOpacity`). In TSX,
+`pressedBackground` and `disabledBackground` are shorthands. The stock
+screens' buttons have a pressed look of their own.
+
+A transparent circle with only a large `shadow` makes a
 soft ambient glow. The stock Player screens are built this way. `Button`,
 `TextureButton`, `Text` and `RichTextLabel` take `font` for their caption.
 

@@ -370,6 +370,12 @@ UiParseResult ParseUi(const std::string_view text) {
                 !readOptionalColor("borderColor", node.appearance.borderColor) ||
                 !readOptionalColor("hoverBorderColor", node.appearance.hoverBorderColor) ||
                 !readOptionalColor("hoverTextColor", node.appearance.hoverTextColor) ||
+                !readOptionalColor("pressedBackgroundColor", node.appearance.pressedBackgroundColor) ||
+                !readOptionalColor("pressedBorderColor", node.appearance.pressedBorderColor) ||
+                !readOptionalColor("pressedTextColor", node.appearance.pressedTextColor) ||
+                !readOptionalColor("disabledBackgroundColor", node.appearance.disabledBackgroundColor) ||
+                !readOptionalColor("disabledBorderColor", node.appearance.disabledBorderColor) ||
+                !readOptionalColor("disabledTextColor", node.appearance.disabledTextColor) ||
                 !readOptionalColor("gradientColor", node.appearance.gradientColor) ||
                 !readOptionalColor("shadowColor", node.appearance.shadowColor)) appearanceValid = false;
             const auto readBoxNumber = [&](const char* key, float& output,
@@ -540,6 +546,9 @@ UiParseResult ParseUi(const std::string_view text) {
                 "appearance.disabledOpacity", "appearance.cornerRadius",
                 "appearance.borderWidth", "appearance.borderColor",
                 "appearance.hoverBorderColor", "appearance.hoverTextColor",
+                "appearance.pressedBackgroundColor", "appearance.pressedBorderColor",
+                "appearance.pressedTextColor", "appearance.disabledBackgroundColor",
+                "appearance.disabledBorderColor", "appearance.disabledTextColor",
                 "appearance.gradientColor", "appearance.gradientDirection",
                 "appearance.shadowColor", "appearance.shadowBlur",
                 "appearance.shadowOffsetX", "appearance.shadowOffsetY", "onClick",

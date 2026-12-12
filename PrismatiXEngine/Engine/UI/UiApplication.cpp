@@ -240,6 +240,12 @@ bool ApplyComponentProperty(sdk::UiNode& target, const std::string_view path, co
             path == "appearance.borderColor" ? &target.appearance.borderColor
             : path == "appearance.hoverBorderColor" ? &target.appearance.hoverBorderColor
             : path == "appearance.hoverTextColor" ? &target.appearance.hoverTextColor
+            : path == "appearance.pressedBackgroundColor" ? &target.appearance.pressedBackgroundColor
+            : path == "appearance.pressedBorderColor" ? &target.appearance.pressedBorderColor
+            : path == "appearance.pressedTextColor" ? &target.appearance.pressedTextColor
+            : path == "appearance.disabledBackgroundColor" ? &target.appearance.disabledBackgroundColor
+            : path == "appearance.disabledBorderColor" ? &target.appearance.disabledBorderColor
+            : path == "appearance.disabledTextColor" ? &target.appearance.disabledTextColor
             : path == "appearance.gradientColor" ? &target.appearance.gradientColor
             : path == "appearance.shadowColor" ? &target.appearance.shadowColor
             : nullptr;
@@ -1200,6 +1206,27 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
             BindingTarget bindingTarget{
                 property->type, node.name + "." + targetName,
                 [target, property](const Variant& value) { return property->set(*target, value); }};
+            // Words the engine supplies (stockText.*, a locale's strings.*)
+            // that this engine does not know, e.g. a newer key in a screen
+            // built for a newer engine: the control keeps its own text and
+            // the screen still shows, as an older Player or preview should.
+            const bool suppliedWords = (descriptor.path.starts_with("stockText.") ||
+                                        descriptor.path.starts_with("strings.")) &&
+                                       descriptor.formatter.empty() && property->type == VariantType::String &&
+                                       !options.viewModel->Describe(descriptor.path);
+            if (suppliedWords) {
+                diag::Emit(diag::Diagnostic{
+                    .severity = diag::Severity::Warning,
+                    .code = "PXUI2124",
+                    .category = "UI.Binding",
+                    .message = "This engine has no words for " + descriptor.path + ": " + node.name +
+                               " keeps its own text",
+                    .details = descriptor.path,
+                    .quickFix = descriptor.path.starts_with("stockText.")
+                                    ? "Update the engine (Player, preview) to the version the screen was made for."
+                                    : "Add " + descriptor.path.substr(8) + " to the locale's strings."});
+                continue;
+            }
             auto binding = Binding::Create(*options.viewModel, descriptor.path, std::move(bindingTarget), m_context.Formatters(), descriptor.formatter);
             if (!binding) return Result<UiApplicationSummary>::Failure(binding.Diagnostics());
             propertyBindings.push_back(std::move(binding.Value()));

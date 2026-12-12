@@ -33,6 +33,9 @@ constexpr char kHudMuted[] = "#FFFFFFB8";
 constexpr char kFaint[] = "#FFFFFF66";
 constexpr char kLine[] = "#FFFFFF24";
 constexpr char kHover[] = "#FFFFFF14";
+// Held down: a denser wash, the words a touch softer, as a pressed key.
+constexpr char kPressed[] = "#FFFFFF29";
+constexpr char kPressedText[] = "#FFFFFFD9";
 constexpr char kFocus[] = "#FFFFFFCC";
 
 // Stable node ids: 7<screen>000000-0000-4000-8000-<serial>.
@@ -116,6 +119,8 @@ public:
         node.appearance.hoverBackgroundColor = kHover;
         node.appearance.textColor = color;
         node.appearance.hoverTextColor = "#FFFFFFFF";
+        node.appearance.pressedBackgroundColor = kPressed;
+        node.appearance.pressedTextColor = kPressedText;
         node.appearance.focusColor = kFocus;
         node.appearance.cornerRadius = 3.0f;
         node.runtimeProperties.emplace("focusMode", std::string("All"));

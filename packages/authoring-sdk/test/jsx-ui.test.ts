@@ -249,6 +249,28 @@ test("layout, style, binding, and action shorthands lower to canonical fields", 
   assert.deepEqual(button.onClick, {id: "save.open", arguments: {}});
 });
 
+test("a Button style has pressed and disabled looks", () => {
+  const result = compileJsxUi(jsx(Scene, {
+    name: "States", width: 800, height: 600,
+    children: jsx(Control, {name: "Root", fill: true, children: jsx(Button, {
+      name: "Start", position: [24, 32], size: [180, 48],
+      style: {background: "#00000000", hoverBackground: "#FFFFFF14", pressedBackground: "#FFFFFF29",
+        pressedTextColor: "#FFFFFFD9", pressedBorderColor: "#FFFFFF66", disabledBackground: "#00000033",
+        disabledTextColor: "#FFFFFF59", disabledBorderColor: "#FFFFFF1A", radius: 3},
+      action: "game.start", children: "Start",
+    })}),
+  }), {kind: "scene"});
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  const button = result.value!.nodes[1]!;
+  assert.ok(button.appearance);
+  assert.equal(button.appearance.pressedBackgroundColor, "#FFFFFF29");
+  assert.equal(button.appearance.pressedTextColor, "#FFFFFFD9");
+  assert.equal(button.appearance.pressedBorderColor, "#FFFFFF66");
+  assert.equal(button.appearance.disabledBackgroundColor, "#00000033");
+  assert.equal(button.appearance.disabledTextColor, "#FFFFFF59");
+  assert.equal(button.appearance.disabledBorderColor, "#FFFFFF1A");
+});
+
 test("explicit free-layout sizes remain exact unless content sizing is requested", () => {
   const result = compileJsxUi(jsx(Scene, {
     name: "Exact controls", width: 1920, height: 1080,

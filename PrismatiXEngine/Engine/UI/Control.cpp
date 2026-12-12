@@ -521,22 +521,42 @@ void Control::Draw(graphics::Renderer2D& renderer, const Theme& theme) {
     if (m_box) {
         BoxDecoration box = *m_box;
         if (!m_enabled) {
+            // An authored disabled look stands as written; the rest dims.
             const auto dim = [&](Color& c) {
                 c.a = static_cast<std::uint8_t>(static_cast<float>(c.a) * box.disabledOpacity);
             };
-            dim(box.fill); dim(box.border); dim(box.shadow);
-            if (box.fillEnd) dim(*box.fillEnd);
+            dim(box.shadow);
+            if (box.disabledFill) {
+                box.fill = *box.disabledFill;
+                box.fillEnd.reset();
+            } else {
+                dim(box.fill);
+                if (box.fillEnd) dim(*box.fillEnd);
+            }
+            if (box.disabledBorder) box.border = *box.disabledBorder;
+            else dim(box.border);
         }
         const Rect area = m_layoutRect;
         if (box.shadow.a > 0)
             renderer.DrawSoftShadow({area.x + box.shadowOffset.x, area.y + box.shadowOffset.y,
                                      area.w, area.h}, box.radius, box.shadowBlur, box.shadow);
         const bool hover = m_hovered && m_enabled;
-        const Color fill = hover && box.hoverFill ? *box.hoverFill : box.fill;
-        if (box.fillEnd && !(hover && box.hoverFill))
+        // Pressed: held down with the pointer still over it.
+        const bool pressed = hover && m_pressed;
+        std::optional<Color> stateFill;
+        if (pressed)
+            stateFill = box.pressedFill ? box.pressedFill
+                        : box.hoverFill ? std::optional<Color>(BoxDecoration::PressedShade(*box.hoverFill))
+                                        : std::nullopt;
+        else if (hover)
+            stateFill = box.hoverFill;
+        const Color fill = stateFill ? *stateFill : box.fill;
+        if (box.fillEnd && !stateFill)
             renderer.DrawRoundedRectGradient(area, box.radius, fill, *box.fillEnd, box.horizontal);
         else if (fill.a > 0) renderer.DrawRoundedRect(area, box.radius, fill);
-        const Color border = hover && box.hoverBorder ? *box.hoverBorder : box.border;
+        const Color border = pressed && box.pressedBorder ? *box.pressedBorder
+                             : hover && box.hoverBorder   ? *box.hoverBorder
+                                                          : box.border;
         if (box.borderWidth > 0.0f && border.a > 0)
             renderer.DrawRoundedBorder(area, box.borderWidth, box.radius, border);
     }

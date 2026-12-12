@@ -321,8 +321,10 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
                     BoxDecoration box;
                     box.fill = {0, 0, 0, 150};
                     box.hoverFill = Color{255, 255, 255, 38};
+                    box.pressedFill = Color{255, 255, 255, 64};
                     box.radius = 4.0f;
                     box.hoverText = Color{255, 255, 255, 255};
+                    box.pressedText = Color{255, 255, 255, 222};
                     button->SetBoxDecoration(box);
                     button->SetCustomMinimumSize({0.0f, 48.0f});
                 }
