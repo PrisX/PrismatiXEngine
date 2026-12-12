@@ -353,6 +353,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   PrismatiX Studio creates by default; its pictures are the project owner's,
   released under CC0-1.0. `--placeholder-art` adds CC0 placeholder
   backgrounds and mannequins.
+- The PrismatiX names and logo are outside the MIT and CC0 licences:
+  [TRADEMARKS.md](TRADEMARKS.md) lets any game, commercial ones included,
+  show the unmodified logo or "Made with PrismatiX"; forks take another
+  name and logo.
 
 ## [0.1.0-rc.2] - 2026-12-07
 

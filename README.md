@@ -241,3 +241,6 @@ PrismatiXEngine/
 PrismatiXEngine is licensed under the [MIT License](LICENSE). Release packages
 carry the [third-party notices](THIRD_PARTY_NOTICES.md) and
 [asset provenance](ASSET_PROVENANCE.json).
+The PrismatiX names and logo are outside these licences; see
+[TRADEMARKS.md](TRADEMARKS.md) for what you may do with them (games may show
+the unmodified logo or "Made with PrismatiX", commercial ones included).
