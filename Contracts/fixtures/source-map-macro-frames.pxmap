@@ -1,0 +1,71 @@
+{
+  "format": "PrismatiXSourceMap",
+  "schemaRevision": 1,
+  "documentId": "contract.macro-frames",
+  "mappings": [
+    {
+      "operationId": "op-01f830724fae8bae",
+      "sourceId": "story-948a059bff8e4f72",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 14,
+      "startColumn": 1,
+      "endLine": 14,
+      "endColumn": 7
+    },
+    {
+      "operationId": "op-d88475ee4b69df16",
+      "sourceId": "story-b7bdedcfd053ab84/m0",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 15,
+      "startColumn": 1,
+      "endLine": 15,
+      "endColumn": 8,
+      "macroFrames": [
+        {
+          "name": "登場",
+          "sourceUri": "Story/main.pxstory",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "operationId": "op-b451f5b2c86341f2",
+      "sourceId": "story-b7bdedcfd053ab84/m1/m0",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 15,
+      "startColumn": 1,
+      "endLine": 15,
+      "endColumn": 8,
+      "macroFrames": [
+        {
+          "name": "登場",
+          "sourceUri": "Story/main.pxstory",
+          "line": 7
+        },
+        {
+          "name": "招手",
+          "sourceUri": "Story/main.pxstory",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "operationId": "op-999e29dd1476731f",
+      "sourceId": "story-44799c69f03bc17f",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 16,
+      "startColumn": 1,
+      "endLine": 16,
+      "endColumn": 4
+    },
+    {
+      "operationId": "op-530c652758fbcf7a",
+      "sourceId": "story-ffefab31150b548a",
+      "sourceUri": "Story/main.pxstory",
+      "startLine": 17,
+      "startColumn": 1,
+      "endLine": 17,
+      "endColumn": 6
+    }
+  ]
+}

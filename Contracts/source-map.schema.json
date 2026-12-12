@@ -15,7 +15,17 @@
         "sourceId":{"type":"string","minLength":1,"maxLength":512},
         "sourceUri":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"},
         "startLine":{"type":"integer","minimum":1},"startColumn":{"type":"integer","minimum":1},
-        "endLine":{"type":"integer","minimum":1},"endColumn":{"type":"integer","minimum":1}
+        "endLine":{"type":"integer","minimum":1},"endColumn":{"type":"integer","minimum":1},
+        "macroFrames":{
+          "description":"An operation of an author-defined command ([macro] call): the command bodies it runs in, outermost first, each with the line of its body in the file that defines it.",
+          "type":"array","minItems":1,"maxItems":16,"items":{
+            "type":"object","additionalProperties":false,"required":["name","sourceUri","line"],
+            "properties":{
+              "name":{"type":"string","minLength":1,"maxLength":512},
+              "sourceUri":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"},
+              "line":{"type":"integer","minimum":1}
+            }
+          }}
       }
     }}
   }

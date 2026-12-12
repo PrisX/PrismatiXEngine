@@ -237,6 +237,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1439: "[caption 三年前 · 東京], [caption 歌詞 style=subtitle at=bottom] or [caption none]",
   PXSTORY1440: "Write a time of at most 60s: duration=1s",
   PXSTORY1441: "Write a colour as #RRGGBB: color=#000000",
+  PXSTORY1442: "Select whole lines and whole blocks (an [if] with its [endif]) to save as a command",
 
   // The project build.
   PXBUILD1001: "Create the file, or fix its path in prismatix.json",

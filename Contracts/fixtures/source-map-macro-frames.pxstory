@@ -1,0 +1,17 @@
+; Author-defined commands nest: each operation's source map entry names the
+; command bodies it runs in (macroFrames). Read by the authoring SDK and the
+; engine (RuntimeIrBinaryTests, StoryDebuggerTests) from the same files.
+; 登場：角色走進來並揮手
+[macro 登場 誰:character]
+@%誰 我來了。
+[招手 who=%誰]
+[endmacro]
+
+[macro 招手 who:character]
+[act %who nod]
+[endmacro]
+
+*start
+[登場 白音]
+旁白。
+[end]

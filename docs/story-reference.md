@@ -832,7 +832,65 @@ Two commands a beginner might write:
 `Write the call as [角色登場 誰=白音 位置=center]`; an unknown character or
 file suggests the closest one. A default must fit its type (`PXSTORY1192`,
 hint `[macro greet times:number=1]`). Types are checked where the macro is
-called, so a call another macro makes is checked too.
+called, so a call another macro makes is checked too. A misspelt name
+(`[角色登塲 白音]`) is `PXSTORY1199` with `Did you mean [角色登場]?`, as for a
+built-in command.
+
+A typed macro is the Story language's one way to make a command of your
+own: there is no separate "custom command" construct. Use a
+[subroutine](#subroutines-call-with-values-and-a-result) instead when the
+lines compute a value to give back (`[call] … -> result`) or must keep their
+own local variables.
+
+#### What an editor shows for your command
+
+The `;` comment lines right above `[macro]` document it. A line that starts
+with a parameter's name and `:` (or `：`) describes that field; a name with
+`@en`, `@ja`, `@zh-CN` or `@zh-TW` labels it in that language, and `@en:`
+alone labels the command; every other line is the description:
+
+```pxstory
+; 角色登場：角色從左邊走進來，站好，播放音效
+; 誰：登場的角色
+; 誰@en: Who enters
+; 音效：登場時的聲音
+; @en: Character enters
+[macro 角色登場 誰:character 表情:text=smile 位置:position=center 音效:se=door]
+```
+
+PrismatiX Studio (and anything reading the [command schema](#command-schema-for-editors))
+then shows `[角色登場]` as a block like a built-in command's: a character
+picker labelled 登場的角色, a position picker, a sound picker with `door`
+already chosen.
+
+#### Saving lines as a command
+
+An editor can turn selected lines into a command in one step (存成自訂指令,
+save as command): the characters, stage positions and files the lines name
+become typed parameters (characters are passed at the call, the rest default
+to what the lines used), the lines become a `[macro]`, and a call that does
+exactly what they did takes their place. `extractStoryCommand` from the
+Authoring SDK does it:
+
+```ts
+import {extractStoryCommand} from "@prisx/prismatix-authoring-sdk";
+
+const {extraction, diagnostics} = extractStoryCommand(source, {
+  startLine: 12, endLine: 15, name: "登場", description: "白音走進來",
+  parameterNames: {character: "誰"},   // default names: who, where, bg, sound, music, ...
+});
+// extraction.call       "[登場 誰=白音]"
+// extraction.definition "; 白音走進來\n[macro 登場 誰:character where:position=left sound:se=door]\n…[endmacro]\n"
+// extraction.source     the Story with the call in place and the definition at its end
+```
+
+Put `extraction.definition` in a [shared macro file](#typed-parameters-your-own-commands)
+instead to let every scene call it. The selection must be whole lines and
+whole blocks (`[if]` with its `[endif]`), without labels, `[id]` or
+`[macro]`, and the name must be free; otherwise `diagnostics` says what to
+select (`PXSTORY1442`, `PXSTORY1193`, `PXSTORY1191`). As with editing the
+lines in place, the replaced lines get new save identities: a save made on
+one of them resumes nearby.
 
 Macros every scene repeats belong in shared macro files, listed in
 `prismatix.json` (author-only, like `storyAssets`):
@@ -2530,7 +2588,9 @@ are listed too with `storyCommandSchema(commands, {macros})`, where `macros`
 comes from `collectStoryMacros(document, {storyMacros})`. Each is a block
 like a built-in command: its parameters with kinds from their types
 (`character`, `position`, an asset category, `enum` for `a|b`, `boolean` for
-`flag`), positions, defaults and `required`, the comment above `[macro]` as
-its `description`, and `macro: {source, line}` saying where it is defined.
+`flag`), positions, defaults and `required`, the comment lines above
+`[macro]` as its `description` and `labels` and each field's `description`
+and `labels` ([what an editor shows](#what-an-editor-shows-for-your-command)),
+and `macro: {source, line}` saying where it is defined.
 `storyCommandCompletions` (command and argument names for completion) is
 derived from the same schema.

@@ -5,7 +5,7 @@
 // format") and mirrored by the engine (Engine/SDK/ContractBinary.h): both
 // write the same bytes for the same document.
 
-import type {RuntimeIrDocument, RuntimeIrOperation, RuntimeSourceMap, SourceMapEntry} from "./types.js";
+import type {RuntimeIrDocument, RuntimeIrOperation, RuntimeSourceMap, SourceMapEntry, SourceMapMacroFrame} from "./types.js";
 
 /** The format revision of the binary form; revision 1 is the JSON form. */
 export const runtimeBinaryFormatRevision = 2;
@@ -14,6 +14,8 @@ const sourceMapMagic = Uint8Array.of(0x89, 0x50, 0x58, 0x4d, 0x50, 0x0d, 0x0a, 0
 const maximumBytes = 64 * 1024 * 1024;
 const maximumOperations = 1_000_000;
 const maximumArguments = 1_024;
+// Macros nest at most 16 deep (story-macros.ts).
+const maximumMacroFrames = 16;
 const maximumIrString = 1024 * 1024;
 const maximumMapString = 4 * 1024;
 const maximumStrings = 16 * 1024 * 1024;
@@ -127,11 +129,18 @@ function compareCodePoints(left: string, right: string): number {
   return left.length - right.length;
 }
 
-function finish(magic: Uint8Array, table: StringTable, body: Writer): Uint8Array {
+/**
+ * Source map flag: every mapping is followed by its macro frames (a count,
+ * then name, file and line of each). Unset when no operation comes from a
+ * macro, so such a map is the same bytes as before the flag existed.
+ */
+const sourceMapMacroFramesFlag = 1;
+
+function finish(magic: Uint8Array, table: StringTable, body: Writer, flags = 0): Uint8Array {
   const head = new Writer(body.length + table.strings.length * 8 + 32);
   head.raw(magic);
   head.u32(runtimeBinaryFormatRevision);
-  head.u32(0);
+  head.u32(flags);
   head.varint(table.strings.length);
   for (const value of table.strings) head.string(value);
   head.raw(body.bytes.subarray(0, body.length));
@@ -166,6 +175,7 @@ export function encodeRuntimeIr(document: RuntimeIrDocument): Uint8Array {
 export function encodeSourceMap(map: RuntimeSourceMap): Uint8Array {
   const table = new StringTable();
   const body = new Writer(map.mappings.length * 26 + 64);
+  const frames = map.mappings.some((mapping) => (mapping.macroFrames?.length ?? 0) > 0);
   body.varint(table.index(map.documentId));
   body.varint(map.mappings.length);
   for (const mapping of map.mappings) {
@@ -176,8 +186,15 @@ export function encodeSourceMap(map: RuntimeSourceMap): Uint8Array {
     body.varint(mapping.startColumn);
     body.varint(mapping.endLine - mapping.startLine);
     body.varint(mapping.endColumn);
+    if (!frames) continue;
+    body.varint(mapping.macroFrames?.length ?? 0);
+    for (const frame of mapping.macroFrames ?? []) {
+      body.varint(table.index(frame.name));
+      body.varint(table.index(frame.sourceUri));
+      body.varint(frame.line);
+    }
   }
-  return finish(sourceMapMagic, table, body);
+  return finish(sourceMapMagic, table, body, frames ? sourceMapMacroFramesFlag : 0);
 }
 
 class Reader {
@@ -269,7 +286,7 @@ export function isBinaryRuntimeDocument(input: Uint8Array): boolean {
 }
 
 function header(bytes: Uint8Array, magic: Uint8Array, other: Uint8Array, kind: string, code: string,
-  fail: (where: string) => never): Reader {
+  fail: (where: string) => never, allowedFlags = 0): Reader & {readonly flags: number} {
   if (bytes.length > maximumBytes) throw new RuntimeBinaryError(`${code}07`, `${kind} exceeds the size limit`);
   if (!hasMagic(bytes, magic))
     throw new RuntimeBinaryError(`${code}02`, `${kind} format is not ${kind === "Runtime IR"
@@ -282,8 +299,9 @@ function header(bytes: Uint8Array, magic: Uint8Array, other: Uint8Array, kind: s
   if (revision !== runtimeBinaryFormatRevision)
     throw new RuntimeBinaryError(`${code}03`, `Unsupported ${kind} format revision ${revision}; ` +
       "this reader reads revision 1 (JSON) and revision 2 (binary)");
-  if (flags !== 0) throw new RuntimeBinaryError(`${code}31`, `Binary ${kind} sets flags that revision 2 does not define`);
-  return reader;
+  if ((flags & ~allowedFlags) !== 0)
+    throw new RuntimeBinaryError(`${code}31`, `Binary ${kind} sets flags that revision 2 does not define`);
+  return Object.assign(reader, {flags});
 }
 
 function parseJson(bytes: Uint8Array | string, kind: string, code: string): unknown {
@@ -346,7 +364,9 @@ export function decodeSourceMap(input: Uint8Array | string): RuntimeSourceMap {
   const fail = (where: string): never => {
     throw new RuntimeBinaryError("PXSDKMAP1130", `Binary source map is truncated or corrupt in ${where}`);
   };
-  const reader = header(bytes, sourceMapMagic, runtimeIrMagic, "source map", "PXSDKMAP11", fail);
+  const reader = header(bytes, sourceMapMagic, runtimeIrMagic, "source map", "PXSDKMAP11", fail,
+    sourceMapMacroFramesFlag);
+  const withFrames = (reader.flags & sourceMapMacroFramesFlag) !== 0;
   const strings = reader.strings(maximumMapString);
   const documentId = strings[reader.index(strings.length, "its document identity")]!;
   const count = reader.varint("its mapping count");
@@ -362,7 +382,13 @@ export function decodeSourceMap(input: Uint8Array | string): RuntimeSourceMap {
     const startColumn = reader.varint(where);
     const endLine = startLine + reader.varint(where);
     const endColumn = reader.varint(where);
-    mappings[index] = {operationId, sourceId, sourceUri, startLine, startColumn, endLine, endColumn};
+    const frameCount = withFrames ? reader.count(maximumMacroFrames, where) : 0;
+    const macroFrames: SourceMapMacroFrame[] = [];
+    for (let frame = 0; frame < frameCount; frame += 1)
+      macroFrames.push({name: strings[reader.index(strings.length, where)]!,
+        sourceUri: strings[reader.index(strings.length, where)]!, line: reader.varint(where)});
+    mappings[index] = {operationId, sourceId, sourceUri, startLine, startColumn, endLine, endColumn,
+      ...(macroFrames.length === 0 ? {} : {macroFrames})};
   }
   if (reader.remaining() !== 0) fail("its end (bytes after the last mapping)");
   return {format: "PrismatiXSourceMap", schemaRevision: 1, documentId, mappings};

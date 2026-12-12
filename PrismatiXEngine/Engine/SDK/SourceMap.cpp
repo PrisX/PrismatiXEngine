@@ -17,6 +17,10 @@ constexpr std::size_t kMaxSourceMapBytes = 64U * 1024U * 1024U;
 constexpr std::size_t kMaxMappings = 1'000'000U;
 constexpr std::size_t kMaxIdentityBytes = 512U;
 constexpr std::size_t kMaxSourceUriBytes = 4U * 1024U;
+// Macros nest at most 16 deep (authoring-sdk story-macros.ts).
+constexpr std::size_t kMaxMacroFrames = 16U;
+// Binary flag: every mapping is followed by its macro frames.
+constexpr std::uint32_t kMacroFramesFlag = 1U;
 
 void Add(SourceMapParseResult& result, std::string code, std::string message,
          const std::size_t mappingIndex = 0) {
@@ -33,7 +37,7 @@ bool KnownMappingField(const std::string_view key) {
     return key == "operationId" || key == "sourceId" ||
            key == "sourceUri" || key == "startLine" ||
            key == "startColumn" || key == "endLine" ||
-           key == "endColumn";
+           key == "endColumn" || key == "macroFrames";
 }
 
 bool ReadIdentity(const Json& object, const char* key, std::string& result) {
@@ -124,10 +128,11 @@ SourceMapParseResult ParseBinarySourceMap(const std::string_view data) {
                 "; this runtime reads revision 1 (JSON) and revision 2 (binary)");
         return result;
     }
-    if (flags != 0) {
+    if ((flags & ~kMacroFramesFlag) != 0) {
         Add(result, "PXSDKMAP1131", "Binary source map sets flags that revision 2 does not define");
         return result;
     }
+    const bool withFrames = (flags & kMacroFramesFlag) != 0;
     const auto corrupt = [&result](const std::string& where, const std::size_t index = 0) {
         Add(result, "PXSDKMAP1130", "Binary source map is truncated or corrupt in " + where, index);
         return std::move(result);
@@ -190,6 +195,27 @@ SourceMapParseResult ParseBinarySourceMap(const std::string_view data) {
             mapping.endLine = static_cast<std::uint32_t>(startLine + lineSpan);
             mapping.endColumn = static_cast<std::uint32_t>(endColumn);
         }
+        if (withFrames) {
+            std::uint64_t frames = 0;
+            if (!reader.Varint(frames) || frames > kMaxMacroFrames)
+                return corrupt("mapping " + std::to_string(index), index);
+            for (std::uint64_t frame = 0; frame < frames; ++frame) {
+                std::size_t name = 0, file = 0;
+                std::uint64_t line = 0;
+                if (!reader.Index(strings.size(), name) || !reader.Index(strings.size(), file) ||
+                    !reader.Varint(line))
+                    return corrupt("mapping " + std::to_string(index), index);
+                if (safeUris[file] < 0) safeUris[file] = SafeSourceUri(strings[file]) ? 1 : 0;
+                if (strings[name].empty() || strings[name].size() > kMaxIdentityBytes || safeUris[file] == 0 ||
+                    line == 0 || line > std::numeric_limits<std::uint32_t>::max()) {
+                    Add(result, "PXSDKMAP1121", "Mapping macro frames need a name, a safe file and a line", index);
+                    valid = false;
+                    continue;
+                }
+                mapping.macroFrames.push_back(
+                    {std::string(strings[name]), std::string(strings[file]), static_cast<std::uint32_t>(line)});
+            }
+        }
         FinishMapping(result, std::move(mapping), valid, index, operationIds);
     }
     if (!reader.AtEnd()) return corrupt("its end (bytes after the last mapping)");
@@ -203,6 +229,9 @@ std::string SerializeSourceMap(const SourceMapDocument& document) {
     bin::StringTable table;
     bin::Writer body;
     body.bytes.reserve(document.mappings.size() * 26 + 64);
+    const bool withFrames = std::ranges::any_of(document.mappings, [](const SourceMapMapping& mapping) {
+        return !mapping.macroFrames.empty();
+    });
     body.Varint(table.Index(document.documentId));
     body.Varint(document.mappings.size());
     for (const auto& mapping : document.mappings) {
@@ -213,9 +242,16 @@ std::string SerializeSourceMap(const SourceMapDocument& document) {
         body.Varint(mapping.startColumn);
         body.Varint(mapping.endLine - mapping.startLine);
         body.Varint(mapping.endColumn);
+        if (!withFrames) continue;
+        body.Varint(mapping.macroFrames.size());
+        for (const auto& frame : mapping.macroFrames) {
+            body.Varint(table.Index(frame.name));
+            body.Varint(table.Index(frame.sourceUri));
+            body.Varint(frame.line);
+        }
     }
     bin::Writer out;
-    out.Header(bin::kSourceMapMagic);
+    out.Header(bin::kSourceMapMagic, withFrames ? kMacroFramesFlag : 0U);
     table.Write(out);
     out.Raw(body.bytes);
     return std::move(out.bytes);
@@ -314,6 +350,28 @@ SourceMapParseResult ParseSourceMap(const std::string_view text) {
             Add(result, "PXSDKMAP1115",
                 "Mapping positions must be positive 32-bit integers", index);
             valid = false;
+        }
+        if (const auto frames = item.find("macroFrames"); frames != item.end()) {
+            const bool shaped = frames->is_array() && !frames->empty() && frames->size() <= kMaxMacroFrames &&
+                                std::ranges::all_of(*frames, [](const Json& frame) {
+                                    return frame.is_object() && frame.size() == 3;
+                                });
+            bool framesValid = shaped;
+            for (const Json& frame : shaped ? *frames : Json::array()) {
+                SourceMapMacroFrame read;
+                const auto file = frame.find("sourceUri");
+                if (!ReadIdentity(frame, "name", read.name) || file == frame.end() || !file->is_string() ||
+                    !SafeSourceUri(file->get_ref<const std::string&>()) || !ReadPosition(frame, "line", read.line)) {
+                    framesValid = false;
+                    break;
+                }
+                read.sourceUri = file->get<std::string>();
+                mapping.macroFrames.push_back(std::move(read));
+            }
+            if (!framesValid) {
+                Add(result, "PXSDKMAP1121", "Mapping macro frames need a name, a safe file and a line", index);
+                valid = false;
+            }
         }
         FinishMapping(result, std::move(mapping), valid, index, operationIds);
     }

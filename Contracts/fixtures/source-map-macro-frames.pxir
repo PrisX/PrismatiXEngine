@@ -1,0 +1,59 @@
+{
+  "format": "PrismatiXRuntimeIR",
+  "schemaRevision": 1,
+  "documentId": "contract.macro-frames",
+  "committedRevision": 1,
+  "operations": [
+    {
+      "operationId": "op-01f830724fae8bae",
+      "sourceId": "story-948a059bff8e4f72",
+      "sourceLine": 14,
+      "kind": "label",
+      "text": "*start",
+      "arguments": {
+        "target": "start"
+      }
+    },
+    {
+      "operationId": "op-d88475ee4b69df16",
+      "sourceId": "story-b7bdedcfd053ab84/m0",
+      "sourceLine": 15,
+      "kind": "dialogue",
+      "text": "我來了。",
+      "arguments": {
+        "speaker": "白音",
+        "character": "",
+        "text": "我來了。"
+      }
+    },
+    {
+      "operationId": "op-b451f5b2c86341f2",
+      "sourceId": "story-b7bdedcfd053ab84/m1/m0",
+      "sourceLine": 15,
+      "kind": "actorAction",
+      "text": "[act 白音 nod]",
+      "arguments": {
+        "character": "白音",
+        "preset": "nod"
+      }
+    },
+    {
+      "operationId": "op-999e29dd1476731f",
+      "sourceId": "story-44799c69f03bc17f",
+      "sourceLine": 16,
+      "kind": "narration",
+      "text": "旁白。",
+      "arguments": {
+        "text": "旁白。"
+      }
+    },
+    {
+      "operationId": "op-530c652758fbcf7a",
+      "sourceId": "story-ffefab31150b548a",
+      "sourceLine": 17,
+      "kind": "endStory",
+      "text": "[end]",
+      "arguments": {}
+    }
+  ]
+}

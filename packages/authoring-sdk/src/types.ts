@@ -65,6 +65,23 @@ export interface SourceMapEntry {
   readonly startColumn: number;
   readonly endLine: number;
   readonly endColumn: number;
+  /**
+   * An operation of an author-defined command (a `[macro]` call): the
+   * command bodies it runs in, outermost first. The mapping's own place is
+   * the call in the Story; each frame names the command and the line of its
+   * body this operation comes from (for a command another command calls,
+   * the line of that inner call). Debuggers step into a command with it.
+   */
+  readonly macroFrames?: readonly SourceMapMacroFrame[];
+}
+
+export interface SourceMapMacroFrame {
+  /** The command (macro) name. */
+  readonly name: string;
+  /** The file that defines it: a storyMacros file, or the Story itself. */
+  readonly sourceUri: string;
+  /** The line of its body, in that file. */
+  readonly line: number;
 }
 
 export interface RuntimeSourceMap {
@@ -102,6 +119,8 @@ export interface StoryNode {
   readonly options?: readonly StoryArgument[];
   /** Set on lines expanded from a macro: its name and where it is defined. */
   readonly macroOrigin?: string;
+  /** Lines expanded from a macro: the macro bodies they run in, outermost first (SourceMapEntry.macroFrames). */
+  readonly macroFrames?: readonly SourceMapMacroFrame[];
   /**
    * A line of a choice option's body: the `id` of the option (the innermost
    * one, for a nested choice) whose body it is in. It runs when that option

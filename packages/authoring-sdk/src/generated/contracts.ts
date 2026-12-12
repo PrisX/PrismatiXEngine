@@ -4882,6 +4882,35 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "minimum": 1,
               "type": "integer"
             },
+            "macroFrames": {
+              "description": "An operation of an author-defined command ([macro] call): the command bodies it runs in, outermost first, each with the line of its body in the file that defines it.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "line": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "name": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "sourceUri": {
+                    "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                  }
+                },
+                "required": [
+                  "name",
+                  "sourceUri",
+                  "line"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "minItems": 1,
+              "type": "array"
+            },
             "operationId": {
               "maxLength": 512,
               "minLength": 1,

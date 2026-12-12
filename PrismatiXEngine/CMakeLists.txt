@@ -1439,7 +1439,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
             "PRISMATIX_STORY_GOLDEN_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.pxir\""
             "PRISMATIX_STORY_GOLDEN_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.pxmap\""
             "PRISMATIX_STORY_GOLDEN_BINARY_IR_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.binary.pxir\""
-            "PRISMATIX_STORY_GOLDEN_BINARY_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.binary.pxmap\"")
+            "PRISMATIX_STORY_GOLDEN_BINARY_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/story-compiler-golden.binary.pxmap\""
+            "PRISMATIX_MACRO_FRAMES_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/source-map-macro-frames.pxmap\""
+            "PRISMATIX_MACRO_FRAMES_BINARY_MAP_PATH=\"${CMAKE_CURRENT_SOURCE_DIR}/../Contracts/fixtures/source-map-macro-frames.binary.pxmap\"")
 
     prismatix_suite_add_test(PrismatiXContractTests
         ID RuntimeIrRuntimeAdapter SOURCE Tests/RuntimeIrRuntimeAdapterTests.cpp

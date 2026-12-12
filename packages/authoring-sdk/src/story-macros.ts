@@ -6,7 +6,8 @@ import {isSafeResourcePath} from "./resources.js";
 import {checkStoryMacroArgument, parseStoryMacroType, storyMacroParameterTypes, storyMacroTypeExample,
   type StoryMacroArgumentChecker, type StoryMacroParameterType} from "./story-macro-types.js";
 import {isStoryVariableName, normalizeStoryName, storyNameHint, storyNameInvisibleCharacter} from "./story-names.js";
-import type {AuthoringDiagnostic, StoryArgument, StoryDocument, StoryNode} from "./types.js";
+import type {StoryLabels} from "./story-command-schema.js";
+import type {AuthoringDiagnostic, SourceMapMacroFrame, StoryArgument, StoryDocument, StoryNode} from "./types.js";
 
 /**
  * Story macros: `[macro name param other=default]` ... `[endmacro]` defines a
@@ -33,6 +34,10 @@ export interface StoryMacroParameter {
   readonly defaultValue?: string;
   /** Declared with `name:type`; an untyped parameter takes any text. */
   readonly type?: StoryMacroParameterType;
+  /** `; name: words` above [macro]: what an editor shows for the field. */
+  readonly description?: string;
+  /** `; name@en: words` above [macro]: the field's label in the Studio's languages. */
+  readonly labels?: StoryLabels;
 }
 
 export interface StoryMacroDefinition {
@@ -42,8 +47,13 @@ export interface StoryMacroDefinition {
   readonly node: StoryNode;
   /** Project macro file that defines a shared macro; absent for a local one. */
   readonly origin?: string;
-  /** The `;` comment line right above `[macro]`: the command's label in an editor. */
+  /**
+   * The `;` comment lines right above `[macro]` that are not field or
+   * language lines: the command's description in an editor.
+   */
   readonly description?: string;
+  /** `; @en: words` above [macro]: the command's label in the Studio's languages. */
+  readonly labels?: StoryLabels;
 }
 
 /** Shared macro definitions built once per build from `storyMacros` files. */
@@ -135,6 +145,63 @@ export function substituteMacroParameters(body: string, values: ReadonlyMap<stri
   });
 }
 
+/** The languages an editor's labels come in (StoryLabels). */
+const labelLanguages = ["zh-TW", "zh-CN", "ja", "en"] as const;
+type LabelLanguage = typeof labelLanguages[number];
+
+/**
+ * The comment block right above `[macro]` (consecutive `;` lines), read as
+ * the command's documentation for editors:
+ *
+ *   ; 角色登場：角色從左邊走進來，站好         description (any other line)
+ *   ; 誰：登場的角色                          a parameter's description
+ *   ; 誰@en: Who enters                       a parameter's label in a language
+ *   ; @en: Character enters                   the command's label in a language
+ *
+ * `:` or `：` after the name. Languages are the Studio's: zh-TW, zh-CN, ja, en.
+ */
+function macroDocumentation(comments: readonly string[], name: string, parameterNames: readonly string[]): {
+  readonly description?: string;
+  readonly labels?: StoryLabels;
+  readonly parameters: ReadonlyMap<string, {readonly description?: string; readonly labels?: StoryLabels}>;
+} {
+  const described: string[] = [];
+  const commandLabels: Partial<Record<LabelLanguage, string>> = {};
+  const fields = new Map<string, {description?: string; labels: Partial<Record<LabelLanguage, string>>}>();
+  const field = (parameter: string) => {
+    const existing = fields.get(parameter);
+    if (existing !== undefined) return existing;
+    const created = {labels: {}} as {description?: string; labels: Partial<Record<LabelLanguage, string>>};
+    fields.set(parameter, created);
+    return created;
+  };
+  for (const comment of comments) {
+    const line = comment.trim();
+    const match = /^([^\s:：@]*)(?:@([A-Za-z]{2}(?:-[A-Za-z]{2})?))?\s*[:：]\s*(.+)$/u.exec(line);
+    const language = match?.[2] === undefined ? undefined
+      : labelLanguages.find((candidate) => candidate.toLowerCase() === match[2]!.toLowerCase());
+    const parameter = match === null || match[1] === "" ? undefined : normalizeStoryName(match[1]!);
+    if (match !== null && match[1] === "" && language !== undefined) {
+      commandLabels[language] = match[3]!.trim();
+    } else if (match !== null && parameter !== undefined && parameterNames.includes(parameter) &&
+        (match[2] === undefined || language !== undefined)) {
+      if (language === undefined) field(parameter).description = match[3]!.trim();
+      else field(parameter).labels[language] = match[3]!.trim();
+    } else if (line.length > 0) described.push(line);
+  }
+  const complete = (labels: Partial<Record<LabelLanguage, string>>, fallback: string): StoryLabels | undefined =>
+    Object.keys(labels).length === 0 ? undefined : {...labels, "zh-TW": labels["zh-TW"] ?? fallback};
+  const parameters = new Map<string, {readonly description?: string; readonly labels?: StoryLabels}>();
+  for (const [parameter, value] of fields) {
+    const labels = complete(value.labels, value.description ?? parameter);
+    parameters.set(parameter, {...(value.description === undefined ? {} : {description: value.description}),
+      ...(labels === undefined ? {} : {labels})});
+  }
+  const labels = complete(commandLabels, name);
+  return {...(described.length === 0 ? {} : {description: described.join("\n")}),
+    ...(labels === undefined ? {} : {labels}), parameters};
+}
+
 /** Collects the `[macro]` definitions of one parsed Story or macro file. */
 function collectDefinitions(document: StoryDocument, options: {
   readonly reserved: ReadonlySet<string>;
@@ -201,11 +268,18 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
       parameters.push({name: parameter, ...(defaultValue === undefined ? {} : {defaultValue}),
         ...(type === undefined ? {} : {type})});
     }
-    // The comment right above [macro] names the command in an editor.
-    const at = document.nodes.indexOf(node);
-    const above = at > 0 ? document.nodes[at - 1] : undefined;
-    const description = above?.kind === "comment" && above.span.end.line >= node.span.start.line - 1 &&
-      typeof above.text === "string" && above.text.length > 0 ? above.text : undefined;
+    // The comment lines right above [macro] document the command in an editor.
+    const comments: string[] = [];
+    let nextLine = node.span.start.line;
+    for (let at = document.nodes.indexOf(node) - 1; at >= 0; at -= 1) {
+      const above = document.nodes[at]!;
+      if (above.kind !== "comment" || above.span.end.line < nextLine - 1 || typeof above.text !== "string") break;
+      comments.unshift(above.text);
+      nextLine = above.span.start.line;
+    }
+    const documentation = macroDocumentation(comments, name, parameters.map((parameter) => parameter.name));
+    const description = documentation.description;
+    const documented = parameters.map((parameter) => ({...parameter, ...documentation.parameters.get(parameter.name)}));
     const body = node.text ?? "";
     const parsed = options.parse(body, document.path);
     if (parsed.nodes.some((inner) => inner.kind === "label" ||
@@ -214,9 +288,10 @@ into = new Map<string, StoryMacroDefinition>()): Map<string, StoryMacroDefinitio
         `macro ${name} cannot contain labels, [id] or another [macro]; every call would repeat them`, node));
       valid = false;
     }
-    if (valid) into.set(name, {name, parameters, body, node,
+    if (valid) into.set(name, {name, parameters: documented, body, node,
       ...(options.origin === undefined ? {} : {origin: options.origin}),
-      ...(description === undefined ? {} : {description})});
+      ...(description === undefined ? {} : {description}),
+      ...(documentation.labels === undefined ? {} : {labels: documentation.labels})});
   }
   return into;
 }
@@ -376,12 +451,17 @@ export function expandStoryMacros(document: StoryDocument, options: MacroExpansi
       // A line of an option's body in the macro names its option by the new id;
       // the other lines are where the call is (in a body, that one).
       const renamed = new Map(parsed.nodes.map((inner, index) => [inner.id, `${base}/m${index}`]));
+      // The body's first line is the one after [macro].
+      const bodyFile = macro.origin ?? document.path;
       const placed = parsed.nodes.map((inner, index): StoryNode => {
         const id = `${base}/m${index}`;
         const args = atCall(inner.arguments);
         const options = atCall(inner.options);
         const choiceBody = inner.choiceBody === undefined ? node.choiceBody : renamed.get(inner.choiceBody);
+        const frame: SourceMapMacroFrame = {name: macro.name, sourceUri: bodyFile,
+          line: macro.node.span.start.line + inner.span.start.line};
         return {...inner, id, externalSourceId: id, span: node.span, macroOrigin: origin,
+          macroFrames: [...node.macroFrames ?? [], frame],
           ...(args === undefined ? {} : {arguments: args}),
           ...(options === undefined ? {} : {options}),
           ...(choiceBody === undefined ? {} : {choiceBody})};

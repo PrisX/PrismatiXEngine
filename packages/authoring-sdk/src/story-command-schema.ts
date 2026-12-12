@@ -775,6 +775,7 @@ export function macroCommandSchema(definition: StoryMacroDefinition): StoryComma
     name: definition.name,
     family: "system",
     description: definition.description ?? `[${definition.name}] (macro)`,
+    ...(definition.labels === undefined ? {} : {labels: definition.labels}),
     positionals: "fixed",
     macro: {source: definition.origin ?? definition.node.span.path ?? "", line: definition.node.span.start.line},
     parameters: definition.parameters.map((parameter, index) => ({
@@ -782,6 +783,8 @@ export function macroCommandSchema(definition: StoryMacroDefinition): StoryComma
       kind: macroKind(parameter.type),
       positional: index,
       ...(parameter.defaultValue === undefined ? {required: true} : {default: parameter.defaultValue}),
+      ...(parameter.description === undefined ? {} : {description: parameter.description}),
+      ...(parameter.labels === undefined ? {} : {labels: parameter.labels}),
     })),
   };
 }

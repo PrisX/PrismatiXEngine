@@ -59,8 +59,14 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   (`[nw]`), `[extend]` to continue the message on screen, and `[wait]`.
 - Names in any language (`*公園`, `[var 好感度=0]`), read in NFKC like
   Python and Ren'Py; invisible characters and look-alike names are caught.
-- Typed macro parameters (`name:text`, `number`, `character`, `a|b|c` ...);
-  the comment above `[macro]` is its description in editors.
+- Typed macro parameters (`name:text`, `number`, `character`, `a|b|c` ...):
+  your own commands. The comment lines above `[macro]` are its description,
+  its fields' descriptions (`; 誰：登場的角色`) and labels in the Studio's
+  languages (`; 誰@en: Who`, `; @en: Character enters`), which editors show
+  as a block with pickers. `extractStoryCommand` turns selected lines into
+  such a command and a call that does what they did; a misspelt call
+  suggests the command. Source maps say which command lines each operation
+  runs in (`macroFrames`), so debuggers step into commands.
 - Stable save identities: every executable line keeps an ID in
   `.pxids.json`, so saves survive edits, reordered options and moved blocks
   (`prismatix ids --sync`). Formatting, line endings and a BOM never change

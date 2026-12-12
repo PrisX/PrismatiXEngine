@@ -1144,6 +1144,11 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     checker: macroArgumentChecker(context),
   });
   diagnostics.push(...expansion.diagnostics);
+  // Author-defined commands, for "did you mean" on a misspelt call.
+  const macroNames = collectStoryMacros(document, {
+    ...(context.extensions === undefined ? {} : {extensions: context.extensions}),
+    ...(context.storyMacros === undefined ? {} : {storyMacros: context.storyMacros}),
+  }).map((macro) => macro.name);
   // Option bodies run after their choice's options: laid out so, with the
   // hidden labels and jumps they compile to as marker nodes.
   const choiceLayout = layoutChoiceBodies(expansion.nodes);
@@ -1418,7 +1423,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     text = node.text ?? node.raw.trim(), sourceId = claimSourceId(node)): void => {
     const operationId = `op-${stableId(`${context.documentId}:${sourceId}:${kind}`)}`;
     operations.push({operationId, sourceId, sourceLine: node.span.start.line, kind, text, arguments: args});
-    mappings.push({operationId, sourceId, sourceUri: document.path, startLine: node.span.start.line, startColumn: node.span.start.column, endLine: node.span.end.line, endColumn: node.span.end.column});
+    mappings.push({operationId, sourceId, sourceUri: document.path, startLine: node.span.start.line,
+      startColumn: node.span.start.column, endLine: node.span.end.line, endColumn: node.span.end.column,
+      ...(node.macroFrames === undefined ? {} : {macroFrames: node.macroFrames})});
   };
 
   // `{…}` in shown text: a variable's name (`{gold}`), kept as `{name}`, or
@@ -4159,7 +4166,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       default: {
         const descriptor = extensions.get(node.name);
         if (descriptor === undefined) {
-          const suggestion = closestName(node.name, [...builtinStoryCommands, ...extensions.keys()], 2);
+          const suggestion = closestName(node.name, [...builtinStoryCommands, ...extensions.keys(), ...macroNames], 2);
           diagnostics.push(withHint(error("PXSTORY1199", `Unknown Story command: ${node.name}`, node.span),
             suggestion !== undefined ? `Did you mean [${suggestion}]?`
               : "docs/story-reference.md lists every command"));

@@ -113,10 +113,10 @@ public:
         Varint(value.size());
         Raw(value);
     }
-    void Header(const std::string_view magic) {
+    void Header(const std::string_view magic, const std::uint32_t flags = 0) {
         Raw(magic);
         U32(kFormatRevision);
-        U32(0);
+        U32(flags);
     }
 };
 

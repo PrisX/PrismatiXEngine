@@ -9,6 +9,14 @@
 
 namespace px::sdk {
 
+// An operation of an author-defined command ([macro] call): one command body
+// it runs in, with the line of that body in the file that defines it.
+struct SourceMapMacroFrame {
+    std::string name;
+    std::string sourceUri;
+    std::uint32_t line = 0;
+};
+
 struct SourceMapMapping {
     std::string operationId;
     std::string sourceId;
@@ -17,6 +25,9 @@ struct SourceMapMapping {
     std::uint32_t startColumn = 0;
     std::uint32_t endLine = 0;
     std::uint32_t endColumn = 0;
+    // Outermost first; empty for an operation written in the Story itself.
+    // The mapping's own place is the command's call in the Story.
+    std::vector<SourceMapMacroFrame> macroFrames;
 };
 
 struct SourceMapDocument {

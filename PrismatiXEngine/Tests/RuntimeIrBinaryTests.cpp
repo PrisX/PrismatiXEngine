@@ -59,8 +59,13 @@ bool SameMap(const px::sdk::SourceMapDocument& left, const px::sdk::SourceMapDoc
         const auto& b = right.mappings[index];
         if (a.operationId != b.operationId || a.sourceId != b.sourceId || a.sourceUri != b.sourceUri ||
             a.startLine != b.startLine || a.startColumn != b.startColumn || a.endLine != b.endLine ||
-            a.endColumn != b.endColumn)
+            a.endColumn != b.endColumn || a.macroFrames.size() != b.macroFrames.size())
             return false;
+        for (std::size_t frame = 0; frame < a.macroFrames.size(); ++frame)
+            if (a.macroFrames[frame].name != b.macroFrames[frame].name ||
+                a.macroFrames[frame].sourceUri != b.macroFrames[frame].sourceUri ||
+                a.macroFrames[frame].line != b.macroFrames[frame].line)
+                return false;
     }
     return true;
 }
@@ -131,6 +136,31 @@ int main() {
         CHECK(SameMap(mapFromJson.document, mapFromBinary.document));
         CHECK(mapFromBinary.document.Find(mapFromJson.document.mappings.front().operationId) != nullptr);
         CHECK(SerializeSourceMap(mapFromJson.document) == binaryMap);
+    }
+
+    // Author-defined commands: the macro frames of each mapping, written by
+    // TypeScript in both forms (Contracts/fixtures/source-map-macro-frames.*).
+    {
+        const std::string jsonMap = ReadFile(PRISMATIX_MACRO_FRAMES_MAP_PATH);
+        const std::string binaryMap = ReadFile(PRISMATIX_MACRO_FRAMES_BINARY_MAP_PATH);
+        const auto fromJson = ParseSourceMap(jsonMap);
+        const auto fromBinary = ParseSourceMap(binaryMap);
+        CHECK(fromJson.Valid());
+        CHECK(fromBinary.Valid());
+        CHECK(SameMap(fromJson.document, fromBinary.document));
+        CHECK(SerializeSourceMap(fromJson.document) == binaryMap);
+        std::size_t nested = 0;
+        for (const auto& mapping : fromBinary.document.mappings)
+            if (mapping.macroFrames.size() == 2 && mapping.macroFrames[0].name == "登場" &&
+                mapping.macroFrames[1].name == "招手" && mapping.macroFrames[1].line == 11 && mapping.startLine == 15)
+                ++nested;
+        CHECK(nested == 1);
+        // A frame without its line is refused, naming the mapping.
+        std::string broken = jsonMap;
+        const auto at = broken.find("\"line\": 6");
+        CHECK(at != std::string::npos);
+        broken.replace(at, 10, "\"line\": 0");
+        CHECK(HasCode(ParseSourceMap(broken).diagnostics, "PXSDKMAP1121"));
     }
 
     // Round trip: identities of every shape, Unicode, empty and shared text.

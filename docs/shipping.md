@@ -475,12 +475,12 @@ The binary layout (all integers little-endian; `varint` is unsigned LEB128):
 | --- | --- |
 | Signature | `89 50 58 49 52 0D 0A 1A` (`\x89PXIR\r\n\x1a`; a source map: `89 50 58 4D 50 0D 0A 1A`, `\x89PXMP\r\n\x1a`) |
 | Format revision | u32, `2` |
-| Flags | u32, `0` (none are defined; any other value is refused, `PXSDKIR1031`) |
+| Flags | u32. Runtime IR: `0`. Source map: bit 0 (`1`) when mappings carry macro frames, else `0`. Any other bit is refused (`PXSDKIR1031`, `PXSDKMAP1131`) |
 | String table | varint count, then each string as a varint byte length and UTF-8 |
 | Document | `documentId` (string index); Runtime IR only: `committedRevision` (varint) |
 | Count | varint number of operations (mappings) |
 | Each operation | `kind`, identity `operationId`, identity `sourceId`, `sourceLine` (varint), `text`, varint argument count, then each argument's key and value (string indexes, keys in UTF-8 byte order) |
-| Each mapping | identity `operationId`, identity `sourceId`, `sourceUri` (string index), `startLine`, `startColumn`, `endLine - startLine`, `endColumn` (varints) |
+| Each mapping | identity `operationId`, identity `sourceId`, `sourceUri` (string index), `startLine`, `startColumn`, `endLine - startLine`, `endColumn` (varints); with flag bit 0, then a varint frame count (0-16) and each frame's `name` and `sourceUri` (string indexes) and `line` (varint) |
 
 A string index is a varint into the table. An identity is a varint
 `index * 2 + form`: form 0 is the table string itself; form 1 is the table
@@ -498,6 +498,15 @@ bytes left, every index against the table and every string's UTF-8, and
 refuse a damaged file with `PXSDKIR1030` (`PXSDKMAP1130`) before allocating
 for it. The size limits are those of the JSON form (64 MiB, 1,000,000
 operations, 1,024 arguments, 1 MiB strings).
+
+A source map mapping of an operation that comes from an author-defined
+command (a [typed macro](story-reference.md#typed-parameters-your-own-commands))
+has `macroFrames`: the command bodies it runs in, outermost first, each
+`{name, sourceUri, line}` with the line of the body in the file that defines
+it (the mapping's own place stays the call). Debuggers step into a command
+with them ([story debugger](studio-preview.md#story-debugger)). A map without
+any keeps flags `0`, the same bytes as before; `Contracts/fixtures/
+source-map-macro-frames.*` are the fixture both encoders are checked against.
 
 To measure a project's pipeline, `node scripts/make-story-bench-project.mjs
 <dir>` writes a 100k-line project, `node scripts/bench-story-pipeline.mjs
