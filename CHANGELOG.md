@@ -129,7 +129,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - Text effects on `Text` and `RichTextLabel`: shadow, gradient, faux bold
   and italic, outline up to 12 px.
 - `nameStyle` per character: the speaker name's colour, gradient, outline,
-  shadow, font and name-plate picture.
+  shadow, font and name-plate picture. A screen's `Speaker` label with
+  `keepColor` keeps its own colour (and gradient) for every speaker, for a
+  name plate that only one colour suits.
 - Each language draws in its own font: `create`, the importers and
   `prismatix add fonts` install Noto Sans TC, SC, JP or KR (variable fonts,
   OFL) first in the locale's font chain; reading text uses Regular, names

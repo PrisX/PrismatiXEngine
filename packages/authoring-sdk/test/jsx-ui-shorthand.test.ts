@@ -63,6 +63,17 @@ test("Text font and letterSpacing lower to Label runtime properties", () => {
   assert.equal("font" in label, false);
 });
 
+test("keepColor lowers to a Label and RichTextLabel runtime property, and only when given", () => {
+  const node = compiled([
+    jsx(Text, {name: "Speaker", position: [0, 0], size: [280, 42], keepColor: true}),
+    jsx(RichTextLabel, {name: "Name", position: [0, 50], size: [280, 42], keepColor: false}),
+    jsx(Text, {name: "Plain", position: [0, 100], size: [280, 42]}),
+  ]);
+  assert.equal(node("Speaker").runtimeProperties.keepColor, true);
+  assert.equal(node("Name").runtimeProperties.keepColor, false);
+  assert.equal("keepColor" in node("Plain").runtimeProperties, false);
+});
+
 test("clipping, show/hide transitions and Slider option lower to runtime properties", () => {
   const node = compiled([
     jsx(Group, {name: "Panel", fill: true, clipContent: true, linearTransition: true,

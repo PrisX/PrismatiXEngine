@@ -57,6 +57,11 @@ public:
         m_letterSpacing = std::isfinite(value) ? std::clamp(value, -64.0f, 64.0f) : 0.0f;
     }
     [[nodiscard]] float LetterSpacing() const { return m_letterSpacing; }
+    // The Player leaves this label's colour as authored: on the HUD's
+    // Speaker label a speaking character's name colour (nameColor, or
+    // nameStyle's colour and gradient) is not applied.
+    void SetKeepColor(const bool keep) { m_keepColor = keep; }
+    [[nodiscard]] bool KeepColor() const { return m_keepColor; }
     [[nodiscard]] int FontSizeToFit(std::string_view content, int requested,
                                     float width, float height) const;
     // Line to line as a multiple of the font size; 0: the font's own
@@ -142,6 +147,7 @@ private:
     int m_fontSize = 0;
     std::string m_fontPath;
     float m_letterSpacing = 0.0f;
+    bool m_keepColor = false;
     Color m_color{};
     bool m_hasColor = false;
     int m_outlineSize = 0;

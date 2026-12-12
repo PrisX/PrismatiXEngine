@@ -339,6 +339,12 @@ export interface TextProps extends Omit<UiNodeProps, "children"> {
   readonly font?: string;
   /** Extra pixels between the characters of a single-line label. */
   readonly letterSpacing?: number;
+  /**
+   * The Player never recolours this label: on the HUD's `Speaker` label, a
+   * speaking character's `nameColor` (and `nameStyle` colour or gradient) is
+   * not applied, so the name keeps the screen's colour on its name plate.
+   */
+  readonly keepColor?: boolean;
   readonly wrap?: boolean;
   /** Outline width in pixels, 0..12. */
   readonly outlineSize?: number;
@@ -1036,7 +1042,7 @@ function textEffectProperties(component: string, props: TextProps): Record<strin
 
 export function Text(props: TextProps): UiElement {
   const text = props.text ?? textualChildren(props.children);
-  const {children: _children, fontSize, font, letterSpacing, wrap, outlineSize: _outlineSize, outlineColor,
+  const {children: _children, fontSize, font, letterSpacing, keepColor, wrap, outlineSize: _outlineSize, outlineColor,
     textShadow: _textShadow, textGradient: _textGradient, bold: _bold, italic: _italic,
     horizontalAlignment, verticalAlignment, ...rest} = props;
   return node("label", "Label", {...rest, ...(text === undefined ? {} : {text}),
@@ -1044,6 +1050,7 @@ export function Text(props: TextProps): UiElement {
       ...(fontSize === undefined ? {} : {fontSize}),
       ...(font === undefined ? {} : {fontPath: font}),
       ...(letterSpacing === undefined ? {} : {letterSpacing}),
+      ...(keepColor === undefined ? {} : {keepColor}),
       ...(wrap === undefined ? {} : {wrap}),
       ...textEffectProperties("Text", props),
       ...(outlineColor === undefined ? {} : {outlineColor: {type: "color", value: outlineColor}}),
@@ -1290,7 +1297,7 @@ export function WheelBindingButton(props: WheelBindingButtonProps): UiElement {
 export function RichTextLabel(props: RichTextLabelProps): UiElement {
   const text = props.markup ?? props.text ?? textualChildren(props.children);
   const {children: _children, markup: _markup, vertical, verticalRows, lineHeight,
-    fontSize, font, letterSpacing, wrap, outlineSize: _outlineSize, outlineColor, horizontalAlignment, verticalAlignment,
+    fontSize, font, letterSpacing, keepColor, wrap, outlineSize: _outlineSize, outlineColor, horizontalAlignment, verticalAlignment,
     textShadow: _textShadow, textGradient: _textGradient, bold: _bold, italic: _italic,
     ...rest} = props;
   return node("label", "RichTextLabel", {
@@ -1301,6 +1308,7 @@ export function RichTextLabel(props: RichTextLabelProps): UiElement {
       ...(fontSize === undefined ? {} : {fontSize}),
       ...(font === undefined ? {} : {fontPath: font}),
       ...(letterSpacing === undefined ? {} : {letterSpacing}),
+      ...(keepColor === undefined ? {} : {keepColor}),
       ...(wrap === undefined ? {} : {wrap}),
       ...textEffectProperties("RichTextLabel", props),
       ...(outlineColor === undefined ? {} : {outlineColor: {type: "color", value: outlineColor}}),

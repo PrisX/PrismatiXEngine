@@ -83,7 +83,7 @@ void GalgameUI::ApplySpeakerStyle(const std::optional<SpeakerStyle>& style) {
         label.SetTextShadowOffset(base.shadowOffset);
         label.SetTextShadowBlur(base.shadowBlur);
     }
-    if (style && style->gradient) {
+    if (style && style->gradient && !label.KeepColor()) {
         label.SetTextGradientFrom(style->gradient->first);
         label.SetTextGradientTo(style->gradient->second);
         label.SetTextGradientHorizontal(style->gradientHorizontal);
@@ -186,7 +186,10 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
         }
     }
     if (m_speaker) {
-        if (p.speakerColor) m_speaker->SetColor(*p.speakerColor);
+        // A Speaker label that keeps its colour (keepColor) shows every
+        // name in the screen's own colour, e.g. on a coloured name plate.
+        const bool ownColor = m_speaker->KeepColor();
+        if (p.speakerColor && !ownColor) m_speaker->SetColor(*p.speakerColor);
         else if (m_speakerHasBaseColor) m_speaker->SetColor(m_speakerBaseColor);
         else m_speaker->ClearColor();
         ApplySpeakerStyle(p.speakerStyle);

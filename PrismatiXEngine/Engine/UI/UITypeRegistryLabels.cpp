@@ -46,6 +46,16 @@ void RegisterLabelAndButtonTypes(const AddType& add) {
             As<Label>(o)->SetLetterSpacing(static_cast<float>(v));
             return Status::Ok();
         }));
+    auto keepColor = BoolProperty(
+        "keepColor", "Theme", [](const Object& o) { return As<Label>(o)->KeepColor(); },
+        [](Object& o, bool v) {
+            As<Label>(o)->SetKeepColor(v);
+            return Status::Ok();
+        });
+    keepColor.defaultValue = Variant(false);
+    keepColor.editor.description =
+        "Keep this colour: the HUD's Speaker label does not take the speaking character's name colour";
+    label.properties.push_back(std::move(keepColor));
     label.properties.push_back(StringProperty(
         "fontPath", "Theme", [](const Object& o) { return As<Label>(o)->FontPath(); },
         [](Object& o, std::string v) {

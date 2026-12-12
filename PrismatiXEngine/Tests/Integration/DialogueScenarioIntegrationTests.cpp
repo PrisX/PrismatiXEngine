@@ -278,6 +278,40 @@ void TestSpeakerNameStyle() {
     Check(speaker->HasColor() == authoredHasColor &&
               (!authoredHasColor || speaker->GetColor() == authoredColor),
           "a speaker without nameColor gets the authored colour back");
+
+    // A screen whose Speaker label keeps its colour (keepColor): white
+    // names on a pink name plate, whoever speaks.
+    const std::string keptHud = R"({
+  "format": "PrismatiXUIScene", "schemaRevision": 1, "id": "50000000-0000-4000-8000-0000000000c1",
+  "revision": 1, "name": "Kept speaker colour", "width": 1280, "height": 720,
+  "rootId": "52000000-0000-4000-8000-0000000000c1",
+  "nodes": [
+    {"id":"52000000-0000-4000-8000-0000000000c1","parentId":null,"order":0,"kind":"group","runtimeType":"Container","name":"HUDRoot","visible":true,"locked":false,
+     "layout":{"mode":"free","x":0,"y":0,"width":1280,"height":720,"anchorX":0,"anchorY":0,"anchorRight":1,"anchorBottom":1,"pivotX":0,"pivotY":0,"margin":0,"alignment":"fill","sizeRule":"fill"},
+     "runtimeProperties":{},"bindings":{},"accessibilityLabel":"HUD","accessibilityRole":"window","accessibilityFocusOrder":0},
+    {"id":"52000000-0000-4000-8000-0000000000c2","parentId":"52000000-0000-4000-8000-0000000000c1","order":0,"kind":"label","runtimeType":"Label","name":"Speaker","visible":true,"locked":false,
+     "layout":{"mode":"free","x":90,"y":478,"width":280,"height":42,"anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},
+     "text":"","appearance":{"textColor":"#FAFAFAFF"},"runtimeProperties":{"fontSize":24,"keepColor":true},"bindings":{},"accessibilityLabel":"Speaker","accessibilityRole":"heading","accessibilityFocusOrder":1},
+    {"id":"52000000-0000-4000-8000-0000000000c3","parentId":"52000000-0000-4000-8000-0000000000c1","order":1,"kind":"label","runtimeType":"RichTextLabel","name":"Dialogue","visible":true,"locked":false,
+     "layout":{"mode":"free","x":70,"y":510,"width":1140,"height":160,"anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},
+     "text":"","runtimeProperties":{"markup":"","fontSize":30,"wrap":true},"bindings":{},"accessibilityLabel":"Dialogue","accessibilityRole":"text","accessibilityFocusOrder":2}
+  ],
+  "theme": [], "behaviorGraph":{"nodes":[],"links":[],"groups":[]}, "behaviorTriggers":[], "visualStateGroups":[]
+})";
+    px::ui::GalgameUI keptUi;
+    const px::Status registered = keptUi.RegisterTemplate(px::ui::GalgameUI::Screen::HUD, keptHud, "kept.pxui");
+    Check(registered.IsOk(), "a HUD whose Speaker keeps its colour registers");
+    Check(keptUi.ShowHUD(plain), "the HUD shows");
+    auto* kept = dynamic_cast<px::ui::Label*>(findByName(findByName, keptUi.Root(), "Speaker"));
+    Check(kept != nullptr && kept->KeepColor(), "keepColor reaches the Speaker label");
+    if (!kept) return;
+    const px::Color white{0xFA, 0xFA, 0xFA, 0xFF};
+    Check(keptUi.RefreshHUD(colourOnly), "the HUD refreshes for a nameColor speaker");
+    Check(kept->GetColor() == white, "keepColor: the character's nameColor does not replace the label's colour");
+    Check(keptUi.RefreshHUD(styled), "the HUD refreshes for a styled speaker");
+    Check(kept->GetColor() == white && kept->TextGradientFrom().a == 0 && kept->OutlineSize() == 3 &&
+              kept->FontPath() == "Content/Fonts/Name.ttf",
+          "keepColor: nameStyle's colour and gradient are not applied; its outline and font still are");
 }
 
 void TestCommandSchemaAndScenarioRoundTrip() {

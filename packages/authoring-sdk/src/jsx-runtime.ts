@@ -121,6 +121,7 @@ const typedRuntimeProperties: Readonly<Record<string, string>> = {
   wrap: "wrap",
   font: "font=",
   letterSpacing: "letterSpacing=",
+  keepColor: "keepColor",
   outlineSize: "outlineSize=",
   outlineColor: "outlineColor=",
   textShadowColor: "textShadow={{color}}",
@@ -138,7 +139,7 @@ const statePaths = ["normalPath", "hoverPath", "pressedPath", "disabledPath"] as
 
 // Text styling props exist only on these components.
 const textComponents = new Set(["Text", "RichTextLabel", "Button", "TextureButton"]);
-const textProperties = new Set(["fontSize", "wrap", "font", "letterSpacing", "outlineSize", "outlineColor",
+const textProperties = new Set(["fontSize", "wrap", "font", "letterSpacing", "keepColor", "outlineSize", "outlineColor",
   "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textShadowBlur", "textGradientFrom",
   "textGradientTo", "textGradientDirection", "fauxBold", "fauxItalic"]);
 

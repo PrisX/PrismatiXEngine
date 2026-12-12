@@ -351,6 +351,17 @@ bound to the path, and hide the default plate art meanwhile:
   visibleWhen="dialogue.hasSpeakerPlate" position={[150, 770]} size={[360, 64]} />
 ```
 
+A name plate with a strong colour of its own (a pink plate with white
+names, say) may not suit every character's name colour. Give the `Speaker`
+label `keepColor` and it keeps the screen's colour for every speaker: the
+character's `nameColor`, and the colour and gradient of its `nameStyle`, are
+not applied (its outline, shadow, font and plate still are):
+
+```tsx
+<Text name="Speaker" keepColor style={{color: "#FFFFFF"}}
+  position={[170, 772]} size={[320, 60]} fontSize={30} />
+```
+
 ### Where choices appear
 
 The HUD's `ItemsPlaced` over `dialogue.choices` decides where choice bars go:
