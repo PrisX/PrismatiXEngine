@@ -172,6 +172,16 @@ public:
     [[nodiscard]] const std::string& FontPath() const { return m_fontPath; }
     [[nodiscard]] Color GetTextColor() const { return m_textColor; }
     [[nodiscard]] bool HasTextColor() const { return m_hasTextColor; }
+    // A disabled button's caption, one rule for every button (stock, TSX,
+    // editor-made, runtimeType): its disabled text colour as authored (here or
+    // on its panel); else its own text colour at its disabled opacity; a
+    // button whose text colour comes from the theme takes the theme's
+    // disabled text colour.
+    void SetDisabledTextColor(std::optional<Color> value) { m_disabledTextColor = value; }
+    [[nodiscard]] const std::optional<Color>& DisabledTextColor() const { return m_disabledTextColor; }
+    void SetDisabledOpacity(float value) { m_disabledOpacity = std::clamp(value, 0.0f, 1.0f); }
+    [[nodiscard]] float DisabledOpacity() const { return m_disabledOpacity; }
+    [[nodiscard]] Color DisabledCaptionColor(Color themeDisabled) const;
     void SetOnActivated(Activated value) { m_activated = std::move(value); }
     // Authored onClick action id, kept so hosts can choose default feedback
     // (for example a cancel sound) without parsing the UI document again.
@@ -289,6 +299,9 @@ private:
     std::string m_fontPath;
     Color m_textColor{};
     bool m_hasTextColor = false;
+    std::optional<Color> m_disabledTextColor;
+    // The authoring default (UiAppearance::disabledOpacity).
+    float m_disabledOpacity = 0.5f;
     ActionInvocation m_action;
     Activated m_activated;
     std::string m_activationActionId;

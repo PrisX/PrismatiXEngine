@@ -586,10 +586,15 @@ public:
           m_disabledBackground(appearance.disabledBackgroundColor
                                    ? std::optional<Color>(ParseColor(*appearance.disabledBackgroundColor))
                                    : std::nullopt),
-          m_disabledText(appearance.disabledTextColor
-                             ? std::optional<Color>(ParseColor(*appearance.disabledTextColor))
-                             : std::nullopt),
-          m_disabledOpacity(appearance.disabledOpacity) {}
+          m_disabledOpacity(appearance.disabledOpacity) {
+        // The caption's colours live on the Button, so a disabled caption
+        // follows Button::DisabledCaptionColor like every other button.
+        SetTextColor(m_text);
+        SetDisabledTextColor(appearance.disabledTextColor
+                                 ? std::optional<Color>(ParseColor(*appearance.disabledTextColor))
+                                 : std::nullopt);
+        SetDisabledOpacity(appearance.disabledOpacity);
+    }
 
 protected:
     void DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) override {
@@ -610,12 +615,11 @@ protected:
         if (FocusVisible() || (!box && Focused()))
             renderer.DrawRoundedBorder(LayoutRect(), 2.0f, radius, m_focus);
         const Rect textArea = CaptionArea();
-        Color textColor = pressed ? m_pressedText : Hovered() && Enabled() ? m_hoverText : m_text;
-        if (!Enabled()) {
-            if (m_disabledText) textColor = *m_disabledText;
-            else textColor.a = static_cast<std::uint8_t>(m_text.a * m_disabledOpacity);
-        }
         const auto style = theme.Resolve(*this);
+        const Color textColor = !Enabled() ? DisabledCaptionColor(style.textDisabled)
+                                : pressed  ? m_pressedText
+                                : Hovered() ? m_hoverText
+                                            : m_text;
         renderer.DrawTextInRect(Text(), textArea, widgets::ControlFont(FontPath(), style.font),
                                 FontSize() > 0 ? FontSize() : style.fontSize,
                                 textColor,
@@ -632,7 +636,6 @@ private:
     Color m_pressed;
     Color m_pressedText;
     std::optional<Color> m_disabledBackground;
-    std::optional<Color> m_disabledText;
     float m_disabledOpacity;
 };
 
@@ -774,8 +777,13 @@ std::unique_ptr<Control> CreateControl(
     // TextureButton silently fall back to the theme text colour.
     if (auto* label = dynamic_cast<Label*>(control.get()))
         label->SetColor(ParseColor(node.appearance.textColor));
-    if (auto* button = dynamic_cast<Button*>(control.get()))
+    if (auto* button = dynamic_cast<Button*>(control.get())) {
         button->SetTextColor(ParseColor(node.appearance.textColor));
+        button->SetDisabledTextColor(node.appearance.disabledTextColor
+                                         ? std::optional<Color>(ParseColor(*node.appearance.disabledTextColor))
+                                         : std::nullopt);
+        button->SetDisabledOpacity(node.appearance.disabledOpacity);
+    }
     // A text field draws its text, placeholder and caret in the authored
     // colour, and its focus ring in the focus colour.
     if (auto* line = dynamic_cast<LineEdit*>(control.get())) {

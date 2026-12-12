@@ -138,7 +138,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   editable copies of the stock screens.
 - Buttons have pressed and disabled looks (`pressedBackgroundColor`,
   `disabledTextColor`, ...; a styled button presses a shade deeper without
-  them). A screen naming stock words an older engine lacks keeps its own text
+  them; a disabled caption without `disabledTextColor` is its own colour at
+  `disabledOpacity`, the same in every drawing path). A screen naming stock words an older engine lacks keeps its own text
   (`PXUI2124`) instead of failing.
 - Stock screens in English, Traditional and Simplified Chinese and Japanese,
   following the player's language (`ui.<key>` overrides any word).

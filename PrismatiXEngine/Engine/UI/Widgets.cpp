@@ -551,17 +551,24 @@ void Button::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     DrawTextContent(renderer, theme);
 }
 
+Color Button::DisabledCaptionColor(const Color themeDisabled) const {
+    if (m_disabledTextColor) return *m_disabledTextColor;
+    if (const auto& box = GetBoxDecoration(); box && box->disabledText) return *box->disabledText;
+    if (!m_hasTextColor) return themeDisabled;
+    Color color = m_textColor;
+    color.a = static_cast<std::uint8_t>(static_cast<float>(color.a) * m_disabledOpacity);
+    return color;
+}
+
 void Button::DrawTextContent(graphics::Renderer2D& renderer,
                              const Theme& theme) const {
     if (m_text.empty()) return;
     const auto& style = theme.Resolve(*this);
     const int fontSize = m_fontSize > 0 ? m_fontSize : style.fontSize;
     const Rect textArea = CaptionArea();
-    Color color = Enabled() ? (m_hasTextColor ? m_textColor : style.text) : style.textDisabled;
-    if (const auto& box = GetBoxDecoration()) {
-        if (!Enabled()) {
-            if (box->disabledText) color = *box->disabledText;
-        } else if (Hovered() && Pressed() && (box->pressedText || box->hoverText)) {
+    Color color = Enabled() ? (m_hasTextColor ? m_textColor : style.text) : DisabledCaptionColor(style.textDisabled);
+    if (const auto& box = GetBoxDecoration(); box && Enabled()) {
+        if (Hovered() && Pressed() && (box->pressedText || box->hoverText)) {
             color = box->pressedText ? *box->pressedText : *box->hoverText;
         } else if (Hovered() && box->hoverText) {
             color = *box->hoverText;

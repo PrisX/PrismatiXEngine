@@ -75,7 +75,11 @@ pointer-over state; `pressedBackgroundColor`, `pressedBorderColor` and
 `pressedTextColor` the moment a button is held down (left out: the hover
 colour a shade denser and darker, so every styled button gives feedback);
 `disabledBackgroundColor`, `disabledBorderColor` and `disabledTextColor` a
-disabled control (left out: its own colours at `disabledOpacity`). In TSX,
+disabled control (left out: its own colours at `disabledOpacity`, default
+0.5). A disabled button's caption follows that one rule on every path, stock
+or authored: `disabledTextColor` if set, else its own `textColor` at
+`disabledOpacity`; only a button with no text colour of its own (a stock
+button drawn by the theme) takes the theme's disabled text colour. In TSX,
 `pressedBackground` and `disabledBackground` are shorthands. The stock
 screens' buttons have a pressed look of their own.
 

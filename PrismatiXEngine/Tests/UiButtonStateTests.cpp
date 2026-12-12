@@ -1,6 +1,7 @@
 // Plain Button pressed and disabled looks (appearance pressed*/disabled*
 // colours, read, written and handed to the control's panel; the stock pressed
-// shade) and screens that bind engine words this engine lacks.
+// shade; the one rule for a disabled caption) and screens that bind engine
+// words this engine lacks.
 #include <algorithm>
 #include <string_view>
 #include <cstdlib>
@@ -114,6 +115,15 @@ void TestButtonStatesAndUnknownWords() {
     Check(shade.a > 20 && shade.a < 60 && shade.r < 255, "a light hover wash presses a little denser");
     const auto solid = px::ui::BoxDecoration::PressedShade({200, 100, 50, 255});
     Check(solid.a == 255 && solid.r < 200 && solid.g < 100, "a solid hover colour presses darker");
+    // A disabled caption: one rule for authored and code-built buttons.
+    const px::Color themeDisabled{140, 145, 158, 255};
+    styledButton->SetEnabled(false);
+    const auto styledDisabled = styledButton->DisabledCaptionColor(themeDisabled);
+    Check(styledDisabled.r == 0xFF && styledDisabled.a == 0x66, "an authored disabled text colour stands as written");
+    derivedButton->SetEnabled(false);
+    const auto derivedDisabled = derivedButton->DisabledCaptionColor(themeDisabled);
+    Check(derivedDisabled.r == 0xFF && derivedDisabled.g == 0xFF && derivedDisabled.a == 127,
+          "an authored button without one dims its own text colour by disabledOpacity (0.5)");
     auto* futureButton = find("13000000-0000-4000-8000-000000000005");
     Check(futureButton && futureButton->Text() == "Start", "an unknown stockText key keeps the button's own text");
     auto* missingButton = find("13000000-0000-4000-8000-000000000006");
@@ -135,10 +145,38 @@ void TestButtonStatesAndUnknownWords() {
 }
 
 
+// The same rule for buttons built in code (the stock screens, runtimeType).
+void TestDisabledCaptionRule() {
+    const px::Color themeDisabled{140, 145, 158, 255};
+    px::ui::Button themed("Themed");
+    themed.SetEnabled(false);
+    const auto fromTheme = themed.DisabledCaptionColor(themeDisabled);
+    Check(fromTheme.r == 140 && fromTheme.a == 255,
+          "a button whose text colour comes from the theme takes the theme's disabled colour");
+
+    px::ui::Button own("Own");
+    own.SetTextColor({255, 200, 0, 255});
+    own.SetEnabled(false);
+    const auto dimmed = own.DisabledCaptionColor(themeDisabled);
+    Check(dimmed.r == 255 && dimmed.g == 200 && dimmed.a == 127,
+          "a button's own text colour dims by the default disabledOpacity, not to the theme's grey");
+    own.SetDisabledOpacity(0.25f);
+    Check(own.DisabledCaptionColor(themeDisabled).a == 63, "disabledOpacity sets how far it dims");
+    px::ui::BoxDecoration panel;
+    panel.disabledText = px::Color{10, 20, 30, 200};
+    own.SetBoxDecoration(panel);
+    const auto fromPanel = own.DisabledCaptionColor(themeDisabled);
+    Check(fromPanel.r == 10 && fromPanel.a == 200, "a panel's disabled text colour stands as written");
+    own.SetDisabledTextColor(px::Color{1, 2, 3, 4});
+    const auto authored = own.DisabledCaptionColor(themeDisabled);
+    Check(authored.r == 1 && authored.a == 4, "the button's own disabled text colour stands as written");
+}
+
 }  // namespace
 
 int main() {
     TestButtonStatesAndUnknownWords();
+    TestDisabledCaptionRule();
     std::cout << "Button states and unknown engine words passed\n";
     return 0;
 }
