@@ -620,6 +620,8 @@ export interface RichTextLabelProps extends TextProps {
   readonly markup?: string;
   readonly vertical?: boolean;
   readonly verticalRows?: number;
+  /** Line to line as a multiple of the font size (1.5 reads well in CJK and Latin); 0 or absent: the font's own spacing. */
+  readonly lineHeight?: number;
 }
 
 export interface ThemeToken {
@@ -1287,7 +1289,7 @@ export function WheelBindingButton(props: WheelBindingButtonProps): UiElement {
 /** Rich text and ruby markup rendered by the native RichTextLabel control. */
 export function RichTextLabel(props: RichTextLabelProps): UiElement {
   const text = props.markup ?? props.text ?? textualChildren(props.children);
-  const {children: _children, markup: _markup, vertical, verticalRows,
+  const {children: _children, markup: _markup, vertical, verticalRows, lineHeight,
     fontSize, font, letterSpacing, wrap, outlineSize: _outlineSize, outlineColor, horizontalAlignment, verticalAlignment,
     textShadow: _textShadow, textGradient: _textGradient, bold: _bold, italic: _italic,
     ...rest} = props;
@@ -1306,6 +1308,7 @@ export function RichTextLabel(props: RichTextLabelProps): UiElement {
       ...(verticalAlignment === undefined ? {} : {verticalAlignment}),
       ...(vertical === undefined ? {} : {vertical}),
       ...(verticalRows === undefined ? {} : {verticalRows}),
+      ...(lineHeight === undefined ? {} : {lineHeight}),
     },
   });
 }

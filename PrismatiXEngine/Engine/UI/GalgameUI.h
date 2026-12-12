@@ -471,6 +471,13 @@ private:
     // places it ("corner").
     Control* m_waitGlyph = nullptr;
     bool m_waitMarkAtLineEnd = true;
+    // The stock HUD's mark bobs gently while it waits (not with reduced
+    // motion); a HUD of the project's own keeps its mark still.
+    bool m_stockHud = false;
+    bool m_waitBob = false;
+    float m_waitBobSeconds = 0.0f;
+    Vec2 m_waitGlyphOffset{0.0f, 0.0f};
+    void PlaceWaitGlyph();
     EdgeRevealContainer* m_noticePanel = nullptr;
     EdgeRevealContainer* m_saveNotice = nullptr;
     Label* m_saveNoticeText = nullptr;

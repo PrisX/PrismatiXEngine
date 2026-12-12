@@ -46,7 +46,8 @@ void TestStockHudLetterbox() {
     Check(window && band, "the stock HUD has a window and a subtitle band");
     Check(window->IsVisibleInTree() && !band->IsVisibleInTree(), "without bars the window shows");
     const auto open = ui.CaptionSafeArea();
-    Check(std::abs(open.bottom - 540.0f) < 1.0f, "a caption stays above the stock window");
+    // The window starts where its fade from the picture begins.
+    Check(std::abs(open.bottom - 474.0f) < 1.0f, "a caption stays above the stock window");
     const auto caption = ui.ReadUiData("stage.caption");
     const auto* captionText = caption ? caption.Value().TryGet<std::string>() : nullptr;
     Check(captionText && *captionText == "遠い日の歌", "the caption is UI data for screen readers");

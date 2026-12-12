@@ -75,7 +75,7 @@
     },
     {
       "path": "Content/UI/HUD.tsx",
-      "sha256": "49153702a9f54d63354f7067af9975981c75425e359150fde423413fae2fd026",
+      "sha256": "53d1ee02a6ef7c10159d147b56c2135900be8e721ee489afe8516d2aad397a03",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },

@@ -54,9 +54,10 @@ int Label::FontSizeToFit(std::string_view content, int requested,
     const std::string& plain = parsed.plain;
     const int wrap = std::max(1, static_cast<int>(std::floor(width)));
     const auto fits = [&](const int size) {
-        const auto layout = parsed.runs.empty() && parsed.ruby.empty()
+        const auto layout = parsed.runs.empty() && parsed.ruby.empty() && LineHeight() <= 0.0f
             ? MeasureTextLayout(plain, size, wrap)
-            : MeasureTextRuns(plain, widgets::FontRuns(widgets::RunsOver(parsed.runs, plain.size()), m_fontPath, size),
+            : MeasureTextRuns(plain, widgets::FontRuns(widgets::RunsOver(parsed.runs, plain.size()), m_fontPath, size,
+                                                       LineHeight()),
                               wrap);
         return !layout || layout->Size().y <= height - 8.0f;
     };

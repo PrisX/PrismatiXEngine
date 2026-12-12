@@ -69,6 +69,10 @@ struct TextFontRun {
     std::size_t byteLength = 0;
     std::string fontPath;
     int size = 0;
+    // The distance from one line to the next as a multiple of `size` (1.5:
+    // half the size again between lines), the extra split above and below
+    // the letters as CSS line-height does; 0 keeps the font's own spacing.
+    float lineHeight = 0.0f;
 };
 
 class TextLayoutService final {

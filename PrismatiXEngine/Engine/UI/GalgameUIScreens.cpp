@@ -235,7 +235,11 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
                     offset = {end->x + std::max(2.0f, end->h * 0.12f) - at.x,
                               end->y + end->h * 0.82f - at.h - at.y};
                 }
-        m_waitGlyph->SetTranslation(offset);
+        m_waitGlyphOffset = offset;
+        const bool bob = m_stockHud && p.waiting && !p.nvlMode && !p.reducedMotion;
+        if (!bob) m_waitBobSeconds = 0.0f;
+        m_waitBob = bob;
+        PlaceWaitGlyph();
     }
     (void)m_viewModel.Write("dialogue.choiceTimed", Variant(p.choiceTimed));
     (void)m_viewModel.Write("dialogue.choiceTimeLeft", Variant(static_cast<double>(p.choiceTimeLeft)));

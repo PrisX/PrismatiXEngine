@@ -31,7 +31,8 @@ inline std::string ControlFont(const std::string& own, const std::string& theme)
 // base font stays empty (plus a "|b"/"|i" suffix) for the UI context to fill
 // with the theme font.
 inline std::vector<text::TextFontRun> FontRuns(const std::vector<text::TextRun>& runs,
-                                        const std::string& baseFont, const int baseSize) {
+                                        const std::string& baseFont, const int baseSize,
+                                        const float lineHeight = 0.0f) {
     std::vector<text::TextFontRun> resolved;
     resolved.reserve(runs.size());
     for (const auto& run : runs) {
@@ -40,7 +41,7 @@ inline std::vector<text::TextFontRun> FontRuns(const std::vector<text::TextRun>&
                             text::StyledFontPath(run.style.font.empty() ? baseFont : run.style.font,
                                                  run.style.bold, run.style.italic),
                             std::max(1, static_cast<int>(std::lround(
-                                static_cast<float>(size) * run.style.scale)))});
+                                static_cast<float>(size) * run.style.scale))), lineHeight});
     }
     return resolved;
 }

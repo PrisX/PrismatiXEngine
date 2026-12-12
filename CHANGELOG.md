@@ -153,9 +153,14 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   following the player's language (`ui.<key>` overrides any word).
 - A Licences screen that reads the game's `Notices/`, opened from the stock
   title and settings; `pack` warns when nothing opens it.
-- The stock HUD: quick menu marking Auto and Skip, WCAG AA contrast, a
-  timed-choice bar, greyed-out options with their reason, styled option
-  text, and a pill for notices and chapter titles.
+- The stock HUD: a message window that fades in from the picture, a name
+  plate, dialogue at 36 px with 1.5 line height (at 1080p), a click-wait
+  mark that bobs gently (still with reduced motion), the quick menu on the
+  name's row marking Auto and Skip, WCAG AA contrast, a timed-choice bar,
+  greyed-out options with their reason, styled option text, and a pill for
+  notices and chapter titles.
+- `RichTextLabel` takes `lineHeight`, line to line as a multiple of the
+  font size.
 - The stock Save and Load screens: slots with the save's picture, number
   (QUICK and AUTO tags), date and time, chapter and the line on screen; an
   outlined empty slot and a numbered plate for a save without a picture;

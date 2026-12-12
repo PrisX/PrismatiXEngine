@@ -59,6 +59,9 @@ public:
     [[nodiscard]] float LetterSpacing() const { return m_letterSpacing; }
     [[nodiscard]] int FontSizeToFit(std::string_view content, int requested,
                                     float width, float height) const;
+    // Line to line as a multiple of the font size; 0: the font's own
+    // spacing. Only a RichTextLabel sets it.
+    [[nodiscard]] virtual float LineHeight() const { return 0.0f; }
     void SetColor(Color value) { m_color = value; m_hasColor = true; }
     // Back to the theme's text colour.
     void ClearColor() { m_hasColor = false; }
@@ -670,6 +673,15 @@ public:
     [[nodiscard]] bool Vertical() const{return m_vertical;}
     void SetVerticalRows(std::size_t value){m_verticalRows=value;InvalidateLayout();}
     [[nodiscard]] std::size_t VerticalRows() const{return m_verticalRows;}
+    // Line to line as a multiple of the font size (1.5 reads well in CJK and
+    // Latin alike); 0, the default, keeps the font's own spacing.
+    void SetLineHeight(float value) {
+        value = std::isfinite(value) ? std::clamp(value, 0.0f, 4.0f) : 0.0f;
+        if (value == m_lineHeight) return;
+        m_lineHeight = value;
+        InvalidateLayout();
+    }
+    [[nodiscard]] float LineHeight() const override { return m_lineHeight; }
     [[nodiscard]] AccessibilitySemantics DescribeAccessibility() const override;
     // The whole line's markup while a typewriter shows a prefix of it, so
     // styled and ruby lines wrap the same way at every step of the reveal.
@@ -680,7 +692,10 @@ protected:
 private:
     // Styled and ruby text uses the run layout (UAX #14 with 禁則), which
     // places readings over their bases; plain text uses Label's reflow.
-    [[nodiscard]] bool UsesRunLayout() const { return !m_vertical && (!m_runs.empty() || !m_ruby.empty()); }
+    [[nodiscard]] bool UsesRunLayout() const {
+        return !m_vertical && (!m_runs.empty() || !m_ruby.empty() || m_lineHeight > 0.0f);
+    }
+    float m_lineHeight = 0.0f;
 public:
     // The Story [link=target] drawn at `point` (screen coordinates) when the
     // label was last drawn; empty when there is none.

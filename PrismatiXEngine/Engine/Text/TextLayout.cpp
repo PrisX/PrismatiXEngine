@@ -6,6 +6,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <unordered_set>
 
@@ -202,13 +203,15 @@ TextLayout TextLayoutService::LayoutRuns(const std::string_view value,
         key += '|';
         key += std::to_string(run.byteStart) + ',' + std::to_string(run.byteLength) + ',' +
                std::to_string(run.size) + ',' + run.fontPath;
+        if (run.lineHeight > 0.0f) key += ",lh" + std::to_string(run.lineHeight);
     }
     key += '|';
     key.append(value);
     TextLayout cached;
     if (m_cache.Get(key, cached)) return cached;
 
-    struct RunMetrics { int ascent = 0; int height = 0; int lineSkip = 0; };
+    // lineSkip: from one line to the next; naturalSkip: the font's own.
+    struct RunMetrics { int ascent = 0; int height = 0; int lineSkip = 0; int naturalSkip = 0; };
     struct Item { std::size_t start = 0; std::size_t length = 0; float width = 0.0f;
                   std::size_t run = 0; bool newline = false; };
     std::vector<RunMetrics> metrics;
@@ -219,7 +222,10 @@ TextLayout TextLayoutService::LayoutRuns(const std::string_view value,
         RunMetrics metric;
         if (TTF_Font* font = m_assets.Font(run.fontPath, std::max(1, run.size), 0)) {
             metric = {TTF_GetFontAscent(font), TTF_GetFontHeight(font),
-                      TTF_GetFontLineSkip(font)};
+                      TTF_GetFontLineSkip(font), TTF_GetFontLineSkip(font)};
+            if (run.lineHeight > 0.0f && std::isfinite(run.lineHeight))
+                metric.lineSkip = std::max(metric.height, static_cast<int>(std::lround(
+                    static_cast<float>(std::max(1, run.size)) * std::min(run.lineHeight, 4.0f))));
         }
         metrics.push_back(metric);
         const std::string_view text = value.substr(run.byteStart, run.byteLength);
@@ -313,19 +319,25 @@ TextLayout TextLayoutService::LayoutRuns(const std::string_view value,
         const auto& line = lines[lineIndex];
         int ascent = 0;
         int lineSkip = 0;
+        int naturalSkip = 0;
         for (const auto& item : line) {
             ascent = std::max(ascent, metrics[item.run].ascent);
             lineSkip = std::max(lineSkip, metrics[item.run].lineSkip);
+            naturalSkip = std::max(naturalSkip, metrics[item.run].naturalSkip);
         }
         if (line.empty()) {
             ascent = metrics.front().ascent;
             lineSkip = metrics.front().lineSkip;
+            naturalSkip = metrics.front().naturalSkip;
         }
+        // A taller line (lineHeight) puts half its extra space above the
+        // letters and half below.
+        const float lead = static_cast<float>(std::max(0, lineSkip - naturalSkip) / 2);
         float x = 0.0f;
         for (const auto& item : line) {
             const auto& metric = metrics[item.run];
             clusters.push_back({item.start, item.length, static_cast<int>(lineIndex),
-                                {x, top + static_cast<float>(ascent - metric.ascent),
+                                {x, top + lead + static_cast<float>(ascent - metric.ascent),
                                  item.width, static_cast<float>(metric.height)},
                                 false, false});
             x += item.width;

@@ -130,6 +130,17 @@ A sliced image stretches by definition, so it takes no `region`, `scaleMode` or
 `lockAspectRatio`; `validate` reports a negative margin or a `sliceScale`
 outside 0.01–16.
 
+A `RichTextLabel`'s `lineHeight` sets the distance from one line to the next
+as a multiple of the font size, the extra space split above and below the
+letters; 1.5 reads well in Chinese, Japanese and Latin text alike. Without it
+the font's own spacing applies (about 1.2 for Noto Sans). The stock HUD's
+dialogue and NVL page use 1.5:
+
+```tsx
+<RichTextLabel name="Dialogue" fontSize={36} lineHeight={1.5} wrap
+  position={[246, 645]} size={[1428, 177]} />
+```
+
 ### Text effects
 
 `Text` and `RichTextLabel` take a drop shadow, a gradient fill, faux bold and

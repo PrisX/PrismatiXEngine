@@ -403,7 +403,7 @@ Vec2 RichTextLabel::MeasureOverride(const Vec2 available) {
         const int wrap =
             Wrap() && available.x > 0.0f ? std::max(1, static_cast<int>(std::floor(available.x))) : 0;
         if (const auto layout = MeasureTextRuns(
-                Text(), widgets::FontRuns(widgets::RunsOver(m_runs, Text().size()), FontPath(), FontSize()), wrap))
+                Text(), widgets::FontRuns(widgets::RunsOver(m_runs, Text().size()), FontPath(), FontSize(), m_lineHeight), wrap))
             return layout->Size();
     }
     if (!m_vertical) return Label::MeasureOverride(available);
@@ -443,7 +443,7 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
             m_textEndKey = std::move(key);
             m_textEnd.reset();
             const auto styleRuns = widgets::RunsOver(m_runs, Text().size());
-            const auto runs = widgets::FontRuns(styleRuns, font, baseSize);
+            const auto runs = widgets::FontRuns(styleRuns, font, baseSize, m_lineHeight);
             const int wrapWidth = Wrap() ? std::max(1, static_cast<int>(std::floor(area.w))) : 0;
             const auto measured = renderer.LayoutTextRuns(Text(), runs, wrapWidth);
             for (auto cluster = measured.Clusters().rbegin(); cluster != measured.Clusters().rend(); ++cluster)
@@ -517,7 +517,7 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
     const std::string& laid = prefix ? reference : visible;
     const auto styleRuns = widgets::RunsOver(prefix && !m_referenceRuns.empty() ? m_referenceRuns : m_runs,
                                     laid.size());
-    const auto runs = widgets::FontRuns(styleRuns, baseFont, baseSize);
+    const auto runs = widgets::FontRuns(styleRuns, baseFont, baseSize, m_lineHeight);
     const Rect area = LayoutRect();
     const int wrap = Wrap() ? std::max(1, static_cast<int>(std::floor(area.w))) : 0;
     const auto layout = renderer.LayoutTextRuns(laid, runs, wrap);

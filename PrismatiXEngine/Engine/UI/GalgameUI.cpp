@@ -758,6 +758,10 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
         m_saveNotice = galgame::FindNamed<EdgeRevealContainer>(m_context.Root(), "SaveNotice");
         m_saveNoticeText = galgame::FindNamed<Label>(m_context.Root(), "SaveNoticeText");
         m_waitGlyph = galgame::FindNamed<Control>(m_context.Root(), "WaitGlyph");
+        m_stockHud = it->second.sourcePath.starts_with("BuiltinUI/");
+        m_waitBob = false;
+        m_waitBobSeconds = 0.0f;
+        m_waitGlyphOffset = {0.0f, 0.0f};
         m_messageWindow = galgame::FindNamed<Control>(m_context.Root(), "MessageWindow");
         m_choiceList = galgame::FindNamed<Control>(m_context.Root(), "ChoiceList");
         m_advPanel = galgame::FindNamed<Control>(m_context.Root(), "ADVPanel");
@@ -1070,6 +1074,10 @@ bool GalgameUI::Update(const Input& input, int width, int height, float deltaSec
             if (input.KeyPressed(SDL_SCANCODE_PAGEUP) || input.ActionPressed(InputAction::FocusPrevious)) rows -= page;
             if (rows != 0) list->ScrollByRows(rows);
         }
+    if (m_waitBob && m_screen == Screen::HUD && m_waitGlyph) {
+        m_waitBobSeconds += std::max(0.0f, deltaSeconds);
+        PlaceWaitGlyph();
+    }
     const bool consumed = m_context.Update(input, width, height, deltaSeconds);
     if (m_revealedSlots && --m_revealFrames <= 0) {
         (void)m_viewModel.Write("saveLoad.slots", *std::exchange(m_revealedSlots, std::nullopt));
@@ -1081,6 +1089,20 @@ bool GalgameUI::Update(const Input& input, int width, int height, float deltaSec
         if (m_sink) m_sink(action);
     return consumed;
 }
+// The click-wait mark where RefreshHUD put it, raised a few pixels and back
+// every 1.2 seconds while the stock HUD waits.
+void GalgameUI::PlaceWaitGlyph() {
+    if (!m_waitGlyph) return;
+    Vec2 offset = m_waitGlyphOffset;
+    if (m_waitBob) {
+        constexpr float period = 1.2f;
+        const float phase = std::fmod(m_waitBobSeconds, period) / period;
+        const float lift = 0.5f - 0.5f * std::cos(phase * 6.2831853f);
+        offset.y -= lift * std::max(2.0f, m_waitGlyph->LayoutRect().h * 0.2f);
+    }
+    m_waitGlyph->SetTranslation(offset);
+}
+
 void GalgameUI::Render(graphics::Renderer2D& renderer) {
     m_context.Render(renderer);
 }

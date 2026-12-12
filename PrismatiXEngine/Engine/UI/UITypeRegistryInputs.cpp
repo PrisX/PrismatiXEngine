@@ -218,6 +218,20 @@ void RegisterInputTypes(const AddType& add) {
     verticalRows.editor.maximum = 4096;
     verticalRows.editor.step = 1;
     rich.properties.push_back(std::move(verticalRows));
+    auto lineHeight = NumberProperty(
+        "lineHeight", "Theme",
+        [](const Object& o) { return static_cast<double>(As<RichTextLabel>(o)->LineHeight()); },
+        [](Object& o, double v) {
+            As<RichTextLabel>(o)->SetLineHeight(static_cast<float>(v));
+            return Status::Ok();
+        });
+    lineHeight.editor.displayName = "Line height";
+    lineHeight.editor.description = "Line to line as a multiple of the font size (1.5 reads well in CJK and Latin); 0: the font's own spacing";
+    lineHeight.editor.hasRange = true;
+    lineHeight.editor.minimum = 0;
+    lineHeight.editor.maximum = 4;
+    lineHeight.editor.step = 0.05;
+    rich.properties.push_back(std::move(lineHeight));
     add(std::move(rich));
     TypeInfo ninePatch{"NinePatchRect", "Control", "UI/Display",
                        [] { return std::make_unique<NinePatchRect>(); }};

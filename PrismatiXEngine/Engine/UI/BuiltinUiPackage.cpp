@@ -21,10 +21,7 @@ constexpr float kDesignHeight = 720.0f;
 // Nothing competes with the game's own art.
 constexpr char kTitleBackground[] = "#0C0C0EFF";
 constexpr char kOverlay[] = "#000000D9";
-// The message window: measured with WCAG 2 contrast against a white picture
-// behind it (the worst case), every HUD text passes AA: dialogue 9.5:1,
-// names 8.1:1, quick menu 5.7:1, click-wait mark 7.1:1.
-constexpr char kWindowTop[] = "#000000B3";
+// Notices and tags on the HUD.
 constexpr char kWindowBottom[] = "#000000CC";
 constexpr char kText[] = "#FFFFFFEB";
 constexpr char kMuted[] = "#FFFFFF99";
@@ -221,46 +218,57 @@ sdk::UiDocument Hud() {
     auto& nvlText = screen.Label(nvl, "RichTextLabel", "NVLText",
                                  Layout(176, 72, 928, 576), "", 22, kText, "log");
     nvlText.runtimeProperties.emplace("wrap", true);
-    // The message window: a translucent black band across the bottom.
-    auto& window = screen.Box(root, "ADVPanel", Layout(0, 540, 1280, 180), kWindowTop);
-    window.appearance.gradientColor = kWindowBottom;
+    nvlText.runtimeProperties.emplace("lineHeight", 1.5);
+    // The message window: a dark band across the bottom that fades in from
+    // the picture above it (WindowFade, WindowBody: drawn first, below).
+    // Measured with WCAG 2 contrast against a white picture behind it (the
+    // worst case, colours blended in sRGB), every HUD text passes AA:
+    // dialogue 8.6:1, names 5.1:1 where the plate is brightest (large bold
+    // text), quick menu 6.0:1, click-wait mark 9.7:1.
+    auto& window = screen.Box(root, "ADVPanel", Layout(0, 474, 1280, 246), "#00000000");
     window.accessibilityLabel = "Dialogue panel";
     const std::string adv = window.id;
-    screen.Label(adv, "Label", "Speaker", Layout(176, 18, 420, 28), "", 20, kText, "heading")
-        .runtimeProperties.emplace("fontPath", std::string("|b"));
+    // The speaker's name on its row, the line below it in reading size:
+    // 24 px on the 720 design (36 px at 1080) with 1.5 line height for CJK
+    // and Latin alike; three lines fit before the line is fitted smaller.
+    auto& speaker = screen.Label(adv, "Label", "Speaker", Layout(164, 70, 420, 36), "", 21, kText, "heading");
+    speaker.runtimeProperties.emplace("fontPath", std::string("|b"));
+    speaker.runtimeProperties.emplace("verticalAlignment", std::string("Center"));
     auto& dialogue = screen.Label(adv, "RichTextLabel", "Dialogue",
-                                  Layout(176, 52, 928, 108), "", 22);
+                                  Layout(164, 114, 952, 118), "", 24);
     dialogue.runtimeProperties.emplace("wrap", true);
-    // Click-wait mark, shown once the line is complete.
-    auto& glyph = screen.Label(adv, "Label", "WaitGlyph", Layout(1110, 146, 16, 16), "▼", 12,
-                               kHudMuted, "status");
+    dialogue.runtimeProperties.emplace("lineHeight", 1.5);
+    // Click-wait mark, shown once the line is complete, right after its last
+    // glyph (GalgameUI moves it there and lets it bob gently).
+    auto& glyph = screen.Label(adv, "Label", "WaitGlyph", Layout(1120, 200, 18, 18), "▼", 13,
+                               "#FFFFFFD9", "status");
     glyph.visible = false;
     glyph.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.waiting", {}});
     glyph.runtimeProperties.emplace("showTransitionSeconds", 0.3);
     glyph.runtimeProperties.emplace("showOffsetY", -4.0);
-    // Quick menu along the window's top right, in the player's language
-    // (stock text hud.*): 15 px at 72% white on the window (AA: 5.7:1 over a white picture),
-    // white on a wash when hovered or focused. Auto and Skip show a bar
-    // beneath them while they are on.
+    // Quick menu on the name's row at the right, in the player's language
+    // (stock text hud.*): 14 px bold at 78% white, white on a wash when
+    // hovered, a ring when focused, deeper when pressed. Auto and Skip show
+    // a bar beneath them while they are on.
     const std::tuple<const char*, const char*, const char*> actions[]{
         {"Auto", "mode.auto", "hud.auto"}, {"Skip", "mode.skip", "hud.skip"},
         {"Log", "backlog.open", "hud.log"}, {"Q.Save", "save.quick", "hud.quickSave"},
         {"Q.Load", "load.quick", "hud.quickLoad"}, {"Save", "save.open", "hud.save"},
         {"Load", "load.open", "hud.load"}, {"Config", "settings.open", "hud.config"},
         {"Hide", "hud.hide", "hud.hide"}};
-    constexpr float quickPitch = 70.0f;
+    constexpr float quickPitch = 72.0f;
     const float firstX = 1280.0f - 24.0f - static_cast<float>(std::size(actions)) * quickPitch;
     for (std::size_t index = 0; index < std::size(actions); ++index) {
         const auto& [text, action, key] = actions[index];
         const float x = firstX + static_cast<float>(index) * quickPitch;
         Screen::Localized(
-            screen.TextButton(adv, "Quick" + std::to_string(index), Layout(x, 10, quickPitch - 2, 30), text,
-                              action, 15, false, kHudMuted),
+            screen.TextButton(adv, "Quick" + std::to_string(index), Layout(x, 72, quickPitch - 2, 32), text,
+                              action, 14, false, "#FFFFFFC7"),
             key);
         if (index < 2) {
             // On: a short bar under the word.
             auto& on = screen.Box(adv, std::string(index == 0 ? "AutoOn" : "SkipOn"),
-                                  Layout(x + 21, 40, quickPitch - 44, 2), kText);
+                                  Layout(x + 23, 104, quickPitch - 48, 2), kText);
             on.visible = false;
             on.bindings.emplace("visible", sdk::UiPropertyBinding{index == 0 ? "hud.auto" : "hud.skip", {}});
         }
@@ -384,6 +392,27 @@ sdk::UiDocument Hud() {
                                   "status");
     saveText.runtimeProperties.emplace("horizontalAlignment", std::string("Center"));
     saveText.runtimeProperties.emplace("fontPath", std::string("|b"));
+    // The message window's backdrop and the name plate, added last so every
+    // node above keeps its id; their sibling order (1 to 4, below the
+    // Speaker's) draws them under the words.
+    auto& fade = screen.Box(adv, "WindowFade", Layout(0, 0, 1280, 60), "#00000000");
+    fade.appearance.gradientColor = "#000000B0";
+    fade.order = 1;
+    auto& body = screen.Box(adv, "WindowBody", Layout(0, 60, 1280, 186), "#000000B0");
+    body.appearance.gradientColor = "#000000D6";
+    body.order = 2;
+    // The name plate: a wash that fades out to the right, a bright edge at
+    // its left; both only while someone speaks.
+    auto& plate = screen.Box(adv, "NamePlate", Layout(148, 70, 340, 36), "#FFFFFF26");
+    plate.appearance.gradientColor = "#FFFFFF00";
+    plate.appearance.gradientHorizontal = true;
+    plate.order = 3;
+    plate.visible = false;
+    plate.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.hasSpeaker", {}});
+    auto& edge = screen.Box(adv, "NameEdge", Layout(148, 74, 3, 28), "#FFFFFFD9");
+    edge.order = 4;
+    edge.visible = false;
+    edge.bindings.emplace("visible", sdk::UiPropertyBinding{"dialogue.hasSpeaker", {}});
     return screen.Finish();
 }
 
