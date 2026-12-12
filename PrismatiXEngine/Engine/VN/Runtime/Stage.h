@@ -269,7 +269,10 @@ public:
     // [caption]: a place or time card ("place") or a subtitle ("subtitle")
     // at `at`; it leaves by itself after `holdMs` (<= 0: when replaced or
     // cleared). Empty text clears it.
-    void ShowCaption(std::string text, std::string style, std::string at, int holdMs);
+    // `operationId` is the [caption] that showed it, so a language switch can
+    // show the caption on screen in the new language.
+    void ShowCaption(std::string text, std::string style, std::string at, int holdMs,
+                     std::string operationId = {});
     // [particles]: weather on the layer in front of ("front") or behind
     // ("back") the characters; Clear fades one layer (or both) out.
     bool SetWeather(const std::string& layer, ParticlePreset preset, float amount, float wind,
@@ -555,6 +558,8 @@ public:
             std::string captionStyle;
             std::string captionAt;
             float captionHold = -1.0f;  // seconds left; < 0 until cleared
+            // The [caption] that showed it (empty: none known, e.g. an older save).
+            std::string captionOperationId;
             [[nodiscard]] bool Empty() const {
                 return tone.empty() && mask.empty() && letterbox <= 0.0f && curtain <= 0.0f && caption.empty();
             }
@@ -783,6 +788,7 @@ private:
         std::string text;
         std::string style;
         std::string at;
+        std::string operationId;
         float hold = -1.0f;
         bool leaving = false;
         DressingFade fade;

@@ -230,6 +230,13 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
         state.dialogue = std::move(*dialogue);
         state.vm.speaker = dialogueSpeaker;
     }
+    // A caption on screen ([caption]), in the new language.
+    auto& dressing = state.stage.dressing;
+    if (!dressing.caption.empty() && !dressing.captionOperationId.empty())
+        if (const vn::Command* command = FindOperation(*candidate, dressing.captionOperationId);
+            command && command->type == "caption")
+            if (auto text = show(*command, "text"); text && !text->empty()) dressing.caption = std::move(*text);
+
     state.runtimeProgram = std::move(candidate);
     // Every call frame of the old language's program returns into the new
     // one's: a [return] after the switch must not load the old program.

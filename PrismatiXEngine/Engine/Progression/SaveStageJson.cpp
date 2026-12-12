@@ -559,6 +559,7 @@ vn::Stage::RuntimeState::SavedDressing DressingFromJson(const Json& json) {
         d.captionStyle = text(*caption, "style");
         d.captionAt = text(*caption, "at");
         d.captionHold = number(*caption, "hold", -1.0f);
+        d.captionOperationId = text(*caption, "operation");
     }
     return d;
 }
@@ -627,9 +628,11 @@ Json StageToJson(const vn::Stage::RuntimeState& state) {
             dressing["letterbox"] = {{"size", d.letterbox}, {"color", ColorHex(d.letterboxColor)}};
         if (d.curtain > 0.0f)
             dressing["curtain"] = {{"level", d.curtain}, {"color", ColorHex(d.curtainColor)}};
-        if (!d.caption.empty())
+        if (!d.caption.empty()) {
             dressing["caption"] = {{"text", d.caption}, {"style", d.captionStyle}, {"at", d.captionAt},
                                    {"hold", d.captionHold}};
+            if (!d.captionOperationId.empty()) dressing["caption"]["operation"] = d.captionOperationId;
+        }
         stage["dressing"] = std::move(dressing);
     }
     return stage;

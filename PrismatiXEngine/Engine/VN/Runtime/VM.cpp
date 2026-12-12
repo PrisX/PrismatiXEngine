@@ -817,7 +817,7 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             const std::string& written = ops.Text(K::text);
             m_stage.ShowCaption(written.empty() ? written : ShowText(FilterText(written, ops.Text(K::textId)), cmd),
                                 style, ops.Text(K::at),
-                                ops.Int(K::hold, style == "subtitle" ? 0 : 4000));
+                                ops.Int(K::hold, style == "subtitle" ? 0 : 4000), cmd.operationId);
             return Step::Next;
         }
         case CommandOpcode::StopBgm:

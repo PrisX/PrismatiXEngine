@@ -2,6 +2,7 @@
 // Player side: subroutine frames, choice assignments, timed choices through
 // a real load, rollback over [nw], language switches, Play from a line,
 // list display and the SDK's own golden IR run end to end.
+#include "Engine/Progression/SaveJsonInternal.h"
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Graphics/AssetCache.h"
@@ -627,6 +628,42 @@ int main() {
         translated.sourceId = "t";
         translated.args = {{"value", "x"}, {"textId", "t"}};
         assert(px::LocalizedCommandText(translated, "value", {{"t", "{gold}枚 {{"}}, session.Variables()) == "5枚 {");
+    }
+
+    // A caption already on screen follows a language switch, through the
+    // session's restore and through a save made meanwhile.
+    {
+        const auto program = [&](const bool japanese) {
+            return std::make_shared<const px::vn::Program>(Compile({
+                Operation("cap", "timeline", {{"mode", "caption"}, {"text", japanese ? "三年前・{city}" : "Three years ago, {city}"},
+                    {"style", "subtitle"}}),
+                Operation("line", "narration", {{"text", japanese ? "雨。" : "Rain."}}),
+            }));
+        };
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        session.VM().SetDefaultTextSpeed(0);
+        session.Variables().SetValue("city", px::vn::Value(std::string("Tokyo")));
+        assert(session.StartPreparedRuntimeIr(program(false), path, false));
+        session.Update(100, 0.016f);
+        assert(session.Stage().Dressing().caption == "Three years ago, Tokyo");
+        auto state = session.CaptureState();
+        assert(state.stage.dressing.caption == "Three years ago, Tokyo" &&
+               state.stage.dressing.captionOperationId == "cap");
+        assert(px::RelocalizeRuntimeState(state, program(true), path, {}, session.Variables(), "ja-JP"));
+        assert(state.stage.dressing.caption == "三年前・Tokyo");
+        assert(session.RestoreState(state, 200));
+        assert(session.Stage().Dressing().caption == "三年前・Tokyo");
+        // A translation by text id wins, as for a line.
+        auto translated = session.CaptureState();
+        const auto* command = &translated.runtimeProgram->code[indexOf(*translated.runtimeProgram, "cap")];
+        const std::string textId = command->Get("textId", command->sourceId);
+        assert(px::RelocalizeRuntimeState(translated, program(false), path, {{textId, "Il y a trois ans"}},
+                                          session.Variables(), "fr"));
+        assert(translated.stage.dressing.caption == "Il y a trois ans");
+        // The caption's [caption] is in the save, so a save loaded in another
+        // language shows it in that language too.
+        const auto read = px::progress::save_json::StageFromJson(px::progress::save_json::StageToJson(state.stage));
+        assert(read.dressing.captionOperationId == "cap" && read.dressing.caption == "三年前・Tokyo");
     }
 
     // A [for] over 10,000 items runs to the end without copying the list on

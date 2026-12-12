@@ -275,7 +275,8 @@ void Stage::SetCurtain(const bool on, const Color color, const int durationMs) {
 
 // --- Captions ---------------------------------------------------------------
 
-void Stage::ShowCaption(std::string text, std::string style, std::string at, const int holdMs) {
+void Stage::ShowCaption(std::string text, std::string style, std::string at, const int holdMs,
+                        std::string operationId) {
     if (text.empty()) {
         if (m_caption.text.empty()) return;
         m_caption.leaving = true;
@@ -288,6 +289,7 @@ void Stage::ShowCaption(std::string text, std::string style, std::string at, con
     m_caption.text = std::move(text);
     m_caption.style = style.empty() ? std::string("place") : std::move(style);
     m_caption.at = std::move(at);
+    m_caption.operationId = std::move(operationId);
     m_caption.hold = holdMs > 0 ? static_cast<float>(holdMs) / 1000.0f : -1.0f;
     m_caption.fade.Start(1.0f, m_fastForward ? 0.0f : kCaptionIn);
 }
@@ -560,6 +562,7 @@ Stage::SavedDressing Stage::CaptureDressing() const {
         saved.captionStyle = m_caption.style;
         saved.captionAt = m_caption.at;
         saved.captionHold = m_caption.hold;
+        saved.captionOperationId = m_caption.operationId;
     }
     return saved;
 }
@@ -586,6 +589,7 @@ void Stage::RestoreDressing(const SavedDressing& saved) {
         m_caption.style = saved.captionStyle;
         m_caption.at = saved.captionAt;
         m_caption.hold = saved.captionHold;
+        m_caption.operationId = saved.captionOperationId;
         m_caption.fade.from = m_caption.fade.to = 1.0f;
     }
 }

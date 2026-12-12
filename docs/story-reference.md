@@ -1079,7 +1079,9 @@ on the Starter's art is [docs/examples/stage-direction.pxstory](examples/stage-d
 - A **caption** card rises a little into place with a thin rule under it and
   leaves by itself; a subtitle sits on a soft band. Its words are Story text,
   filled in as a line is: `{name}` values, `{gold * 2}`, inline `[if]` and
-  tags such as `[b]`; a translated Story translates them. Every `at=` keeps
+  tags such as `[b]`; a translated Story translates them, and a caption on
+  screen when the player switches language (or loads a save in another
+  language) changes to that language at once. Every `at=` keeps
   clear of the message window. Screen readers read it (`stage.caption`, the
   stock HUD's status label) and self-voicing reads it aloud. Quote words that
   hold `=`: `[caption "1 = 2"]`.
