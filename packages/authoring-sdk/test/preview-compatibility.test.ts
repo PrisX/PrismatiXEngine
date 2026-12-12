@@ -48,3 +48,31 @@ test("a preview contract is checked for format, protocol and surface before vers
   assert.equal(checkPreviewContract({...contract, surfaces: ["canvas"]}, studio).problem, "surface");
   assert.equal(checkPreviewContract({...contract, format: "Other"}, studio).problem, "format");
 });
+
+test("a contract without a format is an older or unknown build, not a version mismatch", () => {
+  const studio = {protocolVersion: 1, schemaRevision: 1, surface: "memory", projectEngineVersion: "0.1.0"};
+  const old = {schemaRevision: 1, protocolVersion: 1, surfaces: ["canvas", "memory"]};
+  // It speaks the Studio's protocol: shown, with its own warning (no engine version to compare).
+  const shown = checkPreviewContract(old, studio);
+  assert.equal(shown.compatible, true);
+  assert.equal(shown.code, "PXPREVIEW-VERSION-004");
+  assert.equal(shown.severity, "warning");
+  assert.equal(shown.older, "preview");
+  assert.equal(shown.problem, undefined);
+  assert.match(shown.message, /older or unknown build/u);
+  assert.match(shown.fix, /build:wasm-preview/u);
+  assert.equal(checkPreviewContract({...old, format: null}, studio).code, "PXPREVIEW-VERSION-004");
+  assert.equal(checkPreviewContract({...old, engineVersion: "0.1.0"}, studio).code, "PXPREVIEW-VERSION-004");
+  // An engine version it does give on another line is still a real mismatch.
+  assert.equal(checkPreviewContract({...old, engineVersion: "0.2.0"}, studio).code, "PXPREVIEW-VERSION-001");
+  // It does not speak the protocol (or has none), or cannot draw on the surface: refused as an unknown build.
+  for (const contract of [{...old, protocolVersion: 0}, {surfaces: ["memory"]}, {...old, surfaces: ["canvas"]}]) {
+    const refused = checkPreviewContract(contract as Parameters<typeof checkPreviewContract>[0], studio);
+    assert.equal(refused.compatible, false, JSON.stringify(contract));
+    assert.equal(refused.code, "PXPREVIEW-VERSION-004", JSON.stringify(contract));
+    assert.equal(refused.problem, "unknownBuild", JSON.stringify(contract));
+    assert.doesNotMatch(refused.message, /undefined/u);
+  }
+  // A format that is there but wrong is still not a preview contract.
+  assert.equal(checkPreviewContract({...old, format: "Other"}, studio).problem, "format");
+});

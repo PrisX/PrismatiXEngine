@@ -283,7 +283,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   sample data (saves, backlog, choices, dialogue, settings, gallery) in any
   UI language, the HUD in each passing state (the `[input]` panel, a
   confirmation, auto, skip, hidden), and draws any project of its major.minor line
-  (`previewCompatibility`), saying which side is older otherwise.
+  (`previewCompatibility`), saying which side is older otherwise; a
+  `preview-contract.json` with no `format` is an older or unknown build
+  (`PXPREVIEW-VERSION-004`), not a version mismatch.
 - `prismatix publish web` builds the web version and makes it ready to put
   online as it is: one folder and one `.zip` with `index.html` at its root,
   the game's title, icon and language on the page, `.nojekyll` for GitHub

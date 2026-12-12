@@ -84,6 +84,7 @@ surface, and the [version rule](#version-rule) against the project's
 | `0.1.0` | `0.1.0-rc.2`, `0.1.3` | drawn; `PXPREVIEW-VERSION-002` (info) names the older side |
 | `0.1.x` | `0.2.0` | refused: `PXPREVIEW-VERSION-001`, older side and what to update |
 | any | unreadable | drawn; `PXPREVIEW-VERSION-003` (warning) |
+| a `preview-contract.json` with no `format` (an older or unknown build) | | drawn with `PXPREVIEW-VERSION-004` (warning) when it speaks the Studio's protocol and surface; otherwise refused with `PXPREVIEW-VERSION-004` and `problem: "unknownBuild"` |
 
 The same major.minor line draws; protocol and schema revisions must match
 exactly. `previewCompatibility(previewVersion, projectVersion)` returns
