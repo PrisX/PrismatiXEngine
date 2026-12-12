@@ -519,6 +519,15 @@ Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
     (void)SetSaveLoadConfirmation(SaveLoadPrompt::None);
     VariantArray slotValues;
     slotValues.reserve(slots.size());
+    // The quick and auto tags in the player's language (stock text), for a
+    // screen's own slot look: `item.groupLabel` as text, `item.isQuick` and
+    // `item.isAuto` in conditions (a condition needs a boolean, not group).
+    const auto tag = [this](const std::string_view group) -> std::string {
+        if (group != "quick" && group != "auto") return {};
+        if (auto text = m_viewModel.Read("stockText.save." + std::string(group)))
+            if (const auto* value = text.Value().TryGet<std::string>()) return *value;
+        return group == "quick" ? "QUICK" : "AUTO";
+    };
     for (std::size_t index = 0; index < slots.size(); ++index) {
         const GalgameItem* item = &slots[index];
         std::int64_t slotNumber = 0;
@@ -543,6 +552,9 @@ Status GalgameUI::ShowSaveLoad(bool saveMode, std::vector<GalgameItem> slots) {
             {"line", Variant(item->line)},
             {"speaker", Variant(item->speaker)},
             {"group", Variant(item->group)},
+            {"isQuick", Variant(item->group == "quick")},
+            {"isAuto", Variant(item->group == "auto")},
+            {"groupLabel", Variant(tag(item->group))},
         });
     }
     const Status populated = m_viewModel.Write("saveLoad.slots", Variant(std::move(slotValues)));

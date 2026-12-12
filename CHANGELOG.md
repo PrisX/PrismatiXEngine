@@ -155,6 +155,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   (`PXUI2124`) instead of failing.
 - Stock screens in English, Traditional and Simplified Chinese and Japanese,
   following the player's language (`ui.<key>` overrides any word).
+- Save slots in `saveLoad.slots` carry `isQuick` and `isAuto` (booleans for
+  conditions) and `groupLabel` (the QUICK / AUTO tag in the player's
+  language), so a screen's own slot look can show the tag.
 - A Licences screen that reads the game's `Notices/`, opened from the stock
   title and settings; `pack` warns when nothing opens it.
 - The stock HUD: a message window that fades in from the picture and is

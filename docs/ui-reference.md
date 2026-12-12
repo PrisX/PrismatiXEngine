@@ -559,7 +559,10 @@ Every slot in `saveLoad.slots` carries, besides `title`, `subtitle`,
 `image`, `occupied`, `comment`, `pending` and `enabled`: `date`
 (`2026/12/13 21:04`), `chapter`, `line` and `speaker` (the line on screen as
 plain text, or the newest backlog line for a save made at a choice) and
-`group` (`"auto"`, `"quick"` or empty). Saves made by older versions have all
+`group` (`"auto"`, `"quick"` or empty), with `isQuick` and `isAuto` (booleans,
+for conditions: `visibleWhen="item.isQuick"`) and `groupLabel` (the tag in
+the player's language: QUICK / 快速 / AUTO / 自動, or empty, for a text
+binding). Saves made by older versions have all
 of these except the picture when they had none. `saveLoad.deleteMode`
 (`actions.saveLoad.deleteMode` toggles it), `saveLoad.confirm.delete` and
 `saveLoad.pageText` serve screens of your own as well; `actions.save.page("next")`
