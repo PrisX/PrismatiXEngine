@@ -407,8 +407,20 @@ void MistypedItemConditionKeepsRunning() {
     Check(ui.ShowSaveLoad(false, {plain, quick}).IsOk(), "and again on the next refresh");
 }
 
+// The same outside item templates: a control's condition on a value of
+// another type (visible bound to a string) leaves that binding out with a
+// warning, and the screen shows (it used to fail with PXUI2119).
+void MistypedConditionKeepsRunning() {
+    px::ui::GalgameUI ui;
+    Check(ui.DefineUiData("test.word", px::Variant(std::string("quick"))).IsOk(), "a string to bind to");
+    const auto registered = ui.RegisterRouteTemplate("notes", R"json({"format":"PrismatiXUIScene","schemaRevision":1,"id":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","revision":1,"name":"Mistyped","width":600,"height":400,"rootId":"d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1","nodes":[{"id":"d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1","parentId":null,"order":0,"kind":"group","runtimeType":"Control","name":"Root","visible":true,"locked":false,"layout":{"mode":"free","x":0,"y":0,"width":600,"height":400,"anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},"runtimeProperties":{},"bindings":{}},{"id":"d2d2d2d2-d2d2-42d2-82d2-d2d2d2d2d2d2","parentId":"d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1","order":0,"kind":"label","runtimeType":"Label","name":"Tag","visible":true,"locked":false,"layout":{"mode":"free","x":0,"y":0,"width":100,"height":20,"anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},"text":"","runtimeProperties":{},"bindings":{"text":{"path":"test.word"},"visible":{"path":"test.word"}}}],"theme":[],"behaviorGraph":{"nodes":[],"links":[],"groups":[]},"behaviorTriggers":[],"visualStateGroups":[]})json", "mistyped.pxui");
+    Check(registered.IsOk(), "the screen registers");
+    Check(ui.ShowRoute("notes").IsOk(), "a mistyped condition outside an item template does not stop the screen");
+}
+
 int main() {
     MistypedItemConditionKeepsRunning();
+    MistypedConditionKeepsRunning();
     SlotFieldsAndPages();
     BuiltinSamples();
     StudioSamples();

@@ -1245,7 +1245,23 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
                 continue;
             }
             auto binding = Binding::Create(*options.viewModel, descriptor.path, std::move(bindingTarget), m_context.Formatters(), descriptor.formatter);
-            if (!binding) return Result<UiApplicationSummary>::Failure(binding.Diagnostics());
+            if (!binding) {
+                // A condition or value of another type (visibleWhen on a
+                // string, an unknown formatter): that one binding is left
+                // out with a warning and the screen runs, as in item
+                // templates, instead of stopping the Player.
+                const auto& failure = binding.Diagnostics().front();
+                if (failure.code == "PXUI2117" || failure.code == "PXUI2118" || failure.code == "PXUI2119") {
+                    auto warning = ApplicationError(failure.code,
+                        failure.message + " (" + descriptor.path + "); " + node.name + "." + targetName +
+                            " is left unbound",
+                        sourcePath, node.id, "bindings." + targetName);
+                    warning.severity = diag::Severity::Warning;
+                    diag::Emit(warning);
+                    continue;
+                }
+                return Result<UiApplicationSummary>::Failure(binding.Diagnostics());
+            }
             propertyBindings.push_back(std::move(binding.Value()));
         }
     }
