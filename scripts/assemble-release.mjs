@@ -17,15 +17,19 @@
 //     executable bits, which workflow artifacts would drop).
 //
 //   node scripts/assemble-release.mjs assemble --runtimes <dir of runtime archives> --out <dir>
-//       [--web-player <Web Player package>] [--allow-partial]
+//       [--web-player <Web Player package>] [--official <dir>] [--allow-partial]
 //     Unpacks every platform's runtime archive and packs the npm packages in
 //     publish order: @prisx/prismatix-native-<platform>-<arch> for each runtime,
 //     @prisx/prismatix-web-player, then @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime
 //     and @prisx/prismatix-cli (whose optionalDependencies name every native
 //     package). Checks what each tarball contains, reports each tarball's
 //     size, and writes SHA256SUMS over the npm tarballs, the runtime archives
-//     and their debug-symbol archives. Without --allow-partial all release
-//     platforms and the Web Player are required.
+//     and their debug-symbol archives. --official is the output of
+//     scripts/official-extensions.mjs: its packed official extension packs
+//     (prisx-<name>-<version>.pxext) go to official/ beside them, in
+//     SHA256SUMS and release.json, for installers that bundle them. Without
+//     --allow-partial all release platforms, the Web Player and the official
+//     packs are required.
 
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -227,6 +231,8 @@ async function assemble(args) {
   const out = resolve(option(args, "out") ?? assert.fail("--out <dir> is required"));
   const allowPartial = args.includes("--allow-partial");
   const webPlayer = option(args, "web-player") === undefined ? undefined : resolve(option(args, "web-player"));
+  const official = option(args, "official") === undefined ? undefined : resolve(option(args, "official"));
+  assert.ok(official !== undefined || allowPartial, "--official <dir> is required (a release carries the official packs)");
   const version = await releaseVersion();
   assert.ok(webPlayer !== undefined || allowPartial, "--web-player <dir> is required (a release publishes @prisx/prismatix-web-player)");
   if (webPlayer !== undefined) await checkWebPlayer(webPlayer, version);
@@ -264,7 +270,18 @@ async function assemble(args) {
         await copyFile(join(runtimes, filename), join(runtimeDirectory, filename));
         archives.push(join(runtimeDirectory, filename));
       }
-    const assets = [...packed.map(({tarball}) => tarball), ...archives];
+    // The official extension packs, packed from extensions/official.
+    const packs = [];
+    if (official !== undefined) {
+      const officialDirectory = join(out, "official");
+      await mkdir(officialDirectory, {recursive: true});
+      for (const file of (await readdir(official)).filter((name) => /^prisx-.+\.pxext$/u.test(name)).sort()) {
+        await copyFile(join(official, file), join(officialDirectory, file));
+        packs.push(join(officialDirectory, file));
+      }
+      assert.ok(packs.length > 0 || allowPartial, `no packed official packs (prisx-*.pxext) in ${official}`);
+    }
+    const assets = [...packed.map(({tarball}) => tarball), ...archives, ...packs];
     const sums = [];
     for (const asset of assets) sums.push(`${await sha256(asset)}  ${basename(asset)}`);
     await writeFile(join(out, "SHA256SUMS"), `${sums.join("\n")}\n`);
@@ -273,6 +290,7 @@ async function assemble(args) {
       // Publish order: each package only depends on the ones before it.
       npm: packed.map(({name, tarball, size, unpackedSize}) => ({name, tarball: `npm/${basename(tarball)}`, size, unpackedSize})),
       runtime: archives.map((path) => `runtime/${basename(path)}`),
+      official: packs.map((path) => `official/${basename(path)}`),
     }, null, 2)}\n`);
     process.stdout.write(`${sums.join("\n")}\n`);
   } finally {
@@ -287,6 +305,6 @@ else if (command === "assemble") await assemble(rest);
 else {
   process.stderr.write("usage: assemble-release.mjs strip-runtime --runtime <prefix> --symbols <dir> | " +
     "archive-runtime --runtime <prefix> --out <dir> | " +
-    "assemble --runtimes <dir> --out <dir> [--web-player <dir>] [--allow-partial]\n");
+    "assemble --runtimes <dir> --out <dir> [--web-player <dir>] [--official <dir>] [--allow-partial]\n");
   process.exit(2);
 }

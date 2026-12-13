@@ -54,7 +54,12 @@ which does all of it. Nothing is published from a developer machine.
    checks each tarball's contents (LICENSE, README, notices, each native
    package's manifest, tools and `os`/`cpu`, the CLI's optional dependencies
    and that it carries no runtime, the Web Player's version and hashes), prints
-   each tarball's packed and unpacked size and writes `SHA256SUMS`.
+   each tarball's packed and unpacked size and writes `SHA256SUMS`. Before
+   it, `node scripts/official-extensions.mjs` packs and validates the
+   official extension packs (`extensions/official/`); their
+   `prisx-<name>-<version>.pxext` files go to `out/release/official/`, into
+   `SHA256SUMS` and `release.json` (`official`), for installers that bundle
+   them (the Studio's `bundle-engine.mjs --official`).
 5. **acceptance**, on all six platforms: a clean global install of the CLI
    from those exact tarballs (pnpm, then npm), which must bring this
    platform's native package and no other, create, dev, build and a packaged
@@ -63,7 +68,7 @@ which does all of it. Nothing is published from a developer machine.
    export succeeds.
 6. **github-release**: a draft GitHub Release with `docs/releases/X.Y.Z.md` as
    its notes, the npm tarballs, the runtime archives, the Linux and macOS
-   debug-symbol archives and `SHA256SUMS`.
+   debug-symbol archives, the official packs and `SHA256SUMS`.
 7. **npm-publish**, in the `release` environment (waits for approval): checks
    `SHA256SUMS`, publishes every package in the order of `release.json`
    with npm provenance, the CLI last so it never names a package that is not
