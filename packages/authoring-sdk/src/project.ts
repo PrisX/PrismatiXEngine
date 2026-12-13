@@ -832,6 +832,20 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       diagnostics.push(locatedIssue("PXBUILD1061", "Input action route is not registered by this project",
         project.gameCatalog, `/inputActions/${index}/route`, action.route,
         `${action.id}: ${action.route}`));
+    // A variable of a catalogue's ids names one the game has.
+    for (const [index, variable] of game.variables.entries())
+      if (variable.catalog !== undefined && game.catalogs?.[variable.catalog] === undefined)
+        diagnostics.push(locatedIssue("PXBUILD1076", `Variable ${variable.name} names no catalogue ${variable.catalog}`,
+          project.gameCatalog, `/variables/${index}/catalog`, variable.catalog,
+          `catalogs: ${Object.keys(game.catalogs ?? {}).join(", ") || "(none)"}`));
+    for (const [catalogId, catalog] of Object.entries(game.catalogs ?? {})) {
+      const seen = new Set<string>();
+      for (const [index, record] of catalog.records.entries())
+        if (seen.has(record.id))
+          diagnostics.push(locatedIssue("PXBUILD1077", `Catalogue ${catalogId} has ${record.id} twice`,
+            project.gameCatalog, `/catalogs/${catalogId}/records/${index}/id`, record.id, record.id));
+        else seen.add(record.id);
+    }
   }
   const characters: CharacterDocument[] = [];
   const characterSourcePaths = new Map<CharacterDocument, string>();
@@ -1642,6 +1656,11 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     addResourceRef(gallery.thumbnail, `${project.gameCatalog}:gallery[${index}].thumbnail`,
       project.gameCatalog, `/gallery/${index}/thumbnail`);
   }
+  // A catalogue record's picture ships with the game.
+  for (const [catalogId, catalog] of Object.entries(game?.catalogs ?? {}))
+    for (const [index, record] of catalog.records.entries())
+      addResourceRef(record.picture, `${project.gameCatalog}:catalogs.${catalogId}[${record.id}].picture`,
+        project.gameCatalog, `/catalogs/${catalogId}/records/${index}/picture`);
   resourceSourceDocuments.set(project.gameCatalog,
     {document: game, text: input.documentSources?.[project.gameCatalog]});
   for (const [locale, value] of localeDocuments) {

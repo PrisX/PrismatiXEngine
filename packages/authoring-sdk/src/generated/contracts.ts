@@ -2904,10 +2904,101 @@ export const contractSchemas: Readonly<Record<string, object>> = {
     "type": "object"
   },
   "game.schema.json": {
+    "$defs": {
+      "catalogText": {
+        "anyOf": [
+          {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "description": "Text per language (BCP 47 tag -> text).",
+            "maxProperties": 256,
+            "minProperties": 1,
+            "type": "object"
+          }
+        ]
+      }
+    },
     "$id": "https://prismatix.dev/contracts/game.schema.json",
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
     "properties": {
+      "catalogs": {
+        "additionalProperties": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "records": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "$ref": "#/$defs/catalogText"
+                  },
+                  "fields": {
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "maxLength": 4096,
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "$ref": "#/$defs/catalogText"
+                        }
+                      ]
+                    },
+                    "maxProperties": 64,
+                    "type": "object"
+                  },
+                  "id": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/catalogText"
+                  },
+                  "picture": {
+                    "maxLength": 1024,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100000,
+              "type": "array"
+            }
+          },
+          "required": [
+            "records"
+          ],
+          "type": "object"
+        },
+        "description": "The project's catalogues (items, places, people): id -> records a list or table variable names by id.",
+        "maxProperties": 256,
+        "propertyNames": {
+          "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+        },
+        "type": "object"
+      },
       "extensions": {
         "additionalProperties": {
           "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue"
@@ -3098,6 +3189,10 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "items": {
           "additionalProperties": false,
           "properties": {
+            "catalog": {
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier",
+              "description": "A list or table of this catalogue's record ids: screens show each record."
+            },
             "clamp": {
               "type": "boolean"
             },

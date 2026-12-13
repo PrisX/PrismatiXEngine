@@ -6,6 +6,7 @@
 #include "Engine/SDK/GameCatalogResources.h"
 #include "Engine/VN/Expression/Expression.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,6 +26,8 @@ struct CatalogVariable {
     std::optional<double> minimum;
     std::optional<double> maximum;
     bool clamp = false;
+    // The catalogue a list's items (a table's keys) are ids in.
+    std::shared_ptr<const sdk::GameCatalogTable> catalog;
 };
 struct CatalogCharacterExpression {
     std::string id;

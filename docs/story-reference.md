@@ -1609,7 +1609,7 @@ Declare a variable in Story with `[var]`; no JSON is needed:
   disagrees with the `.pxgame` file, is `PXSTORY1251` naming the first
   declaration. A malformed `[var]` is `PXSTORY1250`, and `[var]` inside a
   macro is `PXSTORY1252` (declarations are read before macros expand).
-  `scope`, `type`, `min`, `max` and `clamp` cannot be variable names in `[var]`.
+  `scope`, `type`, `min`, `max`, `clamp` and `catalog` cannot be variable names in `[var]`.
 
 A number may have a range: `min=` and `max=` give its ends, and `clamp` keeps
 every value the Story sets inside them (`[set]`, `[add]`, a command's result;
@@ -1619,6 +1619,12 @@ an integer stays whole):
 [var 體力=80 min=0 max=100 clamp]
 [var 好感度=0 min=-50 max=50]
 ```
+
+A list or table may hold the ids of a project catalogue's records (an
+inventory): `[var 背包=[] catalog=items]`, then `[list.add 背包 "herb"]`.
+Screens show each item's picture, name and description from the catalogue
+([UI reference](ui-reference.md#catalogues-an-inventory-with-pictures-names-and-descriptions)).
+A catalogue the game catalog does not have is `PXSTORY1258`.
 
 Screens bind `vars.體力.percent` (0 at `min`, 1 at `max`), `.minimum` and
 `.maximum` ([UI reference](ui-reference.md#story-variables-on-any-screen)), so

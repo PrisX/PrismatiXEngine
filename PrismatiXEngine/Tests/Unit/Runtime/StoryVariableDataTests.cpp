@@ -139,6 +139,45 @@ int main() {
         suite.Expect(*store.GetValue("plain")->TryGet<double>() == 1e9, "a variable without clamp is untouched", "");
     });
 
+    suite.Run("a list of a catalogue's ids carries each item's record, in the player's language", [&] {
+        const auto loaded = px::sdk::LoadCanonicalGameCatalogResources(R"j({"format":"PrismatiXGame","schemaRevision":1,
+            "variables":[{"name":"bag","type":"list","default":["herb","ghost"],"scope":"session","catalog":"items"},
+                         {"name":"count","type":"table","default":{"herb":3},"scope":"session","catalog":"items"}],
+            "catalogs":{"items":{"records":[{"id":"herb","name":{"en":"Herb","ja":"薬草"},
+                "description":{"en":"Heals a little."},"picture":"Assets/Items/herb.png",
+                "fields":{"price":12,"rare":false,"kind":{"en":"Plant","ja":"植物"}}}]}},
+            "gallery":[],"unlockables":[]})j");
+        suite.Require(loaded.Valid(), "a game catalog with a catalogue loads",
+                      loaded.diagnostics.empty() ? "" : loaded.diagnostics.front().message);
+        px::vn::GameCatalog catalog;
+        suite.Require(static_cast<bool>(catalog.LoadCanonical(R"j({"format":"PrismatiXGame","schemaRevision":1,
+            "variables":[{"name":"bag","type":"list","default":["herb","ghost"],"scope":"session","catalog":"items"},
+                         {"name":"count","type":"table","default":{"herb":3},"scope":"session","catalog":"items"}],
+            "catalogs":{"items":{"records":[{"id":"herb","name":{"en":"Herb","ja":"薬草"},
+                "description":{"en":"Heals a little."},"picture":"Assets/Items/herb.png",
+                "fields":{"price":12,"rare":false,"kind":{"en":"Plant","ja":"植物"}}}]}},
+            "gallery":[],"unlockables":[]})j", "{}", [](std::string_view) { return true; })),
+                      "the runtime catalog loads it", "");
+        px::ui::GalgameUI ui;
+        px::ui::StoryVariableData data;
+        data.Publish(ui, catalog.Variables(), nullptr, "ja-JP", true, true);
+        const auto field = [&](const std::string& path) { return Text(ui, path); };
+        suite.Expect(field("vars.bag.items[0].name") == "薬草" && field("vars.bag.items[0].text") == "薬草" &&
+                         field("vars.bag.items[0].picture") == "Assets/Items/herb.png" &&
+                         field("vars.bag.items[0].description") == "Heals a little." &&
+                         field("vars.bag.items[0].fields.kind") == "植物",
+                     "name, description, picture and free fields, in the language", field("vars.bag.items[0].name"));
+        suite.Expect(field("vars.bag.items[1].name") == "ghost", "an id the catalogue lacks shows as itself", "");
+        suite.Expect(field("vars.bag.text") == "薬草、ghost" && field("vars.count.text") == "薬草: 3",
+                     "the list as text names its items", field("vars.bag.text"));
+        data.Publish(ui, catalog.Variables(), nullptr, "en", false, true);
+        suite.Expect(field("vars.bag.items[0].name") == "Herb" && field("vars.count.items[0].name") == "Herb",
+                     "a language switch names them anew", field("vars.bag.items[0].name"));
+        suite.Expect(!px::sdk::LoadCanonicalGameCatalogResources(R"j({"format":"PrismatiXGame","schemaRevision":1,
+            "variables":[{"name":"bag","type":"list","default":[],"scope":"session","catalog":"nope"}],
+            "gallery":[],"unlockables":[]})j").Valid(), "a variable naming no catalogue is refused", "");
+    });
+
     suite.Run("a ProgressBar spans its minimum and maximum, set in either order", [&] {
         px::ui::ProgressBar bar;
         bar.SetValue(500.0);

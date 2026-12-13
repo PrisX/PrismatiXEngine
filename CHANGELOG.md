@@ -143,6 +143,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- Catalogues: a project's items (places, people) in the game catalog's
+  `catalogs` (id, name and description per language, picture, free fields);
+  `[var 背包=[] catalog=items]` makes each of `vars.背包.items` carry its
+  record (`id`, `name`, `description`, `picture`, `hasPicture`, `known`,
+  `fields.*`) in the player's language, so an inventory screen needs no
+  script; pictures ship with the game; `validate` checks the references.
 - Text with values on any label, updated live: `template="日期：{日期}"`
   (`{name}` a Story variable, `{a.b}` any UI data path, `{gold:,.2}` a
   formatted number, `{x:.0%}` a share), localised through `textKey`

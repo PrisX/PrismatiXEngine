@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileProject, compileStory, externalizeStoryIds, parseStory, storyVariableDeclaration} from "../src/index.js";
+import {compileProject, compileStory, externalizeStoryIds, parseStory, storyVariableDeclaration, validateDocument} from "../src/index.js";
 import type {GameDocument} from "../src/index.js";
 
 const game: GameDocument = {
@@ -268,4 +268,16 @@ test("[var] gives a number a range: min and max, and clamp to keep it inside", (
   assert.deepEqual(compile("[var hp=5 min=0 max=10 clamp]\n[set hp = hp + 1]\n").diagnostics, []);
   // A subroutine's parameter may be named min.
   assert.deepEqual(compile("[call pick min=2]\n[end]\n*pick min=0\n[return]\n").diagnostics.map(({code}) => code), []);
+});
+
+test("a list or table names the catalogue its ids are in; the game must have it", () => {
+  const withCatalog: GameDocument = {...game, catalogs: {items: {records: [{id: "herb", name: {en: "Herb", ja: "薬草"},
+    picture: "Assets/Items/herb.png", fields: {price: 12}}]}}};
+  const compileWith = (source: string, document: GameDocument) => compileStory(parseStory(source, "Story/vars.pxstory"),
+    {documentId: "vars", game: document});
+  assert.deepEqual(compileWith("[var 背包=[] catalog=items]\n[var 數量={} catalog=items]\n", withCatalog).diagnostics, []);
+  assert.deepEqual(compileWith("[var 背包=[] catalog=nope]\n", withCatalog).diagnostics.map(({code}) => code), ["PXSTORY1258"]);
+  assert.deepEqual(compile("[var gold=0 catalog=items]\n").diagnostics.map(({code}) => code), ["PXSTORY1250"],
+    "a number holds no catalogue's ids");
+  assert.deepEqual(validateDocument("game", withCatalog).diagnostics, []);
 });

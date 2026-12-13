@@ -355,6 +355,56 @@ A `ProgressBar` spans `minimum` to `maximum` (0 to 100 unless set, as
 `runtimeProperties` or bindings); a value bound before its range is kept and
 shown inside it.
 
+### Catalogues: an inventory with pictures, names and descriptions
+
+A project's catalogues (items, places, people) live in its game catalog,
+`Content/game.pxgame`, under `catalogs` (schema `Contracts/game.schema.json`):
+
+```json
+"catalogs": {
+  "items": {"records": [
+    {"id": "herb", "name": {"zh-TW": "藥草", "ja": "薬草", "en": "Herb"},
+     "description": {"zh-TW": "稍微恢復體力。", "en": "Heals a little."},
+     "picture": "Assets/Items/herb.png", "fields": {"price": 12, "kind": {"en": "Plant", "ja": "植物"}}}
+  ]}
+}
+```
+
+`name` and `description` are text or text per language; `picture` is a
+project picture (it ships with the game); `fields` are free: text, a number,
+a flag or text per language. A list or table names the catalogue its ids
+are in, `[var 背包=[] catalog=items]` (in the `.pxgame`, `"catalog":
+"items"`), and the Story adds ids: `[list.add 背包 "herb"]` (a table's keys
+are ids, its values a count or anything else). Each of
+`vars.背包.items` then carries the record, in the player's language:
+
+| Field | Value |
+| --- | --- |
+| `id` | the id |
+| `name`, `text` | the record's name (the id when the catalogue lacks it) |
+| `description`, `picture`, `hasPicture` | as the record says (`""` and false without) |
+| `known` | the catalogue has this id |
+| `fields.<name>` | each free field |
+| `key`, `value` | as for any list or table (a table's count is `value`) |
+
+`vars.背包.text` names the items (`藥草、鍵`). An inventory screen needs no
+script:
+
+```tsx
+<ItemsList items={{path: "vars.背包.items", key: "key"}} ...>
+  <Group name="Row" ...>
+    <Image bind={{path: "item.picture", visible: "item.hasPicture"}} ... />
+    <Text bind={{text: "item.name"}} ... />
+    <Text bind={{text: "item.description"}} ... />
+    <Text template="{item.fields.price:,} G" ... />
+  </Group>
+</ItemsList>
+```
+
+`validate` reports a variable naming a catalogue the game lacks
+(`PXSTORY1258` in a Story, `PXBUILD1076` in the `.pxgame`) and an id given
+twice (`PXBUILD1077`).
+
 ### Text with values, and formatted numbers
 
 A label's text may mix words and values, updated whenever a value changes,

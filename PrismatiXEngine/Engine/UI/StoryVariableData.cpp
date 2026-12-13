@@ -12,6 +12,8 @@
 #include <cmath>
 #include <cstdint>
 #include <string_view>
+#include <type_traits>
+#include <variant>
 #include <utility>
 
 namespace px::ui {
@@ -19,23 +21,110 @@ namespace {
 
 bool IsCollection(const Variant& value) { return value.AsArray() || value.AsObject(); }
 
+// Text in the player's language: the locale, its language, any language,
+// English, else the first given.
+std::string Pick(const sdk::GameCatalogText& texts, const std::string& locale) {
+    if (texts.empty()) return {};
+    const std::string tag = language::Lower(locale);
+    const std::string base = tag.substr(0, tag.find('-'));
+    for (const std::string& wanted : {tag, base, std::string{}, std::string("en")})
+        for (const auto& [key, text] : texts)
+            if (language::Lower(key) == wanted) return text;
+    for (const auto& [key, text] : texts)
+        if (language::Lower(key).substr(0, language::Lower(key).find('-')) == base) return text;
+    return texts.front().second;
+}
+
+const sdk::GameCatalogRecord* Record(const sdk::GameCatalogTable* catalog, const Variant& id) {
+    if (!catalog) return nullptr;
+    std::string key;
+    if (const auto* text = id.TryGet<std::string>()) key = *text;
+    else if (const auto* integer = id.TryGet<std::int64_t>()) key = std::to_string(*integer);
+    else return nullptr;
+    for (const auto& record : catalog->records)
+        if (record.id == key) return &record;
+    return nullptr;
+}
+
+// An item's catalogue record as a list item carries it: id, name,
+// description, picture (and hasPicture) and its free fields under `fields`.
+void AddRecord(VariantObject& item, const sdk::GameCatalogRecord* record, const std::string& id,
+               const std::string& locale) {
+    item.insert_or_assign("id", Variant(id));
+    const std::string name = record ? Pick(record->name, locale) : std::string{};
+    item.insert_or_assign("name", Variant(name.empty() ? id : name));
+    item.insert_or_assign("description", Variant(record ? Pick(record->description, locale) : std::string{}));
+    item.insert_or_assign("picture", Variant(record ? record->picture : std::string{}));
+    item.insert_or_assign("hasPicture", Variant(record && !record->picture.empty()));
+    item.insert_or_assign("known", Variant(record != nullptr));
+    VariantObject fields;
+    if (record)
+        for (const auto& field : record->fields)
+            fields.insert_or_assign(field.name, std::visit([&locale](const auto& value) -> Variant {
+                using T = std::decay_t<decltype(value)>;
+                if constexpr (std::is_same_v<T, sdk::GameCatalogText>) return Variant(Pick(value, locale));
+                else return Variant(value);
+            }, field.value));
+    item.insert_or_assign("fields", Variant(std::move(fields)));
+}
+
+std::string ItemId(const Variant& value) {
+    if (const auto* text = value.TryGet<std::string>()) return *text;
+    if (const auto* integer = value.TryGet<std::int64_t>()) return std::to_string(*integer);
+    return vn::VariableStore::CollectionText(Variant(VariantArray{value.Clone()}));
+}
+
 // What a screen binds for a Story list or table: `items` (each with `key`,
-// `text` and `value`, for an ItemsPlaced/list control).
-Variant CollectionItems(const Variant& value) {
+// `text` and `value`, for an ItemsPlaced/list control); with a catalogue,
+// each also carries its record and `text` is its name.
+Variant CollectionItems(const Variant& value, const sdk::GameCatalogTable* catalog, const std::string& locale) {
     VariantArray items;
     if (const auto* list = value.AsArray()) {
-        for (std::size_t index = 0; index < list->size(); ++index)
-            items.push_back(Variant(VariantObject{{"key", Variant(static_cast<std::int64_t>(index + 1))},
-                                                  {"text", Variant(vn::VariableStore::CollectionText(
-                                                               Variant(VariantArray{(*list)[index].Clone()})))},
-                                                  {"value", (*list)[index].Clone()}}));
+        for (std::size_t index = 0; index < list->size(); ++index) {
+            VariantObject item{{"key", Variant(static_cast<std::int64_t>(index + 1))},
+                               {"text", Variant(vn::VariableStore::CollectionText(
+                                            Variant(VariantArray{(*list)[index].Clone()})))},
+                               {"value", (*list)[index].Clone()}};
+            if (catalog) {
+                const std::string id = ItemId((*list)[index]);
+                AddRecord(item, Record(catalog, (*list)[index]), id, locale);
+                item.insert_or_assign("text", item.at("name").Clone());
+            }
+            items.push_back(Variant(std::move(item)));
+        }
     } else if (const auto* table = value.AsObject()) {
-        for (const auto& [key, entry] : *table)
-            items.push_back(Variant(VariantObject{{"key", Variant(key)},
-                                                  {"text", Variant(key)},
-                                                  {"value", entry.Clone()}}));
+        for (const auto& [key, entry] : *table) {
+            VariantObject item{{"key", Variant(key)}, {"text", Variant(key)}, {"value", entry.Clone()}};
+            if (catalog) {
+                AddRecord(item, Record(catalog, Variant(key)), key, locale);
+                item.insert_or_assign("text", item.at("name").Clone());
+            }
+            items.push_back(Variant(std::move(item)));
+        }
     }
     return Variant(std::move(items));
+}
+
+// A catalogued list or table as text: its items' names (a table's
+// "name: value"), joined as the language joins a list.
+std::string CatalogText(const Variant& value, const sdk::GameCatalogTable& catalog, const std::string& locale,
+                        const vn::VariableStore& store) {
+    const std::string separator(vn::VariableStore::ListSeparatorFor(locale));
+    std::string text;
+    const auto add = [&](const std::string& part) {
+        if (!text.empty()) text += separator;
+        text += part;
+    };
+    const auto nameOf = [&](const Variant& id) {
+        const auto* record = Record(&catalog, id);
+        const std::string name = record ? Pick(record->name, locale) : std::string{};
+        return name.empty() ? ItemId(id) : name;
+    };
+    if (const auto* list = value.AsArray())
+        for (const auto& entry : *list) add(nameOf(entry));
+    else if (const auto* table = value.AsObject())
+        for (const auto& [key, entry] : *table) add(nameOf(Variant(key)) + ": " + store.ValueText(entry));
+    return text;
 }
 
 std::optional<double> Number(const Variant& value) {
@@ -117,17 +206,20 @@ void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVari
                                 const bool define, const bool quiet) {
     static const vn::VariableStore defaults;
     const vn::VariableStore& store = running ? *running : defaults;
+    // A new language names catalogued items anew.
+    const bool relabel = locale != m_locale;
+    m_locale = locale;
     for (const auto& variable : variables) {
         const Variant* current = running ? store.GetValue(variable.name) : nullptr;
         const Variant& value = current ? *current : variable.typedDefault;
         const auto previous = m_published.find(variable.name);
         const bool known = previous != m_published.end();
-        if (!define && known && previous->second == value) continue;
+        if (!define && known && previous->second == value && !(relabel && variable.catalog)) continue;
         const std::string root = "vars." + variable.name;
         if (!IsValidPropertyPath(root)) continue;
         if (IsCollection(value)) {
             const std::size_t count = value.AsArray() ? value.AsArray()->size() : value.AsObject()->size();
-            Put(ui, root + ".items", CollectionItems(value));
+            Put(ui, root + ".items", CollectionItems(value, variable.catalog.get(), locale));
             Put(ui, root + ".count", Variant(static_cast<std::int64_t>(count)));
             Put(ui, root + ".empty", Variant(count == 0));
         } else if (value.Type() != VariantType::Null) {
@@ -146,7 +238,9 @@ void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVari
             // Text that says nothing yet: visibleWhen="!vars.<name>.empty".
             if (const auto* text = value.TryGet<std::string>()) Put(ui, root + ".empty", Variant(text->empty()));
         }
-        Put(ui, root + ".text", Variant(store.ValueText(value)));
+        Put(ui, root + ".text", Variant(variable.catalog && IsCollection(value)
+                                            ? CatalogText(value, *variable.catalog, locale, store)
+                                            : store.ValueText(value)));
 
         // A notice for a change the Story made, not one a load brought.
         if (!quiet && known && !define) {

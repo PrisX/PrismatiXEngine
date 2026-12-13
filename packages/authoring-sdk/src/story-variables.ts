@@ -50,10 +50,15 @@ export function storyVariableDeclaration(node: StoryNode,
   let variable: {name: string; raw: string; value: unknown; span: SourceSpan} | undefined;
   const ranged = command === "var" && options.range !== false;
   const bounds: {minimum?: number; maximum?: number; clamp?: boolean} = {};
+  let catalog: string | undefined;
   for (const argument of node.arguments ?? []) {
     if (argument.name === "scope") scope = String(argument.value);
     else if (argument.name === "type") type = String(argument.value);
-    else if (ranged && (argument.name === "min" || argument.name === "max")) {
+    else if (ranged && argument.name === "catalog") {
+      if (typeof argument.value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(argument.value))
+        return invalid("catalog names a catalogue: letters, digits, . _ -", argument.span, "[var 背包=[] catalog=items]");
+      catalog = argument.value;
+    } else if (ranged && (argument.name === "min" || argument.name === "max")) {
       if (typeof argument.value !== "number" || !Number.isFinite(argument.value))
         return invalid(`${argument.name} must be a number`, argument.span, "[var 體力=50 min=0 max=100]");
       bounds[argument.name === "min" ? "minimum" : "maximum"] = argument.value;
@@ -93,10 +98,12 @@ export function storyVariableDeclaration(node: StoryNode,
     if (hasRange) return invalid("min, max and clamp belong to a number", node.span, "[var 體力=50 min=0 max=100]");
     return {name: variable.name, type: Array.isArray(variable.value) ? "list" : "table",
       default: variable.value as GameVariable["default"],
-      scope: (scope ?? "session") as GameVariable["scope"], span: node.span};
+      scope: (scope ?? "session") as GameVariable["scope"], ...(catalog === undefined ? {} : {catalog}), span: node.span};
   }
   if (variable.value === null)
     return invalid("var default must be a boolean, number, string, list [ ] or table { }", variable.span);
+  if (catalog !== undefined)
+    return invalid("catalog belongs to a list or table of the catalogue's ids", node.span, "[var 背包=[] catalog=items]");
   if (type === "list" || type === "table")
     return invalid(`Default for ${variable.name} does not match ${type}`, variable.span,
       "A list's default is written [ ] and a table's { }");
@@ -132,7 +139,7 @@ export function storyVariableDeclaration(node: StoryNode,
 
 function same(left: GameVariable, right: GameVariable): boolean {
   return left.type === right.type && left.scope === right.scope && left.minimum === right.minimum &&
-    left.maximum === right.maximum && (left.clamp === true) === (right.clamp === true) &&
+    left.maximum === right.maximum && (left.clamp === true) === (right.clamp === true) && left.catalog === right.catalog &&
     (left.default === right.default ||
       canonicalJson(left.default as JsonValue, false) === canonicalJson(right.default as JsonValue, false));
 }
@@ -140,7 +147,8 @@ function same(left: GameVariable, right: GameVariable): boolean {
 function describe(variable: GameVariable): string {
   const range = variable.minimum === undefined && variable.maximum === undefined ? ""
     : ` min ${variable.minimum ?? "-"} max ${variable.maximum ?? "-"}${variable.clamp === true ? " clamp" : ""}`;
-  return `${variable.type} ${variable.scope} default ${JSON.stringify(variable.default)}${range}`;
+  return `${variable.type} ${variable.scope} default ${JSON.stringify(variable.default)}${range}${
+    variable.catalog === undefined ? "" : ` catalog ${variable.catalog}`}`;
 }
 
 /**
@@ -163,6 +171,13 @@ export function mergeStoryVariables(game: GameDocument, declarations: readonly S
   const declared = new Map<string, StoryVariableDeclaration>();
   const added: GameVariable[] = [];
   for (const declaration of declarations) {
+    if (declaration.catalog !== undefined && game.catalogs?.[declaration.catalog] === undefined) {
+      const known = Object.keys(game.catalogs ?? {});
+      diagnostics.push({...issue("PXSTORY1258", `No catalogue named ${declaration.catalog}`, declaration.span),
+        hint: known.length === 0 ? `Add "catalogs": {"${declaration.catalog}": {"records": []}} to ${gameCatalogPath}`
+          : `The catalogues are ${known.join(", ")}`});
+      continue;
+    }
     const existing = catalog.get(declaration.name);
     const earlier = declared.get(declaration.name);
     if (existing !== undefined && !same(existing, declaration)) {
@@ -183,7 +198,8 @@ export function mergeStoryVariables(game: GameDocument, declarations: readonly S
         default: declaration.default, scope: declaration.scope,
         ...(declaration.minimum === undefined ? {} : {minimum: declaration.minimum}),
         ...(declaration.maximum === undefined ? {} : {maximum: declaration.maximum}),
-        ...(declaration.clamp === true ? {clamp: true} : {})});
+        ...(declaration.clamp === true ? {clamp: true} : {}),
+        ...(declaration.catalog === undefined ? {} : {catalog: declaration.catalog})});
     declared.set(declaration.name, earlier ?? declaration);
   }
   // Two names that look alike but are different variables ([var xа] with a

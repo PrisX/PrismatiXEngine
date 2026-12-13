@@ -566,6 +566,28 @@ export interface GameVariable {
   readonly maximum?: number;
   /** Keep every value the Story sets inside the range (`[var hp=50 min=0 max=100 clamp]`). */
   readonly clamp?: boolean;
+  /** A list or table of this catalogue's record ids (`[var bag=[] catalog=items]`). */
+  readonly catalog?: string;
+}
+
+/** Text in one language, or one per language (BCP 47 tag -> text). */
+export type CatalogText = string | {readonly [locale: string]: string};
+
+/** One record of a project catalogue: an item, a place, a person. */
+export interface CatalogRecord {
+  readonly id: string;
+  readonly name?: CatalogText;
+  readonly description?: CatalogText;
+  /** A project picture (Assets/...), shipped with the game. */
+  readonly picture?: string;
+  /** Free fields: text, a number, a flag or text per language. */
+  readonly fields?: {readonly [name: string]: string | number | boolean | CatalogText};
+}
+
+/** A project catalogue (`catalogs` in the game catalog). */
+export interface GameCatalogDefinition {
+  readonly description?: string;
+  readonly records: readonly CatalogRecord[];
 }
 
 interface GameDocumentBase {
@@ -573,6 +595,8 @@ interface GameDocumentBase {
   readonly variables: readonly GameVariable[];
   readonly gallery?: readonly JsonValue[];
   readonly unlockables?: readonly JsonValue[];
+  /** The project's catalogues: id -> records a list or table names by id. */
+  readonly catalogs?: {readonly [id: string]: GameCatalogDefinition};
 }
 
 export type GameDocument = GameDocumentBase & {readonly schemaRevision: 1;

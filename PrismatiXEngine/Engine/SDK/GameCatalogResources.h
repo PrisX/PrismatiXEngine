@@ -42,6 +42,30 @@ struct GameCatalogVariable {
     std::optional<double> minimum;
     std::optional<double> maximum;
     bool clamp = false;
+    // A list or table of a catalogue's item ids ([var bag=[] catalog=items]):
+    // screens show each item's catalogue record.
+    std::string catalog;
+};
+
+// Text in one language or one per language: locale ("" for any) -> text.
+using GameCatalogText = std::vector<std::pair<std::string, std::string>>;
+
+// One record of a project catalogue (game.pxgame `catalogs`): an item, a
+// place, a person. Free fields are text, a number, a flag or text per language.
+struct GameCatalogField {
+    std::string name;
+    std::variant<bool, double, std::string, GameCatalogText> value;
+};
+struct GameCatalogRecord {
+    std::string id;
+    GameCatalogText name;
+    GameCatalogText description;
+    std::string picture;  // a project picture path, shipped with the game
+    std::vector<GameCatalogField> fields;
+};
+struct GameCatalogTable {
+    std::string id;
+    std::vector<GameCatalogRecord> records;
 };
 
 struct GameCatalogAssetReference {
@@ -84,6 +108,7 @@ struct GameCatalogResourcesDocument {
     std::vector<GameCatalogInputAction> inputActions;
     std::vector<std::string> progressionFlags;
     std::vector<GameCatalogUnlockable> unlockables;
+    std::vector<GameCatalogTable> catalogs;
 };
 
 struct GameCatalogResourcesLoadResult {

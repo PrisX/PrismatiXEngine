@@ -8,7 +8,11 @@
 //   vars.<name>        number (a Number, also for whole numbers), text
 //                      (a String) or flag (a Bool); not for a list or table
 //   vars.<name>.text   the value as the Story's {name} shows it (String)
-//   vars.<name>.items  list or table: one item each {key, text, value}
+//   vars.<name>.items  list or table: one item each {key, text, value}; a
+//                      list or table of a catalogue's ids ([var bag=[]
+//                      catalog=items]) also carries each record's id, name,
+//                      description, picture, hasPicture, known and fields,
+//                      in the player's language (text is the name)
 //   vars.<name>.count  list or table: how many items (Integer)
 //   vars.<name>.empty  list, table or text: whether it holds nothing (Bool)
 //   vars.<name>.percent, .minimum, .maximum
@@ -55,6 +59,7 @@ private:
     };
     std::unordered_map<std::string, Notice> m_notices;
     std::unordered_map<std::string, Variant> m_published;
+    std::string m_locale;
 };
 
 }  // namespace px::ui

@@ -183,6 +183,7 @@ export const storyParameterLabels: Readonly<Record<string, StoryLabels>> = {
   "vague": {"zh-TW": "柔邊", "zh-CN": "柔边", ja: "ぼかし", en: "Softness"},
   "value": {"zh-TW": "值", "zh-CN": "值", ja: "値", en: "Value"},
   "var": {"zh-TW": "變數", "zh-CN": "变量", ja: "変数", en: "Variable"},
+  "var.catalog": {"zh-TW": "目錄", "zh-CN": "目录", ja: "カタログ", en: "Catalogue"},
   "var.clamp": {"zh-TW": "限制在範圍內", "zh-CN": "限制在范围内", ja: "範囲内に収める", en: "Keep in range"},
   "var.max": {"zh-TW": "最大值", "zh-CN": "最大值", ja: "最大値", en: "Maximum"},
   "var.min": {"zh-TW": "最小值", "zh-CN": "最小值", ja: "最小値", en: "Minimum"},

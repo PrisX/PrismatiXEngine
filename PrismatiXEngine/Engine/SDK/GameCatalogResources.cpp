@@ -1,6 +1,7 @@
 #include "Engine/SDK/GameCatalogResources.h"
 #include "Engine/SDK/ResourceRules.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -201,7 +202,7 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
     }
     static const std::unordered_set<std::string> allowed{
         "format", "schemaRevision", "variables", "progressionFlags", "gallery",
-        "unlockables", "inputActions", "extensions"};
+        "unlockables", "inputActions", "extensions", "catalogs"};
     for (auto item = root.begin(); item != root.end(); ++item) {
         if (item.key() == "inputBindings")
             Add(result, "PXCAT1116", InputBindingsMessage(item.value()), path, 0, {}, "inputBindings");
@@ -306,6 +307,16 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
                 else variable.clamp = clamp->get<bool>();
             }
             if (variable.minimum && variable.maximum && *variable.minimum > *variable.maximum) ranged = false;
+            if (const auto catalog = source.find("catalog"); catalog != source.end()) {
+                if (!catalog->is_string() || catalog->get_ref<const std::string&>().empty() ||
+                    (variable.type != GameCatalogVariable::Type::List &&
+                     variable.type != GameCatalogVariable::Type::Table)) {
+                    Add(result, "PXCAT1125", "Canonical variable catalog names a catalogue for a list or table",
+                        path, 0, variable.name);
+                    continue;
+                }
+                variable.catalog = catalog->get<std::string>();
+            }
             if (variable.clamp && !variable.minimum && !variable.maximum) ranged = false;
             if (!ranged) {
                 Add(result, "PXCAT1124",
@@ -319,6 +330,80 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
             }
             result.document.variables.push_back(std::move(variable));
         }
+        // Catalogues: id -> {records: [{id, name, description, picture, fields}]}.
+        if (const auto catalogs = root.find("catalogs"); catalogs != root.end()) {
+            const auto readText = [](const Json& value, GameCatalogText& into) {
+                if (value.is_string()) {
+                    into.emplace_back("", value.get<std::string>());
+                    return true;
+                }
+                if (!value.is_object() || value.empty()) return false;
+                for (auto entry = value.begin(); entry != value.end(); ++entry) {
+                    if (!entry.value().is_string()) return false;
+                    into.emplace_back(entry.key(), entry.value().get<std::string>());
+                }
+                return true;
+            };
+            bool valid = catalogs->is_object() && catalogs->size() <= 256;
+            for (auto table = valid ? catalogs->begin() : catalogs->end(); valid && table != catalogs->end(); ++table) {
+                const auto records = table->is_object() ? table->find("records") : table->end();
+                if (!table->is_object() || records == table->end() || !records->is_array() ||
+                    records->size() > kMaxEntries) {
+                    valid = false;
+                    break;
+                }
+                GameCatalogTable catalog{.id = table.key()};
+                std::unordered_set<std::string> ids;
+                for (const auto& source : *records) {
+                    GameCatalogRecord record;
+                    record.id = source.is_object() ? source.value("id", std::string{}) : std::string{};
+                    if (record.id.empty() || !ids.insert(record.id).second) {
+                        valid = false;
+                        break;
+                    }
+                    if (const auto name = source.find("name"); name != source.end() && !readText(*name, record.name))
+                        valid = false;
+                    if (const auto about = source.find("description");
+                        about != source.end() && !readText(*about, record.description))
+                        valid = false;
+                    if (const auto picture = source.find("picture"); picture != source.end()) {
+                        if (!picture->is_string()) valid = false;
+                        else record.picture = picture->get<std::string>();
+                    }
+                    if (const auto fields = source.find("fields"); fields != source.end()) {
+                        if (!fields->is_object() || fields->size() > 64) valid = false;
+                        for (auto field = fields->is_object() ? fields->begin() : fields->end();
+                             valid && field != fields->end(); ++field) {
+                            const auto& value = field.value();
+                            GameCatalogField entry{.name = field.key(), .value = false};
+                            if (value.is_boolean()) entry.value = value.get<bool>();
+                            else if (value.is_number()) entry.value = value.get<double>();
+                            else if (value.is_string()) entry.value = value.get<std::string>();
+                            else {
+                                GameCatalogText localised;
+                                if (!readText(value, localised)) valid = false;
+                                entry.value = std::move(localised);
+                            }
+                            record.fields.push_back(std::move(entry));
+                        }
+                    }
+                    if (!valid) break;
+                    catalog.records.push_back(std::move(record));
+                }
+                result.document.catalogs.push_back(std::move(catalog));
+            }
+            if (!valid)
+                Add(result, "PXCAT1126",
+                    "Canonical catalogs map ids to {records}: each record a unique id, its name and description "
+                    "text or text per language, a picture path and free fields",
+                    path);
+        }
+        for (const auto& variable : result.document.variables)
+            if (!variable.catalog.empty() &&
+                std::none_of(result.document.catalogs.begin(), result.document.catalogs.end(),
+                             [&variable](const GameCatalogTable& table) { return table.id == variable.catalog; }))
+                Add(result, "PXCAT1125", "Canonical variable names a catalogue the game does not have: " +
+                    variable.catalog, path, 0, variable.name);
         const auto readReference = [&](const Json& source,
                                        GameCatalogAssetReference& reference,
                                        const std::string& itemId,

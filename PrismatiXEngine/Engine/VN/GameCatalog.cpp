@@ -59,6 +59,9 @@ Status GameCatalog::LoadCanonical(
         }
         return Status::Fail(std::move(diagnostics));
     }
+    std::unordered_map<std::string, std::shared_ptr<const sdk::GameCatalogTable>> catalogs;
+    for (auto& table : loaded.document.catalogs)
+        catalogs.emplace(table.id, std::make_shared<const sdk::GameCatalogTable>(table));
     std::vector<CatalogVariable> variables;
     for (const auto& source : loaded.document.variables) {
         variables.push_back({
@@ -66,7 +69,8 @@ Status GameCatalog::LoadCanonical(
             source.scope == sdk::GameCatalogVariable::Scope::Profile
                 ? CatalogVariable::Scope::Profile
                 : CatalogVariable::Scope::Session,
-            source.minimum, source.maximum, source.clamp});
+            source.minimum, source.maximum, source.clamp,
+            source.catalog.empty() ? nullptr : catalogs[source.catalog]});
     }
     std::vector<CatalogGalleryItem> gallery;
     for (const auto& source : loaded.document.gallery) {
