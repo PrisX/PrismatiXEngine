@@ -1,11 +1,11 @@
 #include "Engine/Text/GlyphEffects.h"
 
+#include "Engine/Core/NumberParsing.h"
 #include "Engine/Diagnostics/Diagnostic.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -162,8 +162,8 @@ private:
                 ++m_position;
             double value = 0.0;
             const auto digits = m_text.substr(start, m_position - start);
-            const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-            if (parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size() || !std::isfinite(value)) {
+            // Not std::from_chars: Apple's and Emscripten's libc++ lack its floating-point form.
+            if (!ParseFiniteDouble(digits, value)) {
                 Fail("'" + std::string(digits) + "' is not a number");
                 return std::nullopt;
             }
@@ -324,8 +324,8 @@ std::optional<GlyphEffectArguments> ParseGlyphEffectArguments(std::string_view t
         if (equals == std::string_view::npos || equals == 0) return std::nullopt;
         double value = 0.0;
         const auto number = word.substr(equals + 1);
-        const auto parsed = std::from_chars(number.data(), number.data() + number.size(), value);
-        if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size() || !std::isfinite(value))
+        if (number.empty() || number.find_first_not_of("+-.0123456789") != std::string_view::npos ||
+            !ParseFiniteDouble(number, value))
             return std::nullopt;
         arguments.emplace_back(std::string(word.substr(0, equals)), value);
     }
