@@ -429,9 +429,11 @@ await writeFile(join(process.cwd(), "phase1-artifact-launched.json"),
   await writeFile(join(manifestDirectory, "PrismatiXUiTypeRegistry.json"), `${JSON.stringify({
     format: "PrismatiXUiTypeRegistry", schemaRevision: 1, testOnly: true,
     controls: [
-      {runtimeType: "Control", properties: animated},
+      // The title's offer after a crash shows when system.crashReport does.
+      {runtimeType: "Control", properties: [...animated, property("visible", "boolean")]},
       {runtimeType: "Panel", properties: []},
       {runtimeType: "Label", properties: [property("fontSize", "number"), property("wrap", "boolean"),
+        property("text", "string"),
         property("letterSpacing", "number"), property("horizontalAlignment", "string"),
         property("verticalAlignment", "string"), property("fontPath", "string"), ...showTransition]},
       {runtimeType: "RichTextLabel", properties: [property("fontSize", "number"), property("wrap", "boolean")]},

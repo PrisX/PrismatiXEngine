@@ -1376,6 +1376,30 @@ played and the exception or signal; attach it to a bug report. The dump holds
 no save data. The web, Android and iOS builds have no such file: use the
 browser console, Android tombstones or the iOS crash logs instead.
 
+### Players send you their logs
+
+Players need not find that folder. The stock settings screen has
+**Export logs** (`logs.export`; 匯出記錄檔, 导出日志, ログを書き出す): it saves
+one text file, `prismatix-logs-<UTC time>.txt`, with the engine version,
+the platform, the newest three crash reports and the recent logs (newest
+first, about 2 MB at most), and shows where it went. The player's home
+folder is written `~`, so the file does not carry their account name. It
+goes to Downloads, else Documents (on Android, the game's own folder on
+shared storage, `Android/data/<app>/files`, which a file manager or a
+computer over USB opens); a computer also opens that folder. On the Web
+the browser downloads it. Nothing is uploaded anywhere: the player sends
+the file if they choose to.
+
+After a crash, the next launch offers it once on the title screen
+(`system.crashReport` is true; **Save report** runs `logs.export`, **Not
+now** `logs.dismiss`). A screen of your own gets the same with
+`actions.logs.export`, `actions.logs.dismiss`, `visibleWhen="system.crashReport"`,
+and `logs.message` / `logs.exported` for what the last export said; the
+Starter's title and settings show how. The words are stock text
+(`stockText.logs.export`, `crash.message`, `crash.save`, `crash.dismiss`)
+in English, Traditional and Simplified Chinese and Japanese, and a locale
+string `ui.<key>` replaces them.
+
 ## Frame rate and power
 
 A visual novel shows a still screen most of the time, so the Player does

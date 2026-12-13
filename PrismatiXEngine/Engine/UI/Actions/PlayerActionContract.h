@@ -47,6 +47,9 @@ inline constexpr PlayerActionSpec kPlayerActions[] = {
     detail::Plain("game.start", "Game"),
     detail::Plain("game.continue", "Game"),
     detail::Plain("app.quit", "Game"),
+    // Saves recent logs (and a crash report) in a file the player can send.
+    detail::Plain("logs.export", "Game"),
+    detail::Plain("logs.dismiss", "Game"),
     detail::Plain("hud.hide", "Game"),
     // Stores the HUD TextInput field in the variable a Story [input] names.
     detail::Plain("input.accept", "Game"),

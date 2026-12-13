@@ -683,6 +683,10 @@ PlayerApp::ActionHandlers() {
             });
         }
 
+        // --- Logs: a report the player saves and sends (PlayerLogs.cpp) ---
+        on("logs.export", [](PlayerApp& app, A) { app.ExportLogs(); });
+        on("logs.dismiss", [](PlayerApp& app, A) { app.DismissCrashOffer(); });
+
         // --- Confirmations ---
         on("dialog.accept", [](PlayerApp& app, A) {
             if (!app.m_dialog) return;

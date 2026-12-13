@@ -113,7 +113,7 @@
     },
     {
       "path": "Content/UI/Settings.tsx",
-      "sha256": "a66fc03ccc3808aebdc50e7d30f42c61795aa8567af5f8c4b6ba5de2ba8558be",
+      "sha256": "a45d68104e9d7c057962f5eef585e50153ffd79ca946d693d50a055c78de7f4f",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -125,7 +125,7 @@
     },
     {
       "path": "Content/UI/Title.tsx",
-      "sha256": "ef4cb536c0f9ed46d0558e323f1953a3a94d56a8e6ee91f66bda8215fed16c0c",
+      "sha256": "6f10f02831f536dd0fe2906924a8573bf8090068c6d283d4e343b580d58f9a36",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },

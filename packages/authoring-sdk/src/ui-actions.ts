@@ -24,6 +24,12 @@ function slot(id: string, value: Slot): UiAction {
 export const actions = {
   game: {start: action("game.start"), continue: action("game.continue")},
   app: {quit: action("app.quit")},
+  /**
+   * Saves the Player's recent logs (and a crash report) in a text file the
+   * player can send to the developer; nothing is uploaded. `dismiss` hides
+   * the title's offer after a crash (`system.crashReport`).
+   */
+  logs: {export: action("logs.export"), dismiss: action("logs.dismiss")},
   /** Opens a Player route, or closes the top overlay. */
   screen: {
     close: action("overlay.close"), title: action("title.open"), save: action("save.open"),

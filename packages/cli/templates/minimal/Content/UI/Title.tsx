@@ -49,6 +49,22 @@ export default (
         style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
           color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}}
         accessibilityFocusOrder={menu.length + 1} />
+      {/* After a crash, once: an offer to save a report for the developer (nothing is uploaded). */}
+      <Group name="CrashReport" visibleWhen="system.crashReport" accessibilityRole="alert"
+        position={[width - px(504), height - px(220)]} size={[px(480), px(132)]}
+        style={{background: "#000000B3", radius: px(4)}}>
+        <Text name="CrashMessage" text="The game closed unexpectedly last time." bind={{text: "stockText.crash.message"}}
+          position={[px(20), px(16)]} size={[px(440), px(56)]} fontSize={px(15)} wrap
+          appearance={{textColor: "#FFFFFFEB"}} />
+        <Button name="CrashSave" text="Save report" bind={{text: "stockText.crash.save"}} action={actions.logs.export}
+          position={[px(12), px(86)]} size={[px(200), px(32)]} fontSize={px(15)} font="|b" horizontalAlignment="Left"
+          style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
+            color: "#FFFFFFEB", hoverTextColor: "#FFFFFFFF"}} />
+        <Button name="CrashDismiss" text="Not now" bind={{text: "stockText.crash.dismiss"}} action={actions.logs.dismiss}
+          position={[px(224), px(86)]} size={[px(140), px(32)]} fontSize={px(15)} font="|b" horizontalAlignment="Left"
+          style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
+            color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}} />
+      </Group>
     </Group>
   </Scene>
 );

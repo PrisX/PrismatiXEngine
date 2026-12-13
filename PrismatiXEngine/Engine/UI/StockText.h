@@ -76,6 +76,18 @@ inline constexpr StockTextEntry kStockTexts[] = {
     {"save.deleteAsk", {"Delete this save? This cannot be undone.", "要刪除這個存檔嗎？刪除後無法復原。",
                         "要删除这个存档吗？删除后无法恢复。", "このデータを削除しますか？元には戻せません。"}},
     {"licenses.title", {"Licenses", "授權資訊", "授权信息", "ライセンス"}},
+    // Export logs (logs.export): the settings button, what it says once the
+    // file is saved, and the offer after a crash on the title screen.
+    {"logs.export", {"Export logs", "匯出記錄檔", "导出日志", "ログを書き出す"}},
+    {"logs.saved", {"Saved a report you can send to the developer:", "已儲存可寄給開發者的報告：",
+                    "已保存可发送给开发者的报告：", "開発者に送れるレポートを保存しました："}},
+    {"logs.failed", {"The report could not be saved.", "無法儲存報告。", "无法保存报告。", "レポートを保存できませんでした。"}},
+    {"crash.message", {"The game closed unexpectedly last time. You can save a report to send to the developer.",
+                       "上次遊戲意外關閉。可以儲存一份報告寄給開發者。",
+                       "上次游戏意外关闭。可以保存一份报告发送给开发者。",
+                       "前回、ゲームが予期せず終了しました。開発者に送るレポートを保存できます。"}},
+    {"crash.save", {"Save report", "儲存報告", "保存报告", "レポートを保存"}},
+    {"crash.dismiss", {"Not now", "略過", "忽略", "閉じる"}},
 };
 
 // The stock screens' word `key` in the language of `locale`; empty for an unknown key.

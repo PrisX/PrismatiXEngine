@@ -199,6 +199,8 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
       "voiceCarryOn", "voiceCarryOff", "preview", "previewWaiting"].map((field) => `settings.${field}`),
     ...["visible", "save", "load", "overwrite", "delete"].map((field) => `saveLoad.confirm.${field}`),
     "saveLoad.error.visible", "saveLoad.deleteMode", "saveLoad.pageText", "notice.text",
+    // Export logs: the offer after a crash, and what the last export said.
+    "system.crashReport", "logs.exported", "logs.message",
     ...["visible", "copy", "move", "slot"].map((field) => `saveLoad.pending.${field}`),
     ...["visible", "slot"].map((field) => `saveLoad.comment.${field}`),
     ...["visible", "reset", "exit"].map((field) => `system.confirm.${field}`),
@@ -222,7 +224,8 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
     // The stock screens' words in the player's language (a project's locale
     // string ui.<key> replaces one), for screens written in TSX.
     ...["title.start", "title.continue", "title.load", "title.gallery", "title.settings", "title.quit",
-      "licenses.title", "back", "save.title", "load.title", "settings.title", "backlog.title", "gallery.title"]
+      "licenses.title", "back", "save.title", "load.title", "settings.title", "backlog.title", "gallery.title",
+      "logs.export", "crash.message", "crash.save", "crash.dismiss"]
       .map((key) => `stockText.${key}`),
     ...playerDialogKinds(settings).map((kind) => `dialog.kind.${kind}`),
     ...["master", "bgm", "se", "voice"].map((bus) => `settings.muted.${bus}`),

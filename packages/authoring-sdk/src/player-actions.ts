@@ -18,6 +18,8 @@ export const playerActions: Readonly<Record<string, PlayerActionSpec>> = {
   "game.start": {category: "Game"},
   "game.continue": {category: "Game"},
   "app.quit": {category: "Game"},
+  "logs.export": {category: "Game"},
+  "logs.dismiss": {category: "Game"},
   "hud.hide": {category: "Game"},
   "input.accept": {category: "Game"},
   "input.cancel": {category: "Game"},

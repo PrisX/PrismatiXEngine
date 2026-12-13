@@ -143,6 +143,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- Export logs: the stock settings' **Export logs** (`logs.export`) saves
+  the recent logs and crash reports in one text file the player can send
+  (home folder written `~`, nothing uploaded): Downloads or Documents on a
+  computer (and the folder opens), the app's shared folder on Android, a
+  download on the Web. After a crash the title offers it once
+  (`system.crashReport`, `logs.dismiss`). Four languages; the template's
+  and the Starter's title and settings carry it.
 - Every Story variable is UI data on any screen, the HUD included, in the
   Player and both Previews: `vars.<name>` (number as Number, text as
   String, flag as Bool), `vars.<name>.text`, and for lists and tables

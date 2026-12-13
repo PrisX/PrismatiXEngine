@@ -609,6 +609,12 @@ private:
     // The next publish follows a load, a rollback or a new game: no notices.
     bool m_variablesQuiet = true;
     void PublishCollectionVariables(bool define);
+    // Export logs (PlayerLogs.cpp): saves the recent logs, and a crash
+    // report, in a file the player can send to the author; nothing is
+    // uploaded. After a crash the title offers it once (system.crashReport).
+    void ExportLogs();
+    void DismissCrashOffer();
+    Status DefineLogsData();
     // A Story [link=...] in the message was clicked: tips:, action:, a web
     // address or a name; every one is also the `text.link` script event.
     void ActivateTextLink(const std::string& target);

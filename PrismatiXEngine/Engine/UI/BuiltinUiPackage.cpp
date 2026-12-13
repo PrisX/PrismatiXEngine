@@ -204,6 +204,23 @@ sdk::UiDocument Title() {
                           entries[index].first);
     screen.Label(id, "Label", "Credit", Layout(96, 676, 400, 20), "Made with PrismatiX", 12,
                  kFaint);
+    // After a crash, once: an offer to save a report for the developer
+    // (system.crashReport; logs.export saves it, logs.dismiss hides it).
+    auto& crash = screen.Box(id, "CrashReport", Layout(736, 500, 480, 132), "#000000B3");
+    crash.accessibilityRole = "alert";
+    crash.appearance.cornerRadius = 4.0f;
+    crash.bindings.emplace("visible", sdk::UiPropertyBinding{"system.crashReport", {}});
+    const std::string offer = crash.id;
+    auto& message = Screen::Localized(screen.Label(offer, "Label", "CrashMessage", Layout(20, 16, 440, 56),
+                                                   "The game closed unexpectedly last time.", 15),
+                                      "crash.message");
+    message.runtimeProperties.emplace("wrap", true);
+    Screen::Localized(screen.TextButton(offer, "CrashSave", Layout(12, 86, 200, 32), "Save report", "logs.export",
+                                        15, true, kText),
+                      "crash.save");
+    Screen::Localized(screen.TextButton(offer, "CrashDismiss", Layout(224, 86, 140, 32), "Not now",
+                                        "logs.dismiss", 15, true),
+                      "crash.dismiss");
     return screen.Finish();
 }
 
@@ -650,6 +667,13 @@ sdk::UiDocument Settings() {
     Screen::Localized(screen.TextButton(root, "Licenses", Layout(56, 662, 240, 34), "Licenses",
                                         "licenses.open", 16, true),
                       "licenses.title");
+    // Recent logs (and a crash report) in a file the player can send.
+    Screen::Localized(screen.TextButton(root, "ExportLogs", Layout(308, 662, 240, 34), "Export logs",
+                                        "logs.export", 16, true),
+                      "logs.export");
+    auto& saved = screen.Label(root, "Label", "LogsSaved", Layout(64, 620, 1060, 30), {}, 13, kMuted, "status");
+    saved.bindings.emplace("text", sdk::UiPropertyBinding{"logs.message", {}});
+    saved.bindings.emplace("visible", sdk::UiPropertyBinding{"logs.exported", {}});
     Screen::Localized(screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "Done", "overlay.close", 16),
                       "settings.done");
     return screen.Finish();

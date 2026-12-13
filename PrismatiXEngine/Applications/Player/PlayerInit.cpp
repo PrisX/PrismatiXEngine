@@ -1219,6 +1219,10 @@ bool PlayerApp::DefineUiDataModel() {
         for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
         return false;
     }
+    if (const Status defined = DefineLogsData(); !defined) {
+        for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
+        return false;
+    }
     if (const Status defined = DefineDialogData(); !defined) {
         for (const auto& diagnostic : defined.Diagnostics()) diag::Emit(diagnostic);
         return false;

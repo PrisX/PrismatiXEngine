@@ -196,6 +196,25 @@ export default (
         accessibilityRole="checkbox"
         accessibilityFocusOrder={22}
         runtimeProperties={{fontSize: sf(17)}} />
+      {/* Recent logs (and a crash report) in a file the player can send; nothing is uploaded. */}
+      <Button name="ExportLogs"
+        position={[sx(56), sy(662)]}
+        size={[sx(240), sy(34)]}
+        text="匯出記錄檔"
+        bind={{text: "stockText.logs.export"}}
+        appearance={{textColor: "#FFFFFF99", hoverBackgroundColor: "#FFFFFF14", focusColor: "#FFFFFFCC", cornerRadius: sf(3), hoverTextColor: "#FFFFFFFF"}}
+        action="logs.export"
+        accessibilityRole="button"
+        focusMode="All"
+        horizontalAlignment="Left"
+        fontSize={sf(16)} />
+      <Text name="LogsSaved"
+        position={[sx(64), sy(620)]}
+        size={[sx(1060), sy(30)]}
+        bind={{text: "logs.message", visible: "logs.exported"}}
+        appearance={{textColor: "#FFFFFF99"}}
+        accessibilityRole="status"
+        fontSize={sf(13)} />
       <Button name="Close"
         position={[sx(1136), sy(662)]}
         size={[sx(80), sy(34)]}

@@ -493,6 +493,7 @@ set(PRISMATIX_PLAYER_COMMON_SOURCES
     Applications/Player/PlayerScreens.cpp
     Applications/Player/PlayerViewModels.cpp
     Applications/Player/PlayerOptions.cpp
+    Applications/Player/PlayerLogs.cpp
     Applications/Player/PlayerFrame.cpp
     Applications/Player/PlayerSettings.cpp
     Applications/Player/PlayerActions.cpp
@@ -1064,6 +1065,7 @@ extern const char kBuiltInCompositorWgsl[] = R"PXWGSL(@PRISMATIX_WGSL_COMPOSITOR
         Applications/Player/PlayerScreens.cpp
         Applications/Player/PlayerViewModels.cpp
         Applications/Player/PlayerOptions.cpp
+        Applications/Player/PlayerLogs.cpp
         Applications/Player/PlayerFrame.cpp
         Applications/Player/PlayerMainLoop.cpp
         Applications/Player/PlayerActions.cpp
@@ -1810,6 +1812,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID PlayerNavigation SOURCE Tests/Unit/Runtime/PlayerNavigationTests.cpp
         NAME PrismatiX.Unit.Player.Navigation LABELS "unit;player;settings")
+    # Export logs: the report, its privacy and the once-only crash offer.
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID LogExport SOURCE Tests/Unit/Runtime/LogExportTests.cpp
+        NAME PrismatiX.Unit.Platform.LogExport LABELS "unit;player;privacy")
     # Story variables as screen data (vars.<name>) and player.variableNotices.
     prismatix_suite_add_test(PrismatiXUnitTests
         ID StoryVariableData SOURCE Tests/Unit/Runtime/StoryVariableDataTests.cpp

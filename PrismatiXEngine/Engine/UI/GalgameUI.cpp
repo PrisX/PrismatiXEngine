@@ -159,6 +159,11 @@ GalgameUI::GalgameUI() {
     (void)m_viewModel.Define("stage.letterbox", Variant(0.0), true);
     (void)m_viewModel.Define("stage.letterboxOn", Variant(false), true);
     (void)m_viewModel.Define("stage.caption", Variant(std::string{}), true);
+    // Export logs (the stock title and settings bind them; the Player sets
+    // them): the offer after a crash and what the last export said.
+    (void)m_viewModel.Define("system.crashReport", Variant(false), true);
+    (void)m_viewModel.Define("logs.exported", Variant(false), true);
+    (void)m_viewModel.Define("logs.message", Variant(std::string{}), true);
     // The stock screens' words, in English until a host names its locale.
     for (const auto& entry : kStockTexts)
         (void)m_viewModel.Define("stockText." + std::string(entry.key), Variant(std::string{}), true);
