@@ -37,9 +37,9 @@
       "type": "object", "additionalProperties": false,
       "required": ["path", "key"],
       "properties": {
-        "path": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*|\\[(?:0|[1-9][0-9]*)\\])*$", "maxLength": 512},
-        "key": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$", "maxLength": 256},
-        "placement": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$", "maxLength": 256}
+        "path": {"type": "string", "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$", "maxLength": 512},
+        "key": {"type": "string", "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+)*$", "maxLength": 256},
+        "placement": {"type": "string", "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+)*$", "maxLength": 256}
       }
     },
     "node": {
@@ -73,7 +73,7 @@
           "additionalProperties": {
             "type": "object", "additionalProperties": false, "required": ["path"],
             "properties": {
-              "path": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*|\\[(?:0|[1-9][0-9]*)\\])*$", "maxLength": 512},
+              "path": {"type": "string", "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$", "maxLength": 512},
               "formatter": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$", "maxLength": 128}
             }
           }

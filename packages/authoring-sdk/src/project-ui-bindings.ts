@@ -19,8 +19,8 @@ const builtinFormatters: Readonly<Record<string, readonly [string, string]>> = {
   Percent: ["number", "string"],
 };
 const valueTypes = new Set<string>(["null", "boolean", "integer", "number", "string", "object", "array"]);
-const contractPathPattern = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*|\[\])*$/u;
-const contractRootPattern = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/u;
+const contractPathPattern = /^[A-Za-z0-9_\u0080-\uFFFF]+(?:\.[A-Za-z0-9_\u0080-\uFFFF]+|\[\])*$/u;
+const contractRootPattern = /^[A-Za-z0-9_\u0080-\uFFFF]+(?:\.[A-Za-z0-9_\u0080-\uFFFF]+)*$/u;
 
 function object(value: unknown): JsonObject | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -50,7 +50,7 @@ function resolveDeclared(data: JsonObject, path: string): ResolvedValue {
     let position = root.length;
     while (position < path.length) {
       const tail = path.slice(position);
-      const field = /^\.([A-Za-z_][A-Za-z0-9_]*)/u.exec(tail);
+      const field = /^\.([A-Za-z0-9_\u0080-\uFFFF]+)/u.exec(tail);
       if (field !== null) {
         value = object(value)?.[field[1]!];
         position += field[0].length;

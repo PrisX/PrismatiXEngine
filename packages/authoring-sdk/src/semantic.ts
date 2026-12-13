@@ -475,7 +475,7 @@ function componentValueMatches(valueType: unknown, value: unknown): boolean {
 
 function propertyAtPath(root: ObjectValue, propertyPath: unknown): unknown {
   if (typeof propertyPath !== "string" ||
-      !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/u.test(propertyPath)) return undefined;
+      !/^[A-Za-z0-9_\u0080-\uFFFF]+(?:\.[A-Za-z0-9_\u0080-\uFFFF]+)*$/u.test(propertyPath)) return undefined;
   let current: unknown = root;
   for (const segment of propertyPath.split(".")) {
     const record = object(current);

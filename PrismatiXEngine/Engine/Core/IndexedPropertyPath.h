@@ -20,9 +20,12 @@ struct IndexedPropertyPathSegment {
 inline std::optional<std::vector<IndexedPropertyPathSegment>> ParseIndexedPropertyPath(
     const std::string_view path) {
     if (path.empty() || path.size() > 512) return std::nullopt;
+    // Story variables are named in any language (vars.學力.text): bytes past
+    // ASCII are name characters, as ui::IsValidPropertyPath reads them.
     const auto alpha = [](const char value) {
         return (value >= 'a' && value <= 'z') ||
-               (value >= 'A' && value <= 'Z') || value == '_';
+               (value >= 'A' && value <= 'Z') || value == '_' ||
+               static_cast<unsigned char>(value) >= 0x80;
     };
     const auto digit = [](const char value) {
         return value >= '0' && value <= '9';
@@ -30,7 +33,7 @@ inline std::optional<std::vector<IndexedPropertyPathSegment>> ParseIndexedProper
     std::vector<IndexedPropertyPathSegment> segments;
     std::size_t position = 0;
     const auto field = [&]() -> bool {
-        if (position >= path.size() || !alpha(path[position])) return false;
+        if (position >= path.size() || !(alpha(path[position]) || digit(path[position]))) return false;
         const std::size_t start = position++;
         while (position < path.size() &&
                (alpha(path[position]) || digit(path[position]))) ++position;

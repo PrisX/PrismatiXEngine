@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {storyVariableUiPaths, validatePlayerUiContract} from "../src/index.js";
+import {storyVariableUiPaths, validateDocument, validatePlayerUiContract} from "../src/index.js";
 
 const variables = [{name: "gold", type: "integer"}, {name: "trust", type: "number"}, {name: "met", type: "boolean"},
   {name: "hero", type: "string"}, {name: "bag", type: "list"}];
@@ -27,4 +27,15 @@ test("a binding to a variable the game does not declare is an error naming the c
   assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100").map((item) => item.message), [
     "The Player publishes no UI data at vars.gold.txt; did you mean vars.gold.text?",
     "The Player publishes no UI collection at vars.bags.items"]);
+});
+
+test("a variable named in any language binds by its own name", () => {
+  const document = {nodes: [{id: "a", name: "Study", bindings: {text: {path: "vars.學力.text"}}}]};
+  const diagnostics = validatePlayerUiContract({uiEntryPoints: {hud: "Content/UI/HUD.tsx"},
+    storyVariables: [{name: "學力", type: "integer"}]}, new Map([["Content/UI/HUD.pxui", document]]));
+  assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100"), []);
+  // The UI contract's binding path pattern takes the name too.
+  const project = {format: "PrismatiXProject", schemaRevision: 1, settings: {"player.uiData": {"體力": 3}}};
+  const checked = validateDocument("project", project);
+  assert.ok(!checked.diagnostics.some((item) => String(item.message).includes("player.uiData")), JSON.stringify(checked.diagnostics));
 });

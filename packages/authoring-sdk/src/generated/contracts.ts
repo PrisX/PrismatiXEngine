@@ -4624,7 +4624,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "maxProperties": 256,
             "propertyNames": {
               "maxLength": 512,
-              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+              "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+)*$",
               "type": "string"
             },
             "type": "object"
@@ -4786,7 +4786,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "maxProperties": 256,
             "propertyNames": {
               "maxLength": 512,
-              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+              "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+)*$",
               "type": "string"
             },
             "type": "object"
@@ -6132,17 +6132,17 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "properties": {
           "key": {
             "maxLength": 256,
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+            "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+)*$",
             "type": "string"
           },
           "path": {
             "maxLength": 512,
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*|\\[(?:0|[1-9][0-9]*)\\])*$",
+            "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$",
             "type": "string"
           },
           "placement": {
             "maxLength": 256,
-            "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+            "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+)*$",
             "type": "string"
           }
         },
@@ -6408,7 +6408,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                 },
                 "path": {
                   "maxLength": 512,
-                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*|\\[(?:0|[1-9][0-9]*)\\])*$",
+                  "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$",
                   "type": "string"
                 }
               },

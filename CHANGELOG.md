@@ -143,6 +143,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- UI binding paths and `player.uiData` keys take names in any language,
+  so a screen binds `vars.學力.text` for a variable named 學力.
 - Export logs: the stock settings' **Export logs** (`logs.export`) saves
   the recent logs and crash reports in one text file the player can send
   (home folder written `~`, nothing uploaded): Downloads or Documents on a
