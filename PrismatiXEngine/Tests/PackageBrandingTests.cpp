@@ -5,10 +5,12 @@
 // Windows resource round trip runs on Windows against the built Players.
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -156,6 +158,24 @@ SyntheticSection SectionOf(const Bytes& image, const std::size_t index) {
 
 std::string Text(const std::optional<Bytes>& bytes) {
     return bytes ? std::string(bytes->begin(), bytes->end()) : std::string{};
+}
+
+// The built Players are read by other tests running beside this one (the
+// Packager contract packs the shipped Player, the acceptance tests start the
+// QA Player), and a virus scanner may still hold a fresh link: this test
+// works on copies of its own in its own folder, taken with a few retries.
+std::filesystem::path OwnCopy(const char* built, const std::filesystem::path& folder) {
+    const auto source = px::PathFromUtf8(built);
+    const auto target = folder / source.filename();
+    std::filesystem::create_directories(folder);
+    std::error_code error;
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        error.clear();
+        std::filesystem::copy_file(source, target, std::filesystem::copy_options::overwrite_existing, error);
+        if (!error) return target;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return source;
 }
 
 }  // namespace
@@ -568,11 +588,14 @@ int main(int argc, char** argv) {
     });
 
 #ifdef _WIN32
+    const auto ownPlayers = fixture.path / "players";
+    const auto shippedPlayer = argc >= 2 ? OwnCopy(argv[1], ownPlayers / "shipped") : std::filesystem::path{};
+    const auto qaPlayer = argc >= 3 ? OwnCopy(argv[2], ownPlayers / "qa") : std::filesystem::path{};
     suite.Run("WindowsSubsystems", [&] {
         suite.Require(argc >= 3, "PrismatiXPlayer and PrismatiXPlayerQA paths are passed");
-        suite.Expect(branding::PeSubsystem(ReadBytes(px::PathFromUtf8(argv[1]))) == std::uint16_t{2},
+        suite.Expect(branding::PeSubsystem(ReadBytes(shippedPlayer)) == std::uint16_t{2},
                      "the shipped Player is a GUI (WIN32 subsystem) program");
-        suite.Expect(branding::PeSubsystem(ReadBytes(px::PathFromUtf8(argv[2]))) == std::uint16_t{3},
+        suite.Expect(branding::PeSubsystem(ReadBytes(qaPlayer)) == std::uint16_t{3},
                      "the QA Player stays a console program");
     });
 
@@ -580,7 +603,7 @@ int main(int argc, char** argv) {
         suite.Require(argc >= 2, "the PrismatiXPlayer path is passed");
         const auto staging = fixture.path / "windows";
         std::filesystem::create_directories(staging);
-        std::filesystem::copy_file(px::PathFromUtf8(argv[1]), staging / "Hikari.exe");
+        std::filesystem::copy_file(shippedPlayer, staging / "Hikari.exe");
         Write(staging / "SDL3.dll", "dll");
         Write(staging / "avcodec-62.dll", "dll");
         Write(staging / "Content.pdx", "pdx");
