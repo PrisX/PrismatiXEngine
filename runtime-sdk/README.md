@@ -174,6 +174,47 @@ The `AbortError` has `name: "AbortError"`, `code: "PXJS7301"` and `kind` from th
 
 The facade deliberately wraps the existing host instead of defining a second scripting runtime. Native Player and WASM Preview therefore keep identical ScriptHost semantics.
 
+### Manifest fields of a command
+
+| Field | Meaning |
+| --- | --- |
+| `await` | `true` holds the Story until the handler finishes; `false` lets it go on at once. |
+| `rollback` | What the command does to the game, for tools and for the rules below: `reversible` (its effects are saved state, `ctx.state` or variables, which rollback puts back), `transient` (presentation only, such as opening a screen: nothing to undo), `boundary` (a step not to be undone halfway; only such a command may move the Story with `ctx.session.jump`/`call`). Whatever it says, a load or rollback restores `ctx.state` and the variables and replays a waiting handler from its journal. The default is `boundary`. |
+| `allowAdditionalParameters` | `true` accepts arguments the manifest does not declare: `validate` does not flag them and the handler receives them as written (strings, numbers, booleans). |
+| `result` | The type of what the handler returns, for `[command ... -> name]`. |
+| `safety` | `previewSafe`, `deterministic`, `seekSafe`, `rollbackSafe`: what the Preview and Studio may assume when they run, seek past or roll back over it ([studio-preview.md](../docs/studio-preview.md)). |
+
+A parameter with `"editorHint": "target"` names a Story label (checked when the Story is built).
+
+### What is saved, journaled and replayed
+
+- A command's or Action's engine calls (`ctx.variables.set`, `ctx.audio.play`, `ctx.random`, ...) are journaled while its handler runs: a load or rollback replays the handler to where it waited and the journal answers its calls, so nothing happens twice. A value a wait resolved with (`ctx.ui.prompt`, `ctx.input.waitFor`) is journaled too.
+- An event listener's calls (`ctx.events.on`, `frame.update`, `ctx.session.onLine`) are not journaled: listeners run live and are never replayed. A listener that changes game state should change `ctx.state` (saved) rather than plain JavaScript variables, which are never saved; screen data (`ctx.ui.setData`) is never saved either, so publish it again on `state.restored`.
+- `ctx.ui.setData` takes JavaScript numbers as Numbers: a path first written `100` can later hold `66.5` (a `ProgressBar` takes either), unless the screen declared it an Integer.
+
+### Packs that work together
+
+`ctx.extensions.has("inv")` tells whether another extension is loaded, and `ctx.extensions.list()` names them all. Declare the events a pack emits for others and the ones it hears in the manifest, so `validate` can check them across the project (`PXBUILD1144`: a consumed event nobody provides):
+
+```json
+"events": {
+  "provides": [{"name": "inventory.give", "payload": {"type": "object", "properties": {"item": {"type": "string"}}}}],
+  "consumes": [{"name": "achievement.unlocked", "optional": true}]
+}
+```
+
+The payload schema documents the event for other authors and editors; the Player does not check it.
+
+### Layout and motion helpers
+
+`insetRect`, `placeRect`, `layoutRow`, `layoutColumn` and `layoutGrid` compute rectangles for render nodes and screen data (`layoutGrid(area, items.length, {columns: 3, gap: 12})`), and `tweenValue(ctx, {from, to, seconds, ease, onUpdate})` moves a number over frames for presentation (never saved; it returns a function that stops it). `easing` has the curves the UI animation API names.
+
+### Testing an extension without the Player, and debugging it
+
+The facade only calls the `Engine` object it is given, so a unit test can hand `createPrismatiXContext(engine)` and `defineCommand(id, handler, engine)` a fake with the few methods the code uses, call the registered handler and check what it called (this package's own `test/extension-helpers.test.ts` does so). `prismatix test` journeys run the real Player. `ctx.debug.point(source, line, locals)` (awaited in an async handler) pauses there while the Preview's script debugger has a breakpoint on that line and shows `locals`; otherwise it returns at once.
+
+When `ctx.session.say` cannot show its line it says which condition failed: called outside a Story command's handler, not awaited, a command without stable ids (not from a compiled Story), the Story seeking or not waiting on the command (`PXVM7602`).
+
 ## Screen data
 
 An extension that brings a screen (`"ui": {"routes": {...}}` in its

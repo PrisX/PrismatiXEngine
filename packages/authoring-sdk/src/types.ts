@@ -312,6 +312,15 @@ export interface ExtensionManifest {
   readonly strings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Text tags that move or fade glyphs (`[bounce]...[/bounce]`); see text-tags.ts. */
   readonly textTags?: readonly ExtensionTextTag[];
+  /**
+   * Events it emits for other extensions (`provides`, with a JSON Schema of
+   * the payload) and hears from them (`consumes`); validate warns when a
+   * consumed event has no provider in the project (PXBUILD1144).
+   */
+  readonly events?: {
+    readonly provides?: readonly {readonly name: string; readonly description?: string; readonly payload?: JsonValue}[];
+    readonly consumes?: readonly {readonly name: string; readonly optional?: boolean}[];
+  };
 }
 
 /**

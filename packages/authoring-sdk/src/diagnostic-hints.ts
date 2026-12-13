@@ -336,6 +336,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1141: "Set it somewhere with [set name=...], or list PXBUILD1141 in ignoreWarnings in prismatix.json",
   PXBUILD1142: "List warning codes such as PXBUILD1140 in ignoreWarnings",
   PXBUILD1143: "Name your own screen for the route in uiEntryPoints, or remove one of the extensions",
+  PXBUILD1144: "Install the extension that emits the event, or mark it \"optional\": true in events.consumes",
 };
 
 /**

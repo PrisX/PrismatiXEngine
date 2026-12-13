@@ -315,7 +315,8 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     if (typeof extensionPath === "string") extensionManifests[extensionPath] = documents[extensionPath];
   for (const [extensionPath, manifest] of Object.entries(extensionManifests))
     confineExtensionFiles(root, extensionPath, manifest);
-  const extensionBuild = await buildTypeScriptExtensions(root, extensionManifests);
+  const extensionBuild = await buildTypeScriptExtensions(root, extensionManifests,
+    {refreshDeclarations: invocation().nativeSigningMode !== "check"});
   if (extensionBuild.diagnostics.some((item) => item.severity === "error"))
     throw new JsxAuthoringFailure(extensionBuild.diagnostics);
   // Native libraries: the packaged manifest pins every file's SHA-256 and

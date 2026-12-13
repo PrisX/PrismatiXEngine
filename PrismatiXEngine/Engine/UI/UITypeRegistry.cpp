@@ -102,6 +102,11 @@ PropertyInfo IntegerProperty(std::string name, std::string category,
             [get = std::move(get)](const Object& object) { return Variant(get(object)); },
             [set = std::move(set), name](Object& object, const Variant& value) {
                 if (const auto* integer = value.TryGet<std::int64_t>()) return set(object, *integer);
+                // A whole number that arrives as a Number (all JavaScript numbers are).
+                if (const auto* number = value.TryGet<double>();
+                    number && std::isfinite(*number) && std::floor(*number) == *number &&
+                    std::abs(*number) <= 9007199254740992.0)
+                    return set(object, static_cast<std::int64_t>(*number));
                 return TypeError(name + " expects Integer");
             }};
 }
@@ -228,7 +233,7 @@ const DesignerTypeMetadata* BuiltinDesignerMetadata(std::string_view type) {
                                         "ui.sprite-text", {320, 80}, false, {}, {"image", "text"})},
         {"NinePatchRect", DesignerMetadata("九宮格圖片", "以可伸縮九宮格邊界顯示圖片資源。", "Display", "ui.nine-patch",
                                             {320, 180}, false, {}, {"image"})},
-        {"ProgressBar", DesignerMetadata("Progress Bar", "Displays a normalized progress value.", "Display",
+        {"ProgressBar", DesignerMetadata("Progress Bar", "Displays a value from 0 (empty) to 100 (full).", "Display",
                                          "ui.progress", {240, 24}, false)},
         {"VirtualizedView", DesignerMetadata("Virtualized View", "Base large-data view.", "Data",
                                              "ui.data.virtualized", {360, 280}, false, {}, {}, false)},

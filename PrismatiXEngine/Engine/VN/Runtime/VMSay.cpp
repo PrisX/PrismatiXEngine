@@ -159,16 +159,28 @@ void VM::PresentPendingLine() {
 }
 
 Status VM::PresentScriptSay(const Command& command) {
-    if (command.type != "say" || command.sourceId.empty() ||
-        command.operationId.empty() || m_program->documentId.empty() ||
-        (!command.Has("text") && !command.Has("value")) || m_seeking ||
-        (m_state != VMState::Running && m_state != VMState::WaitingExternal &&
-         m_state != VMState::WaitingClick)) {
+    // Each condition says what is missing, so a failing ctx.session.say names it.
+    std::string problem;
+    if (command.type != "say") problem = "the command is not a say line";
+    else if (command.sourceId.empty() || command.operationId.empty())
+        problem = "the Story command that says it has no stable source and operation ids "
+                  "(it must run from a compiled Story, not from an event listener or a test without ids)";
+    else if (m_program->documentId.empty())
+        problem = "no compiled Story is loaded (its documentId is empty)";
+    else if (!command.Has("text") && !command.Has("value"))
+        problem = "the line has no text";
+    else if (m_seeking)
+        problem = "the Story is seeking (a jump in the Preview or a load is placing it); say again after it";
+    else if (m_state != VMState::Running && m_state != VMState::WaitingExternal &&
+             m_state != VMState::WaitingClick)
+        problem = "the Story is not running or waiting on the command (it is at a choice, a timed wait, "
+                  "a video, paused or finished)";
+    if (!problem.empty()) {
         diag::Diagnostic diagnostic{
             .severity = diag::Severity::Error,
             .code = "PXVM7602",
             .category = "VN.Runtime",
-            .message = "Script say requires a loaded Story, stable identities and text"};
+            .message = "Script say cannot show its line: " + problem};
         ApplyDiagnosticSource(diagnostic, command);
         diag::Emit(diagnostic);
         return Status::Fail(std::move(diagnostic));

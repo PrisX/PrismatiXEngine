@@ -2324,6 +2324,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "maxItems": 0,
               "type": "array"
             },
+            "events": false,
             "modules": false,
             "native": false,
             "platforms": false,
@@ -2527,6 +2528,63 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "type": "string"
           }
         ]
+      },
+      "events": {
+        "additionalProperties": false,
+        "description": "Events this extension emits for others (provides) and listens to from others (consumes), so packs that work together say so; validate warns when a consumed event has no provider in the project.",
+        "properties": {
+          "consumes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+                  "type": "string"
+                },
+                "optional": {
+                  "description": "Works without a provider: no warning when none is installed.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "provides": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$",
+                  "type": "string"
+                },
+                "payload": {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue",
+                  "description": "A JSON Schema of the payload, for documentation and editors."
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "type": "array"
+          }
+        },
+        "type": "object"
       },
       "format": {
         "const": "PrismatiXExtension"

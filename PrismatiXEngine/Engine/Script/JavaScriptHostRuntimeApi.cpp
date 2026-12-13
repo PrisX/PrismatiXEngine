@@ -299,6 +299,24 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         *activeFlow = FlowRequest{.call = operation == "session.call", .label = first};
         return JS_UNDEFINED;
     }
+    if (operation == "extensions.has" || operation == "extensions.list") {
+        // Which extensions the game loaded (ctx.extensions.has), so packs
+        // that work together can tell whether the other one is there.
+        ScriptHost& root = eventRoot ? *eventRoot : host;
+        std::vector<std::string> loaded;
+        for (const auto& realm : root.m_impl->extensionRealms)
+            if (!realm->m_impl->extensionId.empty()) loaded.push_back(realm->m_impl->extensionId);
+        if (operation == "extensions.list") {
+            JSValue list = JS_NewArray(context);
+            for (std::uint32_t index = 0; index < loaded.size(); ++index)
+                JS_SetPropertyUint32(context, list, index,
+                                     JS_NewStringLen(context, loaded[index].data(), loaded[index].size()));
+            return list;
+        }
+        if (!StringArgument(count, values, 0, first) || first.empty())
+            return JS_ThrowTypeError(context, "ctx.extensions.has needs an extension id");
+        return JS_NewBool(context, std::ranges::find(loaded, first) != loaded.end());
+    }
     if (operation == "variables.get") {
         if (!services.variables)
             return JS_ThrowInternalError(context, "VariableStore is unavailable");
@@ -361,6 +379,19 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         if (count < 2) return JS_ThrowTypeError(context, "SetUiData requires a path and a value");
         auto value = FromJavaScript(values[1]);
         if (!value) return JS_ThrowTypeError(context, "SetUiData received an unsupported value");
+        // JavaScript has one number type: a whole number is not an Integer
+        // that a later 0.5 at the same path could not replace. A number
+        // keeps the kind the path already holds, and a new one is a Number.
+        if (const auto* whole = value->TryGet<std::int64_t>()) {
+            const auto existing = services.readUiData ? services.readUiData(first) : std::nullopt;
+            if (!existing || existing->Type() != VariantType::Integer)
+                *value = Variant(static_cast<double>(*whole));
+        } else if (const auto* number = value->TryGet<double>()) {
+            const auto existing = services.readUiData ? services.readUiData(first) : std::nullopt;
+            if (existing && existing->Type() == VariantType::Integer && std::isfinite(*number) &&
+                std::floor(*number) == *number && std::abs(*number) <= 9007199254740992.0)
+                *value = Variant(static_cast<std::int64_t>(*number));
+        }
         if (!services.setUiData) return JS_FALSE;
         const Status written = services.setUiData(first, *value);
         if (!written)
@@ -590,12 +621,19 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         return JS_NewBool(context, services.advanceDialogue());
     }
     if (operation == "session.presentSay") {
-        if (!activeCommand || !recordingJournal ||
-            !acceptingPromiseWait || createdPromiseWait ||
-            activeCommand->sourceId.empty() ||
-            activeCommand->operationId.empty())
-            return JS_ThrowTypeError(
-                context, "Say requires an anchored Story command callback");
+        // Which condition failed, so the author knows what to change (PXVM7602 too).
+        if (!activeCommand)
+            return JS_ThrowTypeError(context,
+                "ctx.session.say works only inside a Story command's handler, not an Action or listener");
+        if (!recordingJournal || !acceptingPromiseWait)
+            return JS_ThrowTypeError(context,
+                "ctx.session.say must be awaited in an async command handler (or yielded from a generator)");
+        if (createdPromiseWait)
+            return JS_ThrowTypeError(context,
+                "ctx.session.say: the handler already waits on another engine wait; await it first");
+        if (activeCommand->sourceId.empty() || activeCommand->operationId.empty())
+            return JS_ThrowTypeError(context,
+                "ctx.session.say needs the command to come from a compiled Story line (its source and operation ids are empty)");
         if (std::ranges::any_of(*recordingJournal, [](const auto& entry) {
                 return entry.operation == "session.presentSay";
             }))
@@ -623,8 +661,9 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         }
         const Status status = services.presentScriptSay(say);
         if (!status)
-            return JS_ThrowInternalError(context,
-                                          "script say presentation failed");
+            return JS_ThrowInternalError(context, "%s",
+                status.Diagnostics().empty() ? "script say presentation failed"
+                                             : diag::Describe(status.Diagnostics().front()).c_str());
         return JS_UNDEFINED;
     }
     if (operation == "session.selectChoice") {

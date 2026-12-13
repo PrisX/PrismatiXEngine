@@ -9,7 +9,7 @@
 // .prismatix/cache/extensions by the content hash of every input.
 
 import {createHash} from "node:crypto";
-import {existsSync, readFileSync} from "node:fs";
+import {existsSync, readFileSync, writeFileSync} from "node:fs";
 import {mkdir, readFile, rename, writeFile} from "node:fs/promises";
 import {builtinModules} from "node:module";
 import {dirname, extname, isAbsolute, join, relative, sep} from "node:path";
@@ -451,7 +451,7 @@ function typeCheck(root: string, entryPath: string, declarationsPath: string,
  */
 export async function buildTypeScriptExtensions(root: string,
   manifests: Readonly<Record<string, unknown>>,
-  options: {readonly cache?: boolean} = {}): Promise<ExtensionBuildResult> {
+  options: {readonly cache?: boolean; readonly refreshDeclarations?: boolean} = {}): Promise<ExtensionBuildResult> {
   const builds: Record<string, ExtensionBundle> = {};
   const diagnostics: AuthoringDiagnostic[] = [];
   const sources = new Map<string, string>();
@@ -471,11 +471,18 @@ export async function buildTypeScriptExtensions(root: string,
     const declarationsVirtual = joinVirtual(directory, EXTENSION_TYPES_FILE);
     const declarationsPath = resolve(root, ...declarationsVirtual.split("/"));
     const key = sha256([await currentToolIdentity(), manifestPath, canonicalJson(manifest)].join("\0"));
-    if (existsSync(declarationsPath) && readFileSync(declarationsPath, "utf8").replaceAll("\r\n", "\n") !== declarations)
+    const stale = existsSync(declarationsPath) &&
+      readFileSync(declarationsPath, "utf8").replaceAll("\r\n", "\n") !== declarations;
+    // A build writes the generated declarations fresh after a manifest edit;
+    // only a check (validate, doctor) leaves the file alone and says so.
+    if (stale && options.refreshDeclarations === true) {
+      try { writeFileSync(declarationsPath, declarations, "utf8"); }
+      catch { /* An unwritable file only leaves editors with older types. */ }
+    } else if (stale)
       diagnostics.push({severity: "warning", code: "PXCLIEXT2003",
         message: `${EXTENSION_TYPES_FILE} does not match ${manifestName}; editors show stale types`,
         path: declarationsVirtual,
-        hint: "Run `prismatix extension types` (validate and build check against fresh declarations)."});
+        hint: "Run `prismatix extension types`; any build (run, build, test, pack) rewrites it too."});
 
     const cached = options.cache === false ? undefined : await readCache(root, manifestPath, key, sources);
     if (cached !== undefined) {

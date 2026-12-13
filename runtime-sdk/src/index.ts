@@ -784,6 +784,10 @@ export interface PrismatiXEngine {
   /** The next press of one of `actions` (input action names). */
   WaitInput(actions: string | readonly string[]): Promise<string>;
   AwaitInput(actions: string | readonly string[]): InputAwaitToken;
+  /** Is the extension `id` loaded in this game? */
+  HasExtension(id: string): boolean;
+  /** The ids of the extensions this game loaded, in load order. */
+  ListExtensions(): readonly string[];
   /** From a Story command with rollback "boundary": where the Story goes when it ends. */
   JumpStory(label: string): void;
   CallStory(label: string): void;
@@ -985,6 +989,8 @@ export const ENGINE_HOST_BINDINGS = [
   "ResolvePrompt",
   "WaitInput",
   "AwaitInput",
+  "HasExtension",
+  "ListExtensions",
   "JumpStory",
   "CallStory",
   "SetUiData",
@@ -1532,6 +1538,17 @@ export interface PrismatiXContext {
   readonly debug: {
     point(source: string, line: number, locals?: Record<string, RuntimeValue>, functionName?: string): Promise<void>;
   };
+  /**
+   * The other extensions of the game, for packs that work together: check
+   * `has("inv")` before emitting an event only that pack hears, and declare
+   * such events in the manifest's `events` (`provides`, `consumes`), which
+   * `validate` checks across the project's extensions.
+   * @experimental
+   */
+  readonly extensions: {
+    has(id: string): boolean;
+    list(): readonly string[];
+  };
 }
 
 const fallbackDisplayMode: DisplayModeTable = Object.freeze({
@@ -1975,6 +1992,10 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
     debug: {
       point: (source, line, locals, functionName) => engine.DebugPoint(source, line, locals, functionName),
     },
+    extensions: {
+      has: (id) => engine.HasExtension(id),
+      list: () => engine.ListExtensions(),
+    },
   };
 }
 
@@ -2044,3 +2065,93 @@ export function defineScreenEffect(
 
 /** Alias that makes route-transition intent explicit. */
 export const defineScreenTransition = defineScreenEffect;
+
+// Layout and motion helpers ------------------------------------------------
+// Plain functions for laying out render nodes and screen data without
+// computing rectangles by hand, and a small presentation tween. They call
+// nothing in the Player but `ctx.frame.onUpdate`.
+
+/** `area` shrunk by `inset` on every side, or by `[left, top, right, bottom]`. */
+export function insetRect(area: Rect, inset: number | readonly [number, number, number, number]): Rect {
+  const [left, top, right, bottom] = typeof inset === "number" ? [inset, inset, inset, inset] : inset;
+  return {x: area.x + left, y: area.y + top, w: Math.max(0, area.w - left - right), h: Math.max(0, area.h - top - bottom)};
+}
+
+/** A `w` x `h` box placed in `area` (centred by default; 0 is the left/top edge, 1 the right/bottom). */
+export function placeRect(area: Rect, w: number, h: number, align: readonly [x: number, y: number] = [0.5, 0.5]): Rect {
+  return {x: area.x + (area.w - w) * align[0], y: area.y + (area.h - h) * align[1], w, h};
+}
+
+export interface StackOptions {
+  /** Space between the items, in pixels (default 0). */
+  readonly gap?: number;
+  /** Each item's size along the stack; default: the area divided evenly. */
+  readonly size?: number;
+}
+
+/** `count` boxes side by side across `area`, left to right. */
+export function layoutRow(area: Rect, count: number, options: StackOptions = {}): Rect[] {
+  const gap = options.gap ?? 0;
+  const size = options.size ?? (count > 0 ? (area.w - gap * (count - 1)) / count : 0);
+  return Array.from({length: Math.max(0, count)}, (_, index) => ({x: area.x + index * (size + gap), y: area.y, w: size, h: area.h}));
+}
+
+/** `count` boxes stacked down `area`, top to bottom. */
+export function layoutColumn(area: Rect, count: number, options: StackOptions = {}): Rect[] {
+  const gap = options.gap ?? 0;
+  const size = options.size ?? (count > 0 ? (area.h - gap * (count - 1)) / count : 0);
+  return Array.from({length: Math.max(0, count)}, (_, index) => ({x: area.x, y: area.y + index * (size + gap), w: area.w, h: size}));
+}
+
+/** `count` cells filling `area` in `columns` columns, row by row (rows: enough for `count`). */
+export function layoutGrid(area: Rect, count: number, options: {readonly columns: number; readonly rows?: number; readonly gap?: number}): Rect[] {
+  const columns = Math.max(1, Math.floor(options.columns));
+  const rows = Math.max(1, options.rows ?? Math.ceil(count / columns));
+  const gap = options.gap ?? 0;
+  const w = (area.w - gap * (columns - 1)) / columns;
+  const h = (area.h - gap * (rows - 1)) / rows;
+  return Array.from({length: Math.max(0, count)}, (_, index) => ({
+    x: area.x + (index % columns) * (w + gap), y: area.y + Math.floor(index / columns) * (h + gap), w, h}));
+}
+
+export type EaseName = "linear" | "easeIn" | "easeOut" | "easeInOut" | "backOut";
+
+/** The easing curves the UI animation API names, as functions of 0..1. */
+export const easing: Readonly<Record<EaseName, (t: number) => number>> = Object.freeze({
+  linear: (t: number) => t,
+  easeIn: (t: number) => t * t,
+  easeOut: (t: number) => 1 - (1 - t) * (1 - t),
+  easeInOut: (t: number) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)),
+  backOut: (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
+});
+
+export interface TweenOptions {
+  readonly from: number;
+  readonly to: number;
+  readonly seconds: number;
+  readonly ease?: EaseName;
+  /** Called every frame with the current value, last with `to`. */
+  readonly onUpdate: (value: number) => void;
+  readonly onDone?: () => void;
+}
+
+/**
+ * A number moving from `from` to `to` over `seconds` of frames
+ * (`ctx.frame.onUpdate`): presentation only, never saved; the result stops
+ * it early. Publish screen data or move a render node from `onUpdate`.
+ * @experimental
+ */
+export function tweenValue(context: Pick<PrismatiXContext, "frame">, options: TweenOptions): Unsubscribe {
+  const curve = easing[options.ease ?? "easeOut"];
+  let elapsed = 0;
+  let stop: Unsubscribe = () => undefined;
+  const step = (delta: number): void => {
+    elapsed += Math.max(0, delta);
+    const t = options.seconds <= 0 ? 1 : Math.min(1, elapsed / options.seconds);
+    options.onUpdate(options.from + (options.to - options.from) * curve(t));
+    if (t >= 1) { stop(); options.onDone?.(); }
+  };
+  stop = context.frame.onUpdate(step);
+  if (options.seconds <= 0) step(0);
+  return () => stop();
+}

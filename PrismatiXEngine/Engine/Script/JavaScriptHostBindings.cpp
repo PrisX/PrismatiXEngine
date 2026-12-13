@@ -77,6 +77,8 @@ void ScriptHost::Impl::BindEngine() {
                 ResolvePrompt: { value: bindRuntime("route.resolve") },
                 WaitInput: { value: bindRuntime("wait.input") },
                 AwaitInput: { value: bindRuntime("await.input") },
+                HasExtension: { value: bindRuntime("extensions.has") },
+                ListExtensions: { value: bindRuntime("extensions.list") },
                 JumpStory: { value: bindRuntime("session.jump") },
                 CallStory: { value: bindRuntime("session.call") },
                 SetUiData: { value: bindRuntime("ui.setData") },

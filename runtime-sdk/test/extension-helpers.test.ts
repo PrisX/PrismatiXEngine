@@ -1,4 +1,5 @@
-import {createPrismatiXContext, defineAction, defineCommand, isAbortError} from "../src/index.js";
+import {createPrismatiXContext, defineAction, defineCommand, insetRect, isAbortError, layoutColumn, layoutGrid, layoutRow,
+  placeRect, tweenValue} from "../src/index.js";
 import type {AbortError, CancellationSignal, EngineAwaitToken, ExtensionStateProvider, JsonValue,
   PrismatiXEngine, RuntimeValue} from "../src/index.js";
 
@@ -170,3 +171,25 @@ await test("generator handlers yield Engine await tokens", () => {
   equal(generator.next().value, {kind: "timer", seconds: 0.5}, "mismatch");
 });
 
+
+await test("layout helpers place boxes without hand-computed rectangles", () => {
+  const area = {x: 100, y: 50, w: 400, h: 300};
+  equal(insetRect(area, 10), {x: 110, y: 60, w: 380, h: 280}, "inset");
+  equal(placeRect(area, 100, 50), {x: 250, y: 175, w: 100, h: 50}, "centred");
+  equal(placeRect(area, 100, 50, [1, 0]), {x: 400, y: 50, w: 100, h: 50}, "top right");
+  equal(layoutRow(area, 4, {gap: 0}).map((rect) => rect.x), [100, 200, 300, 400], "row");
+  equal(layoutColumn(area, 2, {gap: 20}).map((rect) => [rect.y, rect.h]), [[50, 140], [210, 140]], "column");
+  equal(layoutGrid({x: 0, y: 0, w: 220, h: 100}, 5, {columns: 3, gap: 20}).map((rect) => [rect.x, rect.y, rect.w]),
+    [[0, 0, 60], [80, 0, 60], [160, 0, 60], [0, 60, 60], [80, 60, 60]], "grid");
+});
+
+await test("tweenValue moves a number over frames and stops at its end", async () => {
+  const {engine, fire} = fakeEngine();
+  const ctx = createPrismatiXContext(engine);
+  const values: number[] = [];
+  let done = false;
+  tweenValue(ctx, {from: 0, to: 10, seconds: 1, ease: "linear", onUpdate: (value) => values.push(value),
+    onDone: () => { done = true; }});
+  for (const delta of ["0.25", "0.25", "0.75", "0.5"]) await fire("frame.update", {delta});
+  equal([values, done, ctx.events.listenerCount("frame.update")], [[2.5, 5, 10], true, 0], "tween");
+});

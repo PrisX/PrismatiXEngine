@@ -143,7 +143,7 @@
     {"if":{"properties":{"entry":{}},"required":["entry"]},
       "then":{"properties":{"language":{},"capabilities":{},"commands":{},"actions":{}},
         "required":["language","capabilities","commands","actions"]},
-      "else":{"properties":{"studio":{},"modules":false,"native":false,"platforms":false,"safety":false,"ui":false,"textTags":false,
+      "else":{"properties":{"studio":{},"modules":false,"native":false,"platforms":false,"safety":false,"ui":false,"textTags":false,"events":false,
         "capabilities":{"type":"array","maxItems":0},"commands":{"type":"array","maxItems":0},"actions":{"type":"array","maxItems":0}},
         "required":["studio"]}}
   ],
@@ -162,6 +162,16 @@
     "native":{"$ref":"#/$defs/native"},
     "safety":{"$ref":"#/$defs/safety"},
     "commands":{"type":"array","maxItems":10000,"items":{"type":"object","additionalProperties":false,"required":["id","parameters"],"properties":{"id":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"},"displayName":{"type":"string","maxLength":512},"description":{"type":"string","maxLength":4096},"labels":{"$ref":"#/$defs/localizedText"},"descriptions":{"$ref":"#/$defs/localizedText"},"category":{"type":"string","maxLength":256},"await":{"type":"boolean"},"rollback":{"enum":["reversible","boundary","transient"]},"allowAdditionalParameters":{"type":"boolean"},"result":{"enum":["boolean","integer","number","string","list","table"],"description":"The type of what the handler returns: written [command ... -> name], the Story stores it in the variable name, which must have this type."},"capabilities":{"type":"array","uniqueItems":true,"items":{"type":"string"}},"safety":{"$ref":"#/$defs/safety"},"parameters":{"type":"array","maxItems":1024,"items":{"$ref":"#/$defs/parameter"}}}}},
+    "events":{"type":"object","additionalProperties":false,
+      "description":"Events this extension emits for others (provides) and listens to from others (consumes), so packs that work together say so; validate warns when a consumed event has no provider in the project.",
+      "properties":{
+        "provides":{"type":"array","maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{
+          "name":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$"},
+          "description":{"type":"string","maxLength":4096},
+          "payload":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue","description":"A JSON Schema of the payload, for documentation and editors."}}}},
+        "consumes":{"type":"array","maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{
+          "name":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$"},
+          "optional":{"type":"boolean","description":"Works without a provider: no warning when none is installed."}}}}}},
     "textTags":{"type":"array","maxItems":64,
       "description":"Text tags that move or fade each glyph of their run ([bounce]...[/bounce]): numeric expressions of i (the glyph's index in the run), n (the run's glyph count), t (seconds since the text appeared), pi and the parameters, evaluated by the Player for every glyph.",
       "items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{

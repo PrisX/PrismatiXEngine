@@ -52,6 +52,19 @@ int main() {
         suite.Expect(list && list->size() == 1, "arrays reach the screens as arrays (ItemsPlaced sources)", "");
     });
 
+    suite.Run("a whole JavaScript number is a Number, so a later fraction replaces it", [&] {
+        px::ui::GalgameUI screens;
+        px::script::ScriptHost host(ScreenServices(screens));
+        suite.Require(host.RunString(R"js(
+            if (Engine.SetUiData("ext.mini.timePercent", 100) !== true) throw new Error("whole");
+            if (Engine.SetUiData("ext.mini.timePercent", 66.5) !== true) throw new Error("fraction");
+            if (Engine.GetUiData("ext.mini.timePercent") !== 66.5) throw new Error("read back");
+        )js", "screen-data-numbers.js"), "a whole number then a fraction at one path are both written");
+        const auto value = screens.ReadUiData("ext.mini.timePercent");
+        suite.Expect(value && value.Value().Type() == px::VariantType::Number,
+                     "the path holds a Number, the type a ProgressBar takes", "");
+    });
+
     suite.Run("the Player's own data is not an extension's to write", [&] {
         px::ui::GalgameUI screens;
         px::script::ScriptHost host(ScreenServices(screens));

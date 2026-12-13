@@ -1,0 +1,85 @@
+# Extensions
+
+An extension adds to a game what PrismatiX does not do out of the box: a
+Story command, a screen, a HUD element, a text effect, a bridge to a
+service. It is a folder with a manifest (`<id>.pxextension`) and a script in
+TypeScript or JavaScript that runs in a sandbox inside the Player, on every
+platform the game ships to, the Web included.
+
+```sh
+prismatix extension create my-fx --command greet --action open
+```
+
+The engine's own commands and screens use the same calls an extension does:
+what the built-in Story commands can do, an extension can do through the
+public API (`@prisx/prismatix-runtime`). Where that is not yet true the gap
+is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-yet).
+
+## I want to...
+
+| I want to | Use | Example |
+| --- | --- | --- |
+| Add a Story command | `defineCommand` and the manifest's `commands` | `[myFx.greet name="Aoi"]` ([story reference](story-reference.md#extension-commands)) |
+| Ask the player on a screen and put the answer in a Story variable | `ctx.ui.prompt(route)`, `ctx.ui.resolve(value)`, `"result"` | `[inv.present -> presented]` ([runtime README](../runtime-sdk/README.md#prompts-story-flow-and-input-waits-experimental)) |
+| Send the Story to a label from a command | `ctx.session.jump(label)` / `call` | a calendar event that plays its scene |
+| Wait for one key press or click | `ctx.input.waitFor("advance")` | a "press to continue" minigame |
+| Hear every line as it is shown | `ctx.session.onLine` | a voice or translation bridge |
+| Bring a screen of my own | the manifest's `ui.routes`, `ctx.ui.showModal`, `ctx.ui.setData` | a map of places to visit ([UI reference](ui-reference.md)) |
+| Show something over the game at all times | `ctx.renderer.upsert` (retained render nodes), `ctx.ui.defineOverlay` | a stats panel on the HUD |
+| Lay out boxes without computing rectangles | `layoutRow`, `layoutColumn`, `layoutGrid`, `placeRect` | a grid of item icons |
+| Keep data in saves, rolled back with the game | `ctx.state.define` | places visited this route |
+| Keep data for the player across saves | `ctx.state.defineGlobal` | achievements |
+| Make text wave, shake or hop | the manifest's `textTags` | `[bounce]hop![/bounce]` ([story reference](story-reference.md#inline-text-styles)) |
+| Play sounds and music | `ctx.audio.play`, `ctx.audio.playSE` | a click sound |
+| Move characters, the camera, effects | `ctx.stage.*`, `ctx.effects.*`, `ctx.animation.*` | a custom entrance |
+| Translate the extension's own words | the manifest's `strings`, `ctx.ui.text` | button labels ([localization](localization.md)) |
+| Work with another pack | `ctx.extensions.has(id)`, `ctx.events`, the manifest's `events` | a TIPS entry unlocked by a map pack |
+| Draw meshes and render targets | `@prisx/prismatix-runtime/raw` (layer 1) | a Live2D-style model ([native extensions](native-extensions.md#layer-1-raw-drawing)) |
+| Call native code | `@prisx/prismatix-runtime/native` and a signed C library (layer 2) | Steam achievements ([native extensions](native-extensions.md#layer-2-native-services)) |
+| Test it | `prismatix test` journeys; a fake `Engine` in unit tests | [runtime README](../runtime-sdk/README.md#testing-an-extension-without-the-player-and-debugging-it) |
+| Share it | `prismatix extension pack`, `add`, `publish` | [sharing extensions](extensions-sharing.md) |
+| Add to PrismatiX Studio | the manifest's `studio` side | [Studio extensions](studio-extensions.md) |
+
+## Which layer do I need?
+
+Start with the first row; go down only for what it cannot do.
+
+| Layer | Entry | Runs on | Signing | Stability |
+| --- | --- | --- | --- | --- |
+| Facade | `createPrismatiXContext()` from `@prisx/prismatix-runtime` | every Player: desktop, Android, iOS, Web, the Preview | none | stable, except members marked experimental |
+| 1. Raw drawing | `@prisx/prismatix-runtime/raw` | every Player | none | experimental |
+| 2. Native services | `@prisx/prismatix-runtime/native` and a C library per platform | desktop (Windows, Linux, macOS) and Android; not the Web | each library signed; players install it with `--allow-native` | the C ABI is versioned (`PX_PLUGIN_ABI_VERSION`) |
+
+The facade and layer 1 run in the sandbox: no files, no network, no clock
+of their own, and saves, loads and rollback replay them deterministically.
+Layer 2 runs in the game process with the player's permissions; that is why
+it is signed and asks before it installs ([security](security.md)).
+
+## Stability
+
+- A facade member without `@experimental` in its documentation is stable:
+  within a release line (0.1.x) it keeps its name, arguments and behaviour.
+  While the major version is 0, a new line (0.2.0) may change it, and the
+  [CHANGELOG](../CHANGELOG.md) says how to move.
+- An experimental member (marked `@experimental`, and the whole of
+  `@prisx/prismatix-runtime/raw`) may change in any release line; it becomes
+  stable once games have used it through a release without change.
+- A deprecated member (`@deprecated`) keeps working for at least one release
+  line after the one that deprecates it, and its documentation names what
+  replaces it.
+- The manifest keeps `schemaRevision` 1 within a line; `requiredEngineVersion`
+  (`">=0.1.0 <0.2.0"`) refuses an engine the extension was not made for.
+
+## What an extension cannot do yet
+
+The built-in commands still do these through engine code the public API
+does not reach; each is planned to get a public equivalent:
+
+- replace a line's text before it is shown and kept in the backlog (a
+  translation filter);
+- ship images, sounds or a `.pxeffect` inside a `.pxext` package (a game
+  copies them in and declares effects in its own `effects`);
+- hand generated audio to a mixer bus, read the voice's loudness, or reach
+  the network;
+- draw meshes inside the Stage, where `[camera]` and `[shake]` move them,
+  and add controls to the stock HUD.

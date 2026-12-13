@@ -179,3 +179,24 @@ export function unsetVariableWarnings(input: UnsetVariableLintInput): AuthoringD
   }
   return warnings;
 }
+
+/**
+ * Events extensions say they hear from others (`events.consumes`) that no
+ * extension of the project says it emits (`events.provides`), unless marked
+ * `optional`: the listener would never be called.
+ */
+export function extensionEventWarnings(extensions: readonly (readonly [path: string, manifest: {
+  readonly id?: string;
+  readonly events?: {readonly provides?: readonly {readonly name: string}[];
+    readonly consumes?: readonly {readonly name: string; readonly optional?: boolean}[]};
+}])[]): AuthoringDiagnostic[] {
+  const provided = new Set(extensions.flatMap(([, manifest]) => (manifest.events?.provides ?? []).map((event) => event.name)));
+  const warnings: AuthoringDiagnostic[] = [];
+  for (const [path, manifest] of extensions)
+    for (const event of manifest.events?.consumes ?? [])
+      if (event.optional !== true && !provided.has(event.name))
+        warnings.push({severity: "warning", code: "PXBUILD1144",
+          message: `${manifest.id ?? path} listens to ${event.name}, which no extension of this project provides`,
+          path, hint: "Install the extension that emits it, or mark the event \"optional\": true in events.consumes"});
+  return warnings;
+}

@@ -13,6 +13,8 @@ The guide is split by task:
   settings, save management, input, custom effects.
 - [UI animation and behaviour](ui-animation.md): screens that fade, slide and
   pop, hover and press states, steps on clicks, and state machines.
+- [Extensions](extensions.md): add commands, screens and effects of your
+  own, by intent, and which layer each needs.
 - [Shipping reference](shipping.md): distributions, releases, saves across
   versions, patches and overlays, user data, play tests, importers, Android.
 

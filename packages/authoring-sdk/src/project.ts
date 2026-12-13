@@ -6,7 +6,7 @@ import {canonicalJson} from "./canonical-json.js";
 import {authorDiagnostics} from "./diagnostic-hints.js";
 import {contractDocumentByteLimit, parseDocument, validateDocument} from "./contracts.js";
 import {ignoredWarningCodes, normalizeProject} from "./project-normalization.js";
-import {unsetVariableWarnings, unusedAssetWarnings} from "./project-lints.js";
+import {extensionEventWarnings, unsetVariableWarnings, unusedAssetWarnings} from "./project-lints.js";
 import {validateInputKeyUsage, type InputKeyRegistryMetadata} from "./input-keys.js";
 import {createJsonSourceLocator, jsonPointerSpans} from "./json-source-spans.js";
 import {validateHostActionContract, validateUiActionUsage,
@@ -1781,6 +1781,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       characters,
       documents: [projectWithoutAssets, ...Object.values(documents), ...localeDocuments.values()],
       scripted}));
+    diagnostics.push(...extensionEventWarnings([...extensionDocuments] as never));
     diagnostics.push(...unsetVariableWarnings({variables: game?.variables ?? [],
       programs: Object.values(localeArtifacts), sources: sourceFiles,
       documents: [...uiDocuments.values(), ...uiComponentDocuments.values(),

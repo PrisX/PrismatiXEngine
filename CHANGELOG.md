@@ -328,6 +328,14 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   evaluated natively in the message window and every `RichTextLabel` on
   every Player; reduced motion draws the text plain. The engine's own tags
   are declared the same way.
+- `ctx.extensions.has(id)`/`list()`, manifest `events` (`provides`,
+  `consumes`) checked across the project (`PXBUILD1144`), layout helpers
+  (`layoutRow`, `layoutColumn`, `layoutGrid`, `insetRect`, `placeRect`) and
+  `tweenValue`. `ctx.ui.setData` keeps a JavaScript number a Number, so a
+  `ProgressBar` bound to a path first written whole no longer fails, and an
+  Integer property takes a whole Number. A failing `ctx.session.say` names
+  the condition it misses. Builds rewrite a stale `prismatix-extension.d.ts`
+  instead of warning (`validate` still warns, `PXCLIEXT2003`).
 - A load or rollback replays the saved extension handlers after the saved
   `ctx.state` is back, so they read the values the save kept (they read the
   state being left before), and puts it back again afterwards.

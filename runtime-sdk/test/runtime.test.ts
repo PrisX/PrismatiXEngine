@@ -49,6 +49,8 @@ const engine = {
     return "advance";
   },
   AwaitInput: (actions: string | readonly string[]) => ({kind: "input", actions: [actions].flat().join(",")} as const),
+  HasExtension: (id: string) => id === "inv",
+  ListExtensions: () => ["inv", "cal"],
   JumpStory: (label: string) => { calls.push(`jump:${label}`); },
   CallStory: (label: string) => { calls.push(`call:${label}`); },
   SetUiData: (path: string, value: RuntimeValue) => { uiData.set(path, value); calls.push(`ui-data:${path}`); return true; },
@@ -254,6 +256,8 @@ if (await ctx.ui.prompt<string>("inventory") !== "knife" || !ctx.ui.resolve() ||
     await ctx.input.waitFor(["advance", "accept"]) !== "advance" ||
     ctx.input.waitToken("advance").actions !== "advance")
   throw new Error("awaited UI facade is not wired");
+if (!ctx.extensions.has("inv") || ctx.extensions.has("map") || ctx.extensions.list().join() !== "inv,cal")
+  throw new Error("extensions facade is not wired");
 ctx.session.jump("ending");
 ctx.session.call("shop");
 for (const expected of ["prompt:inventory", "resolve:null:", "resolve:\"lamp\":inventory", "close:inventory:",

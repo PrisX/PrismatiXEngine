@@ -279,6 +279,25 @@ function runtimeManifestSource(root: string): unknown {
   return JSON.parse(readFileSync(join(root, "Content/Extensions/fx-kit/fx-kit.pxextension"), "utf8")) as unknown;
 }
 
+test("a build rewrites stale manifest types; a check only warns about them", async () => {
+  const root = await project();
+  try {
+    await createExtension(root, "fx-kit", {commands: ["greet"]});
+    const manifestPath = "Content/Extensions/fx-kit/fx-kit.pxextension";
+    const typesPath = join(root, "Content/Extensions/fx-kit/prismatix-extension.d.ts");
+    const manifest = runtimeManifestSource(root) as {commands: {id: string; parameters: unknown[]}[]};
+    // The manifest gains a command by hand: the declarations on disk are stale.
+    const edited = {...manifest, commands: [...manifest.commands, {id: "fxKit.wave", parameters: []}]};
+    await writeFile(join(root, manifestPath), JSON.stringify(edited, null, 2));
+    const checked = await buildTypeScriptExtensions(root, {[manifestPath]: edited}, {cache: false});
+    assert.ok(checked.diagnostics.some((item) => item.code === "PXCLIEXT2003"));
+    assert.doesNotMatch(await readFile(typesPath, "utf8"), /fxKit\.wave/u);
+    const built = await buildTypeScriptExtensions(root, {[manifestPath]: edited}, {cache: false, refreshDeclarations: true});
+    assert.ok(!built.diagnostics.some((item) => item.code === "PXCLIEXT2003"));
+    assert.match(await readFile(typesPath, "utf8"), /"fxKit\.wave"/u);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
 test("validate reports TypeScript errors as located warnings and sandbox misuse", async () => {
   const root = await project();
   try {
