@@ -89,7 +89,7 @@ for (const name of names) {
     const packResult = JSON.parse(packed.stdout.trim().split("\n").at(-1));
     const file = packResult.file ?? packResult.path ?? join(output, `prisx-${name}-${manifest.version}.pxext`);
     await writeFile(join(output, "entries", `${name}.json`), `${JSON.stringify({id: `prisx/${name}`,
-      versions: [{url: `./prisx-${name}-${manifest.version}.pxext`}]}, null, 2)}\n`);
+      versions: [{url: `../prisx-${name}-${manifest.version}.pxext`}]}, null, 2)}\n`);
 
     // 2. Install into a fresh Starter, add the sample, validate.
     const game = join(work, "game");

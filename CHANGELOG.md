@@ -242,6 +242,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `rollback`, `start`) to publish their screens again. A new game starts
   every extension's saved state from where its entry left it, not from the
   last game's.
+- `pxext.json` names and describes a pack in the editor languages
+  (`displayNames`, `descriptions`: zh-TW, zh-CN, ja, en), which registry
+  search results, extension pages and static indexes carry; the official
+  packs fill them and list preview `screenshots`.
 - Official extension packs (`prisx/<name>`, sources in
   `extensions/official/`): Map select, a choice shown as places on a
   picture map; TIPS and character profiles, a glossary and profile pages

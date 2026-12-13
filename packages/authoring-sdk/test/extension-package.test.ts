@@ -121,6 +121,22 @@ test("validateExtensionPackage reports contents a package must not have", async 
   assert.equal(readExtensionPackage(damaged).files.size, 0, "a damaged archive yields no files to extract");
 });
 
+test("pxext.json names and describes a pack in the editor languages", async () => {
+  const localized = {displayNames: {"zh-TW": "柔光", ja: "グロー", en: "Glow"},
+    descriptions: {"zh-TW": "為劇情場景加上柔和的光效。", en: "Soft light effects."}};
+  const good = await validateExtensionPackage(writeExtensionPackage(files(localized)));
+  assert.equal(good.valid, true, JSON.stringify(good.diagnostics));
+  for (const bad of [{displayNames: {fr: "Lueur"}}, {displayNames: {}}, {descriptions: {en: ""}},
+    {displayNames: {en: "x".repeat(129)}}]) {
+    const result = await validateExtensionPackage(writeExtensionPackage(files(bad)));
+    assert.equal(result.valid, false, `${JSON.stringify(bad)} is refused`);
+  }
+  assert.equal(validateRegistryDocument("searchResponse", {results: [{id: "owen/glow", latestVersion: "1.2.0",
+    requiredEngineVersion: "*", capabilities: [], ...localized}], total: 1, page: 1, pageSize: 20}).valid, true);
+  assert.equal(validateRegistryDocument("searchResponse", {results: [{id: "owen/glow", latestVersion: "1.2.0",
+    requiredEngineVersion: "*", capabilities: [], displayNames: {de: "x"}}], total: 1, page: 1, pageSize: 20}).valid, false);
+});
+
 test("registry documents and the lock validate against their contracts", () => {
   const version = {id: "owen/glow", version: "1.2.0", requiredEngineVersion: ">=0.1.0 <0.2.0", sha256: "a".repeat(64), size: 10,
     download: "owen-glow-1.2.0.pxext", manifest, metadata, yanked: false, extra: "registries may add fields"};

@@ -6,6 +6,14 @@
     "version":{"type":"string","maxLength":64,"pattern":"^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"},
     "url":{"type":"string","maxLength":2048,"pattern":"^https?://[^\\s]+$"},
     "packagePath":{"type":"string","minLength":1,"maxLength":200,"pattern":"^(?:[A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*$"},
+    "localizedName":{"type":"object","additionalProperties":false,"minProperties":1,
+      "description":"The display name in each editor language (Studio's Explore shows the one for its language, else displayName).",
+      "properties":{"zh-TW":{"type":"string","minLength":1,"maxLength":128},"zh-CN":{"type":"string","minLength":1,"maxLength":128},
+        "ja":{"type":"string","minLength":1,"maxLength":128},"en":{"type":"string","minLength":1,"maxLength":128}}},
+    "localizedDescription":{"type":"object","additionalProperties":false,"minProperties":1,
+      "description":"The description in each editor language (else description).",
+      "properties":{"zh-TW":{"type":"string","minLength":1,"maxLength":1024},"zh-CN":{"type":"string","minLength":1,"maxLength":1024},
+        "ja":{"type":"string","minLength":1,"maxLength":1024},"en":{"type":"string","minLength":1,"maxLength":1024}}},
     "author":{
       "type":"object","additionalProperties":false,"required":["name"],
       "properties":{
@@ -27,6 +35,8 @@
     "manifest":{"$ref":"#/$defs/packagePath"},
     "displayName":{"type":"string","minLength":1,"maxLength":128},
     "description":{"type":"string","maxLength":1024},
+    "displayNames":{"$ref":"#/$defs/localizedName"},
+    "descriptions":{"$ref":"#/$defs/localizedDescription"},
     "author":{"$ref":"#/$defs/author"},
     "license":{"type":"string","minLength":1,"maxLength":128},
     "homepage":{"$ref":"#/$defs/url"},

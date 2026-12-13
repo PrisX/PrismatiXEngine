@@ -61,6 +61,10 @@ export interface ExtensionPackageMetadata {
   readonly manifest?: string;
   readonly displayName?: string;
   readonly description?: string;
+  /** The display name in each editor language; a store shows the one for its language, else displayName. */
+  readonly displayNames?: LocalizedPackageText;
+  /** The description in each editor language, else description. */
+  readonly descriptions?: LocalizedPackageText;
   readonly author?: ExtensionPackageAuthor;
   /** An SPDX license expression, e.g. `MIT`. */
   readonly license?: string;
@@ -71,6 +75,14 @@ export interface ExtensionPackageMetadata {
   readonly icon?: string;
   /** `screenshots/<file>` in a package: PNG, JPEG or WebP, at most 8. */
   readonly screenshots?: readonly string[];
+}
+
+/** Words in the editor languages (at least one of them). */
+export interface LocalizedPackageText {
+  readonly "zh-TW"?: string;
+  readonly "zh-CN"?: string;
+  readonly ja?: string;
+  readonly en?: string;
 }
 
 export interface ExtensionPackageFile {
@@ -782,6 +794,8 @@ export interface RegistrySearchResult {
   readonly name?: string;
   readonly displayName?: string;
   readonly description?: string;
+  readonly displayNames?: LocalizedPackageText;
+  readonly descriptions?: LocalizedPackageText;
   readonly latestVersion: string;
   readonly requiredEngineVersion: string;
   readonly capabilities: readonly string[];
@@ -824,6 +838,8 @@ export interface RegistryExtension {
   readonly name?: string;
   readonly displayName?: string;
   readonly description?: string;
+  readonly displayNames?: LocalizedPackageText;
+  readonly descriptions?: LocalizedPackageText;
   readonly author?: ExtensionPackageAuthor;
   readonly license?: string;
   readonly homepage?: string;

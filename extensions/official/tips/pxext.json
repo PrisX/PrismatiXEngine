@@ -4,9 +4,34 @@
   "id": "prisx/tips",
   "displayName": "TIPS and character profiles",
   "description": "A glossary whose entries the Story unlocks, with a notice, categories, unread marks, and character profile pages that grow as the Story reveals more. Unlocks belong to the player, like gallery unlocks, not to one save.",
-  "author": {"name": "PrisX", "url": "https://github.com/PrisX/PrismatiXEngine"},
+  "displayNames": {
+    "zh-TW": "TIPS 與人物檔案",
+    "zh-CN": "TIPS 与人物档案",
+    "ja": "TIPS と人物紹介",
+    "en": "TIPS and character profiles"
+  },
+  "descriptions": {
+    "zh-TW": "劇情一路解鎖的用語集：解鎖時提示、分類瀏覽、未讀標記，人物檔案隨劇情揭露逐步補完。解鎖屬於玩家，像畫廊一樣跨存檔保留。",
+    "zh-CN": "剧情一路解锁的用语集：解锁时提示、分类浏览、未读标记，人物档案随剧情揭露逐步补完。解锁属于玩家，像画廊一样跨存档保留。",
+    "ja": "物語が解放していく用語集。解放時の通知、分類、未読マーク、物語が明かすほど埋まる人物紹介。解放はギャラリーと同じくプレイヤーのもので、セーブをまたいで残ります。",
+    "en": "A glossary the Story unlocks, with a notice, categories, unread marks, and character profile pages that grow as the Story reveals more. Unlocks belong to the player, like gallery unlocks, not to one save."
+  },
+  "author": {
+    "name": "PrisX",
+    "url": "https://github.com/PrisX/PrismatiXEngine"
+  },
   "license": "MIT",
   "homepage": "https://github.com/PrisX/PrismatiXEngine/blob/master/docs/official/tips.md",
   "repository": "https://github.com/PrisX/PrismatiXEngine",
-  "keywords": ["official", "tips", "glossary", "profile", "codex"]
+  "keywords": [
+    "official",
+    "tips",
+    "glossary",
+    "profile",
+    "codex"
+  ],
+  "screenshots": [
+    "screenshots/entry.jpg",
+    "screenshots/profile.jpg"
+  ]
 }

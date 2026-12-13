@@ -1001,6 +1001,62 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         ],
         "type": "object"
       },
+      "localizedDescription": {
+        "additionalProperties": false,
+        "description": "The description in each editor language (else description).",
+        "minProperties": 1,
+        "properties": {
+          "en": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ja": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "zh-CN": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "zh-TW": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "localizedName": {
+        "additionalProperties": false,
+        "description": "The display name in each editor language (Studio's Explore shows the one for its language, else displayName).",
+        "minProperties": 1,
+        "properties": {
+          "en": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ja": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "zh-CN": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "zh-TW": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "packageId": {
         "maxLength": 104,
         "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}/[a-z0-9][a-z0-9._-]{0,63}$",
@@ -1035,10 +1091,16 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "maxLength": 1024,
         "type": "string"
       },
+      "descriptions": {
+        "$ref": "#/$defs/localizedDescription"
+      },
       "displayName": {
         "maxLength": 128,
         "minLength": 1,
         "type": "string"
+      },
+      "displayNames": {
+        "$ref": "#/$defs/localizedName"
       },
       "format": {
         "const": "PrismatiXExtensionPackage"
@@ -1148,9 +1210,15 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "maxLength": 1024,
             "type": "string"
           },
+          "descriptions": {
+            "$ref": "https://prismatix.dev/contracts/extension-package.schema.json#/$defs/localizedDescription"
+          },
           "displayName": {
             "maxLength": 128,
             "type": "string"
+          },
+          "displayNames": {
+            "$ref": "https://prismatix.dev/contracts/extension-package.schema.json#/$defs/localizedName"
           },
           "downloads": {
             "minimum": 0,
@@ -1434,9 +1502,15 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "maxLength": 1024,
             "type": "string"
           },
+          "descriptions": {
+            "$ref": "https://prismatix.dev/contracts/extension-package.schema.json#/$defs/localizedDescription"
+          },
           "displayName": {
             "maxLength": 128,
             "type": "string"
+          },
+          "displayNames": {
+            "$ref": "https://prismatix.dev/contracts/extension-package.schema.json#/$defs/localizedName"
           },
           "downloads": {
             "minimum": 0,

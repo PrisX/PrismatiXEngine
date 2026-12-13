@@ -231,7 +231,8 @@ export class RegistryClient {
     if (!found.static) return {...found.value, results: found.value.results.map(absolute)};
     const words = (options.query ?? "").toLowerCase().split(/\s+/u).filter(Boolean);
     const matches = found.value.results.filter((result) => {
-      const text = [result.id, result.displayName, result.description, ...result.keywords ?? []].join(" ").toLowerCase();
+      const text = [result.id, result.displayName, result.description, ...Object.values(result.displayNames ?? {}),
+        ...Object.values(result.descriptions ?? {}), ...result.keywords ?? []].join(" ").toLowerCase();
       // A static index lists each extension's latest version only, so it
       // is not filtered by engine here: installing resolves a compatible one.
       return words.every((word) => text.includes(word)) &&

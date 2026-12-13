@@ -47,6 +47,8 @@ The first `pack` with `--owner` writes `pxext.json` beside the manifest, and a
   "id": "owen/glow",
   "displayName": "Glow",
   "description": "Soft light effects for Story scenes.",
+  "displayNames": {"zh-TW": "柔光", "ja": "グロー", "en": "Glow"},
+  "descriptions": {"zh-TW": "為劇情場景加上柔和的光效。", "en": "Soft light effects for Story scenes."},
   "author": {"name": "Owen", "url": "https://example.com"},
   "license": "MIT",
   "homepage": "https://example.com/glow",
@@ -74,7 +76,13 @@ screens are.
 Only `format`, `formatVersion` and `id` are required
 (`Contracts/extension-package.schema.json`). `icon` is a PNG of at most
 256 KiB (256×256 is best); `screenshots` are up to 8 PNG, JPEG or WebP files
-of at most 2 MiB. Paths are relative to the extension's folder. Put a
+of at most 2 MiB, shown in that order as the store's preview pictures.
+`displayNames` and `descriptions` give the name and description in the
+editor languages (`zh-TW`, `zh-CN`, `ja`, `en`; any of them): Studio's
+Explore and the registry's search show the one for the editor's language,
+else `displayName` and `description`, which stay the fallback; a static
+index (`scripts/extension-index.mjs`) carries them to its search results and
+extension pages. Paths are relative to the extension's folder. Put a
 `LICENSE` file there too; pack warns without one.
 
 `pack` writes `dist/extensions/<owner>-<name>-<version>.pxext` (`--output

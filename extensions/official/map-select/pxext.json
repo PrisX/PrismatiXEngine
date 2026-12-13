@@ -4,9 +4,33 @@
   "id": "prisx/map-select",
   "displayName": "Map select",
   "description": "A choice shown as places on a picture map: hotspots that jump where the Story says, hidden or locked by variables, named on hover and focus, with keyboard and gamepad navigation.",
-  "author": {"name": "PrisX", "url": "https://github.com/PrisX/PrismatiXEngine"},
+  "displayNames": {
+    "zh-TW": "地圖選擇",
+    "zh-CN": "地图选择",
+    "ja": "マップ選択",
+    "en": "Map select"
+  },
+  "descriptions": {
+    "zh-TW": "把選項畫成圖片地圖上的地點：熱點跳到劇情指定的地方，可由變數隱藏或上鎖，滑鼠或鍵盤、手把移上去時顯示名稱。",
+    "zh-CN": "把选项画成图片地图上的地点：热点跳到剧情指定的地方，可由变量隐藏或上锁，鼠标或键盘、手柄移上去时显示名称。",
+    "ja": "選択肢を一枚絵の地図上の場所として表示します。ホットスポットは物語が決めた先へ進み、変数で隠したり鍵をかけたりでき、マウスやキーボード・ゲームパッドで名前が出ます。",
+    "en": "A choice shown as places on a picture map: hotspots that jump where the Story says, hidden or locked by variables, named on hover and focus, with keyboard and gamepad navigation."
+  },
+  "author": {
+    "name": "PrisX",
+    "url": "https://github.com/PrisX/PrismatiXEngine"
+  },
   "license": "MIT",
   "homepage": "https://github.com/PrisX/PrismatiXEngine/blob/master/docs/official/map-select.md",
   "repository": "https://github.com/PrisX/PrismatiXEngine",
-  "keywords": ["official", "map", "choice", "hotspot"]
+  "keywords": [
+    "official",
+    "map",
+    "choice",
+    "hotspot"
+  ],
+  "screenshots": [
+    "screenshots/map.jpg",
+    "screenshots/map-focus.jpg"
+  ]
 }
