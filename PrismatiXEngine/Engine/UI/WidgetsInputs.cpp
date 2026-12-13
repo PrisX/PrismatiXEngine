@@ -22,10 +22,11 @@ namespace px::ui {
 void ProgressBar::SetRange(double minimum, double maximum) {
     m_minimum = minimum;
     m_maximum = std::max(minimum, maximum);
-    SetValue(m_value);
+    SetValue(m_given);
 }
 void ProgressBar::SetValue(double value) {
-    m_value = std::clamp(value, m_minimum, m_maximum);
+    m_given = std::isfinite(value) ? value : m_minimum;
+    m_value = std::clamp(m_given, m_minimum, m_maximum);
 }
 Vec2 ProgressBar::MeasureOverride(Vec2) {
     return {160.0f, 18.0f};

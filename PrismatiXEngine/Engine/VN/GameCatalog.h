@@ -20,6 +20,11 @@ struct CatalogVariable {
     int defaultValue = 0;
     Value typedDefault;
     Scope scope = Scope::Session;
+    // A number's declared range (vars.<name>.percent, a meter's ends); with
+    // `clamp` the Story never sets it outside.
+    std::optional<double> minimum;
+    std::optional<double> maximum;
+    bool clamp = false;
 };
 struct CatalogCharacterExpression {
     std::string id;

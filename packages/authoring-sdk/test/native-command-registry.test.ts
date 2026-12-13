@@ -155,7 +155,8 @@ const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
   choice: ["scene", "text", "goto", "duration", "default"], jump: ["scene"], call: ["scene", "target", "goto"],
   // Written as the block, expression or assignment itself.
   if: ["condition"], elseif: ["condition"], while: ["condition"], chapter: ["title"],
-  var: ["type", "scope"], set: ["name", "value"], macro: ["name"], id: ["value"],
+  // clamp needs min or max beside it.
+  var: ["type", "scope", "clamp"], set: ["name", "value"], macro: ["name"], id: ["value"],
   say: ["speaker", "text"], narrate: ["text"],
   hide: ["image", "character", "color", "hold", "rule", "softness", "reverse"], move: ["character", "x"],
   face: ["character", "face", "color", "hold", "rule", "softness", "reverse"],

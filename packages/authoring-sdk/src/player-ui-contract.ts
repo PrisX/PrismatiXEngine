@@ -129,7 +129,8 @@ export interface PlayerUiContractInput {
   /** Locale string keys, published as `strings.<key>`. */
   readonly localeStrings?: readonly string[];
   /** The game's Story variables, published under `vars.` (storyVariableUiPaths). */
-  readonly storyVariables?: readonly {readonly name: string; readonly type: string}[];
+  readonly storyVariables?: readonly {readonly name: string; readonly type: string;
+    readonly minimum?: number; readonly maximum?: number}[];
 }
 
 /** A Story variable's UI data: the path and the type a control gets. */
@@ -142,20 +143,25 @@ export interface StoryVariableUiPath {
  * The paths the Player (and both Previews) publish for the game's Story
  * variables, so any screen binds them without script: `vars.<name>` (a
  * number as a Number, text as a String, a flag as a Bool; not for lists and
- * tables), `vars.<name>.text` (as `{name}` shows it in a line), and for a
+ * tables), `vars.<name>.text` (as `{name}` shows it in a line), for a
  * list or table `vars.<name>.items` (each `{key, text, value}`) and
- * `vars.<name>.count`.
+ * `vars.<name>.count`, and for a number with a range `vars.<name>.percent`
+ * (0 to 1), `.minimum` and `.maximum`.
  */
-export function storyVariableUiPaths(variables: readonly {readonly name: string; readonly type: string}[]):
-  StoryVariableUiPath[] {
+export function storyVariableUiPaths(variables: readonly {readonly name: string; readonly type: string;
+  readonly minimum?: number; readonly maximum?: number}[]): StoryVariableUiPath[] {
   return variables.flatMap((variable): StoryVariableUiPath[] => {
     const root = `vars.${variable.name}`;
     if (variable.type === "list" || variable.type === "table")
       return [{path: `${root}.items`, type: "array"}, {path: `${root}.count`, type: "integer"},
         {path: `${root}.empty`, type: "boolean"}, {path: `${root}.text`, type: "string"}];
     const type = variable.type === "boolean" ? "boolean" : variable.type === "string" ? "string" : "number";
+    // A number with a declared range: its ends and its share of it (0 to 1).
+    const ranged = type === "number" && variable.minimum !== undefined && variable.maximum !== undefined
+      ? (["percent", "minimum", "maximum"] as const).map((field) => ({path: `${root}.${field}`, type: "number" as const}))
+      : [];
     return [{path: root, type}, ...(type === "string" ? [{path: `${root}.empty`, type: "boolean" as const}] : []),
-      {path: `${root}.text`, type: "string"}];
+      {path: `${root}.text`, type: "string"}, ...ranged];
   });
 }
 

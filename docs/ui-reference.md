@@ -334,15 +334,26 @@ Previews, written again whenever it changes:
 | `vars.<name>.items` | a list or table | array of `{key, text, value}` (a list's `key` is 1, 2, ...; a table's is the entry's name) |
 | `vars.<name>.count` | a list or table | Integer |
 | `vars.<name>.empty` | a list, table or text | Bool: it holds nothing (`visibleWhen="vars.bag.empty"` for "nothing here yet") |
+| `vars.<name>.percent` | a number declared with `min=` and `max=` | Number: where the value sits, 0 at the minimum to 1 at the maximum (kept inside) |
+| `vars.<name>.minimum`, `.maximum` | the same | Number: the range's ends |
 
 ```tsx
 <Text bind={{text: "vars.gold.text"}} ... />
 <Control runtimeType="ProgressBar" bind={{value: "vars.trust"}} ... />  {/* 0 to 100 */}
+{/* [var 體力=80 min=0 max=100 clamp]: the bar spans the declared range */}
+<Control runtimeType="ProgressBar" runtimeProperties={{minimum: 0, maximum: 1}}
+  bind={{value: "vars.體力.percent"}} ... />
+<Control runtimeType="ProgressBar"
+  bind={{value: "vars.體力", minimum: "vars.體力.minimum", maximum: "vars.體力.maximum"}} ... />
 <Text text="Met" visibleWhen="vars.met_aoi" ... />
 <ItemsList items={{path: "vars.bag.items", key: "key"}} ...>
   <Group name="Row" ...><Text bind={{text: "item.text"}} ... /></Group>
 </ItemsList>
 ```
+
+A `ProgressBar` spans `minimum` to `maximum` (0 to 100 unless set, as
+`runtimeProperties` or bindings); a value bound before its range is kept and
+shown inside it.
 
 `validate` checks each `vars.` binding against the declared variables
 (`PXBUILD1100`, with the closest path). A notice when the Story changes a

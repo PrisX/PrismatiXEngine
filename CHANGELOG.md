@@ -143,6 +143,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- Story numbers with a range: `[var 體力=80 min=0 max=100 clamp]` (in
+  `game.pxgame` `minimum`, `maximum`, `clamp`); `clamp` keeps every value
+  set inside it. Screens bind `vars.<name>.percent` (0 to 1 across the range),
+  `.minimum` and `.maximum`; `ProgressBar` takes `minimum` and `maximum`
+  (runtime properties or bindings), keeping a value bound before its range.
 - `vars.<name>.empty` (Bool) for lists, tables and text variables.
 - `story.start` (`actions.story.start("scene")` or `"scene:label"`) starts
   the game at any scene or label; it and `replay.launch` now find a

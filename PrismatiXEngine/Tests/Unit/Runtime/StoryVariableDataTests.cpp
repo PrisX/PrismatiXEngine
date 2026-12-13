@@ -3,6 +3,7 @@
 // player.variableNotices shows a notice when the Story changes one.
 #include "Engine/UI/GalgameUI.h"
 #include "Engine/UI/StoryVariableData.h"
+#include "Engine/UI/Widgets.h"
 #include "Engine/VN/GameCatalog.h"
 #include "Engine/VN/Runtime/VariableStore.h"
 #include "Tests/TestSupport/TestHarness.h"
@@ -98,6 +99,57 @@ int main() {
                      Text(ui, "notice.text"));
         suite.Expect(!data.ConfigureNotices(nlohmann::json::parse(R"({"player.variableNotices": {"gold": 3}})"), error),
                      "a notice without text is refused", "");
+    });
+
+    suite.Run("a number with a range is a meter's share of it, and clamp keeps it inside", [&] {
+        auto hp = Declared("hp", px::Variant(std::int64_t{50}));
+        hp.minimum = 0.0;
+        hp.maximum = 200.0;
+        hp.clamp = true;
+        const std::vector<px::vn::CatalogVariable> ranged{hp, Declared("plain", px::Variant(3.0))};
+        px::ui::GalgameUI ui;
+        px::ui::StoryVariableData data;
+        px::vn::VariableStore store;
+        store.SetClampRanges({{"hp", {hp.minimum, hp.maximum}}});
+        data.Publish(ui, ranged, &store, "en", true, true);
+        const auto number = [&](const std::string& path) {
+            const auto value = ui.ReadUiData(path);
+            const auto* read = value ? value.Value().TryGet<double>() : nullptr;
+            return read ? *read : -1.0;
+        };
+        suite.Expect(number("vars.hp.percent") == 0.25 && number("vars.hp.minimum") == 0.0 &&
+                         number("vars.hp.maximum") == 200.0,
+                     "percent is 0 to 1 across the declared range, with its ends", std::to_string(number("vars.hp.percent")));
+        suite.Expect(!ui.HasUiData("vars.plain.percent"), "a number without a range has no percent", "");
+        store.SetValue("hp", px::Variant(std::int64_t{260}));
+        const auto* kept = store.GetValue("hp");
+        suite.Expect(kept && kept->TryGet<std::int64_t>() && *kept->TryGet<std::int64_t>() == 200,
+                     "clamp keeps a whole number whole and inside", "");
+        data.Publish(ui, ranged, &store, "en", false, true);
+        suite.Expect(number("vars.hp.percent") == 1.0, "the share follows the value", "");
+        store.SetValue("hp", px::Variant(-7.5));
+        suite.Expect(store.GetValue("hp")->TryGet<double>() && *store.GetValue("hp")->TryGet<double>() == 0.0,
+                     "clamp keeps a number above the minimum", "");
+        store.Add("hp", -10);
+        suite.Expect(store.Get("hp") == 0, "[add] is clamped too", std::to_string(store.Get("hp")));
+        store.Reset(false);
+        store.SetValue("hp", px::Variant(std::int64_t{999}));
+        suite.Expect(store.Get("hp") == 200, "the range outlives a new game (Reset)", "");
+        store.SetValue("plain", px::Variant(1e9));
+        suite.Expect(*store.GetValue("plain")->TryGet<double>() == 1e9, "a variable without clamp is untouched", "");
+    });
+
+    suite.Run("a ProgressBar spans its minimum and maximum, set in either order", [&] {
+        px::ui::ProgressBar bar;
+        bar.SetValue(500.0);
+        bar.SetMaximum(1000.0);
+        suite.Expect(bar.Value() == 500.0, "a value bound before its maximum is not lost", std::to_string(bar.Value()));
+        bar.SetMinimum(600.0);
+        suite.Expect(bar.Value() == 600.0 && bar.Minimum() == 600.0, "the value shows inside the range", "");
+        bar.SetMinimum(0.0);
+        suite.Expect(bar.Value() == 500.0, "and returns to what was given when the range widens", "");
+        bar.SetMaximum(-5.0);
+        suite.Expect(bar.Minimum() == -5.0 && bar.Maximum() == -5.0, "a maximum below the minimum moves both", "");
     });
     return suite.Finish();
 }

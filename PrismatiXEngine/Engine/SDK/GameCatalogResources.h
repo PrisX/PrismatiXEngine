@@ -37,6 +37,11 @@ struct GameCatalogVariable {
     using Item = std::variant<std::int64_t, double, std::string>;
     std::vector<Item> listDefault;
     std::vector<std::pair<std::string, Item>> tableDefault;
+    // A number's declared range ([var hp=50 min=0 max=100]): a meter's ends
+    // and vars.<name>.percent; with `clamp` every value set is kept inside.
+    std::optional<double> minimum;
+    std::optional<double> maximum;
+    bool clamp = false;
 };
 
 struct GameCatalogAssetReference {

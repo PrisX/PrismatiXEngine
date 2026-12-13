@@ -11,6 +11,10 @@
 //   vars.<name>.items  list or table: one item each {key, text, value}
 //   vars.<name>.count  list or table: how many items (Integer)
 //   vars.<name>.empty  list, table or text: whether it holds nothing (Bool)
+//   vars.<name>.percent, .minimum, .maximum
+//                      a number declared with a range (min= max=): where
+//                      the value sits, 0 at the minimum to 1 at the maximum
+//                      (kept inside), and the range's ends (Numbers)
 
 #include "Engine/Core/Variant.h"
 

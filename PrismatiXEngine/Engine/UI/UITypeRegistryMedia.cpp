@@ -276,6 +276,22 @@ void RegisterMediaAndViewTypes(const AddType& add) {
             As<ProgressBar>(o)->SetValue(v);
             return Status::Ok();
         }));
+    // The range the bar spans (0 to 100 unless set): bind a Story variable's
+    // vars.<name>.minimum and .maximum, or set them as runtime properties.
+    progress.properties.push_back(NumberProperty(
+        "minimum", "Value", [](const Object& o) { return As<ProgressBar>(o)->Minimum(); },
+        [](Object& o, double v) {
+            if (!std::isfinite(v)) return TypeError("ProgressBar minimum must be a finite number");
+            As<ProgressBar>(o)->SetMinimum(v);
+            return Status::Ok();
+        }));
+    progress.properties.push_back(NumberProperty(
+        "maximum", "Value", [](const Object& o) { return As<ProgressBar>(o)->Maximum(); },
+        [](Object& o, double v) {
+            if (!std::isfinite(v)) return TypeError("ProgressBar maximum must be a finite number");
+            As<ProgressBar>(o)->SetMaximum(v);
+            return Status::Ok();
+        }));
     add(std::move(progress));
     TypeInfo virtualized{"VirtualizedView", "Control", "UI/Data",
                          [] { return std::make_unique<VirtualizedView>(); }};

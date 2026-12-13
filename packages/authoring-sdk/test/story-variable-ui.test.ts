@@ -39,3 +39,15 @@ test("a variable named in any language binds by its own name", () => {
   const checked = validateDocument("project", project);
   assert.ok(!checked.diagnostics.some((item) => String(item.message).includes("player.uiData")), JSON.stringify(checked.diagnostics));
 });
+
+test("a number with a range has a share of it and its ends to bind", () => {
+  assert.deepEqual(storyVariableUiPaths([{name: "hp", type: "integer", minimum: 0, maximum: 100}]).map(({path}) => path),
+    ["vars.hp", "vars.hp.text", "vars.hp.percent", "vars.hp.minimum", "vars.hp.maximum"]);
+  const document = {nodes: [{id: "a", name: "Meter", bindings: {value: {path: "vars.hp.percent"}}},
+    {id: "b", name: "Other", bindings: {value: {path: "vars.gold.percent"}}}]};
+  const diagnostics = validatePlayerUiContract({uiEntryPoints: {hud: "Content/UI/HUD.tsx"},
+    storyVariables: [{name: "hp", type: "integer", minimum: 0, maximum: 100}, {name: "gold", type: "integer"}]},
+    new Map([["Content/UI/HUD.pxui", document]]));
+  assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100").map((item) => item.details),
+    ["nodes[1].bindings.value:vars.gold.percent"], "a number without a range has no percent");
+});

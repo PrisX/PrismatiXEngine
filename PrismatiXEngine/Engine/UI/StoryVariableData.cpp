@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string_view>
@@ -131,6 +132,17 @@ void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVari
             Put(ui, root + ".empty", Variant(count == 0));
         } else if (value.Type() != VariantType::Null) {
             Put(ui, root, ScalarData(value));
+            // A declared range: its ends, and where the value sits in it
+            // (0 at the minimum, 1 at the maximum, kept inside) for a meter.
+            if (variable.minimum && variable.maximum) {
+                Put(ui, root + ".minimum", Variant(*variable.minimum));
+                Put(ui, root + ".maximum", Variant(*variable.maximum));
+                const double span = *variable.maximum - *variable.minimum;
+                const auto number = Number(value);
+                const double share =
+                    span > 0.0 && number ? std::clamp((*number - *variable.minimum) / span, 0.0, 1.0) : 0.0;
+                Put(ui, root + ".percent", Variant(share));
+            }
             // Text that says nothing yet: visibleWhen="!vars.<name>.empty".
             if (const auto* text = value.TryGet<std::string>()) Put(ui, root + ".empty", Variant(text->empty()));
         }

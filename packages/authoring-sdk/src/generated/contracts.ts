@@ -3098,12 +3098,21 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "items": {
           "additionalProperties": false,
           "properties": {
+            "clamp": {
+              "type": "boolean"
+            },
             "default": {
               "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue"
             },
             "description": {
               "maxLength": 4096,
               "type": "string"
+            },
+            "maximum": {
+              "type": "number"
+            },
+            "minimum": {
+              "type": "number"
             },
             "name": {
               "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/variableName"

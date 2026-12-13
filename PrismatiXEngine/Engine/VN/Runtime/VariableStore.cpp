@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
+#include <cstdint>
 #include <sstream>
 #include <vector>
 #include <string>
@@ -18,6 +20,8 @@ void VariableStore::SetValue(const std::string& name, Value value, VariableScope
     // Outside any call there is no frame: such a variable is the session's,
     // saved and rolled back like any other.
     if (scope == VariableScope::Local) scope = VariableScope::Session;
+    if (const auto range = m_clamps.find(name); range != m_clamps.end())
+        value = Clamped(std::move(value), range->second);
     auto& entry = m_typedValues[name];
     entry.value = std::move(value);
     entry.scope = scope;
@@ -42,6 +46,25 @@ bool VariableStore::AppendToList(const std::string& name, Value&& item, const st
     list->push_back(std::move(item));
     if (profile && m_profileWrite) m_profileWrite(name, *held);
     return true;
+}
+
+Value VariableStore::Clamped(Value value, const Range& range) {
+    if (const auto* integer = value.TryGet<std::int64_t>()) {
+        std::int64_t kept = *integer;
+        // Whole bounds for a whole number: min=0.5 keeps it at 1 or more.
+        if (range.minimum && static_cast<double>(kept) < *range.minimum)
+            kept = static_cast<std::int64_t>(std::ceil(*range.minimum));
+        if (range.maximum && static_cast<double>(kept) > *range.maximum)
+            kept = static_cast<std::int64_t>(std::floor(*range.maximum));
+        return Value(kept);
+    }
+    if (const auto* number = value.TryGet<double>()) {
+        double kept = *number;
+        if (range.minimum) kept = std::max(kept, *range.minimum);
+        if (range.maximum) kept = std::min(kept, *range.maximum);
+        return Value(kept);
+    }
+    return value;
 }
 
 const Value* VariableStore::GetValue(const std::string_view name) const {

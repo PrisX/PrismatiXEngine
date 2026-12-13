@@ -561,6 +561,11 @@ export interface GameVariable {
   /** A list's default is an array, a table's an object, of text and numbers. */
   readonly default: JsonPrimitive | readonly (string | number)[] | {readonly [key: string]: string | number};
   readonly scope: "session" | "profile";
+  /** A number's range (`[var hp=50 min=0 max=100]`): a meter's ends and `vars.<name>.percent`. */
+  readonly minimum?: number;
+  readonly maximum?: number;
+  /** Keep every value the Story sets inside the range (`[var hp=50 min=0 max=100 clamp]`). */
+  readonly clamp?: boolean;
 }
 
 interface GameDocumentBase {

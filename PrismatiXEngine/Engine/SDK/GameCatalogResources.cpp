@@ -1,6 +1,7 @@
 #include "Engine/SDK/GameCatalogResources.h"
 #include "Engine/SDK/ResourceRules.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -287,6 +288,30 @@ GameCatalogResourcesLoadResult LoadCanonicalGameCatalogResources(
                 variable.persistent = true;
             } else {
                 valid = false;
+            }
+            // A range belongs to a number: both ends finite, minimum <= maximum,
+            // and a clamped variable starts inside it.
+            const bool numeric = variable.type == GameCatalogVariable::Type::Integer ||
+                                 variable.type == GameCatalogVariable::Type::Number;
+            const auto bound = [&](const char* key, std::optional<double>& into) {
+                const auto found = source.find(key);
+                if (found == source.end()) return true;
+                if (!numeric || !found->is_number() || !std::isfinite(found->get<double>())) return false;
+                into = found->get<double>();
+                return true;
+            };
+            bool ranged = bound("minimum", variable.minimum) && bound("maximum", variable.maximum);
+            if (const auto clamp = source.find("clamp"); clamp != source.end()) {
+                if (!clamp->is_boolean() || !numeric) ranged = false;
+                else variable.clamp = clamp->get<bool>();
+            }
+            if (variable.minimum && variable.maximum && *variable.minimum > *variable.maximum) ranged = false;
+            if (variable.clamp && !variable.minimum && !variable.maximum) ranged = false;
+            if (!ranged) {
+                Add(result, "PXCAT1124",
+                    "Canonical variable range needs a number with minimum <= maximum (clamp needs a bound)",
+                    path, 0, variable.name);
+                continue;
             }
             if (!valid) {
                 Add(result, "PXCAT1107", "Canonical variable default does not match type or scope", path, 0, variable.name);

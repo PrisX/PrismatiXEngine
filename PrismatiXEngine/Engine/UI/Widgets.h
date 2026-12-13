@@ -508,7 +508,11 @@ class ProgressBar : public Control {
 public:
     explicit ProgressBar(std::string name = "ProgressBar") : Control(std::move(name)) { SetMouseFilter(MouseFilter::Ignore); }
     [[nodiscard]] std::string_view TypeName() const override { return "ProgressBar"; }
+    // The value is kept as given and shown inside the range, so a value and
+    // a range bound in either order (a meter bound to 0..1000) draw alike.
     void SetRange(double minimum, double maximum);
+    void SetMinimum(double minimum) { SetRange(minimum, std::max(minimum, m_maximum)); }
+    void SetMaximum(double maximum) { SetRange(std::min(m_minimum, maximum), maximum); }
     void SetValue(double value);
     [[nodiscard]] double Value() const { return m_value; }
     [[nodiscard]] double Minimum() const { return m_minimum; }
@@ -523,7 +527,7 @@ protected:
     Vec2 MeasureOverride(Vec2 available) override;
     void DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) override;
 private:
-    double m_minimum = 0.0, m_maximum = 100.0, m_value = 0.0;
+    double m_minimum = 0.0, m_maximum = 100.0, m_value = 0.0, m_given = 0.0;
     std::optional<Color> m_track;
     std::optional<Color> m_fill;
 };

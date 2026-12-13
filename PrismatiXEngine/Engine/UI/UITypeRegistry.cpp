@@ -233,7 +233,7 @@ const DesignerTypeMetadata* BuiltinDesignerMetadata(std::string_view type) {
                                         "ui.sprite-text", {320, 80}, false, {}, {"image", "text"})},
         {"NinePatchRect", DesignerMetadata("九宮格圖片", "以可伸縮九宮格邊界顯示圖片資源。", "Display", "ui.nine-patch",
                                             {320, 180}, false, {}, {"image"})},
-        {"ProgressBar", DesignerMetadata("Progress Bar", "Displays a value from 0 (empty) to 100 (full).", "Display",
+        {"ProgressBar", DesignerMetadata("Progress Bar", "Displays a value between its minimum and maximum (0 to 100 unless set).", "Display",
                                          "ui.progress", {240, 24}, false)},
         {"VirtualizedView", DesignerMetadata("Virtualized View", "Base large-data view.", "Data",
                                              "ui.data.virtualized", {360, 280}, false, {}, {}, false)},

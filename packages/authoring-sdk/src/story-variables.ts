@@ -30,9 +30,14 @@ function inferredType(value: GameVariable["default"]): GameVariable["type"] {
     : typeof value === "number" ? Number.isInteger(value) ? "integer" : "number" : "string";
 }
 
-/** Reads one `[var name=default scope=... type=...]` node. */
+/**
+ * Reads one `[var name=default scope=... type=...]` node. A `[var]` may give
+ * a number a range, `min=0 max=100`, and `clamp` to keep every value set
+ * inside it; `range: false` (a subroutine's parameters) reads `min` and
+ * `max` as names instead.
+ */
 export function storyVariableDeclaration(node: StoryNode,
-  diagnostics: AuthoringDiagnostic[]): StoryVariableDeclaration | undefined {
+  diagnostics: AuthoringDiagnostic[], options: {readonly range?: boolean} = {}): StoryVariableDeclaration | undefined {
   // [var] and [local] are read alike; the hints show the command written.
   const command = node.name === "local" ? "local" : "var";
   const invalid = (message: string, span = node.span, hint = command === "local" ? "[local count=0], [local name=\"\"]"
@@ -43,10 +48,20 @@ export function storyVariableDeclaration(node: StoryNode,
   let scope: string | undefined;
   let type: string | undefined;
   let variable: {name: string; raw: string; value: unknown; span: SourceSpan} | undefined;
+  const ranged = command === "var" && options.range !== false;
+  const bounds: {minimum?: number; maximum?: number; clamp?: boolean} = {};
   for (const argument of node.arguments ?? []) {
     if (argument.name === "scope") scope = String(argument.value);
     else if (argument.name === "type") type = String(argument.value);
-    else if (argument.name === undefined)
+    else if (ranged && (argument.name === "min" || argument.name === "max")) {
+      if (typeof argument.value !== "number" || !Number.isFinite(argument.value))
+        return invalid(`${argument.name} must be a number`, argument.span, "[var 體力=50 min=0 max=100]");
+      bounds[argument.name === "min" ? "minimum" : "maximum"] = argument.value;
+    } else if (ranged && (argument.name === "clamp" || (argument.name === undefined && argument.raw.trim() === "clamp"))) {
+      if (argument.name !== undefined && typeof argument.value !== "boolean")
+        return invalid("clamp is true or false", argument.span, "[var 體力=50 min=0 max=100 clamp]");
+      bounds.clamp = argument.name === undefined ? true : argument.value as boolean;
+    } else if (argument.name === undefined)
       return invalid(`${command} takes name=default`, argument.span,
         `Give it a starting value: [${command} ${isStoryVariableName(argument.raw) ? argument.raw : "count"}=0]` +
         (isStoryVariableName(argument.raw) ? ` or [${command} ${argument.raw}=""]` : ""));
@@ -55,6 +70,7 @@ export function storyVariableDeclaration(node: StoryNode,
     else variable = {name: normalizeStoryName(argument.name), raw: argument.raw, value: argument.value, span: argument.span};
   }
   if (variable === undefined) return invalid(`${command} needs name=default, for example [${command} count=0]`);
+  const hasRange = bounds.minimum !== undefined || bounds.maximum !== undefined || bounds.clamp !== undefined;
   if (!isStoryVariableName(variable.name))
     return invalid(`Variable name must be letters and digits of any language and _ (${variable.name})`,
       node.span, storyNameHint(variable.name, true));
@@ -74,6 +90,7 @@ export function storyVariableDeclaration(node: StoryNode,
     if (type !== undefined && type !== (Array.isArray(variable.value) ? "list" : "table"))
       return invalid(`Default for ${variable.name} does not match ${type}`, variable.span,
         "A list's default is written [ ] and a table's { }");
+    if (hasRange) return invalid("min, max and clamp belong to a number", node.span, "[var 體力=50 min=0 max=100]");
     return {name: variable.name, type: Array.isArray(variable.value) ? "list" : "table",
       default: variable.value as GameVariable["default"],
       scope: (scope ?? "session") as GameVariable["scope"], span: node.span};
@@ -93,18 +110,37 @@ export function storyVariableDeclaration(node: StoryNode,
     : resolvedType === "number" ? typeof value === "number" && Number.isFinite(value)
       : typeof value === resolvedType;
   if (!matches) return invalid(`Default for ${variable.name} does not match ${resolvedType}`, variable.span);
+  if (hasRange) {
+    if (resolvedType !== "integer" && resolvedType !== "number")
+      return invalid("min, max and clamp belong to a number", node.span, "[var 體力=50 min=0 max=100]");
+    if (bounds.minimum !== undefined && bounds.maximum !== undefined && bounds.minimum > bounds.maximum)
+      return invalid(`min (${bounds.minimum}) is above max (${bounds.maximum})`, node.span,
+        `[var ${variable.name}=${variable.raw} min=${bounds.maximum} max=${bounds.minimum}]`);
+    if (bounds.clamp === true && bounds.minimum === undefined && bounds.maximum === undefined)
+      return invalid("clamp needs min or max", node.span, `[var ${variable.name}=${variable.raw} min=0 max=100 clamp]`);
+    if (bounds.clamp === true && ((bounds.minimum !== undefined && (value as number) < bounds.minimum) ||
+        (bounds.maximum !== undefined && (value as number) > bounds.maximum)))
+      return invalid(`${variable.name} starts at ${variable.raw}, outside min and max`, variable.span,
+        "A clamped variable starts inside its range");
+  }
   return {name: variable.name, type: resolvedType, default: value,
-    scope: (scope ?? "session") as GameVariable["scope"], span: node.span};
+    scope: (scope ?? "session") as GameVariable["scope"],
+    ...(bounds.minimum === undefined ? {} : {minimum: bounds.minimum}),
+    ...(bounds.maximum === undefined ? {} : {maximum: bounds.maximum}),
+    ...(bounds.clamp === true ? {clamp: true} : {}), span: node.span};
 }
 
 function same(left: GameVariable, right: GameVariable): boolean {
-  return left.type === right.type && left.scope === right.scope &&
+  return left.type === right.type && left.scope === right.scope && left.minimum === right.minimum &&
+    left.maximum === right.maximum && (left.clamp === true) === (right.clamp === true) &&
     (left.default === right.default ||
       canonicalJson(left.default as JsonValue, false) === canonicalJson(right.default as JsonValue, false));
 }
 
 function describe(variable: GameVariable): string {
-  return `${variable.type} ${variable.scope} default ${JSON.stringify(variable.default)}`;
+  const range = variable.minimum === undefined && variable.maximum === undefined ? ""
+    : ` min ${variable.minimum ?? "-"} max ${variable.maximum ?? "-"}${variable.clamp === true ? " clamp" : ""}`;
+  return `${variable.type} ${variable.scope} default ${JSON.stringify(variable.default)}${range}`;
 }
 
 /**
@@ -144,7 +180,10 @@ export function mergeStoryVariables(game: GameDocument, declarations: readonly S
     }
     if (existing === undefined && earlier === undefined)
       added.push({name: declaration.name, type: declaration.type,
-        default: declaration.default, scope: declaration.scope});
+        default: declaration.default, scope: declaration.scope,
+        ...(declaration.minimum === undefined ? {} : {minimum: declaration.minimum}),
+        ...(declaration.maximum === undefined ? {} : {maximum: declaration.maximum}),
+        ...(declaration.clamp === true ? {clamp: true} : {})});
     declared.set(declaration.name, earlier ?? declaration);
   }
   // Two names that look alike but are different variables ([var xа] with a

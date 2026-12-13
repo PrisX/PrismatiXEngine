@@ -65,7 +65,8 @@ Status GameCatalog::LoadCanonical(
             source.name, source.defaultValue, CatalogScalar(source),
             source.scope == sdk::GameCatalogVariable::Scope::Profile
                 ? CatalogVariable::Scope::Profile
-                : CatalogVariable::Scope::Session});
+                : CatalogVariable::Scope::Session,
+            source.minimum, source.maximum, source.clamp});
     }
     std::vector<CatalogGalleryItem> gallery;
     for (const auto& source : loaded.document.gallery) {

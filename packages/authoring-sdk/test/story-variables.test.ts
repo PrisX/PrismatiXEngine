@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileProject, compileStory, externalizeStoryIds, parseStory} from "../src/index.js";
+import {compileProject, compileStory, externalizeStoryIds, parseStory, storyVariableDeclaration} from "../src/index.js";
 import type {GameDocument} from "../src/index.js";
 
 const game: GameDocument = {
@@ -246,4 +246,26 @@ test("whole-number literals the Player could not hold are compile errors", () =>
   assert.match(codes("[set x = 9223372036854775807]")[0]!, /too large/u);
   assert.match(codes("[set x = 9007199254740991 * 9007199254740991]")[0]!, /integer overflow/u);
   assert.deepEqual(codes("[set x = 9007199254740991 - 1]"), []);
+});
+
+test("[var] gives a number a range: min and max, and clamp to keep it inside", () => {
+  const declared = (source: string) => {
+    const diagnostics: import("../src/index.js").AuthoringDiagnostic[] = [];
+    const node = parseStory(`${source}\n`, "Story/vars.pxstory").nodes.find((item) => item.kind === "command")!;
+    const declaration = storyVariableDeclaration(node, diagnostics);
+    return {declaration, codes: diagnostics.map(({code}) => code)};
+  };
+  const hp = declared("[var 體力=50 min=0 max=100 clamp]").declaration!;
+  assert.deepEqual([hp.type, hp.minimum, hp.maximum, hp.clamp], ["integer", 0, 100, true]);
+  assert.equal(declared("[var trust=0.5 min=0 max=1]").declaration!.clamp, undefined, "clamp is opt-in");
+  assert.equal(declared("[var trust=0.5 min=0 max=1 clamp=false]").declaration!.clamp, undefined);
+  for (const source of ["[var name=\"a\" min=0]", "[var hp=5 min=10 max=1]", "[var hp=5 clamp]",
+    "[var hp=500 min=0 max=100 clamp]", "[var bag=[] max=3]", "[var hp=5 min=low]"])
+    assert.deepEqual(declared(source).codes, ["PXSTORY1250"], source);
+  // The same name with another range is a different declaration.
+  assert.deepEqual(compile("[var hp=5 min=0 max=10]\n[var hp=5 min=0 max=20]\n").diagnostics.map(({code}) => code),
+    ["PXSTORY1251"]);
+  assert.deepEqual(compile("[var hp=5 min=0 max=10 clamp]\n[set hp = hp + 1]\n").diagnostics, []);
+  // A subroutine's parameter may be named min.
+  assert.deepEqual(compile("[call pick min=2]\n[end]\n*pick min=0\n[return]\n").diagnostics.map(({code}) => code), []);
 });

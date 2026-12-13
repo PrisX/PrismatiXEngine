@@ -93,12 +93,24 @@ public:
     [[nodiscard]] const std::vector<VariantObject>& LocalFrames() const { return m_locals; }
     void SetLocalFrames(std::vector<VariantObject> frames) { m_locals = std::move(frames); }
 
+    // Game variables declared with a range and `clamp` ([var hp=50 min=0
+    // max=100 clamp]): every number set to one is kept inside (an integer
+    // stays whole). Declarations, not state: Reset keeps them.
+    struct Range {
+        std::optional<double> minimum;
+        std::optional<double> maximum;
+    };
+    void SetClampRanges(std::unordered_map<std::string, Range> ranges) { m_clamps = std::move(ranges); }
+    // `value` kept inside `range` (the same value when it is no number).
+    [[nodiscard]] static Value Clamped(Value value, const Range& range);
+
 private:
     std::unordered_map<std::string, VariableEntry> m_typedValues;
     std::set<std::string> m_profileKeys;
     ProfileWriteHandler m_profileWrite;
     std::vector<VariantObject> m_locals;
     std::string m_textLocale;
+    std::unordered_map<std::string, Range> m_clamps;
 };
 
 }

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <optional>
 #include <random>
+#include <unordered_map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -181,6 +182,20 @@ void VM::ExecuteVar(const Command& cmd, const Operands& ops) {
         m_vars.Add(name, add->side, scope);
     } else if (const Variant* value = ops.ValueOf(K::value)) {
         m_vars.SetValue(name, value->Clone(), scope);
+    }
+}
+
+void VM::SetGameCatalog(const GameCatalog& catalog) {
+    m_catalog = catalog;
+    std::unordered_map<std::string, VariableStore::Range> clamps;
+    for (const auto& variable : m_catalog.Variables())
+        if (variable.clamp) clamps.emplace(variable.name, VariableStore::Range{variable.minimum, variable.maximum});
+    m_vars.SetClampRanges(std::move(clamps));
+    m_voiceDirs.clear();
+    for (const auto& character : m_catalog.Characters()) {
+        if (character.voiceDirectory.empty()) continue;
+        if (!character.id.empty()) m_voiceDirs[character.id] = character.voiceDirectory;
+        if (!character.name.empty()) m_voiceDirs[character.name] = character.voiceDirectory;
     }
 }
 

@@ -1609,7 +1609,24 @@ Declare a variable in Story with `[var]`; no JSON is needed:
   disagrees with the `.pxgame` file, is `PXSTORY1251` naming the first
   declaration. A malformed `[var]` is `PXSTORY1250`, and `[var]` inside a
   macro is `PXSTORY1252` (declarations are read before macros expand).
-  `scope` and `type` cannot be variable names in `[var]`.
+  `scope`, `type`, `min`, `max` and `clamp` cannot be variable names in `[var]`.
+
+A number may have a range: `min=` and `max=` give its ends, and `clamp` keeps
+every value the Story sets inside them (`[set]`, `[add]`, a command's result;
+an integer stays whole):
+
+```pxstory
+[var 體力=80 min=0 max=100 clamp]
+[var 好感度=0 min=-50 max=50]
+```
+
+Screens bind `vars.體力.percent` (0 at `min`, 1 at `max`), `.minimum` and
+`.maximum` ([UI reference](ui-reference.md#story-variables-on-any-screen)), so
+a meter needs no script. Without `clamp` the range only describes the meter
+and the value may leave it (the share stays 0 to 1). `min` above `max`, a
+range on text, a flag or a list, `clamp` without `min` or `max`, and a clamped
+variable that starts outside its range are `PXSTORY1250`. In
+`Content/game.pxgame` the same is `"minimum"`, `"maximum"` and `"clamp"`.
 
 A hand-written catalog still works and may be combined with `[var]`, for
 example by setting `"gameCatalog":"Content/game.pxgame"` in the project and

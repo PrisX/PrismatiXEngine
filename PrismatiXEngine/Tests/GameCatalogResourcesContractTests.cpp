@@ -63,6 +63,24 @@ bool HasCode(const px::sdk::GameCatalogResourcesLoadResult& result, const std::s
 int main() {
     px::test::Suite suite("GameCatalogResourcesContract");
 
+    suite.Run("A number's range and clamp load; a malformed range is refused", [&] {
+        const auto catalog = [](const std::string& variable) {
+            return R"({"format":"PrismatiXGame","schemaRevision":1,"variables":[)" + variable +
+                   R"(],"gallery":[],"unlockables":[]})";
+        };
+        const auto loaded = px::sdk::LoadCanonicalGameCatalogResources(catalog(
+            R"({"name":"hp","type":"integer","default":5,"scope":"session","minimum":0,"maximum":10,"clamp":true})"));
+        suite.Require(loaded.Valid(), "a ranged variable loads");
+        const auto& hp = loaded.document.variables.front();
+        suite.Expect(hp.minimum == 0.0 && hp.maximum == 10.0 && hp.clamp, "minimum, maximum and clamp are kept");
+        for (const char* bad : {
+                 R"({"name":"a","type":"string","default":"x","scope":"session","minimum":0})",
+                 R"({"name":"a","type":"integer","default":1,"scope":"session","minimum":5,"maximum":1})",
+                 R"({"name":"a","type":"integer","default":1,"scope":"session","clamp":true})",
+                 R"({"name":"a","type":"integer","default":1,"scope":"session","maximum":"10"})"})
+            suite.Expect(HasCode(px::sdk::LoadCanonicalGameCatalogResources(catalog(bad)), "PXCAT1124"), bad);
+    });
+
     suite.Run("CanonicalCatalogPreservesTypedValuesAndScopes", [&] {
         const auto loaded =
             px::sdk::LoadCanonicalGameCatalogResources(kCanonicalCatalog);

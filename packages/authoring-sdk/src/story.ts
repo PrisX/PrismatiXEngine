@@ -1928,7 +1928,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       if (subroutine === undefined || subroutine.label !== node) continue;
       for (const argument of node.arguments) {
         const declaration = argument.name === undefined ? undefined
-          : storyVariableDeclaration({...node, kind: "command", name: "var", arguments: [argument]}, diagnostics);
+          : storyVariableDeclaration({...node, kind: "command", name: "var", arguments: [argument]}, diagnostics,
+            {range: false});
         if (declaration === undefined || declaration.type === "list" || declaration.type === "table") {
           if (argument.name === undefined || declaration !== undefined)
             diagnostics.push(withHint(error("PXSTORY1321", argument.name === undefined

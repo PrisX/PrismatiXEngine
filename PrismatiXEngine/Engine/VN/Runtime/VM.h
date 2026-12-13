@@ -267,15 +267,9 @@ public:
     }
     // Character ids and expression images are resolved centrally from the
     // typed GameCatalog. Explicit command file= still takes precedence.
-    void SetGameCatalog(const GameCatalog& catalog) {
-        m_catalog = catalog;
-        m_voiceDirs.clear();
-        for (const auto& character : m_catalog.Characters()) {
-            if (character.voiceDirectory.empty()) continue;
-            if (!character.id.empty()) m_voiceDirs[character.id] = character.voiceDirectory;
-            if (!character.name.empty()) m_voiceDirs[character.name] = character.voiceDirectory;
-        }
-    }
+    // Clamped variables ([var hp=50 min=0 max=100 clamp]) are kept inside
+    // their range from here on.
+    void SetGameCatalog(const GameCatalog& catalog);
     [[nodiscard]] bool CurrentLineSeen() const { return m_currentLineSeen; }
     // Video: [video file="op.mpg" skippable="true"] suspends the VM and hands the
     // resolved path to the host. The host plays it and calls NotifyVideoDone().

@@ -173,7 +173,8 @@ export function validatePlayerUiBindings(project: ProjectDocument,
   projectSource?: {readonly path: string; readonly text: string},
   profileVariables?: readonly string[],
   localeStrings?: readonly string[],
-  storyVariables?: readonly {readonly name: string; readonly type: string}[]): readonly AuthoringDiagnostic[] {
+  storyVariables?: readonly {readonly name: string; readonly type: string;
+    readonly minimum?: number; readonly maximum?: number}[]): readonly AuthoringDiagnostic[] {
   const data = object(project.settings?.["player.uiData"]);
   const contractValue = project.settings?.["authoring.uiContract"];
   // A declared authoring.uiContract describes a non-Player host.

@@ -636,6 +636,9 @@ const unlabelledBuiltinSchema: readonly StoryCommandSchema[] = [
     p("type", enumeration("boolean", "integer", "number", "string", "list", "table"),
       {description: "Inferred from the default when left out."}),
     p("scope", enumeration("session", "profile"), {default: "session"}),
+    p("min", number(), {description: "A number's lowest value: a meter's empty end."}),
+    p("max", number(), {description: "A number's highest value: a meter's full end."}),
+    p("clamp", boolean, {default: "false", description: "Keep every value set inside min and max."}),
   ], {assignment: true}),
   command("set", "system", "Sets a variable to a value or a calculation: [set gold = gold + random(1, 6)].", [
     p("name", {type: "variable"}),
