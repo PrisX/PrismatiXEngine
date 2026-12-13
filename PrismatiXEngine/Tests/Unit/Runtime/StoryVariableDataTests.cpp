@@ -52,6 +52,11 @@ int main() {
                      "a flag is a Bool (visibleWhen)", "");
         const auto items = ui.ReadUiData("vars.bag.items");
         const auto count = ui.ReadUiData("vars.bag.count");
+        const auto empty = ui.ReadUiData("vars.bag.empty");
+        const auto heroEmpty = ui.ReadUiData("vars.hero.empty");
+        suite.Expect(empty && empty.Value().TryGet<bool>() && !*empty.Value().TryGet<bool>() && heroEmpty &&
+                         heroEmpty.Value().TryGet<bool>() && !*heroEmpty.Value().TryGet<bool>(),
+                     "a list and a text say whether they are empty", "");
         suite.Expect(items && items.Value().AsArray() && items.Value().AsArray()->size() == 1 && count &&
                          count.Value().TryGet<std::int64_t>() && *count.Value().TryGet<std::int64_t>() == 1,
                      "a list is items (key, text, value) and a count", "");

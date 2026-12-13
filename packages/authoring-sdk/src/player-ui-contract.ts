@@ -152,9 +152,10 @@ export function storyVariableUiPaths(variables: readonly {readonly name: string;
     const root = `vars.${variable.name}`;
     if (variable.type === "list" || variable.type === "table")
       return [{path: `${root}.items`, type: "array"}, {path: `${root}.count`, type: "integer"},
-        {path: `${root}.text`, type: "string"}];
+        {path: `${root}.empty`, type: "boolean"}, {path: `${root}.text`, type: "string"}];
     const type = variable.type === "boolean" ? "boolean" : variable.type === "string" ? "string" : "number";
-    return [{path: root, type}, {path: `${root}.text`, type: "string"}];
+    return [{path: root, type}, ...(type === "string" ? [{path: `${root}.empty`, type: "boolean" as const}] : []),
+      {path: `${root}.text`, type: "string"}];
   });
 }
 

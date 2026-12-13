@@ -333,6 +333,7 @@ Previews, written again whenever it changes:
 | `vars.<name>.text` | any variable | String: the value as `{name}` shows it in a line (a list joined with `, ` or `、`) |
 | `vars.<name>.items` | a list or table | array of `{key, text, value}` (a list's `key` is 1, 2, ...; a table's is the entry's name) |
 | `vars.<name>.count` | a list or table | Integer |
+| `vars.<name>.empty` | a list, table or text | Bool: it holds nothing (`visibleWhen="vars.bag.empty"` for "nothing here yet") |
 
 ```tsx
 <Text bind={{text: "vars.gold.text"}} ... />

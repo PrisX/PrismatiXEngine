@@ -10,6 +10,7 @@
 //   vars.<name>.text   the value as the Story's {name} shows it (String)
 //   vars.<name>.items  list or table: one item each {key, text, value}
 //   vars.<name>.count  list or table: how many items (Integer)
+//   vars.<name>.empty  list, table or text: whether it holds nothing (Bool)
 
 #include "Engine/Core/Variant.h"
 

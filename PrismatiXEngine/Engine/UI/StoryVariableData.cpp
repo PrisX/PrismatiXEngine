@@ -128,8 +128,11 @@ void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVari
             const std::size_t count = value.AsArray() ? value.AsArray()->size() : value.AsObject()->size();
             Put(ui, root + ".items", CollectionItems(value));
             Put(ui, root + ".count", Variant(static_cast<std::int64_t>(count)));
+            Put(ui, root + ".empty", Variant(count == 0));
         } else if (value.Type() != VariantType::Null) {
             Put(ui, root, ScalarData(value));
+            // Text that says nothing yet: visibleWhen="!vars.<name>.empty".
+            if (const auto* text = value.TryGet<std::string>()) Put(ui, root + ".empty", Variant(text->empty()));
         }
         Put(ui, root + ".text", Variant(store.ValueText(value)));
 

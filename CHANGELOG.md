@@ -143,6 +143,7 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- `vars.<name>.empty` (Bool) for lists, tables and text variables.
 - UI binding paths and `player.uiData` keys take names in any language,
   so a screen binds `vars.學力.text` for a variable named 學力.
 - Export logs: the stock settings' **Export logs** (`logs.export`) saves

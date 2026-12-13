@@ -13,9 +13,9 @@ test("each variable gives the paths and types a control binds", () => {
     {path: "vars.gold", type: "number"}, {path: "vars.gold.text", type: "string"},
     {path: "vars.trust", type: "number"}, {path: "vars.trust.text", type: "string"},
     {path: "vars.met", type: "boolean"}, {path: "vars.met.text", type: "string"},
-    {path: "vars.hero", type: "string"}, {path: "vars.hero.text", type: "string"},
+    {path: "vars.hero", type: "string"}, {path: "vars.hero.empty", type: "boolean"}, {path: "vars.hero.text", type: "string"},
     {path: "vars.bag.items", type: "array"}, {path: "vars.bag.count", type: "integer"},
-    {path: "vars.bag.text", type: "string"}]);
+    {path: "vars.bag.empty", type: "boolean"}, {path: "vars.bag.text", type: "string"}]);
 });
 
 test("a binding to a variable the game does not declare is an error naming the closest", () => {
