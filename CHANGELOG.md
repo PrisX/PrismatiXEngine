@@ -162,7 +162,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   screen shows and the game goes on.
 - Save slots in `saveLoad.slots` carry `isQuick` and `isAuto` (booleans for
   conditions) and `groupLabel` (the QUICK / AUTO tag in the player's
-  language), so a screen's own slot look can show the tag.
+  language), so a screen's own slot look can show the tag; the build's
+  check of a screen's item bindings knows them (it rejected them with
+  `PXBUILD1102`).
 - A Licences screen that reads the game's `Notices/`, opened from the stock
   title and settings; `pack` warns when nothing opens it.
 - The stock HUD: a message window that fades in from the picture and is

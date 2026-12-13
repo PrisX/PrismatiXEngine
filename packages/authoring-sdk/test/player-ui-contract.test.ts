@@ -174,6 +174,31 @@ test("save management, settings preview and the SlotComment field are published 
     [["PXBUILD1101", "SlotComment"]]);
 });
 
+test("save slots' quick and auto tags (isQuick, isAuto, groupLabel) are fields a screen may bind", () => {
+  const load = document([
+    jsx(ItemsGrid, {name: "Slots", position: [0, 0], size: [400, 200],
+      items: {path: "saveLoad.slots", key: "key"}, columns: 2, itemExtent: [200, 50],
+      children: jsx(Group, {name: "Cell", size: [200, 50], children: [
+        jsx(Text, {name: "QuickTag", text: "", position: [0, 0], size: [100, 20],
+          bind: {text: "item.groupLabel", visible: "item.isQuick"}}),
+        jsx(Text, {name: "AutoTag", text: "", position: [100, 0], size: [100, 20],
+          bind: {text: "item.groupLabel", visible: "item.isAuto"}}),
+        jsx(Text, {name: "Plain", text: "", position: [0, 20], size: [100, 20],
+          bind: {visible: "!item.isQuick"}})]})}),
+  ]);
+  const diagnostics = validatePlayerUiContract({uiEntryPoints: {load: "Content/UI/Load.tsx"}},
+    new Map([["Content/UI/Load.pxui", load as never]]));
+  assert.deepEqual(diagnostics.map(({code, message}) => [code, message]), []);
+  const typo = document([
+    jsx(ItemsGrid, {name: "Slots", position: [0, 0], size: [400, 200],
+      items: {path: "saveLoad.slots", key: "key"}, columns: 2, itemExtent: [200, 50],
+      children: jsx(Group, {name: "Cell", size: [200, 50], children: [
+        jsx(Text, {name: "Tag", text: "", position: [0, 0], size: [100, 20], bind: {visible: "item.isQuik"}})]})}),
+  ]);
+  assert.deepEqual(validatePlayerUiContract({uiEntryPoints: {load: "Content/UI/Load.tsx"}},
+    new Map([["Content/UI/Load.pxui", typo as never]])).map(({code}) => code), ["PXBUILD1102"]);
+});
+
 test("the named-node table keeps each route's names and the types the Player casts to", async () => {
   const {playerNamedNodes, playerLookupNames, validatePlayerUiContract: validate} = await import("../src/index.js");
   const table = playerNamedNodes();

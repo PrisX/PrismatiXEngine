@@ -89,7 +89,10 @@ export function playerLookupNames(): {readonly names: ReadonlySet<string>;
 
 const itemFields: Readonly<Record<string, readonly string[]>> = {
   "saveLoad.slots": ["key", "number", "argument", "image", "occupied", "title", "subtitle",
-    "comment", "pending", "enabled", "date", "chapter", "line", "speaker", "group"],
+    "comment", "pending", "enabled", "date", "chapter", "line", "speaker", "group",
+    // GalgameUI::ShowSaveLoad: the quick and auto tags as booleans and a
+    // label in the player's language.
+    "isQuick", "isAuto", "groupLabel"],
   "gallery.items": ["key", "title", "image", "enabled", "locked"],
   "backlog.entries": ["key", "speaker", "text", "voice", "choice"],
   "dialogue.choices": ["key", "text", "rect", "enabled", "disabled", "reason"],
