@@ -2194,6 +2194,9 @@ Mark every layer `base` or
 `expression`: `base` includes body, dress, pose, and overlays that must not
 change during a facial transition. A partial role table is rejected.
 
+An artist's layered PSD becomes such portraits, one per outfit and face,
+with `prismatix import psd` ([PSD sprite import](official/psd-sprites.md)).
+
 Reference the saved descriptor in Story just like a sprite:
 
 ```pxstory

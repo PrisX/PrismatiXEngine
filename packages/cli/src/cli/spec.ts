@@ -124,7 +124,7 @@ export const groupTitles: Readonly<Record<CommandGroup, string>> = {
 };
 
 export const desktopPlatformNames = ["win32-x64", "win32-arm64", "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"] as const;
-export const importFormatNames = ["artemis", "screenplay", "kag", "renpy"] as const;
+export const importFormatNames = ["artemis", "screenplay", "kag", "renpy", "psd"] as const;
 export const webRendererNames = ["webgl2", "webgpu"] as const;
 export const builtinRouteNames = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video"] as const;
 export const completionShells = ["bash", "zsh", "fish", "powershell"] as const;
@@ -462,6 +462,7 @@ export const commands: readonly CommandSpec[] = [
       "prismatix import screenplay <draft.md | https://...> [project] [--config <file>]",
       "prismatix import kag <data-folder> [project] [--config <file>] [--encoding <name>]",
       "prismatix import renpy <game-folder> [project] [--config <file>]",
+      "prismatix import psd <file.psd> [project] --character <alias> [--name <display name>] [--folder <dir>]",
     ],
     description: [
       "artemis: <extracted-game> holds script/*.ast and system/table/list_windows.tbl. The project's",
@@ -484,6 +485,12 @@ export const commands: readonly CommandSpec[] = [
       "Labels, menus, characters, images, audio and tl/<language> translations become scenes and locales.",
       "Both keep TJS/Python they cannot translate as marked comments and list it, with approximations and",
       "missing or unreadable media, in the conversion report. Settings: <project>/<format>-import.json.",
+      "",
+      "psd: a layered character PSD becomes layered portraits: groups named *name are sets (one option",
+      "shows at a time), the *face set holds the expressions, every outfit x face combination is a",
+      ".pxportrait in Assets/Characters/<alias> (or --folder) with its layers as PNG, and the character",
+      "file lists them (the PSD's visible options are the default). #name layers are left out. Running",
+      "it again after the PSD changes rewrites what it wrote. See docs/official/psd-sprites.md.",
     ],
     subcommands: [
       {name: "artemis", summary: "Convert an extracted Artemis game",
@@ -494,12 +501,17 @@ export const commands: readonly CommandSpec[] = [
         args: [{name: "data-folder", kind: "dir"}, {name: "project", kind: "dir", optional: true}]},
       {name: "renpy", summary: "Convert a Ren'Py game's .rpy scripts, images and translations",
         args: [{name: "game-folder", kind: "dir"}, {name: "project", kind: "dir", optional: true}]},
+      {name: "psd", summary: "Make a character's layered portraits from a layered PSD",
+        args: [{name: "file.psd", kind: "path"}, {name: "project", kind: "dir", optional: true}]},
     ],
     usageError: "Use prismatix import <format> <source> [project]; quote paths containing spaces",
     options: [
       {name: "config", kind: "path", placeholder: "<file>", description: "Import settings (default <project>/<format>-import.json)"},
       {name: "long-forms", kind: "flag", description: "artemis: spell every command argument by name"},
       {name: "encoding", kind: "string", placeholder: "<name>", description: "kag: script encoding (shift_jis, utf-8, utf-16le; default: detected)"},
+      {name: "character", kind: "string", placeholder: "<alias>", description: "psd: the character's Story alias"},
+      {name: "name", kind: "string", placeholder: "<display name>", description: "psd: a new character's display name (default: the alias)"},
+      {name: "folder", kind: "path", placeholder: "<dir>", description: "psd: where pictures and portraits go (default Assets/Characters/<alias>)"},
     ],
   },
   {

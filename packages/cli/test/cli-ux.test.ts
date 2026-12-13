@@ -83,7 +83,7 @@ test("every refused combination says what to type", () => {
   refused("add", ["scene", "s", "--check"], /^--check only applies to add web-player and add platform$/u);
   refused("extension", ["create"], /^Use prismatix extension create <id>/u);
   refused("import", ["artemis"], /^Use prismatix import <format> <source> \[project\]/u);
-  refused("import", ["kirikiri", "game"], /^Unknown import format kirikiri; expected artemis, screenplay, kag, renpy$/u);
+  refused("import", ["kirikiri", "game"], /^Unknown import format kirikiri; expected artemis, screenplay, kag, renpy, psd$/u);
   refused("create", ["--width", "0"], /^--width must be an integer from 1 to 16384$/u);
   refused("dev", ["--debounce"], /^--debounce requires a value$/u);
   // Accepted lines.

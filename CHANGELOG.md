@@ -256,6 +256,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   marks; Phone messages, a chat app whose messages are the Story's own
   lines, with a typing indicator, timestamps and replies that set a
   variable.
+- `prismatix import psd <file.psd> --character <alias>`: an artist's
+  layered PSD becomes the character's layered portraits (sets named
+  `*name`, the `*face` set as expressions with blink and mouth frames,
+  every outfit × face combination a `.pxportrait`, cropped PNG layers, the
+  character file), with the engine's own PSD reader (`readPsd`,
+  `psdToPortraits` in the authoring SDK).
 - Story overlays (`ctx.ui.defineOverlay`): an extension's screen shown as a
   modal that takes the HUD's place while the Story keeps running beneath
   it (clicks, auto, skip, rollback, menus work as on the HUD).

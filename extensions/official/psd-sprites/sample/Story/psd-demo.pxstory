@@ -1,0 +1,14 @@
+; PSD sprite import sample: 由紀 comes from Art/yuki.psd
+; (prismatix import psd Art/yuki.psd --character yuki --name 由紀).
+*早上
+[bg street]
+[show yuki school_normal center scale=0.82]
+@由紀 早安。今天天氣真好。
+[face yuki smile]
+@由紀 放學後要不要一起去哪裡走走？
+[face yuki surprised]
+@由紀 咦，已經這麼晚了！
+[show yuki casual_smile]
+換好衣服的由紀回來了。
+@由紀 久等了，我們走吧。
+[end]

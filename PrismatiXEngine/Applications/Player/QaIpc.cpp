@@ -321,7 +321,9 @@ struct QaOps {
         Json actors = Json::array();
         for (const auto& actor : session.Stage().ActorViews())
             actors.push_back({{"name", actor.name}, {"slot", actor.slot}, {"x", actor.x}, {"targetX", actor.targetX},
-                              {"alpha", actor.alpha}, {"z", actor.z}, {"flip", actor.flip}, {"moving", actor.moving}});
+                              {"alpha", actor.alpha}, {"z", actor.z}, {"flip", actor.flip}, {"moving", actor.moving},
+                              // The picture or .pxportrait the character shows.
+                              {"image", session.Stage().CharacterImage(actor.name).value_or(std::string{})}});
         state["stage"] = {{"actors", std::move(actors)}, {"arrange", session.Stage().AutoArrange()},
                           {"background", session.Stage().BackgroundPath()}};
         if (const auto effect = app.m_runtime.Renderer().ActiveScreenEffect())

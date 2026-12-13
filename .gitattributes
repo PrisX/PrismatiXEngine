@@ -6,3 +6,5 @@
 /Contracts/fixtures/*.binary.* binary
 # Save-compatibility goldens are byte-exact files a released engine wrote.
 /PrismatiXEngine/Tests/Data/SaveCompat/*/** binary
+# Layered Photoshop files are binary.
+*.psd binary

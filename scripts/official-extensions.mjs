@@ -71,10 +71,17 @@ await mkdir(join(output, "entries"), {recursive: true});
 const results = [];
 for (const name of names) {
   const source = join(official, name);
-  const manifest = JSON.parse(await readFile(join(source, `${name}.pxextension`), "utf8"));
+  // A folder without a manifest is an authoring tool's sample (PSD
+  // import): nothing to pack or install, its sample/import.json says what
+  // to run in the game before it is validated and played.
+  const manifestFile = join(source, `${name}.pxextension`);
+  const tool = !existsSync(manifestFile);
+  const manifest = tool ? undefined : JSON.parse(await readFile(manifestFile, "utf8"));
   const work = await mkdtemp(join(tmpdir(), `prismatix-official-${name}-`));
   try {
     // 1. Pack: the pack's folder as a project's own extension.
+    let file;
+    if (!tool) {
     const authoring = join(work, "authoring");
     await starter(authoring, `${name} authoring`);
     const folder = join(authoring, "Content", "Extensions", name);
@@ -87,14 +94,15 @@ for (const name of names) {
     run(authoring, ["extension", "types", name]);
     const packed = run(authoring, ["extension", "pack", name, "--owner", "prisx", "--output", output, "--json"]);
     const packResult = JSON.parse(packed.stdout.trim().split("\n").at(-1));
-    const file = packResult.file ?? packResult.path ?? join(output, `prisx-${name}-${manifest.version}.pxext`);
+    file = packResult.file ?? packResult.path ?? join(output, `prisx-${name}-${manifest.version}.pxext`);
     await writeFile(join(output, "entries", `${name}.json`), `${JSON.stringify({id: `prisx/${name}`,
       versions: [{url: `../prisx-${name}-${manifest.version}.pxext`}]}, null, 2)}\n`);
+    }
 
     // 2. Install into a fresh Starter, add the sample, validate.
     const game = join(work, "game");
     await starter(game, `${name} sample`);
-    run(game, ["extension", "add", file, "--yes", "--json"]);
+    if (!tool) run(game, ["extension", "add", file, "--yes", "--json"]);
     // The sample plays in the four editor languages' scripts: zh-TW, ja, en.
     const gameManifestPath = join(game, "prismatix.json");
     const gameManifest = JSON.parse(await readFile(gameManifestPath, "utf8"));
@@ -145,6 +153,10 @@ for (const name of names) {
         }
         await writeFile(gameManifestPath, `${JSON.stringify(merged, null, 2)}\n`);
       }
+      // sample/import.json: CLI commands to run in the game (an import).
+      const steps = join(sample, "import.json");
+      if (existsSync(steps))
+        for (const step of JSON.parse(await readFile(steps, "utf8"))) run(game, step);
       run(game, ["ids", ".", "--write", "--json"]);
     }
     const validated = run(game, ["validate", ".", "--json"], {allowFailure: true});
@@ -161,7 +173,7 @@ for (const name of names) {
       played = JSON.parse(tested.stdout);
       if (tested.status !== 0) throw new Error(`the ${name} journeys failed:\n${tested.stdout}\n${tested.stderr}`);
     }
-    results.push({name, file: basename(file), validated: true, ...(played === undefined ? {} : {played: played.ok})});
+    results.push({name, ...(file === undefined ? {tool: true} : {file: basename(file)}), validated: true, ...(played === undefined ? {} : {played: played.ok})});
   } finally {
     if (!keep) for (const project of ["authoring", "game"]) await removeProject(join(work, project));
     if (!keep) await rm(work, {recursive: true, force: true});

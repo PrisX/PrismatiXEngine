@@ -8,6 +8,7 @@ import {importScreenplay} from "./screenplay.js";
 import {ImportSourceError} from "./foreign/errors.js";
 import {importKag, kagSummaryLines} from "./kag/index.js";
 import {importRenpy, renpySummaryLines} from "./renpy/index.js";
+import {importPsd, psdSummaryLines} from "./psd.js";
 import {writeStderr, writeStdout} from "../cli/io.js";
 import {authorText, errorHint, forAuthors} from "../cli/diagnostics.js";
 
@@ -70,6 +71,16 @@ const importers: Readonly<Record<string, Importer>> = {
       const summary = await importRenpy({game: source, project,
         ...(options.values.has("config") ? {config: options.values.get("config")!} : {}), log});
       return {summary, lines: renpySummaryLines(summary)};
+    },
+  },
+  psd: {
+    async run(source, project, options, log) {
+      const character = options.values.get("character");
+      if (character === undefined) throw new ImportSourceError("PSD", "import psd needs --character <alias>: the Story name of the character");
+      const summary = await importPsd({psd: source, project, character,
+        ...(options.values.has("name") ? {name: options.values.get("name")!} : {}),
+        ...(options.values.has("folder") ? {folder: options.values.get("folder")!} : {}), log});
+      return {summary, lines: psdSummaryLines(summary)};
     },
   },
 };

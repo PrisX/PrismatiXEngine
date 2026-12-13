@@ -317,6 +317,7 @@ prismatix import artemis <extracted-game> [project] [--config <file>] [--long-fo
 prismatix import screenplay <draft.md | https://...> [project] [--config <file>]
 prismatix import kag <data-folder> [project] [--config <file>] [--encoding <name>]
 prismatix import renpy <game-folder> [project] [--config <file>]
+prismatix import psd <file.psd> [project] --character <alias> [--name <display name>] [--folder <dir>]
 ```
 
 ```text
@@ -340,6 +341,12 @@ renpy: <game-folder> is a Ren'Py project's game/ folder with its .rpy sources (n
 Labels, menus, characters, images, audio and tl/<language> translations become scenes and locales.
 Both keep TJS/Python they cannot translate as marked comments and list it, with approximations and
 missing or unreadable media, in the conversion report. Settings: <project>/<format>-import.json.
+
+psd: a layered character PSD becomes layered portraits: groups named *name are sets (one option
+shows at a time), the *face set holds the expressions, every outfit x face combination is a
+.pxportrait in Assets/Characters/<alias> (or --folder) with its layers as PNG, and the character
+file lists them (the PSD's visible options are the default). #name layers are left out. Running
+it again after the PSD changes rewrites what it wrote. See docs/official/psd-sprites.md.
 ```
 
 | Subcommand | What it does |
@@ -348,12 +355,16 @@ missing or unreadable media, in the conversion report. Settings: <project>/<form
 | `screenplay <draft> [project]` | Turn a writers' Markdown draft into scenes |
 | `kag <data-folder> [project]` | Convert a KiriKiri KAG3 game's scenarios and media |
 | `renpy <game-folder> [project]` | Convert a Ren'Py game's .rpy scripts, images and translations |
+| `psd <file.psd> [project]` | Make a character's layered portraits from a layered PSD |
 
 | Option | Description |
 | --- | --- |
 | `--config <file>` | Import settings (default <project>/<format>-import.json) |
 | `--long-forms` | artemis: spell every command argument by name |
 | `--encoding <name>` | kag: script encoding (shift_jis, utf-8, utf-16le; default: detected) |
+| `--character <alias>` | psd: the character's Story alias |
+| `--name <display name>` | psd: a new character's display name (default: the alias) |
+| `--folder <dir>` | psd: where pictures and portraits go (default Assets/Characters/<alias>) |
 
 ### prismatix validate
 

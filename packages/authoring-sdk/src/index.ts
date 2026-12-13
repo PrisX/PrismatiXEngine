@@ -26,6 +26,8 @@ export * from "./version.js";
 export * from "./version-range.js";
 export * from "./player-ui-contract.js";
 export * from "./portrait.js";
+export * from "./psd.js";
+export * from "./psd-portrait.js";
 export * from "./preview-compatibility.js";
 export * from "./resources.js";
 export * from "./runtime-binary.js";
