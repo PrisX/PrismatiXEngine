@@ -697,13 +697,26 @@ export function readExtensionPackage(bytes: Uint8Array): ExtensionPackageContent
         diagnostics.push(error("PXEXTPKG1012", `A screenshot must be a PNG, JPEG or WebP of at most ${limits.screenshotBytes / 1024 / 1024} MiB`, path));
       continue;
     }
+    // Data only: pictures, sounds, fonts and JSON the extension reads with
+    // ctx.assets, and its render effects (the game's build compiles the HLSL).
+    if (path.startsWith("assets/") && /\.(?:png|jpe?g|webp|ogg|opus|wav|mp3|flac|ttf|otf|json|txt)$/iu.test(path)) continue;
+    if (path.startsWith("effects/") && /\.hlsl$/iu.test(path)) continue;
+    if (path.startsWith("effects/") && path.endsWith(".pxeffect")) {
+      let effect: unknown;
+      try { effect = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(data)); }
+      catch { diagnostics.push(error("PXEXTPKG1011", "An effect in effects/ is not UTF-8 JSON", path)); continue; }
+      const checked = validateDocument("effect", effect, path);
+      if (!checked.valid) diagnostics.push(...checked.diagnostics.map((item) =>
+        ({...item, severity: "error" as const, code: "PXEXTPKG1011", message: `An effect in effects/ is not a .pxeffect: ${item.message}`, path})));
+      continue;
+    }
     if (path.startsWith("native/")) {
       diagnostics.push(error("PXEXTPKG1011", "Native libraries go in each platform's native pack, not the main package", path));
       continue;
     }
     diagnostics.push(error("PXEXTPKG1011", "A package holds pxext.json, the manifest, dist/*.js, types/*.d.ts, the screens " +
-      "the manifest names (ui/*.pxui), README.md, LICENSE, CHANGELOG.md, the icon and screenshots pxext.json names, and src/; " +
-      "not this file", path));
+      "the manifest names (ui/*.pxui), assets/ (pictures, sounds, fonts, JSON), effects/ (.pxeffect and .hlsl), README.md, " +
+      "LICENSE, CHANGELOG.md, the icon and screenshots pxext.json names, and src/; not this file", path));
   }
   if (distBytes > limits.distBytes)
     diagnostics.push(error("PXEXTPKG1002", `dist/ is larger than ${limits.distBytes / 1024 / 1024} MiB`));

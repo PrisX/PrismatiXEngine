@@ -784,6 +784,8 @@ export interface PrismatiXEngine {
   /** The next press of one of `actions` (input action names). */
   WaitInput(actions: string | readonly string[]): Promise<string>;
   AwaitInput(actions: string | readonly string[]): InputAwaitToken;
+  /** The project folder of this extension's manifest ("" at the project root). */
+  ExtensionFolder(): string;
   /** Is the extension `id` loaded in this game? */
   HasExtension(id: string): boolean;
   /** The ids of the extensions this game loaded, in load order. */
@@ -835,6 +837,10 @@ export interface PrismatiXEngine {
   PlayAmbience(path: string, loop?: boolean, fadeMilliseconds?: number): void;
   StopAmbience(fadeMilliseconds?: number): void;
   PlayAudio(path: string, bus?: AudioBus, loop?: boolean, fadeMilliseconds?: number, loopPath?: string): number;
+  /** Plays a sound file held as bytes on the sound-effect or voice bus. */
+  PlayAudioBytes(bytes: Uint8Array, bus?: "sound-effect" | "voice", loop?: boolean): number;
+  /** The playing voice line's loudness, 0..1 (0 when none plays). */
+  GetVoiceLevel(): number;
   PauseAudio(handle: number): boolean;
   ResumeAudio(handle: number): boolean;
   StopAudio(handle: number, fadeMilliseconds?: number): boolean;
@@ -989,6 +995,7 @@ export const ENGINE_HOST_BINDINGS = [
   "ResolvePrompt",
   "WaitInput",
   "AwaitInput",
+  "ExtensionFolder",
   "HasExtension",
   "ListExtensions",
   "JumpStory",
@@ -1029,6 +1036,8 @@ export const ENGINE_HOST_BINDINGS = [
   "PlayAmbience",
   "StopAmbience",
   "PlayAudio",
+  "PlayAudioBytes",
+  "GetVoiceLevel",
   "PauseAudio",
   "ResumeAudio",
   "StopAudio",
@@ -1207,6 +1216,12 @@ export interface PrismatiXContext {
     readText(path: string): string;
     /** A packaged file's bytes (at most 64 MiB; larger throws RangeError PXJS7804). */
     readBytes(path: string): Uint8Array;
+    /**
+     * A file of this extension as a project path: `path("assets/click.ogg")`
+     * is the click.ogg in the assets/ folder beside the manifest, wherever
+     * the game installed it. The game ships that folder whole.
+     */
+    path(relative: string): string;
   };
   /**
    * Random numbers for extensions (Math.random is disabled). The generator
@@ -1349,6 +1364,18 @@ export interface PrismatiXContext {
     play(path: string, options?: AudioPlayOptions): AudioHandle;
     from(handle: number): AudioHandle;
     playSE(path: string): void;
+    /**
+     * Plays a sound held as bytes (a WAV, Ogg, Opus or MP3 file the
+     * extension made or read with ctx.assets.readBytes) on the sound-effect
+     * or voice bus. Like a sound effect it is never saved.
+     * @experimental
+     */
+    playBytes(bytes: Uint8Array, options?: {readonly bus?: "sound-effect" | "voice"; readonly loop?: boolean}): AudioHandle;
+    /**
+     * The playing voice line's loudness now, 0..1 (RMS before volume), for
+     * lip sync: read it each frame (ctx.frame.onUpdate). 0 when no voice plays.
+     */
+    voiceLevel(): number;
     playVoice(path: string): void;
     stopVoice(): void;
     playBGM(path: string, options?: {readonly loop?: boolean; readonly fadeMilliseconds?: number}): void;
@@ -1754,6 +1781,10 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       exists: (path) => engine.ResourceExists(path),
       readText: (path) => engine.ReadResourceText(path),
       readBytes: (path) => engine.ReadResourceBytes(path),
+      path: (relative) => {
+        const folder = engine.ExtensionFolder();
+        return folder === "" ? relative : `${folder}/${relative}`;
+      },
     },
     random: createRandom(engine),
     ui: {
@@ -1829,6 +1860,8 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       ),
       from: (handle) => audioHandle(engine, handle),
       playSE: (path) => engine.PlaySE(path),
+      playBytes: (bytes, options) => audioHandle(engine, engine.PlayAudioBytes(bytes, options?.bus, options?.loop)),
+      voiceLevel: () => engine.GetVoiceLevel(),
       playVoice: (path) => engine.PlayVoice(path),
       stopVoice: () => engine.StopVoice(),
       playBGM: (path, options) => engine.PlayBGM(path, options?.loop, options?.fadeMilliseconds),

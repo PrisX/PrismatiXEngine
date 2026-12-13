@@ -31,7 +31,11 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | Read a data file the author fills in, and let tools create it | `ctx.assets.readText` and the manifest's `data` (schema and default) | the phone's contacts |
 | Keep data for the player across saves | `ctx.state.defineGlobal` | achievements |
 | Make text wave, shake or hop | the manifest's `textTags` | `[bounce]hop![/bounce]` ([story reference](story-reference.md#inline-text-styles)) |
+| Bring a transition or Stage effect | the manifest's `effects` (`.pxeffect` and HLSL in `effects/`) | `[transition 1s effect=ink-wipe]` ([custom render effects](ui-reference.md#custom-render-effects)) |
+| Ship pictures and sounds with the pack | an `assets/` folder beside the manifest, `ctx.assets.path("assets/…")` | a click sound |
 | Play sounds and music | `ctx.audio.play`, `ctx.audio.playSE` | a click sound |
+| Play a sound the extension made or holds as bytes | `ctx.audio.playBytes(bytes, {bus: "voice"})` | generated speech |
+| Move a portrait's mouth with the voice | `ctx.audio.voiceLevel()` each frame | lip sync for a Live2D-style model |
 | Move characters, the camera, effects | `ctx.stage.*`, `ctx.effects.*`, `ctx.animation.*` | a custom entrance |
 | Translate the extension's own words | the manifest's `strings`, `ctx.ui.text` | button labels ([localization](localization.md)) |
 | Work with another pack | `ctx.extensions.has(id)`, `ctx.events`, the manifest's `events` | a TIPS entry unlocked by a map pack |
@@ -78,9 +82,7 @@ does not reach; each is planned to get a public equivalent:
 
 - replace a line's text before it is shown and kept in the backlog (a
   translation filter);
-- ship images, sounds or a `.pxeffect` inside a `.pxext` package (a game
-  copies them in and declares effects in its own `effects`);
-- hand generated audio to a mixer bus, read the voice's loudness, or reach
-  the network;
+- hand audio from native code (layer 2) to a mixer bus, or reach the
+  network;
 - draw meshes inside the Stage, where `[camera]` and `[shake]` move them,
   and add controls to the stock HUD.

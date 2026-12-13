@@ -26,6 +26,33 @@ JSValue ScriptHost::Impl::AudioOperation(
         }
         return "invalid";
     };
+    if (operation == "audio.voiceLevel")
+        // The playing voice line's loudness, 0..1, for lip sync.
+        return JS_NewFloat64(context, static_cast<double>(services.audio->VoiceLevel()));
+    if (operation == "audio.playBytes") {
+        // Sound the extension holds as bytes (made, or read from its own
+        // files): a sound effect or a voice line, never saved.
+        int kind = -1;
+        std::size_t size = 0;
+        const std::uint8_t* data = count >= 1 ? TypedArrayBytes(values[0], {JS_TYPED_ARRAY_UINT8}, size, kind) : nullptr;
+        if (!data || size == 0)
+            return JS_ThrowTypeError(context, "playBytes needs the bytes of a sound file as a Uint8Array");
+        if (size > 64u * 1024u * 1024u)
+            return JS_ThrowRangeError(context, "playBytes takes at most 64 MiB");
+        std::string busName = "sound-effect";
+        if (count >= 2 && !JS_IsUndefined(values[1]) && !StringArgument(count, values, 1, busName))
+            return JS_ThrowTypeError(context, "playBytes bus must be a string");
+        if (busName != "sound-effect" && busName != "se" && busName != "voice")
+            return JS_ThrowRangeError(context, "playBytes plays on the sound-effect or voice bus");
+        bool loop = false;
+        if (count >= 3 && !JS_IsUndefined(values[2]) && !BoolArgument(count, values, 2, loop))
+            return JS_ThrowTypeError(context, "playBytes loop must be boolean");
+        const std::string name = services.audio->AddMemoryAudio(io::Bytes(data, data + size));
+        const auto handle = services.audio->Play(
+            {.bus = busName == "voice" ? audio::AudioEngine::Bus::Voice : audio::AudioEngine::Bus::SoundEffect,
+             .path = name, .loop = loop});
+        return JS_NewInt64(context, static_cast<std::int64_t>(handle.value));
+    }
     if (operation == "audio.play") {
         if (!StringArgument(count, values, 0, first) || first.empty())
             return JS_ThrowTypeError(context,

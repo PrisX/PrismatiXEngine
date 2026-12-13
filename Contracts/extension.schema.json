@@ -143,7 +143,7 @@
     {"if":{"properties":{"entry":{}},"required":["entry"]},
       "then":{"properties":{"language":{},"capabilities":{},"commands":{},"actions":{}},
         "required":["language","capabilities","commands","actions"]},
-      "else":{"properties":{"studio":{},"modules":false,"native":false,"platforms":false,"safety":false,"ui":false,"textTags":false,"events":false,"data":false,
+      "else":{"properties":{"studio":{},"modules":false,"native":false,"platforms":false,"safety":false,"ui":false,"textTags":false,"events":false,"data":false,"effects":false,
         "capabilities":{"type":"array","maxItems":0},"commands":{"type":"array","maxItems":0},"actions":{"type":"array","maxItems":0}},
         "required":["studio"]}}
   ],
@@ -162,6 +162,11 @@
     "native":{"$ref":"#/$defs/native"},
     "safety":{"$ref":"#/$defs/safety"},
     "commands":{"type":"array","maxItems":10000,"items":{"type":"object","additionalProperties":false,"required":["id","parameters"],"properties":{"id":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"},"displayName":{"type":"string","maxLength":512},"description":{"type":"string","maxLength":4096},"labels":{"$ref":"#/$defs/localizedText"},"descriptions":{"$ref":"#/$defs/localizedText"},"category":{"type":"string","maxLength":256},"await":{"type":"boolean"},"rollback":{"enum":["reversible","boundary","transient"]},"allowAdditionalParameters":{"type":"boolean"},"result":{"enum":["boolean","integer","number","string","list","table"],"description":"The type of what the handler returns: written [command ... -> name], the Story stores it in the variable name, which must have this type."},"capabilities":{"type":"array","uniqueItems":true,"items":{"type":"string"}},"safety":{"$ref":"#/$defs/safety"},"preview":{"description":"What a Preview does at the command: run it, or skip it (with the effect it has that the Preview does not show, and the value its -> name gets there). Without it, a Preview runs the command when its safety flags allow and skips it with a warning otherwise.","oneOf":[{"enum":["run","skip"]},{"type":"object","additionalProperties":false,"required":["mode"],"properties":{"mode":{"enum":["run","skip"]},"effect":{"type":"string","maxLength":1024},"result":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue"}}}]},"parameters":{"type":"array","maxItems":1024,"items":{"$ref":"#/$defs/parameter"}}}}},
+    "effects":{"type":"array","maxItems":32,
+      "description":"Render effects the extension brings (a .pxeffect beside the manifest, usually effects/<id>.pxeffect, its shader beside it): they join the project's effects, so Story [transition effect=<id>] and [effect <id>] and ctx.effects name them. They need the project's graphicsTier gpu-effects.",
+      "items":{"type":"object","additionalProperties":false,"required":["id","source"],"properties":{
+        "id":{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"},
+        "source":{"allOf":[{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"},{"type":"string","pattern":"\\.pxeffect$"}]}}}},
     "data":{"type":"array","maxItems":32,
       "description":"Project files the extension reads (ctx.assets), so tools can show, edit and create them: the path, a JSON Schema of the document and the document a tool writes when the file is missing.",
       "items":{"type":"object","additionalProperties":false,"required":["path","default"],"properties":{

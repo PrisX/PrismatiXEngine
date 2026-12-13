@@ -268,6 +268,12 @@ public:
     // before volume and ducking), for portrait lip sync. 0 when no voice is
     // audible, including while it is paused.
     [[nodiscard]] float VoiceLevel() const;
+    // Sound an extension made or downloaded (ctx.audio.playBytes): the bytes
+    // of a WAV, Ogg, Opus or MP3 file, kept under a name Play reads like a
+    // packaged path ("memory:audio/<n>"). The last kMemoryAudioFiles stay;
+    // an older one is dropped (a playing sound keeps its decoded copy).
+    static constexpr std::size_t kMemoryAudioFiles = 32;
+    [[nodiscard]] std::string AddMemoryAudio(io::Bytes bytes);
     // Reads a voice or sound effect on a worker thread so the line that
     // plays it does not wait for the disk. Holds the last few requests.
     void Prefetch(const std::string& path);
@@ -434,6 +440,9 @@ private:
     bool m_ambienceLoop = false;
     std::uint64_t m_useCounter = 0;
     std::unordered_map<std::string, jobs::Job<std::optional<io::Bytes>>> m_prefetched;
+    std::unordered_map<std::string, io::Bytes> m_memoryAudio;
+    std::deque<std::string> m_memoryAudioOrder;
+    std::uint64_t m_nextMemoryAudio = 1;
     std::deque<std::string> m_prefetchOrder;
     // Evicted reads that were already running when evicted; dropping one
     // would block until it ends. Queued reads are cancelled instead, so this

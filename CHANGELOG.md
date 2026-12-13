@@ -350,6 +350,14 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   evaluated natively in the message window and every `RichTextLabel` on
   every Player; reduced motion draws the text plain. The engine's own tags
   are declared the same way.
+- `ctx.audio.playBytes()` plays a sound file held as bytes on the
+  sound-effect or voice bus (never saved, journaled by digest), and
+  `ctx.audio.voiceLevel()` gives the voice line's loudness for lip sync.
+- An extension is self-contained: an `assets/` folder beside its manifest
+  ships with the game and in its `.pxext` (`ctx.assets.path()` names its
+  files wherever it is installed), and the manifest's `effects` bring
+  `.pxeffect` render effects that join the project's, so Story
+  `[transition effect=…]` and `[effect …]` name them.
 - An extension declares the data files it reads (`data`: path, JSON
   Schema, default document, folder to ship); `validate` warns when one is
   missing (`PXBUILD1145`), `prismatix extension data [--init]` lists them

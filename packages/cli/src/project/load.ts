@@ -242,7 +242,35 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
   }
   await saveJsxUiCache(root, jsxToolIdentity, jsxCache);
   for (const value of Array.isArray(raw.saveMigrations) ? raw.saveMigrations : []) await loadDocument(object(value)?.asset);
+  // An extension's own render effects (manifest `effects`, paths beside its
+  // manifest) join the project's: Story [transition effect=…] and [effect …]
+  // name them by id, and packing compiles their shaders like the project's.
+  const projectEffectIds = new Set((Array.isArray(raw.effects) ? raw.effects : [])
+    .map((value) => object(value)?.id).filter((id): id is string => typeof id === "string"));
+  const extensionEffects: {source: string; folder: string}[] = [];
+  for (const extensionPath of Array.isArray(raw.extensions) ? raw.extensions : []) {
+    if (typeof extensionPath !== "string") continue;
+    const folder = extensionPath.includes("/") ? extensionPath.slice(0, extensionPath.lastIndexOf("/") + 1) : "";
+    const declared = object(documents[extensionPath])?.effects;
+    for (const value of Array.isArray(declared) ? declared : []) {
+      const id = object(value)?.id;
+      const source = object(value)?.source;
+      if (typeof id !== "string" || typeof source !== "string" || projectEffectIds.has(id)) continue;
+      projectCodeFile(root, `${folder}${source}`, `${extensionPath} effects`);
+      projectEffectIds.add(id);
+      raw.effects = [...(Array.isArray(raw.effects) ? raw.effects : []), {id, source: `${folder}${source}`}];
+      extensionEffects.push({source: `${folder}${source}`, folder});
+    }
+  }
   for (const value of Array.isArray(raw.effects) ? raw.effects : []) await loadDocument(object(value)?.source);
+  // Its shader path is beside the extension's .pxeffect, as the package holds it.
+  for (const {source, folder} of extensionEffects) {
+    const effect = object(documents[source]);
+    if (typeof effect?.shader === "string" && !effect.shader.startsWith(folder)) {
+      const effectFolder = source.slice(0, source.lastIndexOf("/") + 1);
+      effect.shader = `${effectFolder}${effect.shader}`;
+    }
+  }
 
   const index = typeof raw.storyIndex === "string" ? object(documents[raw.storyIndex]) : undefined;
   for (const scene of Array.isArray(index?.scenes) ? index.scenes : []) {
@@ -356,6 +384,16 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
   if (!includeRoots.includes(voiceRoot) && existsSync(projectFile(root, voiceRoot))) {
     includeRoots = [...includeRoots, voiceRoot];
     raw.resourceIncludes = includeRoots;
+  }
+  // An extension's own assets/ folder (pictures, sounds, data it reads with
+  // ctx.assets) ships whole, as a package installs it beside its manifest.
+  for (const extensionPath of Array.isArray(raw.extensions) ? raw.extensions : []) {
+    if (typeof extensionPath !== "string" || !extensionPath.includes("/")) continue;
+    const assets = `${extensionPath.slice(0, extensionPath.lastIndexOf("/"))}/assets`;
+    if (!includeRoots.includes(assets) && existsSync(projectFile(root, assets))) {
+      includeRoots = [...includeRoots, assets];
+      raw.resourceIncludes = includeRoots;
+    }
   }
   const canonicalRoot = await realpath(root);
   let includedCount = 0;

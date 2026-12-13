@@ -196,7 +196,19 @@ void AudioEngine::Prefetch(const std::string& path) {
     m_prefetchOrder.push_back(path);
 }
 
+std::string AudioEngine::AddMemoryAudio(io::Bytes bytes) {
+    std::string name = "memory:audio/" + std::to_string(m_nextMemoryAudio++);
+    m_memoryAudio.insert_or_assign(name, std::move(bytes));
+    m_memoryAudioOrder.push_back(name);
+    while (m_memoryAudioOrder.size() > kMemoryAudioFiles) {
+        m_memoryAudio.erase(m_memoryAudioOrder.front());
+        m_memoryAudioOrder.pop_front();
+    }
+    return name;
+}
+
 std::optional<io::Bytes> AudioEngine::ReadAudioFile(const std::string& path) {
+    if (const auto memory = m_memoryAudio.find(path); memory != m_memoryAudio.end()) return memory->second;
     const auto found = m_prefetched.find(path);
     if (found == m_prefetched.end()) {
         if (diag::FrameProfiler::Instance().Enabled())

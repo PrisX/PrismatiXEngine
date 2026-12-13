@@ -342,6 +342,8 @@ export interface ExtensionManifest {
    * consumed event has no provider in the project (PXBUILD1144).
    */
   readonly data?: readonly ExtensionDataFile[];
+  /** Render effects it brings (`.pxeffect` beside the manifest): they join the project's effects by id. */
+  readonly effects?: readonly {readonly id: string; readonly source: string}[];
   readonly events?: {
     readonly provides?: readonly {readonly name: string; readonly description?: string; readonly payload?: JsonValue}[];
     readonly consumes?: readonly {readonly name: string; readonly optional?: boolean}[];

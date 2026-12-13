@@ -1335,6 +1335,11 @@ size, deterministic seed, and declared parameter slots. Raw renderer objects,
 GPU pointers, filesystem, network, wall-clock, and unrestricted randomness are
 never exposed.
 
+An extension may bring effects too: its manifest's `effects` lists
+`{"id", "source"}` (a `.pxeffect` beside the manifest, its `shader` beside
+the `.pxeffect`), and they join the project's effects by id; a `.pxext`
+carries them in `effects/`.
+
 ### Story
 
 `[effect dream-tone 1s amount=0.8]`, `[effect none]` and

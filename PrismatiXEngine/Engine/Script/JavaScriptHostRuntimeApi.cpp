@@ -299,6 +299,12 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         *activeFlow = FlowRequest{.call = operation == "session.call", .label = first};
         return JS_UNDEFINED;
     }
+    if (operation == "extension.folder") {
+        // Where this extension's manifest is (ctx.assets.path): its assets/
+        // and effects/ are beside it, wherever the game installed it.
+        const std::string& folder = host.m_impl->moduleRoot;
+        return JS_NewStringLen(context, folder.data(), folder.size());
+    }
     if (operation == "extensions.has" || operation == "extensions.list") {
         // Which extensions the game loaded (ctx.extensions.has), so packs
         // that work together can tell whether the other one is there.
@@ -921,6 +927,7 @@ bool ScriptHost::Impl::JournaledOperation(
     // A Story command's jump/call request is asked again by its replay.
     return operation != "debug.point" &&
            operation != "resource.readBytes" &&
+           operation != "audio.voiceLevel" &&
            operation != "session.jump" && operation != "session.call" &&
            !operation.starts_with("ui.") &&
            !operation.starts_with("await.") &&
@@ -944,6 +951,16 @@ JSValue ScriptHost::Impl::RuntimeOperation(
     VariantArray arguments;
     arguments.reserve(static_cast<std::size_t>(std::max(0, count)));
     for (int index = 0; index < count; ++index) {
+        // A sound's bytes are journaled by their digest, not copied.
+        if (operation == "audio.playBytes" && index == 0) {
+            int kind = -1;
+            std::size_t size = 0;
+            const std::uint8_t* data = TypedArrayBytes(values[0], {JS_TYPED_ARRAY_UINT8}, size, kind);
+            std::uint64_t hash = 1469598103934665603ull;
+            for (std::size_t at = 0; data && at < size; ++at) hash = (hash ^ data[at]) * 1099511628211ull;
+            arguments.push_back(Variant("bytes:" + std::to_string(size) + ":" + std::to_string(hash)));
+            continue;
+        }
         auto converted = FromJavaScript(values[index]);
         if (!converted)
             return JS_ThrowTypeError(

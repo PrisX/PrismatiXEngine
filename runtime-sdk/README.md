@@ -187,6 +187,10 @@ The facade deliberately wraps the existing host instead of defining a second scr
 
 A parameter with `"editorHint": "target"` names a Story label (checked when the Story is built).
 
+`ctx.audio.playBytes(bytes, {bus: "sound-effect" | "voice"})` plays a WAV, Ogg, Opus or MP3 file held as bytes (made by the extension, or read with `ctx.assets.readBytes`); like a sound effect it is never saved, and a replayed handler does not play it twice. `ctx.audio.voiceLevel()` is the playing voice line's loudness, 0..1, for lip sync: read it in `ctx.frame.onUpdate`.
+
+An extension's own files go in an `assets/` folder beside its manifest: the game ships it whole and a `.pxext` carries it, and `ctx.assets.path("assets/click.ogg")` names the file wherever the game installed the extension (`ctx.audio.play(ctx.assets.path("assets/click.ogg"))`). Render effects go in `effects/` and are listed in the manifest's `effects`.
+
 A project file the extension reads with `ctx.assets` is declared in the manifest's `data`, so editors can show, edit and create it: `{"path": "Content/Phone/phone.json", "include": "Content/Phone", "displayName": "...", "schema": {JSON Schema}, "default": {a minimal valid document}}`. `validate` warns when it is missing (`PXBUILD1145`); `prismatix extension data --init` writes each missing file from its `default` and adds `include` to `resourceIncludes`, never overwriting a file.
 
 ### What is saved, journaled and replayed

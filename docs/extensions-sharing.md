@@ -269,6 +269,8 @@ Contents:
 | `dist/**/*.js` | Required: the entry (and modules) and the Studio entry. For TypeScript, the bundle. |
 | `types/**/*.d.ts` | Handler types generated from the manifest (with a game side). |
 | `ui/<route>.pxui` | The screens the manifest's `ui.routes` names, compiled from TSX by pack: UI documents, data only. |
+| `assets/**` | Pictures, sounds, fonts and JSON the extension reads (`ctx.assets.path("assets/…")`): data only; the game ships the folder whole. |
+| `effects/**` | The `.pxeffect` files the manifest's `effects` names and their HLSL: the game's build compiles them like its own effects. |
 | `README.md`, `LICENSE`, `LICENSE.md`, `LICENSE.txt`, `CHANGELOG.md` | Optional (pack warns without a README or LICENSE). |
 | `icon.png` | Only when `pxext.json` names it. |
 | `screenshots/<file>` | Only the files `pxext.json` lists. |

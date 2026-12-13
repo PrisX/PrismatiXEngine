@@ -49,6 +49,9 @@ const engine = {
     return "advance";
   },
   AwaitInput: (actions: string | readonly string[]) => ({kind: "input", actions: [actions].flat().join(",")} as const),
+  ExtensionFolder: () => "Content/Extensions/inv",
+  PlayAudioBytes: (bytes: Uint8Array, bus?: string) => { calls.push(`bytes:${bytes.length}:${bus ?? "sound-effect"}`); return 7; },
+  GetVoiceLevel: () => 0.25,
   HasExtension: (id: string) => id === "inv",
   ListExtensions: () => ["inv", "cal"],
   JumpStory: (label: string) => { calls.push(`jump:${label}`); },
@@ -256,6 +259,10 @@ if (await ctx.ui.prompt<string>("inventory") !== "knife" || !ctx.ui.resolve() ||
     await ctx.input.waitFor(["advance", "accept"]) !== "advance" ||
     ctx.input.waitToken("advance").actions !== "advance")
   throw new Error("awaited UI facade is not wired");
+if (ctx.audio.playBytes(new Uint8Array(4), {bus: "voice"}).id !== 7 || ctx.audio.voiceLevel() !== 0.25)
+  throw new Error("playBytes and voiceLevel are not wired");
+if (ctx.assets.path("assets/click.ogg") !== "Content/Extensions/inv/assets/click.ogg")
+  throw new Error("ctx.assets.path does not resolve beside the manifest");
 if (!ctx.extensions.has("inv") || ctx.extensions.has("map") || ctx.extensions.list().join() !== "inv,cal")
   throw new Error("extensions facade is not wired");
 ctx.session.jump("ending");
@@ -385,6 +392,7 @@ const expected = [
   "close:inventory:",
   "close::fade",
   "wait-input:advance,accept",
+  "bytes:4:voice",
   "jump:ending",
   "call:shop",
   "replay:17",

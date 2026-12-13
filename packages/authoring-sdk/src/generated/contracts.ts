@@ -2325,6 +2325,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "type": "array"
             },
             "data": false,
+            "effects": false,
             "events": false,
             "modules": false,
             "native": false,
@@ -2602,6 +2603,35 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "required": [
             "path",
             "default"
+          ],
+          "type": "object"
+        },
+        "maxItems": 32,
+        "type": "array"
+      },
+      "effects": {
+        "description": "Render effects the extension brings (a .pxeffect beside the manifest, usually effects/<id>.pxeffect, its shader beside it): they join the project's effects, so Story [transition effect=<id>] and [effect <id>] and ctx.effects name them. They need the project's graphicsTier gpu-effects.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/identifier"
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                },
+                {
+                  "pattern": "\\.pxeffect$",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "source"
           ],
           "type": "object"
         },

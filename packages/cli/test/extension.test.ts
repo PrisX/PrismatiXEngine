@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 import test from "node:test";
 
 import {ENGINE_HOST_BINDINGS} from "@prisx/prismatix-runtime";
+import {validateExtensionPackage} from "@prisx/prismatix-authoring-sdk";
 
 import {buildTypeScriptExtensions, extensionRemapper, remapExtensionStack} from "../src/extension-build.js";
 import {PlayerOutput, type ExtensionLogRecord} from "../src/player-output.js";
@@ -278,6 +279,39 @@ test("build bundles a TypeScript extension into deterministic JavaScript the Pla
 function runtimeManifestSource(root: string): unknown {
   return JSON.parse(readFileSync(join(root, "Content/Extensions/fx-kit/fx-kit.pxextension"), "utf8")) as unknown;
 }
+
+test("an extension brings its own effects and assets: Story names the effect, the package carries both", async () => {
+  const root = await project("*start\nHello.\n[transition 1s effect=fx-wipe softness=0.3]\nAfter.\n[end]\n");
+  try {
+    const manifestPath = join(root, "prismatix.json");
+    await writeFile(manifestPath, JSON.stringify({...JSON.parse(await readFile(manifestPath, "utf8")) as object,
+      graphicsTier: "gpu-effects"}, null, 2));
+    await createExtension(root, "fx-kit", {commands: ["greet"]});
+    const folder = join(root, "Content/Extensions/fx-kit");
+    const extensionManifest = join(folder, "fx-kit.pxextension");
+    await writeFile(extensionManifest, JSON.stringify({...JSON.parse(await readFile(extensionManifest, "utf8")) as object,
+      effects: [{id: "fx-wipe", source: "effects/fx-wipe.pxeffect"}]}, null, 2));
+    await write(join(folder, "effects/fx-wipe.pxeffect"), JSON.stringify({format: "PrismatiXEffect", schemaRevision: 1,
+      id: "fx-wipe", targetLayer: "transition", shader: "fx-wipe.frag.hlsl",
+      uniforms: [{name: "softness", type: "number", slot: 0, default: 0.2, minimum: 0, maximum: 1}]}));
+    await write(join(folder, "effects/fx-wipe.frag.hlsl"), "// a wipe\n");
+    await write(join(folder, "assets/click.ogg"), "OggS");
+    const validated = records(run(["validate", root]).stderr);
+    assert.ok(!validated.some((item) => item.code === "PXBUILD1026" || item.severity === "error"), JSON.stringify(validated));
+    // Without the extension's effect the same Story is refused.
+    await writeFile(extensionManifest, JSON.stringify({...JSON.parse(await readFile(extensionManifest, "utf8")) as object,
+      effects: []}, null, 2));
+    assert.ok(records(run(["validate", root]).stderr).some((item) => item.code === "PXBUILD1026"));
+    await writeFile(extensionManifest, JSON.stringify({...JSON.parse(await readFile(extensionManifest, "utf8")) as object,
+      effects: [{id: "fx-wipe", source: "effects/fx-wipe.pxeffect"}]}, null, 2));
+    const packed = records(run(["extension", "pack", "fx-kit", "--owner", "tests", "--output", join(root, "out"),
+      "--project", root]).stdout).at(-1) as {file: string};
+    const validation = await validateExtensionPackage(new Uint8Array(await readFile(packed.file)));
+    assert.equal(validation.valid, true, JSON.stringify(validation.diagnostics));
+    for (const file of ["effects/fx-wipe.pxeffect", "effects/fx-wipe.frag.hlsl", "assets/click.ogg"])
+      assert.ok(validation.files.has(file), file);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
 
 test("a declared data file is reported missing, and extension data --init writes its default once", async () => {
   const root = await project();

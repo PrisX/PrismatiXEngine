@@ -298,6 +298,14 @@ export async function packExtension(root: string, reference: string | undefined,
   if (hasGameSide(manifest))
     files.push({path: `types/${EXTENSION_TYPES_FILE}`, data: text(extensionTypeDeclarations(manifest, manifestFile))});
 
+  // Its own pictures, sounds and data (assets/), and its render effects
+  // (effects/: each .pxeffect the manifest names and the HLSL beside it).
+  for (const folder of ["assets", "effects"]) {
+    const path = absolute(root, within(directory, folder));
+    if (!existsSync(path)) continue;
+    for (const file of await sourceFiles(path, folder))
+      files.push({path: file, data: new Uint8Array(await readFile(absolute(root, within(directory, file))))});
+  }
   // README, LICENSE, CHANGELOG, icon and screenshots from the extension's folder.
   for (const file of ["README.md", "LICENSE", "LICENSE.md", "LICENSE.txt", "CHANGELOG.md"]) {
     const path = absolute(root, within(directory, file));
