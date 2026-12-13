@@ -1,6 +1,7 @@
 // WasmPreview: construction, resizing, ticks, frame capture and the
 // compiled project's presentation (canvas, UI routes, strings and fonts).
 #include "Applications/PreviewWasm/WasmPreview.h"
+#include "Engine/UI/Binding.h"
 #include "Engine/Text/LanguageTag.h"
 #include "Engine/VN/Runtime/DirectionSettings.h"
 
@@ -488,6 +489,7 @@ void WasmPreview::ApplyUiLocale(const ProjectPresentation& presentation) {
     std::set<std::string> published;
     for (const auto& [key, text] : presentation.strings) {
         const std::string path = "strings." + key;
+        if (!px::ui::IsValidPropertyPath(path)) continue;  // a translated line's key (story-<id>)
         if (m_uiStringPaths.contains(path)) (void)m_hud.UpdateUiData(path, px::Variant(text));
         else (void)m_hud.DefineUiData(path, px::Variant(text));
         published.insert(path);

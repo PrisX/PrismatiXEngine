@@ -3,6 +3,7 @@
 #include "Applications/Player/PlayerLocaleText.h"
 #include "Applications/Player/PlayerSupport.h"
 
+#include "Engine/UI/Binding.h"
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Native/NativePluginHost.h"
 #include "Engine/Support/Logger.h"
@@ -305,6 +306,9 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
 void PlayerApp::PublishLocaleStrings() {
     for (const auto& [key, text] : m_langTable) {
         const std::string path = "strings." + key;
+        // A translated line's key (story-<id>) is no UI path: it is read by
+        // the Story, not bound by screens, so it is not published.
+        if (!ui::IsValidPropertyPath(path)) continue;
         if (m_uiStringPaths.contains(path)) (void)m_ui.UpdateUiData(path, Variant(text));
         else if (m_ui.DefineUiData(path, Variant(text))) m_uiStringPaths.insert(path);
     }

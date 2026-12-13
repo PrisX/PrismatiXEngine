@@ -1,6 +1,7 @@
 // PreviewHost: reading the project (characters, extensions, resolution),
 // sizing the window and starting the Runtime.
 #include "Applications/PreviewHost/PreviewHost.h"
+#include "Engine/UI/Binding.h"
 #include "Engine/VN/Runtime/DirectionSettings.h"
 
 namespace px::preview_host {
@@ -381,6 +382,7 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     // strings.<key>; an extension reads its own text there, ctx.ui.text).
     for (const auto& [key, text] : strings) {
         const std::string path = "strings." + key;
+        if (!px::ui::IsValidPropertyPath(path)) continue;  // a translated line's key (story-<id>)
         if (m_hud.HasUiData(path)) (void)m_hud.UpdateUiData(path, px::Variant(text));
         else (void)m_hud.DefineUiData(path, px::Variant(text));
     }
