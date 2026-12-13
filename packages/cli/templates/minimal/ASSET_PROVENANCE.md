@@ -35,3 +35,9 @@ repository's `Resources/Branding` (SHA-256
 `4502d5660798694cc99e6306ed2625aa0f4ceca651a38f163a091236dbde0214`).
 `Content/UI/PrismatiX/NOTICE.md` (kept by `create --empty`) says how it may be
 used.
+
+`Content/UI/PrismatiX/logo.wav`, the chime the startup screen plays with the
+logo, is the repository's `Resources/Branding/logo.wav` (SHA-256
+`a62f408c5913249f0bcf1be2cbfbe3f054bc928b873067f0ca4ee491035ba05d`), an
+original sound synthesized by `scripts/generate-logo-chime.mjs` and released
+under CC0-1.0: use, change and ship it in any game.

@@ -52,7 +52,9 @@ export interface PlayerState {
   readonly dialog: string | null;
   readonly locale: string;
   /** While the Player boots: the startup screen on show (player.splashes). */
-  readonly splash?: {readonly index: number; readonly scene: string};
+  readonly splash?: {readonly index: number; readonly scene: string;
+    /** Seconds since this startup screen appeared (its animation and sound count from there). */
+    readonly elapsed?: number};
   readonly locales?: readonly string[];
   readonly audio?: {readonly music: string; readonly voice: string; readonly mainVolume: number;
     /** Whether the music track is decoding, and how far it has played (sample frames). */

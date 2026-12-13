@@ -4,7 +4,7 @@ Run `prismatix dev .` here, or `prismatix dev "path/to/your-game"` from another 
 
 This short Traditional Chinese story puts two characters, 白音 and 小春, on a street: they step on stage, move and leave, the view zooms in, a choice splits the walk into two routes, and a variable picks the closing line. `--locale` chooses the project's locale tag; it does not machine-translate the story. Noto Sans TC covers the starter's Traditional Chinese text. Retain its license when distributing the game.
 
-The game opens with a short "Made with PrismatiX" startup screen (`Content/UI/Splash.tsx`, listed in `player.splashes`); a click skips it. Edit it in PrismatiX Studio's Screens workspace, replace it with your own logo, or remove it from Game flow (or delete the `player.splashes` entry). `Content/UI/PrismatiX/NOTICE.md` says how its logo may be used.
+The game opens with a short "Made with PrismatiX" startup screen (`Content/UI/Splash.tsx`, listed in `player.splashes` with its chime `Content/UI/PrismatiX/logo.wav`); a click skips it. Edit it in PrismatiX Studio's Screens workspace, replace it with your own logo, or remove it from Game flow (or delete the `player.splashes` entry). `Content/UI/PrismatiX/NOTICE.md` says how its logo may be used.
 
 Start from the title screen. The default HUD supplies dialogue, choices, AUTO, SKIP, backlog, SAVE and LOAD. The title's Load button also opens saves. To customize the title, edit `Content/UI/Title.tsx` (positions there are fractions of the resolution); custom HUD routes can be added to `prismatix.json` using the Authoring SDK.
 

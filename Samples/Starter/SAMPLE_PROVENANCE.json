@@ -11,7 +11,7 @@
     },
     {
       "path": "ASSET_PROVENANCE.md",
-      "sha256": "4a0a588fae792a392911f9c447162b1bc2b10c420d52cc7796aaca95f27e3540",
+      "sha256": "03cbc255118454d50be5f7ddeee8ffe8d3186ec6d9946e0486344c49e473e423",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -87,7 +87,7 @@
     },
     {
       "path": "Content/UI/PrismatiX/NOTICE.md",
-      "sha256": "e96fa3b7888ac293fd4cb7cc8d9315bd5c8a400274f3fe0504dff8bf45661365",
+      "sha256": "5b863f6c4cb4d2f62a8dc4ccddb204ec51eaca4bf5b8219c6fad9cda6f11f629",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -97,6 +97,13 @@
       "origin": "Copy of the engine's Resources/Branding/PrismatiXEngine_Logo.png (PrismatiXEngine project branding, repository history a7e858b55fd8c22d5bb2580389a27772bb0f56ec)",
       "license": "project-branding-restricted",
       "copyOf": "Resources/Branding/PrismatiXEngine_Logo.png"
+    },
+    {
+      "path": "Content/UI/PrismatiX/logo.wav",
+      "sha256": "a62f408c5913249f0bcf1be2cbfbe3f054bc928b873067f0ca4ee491035ba05d",
+      "origin": "Copy of the engine's Resources/Branding/logo.wav, an original sound synthesized by scripts/generate-logo-chime.mjs",
+      "license": "CC0-1.0",
+      "copyOf": "Resources/Branding/logo.wav"
     },
     {
       "path": "Content/UI/Save.tsx",
@@ -112,7 +119,7 @@
     },
     {
       "path": "Content/UI/Splash.tsx",
-      "sha256": "274c8e849399bca7d57db45526ca5fc461c91d596d2dc51425d0b6dfb9b9004b",
+      "sha256": "2b00522b45fefd53c63d4f8707cba8bceb86c24b7040ddfaa4a9b793337b1a40",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -124,7 +131,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "28cc977926e65ea5e532c25eec669471696989b0de4c5e15d1f72d990d4d827d",
+      "sha256": "7e89afa7ecada99262af1ace8eb851e06904fed80a52dfb9a3e677004dfa61f0",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -148,7 +155,7 @@
     },
     {
       "path": "prismatix.json",
-      "sha256": "eec2389170147c2a2b5203b5be3d82ef7b81611b80b2762045026627ffec55d7",
+      "sha256": "2512e86fe2d7712828be0172db4887edc4cf734f22e5473c0515c1907d7b70b1",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },

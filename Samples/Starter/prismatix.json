@@ -56,7 +56,9 @@
     "player.splashes": [
       {
         "scene": "Content/UI/Splash.tsx",
-        "minimumDuration": 2.8,
+        "audio": "Content/UI/PrismatiX/logo.wav",
+        "audioDelay": 0.5,
+        "minimumDuration": 3.6,
         "skippable": true,
         "skipAllowedAfter": 0.4
       }

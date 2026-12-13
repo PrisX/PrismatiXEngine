@@ -325,7 +325,7 @@ test("create --empty starts without the sample character, backgrounds or story",
     assert.doesNotMatch(await readFile(join(root, "README.md"), "utf8"), /two characters are AI-generated/u);
     // An empty project still opens with the PrismatiX startup screen.
     assert.deepEqual((await readdir(join(root, "Content/UI/PrismatiX"))).sort(),
-      ["NOTICE.md", "PrismatiXEngine_Logo.png"]);
+      ["NOTICE.md", "PrismatiXEngine_Logo.png", "logo.wav"]);
     await assert.rejects(stat(join(root, "Characters")));
     assert.doesNotMatch(await readFile(join(root, "Content/UI/Title.tsx"), "utf8"), /Assets\//u);
     const story = await readFile(join(root, "Story/main.pxstory"), "utf8");
@@ -348,16 +348,19 @@ test("create starts with the PrismatiX splash, a short TSX screen the author can
     const manifest = JSON.parse(await readFile(project, "utf8")) as Manifest;
     assert.deepEqual(manifest.uiEntryPoints, {splash: "Content/UI/Splash.tsx", title: "Content/UI/Title.tsx"});
     assert.deepEqual(manifest.settings?.["player.splashes"],
-      [{scene: "Content/UI/Splash.tsx", minimumDuration: 2.8, skippable: true, skipAllowedAfter: 0.4}]);
-    // The fade in and out is the typed animation API, not a block of UUIDs.
+      [{scene: "Content/UI/Splash.tsx", audio: "Content/UI/PrismatiX/logo.wav", audioDelay: 0.5,
+        minimumDuration: 3.6, skippable: true, skipAllowedAfter: 0.4}]);
+    // The reveal is the typed animation API, not a block of UUIDs.
     const tsx = await readFile(join(root, "Content/UI/Splash.tsx"), "utf8");
     assert.match(tsx, /width=\{1920\}/u);
-    assert.match(tsx, /animate=\{fadeIn\(600[^}]*\}\)\} exit=\{fadeOut\(700/u);
+    assert.match(tsx, /exit=\{fadeOut\(600/u);
     assert.doesNotMatch(tsx, /[0-9a-f]{8}-[0-9a-f]{4}-/u);
-    assert.ok(tsx.split("\n").length < 20, tsx);
-    // The engine's own logo, byte for byte, on a black backdrop.
+    assert.ok(tsx.split("\n").length < 45, tsx);
+    // The engine's own logo and chime, byte for byte, on a black backdrop.
     assert.deepEqual(await readFile(join(root, "Content/UI/PrismatiX/PrismatiXEngine_Logo.png")),
       await readFile("../../Resources/Branding/PrismatiXEngine_Logo.png"));
+    assert.deepEqual(await readFile(join(root, "Content/UI/PrismatiX/logo.wav")),
+      await readFile("../../Resources/Branding/logo.wav"));
     assert.match(tsx, /<ColorRect name="Backdrop" fill color="#000000FF" \/>/u);
     const validated = run(["validate", project]);
     assert.equal(validated.status, 0, validated.stdout + validated.stderr);
@@ -2675,11 +2678,12 @@ test("distribution.transcode stores smaller media under the same paths and cache
     const [call] = await logged();
     assert.deepEqual(call!.images, {lossless: false, quality: 80, effort: 4});
     assert.deepEqual(call!.audio, {codec: "opus", bitrate: 48000});
-    // The starter's PrismatiX splash logo is encoded with the rest.
+    // The starter's PrismatiX splash logo and chime are encoded with the rest.
     const logo = ["Content/UI/PrismatiX/PrismatiXEngine_Logo.png"];
     assert.deepEqual(call!.jobs.map((path) => path.slice(root.length + 1)).sort(), [
       "Assets/Characters/koharu/normal.png", "Assets/Characters/shirone/normal.png",
-      "Assets/extra/broken.png", "Assets/extra/grow.png", "Assets/theme.ogg", ...logo]);
+      "Assets/extra/broken.png", "Assets/extra/grow.png", "Assets/theme.ogg", ...logo,
+      "Content/UI/PrismatiX/logo.wav"]);
     const stored = await readFile(join(artifact, "Assets", "Characters", "shirone", "normal.png"));
     assert.deepEqual(stored, Buffer.concat([Buffer.from("WEBP"), original.subarray(0, 8)]),
       "the logical path keeps its name and holds the smaller encoding");

@@ -10,7 +10,6 @@ import {loadJsxUiDocument} from "../src/project/jsx.js";
 // PRISMATIX_UPDATE_FIXTURES=1 after changing the TSX or the lowering.
 const repository = resolve("../..");
 const fixtures = join(repository, "PrismatiXEngine", "Tests", "Fixtures", "UiBehavior");
-const starter = join(repository, "Samples", "Starter");
 const update = process.env.PRISMATIX_UPDATE_FIXTURES === "1";
 
 type Json = null | boolean | number | string | Json[] | {[key: string]: Json};
@@ -54,12 +53,12 @@ function behaviour(document: Doc): Json {
   };
 }
 
-test("the Starter splash written with fadeIn/fadeOut behaves exactly like the hand-written block it replaces", async () => {
-  const authored = await compile(starter, "Content/UI/Splash.tsx");
+test("a splash written with fadeIn/fadeOut behaves exactly like the hand-written block it replaces", async () => {
+  const authored = await compile(fixtures, "Content/UI/Splash.tsx");
   const raw = await compile(fixtures, "SplashRaw.tsx");
   assert.deepEqual(behaviour(authored), behaviour(raw));
   const lines = async (file: string) => (await readFile(file, "utf8")).trimEnd().split(/\r?\n/u).length;
-  assert.ok(await lines(join(starter, "Content/UI/Splash.tsx")) <= 15);
+  assert.ok(await lines(join(fixtures, "Content/UI/Splash.tsx")) <= 16);
   assert.ok(await lines(join(fixtures, "SplashRaw.tsx")) >= 90);
   await matchesFixture("Splash.authored.pxui", authored);
   await matchesFixture("Splash.raw.pxui", raw);

@@ -279,7 +279,8 @@ struct QaOps {
             const std::size_t index = app.m_splash->CurrentIndex();
             state["splash"] = {{"index", index},
                                {"scene", index < app.m_boot.splashes.size()
-                                   ? app.m_boot.splashes[index].scene.lastKnownPath : std::string{}}};
+                                   ? app.m_boot.splashes[index].scene.lastKnownPath : std::string{}},
+                               {"elapsed", app.m_splash->Elapsed()}};
         }
         if (!full) return state;
         if (const auto runtimeState = app.m_ui.CaptureRuntimeState(); runtimeState.animation)

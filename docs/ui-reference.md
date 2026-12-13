@@ -700,13 +700,41 @@ Declare locale resources and `fontChain` in `Content/Localization/<locale>.json`
 
 A new project (`prismatix create`, with or without `--empty`) opens with a
 "Made with PrismatiX" screen: the `splash` route, `Content/UI/Splash.tsx`
-(laid out for the project's resolution), listed first in `player.splashes`. It
-fades the logo in and out in about three seconds with
-`animate={fadeIn(600)} exit={fadeOut(700)}` (its `enter` and `exit` states, see
-[UI animation and behaviour](ui-animation.md)), and a click or a key skips it
-after 0.4 s. Edit it like any screen,
-point the entry's `scene` at your own logo screen, or delete the entry (and,
-if you like, the route and `Content/UI/PrismatiX/`) to start at the title.
+(laid out for the project's resolution), listed first in `player.splashes`
+with the startup chime `Content/UI/PrismatiX/logo.wav` (CC0). It lasts 3.6
+seconds and a click or a key skips it after 0.4 s. Edit it like any screen,
+point the entry's `scene` (and `audio`) at your own logo screen, or delete
+the entry (and, if you like, the route and `Content/UI/PrismatiX/`) to start
+at the title: showing the PrismatiX logo is never required.
+
+### How the logo splash is made
+
+The splash is an ordinary screen built only from what any game's screens
+use, so it doubles as a worked example:
+
+| Time | What happens | How |
+| --- | --- | --- |
+| 0–0.5 s | A thin line of light draws out under where the logo will be | a 2px `ColorRect` with `tween({opacity: 0, scale: [0.02, 1]}, {opacity: 1, scale: [1, 1]})` |
+| 0.5 s | The chime starts (`"audio"`, `"audioDelay": 0.5`); its first strike sounds at once | the `player.splashes` entry |
+| 0.5–1.2 s | On that strike the line spreads and fades, and the logo rises 18px out of it | a `tween` on the line's group with `delay: 500`; one on the logo from `{opacity: 0, offset: [0, 18]}` |
+| 0.62 s | The second strike, 120 ms into the sound: a faint copy of the logo swells away | a second `Image` of the logo, `tween({opacity: 0.35, scale: 1}, {opacity: 0, scale: 1.05}, {delay: 620})` |
+| 0–3 s | The logo drifts 2.5% closer | `tween({scale: 1}, {scale: 1.025}, {duration: 3000, ease: "linear"})` on its group |
+| 3–3.6 s | It fades out | `exit={fadeOut(600)}` on everything but the black backdrop |
+
+The strike times are measured from the WAV's envelope, not guessed: a test
+(`packages/cli/test/splash.test.ts`) finds the rises in its energy and fails
+when a cue drifts more than one frame (17 ms) from the sound. The animation
+and the sound share the screen's clock (`audioDelay` counts from the moment
+the screen appears, as `delay` does). Under reduced motion the Player shows
+the screen as written, so the parts that only animate are written unseen
+(`style={{opacity: 0}}`, `opacity={0}`) and the player sees the logo still
+while the chime plays. On the Web Player the game starts from the page's
+Play button, which unlocks the sound, so the chime plays once and on time.
+The logo artwork is used unmodified; `prismatix create` lays the screen out
+for the project's resolution, centred and at the logo's own proportions.
+To make your own, keep the structure and change the picture, the sound and
+the cue times; the same entries (`audio`, `audioDelay`, `minimumDuration`)
+time any startup screen.
 
 For startup screens and title voices, declare all random candidates in the
 project's `settings` instead of duplicating them in `resourceIncludes`:

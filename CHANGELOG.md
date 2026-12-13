@@ -143,6 +143,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- The startup screen new projects start with (and the Starter's) reveals
+  the logo in time with the startup chime, which it now plays: a line of
+  light draws out, the logo rises from it on the chime's first strike, a
+  faint copy swells on the second, all made with the typed UI animation
+  API a game's own screens use (docs/ui-reference.md, "How the logo splash
+  is made"); the cue times are tested against the sound's measured
+  strikes. Reduced motion shows the logo still with the chime.
 - Screens in TSX: title, HUD, save/load, settings, backlog, gallery and
   custom routes, from typed components and typed Player actions (`validate`
   rejects a misspelled action). Nine-slice skins, transitions, hover scaling

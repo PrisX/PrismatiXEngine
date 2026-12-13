@@ -171,6 +171,9 @@ keys: `fadeIn()`, `[fadeIn(), scaleIn()]` and `[fadeIn(), slideIn("up")]` on one
 node compile to exactly the clips its effect reader recognises.
 
 The Starter's splash (`Samples/Starter/Content/UI/Splash.tsx`) and the one
-`prismatix create` writes now use `animate`/`exit` instead of a Studio layout
-(`Splash.studio.json`); the Studio's own splash preset still writes the layout
-form until it reads and writes the authored form.
+`prismatix create` writes use `animate`/`exit` (tweens timed to the startup
+chime, see [ui-reference.md](ui-reference.md#how-the-logo-splash-is-made))
+instead of a Studio layout (`Splash.studio.json`); the first fade-only form
+is kept as the test fixture `Tests/Fixtures/UiBehavior/Content/UI/Splash.tsx`.
+The Studio's own splash preset still writes the layout form until it reads
+and writes the authored form.
