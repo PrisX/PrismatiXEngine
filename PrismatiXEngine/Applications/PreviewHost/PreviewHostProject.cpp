@@ -382,6 +382,15 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
         return found == strings.end() ? fallback : found->second;
     });
     m_authoredRoutes.clear();
+    // Page tabs bind saveLoad.page<N> (and pageText): as many pages as the
+    // project's player.saveLayout, ten at least, the first one current, as
+    // the WASM Preview does, so a save screen with page tabs shows.
+    int savePages = 10;
+    if (const auto settings = project.find("settings"); settings != project.end() && settings->is_object())
+        if (const auto layout = settings->find("player.saveLayout"); layout != settings->end() && layout->is_object())
+            if (const auto pages = layout->find("pages"); pages != layout->end() && pages->is_number_integer())
+                savePages = std::max(savePages, pages->get<int>());
+    (void)m_hud.PublishSavePages(savePages, 1);
     if (const auto entries = project.find("uiEntryPoints"); entries != project.end() && entries->is_object()) {
         for (auto entry = entries->begin(); entry != entries->end(); ++entry) {
             if (!entry.value().is_string()) return false;

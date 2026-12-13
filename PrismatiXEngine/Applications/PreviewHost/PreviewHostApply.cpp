@@ -219,6 +219,27 @@ void PreviewHost::ApplyUiScene(const Json& request) {
         Write(Error(request, "invalid-project-manifest", "Project manifest is not valid JSON"));
         return;
     }
+    // Page tabs bind saveLoad.page<N> and saveLoad.pageText, which the
+    // Player publishes: as many pages as player.saveLayout asks, ten at
+    // least, the first one current, as the WASM Preview does (a save screen
+    // with page tabs failed to show with PXUI2116 otherwise).
+    {
+        int savePages = 10;
+        if (const auto settings = manifest.find("settings"); settings != manifest.end() && settings->is_object())
+            if (const auto layout = settings->find("player.saveLayout"); layout != settings->end() && layout->is_object())
+                if (const auto pages = layout->find("pages"); pages != layout->end() && pages->is_number_integer())
+                    savePages = std::clamp(pages->get<int>(), savePages, 100);
+        // Paths up to m_previewSavePages exist already: written, the rest defined.
+        for (int page = 1; page <= savePages; ++page) {
+            const std::string path = "saveLoad.page" + std::to_string(page);
+            if (page <= m_previewSavePages) (void)m_uiPreviewViewModel.Write(path, px::Variant(page == 1));
+            else (void)m_uiPreviewViewModel.Define(path, px::Variant(page == 1), true);
+        }
+        const px::Variant pageText("1 / " + std::to_string(savePages));
+        if (m_previewSavePages > 0) (void)m_uiPreviewViewModel.Write("saveLoad.pageText", pageText);
+        else (void)m_uiPreviewViewModel.Define("saveLoad.pageText", pageText.Clone(), true);
+        m_previewSavePages = std::max(m_previewSavePages, savePages);
+    }
     std::unordered_map<std::string, std::string> assets;
     if (manifest.contains("assets") && manifest["assets"].is_array()) {
         for (const auto& asset : manifest["assets"]) {

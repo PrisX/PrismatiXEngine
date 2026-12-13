@@ -250,6 +250,8 @@ private:
     // The project's own screens (uiEntryPoints, extensions' included): the
     // Story or an extension opens one (ctx.ui.showModal) where it plays.
     std::set<std::string> m_authoredRoutes;
+    // saveLoad.page<N> defined in the screen preview's data so far.
+    int m_previewSavePages = 0;
     void PresentStoryRoute(std::string_view route, std::string_view operation);
     std::unordered_map<int, std::uint64_t> m_previewSaves;
     std::optional<std::uint64_t> m_pendingPreviewSave;

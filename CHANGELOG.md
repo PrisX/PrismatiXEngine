@@ -350,7 +350,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   release refuse such builds. The WASM Preview shows one UI screen with
   sample data (saves with their full date, line, speaker and quick or auto
   group; backlog, choices, dialogue, settings, gallery) in any
-  UI language (with the page data page tabs bind, `saveLoad.page<N>`), the
+  UI language (with the page data page tabs bind, `saveLoad.page<N>`; the
+  native Preview Host publishes it too, for `player.saveLayout`'s pages), the
   HUD in each passing state (the `[input]` panel, a
   confirmation, auto, skip, hidden), and draws any project of its major.minor line
   (`previewCompatibility`), saying which side is older otherwise; a
