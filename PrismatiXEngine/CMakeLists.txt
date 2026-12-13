@@ -1280,6 +1280,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --preview-host $<TARGET_FILE:PrismatiXPreviewHost>)
         set_tests_properties(PrismatiX.Preview.StoryDebugger PROPERTIES
             LABELS "preview;debugger;contract" TIMEOUT 120)
+        # An extension's screens in the Preview Host as in the Player: the
+        # Story runs on under a story overlay and a click advances it; a
+        # screen's button runs the extension's Action
+        # (scripts/test-preview-extension-screens.mjs).
+        add_test(NAME PrismatiX.Preview.ExtensionScreens
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-preview-extension-screens.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --preview-host $<TARGET_FILE:PrismatiXPreviewHost>)
+        set_tests_properties(PrismatiX.Preview.ExtensionScreens PROPERTIES
+            LABELS "preview;extension;contract" TIMEOUT 180)
         add_test(NAME PrismatiX.Player.StoryDebugger
             COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-story-debugger.mjs"

@@ -221,6 +221,7 @@ int PreviewHost::Run() {
             DrainEvents();
             break;
         }
+        InjectPendingPointer();
         Frame();
         m_runtime->EndFrame();
         EmitRuntimeEventsIfChanged("frame");
@@ -424,6 +425,28 @@ Json PreviewHost::RuntimeStateResponse(const Json& request, const std::string& t
     return response;
 }
 
+void PreviewHost::InjectPendingPointer() {
+    auto& input = m_runtime->GetInput();
+    if (m_releaseInjectedPointer) {
+        input.InjectFrame(m_lastInjectedPointer.x, m_lastInjectedPointer.y, false);
+        m_releaseInjectedPointer = false;
+    }
+    if (!m_pendingPointerClick) return;
+    const px::Vec2 point = *m_pendingPointerClick;
+    // A control is pressed only under a pointer it already hovers: move
+    // there for one frame first, as a real mouse does (the WASM Preview's
+    // "input" control does the same).
+    const bool hovering = m_pointerHovered && m_lastInjectedPointer.x == point.x &&
+                          m_lastInjectedPointer.y == point.y;
+    m_lastInjectedPointer = point;
+    input.InjectFrame(point.x, point.y, hovering);
+    m_pointerHovered = !hovering;
+    if (hovering) {
+        m_pendingPointerClick.reset();
+        m_releaseInjectedPointer = true;
+    }
+}
+
 void PreviewHost::PresentStoryRoute(const std::string_view route, const std::string_view operation) {
     const auto& router = m_session->Routes();
     std::string target(route);
@@ -534,8 +557,9 @@ void PreviewHost::Frame() {
     int height = 0;
     m_runtime->Renderer().GetLogicalSize(width, height);
     const bool consumed = m_hud.Update(input, width, height, delta);
-    if (!consumed && m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD && input.LeftClick() &&
-        m_session->VM().State() != px::vn::VMState::WaitingChoice) {
+    // On the HUD, or under a story overlay (the phone), a click no control
+    // took advances the Story, as in the Player.
+    if (!consumed && input.LeftClick() && m_core.ClickAdvancesStory(m_hud)) {
         (void)m_core.Preview()->Advance();
     }
     m_core.Render(m_hud, m_runtime->Renderer());

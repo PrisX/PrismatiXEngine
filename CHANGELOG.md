@@ -250,7 +250,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   packs fill them and list preview `screenshots`.
 - The Preview (native and WASM) knows the project's screens as routes and
   draws one where the Story or an extension opens it (Map select's map at
-  the choice after `[map.open]`), and back to the HUD when it closes.
+  the choice after `[map.open]`), and back to the HUD when it closes. An
+  extension's screen plays there as in the Player: its buttons run the
+  extension's Actions (TIPS), and under a story overlay (the phone) the Story
+  runs on and a click no control takes advances it. The native Preview Host
+  takes clicks as the request `pointerClick`.
 - Official extension packs (`prisx/<name>`, sources in
   `extensions/official/`): Map select, a choice shown as places on a
   picture map; TIPS and character profiles, a glossary and profile pages

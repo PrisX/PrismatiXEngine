@@ -1,0 +1,12 @@
+; An extension's two kinds of screen in the Preview Host
+; (scripts/test-preview-extension-screens.mjs): a story overlay the Story
+; keeps running beneath, and a screen with buttons of its own that pauses it.
+*start
+Opening line.
+[demo.overlay]
+Under the overlay, line one.
+Under the overlay, line two.
+[demo.overlayClose]
+[demo.panel]
+After the panel.
+[end]

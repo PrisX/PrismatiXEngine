@@ -1,0 +1,18 @@
+{
+  "format": "PrismatiXExtension",
+  "schemaRevision": 1,
+  "language": "javascript",
+  "id": "screens-demo",
+  "version": "1.0.0",
+  "requiredEngineVersion": ">=0.1.0 <0.2.0",
+  "entry": "main.js",
+  "capabilities": ["runtime", "ui"],
+  "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
+  "commands": [
+    {"id": "demo.overlay", "rollback": "reversible", "capabilities": ["ui"], "parameters": []},
+    {"id": "demo.overlayClose", "rollback": "reversible", "capabilities": ["ui"], "parameters": []},
+    {"id": "demo.panel", "rollback": "reversible", "capabilities": ["ui"], "parameters": []}
+  ],
+  "actions": [{"id": "demo.bump", "capabilities": ["ui"], "parameters": []}],
+  "ui": {"routes": {"demooverlay": "ui/Overlay.tsx", "demopanel": "ui/Panel.tsx"}}
+}

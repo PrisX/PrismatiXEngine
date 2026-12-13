@@ -60,6 +60,11 @@ public:
         diag::Diagnostic missingScriptHost;
         // The screens extensions publish their data to (ctx.ui.setData).
         ui::GalgameUI* screens = nullptr;
+        // Where the screens' buttons start an extension's Actions, when that
+        // is not `actions` (the native Preview Host previews UI scenes with
+        // one dispatcher and plays the game's screens with another). The
+        // script Action provider registers here too.
+        ui::ActionDispatcher* screenActions = nullptr;
     };
 
     PreviewRuntime() = default;
@@ -111,6 +116,14 @@ public:
     void SetReducedMotion(bool reduced);
     [[nodiscard]] bool ReducedMotion() const { return m_reducedMotion; }
 
+    // True while the open modal route is a story overlay an extension
+    // declared (ctx.ui.defineOverlay, the phone): as in the Player, the
+    // Story keeps running beneath it and a click no control takes advances.
+    [[nodiscard]] bool StoryOverlayOpen() const;
+    // Whether a click on the game screen that no control took advances the
+    // Story: on the HUD, or under a story overlay, and not at a choice.
+    [[nodiscard]] bool ClickAdvancesStory(const ui::GalgameUI& hud) const;
+
 private:
     struct ScriptCheckpoint;
     std::optional<sdk::PreviewSafety> InspectOperationSafety(
@@ -128,6 +141,7 @@ private:
     std::vector<script::DebugBreakpoint> m_scriptBreakpoints;
     std::shared_ptr<VariantObject> m_settings;
     bool m_reducedMotion = false;
+    std::set<std::string> m_storyOverlays;
 };
 
 [[nodiscard]] std::string_view VMStateName(vn::VMState state);

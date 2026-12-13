@@ -363,9 +363,10 @@ int WasmPreview::Tick(const double) {
     m_runtime.Renderer().GetLogicalSize(width, height);
     const bool consumed = m_hud.Update(m_runtime.GetInput(), width, height,
                                        delta);
+    // On the HUD, or under a story overlay (the phone), a click no control
+    // took advances the Story, as in the Player.
     if (!consumed && m_runtime.GetInput().LeftClick() &&
-        m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD &&
-        m_session->VM().State() != px::vn::VMState::WaitingChoice) {
+        m_core.ClickAdvancesStory(m_hud)) {
         (void)m_core.Preview()->Advance();
         m_autoMode = false;
         m_skipMode = false;
@@ -590,7 +591,7 @@ void WasmPreview::CaptureFrame() {
 
 void WasmPreview::UpdatePlaybackModes(const std::uint64_t nowMs) {
     if (!m_session || m_paused || m_uiPreviewActive ||
-        m_hud.CurrentScreen() != px::ui::GalgameUI::Screen::HUD) {
+        (m_hud.CurrentScreen() != px::ui::GalgameUI::Screen::HUD && !m_core.StoryOverlayOpen())) {
         m_autoTimerStartedAtMs = 0;
         return;
     }

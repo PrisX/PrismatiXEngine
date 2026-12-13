@@ -1,0 +1,7 @@
+{
+  "name": "Preview Extension Screens",
+  "id": "preview-extension-screens",
+  "defaultLocale": "en",
+  "resolution": {"width": 1280, "height": 720},
+  "extensions": ["Content/Extensions/screens-demo/screens-demo.pxextension"]
+}

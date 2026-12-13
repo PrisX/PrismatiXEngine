@@ -192,6 +192,29 @@ void PreviewHost::Handle(const Json& request) {
         }
         Write(RuntimeStateResponse(request, "advanceAccepted"));
     }
+    else if (*type == "pointerClick") {
+        // A click on the game screen at logical coordinates: a control there
+        // takes it; otherwise it advances the Story on the HUD or under a
+        // story overlay, as a reader's click does.
+        if (!m_session) {
+            Write(Error(request, "runtime-not-loaded", "Load a document before clicking Preview"));
+            return;
+        }
+        const auto x = request.find("x");
+        const auto y = request.find("y");
+        int width = 0;
+        int height = 0;
+        m_runtime->Renderer().GetLogicalSize(width, height);
+        if (x == request.end() || y == request.end() || !x->is_number() || !y->is_number() ||
+            !std::isfinite(x->get<double>()) || !std::isfinite(y->get<double>()) || x->get<double>() < 0.0 ||
+            y->get<double>() < 0.0 || x->get<double>() > width || y->get<double>() > height) {
+            Write(Error(request, "invalid-pointer",
+                        "pointerClick needs x and y inside the game's logical screen (0 to its width and height)"));
+            return;
+        }
+        m_pendingPointerClick = px::Vec2{x->get<float>(), y->get<float>()};
+        Write(RuntimeStateResponse(request, "pointerClickQueued"));
+    }
     else if (*type == "selectChoice") {
         if (!m_session || m_session->VM().State() != px::vn::VMState::WaitingChoice) {
             Write(Error(request, "preview-not-waiting-choice", "Choice selection requires a choice-waiting Runtime"));

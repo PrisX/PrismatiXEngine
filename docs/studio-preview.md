@@ -125,6 +125,14 @@ Preview protocol (`Engine/Preview/PreviewProtocol.h`):
 4. `px_preview_drain_events` after each call: `state`, `runtimeFocus`,
    `diagnostics`, `output`, `debug`, `crashed`.
 
+An extension's screens play as in the Player, in this Preview and in the
+native Preview Host: their buttons run the extension's Actions (TIPS, the
+map), and under a story overlay (`ctx.ui.defineOverlay`, the phone) the Story
+keeps running and a click that no control takes advances it. The native
+Preview Host takes a click as the request `pointerClick` (`x`, `y` in logical
+coordinates; answered `pointerClickQueued`, the click lands over the next three
+frames).
+
 Pass large envelopes (a big game's Runtime IR) through the heap (`_malloc`, then
 the pointer): `cwrap`'s `"string"` copies its argument onto the 1 MiB wasm stack.
 Better, write the Runtime IR file's bytes straight into the module with

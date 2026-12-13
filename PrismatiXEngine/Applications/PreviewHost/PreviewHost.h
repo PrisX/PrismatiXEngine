@@ -253,6 +253,14 @@ private:
     // saveLoad.page<N> defined in the screen preview's data so far.
     int m_previewSavePages = 0;
     void PresentStoryRoute(std::string_view route, std::string_view operation);
+    // A "pointerClick" request: a click at logical coordinates as a reader's
+    // mouse makes it (one frame hovering, one pressing, one releasing), for
+    // an editor or a test to click the game screen.
+    std::optional<px::Vec2> m_pendingPointerClick;
+    px::Vec2 m_lastInjectedPointer{-1.0f, -1.0f};
+    bool m_pointerHovered = false;
+    bool m_releaseInjectedPointer = false;
+    void InjectPendingPointer();
     std::unordered_map<int, std::uint64_t> m_previewSaves;
     std::optional<std::uint64_t> m_pendingPreviewSave;
     px::ui::ObservableViewModel m_uiPreviewViewModel;

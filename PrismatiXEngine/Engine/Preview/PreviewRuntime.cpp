@@ -153,6 +153,11 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
         return true;
     };
     m_services.console = m_options.console;
+    m_storyOverlays.clear();
+    m_services.defineStoryOverlay = [this](const std::string& route) {
+        m_storyOverlays.insert(route);
+        return true;
+    };
 
     m_scripts = script::CreateScriptHost(m_services);
     session.SetDialogueAdvanceHandler([this](vn::Dialogue& dialogue) {
@@ -163,6 +168,18 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
         !registered) {
         m_scripts.reset();
         return registered;
+    }
+    // The game's screens dispatch their buttons on their own dispatcher: an
+    // extension's screen (TIPS, the map) runs its Actions there, as in the
+    // Player.
+    if (m_options.screenActions && m_options.screenActions != m_options.actions) {
+        (void)m_options.screenActions->UnregisterProvider("script");
+        if (Status registered = m_options.screenActions->RegisterProvider(m_scripts->CreateActionProvider());
+            !registered) {
+            (void)m_options.actions->UnregisterProvider("script");
+            m_scripts.reset();
+            return registered;
+        }
     }
     session.SetExtensionCommandHandler(
         [this](const vn::Command& command) { return HandleExtensionCommand(command); });
@@ -188,6 +205,9 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
 void PreviewRuntime::Stop() {
     if (m_scripts && m_options.actions)
         (void)m_options.actions->UnregisterProvider("script");
+    if (m_scripts && m_options.screenActions && m_options.screenActions != m_options.actions)
+        (void)m_options.screenActions->UnregisterProvider("script");
+    m_storyOverlays.clear();
     m_scripts.reset();
     m_preview.reset();
     m_session = nullptr;
@@ -354,6 +374,17 @@ void PreviewRuntime::SetReducedMotion(const bool reduced) {
     m_reducedMotion = reduced;
     if (m_settings) (*m_settings)["reducedMotion"] = Variant(reduced);
     if (m_session) m_session->Stage().SetReducedMotion(reduced);
+}
+
+bool PreviewRuntime::StoryOverlayOpen() const {
+    if (!m_session) return false;
+    const auto route = m_session->Routes().CurrentModalRoute();
+    return !route.empty() && m_storyOverlays.contains(std::string(route));
+}
+
+bool PreviewRuntime::ClickAdvancesStory(const ui::GalgameUI& hud) const {
+    if (!m_session || m_session->VM().State() == vn::VMState::WaitingChoice) return false;
+    return hud.CurrentScreen() == ui::GalgameUI::Screen::HUD || StoryOverlayOpen();
 }
 
 void PreviewRuntime::Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer, const bool drawUi) {
