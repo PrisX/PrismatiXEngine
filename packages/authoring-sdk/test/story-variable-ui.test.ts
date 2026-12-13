@@ -1,0 +1,30 @@
+// Story variables as screen data: the paths a screen binds, and validate
+// checking a vars. binding against the declared variables.
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {storyVariableUiPaths, validatePlayerUiContract} from "../src/index.js";
+
+const variables = [{name: "gold", type: "integer"}, {name: "trust", type: "number"}, {name: "met", type: "boolean"},
+  {name: "hero", type: "string"}, {name: "bag", type: "list"}];
+
+test("each variable gives the paths and types a control binds", () => {
+  assert.deepEqual(storyVariableUiPaths(variables), [
+    {path: "vars.gold", type: "number"}, {path: "vars.gold.text", type: "string"},
+    {path: "vars.trust", type: "number"}, {path: "vars.trust.text", type: "string"},
+    {path: "vars.met", type: "boolean"}, {path: "vars.met.text", type: "string"},
+    {path: "vars.hero", type: "string"}, {path: "vars.hero.text", type: "string"},
+    {path: "vars.bag.items", type: "array"}, {path: "vars.bag.count", type: "integer"},
+    {path: "vars.bag.text", type: "string"}]);
+});
+
+test("a binding to a variable the game does not declare is an error naming the closest", () => {
+  const document = {nodes: [{id: "a", name: "Gold", bindings: {text: {path: "vars.gold.txt"}}},
+    {id: "b", name: "Bar", bindings: {value: {path: "vars.trust"}}},
+    {id: "c", name: "Bag", itemSource: {path: "vars.bags.items"}}]};
+  const diagnostics = validatePlayerUiContract({uiEntryPoints: {hud: "Content/UI/HUD.tsx"}, storyVariables: variables},
+    new Map([["Content/UI/HUD.pxui", document]]));
+  assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100").map((item) => item.message), [
+    "The Player publishes no UI data at vars.gold.txt; did you mean vars.gold.text?",
+    "The Player publishes no UI collection at vars.bags.items"]);
+});

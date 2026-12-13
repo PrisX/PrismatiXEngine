@@ -356,6 +356,9 @@ int WasmPreview::Tick(const double) {
         EmitStoryDebugEvents();
     }
     m_choices = px::preview::CurrentChoices(*m_session);
+    // Story variables as screen data, as in the Player (vars.<name>, ...).
+    m_variableData.Publish(m_hud, m_catalog.Variables(), &m_session->Variables(),
+                           m_session->Variables().TextLocale(), false, false);
     if (!m_uiPreviewActive &&
         m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD)
         (void)m_hud.RefreshHUD(CurrentDialogueView());
@@ -416,6 +419,9 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
             m_session->Stage().SetDirectionDefaults(*direction);
     // The dialogs the project asks with, defined as the Player defines them.
     const auto settings = project.find("settings");
+    // player.variableNotices, as the Player shows them.
+    if (std::string error; settings == project.end() || !m_variableData.ConfigureNotices(*settings, error))
+        (void)m_variableData.ConfigureNotices(Json::object(), error);
     m_confirmKinds = settings != project.end() ? px::preview::ReadConfirmKinds(settings->dump())
                                                : px::preview::ConfirmKinds{};
     px::preview::ResetHudStates(m_hud, m_confirmKinds);

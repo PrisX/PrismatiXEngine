@@ -1810,6 +1810,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID PlayerNavigation SOURCE Tests/Unit/Runtime/PlayerNavigationTests.cpp
         NAME PrismatiX.Unit.Player.Navigation LABELS "unit;player;settings")
+    # Story variables as screen data (vars.<name>) and player.variableNotices.
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID StoryVariableData SOURCE Tests/Unit/Runtime/StoryVariableDataTests.cpp
+        NAME PrismatiX.Unit.UI.StoryVariableData LABELS "unit;ui;player")
     # Text tags that move or fade glyphs ([wave], an extension's textTags).
     prismatix_suite_add_test(PrismatiXUnitTests
         ID GlyphEffects SOURCE Tests/Unit/Runtime/GlyphEffectsTests.cpp

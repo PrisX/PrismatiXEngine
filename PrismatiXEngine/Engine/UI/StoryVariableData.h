@@ -1,0 +1,55 @@
+#pragma once
+
+// Story variables as screen data, so any screen (the HUD included) shows
+// them without script, and player.variableNotices: a HUD notice when one
+// changes. Used by the Player and both Previews.
+//
+// For each variable the game declares ([var], Content/game.pxgame):
+//   vars.<name>        number (a Number, also for whole numbers), text
+//                      (a String) or flag (a Bool); not for a list or table
+//   vars.<name>.text   the value as the Story's {name} shows it (String)
+//   vars.<name>.items  list or table: one item each {key, text, value}
+//   vars.<name>.count  list or table: how many items (Integer)
+
+#include "Engine/Core/Variant.h"
+
+#include <nlohmann/json_fwd.hpp>
+
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace px::vn {
+struct CatalogVariable;
+class VariableStore;
+}  // namespace px::vn
+
+namespace px::ui {
+
+class GalgameUI;
+
+class StoryVariableData {
+public:
+    // Reads player.variableNotices from the project's settings: for each
+    // variable a text (a string, or one per locale) and when to show it
+    // ("change", "increase" or "decrease"). False with `error` set when the
+    // setting is malformed.
+    bool ConfigureNotices(const nlohmann::json& settings, std::string& error);
+
+    // Defines every path (`define`) or updates the ones whose variable
+    // changed. A change shows its notice unless `quiet` (a load, a rollback,
+    // a new game, a language switch: the player did not cause it). Without
+    // a store (no game running yet) every variable has its default.
+    void Publish(GalgameUI& ui, const std::vector<vn::CatalogVariable>& variables,
+                 const vn::VariableStore* store, const std::string& locale, bool define, bool quiet);
+
+private:
+    struct Notice {
+        std::unordered_map<std::string, std::string> text;  // locale ("" = any) -> text
+        enum class When { Change, Increase, Decrease } when = When::Change;
+    };
+    std::unordered_map<std::string, Notice> m_notices;
+    std::unordered_map<std::string, Variant> m_published;
+};
+
+}  // namespace px::ui

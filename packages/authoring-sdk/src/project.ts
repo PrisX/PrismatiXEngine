@@ -1095,7 +1095,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     [...new Set(Object.values(locales).flatMap((locale) => {
       const strings = (locale as {strings?: unknown} | null)?.strings;
       return strings !== null && typeof strings === "object" ? Object.keys(strings) : [];
-    }))]));
+    }))], game?.variables));
   if (storyIndex !== undefined && storyIndex.entryScene !== project.entry.story) {
     diagnostics.push(locatedIssue("PXBUILD1005", "Project entry.story must match storyIndex.entryScene",
       project.storyIndex, "/entry/story", project.entry.story, project.entry.story,

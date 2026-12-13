@@ -372,9 +372,13 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     // picture is a labelled stand-in.
     session->Stage().SetMissingPicturePlaceholders(true, fonts.empty() ? std::string{} : fonts.front());
     // The project's automatic direction, as the Player reads it.
-    if (const auto settings = project.find("settings"); settings != project.end())
+    if (const auto settings = project.find("settings"); settings != project.end()) {
         if (const auto direction = px::vn::ReadProjectDirection(*settings))
             session->Stage().SetDirectionDefaults(*direction);
+        // player.variableNotices, as the Player shows them (a bad one is the Player's error).
+        if (std::string error; !m_variableData.ConfigureNotices(*settings, error))
+            (void)m_variableData.ConfigureNotices(Json::object(), error);
+    }
     runtime->Renderer().SetTextLocale(locale, std::move(fonts));
     m_hud.SetStockTextLocale(locale);
     session->VM().SetCharacterLocale(locale);

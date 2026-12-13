@@ -48,6 +48,7 @@
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/UI/Actions/BuiltInActionProvider.h"
 #include "Engine/UI/GalgameUI.h"
+#include "Engine/UI/StoryVariableData.h"
 #include "Engine/UI/UiApplication.h"
 #include "Engine/UI/UIContext.h"
 #include "Engine/UI/Widgets.h"
@@ -246,6 +247,7 @@ private:
     std::unique_ptr<px::RuntimeSession> m_session;
     px::vn::GameCatalog m_gameCatalog;
     px::ui::GalgameUI m_hud;
+    px::ui::StoryVariableData m_variableData;
     std::deque<px::ui::GalgameAction> m_previewActions;
     // The project's own screens (uiEntryPoints, extensions' included): the
     // Story or an extension opens one (ctx.ui.showModal) where it plays.

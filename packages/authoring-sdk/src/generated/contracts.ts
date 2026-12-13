@@ -4767,6 +4767,75 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "player.uiHoverSound": {
             "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
           },
+          "player.variableNotices": {
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "oneOf": [
+                    {
+                      "maxLength": 512,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxProperties": 64,
+                      "minProperties": 1,
+                      "propertyNames": {
+                        "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "oneOf": [
+                        {
+                          "maxLength": 512,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": {
+                            "maxLength": 512,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxProperties": 64,
+                          "minProperties": 1,
+                          "propertyNames": {
+                            "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+                          },
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "when": {
+                      "enum": [
+                        "change",
+                        "increase",
+                        "decrease"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "description": "A HUD notice (notice.text) when the Story changes a variable: the text (one string, or one per language; {value}, {old}, {change} and {name} filled in) and when (change, increase or decrease).",
+            "maxProperties": 256,
+            "type": "object"
+          },
           "player.voiceProfiles": {
             "additionalProperties": false,
             "properties": {

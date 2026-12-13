@@ -13,6 +13,7 @@
 #include "Engine/Script/ScriptHost.h"
 #include "Engine/Runtime.h"
 #include "Engine/Session/RuntimeSession.h"
+#include "Engine/UI/StoryVariableData.h"
 #include "Engine/UI/GalgameUI.h"
 #include "Engine/UI/Startup/SplashSequencePlayer.h"
 #include "Engine/VN/GameCatalog.h"
@@ -602,9 +603,11 @@ private:
     bool m_hudHidden = false;
     // player.allowWebLinks: a Story [link=https://...] may open the browser.
     bool m_allowWebLinks = false;
-    // Story list and table variables as UI data (vars.<name>.items/.count),
-    // written again when they change.
-    std::unordered_map<std::string, Variant> m_publishedCollections;
+    // Story variables as UI data (vars.<name>, .text, .items, .count),
+    // written again when they change, and player.variableNotices.
+    ui::StoryVariableData m_variableData;
+    // The next publish follows a load, a rollback or a new game: no notices.
+    bool m_variablesQuiet = true;
     void PublishCollectionVariables(bool define);
     // A Story [link=...] in the message was clicked: tips:, action:, a web
     // address or a name; every one is also the `text.link` script event.

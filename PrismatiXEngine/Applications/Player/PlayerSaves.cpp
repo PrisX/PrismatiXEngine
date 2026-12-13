@@ -151,6 +151,7 @@ bool PlayerApp::ApplyFullscreenSetting(bool fullscreen) {
 
 bool PlayerApp::LoadSlot(int slot) {
     platform::SetCrashActivity("loading a save");
+    m_variablesQuiet = true;  // a loaded value is not news: no variable notices
     HarvestBackgroundSave(true);
     auto snap = m_saves.Load(slot);
     if (!snap) {
@@ -509,6 +510,7 @@ bool PlayerApp::WriteSaveSlot(const int slot, progress::SaveSnapshot snap) {
 }
 
 bool PlayerApp::ApplyRollback(const std::size_t index) {
+    m_variablesQuiet = true;
     const auto snapshot = m_rollback.Snapshot(index);
     if (!snapshot) return false;
     const progress::SaveSnapshot& s = *snapshot;

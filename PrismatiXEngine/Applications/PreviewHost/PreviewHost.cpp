@@ -550,6 +550,9 @@ void PreviewHost::Frame() {
                        Json{{"diagnostics", std::move(diagnostics)}});
     }
     m_choices = px::preview::CurrentChoices(*m_session);
+    // Story variables as screen data, as in the Player (vars.<name>, ...).
+    m_variableData.Publish(m_hud, m_gameCatalog.Variables(), &m_session->Variables(),
+                           m_session->Variables().TextLocale(), false, false);
     if (m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD)
         (void)m_hud.RefreshHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
     auto& input = m_runtime->GetInput();

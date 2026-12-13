@@ -1,0 +1,168 @@
+#include "Engine/UI/StoryVariableData.h"
+
+#include "Engine/Text/LanguageTag.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/GalgameUI.h"
+#include "Engine/VN/GameCatalog.h"
+#include "Engine/VN/Runtime/VariableStore.h"
+
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <string_view>
+#include <utility>
+
+namespace px::ui {
+namespace {
+
+bool IsCollection(const Variant& value) { return value.AsArray() || value.AsObject(); }
+
+// What a screen binds for a Story list or table: `items` (each with `key`,
+// `text` and `value`, for an ItemsPlaced/list control).
+Variant CollectionItems(const Variant& value) {
+    VariantArray items;
+    if (const auto* list = value.AsArray()) {
+        for (std::size_t index = 0; index < list->size(); ++index)
+            items.push_back(Variant(VariantObject{{"key", Variant(static_cast<std::int64_t>(index + 1))},
+                                                  {"text", Variant(vn::VariableStore::CollectionText(
+                                                               Variant(VariantArray{(*list)[index].Clone()})))},
+                                                  {"value", (*list)[index].Clone()}}));
+    } else if (const auto* table = value.AsObject()) {
+        for (const auto& [key, entry] : *table)
+            items.push_back(Variant(VariantObject{{"key", Variant(key)},
+                                                  {"text", Variant(key)},
+                                                  {"value", entry.Clone()}}));
+    }
+    return Variant(std::move(items));
+}
+
+std::optional<double> Number(const Variant& value) {
+    if (const auto* number = value.TryGet<double>()) return *number;
+    if (const auto* integer = value.TryGet<std::int64_t>()) return static_cast<double>(*integer);
+    if (const auto* flag = value.TryGet<bool>()) return *flag ? 1.0 : 0.0;
+    return std::nullopt;
+}
+
+// A scalar as a screen binds it: every number a Number, so a ProgressBar
+// and a formatter take it whether the Story holds 3 or 3.5.
+Variant ScalarData(const Variant& value) {
+    if (const auto* integer = value.TryGet<std::int64_t>()) return Variant(static_cast<double>(*integer));
+    return value.Clone();
+}
+
+void Put(GalgameUI& ui, const std::string& path, const Variant& value) {
+    if (!ui.HasUiData(path)) (void)ui.DefineUiData(path, value.Clone());
+    else (void)ui.UpdateUiData(path, value);
+}
+
+std::string ChangeText(const Variant& before, const Variant& after) {
+    const auto from = Number(before);
+    const auto to = Number(after);
+    if (!from || !to || before.TryGet<bool>()) return {};
+    const double delta = *to - *from;
+    std::string text = std::floor(delta) == delta && std::abs(delta) < 9.0e15
+                           ? std::to_string(static_cast<std::int64_t>(delta))
+                           : std::to_string(delta);
+    return delta > 0 ? "+" + text : text;
+}
+
+void ReplaceAll(std::string& text, const std::string_view from, const std::string& to) {
+    for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+        text.replace(at, from.size(), to);
+}
+
+}  // namespace
+
+bool StoryVariableData::ConfigureNotices(const nlohmann::json& settings, std::string& error) {
+    m_notices.clear();
+    const auto found = settings.find("player.variableNotices");
+    if (found == settings.end()) return true;
+    if (!found->is_object()) {
+        error = "player.variableNotices must map variable names to a notice";
+        return false;
+    }
+    for (auto entry = found->begin(); entry != found->end(); ++entry) {
+        Notice notice;
+        const nlohmann::json& spec = entry.value();
+        const nlohmann::json* text = &spec;
+        if (spec.is_object() && spec.contains("text")) {
+            text = &spec["text"];
+            const std::string when = spec.value("when", std::string("change"));
+            if (when == "increase") notice.when = Notice::When::Increase;
+            else if (when == "decrease") notice.when = Notice::When::Decrease;
+            else if (when != "change") {
+                error = "player.variableNotices." + entry.key() + ".when must be change, increase or decrease";
+                return false;
+            }
+        }
+        if (text->is_string()) notice.text.emplace("", text->get<std::string>());
+        else if (text->is_object()) {
+            for (auto localized = text->begin(); localized != text->end(); ++localized)
+                if (localized.value().is_string())
+                    notice.text.emplace(language::Lower(localized.key()), localized.value().get<std::string>());
+        }
+        if (notice.text.empty()) {
+            error = "player.variableNotices." + entry.key() + " needs a text (a string, or one per language)";
+            return false;
+        }
+        m_notices.insert_or_assign(entry.key(), std::move(notice));
+    }
+    return true;
+}
+
+void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVariable>& variables,
+                                const vn::VariableStore* running, const std::string& locale,
+                                const bool define, const bool quiet) {
+    static const vn::VariableStore defaults;
+    const vn::VariableStore& store = running ? *running : defaults;
+    for (const auto& variable : variables) {
+        const Variant* current = running ? store.GetValue(variable.name) : nullptr;
+        const Variant& value = current ? *current : variable.typedDefault;
+        const auto previous = m_published.find(variable.name);
+        const bool known = previous != m_published.end();
+        if (!define && known && previous->second == value) continue;
+        const std::string root = "vars." + variable.name;
+        if (!IsValidPropertyPath(root)) continue;
+        if (IsCollection(value)) {
+            const std::size_t count = value.AsArray() ? value.AsArray()->size() : value.AsObject()->size();
+            Put(ui, root + ".items", CollectionItems(value));
+            Put(ui, root + ".count", Variant(static_cast<std::int64_t>(count)));
+        } else if (value.Type() != VariantType::Null) {
+            Put(ui, root, ScalarData(value));
+        }
+        Put(ui, root + ".text", Variant(store.ValueText(value)));
+
+        // A notice for a change the Story made, not one a load brought.
+        if (!quiet && known && !define) {
+            if (const auto notice = m_notices.find(variable.name); notice != m_notices.end()) {
+                const auto before = Number(previous->second);
+                const auto after = Number(value);
+                const bool show =
+                    notice->second.when == Notice::When::Change ||
+                    (before && after &&
+                     (notice->second.when == Notice::When::Increase ? *after > *before : *after < *before));
+                if (show) {
+                    // The text in the player's language: the locale, its
+                    // language, else the text given for any language.
+                    const std::string tag = language::Lower(locale);
+                    const std::string base = tag.substr(0, tag.find('-'));
+                    const auto& texts = notice->second.text;
+                    auto chosen = texts.find(tag);
+                    if (chosen == texts.end()) chosen = texts.find(base);
+                    if (chosen == texts.end()) chosen = texts.find("");
+                    if (chosen == texts.end()) chosen = texts.find("en");
+                    if (chosen == texts.end()) chosen = texts.begin();
+                    std::string text = chosen->second;
+                    ReplaceAll(text, "{value}", store.ValueText(value));
+                    ReplaceAll(text, "{old}", store.ValueText(previous->second));
+                    ReplaceAll(text, "{change}", ChangeText(previous->second, value));
+                    ui.ShowNotice(store.Substitute(text), 2.5f);
+                }
+            }
+        }
+        m_published.insert_or_assign(variable.name, value.Clone());
+    }
+}
+
+}  // namespace px::ui

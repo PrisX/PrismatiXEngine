@@ -172,14 +172,16 @@ export function validatePlayerUiBindings(project: ProjectDocument,
   documentSources?: Readonly<Record<string, string>>,
   projectSource?: {readonly path: string; readonly text: string},
   profileVariables?: readonly string[],
-  localeStrings?: readonly string[]): readonly AuthoringDiagnostic[] {
+  localeStrings?: readonly string[],
+  storyVariables?: readonly {readonly name: string; readonly type: string}[]): readonly AuthoringDiagnostic[] {
   const data = object(project.settings?.["player.uiData"]);
   const contractValue = project.settings?.["authoring.uiContract"];
   // A declared authoring.uiContract describes a non-Player host.
   const hostDiagnostics = contractValue !== undefined ? [] : validatePlayerUiContract({uiEntryPoints: project.uiEntryPoints,
     ...(project.settings === undefined ? {} : {settings: project.settings}),
     ...(profileVariables === undefined ? {} : {profileVariables}),
-    ...(localeStrings === undefined ? {} : {localeStrings})}, uiDocuments);
+    ...(localeStrings === undefined ? {} : {localeStrings}),
+    ...(storyVariables === undefined ? {} : {storyVariables})}, uiDocuments);
   const source = projectSource ?? (documentSources?.["project.pxproject"] === undefined
     ? undefined : {path: "project.pxproject", text: documentSources["project.pxproject"]});
   let contractSpans: ReadonlyMap<string, SourceSpan> | undefined;

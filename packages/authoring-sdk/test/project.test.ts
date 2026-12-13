@@ -953,6 +953,9 @@ test("every player.* key the C++ Player reads is in the project schema", async (
   try {
     source = await readFile(new URL(
       "../../../../PrismatiXEngine/Applications/Player/PlayerSettings.cpp", import.meta.url), "utf8");
+    // Settings the Player hands to a shared reader (also used by the Previews).
+    source += await readFile(new URL(
+      "../../../../PrismatiXEngine/Engine/UI/StoryVariableData.cpp", import.meta.url), "utf8");
   } catch {
     t.skip("engine sources are not beside this package");
     return;

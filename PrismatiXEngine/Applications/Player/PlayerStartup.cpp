@@ -173,6 +173,7 @@ void PlayerApp::SplashFrame(const float dt) {
 void PlayerApp::StartGame() {
     if(m_appState!=AppState::Title||m_gameStartTransitionActive)return;
     m_gameStartTransitionActive=true;
+    m_variablesQuiet=true;
     m_gameStartTransitionCommitted=false;
     m_gameStartTransitionElapsed=0.0f;
     if(!TitleBgmPath().empty())m_runtime.Audio().StopBGM(1000);

@@ -474,6 +474,9 @@ bool PlayerApp::ApplyPlayerSettings(const nlohmann::json& settingsObject) {
     if (const auto webLinks = settings->find("player.allowWebLinks");
         webLinks != settings->end() && webLinks->is_boolean())
         m_allowWebLinks = webLinks->get<bool>();
+    // player.variableNotices: a HUD notice when the Story changes a variable.
+    if (std::string error; !m_variableData.ConfigureNotices(*settings, error))
+        return badSetting("player.variableNotices", error);
     // The click-wait mark after the line's last glyph (lineEnd) or in the corner the HUD gives it.
     if (const auto mark = settings->find("player.clickWaitMark");
         mark != settings->end() && mark->is_string())

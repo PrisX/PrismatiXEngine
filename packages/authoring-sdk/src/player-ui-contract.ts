@@ -128,6 +128,34 @@ export interface PlayerUiContractInput {
   readonly profileVariables?: readonly string[];
   /** Locale string keys, published as `strings.<key>`. */
   readonly localeStrings?: readonly string[];
+  /** The game's Story variables, published under `vars.` (storyVariableUiPaths). */
+  readonly storyVariables?: readonly {readonly name: string; readonly type: string}[];
+}
+
+/** A Story variable's UI data: the path and the type a control gets. */
+export interface StoryVariableUiPath {
+  readonly path: string;
+  readonly type: "number" | "string" | "boolean" | "integer" | "array";
+}
+
+/**
+ * The paths the Player (and both Previews) publish for the game's Story
+ * variables, so any screen binds them without script: `vars.<name>` (a
+ * number as a Number, text as a String, a flag as a Bool; not for lists and
+ * tables), `vars.<name>.text` (as `{name}` shows it in a line), and for a
+ * list or table `vars.<name>.items` (each `{key, text, value}`) and
+ * `vars.<name>.count`.
+ */
+export function storyVariableUiPaths(variables: readonly {readonly name: string; readonly type: string}[]):
+  StoryVariableUiPath[] {
+  return variables.flatMap((variable): StoryVariableUiPath[] => {
+    const root = `vars.${variable.name}`;
+    if (variable.type === "list" || variable.type === "table")
+      return [{path: `${root}.items`, type: "array"}, {path: `${root}.count`, type: "integer"},
+        {path: `${root}.text`, type: "string"}];
+    const type = variable.type === "boolean" ? "boolean" : variable.type === "string" ? "string" : "number";
+    return [{path: root, type}, {path: `${root}.text`, type: "string"}];
+  });
 }
 
 function object(value: unknown): JsonObject | undefined {
@@ -198,6 +226,7 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
       .map((key) => `stockText.${key}`),
     ...playerDialogKinds(settings).map((kind) => `dialog.kind.${kind}`),
     ...["master", "bgm", "se", "voice"].map((bus) => `settings.muted.${bus}`),
+    ...storyVariableUiPaths(input.storyVariables ?? []).map((entry) => entry.path),
     ...(Array.isArray(voiceProfiles) ? voiceProfiles : [])
       .filter((id): id is string => typeof id === "string")
       .map((id) => `settings.profileMuted.${id}`),
@@ -333,7 +362,8 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
           continue;
         }
         const root = bound.split(/[.[]/u)[0]!;
-        if (!reservedRoots.has(root) || known.has(bound) || isAuthored(bound)) continue;
+        const checked = reservedRoots.has(root) || (root === "vars" && input.storyVariables !== undefined);
+        if (!checked || known.has(bound) || isAuthored(bound)) continue;
         const suggestion = closestName(bound, known);
         diagnostics.push({severity: "error", code: "PXBUILD1100",
           message: `The Player publishes no UI data at ${bound}` +
@@ -341,7 +371,8 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
           path, details: `nodes[${index}].bindings.${property}:${bound}`});
       }
       const itemPath = object(node.itemSource)?.path;
-      if (typeof itemPath === "string" && reservedRoots.has(itemPath.split(".")[0]!) &&
+      if (typeof itemPath === "string" && (reservedRoots.has(itemPath.split(".")[0]!) ||
+          (itemPath.startsWith("vars.") && input.storyVariables !== undefined)) &&
           !known.has(itemPath) && !isAuthored(itemPath))
         diagnostics.push({severity: "error", code: "PXBUILD1100",
           message: `The Player publishes no UI collection at ${itemPath}`,

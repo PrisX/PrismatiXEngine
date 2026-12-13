@@ -143,6 +143,14 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- Every Story variable is UI data on any screen, the HUD included, in the
+  Player and both Previews: `vars.<name>` (number as Number, text as
+  String, flag as Bool), `vars.<name>.text`, and for lists and tables
+  `vars.<name>.items` (`{key, text, value}`) and `.count`; `validate`
+  checks `vars.` bindings. `player.variableNotices` shows a HUD notice when
+  the Story changes a variable (text per language, `{value}`, `{old}`,
+  `{change}`, `when` change/increase/decrease), never after a load or
+  rollback. The SDK exports `storyVariableUiPaths` for editors.
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.

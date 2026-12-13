@@ -80,7 +80,7 @@
         "dontAskOption":{"type":"string","pattern":"^[A-Za-z0-9_]{1,48}$"}
       }}},
       "player.allowWebLinks":{"type":"boolean"},"player.rollbackStepsInSaves":{"type":"integer","minimum":0,"maximum":64},
-      "player.clickWaitMark":{"enum":["lineEnd","corner"]},
+      "player.clickWaitMark":{"enum":["lineEnd","corner"]},"player.variableNotices":{"type":"object","maxProperties":256,"description":"A HUD notice (notice.text) when the Story changes a variable: the text (one string, or one per language; {value}, {old}, {change} and {name} filled in) and when (change, increase or decrease).","additionalProperties":{"oneOf":[{"oneOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"object","minProperties":1,"maxProperties":64,"propertyNames":{"pattern":"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"},"additionalProperties":{"type":"string","minLength":1,"maxLength":512}}]},{"type":"object","additionalProperties":false,"required":["text"],"properties":{"text":{"oneOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"object","minProperties":1,"maxProperties":64,"propertyNames":{"pattern":"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"},"additionalProperties":{"type":"string","minLength":1,"maxLength":512}}]},"when":{"enum":["change","increase","decrease"]}}}]}},
       "player.direction":{"oneOf":[{"type":"boolean"},{"type":"object","additionalProperties":false,"properties":{
         "focus":{"type":"boolean"},"camera":{"type":"boolean"},"motion":{"type":"boolean"}
       }}]},

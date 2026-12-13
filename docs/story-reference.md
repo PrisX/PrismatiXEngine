@@ -1897,8 +1897,10 @@ saved, rolled back and seen by screens and extensions.
   its item, is `PXSTORY1310`; a malformed `[for]` is `PXSTORY1311`; an
   unknown variable is `PXSTORY1122` with the declaration to add.
 - Screens bind `vars.<name>.items` (one item each, with `key`, `text` and
-  `value`, for a list control such as `ItemsPlaced`) and `vars.<name>.count`;
-  the Player writes them again whenever the variable changes. Extensions
+  `value`, for a list control such as `ItemsList`), `vars.<name>.count` and
+  `vars.<name>.text`; the Player writes them again whenever the variable
+  changes. Every other variable is `vars.<name>` and `vars.<name>.text` too
+  ([Story variables on any screen](ui-reference.md#story-variables-on-any-screen)). Extensions
   read and write them as arrays and objects (`ctx.variables.get("所持品")`).
 
 ### Asking for a name: `[input]`

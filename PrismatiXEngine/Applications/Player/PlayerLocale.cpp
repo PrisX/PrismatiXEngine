@@ -232,6 +232,7 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
         runtimeProgram ? runtimeProgram->documentId : std::string{});
 
     m_settings.language = std::move(locale);
+    m_variablesQuiet = true;
     // After the language is set: the stock screens' words follow it.
     PublishLocaleStrings();
     m_session->VM().SetCharacterLocale(m_settings.language);

@@ -321,6 +321,45 @@ named `WaitGlyph` moves to just after the last glyph of the shown line while
 the line waits; `"player.clickWaitMark": "corner"` in `prismatix.json` keeps
 it where the HUD places it.
 
+### Story variables on any screen
+
+Every variable the game declares (`[var]` in a Story, or `Content/game.pxgame`)
+is UI data, on the HUD and on every other screen, in the Player and both
+Previews, written again whenever it changes:
+
+| Path | For | Type |
+| --- | --- | --- |
+| `vars.<name>` | a number, text or flag (not a list or table) | a number is a Number (also when whole), text a String, a flag a Bool |
+| `vars.<name>.text` | any variable | String: the value as `{name}` shows it in a line (a list joined with `, ` or `、`) |
+| `vars.<name>.items` | a list or table | array of `{key, text, value}` (a list's `key` is 1, 2, ...; a table's is the entry's name) |
+| `vars.<name>.count` | a list or table | Integer |
+
+```tsx
+<Text bind={{text: "vars.gold.text"}} ... />
+<Control runtimeType="ProgressBar" bind={{value: "vars.trust"}} ... />  {/* 0 to 100 */}
+<Text text="Met" visibleWhen="vars.met_aoi" ... />
+<ItemsList items={{path: "vars.bag.items", key: "key"}} ...>
+  <Group name="Row" ...><Text bind={{text: "item.text"}} ... /></Group>
+</ItemsList>
+```
+
+`validate` checks each `vars.` binding against the declared variables
+(`PXBUILD1100`, with the closest path). A notice when the Story changes a
+variable needs no script either: `player.variableNotices` maps a variable
+to its text, one string or one per language, with `{value}`, `{old}`,
+`{change}` (signed, for numbers) and any `{name}` filled in, and `when`
+(`change`, the default, `increase` or `decrease`):
+
+```json
+"player.variableNotices": {
+  "trust_aoi": {"text": {"en": "Aoi trusts you more", "ja": "葵の信頼が上がった"}, "when": "increase"},
+  "gold": "Gold {change} ({value})"
+}
+```
+
+It shows in `notice.text` (and the HUD's `NoticePanel`) for 2.5 seconds;
+a load, a rollback, a new game or a language switch shows none.
+
 The Stage's dressing is UI data too: `stage.letterbox` (each letterbox bar's
 height, a share of the screen, 0 to 0.4, as it slides in), `stage.letterboxOn`
 and `stage.caption` (the `[caption]` on screen; bind a `status` label's text to

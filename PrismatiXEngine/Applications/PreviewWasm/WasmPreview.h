@@ -20,6 +20,7 @@
 #include "Engine/Text/Typography.h"
 #include "Engine/UI/Actions/BuiltInActionProvider.h"
 #include "Engine/UI/GalgameUI.h"
+#include "Engine/UI/StoryVariableData.h"
 #include "Engine/VN/GameCatalog.h"
 
 #include <cstdint>
@@ -217,6 +218,7 @@ private:
     px::Runtime m_runtime;
     std::unique_ptr<px::RuntimeSession> m_session;
     px::ui::GalgameUI m_hud;
+    px::ui::StoryVariableData m_variableData;
     // After m_session and m_hud: stopped before the session it runs on and
     // the Action dispatcher its provider is registered with.
     px::preview::PreviewRuntime m_core;
