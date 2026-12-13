@@ -222,9 +222,23 @@ struct UiSignalActionBinding {
     std::unordered_map<std::string, std::string> argumentBindings;
 };
 
+// How a bound number shows as text (a binding's `format`).
+struct UiNumberFormat {
+    std::optional<int> decimals;
+    bool grouping = false;
+    double scale = 1.0;
+    std::string prefix;
+    std::string suffix;
+};
+
 struct UiPropertyBinding {
+    // The UI data path; with a `templateText`, an optional localised
+    // template (strings.<key>) that replaces it when the locale has one.
     std::string path;
     std::string formatter;
+    // "日期：{日期}": text filled in from UI data (Engine/UI/TextTemplate.h).
+    std::string templateText;
+    std::optional<UiNumberFormat> format;
 };
 
 struct UiItemSource {

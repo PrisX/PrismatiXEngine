@@ -118,9 +118,32 @@ const boxAppearanceKeys = ["cornerRadius", "borderWidth", "borderColor", "hoverB
   "gradientColor", "gradientDirection", "shadowColor", "shadowBlur",
   "shadowOffsetX", "shadowOffsetY"] as const;
 
+/** How a bound number shows as text, with the separators of the player's language. */
+export interface UiNumberFormat {
+  /** Fixed decimals (0 to 10); left out, as many as the number needs (at most 6). */
+  readonly decimals?: number;
+  /** Thousands separator: `1,234,567` (`1.234.567` in German, `1 234 567` in French). */
+  readonly grouping?: boolean;
+  /** Multiplied first: 100 with `suffix: "%"` shows a 0..1 share as a percent. */
+  readonly scale?: number;
+  readonly prefix?: string;
+  /** A unit: `" G"`, `"円"`, `"%"`. */
+  readonly suffix?: string;
+}
+
 export interface UiBinding {
-  readonly path: string;
+  /** The UI data path; with `template`, a localised template (`strings.<key>`) used when the locale has it. */
+  readonly path?: string;
   readonly formatter?: string;
+  /**
+   * Text with values, updated live: `{name}` a Story variable as a line shows
+   * it, `{a.b}` any UI data path (`{item.name}` in a list item), `{x:,.2}` a
+   * number with thousands separators and 2 decimals, `{x:.0%}` a share as a
+   * percent, `{{` a brace. A name nothing publishes stays as written.
+   */
+  readonly template?: string;
+  /** Show the bound number as text in this format. */
+  readonly format?: UiNumberFormat;
 }
 
 export type UiBindings = Readonly<Record<string, UiBinding>>;
@@ -228,6 +251,12 @@ export interface UiNodeProps {
   readonly bind?: Readonly<Record<string, string | UiBinding>>;
   /** Shows the current locale's `strings[textKey]`, following language changes. */
   readonly textKey?: string;
+  /**
+   * Text with values in it, updated live: `"日期：{日期}"`, `"{gold:,} G"`
+   * (see UiBinding.template). With `textKey`, the locale's `strings[textKey]`
+   * is the template in that language and this one the source.
+   */
+  readonly template?: string;
   /** Visible only while the UI data path is true; `"!path"` negates it. */
   readonly visibleWhen?: string;
   /** Enabled only while the UI data path is true; `"!path"` negates it. */
@@ -749,7 +778,7 @@ const structuralNodeKinds = new Set<UiNodeKind>(["control", "stack", "hbox", "vb
 const consumedNodeProps = new Set(["placement", "arguments", "argumentBindings", "overrides", "publicProperties",
   "publicSignals", "id", "stableId", "key", "name", "visible", "locked", "layout", "position", "size", "x", "y",
   "width", "height", "margin", "align", "fill", "anchor", "pivot", "appearance", "style", "runtimeProperties",
-  "bindings", "bind", "textKey", "visibleWhen", "enabledWhen", "onClick", "action", "accessibilityLabel",
+  "bindings", "bind", "textKey", "template", "visibleWhen", "enabledWhen", "onClick", "action", "accessibilityLabel",
   "accessibilityRole", "accessibilityDescription", "accessibilityFocusOrder", "componentInstance",
   "componentSlot", "itemSource", "children", "text", "assetId", "kind", "runtimeType",
   "animate", "exit", "states", "transition", "on"]);
@@ -1501,7 +1530,13 @@ function nodeBindings(props: UiNodeProps): UiBindings {
       throw new TypeError(`${property}When and a ${property} binding cannot both be set on ${props.name ?? "a node"}`);
     conditions[property] = parse(value);
   }
-  if (props.textKey !== undefined) {
+  if (props.template !== undefined) {
+    if (props.bind?.text !== undefined || props.bindings?.text !== undefined)
+      throw new TypeError(`template and a text binding cannot both be set on ${props.name ?? "a node"}`);
+    if (props.template === "") throw new TypeError(`template on ${props.name ?? "a node"} is empty`);
+    conditions.text = {template: props.template,
+      ...(props.textKey === undefined ? {} : {path: `strings.${props.textKey}`})};
+  } else if (props.textKey !== undefined) {
     if (props.bind?.text !== undefined || props.bindings?.text !== undefined)
       throw new TypeError(`textKey and a text binding cannot both be set on ${props.name ?? "a node"}`);
     conditions.text = {path: `strings.${props.textKey}`};

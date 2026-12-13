@@ -6409,7 +6409,51 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "bindings": {
             "additionalProperties": {
               "additionalProperties": false,
+              "anyOf": [
+                {
+                  "properties": {
+                    "path": {}
+                  },
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "properties": {
+                    "template": {}
+                  },
+                  "required": [
+                    "template"
+                  ]
+                }
+              ],
               "properties": {
+                "format": {
+                  "additionalProperties": false,
+                  "description": "How a bound number shows as text, in the player's language.",
+                  "properties": {
+                    "decimals": {
+                      "maximum": 10,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "grouping": {
+                      "type": "boolean"
+                    },
+                    "prefix": {
+                      "maxLength": 64,
+                      "type": "string"
+                    },
+                    "scale": {
+                      "type": "number"
+                    },
+                    "suffix": {
+                      "maxLength": 64,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "formatter": {
                   "maxLength": 128,
                   "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
@@ -6419,11 +6463,14 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                   "maxLength": 512,
                   "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$",
                   "type": "string"
+                },
+                "template": {
+                  "description": "Text with values: {name} a Story variable, {a.b} a UI data path, {x:,.2} a formatted number. With path, the localised template at path (strings.<key>) wins.",
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
                 }
               },
-              "required": [
-                "path"
-              ],
               "type": "object"
             },
             "maxProperties": 256,

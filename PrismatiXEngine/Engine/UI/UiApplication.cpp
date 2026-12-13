@@ -10,6 +10,7 @@
 #include "Engine/Core/TypeRegistry.h"
 #include "Engine/Core/Uuid.h"
 #include "Engine/UI/Binding.h"
+#include "Engine/UI/TextTemplate.h"
 #include "Engine/UI/UIContext.h"
 #include "Engine/UI/UITypeRegistry.h"
 #include "Engine/UI/VirtualizedView.h"
@@ -26,6 +27,57 @@ diag::Diagnostic ApplicationError(std::string code, std::string message, const s
     diagnostic.source.nodeId = std::move(nodeId);
     diagnostic.source.property = std::move(property);
     return diagnostic;
+}
+
+NumberFormat NumberFormatOf(const sdk::UiNumberFormat& source) {
+    return {.decimals = source.decimals, .grouping = source.grouping, .scale = source.scale,
+            .prefix = source.prefix, .suffix = source.suffix};
+}
+
+std::string LocaleOf(const IViewModel& model) {
+    const auto locale = model.Read(kUiLocalePath);
+    const auto* text = locale ? locale.Value().TryGet<std::string>() : nullptr;
+    return text ? *text : std::string{};
+}
+
+// A binding shown as text: a template filled in (its localised text at
+// `path` when the locale has one) or one number formatted. `value` reads a
+// placeholder's path.
+std::string TextBindingText(const sdk::UiPropertyBinding& descriptor, const TemplateValue& value,
+                            const std::string& locale) {
+    if (!descriptor.templateText.empty()) {
+        std::string text = descriptor.templateText;
+        if (!descriptor.path.empty())
+            if (const auto localised = value(descriptor.path))
+                if (const auto* string = localised->TryGet<std::string>(); string && !string->empty()) text = *string;
+        return RenderTextTemplate(ParseTextTemplate(text), value, locale);
+    }
+    const auto found = value(descriptor.path);
+    if (!found) return {};
+    if (const auto* number = found->TryGet<double>())
+        return FormatNumber(*number, NumberFormatOf(*descriptor.format), locale);
+    if (const auto* integer = found->TryGet<std::int64_t>())
+        return FormatNumber(static_cast<double>(*integer), NumberFormatOf(*descriptor.format), locale);
+    if (const auto* text = found->TryGet<std::string>()) return *text;
+    if (const auto* flag = found->TryGet<bool>()) return *flag ? "true" : "false";
+    return {};
+}
+
+// The paths such a binding follows: the language, the localised template,
+// and every placeholder of the template as written and as localised now.
+std::vector<std::string> TextBindingPaths(const sdk::UiPropertyBinding& descriptor, const IViewModel& model) {
+    std::vector<std::string> paths{std::string(kUiLocalePath)};
+    if (!descriptor.path.empty()) paths.push_back(descriptor.path);
+    if (descriptor.templateText.empty()) return paths;
+    auto add = [&paths](const std::string& text) {
+        for (auto& path : TemplatePaths(ParseTextTemplate(text)))
+            if (std::find(paths.begin(), paths.end(), path) == paths.end()) paths.push_back(std::move(path));
+    };
+    add(descriptor.templateText);
+    if (!descriptor.path.empty())
+        if (const auto localised = model.Read(descriptor.path))
+            if (const auto* text = localised.Value().TryGet<std::string>()) add(*text);
+    return paths;
 }
 
 std::vector<diag::Diagnostic> ParseDiagnostics(const sdk::UiParseResult& parsed, const std::string& sourcePath) {
@@ -653,6 +705,17 @@ public:
                 "PXUISTUDIO2141", "UI item template control is missing", m_sourcePath, node.id));
             auto* control = ControlAt(*prototype.root, path->second);
             for (const auto& [propertyName, binding] : node.bindings) {
+                const bool text = !binding.templateText.empty() || binding.format.has_value();
+                if (!binding.templateText.empty() && (binding.path.empty() || binding.path.starts_with("strings."))) {
+                    const auto* property = control ? TypeRegistry::Global().FindProperty(
+                        std::string(control->TypeName()), propertyName) : nullptr;
+                    if (!property || !property->set || !property->bindable || property->type != VariantType::String)
+                        return Status::Fail(ApplicationError("PXUISTUDIO2108",
+                            "UI item template text target is not a bindable text property: " + propertyName,
+                            m_sourcePath, node.id, "bindings." + propertyName));
+                    m_bindings.push_back({path->second, propertyName, {}, {}, property->type, node.id, binding});
+                    continue;
+                }
                 if (!binding.path.starts_with("item.") || binding.path.size() <= 5)
                     return Status::Fail(ApplicationError("PXUISTUDIO2142",
                         "UI item template binding must use item.<field>",
@@ -669,7 +732,8 @@ public:
                         m_sourcePath, node.id, "bindings." + propertyName));
                 m_bindings.push_back({path->second, propertyName,
                                       binding.path.substr(5), binding.formatter,
-                                      property->type, node.id});
+                                      property->type, node.id,
+                                      text ? std::optional<sdk::UiPropertyBinding>(binding) : std::nullopt});
             }
         }
         auto initial = m_model.Read(m_descriptor.path);
@@ -714,6 +778,26 @@ public:
             auto* target = ControlAt(item, binding.nodePath);
             const auto* property = target ? TypeRegistry::Global().FindProperty(
                 std::string(target->TypeName()), binding.property) : nullptr;
+            if (binding.text) {
+                // item.<field> from this item, any other path from the screen's data.
+                const Variant& row = m_items[index];
+                const TemplateValue read = [this, &row](const std::string_view path) -> std::optional<Variant> {
+                    if (path.starts_with("item.")) {
+                        const Variant* field = ItemField(row, std::string(path.substr(5)));
+                        return field ? std::optional<Variant>(field->Clone()) : std::nullopt;
+                    }
+                    if (!m_model.Describe(path)) return std::nullopt;
+                    auto value = m_model.Read(path);
+                    return value ? std::optional<Variant>(value.Value()) : std::nullopt;
+                };
+                sdk::UiPropertyBinding descriptor = *binding.text;
+                if (descriptor.templateText.empty()) descriptor.path = "item." + binding.itemField;
+                if (!property || !property->set) continue;
+                if (const auto status = property->set(*target, Variant(TextBindingText(descriptor, read, LocaleOf(m_model))));
+                    !status)
+                    return status;
+                continue;
+            }
             const Variant* value = ItemField(m_items[index], binding.itemField);
             if (!property || !property->set || !value)
                 return Status::Fail(ApplicationError("PXUISTUDIO2145",
@@ -783,6 +867,8 @@ private:
         std::string formatter;
         VariantType targetType = VariantType::Null;
         std::string nodeId;
+        // A template ({item.name} ×{item.count}) or a number format: text.
+        std::optional<sdk::UiPropertyBinding> text;
     };
 
     static Control* ControlAt(Control& root, const std::vector<std::size_t>& path) {
@@ -836,10 +922,14 @@ private:
                 placements.push_back(*placement);
             }
             for (const auto& binding : m_bindings) {
+                // A template's placeholders may be missing (shown as written);
+                // a formatted field is checked like any other.
+                if (binding.text && binding.itemField.empty()) continue;
                 const auto* field = ItemField(item, binding.itemField);
                 if (!field) return Status::Fail(ApplicationError("PXUISTUDIO2145",
                     "UI item is missing a bound field: " + binding.itemField,
                     m_sourcePath, binding.nodeId, "bindings." + binding.property));
+                if (binding.text) continue;  // shown as text, whatever it holds
                 VariantType outputType = field->Type();
                 if (!binding.formatter.empty()) {
                     const auto* formatter = m_formatters.Find(binding.formatter);
@@ -1223,6 +1313,34 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
             BindingTarget bindingTarget{
                 property->type, node.name + "." + targetName,
                 [target, property](const Variant& value) { return property->set(*target, value); }};
+            // Text with values ("日期：{日期}") or a formatted number: a text
+            // property, recomputed when any value it shows changes.
+            if (!descriptor.templateText.empty() || descriptor.format) {
+                if (property->type != VariantType::String) {
+                    auto warning = ApplicationError("PXUI2119",
+                        "A template or number format gives text, but " + node.name + "." + targetName +
+                            " is not text; it is left unbound",
+                        sourcePath, node.id, "bindings." + targetName);
+                    warning.severity = diag::Severity::Warning;
+                    diag::Emit(warning);
+                    continue;
+                }
+                auto* model = options.viewModel;
+                auto composed = Binding::CreateComposed(
+                    *model, TextBindingPaths(descriptor, *model),
+                    [descriptor](const IViewModel& view) -> Result<Variant> {
+                        const TemplateValue read = [&view](const std::string_view path) -> std::optional<Variant> {
+                            if (!view.Describe(path)) return std::nullopt;
+                            auto value = view.Read(path);
+                            return value ? std::optional<Variant>(value.Value()) : std::nullopt;
+                        };
+                        return Result<Variant>::Success(Variant(TextBindingText(descriptor, read, LocaleOf(view))));
+                    },
+                    std::move(bindingTarget));
+                if (!composed) return Result<UiApplicationSummary>::Failure(composed.Diagnostics());
+                propertyBindings.push_back(std::move(composed.Value()));
+                continue;
+            }
             // Words the engine supplies (stockText.*, a locale's strings.*)
             // that this engine does not know, e.g. a newer key in a screen
             // built for a newer engine: the control keeps its own text and

@@ -250,7 +250,8 @@ Binding& Binding::operator=(Binding&& other) noexcept {
     if (this == &other) return *this;
     Disconnect(); m_model = other.m_model; m_path = std::move(other.m_path); m_target = std::move(other.m_target);
     m_formatter = other.m_formatter; m_subscription = other.m_subscription;
-    other.m_model = nullptr; other.m_subscription = 0; return *this;
+    m_compose = std::move(other.m_compose); m_extraSubscriptions = std::move(other.m_extraSubscriptions);
+    other.m_model = nullptr; other.m_subscription = 0; other.m_extraSubscriptions.clear(); return *this;
 }
 
 Result<Binding> Binding::Create(IViewModel& model, std::string path, BindingTarget target,
@@ -287,13 +288,43 @@ Result<Binding> Binding::Create(IViewModel& model, std::string path, BindingTarg
     return Result<Binding>::Success(std::move(binding));
 }
 
+Result<Binding> Binding::CreateComposed(IViewModel& model, std::vector<std::string> paths, Compose compute,
+                                        BindingTarget target) {
+    if (!target.set || !compute)
+        return ResultFailure<Binding>("PXUI2119", "Binding output type does not match target " + target.description,
+                                      paths.empty() ? std::string{} : paths.front());
+    Binding binding;
+    binding.m_model = &model;
+    binding.m_path = paths.empty() ? std::string{} : paths.front();
+    binding.m_target = std::move(target);
+    binding.m_compose = std::move(compute);
+    const Status status = binding.Refresh();
+    if (!status) return Result<Binding>::Failure(status.Diagnostics());
+    for (auto& path : paths) {
+        binding.m_extraSubscriptions.push_back(model.Subscribe(std::move(path),
+            [&model, compose = binding.m_compose, target = binding.m_target](const Variant&) {
+                auto value = compose(model);
+                if (value) (void)target.set(value.Value());
+            }));
+    }
+    return Result<Binding>::Success(std::move(binding));
+}
+
 void Binding::Disconnect() {
     if (m_model && m_subscription) m_model->Unsubscribe(m_subscription);
+    if (m_model)
+        for (const auto token : m_extraSubscriptions) m_model->Unsubscribe(token);
+    m_extraSubscriptions.clear();
     m_model = nullptr; m_subscription = 0;
 }
 
 Status Binding::Refresh() {
     if (!m_model) return Failure("PXUI2120", "Binding is disconnected", m_path);
+    if (m_compose) {
+        auto value = m_compose(*m_model);
+        if (!value) return Status::Fail(value.Diagnostics());
+        return m_target.set(value.Value());
+    }
     auto value = m_model->Read(m_path); if (!value) return Status::Fail(value.Diagnostics());
     if (m_formatter) {
         auto formatted = m_formatter->format(value.Value());

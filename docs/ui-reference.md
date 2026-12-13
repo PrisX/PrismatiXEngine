@@ -355,6 +355,46 @@ A `ProgressBar` spans `minimum` to `maximum` (0 to 100 unless set, as
 `runtimeProperties` or bindings); a value bound before its range is kept and
 shown inside it.
 
+### Text with values, and formatted numbers
+
+A label's text may mix words and values, updated whenever a value changes,
+with `template` (in TSX a prop, or a binding `{template: "..."}`):
+
+```tsx
+<Text name="Date" template="日期：{日期}" textKey="hud.date" ... />
+<Text name="Gold" template="{gold:,} G" ... />
+<Text name="Health" template="{體力} / {vars.體力.maximum} ({vars.體力.percent:.0%})" ... />
+```
+
+| In a template | Shows |
+| --- | --- |
+| `{name}` | the Story variable as a line shows it (`vars.<name>.text`) |
+| `{a.b}` | any UI data path: `{vars.gold.percent}`, `{ext.phone.unread}`, `{item.name}` in a list item |
+| `{x:spec}` | a number: `,` groups thousands, `.N` gives N decimals, `%` shows a 0..1 share as a percent (a bare name with a spec reads `vars.<name>`) |
+| `{{`, `}}` | a brace |
+
+A name nothing publishes stays as written. With `textKey`, the locale's
+`strings[textKey]` is the template in that language (a unit for
+translators like any string) and `template` the source; a translation
+keeps the source's placeholders. `validate` checks each placeholder like a
+binding (`PXBUILD1100`, detail `bindings.text.template:<path>`).
+
+A single bound number becomes text with `format`:
+
+```tsx
+<Text bind={{text: {path: "vars.gold", format: {grouping: true, suffix: " G"}}}} ... />
+<Text bind={{text: {path: "vars.體力.percent", format: {decimals: 0, scale: 100, suffix: "%"}}}} ... />
+```
+
+`decimals` (0 to 10; left out, as many as the number needs up to 6),
+`grouping`, `scale` (multiplied first), `prefix` and `suffix`. Numbers
+follow the player's language: `1,234.5` in English, Chinese, Japanese and
+Korean, `1.234,5` in German, Spanish, Italian, Dutch, Portuguese and
+others, `1 234,5` in French (a narrow no-break space) and in Russian,
+Polish, Swedish and others (a no-break space). The language is UI data at
+`ui.locale`. Templates and formats work in list items too
+(`{item.name} ×{item.count}`).
+
 `validate` checks each `vars.` binding against the declared variables
 (`PXBUILD1100`, with the closest path). A notice when the Story changes a
 variable needs no script either: `player.variableNotices` maps a variable

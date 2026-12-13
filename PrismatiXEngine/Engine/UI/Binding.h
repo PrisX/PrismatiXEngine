@@ -106,6 +106,11 @@ public:
 
     static Result<Binding> Create(IViewModel& model, std::string path, BindingTarget target,
                                   const FormatterRegistry& formatters, std::string formatter = {});
+    // A value computed from several paths (a text template, a formatted
+    // number): `compute` runs again whenever any of `paths` changes.
+    using Compose = std::function<Result<Variant>(const IViewModel& model)>;
+    static Result<Binding> CreateComposed(IViewModel& model, std::vector<std::string> paths, Compose compute,
+                                          BindingTarget target);
     void Disconnect();
     Status Refresh();
 
@@ -115,6 +120,8 @@ private:
     BindingTarget m_target;
     const Formatter* m_formatter = nullptr;
     std::uint64_t m_subscription = 0;
+    Compose m_compose;
+    std::vector<std::uint64_t> m_extraSubscriptions;
 };
 
 class CommandRegistry {

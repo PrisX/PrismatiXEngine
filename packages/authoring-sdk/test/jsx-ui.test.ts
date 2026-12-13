@@ -483,3 +483,23 @@ test("compileJsxUi reports how each node id was derived", async () => {
   ]);
   assert.equal(nodes[5]!.id, fixedId);
 });
+
+test("a label's text may be a template with values, localised by textKey, and a number may be formatted", () => {
+  const scene = jsx(Scene, {name: "HUD", width: 1280, height: 720, children: [
+    jsx(Text, {name: "Date", x: 0, y: 0, width: 300, height: 40, template: "日期：{日期}", textKey: "hud.date"}),
+    jsx(Text, {name: "Gold", x: 0, y: 50, width: 300, height: 40,
+      bind: {text: {path: "vars.gold", format: {grouping: true, suffix: " G"}}}}),
+    jsx(Text, {name: "Plain", x: 0, y: 100, width: 300, height: 40, template: "{gold:,} G"})]});
+  const compiled = compileJsxUi(scene, {path: "Content/UI/HUD.tsx", kind: "scene"});
+  assert.equal(compiled.valid, true, JSON.stringify(compiled.diagnostics));
+  const node = (name: string) => compiled.value?.nodes.find((item) => item.name === name);
+  assert.deepEqual(node("Date")?.bindings, {text: {template: "日期：{日期}", path: "strings.hud.date"}});
+  assert.deepEqual(node("Gold")?.bindings, {text: {path: "vars.gold", format: {grouping: true, suffix: " G"}}});
+  assert.deepEqual(node("Plain")?.bindings, {text: {template: "{gold:,} G"}});
+  assert.equal(validateDocument("ui", compiled.value).valid, true);
+  const both = compileJsxUi(jsx(Scene, {name: "S", width: 10, height: 10, children:
+    jsx(Text, {name: "T", x: 0, y: 0, width: 1, height: 1, template: "{a}", bind: {text: "b"}})}),
+  {path: "Content/UI/S.tsx", kind: "scene"});
+  assert.equal(both.valid, false);
+  assert.match(JSON.stringify(both.diagnostics), /template and a text binding/u);
+});

@@ -143,6 +143,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- Text with values on any label, updated live: `template="日期：{日期}"`
+  (`{name}` a Story variable, `{a.b}` any UI data path, `{gold:,.2}` a
+  formatted number, `{x:.0%}` a share), localised through `textKey`
+  (`strings[textKey]` is the template in that language); `validate` checks
+  the placeholders. A bound number shows as text with `format` (`decimals`,
+  `grouping`, `scale`, `prefix`, `suffix`), with the thousands and decimal
+  separators of the player's language (`ui.locale`). Both work in list items.
 - Story numbers with a range: `[var 體力=80 min=0 max=100 clamp]` (in
   `game.pxgame` `minimum`, `maximum`, `clamp`); `clamp` keeps every value
   set inside it. Screens bind `vars.<name>.percent` (0 to 1 across the range),

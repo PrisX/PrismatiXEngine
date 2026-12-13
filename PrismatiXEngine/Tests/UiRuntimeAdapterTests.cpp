@@ -1549,6 +1549,42 @@ int main() {
     Check(optionViewModel.Write("dialogue.text", px::Variant(std::string{"Updated Chapter"})) && optionButton &&
               optionButton->Text() == "Updated Chapter",
           "shared Runtime binding must retain its subscription and call the real text setter");
+    {
+        // A template binding ("日期：{日期}") and a formatted number, live, in
+        // the player's language; a localised template at strings.<key> wins.
+        auto templatedScene = optionScene;
+        for (auto& node : templatedScene["nodes"])
+            if (node["id"] == "17171717-1717-4717-8717-171717171717")
+                node["bindings"]["text"] = {{"template", "日期：{日期} / {gold:,.1} G"}, {"path", "strings.hud.date"}};
+        const auto templatedParsed = px::sdk::ParseUi(templatedScene.dump());
+        Check(templatedParsed.Valid(), "a template binding parses");
+        px::ui::ObservableViewModel model;
+        (void)model.Define("vars.日期.text", px::Variant(std::string("4/1")), true);
+        (void)model.Define("vars.gold", px::Variant(1234567.0), true);
+        (void)model.Define("ui.locale", px::Variant(std::string("en")), true);
+        // The locale has no wording of its own yet: the source template shows.
+        (void)model.Define("strings.hud.date", px::Variant(std::string{}), true);
+        px::ui::UIContext context;
+        px::ui::UiApplication application(context);
+        const auto applied = application.ApplyDocument(
+            templatedParsed.document,
+            {.sourcePath = "Content/UI/Templated.pxui",
+             .resolveAsset = [](const std::string_view id) -> std::optional<std::string> {
+                 return id == "66666666-6666-4666-8666-666666666666" ? std::optional<std::string>{"Content/logo.png"}
+                                                                     : std::nullopt;
+             },
+             .viewModel = &model});
+        auto* button = applied && optionId ? dynamic_cast<px::ui::OptionButton*>(context.Root()->Find(*optionId)) : nullptr;
+        if (!applied)
+            for (const auto& diagnostic : applied.Diagnostics()) std::cerr << diagnostic.code << ": " << diagnostic.message << '\n';
+        Check(button && button->Text() == "日期：4/1 / 1,234,567.0 G", "a template shows its values filled in");
+        (void)model.Write("vars.日期.text", px::Variant(std::string("4/2")));
+        Check(button && button->Text() == "日期：4/2 / 1,234,567.0 G", "and follows a change");
+        (void)model.Write("ui.locale", px::Variant(std::string("de-DE")));
+        Check(button && button->Text() == "日期：4/2 / 1.234.567,0 G", "numbers follow the player's language");
+        (void)model.Write("strings.hud.date", px::Variant(std::string("Date: {日期}")));
+        Check(button && button->Text() == "Date: 4/2", "the localised template replaces the source one");
+    }
     auto indexedOptionScene = optionScene;
     for (auto& node : indexedOptionScene["nodes"])
         if (node["id"] == "17171717-1717-4717-8717-171717171717")

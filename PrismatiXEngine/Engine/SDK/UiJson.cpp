@@ -126,8 +126,19 @@ OrderedJson Node(const UiNode& node) {
         out["accessibilityFocusOrder"] = node.accessibilityFocusOrder;
     out["runtimeProperties"] = SortedObject(node.runtimeProperties, Value);
     out["bindings"] = SortedObject(node.bindings, [](const UiPropertyBinding& binding) {
-        OrderedJson value{{"path", binding.path}};
+        OrderedJson value = OrderedJson::object();
+        if (!binding.path.empty()) value["path"] = binding.path;
         if (!binding.formatter.empty()) value["formatter"] = binding.formatter;
+        if (!binding.templateText.empty()) value["template"] = binding.templateText;
+        if (binding.format) {
+            OrderedJson format = OrderedJson::object();
+            if (binding.format->decimals) format["decimals"] = *binding.format->decimals;
+            if (binding.format->grouping) format["grouping"] = true;
+            if (binding.format->scale != 1.0) format["scale"] = binding.format->scale;
+            if (!binding.format->prefix.empty()) format["prefix"] = binding.format->prefix;
+            if (!binding.format->suffix.empty()) format["suffix"] = binding.format->suffix;
+            value["format"] = std::move(format);
+        }
         return value;
     });
     if (node.itemSource) {

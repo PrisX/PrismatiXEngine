@@ -2,6 +2,7 @@
 // and actions, runtime state and the frame. What each screen shows (HUD,
 // backlog, saves, gallery, settings) is in GalgameUIScreens.cpp.
 #include "Engine/UI/GalgameUI.h"
+#include "Engine/UI/TextTemplate.h"
 
 #include <SDL3/SDL_scancode.h>
 #include "Engine/UI/GalgameUIInternal.h"
@@ -167,6 +168,8 @@ GalgameUI::GalgameUI() {
     // The stock screens' words, in English until a host names its locale.
     for (const auto& entry : kStockTexts)
         (void)m_viewModel.Define("stockText." + std::string(entry.key), Variant(std::string{}), true);
+    // The player's language, which formatted numbers and text templates follow.
+    (void)m_viewModel.Define(std::string(kUiLocalePath), Variant(std::string("en")), true);
     SetStockTextLocale("en");
     for (const char* property : {"visible", "reset", "exit"})
         (void)m_viewModel.Define(
@@ -278,6 +281,7 @@ void GalgameUI::SetStockTextLocale(const std::string_view locale,
         if (text.empty()) text = std::string(StockText(entry.key, locale));
         (void)m_viewModel.Write("stockText." + std::string(entry.key), Variant(std::move(text)));
     }
+    (void)m_viewModel.Write(kUiLocalePath, Variant(std::string(locale)));
 }
 
 Status GalgameUI::UpdateUiData(const std::string_view path,

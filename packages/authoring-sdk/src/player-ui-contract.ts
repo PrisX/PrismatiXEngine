@@ -1,4 +1,5 @@
 import type {AuthoringDiagnostic, JsonValue} from "./types.js";
+import {textTemplatePlaceholders} from "./ui-text-template.js";
 
 /**
  * What the stock Player reads from and writes into authored route UI. It
@@ -228,6 +229,8 @@ export function playerUiDataPaths(input: PlayerUiContractInput): ReadonlySet<str
     // The Stage's dressing a HUD may follow: letterbox bars (a share of the
     // screen height each) and the caption on screen (for a status label).
     "stage.letterbox", "stage.letterboxOn", "stage.caption",
+    // The player's language, which formatted numbers and text templates follow.
+    "ui.locale",
     // The stock screens' words in the player's language (a project's locale
     // string ui.<key> replaces one), for screens written in TSX.
     ...["title.start", "title.continue", "title.load", "title.gallery", "title.settings", "title.quit",
@@ -358,8 +361,15 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
         if (typeof source === "string") { itemSource = source; break; }
       }
       const bindings = object(node.bindings) ?? {};
-      for (const [property, binding] of Object.entries(bindings)) {
-        const bound = object(binding)?.path;
+      // A template's placeholders name data like a binding's path does.
+      const templated = Object.entries(bindings).flatMap(([property, binding]) => {
+        const template = object(binding)?.template;
+        return typeof template === "string"
+          ? textTemplatePlaceholders(template).map((placeholder) => [`${property}.template`, placeholder.path] as const)
+          : [];
+      });
+      for (const [property, bound] of [...Object.entries(bindings)
+        .map(([key, binding]) => [key, object(binding)?.path] as const), ...templated]) {
         if (typeof bound !== "string") continue;
         if (bound.startsWith("item.") && itemSource !== undefined && itemFields[itemSource]) {
           const field = bound.slice(5).split(/[.[]/u)[0]!;

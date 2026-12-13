@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {storyVariableUiPaths, validateDocument, validatePlayerUiContract} from "../src/index.js";
+import {storyVariableUiPaths, textTemplatePlaceholders, validateDocument, validatePlayerUiContract} from "../src/index.js";
 
 const variables = [{name: "gold", type: "integer"}, {name: "trust", type: "number"}, {name: "met", type: "boolean"},
   {name: "hero", type: "string"}, {name: "bag", type: "list"}];
@@ -50,4 +50,16 @@ test("a number with a range has a share of it and its ends to bind", () => {
     new Map([["Content/UI/HUD.pxui", document]]));
   assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100").map((item) => item.details),
     ["nodes[1].bindings.value:vars.gold.percent"], "a number without a range has no percent");
+});
+
+test("a template's placeholders are checked like bindings", () => {
+  assert.deepEqual(textTemplatePlaceholders("日期：{日期} {gold:,.2} {{x}} {vars.hp.percent:.0%} {w=300}").map(({path}) => path),
+    ["vars.日期.text", "vars.gold", "vars.hp.percent"], "{w=300} is not a placeholder");
+  const document = {nodes: [{id: "a", name: "Date", bindings: {text: {template: "日期：{日期} {gold:,}"}}},
+    {id: "b", name: "Bad", bindings: {text: {template: "{golds} G"}}}]};
+  const diagnostics = validatePlayerUiContract({uiEntryPoints: {hud: "Content/UI/HUD.tsx"},
+    storyVariables: [{name: "日期", type: "string"}, {name: "gold", type: "integer"}]},
+    new Map([["Content/UI/HUD.pxui", document]]));
+  assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100").map((item) => item.details),
+    ["nodes[1].bindings.text.template:vars.golds.text"]);
 });

@@ -1820,6 +1820,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID StoryVariableData SOURCE Tests/Unit/Runtime/StoryVariableDataTests.cpp
         NAME PrismatiX.Unit.UI.StoryVariableData LABELS "unit;ui;player")
+    # Text templates ("日期：{日期}") and number formats on screens.
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID TextTemplate SOURCE Tests/Unit/Runtime/TextTemplateTests.cpp
+        NAME PrismatiX.Unit.UI.TextTemplate LABELS "unit;ui;localization")
     # Text tags that move or fade glyphs ([wave], an extension's textTags).
     prismatix_suite_add_test(PrismatiXUnitTests
         ID GlyphEffects SOURCE Tests/Unit/Runtime/GlyphEffectsTests.cpp

@@ -64,3 +64,4 @@ export * from "./diagnostic-hints.js";
 export * from "./story-project-node.js";
 export * from "./story-syntax.js";
 export type * from "./types.js";
+export * from "./ui-text-template.js";

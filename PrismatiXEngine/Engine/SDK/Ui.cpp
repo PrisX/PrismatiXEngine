@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdint>
 #include <unordered_set>
 
 namespace px::sdk {
@@ -468,17 +470,54 @@ UiParseResult ParseUi(const std::string_view text) {
                 for (auto binding = bindings->begin(); binding != bindings->end();
                      ++binding) {
                     UiPropertyBinding descriptor;
-                    bool descriptorValid = IsIdentifier(binding.key()) &&
-                                           binding.value().is_object() &&
-                                           (binding.value().size() == 1 ||
-                                            binding.value().size() == 2) &&
-                                           ReadString(binding.value(), "path",
-                                                      descriptor.path) &&
-                                           ParseIndexedPropertyPath(descriptor.path).has_value();
-                    const auto formatter = binding.value().find("formatter");
-                    descriptorValid = binding.value().size() ==
-                                              (formatter != binding.value().end() ? 2u : 1u) &&
-                                      descriptorValid;
+                    // {path, formatter?}, {path, format} for a number shown
+                    // as text, or {template, path?} for text with values.
+                    const auto& fields = binding.value();
+                    const bool object = fields.is_object();
+                    const auto templateText = object ? fields.find("template") : fields.end();
+                    const bool templated = object && templateText != fields.end();
+                    if (templated) {
+                        if (templateText->is_string() && templateText->get_ref<const std::string&>().size() <= 4096 &&
+                            !templateText->get_ref<const std::string&>().empty())
+                            descriptor.templateText = templateText->get<std::string>();
+                    }
+                    bool descriptorValid = IsIdentifier(binding.key()) && object &&
+                                           (!templated || !descriptor.templateText.empty());
+                    if (object && fields.contains("path"))
+                        descriptorValid = descriptorValid && ReadString(fields, "path", descriptor.path) &&
+                                          ParseIndexedPropertyPath(descriptor.path).has_value();
+                    else descriptorValid = descriptorValid && templated;
+                    if (object) {
+                        for (auto field = fields.begin(); field != fields.end(); ++field)
+                            if (field.key() != "path" && field.key() != "formatter" && field.key() != "template" &&
+                                field.key() != "format")
+                                descriptorValid = false;
+                    }
+                    if (const auto format = object ? fields.find("format") : fields.end();
+                        object && format != fields.end()) {
+                        UiNumberFormat number;
+                        bool formatValid = format->is_object();
+                        if (formatValid) {
+                            for (auto field = format->begin(); field != format->end(); ++field) {
+                                const auto& entry = field.value();
+                                if (field.key() == "decimals" && entry.is_number_integer() &&
+                                    entry.get<std::int64_t>() >= 0 && entry.get<std::int64_t>() <= 10)
+                                    number.decimals = static_cast<int>(entry.get<std::int64_t>());
+                                else if (field.key() == "grouping" && entry.is_boolean())
+                                    number.grouping = entry.get<bool>();
+                                else if (field.key() == "scale" && entry.is_number() &&
+                                         std::isfinite(entry.get<double>()))
+                                    number.scale = entry.get<double>();
+                                else if ((field.key() == "prefix" || field.key() == "suffix") && entry.is_string() &&
+                                         entry.get_ref<const std::string&>().size() <= 64)
+                                    (field.key() == "prefix" ? number.prefix : number.suffix) = entry.get<std::string>();
+                                else formatValid = false;
+                            }
+                        }
+                        descriptorValid = descriptorValid && formatValid;
+                        if (formatValid) descriptor.format = std::move(number);
+                    }
+                    const auto formatter = object ? fields.find("formatter") : fields.end();
                     if (formatter != binding.value().end()) {
                         descriptorValid =
                             formatter->is_string() &&

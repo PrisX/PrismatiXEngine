@@ -71,10 +71,19 @@
           "type": "object", "maxProperties": 256,
           "propertyNames": {"pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$", "maxLength": 256},
           "additionalProperties": {
-            "type": "object", "additionalProperties": false, "required": ["path"],
+            "type": "object", "additionalProperties": false, "anyOf": [{"required": ["path"], "properties": {"path": {}}}, {"required": ["template"], "properties": {"template": {}}}],
             "properties": {
               "path": {"type": "string", "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$", "maxLength": 512},
-              "formatter": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$", "maxLength": 128}
+              "formatter": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$", "maxLength": 128},
+              "template": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "Text with values: {name} a Story variable, {a.b} a UI data path, {x:,.2} a formatted number. With path, the localised template at path (strings.<key>) wins."},
+              "format": {"type": "object", "additionalProperties": false, "description": "How a bound number shows as text, in the player's language.",
+                "properties": {
+                  "decimals": {"type": "integer", "minimum": 0, "maximum": 10},
+                  "grouping": {"type": "boolean"},
+                  "scale": {"type": "number"},
+                  "prefix": {"type": "string", "maxLength": 64},
+                  "suffix": {"type": "string", "maxLength": 64}
+                }}
             }
           }
         },
