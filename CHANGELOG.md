@@ -161,13 +161,17 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.
-- The startup screen new projects start with (and the Starter's) reveals
-  the logo in time with the startup chime, which it now plays: a line of
-  light draws out, the logo rises from it on the chime's first strike, a
-  faint copy swells on the second, all made with the typed UI animation
-  API a game's own screens use (docs/ui-reference.md, "How the logo splash
-  is made"); the cue times are tested against the sound's measured
-  strikes. Reduced motion shows the logo still with the chime.
+- The startup screen new projects start with (and the Starter's) is a
+  prism of light timed to the startup chime it now plays: a white beam
+  splits at the crossing into the cyan and magenta beams that draw the X
+  stroke by stroke (masked, with a flare and dispersion on the chime's two
+  strikes), the letters resolve outward from it, a light passes, the star
+  ignites with sparks, the logo holds alive and disperses into its two
+  colours. Built only from the typed UI animation API, image regions, tint
+  and three generated light sprites (docs/ui-reference.md, "How the logo
+  splash is made"); the cue times are tested against the sound's measured
+  strikes, and the settled frame is the logo image pixel for pixel, as is
+  the reduced-motion frame.
 - Screens in TSX: title, HUD, save/load, settings, backlog, gallery and
   custom routes, from typed components and typed Player actions (`validate`
   rejects a misspelled action). Nine-slice skins, transitions, hover scaling

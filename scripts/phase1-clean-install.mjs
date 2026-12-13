@@ -420,9 +420,11 @@ await writeFile(join(process.cwd(), "phase1-artifact-launched.json"),
     writable: true, bindable: true, animatable: false});
   // What the starter's startup screen (Content/UI/Splash.tsx) uses: show
   // transitions, centred text, and opacity, scale and offset animations (and
-  // a design-state opacity) on its groups, line and logo images.
-  const animated = ["opacity", "scale", "pivot", "translation"].map((id) =>
-    ({...property(id, id === "opacity" ? "number" : "vec2"), animatable: true}));
+  // a design-state opacity, rotation, tint, clipping and image regions) on
+  // its groups, beams and logo parts.
+  const types = {opacity: "number", scale: "vec2", pivot: "vec2", translation: "vec2", rotation: "number",
+    modulate: "color", clipContent: "boolean"};
+  const animated = Object.entries(types).map(([id, valueType]) => ({...property(id, valueType), animatable: true}));
   const showTransition = [property("showTransitionSeconds", "number"), property("showOffsetX", "number"),
     property("showOffsetY", "number"), property("showTransitionEase", "string"),
     property("showDelaySeconds", "number"), property("showScale", "number")];
@@ -443,7 +445,8 @@ await writeFile(join(process.cwd(), "phase1-artifact-launched.json"),
         property("text", "string")]},
       // What the starter's TSX title writes (packages/cli/templates/minimal).
       {runtimeType: "TextureRect", properties: [property("path", "string"),
-        property("scaleMode", "string"), property("mouseFilter", "string"), ...showTransition, ...animated]},
+        property("scaleMode", "string"), property("mouseFilter", "string"), property("region", "rect"),
+        ...showTransition, ...animated]},
       {runtimeType: "ColorRect", properties: [property("color", "color"),
         property("mouseFilter", "string"), ...animated]},
     ],

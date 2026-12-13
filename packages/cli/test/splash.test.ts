@@ -51,12 +51,14 @@ test("the splash's cues fall on the chime's strikes, measured from the sound its
     `first strike at ${splashCues.chime + hits[0]!} ms, cue at ${splashCues.firstStrike}`);
   assert.ok(Math.abs(splashCues.chime + hits[1]! - splashCues.secondStrike) <= frame,
     `second strike at ${splashCues.chime + hits[1]!} ms, cue at ${splashCues.secondStrike}`);
-  // The screen carries the cues: the line opens and the logo rises on the
-  // first strike, the echo leaves on the second.
+  // The screen carries the cues: the cyan beam and its masks draw the first
+  // stroke on the first strike, the magenta beam and its masks the second
+  // on the second.
   const tsx = splashTsx(1920, 1080);
-  assert.match(tsx, new RegExp(`name="LineOpen"[^]*?delay: ${splashCues.firstStrike}`, "u"));
-  assert.match(tsx, new RegExp(`name="Logo"[^]*?delay: ${splashCues.firstStrike}`, "u"));
-  assert.match(tsx, new RegExp(`name="Echo"[^]*?delay: ${splashCues.secondStrike}`, "u"));
+  for (const [name, cue] of [["BeamCyan", splashCues.firstStrike], ["MaskTopLeft", splashCues.firstStrike],
+    ["MaskBottomRight", splashCues.firstStrike], ["BeamMagenta", splashCues.secondStrike],
+    ["MaskTopRight", splashCues.secondStrike], ["MaskBottomLeft", splashCues.secondStrike]] as const)
+    assert.match(tsx, new RegExp(`name="${name}"[^]*?delay: ${cue}\\b`, "u"), name);
   // It lasts 2.5-4 s and can be skipped soon after it starts.
   assert.ok(splashEntry.minimumDuration >= 2.5 && splashEntry.minimumDuration <= 4);
   assert.ok(splashEntry.skippable && splashEntry.skipAllowedAfter <= 0.5);
@@ -70,10 +72,29 @@ test("a new project's player.splashes entry is the one the splash is timed for",
   assert.deepEqual(JSON.parse(entry[1]!), [splashEntry]);
 });
 
+test("the settled screen is the logo image alone, and what only animates is written unseen", () => {
+  const tsx = splashTsx(1920, 1080);
+  // What only animates is written unseen (reduced motion shows the screen as written).
+  for (const name of ["Bloom", "Flare", "Dispersion", "Sweep", "Sparks", "BeamInLight", "BeamCyan", "BeamMagenta",
+    "Star", "X", "BeamOut"]) {
+    const tag = new RegExp(`<(?:Image|Group) name="${name}"[^>]*>`, "su").exec(tsx)?.[0] ?? "";
+    assert.match(tag, /opacity=\{0\}|style=\{\{opacity: 0\}\}/u, name);
+  }
+  for (const repeated of ["Letter", "Mote", "Disperse"])
+    assert.match(tsx, new RegExp(`name=\\{\`${repeated}[^]*?(?:opacity=\\{0\\}|style=\\{\\{opacity: 0\\}\\})`, "u"), repeated);
+  // The logo is the whole, unmodified image at scale 1; it takes over from the parts at one instant.
+  assert.match(tsx, /name="Logo" path=\{logo\} scaleMode="Fit"/u);
+  assert.match(tsx, new RegExp(`name="Parts"[^]*?delay: ${splashCues.whole}, duration: 16, ease: "step"`, "u"));
+  assert.match(tsx, new RegExp(`name="Logo"[^]*?delay: ${splashCues.whole}, duration: 16, ease: "step"`, "u"));
+  // Everything else has faded by the end of the entrance (the settled frame).
+  for (const end of [...tsx.matchAll(/delay: (\d+), duration: (\d+)/gu)].map(([, delay, duration]) => Number(delay) + Number(duration)))
+    assert.ok(end <= splashCues.enterEnd, `an animation ends at ${end} ms, after the logo settles`);
+});
+
 test("the logo is centred, unscaled in its proportions, at every resolution", () => {
   for (const [width, height] of [[1280, 720], [1920, 1080], [3840, 2160], [1440, 1080], [2560, 1080], [1080, 1920]] as const) {
     const tsx = splashTsx(width, height);
-    const match = /name="Logo" position=\{\[(\d+), (\d+)\]\} size=\{\[(\d+), (\d+)\]\}/u.exec(tsx);
+    const match = /name="Logo"[^>]*?position=\{\[(\d+), (\d+)\]\} size=\{\[(\d+), (\d+)\]\}/u.exec(tsx);
     assert.ok(match !== null, tsx);
     const [x, y, w, h] = match.slice(1).map(Number) as [number, number, number, number];
     assert.ok(Math.abs(x + w / 2 - width / 2) <= 1 && Math.abs(y + h / 2 - height / 2) <= 1, `${width}x${height}`);

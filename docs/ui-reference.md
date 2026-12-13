@@ -748,65 +748,48 @@ at the title: showing the PrismatiX logo is never required.
 
 ### How the logo splash is made
 
-The splash is an ordinary screen built only from what any game's screens
-use, so it doubles as a worked example:
+PrismatiX is a prism: light split into colour. The splash tells that in
+3.6 seconds, built only from what any game's screens use, so it doubles as a
+worked example (`packages/cli/src/splash.ts` writes it for each resolution):
 
 | Time | What happens | How |
 | --- | --- | --- |
-| 0–0.5 s | A thin line of light draws out under where the logo will be | a 2px `ColorRect` with `tween({opacity: 0, scale: [0.02, 1]}, {opacity: 1, scale: [1, 1]})` |
-| 0.5 s | The chime starts (`"audio"`, `"audioDelay": 0.5`); its first strike sounds at once | the `player.splashes` entry |
-| 0.5–1.2 s | On that strike the line spreads and fades, and the logo rises 18px out of it | a `tween` on the line's group with `delay: 500`; one on the logo from `{opacity: 0, offset: [0, 18]}` |
-| 0.62 s | The second strike, 120 ms into the sound: a faint copy of the logo swells away | a second `Image` of the logo, `tween({opacity: 0.35, scale: 1}, {opacity: 0, scale: 1.05}, {delay: 620})` |
-| 0–3 s | The logo drifts 2.5% closer | `tween({scale: 1}, {scale: 1.025}, {duration: 3000, ease: "linear"})` on its group |
-| 3–3.6 s | It fades out | `exit={fadeOut(600)}` on everything but the black backdrop |
+| 0.12–0.5 s | Darkness; a thin beam of white light enters from the left | `light-beam.png` grown with `tween({scale: [0, 1]}, {scale: [1, 1]})` about a left pivot |
+| 0.5 s | First strike of the chime (`"audioDelay": 0.5`): at the crossing the beam splits; the cyan beam draws the first stroke of the X, a white flare flashes | the beam rotated to the stroke (`rotation: 55.2`, `tint`); the stroke is revealed by black masks over the X's quarters sliding out along their diagonals, so it is drawn from the crossing outward, not faded |
+| 0.62 s | Second strike, 120 ms in: the magenta beam draws the second stroke; the X in cyan and in magenta, apart, closes in (dispersion) | the same, with copies of the X region tinted and offset |
+| 0.86–1.4 s | The letters resolve outward from the X, nearest first, starting closer to it (tracking opens up), dim | each letter is a `region` of the logo image with its own delay and `offset` |
+| 1.25–1.7 s | A light passes over the letters, left to right | each letter's `tint` from grey to white, staggered |
+| 1.78 s | The star ignites with a glint and a few sparks | the star's region scales up; two crossed beams; motes flying out (`light-mote.png`) |
+| 2.05 s | The parts give way to the logo image itself | a one-frame `step` swap; the parts draw the same pixels |
+| 2.15–2.95 s | The logo holds, alive: the bloom breathes, motes of dust drift up once, a faint light passes | nested groups, each with one `tween`; nothing loops |
+| 2.95–3.0 s | The logo alone, exactly the image | everything else has reached zero |
+| 3.0–3.6 s | The ending: the logo disperses into its cyan and magenta while the light collapses to the crossing | `exit` tweens on tinted copies and a beam |
 
 The strike times are measured from the WAV's envelope, not guessed: a test
 (`packages/cli/test/splash.test.ts`) finds the rises in its energy and fails
 when a cue drifts more than one frame (17 ms) from the sound. The animation
 and the sound share the screen's clock (`audioDelay` counts from the moment
-the screen appears, as `delay` does). Under reduced motion the Player shows
-the screen as written, so the parts that only animate are written unseen
-(`style={{opacity: 0}}`, `opacity={0}`) and the player sees the logo still
-while the chime plays. On the Web Player the game starts from the page's
-Play button, which unlocks the sound, so the chime plays once and on time.
-The logo artwork is used unmodified; `prismatix create` lays the screen out
-for the project's resolution, centred and at the logo's own proportions.
-To make your own, keep the structure and change the picture, the sound and
-the cue times; the same entries (`audio`, `audioDelay`, `minimumDuration`)
-time any startup screen.
+the screen appears, as `delay` does). The light is three small generated
+sprites (`light-glow.png`, `light-beam.png`, `light-mote.png`, CC0,
+`scripts/generate-splash-light.mjs`) coloured with `tint`; the only colours
+are the logo's cyan and magenta, its lavender and white.
 
-For startup screens and title voices, declare all random candidates in the
-project's `settings` instead of duplicating them in `resourceIncludes`:
+What only animates is written unseen (`opacity={0}`), so under reduced
+motion the Player shows the screen as written: the logo alone, still, while
+the chime plays; that frame and the settled frame are the same pixels. The
+logo artwork is never changed: its parts are regions of the same image. On
+the Web Player the game starts from the page's Play button, which unlocks
+the sound, so the chime plays once and on time. `prismatix create` lays the
+screen out for the project's resolution, centred, at the logo's own
+proportions.
 
-```json
-"settings": {
-  "player.titleVoiceVariants": ["Assets/Voice/title-a.ogg", "Assets/Voice/title-b.ogg"],
-  "player.splashes": [{
-    "scene": "Content/UI/Logo.pxui",
-    "audioVariants": ["Assets/Voice/logo-a.ogg", "Assets/Voice/logo-b.ogg"],
-    "audioDelay": 1,
-    "minimumDuration": 4
-  }]
-}
-```
-
-A splash sound plays `audioDelay` seconds into the startup screen; inside any
-other screen, put `showSound={{path, delay}}` on its root (see
-[typed props](#typed-props)).
-
-The screen's own `animations` play with it: the entry state as it is
-installed, then the state named by `enterAnimation` (default `enter`) as it
-appears and the one named by `exitAnimation` (default `exit`) before it leaves.
-An empty name (`"enterAnimation": ""`) plays nothing there; a name the screen
-has no state for warns (PXBOOT1104/PXBOOT1105).
-
-The splash scene must be listed in `uiEntryPoints`; for a TSX-authored route,
-use its `.tsx` source path in both places and the CLI publishes the compiled
-`.pxui` path. The compiler collects
-*every* candidate for packaging and reports missing media when the project
-resolver is available; the Player chooses one available candidate at runtime.
-`audio` remains available for a single splash sound. The project schema checks
-these known settings, including paths and timing, before a distribution build.
+The splash uses only the basic graphics tier on purpose: a `.pxeffect`
+shader would make every new project require the `gpu-effects` tier (and the
+WASM Preview, which has no custom-effect backend, could not show it), and
+raw particles need a script extension. A game that already uses those can
+add them to its own splash. To make your own, keep the structure and change
+the picture, the sound and the cue times; the same entries (`audio`,
+`audioDelay`, `minimumDuration`) time any startup screen.
 
 ## Game flow
 

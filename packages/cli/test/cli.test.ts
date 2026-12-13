@@ -325,7 +325,7 @@ test("create --empty starts without the sample character, backgrounds or story",
     assert.doesNotMatch(await readFile(join(root, "README.md"), "utf8"), /two characters are AI-generated/u);
     // An empty project still opens with the PrismatiX startup screen.
     assert.deepEqual((await readdir(join(root, "Content/UI/PrismatiX"))).sort(),
-      ["NOTICE.md", "PrismatiXEngine_Logo.png", "logo.wav"]);
+      ["NOTICE.md", "PrismatiXEngine_Logo.png", "light-beam.png", "light-glow.png", "light-mote.png", "logo.wav"]);
     await assert.rejects(stat(join(root, "Characters")));
     assert.doesNotMatch(await readFile(join(root, "Content/UI/Title.tsx"), "utf8"), /Assets\//u);
     const story = await readFile(join(root, "Story/main.pxstory"), "utf8");
@@ -353,9 +353,9 @@ test("create starts with the PrismatiX splash, a short TSX screen the author can
     // The reveal is the typed animation API, not a block of UUIDs.
     const tsx = await readFile(join(root, "Content/UI/Splash.tsx"), "utf8");
     assert.match(tsx, /width=\{1920\}/u);
-    assert.match(tsx, /exit=\{fadeOut\(600/u);
+    assert.match(tsx, /name="Logo"[^]*?exit=\{tween\(\{opacity: 1, scale: 1\}, \{opacity: 0/u);
     assert.doesNotMatch(tsx, /[0-9a-f]{8}-[0-9a-f]{4}-/u);
-    assert.ok(tsx.split("\n").length < 45, tsx);
+    assert.ok(tsx.split("\n").length < 240, tsx);
     // The engine's own logo and chime, byte for byte, on a black backdrop.
     assert.deepEqual(await readFile(join(root, "Content/UI/PrismatiX/PrismatiXEngine_Logo.png")),
       await readFile("../../Resources/Branding/PrismatiXEngine_Logo.png"));
@@ -2683,6 +2683,7 @@ test("distribution.transcode stores smaller media under the same paths and cache
     assert.deepEqual(call!.jobs.map((path) => path.slice(root.length + 1)).sort(), [
       "Assets/Characters/koharu/normal.png", "Assets/Characters/shirone/normal.png",
       "Assets/extra/broken.png", "Assets/extra/grow.png", "Assets/theme.ogg", ...logo,
+      "Content/UI/PrismatiX/light-beam.png", "Content/UI/PrismatiX/light-glow.png", "Content/UI/PrismatiX/light-mote.png",
       "Content/UI/PrismatiX/logo.wav"]);
     const stored = await readFile(join(artifact, "Assets", "Characters", "shirone", "normal.png"));
     assert.deepEqual(stored, Buffer.concat([Buffer.from("WEBP"), original.subarray(0, 8)]),
@@ -2694,10 +2695,13 @@ test("distribution.transcode stores smaller media under the same paths and cache
     const summary = first.stderr.split("\n").map((line) => {
       try { return JSON.parse(line) as Record<string, unknown>; } catch { return {}; }
     }).find((event) => event.code === "PXCLI1230");
-    assert.deepEqual(summary?.images, {files: 5, inputBytes: original.length +
+    // The startup screen's light sprites are pictures too.
+    const light = ["light-beam.png", "light-glow.png", "light-mote.png"].map((name) => join(root, "Content/UI/PrismatiX", name));
+    assert.deepEqual(summary?.images, {files: 8, inputBytes: original.length +
       (await stat(join(root, "Assets", "Characters", "koharu", "normal.png"))).size + 5 + 4096 +
-      (await stat(join(root, logo[0]!))).size,
-    outputBytes: 12 * 3 + 5 + 4096});
+      (await stat(join(root, logo[0]!))).size +
+      (await Promise.all(light.map(async (path) => (await stat(path)).size))).reduce((sum, size) => sum + size, 0),
+    outputBytes: 12 * 6 + 5 + 4096});
 
     // Unchanged media comes from the cache, and the artifact is kept as is;
     // only the failed file is tried again.
