@@ -646,9 +646,10 @@ Use it when the game gets another language: translators work on a CSV or XLIFF f
 
 ```text
 prismatix l10n add <locale>
-prismatix l10n export [--locale <locale>] [--format csv|xliff|xliff2] [--output <file>]
-prismatix l10n import <file> [--locale <locale>] [--check]
+prismatix l10n export [--locale <locale>] [--format csv|xliff|xliff2] [--output <file>] [--no-record]
+prismatix l10n import <file> [--locale <locale>] [--check] [--clear-empty]
 prismatix l10n status [--locale <locale>] [--json]
+prismatix l10n units [--locale <locale>] [--only <which>]
 ```
 
 ```text
@@ -660,7 +661,10 @@ protected codes in XLIFF; a CSV shows them as written. --format xliff is XLIFF 1
 Crowdin, Weblate), xliff2 is XLIFF 2.0. import checks each line (its ID, every placeholder and condition
 kept, no new tag, tags closed in order, the character limit) and stores the good ones in
 Content/Localization/<locale>.json; a line whose ID changed is found by its text. The game shows a line
-without a translation in the source language.
+without a translation in the source language. An empty translation leaves a line as it is; with
+--clear-empty it removes the line's translation. units prints every unit with its source, translation
+and state as JSON and writes nothing; export --no-record writes the file without marking it as the
+last export (for editors).
 ```
 
 | Subcommand | What it does |
@@ -669,6 +673,7 @@ without a translation in the source language.
 | `export` | Write the lines for translators |
 | `import <file>` | Check and store a translated file |
 | `status` | Count translated, stale and missing lines |
+| `units` | Print every unit with its translation and state as JSON; writes nothing |
 
 | Option | Description |
 | --- | --- |
@@ -676,8 +681,10 @@ without a translation in the source language.
 | `--locale <locale>` | The language (default: the only one besides the source) |
 | `--format <format>` | export: csv, xliff (1.2) or xliff2 (default from --output, else csv) (csv\|xliff\|xliff2) |
 | `-o, --output <file>` | export: the file to write (default translations/<locale>.csv) |
-| `--only <which>` | export: every line (default), the untranslated and stale ones, or those and the changed ones (all\|missing\|changed) |
+| `--only <which>` | export, units: every line (default), the untranslated and stale ones, or those and the changed ones (all\|missing\|changed) |
 | `--check` | import: check the file and write nothing |
+| `--clear-empty` | import: an empty translation removes the line's translation |
+| `--no-record` | export: do not mark this as the last export (changed-since marks stay) |
 | `--fail-under <percent>` | status: exit 1 when a language is less translated |
 
 ```bash

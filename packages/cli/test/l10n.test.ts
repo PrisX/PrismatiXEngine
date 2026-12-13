@@ -179,6 +179,50 @@ test("import checks every line: placeholders, conditions, tags, IDs, limits; goo
     "a rejected line keeps its translation");
 });
 
+test("an editor reads the units without a side effect, problems name their line, and a translation can be cleared", async () => {
+  const recordPath = join(project, "Content/Localization/ja.l10n.json");
+  const recordBefore = await readFile(recordPath, "utf8").catch(() => "");
+  const units = run(["l10n", "units", "--locale", "ja", "--project", project]);
+  assert.equal(units.status, 0, units.stderr);
+  const listed = units.output?.units as {id: string; source: string; state: string; translation?: string}[];
+  assert.equal(listed.length, 8);
+  const start = listed.find((unit) => unit.id === "menu.start")!;
+  assert.deepEqual([start.source, start.state, start.translation], ["Start", "translated", "はじめる"]);
+  const csvPath = join(root, "ja-editor.csv");
+  const exported = run(["l10n", "export", "--locale", "ja", "--output", csvPath, "--no-record", "--project", project]);
+  assert.equal(exported.output?.recorded, false);
+  assert.equal(await readFile(recordPath, "utf8").catch(() => ""), recordBefore, "units and export --no-record keep the record");
+  // A problem's JSON names the line it is about.
+  const rows = csvRows(await readFile(csvPath, "utf8"));
+  const column = (name: string): number => rows[0]!.indexOf(name);
+  const hello = rows.find((row) => row[column("source")]!.startsWith("Hello"))!;
+  hello[column("target")] = "{name}さん";
+  const startRow = rows.find((row) => row[column("id")] === "menu.start")!;
+  startRow[column("target")] = "";
+  await writeFile(csvPath, csvText(rows), "utf8");
+  const checked = run(["l10n", "import", csvPath, "--check", "--project", project]);
+  const lost = checked.diagnostics.find((item) => item.code === "PXL10N1102") as {id?: string} | undefined;
+  assert.equal(lost?.id, hello[column("id")], "the diagnostic carries the line ID");
+  assert.ok((checked.output?.problems as {id?: string; code: string}[]).some((problem) =>
+    problem.id === hello[column("id")] && problem.code === "PXL10N1102"));
+  // Without --clear-empty an empty cell leaves the translation; with it the translation goes.
+  hello[column("target")] = "";
+  await writeFile(csvPath, csvText(rows), "utf8");
+  assert.equal(run(["l10n", "import", csvPath, "--project", project]).output?.cleared, 0);
+  const strings = async () => (JSON.parse(await readFile(join(project, "Content/Localization/ja.json"), "utf8")) as
+    {strings: Record<string, string>}).strings;
+  assert.equal((await strings())["menu.start"], "はじめる");
+  const cleared = run(["l10n", "import", csvPath, "--clear-empty", "--project", project]);
+  assert.equal(cleared.status, 0, cleared.stderr);
+  assert.ok((cleared.output?.cleared as number) >= 1);
+  assert.equal((await strings())["menu.start"], undefined, "the line shows the source again");
+  // Put it back for the tests after this one.
+  startRow[column("target")] = "はじめる";
+  hello[column("target")] = "{name}さん、{gold * 2}枚です。[w]本当に[b]太字[/b]。";
+  await writeFile(csvPath, csvText(rows), "utf8");
+  assert.equal(run(["l10n", "import", csvPath, "--project", project]).status, 0);
+});
+
 test("a source line edited after translation is stale: its old text is kept, export and XLIFF say so", async () => {
   await write(join(project, "Story/main.pxstory"),
     (await readFile(join(project, "Story/main.pxstory"), "utf8")).replace("- Go left", "- Go left quietly"));

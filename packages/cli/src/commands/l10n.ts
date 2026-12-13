@@ -118,19 +118,52 @@ async function exportCommand(options: Options): Promise<number> {
   await mkdir(dirname(output), {recursive: true});
   await writeFile(output, text, "utf8");
   // What the translator got: the next export marks what changed since.
-  const record: TranslationRecord = {...files.record,
-    lastExport: {at: new Date().toISOString(), sources: Object.fromEntries(project.units.map((unit) =>
-      [unit.id, unit.sourceHash]))}};
-  await writeJson(projectFile(project.root, translationRecordPath(locale)), record);
+  // --no-record leaves that record alone (an editor exporting for itself).
+  const recorded = !options.flags.has("no-record");
+  if (recorded) {
+    const record: TranslationRecord = {...files.record,
+      lastExport: {at: new Date().toISOString(), sources: Object.fromEntries(project.units.map((unit) =>
+        [unit.id, unit.sourceHash]))}};
+    await writeJson(projectFile(project.root, translationRecordPath(locale)), record);
+  }
   const warning = stableIdWarning(project);
   if (warning !== undefined) printDiagnostics([warning]);
   const count = (state: string) => entries.filter((entry) => entry.state === state).length;
-  const result = {exported: output, locale, sourceLocale: project.defaultLocale, format, units: entries.length,
+  const result = {exported: output, recorded, locale, sourceLocale: project.defaultLocale, format, units: entries.length,
     translated: count("translated"), stale: count("stale"), missing: count("missing"),
     changedSinceLastExport: entries.filter((entry) => entry.changedSinceExport).length};
   if (machineOutput()) writeStdout(`${JSON.stringify(result)}\n`);
   else writeStdout(`Wrote ${entries.length} line(s) for ${locale} to ${output}: ${result.missing} to translate, ` +
     `${result.stale} to review, ${result.translated} done\n`);
+  return 0;
+}
+
+/**
+ * `l10n units`: every unit of a language with its source, translation and
+ * state, as JSON on stdout. Reads only: no file is written, and the record
+ * of the last export is left as it is (for an editor's translation view).
+ */
+async function unitsCommand(options: Options): Promise<number> {
+  const project = await loadLocalizationProject(options.values.get("project"));
+  const locale = targetLocale(project, options.values.get("locale"));
+  const files = await readLocaleFiles(project, locale);
+  const entries = localeUnits(project.units, files).filter(changedFilter(options.values.get("only")));
+  const units = entries.map((entry) => ({
+    id: entry.unit.id, kind: entry.unit.kind, file: entry.unit.file, line: entry.unit.line,
+    ...(entry.unit.speaker === undefined ? {} : {speaker: entry.unit.speaker}),
+    ...(entry.unit.group === undefined ? {} : {group: entry.unit.group}),
+    source: joinStoryText(entry.unit.pieces, "display"),
+    ...(entry.unit.before === undefined ? {} : {before: entry.unit.before}),
+    ...(entry.unit.after === undefined ? {} : {after: entry.unit.after}),
+    ...(entry.unit.maxCharacters === undefined ? {} : {maxCharacters: entry.unit.maxCharacters}),
+    state: entry.state, ...(entry.translation === undefined ? {} : {translation: entry.translation}),
+    ...(entry.previousSource === undefined ? {} : {previousSource: entry.previousSource}),
+    changedSinceExport: entry.changedSinceExport,
+    ...(entry.movedFrom === undefined ? {} : {movedFrom: entry.movedFrom}),
+  }));
+  const warning = stableIdWarning(project);
+  if (warning !== undefined) printDiagnostics([warning]);
+  writeStdout(`${JSON.stringify({locale, sourceLocale: project.defaultLocale, provisionalIds: project.provisionalIds, units})}\n`);
   return 0;
 }
 
@@ -179,6 +212,8 @@ async function importCommand(options: Options): Promise<number> {
   let empty = 0;
   let moved = 0;
   let rejected = 0;
+  let cleared = 0;
+  const clearEmpty = options.flags.has("clear-empty");
   const at = (entry: TranslationEntry): string => `${entry.id}${entry.file === undefined ? "" : ` (${entry.file}${
     entry.line === undefined ? "" : `:${entry.line}`})`}`;
   for (const entry of read.entries) {
@@ -211,7 +246,13 @@ async function importCommand(options: Options): Promise<number> {
     }
     seen.add(unit.id);
     if (entry.target.trim() === "") {
-      empty += 1;
+      // An empty translation leaves the line as it is, unless --clear-empty
+      // asks to remove its translation (the game then shows the source).
+      if (clearEmpty && (strings[unit.id] !== undefined || recordUnits[unit.id] !== undefined)) {
+        delete strings[unit.id];
+        delete recordUnits[unit.id];
+        cleared += 1;
+      } else empty += 1;
       continue;
     }
     const compiled = compileTranslation(unit, entry.target);
@@ -259,7 +300,7 @@ async function importCommand(options: Options): Promise<number> {
     }
   const check = options.flags.has("check");
   const written: string[] = [];
-  if (!check && (imported > 0 || moved > 0)) {
+  if (!check && (imported > 0 || moved > 0 || cleared > 0)) {
     const document = {format: "PrismatiXLocale", schemaRevision: 1, locale, ...files.document, strings};
     await writeJson(projectFile(project.root, localeDocumentPath(locale)), document);
     written.push(localeDocumentPath(locale));
@@ -267,10 +308,13 @@ async function importCommand(options: Options): Promise<number> {
       {...files.record, units: recordUnits} satisfies TranslationRecord);
     written.push(translationRecordPath(locale));
   }
-  printDiagnostics(problems.map(({id: _id, ...item}) => item));
+  // Each problem keeps the line ID it is about (\`id\`), in the JSON too.
+  printDiagnostics(problems);
   const errors = problems.filter((problem) => problem.severity === "error").length;
-  const result = {imported: check ? 0 : imported, ...(check ? {valid: imported} : {}), unchanged, empty, moved,
-    rejected, errors, warnings: problems.length - errors, locale, file, written};
+  const result = {imported: check ? 0 : imported, ...(check ? {valid: imported} : {}), unchanged, empty,
+    cleared: check ? 0 : cleared, moved, rejected, errors, warnings: problems.length - errors, locale, file, written,
+    problems: problems.map((problem) => ({id: problem.id, severity: problem.severity, code: problem.code,
+      message: problem.message}))};
   if (machineOutput()) writeStdout(`${JSON.stringify(result)}\n`);
   else writeStdout(`${check ? "Checked" : "Imported"} ${imported} line(s) into ${locale}` +
     `${moved > 0 ? `, ${moved} moved` : ""}${rejected > 0 ? `, ${rejected} rejected (see above)` : ""}` +
@@ -323,6 +367,7 @@ export async function l10nCommand(options: Options): Promise<number> {
       case "export": return await exportCommand(options);
       case "import": return await importCommand(options);
       case "status": return await statusCommand(options);
+      case "units": return await unitsCommand(options);
       default:
         printDiagnostics([diagnostic("PXCLI0001", `Unknown l10n subcommand ${subcommand ?? ""}`)]);
         return 2;

@@ -90,7 +90,9 @@ what to do:
 | `PXCLI1709` | translated from an older version of the line | warning, imported and marked stale |
 
 Good lines are stored even when others are rejected; the command then exits
-with 1. `--check` reports without writing. Translations go to
+with 1. `--check` reports without writing. An empty cell leaves a line's
+translation as it is; `--clear-empty` removes it instead, so the line shows
+the source again. Translations go to
 `Content/Localization/ja.json` under each line's ID, as the Player reads
 them (`{gold * 2}` becomes the line's own `{=0}`, `[if gold > 2]` its
 `[if=0]`). `Content/Localization/ja.l10n.json` records, per line, the source
@@ -239,11 +241,18 @@ details}`).
 - `l10n status`: `{sourceLocale, units, provisionalIds, locales: [{locale,
   total, translated, stale, missing, orphaned, files: [{file, total,
   translated, stale, missing}]}]}`
-- `l10n export`: `{exported, locale, sourceLocale, format, units,
-  translated, stale, missing, changedSinceLastExport}`
-- `l10n import`: `{imported, unchanged, empty, moved, rejected, errors,
-  warnings, locale, file, written}` (`valid` instead of `imported` with
-  `--check`)
+- `l10n units`: every unit as an editor shows it, read only (nothing is
+  written, the last-export record included): `{locale, sourceLocale,
+  provisionalIds, units: [{id, kind, file, line, speaker?, group?, source,
+  before?, after?, maxCharacters?, state, translation?, previousSource?,
+  changedSinceExport, movedFrom?}]}`; `--only missing|changed` as for export
+- `l10n export`: `{exported, recorded, locale, sourceLocale, format, units,
+  translated, stale, missing, changedSinceLastExport}`; `--no-record` writes
+  the file without marking it as the last export (`recorded: false`)
+- `l10n import`: `{imported, unchanged, empty, cleared, moved, rejected,
+  errors, warnings, locale, file, written, problems: [{id, severity, code,
+  message}]}` (`valid` instead of `imported` with `--check`); each problem's
+  diagnostic on stderr carries the line's `id` too
 - `l10n add`: `{added, sourceLocale, written}`
 - `voice script`: `{script, format, locale, lines, recorded, characters}`
 - `voice check`: `{sourceLocale, sets: [{locale, folder, fallback, lines,

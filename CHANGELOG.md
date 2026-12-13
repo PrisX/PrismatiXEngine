@@ -365,6 +365,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Command line and authoring loop
 
+- `l10n units` lists every translation unit with its state as JSON and
+  writes nothing; `l10n export --no-record` leaves the last-export record
+  alone; `l10n import` problems carry their line `id` (in the diagnostic
+  and in the result's `problems`), and `--clear-empty` lets an empty cell
+  remove a translation.
 - `create` (pnpm or npm, `--template minimal|adv`, `--empty`,
   `--placeholder-art`), `dev` (live Preview; keeps its place on text-only
   edits), `validate`, `build`, `run`, `pack`, `release`, `test`, `format`,
