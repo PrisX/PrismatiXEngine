@@ -23,6 +23,8 @@ function slot(id: string, value: Slot): UiAction {
 
 export const actions = {
   game: {start: action("game.start"), continue: action("game.continue")},
+  /** Starts the game at a scene (`"chapter2"`), a label, or `"scene:label"`: a title menu's chapter select. */
+  story: {start: (target: string) => action("story.start", {argument: target})},
   app: {quit: action("app.quit")},
   /**
    * Saves the Player's recent logs (and a crash report) in a text file the

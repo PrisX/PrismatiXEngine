@@ -997,6 +997,12 @@ PlayerApp::ActionHandlers() {
             if (found == entries.end()) app.m_viewingCG = action.argument;
             else if (app.m_profile.CGUnlocked(found->id)) app.m_viewingCG = found->image;
         });
+        on("story.start", [](PlayerApp& app, A action) {
+            if (action.argument.empty()) return;
+            app.m_pendingStoryEntry = action.argument;
+            app.CloseAllModals();
+            app.StartGame();
+        });
         on("replay.launch", [](PlayerApp& app, A action) {
             if (action.argument.empty()) return;
             app.m_pendingStoryEntry = action.argument;

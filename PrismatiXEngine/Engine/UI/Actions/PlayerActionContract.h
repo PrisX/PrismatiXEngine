@@ -183,6 +183,8 @@ inline constexpr PlayerActionSpec kPlayerActions[] = {
     // Gallery, replay and flowchart
     detail::With("cg.view", "resource", detail::Text, "Gallery"),
     detail::With("replay.launch", "argument", detail::Text, "Replay"),
+    // Starts the game at a scene, a label or scene:label (a title menu's chapters).
+    detail::With("story.start", "argument", detail::Text, "Game"),
     detail::With("replay.page", "argument", detail::Text, "Replay"),
     // JSON object {"entry", "heading", "details"}
     detail::With("flowchart.select", "argument", detail::Text, "Flowchart"),

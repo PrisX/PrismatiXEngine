@@ -801,7 +801,9 @@ How the stock Player moves between screens, and what decides each step:
 2. **Title**: the route `entry.ui` names (`title` unless the project says
    otherwise). Its buttons decide what comes next.
 3. **Buttons**: `game.start` starts the Story at its entry scene (the story
-   index's `entryScene`); `replay.launch` starts it at a named scene;
+   index's `entryScene`); `story.start` (`actions.story.start("chapter2")`,
+   or `"chapter2:night"` for a label in it) starts it at any scene or label
+   of a multi-scene project, as `replay.launch` does for replay screens;
    `game.continue` loads the newest save, or opens `load` when there is none;
    `<route>.open` and `screen.open` open a screen over the current one;
    `overlay.close` returns to the screen underneath; `title.open` returns to

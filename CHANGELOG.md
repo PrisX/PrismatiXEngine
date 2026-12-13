@@ -144,6 +144,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 ### UI and screens
 
 - `vars.<name>.empty` (Bool) for lists, tables and text variables.
+- `story.start` (`actions.story.start("scene")` or `"scene:label"`) starts
+  the game at any scene or label; it and `replay.launch` now find a
+  multi-scene project's scenes and labels by the names the compiler gives
+  them instead of failing with "story entry label does not exist".
 - UI binding paths and `player.uiData` keys take names in any language,
   so a screen binds `vars.學力.text` for a variable named 學力.
 - Export logs: the stock settings' **Export logs** (`logs.export`) saves

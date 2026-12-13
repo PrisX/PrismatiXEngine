@@ -1,5 +1,6 @@
 #include "Applications/Player/PlayerAppInternal.h"
 
+#include "Engine/VN/Runtime/StoryLabels.h"
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Support/Logger.h"
 #include "Engine/Support/Utf8Path.h"
@@ -244,11 +245,10 @@ bool PlayerApp::CommitStartGame() {
     }
     if (!m_pendingStoryEntry.empty()) {
         std::string entry = std::exchange(m_pendingStoryEntry, {});
-        // A Story project keeps each scene's `*top` label as `<scene>:top`;
-        // let authors and the replay screens name a scene by its id.
-        if (m_session->VM().CurrentProgram().LabelIndex(entry) < 0 &&
-            m_session->VM().CurrentProgram().LabelIndex(entry + ":top") >= 0)
-            entry += ":top";
+        // A scene by its id, a label, or scene:label, as the compiler names
+        // them (pxscene.entry/label.<hash>) or as written.
+        if (const auto resolved = vn::ResolveStoryLabel(m_session->VM().CurrentProgram(), entry))
+            entry = *resolved;
         if (m_session->VM().CurrentProgram().LabelIndex(entry) >= 0) {
             m_session->Stage().ClearAll();
             m_session->Dialogue().Clear();
