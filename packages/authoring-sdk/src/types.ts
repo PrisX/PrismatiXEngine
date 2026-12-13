@@ -235,6 +235,23 @@ export interface ExtensionCommand {
   readonly preview?: "run" | "skip" | {readonly mode: "run" | "skip"; readonly effect?: string; readonly result?: JsonValue};
 }
 
+/**
+ * A project file an extension reads (`ctx.assets`), declared so tools can
+ * show, edit and create it: its JSON Schema and the document to write when
+ * it is missing (`prismatix extension data --init`).
+ */
+export interface ExtensionDataFile {
+  readonly path: string;
+  readonly displayName?: string;
+  readonly description?: string;
+  readonly labels?: Readonly<Record<string, string>>;
+  readonly descriptions?: Readonly<Record<string, string>>;
+  readonly schema?: JsonValue;
+  readonly default: JsonValue;
+  /** The folder the game ships for the extension to read it (a resourceIncludes entry). */
+  readonly include?: string;
+}
+
 /** A parameter of a text tag: a number written on the tag (`[bounce height=8]`). */
 export interface ExtensionTextTagParameter {
   readonly name: string;
@@ -324,6 +341,7 @@ export interface ExtensionManifest {
    * the payload) and hears from them (`consumes`); validate warns when a
    * consumed event has no provider in the project (PXBUILD1144).
    */
+  readonly data?: readonly ExtensionDataFile[];
   readonly events?: {
     readonly provides?: readonly {readonly name: string; readonly description?: string; readonly payload?: JsonValue}[];
     readonly consumes?: readonly {readonly name: string; readonly optional?: boolean}[];

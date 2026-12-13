@@ -331,6 +331,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   evaluated natively in the message window and every `RichTextLabel` on
   every Player; reduced motion draws the text plain. The engine's own tags
   are declared the same way.
+- An extension declares the data files it reads (`data`: path, JSON
+  Schema, default document, folder to ship); `validate` warns when one is
+  missing (`PXBUILD1145`), `prismatix extension data [--init]` lists them
+  and writes missing ones from their default, and the phone and TIPS packs
+  declare theirs.
 - An extension command declares what a Preview does at it (`preview`:
   `"run"`, `"skip"`, or `{mode, effect, result}` with the effect it does
   not show and a stand-in for `-> name`). Without it the Preview passes a

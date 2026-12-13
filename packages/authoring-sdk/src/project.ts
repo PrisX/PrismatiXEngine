@@ -1788,6 +1788,16 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
         ...saveMigrationDocuments.values()],
       scripted}));
   }
+  // A data file an extension declares (`data`) that the project lacks: the
+  // extension would find nothing; tools can write its default.
+  if (input.resourceExists !== undefined)
+    for (const [manifestPath, extension] of extensionDocuments)
+      for (const file of (extension as {data?: readonly {path: string}[]}).data ?? [])
+        if (!input.resourceExists(file.path))
+          diagnostics.push({severity: "warning", code: "PXBUILD1145",
+            message: `${file.path} is missing: ${(extension as {id?: string}).id ?? manifestPath} reads it`,
+            path: manifestPath,
+            hint: "Run prismatix extension data --init to write its default, then fill it in"});
   if (input.resourceExists !== undefined) {
     let locationsBySource: Map<string, LocatedResourceReference[]> | undefined;
     const sourceSpans = new Map<string, ReturnType<typeof jsonPointerSpans>>();

@@ -2324,6 +2324,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "maxItems": 0,
               "type": "array"
             },
+            "data": false,
             "events": false,
             "modules": false,
             "native": false,
@@ -2549,6 +2550,62 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           "type": "object"
         },
         "maxItems": 10000,
+        "type": "array"
+      },
+      "data": {
+        "description": "Project files the extension reads (ctx.assets), so tools can show, edit and create them: the path, a JSON Schema of the document and the document a tool writes when the file is missing.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue",
+              "description": "What a tool writes when the file is missing: a valid, minimal document."
+            },
+            "description": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "descriptions": {
+              "$ref": "#/$defs/localizedText"
+            },
+            "displayName": {
+              "maxLength": 512,
+              "type": "string"
+            },
+            "include": {
+              "allOf": [
+                {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                }
+              ],
+              "description": "The folder the game must ship (a resourceIncludes entry) for the extension to read the file."
+            },
+            "labels": {
+              "$ref": "#/$defs/localizedText"
+            },
+            "path": {
+              "allOf": [
+                {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                },
+                {
+                  "pattern": "\\.json$",
+                  "type": "string"
+                }
+              ]
+            },
+            "schema": {
+              "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue",
+              "description": "A JSON Schema (draft 2020-12) of the document, for editors."
+            }
+          },
+          "required": [
+            "path",
+            "default"
+          ],
+          "type": "object"
+        },
+        "maxItems": 32,
         "type": "array"
       },
       "entry": {

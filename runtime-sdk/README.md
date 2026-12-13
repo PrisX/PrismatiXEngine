@@ -187,6 +187,8 @@ The facade deliberately wraps the existing host instead of defining a second scr
 
 A parameter with `"editorHint": "target"` names a Story label (checked when the Story is built).
 
+A project file the extension reads with `ctx.assets` is declared in the manifest's `data`, so editors can show, edit and create it: `{"path": "Content/Phone/phone.json", "include": "Content/Phone", "displayName": "...", "schema": {JSON Schema}, "default": {a minimal valid document}}`. `validate` warns when it is missing (`PXBUILD1145`); `prismatix extension data --init` writes each missing file from its `default` and adds `include` to `resourceIncludes`, never overwriting a file.
+
 ### What is saved, journaled and replayed
 
 - A command's or Action's engine calls (`ctx.variables.set`, `ctx.audio.play`, `ctx.random`, ...) are journaled while its handler runs: a load or rollback replays the handler to where it waited and the journal answers its calls, so nothing happens twice. A value a wait resolved with (`ctx.ui.prompt`, `ctx.input.waitFor`) is journaled too.

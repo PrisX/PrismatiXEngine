@@ -150,5 +150,8 @@
       "parameters": [{"name": "delta", "type": "integer", "required": true}]
     }
   ],
-  "ui": {"routes": {"tips": "ui/Tips.tsx"}}
+  "ui": {"routes": {"tips": "ui/Tips.tsx"}},
+  "data": [
+    {"path": "Content/Tips/tips.json", "include": "Content/Tips", "displayName": "TIPS and profiles", "labels": {"zh-TW": "TIPS 與角色檔案", "zh-CN": "TIPS 与角色档案", "ja": "TIPS とプロフィール", "en": "TIPS and profiles"}, "description": "The glossary's categories and entries, and the character profiles with their facts.", "schema": {"type": "object", "required": ["format", "categories"], "properties": {"format": {"const": "PrismatiXTips"}, "categories": {"type": "array", "items": {"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"$ref": "#/$defs/localized"}}}}, "entries": {"type": "array", "items": {"type": "object", "required": ["id", "category", "title", "text"], "properties": {"id": {"type": "string"}, "category": {"type": "string"}, "title": {"$ref": "#/$defs/localized"}, "text": {"$ref": "#/$defs/localized"}, "picture": {"type": "string", "description": "Beside tips.json, or a project path (Assets/...)"}}}}, "profiles": {"type": "array", "items": {"type": "object", "required": ["id", "name", "facts"], "properties": {"id": {"type": "string"}, "name": {"$ref": "#/$defs/localized"}, "category": {"type": "string"}, "portrait": {"type": "string"}, "caption": {"$ref": "#/$defs/localized"}, "facts": {"type": "array", "items": {"type": "object", "required": ["id", "label", "text"], "properties": {"id": {"type": "string"}, "label": {"$ref": "#/$defs/localized"}, "text": {"$ref": "#/$defs/localized"}, "open": {"type": "boolean"}}}}}}}}, "$defs": {"localized": {"oneOf": [{"type": "string"}, {"type": "object", "additionalProperties": {"type": "string"}}]}}}, "default": {"format": "PrismatiXTips", "categories": [], "entries": [], "profiles": []}}
+  ]
 }

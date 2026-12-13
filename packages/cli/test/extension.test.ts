@@ -279,6 +279,35 @@ function runtimeManifestSource(root: string): unknown {
   return JSON.parse(readFileSync(join(root, "Content/Extensions/fx-kit/fx-kit.pxextension"), "utf8")) as unknown;
 }
 
+test("a declared data file is reported missing, and extension data --init writes its default once", async () => {
+  const root = await project();
+  try {
+    await createExtension(root, "talk", {commands: ["greet"]});
+    const manifestPath = join(root, "Content/Extensions/talk/talk.pxextension");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+    await writeFile(manifestPath, JSON.stringify({...manifest, data: [{path: "Content/Talk/talk.json", include: "Content/Talk",
+      displayName: "Who talks", schema: {type: "object", required: ["format"]}, default: {format: "Talk", people: []}}]}, null, 2));
+    const validated = records(run(["validate", root]).stderr);
+    assert.ok(validated.some((item) => item.code === "PXBUILD1145" && String(item.message).includes("Content/Talk/talk.json")),
+      JSON.stringify(validated));
+    const listed = records(run(["extension", "data", "--project", root]).stdout)[0] as
+      {files: {path: string; exists: boolean; included: boolean; schema: boolean}[]};
+    assert.deepEqual(listed.files.map((file) => [file.path, file.exists, file.included, file.schema]),
+      [["Content/Talk/talk.json", false, false, true]]);
+    const init = records(run(["extension", "data", "--init", "--project", root]).stdout)[0] as
+      {created: string[]; updated: string[]};
+    assert.deepEqual([init.created, init.updated], [["Content/Talk/talk.json"], ["prismatix.json"]]);
+    assert.deepEqual(JSON.parse(await readFile(join(root, "Content/Talk/talk.json"), "utf8")), {format: "Talk", people: []});
+    assert.deepEqual((JSON.parse(await readFile(join(root, "prismatix.json"), "utf8")) as {resourceIncludes: string[]})
+      .resourceIncludes, ["Content/Talk"]);
+    await writeFile(join(root, "Content/Talk/talk.json"), "{\"format\": \"Talk\", \"people\": [\"Aoi\"]}\n");
+    const again = records(run(["extension", "data", "--init", "--project", root]).stdout)[0] as {created: string[]};
+    assert.deepEqual(again.created, [], "an existing file is never overwritten");
+    assert.match(await readFile(join(root, "Content/Talk/talk.json"), "utf8"), /Aoi/u);
+    assert.ok(!records(run(["validate", root]).stderr).some((item) => item.code === "PXBUILD1145"));
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
 test("a build rewrites stale manifest types; a check only warns about them", async () => {
   const root = await project();
   try {

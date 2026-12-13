@@ -293,6 +293,61 @@ export async function projectExtensions(root: string): Promise<LocatedExtension[
   return located;
 }
 
+export interface ExtensionDataStatus {
+  readonly extension: string;
+  readonly manifest: string;
+  readonly path: string;
+  readonly exists: boolean;
+  readonly displayName?: string;
+  readonly description?: string;
+  readonly include?: string;
+  readonly included: boolean;
+  readonly schema: boolean;
+}
+
+/**
+ * The data files the project's extensions declare (`data`): whether each
+ * exists, and with `init` writes the missing ones from their defaults and
+ * adds the folders they need to resourceIncludes. Never overwrites a file.
+ */
+export async function extensionData(root: string, reference: string | undefined, init: boolean):
+  Promise<{files: ExtensionDataStatus[]; created: string[]; updated: string[]}> {
+  const extensions = reference === undefined ? await projectExtensions(root) : [await findExtension(root, reference)];
+  const manifestName = await projectManifest(root);
+  const project = await readObject(join(root, manifestName));
+  const includes = Array.isArray(project.resourceIncludes) ? [...project.resourceIncludes as string[]] : [];
+  const files: ExtensionDataStatus[] = [];
+  const created: string[] = [];
+  let includesChanged = false;
+  for (const {manifestPath, manifest} of extensions)
+    for (const file of manifest.data ?? []) {
+      if (!safeFolder(file.path)) throw new Error(`${manifestPath}: data path ${file.path} is not a project path`);
+      const target = join(root, ...file.path.split("/"));
+      let exists = existsSync(target);
+      if (init && !exists) {
+        await mkdir(join(target, ".."), {recursive: true});
+        await writeFile(target, `${JSON.stringify(file.default, null, 2)}\n`, "utf8");
+        created.push(file.path);
+        exists = true;
+      }
+      let included = file.include === undefined || includes.includes(file.include);
+      if (init && !included && file.include !== undefined && safeFolder(file.include)) {
+        includes.push(file.include);
+        includesChanged = included = true;
+      }
+      files.push({extension: manifest.id, manifest: manifestPath, path: file.path, exists,
+        ...(file.displayName === undefined ? {} : {displayName: file.displayName}),
+        ...(file.description === undefined ? {} : {description: file.description}),
+        ...(file.include === undefined ? {} : {include: file.include}), included, schema: file.schema !== undefined});
+    }
+  const updated: string[] = [];
+  if (includesChanged) {
+    await writeFile(join(root, manifestName), `${JSON.stringify({...project, resourceIncludes: includes}, null, 2)}\n`, "utf8");
+    updated.push(manifestName);
+  }
+  return {files, created, updated};
+}
+
 export async function findExtension(root: string, reference: string): Promise<LocatedExtension> {
   const all = await projectExtensions(root);
   const found = all.find((item) => item.manifestPath === reference || item.manifest.id === reference);
@@ -570,6 +625,15 @@ export async function extensionCommand(root: string, options: CommandOptions, js
       ? `Up to date: ${result.extensions.join(", ") || "no Studio side with a TypeScript source"}\n`
       : `${result.updated.map((path) => `Built ${path}`).join("\n")}\n`;
   }
+  if (subcommand === "data") {
+    const result = await extensionData(root, first, options.flags.has("init"));
+    if (json) return `${JSON.stringify(result)}\n`;
+    if (result.files.length === 0) return "No extension of this project declares data files.\n";
+    return `${[...result.files.map((file) => `${file.exists ? "ok     " : "missing"} ${file.path} (${file.extension})` +
+        `${file.included ? "" : `; add "${file.include}" to resourceIncludes`}`),
+      ...result.created.map((path) => `Created ${path}`), ...result.updated.map((path) => `Updated ${path}`),
+      ...(result.files.some((file) => !file.exists) ? ["Write the missing ones with prismatix extension data --init"] : [])].join("\n")}\n`;
+  }
   if (subcommand === "list") {
     const all = await projectExtensions(root);
     if (json) return `${JSON.stringify({extensions: all.map((item) => ({manifest: item.manifestPath, id: item.manifest.id,
@@ -577,6 +641,7 @@ export async function extensionCommand(root: string, options: CommandOptions, js
       sides: extensionSides(item.manifest),
       commands: (item.manifest.commands ?? []).map((command) => command.id),
       actions: (item.manifest.actions ?? []).map((action) => action.id),
+      data: (item.manifest.data ?? []).map((file) => file.path),
       ...(installed.has(item.manifestPath) ? {package: (({id, status, entry}) => ({id, version: entry.version,
         source: entry.source, ...(entry.range === undefined ? {} : {range: entry.range}), sha256: entry.sha256, lock: status}))(
         installed.get(item.manifestPath)!)} : {})}))})}\n`;

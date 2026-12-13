@@ -28,6 +28,7 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | Show something over the game at all times | `ctx.renderer.upsert` (retained render nodes), `ctx.ui.defineOverlay` | a stats panel on the HUD |
 | Lay out boxes without computing rectangles | `layoutRow`, `layoutColumn`, `layoutGrid`, `placeRect` | a grid of item icons |
 | Keep data in saves, rolled back with the game | `ctx.state.define` | places visited this route |
+| Read a data file the author fills in, and let tools create it | `ctx.assets.readText` and the manifest's `data` (schema and default) | the phone's contacts |
 | Keep data for the player across saves | `ctx.state.defineGlobal` | achievements |
 | Make text wave, shake or hop | the manifest's `textTags` | `[bounce]hop![/bounce]` ([story reference](story-reference.md#inline-text-styles)) |
 | Play sounds and music | `ctx.audio.play`, `ctx.audio.playSE` | a click sound |

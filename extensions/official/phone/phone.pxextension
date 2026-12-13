@@ -111,5 +111,8 @@
       "parameters": [{"name": "index", "type": "integer", "required": true}]
     }
   ],
-  "ui": {"routes": {"phone": "ui/Phone.tsx"}}
+  "ui": {"routes": {"phone": "ui/Phone.tsx"}},
+  "data": [
+    {"path": "Content/Phone/phone.json", "include": "Content/Phone", "displayName": "Phone contacts and groups", "labels": {"zh-TW": "手機聯絡人與群組", "zh-CN": "手机联系人与群组", "ja": "スマホの連絡先とグループ", "en": "Phone contacts and groups"}, "description": "Who the player is (the speakers whose lines are sent), the contacts and the groups the phone shows.", "schema": {"type": "object", "required": ["format", "me", "contacts"], "properties": {"format": {"const": "PrismatiXPhone"}, "me": {"type": "object", "required": ["speakers"], "properties": {"speakers": {"type": "array", "items": {"type": "string"}, "description": "Speaker names whose lines the player sends"}}}, "contacts": {"type": "array", "items": {"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"$ref": "#/$defs/localized"}, "speakers": {"type": "array", "items": {"type": "string"}}, "status": {"$ref": "#/$defs/localized"}}}}, "groups": {"type": "array", "items": {"type": "object", "required": ["id", "name", "members"], "properties": {"id": {"type": "string"}, "name": {"$ref": "#/$defs/localized"}, "members": {"type": "array", "items": {"type": "string"}}}}}}, "$defs": {"localized": {"oneOf": [{"type": "string"}, {"type": "object", "additionalProperties": {"type": "string"}}]}}}, "default": {"format": "PrismatiXPhone", "me": {"speakers": []}, "contacts": [], "groups": []}}
+  ]
 }

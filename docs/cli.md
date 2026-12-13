@@ -1158,6 +1158,7 @@ prismatix extension list [--project <dir>]
 ```
 
 ```text
+
 create writes <dir>/<id>.pxextension and its entry script (default dir Content/Extensions/<id>) and
 registers the manifest in the project's `extensions`; it never overwrites a file. TypeScript (the
 default) also writes tsconfig.json and prismatix-extension.d.ts, which types each handler's arguments
@@ -1192,6 +1193,7 @@ by default; or win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwi
 | `types [extension]` | Rewrite prismatix-extension.d.ts |
 | `build [extension]` | Bundle Studio sides |
 | `list` | List the project's extensions |
+| `data [extension]` | List the data files extensions read; --init writes missing ones |
 | `pack [extension]` | Pack an extension as a .pxext |
 | `add <source>` | Install a shared extension |
 | `remove <id>` | Remove an installed extension |
@@ -1216,6 +1218,7 @@ by default; or win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwi
 | `--dir <folder>` | create: folder (default Content/Extensions/<id>) |
 | `--no-register` | create: do not add it to the project's extensions |
 | `--await` | add-command: the command waits for its handler |
+| `--init` | data: write each missing data file from its declared default |
 | `--owner <owner>` | pack, publish: the package owner |
 | `-o, --output <dir>` | pack: where to write the .pxext |
 | `--include-source` | pack: include TypeScript sources |
