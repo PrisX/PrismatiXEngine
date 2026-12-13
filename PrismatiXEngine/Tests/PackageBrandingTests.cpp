@@ -160,6 +160,7 @@ std::string Text(const std::optional<Bytes>& bytes) {
     return bytes ? std::string(bytes->begin(), bytes->end()) : std::string{};
 }
 
+#ifdef _WIN32
 // The built Players are read by other tests running beside this one (the
 // Packager contract packs the shipped Player, the acceptance tests start the
 // QA Player), and a virus scanner may still hold a fresh link: this test
@@ -177,6 +178,7 @@ std::filesystem::path OwnCopy(const char* built, const std::filesystem::path& fo
     }
     return source;
 }
+#endif
 
 }  // namespace
 
