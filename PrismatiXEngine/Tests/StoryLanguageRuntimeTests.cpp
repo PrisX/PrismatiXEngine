@@ -964,6 +964,67 @@ int main() {
         playUntil(third, {}, [&] { return text(third) == "雨はまだ降っている。0"; });
     }
 
+    // Translation by line ID: a line whose translation is missing or empty
+    // shows its own text; a recording named by the line's ID plays with
+    // it, the language's own set first (Content/Audio/Voice/<locale>/).
+    {
+        const auto root = std::filesystem::temp_directory_path() /
+            ("prismatix-line-voice-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        const auto put = [&](const std::string& relative) {
+            std::filesystem::create_directories((root / relative).parent_path());
+            std::ofstream(root / relative, std::ios::binary) << "voice";
+        };
+        put("Content/Audio/Voice/story-aaaa000000000001.ogg");
+        put("Content/Audio/Voice/story-aaaa000000000002.ogg");
+        put("Content/Audio/Voice/ja/story-aaaa000000000002.wav");
+        put("Content/Audio/Voice/ja/../escape.ogg");
+        px::io::VFS files;
+        files.MountDirectory(root.string());
+        px::audio::AudioEngine sound(files);
+        px::vn::Dialogue shown;
+        px::vn::Backlog lines;
+        px::vn::VM machine(files, sound, stage, shown, variables, lines);
+        machine.SetDefaultTextSpeed(0);
+        machine.SetCharacterLocale("ja");
+        machine.SetTextFilter([](const std::string& id, const std::string& fallback) -> std::string {
+            if (id == "story-aaaa000000000001") return "";             // an empty translation
+            if (id == "story-aaaa000000000002") return "二行目。";
+            if (id == "story-aaaa000000000004") return "[if=0]金持ちの[/if]{name}は{=0}枚持っている。";
+            return fallback;                                           // none
+        });
+        const auto program = Compile({
+            Operation("story-aaaa000000000001", "narration", {{"text", "First line."}}),
+            Operation("story-aaaa000000000002", "dialogue", {{"text", "Second line."}, {"speaker", "Mika"}}),
+            Operation("story-aaaa000000000003", "narration", {{"text", "Third line."}}),
+            // A translation imported by prismatix l10n keeps the line's own
+            // calculations ({=0}) and conditions ([if=0]).
+            Operation("story-aaaa000000000004", "narration", {{"text", "[if=0]Rich [/if]{name} has {=0} coins."},
+                {"interpolations", "[" + Bin("multiply", Var("gold"), Lit(2)) + "]"},
+                {"conditions", "[" + Bin("greater", Var("gold"), Lit(2)) + "]"}}),
+            Operation("end", "endStory"),
+        });
+        variables.Reset(false);
+        variables.SetValue("gold", px::vn::Value(std::int64_t{3}));
+        variables.SetValue("name", px::vn::Value(std::string("Aki")));
+        assert(machine.LoadCompiledProgram(program, path));
+        assert(shown.State().fullText == "First line.");
+        assert(shown.State().voice == "Content/Audio/Voice/story-aaaa000000000001.ogg");
+        machine.OnAdvance();
+        assert(shown.State().fullText == "二行目。");
+        assert(shown.State().voice == "Content/Audio/Voice/ja/story-aaaa000000000002.wav");
+        machine.OnAdvance();
+        assert(shown.State().fullText == "Third line." && shown.State().voice.empty());
+        machine.OnAdvance();
+        assert(shown.State().fullText == "金持ちのAkiは6枚持っている。");
+        // Without the language's set the first set plays.
+        machine.SetCharacterLocale("en");
+        assert(machine.LineVoice("story-aaaa000000000002") == "Content/Audio/Voice/story-aaaa000000000002.ogg");
+        // Only file-name-safe IDs are looked up.
+        assert(machine.LineVoice("../escape").empty() && machine.LineVoice("a/b").empty() && machine.LineVoice("").empty());
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+    }
+
     std::cout << "Story language runtime tests passed\n";
     return 0;
 }

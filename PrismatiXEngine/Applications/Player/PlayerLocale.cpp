@@ -62,7 +62,29 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
                                         .details = it.key()});
             return false;
         }
-        candidate.emplace(it.key(), it.value().get<std::string>());
+        // An empty translation is none: the source language shows.
+        if (!it.value().get_ref<const std::string&>().empty())
+            candidate.emplace(it.key(), it.value().get<std::string>());
+    }
+    // A UI string the language lacks shows in the source language, never
+    // as an empty label (Story lines fall back per line in the VM).
+    if (locale != m_defaultLocale) {
+        std::size_t fallbacks = 0;
+        if (const auto sourceText = m_runtime.VFS().ReadText("Content/Localization/" + m_defaultLocale + ".json")) {
+            const auto source = nlohmann::json::parse(*sourceText, nullptr, false);
+            if (source.is_object() && source.contains("strings") && source["strings"].is_object())
+                for (auto it = source["strings"].begin(); it != source["strings"].end(); ++it)
+                    if (it.value().is_string() && !it.value().get_ref<const std::string&>().empty() &&
+                        !it.key().starts_with("story-") && candidate.emplace(it.key(), it.value().get<std::string>()).second)
+                        ++fallbacks;
+        }
+        if (fallbacks > 0 && m_boot.development)
+            diag::Emit(diag::Diagnostic{.severity = diag::Severity::Warning,
+                                        .code = "PXPLAYER5034",
+                                        .category = "Player.Localization",
+                                        .message = std::to_string(fallbacks) + " UI string(s) have no " + locale +
+                                                   " text and show in " + m_defaultLocale,
+                                        .details = localePath});
     }
     std::vector<std::string> fontChain;
     if (const auto fonts = document.find("fontChain");

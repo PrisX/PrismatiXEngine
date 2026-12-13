@@ -242,6 +242,10 @@ public:
     void SetTextFilter(std::function<std::string(const std::string&, const std::string&)> filter) {
         m_textFilter = std::move(filter);
     }
+    // A line's recording by its ID: <voiceDir><locale>/<id>.<ext> for the
+    // language's own voice set, else <voiceDir><id>.<ext>; empty when there
+    // is none.
+    [[nodiscard]] std::string LineVoice(const std::string& textId) const;
     void SetCharacterLocale(std::string locale) {
         m_characterLocale = std::move(locale);
     }
@@ -596,8 +600,12 @@ private:
     std::function<void(const std::string&, bool)> m_videoHook;
     bool m_currentLineSeen = true;
 
+    // The line's translation; a line without one (or with an empty one)
+    // shows its own text, never an empty box.
     [[nodiscard]] std::string FilterText(const std::string& text,const std::string& textId={}) const {
-        return m_textFilter ? m_textFilter(textId,text) : text;
+        if (!m_textFilter) return text;
+        std::string filtered = m_textFilter(textId, text);
+        return filtered.empty() ? text : filtered;
     }
 
     // Never null; an empty program until one is loaded.

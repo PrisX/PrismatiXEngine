@@ -10,6 +10,7 @@
 #include "Engine/Support/Logger.h"
 
 #include <algorithm>
+#include <cctype>
 #include <string>
 #include <utility>
 
@@ -72,6 +73,9 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
             }
         }
     }
+    // Recorded by line ID: Content/Audio/Voice/<line ID>.ogg, or the
+    // language's own set beside it (prismatix voice script names the files).
+    if (voice.empty()) voice = LineVoice(ops.Text(K::textId));
     const int speed = ops.Has(K::speed) ? ops.Int(K::speed, m_textSpeed) : m_textSpeed;
 
     const Operand* effect = ops.Arg(K::effect);
@@ -112,6 +116,26 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
         if (m_fastForward) m_audio.StopVoice();
         else m_audio.PlayVoice(Resolve(m_config.voiceDir, voice));
     }
+}
+
+std::string VM::LineVoice(const std::string& textId) const {
+    // Line IDs are file-name safe ([A-Za-z0-9._-]); anything else is not looked up.
+    if (textId.empty() || textId.size() > 128 ||
+        !std::ranges::all_of(textId, [](const unsigned char c) {
+            return std::isalnum(c) || c == '.' || c == '_' || c == '-';
+        }) || textId.front() == '.')
+        return {};
+    std::string dir = m_config.voiceDir;
+    if (!dir.empty() && dir.back() != '/') dir += '/';
+    const auto find = [&](const std::string& base) -> std::string {
+        for (const char* ext : {".ogg", ".opus", ".wav", ".mp3"})
+            if (m_vfs.Exists(base + ext)) return base + ext;
+        return {};
+    };
+    if (!m_characterLocale.empty() && m_characterLocale.find('/') == std::string::npos &&
+        m_characterLocale.find('.') == std::string::npos)
+        if (auto own = find(dir + m_characterLocale + "/" + textId); !own.empty()) return own;
+    return find(dir + textId);
 }
 
 void VM::PresentLine(const PendingLine& line) {
