@@ -314,6 +314,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   back like the other engine waits (a value already given is replayed, not
   asked again); skip stops at a prompt. `ctx.ui.isOpen(route)` and
   `ctx.ui.closeModal(route)` close any open modal, not only the top one.
+- Text tags that move or fade each glyph: `[wave]` and `[shake]` in any line,
+  and an extension's own declared in its manifest (`textTags`: per-glyph
+  `x`, `y` and `alpha` expressions of the glyph's index, the time and the
+  tag's parameters), checked by `validate` and when the Story is built,
+  evaluated natively in the message window and every `RichTextLabel` on
+  every Player; reduced motion draws the text plain. The engine's own tags
+  are declared the same way.
 - A load or rollback replays the saved extension handlers after the saved
   `ctx.state` is back, so they read the values the save kept (they read the
   state being left before), and puts it back again afterwards.

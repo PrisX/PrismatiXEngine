@@ -7,6 +7,7 @@
 #include "Engine/UI/Actions/ActionDispatcher.h"
 #include "Engine/UI/Behavior/BehaviorGraph.h"
 #include "Engine/VN/GameCatalog.h"
+#include "Engine/Text/GlyphEffects.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -128,6 +129,7 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
         {"supportedLocales", Variant(VariantArray{})}});
     m_settings = settings;
     session.Stage().SetReducedMotion(m_reducedMotion);
+    text::GlyphEffectRegistry::Global().SetReducedMotion(m_reducedMotion);
     m_services.querySettings = [settings] {
         VariantObject copy;
         for (const auto& [name, value] : *settings) copy.emplace(name, value.Clone());
@@ -386,6 +388,7 @@ void PreviewRuntime::SetReducedMotion(const bool reduced) {
     m_reducedMotion = reduced;
     if (m_settings) (*m_settings)["reducedMotion"] = Variant(reduced);
     if (m_session) m_session->Stage().SetReducedMotion(reduced);
+    text::GlyphEffectRegistry::Global().SetReducedMotion(reduced);
 }
 
 bool PreviewRuntime::StoryOverlayOpen() const {

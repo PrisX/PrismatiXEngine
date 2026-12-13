@@ -734,6 +734,9 @@ private:
     std::string m_markupPlain;
     std::string m_referenceMarkup;
     std::string m_referencePlain;
+    // Text tags that move glyphs count `t` from when this text appeared.
+    std::string m_glyphClockKey;
+    double m_glyphClockStart = 0.0;
     struct RubyDraw{std::string prefix,base,reading;};
     std::vector<RubyDraw> m_ruby;
     // Inline [font]/[size]/[color]/[b]/[i] runs over Text(); empty when unstyled.

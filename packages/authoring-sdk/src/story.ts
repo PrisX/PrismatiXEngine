@@ -6,6 +6,7 @@ import {buildStoryMacroLibrary, expandStoryMacros, storyMacroDefinitions, type S
   type StoryMacroLibrary} from "./story-macros.js";
 import type {StoryMacroArgumentChecker} from "./story-macro-types.js";
 import {inspectTextMarkup} from "./story-text-markup.js";
+import {textTagDeclarations} from "./text-tags.js";
 import type {StoryAssetCategory} from "./story-assets.js";
 import {parseStoryExpression, parseStoryValueExpression} from "./story-expression.js";
 import {authorDiagnostics} from "./diagnostic-hints.js";
@@ -1312,6 +1313,8 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   };
   const extensions = new Map<string, ExtensionCommand>();
   for (const extension of context.extensions ?? []) for (const command of extension.commands ?? []) extensions.set(command.id, command);
+  // Text tags that move glyphs: the engine's and the extensions'.
+  const textTags = textTagDeclarations(context.extensions ?? []);
   const operations: RuntimeIrOperation[] = [];
   const mappings: RuntimeSourceMap["mappings"][number][] = [];
   const resourceDependencies = new Set<string>();
@@ -1550,7 +1553,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   // `{…}` parts are values, not markup, and are checked by interpolate.
   const checkTextMarkup = (node: StoryNode, text: string, choice = false): void => {
     const report = inspectTextMarkup(text.replace(/\{\{|\{[^{}]*\}/gu, (whole) => whole === "{{" ? "{{" : "{}"),
-      {choice});
+      {choice, textTags});
     for (const issue of report.issues) {
       // `Bob: [extend] hi`: a line that names a speaker starts a new message.
       const speaker = issue.code === "PXSTORY1186" && /\[extend\]/u.test(text) &&

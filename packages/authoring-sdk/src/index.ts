@@ -13,6 +13,7 @@ export * from "./input-keys.js";
 export * from "./import-resources.js";
 export * from "./localization.js";
 export * from "./translation.js";
+export * from "./text-tags.js";
 export * from "./motion.js";
 export * from "./jsx-ui.js";
 export * from "./ui-actions.js";

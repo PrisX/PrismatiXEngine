@@ -322,13 +322,16 @@ export function storyLineContinues(trimmed: string): boolean {
 
 /** Inline dialogue text tags; no command or macro may take these names. */
 export const storyInlineTextTagNames = ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link",
-  "w", "speed", "nowait", "nw", "extend"] as const;
+  "w", "speed", "nowait", "nw", "extend", "wave"] as const;
 
 // Inline text tags no command shares a name with: a line opening with one is
 // prose (`[b]Loud[/b] she said.`, `[extend]and then...`), not a command.
+// The [shake] text tag shares its name with the screen-shake command, so a
+// line opening with [shake] is that command; so is one opening with an
+// extension's text tag (the parser does not know extensions).
 // `[[` is a bracket shown as text, and `[if x]...[/if]` on one line is text
 // shown only while x is true (an [if] command line never holds `[/if]`).
-const leadingTextTag = /^(?:\[\[|\[(?:\/?[bisu]|br|\/(?:font|size|color|ruby|link)|(?:font|size|color|ruby|link)=[^\]]*|w|w [^\]]*|speed [^\]]*|\/speed|\/?nowait|nw|extend)\]|\[if\s[^\]]*\].*\[\/if\])/u;
+const leadingTextTag = /^(?:\[\[|\[(?:\/?[bisu]|br|\/(?:font|size|color|ruby|link)|(?:font|size|color|ruby|link)=[^\]]*|w|w [^\]]*|speed [^\]]*|\/speed|\/?nowait|nw|extend|wave(?: [^\]]*)?|\/wave)\]|\[if\s[^\]]*\].*\[\/if\])/u;
 
 /** A trimmed line that is not a comment, label or command (a speaker line counts). */
 export function isStoryProseLine(trimmed: string): boolean {

@@ -1,4 +1,5 @@
 #include "Engine/Script/JavaScriptHostInternal.h"
+#include "Engine/Text/GlyphEffects.h"
 
 // Extension manifests and indexes, the commands, Actions and state providers
 // they register, and their native libraries.
@@ -760,6 +761,37 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
             actions.push_back(std::move(descriptor));
         }
 
+        // Text tags that move or fade glyphs ([bounce]...[/bounce]),
+        // checked and compiled the way the engine's own [wave] is.
+        std::vector<text::GlyphEffectDefinition> textTags;
+        if (const auto tags = json.find("textTags"); tags != json.end()) {
+            if (!tags->is_array() || tags->size() > 64)
+                throw std::invalid_argument("textTags must be an array of at most 64 tags");
+            for (const auto& encoded : *tags) {
+                if (!encoded.is_object()) throw std::invalid_argument("a text tag must be an object");
+                text::GlyphEffectDefinition tag;
+                tag.name = encoded.at("name").get<std::string>();
+                tag.source = id;
+                for (const auto& encodedParameter : encoded.value("parameters", nlohmann::json::array())) {
+                    if (!encodedParameter.is_object())
+                        throw std::invalid_argument("a text tag parameter must be an object");
+                    text::GlyphEffectParameter parameter;
+                    parameter.name = encodedParameter.at("name").get<std::string>();
+                    parameter.defaultValue = encodedParameter.value("default", 0.0);
+                    if (const auto range = encodedParameter.find("range");
+                        range != encodedParameter.end() && range->is_object()) {
+                        parameter.minimum = FiniteNumber(*range, "minimum");
+                        parameter.maximum = FiniteNumber(*range, "maximum");
+                    }
+                    tag.parameters.push_back(std::move(parameter));
+                }
+                tag.x = encoded.value("x", std::string{});
+                tag.y = encoded.value("y", std::string{});
+                tag.alpha = encoded.value("alpha", std::string{});
+                textTags.push_back(std::move(tag));
+            }
+        }
+
         vn::CommandRegistry stagedCommands;
         for (const auto& descriptor : commands) {
             const Status status = stagedCommands.Register(descriptor);
@@ -811,6 +843,9 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
             throw std::invalid_argument("command registry rejected extension descriptors");
         stagedCommandSource = true;
         m_impl->loadedCommandSources.insert(id);
+        if (const Status tagged = text::GlyphEffectRegistry::Global().ReplaceSource(id, std::move(textTags));
+            !tagged)
+            throw std::invalid_argument(diag::Describe(tagged.Diagnostics().front()));
         return true;
     } catch (const std::exception& error) {
         m_impl->activeExtension.clear();

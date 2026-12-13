@@ -3,6 +3,7 @@
 #include "Engine/UI/Widgets.h"
 #include "Engine/UI/WidgetsInternal.h"
 #include "Engine/Animation/MotionRenderer.h"
+#include "Engine/Text/GlyphEffects.h"
 #include "Engine/Text/Typography.h"
 
 #include "Engine/Graphics/Renderer2D.h"
@@ -555,9 +556,32 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
         if (styleRuns[run].style.color) value.gradient = false;
         return value;
     };
-    renderer.PushClip({area.x - edge, area.y - rubyExtent - edge,
-                       area.w + edge * 2.0f, area.h + rubyExtent + edge * 2.0f});
     const auto& clusters = layout.Clusters();
+    // Text tags that move or fade glyphs ([wave], an extension's textTags)
+    // draw their run glyph by glyph; `i` counts a run's glyphs in order.
+    const auto& glyphEffects = text::GlyphEffectRegistry::Global();
+    std::vector<int> glyphCount(styleRuns.size(), 0);
+    std::vector<int> nextGlyph(styleRuns.size(), 0);
+    bool moving = false;
+    for (std::size_t index = 0; index < styleRuns.size(); ++index)
+        moving = moving || (!styleRuns[index].style.effect.empty() && glyphEffects.Has(styleRuns[index].style.effect));
+    double now = 0.0;
+    if (moving) {
+        // `t` is seconds since this text appeared: the line, not the typewriter step.
+        const double clock = glyphEffects.Now();
+        const std::string& key = m_referenceMarkup.empty() ? m_markup : m_referenceMarkup;
+        if (key != m_glyphClockKey) {
+            m_glyphClockKey = key;
+            m_glyphClockStart = clock;
+        }
+        now = clock - m_glyphClockStart;
+        for (const auto& cluster : clusters)
+            if (laid.compare(cluster.byteStart, 1, "\n") != 0) ++glyphCount[RunAt(styleRuns, cluster.byteStart)];
+    }
+    // Moving glyphs may leave the box by their offset; the clip allows it.
+    const float slack = moving ? static_cast<float>(baseSize) : 0.0f;
+    renderer.PushClip({area.x - edge - slack, area.y - rubyExtent - edge - slack,
+                       area.w + (edge + slack) * 2.0f, area.h + rubyExtent + (edge + slack) * 2.0f});
     for (std::size_t first = 0; first < clusters.size();) {
         if (clusters[first].byteStart >= visible.size()) {
             ++first;
@@ -594,12 +618,35 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
                 color = {static_cast<std::uint8_t>(color.r + (255 - color.r) / 2),
                          static_cast<std::uint8_t>(color.g + (255 - color.g) / 2),
                          static_cast<std::uint8_t>(color.b + (255 - color.b) / 2), color.a};
-            renderer.DrawTextInRect(piece,
-                {left, origin.y + head.bounds.y,
-                 width + static_cast<float>(runs[run].size), head.bounds.h},
-                runs[run].fontPath, runs[run].size, color,
-                graphics::HorizontalAlignment::Left, graphics::VerticalAlignment::Top, false,
-                255, OutlineSize(), OutlineColor(), false, {}, runEffects(run), reveal);
+            const auto& effect = styleRuns[run].style.effect;
+            if (!effect.empty() && glyphEffects.Has(effect)) {
+                for (std::size_t index = first; index <= last; ++index) {
+                    const auto& cluster = clusters[index];
+                    if (cluster.byteStart >= visible.size()) break;
+                    std::string glyph = laid.substr(cluster.byteStart, cluster.byteLength);
+                    std::erase(glyph, '\n');
+                    if (glyph.empty()) continue;
+                    const auto state = glyphEffects.Evaluate(effect, styleRuns[run].style.effectArguments,
+                                                             nextGlyph[run]++, glyphCount[run], now)
+                                           .value_or(text::GlyphState{});
+                    const auto opacity = static_cast<std::uint8_t>(std::lround(255.0f * state.alpha));
+                    if (opacity == 0) continue;
+                    renderer.DrawTextInRect(glyph,
+                        {origin.x + shiftOf(cluster.line) + cluster.bounds.x + state.x,
+                         origin.y + cluster.bounds.y + state.y,
+                         cluster.bounds.w + static_cast<float>(runs[run].size), cluster.bounds.h},
+                        runs[run].fontPath, runs[run].size, color,
+                        graphics::HorizontalAlignment::Left, graphics::VerticalAlignment::Top, false,
+                        opacity, OutlineSize(), OutlineColor(), false, {}, runEffects(run));
+                }
+            } else {
+                renderer.DrawTextInRect(piece,
+                    {left, origin.y + head.bounds.y,
+                     width + static_cast<float>(runs[run].size), head.bounds.h},
+                    runs[run].fontPath, runs[run].size, color,
+                    graphics::HorizontalAlignment::Left, graphics::VerticalAlignment::Top, false,
+                    255, OutlineSize(), OutlineColor(), false, {}, runEffects(run), reveal);
+            }
             // [u], [s] and [link]: a line under or through what is shown.
             const auto& runStyle = styleRuns[run].style;
             if (runStyle.underline || runStyle.strike || !runStyle.link.empty()) {

@@ -472,6 +472,52 @@ colour. The tags take no typewriter step, so revealed text never shows half a
 tag; the backlog and saves keep the markup, so a loaded game shows the same
 styles. A line may open with a text tag and still be prose.
 
+Text tags move or fade each glyph of what they enclose, drawn by the Player
+every frame in the message window, NVL pages and any `RichTextLabel`:
+
+```pxstory
+The ground is [shake amp=3]shaking[/shake]!
+@湊「[wave]ふわふわ[/wave]してる」
+```
+
+| Tag | Effect |
+| --- | --- |
+| `[wave]` | the glyphs rise and fall in a wave: `amp` (pixels, 4), `speed` (cycles a second, 1), `spread` (0.5) |
+| `[shake]` | the glyphs tremble: `amp` (pixels, 2), `speed` (18) |
+| an extension's tag | declared in its manifest's `textTags`, with its own parameters |
+
+Arguments are written `name=number` (`[wave amp=6 speed=2]`); an unknown
+parameter or a word that is not one is `PXSTORY1214`, and a value outside a
+parameter's range is clamped. The backlog shows the line still, and under
+the player's reduced motion the tags draw the text plain. A line may open
+with `[wave]` and still be prose; a line opening with `[shake]` is the
+screen-shake command, and one opening with an extension's tag is read as a
+command too, so start such a line with its text. They do not work in a
+choice option's text (`PXSTORY1197`).
+
+An extension declares a tag as numbers computed per glyph, the way the
+engine's own `[wave]` is declared:
+
+```json
+"textTags": [{
+  "name": "bounce",
+  "parameters": [{"name": "height", "default": 10, "range": {"minimum": 0, "maximum": 40}}],
+  "y": "-height * abs(sin(2 * pi * t * 1.5 - i * 0.35))",
+  "alpha": "clamp(t * 4 - i * 0.15, 0, 1)"
+}]
+```
+
+`x` and `y` are pixels added to the glyph's place and `alpha` its opacity
+(0–1, times the text's); left out they are 0, 0 and 1. An expression sees
+`i` (the glyph's index in the tag, from 0), `n` (the tag's glyph count), `t`
+(seconds since the text appeared), `pi` and the parameters, with `+ - * / %`,
+parentheses and `sin`, `cos`, `tan`, `abs`, `min`, `max`, `floor`, `ceil`,
+`round`, `fract`, `sqrt`, `pow`, `clamp(x, low, high)`, `mix(a, b, f)` and
+`noise(x)` (smooth, -1 to 1, the same on every Player). `validate` checks the
+expressions (`PXSDKSEM1143`); the Player refuses a manifest whose tag does not
+compile. A tag cannot take the name of a Story text tag or one the engine
+has.
+
 Three more tags only time the typewriter:
 
 ```pxstory

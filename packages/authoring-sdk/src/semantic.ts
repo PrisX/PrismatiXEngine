@@ -1,4 +1,4 @@
-import type {AuthoringDiagnostic} from "./types.js";
+import type {AuthoringDiagnostic, ExtensionTextTag} from "./types.js";
 import {playerActionNamespaces, playerActions} from "./player-actions.js";
 import {isSafeResourcePath} from "./resources.js";
 import {isTypeScriptExtensionSource} from "./extension-typescript.js";
@@ -6,6 +6,7 @@ import {isJsonPointer, parseContributionId, studioBuiltinAssetKinds} from "./ext
 import {isVersionRange} from "./version-range.js";
 import {nativeJsonValueValid, nativeUiValueType} from "./ui-value.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
+import {textTagProblems} from "./text-tags.js";
 
 type ObjectValue = Record<string, unknown>;
 
@@ -904,6 +905,9 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
             diagnostics.push(issue("PXSDKSEM1140", "Extension command resourceBundle needs a resource parameter",
               path, `${String(command.id)}.${String(parameter.name)}`));
       diagnostics.push(...studioSideDiagnostics(root, path));
+      // Text tags: checked the way the Player compiles them (PXTEXT1301 there).
+      for (const [pointer, message] of textTagProblems(objects(root.textTags) as unknown as readonly ExtensionTextTag[]))
+        diagnostics.push(issue("PXSDKSEM1143", `Extension text tag: ${message}`, path, pointer));
       const capabilities = new Set(Array.isArray(root.capabilities) ? root.capabilities : []);
       for (const action of actions) {
         for (const capability of Array.isArray(action.capabilities) ? action.capabilities : []) {

@@ -2329,6 +2329,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "platforms": false,
             "safety": false,
             "studio": {},
+            "textTags": false,
             "ui": false
           },
           "required": [
@@ -2605,6 +2606,79 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       },
       "studio": {
         "$ref": "#/$defs/studio"
+      },
+      "textTags": {
+        "description": "Text tags that move or fade each glyph of their run ([bounce]...[/bounce]): numeric expressions of i (the glyph's index in the run), n (the run's glyph count), t (seconds since the text appeared), pi and the parameters, evaluated by the Player for every glyph.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "alpha": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "description": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "displayName": {
+              "maxLength": 512,
+              "type": "string"
+            },
+            "name": {
+              "pattern": "^[a-z][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
+            "parameters": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+                    "type": "string"
+                  },
+                  "range": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "maximum": {
+                        "type": "number"
+                      },
+                      "minimum": {
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "x": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "y": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "type": "array"
       },
       "ui": {
         "additionalProperties": false,

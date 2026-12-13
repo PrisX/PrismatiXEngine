@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace px::text {
@@ -25,6 +26,11 @@ struct TextRunStyle {
     bool underline = false;
     bool strike = false;
     std::string link;
+    // A text tag that moves or fades each glyph ([wave], [shake], an
+    // extension's textTags; GlyphEffects.h): its name and the arguments
+    // written on it (`[wave amp=6]`).
+    std::string effect;
+    std::vector<std::pair<std::string, double>> effectArguments;
     [[nodiscard]] bool operator==(const TextRunStyle&) const = default;
     [[nodiscard]] bool Plain() const { return *this == TextRunStyle{}; }
 };
@@ -43,7 +49,9 @@ struct BidiLayoutInfo {
 // Reads `[br]`, `[ruby=reading]base[/ruby]` and the style tags `[font=path]`,
 // `[size=N]`/`[size=N%]`, `[color=#RRGGBB(AA)]`, `[b]`, `[i]`, `[u]`, `[s]`
 // and `[link=target]` (each closed by `[/name]`, unclosed ones last to the
-// end). `[[` is a `[` shown as text. Other bracketed tags are hidden.
+// end), and the text tags of GlyphEffectRegistry::Global() (`[wave]`,
+// `[wave amp=6]`). `[[` is a `[` shown as text. Other bracketed tags are
+// hidden.
 [[nodiscard]] RichText ParseRubyMarkup(std::string_view markup);
 // Length of the style tag (open or close) at the start of `text`, else 0.
 [[nodiscard]] std::size_t StyleTagLength(std::string_view text);

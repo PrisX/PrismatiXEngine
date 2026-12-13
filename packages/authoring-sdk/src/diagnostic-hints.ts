@@ -125,6 +125,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1211: "Put each [id] directly above one line it names; delete an extra [id]",
   PXSTORY1212: "Give each [id] its own name, such as intro_2",
   PXSTORY1213: "Put a line the player sees (text, [bg], a choice ...) directly under the [id]",
+  PXSTORY1214: "Write the tag's parameters as name=number: [wave amp=6]...[/wave]",
   PXSTORY1215: "Build the whole project (prismatix build); scene= is resolved there",
   PXSTORY1219: "Give the lines different [id]s",
   PXSTORY1220: "Name the motion file: [motion Assets/motion/wave.pxmotion]",

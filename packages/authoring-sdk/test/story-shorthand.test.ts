@@ -393,7 +393,8 @@ test("inline text style mistakes are reported on their line", () => {
   assert.deepEqual(diagnostics("@a [color=red]x[/color]\n"), [["PXSTORY1181", "error"]]);
   assert.deepEqual(diagnostics("@a [b]x\n"), [["PXSTORY1182", "warning"]]);
   assert.deepEqual(diagnostics("@a x[/i]\n"), [["PXSTORY1182", "warning"]]);
-  assert.deepEqual(diagnostics("@a x[wave]y\n"), [["PXSTORY1180", "warning"]]);
+  assert.deepEqual(diagnostics("@a x[glow]y\n"), [["PXSTORY1180", "warning"]]);
+  assert.deepEqual(diagnostics("@a x[wave]y\n"), [["PXSTORY1182", "warning"]]);
   assert.deepEqual(diagnostics("@a [ruby=よ][b]読[/b][/ruby]\n"),
     [["PXSTORY1184", "warning"], ["PXSTORY1184", "warning"]]);
   assert.deepEqual(diagnostics("@a [font=../x.otf]x[/font]\n"), [["PXSTORY1183", "error"]]);

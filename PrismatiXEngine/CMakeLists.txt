@@ -1810,6 +1810,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID PlayerNavigation SOURCE Tests/Unit/Runtime/PlayerNavigationTests.cpp
         NAME PrismatiX.Unit.Player.Navigation LABELS "unit;player;settings")
+    # Text tags that move or fade glyphs ([wave], an extension's textTags).
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID GlyphEffects SOURCE Tests/Unit/Runtime/GlyphEffectsTests.cpp
+        NAME PrismatiX.Unit.Text.GlyphEffects LABELS "unit;text;extension")
     prismatix_suite_add_test(PrismatiXUnitTests
         ID PlayerBuiltinText SOURCE Tests/Unit/Runtime/PlayerBuiltinTextTests.cpp
         NAME PrismatiX.Unit.Player.BuiltinText LABELS "unit;player;localization")

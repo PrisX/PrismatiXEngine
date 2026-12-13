@@ -228,6 +228,30 @@ export interface ExtensionCommand {
   readonly result?: "boolean" | "integer" | "number" | "string" | "list" | "table";
 }
 
+/** A parameter of a text tag: a number written on the tag (`[bounce height=8]`). */
+export interface ExtensionTextTagParameter {
+  readonly name: string;
+  readonly default?: number;
+  /** Values written outside it are clamped to it. */
+  readonly range?: {readonly minimum?: number; readonly maximum?: number};
+}
+
+/**
+ * A text tag that moves or fades each glyph of its run (`[bounce]...[/bounce]`):
+ * `x` and `y` (logical pixels added to the glyph's position) and `alpha`
+ * (0-1, times the text's) are expressions of `i`, `n`, `t`, `pi` and the
+ * parameters (text-tags.ts). Omitted: 0, 0 and 1.
+ */
+export interface ExtensionTextTag {
+  readonly name: string;
+  readonly displayName?: string;
+  readonly description?: string;
+  readonly parameters?: readonly ExtensionTextTagParameter[];
+  readonly x?: string;
+  readonly y?: string;
+  readonly alpha?: string;
+}
+
 export interface ExtensionAction {
   readonly id: string;
   readonly displayName?: string;
@@ -286,6 +310,8 @@ export interface ExtensionManifest {
    * language, else in the project's source language. See docs/localization.md.
    */
   readonly strings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Text tags that move or fade glyphs (`[bounce]...[/bounce]`); see text-tags.ts. */
+  readonly textTags?: readonly ExtensionTextTag[];
 }
 
 /**

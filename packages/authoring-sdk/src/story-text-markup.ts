@@ -7,6 +7,9 @@
  * `[/nowait]` only time the typewriter; the Player drops them from the text.
  */
 
+import {builtinTextTags} from "./text-tags.js";
+import type {ExtensionTextTag} from "./types.js";
+
 export interface TextMarkupIssue {
   readonly code: string;
   readonly severity: "error" | "warning";
@@ -57,8 +60,13 @@ const mustClose: Readonly<Record<string, string>> = {
  * Checks the markup of one line of shown text. `choice` checks an option's
  * text, which takes style tags and inline [if] but no click waits or links.
  */
-export function inspectTextMarkup(text: string, options: {readonly choice?: boolean} = {}): TextMarkupReport {
+export function inspectTextMarkup(text: string, options: {
+  readonly choice?: boolean;
+  /** Text tags that move glyphs ([wave], extensions' textTags); default the engine's own. */
+  readonly textTags?: readonly ExtensionTextTag[];
+} = {}): TextMarkupReport {
   const issues: TextMarkupIssue[] = [];
+  const textTags = new Map((options.textTags ?? builtinTextTags).map((tag) => [tag.name, tag]));
   const fonts: string[] = [];
   // [wait] waits for a click without text; a line of only [w] is that by another spelling.
   if (!options.choice && /^\[w\]$/u.test(text.trim()))
@@ -110,6 +118,38 @@ export function inspectTextMarkup(text: string, options: {readonly choice?: bool
     const name = (closing ? tag.slice(1) : equals < 0 ? tag : tag.slice(0, equals));
     const value = equals < 0 ? undefined : tag.slice(equals + 1);
     if (tag === "br") continue;
+    // [wave], [wave amp=6] ... [/wave]: a text tag that moves its glyphs.
+    const effectName = (closing ? tag.slice(1) : tag).split(/[ \t]/u, 1)[0]!;
+    const effect = textTags.get(effectName);
+    if (effect !== undefined && !effectName.includes("=")) {
+      if (options.choice) {
+        if (!closing) issues.push({code: "PXSTORY1197", severity: "error",
+          message: `[${effectName}] does not work in a choice option's text: an option is shown whole and clicked`});
+        continue;
+      }
+      if (closing) {
+        const opened = open.lastIndexOf(effectName);
+        if (tag.slice(1) !== effectName || opened < 0) issues.push({code: "PXSTORY1182", severity: "warning",
+          message: `[${tag}] closes no open [${effectName}]`});
+        else open.splice(opened, 1);
+        continue;
+      }
+      const parameters = (effect.parameters ?? []).map((parameter) => parameter.name);
+      for (const word of tag.slice(effectName.length).trim().split(/[ \t]+/u).filter((part) => part !== "")) {
+        const match = /^([A-Za-z][A-Za-z0-9_]*)=(-?(?:\d+\.?\d*|\.\d+))$/u.exec(word);
+        if (match === null || !parameters.includes(match[1]!))
+          issues.push({code: "PXSTORY1214", severity: "error", message: match === null
+            ? `[${effectName}] takes name=number, not ${word}`
+            : `[${effectName}] has no parameter ${match[1]}${parameters.length === 0 ? "" : `; it takes ${parameters.join(", ")}`}`});
+      }
+      if (inRuby) {
+        issues.push({code: "PXSTORY1184", severity: "warning",
+          message: `[${effectName}] inside a ruby base is shown as written; put text tags around [ruby]`});
+        continue;
+      }
+      open.push(effectName);
+      continue;
+    }
     if (name === "ruby" && !closing && value !== undefined) { inRuby = true; continue; }
     if (tag === "/ruby") { inRuby = false; continue; }
     if (!styleTags.has(name) || (closing && value !== undefined) ||

@@ -1,5 +1,6 @@
 #include "Engine/Text/Typography.h"
 #include "Engine/Core/NumberParsing.h"
+#include "Engine/Text/GlyphEffects.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -69,7 +70,14 @@ bool RegionalIndicator(char32_t value){return value>=0x1f1e6&&value<=0x1f1ff;}
 #endif
 }
 namespace {
-struct StyleTag { std::string_view name; std::string_view value; bool closing = false; std::size_t length = 0; };
+struct StyleTag {
+    std::string_view name;
+    std::string_view value;
+    bool closing = false;
+    std::size_t length = 0;
+    // A text tag of GlyphEffectRegistry: `value` holds its arguments.
+    bool effect = false;
+};
 std::optional<StyleTag> ReadStyleTag(const std::string_view text) {
     if (!text.starts_with('[')) return std::nullopt;
     const auto close = text.find(']');
@@ -82,8 +90,18 @@ std::optional<StyleTag> ReadStyleTag(const std::string_view text) {
     if (equals != std::string_view::npos) tag.value = body.substr(equals + 1);
     const bool valued = tag.name == "font" || tag.name == "size" || tag.name == "color" ||
                         tag.name == "link";
-    if (!valued && tag.name != "b" && tag.name != "i" && tag.name != "u" && tag.name != "s")
-        return std::nullopt;
+    if (!valued && tag.name != "b" && tag.name != "i" && tag.name != "u" && tag.name != "s") {
+        // A text tag that moves glyphs: `[wave]`, `[wave amp=6]`, `[/wave]`.
+        const auto space = body.find_first_of(" \t");
+        const auto name = body.substr(0, space);
+        if (name.find('=') != std::string_view::npos || !GlyphEffectRegistry::Global().Has(name))
+            return std::nullopt;
+        if (tag.closing && space != std::string_view::npos) return std::nullopt;
+        tag.name = name;
+        tag.value = space == std::string_view::npos ? std::string_view{} : body.substr(space + 1);
+        tag.effect = true;
+        return tag;
+    }
     if (tag.closing ? equals != std::string_view::npos
                     : valued != (equals != std::string_view::npos))
         return std::nullopt;
@@ -101,6 +119,11 @@ std::optional<Color> ParseHexColor(const std::string_view value) {
     return Color{channels[0], channels[1], channels[2], channels[3]};
 }
 void ApplyStyleTag(TextRunStyle& style, const StyleTag& tag) {
+    if (tag.effect) {
+        style.effect = std::string(tag.name);
+        style.effectArguments = ParseGlyphEffectArguments(tag.value).value_or(GlyphEffectArguments{});
+        return;
+    }
     if (tag.name == "b") style.bold = true;
     else if (tag.name == "i") style.italic = true;
     else if (tag.name == "u") style.underline = true;

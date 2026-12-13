@@ -6,6 +6,7 @@
 #include "Engine/IO/FileSource.h"
 #include "Engine/Support/Utf8Path.h"
 #include "Engine/Text/Typography.h"
+#include "Engine/Text/GlyphEffects.h"
 
 #include <algorithm>
 #include <ctime>
@@ -279,6 +280,8 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
     view.textScale=m_settings.textScale;view.reducedMotion=m_settings.reducedMotion;
     // Reduced motion also takes the Stage's automatic camera and slides away.
     m_session->Stage().SetReducedMotion(m_settings.reducedMotion);
+    // and text tags ([wave], an extension's textTags) stand still.
+    text::GlyphEffectRegistry::Global().SetReducedMotion(m_settings.reducedMotion);
     // Letterbox turns the stock window into a subtitle band; a caption keeps
     // clear of the window and is read by screen readers.
     const auto dressing = m_session->Stage().Dressing();
