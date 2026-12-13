@@ -1630,6 +1630,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         ID JavaScriptHost SOURCE Tests/Integration/JavaScriptHostIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.JavaScriptHost LABELS "integration;runtime;script;javascript")
     prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID ScriptFlow SOURCE Tests/Integration/ScriptFlowIntegrationTests.cpp
+        NAME PrismatiX.Integration.Runtime.ScriptFlow LABELS "integration;runtime;script;javascript;save;rollback")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
         ID ScriptScreenData SOURCE Tests/Integration/ScriptScreenDataTests.cpp
         NAME PrismatiX.Integration.Runtime.ScriptScreenData LABELS "integration;runtime;script;ui")
     prismatix_suite_add_test(PrismatiXIntegrationTests

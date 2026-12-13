@@ -515,7 +515,8 @@ Engine.RegisterAction("acceptance.packaged-action", async (args, context) => {
   if (args.amount !== 3) throw new Error("unexpected amount");
   if (args.asset.id !== "33333333-3333-4333-8333-333333333333") throw new Error("unexpected asset id");
   if (args.asset.path !== "Assets/ending.png") throw new Error("unexpected asset path");
-  if (context.scene !== "Runtime/Locales/zh-TW/main.pxir") throw new Error("unexpected scene");
+  // A later run starts in the language the first one switched to.
+  if (!/^Runtime\/Locales\/(zh-TW|ja-JP)\/main\.pxir$/.test(context.scene)) throw new Error("unexpected scene");
   if (context.preview !== false) throw new Error("unexpected preview mode");
   Engine.log("packaged-action-start", args.amount, args.asset.id, args.asset.path, context.scene, context.preview);
   await Engine.WaitSeconds(0);

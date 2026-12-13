@@ -6,7 +6,7 @@ import {join} from "node:path";
 import test from "node:test";
 
 import {PlayerTestClient} from "../src/qa-client.js";
-import {bootFailure, loadJourney} from "../src/test-command.js";
+import {bootFailure, exportsJourney, loadJourney, scriptErrors} from "../src/test-command.js";
 
 // A stand-in Player: records requests and answers each with `answer`.
 async function fakePlayer(answer: (request: Record<string, unknown>) => unknown) {
@@ -98,4 +98,31 @@ test("a Player that could not start is reported by its PXPLAYER5031 line and the
     "[Script.JavaScript] JavaScript event handler failed (boom) — Error: boom\n" +
     "    at <anonymous> (Content/Extensions/boom/main.js:360:13)");
   assert.equal(bootFailure("[2026-10-22 12:59:51.315] [info] [1] Runtime shut down.\n"), undefined);
+});
+
+test("a module in tests/journeys without a default export is a helper, not a journey", async () => {
+  assert.equal(exportsJourney("export default async function inv(px) {}\n"), true);
+  assert.equal(exportsJourney("async function run(px) {}\nexport {run as default};\n"), true);
+  assert.equal(exportsJourney("export async function journey(px) {}\n"), true);
+  assert.equal(exportsJourney("export const expect = (c) => c;\nexport async function startDemo(px) {}\n"), false);
+  assert.equal(exportsJourney("// export default is written in a comment\nexport const x = 1;\n"), false);
+  const scratch = await mkdtemp(join(tmpdir(), "prismatix-journey-"));
+  try {
+    await writeFile(join(scratch, "quiet.mjs"), "export const allowScriptErrors = true;\nexport default async function () {}\n");
+    await writeFile(join(scratch, "odd.mjs"), "export const allowScriptErrors = 'yes';\nexport default async function () {}\n");
+    assert.equal((await loadJourney(join(scratch, "quiet.mjs"), scratch)).allowScriptErrors, true);
+    await assert.rejects(loadJourney(join(scratch, "odd.mjs"), scratch), /allowScriptErrors must be/u);
+  } finally { await rm(scratch, {recursive: true, force: true}); }
+});
+
+test("an extension command that threw is found in the Player log", () => {
+  const log = [
+    "[2026-12-13 17:42:14.060] [info] [6456] [javascript] voice: native bridge available=true",
+    "[2026-12-13 17:42:18.559] [error] [6456] [diagnostic] PXJS7001 [Script.JavaScript] JavaScript execution failed" +
+      " (command:inv.give) — RangeError: no item \"lamp\"",
+    "[2026-12-13 17:42:18.600] [error] [6456] [diagnostic] PXJS7202 [Script.JavaScript] JavaScript event handler failed",
+  ].join("\r\n");
+  assert.deepEqual(scriptErrors(log), ["PXJS7001 [Script.JavaScript] JavaScript execution failed (command:inv.give)" +
+    " — RangeError: no item \"lamp\""]);
+  assert.deepEqual(scriptErrors("[x] [info] all good\n"), []);
 });

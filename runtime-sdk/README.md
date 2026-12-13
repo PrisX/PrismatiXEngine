@@ -61,12 +61,66 @@ Parameter types map to `boolean`, `number` (integer/number), `string` (a string 
 - A handler may also be a generator that yields the matching tokens (`yield ctx.time.token(0.5)`, `yield ctx.audio.play(path).token()`).
 - Every handler gets a cancellation signal as `context.abortSignal` (an Action's second argument; a command's second argument is `{abortSignal}`). See [Cancellation](#cancellation).
 - The entry runs once when the game loads; register handlers, events and state there, never inside a handler (the Player rejects registration from a running handler).
-- `ctx.events.on(name, handler)` returns a function that removes the listener from the Player (it is not called again, not even later in the event being delivered); `once` delivers one event and then removes itself, and so do `ctx.frame.onUpdate`, `ctx.animation.onMarker` and the `observe*` functions. `ctx.events.listenerCount(name?)` counts this extension's live listeners. A listener added while an event is delivered first hears the next one. Listeners are not saved: a load or rollback keeps the listeners that exist; the Player releases all of an extension's listeners when it reloads the extension or shuts down. On the raw host, `Engine.on` returns the listener id that `Engine.off(id)` removes. Built-in events are typed: `engine.ready`, `engine.shutdown`, `frame.update` (`delta` seconds as a string; `ctx.frame.onUpdate` gives a number), `scenario.started`, `save.loaded`, `save.written` and `timeline.marker`.
+- `ctx.events.on(name, handler)` returns a function that removes the listener from the Player (it is not called again, not even later in the event being delivered); `once` delivers one event and then removes itself, and so do `ctx.frame.onUpdate`, `ctx.animation.onMarker` and the `observe*` functions. `ctx.events.listenerCount(name?)` counts this extension's live listeners. A listener added while an event is delivered first hears the next one. Listeners are not saved: a load or rollback keeps the listeners that exist; the Player releases all of an extension's listeners when it reloads the extension or shuts down. On the raw host, `Engine.on` returns the listener id that `Engine.off(id)` removes. Built-in events are typed: `engine.ready`, `engine.shutdown`, `frame.update` (`delta` seconds as a string; `ctx.frame.onUpdate` gives a number), `scenario.started`, `save.loaded`, `save.written`, `state.restored`, `timeline.marker`, `text.link` and `dialogue.line`.
 - `ctx.state.define(id, {initial, version, migrate})` returns a saved, rollback-aware value (`get`, `set`, `update`, `reset`) built on the state providers below. It needs the `persistence` capability. A new game starts it from what the entry left (not from the last game's value).
 - `ctx.state.defineGlobal(id, {initial, version, migrate})` returns the same kind of value kept for the player instead of the save, like gallery unlocks: it lives in the player's profile under the extension's id (no other extension sees it), every save and new game shares it, and loads and rollback never change it. Each `set` is written through and the Player writes the profile soon after. A host without a profile (Preview) keeps it in memory only. Needs `persistence`.
 - `ctx.events.on("state.restored", ({reason}) => ...)` follows every replacement of the saved state: `load` (after `save.loaded`), `rollback` and `start` (a new game). Screen data is not saved, so publish it again here.
+- On a load or rollback, in this order: the running handlers are cancelled (their `finally` blocks run); the saved `ctx.state` values come back; the handlers the save holds are replayed to where they waited, reading those saved values (not the ones being left); the saved values are put back again, so nothing the replay wrote stays; `save.loaded` (a load only); `state.restored`.
+- A command, Action or listener that throws is logged (`PXJS7001`) and skipped, and the game goes on. `prismatix test` fails a journey during which one threw (a journey that expects it exports `allowScriptErrors = true`), and while the game runs from `prismatix run --dev` (Studio's Play) the Player also shows the error on screen.
 - `ctx.log.info/warn/error` write to the Player log, like the sandbox `console`.
-- The Player refuses a call whose capability the manifest's `capabilities` do not list: `ui` for `defineAction` and `ctx.ui` routes, `audio`, `video`, `animation`, `persistence` for `ctx.saves` and `ctx.state`, `render` for retained `ctx.renderer.upsert/remove/clear`, `input` for `ctx.input.actionPressed/actionDown`, `raw.mesh`/`raw.texture`/`raw.target` for `@prisx/prismatix-runtime/raw`, `native` for `@prisx/prismatix-runtime/native`, and `runtime` for the rest. Builds warn about a call the manifest does not cover (`PXCLIEXT2004`).
+- The Player refuses a call whose capability the manifest's `capabilities` do not list: `ui` for `defineAction` and `ctx.ui` routes, `audio`, `video`, `animation`, `persistence` for `ctx.saves` and `ctx.state`, `render` for retained `ctx.renderer.upsert/remove/clear`, `input` for `ctx.input.actionPressed/actionDown/waitFor`, `raw.mesh`/`raw.texture`/`raw.target` for `@prisx/prismatix-runtime/raw`, `native` for `@prisx/prismatix-runtime/native`, and `runtime` for the rest. Builds warn about a call the manifest does not cover (`PXCLIEXT2004`).
+
+### Prompts, Story flow and input waits (experimental)
+
+A command or Action can wait for the player's answer on a screen, give the
+Story a value back, move the Story, or wait for one press, all saved like
+the other engine waits:
+
+```ts
+// inv.pxextension: {"id": "inv.present", "await": true, "rollback": "boundary", "result": "string", ...}
+defineCommand("inv.present", async () => {
+  const item = await ctx.ui.prompt<string>("inventory");   // shows the screen, waits
+  if (item === "letter") ctx.session.jump("letter_read"); // the Story goes there afterwards
+  return item ?? "";                                       // [inv.present -> presented]
+});
+defineAction("inv.choose", ({id}) => { ctx.ui.resolve(id); }); // a button on the screen
+```
+
+- `ctx.ui.prompt(route, transition?)` shows `route` as a modal (unless it is
+  open) and resolves with what `ctx.ui.resolve(value, route?)` gives it
+  (`route` defaults to the top modal; resolving also closes the screen), or
+  with `null` when the screen closes some other way. The generator form is
+  `const value = yield ctx.ui.promptToken(route)`. A save made while the
+  prompt is open loads back onto the open screen and the same wait; a value
+  already given is replayed from the handler's journal, never asked again.
+  Skip stops at a prompt, as at a choice. `ctx.ui.isOpen(route)` and
+  `ctx.ui.closeModal(route, transition?)` (any open modal, not only the top
+  one) go with it. Needs `ui`.
+- What a command handler returns (its Promise's value, a generator's
+  `return`) is the command's result: the Story writes
+  `[inv.present -> presented]` when the manifest declares `"result"`
+  (`boolean`, `integer`, `number`, `string`, `list`, `table`), and stores it
+  checked against the variable's type. The generated declarations type the
+  handler's return from it.
+- `ctx.session.jump(label)` / `ctx.session.call(label)` from a Story
+  command whose manifest says `"rollback": "boundary"`: when the command
+  ends, the Story jumps to the label (as `[jump]`), or calls it and comes back
+  after the command at `[return]`. Once per run; an unknown label throws
+  `RangeError` at the call, another command throws `TypeError`. A load or
+  rollback replays the request; a command skip passes still takes a jump it
+  already asked for. A label parameter (`"editorHint": "target"`) is checked
+  against the Story's labels when it is built.
+- `ctx.input.waitFor(actions)` resolves with the next of `actions` pressed
+  (logical actions such as `"advance"`, `"accept"`, or named ones; `"advance"`
+  also counts a left click). The Player checks it every frame, so a press of
+  one frame is never missed; only presses after the wait begins count, and
+  the press keeps its usual effect. `ctx.input.waitToken` is the generator
+  form. Needs `input`.
+- `ctx.session.onLine(handler)` (the `dialogue.line` event) is called once for
+  every line the backlog gains, in order, with its `sequence`, even when
+  skip passes several lines in one frame (`observeDialogue` sees only the
+  last one of a frame). A load, rollback or new game starts from the
+  restored backlog without repeating its lines.
 
 ### Random numbers, binary resources and text
 
@@ -89,7 +143,7 @@ A command or Action that is waiting is cancelled when:
 | `restart` | Action | it is started again and its `reentry` is `restart` (the old run ends before the new one starts) |
 | `closed` | Action | the UI scene (route) that started it is replaced or closed, including when the game starts from the title |
 | `cancelled` | Action | the engine cancels it without a narrower reason (a Behavior graph or host code) |
-| `skip` | command | Skip (the skip mode or held Ctrl) reaches a command that holds the Story; the Story then moves on |
+| `skip` | command | Skip (the skip mode or held Ctrl) reaches a command that holds the Story; the Story then moves on (to where `ctx.session.jump` asked, if it did). A command waiting on `ctx.ui.prompt` is not skipped |
 | `rollback` / `load` | both | rollback or loading a save (also a Preview checkpoint) replaces the running handlers |
 | `reset` | both | the host restarts them (Preview restart) |
 | `reload` | both | the extension is loaded again |

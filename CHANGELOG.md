@@ -301,6 +301,26 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   every outfit × face combination a `.pxportrait`, cropped PNG layers, the
   character file), with the engine's own PSD reader (`readPsd`,
   `psdToPortraits` in the authoring SDK).
+- Awaited UI and Story flow (experimental): `ctx.ui.prompt(route)` shows a
+  screen and waits until an Action answers with `ctx.ui.resolve(value)`
+  (null when the screen closes otherwise); a command's return value goes to
+  the Story's `[command ... -> name]` when its manifest declares `result`;
+  `ctx.session.jump/call(label)` from a `"rollback": "boundary"` command
+  moves the Story when it ends, and a label parameter (`editorHint:
+  "target"`) is checked when the Story is built (`PXSTORY1207`-`1209`);
+  `ctx.input.waitFor(actions)` takes the next press, never missing a
+  one-frame one; `ctx.session.onLine` (`dialogue.line`) hears every line
+  once, even several in one frame. All of them are saved, loaded and rolled
+  back like the other engine waits (a value already given is replayed, not
+  asked again); skip stops at a prompt. `ctx.ui.isOpen(route)` and
+  `ctx.ui.closeModal(route)` close any open modal, not only the top one.
+- A load or rollback replays the saved extension handlers after the saved
+  `ctx.state` is back, so they read the values the save kept (they read the
+  state being left before), and puts it back again afterwards.
+- A command, Action or listener that throws fails the `prismatix test`
+  journey it happened in (`export const allowScriptErrors = true` accepts
+  it) and shows on screen in `prismatix run --dev`; a module in
+  `tests/journeys` without a default export is a helper, not a journey.
 - Story overlays (`ctx.ui.defineOverlay`): an extension's screen shown as a
   modal that takes the HUD's place while the Story keeps running beneath
   it (clicks, auto, skip, rollback, menus work as on the HUD).

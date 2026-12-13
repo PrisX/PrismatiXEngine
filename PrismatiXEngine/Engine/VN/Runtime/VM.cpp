@@ -400,6 +400,7 @@ bool VM::RestoreCompiledState(const VMRuntimeState& state,
     InstallProgram(std::move(program));
     if(state.pc<0||state.pc>static_cast<int>(m_program->code.size()))return false;
     m_scriptPath = state.scriptPath;
+    m_commandRedirect.reset();
     m_pc=state.pc;m_state=state.state;m_choices=state.choices;m_callStack.clear();
     m_callStack.reserve(state.callStack.size());
     std::vector<VariantObject> localFrames;
@@ -543,7 +544,10 @@ VMRunResult VM::RunSlice(const std::size_t maxInstructions) {
 
         switch (Execute(cmd, program.OperandsAt(index))) {
             case Step::Next:
-                ++m_pc;
+                // An extension command that ended at once may move the Story.
+                if (auto redirect = std::exchange(m_commandRedirect, std::nullopt);
+                    !redirect || !ApplyCommandRedirect(*redirect, m_pc + 1))
+                    ++m_pc;
                 if (m_state == VMState::WaitingExternal || std::exchange(m_waitRequested, false))
                     return finishSlice(VMRunStatus::AwaitingInput, true);
                 break;

@@ -33,7 +33,24 @@ const engine = {
   ReplaceRoute: () => true,
   BackRoute: () => true,
   ShowModal: () => true,
-  CloseModal: () => true,
+  CloseModal: (transition?: {preset?: string}, route?: string) => {
+    calls.push(`close:${route ?? ""}:${transition?.preset ?? ""}`);
+    return true;
+  },
+  IsRouteOpen: (route: string) => route === "inventory",
+  ShowPrompt: async (route: string) => { calls.push(`prompt:${route}`); return "knife"; },
+  AwaitPrompt: (route: string) => ({kind: "prompt", route} as const),
+  ResolvePrompt: (value: RuntimeValue, route?: string) => {
+    calls.push(`resolve:${JSON.stringify(value)}:${route ?? ""}`);
+    return true;
+  },
+  WaitInput: async (actions: string | readonly string[]) => {
+    calls.push(`wait-input:${[actions].flat().join(",")}`);
+    return "advance";
+  },
+  AwaitInput: (actions: string | readonly string[]) => ({kind: "input", actions: [actions].flat().join(",")} as const),
+  JumpStory: (label: string) => { calls.push(`jump:${label}`); },
+  CallStory: (label: string) => { calls.push(`call:${label}`); },
   SetUiData: (path: string, value: RuntimeValue) => { uiData.set(path, value); calls.push(`ui-data:${path}`); return true; },
   GetUiData: (path: string) => uiData.get(path) ?? null,
   SetRouteTransition: (outgoing: string, incoming: string) => { calls.push(`route-effect:${outgoing}:${incoming}`); return true; },
@@ -230,6 +247,26 @@ if (ctx.session.dialogue().speaker !== "Yuki" || ctx.session.choices()[0]?.targe
 await ctx.session.say("Hello", {speaker: "Yuki", voice: "Assets/Voice/001.ogg"});
 if (!calls.includes("say:Hello:Yuki::Assets/Voice/001.ogg:"))
   throw new Error("script say facade is not wired");
+// Awaited UI and Story flow (B1, B2, B7, B9).
+if (await ctx.ui.prompt<string>("inventory") !== "knife" || !ctx.ui.resolve() || !ctx.ui.resolve("lamp", "inventory") ||
+    !ctx.ui.isOpen("inventory") || ctx.ui.isOpen("map") || !ctx.ui.closeModal("inventory") ||
+    !ctx.ui.closeModal({preset: "fade"}) || ctx.ui.promptToken("inventory").route !== "inventory" ||
+    await ctx.input.waitFor(["advance", "accept"]) !== "advance" ||
+    ctx.input.waitToken("advance").actions !== "advance")
+  throw new Error("awaited UI facade is not wired");
+ctx.session.jump("ending");
+ctx.session.call("shop");
+for (const expected of ["prompt:inventory", "resolve:null:", "resolve:\"lamp\":inventory", "close:inventory:",
+  "close::fade", "wait-input:advance,accept", "jump:ending", "call:shop"])
+  if (!calls.includes(expected)) throw new Error(`awaited UI facade did not call ${expected}: ${calls.join(" ")}`);
+const heardLines: number[] = [];
+const stopLines = ctx.session.onLine((line) => heardLines.push(line.sequence));
+for (const handler of eventHandlers.get("dialogue.line") ?? [])
+  await handler({sequence: 18, speaker: "", text: "a", voice: "", isChoice: false, sourceId: "s", operationId: "o"});
+stopLines();
+for (const handler of eventHandlers.get("dialogue.line") ?? [])
+  await handler({sequence: 19, speaker: "", text: "b", voice: "", isChoice: false, sourceId: "s", operationId: "o"});
+if (heardLines.join(",") !== "18") throw new Error(`session.onLine is not wired: ${heardLines.join(",")}`);
 if (ctx.backlog.entries()[0]?.sequence !== 17 || !ctx.backlog.replayVoice(17) ||
     !ctx.backlog.rollback(17))
   throw new Error("backlog model facade is not wired");
@@ -338,6 +375,14 @@ const expected = [
   "advance",
   "choice:0",
   "say:Hello:Yuki::Assets/Voice/001.ogg:",
+  "prompt:inventory",
+  "resolve:null:",
+  'resolve:"lamp":inventory',
+  "close:inventory:",
+  "close::fade",
+  "wait-input:advance,accept",
+  "jump:ending",
+  "call:shop",
   "replay:17",
   "rollback:17",
   "setting:textScale:1.25",

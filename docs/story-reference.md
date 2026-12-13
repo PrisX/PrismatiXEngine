@@ -2587,7 +2587,9 @@ my-fx shout` declares another. See
 and saved state.
 
 A command that holds the Story is cancelled when Skip reaches it (the skip
-mode or held Ctrl; the Story then moves on), when rollback or loading a save
+mode or held Ctrl; the Story then moves on, taking a jump the command
+already asked for; skip stops at a command waiting on a prompt, as at a
+choice), when rollback or loading a save
 replaces it, and when the game closes. Its handler's second argument carries
 the signal, `defineCommand("myFx.charge", async (args, {abortSignal}) => ...)`:
 the signal aborts, the engine wait it awaits rejects with an `AbortError` whose
@@ -2596,6 +2598,18 @@ and its `finally` blocks run before the Story continues. For rollback and load
 whatever they write is then overwritten by the restored state. While the game
 runs from `prismatix run` (and Studio's 試玩), an error or log line of the
 extension is shown at its `.ts` file and line.
+
+A command whose manifest declares a `result` type (`boolean`, `integer`,
+`number`, `string`, `list` or `table`) gives a value back, written like a
+subroutine's: `[inv.present prompt="Show what?" -> presented]` stores what
+the handler returns in `presented`, which must be a variable of that type
+(`PXSTORY1208` without a declared result, `PXSTORY1122` for an unknown
+variable, `PXSTORY1123` for another type). A handler that holds the Story
+on `ctx.ui.prompt` returns what the player picked there. A parameter with
+`"editorHint": "target"` names a label of the Story: `validate` checks it
+(`PXSTORY1209`), and a command with `"rollback": "boundary"` can move the
+Story there when it ends (`ctx.session.jump(label)`, or `call` to come back
+after it at `[return]`).
 
 To share an extension, or use one someone else published, see
 [Sharing extensions](extensions-sharing.md): `prismatix extension pack`

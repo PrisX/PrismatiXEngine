@@ -117,6 +117,9 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1204: "Use a larger value; the command sets a minimum",
   PXSTORY1205: "Use a smaller value; the command sets a maximum",
   PXSTORY1206: "Check the argument's spelling, or remove it",
+  PXSTORY1207: "Name the variable the result goes to: [inv.present -> presented]",
+  PXSTORY1208: "Leave out -> name; a command gives a result when its manifest declares \"result\"",
+  PXSTORY1209: "Write a label of this Story (*name); the editor's completion lists them",
   // Saved identities.
   PXSTORY1210: "[id intro_1]: letters, digits, _ and - only",
   PXSTORY1211: "Put each [id] directly above one line it names; delete an extra [id]",

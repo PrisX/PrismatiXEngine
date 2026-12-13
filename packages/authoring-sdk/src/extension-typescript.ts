@@ -91,7 +91,20 @@ function commandDeclaration(command: ExtensionCommand): string {
   "    ") + `    ${JSON.stringify(command.id)}: {\n` +
     `      readonly args: ${argumentsType(command.parameters, command.allowAdditionalParameters === true, "      ")};\n` +
     `      readonly await: ${awaits};\n` +
-    `      readonly rollback: ${JSON.stringify(command.rollback ?? "boundary")};\n    };\n`;
+    `      readonly rollback: ${JSON.stringify(command.rollback ?? "boundary")};\n` +
+    (command.result === undefined ? "" : `      readonly result: ${resultType(command.result)};\n`) + "    };\n";
+}
+
+/** The TypeScript type of a command's declared `result` (a Story variable type). */
+function resultType(result: NonNullable<ExtensionCommand["result"]>): string {
+  switch (result) {
+    case "boolean": return "boolean";
+    case "integer":
+    case "number": return "number";
+    case "string": return "string";
+    case "list": return "readonly RuntimeValue[]";
+    case "table": return "{readonly [key: string]: RuntimeValue}";
+  }
 }
 
 function actionDeclaration(action: ExtensionAction): string {

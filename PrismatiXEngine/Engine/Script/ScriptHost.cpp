@@ -7,7 +7,7 @@ namespace px::script {
 
 Status ScriptHost::RestoreCheckpoint(
     const PendingCommandsState& commands, const PendingActionsState& actions,
-    const std::optional<CancellationReason> replaced) {
+    const std::optional<CancellationReason> replaced, const ExtensionStates* savedState) {
     const PendingCommandsState previousCommands = CapturePending();
     const PendingActionsState previousActions = CapturePendingActions();
     // The running handlers end before the checkpoint replays: their abort
@@ -28,6 +28,13 @@ Status ScriptHost::RestoreCheckpoint(
         }
         return true;
     };
+    // The replay reads the saved state, as the handlers did when they ran.
+    if (savedState) {
+        if (const Status restored = RestoreExtensionState(*savedState); !restored) {
+            (void)rollback();
+            return restored;
+        }
+    }
     if (const Status restored = RestorePending(commands); !restored) {
         (void)rollback();
         return restored;

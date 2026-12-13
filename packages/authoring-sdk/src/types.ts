@@ -220,6 +220,12 @@ export interface ExtensionCommand {
   readonly safety?: ExtensionSafety;
   readonly parameters: readonly ExtensionParameter[];
   readonly allowAdditionalParameters?: boolean;
+  /**
+   * The type of what the handler returns: written `[command ... -> name]`,
+   * the Story stores it in the game variable `name`, which must have this
+   * type. Without it, `->` on the command is an error.
+   */
+  readonly result?: "boolean" | "integer" | "number" | "string" | "list" | "table";
 }
 
 export interface ExtensionAction {

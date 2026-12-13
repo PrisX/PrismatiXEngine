@@ -160,12 +160,16 @@ JSValue ScriptHost::Impl::EmitEvent(JSContext* context, JSValueConst,
 
 JSValue ScriptHost::Impl::CommandArguments(const vn::Command& command) {
     JSValue arguments = JS_NewObject(context);
+    // "$result" and its type: where the Story keeps what the handler
+    // returns (`-> name`), not an argument of the handler.
     for (const auto& argument : command.args)
-        JS_SetPropertyStr(context, arguments, argument.key.c_str(),
-                          JS_NewString(context, argument.value.c_str()));
+        if (!argument.key.starts_with('$'))
+            JS_SetPropertyStr(context, arguments, argument.key.c_str(),
+                              JS_NewString(context, argument.value.c_str()));
     for (const auto& [name, value] : command.typedArgs)
-        JS_SetPropertyStr(context, arguments, name.c_str(),
-                          ToJavaScript(value));
+        if (!name.starts_with('$'))
+            JS_SetPropertyStr(context, arguments, name.c_str(),
+                              ToJavaScript(value));
     return arguments;
 }
 
@@ -263,6 +267,9 @@ Status ScriptHost::Emit(const std::string& event,
     if (event.empty())
         return Status::Fail(ScriptDiagnostic(
             "PXJS7204", "Event id cannot be empty"));
+    // A load, rollback or new game replaced the backlog: "dialogue.line"
+    // starts again from it rather than delivering its lines as new.
+    if (event == "state.restored") m_impl->dialogueLinesPrimed = false;
     if (!IsJsonValue(payload))
         return Status::Fail(ScriptDiagnostic(
             "PXJS7205", "Event payload is not a recursive JSON value", event));
@@ -321,77 +328,97 @@ bool ScriptHost::InvokeCommand(const vn::Command& command) {
                             m_impl->CommandContext(signal)};
     JS_FreeValue(m_impl->context, signal);
     EngineOperationJournal journal;
-    Impl::JournalScope journalScope(*m_impl, journal);
-    Impl::CommandScope commandScope(*m_impl, &command);
-    m_impl->BeginPromiseCapture();
-    m_impl->BeginExecution();
-    JSValue result = JS_Call(m_impl->context, found->second, JS_UNDEFINED, 2, parameters);
-    m_impl->EndExecution();
-    JS_FreeValue(m_impl->context, parameters[0]);
-    JS_FreeValue(m_impl->context, parameters[1]);
-    if (JS_IsException(result)) {
-        m_impl->EndPromiseCapture();
-        m_impl->DiscardCreatedPromiseWait();
-        m_impl->Error("command:" + command.type, m_impl->Exception());
-        JS_FreeValue(m_impl->context, result);
-        JS_FreeValue(m_impl->context, abort);
-        return true;
-    }
-    if (m_impl->IsGenerator(result)) {
-        m_impl->EndPromiseCapture();
-        m_impl->DiscardCreatedPromiseWait();
-        Impl::WaitToken wait;
-        const auto step = m_impl->StepGenerator(
-            result, wait, "command:" + command.type);
-        if (step == Impl::StepResult::Yielded) {
-            Impl::PendingCommandContinuation pending;
-            pending.continuation = result;
-            pending.abort = abort;
-            pending.command = command;
-            pending.yieldIndex = 1;
-            pending.wait = std::move(wait);
-            pending.journal = std::move(journal);
-            m_impl->pendingCommands.push_back(std::move(pending));
+    std::optional<Impl::FlowRequest> flow;
+    // What the handler ended with, for the command's `-> name`, once its
+    // scopes have closed (the Story may move then).
+    std::optional<JSValue> finished;
+    {
+        Impl::JournalScope journalScope(*m_impl, journal);
+        Impl::CommandScope commandScope(*m_impl, &command, &flow);
+        m_impl->BeginPromiseCapture();
+        m_impl->BeginExecution();
+        JSValue result = JS_Call(m_impl->context, found->second, JS_UNDEFINED, 2, parameters);
+        m_impl->EndExecution();
+        JS_FreeValue(m_impl->context, parameters[0]);
+        JS_FreeValue(m_impl->context, parameters[1]);
+        if (JS_IsException(result)) {
+            m_impl->EndPromiseCapture();
+            m_impl->DiscardCreatedPromiseWait();
+            m_impl->Error("command:" + command.type, m_impl->Exception());
+            JS_FreeValue(m_impl->context, result);
+            JS_FreeValue(m_impl->context, abort);
             return true;
         }
-        JS_FreeValue(m_impl->context, result);
-        JS_FreeValue(m_impl->context, abort);
-        return true;
-    }
-    if (JS_IsPromise(result)) {
-        JSValue resume = JS_UNDEFINED;
-        JSValue reject = JS_UNDEFINED;
-        Impl::WaitToken wait;
-        const auto step = m_impl->ObservePromise(
-            result, resume, reject, wait, "command:" + command.type);
-        if (step == Impl::StepResult::Yielded) {
-            Impl::PendingCommandContinuation pending;
-            pending.flavor = Impl::ContinuationFlavor::Promise;
-            pending.continuation = result;
-            pending.resume = resume;
-            pending.reject = reject;
-            pending.abort = abort;
-            pending.command = command;
-            pending.yieldIndex = 1;
-            pending.wait = std::move(wait);
-            pending.journal = std::move(journal);
-            m_impl->pendingCommands.push_back(std::move(pending));
-            return true;
+        if (m_impl->IsGenerator(result)) {
+            m_impl->EndPromiseCapture();
+            m_impl->DiscardCreatedPromiseWait();
+            Impl::WaitToken wait;
+            JSValue returned = JS_UNDEFINED;
+            const auto step = m_impl->StepGenerator(
+                result, wait, "command:" + command.type, std::nullopt, &returned);
+            if (step == Impl::StepResult::Yielded) {
+                Impl::PendingCommandContinuation pending;
+                pending.continuation = result;
+                pending.abort = abort;
+                pending.command = command;
+                pending.yieldIndex = 1;
+                pending.wait = std::move(wait);
+                pending.journal = std::move(journal);
+                pending.flow = std::move(flow);
+                m_impl->pendingCommands.push_back(std::move(pending));
+                return true;
+            }
+            JS_FreeValue(m_impl->context, result);
+            JS_FreeValue(m_impl->context, abort);
+            if (step != Impl::StepResult::Finished) {
+                JS_FreeValue(m_impl->context, returned);
+                return true;
+            }
+            finished = returned;
+        } else if (JS_IsPromise(result)) {
+            JSValue resume = JS_UNDEFINED;
+            JSValue reject = JS_UNDEFINED;
+            Impl::WaitToken wait;
+            const auto step = m_impl->ObservePromise(
+                result, resume, reject, wait, "command:" + command.type);
+            if (step == Impl::StepResult::Yielded) {
+                Impl::PendingCommandContinuation pending;
+                pending.flavor = Impl::ContinuationFlavor::Promise;
+                pending.continuation = result;
+                pending.resume = resume;
+                pending.reject = reject;
+                pending.abort = abort;
+                pending.command = command;
+                pending.yieldIndex = 1;
+                pending.wait = std::move(wait);
+                pending.journal = std::move(journal);
+                pending.flow = std::move(flow);
+                m_impl->pendingCommands.push_back(std::move(pending));
+                return true;
+            }
+            JS_FreeValue(m_impl->context, resume);
+            JS_FreeValue(m_impl->context, reject);
+            if (step == Impl::StepResult::Finished)
+                finished = JS_PromiseResult(m_impl->context, result);
+            JS_FreeValue(m_impl->context, result);
+            JS_FreeValue(m_impl->context, abort);
+            if (!finished) return true;
+        } else {
+            const bool orphanedWait = m_impl->createdPromiseWait.has_value();
+            m_impl->EndPromiseCapture();
+            m_impl->DiscardCreatedPromiseWait();
+            JS_FreeValue(m_impl->context, abort);
+            if (orphanedWait) {
+                m_impl->Error("command:" + command.type,
+                              "command created an engine wait without returning an async Promise");
+                JS_FreeValue(m_impl->context, result);
+                return true;
+            }
+            finished = result;
         }
-        JS_FreeValue(m_impl->context, resume);
-        JS_FreeValue(m_impl->context, reject);
-        JS_FreeValue(m_impl->context, result);
-        JS_FreeValue(m_impl->context, abort);
-        return true;
     }
-    const bool orphanedWait = m_impl->createdPromiseWait.has_value();
-    m_impl->EndPromiseCapture();
-    m_impl->DiscardCreatedPromiseWait();
-    if (orphanedWait)
-        m_impl->Error("command:" + command.type,
-                      "command created an engine wait without returning an async Promise");
-    JS_FreeValue(m_impl->context, result);
-    JS_FreeValue(m_impl->context, abort);
+    m_impl->FinishCommand(command, *finished, flow);
+    JS_FreeValue(m_impl->context, *finished);
     return true;
 }
 

@@ -106,6 +106,20 @@ public:
         std::uint64_t handle = 0;
         float remainingSeconds = 0.0f;
         std::string failure;
+        // "prompt": the route; "input": the input actions, comma-separated.
+        std::string key;
+        // "input": the input frame the wait began in; only later presses count.
+        std::uint64_t inputFrame = 0;
+        // Set when the wait is resolved with a value (ctx.ui.resolve, an
+        // input press). The handler resumes with it; the value is also in the
+        // handler's journal as "wait.result", so a replay resumes the same way.
+        std::optional<Variant> result;
+    };
+
+    // ctx.session.jump/call: where the Story goes when the command ends.
+    struct FlowRequest {
+        bool call = false;
+        std::string label;
     };
 
     enum class ContinuationFlavor { Generator, Promise };
@@ -125,6 +139,7 @@ public:
         std::uint32_t yieldIndex = 0;
         WaitToken wait;
         EngineOperationJournal journal;
+        std::optional<FlowRequest> flow;
     };
 
     struct PendingActionContinuation {
@@ -200,14 +215,21 @@ public:
 
     class CommandScope {
     public:
-        CommandScope(Impl& owner, const vn::Command* command)
-            : owner(owner), previous(owner.activeCommand) {
+        CommandScope(Impl& owner, const vn::Command* command,
+                     std::optional<FlowRequest>* flow = nullptr)
+            : owner(owner), previous(owner.activeCommand),
+              previousFlow(owner.activeFlow) {
             owner.activeCommand = command;
+            owner.activeFlow = flow;
         }
-        ~CommandScope() { owner.activeCommand = previous; }
+        ~CommandScope() {
+            owner.activeCommand = previous;
+            owner.activeFlow = previousFlow;
+        }
     private:
         Impl& owner;
         const vn::Command* previous;
+        std::optional<FlowRequest>* previousFlow;
     };
 
     class StateCallbackScope {
@@ -605,12 +627,40 @@ public:
                               JSValue& reject, WaitToken& wait,
                               const std::string& source);
 
+    // `resolved`: what the wait the handler is suspended on resolved with
+    // (none: undefined). StepGenerator puts a finished generator's return
+    // value in `returned` when it is given.
     StepResult StepPromise(JSValueConst promise, JSValue& resume,
                            JSValue& reject, WaitToken& wait,
-                           const std::string& source);
+                           const std::string& source,
+                           const std::optional<Variant>& resolved = std::nullopt);
 
     StepResult StepGenerator(JSValueConst generator, WaitToken& wait,
-                             const std::string& source);
+                             const std::string& source,
+                             const std::optional<Variant>& resolved = std::nullopt,
+                             JSValue* returned = nullptr);
+
+    // Resolves a wait with `value`: the handler resumes with it on its next
+    // step, and `journal` records it ("wait.result") so a replay of the
+    // handler resumes with the same value.
+    static void ResolveWait(WaitToken& wait, EngineOperationJournal& journal,
+                            Variant value);
+
+    // During a replay: the value the next recorded wait resolved with, read
+    // from the replay journal ("wait.result"), or none.
+    [[nodiscard]] std::optional<Variant> TakeReplayedResult();
+
+    // Is `route` on the route stack or among the open modals?
+    [[nodiscard]] bool RouteOpen(std::string_view route) const;
+
+    // A Story command handler ended normally with `value` (its return value,
+    // what its Promise fulfilled with, a generator's return): stores the
+    // value in the Story variable the command's `-> name` names, then moves
+    // the Story where ctx.session.jump/call asked.
+    void FinishCommand(const vn::Command& command, JSValueConst value,
+                       const std::optional<FlowRequest>& flow);
+    // Moves the Story where `flow` asks (a skipped command's jump too).
+    void ApplyFlow(const vn::Command& command, const FlowRequest& flow);
 
     [[nodiscard]] JSValue CommandArguments(const vn::Command& command);
 
@@ -693,8 +743,13 @@ public:
     std::unordered_map<std::uint64_t, ui::ActionExecutionState>
         actionTerminalStates;
     std::optional<PromiseWaitCapability> createdPromiseWait;
+    // The backlog sequence of the newest line "dialogue.line" delivered.
+    std::uint64_t lastDialogueLine = 0;
+    bool dialogueLinesPrimed = false;
     EngineOperationJournal* recordingJournal = nullptr;
     const vn::Command* activeCommand = nullptr;
+    // The running Story command's jump/call request (ctx.session.jump).
+    std::optional<FlowRequest>* activeFlow = nullptr;
     const EngineOperationJournal* replayJournal = nullptr;
     std::size_t replayJournalCursor = 0;
     bool insidePersistentCallback = false;

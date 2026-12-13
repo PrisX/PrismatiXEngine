@@ -2,6 +2,7 @@
 
 #include "Engine/Diagnostics/Diagnostic.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -86,6 +87,15 @@ Status UIRouter::CloseModal(RouteTransition transition) {
     if (!started) return Status::Fail(started.Diagnostics());
     m_modals.pop_back();
     Present(incoming, "back");
+    return Status::Ok();
+}
+
+Status UIRouter::CloseModalRoute(const std::string_view route, RouteTransition transition) {
+    if (!m_modals.empty() && m_modals.back().route == route)
+        return CloseModal(std::move(transition));
+    const auto found = std::ranges::find(m_modals, route, &Entry::route);
+    if (found == m_modals.end()) return RouteFailure("PXUI2306", "No modal UI is open");
+    m_modals.erase(found);
     return Status::Ok();
 }
 

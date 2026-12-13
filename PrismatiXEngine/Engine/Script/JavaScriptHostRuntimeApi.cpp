@@ -17,7 +17,10 @@ std::uint64_t SplitMix64(std::uint64_t& state) {
 }
 
 std::string_view CapabilityForOperation(const std::string_view operation) {
-    if (operation.starts_with("route.") || operation.starts_with("ui.")) return "ui";
+    if (operation.starts_with("route.") || operation.starts_with("ui.") ||
+        operation == "wait.prompt" || operation == "await.prompt")
+        return "ui";
+    if (operation == "wait.input" || operation == "await.input") return "input";
     if (operation.starts_with("audio.") || operation == "await.audio" ||
         operation == "wait.audio")
         return "audio";
@@ -203,6 +206,96 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
             {.kind = "audio",
              .handle = static_cast<std::uint64_t>(integer)});
     }
+    if (operation == "wait.prompt" || operation == "await.prompt") {
+        // ctx.ui.prompt(route): shows `route` as a modal and waits until an
+        // Action resolves it (ctx.ui.resolve) or it closes (null).
+        if (!StringArgument(count, values, 0, first) || first.empty() || first.size() > 64)
+            return JS_ThrowTypeError(context, "Prompt needs a route name");
+        if (!services.routes)
+            return JS_ThrowInternalError(context, "UIRouter is unavailable");
+        ui::RouteTransition transition;
+        if (count >= 2 && !JS_IsUndefined(values[1]) && !JS_IsNull(values[1])) {
+            if (!JS_IsObject(values[1]))
+                return JS_ThrowTypeError(context, "Prompt transition must be an object");
+            if (const auto preset = StringProperty(values[1], "preset")) transition.preset = *preset;
+            if (const auto duration = NumberProperty(values[1], "durationSeconds"))
+                transition.durationSeconds = static_cast<float>(*duration);
+        }
+        if (operation == "wait.prompt") {
+            if (!JS_IsUndefined(cancellationError))
+                return JS_Throw(context, JS_DupValue(context, cancellationError));
+            if (!acceptingPromiseWait || createdPromiseWait)
+                return JS_ThrowTypeError(
+                    context, "Prompt waits only inside an invoked async command or Action, one wait at a time");
+        }
+        // A replay (load, rollback) finds the route as the save left it.
+        if (!replayJournal && !RouteOpen(first)) {
+            const Status shown = services.routes->ShowModal(first, transition);
+            if (!shown)
+                return JS_ThrowTypeError(context, "%s",
+                                         diag::Describe(shown.Diagnostics().front()).c_str());
+        }
+        if (operation == "wait.prompt")
+            return CreatePromiseWait({.kind = "prompt", .key = first});
+        JSValue token = JS_NewObject(context);
+        JS_SetPropertyStr(context, token, "kind", JS_NewString(context, "prompt"));
+        JS_SetPropertyStr(context, token, "route",
+                          JS_NewStringLen(context, first.data(), first.size()));
+        return token;
+    }
+    if (operation == "wait.input" || operation == "await.input") {
+        // ctx.input.waitFor(names): the next press of one of them, seen on
+        // every frame (a one-frame press is never missed).
+        if (!services.input)
+            return JS_ThrowInternalError(context, "Input is unavailable");
+        std::vector<std::string> names;
+        if (count >= 1 && JS_IsString(values[0])) {
+            if (StringArgument(count, values, 0, first)) names.push_back(first);
+        } else if (count >= 1 && JS_IsArray(values[0])) {
+            const auto list = FromJavaScript(values[0]);
+            if (list && list->AsArray())
+                for (const auto& item : *list->AsArray())
+                    if (const auto* name = item.TryGet<std::string>()) names.push_back(*name);
+                    else return JS_ThrowTypeError(context, "waitFor takes input action names");
+        }
+        if (names.empty() || names.size() > 16 ||
+            std::ranges::any_of(names, [](const std::string& name) {
+                return name.empty() || name.size() > 64 || name.find(',') != std::string::npos;
+            }))
+            return JS_ThrowTypeError(context, "waitFor takes 1 to 16 input action names");
+        std::string key;
+        for (const auto& action : names) key += (key.empty() ? "" : ",") + action;
+        if (operation == "wait.input")
+            return CreatePromiseWait({.kind = "input", .key = key,
+                                      .inputFrame = services.input->FrameSequence()});
+        JSValue token = JS_NewObject(context);
+        JS_SetPropertyStr(context, token, "kind", JS_NewString(context, "input"));
+        JS_SetPropertyStr(context, token, "names",
+                          JS_NewStringLen(context, key.data(), key.size()));
+        return token;
+    }
+    if (operation == "session.jump" || operation == "session.call") {
+        // Where the Story goes when this command ends. Not journaled: a
+        // replay (load, rollback) asks again.
+        if (!activeCommand || !activeFlow)
+            return JS_ThrowTypeError(
+                context, "ctx.session.jump and call work only inside a Story command's handler");
+        const auto* descriptor = Commands().Find(activeCommand->type);
+        if (!descriptor || descriptor->rollbackPolicy != vn::RollbackPolicy::Boundary)
+            return JS_ThrowTypeError(
+                context,
+                "[%s] moves the Story, so its manifest must say \"rollback\": \"boundary\"",
+                activeCommand->type.c_str());
+        if (!StringArgument(count, values, 0, first) || first.empty() || first.size() > 512)
+            return JS_ThrowTypeError(context, "ctx.session.%s needs a label",
+                                     operation == "session.jump" ? "jump" : "call");
+        if (*activeFlow)
+            return JS_ThrowTypeError(context, "a command may jump or call once");
+        if (services.storyLabelExists && !services.storyLabelExists(first))
+            return JS_ThrowRangeError(context, "the Story has no label %s", first.c_str());
+        *activeFlow = FlowRequest{.call = operation == "session.call", .label = first};
+        return JS_UNDEFINED;
+    }
     if (operation == "variables.get") {
         if (!services.variables)
             return JS_ThrowInternalError(context, "VariableStore is unavailable");
@@ -343,11 +436,49 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
                     diag::Describe(status.Diagnostics().front()).c_str());
             return JS_TRUE;
         }
+        if (operation == "route.isOpen") {
+            if (!StringArgument(count, values, 0, first))
+                return JS_ThrowTypeError(context, "IsRouteOpen requires a route id");
+            return JS_NewBool(context, RouteOpen(first));
+        }
+        if (operation == "route.resolve") {
+            // ResolvePrompt(value, route?): ends the prompt on `route` (the
+            // top modal when omitted) with `value` and closes it.
+            Variant value;
+            if (count >= 1 && !JS_IsUndefined(values[0])) {
+                auto converted = FromJavaScript(values[0]);
+                if (!converted || !IsJsonValue(*converted))
+                    return JS_ThrowTypeError(context, "ctx.ui.resolve takes a JSON value");
+                value = std::move(*converted);
+            }
+            if (count >= 2 && !JS_IsUndefined(values[1])) {
+                if (!StringArgument(count, values, 1, first) || first.empty())
+                    return JS_ThrowTypeError(context, "ctx.ui.resolve route must be a route id");
+            } else {
+                first = std::string(services.routes->CurrentModalRoute());
+            }
+            if (first.empty()) return JS_FALSE;
+            ScriptHost& root = eventRoot ? *eventRoot : host;
+            if (!root.ResolvePromptInTree(first, value)) return JS_FALSE;
+            if (RouteOpen(first)) (void)services.routes->CloseModalRoute(first);
+            return JS_TRUE;
+        }
         if (operation == "route.back" || operation == "route.closeModal") {
             const auto transition = parseTransition(0);
             if (!transition)
                 return JS_ThrowTypeError(
                     context, "route transition must be an object");
+            // CloseModal(transition, route): that modal, wherever it is.
+            if (operation == "route.closeModal" && count >= 2 && !JS_IsUndefined(values[1])) {
+                if (!StringArgument(count, values, 1, second) || second.empty())
+                    return JS_ThrowTypeError(context, "CloseModal route must be a route id");
+                if (!RouteOpen(second)) return JS_FALSE;
+                const Status closed = services.routes->CloseModalRoute(second, *transition);
+                if (!closed)
+                    return JS_ThrowInternalError(
+                        context, "%s", diag::Describe(closed.Diagnostics().front()).c_str());
+                return JS_TRUE;
+            }
             const Status status = operation == "route.back"
                                       ? services.routes->Back(*transition)
                                       : services.routes->CloseModal(*transition);
@@ -745,8 +876,10 @@ bool ScriptHost::Impl::JournaledOperation(
     // them again instead of keeping them in the journal.
     // Screen data is presentation: a replayed handler publishes it again
     // live, so the screens show what the restored state says.
+    // A Story command's jump/call request is asked again by its replay.
     return operation != "debug.point" &&
            operation != "resource.readBytes" &&
+           operation != "session.jump" && operation != "session.call" &&
            !operation.starts_with("ui.") &&
            !operation.starts_with("await.") &&
            !operation.starts_with("wait.") &&

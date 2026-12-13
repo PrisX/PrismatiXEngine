@@ -1169,6 +1169,15 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         "and point the [jump]s meant for it at the new name"});
     } else labels.set(node.name, node);
   }
+  // Labels as written (`*name`): a project build renames labels, and the
+  // Player also finds a label by the name written (an extension's label
+  // parameter, ctx.session.jump).
+  const labelAliases = new Set<string>();
+  for (const node of nodes) {
+    if (node.kind !== "label") continue;
+    const written = node.raw.trim().slice(1).trim().split(/[ \t]/u, 1)[0];
+    if (written) labelAliases.add(normalizeStoryName(written));
+  }
   const characters = characterIndex(context.characters ?? []);
   // [var] declarations join the game catalog. A project build has already
   // merged them, so the same declaration is found again unchanged there.
@@ -4172,15 +4181,59 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
               : "docs/story-reference.md lists every command"));
           break;
         }
+        // `[command ... -> name]`: the variable the handler's result goes to.
+        const written = node.arguments ?? [];
+        const arrow = written.findIndex((argument) => argument.name === undefined && argument.raw === "->");
+        const resultWritten = arrow < 0 ? undefined : written[arrow + 1];
+        const result = resultWritten === undefined || resultWritten.name !== undefined
+          ? undefined : normalizeStoryName(resultWritten.raw);
+        const resultVariable = result === undefined ? undefined : variables.get(result);
+        let resultValid = true;
+        if (arrow >= 0 && result === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1207", "-> needs the variable the result goes to", node.span),
+            `[${descriptor.id} ... -> name]`));
+          resultValid = false;
+        } else if (result !== undefined && descriptor.result === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1208", `[${descriptor.id}] gives no result for -> ${result}`,
+            resultWritten!.span), `Leave out -> ${result}; a command gives one when its manifest declares "result"`));
+          resultValid = false;
+        } else if (result !== undefined && game !== undefined && resultVariable === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1122", `Unknown game variable: ${result}`,
+            resultWritten!.span), localElsewhere(result) ?? variableHint(result)));
+          resultValid = false;
+        } else if (resultVariable?.role === "loop") {
+          diagnostics.push(withHint(error("PXSTORY1312", `${result} is the [for] loop's variable; it takes each item in turn`,
+            resultWritten!.span), `Put the result in another variable: -> ${result}_result`));
+          resultValid = false;
+        } else if (resultVariable !== undefined && descriptor.result !== undefined &&
+                   !typeFits(resultVariable.type, descriptor.result)) {
+          diagnostics.push(withHint(error("PXSTORY1123", `[${descriptor.id}] gives ${descriptor.result}, but ${
+            result} is ${resultVariable.type}`, resultWritten!.span),
+            `Put the result in a ${descriptor.result} variable`));
+          resultValid = false;
+        }
         const normalized = normalizeExtensionArguments(node, descriptor, diagnostics);
         if (normalized !== undefined) {
+          let labelsValid = true;
           for (const parameter of descriptor.parameters) {
             const value = normalized[parameter.name];
+            // A label parameter (editorHint "target") names a label of the Story.
+            if (parameter.editorHint === "target" && typeof value === "string") {
+              const label = normalizeStoryName(value);
+              if (!labels.has(label) && !labelAliases.has(label)) {
+                diagnostics.push(withHint(error("PXSTORY1209", `[${descriptor.id}] ${parameter.name}: the Story has no label ${value}`,
+                  argumentMap(node).get(parameter.name)?.span ?? node.span), labelHint(label)));
+                labelsValid = false;
+              } else normalized[parameter.name] = label;
+            }
             if (parameter.type !== "resource" || value === undefined) continue;
             const collected = collectStructuredResource(node, value);
             if (collected !== undefined) normalized[parameter.name] = collected;
           }
-          emit(node, "customNode", {type: descriptor.id, value: canonicalJson(normalized, false).trim()});
+          if (labelsValid && resultValid)
+            emit(node, "customNode", {type: descriptor.id, value: canonicalJson(normalized, false).trim(),
+              ...(result === undefined ? {} : {result,
+                ...(resultVariable === undefined ? {} : {resultType: resultVariable.type, resultScope: resultVariable.scope})})});
         }
       }
     }

@@ -273,7 +273,7 @@ bool PlayerApp::LoadSlot(int slot) {
         previousExtensionState = capturedExtensionState.TakeValue();
         const Status scriptStatus = m_scriptHost->RestoreCheckpoint(
             snap->scriptPending, snap->scriptActions,
-            script::CancellationReason::Load);
+            script::CancellationReason::Load, &snap->extensionState);
         if (!scriptStatus) {
             rollbackPresentation();
             return false;
@@ -559,7 +559,7 @@ bool PlayerApp::ApplyRollback(const std::size_t index) {
         previousExtensionState = capturedExtensionState.TakeValue();
         const Status scriptStatus = m_scriptHost->RestoreCheckpoint(
             s.scriptPending, s.scriptActions,
-            script::CancellationReason::Rollback);
+            script::CancellationReason::Rollback, &s.extensionState);
         if (!scriptStatus) { rollbackPresentation(); return false; }
         const Status extensionStatus =
             m_scriptHost->RestoreExtensionState(s.extensionState);

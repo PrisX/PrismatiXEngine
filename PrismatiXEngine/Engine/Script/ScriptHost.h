@@ -141,6 +141,16 @@ struct ScriptServices {
     std::function<Status(const vn::Command&)> presentScriptSay;
     std::function<bool()> advanceDialogue;
     std::function<bool(int index)> selectChoice;
+    // Story flow from extension commands. `storyLabelExists`: the Story has
+    // this label (ctx.session.jump/call check it when called). When a
+    // command ends, `redirectStory` jumps to (call false) or calls `label`,
+    // and `storeCommandResult` puts what the handler returned in the
+    // variable its `-> name` names (the command's "$result" argument).
+    std::function<bool(std::string_view label)> storyLabelExists;
+    std::function<Status(const vn::Command& command, bool call,
+                         const std::string& label)> redirectStory;
+    std::function<Status(const vn::Command& command, const Variant& value)>
+        storeCommandResult;
     std::function<bool(std::uint64_t sequence)> replayBacklogVoice;
     std::function<bool(std::uint64_t sequence)> rollbackBacklog;
     std::function<bool(std::string_view name, const Variant& value)> updateSetting;
@@ -240,12 +250,18 @@ public:
     // handlers running before the call are cancelled first with `replaced`
     // (their abort listeners and finally blocks run before the checkpoint is
     // replayed, so whatever they write is overwritten by the restored state);
-    // nullopt drops them silently. If either replay fails, every realm is
-    // returned to the exact checkpoint that was active before this call.
+    // nullopt drops them silently. `savedState`, when given, is the
+    // extensions' saved state (ctx.state) of the same checkpoint: it is put
+    // back after the cancellation and before the replay, so a replayed
+    // handler reads the state the save kept, not the state being left. The
+    // caller restores it again after this call, which also undoes what the
+    // replay wrote. If either replay fails, every realm is returned to the
+    // exact checkpoint that was active before this call.
     Status RestoreCheckpoint(const PendingCommandsState& commands,
                              const PendingActionsState& actions,
                              std::optional<CancellationReason> replaced =
-                                 CancellationReason::Load);
+                                 CancellationReason::Load,
+                             const ExtensionStates* savedState = nullptr);
     // Cancels every running command and Action in every realm.
     void CancelPending() { CancelPending(CancellationReason::Reset); }
     void CancelPending(CancellationReason reason);
@@ -270,7 +286,17 @@ public:
     // including those of its extension realms.
     [[nodiscard]] std::size_t ListenerCount(std::string_view event = {}) const;
 
+    // Emits "dialogue.line" once for every backlog line added since the
+    // last call, oldest first (when some extension listens). A load or
+    // rollback (the backlog's newest line is older than the last one
+    // delivered) starts again from the restored backlog without repeating
+    // it. AdvanceScriptFrame calls it every frame.
+    void DeliverDialogueLines();
+
 private:
+    // Resolves the handler waiting on the prompt `route` (ctx.ui.prompt) in
+    // this realm or one of its extension realms; false when none waits.
+    bool ResolvePromptInTree(std::string_view route, const Variant& value);
     bool RunModuleFile(const std::string& vfsPath);
     bool LoadExtensionManifestIntoCurrentRealm(const std::string& manifestPath);
     Status RestorePendingInCurrentRealm(const PendingCommandsState& state);

@@ -101,12 +101,20 @@ export interface ScriptActionContext {
 /**
  * A command or Action may also be a generator that yields Engine await tokens
  * (`yield ctx.time.token(0.5)`). Each yield is a persistent, saveable
- * suspension point, exactly like awaiting the matching `wait` Promise.
+ * suspension point, exactly like awaiting the matching `wait` Promise. A
+ * prompt or input token's `yield` evaluates to what it resolved with
+ * (`const item = yield ctx.ui.promptToken("inventory")`); a command's
+ * `return` value goes to the Story's `-> name`.
  */
-export type EngineWaitGenerator = Generator<EngineAwaitToken, void, unknown>;
+export type EngineWaitGenerator<TReturn = void> = Generator<EngineAwaitToken, TReturn, unknown>;
 
+/**
+ * What a command handler returns (or its Promise fulfils with, or its
+ * generator returns) is the command's result: written `[cmd ... -> name]`,
+ * the Story stores it in `name`, checked against the variable's type.
+ */
 export type ScriptCommandHandler<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>, TResult = unknown> =
-  (args: TArgs, context: ScriptCommandContext) => TResult | Promise<TResult> | EngineWaitGenerator;
+  (args: TArgs, context: ScriptCommandContext) => TResult | Promise<TResult> | EngineWaitGenerator<TResult>;
 
 export type ScriptActionHandler<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>> =
   (args: TArgs, context: ScriptActionContext) => void | Promise<void> | EngineWaitGenerator;
@@ -162,8 +170,13 @@ export type DeclaredCommandArgs<K extends DeclaredCommandId> =
 export type DeclaredActionArgs<K extends DeclaredActionId> =
   ExtensionActionDeclarations[K] extends {readonly args: infer A} ? A : Record<string, RuntimeValue>;
 
-export type DeclaredCommandHandler<K extends DeclaredCommandId, TResult = unknown> =
-  (args: DeclaredCommandArgs<K>, context: ScriptCommandContext) => TResult | Promise<TResult> | EngineWaitGenerator;
+/** The manifest's `result` type of a declared command (unknown without one). */
+export type DeclaredCommandResult<K extends DeclaredCommandId> =
+  ExtensionCommandDeclarations[K] extends {readonly result: infer R} ? R : unknown;
+
+export type DeclaredCommandHandler<K extends DeclaredCommandId, TResult = DeclaredCommandResult<K>> =
+  (args: DeclaredCommandArgs<K>, context: ScriptCommandContext) =>
+    TResult | void | Promise<TResult | void> | EngineWaitGenerator<TResult | void>;
 export type DeclaredActionHandler<K extends DeclaredActionId> =
   (args: DeclaredActionArgs<K>, context: ScriptActionContext) => void | Promise<void> | EngineWaitGenerator;
 
@@ -605,7 +618,28 @@ export type RenderNode =
       readonly fontSize: number;
     });
 
-export type EngineAwaitToken = TimerAwaitToken | AnimationAwaitToken | ScreenEffectAwaitToken | VideoAwaitToken | AudioAwaitToken;
+/**
+ * `ctx.ui.promptToken(route)`: shows `route` and waits until an Action
+ * resolves it; the `yield` gives the value (null when it closed otherwise).
+ * @experimental
+ */
+export interface PromptAwaitToken {
+  readonly kind: "prompt";
+  readonly route: string;
+}
+
+/**
+ * `ctx.input.waitToken(actions)`: the next press of one of the actions
+ * (comma-separated); the `yield` gives the action pressed.
+ * @experimental
+ */
+export interface InputAwaitToken {
+  readonly kind: "input";
+  readonly actions: string;
+}
+
+export type EngineAwaitToken = TimerAwaitToken | AnimationAwaitToken | ScreenEffectAwaitToken | VideoAwaitToken |
+  AudioAwaitToken | PromptAwaitToken | InputAwaitToken;
 
 export type AnimationStatus =
   | "unknown" | "playing" | "paused" | "completed" | "cancelled" | "failed";
@@ -653,6 +687,15 @@ export interface EngineEventMap {
    * for an extension to handle); `value` is the target without its `kind:`.
    */
   "text.link": {readonly target: string; readonly kind: string; readonly value: string};
+  /**
+   * One event per line the backlog gains (a Story line, a choice taken, an
+   * extension's `say`), oldest first, delivered before the next
+   * `frame.update`: every line, even several in one frame (skip). A load,
+   * rollback or new game starts again from the restored backlog without
+   * repeating its lines. `ctx.session.onLine` wraps it.
+   * @experimental
+   */
+  "dialogue.line": BacklogEntryModel;
 }
 
 export type EngineEventName = keyof EngineEventMap;
@@ -729,7 +772,21 @@ export interface PrismatiXEngine {
   ReplaceRoute(route: string, transition?: RouteTransitionOptions): boolean;
   BackRoute(transition?: RouteTransitionOptions): boolean;
   ShowModal(route: string, transition?: RouteTransitionOptions): boolean;
-  CloseModal(transition?: RouteTransitionOptions): boolean;
+  /** Closes the top modal, or the modal `route` wherever it is (false when it is not open). */
+  CloseModal(transition?: RouteTransitionOptions, route?: string): boolean;
+  /** Is `route` on the route stack or among the open modals? */
+  IsRouteOpen(route: string): boolean;
+  /** Shows `route` as a modal (unless open) and waits until it is resolved or closed. */
+  ShowPrompt(route: string, transition?: RouteTransitionOptions): Promise<RuntimeValue>;
+  AwaitPrompt(route: string, transition?: RouteTransitionOptions): PromptAwaitToken;
+  /** Resolves the prompt on `route` (the top modal when omitted) with `value` and closes it. */
+  ResolvePrompt(value?: RuntimeValue, route?: string): boolean;
+  /** The next press of one of `actions` (input action names). */
+  WaitInput(actions: string | readonly string[]): Promise<string>;
+  AwaitInput(actions: string | readonly string[]): InputAwaitToken;
+  /** From a Story command with rollback "boundary": where the Story goes when it ends. */
+  JumpStory(label: string): void;
+  CallStory(label: string): void;
   /** Writes screen data under "ext." (needs "ui"); false where no screens are shown. */
   SetUiData(path: string, value: RuntimeValue): boolean;
   GetUiData(path: string): RuntimeValue | null;
@@ -922,6 +979,14 @@ export const ENGINE_HOST_BINDINGS = [
   "BackRoute",
   "ShowModal",
   "CloseModal",
+  "IsRouteOpen",
+  "ShowPrompt",
+  "AwaitPrompt",
+  "ResolvePrompt",
+  "WaitInput",
+  "AwaitInput",
+  "JumpStory",
+  "CallStory",
   "SetUiData",
   "GetUiData",
   "ShowNotice",
@@ -1188,7 +1253,36 @@ export interface PrismatiXContext {
      * it; other hosts answer false. Needs the "ui" capability.
      */
     defineOverlay(route: string): boolean;
+    /**
+     * Closes the top modal, or with a route the modal `route` wherever it
+     * is in the modal stack; false when it is not open.
+     */
     closeModal(transition?: RouteTransitionOptions): boolean;
+    closeModal(route: string, transition?: RouteTransitionOptions): boolean;
+    /** Is `route` shown: on the route stack or among the open modals? @experimental */
+    isOpen(route: string): boolean;
+    /**
+     * Shows `route` (a screen the extension or the game brings) as a modal
+     * and waits, holding the command or Action, until an Action resolves it
+     * with `ctx.ui.resolve(value)`; resolves with that value, or null when
+     * the screen is closed some other way (Back, a stock control). The wait
+     * is saved: a load or rollback mid-prompt comes back to the open screen
+     * and the same wait, and a resolved value is replayed, never asked
+     * again. Skip stops at a prompt, as at a choice. Await it only in a
+     * command or Action handler. Needs "ui".
+     * @experimental
+     */
+    prompt<T extends RuntimeValue = RuntimeValue>(route: string, transition?: RouteTransitionOptions): Promise<T | null>;
+    /** The generator form of `prompt`: `const value = yield ctx.ui.promptToken(route)`. @experimental */
+    promptToken(route: string, transition?: RouteTransitionOptions): PromptAwaitToken;
+    /**
+     * Ends the prompt on `route` (default: the top modal) with `value`
+     * (JSON, default null) and closes its screen. Call it from the Action a
+     * control of the prompt's screen runs. False when no handler waits on
+     * that route. Needs "ui".
+     * @experimental
+     */
+    resolve(value?: RuntimeValue, route?: string): boolean;
     setTransition(outgoing: string, incoming: string, transition: RouteTransitionOptions): boolean;
   };
   readonly progress: {
@@ -1211,6 +1305,26 @@ export interface PrismatiXContext {
     /** One line per anchored Story command; resolves after the player advances. */
     say(text: string, options?: SayOptions): Promise<void>;
     selectChoice(index: number): boolean;
+    /**
+     * From a Story command handler: when the command ends, the Story jumps
+     * to `label` (as `[jump label]`) instead of going on to the next line.
+     * The command's manifest must say `"rollback": "boundary"`; the label
+     * must be in the Story (a `label` parameter is checked when the Story
+     * is built). Once per command run; a load or rollback replays it. A
+     * command skip passes still takes a jump it already asked for.
+     * @experimental
+     */
+    jump(label: string): void;
+    /** As `jump`, but `[call label]`: the Story comes back after the command at `[return]`. @experimental */
+    call(label: string): void;
+    /**
+     * Calls `handler` once for every line the backlog gains, in order, even
+     * several in one frame (the "dialogue.line" event); `sequence` is the
+     * backlog's stable identity. Not called again for lines a load or
+     * rollback restores. Presentation only: subscribe while the entry runs.
+     * @experimental
+     */
+    onLine(handler: (line: BacklogEntryModel) => void): Unsubscribe;
   };
   readonly backlog: {
     entries(): readonly BacklogEntryModel[];
@@ -1365,6 +1479,19 @@ export interface PrismatiXContext {
     cancelKeyCapture(): void;
     namedActionPressed(action: string): boolean;
     namedActionDown(action: string): boolean;
+    /**
+     * Waits for the next press of one of `actions` (logical actions such as
+     * "advance" or "accept", or named ones) and resolves with the action
+     * pressed. Checked every frame by the Player, so a press that lasts one
+     * frame is never missed; only presses after the wait starts count.
+     * "advance" also counts a left click. The press keeps its usual effect.
+     * Await it only in a command or Action handler; saved like other waits.
+     * Needs "input".
+     * @experimental
+     */
+    waitFor(actions: InputActionId | readonly InputActionId[]): Promise<string>;
+    /** The generator form: `const action = yield ctx.input.waitToken("advance")`. @experimental */
+    waitToken(actions: InputActionId | readonly InputActionId[]): InputAwaitToken;
   };
   readonly state: {
     registerProvider<T extends JsonValue>(
@@ -1617,7 +1744,8 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       replace: (route, transition) => engine.ReplaceRoute(route, transition),
       back: (transition) => engine.BackRoute(transition),
       showModal: (route, transition) => engine.ShowModal(route, transition),
-      closeModal: (transition) => engine.CloseModal(transition),
+      closeModal: (first?: string | RouteTransitionOptions, transition?: RouteTransitionOptions) =>
+        typeof first === "string" ? engine.CloseModal(transition, first) : engine.CloseModal(first),
       setData: (path, value) => engine.SetUiData(path, value),
       getData: (path) => engine.GetUiData(path),
       text: (key, fallback) => {
@@ -1627,6 +1755,11 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       },
       notify: (text, options) => engine.ShowNotice(text, options?.seconds),
       defineOverlay: (route) => engine.DefineOverlay(route),
+      isOpen: (route) => engine.IsRouteOpen(route),
+      prompt: <T extends RuntimeValue>(route: string, transition?: RouteTransitionOptions) =>
+        engine.ShowPrompt(route, transition) as Promise<T | null>,
+      promptToken: (route, transition) => engine.AwaitPrompt(route, transition),
+      resolve: (value, route) => engine.ResolvePrompt(value === undefined ? null : value, route),
       setTransition: (outgoing, incoming, transition) => engine.SetRouteTransition(outgoing, incoming, transition),
     },
     progress: {
@@ -1651,6 +1784,10 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       say: (text, options) => engine.Say(text, options?.speaker, options?.character,
         options?.voice, options?.textId),
       selectChoice: (index) => engine.SelectChoice(index),
+      jump: (label) => engine.JumpStory(label),
+      call: (label) => engine.CallStory(label),
+      onLine: (handler) => subscription(engine, "dialogue.line",
+        (payload) => handler(payload as unknown as BacklogEntryModel), false),
     },
     backlog: {
       entries: () => engine.GetBacklog(),
@@ -1814,6 +1951,8 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       cancelKeyCapture: () => engine.CancelInputKeyCapture(),
       namedActionPressed: (action) => engine.IsNamedInputActionPressed(action),
       namedActionDown: (action) => engine.IsNamedInputActionDown(action),
+      waitFor: (actions) => engine.WaitInput(actions),
+      waitToken: (actions) => engine.AwaitInput(actions),
     },
     state: {
       registerProvider: (id, version, provider) =>
@@ -1848,7 +1987,7 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
  * audio handles, `ctx.session.say`): they are saved with the game, while any
  * other pending Promise is rejected by the Player.
  */
-export function defineCommand<K extends DeclaredCommandId, TResult = unknown>(
+export function defineCommand<K extends DeclaredCommandId, TResult = DeclaredCommandResult<K>>(
   id: K,
   handler: DeclaredCommandHandler<K, TResult>,
   engine?: PrismatiXEngine,

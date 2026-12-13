@@ -1062,6 +1062,10 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 (void)MapTypedCustomNode(command, *descriptor,
                                          Argument(operation, "value"), index,
                                          adapterErrors);
+                // `[command ... -> name]`: where the handler's result goes.
+                for (const char* name : {"result", "resultType", "resultScope"})
+                    if (const std::string_view value = Argument(operation, name); !value.empty())
+                        AddArgument(command, std::string("$") + name, std::string(value));
             } else {
                 const std::string_view payload = Argument(operation, "value");
                 AddArgument(command, "value", std::string(payload));

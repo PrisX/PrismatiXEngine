@@ -9,6 +9,8 @@ namespace px::script {
 void AdvanceScriptFrame(ScriptHost& host, const float deltaSeconds,
                         const std::function<void()>& safePoint,
                         const std::function<void()>& onPendingDrained) {
+    // Every line since the last frame, one event each, before frame.update.
+    host.DeliverDialogueLines();
     (void)host.Emit("frame.update",
                     VariantObject{{"delta", std::to_string(deltaSeconds)}});
     const bool hadPending =

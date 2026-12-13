@@ -98,6 +98,16 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
     m_services.presentScriptSay = [this](const vn::Command& command) {
         return m_session->VM().PresentScriptSay(command);
     };
+    m_services.storyLabelExists = [this](const std::string_view label) {
+        return m_session->VM().HasStoryLabel(label);
+    };
+    m_services.redirectStory = [this](const vn::Command& command, const bool call,
+                                      const std::string& label) {
+        return m_session->VM().RedirectFromCommand(command, call, label);
+    };
+    m_services.storeCommandResult = [this](const vn::Command& command, const Variant& value) {
+        return m_session->VM().AssignCommandResult(command, value);
+    };
     m_services.queryChoices = [this] { return script::BuildChoiceModels(m_session->VM()); };
     m_services.queryBacklog = [this] { return script::BuildBacklogModels(m_session->Backlog()); };
     auto settings = std::make_shared<VariantObject>(VariantObject{
@@ -301,7 +311,9 @@ Status PreviewRuntime::RestoreExternalCheckpoint(const std::shared_ptr<const voi
     if (!m_scripts) return Status::Fail(m_options.missingScriptHost);
     const auto checkpoint = std::static_pointer_cast<const ScriptCheckpoint>(opaque);
     if (!checkpoint->captureErrors.empty()) return Status::Fail(checkpoint->captureErrors);
-    if (Status status = m_scripts->RestoreCheckpoint(checkpoint->commands, checkpoint->actions);
+    if (Status status = m_scripts->RestoreCheckpoint(checkpoint->commands, checkpoint->actions,
+                                                     script::CancellationReason::Load,
+                                                     &checkpoint->extensions);
         !status)
         return status;
     return m_scripts->RestoreExtensionState(checkpoint->extensions);

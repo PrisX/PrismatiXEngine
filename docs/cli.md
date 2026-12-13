@@ -572,7 +572,8 @@ prismatix test [journey...] [options]
 ```text
 
 Journeys are tests/journeys/*.ts|.js|.mjs of the project (all of them when none is named), or
-paths. Each exports `default async function (px, context)`; px is the PrismatixTestClient that
+paths. Each exports `default async function (px, context)` (a module there without a default
+export is a helper the journeys import and is not run); px is the PrismatixTestClient that
 `import type {PrismatixTestClient} from "@prisx/prismatix-cli/test"` describes:
   await px.click("Start"); await px.waitFor({route: "hud", idle: true});
   await px.jump("01_scene:label"); await px.choose(0); await px.screenshot("choice.png");
@@ -580,7 +581,9 @@ The Player must be PrismatiXPlayerQA: pack with --player <build>/PrismatiXPlayer
 the package is dist/<project id>. Every journey starts a fresh Player with its own user data
 (kept on failure or with --keep-data). Screenshots with relative paths go to
 <output>/<journey> (default .prismatix/test-results). A journey fails when it throws, exceeds its
-time limit or the Player exits uncleanly; the report then shows the tail of the Player log. The
+time limit or the Player exits uncleanly, and when an extension's command, Action or listener
+threw (PXJS7001 in the Player log; `export const allowScriptErrors = true` accepts it); the
+report then shows the tail of the Player log. The
 limit is --timeout when given, else the journey's own `export const timeoutMs = 600_000`, else
 180000 ms. The exit code is 1 when any journey failed. A game that cannot start fails with the
 Player's own report (PXPLAYER5031, also `bootFailure` in --json), extension lines at their .ts source.

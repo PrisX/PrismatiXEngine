@@ -305,6 +305,7 @@ const contextCapabilities: Readonly<Record<string, string>> = {
 const contextMemberCapabilities: Readonly<Record<string, string>> = {
   "renderer.upsert": "render", "renderer.remove": "render", "renderer.clear": "render",
   "input.actionPressed": "input", "input.actionDown": "input",
+  "input.waitFor": "input", "input.waitToken": "input",
 };
 // @prisx/prismatix-runtime/raw and /native: the receiver's type names the capability
 // of every member that reaches the Player (the rest only read limits or stats).
@@ -325,14 +326,14 @@ export function rawCapability(name: string): string | undefined {
   return undefined;
 }
 export function engineCapability(name: string): string {
-  if (/^(?:PushRoute|ReplaceRoute|BackRoute|ShowModal|CloseModal|SetRouteTransition|RegisterAction|SetUiData|GetUiData|ShowNotice|DefineOverlay)$/u.test(name)) return "ui";
+  if (/^(?:PushRoute|ReplaceRoute|BackRoute|ShowModal|CloseModal|SetRouteTransition|RegisterAction|SetUiData|GetUiData|ShowNotice|DefineOverlay|IsRouteOpen|ShowPrompt|AwaitPrompt|ResolvePrompt)$/u.test(name)) return "ui";
   if (/^(?:PlaySE|PlayVoice|StopVoice|PlayBGM|StopBGM|PlayAmbience|StopAmbience|AwaitAudio|WaitAudio)$/u.test(name) ||
       /^Set(?:BGM|SE|Voice|Ambience)Volume$/u.test(name) || /Audio(?:Status|Playback)?$/u.test(name)) return "audio";
   if (/^(?:LoadAnimation|PlayAnimation|CancelAnimation|PauseAnimation|ResumeAnimation|SeekAnimation|FinishAnimation|GetAnimationStatus|GetAnimationError)$/u.test(name)) return "animation";
   if (/Video$|^GetVideo|^AwaitVideo$|^WaitVideo$/u.test(name)) return "video";
   if (/^(?:Save|Load|Autosave|DeleteSave|QuerySave|ListSaves|RegisterStateProvider|GetProfileData|SetProfileData)$/u.test(name)) return "persistence";
   if (/^(?:UpsertRenderNode|RemoveRenderNode|ClearRenderNodes)$/u.test(name)) return "render";
-  if (/^IsInputAction(?:Pressed|Down)$/u.test(name)) return "input";
+  if (/^(?:IsInputAction(?:Pressed|Down)|WaitInput|AwaitInput)$/u.test(name)) return "input";
   return "runtime";
 }
 

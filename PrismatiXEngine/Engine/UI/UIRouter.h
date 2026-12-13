@@ -55,6 +55,9 @@ public:
     Status Back(RouteTransition transition = {});
     Status ShowModal(std::string_view route, RouteTransition transition = {});
     Status CloseModal(RouteTransition transition = {});
+    // Closes the modal `route`: the top one as CloseModal does, a lower one
+    // at once (the screen shown does not change).
+    Status CloseModalRoute(std::string_view route, RouteTransition transition = {});
     [[nodiscard]] Control* Current() const;
     [[nodiscard]] Control* Modal() const;
     [[nodiscard]] std::string_view CurrentRoute() const;

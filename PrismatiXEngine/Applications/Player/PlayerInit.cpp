@@ -559,11 +559,36 @@ void PlayerApp::ConfigureScriptSaveServices() {
 }
 
 void PlayerApp::ConfigureScriptStoryServices() {
+    // A command, Action or listener that threw is logged and skipped. While
+    // the game runs from `prismatix run --dev` (Studio's Play) the error is
+    // also shown on screen, so it is not missed; a shipped game only logs it.
+    if (m_dev)
+        m_scriptServices.console = [this](const script::ConsoleMessage& message) {
+            if (message.level != script::ConsoleLevel::Error) return;
+            std::string first = message.text.substr(0, message.text.find('\n'));
+            if (first.size() > 160) {
+                std::size_t cut = 157;  // on a UTF-8 character boundary
+                while (cut > 0 && (static_cast<unsigned char>(first[cut]) & 0xC0) == 0x80) --cut;
+                first = first.substr(0, cut) + "...";
+            }
+            m_ui.ShowNotice("Extension error: " + first, 8.0f);
+        };
     m_scriptServices.queryDialogue = [this] {
         return script::BuildDialogueModel(m_session->Dialogue());
     };
     m_scriptServices.presentScriptSay = [this](const vn::Command& command) {
         return m_session->VM().PresentScriptSay(command);
+    };
+    m_scriptServices.storyLabelExists = [this](const std::string_view label) {
+        return m_session->VM().HasStoryLabel(label);
+    };
+    m_scriptServices.redirectStory = [this](const vn::Command& command, const bool call,
+                                            const std::string& label) {
+        return m_session->VM().RedirectFromCommand(command, call, label);
+    };
+    m_scriptServices.storeCommandResult = [this](const vn::Command& command,
+                                                 const Variant& value) {
+        return m_session->VM().AssignCommandResult(command, value);
     };
     m_scriptServices.queryChoices = [this] {
         return script::BuildChoiceModels(m_session->VM());

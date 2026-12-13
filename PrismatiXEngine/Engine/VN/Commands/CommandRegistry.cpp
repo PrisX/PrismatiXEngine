@@ -804,7 +804,9 @@ Status CommandRegistry::Validate(const Command& command, const std::string& sour
             status.Add(SchemaError("PXSCHEMA7006", "Invalid value for " + command.type + "." + parameter.name,
                                    sourcePath, command.line, parameter.name));
     }
-    if(!descriptor->allowAdditionalParameters)for(const auto& arg:command.args)if(!accepted.contains(arg.key))
+    // "$result" and its type are where the Story keeps an extension
+    // command's result (`-> name`), not parameters.
+    if(!descriptor->allowAdditionalParameters)for(const auto& arg:command.args)if(!accepted.contains(arg.key)&&!arg.key.starts_with('$'))
                 status.Add(SchemaError("PXSCHEMA7007",
                                        "Unknown parameter '" + arg.key + "' for " + command.type, sourcePath,
                                        command.line, arg.key));

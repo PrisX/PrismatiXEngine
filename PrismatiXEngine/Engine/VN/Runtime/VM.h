@@ -347,6 +347,18 @@ public:
     // The caller supplies stable source and operation identities and owns the
     // external await/advance checkpoint.
     [[nodiscard]] Status PresentScriptSay(const Command& command);
+    // An extension command's Story flow (ctx.session.jump/call): does the
+    // running program have `label` (a Story label name, with or without
+    // its '@')? A `scene#label` target is checked when it is taken.
+    [[nodiscard]] bool HasStoryLabel(std::string_view label) const;
+    // The extension command `command` ended asking to jump to (call false)
+    // or call `label`. While the VM waits on the command the Story moves at
+    // once (a [call] returns to the line after the command); during the
+    // command's own dispatch it moves when the dispatch returns.
+    Status RedirectFromCommand(const Command& command, bool call, std::string label);
+    // The command's `-> name` (its "$result" argument) gets `value`, checked
+    // like a [call]'s result against the variable's type.
+    Status AssignCommandResult(const Command& command, const Variant& value);
     void SelectChoice(int index);
     // At a choice (after a load, a rollback or a language switch): asks its
     // options again from the running program and the current variables, so
@@ -635,6 +647,18 @@ private:
     // A [call] with arguments: they become the callee's locals; the label it
     // goes to supplies defaults for the parameters left out.
     void ApplyLabelParameters(const Command& label);
+    // ctx.session.jump/call from an extension command (RedirectFromCommand).
+    struct CommandRedirect {
+        bool call = false;
+        std::string label;
+        std::string command;
+        std::string sourceId;
+        std::string operationId;
+    };
+    // Jumps or calls; a call returns to `returnPc`. False (nothing changed,
+    // diagnostic emitted) when the label is not there.
+    bool ApplyCommandRedirect(const CommandRedirect& redirect, int returnPc);
+    std::optional<CommandRedirect> m_commandRedirect;
 
     std::vector<Choice> m_choices;
     std::optional<ChoiceTimeout> m_choiceTimeout;

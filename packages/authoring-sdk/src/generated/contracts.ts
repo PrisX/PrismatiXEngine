@@ -2485,6 +2485,17 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "maxItems": 1024,
               "type": "array"
             },
+            "result": {
+              "description": "The type of what the handler returns: written [command ... -> name], the Story stores it in the variable name, which must have this type.",
+              "enum": [
+                "boolean",
+                "integer",
+                "number",
+                "string",
+                "list",
+                "table"
+              ]
+            },
             "rollback": {
               "enum": [
                 "reversible",

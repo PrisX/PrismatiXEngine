@@ -46,6 +46,24 @@ function isJourneyFile(name: string): boolean {
   return journeyExtensions.includes(extname(name)) && !name.endsWith(".d.ts") && !name.startsWith(".");
 }
 
+/**
+ * A module that exports a journey: `export default` (a function or an
+ * `export {x as default}`) or `export ... journey`. Others in
+ * tests/journeys are helpers the journeys import, never run on their own.
+ */
+export function exportsJourney(source: string): boolean {
+  const code = source.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/(^|[^:"'`])\/\/.*$/gmu, "$1");
+  return /\bexport\s+default\b/u.test(code) ||
+    /\bexport\s*\{[^}]*\bas\s+(?:default|journey)\b[^}]*\}/u.test(code) ||
+    /\bexport\s+(?:async\s+)?(?:function\s*\*?|const|let|var)\s+journey\b/u.test(code);
+}
+
+/** Lines of a Player log where an extension's script failed (PXJS7001: a command, Action or listener threw). */
+export function scriptErrors(log: string): string[] {
+  return log.split(/\r?\n/u).filter((line) => line.includes(" PXJS7001 "))
+    .map((line) => line.slice(line.indexOf("PXJS7001 ")));
+}
+
 async function regularFile(path: string): Promise<boolean> {
   try { return (await stat(path)).isFile(); } catch { return false; }
 }
@@ -64,7 +82,12 @@ async function findJourneys(projectRoot: string, requested: readonly string[]): 
     let entries: string[];
     try { entries = await readdir(directory); }
     catch { throw new Error(`No journeys: ${directory} does not exist`); }
-    const files = entries.filter(isJourneyFile).sort().map((name) => join(directory, name));
+    const files: string[] = [];
+    for (const name of entries.filter(isJourneyFile).sort()) {
+      const file = join(directory, name);
+      // A helper module the journeys import is not a journey.
+      if (exportsJourney(await readFile(file, "utf8").catch(() => ""))) files.push(file);
+    }
     if (files.length === 0) throw new Error(`No journeys in ${directory}`);
     return files;
   }
@@ -126,6 +149,8 @@ interface LoadedJourney {
   readonly run: Journey;
   /** The journey's own `export const timeoutMs`. */
   readonly timeoutMs?: number;
+  /** `export const allowScriptErrors = true`: extension script errors do not fail it. */
+  readonly allowScriptErrors?: boolean;
 }
 
 export async function loadJourney(file: string, scratch: string): Promise<LoadedJourney> {
@@ -152,7 +177,11 @@ export async function loadJourney(file: string, scratch: string): Promise<Loaded
   if (timeoutMs !== undefined && (typeof timeoutMs !== "number" || !Number.isInteger(timeoutMs) ||
       timeoutMs <= 0))
     throw new Error(`${file}: timeoutMs must be a positive whole number of milliseconds`);
-  return {run: journey as Journey, ...(timeoutMs === undefined ? {} : {timeoutMs})};
+  const allowScriptErrors = module.allowScriptErrors;
+  if (allowScriptErrors !== undefined && typeof allowScriptErrors !== "boolean")
+    throw new Error(`${file}: allowScriptErrors must be true or false`);
+  return {run: journey as Journey, ...(timeoutMs === undefined ? {} : {timeoutMs}),
+    ...(allowScriptErrors === true ? {allowScriptErrors} : {})};
 }
 
 export async function waitForPort(portFile: string, child: ChildProcess, exited: () => boolean,
@@ -234,8 +263,9 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
   let failure: unknown;
   let connected = false;
   const notes: string[] = [];
+  let journey: LoadedJourney | undefined;
   try {
-    const journey = await loadJourney(file, scratch);
+    journey = await loadJourney(file, scratch);
     const timeoutMs = timeoutOverride ?? journey.timeoutMs ?? defaultJourneyTimeoutMs;
     child = spawn(player, [], {cwd: workingDirectory, stdio: "ignore", windowsHide: false,
       env: {...process.env, PRISMATIX_PLAYER_DATA_ROOT: dataRoot,
@@ -252,7 +282,7 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
     let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([
-        Promise.resolve(journey.run(client, context)),
+        Promise.resolve(journey!.run(client, context)),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error(`Journey timed out after ${timeoutMs} ms`)), timeoutMs);
         }),
@@ -264,6 +294,13 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
       new Promise<boolean>((accept) => setTimeout(() => accept(false), 15_000))]);
     if (!closed) throw new Error("The Player did not exit within 15 s after quit");
     if (exitCode !== 0) throw new Error(`The Player exited with code ${exitCode}`);
+    // A command, Action or listener that threw is logged and skipped by the
+    // Player; the journey fails on it unless it says the errors are expected.
+    const errors = journey.allowScriptErrors === true ? [] : scriptErrors((await playerLog(dataRoot))?.text ?? "");
+    if (errors.length > 0)
+      throw new Error(`Extension scripts failed during the journey (export const allowScriptErrors = true ` +
+        `to accept it):\n${(await remapLog(errors.slice(0, 10).join("\n"), projectRoot))}` +
+        (errors.length > 10 ? `\n... ${errors.length - 10} more` : ""));
   } catch (error) {
     failure ??= error;
   } finally {
