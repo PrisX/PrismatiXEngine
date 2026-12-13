@@ -239,6 +239,9 @@ private:
     std::string m_runtimeFilesJson = "[]";
     std::unordered_map<int, px::RuntimeSession::GameState> m_previewSaves;
     std::set<std::string> m_registeredRoutes;
+    // The project's own screens (uiEntryPoints, extensions' included): the
+    // Story or an extension opens one (ctx.ui.showModal) where it plays.
+    std::set<std::string> m_authoredRoutes;
     px::ui::SettingsPresentation m_previewSettings;
     // The UI strings published as strings.<key> (so a new locale empties
     // the keys it lacks).

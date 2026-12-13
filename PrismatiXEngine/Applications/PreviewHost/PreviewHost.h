@@ -247,6 +247,10 @@ private:
     px::vn::GameCatalog m_gameCatalog;
     px::ui::GalgameUI m_hud;
     std::deque<px::ui::GalgameAction> m_previewActions;
+    // The project's own screens (uiEntryPoints, extensions' included): the
+    // Story or an extension opens one (ctx.ui.showModal) where it plays.
+    std::set<std::string> m_authoredRoutes;
+    void PresentStoryRoute(std::string_view route, std::string_view operation);
     std::unordered_map<int, std::uint64_t> m_previewSaves;
     std::optional<std::uint64_t> m_pendingPreviewSave;
     px::ui::ObservableViewModel m_uiPreviewViewModel;

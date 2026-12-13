@@ -424,6 +424,21 @@ Json PreviewHost::RuntimeStateResponse(const Json& request, const std::string& t
     return response;
 }
 
+void PreviewHost::PresentStoryRoute(const std::string_view route, const std::string_view operation) {
+    const auto& router = m_session->Routes();
+    std::string target(route);
+    if (operation == "back")
+        target = std::string(router.CurrentModalRoute().empty() ? router.CurrentRoute() : router.CurrentModalRoute());
+    // An authored screen (not the HUD) is drawn as the Player draws it; the
+    // HUD comes back when it closes.
+    if (!target.empty() && target != "hud" && target != "game" && m_authoredRoutes.contains(target)) {
+        if (const auto shown = m_hud.ShowRoute(target); shown) return;
+        else
+            for (const auto& diagnostic : shown.Diagnostics()) px::diag::Emit(diagnostic);
+    }
+    (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
+}
+
 void PreviewHost::Frame() {
     while (!m_previewActions.empty()) {
         const auto action = std::move(m_previewActions.front());
@@ -431,6 +446,9 @@ void PreviewHost::Frame() {
         if (action.command == "choice.select")
             (void)m_core.Preview()->SelectChoice(std::atoi(action.argument.c_str()));
         else if (action.command == "game.start" || action.command == "overlay.close") {
+            // A screen the Story opened closes like the Player's.
+            if (action.command == "overlay.close" && !m_session->Routes().CurrentModalRoute().empty())
+                (void)m_session->Routes().CloseModal();
             (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
             (void)m_core.Preview()->Continue();
         } else if (action.command == "save.open" || action.command == "load.open") {

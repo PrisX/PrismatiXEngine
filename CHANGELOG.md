@@ -246,6 +246,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   (`displayNames`, `descriptions`: zh-TW, zh-CN, ja, en), which registry
   search results, extension pages and static indexes carry; the official
   packs fill them and list preview `screenshots`.
+- The Preview (native and WASM) knows the project's screens as routes and
+  draws one where the Story or an extension opens it (Map select's map at
+  the choice after `[map.open]`), and back to the HUD when it closes.
 - Official extension packs (`prisx/<name>`, sources in
   `extensions/official/`): Map select, a choice shown as places on a
   picture map; TIPS and character profiles, a glossary and profile pages

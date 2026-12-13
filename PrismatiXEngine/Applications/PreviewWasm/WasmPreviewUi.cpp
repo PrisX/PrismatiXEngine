@@ -122,6 +122,9 @@ px::Status WasmPreview::PresentPreviewScreen(const std::string_view requestedRou
         m_uiPreviewActive = false;
         return m_hud.ShowHUD(CurrentDialogueView());
     }
+    // A screen of the project's own (an extension's map or TIPS), where the
+    // Story or an extension opens it.
+    if (m_authoredRoutes.contains(route)) return m_hud.ShowRoute(route);
     return UiFailure(
         "PXWASM-UI-ROUTE-002",
         "The active WASM Preview bundle has no presentation for Runtime route: " +

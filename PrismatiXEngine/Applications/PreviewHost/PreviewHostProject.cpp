@@ -381,9 +381,11 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
         const auto found = strings.find(id);
         return found == strings.end() ? fallback : found->second;
     });
+    m_authoredRoutes.clear();
     if (const auto entries = project.find("uiEntryPoints"); entries != project.end() && entries->is_object()) {
         for (auto entry = entries->begin(); entry != entries->end(); ++entry) {
             if (!entry.value().is_string()) return false;
+            m_authoredRoutes.insert(entry.key());
             const auto path = entry.value().get<std::string>();
             const auto scene = ReadProjectFile(px::PathToUtf8(projectRoot), path);
             if (!scene || !m_hud.RegisterRouteTemplate(entry.key(), scene->second, path)) {
@@ -405,6 +407,24 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     m_projectRoot = projectRoot;
     m_runtime = std::move(runtime);
     m_session = std::move(session);
+    // The routes the Player has, so a Story command or an extension can open
+    // one (an extension's map at the choice after [map.open]); the
+    // presentation shows the project's own screen where the Story opens it.
+    {
+        std::set<std::string> routes = m_authoredRoutes;
+        for (const std::string_view route :
+             {"title", "hud", "game", "backlog", "save", "load", "gallery", "settings", "video", "licenses"})
+            routes.emplace(route);
+        for (const auto& route : routes)
+            (void)m_session->Routes().Register(route, [route]() {
+                return px::Result<std::unique_ptr<px::ui::Control>>::Success(
+                    std::make_unique<px::ui::Control>("PreviewRoute:" + route));
+            });
+        m_session->SetRoutePresentationHandler(
+            [this](const std::string_view route, const std::string_view operation) {
+                PresentStoryRoute(route, operation);
+            });
+    }
     // Breakpoints set before, or for the last project, bind to this story.
     if (m_storyDebugger) m_storyDebugger->Attach(m_session.get());
     m_hud.SetTextRenderer(&m_runtime->Renderer());

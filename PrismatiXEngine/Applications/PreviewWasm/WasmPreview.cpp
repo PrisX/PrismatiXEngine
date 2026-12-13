@@ -418,10 +418,14 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
                                                : px::preview::ConfirmKinds{};
     px::preview::ResetHudStates(m_hud, m_confirmKinds);
     m_hudHidden = false;
+    m_authoredRoutes.clear();
     if (const auto entries = project.find("uiEntryPoints");
         entries != project.end() && entries->is_object()) {
         for (auto entry = entries->begin(); entry != entries->end(); ++entry) {
             if (!entry.value().is_string()) continue;
+            // The router knows the route, so the Story can open it.
+            m_authoredRoutes.insert(entry.key());
+            (void)EnsurePreviewRoute(entry.key());
             const std::string path = entry.value().get<std::string>();
             const auto scene = m_runtime.VFS().ReadText(path);
             if (!scene || !m_hud.RegisterRouteTemplate(entry.key(), *scene, path))
