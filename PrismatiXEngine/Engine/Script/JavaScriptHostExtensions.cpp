@@ -153,6 +153,56 @@ ManifestSafety ReadManifestSafety(const nlohmann::json& descriptor,
             safety->at("rollbackSafe").get<bool>()};
 }
 
+// A manifest's JSON value as a Variant (a command's preview.result).
+std::optional<Variant> ManifestVariant(const nlohmann::json& value, const int depth = 0) {
+    if (depth > 32) return std::nullopt;
+    if (value.is_boolean()) return Variant(value.get<bool>());
+    if (value.is_number_integer()) return Variant(value.get<std::int64_t>());
+    if (value.is_number()) return Variant(value.get<double>());
+    if (value.is_string()) return Variant(value.get<std::string>());
+    if (value.is_array()) {
+        VariantArray result;
+        for (const auto& item : value) {
+            auto converted = ManifestVariant(item, depth + 1);
+            if (!converted) return std::nullopt;
+            result.push_back(std::move(*converted));
+        }
+        return Variant(std::move(result));
+    }
+    if (value.is_object()) {
+        VariantObject result;
+        for (auto item = value.begin(); item != value.end(); ++item) {
+            auto converted = ManifestVariant(item.value(), depth + 1);
+            if (!converted) return std::nullopt;
+            result.emplace(item.key(), std::move(*converted));
+        }
+        return Variant(std::move(result));
+    }
+    return std::nullopt;
+}
+
+// A command's `preview`: "run", "skip", or {"mode", "effect", "result"}.
+void ReadManifestPreview(const nlohmann::json& descriptor, vn::CommandDescriptor& command) {
+    const auto found = descriptor.find("preview");
+    if (found == descriptor.end()) return;
+    const nlohmann::json& preview = *found;
+    std::string mode;
+    if (preview.is_string()) mode = preview.get<std::string>();
+    else if (preview.is_object()) mode = preview.value("mode", std::string{});
+    else throw std::invalid_argument("command preview must be \"run\", \"skip\" or an object");
+    if (mode == "run") command.previewMode = vn::PreviewMode::Run;
+    else if (mode == "skip") command.previewMode = vn::PreviewMode::Skip;
+    else throw std::invalid_argument("command preview mode must be run or skip");
+    if (!preview.is_object()) return;
+    if (const auto effect = preview.find("effect"); effect != preview.end() && effect->is_string())
+        command.previewEffect = effect->get<std::string>();
+    if (const auto result = preview.find("result"); result != preview.end()) {
+        auto value = ManifestVariant(*result);
+        if (!value) throw std::invalid_argument("command preview result is not a value");
+        command.previewResult = std::make_shared<const Variant>(std::move(*value));
+    }
+}
+
 bool SafeRelativePath(const std::string_view path) {
     const auto normalized = io::VFS::NormalizeVirtualPath(path);
     return normalized && *normalized == path;
@@ -607,6 +657,7 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
             descriptor.deterministic = safety.deterministic;
             descriptor.seekSafe = safety.seekSafe;
             descriptor.rollbackSafe = safety.rollbackSafe;
+            ReadManifestPreview(encoded, descriptor);
             std::unordered_set<std::string> commandCapabilities;
             for (const auto& capability :
                  encoded.value("capabilities", nlohmann::json::array())) {

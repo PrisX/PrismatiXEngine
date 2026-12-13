@@ -331,6 +331,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   evaluated natively in the message window and every `RichTextLabel` on
   every Player; reduced motion draws the text plain. The engine's own tags
   are declared the same way.
+- An extension command declares what a Preview does at it (`preview`:
+  `"run"`, `"skip"`, or `{mode, effect, result}` with the effect it does
+  not show and a stand-in for `-> name`). Without it the Preview passes a
+  command its safety flags would refuse with a warning (`PXPREVIEW1706`)
+  instead of making every later line unframeable, and a namespaced command
+  no loaded extension declares is passed the same way. The official packs
+  declare `"preview": "run"`.
 - `ctx.extensions.has(id)`/`list()`, manifest `events` (`provides`,
   `consumes`) checked across the project (`PXBUILD1144`), layout helpers
   (`layoutRow`, `layoutColumn`, `layoutGrid`, `insetRect`, `placeRect`) and

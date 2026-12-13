@@ -33,6 +33,9 @@ class Dialogue;
 class VariableStore;
 class Backlog;
 
+// What a host's execution hook decides for a command about to run.
+enum class ExecutionVerdict : std::uint8_t { Run, Skip, Reject };
+
 enum class VMState {
     Idle,
     Running,
@@ -230,7 +233,7 @@ public:
         m_executionContext = context;
     }
     void SetExecutionSafetyHook(
-        std::function<bool(const Command&, bool seeking)> hook) {
+        std::function<ExecutionVerdict(const Command&, bool seeking)> hook) {
         m_executionSafetyHook = std::move(hook);
     }
     void SetDiagnosticSourceResolver(
@@ -697,7 +700,7 @@ private:
     int m_loopHead = -1;
     std::optional<StoryStop> m_lastStop;
     VMRunResult m_lastRunResult{};
-    std::function<bool(const Command&, bool)> m_executionSafetyHook;
+    std::function<ExecutionVerdict(const Command&, bool)> m_executionSafetyHook;
     std::function<void(diag::Diagnostic&, const Command&)>
         m_diagnosticSourceResolver;
 

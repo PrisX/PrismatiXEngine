@@ -22,7 +22,7 @@
       },
       "category": "Map",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": [
         {
@@ -56,7 +56,7 @@
       },
       "category": "Map",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": []
     }

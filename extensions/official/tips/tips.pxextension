@@ -22,7 +22,7 @@
       },
       "category": "TIPS",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": [
         {
@@ -54,7 +54,7 @@
       },
       "category": "TIPS",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": [
         {
@@ -93,7 +93,7 @@
         "en": "Opens the TIPS screen, at an entry or profile when one is named."},
       "category": "TIPS",
       "await": false,
-      "rollback": "transient",
+      "rollback": "transient", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": [
         {

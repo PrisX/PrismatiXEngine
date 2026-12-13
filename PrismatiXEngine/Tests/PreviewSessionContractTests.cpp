@@ -1087,7 +1087,7 @@ int main() {
             "unsafe", 1,
             Json::array({Operation("before", "narration", {{"text", "Before"}}),
                          Operation("external", "customNode",
-                                   {{"type", "unknown.external"}}),
+                                   {{"type", "unknownexternal"}}),
                          Operation("after", "narration", {{"text", "After"}})}));
         suite.Require(preview->Apply({"unsafe", 1, unsafe}).accepted,
                      "unsafe operation after the first wait does not prevent apply");
@@ -1097,6 +1097,50 @@ int main() {
                              px::sdk::PreviewSessionStatus::UnsafeOperation &&
                          !blocked.diagnostics.empty(),
                      "seek refuses operations without an explicit safety contract");
+    });
+
+    suite.Run("ExtensionCommandsSayWhatPreviewDoes", [&] {
+        RuntimeFixture fixture;
+        px::vn::CommandDescriptor reveal;
+        reveal.id = "pack.reveal";
+        reveal.sourceId = "pack";
+        reveal.previewMode = px::vn::PreviewMode::Skip;
+        reveal.previewEffect = "Unlocks the entry in the player's profile";
+        reveal.previewResult = std::make_shared<const px::Variant>(px::Variant(true));
+        px::vn::CommandDescriptor rumble;
+        rumble.id = "pack.rumble";
+        rumble.sourceId = "pack";
+        rumble.seekSafe = false;
+        rumble.rollbackSafe = false;
+        suite.Require(static_cast<bool>(fixture.runtime.Commands().Register(reveal)) &&
+                          static_cast<bool>(fixture.runtime.Commands().Register(rumble)),
+                      "the pack's commands register");
+        auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime);
+        const std::string story = Document(
+            "pack", 1,
+            Json::array({Operation("before", "narration", {{"text", "Before"}}),
+                         Operation("reveal", "customNode", {{"type", "pack.reveal"}, {"value", "{}"}, {"result", "seen"}}),
+                         Operation("rumble", "customNode", {{"type", "pack.rumble"}, {"value", "{}"}}),
+                         Operation("missing", "customNode", {{"type", "phone.open"}}),
+                         Operation("after", "narration", {{"text", "After"}})}));
+        suite.Require(preview->Apply({"pack", 1, story}).accepted, "the Story applies");
+        const auto seeked = preview->SeekStory({4, {}});
+        suite.Expect(seeked.accepted && fixture.runtime.Dialogue().State().fullText == "After",
+                     "a line after pack commands still shows", "");
+        const auto* seen = fixture.runtime.Variables().GetValue("seen");
+        const auto* flag = seen ? seen->TryGet<bool>() : nullptr;
+        suite.Expect(flag && *flag, "a skipped command's -> name gets its declared stand-in", "");
+        std::vector<std::string> skipped;
+        for (const auto& diagnostic : seeked.diagnostics)
+            if (diagnostic.code == "PXPREVIEW1706" &&
+                diagnostic.severity == px::sdk::PreviewDiagnosticSeverity::Warning)
+                skipped.push_back(diagnostic.message);
+        suite.Expect(skipped.size() == 3, "each passed command is one warning",
+                     std::to_string(skipped.size()));
+        suite.Expect(std::ranges::any_of(seeked.diagnostics, [](const auto& diagnostic) {
+                         return diagnostic.details.find("Unlocks the entry") != std::string::npos;
+                     }),
+                     "the warning names the effect the Preview does not show", "");
     });
 
     suite.Run("TimelineViewportStateAndEvents", [&] {

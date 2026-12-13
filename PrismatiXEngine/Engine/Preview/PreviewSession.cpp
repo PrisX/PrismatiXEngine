@@ -86,7 +86,7 @@ PreviewSession::PreviewSession(RuntimeSession& runtime, PreviewSessionOptions op
         std::max<std::size_t>(2, m_options.maximumCheckpoints);
     m_runtime.VM().SetExecutionSafetyHook(
         [this](const vn::Command& command, const bool seeking) {
-            return OperationIsSafe(command, seeking);
+            return OperationVerdict(command, seeking);
         });
     // A timed choice that runs out is a step of the branch path, so later
     // checkpoints and SeekStory replay it (vn::kChoiceTimedOut).
@@ -557,18 +557,45 @@ sdk::PreviewApplyResult PreviewSession::Install(const sdk::PreviewApplyRequest& 
                : inPlace ? sdk::PreviewSessionStatus::Patched
                          : sdk::PreviewSessionStatus::Restarted;
     EmitState(resultStatus);
-    return {resultStatus, true, inPlace, {}};
+    return {resultStatus, true, inPlace, m_diagnostics};
 }
 
 void PreviewSession::BeginCommand() {
     m_diagnostics.clear();
+    m_skipReported.clear();
     m_safetyBlocked = false;
     m_runtime.VM().ClearSafetyRejection();
 }
 
-bool PreviewSession::OperationIsSafe(const vn::Command& command, const bool seeking) {
+vn::ExecutionVerdict PreviewSession::SkipCommand(const vn::Command& command,
+                                                const vn::CommandDescriptor* descriptor,
+                                                std::string reason) {
+    if (descriptor && descriptor->previewResult && !command.Get("$result").empty())
+        (void)m_runtime.VM().AssignCommandResult(command, *descriptor->previewResult);
+    const std::string key = command.sourceId.empty() ? command.type : command.sourceId;
+    if (std::ranges::find(m_skipReported, key) == m_skipReported.end()) {
+        m_skipReported.push_back(key);
+        auto diagnostic = PreviewDiagnostic(
+            "PXPREVIEW1706", "Preview passes " + command.type + " without running it: " + std::move(reason),
+            descriptor && !descriptor->previewEffect.empty()
+                ? "Not shown here: " + descriptor->previewEffect
+                : std::string("What it does is not shown here; the game runs it."),
+            OperationIndexForSource(command.sourceId));
+        diagnostic.severity = sdk::PreviewDiagnosticSeverity::Warning;
+        diagnostic.hint = "Declare \"preview\" on the command in its manifest: \"run\" when it is safe to run here, "
+                          "or \"skip\" with the effect it has and a stand-in result";
+        AddDiagnostic(std::move(diagnostic));
+    }
+    return vn::ExecutionVerdict::Skip;
+}
+
+vn::ExecutionVerdict PreviewSession::OperationVerdict(const vn::Command& command, const bool seeking) {
     sdk::PreviewSafety safety;
     bool known = false;
+    // An extension's command (not a built-in, not a host Action): its
+    // manifest says what the Preview does, and by default an unsafe one is
+    // passed with a warning instead of stopping every later line.
+    const vn::CommandDescriptor* extension = nullptr;
     if (m_options.inspectSafety) {
         if (const auto inspected = m_options.inspectSafety(command)) {
             safety = *inspected;
@@ -583,8 +610,16 @@ bool PreviewSession::OperationIsSafe(const vn::Command& command, const bool seek
         if (descriptor) {
             safety = DescriptorSafety(*descriptor);
             known = true;
+            if (!descriptor->sourceId.empty()) extension = descriptor;
         }
     }
+    if (extension && extension->previewMode == vn::PreviewMode::Skip)
+        return SkipCommand(command, extension, "its manifest asks the Preview to skip it");
+    if (extension && extension->previewMode == vn::PreviewMode::Run) return vn::ExecutionVerdict::Run;
+    // A namespaced command no loaded extension declares (its extension is
+    // not part of this Preview): passed, so the lines after it still show.
+    if (!known && command.type.find('.') != std::string::npos)
+        return SkipCommand(command, nullptr, "no extension loaded in this Preview declares it");
 
     std::string code;
     std::string message;
@@ -609,13 +644,14 @@ bool PreviewSession::OperationIsSafe(const vn::Command& command, const bool seek
         message = "Operation cannot be rolled back during Story seek: " +
                   command.type;
     } else {
-        return true;
+        return vn::ExecutionVerdict::Run;
     }
+    if (extension) return SkipCommand(command, extension, message.substr(0, message.find(':')));
     m_safetyBlocked = true;
     AddDiagnostic(PreviewDiagnostic(
         std::move(code), std::move(message), {},
         OperationIndexForSource(command.sourceId)));
-    return false;
+    return vn::ExecutionVerdict::Reject;
 }
 
 void PreviewSession::BuildOperationMap() {
@@ -799,8 +835,11 @@ sdk::PreviewPlaybackState PreviewSession::PlaybackState() const {
 }
 
 void PreviewSession::AddDiagnostic(sdk::PreviewSessionDiagnostic diagnostic) {
+    const bool problem = diagnostic.severity == sdk::PreviewDiagnosticSeverity::Error ||
+                         diagnostic.severity == sdk::PreviewDiagnosticSeverity::Fatal;
     m_events.push_back({sdk::PreviewEventKind::Diagnostic,
-                        sdk::PreviewSessionStatus::RuntimeRejected,
+                        problem ? sdk::PreviewSessionStatus::RuntimeRejected
+                                : sdk::PreviewSessionStatus::Running,
                         diagnostic.code, diagnostic.message, 0});
     m_diagnostics.push_back(std::move(diagnostic));
 }
@@ -812,7 +851,8 @@ void PreviewSession::EmitState(const sdk::PreviewSessionStatus status) {
 
 sdk::PreviewCommandResult PreviewSession::Success(const sdk::PreviewSessionStatus status) {
     EmitState(status);
-    return {status, true, std::nullopt, {}};
+    // Warnings only (a command the Preview passed): failures return earlier.
+    return {status, true, std::nullopt, m_diagnostics};
 }
 
 sdk::PreviewCommandResult PreviewSession::Failure(const sdk::PreviewSessionStatus status,

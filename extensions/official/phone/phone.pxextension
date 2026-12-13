@@ -22,7 +22,7 @@
       },
       "category": "Phone",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": [
         {
@@ -51,7 +51,7 @@
         "en": "Closes the phone; lines are shown in the message window again. The thread keeps its messages."},
       "category": "Phone",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": []
     },
@@ -64,7 +64,7 @@
         "ja": "これからのメッセージに付く時刻（例：21:42）。", "en": "The time the next messages are stamped with, such as 21:42."},
       "category": "Phone",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": [
         {
@@ -86,7 +86,7 @@
         "en": "The next choice, offered as replies on the phone, stores the number of the picked reply (1, 2, ...) in a Story variable."},
       "category": "Phone",
       "await": false,
-      "rollback": "reversible",
+      "rollback": "reversible", "preview": "run",
       "capabilities": ["runtime", "ui", "persistence"],
       "parameters": [
         {

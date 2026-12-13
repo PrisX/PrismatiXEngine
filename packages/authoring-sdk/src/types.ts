@@ -226,6 +226,13 @@ export interface ExtensionCommand {
    * type. Without it, `->` on the command is an error.
    */
   readonly result?: "boolean" | "integer" | "number" | "string" | "list" | "table";
+  /**
+   * What a Preview does at the command: `"run"`, or `"skip"` with the effect
+   * it does not show and the value a `-> name` gets there. Without it, a
+   * Preview runs the command when its safety flags allow and skips it with
+   * a warning (PXPREVIEW1706) otherwise.
+   */
+  readonly preview?: "run" | "skip" | {readonly mode: "run" | "skip"; readonly effect?: string; readonly result?: JsonValue};
 }
 
 /** A parameter of a text tag: a number written on the tag (`[bounce height=8]`). */

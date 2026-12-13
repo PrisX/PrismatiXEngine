@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,6 +18,10 @@ namespace px::vn {
 
 enum class CommandWaitPolicy : std::uint8_t { Immediate, Input, Timer, Async };
 enum class RollbackPolicy : std::uint8_t { Reversible, Boundary, Transient };
+// What a Preview does at an extension command (its manifest's `preview`):
+// Default runs it when its safety flags allow and skips it otherwise; Run
+// always runs it; Skip passes it without running it.
+enum class PreviewMode : std::uint8_t { Default, Run, Skip };
 enum class CommandEditorWidget : std::uint8_t {
     Default,
     Multiline,
@@ -95,6 +100,12 @@ struct CommandDescriptor {
     bool seekSafe = true;
     bool rollbackSafe = true;
     bool allowAdditionalParameters = false;
+    PreviewMode previewMode = PreviewMode::Default;
+    // What the command does that a Preview skipping it does not show, in
+    // the author's words (the manifest's preview.effect).
+    std::string previewEffect;
+    // The value a skipped command's `-> name` gets in a Preview (a stub).
+    std::shared_ptr<const Variant> previewResult;
     // Engine built-ins only; ignored on registration.
     CommandOpcode opcode = CommandOpcode::None;
     CommandHost host = CommandHost::Extension;

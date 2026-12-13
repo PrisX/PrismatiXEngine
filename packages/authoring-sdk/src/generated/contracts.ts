@@ -2487,6 +2487,39 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "maxItems": 1024,
               "type": "array"
             },
+            "preview": {
+              "description": "What a Preview does at the command: run it, or skip it (with the effect it has that the Preview does not show, and the value its -> name gets there). Without it, a Preview runs the command when its safety flags allow and skips it with a warning otherwise.",
+              "oneOf": [
+                {
+                  "enum": [
+                    "run",
+                    "skip"
+                  ]
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "effect": {
+                      "maxLength": 1024,
+                      "type": "string"
+                    },
+                    "mode": {
+                      "enum": [
+                        "run",
+                        "skip"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue"
+                    }
+                  },
+                  "required": [
+                    "mode"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
             "result": {
               "description": "The type of what the handler returns: written [command ... -> name], the Story stores it in the variable name, which must have this type.",
               "enum": [

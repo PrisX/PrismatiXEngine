@@ -519,11 +519,19 @@ VMRunResult VM::RunSlice(const std::size_t maxInstructions) {
             return finishSlice(VMRunStatus::AwaitingInput, true);
         }
 
-        if (m_executionSafetyHook &&
-            !m_executionSafetyHook(cmd, m_seeking)) {
-            m_safetyRejected = true;
-            m_state = VMState::WaitingExternal;
-            return finishSlice(VMRunStatus::AwaitingInput, true);
+        if (m_executionSafetyHook) {
+            const ExecutionVerdict verdict = m_executionSafetyHook(cmd, m_seeking);
+            if (verdict == ExecutionVerdict::Reject) {
+                m_safetyRejected = true;
+                m_state = VMState::WaitingExternal;
+                return finishSlice(VMRunStatus::AwaitingInput, true);
+            }
+            // A Preview passes the command without running it (the hook
+            // already gave its `-> name` the declared stand-in value).
+            if (verdict == ExecutionVerdict::Skip) {
+                ++m_pc;
+                continue;
+            }
         }
 
         // Debugger: pause after a single-step, or on a breakpoint line.

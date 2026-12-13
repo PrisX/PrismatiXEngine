@@ -183,6 +183,7 @@ The facade deliberately wraps the existing host instead of defining a second scr
 | `allowAdditionalParameters` | `true` accepts arguments the manifest does not declare: `validate` does not flag them and the handler receives them as written (strings, numbers, booleans). |
 | `result` | The type of what the handler returns, for `[command ... -> name]`. |
 | `safety` | `previewSafe`, `deterministic`, `seekSafe`, `rollbackSafe`: what the Preview and Studio may assume when they run, seek past or roll back over it ([studio-preview.md](../docs/studio-preview.md)). |
+| `preview` | What the Preview does at the command: `"run"` (safe to run there), `"skip"`, or `{"mode": "skip", "effect": "Unlocks the TIPS entry", "result": true}` (passes it, says what it does not show, and gives `-> name` a stand-in). Without it the Preview runs the command when `safety` allows and otherwise passes it with a warning (`PXPREVIEW1706`) instead of stopping; a namespaced command no loaded extension declares is passed the same way. The Player always runs it. |
 
 A parameter with `"editorHint": "target"` names a Story label (checked when the Story is built).
 

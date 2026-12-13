@@ -107,7 +107,12 @@ private:
 
     void BeginCommand();
 
-    bool OperationIsSafe(const vn::Command& command, const bool seeking);
+    vn::ExecutionVerdict OperationVerdict(const vn::Command& command, const bool seeking);
+    // Passes an extension command without running it: says so once per
+    // command (a warning naming what is not shown) and gives its `-> name`
+    // the declared stand-in value.
+    vn::ExecutionVerdict SkipCommand(const vn::Command& command, const vn::CommandDescriptor* descriptor,
+                                     std::string reason);
 
     void BuildOperationMap();
 
@@ -196,6 +201,8 @@ private:
     bool m_hasDocument = false;
     bool m_replaying = false;
     bool m_safetyBlocked = false;
+    // Commands already reported as skipped in this request.
+    std::vector<std::string> m_skipReported;
 };
 
 }  // namespace px::preview
