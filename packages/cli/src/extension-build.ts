@@ -325,7 +325,7 @@ export function rawCapability(name: string): string | undefined {
   return undefined;
 }
 export function engineCapability(name: string): string {
-  if (/^(?:PushRoute|ReplaceRoute|BackRoute|ShowModal|CloseModal|SetRouteTransition|RegisterAction|SetUiData|GetUiData|ShowNotice)$/u.test(name)) return "ui";
+  if (/^(?:PushRoute|ReplaceRoute|BackRoute|ShowModal|CloseModal|SetRouteTransition|RegisterAction|SetUiData|GetUiData|ShowNotice|DefineOverlay)$/u.test(name)) return "ui";
   if (/^(?:PlaySE|PlayVoice|StopVoice|PlayBGM|StopBGM|PlayAmbience|StopAmbience|AwaitAudio|WaitAudio)$/u.test(name) ||
       /^Set(?:BGM|SE|Voice|Ambience)Volume$/u.test(name) || /Audio(?:Status|Playback)?$/u.test(name)) return "audio";
   if (/^(?:LoadAnimation|PlayAnimation|CancelAnimation|PauseAnimation|ResumeAnimation|SeekAnimation|FinishAnimation|GetAnimationStatus|GetAnimationError)$/u.test(name)) return "animation";

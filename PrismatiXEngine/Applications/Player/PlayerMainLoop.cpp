@@ -146,7 +146,7 @@ void PlayerApp::MainLoop() {
         const std::string_view inputRoute = m_session->Routes().CurrentRoute();
         const bool gameInputContext = m_appState == AppState::Game &&
             !m_gameStartTransitionActive && m_viewingCG.empty() &&
-            m_session->Routes().CurrentModalRoute().empty() &&
+            !BlockingModalOpen() &&
             (inputRoute == "hud" || inputRoute == "game");
         (void)input.SetBaseContext(gameInputContext ? "game" : "ui");
         PumpQaIpc();
@@ -237,8 +237,8 @@ void PlayerApp::MainLoop() {
             continue;
         }
 
-        bool modalOpen =
-            !m_session->Routes().CurrentModalRoute().empty();
+        // A story overlay (ctx.ui.defineOverlay) is not one: the game goes on.
+        bool modalOpen = BlockingModalOpen();
         const std::string_view currentRoute =
             m_session->Routes().CurrentRoute();
         const bool gameplayRoute =
@@ -258,7 +258,7 @@ void PlayerApp::MainLoop() {
                 }
             // An input binding may have opened a modal during this frame. Do
             // not let the gameplay HUD refresh replace its authored scene.
-            modalOpen = !m_session->Routes().CurrentModalRoute().empty();
+            modalOpen = BlockingModalOpen();
         }
 
         if (modalOpen &&

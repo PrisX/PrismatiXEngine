@@ -282,6 +282,13 @@ private:
     void StepMusic(int direction);
     void ScrollNamedList(std::string_view controlName, std::string_view command);
     void CloseAllModals();
+    // Routes an extension declared story overlays (ctx.ui.defineOverlay):
+    // shown with ShowModal, they replace the HUD while the Story keeps
+    // running beneath them (lines, clicks that no control takes, auto,
+    // skip, rollback). Any other modal route pauses the Story.
+    std::set<std::string> m_storyOverlays;
+    [[nodiscard]] bool StoryOverlayOpen() const;
+    [[nodiscard]] bool BlockingModalOpen() const;
     void ActivateSlot(bool saveMode, const std::string& argument);
     // Save management: delete, copy or move a slot, and its comment.
     [[nodiscard]] bool ManagedSlot(int slot) const;

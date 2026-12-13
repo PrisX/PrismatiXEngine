@@ -253,7 +253,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `extensions/official/`): Map select, a choice shown as places on a
   picture map; TIPS and character profiles, a glossary and profile pages
   the Story unlocks for the player, with notices, categories and unread
-  marks.
+  marks; Phone messages, a chat app whose messages are the Story's own
+  lines, with a typing indicator, timestamps and replies that set a
+  variable.
+- Story overlays (`ctx.ui.defineOverlay`): an extension's screen shown as a
+  modal that takes the HUD's place while the Story keeps running beneath
+  it (clicks, auto, skip, rollback, menus work as on the HUD).
 - Raw drawing (experimental, every Player including the Web Players):
   meshes, textures, render targets, masks and GPU node effects, under
   per-frame budgets.

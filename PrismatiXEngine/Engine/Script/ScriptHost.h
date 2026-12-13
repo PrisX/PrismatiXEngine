@@ -153,6 +153,10 @@ struct ScriptServices {
     // A short notice where the HUD shows chapter titles (ctx.ui.notify),
     // for `seconds`; false where there is no HUD to show it.
     std::function<bool(const std::string& text, float seconds)> showNotice;
+    // Declares `route` a story overlay (ctx.ui.defineOverlay): shown as a
+    // modal, it replaces the HUD while the Story keeps running beneath it.
+    // False where the host has no such routes.
+    std::function<bool(const std::string& route)> defineStoryOverlay;
     std::function<std::uint64_t(const std::string& path, float volume,
                                 bool skippable)> playVideo;
     std::function<bool(std::uint64_t handle)> pauseVideo;

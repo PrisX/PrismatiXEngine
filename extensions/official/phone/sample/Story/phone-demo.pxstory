@@ -1,0 +1,30 @@
+; Phone messages sample: lines become messages while the phone is out.
+[var 回覆=0]
+
+*夜
+[bg street]
+晚上九點多，口袋裡的手機震了一下。
+[phone.open thread=shirone time=21:40]
+@白音 還醒著嗎？
+@白音 今晚的月亮好漂亮，是蒼月喔。
+@我 真的耶，我也從窗戶看到了。
+[phone.time time=21:42]
+看著螢幕，不知道下一句該怎麼回。
+@白音 要不要一起去星見坂看看？
+[phone.reply var=回覆]
+[choice]
+- 好啊，現在就出門
+- 今天有點晚了……
+[endchoice]
+[if 回覆 == 1]
+@白音 那我在坡道下等你！
+[else]
+@白音 好吧，那下次吧。晚安。
+[endif]
+[phone.open thread=club time=22:05]
+@小春 明天的觀星會，有人要來嗎～
+@白音 我會去！
+@我 我也去。
+[phone.close]
+手機的畫面暗了下來。
+[end]

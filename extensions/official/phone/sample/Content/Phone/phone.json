@@ -1,0 +1,20 @@
+{
+  "format": "PrismatiXPhone",
+  "me": {"speakers": ["我", "Me"]},
+  "contacts": [
+    {
+      "id": "shirone",
+      "name": {"zh-TW": "白音", "zh-CN": "白音", "ja": "白音", "en": "Shirone"},
+      "status": {"zh-TW": "線上", "zh-CN": "在线", "ja": "オンライン", "en": "Online"}
+    },
+    {
+      "id": "koharu",
+      "name": {"zh-TW": "小春", "zh-CN": "小春", "ja": "小春", "en": "Koharu"},
+      "status": {"zh-TW": "觀星中", "zh-CN": "观星中", "ja": "星を見てる", "en": "Stargazing"}
+    }
+  ],
+  "groups": [
+    {"id": "club", "name": {"zh-TW": "天文社", "zh-CN": "天文社", "ja": "天文部", "en": "Astronomy Club"},
+      "members": ["shirone", "koharu"]}
+  ]
+}

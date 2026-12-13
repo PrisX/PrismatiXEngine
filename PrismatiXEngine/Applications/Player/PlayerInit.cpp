@@ -483,6 +483,10 @@ void PlayerApp::ConfigureScriptHostServices() {
         if (!value) return std::nullopt;
         return value.Value().Clone();
     };
+    m_scriptServices.defineStoryOverlay = [this](const std::string& route) {
+        m_storyOverlays.insert(route);
+        return true;
+    };
     m_scriptServices.showNotice = [this](const std::string& text, const float seconds) {
         m_ui.ShowNotice(text, seconds);
         return true;

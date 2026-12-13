@@ -800,7 +800,7 @@ struct QaOps {
                     if (app.m_appState != PlayerApp::AppState::Game)
                         Fail("PXQA1013", "the story left the game before the condition held");
                     // A menu or a transition: wait for the story to be clickable.
-                    if (!app.m_session->Routes().CurrentModalRoute().empty()) return std::nullopt;
+                    if (app.BlockingModalOpen()) return std::nullopt;
                     auto& vm = app.m_session->VM();
                     if (vm.State() == vn::VMState::Finished || vm.State() == vn::VMState::Idle)
                         Fail("PXQA1013", fmt::format("the story ended after {} line(s) and the "

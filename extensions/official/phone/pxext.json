@@ -1,0 +1,37 @@
+{
+  "format": "PrismatiXExtensionPackage",
+  "formatVersion": 1,
+  "id": "prisx/phone",
+  "displayName": "Phone messages",
+  "description": "A chat app on the player's phone: the Story's lines become message bubbles with timestamps and a typing indicator, choices become reply options that can set a Story variable, and each thread's history is kept in saves and follows rollback.",
+  "displayNames": {
+    "zh-TW": "手機訊息",
+    "zh-CN": "手机消息",
+    "ja": "スマホのメッセージ",
+    "en": "Phone messages"
+  },
+  "descriptions": {
+    "zh-TW": "手機上的聊天 App：劇情台詞化為訊息泡泡，有時間與輸入中提示，選項化為回覆並可存入變數，聊天記錄存進存檔、跟著回溯。",
+    "zh-CN": "手机上的聊天 App：剧情台词化为消息气泡，有时间与输入中提示，选项化为回复并可存入变量，聊天记录存进存档、跟着回溯。",
+    "ja": "スマホのチャットアプリ。台詞が時刻と入力中表示つきの吹き出しになり、選択肢は返信になって変数に記録でき、トーク履歴はセーブに残り、巻き戻しに従います。",
+    "en": "A chat app on the player's phone: the Story's lines become message bubbles with timestamps and a typing indicator, choices become replies that can set a Story variable, and each thread's history is kept in saves and follows rollback."
+  },
+  "author": {
+    "name": "PrisX",
+    "url": "https://github.com/PrisX/PrismatiXEngine"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/PrisX/PrismatiXEngine/blob/master/docs/official/phone.md",
+  "repository": "https://github.com/PrisX/PrismatiXEngine",
+  "keywords": [
+    "official",
+    "phone",
+    "chat",
+    "messages",
+    "sms"
+  ],
+  "screenshots": [
+    "screenshots/replies.jpg",
+    "screenshots/group.jpg"
+  ]
+}

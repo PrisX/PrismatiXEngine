@@ -230,6 +230,12 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         services.variables->SetValue(first, std::move(*value), selected);
         return JS_UNDEFINED;
     }
+    if (operation == "ui.defineOverlay") {
+        if (!StringArgument(count, values, 0, first) || first.empty() || first.size() > 64)
+            return JS_ThrowTypeError(context, "DefineOverlay needs a route name");
+        if (!services.defineStoryOverlay) return JS_FALSE;
+        return JS_NewBool(context, services.defineStoryOverlay(first));
+    }
     if (operation == "ui.notify") {
         if (!StringArgument(count, values, 0, first) || first.empty() || first.size() > 1024)
             return JS_ThrowTypeError(context, "ShowNotice needs a text of 1 to 1024 bytes");

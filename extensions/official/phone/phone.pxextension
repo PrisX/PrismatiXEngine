@@ -1,0 +1,115 @@
+{
+  "format": "PrismatiXExtension",
+  "schemaRevision": 1,
+  "language": "typescript",
+  "id": "phone",
+  "version": "1.0.0",
+  "requiredEngineVersion": ">=0.1.0 <0.2.0",
+  "entry": "main.ts",
+  "capabilities": ["runtime", "ui", "persistence"],
+  "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
+  "commands": [
+    {
+      "id": "phone.open",
+      "displayName": "Open a phone thread",
+      "description": "Shows the phone at a thread of Content/Phone/phone.json. Until phone.close, a contact's lines arrive as messages, the player's own lines and picked options are sent, narration stays beside the phone, and a choice is offered as replies.",
+      "labels": {"zh-TW": "開啟手機聊天", "zh-CN": "打开手机聊天", "ja": "スマホのトークを開く", "en": "Open phone chat"},
+      "descriptions": {
+        "zh-TW": "在畫面上打開手機的某個聊天室（Content/Phone/phone.json）。直到關閉為止，聯絡人的台詞會成為收到的訊息，主角的台詞與選擇的選項成為送出的訊息，旁白顯示在手機旁，選項成為回覆。",
+        "zh-CN": "在画面上打开手机的某个聊天室（Content/Phone/phone.json）。直到关闭为止，联系人的台词会成为收到的消息，主角的台词与选择的选项成为发出的消息，旁白显示在手机旁，选项成为回复。",
+        "ja": "スマホのトークルーム（Content/Phone/phone.json）を画面に開きます。閉じるまで、相手の台詞は届いたメッセージに、主人公の台詞と選んだ選択肢は送ったメッセージになり、地の文はスマホの横に出て、選択肢は返信になります。",
+        "en": "Shows the phone at a thread of Content/Phone/phone.json. Until phone.close, a contact's lines arrive as messages, the player's own lines and picked options are sent, narration stays beside the phone, and a choice is offered as replies."
+      },
+      "category": "Phone",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": [
+        {
+          "name": "thread", "type": "string", "required": true,
+          "displayName": "Thread", "description": "A contact's or a group's id in phone.json.",
+          "labels": {"zh-TW": "聊天室", "zh-CN": "聊天室", "ja": "トーク", "en": "Thread"},
+          "descriptions": {"zh-TW": "phone.json 裡聯絡人或群組的 id。", "zh-CN": "phone.json 里联系人或群组的 id。",
+            "ja": "phone.json の連絡先かグループの id。", "en": "A contact's or a group's id in phone.json."}
+        },
+        {
+          "name": "time", "type": "string",
+          "displayName": "Time", "description": "The phone's clock from now on, such as 21:40.",
+          "labels": {"zh-TW": "時間", "zh-CN": "时间", "ja": "時刻", "en": "Time"},
+          "descriptions": {"zh-TW": "之後手機上的時間，例如 21:40。", "zh-CN": "之后手机上的时间，例如 21:40。",
+            "ja": "これからのスマホの時刻（例：21:40）。", "en": "The phone's clock from now on, such as 21:40."}
+        }
+      ]
+    },
+    {
+      "id": "phone.close",
+      "displayName": "Put the phone away",
+      "description": "Closes the phone; lines are shown in the message window again. The thread keeps its messages.",
+      "labels": {"zh-TW": "收起手機", "zh-CN": "收起手机", "ja": "スマホをしまう", "en": "Close phone"},
+      "descriptions": {"zh-TW": "收起手機，台詞回到對話框。聊天記錄會保留。", "zh-CN": "收起手机，台词回到对话框。聊天记录会保留。",
+        "ja": "スマホを閉じ、台詞はメッセージウィンドウに戻ります。トークの履歴は残ります。",
+        "en": "Closes the phone; lines are shown in the message window again. The thread keeps its messages."},
+      "category": "Phone",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": []
+    },
+    {
+      "id": "phone.time",
+      "displayName": "Set the phone's clock",
+      "description": "The time the next messages are stamped with, such as 21:42.",
+      "labels": {"zh-TW": "手機時間", "zh-CN": "手机时间", "ja": "スマホの時刻", "en": "Phone time"},
+      "descriptions": {"zh-TW": "之後的訊息標示的時間，例如 21:42。", "zh-CN": "之后的消息标示的时间，例如 21:42。",
+        "ja": "これからのメッセージに付く時刻（例：21:42）。", "en": "The time the next messages are stamped with, such as 21:42."},
+      "category": "Phone",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": [
+        {
+          "name": "time", "type": "string", "required": true,
+          "displayName": "Time", "description": "Such as 21:42.",
+          "labels": {"zh-TW": "時間", "zh-CN": "时间", "ja": "時刻", "en": "Time"},
+          "descriptions": {"zh-TW": "例如 21:42。", "zh-CN": "例如 21:42。", "ja": "例：21:42。", "en": "Such as 21:42."}
+        }
+      ]
+    },
+    {
+      "id": "phone.reply",
+      "displayName": "Store the reply in a variable",
+      "description": "The next choice, offered as replies on the phone, stores the number of the picked reply (1, 2, ...) in a Story variable.",
+      "labels": {"zh-TW": "記錄回覆", "zh-CN": "记录回复", "ja": "返信を記録", "en": "Store reply"},
+      "descriptions": {"zh-TW": "接下來在手機上回覆的選項，會把選了第幾個（1、2…）存進劇情變數。",
+        "zh-CN": "接下来在手机上回复的选项，会把选了第几个（1、2…）存进剧情变量。",
+        "ja": "次にスマホで返信する選択肢で、選んだ番号（1、2…）をストーリーの変数に入れます。",
+        "en": "The next choice, offered as replies on the phone, stores the number of the picked reply (1, 2, ...) in a Story variable."},
+      "category": "Phone",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": [
+        {
+          "name": "var", "type": "string", "required": true,
+          "displayName": "Variable", "description": "The Story variable that gets the reply's number.",
+          "labels": {"zh-TW": "變數", "zh-CN": "变量", "ja": "変数", "en": "Variable"},
+          "descriptions": {"zh-TW": "存放回覆編號的劇情變數。", "zh-CN": "存放回复编号的剧情变量。",
+            "ja": "返信の番号を入れる変数。", "en": "The Story variable that gets the reply's number."}
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "phone.answer",
+      "displayName": "Send a reply",
+      "description": "The phone screen's reply buttons: picks the choice's option and, after phone.reply, stores its number.",
+      "labels": {"zh-TW": "送出回覆", "zh-CN": "发送回复", "ja": "返信する", "en": "Send reply"},
+      "category": "Phone",
+      "reentry": "ignoreWhileRunning",
+      "capabilities": ["ui"],
+      "parameters": [{"name": "index", "type": "integer", "required": true}]
+    }
+  ],
+  "ui": {"routes": {"phone": "ui/Phone.tsx"}}
+}

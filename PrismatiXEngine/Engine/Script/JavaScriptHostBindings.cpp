@@ -74,6 +74,7 @@ void ScriptHost::Impl::BindEngine() {
                 SetUiData: { value: bindRuntime("ui.setData") },
                 GetUiData: { value: bindRuntime("ui.getData") },
                 ShowNotice: { value: bindRuntime("ui.notify") },
+                DefineOverlay: { value: bindRuntime("ui.defineOverlay") },
                 SetRouteTransition: { value: bindRuntime("route.defaultTransition") },
                 HasSeen: { value: bindRuntime("profile.hasSeen") },
                 MarkSeen: { value: bindRuntime("profile.markSeen") },

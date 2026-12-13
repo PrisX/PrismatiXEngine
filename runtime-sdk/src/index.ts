@@ -735,6 +735,8 @@ export interface PrismatiXEngine {
   GetUiData(path: string): RuntimeValue | null;
   /** A short notice where the HUD shows chapter titles (needs "ui"); false without a HUD. */
   ShowNotice(text: string, seconds?: number): boolean;
+  /** Declares a story overlay route (needs "ui"); false in a host without them. */
+  DefineOverlay(route: string): boolean;
   SetRouteTransition(outgoing: string, incoming: string, transition: RouteTransitionOptions): boolean;
 
   HasSeen(id: string): boolean;
@@ -923,6 +925,7 @@ export const ENGINE_HOST_BINDINGS = [
   "SetUiData",
   "GetUiData",
   "ShowNotice",
+  "DefineOverlay",
   "SetRouteTransition",
   "HasSeen",
   "MarkSeen",
@@ -1165,6 +1168,17 @@ export interface PrismatiXContext {
      * Needs the "ui" capability.
      */
     notify(text: string, options?: {readonly seconds?: number}): boolean;
+    /**
+     * Declares `route` (a screen the extension brings) a story overlay:
+     * shown with `showModal`, it takes the HUD's place while the Story goes
+     * on beneath it. Lines keep coming, a click or Enter that no control
+     * of the overlay takes advances them, and auto, skip, rollback, the
+     * backlog and the menus work as on the HUD; a right click hides it as
+     * it hides the HUD. Any other modal screen pauses the Story. Call it
+     * while the extension entry runs. The Player supports it; other hosts
+     * answer false. Needs the "ui" capability.
+     */
+    defineOverlay(route: string): boolean;
     closeModal(transition?: RouteTransitionOptions): boolean;
     setTransition(outgoing: string, incoming: string, transition: RouteTransitionOptions): boolean;
   };
@@ -1598,6 +1612,7 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       setData: (path, value) => engine.SetUiData(path, value),
       getData: (path) => engine.GetUiData(path),
       notify: (text, options) => engine.ShowNotice(text, options?.seconds),
+      defineOverlay: (route) => engine.DefineOverlay(route),
       setTransition: (outgoing, incoming, transition) => engine.SetRouteTransition(outgoing, incoming, transition),
     },
     progress: {

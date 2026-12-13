@@ -139,6 +139,16 @@ chapter titles ("TIPS 解鎖：蒼月"), for 3 seconds unless told otherwise (at
 most 60). It is presentation: not saved and not shown again by a replay;
 false where no HUD shows it.
 
+`ctx.ui.defineOverlay(route)`, called while the entry runs, makes one of
+the extension's screens a story overlay: shown with `ctx.ui.showModal`, it
+takes the HUD's place while the Story goes on beneath it. Lines keep
+coming; a click, Enter or a gamepad's A that no control of the overlay
+takes advances them; auto, skip, rollback, the backlog and the menus work
+as on the HUD; a right click hides it as it hides the HUD; a save keeps it
+open. Keep every control that is not a button at `mouseFilter="Ignore"`.
+Any other modal screen pauses the Story. The Player supports overlays;
+other hosts answer false (the phone of `prisx/phone` is one).
+
 A screen an extension brings is designed at its Scene's size; a game whose
 resolution differs gets it scaled when it is built, as the Player scales its
 stock screens (positions and sizes by axis, fonts, spacing, radii and

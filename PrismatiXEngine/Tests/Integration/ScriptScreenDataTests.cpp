@@ -87,12 +87,30 @@ int main() {
         suite.Expect(shown == "新的 TIPS：蒼月" && seconds == 2.5f, "the text and duration reach the HUD", shown);
     });
 
+    suite.Run("an extension declares a story overlay route", [&] {
+        std::string declared;
+        px::script::ScriptServices services;
+        services.defineStoryOverlay = [&](const std::string& route) {
+            declared = route;
+            return true;
+        };
+        px::script::ScriptHost host(services);
+        suite.Require(host.RunString(R"js(
+            if (Engine.DefineOverlay("phone") !== true) throw new Error("declared");
+            let refused = false;
+            try { Engine.DefineOverlay(""); } catch (error) { refused = true; }
+            if (!refused) throw new Error("an empty route is refused");
+        )js", "screen-overlay.js"), "defineOverlay reaches the host");
+        suite.Expect(declared == "phone", "the route reaches the Player", declared);
+    });
+
     suite.Run("a host without screens answers false", [&] {
         px::script::ScriptHost host(px::script::ScriptServices{});
         suite.Require(host.RunString(R"js(
             if (Engine.SetUiData("ext.map.title", "x") !== false) throw new Error("expected false");
             if (Engine.GetUiData("ext.map.title") !== null) throw new Error("expected null");
             if (Engine.ShowNotice("x") !== false) throw new Error("no HUD, no notice");
+            if (Engine.DefineOverlay("phone") !== false) throw new Error("no overlays here");
         )js", "screen-data-none.js"), "setData is false and getData null without screens");
     });
 

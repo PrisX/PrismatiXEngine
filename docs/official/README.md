@@ -10,6 +10,7 @@ shared extension ([Sharing extensions](../extensions-sharing.md)).
 |---|---|
 | [Map select](map-select.md) (`prisx/map-select`) | a choice shown as places on a picture map |
 | [TIPS and character profiles](tips.md) (`prisx/tips`) | a glossary and profile pages the Story unlocks for the player |
+| [Phone messages](phone.md) (`prisx/phone`) | a chat app on the player's phone, written as ordinary Story lines |
 
 Their sources are in `extensions/official/<name>/` of the engine repository,
 each with a `sample/` (a scene, its files, the `prismatix.json` settings its

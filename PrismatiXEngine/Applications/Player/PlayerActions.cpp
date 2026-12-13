@@ -170,6 +170,15 @@ void PlayerApp::ScrollNamedList(const std::string_view controlName,
     scroll->SetScrollOffset(offset);
 }
 
+bool PlayerApp::StoryOverlayOpen() const {
+    const auto route = m_session->Routes().CurrentModalRoute();
+    return !route.empty() && m_storyOverlays.contains(std::string(route));
+}
+
+bool PlayerApp::BlockingModalOpen() const {
+    return !m_session->Routes().CurrentModalRoute().empty() && !StoryOverlayOpen();
+}
+
 void PlayerApp::CloseAllModals() {
     while (!m_session->Routes().CurrentModalRoute().empty())
         (void)m_session->Routes().CloseModal();

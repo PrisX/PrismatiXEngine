@@ -153,7 +153,7 @@ void PlayerApp::UpdateScriptScheduler(const float dt) {
 void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     px::Input& input = m_runtime.GetInput();
 
-    if (m_dialog && m_session->Routes().CurrentModalRoute().empty()) {
+    if (m_dialog && !BlockingModalOpen()) {
         // A confirmation is modal: only its own buttons, Escape and a right
         // click answer it, and the story waits behind it.
         if (input.RightClick() || input.KeyPressed(SDL_SCANCODE_ESCAPE))
@@ -271,7 +271,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         // Keep the presentation current; the section advances by itself.
         if (m_ui.CurrentScreen() == ui::GalgameUI::Screen::HUD)
             m_ui.RefreshHUD(DialogueUI());
-    } else if (!m_storyHudVisible && m_session->Routes().CurrentModalRoute().empty()) {
+    } else if (!m_storyHudVisible && !BlockingModalOpen()) {
         if ((input.LeftClick() || advanceKey || nonKeyboardAdvance) &&
             m_session->VM().State() != vn::VMState::WaitingChoice) {
             advanceDialogue();
@@ -293,7 +293,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
         // UI actions may select a branch synchronously. Do not render the
         // previous choice snapshot for the remainder of this frame.
         syncChoiceTexts();
-        if (!m_session->Routes().CurrentModalRoute().empty()) {
+        if (BlockingModalOpen()) {
             RenderStageWithScripts();
             AfterStageDrawn();
             RenderUIWithScripts();
@@ -344,7 +344,7 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
             // Each skipped line is its own rollback step.
             RecordStorySteps();
             if (!skippableWait() ||
-                !m_session->Routes().CurrentModalRoute().empty() ||
+                BlockingModalOpen() ||
                 SDL_GetTicksNS() - skipStart >= kSkipBudgetNs)
                 break;
             if (!ctrlSkip && m_settings.skipReadOnly &&
@@ -452,8 +452,9 @@ void PlayerApp::GameFrame(float dt, std::uint64_t now) {
     AfterStageDrawn();
 
     PublishDock();
-    const bool hudWanted = (m_storyHudVisible && !m_hudHidden) ||
-                           !m_session->Routes().CurrentModalRoute().empty();
+    // A story overlay hides with the HUD (a right click); other modals stay.
+    const bool hudWanted = (m_storyHudVisible && !m_hudHidden) || BlockingModalOpen() ||
+                           (StoryOverlayOpen() && !m_hudHidden);
     {
         const float target = hudWanted ? 1.0f : 0.0f;
         if (m_hudFadeSnap || !m_uiEffects || m_hudFadeSeconds <= 0.0f) {
