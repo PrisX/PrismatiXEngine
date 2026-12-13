@@ -103,6 +103,40 @@ test("extension create scaffolds a typed TypeScript extension and registers it",
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
+test("two extensions that bring one screen route are PXBUILD1143; the project's own screen for it wins", async () => {
+  const root = await project();
+  try {
+    const screen = `import {Group, Scene} from "@prisx/prismatix-authoring-sdk";
+export default <Scene name="Shared" width={1280} height={720}><Group name="Root" fill /></Scene>;
+`;
+    for (const id of ["first", "second"]) {
+      await write(join(root, `Content/Extensions/${id}/main.js`), "true;\n");
+      await write(join(root, `Content/Extensions/${id}/ui/Shared.tsx`), screen);
+      await write(join(root, `Content/Extensions/${id}/${id}.pxextension`), JSON.stringify({
+        format: "PrismatiXExtension", schemaRevision: 1, language: "javascript", id, version: "1.0.0",
+        requiredEngineVersion: ">=0.1.0 <0.2.0", entry: "main.js", capabilities: ["runtime", "ui"],
+        safety: {previewSafe: true, deterministic: true, seekSafe: true, rollbackSafe: true},
+        commands: [], actions: [], ui: {routes: {shared: "ui/Shared.tsx"}}}, null, 2));
+    }
+    const manifestPath = join(root, "prismatix.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+    manifest.extensions = ["Content/Extensions/first/first.pxextension", "Content/Extensions/second/second.pxextension"];
+    await write(manifestPath, JSON.stringify(manifest, null, 2));
+    const clash = run(["validate", root]);
+    assert.notEqual(clash.status, 0);
+    assert.match(clash.stdout + clash.stderr, /PXBUILD1143/u);
+    assert.doesNotMatch(clash.stdout + clash.stderr, /PXBUILD1058/u, "routeOverrides keep their own code");
+    // The project names its own screen for the route: no clash.
+    await write(join(root, "Content/UI/Shared.tsx"), screen);
+    manifest.uiEntryPoints = {shared: "Content/UI/Shared.tsx"};
+    await write(manifestPath, JSON.stringify(manifest, null, 2));
+    const own = run(["validate", root]);
+    assert.doesNotMatch(own.stdout + own.stderr, /PXBUILD1143/u, own.stderr);
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
 test("extension create --lang js writes an Engine-global script and can skip registration", async () => {
   const root = await project();
   try {

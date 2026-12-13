@@ -190,7 +190,7 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
         if (Object.hasOwn(authoredEntryPoints, route)) continue;
         const owner = extensionRoutes.get(route);
         if (owner !== undefined)
-          throw new JsxAuthoringFailure([{severity: "error", code: "PXBUILD1058",
+          throw new JsxAuthoringFailure([{severity: "error", code: "PXBUILD1143",
             message: `Two extensions bring the screen "${route}" (${owner} and ${extensionPath})`, path: extensionPath,
             hint: `Name your own "${route}" in uiEntryPoints, or remove one of the extensions`}]);
         extensionRoutes.set(route, extensionPath);
