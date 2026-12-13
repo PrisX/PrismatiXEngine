@@ -1162,6 +1162,15 @@ export interface PrismatiXContext {
     /** What `setData` last wrote at `path` (null when nothing has). */
     getData(path: string): RuntimeValue | null;
     /**
+     * The extension's own UI text (`strings` in its .pxextension, keys
+     * `ext.<name>.<key>`) in the player's language: the project's
+     * translation (prismatix l10n), else the manifest's text in that
+     * language, else in the game's source language; `fallback` (default
+     * the key) where no host has it. Read it again when the language
+     * changes (`ctx.settings.observe`).
+     */
+    text(key: string, fallback?: string): string;
+    /**
      * A short notice in the HUD, where it shows chapter titles ("New TIPS:
      * 蒼月"), for `seconds` (default 3, at most 60). Presentation only: not
      * saved, not shown again by a replay. False where no HUD shows it.
@@ -1175,8 +1184,8 @@ export interface PrismatiXContext {
      * of the overlay takes advances them, and auto, skip, rollback, the
      * backlog and the menus work as on the HUD; a right click hides it as
      * it hides the HUD. Any other modal screen pauses the Story. Call it
-     * while the extension entry runs. The Player supports it; other hosts
-     * answer false. Needs the "ui" capability.
+     * while the extension entry runs. The Player and the Preview support
+     * it; other hosts answer false. Needs the "ui" capability.
      */
     defineOverlay(route: string): boolean;
     closeModal(transition?: RouteTransitionOptions): boolean;
@@ -1611,6 +1620,11 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       closeModal: (transition) => engine.CloseModal(transition),
       setData: (path, value) => engine.SetUiData(path, value),
       getData: (path) => engine.GetUiData(path),
+      text: (key, fallback) => {
+        let value: RuntimeValue | null = null;
+        try { value = engine.GetUiData(`strings.${key}`); } catch { value = null; }
+        return typeof value === "string" && value !== "" ? value : fallback ?? key;
+      },
       notify: (text, options) => engine.ShowNotice(text, options?.seconds),
       defineOverlay: (route) => engine.DefineOverlay(route),
       setTransition: (outgoing, incoming, transition) => engine.SetRouteTransition(outgoing, incoming, transition),

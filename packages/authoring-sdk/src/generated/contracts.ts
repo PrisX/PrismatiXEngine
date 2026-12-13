@@ -2570,6 +2570,28 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           2
         ]
       },
+      "strings": {
+        "additionalProperties": {
+          "additionalProperties": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxProperties": 64,
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+          },
+          "type": "object"
+        },
+        "description": "The extension's own UI text by language: ctx.ui.text(key) shows the project's translation (prismatix l10n), else this text in the player's language, else in the project's source language.",
+        "maxProperties": 4096,
+        "propertyNames": {
+          "maxLength": 256,
+          "pattern": "^ext\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$"
+        },
+        "type": "object"
+      },
       "studio": {
         "$ref": "#/$defs/studio"
       },

@@ -12,6 +12,8 @@ import {invocation, resolvePath as resolve} from "../cli/io.js";
 import {regularFile, resolveProjectPath} from "../cli/project-path.js";
 import {buildTypeScriptExtensions, type ExtensionBundle} from "../extension-build.js";
 import {type NativeSigning, projectSigning, sealNativeManifest} from "../extension-native.js";
+import {extensionStrings, withExtensionStrings} from "../l10n/extension-strings.js";
+import {untranslatedWarnings} from "../l10n/untranslated.js";
 import {glyphWarnings} from "../glyph-coverage.js";
 import {loadJsxUiCache, saveJsxUiCache} from "../jsx-ui-cache.js";
 import {checkoutRuntimeFile, nativePackageFile} from "../runtime-discovery.js";
@@ -346,7 +348,14 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
   }
   const consultedDirectories = new Set<string>();
   const includedResources: Record<string, readonly string[]> = Object.create(null) as Record<string, readonly string[]>;
-  const includeRoots = Array.isArray(authoredRaw.resourceIncludes) ? authoredRaw.resourceIncludes : [];
+  let includeRoots: unknown[] = Array.isArray(authoredRaw.resourceIncludes) ? authoredRaw.resourceIncludes : [];
+  // Voice recordings play by their line ID (Content/Audio/Voice/<line ID>.ogg,
+  // a language's set in a folder of its own): the folder ships whole.
+  const voiceRoot = "Content/Audio/Voice";
+  if (!includeRoots.includes(voiceRoot) && existsSync(projectFile(root, voiceRoot))) {
+    includeRoots = [...includeRoots, voiceRoot];
+    raw.resourceIncludes = includeRoots;
+  }
   const canonicalRoot = await realpath(root);
   let includedCount = 0;
   for (const includeRoot of includeRoots) {
@@ -612,7 +621,11 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
     ...(inputKeyRegistry === undefined ? {} : {inputKeyRegistry}),
     extensionBuilds: loaded.extensionBuilds});
   const authored = [...loaded.uiWarnings, ...loaded.extensionWarnings, ...compiled.diagnostics];
-  const result = {...compiled, diagnostics: collapseRepeatedWarnings(
+  // Extensions' own UI text goes into each language's locale document.
+  const ownStrings = extensionStrings(loaded.project, loaded.documents);
+  const baked = compiled.artifact === undefined ? compiled
+    : {...compiled, artifact: withExtensionStrings(compiled.artifact, ownStrings)};
+  const result = {...baked, diagnostics: collapseRepeatedWarnings(
     loaded.uiNodeSpans.size === 0 ? authored : withJsxNodeSpans(authored,
       loaded.uiNodeSpans, loaded.root, loaded.textSnapshots))};
   const warnings: AuthoringDiagnostic[] = [];
@@ -633,6 +646,9 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
     warnings.push(...await glyphWarnings(result.artifact, loaded.locales,
       async (path) => readFile(projectFile(loaded.root, path)),
       {documents: loaded.documents, nodeSpans: loaded.uiNodeSpans}));
+  // Which languages still show lines in the source language (validate, dev, build).
+  if (result.valid && result.artifact !== undefined)
+    warnings.push(...untranslatedWarnings(result.artifact, loaded.locales, ownStrings));
   // prismatix.json ignoreWarnings also covers the warnings the CLI adds.
   const ignored = ignoredWarningCodes(loaded.project);
   const kept = warnings.filter((item) => !ignored.has(item.code));

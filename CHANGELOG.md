@@ -224,6 +224,39 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   Simplified Chinese and Japanese, chosen by the locale as CLDR does; a
   locale's own strings win.
 - `create --locale` writes the sample story in Chinese, Japanese or English.
+- Translation by line ID (`prismatix l10n`, docs/localization.md): `add`
+  sets up a language (one Story plays in every language, its lines translated
+  in the locale's `strings`); `export` writes every Story line, choice option,
+  UI string and extension string as CSV, XLIFF 1.2 or XLIFF 2.0 with the
+  speaker, the lines around it, its choice menu, the screen's character limit
+  (`localization.maxCharacters`), protected tags and placeholders, and its
+  state (translated, stale with the old source and translation, missing; new
+  or changed since the last export); `import` checks each line (IDs,
+  placeholders and inline conditions kept, no new tag, tags in order, the
+  limit) and reports what is wrong and what to do (`PXL10N1101`-`1105`,
+  `PXCLI1707`-`1709`), stores the good ones as the Player reads them, finds a
+  line whose ID changed by its text, and marks a translation stale when its
+  source changed; `status --json` counts translated, stale, missing and
+  orphaned per language and file. `validate`, `dev` and `build` warn
+  (`PXCLI1710`) about languages with untranslated lines.
+- A line with no or an empty translation shows in the source language, and a
+  UI string a language lacks shows the source language's (a development
+  Player says how many, `PXPLAYER5034`): never an empty box.
+- Voice by line ID: a line plays `Content/Audio/Voice/<line ID>.ogg` (or
+  `.opus`, `.wav`, `.mp3`), a language's own set in
+  `Content/Audio/Voice/<locale>/` first; the folder ships whole. `prismatix
+  voice script` writes each character's lines with context, `; voice:`
+  direction notes and the file to record (CSV, or a page to print); `voice
+  check` reports missing, orphaned and duplicate recordings and ones that are
+  silent, clip, start or end with long silence or differ in sample rate.
+- `prismatix build --pseudo-localize` shows every line, option and UI string
+  accented and about 40% longer in every language, to find overflow before
+  translating.
+- Extensions declare their own UI text per language (`strings` in the
+  manifest) and show it with `ctx.ui.text(key)`; games translate it with the
+  rest.
+- A project without a story index plays its Story in every supported
+  language.
 
 ### Extensions
 

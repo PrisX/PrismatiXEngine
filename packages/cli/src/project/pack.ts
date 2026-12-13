@@ -318,7 +318,8 @@ async function packProjectSigned(options: Options, settings: Parameters<typeof p
     } else if (suppliedArtifact === undefined) {
       const built = await buildProject(options.positional[0], join(temp, "artifact"),
         undefined, options.values.get("ui-registry"), options.values.get("runtime"),
-        packager, undefined, undefined, transcodeToolFor(options, packager), settings.development);
+        packager, undefined, undefined, transcodeToolFor(options, packager), settings.development, false,
+        settings.development, settings.development, options.flags.has("pseudo-localize"));
       root = built.root;
       artifactRoot = built.output;
       project = built.artifact.project;

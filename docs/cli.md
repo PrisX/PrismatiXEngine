@@ -26,6 +26,8 @@
 | [`run`](#prismatix-run) | Build the game and start the real Player (--dev: fast, for this computer) |
 | [`test`](#prismatix-test) | Run journey scripts against a packaged QA Player |
 | [`ids`](#prismatix-ids) | Write or check the stable save identities of Story lines |
+| [`l10n`](#prismatix-l10n) | Translate by line ID: export for translators, import, status |
+| [`voice`](#prismatix-voice) | Voice scripts per character and a check of the recordings |
 | [`format`](#prismatix-format) | Lay out Story files: indent each choice option's lines under it |
 | [`ui`](#prismatix-ui) | Compile one TSX screen or component the way build does, for editors |
 
@@ -424,6 +426,8 @@ need neither Node.js nor the SDK. --artifact-only writes just the compiled game 
 saved ID get temporary ones (a warning) for a Preview; pack refuses that artifact. With
 --placeholder-images, a missing picture is a labelled stand-in (a warning) for a Preview; pack,
 release and create-overlay refuse that artifact too.
+--pseudo-localize shows every Story line, option and UI string accented and about 40% longer in
+every language, so text that overflows its box shows before anything is translated.
 
 With distribution.transcode in prismatix.json, PNG is stored as WebP and Ogg/WAV as Opus or
 Vorbis under the same paths; only new or changed media is encoded (cache: .prismatix/transcode-cache).
@@ -436,6 +440,7 @@ Vorbis under the same paths; only new or changed media is encoded (cache: .prism
 | `--artifact-only` | Write only the compiled game, not a distribution (not with --artifact; not with --archive-shards; not with --publisher-key) |
 | `--provisional-ids` | With --artifact-only: temporary save IDs for unsynced Story lines (development only) (needs --artifact-only) |
 | `--placeholder-images` | With --artifact-only: labelled stand-ins for missing pictures (development only) (needs --artifact-only) |
+| `--pseudo-localize` | Every language shows accented, 40% longer text, to find lines that overflow (testing only) |
 | `-o, --output <dir>` | Where to write the game |
 | `--artifact <dir>` | Pack this compiled artifact (from build --artifact-only) instead of compiling (not with --ui-registry) |
 | `--compression <level>` | Archive compression (default from prismatix.json distribution) (none\|fast\|balanced\|maximum; default balanced) |
@@ -629,6 +634,99 @@ them new ones. validate and dev only warn about lines without IDs; pack and rele
 | `--replace-ids` | With --write: an [id] wins over the ID the file already gives its line |
 | `--document-id <id>` | Document id the identities belong to |
 | `--backup <dir>` | Where to keep the replaced files |
+
+### prismatix l10n
+
+Translate by line ID: export for translators, import, status.
+
+Use it when the game gets another language: translators work on a CSV or XLIFF file, never on the Story.
+
+```text
+prismatix l10n add <locale>
+prismatix l10n export [--locale <locale>] [--format csv|xliff|xliff2] [--output <file>]
+prismatix l10n import <file> [--locale <locale>] [--check]
+prismatix l10n status [--locale <locale>] [--json]
+```
+
+```text
+Every Story line, choice option and UI string is one unit, keyed by its line ID (prismatix ids). export
+writes them with the speaker, the lines around each, its choice menu, the screen's character limit and
+its state: translated, stale (the source changed since; the old translation and source are given) or
+missing, and whether it changed since the last export. Tags and placeholders ({name}, [b], [if ...]) are
+protected codes in XLIFF; a CSV shows them as written. --format xliff is XLIFF 1.2 (OmegaT, Trados, memoQ,
+Crowdin, Weblate), xliff2 is XLIFF 2.0. import checks each line (its ID, every placeholder and condition
+kept, no new tag, tags closed in order, the character limit) and stores the good ones in
+Content/Localization/<locale>.json; a line whose ID changed is found by its text. The game shows a line
+without a translation in the source language.
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `add <locale>` | Add a language to translate into |
+| `export` | Write the lines for translators |
+| `import <file>` | Check and store a translated file |
+| `status` | Count translated, stale and missing lines |
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `--locale <locale>` | The language (default: the only one besides the source) |
+| `--format <format>` | export: csv, xliff (1.2) or xliff2 (default from --output, else csv) (csv\|xliff\|xliff2) |
+| `-o, --output <file>` | export: the file to write (default translations/<locale>.csv) |
+| `--only <which>` | export: every line (default), the untranslated and stale ones, or those and the changed ones (all\|missing\|changed) |
+| `--check` | import: check the file and write nothing |
+| `--fail-under <percent>` | status: exit 1 when a language is less translated |
+
+```bash
+prismatix l10n add ja
+prismatix l10n export --locale ja
+prismatix l10n import translations/ja.csv
+prismatix l10n status --json
+```
+
+See also: [ids](#prismatix-ids), [voice](#prismatix-voice).
+
+### prismatix voice
+
+Voice scripts per character and a check of the recordings.
+
+Use it when lines are being recorded: what each actor reads, which file each line expects, what is missing.
+
+```text
+prismatix voice script [--locale <locale>] [--character <id>] [--format csv|html] [--output <file>]
+prismatix voice check [--locale <locale>] [--all] [--json]
+```
+
+```text
+A line plays the file named by its line ID: Content/Audio/Voice/<line ID>.ogg (.opus, .wav or .mp3), or a
+language's own set in Content/Audio/Voice/<locale>/, which falls back to the first set line by line. script
+lists each character's lines with the line before, `; voice:` notes written above a line, and the file to
+record (html: a page to print). check reports lines of voiced characters without a recording, files that
+belong to no line, a line with two files, and recordings that are silent, clip, start or end with long
+silence or differ in sample rate (WAV in full; Ogg and Opus by their header).
+```
+
+| Subcommand | What it does |
+| --- | --- |
+| `script` | Write the voice script |
+| `check` | Check the recordings against the lines |
+
+| Option | Description |
+| --- | --- |
+| `-p, --project <dir>` | The project folder (default: the current folder) |
+| `--locale <locale>` | The language's voice set (default: the source language's) |
+| `--character <id>` | script: one character's lines |
+| `--format <format>` | script: csv (default) or html (csv\|html) |
+| `-o, --output <file>` | script: the file to write (default translations/voice-script.csv) |
+| `--narration` | script: narration too |
+| `--all` | check: expect every speaking line recorded, and exit 1 when one is not |
+
+```bash
+prismatix voice script --format html
+prismatix voice check --json
+```
+
+See also: [l10n](#prismatix-l10n).
 
 ### prismatix format
 

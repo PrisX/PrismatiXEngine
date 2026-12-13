@@ -273,6 +273,13 @@ export interface ExtensionManifest {
   readonly studio?: ExtensionStudio;
   /** Screens the extension brings (game side only); see docs/extensions-sharing.md. */
   readonly ui?: ExtensionUi;
+  /**
+   * The extension's own UI text by key (`ext.<name>.<key>`) and language
+   * (`{"en": "typing…", "ja": "入力中…"}`). `ctx.ui.text(key)` shows the
+   * project's translation (prismatix l10n), else this text in the player's
+   * language, else in the project's source language. See docs/localization.md.
+   */
+  readonly strings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /**

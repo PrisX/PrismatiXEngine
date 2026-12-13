@@ -1448,6 +1448,12 @@ After registering suitable decodable media, the compiler accepts:
 suffix) and `loop=true|false`; `bgm.stop` and `ambience.stop` take
 `duration=` for their fade-out.
 
+A line without a voice of its own plays the recording named by its line ID,
+`Content/Audio/Voice/<line ID>.ogg` (or `Content/Audio/Voice/<locale>/…`
+for a language's own voice set); `prismatix voice script` lists the file
+each line expects and `prismatix voice check` what is missing
+([Translation and voice](localization.md#voice)).
+
 #### Music that loops like a soundtrack
 
 ```pxstory
@@ -1643,8 +1649,11 @@ conditions use:
   (`、` in Japanese and Chinese, `, ` otherwise), and again after a language
   switch; a table shows `name: value` pairs.
 - In a translated Story (`Story/<locale>/…`) `{…}` is compiled the same way.
-  A locale's string table entry for a line (`strings` in `.pxlocale`) fills
-  in only `{name}`: the Player cannot compile a calculation written there.
+  A line translated by ID (`strings` in `Content/Localization/<locale>.json`,
+  written by `prismatix l10n import`, [Translation and voice](localization.md))
+  keeps the line's own calculations and inline `[if]`s: the translator writes
+  `{gold * 2}` where the value goes and the import stores it as the line's
+  compiled one. A calculation the source line does not have is refused.
 
 #### Functions and random numbers
 

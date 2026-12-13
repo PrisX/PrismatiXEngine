@@ -219,6 +219,11 @@ ctx.ui.setTransition("title", "hud", {preset: "tile", durationSeconds: 0.8});
 if (!ctx.ui.setData("ext.map.title", "桜丘町") || ctx.ui.getData("ext.map.title") !== "桜丘町" ||
     ctx.ui.getData("ext.map.none") !== null)
   throw new Error("screen data facade is not wired");
+// An extension's own UI text: the player's language from strings.<key>, else the fallback.
+uiData.set("strings.ext.map.close", "閉じる");
+if (ctx.ui.text("ext.map.close") !== "閉じる" || ctx.ui.text("ext.map.none") !== "ext.map.none" ||
+    ctx.ui.text("ext.map.none", "Close") !== "Close")
+  throw new Error("ui.text is not wired");
 if (ctx.session.dialogue().speaker !== "Yuki" || ctx.session.choices()[0]?.target !== "route-a" ||
     !ctx.session.advance() || !ctx.session.selectChoice(0))
   throw new Error("session model facade is not wired");

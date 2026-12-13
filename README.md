@@ -126,6 +126,9 @@ and Ogg as Opus in builds, which can make a game's media several times smaller.
   it while it plays, build a game to share.
 - [Story reference](docs/story-reference.md): Story scripts, text, characters,
   sound, variables, scenes, importing drafts, layered portraits and motion.
+- [Translation and voice](docs/localization.md): translate by line ID through
+  CSV or XLIFF with checks on import, translation status, voice scripts and
+  recording checks, pseudo-localisation.
 - [UI reference](docs/ui-reference.md): TSX screens, Player actions and data,
   settings, save management, input, custom effects.
 - [UI animation and behaviour](docs/ui-animation.md): animate screens opening

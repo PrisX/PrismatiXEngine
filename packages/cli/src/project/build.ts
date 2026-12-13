@@ -1,5 +1,6 @@
 // Compiling a project into a Runtime artifact and publishing it safely,
 // reusing what an earlier build left unchanged.
+import {pseudoLocalizedArtifact} from "../l10n/pseudo.js";
 import {createHash} from "node:crypto";
 import {existsSync} from "node:fs";
 import {copyFile, link, mkdir, readdir, rm, stat, writeFile} from "node:fs/promises";
@@ -383,7 +384,9 @@ export async function buildProject(projectArgument: string | undefined, outputAr
    * a Studio Preview. Such an artifact carries placeholderImagesMarker and
    * pack refuses it.
    */
-  placeholderImages = development): Promise<BuildResult> {
+  placeholderImages = development,
+  /** `build --pseudo-localize`: every language shows pseudo-localised text. */
+  pseudoLocalize = false): Promise<BuildResult> {
   const startedAt = Date.now();
   buildProgress("load", 0, 1);
   const loaded = await loadProject(projectArgument);
@@ -441,8 +444,9 @@ export async function buildProject(projectArgument: string | undefined, outputAr
       note: "A development build, or built with --placeholder-images: missing pictures may be labelled stand-ins. Not for pack or release."})}\n`;
   const marked: BuildArtifact = Object.keys(markers).length === 0 ? compiled.artifact
     : {...compiled.artifact, files: {...compiled.artifact.files, ...markers}};
-  const published: BuildArtifact = !looseMedia ? marked : {...marked,
-    dependencies: marked.dependencies.filter((dependency) =>
+  const localized = pseudoLocalize ? pseudoLocalizedArtifact(marked) : marked;
+  const published: BuildArtifact = !looseMedia ? localized : {...localized,
+    dependencies: localized.dependencies.filter((dependency) =>
       !loose.has(dependency.logicalPath) || transcoded?.has(dependency.logicalPath) === true)};
   if (looseMedia)
     progress({severity: "information", code: "PXCLI1313", phase: "loose-media",

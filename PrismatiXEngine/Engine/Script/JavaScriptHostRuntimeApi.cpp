@@ -250,8 +250,11 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         if (!StringArgument(count, values, 0, first))
             return JS_ThrowTypeError(context, "ui data needs a path");
         // Extensions publish under "ext." only: the Player's own data
-        // (dialogue.*, settings.*, ...) stays the Player's.
-        if (!first.starts_with("ext.") || first.size() <= 4 || first.size() > 256)
+        // (dialogue.*, settings.*, ...) stays the Player's. They may read
+        // their own UI text in the player's language (strings.ext.*,
+        // ctx.ui.text).
+        const bool ownText = operation == "ui.getData" && first.starts_with("strings.ext.") && first.size() <= 264;
+        if (!ownText && (!first.starts_with("ext.") || first.size() <= 4 || first.size() > 256))
             return JS_ThrowRangeError(context, "ui data paths of extensions start with \"ext.\": %s",
                                       first.c_str());
         if (operation == "ui.getData") {

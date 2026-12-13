@@ -917,6 +917,8 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
   delete runtimeSource.storyMacros;
   delete runtimeSource.distribution;
   delete runtimeSource.ignoreWarnings;
+  // Translation settings (character limits) are read by prismatix l10n, not the Player.
+  delete runtimeSource.localization;
   const name = typeof raw.name === "string" ? raw.name : "PrismatiX Game";
   const projectId = typeof raw.id === "string" ? raw.id : identifier(name);
   const documents = Object.assign(Object.create(null) as Record<string, unknown>,
@@ -1004,7 +1006,10 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
       id: "main",
       entryScene: project.entry.story,
       chapters: [{id: "main", title: name, scenes: [project.entry.story]}],
-      scenes: [{id: project.entry.story, sources: {[project.defaultLocale]: storyPath}}],
+      // One Story plays in every language: its lines are translated by
+      // line ID in each locale's strings (prismatix l10n).
+      scenes: [{id: project.entry.story, sources: Object.fromEntries(
+        [project.defaultLocale, ...(project.supportedLocales ?? [])].map((locale) => [locale, storyPath]))}],
     };
   }
   if (raw.gameCatalog === undefined && documents[project.gameCatalog] === undefined) {

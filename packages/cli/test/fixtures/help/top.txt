@@ -24,6 +24,8 @@ Develop
   run             Build the game and start the real Player (--dev: fast, for this computer)
   test            Run journey scripts against a packaged QA Player
   ids             Write or check the stable save identities of Story lines
+  l10n            Translate by line ID: export for translators, import, status
+  voice           Voice scripts per character and a check of the recordings
   format          Lay out Story files: indent each choice option's lines under it
   ui              Compile one TSX screen or component the way build does, for editors
 

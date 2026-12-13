@@ -146,8 +146,15 @@ coming; a click, Enter or a gamepad's A that no control of the overlay
 takes advances them; auto, skip, rollback, the backlog and the menus work
 as on the HUD; a right click hides it as it hides the HUD; a save keeps it
 open. Keep every control that is not a button at `mouseFilter="Ignore"`.
-Any other modal screen pauses the Story. The Player supports overlays;
-other hosts answer false (the phone of `prisx/phone` is one).
+Any other modal screen pauses the Story. The Player and the Preview support
+overlays; other hosts answer false (the phone of `prisx/phone` is one).
+
+`ctx.ui.text(key)` is the extension's own UI text in the player's language:
+declare it in the manifest's `strings` (`"ext.phone.typing": {"en":
+"typing…", "ja": "入力中…"}`), and a game translates it further with
+`prismatix l10n` like its own strings
+([Translation and voice](../docs/localization.md#extensions-own-text)).
+Read it again when the language changes (`ctx.settings.observe`).
 
 A screen an extension brings is designed at its Scene's size; a game whose
 resolution differs gets it scaled when it is built, as the Player scales its

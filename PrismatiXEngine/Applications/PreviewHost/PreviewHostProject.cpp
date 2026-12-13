@@ -377,6 +377,13 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     runtime->Renderer().SetTextLocale(locale, std::move(fonts));
     m_hud.SetStockTextLocale(locale);
     session->VM().SetCharacterLocale(locale);
+    // As the Player: locale strings are UI data (a TSX textKey binds
+    // strings.<key>; an extension reads its own text there, ctx.ui.text).
+    for (const auto& [key, text] : strings) {
+        const std::string path = "strings." + key;
+        if (m_hud.HasUiData(path)) (void)m_hud.UpdateUiData(path, px::Variant(text));
+        else (void)m_hud.DefineUiData(path, px::Variant(text));
+    }
     session->VM().SetTextFilter([strings = std::move(strings)](const std::string& id, const std::string& fallback) {
         const auto found = strings.find(id);
         return found == strings.end() ? fallback : found->second;
