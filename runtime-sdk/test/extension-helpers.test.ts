@@ -18,6 +18,7 @@ function fakeEngine() {
   const handlers = new Map<string, {id: number; handler: (payload: RuntimeValue) => unknown}[]>();
   const providers = new Map<string, {version: number; provider: ExtensionStateProvider}>();
   const logged: string[] = [];
+  const profile = new Map<string, RuntimeValue>();
   const registered = new Map<string, (...values: never[]) => unknown>();
   let nextListener = 1;
   const engine = {
@@ -47,11 +48,16 @@ function fakeEngine() {
     RegisterAction: (id: string, handler: (...values: never[]) => unknown) => { registered.set(id, handler); },
     AwaitSeconds: (seconds: number) => ({kind: "timer", seconds}),
     GetDialogue: () => ({active: false}),
+    GetProfileData: (id: string) => profile.get(id) ?? null,
+    SetProfileData: (id: string, value: RuntimeValue) => {
+      if (value === null) profile.delete(id); else profile.set(id, JSON.parse(JSON.stringify(value)) as RuntimeValue);
+      return true;
+    },
   } as unknown as PrismatiXEngine;
   const fire = async (event: string, payload: RuntimeValue) => {
     for (const {handler} of [...handlers.get(event) ?? []]) await handler(payload);
   };
-  return {engine, fire, providers, logged, registered};
+  return {engine, fire, providers, logged, registered, profile};
 }
 
 await test("events.on, once and frame.onUpdate can be stopped", async () => {
@@ -120,6 +126,29 @@ await test("state.define keeps a JSON value that saves, restores and migrates", 
   equal(registeredProvider!.provider.migrate?.({value: 7}, 1, 2), {score: 7}, "mismatch");
   affection.reset();
   equal(affection.get(), {score: 0}, "mismatch");
+});
+
+await test("state.defineGlobal keeps a player-global value in the profile, not in saves", () => {
+  const {engine, providers, profile} = fakeEngine();
+  const ctx = createPrismatiXContext(engine);
+  const unlocked = ctx.state.defineGlobal<string[]>("unlocked", {initial: []});
+  equal(unlocked.get(), [], "starts at initial");
+  unlocked.update((list) => [...list, "蒼月"]);
+  equal(profile.get("unlocked"), {version: 1, value: ["蒼月"]}, "each change is written through");
+  equal(providers.has("unlocked"), false, "it is no saved state provider (never in saves, never rolled back)");
+  // Another session of the same player reads it back; an older shape migrates.
+  const again = createPrismatiXContext(engine).state.defineGlobal<string[]>("unlocked", {initial: []});
+  equal(again.get(), ["蒼月"], "read back from the profile");
+  profile.set("old", {version: 1, value: "a,b"});
+  const migrated = createPrismatiXContext(engine).state.defineGlobal<string[]>("old", {version: 2, initial: [],
+    migrate: (saved) => String(saved).split(",")});
+  equal(migrated.get(), ["a", "b"], "migrate runs for an older version");
+  equal(profile.get("old"), {version: 2, value: ["a", "b"]}, "and the migrated value is written back");
+  profile.set("newer", {version: 9, value: 1});
+  equal(createPrismatiXContext(engine).state.defineGlobal("newer", {initial: 0}).get(), 0,
+    "a newer version than this build knows starts over");
+  unlocked.reset();
+  equal(profile.get("unlocked"), {version: 1, value: []}, "reset writes initial");
 });
 
 await test("log writes info through Engine.log", () => {

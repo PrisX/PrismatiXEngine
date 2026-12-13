@@ -1,0 +1,12 @@
+{
+  "format": "PrismatiXExtensionPackage",
+  "formatVersion": 1,
+  "id": "prisx/tips",
+  "displayName": "TIPS and character profiles",
+  "description": "A glossary whose entries the Story unlocks, with a notice, categories, unread marks, and character profile pages that grow as the Story reveals more. Unlocks belong to the player, like gallery unlocks, not to one save.",
+  "author": {"name": "PrisX", "url": "https://github.com/PrisX/PrismatiXEngine"},
+  "license": "MIT",
+  "homepage": "https://github.com/PrisX/PrismatiXEngine/blob/master/docs/official/tips.md",
+  "repository": "https://github.com/PrisX/PrismatiXEngine",
+  "keywords": ["official", "tips", "glossary", "profile", "codex"]
+}

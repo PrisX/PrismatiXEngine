@@ -29,6 +29,17 @@ public:
     [[nodiscard]] const Variant* Variable(const std::string& name) const;
     [[nodiscard]] const std::unordered_map<std::string, Variant>& Variables() const { return m_vars; }
 
+    // An extension's player-global values (ctx.state.defineGlobal), by
+    // "<extension id>/<store id>": kept across saves and new games like the
+    // unlocks below, never saved with a game or rolled back. A null value
+    // removes the entry. Returns false for an empty key or a value the
+    // profile cannot hold (not JSON, too large).
+    bool SetExtensionData(const std::string& key, const Variant& value);
+    [[nodiscard]] const Variant* ExtensionData(const std::string& key) const;
+    [[nodiscard]] const std::unordered_map<std::string, Variant>& ExtensionDataEntries() const {
+        return m_extensionData;
+    }
+
     // 劇情鎖
     // Unlock calls return true only when the id is newly unlocked.
     bool UnlockScene(const std::string& id);
@@ -56,6 +67,7 @@ private:
     std::set<std::string> m_cgs;
     std::set<std::string> m_music;
     std::unordered_map<std::string, Variant> m_vars;
+    std::unordered_map<std::string, Variant> m_extensionData;
     int m_clearCount = 0;
 };
 

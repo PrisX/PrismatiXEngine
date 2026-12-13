@@ -25,7 +25,9 @@ std::string_view CapabilityForOperation(const std::string_view operation) {
     if (operation.starts_with("video.") || operation == "await.video" ||
         operation == "wait.video")
         return "video";
-    if (operation.starts_with("save.")) return "persistence";
+    if (operation.starts_with("save.") || operation == "profile.getData" ||
+        operation == "profile.setData")
+        return "persistence";
     if (operation == "renderer.upsert" || operation == "renderer.remove" ||
         operation == "renderer.clear")
         return "render";
@@ -228,6 +230,16 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         services.variables->SetValue(first, std::move(*value), selected);
         return JS_UNDEFINED;
     }
+    if (operation == "ui.notify") {
+        if (!StringArgument(count, values, 0, first) || first.empty() || first.size() > 1024)
+            return JS_ThrowTypeError(context, "ShowNotice needs a text of 1 to 1024 bytes");
+        double seconds = 3.0;
+        if (count >= 2 && !JS_IsUndefined(values[1]) &&
+            (!NumberArgument(count, values, 1, seconds) || !(seconds > 0.0) || seconds > 60.0))
+            return JS_ThrowRangeError(context, "ShowNotice seconds must be above 0 and at most 60");
+        if (!services.showNotice) return JS_FALSE;
+        return JS_NewBool(context, services.showNotice(first, static_cast<float>(seconds)));
+    }
     if (operation == "ui.setData" || operation == "ui.getData") {
         if (!StringArgument(count, values, 0, first))
             return JS_ThrowTypeError(context, "ui data needs a path");
@@ -355,6 +367,29 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
                 diag::Describe(status.Diagnostics().front()).c_str());
         return JS_TRUE;
     }
+    if (operation == "profile.getData" || operation == "profile.setData") {
+        // An extension's player-global values (ctx.state.defineGlobal), kept
+        // in the profile under its own id: one extension never sees another's.
+        if (!StringArgument(count, values, 0, first) || first.empty() || first.size() > 128)
+            return JS_ThrowTypeError(context, "global data needs an id of 1 to 128 characters");
+        const std::string key = extensionId + "/" + first;
+        if (operation == "profile.getData") {
+            if (!services.profile) return JS_NULL;
+            const Variant* stored = services.profile->ExtensionData(key);
+            return stored ? ToJavaScript(*stored) : JS_NULL;
+        }
+        if (count < 2) return JS_ThrowTypeError(context, "SetProfileData requires an id and a value");
+        auto value = FromJavaScript(values[1]);
+        if (!value || !IsJsonValue(*value))
+            return JS_ThrowTypeError(context, "SetProfileData needs a JSON value");
+        // A host without a profile (Preview) keeps nothing.
+        if (!services.profile) return JS_FALSE;
+        if (!services.profile->SetExtensionData(key, *value))
+            return JS_ThrowRangeError(context, "%s cannot be kept in the profile (too large)",
+                                      first.c_str());
+        if (services.profileChanged) services.profileChanged();
+        return JS_TRUE;
+    }
     if (operation.starts_with("profile.")) {
         if (!services.profile)
             return JS_ThrowInternalError(context, "GlobalProfile is unavailable");
@@ -366,6 +401,7 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
             return JS_NewBool(context, services.profile->HasSeen(first));
         if (operation == "profile.markSeen") {
             services.profile->MarkSeen(first);
+            if (services.profileChanged) services.profileChanged();
             return JS_UNDEFINED;
         }
         if (operation == "profile.cgUnlocked")
@@ -374,10 +410,12 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
             return JS_NewBool(context, services.profile->SceneUnlocked(first));
         if (operation == "profile.unlockCG") {
             services.profile->UnlockCG(first);
+            if (services.profileChanged) services.profileChanged();
             return JS_UNDEFINED;
         }
         if (operation == "profile.unlockScene") {
             services.profile->UnlockScene(first);
+            if (services.profileChanged) services.profileChanged();
             return JS_UNDEFINED;
         }
         return JS_ThrowRangeError(context, "unknown profile operation");

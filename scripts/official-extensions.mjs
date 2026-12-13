@@ -2,8 +2,8 @@
 // The official extension packs (extensions/official/<name>/, published as
 // prisx/<name>): packs each one with this checkout's CLI, installs the
 // package into a new Starter project the way `prismatix extension add`
-// does, puts in the pack's sample (sample/: Story, Content) and validates
-// it. With --player <PrismatiXPlayerQA> it also builds the sample and plays
+// does, puts in the pack's sample (sample/: Story, Content, and the
+// settings its guide asks for in sample/prismatix.json) and validates it. With --player <PrismatiXPlayerQA> it also builds the sample and plays
 // the pack's journeys (sample/tests/journeys) in the QA Player, keeping
 // their screenshots.
 //
@@ -131,6 +131,19 @@ for (const name of names) {
         await rm(join(game, "Story", first));
         await rm(join(game, "Story", "main.pxstory.pxids.json"), {force: true});
         await writeFile(join(game, "Story", "main.pxstory"), text);
+      }
+      // sample/prismatix.json: what the pack's guide tells a game to add to
+      // its own prismatix.json (resourceIncludes, ...), merged in.
+      const patchPath = join(sample, "prismatix.json");
+      if (existsSync(patchPath)) {
+        const patch = JSON.parse(await readFile(patchPath, "utf8"));
+        const merged = JSON.parse(await readFile(gameManifestPath, "utf8"));
+        for (const [key, value] of Object.entries(patch)) {
+          if (Array.isArray(value)) merged[key] = [...new Set([...(merged[key] ?? []), ...value])];
+          else if (value !== null && typeof value === "object") merged[key] = {...merged[key] ?? {}, ...value};
+          else merged[key] = value;
+        }
+        await writeFile(gameManifestPath, `${JSON.stringify(merged, null, 2)}\n`);
       }
       run(game, ["ids", ".", "--write", "--json"]);
     }

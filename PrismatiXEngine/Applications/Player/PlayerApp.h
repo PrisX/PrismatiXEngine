@@ -500,6 +500,12 @@ private:
     std::unique_ptr<RuntimeSession> m_session;
     std::unique_ptr<script::ScriptHost> m_scriptHost;
     script::ScriptServices m_scriptServices;
+    // The extensions' saved state as their entries left it (after
+    // engine.ready): a new game starts from it, not from the last game's.
+    std::optional<script::ExtensionStates> m_initialExtensionState;
+    // Tells extensions their saved state was replaced (state.restored), so
+    // they publish their screens again.
+    void EmitStateRestored(std::string_view reason);
     std::unordered_map<std::string, std::string> m_langTable;
     std::set<std::string> m_uiStringPaths;
     std::string m_defaultLocale = "zh-TW";

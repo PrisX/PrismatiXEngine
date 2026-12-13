@@ -332,6 +332,7 @@ bool PlayerApp::LoadSlot(int slot) {
         ShowUpdatedSaveNotice(resume.kind, forgottenMedia);
     if (fromPreviousGeneration) ShowPreviousGenerationNotice(true);
     if (m_scriptHost) m_scriptHost->Emit("save.loaded", VariantObject{{"slot", std::to_string(slot)}});
+    EmitStateRestored("load");
     PX_LOG_INFO("Loaded slot {}", slot);
     return true;
 }
@@ -577,7 +578,16 @@ bool PlayerApp::ApplyRollback(const std::size_t index) {
         s.storyAutoSpeedMs, s.storyAutoWaitMs, s.storyAutoLocked}) : std::nullopt);
     if (m_ui.CurrentRoute() == "hud" || m_ui.CurrentRoute() == "game")
         (void)m_ui.RefreshHUD(DialogueUI());
+    EmitStateRestored("rollback");
     return true;
+}
+
+void PlayerApp::EmitStateRestored(const std::string_view reason) {
+    if (!m_scriptHost) return;
+    if (const Status emitted = m_scriptHost->Emit(
+            "state.restored", VariantObject{{"reason", std::string(reason)}});
+        !emitted)
+        for (const auto& diagnostic : emitted.Diagnostics()) diag::Emit(diagnostic);
 }
 
 void PlayerApp::RollbackOneLine() {

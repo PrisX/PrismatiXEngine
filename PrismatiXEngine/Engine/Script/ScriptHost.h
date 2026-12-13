@@ -101,6 +101,9 @@ struct ScriptServices {
     graphics::Renderer2D* renderer = nullptr;
     audio::AudioEngine* audio = nullptr;
     progress::GlobalProfile* profile = nullptr;
+    // Called after a script changes the profile (an unlock, a seen mark,
+    // ctx.state.defineGlobal), so the host writes it out soon.
+    std::function<void()> profileChanged;
     px::Input* input = nullptr;
     vn::Stage* stage = nullptr;
     vn::VariableStore* variables = nullptr;
@@ -147,6 +150,9 @@ struct ScriptServices {
     // publishes it again from its saved state after a load.
     std::function<Status(const std::string& path, const Variant& value)> setUiData;
     std::function<std::optional<Variant>(const std::string& path)> readUiData;
+    // A short notice where the HUD shows chapter titles (ctx.ui.notify),
+    // for `seconds`; false where there is no HUD to show it.
+    std::function<bool(const std::string& text, float seconds)> showNotice;
     std::function<std::uint64_t(const std::string& path, float volume,
                                 bool skippable)> playVideo;
     std::function<bool(std::uint64_t handle)> pauseVideo;

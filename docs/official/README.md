@@ -9,9 +9,12 @@ shared extension ([Sharing extensions](../extensions-sharing.md)).
 | Pack | What it adds |
 |---|---|
 | [Map select](map-select.md) (`prisx/map-select`) | a choice shown as places on a picture map |
+| [TIPS and character profiles](tips.md) (`prisx/tips`) | a glossary and profile pages the Story unlocks for the player |
 
 Their sources are in `extensions/official/<name>/` of the engine repository,
-each with a `sample/` (a scene, its files and journeys).
+each with a `sample/` (a scene, its files, the `prismatix.json` settings its
+guide asks for, and journeys). Their screens are designed at 1920 × 1080
+and scaled to the game's resolution when it is built.
 `node scripts/official-extensions.mjs` packs every one, installs it into a
 new Starter project with its sample and validates it (the repository's
 tests do this); with `--player <PrismatiXPlayerQA> --packager <PrismatiXPackager>`

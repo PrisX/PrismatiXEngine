@@ -67,7 +67,9 @@ Player's (`title`, `hud`, `save`, ... are `PXSDKSEM1142`), and two
 extensions may not bring the same one (`PXBUILD1058`). The extension's
 script fills the screen with `ctx.ui.setData("ext.<name>.<field>", value)`
 ([runtime-sdk/README.md](../runtime-sdk/README.md#screen-data)) and opens it
-with `ctx.ui.showModal` or `push`.
+with `ctx.ui.showModal` or `push`. A screen is drawn at its Scene's size and
+a game with another resolution gets it scaled when built, as the stock
+screens are.
 
 Only `format`, `formatVersion` and `id` are required
 (`Contracts/extension-package.schema.json`). `icon` is a PNG of at most

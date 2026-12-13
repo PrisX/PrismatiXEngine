@@ -638,6 +638,13 @@ export interface EngineEventMap {
   "scenario.started": {readonly resource: string};
   "save.loaded": {readonly slot: string};
   "save.written": {readonly slot: string};
+  /**
+   * The extensions' saved state (`ctx.state`) was replaced: a save was
+   * loaded (`load`, after `save.loaded`), the player rolled back
+   * (`rollback`) or a new game started from the state the entries left
+   * (`start`). Publish screen data again from `ctx.state` here.
+   */
+  "state.restored": {readonly reason: "load" | "rollback" | "start"};
   /** A Timeline marker crossed during playback. */
   "timeline.marker": TimelineMarkerEvent;
   /**
@@ -726,10 +733,16 @@ export interface PrismatiXEngine {
   /** Writes screen data under "ext." (needs "ui"); false where no screens are shown. */
   SetUiData(path: string, value: RuntimeValue): boolean;
   GetUiData(path: string): RuntimeValue | null;
+  /** A short notice where the HUD shows chapter titles (needs "ui"); false without a HUD. */
+  ShowNotice(text: string, seconds?: number): boolean;
   SetRouteTransition(outgoing: string, incoming: string, transition: RouteTransitionOptions): boolean;
 
   HasSeen(id: string): boolean;
   MarkSeen(id: string): void;
+  /** This extension's player-global value `id` in the profile (null when none or no profile). Needs "persistence". */
+  GetProfileData(id: string): RuntimeValue | null;
+  /** Keeps a JSON value in the profile under this extension (null removes it); false in a host without a profile. */
+  SetProfileData(id: string, value: RuntimeValue): boolean;
   ClearCount(): number;
   CGUnlocked(id: string): boolean;
   SceneUnlocked(id: string): boolean;
@@ -909,9 +922,12 @@ export const ENGINE_HOST_BINDINGS = [
   "CloseModal",
   "SetUiData",
   "GetUiData",
+  "ShowNotice",
   "SetRouteTransition",
   "HasSeen",
   "MarkSeen",
+  "GetProfileData",
+  "SetProfileData",
   "ClearCount",
   "CGUnlocked",
   "SceneUnlocked",
@@ -1142,6 +1158,13 @@ export interface PrismatiXContext {
     setData(path: string, value: RuntimeValue): boolean;
     /** What `setData` last wrote at `path` (null when nothing has). */
     getData(path: string): RuntimeValue | null;
+    /**
+     * A short notice in the HUD, where it shows chapter titles ("New TIPS:
+     * 蒼月"), for `seconds` (default 3, at most 60). Presentation only: not
+     * saved, not shown again by a replay. False where no HUD shows it.
+     * Needs the "ui" capability.
+     */
+    notify(text: string, options?: {readonly seconds?: number}): boolean;
     closeModal(transition?: RouteTransitionOptions): boolean;
     setTransition(outgoing: string, incoming: string, transition: RouteTransitionOptions): boolean;
   };
@@ -1333,6 +1356,15 @@ export interface PrismatiXContext {
      * manifest's "persistence" capability.
      */
     define<T extends JsonValue>(id: string, options: StateOptions<T>): StateStore<T>;
+    /**
+     * A player-global value, like the gallery's unlocks: kept in the
+     * player's profile, shared by every save and new game, never saved
+     * with a game or rolled back. Each `set` is written through (the Player
+     * writes the profile soon after); `version`/`migrate` work as in
+     * `define`. A host without a profile (Preview) keeps it in memory only.
+     * Call it while the extension entry runs. Needs "persistence".
+     */
+    defineGlobal<T extends JsonValue>(id: string, options: StateOptions<T>): StateStore<T>;
   };
   readonly renderer: {
     logicalSize(): LogicalSize;
@@ -1505,6 +1537,44 @@ function defineStateStore<T extends JsonValue>(
   };
 }
 
+function defineGlobalStore<T extends JsonValue>(
+  engine: PrismatiXEngine,
+  id: string,
+  options: StateOptions<T>,
+): StateStore<T> {
+  const version = options.version ?? 1;
+  if (!Number.isInteger(version) || version < 1) throw new RangeError(`${id}: version must be a positive integer`);
+  let current: T | undefined;
+  const load = (): T => {
+    if (current !== undefined) return current;
+    const saved = engine.GetProfileData(id) as {version?: unknown; value?: JsonValue} | null;
+    if (saved === null || typeof saved !== "object" || typeof saved.version !== "number" || !("value" in saved)) {
+      current = jsonCopy(options.initial);
+    } else if (saved.version === version) {
+      current = jsonCopy(saved.value as T);
+    } else if (saved.version < version && options.migrate !== undefined) {
+      current = jsonCopy(options.migrate.call(options, saved.value as JsonValue, saved.version, version));
+      engine.SetProfileData(id, {version, value: current});
+    } else {
+      // A newer profile (an older game build) or no migration: start over
+      // rather than misread it; the profile's value is left as it was.
+      current = jsonCopy(options.initial);
+    }
+    return current;
+  };
+  const write = (value: T): T => {
+    current = jsonCopy(value);
+    engine.SetProfileData(id, {version, value: current});
+    return current;
+  };
+  return {
+    get: () => load(),
+    set: (value) => { write(value); },
+    update: (change) => write(change(load())),
+    reset: () => { write(options.initial); },
+  };
+}
+
 export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engine): PrismatiXContext {
   return {
     raw: engine,
@@ -1527,6 +1597,7 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       closeModal: (transition) => engine.CloseModal(transition),
       setData: (path, value) => engine.SetUiData(path, value),
       getData: (path) => engine.GetUiData(path),
+      notify: (text, options) => engine.ShowNotice(text, options?.seconds),
       setTransition: (outgoing, incoming, transition) => engine.SetRouteTransition(outgoing, incoming, transition),
     },
     progress: {
@@ -1719,6 +1790,7 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       registerProvider: (id, version, provider) =>
         engine.RegisterStateProvider(id, version, provider),
       define: (id, options) => defineStateStore(engine, id, options),
+      defineGlobal: (id, options) => defineGlobalStore(engine, id, options),
     },
     renderer: {
       logicalSize: () => engine.GetLogicalSize(),

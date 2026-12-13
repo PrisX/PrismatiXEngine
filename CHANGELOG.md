@@ -232,10 +232,19 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `.pxui` in a package; the project's own screen for a route wins), fill
   them with `ctx.ui.setData("ext.…")`, label commands and parameters in
   zh-TW, zh-CN, ja and en (`labels`, `descriptions`), and read the authored
-  `label` of each choice option.
+  `label` of each choice option. A game gets an extension's screens scaled
+  from their design size to its resolution, as the stock screens are.
+- Extensions keep player-global values (`ctx.state.defineGlobal`: in the
+  profile, like gallery unlocks, never in a save or rolled back), show a
+  short HUD notice (`ctx.ui.notify`) and hear `state.restored` (`load`,
+  `rollback`, `start`) to publish their screens again. A new game starts
+  every extension's saved state from where its entry left it, not from the
+  last game's.
 - Official extension packs (`prisx/<name>`, sources in
   `extensions/official/`): Map select, a choice shown as places on a
-  picture map.
+  picture map; TIPS and character profiles, a glossary and profile pages
+  the Story unlocks for the player, with notices, categories and unread
+  marks.
 - Raw drawing (experimental, every Player including the Web Players):
   meshes, textures, render targets, masks and GPU node effects, under
   per-frame budgets.

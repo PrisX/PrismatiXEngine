@@ -325,12 +325,12 @@ export function rawCapability(name: string): string | undefined {
   return undefined;
 }
 export function engineCapability(name: string): string {
-  if (/^(?:PushRoute|ReplaceRoute|BackRoute|ShowModal|CloseModal|SetRouteTransition|RegisterAction|SetUiData|GetUiData)$/u.test(name)) return "ui";
+  if (/^(?:PushRoute|ReplaceRoute|BackRoute|ShowModal|CloseModal|SetRouteTransition|RegisterAction|SetUiData|GetUiData|ShowNotice)$/u.test(name)) return "ui";
   if (/^(?:PlaySE|PlayVoice|StopVoice|PlayBGM|StopBGM|PlayAmbience|StopAmbience|AwaitAudio|WaitAudio)$/u.test(name) ||
       /^Set(?:BGM|SE|Voice|Ambience)Volume$/u.test(name) || /Audio(?:Status|Playback)?$/u.test(name)) return "audio";
   if (/^(?:LoadAnimation|PlayAnimation|CancelAnimation|PauseAnimation|ResumeAnimation|SeekAnimation|FinishAnimation|GetAnimationStatus|GetAnimationError)$/u.test(name)) return "animation";
   if (/Video$|^GetVideo|^AwaitVideo$|^WaitVideo$/u.test(name)) return "video";
-  if (/^(?:Save|Load|Autosave|DeleteSave|QuerySave|ListSaves|RegisterStateProvider)$/u.test(name)) return "persistence";
+  if (/^(?:Save|Load|Autosave|DeleteSave|QuerySave|ListSaves|RegisterStateProvider|GetProfileData|SetProfileData)$/u.test(name)) return "persistence";
   if (/^(?:UpsertRenderNode|RemoveRenderNode|ClearRenderNodes)$/u.test(name)) return "render";
   if (/^IsInputAction(?:Pressed|Down)$/u.test(name)) return "input";
   return "runtime";

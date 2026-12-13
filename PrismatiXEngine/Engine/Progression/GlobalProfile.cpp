@@ -153,6 +153,23 @@ const Variant* GlobalProfile::Variable(const std::string& name) const {
     return found == m_vars.end() ? nullptr : &found->second;
 }
 
+bool GlobalProfile::SetExtensionData(const std::string& key, const Variant& value) {
+    if (key.empty() || !BoundedString(key)) return false;
+    if (value.Type() == VariantType::Null) {
+        m_extensionData.erase(key);
+        return true;
+    }
+    std::size_t nodes = 0;
+    if (!ProfileValueToJson(value, 0, nodes)) return false;
+    if (!m_extensionData.contains(key) && m_extensionData.size() >= kMaxProfileEntries) return false;
+    m_extensionData[key] = value.Clone();
+    return true;
+}
+const Variant* GlobalProfile::ExtensionData(const std::string& key) const {
+    const auto found = m_extensionData.find(key);
+    return found == m_extensionData.end() ? nullptr : &found->second;
+}
+
 bool GlobalProfile::UnlockScene(const std::string& id) {
     return m_scenes.insert(id).second;
 }
@@ -195,6 +212,16 @@ bool GlobalProfile::TryToJson(nlohmann::json& output) const {
         auto encoded = ProfileValueToJson(value, 0, nodes);
         if (!encoded) return false;
         j["vars"][name] = std::move(*encoded);
+    }
+    if (!m_extensionData.empty()) {
+        if (m_extensionData.size() > kMaxProfileEntries) return false;
+        j["extensions"] = nlohmann::json::object();
+        for (const auto& [key, value] : m_extensionData) {
+            if (key.empty() || !BoundedString(key)) return false;
+            auto encoded = ProfileValueToJson(value, 0, nodes);
+            if (!encoded) return false;
+            j["extensions"][key] = std::move(*encoded);
+        }
     }
     j["clearCount"] = m_clearCount;
     output = std::move(j);
@@ -249,6 +276,18 @@ bool GlobalProfile::ApplyJson(const nlohmann::json& j) {
             }
         }
 
+        std::unordered_map<std::string, Variant> extensionData;
+        if (const auto encoded = j.find("extensions"); encoded != j.end()) {
+            if (!encoded->is_object() || encoded->size() > kMaxProfileEntries) return false;
+            std::size_t nodes = 0;
+            for (auto item = encoded->begin(); item != encoded->end(); ++item) {
+                if (item.key().empty() || !BoundedString(item.key())) return false;
+                auto decoded = ProfileValueFromJson(item.value(), 0, nodes);
+                if (!decoded) return false;
+                extensionData.emplace(item.key(), std::move(*decoded));
+            }
+        }
+
         const auto encodedClearCount = j.find("clearCount");
         if (encodedClearCount == j.end() ||
             (!encodedClearCount->is_number_integer() &&
@@ -273,6 +312,7 @@ bool GlobalProfile::ApplyJson(const nlohmann::json& j) {
         m_cgs = std::move(cgs);
         m_music = std::move(music);
         m_vars = std::move(variables);
+        m_extensionData = std::move(extensionData);
         m_clearCount = static_cast<int>(clearCountValue);
         return true;
     } catch (const nlohmann::json::exception&) {

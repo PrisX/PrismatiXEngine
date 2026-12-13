@@ -24,6 +24,7 @@ import {
   canonicalUiPath, collapseRepeatedWarnings, evaluateJsxUiJobs, finishJsxUiDocument, isJsxUiPath,
   JsxAuthoringFailure, type JsxUiDocument, type JsxUiJob, prepareJsxUiDocument, withJsxNodeSpans,
 } from "./jsx.js";
+import {scaleUiDocument} from "./scale-ui.js";
 
 export interface LoadedProject {readonly root: string; readonly projectPath: string; readonly project: unknown; readonly documents: Record<string, unknown>; readonly documentTexts: Readonly<Record<string, string>>; readonly sourceFiles: Record<string, string>; readonly locales: Record<string, unknown>; readonly dependencies: ReadonlySet<string>; readonly includedResources: Readonly<Record<string, readonly string[]>>; readonly storyAssetFiles: Readonly<Record<string, readonly string[]>>; readonly textSnapshots: ReadonlyMap<string, string>; readonly absentTextInputs: ReadonlySet<string>; /** Directories the build listed or looked into, and resource files it read (for `run --dev`'s unchanged check). */ readonly consultedDirectories: Set<string>; readonly readResources: Set<string>; readonly uiNodeSpans: ReadonlyMap<string, ReadonlyMap<number, SourceSpan>>; readonly uiWarnings: readonly AuthoringDiagnostic[]; readonly extensionBuilds: Readonly<Record<string, ExtensionBundle>>; readonly extensionWarnings: readonly AuthoringDiagnostic[]; readonly storyPath?: string; readonly storyIndexSource?: string}
 
@@ -179,6 +180,7 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     // extension compiles like the project's; an installed package brings
     // the compiled .pxui. Two extensions may not bring one route.
     const extensionRoutes = new Map<string, string>();
+    const extensionScreens: string[] = [];
     for (const extensionPath of Array.isArray(raw.extensions) ? raw.extensions : []) {
       if (typeof extensionPath !== "string") continue;
       const routes = object(object(object(documents[extensionPath])?.ui)?.routes);
@@ -200,6 +202,7 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
           await loadDocument(screenPath);
           runtimeEntryPoints[route] = screenPath;
         }
+        extensionScreens.push(runtimeEntryPoints[route] as string);
       }
     }
     if (extensionRoutes.size > 0) raw.uiEntryPoints = runtimeEntryPoints;
@@ -226,6 +229,12 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
       } else await loadDocument(source);
     }
     await finishJsxDocuments();
+    // An extension's screens are drawn at their own design size; the game
+    // gets them scaled to its resolution, like the Player's stock screens.
+    const resolution = object(raw.resolution);
+    if (typeof resolution?.width === "number" && typeof resolution.height === "number")
+      for (const path of extensionScreens)
+        documents[path] = scaleUiDocument(documents[path], resolution.width, resolution.height);
   } finally {
     await rm(jsxTemp, {recursive: true, force: true});
   }

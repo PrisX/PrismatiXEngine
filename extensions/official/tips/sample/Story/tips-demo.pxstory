@@ -1,0 +1,22 @@
+; TIPS and character profiles sample: entries unlock as the Story names
+; them, profiles grow as it reveals more, and the TIPS screen lists them.
+*開場
+[bg street]
+[show shirone normal left]
+[profile.reveal character=shirone]
+@白音 歡迎光臨，這裡是咖啡館「月燈」。
+[tips.unlock entry=月燈]
+[tips.unlock entry=蒼月]
+@白音 今晚是[link=tips:蒼月]蒼月[/link]呢。要不要一起去星見坂看看？
+[tips.unlock entry=星見坂]
+[profile.reveal character=shirone fact=likes]
+她說完，把剛烤好的瑪德蓮放在桌上。
+[show koharu normal right]
+[profile.reveal character=koharu]
+@小春 我也要去！今天的觀星會只有我一個人嘛。
+[profile.reveal character=koharu fact=club]
+[tips.open entry=蒼月]
+三個人一起走上了坡道。
+[profile.reveal character=shirone fact=secret]
+白音望著月亮，好像在等著誰。
+[end]

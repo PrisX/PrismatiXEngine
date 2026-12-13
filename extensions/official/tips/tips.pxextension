@@ -1,0 +1,154 @@
+{
+  "format": "PrismatiXExtension",
+  "schemaRevision": 1,
+  "language": "typescript",
+  "id": "tips",
+  "version": "1.0.0",
+  "requiredEngineVersion": ">=0.1.0 <0.2.0",
+  "entry": "main.ts",
+  "capabilities": ["runtime", "ui", "persistence"],
+  "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
+  "commands": [
+    {
+      "id": "tips.unlock",
+      "displayName": "Unlock a TIPS entry",
+      "description": "Unlocks a glossary entry of Content/Tips/tips.json for the player (kept across saves and new games, like gallery unlocks) and says so in the HUD the first time.",
+      "labels": {"zh-TW": "解鎖 TIPS", "zh-CN": "解锁 TIPS", "ja": "TIPS 解放", "en": "Unlock TIPS"},
+      "descriptions": {
+        "zh-TW": "為玩家解鎖 Content/Tips/tips.json 裡的一個用語（跨存檔與新遊戲保留，像畫廊解鎖一樣），第一次解鎖時在畫面上提示。",
+        "zh-CN": "为玩家解锁 Content/Tips/tips.json 里的一个用语（跨存档与新游戏保留，像画廊解锁一样），第一次解锁时在画面上提示。",
+        "ja": "Content/Tips/tips.json の用語をプレイヤーに解放します（ギャラリーと同じく、セーブや新しいゲームをまたいで残ります）。初めて解放したときに画面で知らせます。",
+        "en": "Unlocks a glossary entry of Content/Tips/tips.json for the player (kept across saves and new games, like gallery unlocks) and says so in the HUD the first time."
+      },
+      "category": "TIPS",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": [
+        {
+          "name": "entry", "type": "string", "required": true,
+          "displayName": "Entry", "description": "The entry's id in tips.json.",
+          "labels": {"zh-TW": "用語", "zh-CN": "用语", "ja": "用語", "en": "Entry"},
+          "descriptions": {"zh-TW": "tips.json 裡用語的 id。", "zh-CN": "tips.json 里用语的 id。",
+            "ja": "tips.json の用語の id。", "en": "The entry's id in tips.json."}
+        },
+        {
+          "name": "notify", "type": "boolean", "default": true,
+          "displayName": "Notify", "description": "Show the HUD notice when it is newly unlocked.",
+          "labels": {"zh-TW": "提示", "zh-CN": "提示", "ja": "通知", "en": "Notify"},
+          "descriptions": {"zh-TW": "新解鎖時在畫面上提示。", "zh-CN": "新解锁时在画面上提示。",
+            "ja": "新しく解放したときに画面で知らせます。", "en": "Show the HUD notice when it is newly unlocked."}
+        }
+      ]
+    },
+    {
+      "id": "profile.reveal",
+      "displayName": "Reveal a character profile",
+      "description": "Opens a character's profile page for the player, or adds one of its facts to it: the page grows as the Story reveals more. Kept across saves and new games.",
+      "labels": {"zh-TW": "人物檔案", "zh-CN": "人物档案", "ja": "人物紹介", "en": "Reveal profile"},
+      "descriptions": {
+        "zh-TW": "為玩家開放角色的人物頁，或在上面加上一項資料：劇情揭露越多，頁面越完整。跨存檔與新遊戲保留。",
+        "zh-CN": "为玩家开放角色的人物页，或在上面加上一项资料：剧情揭露越多，页面越完整。跨存档与新游戏保留。",
+        "ja": "キャラクターの人物ページを開放するか、項目をひとつ追加します。物語が明かすほどページが埋まります。セーブや新しいゲームをまたいで残ります。",
+        "en": "Opens a character's profile page for the player, or adds one of its facts to it: the page grows as the Story reveals more. Kept across saves and new games."
+      },
+      "category": "TIPS",
+      "await": false,
+      "rollback": "reversible",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": [
+        {
+          "name": "character", "type": "string", "required": true,
+          "displayName": "Character", "description": "The profile's id in tips.json.",
+          "labels": {"zh-TW": "角色", "zh-CN": "角色", "ja": "キャラクター", "en": "Character"},
+          "descriptions": {"zh-TW": "tips.json 裡人物檔案的 id。", "zh-CN": "tips.json 里人物档案的 id。",
+            "ja": "tips.json の人物紹介の id。", "en": "The profile's id in tips.json."}
+        },
+        {
+          "name": "fact", "type": "string",
+          "displayName": "Fact", "description": "One of the profile's facts to add; left out, only the page opens (with the facts marked known).",
+          "labels": {"zh-TW": "資料", "zh-CN": "资料", "ja": "項目", "en": "Fact"},
+          "descriptions": {"zh-TW": "要加上的資料項目；省略時只開放人物頁（含一開始就知道的項目）。",
+            "zh-CN": "要加上的资料项目；省略时只开放人物页（含一开始就知道的项目）。",
+            "ja": "追加する項目。省略するとページだけを開放します（最初から分かっている項目つき）。",
+            "en": "One of the profile's facts to add; left out, only the page opens (with the facts marked known)."}
+        },
+        {
+          "name": "notify", "type": "boolean", "default": true,
+          "displayName": "Notify", "description": "Show the HUD notice when something new was added.",
+          "labels": {"zh-TW": "提示", "zh-CN": "提示", "ja": "通知", "en": "Notify"},
+          "descriptions": {"zh-TW": "有新內容時在畫面上提示。", "zh-CN": "有新内容时在画面上提示。",
+            "ja": "新しい内容があれば画面で知らせます。", "en": "Show the HUD notice when something new was added."}
+        }
+      ]
+    },
+    {
+      "id": "tips.open",
+      "displayName": "Open the TIPS screen",
+      "description": "Opens the TIPS screen, at an entry or profile when one is named.",
+      "labels": {"zh-TW": "開啟 TIPS", "zh-CN": "打开 TIPS", "ja": "TIPS を開く", "en": "Open TIPS"},
+      "descriptions": {"zh-TW": "開啟 TIPS 畫面；指定用語或人物時直接顯示它。",
+        "zh-CN": "打开 TIPS 画面；指定用语或人物时直接显示它。",
+        "ja": "TIPS 画面を開きます。用語か人物を指定するとそれを表示します。",
+        "en": "Opens the TIPS screen, at an entry or profile when one is named."},
+      "category": "TIPS",
+      "await": false,
+      "rollback": "transient",
+      "capabilities": ["runtime", "ui", "persistence"],
+      "parameters": [
+        {
+          "name": "entry", "type": "string",
+          "displayName": "Entry", "description": "An unlocked entry or profile id to show.",
+          "labels": {"zh-TW": "用語", "zh-CN": "用语", "ja": "用語", "en": "Entry"},
+          "descriptions": {"zh-TW": "要顯示的已解鎖用語或人物 id。", "zh-CN": "要显示的已解锁用语或人物 id。",
+            "ja": "表示する解放済みの用語か人物の id。", "en": "An unlocked entry or profile id to show."}
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "tips.browse",
+      "displayName": "Open the TIPS screen",
+      "description": "For a menu or title button: opens the TIPS screen.",
+      "labels": {"zh-TW": "開啟 TIPS", "zh-CN": "打开 TIPS", "ja": "TIPS を開く", "en": "Open TIPS"},
+      "descriptions": {"zh-TW": "給選單或標題畫面的按鈕用：開啟 TIPS 畫面。", "zh-CN": "给菜单或标题画面的按钮用：打开 TIPS 画面。",
+        "ja": "メニューやタイトルのボタン用：TIPS 画面を開きます。", "en": "For a menu or title button: opens the TIPS screen."},
+      "category": "TIPS",
+      "reentry": "ignoreWhileRunning",
+      "capabilities": ["ui"],
+      "parameters": []
+    },
+    {
+      "id": "tips.category",
+      "displayName": "Show a TIPS category",
+      "description": "The TIPS screen's category tabs.",
+      "labels": {"zh-TW": "TIPS 分類", "zh-CN": "TIPS 分类", "ja": "TIPS 分類", "en": "TIPS category"},
+      "category": "TIPS",
+      "reentry": "allow",
+      "capabilities": ["ui"],
+      "parameters": [{"name": "id", "type": "string", "required": true}]
+    },
+    {
+      "id": "tips.select",
+      "displayName": "Show a TIPS entry",
+      "description": "The TIPS screen's entry list.",
+      "labels": {"zh-TW": "TIPS 用語", "zh-CN": "TIPS 用语", "ja": "TIPS 項目", "en": "TIPS entry"},
+      "category": "TIPS",
+      "reentry": "allow",
+      "capabilities": ["ui", "persistence"],
+      "parameters": [{"name": "id", "type": "string", "required": true}]
+    },
+    {
+      "id": "tips.page",
+      "displayName": "Turn the TIPS list's page",
+      "description": "The TIPS screen's page buttons: -1 back, 1 on.",
+      "labels": {"zh-TW": "TIPS 換頁", "zh-CN": "TIPS 翻页", "ja": "TIPS ページ", "en": "TIPS page"},
+      "category": "TIPS",
+      "reentry": "allow",
+      "capabilities": ["ui"],
+      "parameters": [{"name": "delta", "type": "integer", "required": true}]
+    }
+  ],
+  "ui": {"routes": {"tips": "ui/Tips.tsx"}}
+}

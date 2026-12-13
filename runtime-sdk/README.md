@@ -62,7 +62,9 @@ Parameter types map to `boolean`, `number` (integer/number), `string` (a string 
 - Every handler gets a cancellation signal as `context.abortSignal` (an Action's second argument; a command's second argument is `{abortSignal}`). See [Cancellation](#cancellation).
 - The entry runs once when the game loads; register handlers, events and state there, never inside a handler (the Player rejects registration from a running handler).
 - `ctx.events.on(name, handler)` returns a function that removes the listener from the Player (it is not called again, not even later in the event being delivered); `once` delivers one event and then removes itself, and so do `ctx.frame.onUpdate`, `ctx.animation.onMarker` and the `observe*` functions. `ctx.events.listenerCount(name?)` counts this extension's live listeners. A listener added while an event is delivered first hears the next one. Listeners are not saved: a load or rollback keeps the listeners that exist; the Player releases all of an extension's listeners when it reloads the extension or shuts down. On the raw host, `Engine.on` returns the listener id that `Engine.off(id)` removes. Built-in events are typed: `engine.ready`, `engine.shutdown`, `frame.update` (`delta` seconds as a string; `ctx.frame.onUpdate` gives a number), `scenario.started`, `save.loaded`, `save.written` and `timeline.marker`.
-- `ctx.state.define(id, {initial, version, migrate})` returns a saved, rollback-aware value (`get`, `set`, `update`, `reset`) built on the state providers below. It needs the `persistence` capability.
+- `ctx.state.define(id, {initial, version, migrate})` returns a saved, rollback-aware value (`get`, `set`, `update`, `reset`) built on the state providers below. It needs the `persistence` capability. A new game starts it from what the entry left (not from the last game's value).
+- `ctx.state.defineGlobal(id, {initial, version, migrate})` returns the same kind of value kept for the player instead of the save, like gallery unlocks: it lives in the player's profile under the extension's id (no other extension sees it), every save and new game shares it, and loads and rollback never change it. Each `set` is written through and the Player writes the profile soon after. A host without a profile (Preview) keeps it in memory only. Needs `persistence`.
+- `ctx.events.on("state.restored", ({reason}) => ...)` follows every replacement of the saved state: `load` (after `save.loaded`), `rollback` and `start` (a new game). Screen data is not saved, so publish it again here.
 - `ctx.log.info/warn/error` write to the Player log, like the sandbox `console`.
 - The Player refuses a call whose capability the manifest's `capabilities` do not list: `ui` for `defineAction` and `ctx.ui` routes, `audio`, `video`, `animation`, `persistence` for `ctx.saves` and `ctx.state`, `render` for retained `ctx.renderer.upsert/remove/clear`, `input` for `ctx.input.actionPressed/actionDown`, `raw.mesh`/`raw.texture`/`raw.target` for `@prisx/prismatix-runtime/raw`, `native` for `@prisx/prismatix-runtime/native`, and `runtime` for the rest. Builds warn about a call the manifest does not cover (`PXCLIEXT2004`).
 
@@ -131,6 +133,18 @@ every bound control; `ctx.ui.getData(path)` reads it back (null when
 unset). Screen data is presentation: it is never saved and never journaled,
 so publish it again from saved state (`ctx.state`) when a save is loaded.
 `setData` returns false in a host that shows no screens.
+
+`ctx.ui.notify(text, {seconds})` shows a short notice where the HUD shows
+chapter titles ("TIPS 解鎖：蒼月"), for 3 seconds unless told otherwise (at
+most 60). It is presentation: not saved and not shown again by a replay;
+false where no HUD shows it.
+
+A screen an extension brings is designed at its Scene's size; a game whose
+resolution differs gets it scaled when it is built, as the Player scales its
+stock screens (positions and sizes by axis, fonts, spacing, radii and
+borders by the smaller factor). Rectangles the extension publishes for
+`ItemsPlaced` are in the game's pixels, so scale them by
+`ctx.renderer.logicalSize()` against the design size.
 
 Each choice model (`ctx.session.choices()`) also says where the option
 goes as the Story wrote it: `label` (`school` for `- 學校 -> school`; the

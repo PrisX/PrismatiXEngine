@@ -199,6 +199,12 @@ bool PlayerApp::CommitStartGame() {
     m_lastBacklogSequence = m_session->Backlog().LastSequence();
     m_playtimeBaseMs = 0;
     m_playtimeStartedAtMs = m_runtime.GetClock().NowMs();
+    // A new game: the extensions' saved state starts over too, as their
+    // entries left it, not where the last game (or a loaded save) was.
+    if (m_scriptHost && m_initialExtensionState) {
+        if (const Status reset = m_scriptHost->RestoreExtensionState(*m_initialExtensionState); !reset)
+            for (const auto& diagnostic : reset.Diagnostics()) diag::Emit(diagnostic);
+    }
     if (m_script.ends_with(".pxir")) {
         bool started = false;
         if (m_runtimePreload.valid() && m_runtimePreloadPath == m_script) {
@@ -268,6 +274,7 @@ bool PlayerApp::CommitStartGame() {
         m_quitRequested = true;
         return false;
     }
+    EmitStateRestored("start");
     PX_LOG_INFO("Player game started script={}", m_script);
     return true;
 }

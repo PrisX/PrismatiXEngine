@@ -1613,6 +1613,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID ScriptScreenData SOURCE Tests/Integration/ScriptScreenDataTests.cpp
         NAME PrismatiX.Integration.Runtime.ScriptScreenData LABELS "integration;runtime;script;ui")
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID ScriptGlobalData SOURCE Tests/Integration/ScriptGlobalDataTests.cpp
+        NAME PrismatiX.Integration.Runtime.ScriptGlobalData LABELS "integration;runtime;script;persistence")
     # A native extension library (layer 2) the test signs and loads.
     add_library(PrismatiXTestNativePlugin SHARED
         Tests/Fixtures/NativePlugin/TestNativePlugin.c)

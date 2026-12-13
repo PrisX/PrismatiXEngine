@@ -468,6 +468,7 @@ void PlayerApp::ConfigureScriptHostServices() {
     }
 #endif
     m_scriptServices.profile = &m_profile;
+    m_scriptServices.profileChanged = [this] { MarkProfileDirty(true); };
     m_scriptServices.input = &m_runtime.GetInput();
     m_scriptServices.stage = &m_session->Stage();
     m_scriptServices.variables = &m_session->Variables();
@@ -481,6 +482,10 @@ void PlayerApp::ConfigureScriptHostServices() {
         auto value = m_ui.ReadUiData(path);
         if (!value) return std::nullopt;
         return value.Value().Clone();
+    };
+    m_scriptServices.showNotice = [this](const std::string& text, const float seconds) {
+        m_ui.ShowNotice(text, seconds);
+        return true;
     };
     m_scriptServices.timeline = &m_session->Timeline();
     m_scriptServices.commands = m_session->SharedCommands();
@@ -815,6 +820,10 @@ bool PlayerApp::StartScriptHost() {
         return false;
     }
     PX_LOG_DEBUG("Player boot: engine.ready emitted");
+    if (auto initial = m_scriptHost->CaptureExtensionState(); initial)
+        m_initialExtensionState = initial.TakeValue();
+    else
+        for (const auto& diagnostic : initial.Diagnostics()) diag::Emit(diagnostic);
     return true;
 }
 

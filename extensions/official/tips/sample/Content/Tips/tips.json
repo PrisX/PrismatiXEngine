@@ -1,0 +1,78 @@
+{
+  "format": "PrismatiXTips",
+  "categories": [
+    {"id": "people", "name": {"zh-TW": "人物", "zh-CN": "人物", "ja": "人物", "en": "People"}},
+    {"id": "terms", "name": {"zh-TW": "用語", "zh-CN": "用语", "ja": "用語", "en": "Terms"}},
+    {"id": "places", "name": {"zh-TW": "地點", "zh-CN": "地点", "ja": "場所", "en": "Places"}}
+  ],
+  "profiles": [
+    {
+      "id": "shirone",
+      "name": {"zh-TW": "白音", "zh-CN": "白音", "ja": "白音", "en": "Shirone"},
+      "caption": {"zh-TW": "坂下咖啡館「月燈」的店員", "zh-CN": "坂下咖啡馆「月灯」的店员", "ja": "坂下の喫茶店「月灯」の店員", "en": "Waitress at Tsukiakari, the café down the slope"},
+      "portrait": "Assets/Characters/shirone/normal.png",
+      "facts": [
+        {"id": "age", "open": true, "label": {"zh-TW": "年齡", "zh-CN": "年龄", "ja": "年齢", "en": "Age"},
+          "text": {"zh-TW": "十七歲。高中二年級。", "zh-CN": "十七岁。高中二年级。", "ja": "十七歳。高校二年生。", "en": "Seventeen; in her second year of high school."}},
+        {"id": "likes", "label": {"zh-TW": "喜歡的東西", "zh-CN": "喜欢的东西", "ja": "好きなもの", "en": "Likes"},
+          "text": {"zh-TW": "下雨天的店裡，和剛烤好的瑪德蓮。", "zh-CN": "下雨天的店里，和刚烤好的玛德莲。", "ja": "雨の日の店内と、焼きたてのマドレーヌ。", "en": "The café on rainy days, and madeleines fresh from the oven."}},
+        {"id": "secret", "label": {"zh-TW": "秘密", "zh-CN": "秘密", "ja": "秘密", "en": "Secret"},
+          "text": {"zh-TW": "每到蒼月之夜，她都會在星見坂上等某個人。", "zh-CN": "每到苍月之夜，她都会在星见坂上等某个人。", "ja": "蒼月の夜になると、星見坂で誰かを待っている。", "en": "On every Blue Moon night she waits for someone at the top of Hoshimi Slope."}}
+      ]
+    },
+    {
+      "id": "koharu",
+      "name": {"zh-TW": "小春", "zh-CN": "小春", "ja": "小春", "en": "Koharu"},
+      "caption": {"zh-TW": "白音的青梅竹馬", "zh-CN": "白音的青梅竹马", "ja": "白音の幼なじみ", "en": "Shirone's childhood friend"},
+      "portrait": "Assets/Characters/koharu/normal.png",
+      "facts": [
+        {"id": "age", "open": true, "label": {"zh-TW": "年齡", "zh-CN": "年龄", "ja": "年齢", "en": "Age"},
+          "text": {"zh-TW": "十六歲。", "zh-CN": "十六岁。", "ja": "十六歳。", "en": "Sixteen."}},
+        {"id": "club", "label": {"zh-TW": "社團", "zh-CN": "社团", "ja": "部活", "en": "Club"},
+          "text": {"zh-TW": "天文社。社員只有她一個。", "zh-CN": "天文社。社员只有她一个。", "ja": "天文部。部員は彼女ひとり。", "en": "The astronomy club, of which she is the only member."}}
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "id": "蒼月", "category": "terms", "picture": "aogetsu.jpg",
+      "title": {"zh-TW": "蒼月", "zh-CN": "苍月", "ja": "蒼月", "en": "Blue Moon"},
+      "text": {
+        "zh-TW": "每隔幾年才出現一次、泛著青白光芒的滿月。\n鎮上的老人說，蒼月之夜在星見坂上許下的願望，會在下一個蒼月實現。",
+        "zh-CN": "每隔几年才出现一次、泛着青白光芒的满月。\n镇上的老人说，苍月之夜在星见坂上许下的愿望，会在下一个苍月实现。",
+        "ja": "数年に一度だけ昇る、青白く光る満月。\n町の年寄りは、蒼月の夜に星見坂でかけた願いは次の蒼月に叶うと言う。",
+        "en": "A pale blue full moon that rises only once every few years.\nThe town's old folk say a wish made on Hoshimi Slope on a Blue Moon night comes true at the next one."
+      }
+    },
+    {
+      "id": "月燈", "category": "places",
+      "title": {"zh-TW": "咖啡館「月燈」", "zh-CN": "咖啡馆「月灯」", "ja": "喫茶「月灯」", "en": "Café Tsukiakari"},
+      "text": {
+        "zh-TW": "坂道下方的小咖啡館。招牌是手寫的，營業時間全看店長心情。",
+        "zh-CN": "坂道下方的小咖啡馆。招牌是手写的，营业时间全看店长心情。",
+        "ja": "坂の下にある小さな喫茶店。看板は手書きで、営業時間はマスターの気分次第。",
+        "en": "A small café at the foot of the slope. The sign is hand-painted; the hours depend on the owner's mood."
+      }
+    },
+    {
+      "id": "星見坂", "category": "places",
+      "title": {"zh-TW": "星見坂", "zh-CN": "星见坂", "ja": "星見坂", "en": "Hoshimi Slope"},
+      "text": {
+        "zh-TW": "鎮上最高的坡道。坡頂的長椅可以看到整片夜空。",
+        "zh-CN": "镇上最高的坡道。坡顶的长椅可以看到整片夜空。",
+        "ja": "町でいちばん高い坂。坂の上のベンチからは夜空が一望できる。",
+        "en": "The highest slope in town. From the bench at the top you can see the whole night sky."
+      }
+    },
+    {
+      "id": "觀星會", "category": "terms",
+      "title": {"zh-TW": "觀星會", "zh-CN": "观星会", "ja": "観測会", "en": "Stargazing night"},
+      "text": {
+        "zh-TW": "天文社每個月舉辦一次的活動。參加者通常只有兩個人。",
+        "zh-CN": "天文社每个月举办一次的活动。参加者通常只有两个人。",
+        "ja": "天文部が月に一度開く観測会。参加者はたいてい二人だけ。",
+        "en": "The astronomy club's monthly event. Usually only two people come."
+      }
+    }
+  ]
+}

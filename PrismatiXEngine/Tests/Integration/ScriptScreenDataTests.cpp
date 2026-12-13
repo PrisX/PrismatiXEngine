@@ -66,11 +66,33 @@ int main() {
                      "nothing was written", "");
     });
 
+    suite.Run("an extension shows a short notice in the HUD", [&] {
+        std::string shown;
+        float seconds = 0.0f;
+        px::script::ScriptServices services;
+        services.showNotice = [&](const std::string& text, const float duration) {
+            shown = text;
+            seconds = duration;
+            return true;
+        };
+        px::script::ScriptHost host(services);
+        suite.Require(host.RunString(R"js(
+            if (Engine.ShowNotice("新的 TIPS：蒼月", 2.5) !== true) throw new Error("shown");
+            for (const bad of [[""], ["x", 0], ["x", 61]]) {
+                let refused = false;
+                try { Engine.ShowNotice(...bad); } catch (error) { refused = true; }
+                if (!refused) throw new Error("not refused: " + JSON.stringify(bad));
+            }
+        )js", "screen-notice.js"), "notify reaches the host and checks its arguments");
+        suite.Expect(shown == "新的 TIPS：蒼月" && seconds == 2.5f, "the text and duration reach the HUD", shown);
+    });
+
     suite.Run("a host without screens answers false", [&] {
         px::script::ScriptHost host(px::script::ScriptServices{});
         suite.Require(host.RunString(R"js(
             if (Engine.SetUiData("ext.map.title", "x") !== false) throw new Error("expected false");
             if (Engine.GetUiData("ext.map.title") !== null) throw new Error("expected null");
+            if (Engine.ShowNotice("x") !== false) throw new Error("no HUD, no notice");
         )js", "screen-data-none.js"), "setData is false and getData null without screens");
     });
 
