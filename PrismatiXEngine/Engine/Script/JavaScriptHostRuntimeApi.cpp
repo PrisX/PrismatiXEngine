@@ -253,10 +253,13 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
             if (StringArgument(count, values, 0, first)) names.push_back(first);
         } else if (count >= 1 && JS_IsArray(values[0])) {
             const auto list = FromJavaScript(values[0]);
-            if (list && list->AsArray())
-                for (const auto& item : *list->AsArray())
-                    if (const auto* name = item.TryGet<std::string>()) names.push_back(*name);
-                    else return JS_ThrowTypeError(context, "waitFor takes input action names");
+            if (list && list->AsArray()) {
+                for (const auto& item : *list->AsArray()) {
+                    const auto* name = item.TryGet<std::string>();
+                    if (!name) return JS_ThrowTypeError(context, "waitFor takes input action names");
+                    names.push_back(*name);
+                }
+            }
         }
         if (names.empty() || names.size() > 16 ||
             std::ranges::any_of(names, [](const std::string& name) {
