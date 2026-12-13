@@ -356,11 +356,14 @@ test("a pseudo-localised build shows every line accented and longer in every lan
     assert.ok(lines.length >= 6, `${locale}: ${lines.length} lines`);
     for (const [, text] of lines) assert.match(text, /^［.*·+］$/u);
     assert.match(document.strings["menu.left"] ?? "", /\{count\}/u, "placeholders stay");
+    // The Player's own screen words too, from the language it shows them in.
+    assert.match(document.strings["ui.title.start"] ?? "", /^［.*·+］$/u, `${locale}: stock text`);
   }
   const english = JSON.parse(await readFile(join(artifact, "Content/Localization/en.json"), "utf8")) as
     {strings: Record<string, string>};
   assert.ok(Object.values(english.strings).some((text) => text.includes("Ĥéľľó {name}") && text.includes("{=0}") &&
     text.includes("[b]ƀóľď[/b]")), JSON.stringify(english.strings));
+  assert.match(english.strings["ui.title.start"]!, /Ñéŵ/u, "English stock words, accented");
 });
 
 test("an extension's own UI text is translated with the game and built into each language", async () => {

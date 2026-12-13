@@ -6,6 +6,7 @@ assertLocalBuildFresh(fileURLToPath(new URL("../..", import.meta.url)), "@prisx/
 export {assertLocalBuildFresh, localSourceFingerprint, writeLocalBuildStamp} from "./build-freshness.js";
 export * from "./bounded-utf8.js";
 export * from "./canonical-json.js";
+export * from "./stock-text.js";
 export * from "./contracts.js";
 export * from "./extension-typescript.js";
 export * from "./extension-package.js";

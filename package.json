@@ -5,7 +5,7 @@
   "packageManager": "pnpm@10.6.5",
   "scripts": {
     "contracts:generate": "node scripts/generate-contract-bundle.mjs",
-    "contracts:check": "node scripts/generate-contract-bundle.mjs --check",
+    "contracts:check": "node scripts/generate-contract-bundle.mjs --check && node scripts/generate-stock-text.mjs --check",
     "samples:check": "node scripts/check-sample-provenance.mjs",
     "official:check": "node scripts/official-extensions.mjs",
     "runtime:build": "pnpm --dir runtime-sdk run build",

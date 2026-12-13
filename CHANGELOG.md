@@ -368,6 +368,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Command line and authoring loop
 
+- `build --pseudo-localize` pseudo-localises the Player's stock screen
+  words too (title, settings, save and load, HUD buttons); the SDK exports
+  them (`stockTexts`, `stockText(key, locale)`), generated from the
+  engine's `StockText.h` and checked by `contracts:check`.
 - `l10n units` lists every translation unit with its state as JSON and
   writes nothing; `l10n export --no-record` leaves the last-export record
   alone; `l10n import` problems carry their line `id` (in the diagnostic

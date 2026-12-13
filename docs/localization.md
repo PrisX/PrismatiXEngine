@@ -178,7 +178,9 @@ prismatix build --pseudo-localize
 
 builds the game with every line, option and UI string accented, about 40%
 longer and bracketed (`［Ĥéľľó {name}······］`) in every language, tags and
-placeholders kept. Text that overflows its box, or that the game does not
+placeholders kept. The Player's stock screens (title, settings, save and
+load, HUD buttons) are pseudo-localised too, from the words they show in
+that language, unless the project's `ui.<key>` string replaces them. Text that overflows its box, or that the game does not
 translate (it stays plain), shows before a translator is paid. Use it with
 `--artifact-only` for an editor's Preview; never ship it.
 
