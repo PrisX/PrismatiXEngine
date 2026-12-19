@@ -469,7 +469,7 @@ test("validate warns once per member when code uses an experimental part of the 
     const findings = records(validated.stderr).filter((item) => item.code === "PXCLIEXT2005")
       .map((item) => String(item.message).split(" is experimental")[0]);
     // line.text: a member of LineFilterInput, which is experimental too.
-    assert.deepEqual(findings.sort(), ["createPrismatiXRaw", "ctx.session.filterLines", "line.text"], validated.stderr);
+    assert.deepEqual(findings.sort(), ["@prisx/prismatix-runtime/raw", "ctx.session.filterLines", "line.text"], validated.stderr);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 

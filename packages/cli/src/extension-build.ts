@@ -391,8 +391,9 @@ function capabilityFindings(program: TS.Program, root: string, files: readonly T
 
 /**
  * Uses of the runtime API's experimental members (documented `@experimental`,
- * themselves or their interface, and all of `@prisx/prismatix-runtime/raw`):
- * they may change in any release line. One warning per member and file.
+ * themselves or their interface): they may change in any release line. One
+ * warning per member and file; one for an import of the whole experimental
+ * `@prisx/prismatix-runtime/raw`.
  */
 function stabilityFindings(program: TS.Program, root: string, files: readonly TS.SourceFile[]): AuthoringDiagnostic[] {
   const checker = program.getTypeChecker();
@@ -408,6 +409,12 @@ function stabilityFindings(program: TS.Program, root: string, files: readonly TS
     const path = within(root, resolve(source.fileName)) ?? source.fileName;
     const seen = new Set<TS.Symbol>();
     const visit = (node: TS.Node): void => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) &&
+          node.moduleSpecifier.text === "@prisx/prismatix-runtime/raw")
+        findings.push({severity: "warning", code: "PXCLIEXT2005",
+          message: "@prisx/prismatix-runtime/raw is experimental: it may change in any release line", path,
+          span: span(source.text, path, node.moduleSpecifier.getStart(source), node.moduleSpecifier.getWidth(source)),
+          hint: "See Stability in docs/extensions.md; the CHANGELOG says how to move when it changes."} as AuthoringDiagnostic);
       const name = ts.isPropertyAccessExpression(node) ? node.name
         : ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node.parent) ? node : undefined;
       if (name !== undefined) {
@@ -416,7 +423,7 @@ function stabilityFindings(program: TS.Program, root: string, files: readonly TS
         const declaration = symbol?.declarations?.[0];
         const file = declaration === undefined ? undefined : resolve(declaration.getSourceFile().fileName);
         if (declaration !== undefined && file !== undefined && dirname(file) === runtimeFolder &&
-            (file === rawDeclarations || experimental(declaration)) && !seen.has(symbol!)) {
+            file !== rawDeclarations && experimental(declaration) && !seen.has(symbol!)) {
           seen.add(symbol!);
           const what = ts.isPropertyAccessExpression(node) ? node.getText(source) : name.text;
           findings.push({severity: "warning", code: "PXCLIEXT2005",

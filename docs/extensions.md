@@ -86,9 +86,9 @@ it is signed and asks before it installs ([security](security.md)).
 - `apiVersion` in the manifest (`"0.1"`, written by `extension create`) is
   the line the extension is written for. A Player of an earlier line
   refuses it, and `validate` reports it (`PXBUILD1015`).
-- `validate` and `pack` warn once per member where a TypeScript
-  extension uses an experimental one (`PXCLIEXT2005`), so an author knows
-  what may move before shipping.
+- `validate` and `pack` warn where a TypeScript extension uses an
+  experimental member, once per member and file, and once for an import of
+  `/raw` (`PXCLIEXT2005`), so an author knows what may move before shipping.
 
 ## Rewriting lines
 
