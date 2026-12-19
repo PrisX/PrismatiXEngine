@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 
 namespace px::ui {
 namespace {
@@ -245,6 +246,24 @@ std::vector<const Formatter*> FormatterRegistry::Descriptors() const {
         result.push_back(&formatter);
     }
     return result;
+}
+
+std::optional<bool> CompareNumbers(const std::string_view op, const Variant& left, const Variant& right) {
+    const auto number = [](const Variant& value) -> std::optional<double> {
+        if (const auto* real = value.TryGet<double>()) return *real;
+        if (const auto* whole = value.TryGet<std::int64_t>()) return static_cast<double>(*whole);
+        return std::nullopt;
+    };
+    const auto a = number(left);
+    const auto b = number(right);
+    if (!a || !b) return std::nullopt;
+    if (op == "==") return *a == *b;
+    if (op == "!=") return *a != *b;
+    if (op == "<") return *a < *b;
+    if (op == "<=") return *a <= *b;
+    if (op == ">") return *a > *b;
+    if (op == ">=") return *a >= *b;
+    return std::nullopt;
 }
 
 Binding::~Binding() { Disconnect(); }

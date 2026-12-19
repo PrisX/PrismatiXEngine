@@ -1061,6 +1061,20 @@ export function validateUiPropertyUsage(value: unknown, registry: UiTypeRegistry
     for (const property of Object.keys(object(node.bindings) ?? {}))
       check(node.id, property, "bindable", "PXSDKSEM1321",
         `/nodes/${index}/bindings/${escapePointer(property)}`);
+    // A comparison (compare) gives true or false, and stands alone.
+    for (const [property, raw] of Object.entries(object(node.bindings) ?? {})) {
+      const binding = object(raw);
+      if (binding?.compare === undefined) continue;
+      const pointer = `/nodes/${index}/bindings/${escapePointer(property)}/compare`;
+      const location = `${String(node.id)}.${property}`;
+      if (typeof binding.path !== "string" || binding.formatter !== undefined || binding.template !== undefined ||
+          binding.format !== undefined)
+        report("PXSDKSEM1327", "A comparison needs a path and goes without formatter, template or format", location, pointer);
+      const runtimeType = runtimeTypeByNode.get(node.id);
+      const valueType = typeof runtimeType === "string" ? metadata.get(runtimeType)?.get(property)?.valueType : undefined;
+      if (valueType !== undefined && valueType !== "boolean")
+        report("PXSDKSEM1327", `A comparison gives true or false, but ${property} takes ${valueType}`, location, pointer);
+    }
   }
   for (const [groupIndex, group] of indexedObjects(root.visualStateGroups))
     for (const [stateIndex, state] of indexedObjects(group.states))

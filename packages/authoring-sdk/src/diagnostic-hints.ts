@@ -330,6 +330,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1106: "Give each control the Player finds by name its own name",
   PXBUILD1107: "Give the controls different names",
   PXBUILD1108: "Name the Label or RichTextLabel that shows the Story's text Dialogue",
+  PXBUILD1109: "Compare numbers: a number variable, or a path that holds a number",
   PXBUILD1110: "Check the setting's spelling, or remove it",
   PXBUILD1111: "Use one of the listed values, or a route the Player can show",
   PXBUILD1112: "Write player.titleBgm as a list of rules, each with a path; one track is a list of one",
@@ -344,6 +345,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1143: "Name your own screen for the route in uiEntryPoints, or remove one of the extensions",
   PXBUILD1145: "Run prismatix extension data --init to write the file's default, then fill it in",
   PXBUILD1146: "Name the slot as <screen>.<place> (such as hud.quick-menu) and give a .tsx or .pxui screen",
+  PXBUILD2109: "Compare the number: visibleWhen=\"vars.coins > 0\", or compare: {op: \">\", value: 0} in the binding",
   PXBUILD2146: "Use one of the screen's slots, or put a node named slot:<place> in a screen of the project's own",
   PXBUILD1144: "Install the extension that emits the event, or mark it \"optional\": true in events.consumes",
 };

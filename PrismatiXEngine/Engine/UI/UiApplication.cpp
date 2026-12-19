@@ -211,10 +211,20 @@ public:
                     return Status::Fail(ApplicationError("PXUISTUDIO2143",
                         "Unknown UI item formatter: " + binding.formatter,
                         m_sourcePath, node.id, "bindings." + propertyName));
+                // A comparison in an item compares its own fields (item.price >= 100).
+                if (binding.compare && (property->type != VariantType::Bool ||
+                                        (!binding.compare->path.empty() && !binding.compare->path.starts_with("item.")))) {
+                    ReportOnce(ApplicationError("PXUI2125",
+                        "A comparison in a list item gives true or false and compares the item's own numbers (item.<field>); " +
+                            node.name + "." + propertyName + " is left unbound",
+                        m_sourcePath, node.id, "bindings." + propertyName));
+                    continue;
+                }
                 m_bindings.push_back({path->second, propertyName,
                                       binding.path.substr(5), binding.formatter,
                                       property->type, node.id,
-                                      text ? std::optional<sdk::UiPropertyBinding>(binding) : std::nullopt});
+                                      text || binding.compare ? std::optional<sdk::UiPropertyBinding>(binding)
+                                                              : std::nullopt});
             }
         }
         auto initial = m_model.Read(m_descriptor.path);
@@ -259,6 +269,18 @@ public:
             auto* target = ControlAt(item, binding.nodePath);
             const auto* property = target ? TypeRegistry::Global().FindProperty(
                 std::string(target->TypeName()), binding.property) : nullptr;
+            if (binding.text && binding.text->compare) {
+                const auto& compare = *binding.text->compare;
+                const Variant* left = ItemField(m_items[index], binding.itemField);
+                const Variant* right = compare.path.empty() ? nullptr : ItemField(m_items[index], compare.path.substr(5));
+                const Variant number = compare.value ? Variant(*compare.value) : Variant();
+                const auto holds = left && (right || compare.value)
+                                       ? CompareNumbers(compare.op, *left, right ? *right : number)
+                                       : std::nullopt;
+                if (!property || !property->set) continue;
+                if (const auto status = property->set(*target, Variant(holds.value_or(false))); !status) return status;
+                continue;
+            }
             if (binding.text) {
                 // item.<field> from this item, any other path from the screen's data.
                 const Variant& row = m_items[index];
@@ -348,7 +370,8 @@ private:
         std::string formatter;
         VariantType targetType = VariantType::Null;
         std::string nodeId;
-        // A template ({item.name} ×{item.count}) or a number format: text.
+        // A template ({item.name} ×{item.count}) or a number format: text;
+        // or a comparison (its compare): true or false.
         std::optional<sdk::UiPropertyBinding> text;
     };
 
@@ -794,6 +817,49 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
             BindingTarget bindingTarget{
                 property->type, node.name + "." + targetName,
                 [target, property](const Variant& value) { return property->set(*target, value); }};
+            // A condition on a number (vars.coins > 0, vars.coins >= vars.price):
+            // true or false, recomputed when either number changes.
+            if (descriptor.compare) {
+                auto* model = options.viewModel;
+                const auto& compare = *descriptor.compare;
+                const auto numeric = [model](const std::string& path) {
+                    const auto info = model->Describe(path);
+                    return info && (info->type == VariantType::Number || info->type == VariantType::Integer);
+                };
+                for (const auto* path : {&descriptor.path, &compare.path})
+                    if (!path->empty() && !model->Describe(*path))
+                        return Result<UiApplicationSummary>::Failure(ApplicationError("PXUI2116",
+                            "Binding path does not exist on the ViewModel (" + *path + ", " + node.name + "." +
+                                targetName + ")",
+                            sourcePath, node.id, "bindings." + targetName));
+                if (property->type != VariantType::Bool || !numeric(descriptor.path) ||
+                    (!compare.path.empty() && !numeric(compare.path))) {
+                    auto warning = ApplicationError("PXUI2125",
+                        "A comparison needs numbers on both sides and gives true or false (" + descriptor.path + " " +
+                            compare.op + " " + (compare.path.empty() ? "a number" : compare.path) + "); " +
+                            node.name + "." + targetName + " is left unbound",
+                        sourcePath, node.id, "bindings." + targetName);
+                    warning.severity = diag::Severity::Warning;
+                    diag::Emit(warning);
+                    continue;
+                }
+                std::vector<std::string> paths{descriptor.path};
+                if (!compare.path.empty()) paths.push_back(compare.path);
+                auto composed = Binding::CreateComposed(
+                    *model, std::move(paths),
+                    [path = descriptor.path, compare](const IViewModel& view) -> Result<Variant> {
+                        auto left = view.Read(path);
+                        auto right = compare.path.empty() ? Result<Variant>::Success(Variant(*compare.value))
+                                                          : view.Read(compare.path);
+                        const auto holds = left && right ? CompareNumbers(compare.op, left.Value(), right.Value())
+                                                         : std::nullopt;
+                        return Result<Variant>::Success(Variant(holds.value_or(false)));
+                    },
+                    std::move(bindingTarget));
+                if (!composed) return Result<UiApplicationSummary>::Failure(composed.Diagnostics());
+                propertyBindings.push_back(std::move(composed.Value()));
+                continue;
+            }
             // Text with values ("日期：{日期}") or a formatted number: a text
             // property, recomputed when any value it shows changes.
             if (!descriptor.templateText.empty() || descriptor.format) {

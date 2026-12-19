@@ -6686,6 +6686,52 @@ export const contractSchemas: Readonly<Record<string, object>> = {
                 }
               ],
               "properties": {
+                "compare": {
+                  "additionalProperties": false,
+                  "description": "A condition on the number at path, for a true-or-false property (visible, enabled): true while it is op the value, or the number at another path. Not with formatter, template or format.",
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "value": {}
+                      },
+                      "required": [
+                        "value"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "path": {}
+                      },
+                      "required": [
+                        "path"
+                      ]
+                    }
+                  ],
+                  "properties": {
+                    "op": {
+                      "enum": [
+                        "==",
+                        "!=",
+                        "<",
+                        "<=",
+                        ">",
+                        ">="
+                      ]
+                    },
+                    "path": {
+                      "maxLength": 512,
+                      "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$",
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "type": "object"
+                },
                 "format": {
                   "additionalProperties": false,
                   "description": "How a bound number shows as text, in the player's language.",

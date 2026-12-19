@@ -5,6 +5,7 @@
 // preview-compatibility.json).
 #include "Engine/Preview/HudStatePreview.h"
 #include "Engine/Preview/PreviewCompatibility.h"
+#include "Engine/Platform/Input.h"
 #include "Engine/Preview/UiSampleData.h"
 #include "Engine/SDK/UiJson.h"
 #include "Engine/UI/Binding.h"
@@ -14,6 +15,7 @@
 #include "Engine/VN/Runtime/VariableStore.h"
 
 #include <cmath>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -426,6 +428,59 @@ void MistypedConditionKeepsRunning() {
     Check(ui.ShowRoute("notes").IsOk(), "a mistyped condition outside an item template does not stop the screen");
 }
 
+// A condition on a number (compare): a screen's control follows both
+// numbers, and a list item compares its own fields.
+void ComparedConditions() {
+    px::ui::GalgameUI ui;
+    const auto row = [](const char* key, const std::int64_t n) {
+        px::VariantObject object;
+        object.emplace("key", px::Variant(std::string(key)));
+        object.emplace("n", px::Variant(n));
+        return px::Variant(std::move(object));
+    };
+    Check(ui.DefineUiData("test.coins", px::Variant(3.0)).IsOk() && ui.DefineUiData("test.price", px::Variant(5.0)).IsOk() &&
+              ui.DefineUiData("test.rows", px::Variant(px::VariantArray{row("a", 1), row("b", 5)})).IsOk(),
+          "numbers and a list to bind to");
+    const std::string scene =
+        R"json({"format":"PrismatiXUIScene","schemaRevision":1,"id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","revision":1,"name":"Compared","width":600,"heig)json"
+        R"json(ht":400,"rootId":"e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1","nodes":[{"id":"e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1","parentId":null,"order":0,"kin)json"
+        R"json(d":"group","runtimeType":"Control","name":"Root","visible":true,"locked":false,"layout":{"mode":"free","x":0,"y":0,"width":600,"height":400,)json"
+        R"json("anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},"runtimePr)json"
+        R"json(operties":{},"bindings":{}},{"id":"e5e5e5e5-e5e5-45e5-85e5-e5e5e5e5e5e5","parentId":"e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1","order":1,"kind":)json"
+        R"json("label","runtimeType":"Label","name":"Rich","visible":true,"locked":false,"layout":{"mode":"free","x":0,"y":0,"width":100,"height":20,"ancho)json"
+        R"json(rX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},"text":"","runti)json"
+        R"json(meProperties":{},"bindings":{"visible":{"path":"test.coins","compare":{"op":">=","path":"test.price"}}}},{"id":"e2e2e2e2-e2e2-42e2-82e2-e2e2)json"
+        R"json(e2e2e2e2","parentId":"e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1","order":0,"kind":"grid","runtimeType":"GridView","name":"Rows","visible":true,"l)json"
+        R"json(ocked":false,"layout":{"mode":"free","x":0,"y":0,"width":600,"height":400,"anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":)json"
+        R"json(0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},"itemSource":{"path":"test.rows","key":"key"},"runtimeProperties":{"columns")json"
+        R"json(:4,"itemExtent":{"type":"vec2","x":100,"y":70},"gap":{"type":"vec2","x":10,"y":10}},"bindings":{}},{"id":"e3e3e3e3-e3e3-43e3-83e3-e3e3e3e3e3)json"
+        R"json(e3","parentId":"e2e2e2e2-e2e2-42e2-82e2-e2e2e2e2e2e2","order":0,"kind":"group","runtimeType":"Control","name":"RowTemplate","visible":true,")json"
+        R"json(locked":false,"layout":{"mode":"container","x":0,"y":0,"width":100,"height":70,"anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"piv)json"
+        R"json(otX":0,"pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},"runtimeProperties":{},"bindings":{}},{"id":"e4e4e4e4-e4e4-44e4-84e4-e4)json"
+        R"json(e4e4e4e4e4","parentId":"e3e3e3e3-e3e3-43e3-83e3-e3e3e3e3e3e3","order":0,"kind":"label","runtimeType":"Label","name":"Big","visible":true,"lo)json"
+        R"json(cked":false,"layout":{"mode":"free","x":0,"y":0,"width":100,"height":20,"anchorX":0,"anchorY":0,"anchorRight":0,"anchorBottom":0,"pivotX":0,)json"
+        R"json("pivotY":0,"margin":0,"alignment":"start","sizeRule":"fixed"},"text":"","runtimeProperties":{},"bindings":{"visible":{"path":"item.n","compa)json"
+        R"json(re":{"op":">","value":2}}}}],"theme":[],"behaviorGraph":{"nodes":[],"links":[],"groups":[]},"behaviorTriggers":[],"visualStateGroups":[]})json";
+    Check(ui.RegisterRouteTemplate("compared", scene, "compared.pxui").IsOk() && ui.ShowRoute("compared").IsOk(),
+          "a screen with comparisons shows");
+    px::Input input;
+    const auto visible = [&](const std::string_view name) {
+        (void)ui.Update(input, 600, 400);
+        std::string seen;
+        std::function<void(px::scene::Node&)> visit = [&](px::scene::Node& node) {
+            if (auto* control = dynamic_cast<px::ui::Control*>(&node); control && control->Name() == name)
+                seen += control->GetVisibility() == px::ui::Visibility::Visible ? "1" : "0";
+            for (const auto& child : node.Children()) visit(*child);
+        };
+        visit(*ui.Root());
+        return seen;
+    };
+    Check(visible("Rich") == "0", "3 >= 5 is false");
+    Check(ui.UpdateUiData("test.coins", px::Variant(7.0)).IsOk() && visible("Rich") == "1", "it follows the left side");
+    Check(ui.UpdateUiData("test.price", px::Variant(9.0)).IsOk() && visible("Rich") == "0", "and the right side");
+    Check(visible("Big") == "01", "each list item compares its own field (1 > 2, 5 > 2)");
+}
+
 // A screen previewed before the Story has run shows the sample's Story
 // variables (over the declared defaults) and extension data where no
 // extension published it; an extension's own value wins.
@@ -512,6 +567,7 @@ int main() {
     SampleVariablesAndExtensionData();
     MistypedItemConditionKeepsRunning();
     MistypedConditionKeepsRunning();
+    ComparedConditions();
     SlotFieldsAndPages();
     BuiltinSamples();
     StudioSamples();

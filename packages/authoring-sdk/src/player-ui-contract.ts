@@ -307,6 +307,7 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
   uiDocuments: ReadonlyMap<string, JsonValue>): readonly AuthoringDiagnostic[] {
   const diagnostics: AuthoringDiagnostic[] = [];
   const known = playerUiDataPaths(input);
+  const variableTypes = new Map(storyVariableUiPaths(input.storyVariables ?? []).map((entry) => [entry.path, entry.type]));
   const extensionData = input.extensionUiData ?? {};
   // A list an extension declares with fields is checked like the Player's own.
   const listFields: Readonly<Record<string, readonly string[]>> = {...itemFields,
@@ -395,8 +396,30 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
           ? textTemplatePlaceholders(template).map((placeholder) => [`${property}.template`, placeholder.path] as const)
           : [];
       });
+      // A comparison takes Story numbers (vars.coins > 0); a number alone does not make visible or enabled true.
+      for (const [property, raw] of Object.entries(bindings)) {
+        const binding = object(raw);
+        const compare = object(binding?.compare);
+        const sides = [binding?.path, compare?.path].filter((side): side is string => typeof side === "string");
+        if (compare !== undefined)
+          for (const side of sides) {
+            const type = variableTypes.get(side);
+            if (type !== undefined && type !== "number" && type !== "integer")
+              diagnostics.push({severity: "error", code: "PXBUILD1109",
+                message: `A comparison needs numbers, but ${side} is ${type === "boolean" ? "a flag" : type}`,
+                path, details: `nodes[${index}].bindings.${property}:${side}`});
+          }
+        else if ((property === "visible" || property === "enabled") && typeof binding?.path === "string" &&
+            binding.formatter === undefined && binding.template === undefined && binding.format === undefined &&
+            variableTypes.get(binding.path) === "number")
+          diagnostics.push({severity: "warning", code: "PXBUILD2109",
+            message: `${binding.path} is a number and ${property} takes true or false, so it is left unbound; ` +
+              `compare it, e.g. ${binding.path} > 0`,
+            path, details: `nodes[${index}].bindings.${property}:${binding.path}`});
+      }
       for (const [property, bound] of [...Object.entries(bindings)
-        .map(([key, binding]) => [key, object(binding)?.path] as const), ...templated]) {
+        .map(([key, binding]) => [key, object(binding)?.path] as const), ...templated,
+      ...Object.entries(bindings).map(([key, binding]) => [`${key}.compare`, object(object(binding)?.compare)?.path] as const)]) {
         if (typeof bound !== "string") continue;
         if (bound.startsWith("item.") && itemSource !== undefined && listFields[itemSource]) {
           const field = bound.slice(5).split(/[.[]/u)[0]!;

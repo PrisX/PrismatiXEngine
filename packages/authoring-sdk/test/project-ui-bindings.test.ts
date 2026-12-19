@@ -224,3 +224,12 @@ test("visual state and animation property errors locate their own JSON declarati
   assert.equal(source.slice(nonAnimatable.span.start.offset,
     nonAnimatable.span.end.offset), '"text"');
 });
+
+test("a comparison gives true or false and stands alone", () => {
+  const document = {nodes: [{id: rootId, runtimeType: "Label", bindings: {
+    visible: {path: "vars.gold", compare: {op: ">", value: 0}},
+    text: {path: "vars.gold", formatter: "Percent", compare: {op: ">", value: 0}}}}]};
+  assert.deepEqual(validateUiPropertyUsage(document, registry, path).map((item) => item.message), [
+    "A comparison needs a path and goes without formatter, template or format",
+    "A comparison gives true or false, but text takes string"]);
+});

@@ -245,7 +245,16 @@ export function validatePlayerUiBindings(project: ProjectDocument,
   const properties = new Map(registry?.controls.map((control) => [control.runtimeType,
     new Map(control.properties.map((property) => [property.id, property.valueType]))]) ?? []);
   const checkType = (sourceType: string, formatter: unknown, runtimeType: unknown,
-    target: string, path: string, details: string): void => {
+    target: string, path: string, details: string, compare?: unknown): void => {
+    // A comparison takes a number and gives true or false.
+    if (compare !== undefined) {
+      if (sourceType !== "number" && sourceType !== "integer")
+        diagnostics.push(issue("PXBUILD1109", `A UI comparison needs a number but source is ${sourceType}`, path, details));
+      const comparedTarget = typeof runtimeType === "string" ? properties.get(runtimeType)?.get(target) : undefined;
+      if (comparedTarget !== undefined && comparedTarget !== "boolean")
+        diagnostics.push(issue("PXBUILD1084", `UI binding produces boolean but target expects ${comparedTarget}`, path, details));
+      return;
+    }
     const knownFormatter = typeof formatter === "string"
       ? builtinFormatters[formatter] ?? contract?.formatters.get(formatter) : undefined;
     if (knownFormatter !== undefined && knownFormatter[0] !== sourceType) {
@@ -354,7 +363,7 @@ export function validatePlayerUiBindings(project: ProjectDocument,
                 diagnostics.push(issue("PXBUILD1085", "UI item binding field is missing in player.uiData",
                   path, `${detail}, item[${itemIndex}]`));
               else checkType(variantType(field), binding.formatter, node.runtimeType, target,
-                path, `${detail}, item[${itemIndex}]`);
+                path, `${detail}, item[${itemIndex}]`, binding.compare);
               if (diagnostics.length >= 64) return finish();
             }
           }
@@ -364,7 +373,7 @@ export function validatePlayerUiBindings(project: ProjectDocument,
             if (type === undefined)
               diagnostics.push(issue("PXBUILD1094", "UI item binding field is missing in authoring.uiContract",
                 path, detail));
-            else checkType(type, binding.formatter, node.runtimeType, target, path, detail);
+            else checkType(type, binding.formatter, node.runtimeType, target, path, detail, binding.compare);
           }
         } else if (source === undefined) {
           const resolved = data === undefined ? {declared: false, value: undefined}
@@ -378,13 +387,13 @@ export function validatePlayerUiBindings(project: ProjectDocument,
               diagnostics.push(issue("PXBUILD1095", "UI ViewModel value contradicts authoring.uiContract",
                 path, detail));
             checkType(variantType(resolved.value), binding.formatter,
-              node.runtimeType, target, path, detail);
+              node.runtimeType, target, path, detail, binding.compare);
           }
           else if (contractOwnsPath(contract, binding.path)) {
             if (declaredType === undefined)
               diagnostics.push(issue("PXBUILD1094", "UI ViewModel path is missing in authoring.uiContract",
                 path, detail));
-            else checkType(declaredType, binding.formatter, node.runtimeType, target, path, detail);
+            else checkType(declaredType, binding.formatter, node.runtimeType, target, path, detail, binding.compare);
           }
         }
         if (diagnostics.length >= 64) return finish();

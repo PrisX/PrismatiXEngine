@@ -63,3 +63,20 @@ test("a template's placeholders are checked like bindings", () => {
   assert.deepEqual(diagnostics.filter((item) => item.code === "PXBUILD1100").map((item) => item.details),
     ["nodes[1].bindings.text.template:vars.golds.text"]);
 });
+
+test("a comparison takes numbers; a number alone on visible or enabled says to compare it", () => {
+  const document = {nodes: [
+    {id: "a", name: "Buy", bindings: {visible: {path: "vars.gold", compare: {op: ">", value: 0}},
+      enabled: {path: "vars.gold", compare: {op: ">=", path: "vars.trust"}}}},
+    {id: "b", name: "Bad", bindings: {visible: {path: "vars.hero", compare: {op: "==", value: 1}}}},
+    {id: "c", name: "Missing", bindings: {visible: {path: "vars.gold", compare: {op: "<", path: "vars.prise"}}}},
+    {id: "d", name: "Bare", bindings: {visible: {path: "vars.gold"}, enabled: {path: "vars.met"}}}]};
+  const diagnostics = validatePlayerUiContract({uiEntryPoints: {hud: "Content/UI/HUD.tsx"}, storyVariables: variables},
+    new Map([["Content/UI/HUD.pxui", document]]));
+  assert.deepEqual(diagnostics.filter((item) => ["PXBUILD1100", "PXBUILD1109", "PXBUILD2109"].includes(item.code))
+    .map((item) => `${item.code} ${item.details}: ${item.message}`), [
+    "PXBUILD1109 nodes[1].bindings.visible:vars.hero: A comparison needs numbers, but vars.hero is string",
+    "PXBUILD1100 nodes[2].bindings.visible.compare:vars.prise: The Player publishes no UI data at vars.prise; did you mean vars.trust?",
+    "PXBUILD2109 nodes[3].bindings.visible:vars.gold: vars.gold is a number and visible takes true or false, so it is left unbound; " +
+      "compare it, e.g. vars.gold > 0"]);
+});

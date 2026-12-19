@@ -139,6 +139,12 @@ OrderedJson Node(const UiNode& node) {
             if (!binding.format->suffix.empty()) format["suffix"] = binding.format->suffix;
             value["format"] = std::move(format);
         }
+        if (binding.compare) {
+            OrderedJson compare{{"op", binding.compare->op}};
+            if (binding.compare->value) compare["value"] = *binding.compare->value;
+            else compare["path"] = binding.compare->path;
+            value["compare"] = std::move(compare);
+        }
         return value;
     });
     if (node.itemSource) {

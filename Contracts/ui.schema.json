@@ -83,6 +83,14 @@
                   "scale": {"type": "number"},
                   "prefix": {"type": "string", "maxLength": 64},
                   "suffix": {"type": "string", "maxLength": 64}
+                }},
+              "compare": {"type": "object", "additionalProperties": false, "required": ["op"],
+                "description": "A condition on the number at path, for a true-or-false property (visible, enabled): true while it is op the value, or the number at another path. Not with formatter, template or format.",
+                "oneOf": [{"required": ["value"], "properties": {"value": {}}}, {"required": ["path"], "properties": {"path": {}}}],
+                "properties": {
+                  "op": {"enum": ["==", "!=", "<", "<=", ">", ">="]},
+                  "value": {"type": "number"},
+                  "path": {"type": "string", "pattern": "^[A-Za-z0-9_\\u0080-\\uFFFF]+(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF]+|\\[(?:0|[1-9][0-9]*)\\])*$", "maxLength": 512}
                 }}
             }
           }

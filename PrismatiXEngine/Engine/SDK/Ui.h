@@ -231,6 +231,15 @@ struct UiNumberFormat {
     std::string suffix;
 };
 
+// A condition on a bound number (a binding's `compare`): true while the
+// number at the binding's path is `op` (==, !=, <, <=, >, >=) the `value`,
+// or the number at `path`.
+struct UiCompare {
+    std::string op;
+    std::optional<double> value;
+    std::string path;
+};
+
 struct UiPropertyBinding {
     // The UI data path; with a `templateText`, an optional localised
     // template (strings.<key>) that replaces it when the locale has one.
@@ -239,6 +248,7 @@ struct UiPropertyBinding {
     // "日期：{日期}": text filled in from UI data (Engine/UI/TextTemplate.h).
     std::string templateText;
     std::optional<UiNumberFormat> format;
+    std::optional<UiCompare> compare;
 };
 
 struct UiItemSource {

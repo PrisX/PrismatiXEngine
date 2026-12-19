@@ -144,6 +144,47 @@ export interface UiBinding {
   readonly template?: string;
   /** Show the bound number as text in this format. */
   readonly format?: UiNumberFormat;
+  /**
+   * True while the number at `path` is `op` the `value`, or the number at
+   * another `path`: for `visible`, `enabled` and other true-or-false
+   * properties. Updated live. `visibleWhen="vars.coins > 0"` writes it.
+   * @experimental
+   */
+  readonly compare?: UiBindingCompare;
+}
+
+/** A comparison of two numbers (a binding's `compare`). @experimental */
+export type UiBindingCompare =
+  | {readonly op: UiBindingCompareOp; readonly value: number; readonly path?: never}
+  | {readonly op: UiBindingCompareOp; readonly path: string; readonly value?: never};
+
+/** `==` equal, `!=` not equal, `<`, `<=`, `>`, `>=`. @experimental */
+export type UiBindingCompareOp = "==" | "!=" | "<" | "<=" | ">" | ">=";
+
+const comparisonPattern =
+  /^\s*([A-Za-z0-9_\u0080-\uFFFF]+(?:\.[A-Za-z0-9_\u0080-\uFFFF]+|\[\d+\])*)\s*(==|!=|<=|>=|<|>|=|≠|≤|≥)\s*(.+?)\s*$/u;
+
+/**
+ * Reads a condition written as text: `"vars.coins > 0"`, `"vars.coins >= vars.price"`
+ * (`=`, `≠`, `≤`, `≥` too), `"flag"` or `"!flag"`.
+ * @experimental
+ */
+export function parseUiCondition(text: string): UiBinding {
+  const compared = comparisonPattern.exec(text);
+  if (compared === null) {
+    const negated = text.trim().startsWith("!");
+    const path = (negated ? text.trim().slice(1) : text).trim();
+    return negated ? {path, formatter: "Not"} : {path};
+  }
+  const op = ({"=": "==", "≠": "!=", "≤": "<=", "≥": ">="} as Record<string, UiBindingCompareOp>)[compared[2]!] ??
+    compared[2] as UiBindingCompareOp;
+  const right = compared[3]!;
+  const number = Number(right);
+  if (right !== "" && Number.isFinite(number) && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/iu.test(right))
+    return {path: compared[1]!, compare: {op, value: number}};
+  if (/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*(?:\.[A-Za-z0-9_\u0080-\uFFFF]+|\[\d+\])*$/u.test(right))
+    return {path: compared[1]!, compare: {op, path: right}};
+  throw new TypeError(`The condition ${JSON.stringify(text)} compares with ${JSON.stringify(right)}, which is neither a number nor a path`);
 }
 
 export type UiBindings = Readonly<Record<string, UiBinding>>;
@@ -257,9 +298,9 @@ export interface UiNodeProps {
    * is the template in that language and this one the source.
    */
   readonly template?: string;
-  /** Visible only while the UI data path is true; `"!path"` negates it. */
+  /** Visible only while the UI data path is true; `"!path"` negates it; `"vars.coins > 0"` compares numbers. */
   readonly visibleWhen?: string;
-  /** Enabled only while the UI data path is true; `"!path"` negates it. */
+  /** Enabled only while the UI data path is true; `"!path"` negates it; `"vars.coins >= vars.price"` compares numbers. */
   readonly enabledWhen?: string;
   readonly onClick?: UiAction;
   readonly action?: string | UiAction;
@@ -1517,8 +1558,7 @@ function nodeAppearance(props: UiNodeProps): UiAppearance | undefined {
 
 function nodeBindings(props: UiNodeProps): UiBindings {
   // `bind={{enabled: "!saveLoad.page1"}}` is the Not-formatted binding.
-  const parse = (value: string | UiBinding): UiBinding => typeof value !== "string" ? value
-    : value.startsWith("!") ? {path: value.slice(1), formatter: "Not"} : {path: value};
+  const parse = (value: string | UiBinding): UiBinding => typeof value !== "string" ? value : parseUiCondition(value);
   const shorthand = Object.fromEntries(Object.entries(props.bind ?? {}).map(([key, value]) =>
     [key, parse(value)]));
   // visibleWhen/enabledWhen are separate props so a helper can pass either

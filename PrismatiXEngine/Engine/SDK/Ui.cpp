@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <unordered_set>
 
 namespace px::sdk {
@@ -490,8 +491,31 @@ UiParseResult ParseUi(const std::string_view text) {
                     if (object) {
                         for (auto field = fields.begin(); field != fields.end(); ++field)
                             if (field.key() != "path" && field.key() != "formatter" && field.key() != "template" &&
-                                field.key() != "format")
+                                field.key() != "format" && field.key() != "compare")
                                 descriptorValid = false;
+                    }
+                    // {path, compare: {op, value | path}}: true or false, alone.
+                    if (const auto compare = object ? fields.find("compare") : fields.end();
+                        object && compare != fields.end()) {
+                        UiCompare condition;
+                        bool compareValid = compare->is_object() && !descriptor.path.empty() && !templated &&
+                                            !fields.contains("format") && !fields.contains("formatter") &&
+                                            ReadString(*compare, "op", condition.op);
+                        static constexpr std::string_view kOps[] = {"==", "!=", "<", "<=", ">", ">="};
+                        compareValid = compareValid && std::ranges::find(kOps, std::string_view(condition.op)) != std::end(kOps);
+                        const auto value = compareValid ? compare->find("value") : compare->end();
+                        const auto other = compareValid ? compare->find("path") : compare->end();
+                        if (compareValid && value != compare->end() && other == compare->end() && value->is_number() &&
+                            std::isfinite(value->get<double>()))
+                            condition.value = value->get<double>();
+                        else if (compareValid && other != compare->end() && value == compare->end() && other->is_string() &&
+                                 other->get_ref<const std::string&>().size() <= 512 &&
+                                 ParseIndexedPropertyPath(other->get_ref<const std::string&>()).has_value())
+                            condition.path = other->get<std::string>();
+                        else compareValid = false;
+                        if (compareValid && compare->size() != 2) compareValid = false;
+                        descriptorValid = descriptorValid && compareValid;
+                        if (compareValid) descriptor.compare = std::move(condition);
                     }
                     if (const auto format = object ? fields.find("format") : fields.end();
                         object && format != fields.end()) {

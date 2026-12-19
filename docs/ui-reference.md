@@ -351,6 +351,31 @@ Previews, written again whenever it changes:
 </ItemsList>
 ```
 
+#### Conditions on numbers
+
+`visible`, `enabled` and other true-or-false properties take a comparison of
+two numbers: `visibleWhen="vars.coins > 0"`, `enabledWhen="vars.coins >= vars.price"`.
+The operators are `==`, `!=`, `<`, `<=`, `>`, `>=` (`=`, `≠`, `≤`, `≥` are
+read as those), and the right side is a number or another path. In a
+`.pxui` document it is the binding's `compare`:
+
+```json
+"visible": {"path": "vars.coins", "compare": {"op": ">", "value": 0}},
+"enabled": {"path": "vars.coins", "compare": {"op": ">=", "path": "vars.price"}}
+```
+
+- It follows both numbers as they change, and after a load or a rollback,
+  in the Player and both Previews. In a list item it compares the item's own
+  fields (`item.price >= 100`, or a number).
+- It goes without `formatter`, `template` and `format` (`PXSDKSEM1327`, which
+  also reports a property that is not true-or-false). `validate` reports a
+  side that is a Story variable but not a number (`PXBUILD1109`), a path
+  nothing publishes (`PXBUILD1100`), and a number variable bound alone to
+  `visible` or `enabled`, which the Player leaves unbound (`PXBUILD2109`).
+- When a side is not a number while the game runs, the comparison is false;
+  a side that is never a number leaves the binding out with a warning
+  (`PXUI2125`).
+
 A `ProgressBar` spans `minimum` to `maximum` (0 to 100 unless set, as
 `runtimeProperties` or bindings); a value bound before its range is kept and
 shown inside it.

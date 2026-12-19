@@ -70,6 +70,9 @@ std::string BoundScreen() {
     add("Formatted", "text", {.path = "vars.學力", .format = px::sdk::UiNumberFormat{.decimals = 1, .suffix = " pt"}});
     add("Template", "text", {.templateText = "學力 {學力:.0} ({vars.學力.percent:.0%})"});
     add("Met", "visible", {.path = "vars.met"});
+    // Conditions on numbers: against a number, and against another variable.
+    add("Passed", "visible", {.path = "vars.學力", .compare = px::sdk::UiCompare{.op = ">=", .value = 5.0, .path = {}}});
+    add("Afford", "visible", {.path = "vars.學力", .compare = px::sdk::UiCompare{.op = ">", .value = {}, .path = "vars.price"}});
     auto& meter = add("Meter", "value", {.path = "vars.學力"});
     meter.runtimeType = "ProgressBar";
     meter.kind = px::sdk::UiNodeKind::Control;
@@ -126,7 +129,8 @@ int main() {
         auto study = Declared("學力", px::Variant(std::int64_t{3}));
         study.minimum = 0.0;
         study.maximum = 10.0;
-        const std::vector<px::vn::CatalogVariable> declared{study, Declared("met", px::Variant(false))};
+        const std::vector<px::vn::CatalogVariable> declared{study, Declared("met", px::Variant(false)),
+                                                            Declared("price", px::Variant(std::int64_t{5}))};
         px::ui::GalgameUI ui;
         px::ui::StoryVariableData data;
         px::vn::VariableStore store;
@@ -147,31 +151,40 @@ int main() {
                 return meter ? meter->Value() : -1.0;
             };
             const auto* met = Named(ui.Root(), "Met");
-            return text("Value") + "|" + text("Formatted") + "|" + text("Template") + "|" +
+            const auto shown = [&](const char* name, const char* yes, const char* no) {
+                const auto* control = Named(ui.Root(), name);
+                return std::string(control && control->GetVisibility() == px::ui::Visibility::Visible ? yes : no);
+            };
+            return shown("Passed", "pass|", "fail|") + shown("Afford", "afford|", "short|") + text("Value") + "|" +
+                   text("Formatted") + "|" + text("Template") + "|" +
                    std::to_string(static_cast<int>(bar("Meter"))) + "|" +
                    std::to_string(static_cast<int>(bar("Share") * 100.0 + 0.5)) + "|" +
                    (met && met->GetVisibility() == px::ui::Visibility::Visible ? "met" : "not met");
         };
-        suite.Expect(read() == "3|3.0 pt|學力 3 (30%)|3|30|not met", "the first values", read());
+        suite.Expect(read() == "fail|short|3|3.0 pt|學力 3 (30%)|3|30|not met", "the first values", read());
         // The Story changes them mid-run: every control follows, not only .text.
         store.SetValue("學力", px::Variant(std::int64_t{8}));
         store.SetValue("met", px::Variant(true));
         data.Publish(ui, declared, &store, "en", false, false);
-        suite.Expect(read() == "8|8.0 pt|學力 8 (80%)|8|80|met", "a change reaches every bound control", read());
+        suite.Expect(read() == "pass|afford|8|8.0 pt|學力 8 (80%)|8|80|met", "a change reaches every bound control", read());
         px::vn::VariableStore at8;  // what a rollback point holds
         at8.SetValue("學力", px::Variant(std::int64_t{8}));
         at8.SetValue("met", px::Variant(true));
         store.SetValue("學力", px::Variant(std::int64_t{9}));
         data.Publish(ui, declared, &store, "en", false, false);
-        suite.Expect(read() == "9|9.0 pt|學力 9 (90%)|9|90|met", "and the next one", read());
+        suite.Expect(read() == "pass|afford|9|9.0 pt|學力 9 (90%)|9|90|met", "and the next one", read());
+        // The other side of a comparison changes: it follows that too.
+        store.SetValue("price", px::Variant(std::int64_t{9}));
+        data.Publish(ui, declared, &store, "en", false, false);
+        suite.Expect(read() == "pass|short|9|9.0 pt|學力 9 (90%)|9|90|met", "a comparison follows both sides", read());
         // A load brings other values (published quietly).
         px::vn::VariableStore loaded;
         loaded.SetValue("學力", px::Variant(std::int64_t{1}));
         data.Publish(ui, declared, &loaded, "en", false, true);
-        suite.Expect(read() == "1|1.0 pt|學力 1 (10%)|1|10|not met", "a load", read());
+        suite.Expect(read() == "fail|short|1|1.0 pt|學力 1 (10%)|1|10|not met", "a load", read());
         // A rollback returns to earlier ones.
         data.Publish(ui, declared, &at8, "en", false, true);
-        suite.Expect(read() == "8|8.0 pt|學力 8 (80%)|8|80|met", "a rollback", read());
+        suite.Expect(read() == "pass|afford|8|8.0 pt|學力 8 (80%)|8|80|met", "a rollback", read());
     });
 
     suite.Run("player.variableNotices shows a notice for a change the Story made", [&] {

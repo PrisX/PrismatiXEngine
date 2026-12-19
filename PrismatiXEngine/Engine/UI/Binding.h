@@ -95,6 +95,10 @@ struct BindingTarget {
     std::function<Status(const Variant&)> set;
 };
 
+// `left op right` for two numbers (an integer or a real each); nullopt when
+// either is not a number or op is not ==, !=, <, <=, >, >=.
+[[nodiscard]] std::optional<bool> CompareNumbers(std::string_view op, const Variant& left, const Variant& right);
+
 class Binding {
 public:
     Binding() = default;

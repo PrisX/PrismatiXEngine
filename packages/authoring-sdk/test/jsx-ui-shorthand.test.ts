@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {Button, Control, Group, Image, Radio, RichTextLabel, Scene, Slider, Text, TextureButton, Toggle, compileJsxUi} from "../src/index.js";
+import {Button, Control, Group, Image, Radio, RichTextLabel, Scene, Slider, Text, TextureButton, Toggle, compileJsxUi,
+  parseUiCondition, validateDocument} from "../src/index.js";
 import {jsx, jsxs, type UiElement} from "../src/jsx-runtime.js";
 
 function compiled(children: readonly UiElement[]) {
@@ -179,6 +180,29 @@ test("visibleWhen and enabledWhen bind without one bind object replacing another
     children: jsx(Text, {name: "Twice", text: "", visibleWhen: "a", bind: {visible: "b"}})}));
   assert.equal(both.valid, false);
   assert.match(both.diagnostics[0]?.details ?? "", /visibleWhen and a visible binding/u);
+});
+
+test("visibleWhen and enabledWhen compare numbers: with a number, with another path, in any spelling", () => {
+  const node = compiled([jsx(TextureButton, {name: "Buy", skin: "Assets/UI/bt_buy", position: [0, 0], size: [128, 48],
+    action: "shop.buy", visibleWhen: "vars.coins > 0", enabledWhen: "vars.coins >= vars.price"}),
+  jsx(Text, {name: "Low", text: "", visibleWhen: "vars.hp ≤ -2.5"}),
+  jsx(Text, {name: "Exact", text: "", bind: {visible: "vars.level = 3"}})]);
+  assert.deepEqual(node("Buy").bindings, {
+    visible: {path: "vars.coins", compare: {op: ">", value: 0}},
+    enabled: {path: "vars.coins", compare: {op: ">=", path: "vars.price"}},
+  });
+  assert.deepEqual(node("Low").bindings.visible, {path: "vars.hp", compare: {op: "<=", value: -2.5}});
+  assert.deepEqual(node("Exact").bindings.visible, {path: "vars.level", compare: {op: "==", value: 3}});
+  assert.deepEqual(parseUiCondition("!flag"), {path: "flag", formatter: "Not"});
+  assert.throws(() => parseUiCondition("vars.a > three apples"), /neither a number nor a path/u);
+  // The compiled document is a valid UI document.
+  const result = compileJsxUi(jsx(Scene, {name: "Valid", width: 64, height: 64,
+    children: jsx(Text, {name: "Gate", text: "", visibleWhen: "vars.coins != 0"})}));
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  assert.equal(validateDocument("ui", result.value).valid, true);
+  const both = {...result.value!, nodes: result.value!.nodes.map((item) => item.name !== "Gate" ? item
+    : {...item, bindings: {visible: {path: "vars.coins", compare: {op: ">", value: 0, path: "vars.price"}}}})};
+  assert.equal(validateDocument("ui", both).valid, false, "a value or a path, not both");
 });
 
 test("a TextureButton tooltip shows beside the button while hover.<name> is true", () => {

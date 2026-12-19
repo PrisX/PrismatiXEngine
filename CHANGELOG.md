@@ -215,6 +215,15 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   are text, where they were read as commands. `[shake]text` without the
   closing tag says how to write it; an extension text tag named like a
   Story command is refused (`PXSDKSEM1143`).
+- Screen conditions on numbers: `visibleWhen="vars.coins > 0"`,
+  `enabledWhen="vars.coins >= vars.price"` (`==`, `!=`, `<`, `<=`, `>`,
+  `>=`; a number or another path), written as a binding's
+  `compare: {op, value | path}`. They follow every change, a load and a
+  rollback, in the Player and both Previews, and in list items
+  (`item.<field>`). `validate` checks them (`PXSDKSEM1327`, `PXBUILD1109`)
+  and says to compare a number variable bound alone to `visible` or
+  `enabled` (`PXBUILD2109`), which the Player drops with only a run-time warning.
+  `parseUiCondition` reads the text form.
 - A field of an extension's data file can be chosen from another file's
   records: `optionsFrom: {data, pointer, key, label}` on the field in the
   `data` entry's schema, checked by `validate` (`PXSDKSEM1148`);
