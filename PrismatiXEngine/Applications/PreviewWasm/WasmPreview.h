@@ -205,7 +205,9 @@ private:
         m_protocol.Emit("diagnostics",
                         Json{{"diagnostics", diagnostics}}.dump());
     }
-    bool InstallRuntimeFiles(const std::string& filesJson);
+    // Loads the project's `extensions` (project.pxproject), in its order,
+    // as the Preview Host does; runtimeFiles' manifests must be among them.
+    bool InstallRuntimeFiles(const std::string& filesJson, const std::string& projectManifest);
     void EmitControlDiagnostic(const std::string_view code,
                                const std::string_view message);
     void EmitDebugControlResult(
@@ -243,7 +245,8 @@ private:
     std::vector<std::string> m_operationSourceIds;
     std::string m_lastUiAction;
     std::string m_lastScriptDebugSignature;
-    std::string m_runtimeFilesJson = "[]";
+    // What the installed extensions were: their paths and manifest texts.
+    std::string m_runtimeFilesJson;
     std::unordered_map<int, px::RuntimeSession::GameState> m_previewSaves;
     std::set<std::string> m_registeredRoutes;
     // The project's own screens (uiEntryPoints, extensions' included): the

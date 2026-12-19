@@ -388,6 +388,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   library with CMake, validates, packs and plays them in the QA Player,
   and checks that `[wave]`, `[shake]` and the template's tag move their
   glyphs between captured frames while a plain line does not.
+- The WASM Preview loads the extensions `project.pxproject` lists, in its
+  order, as the Preview Host and the Player do, installed packages
+  (`Content/Extensions/<owner>/<name>/`) included. It loaded only the
+  manifests the apply named in `runtimeFiles`, sorted by path, and refused
+  any outside `Content/Extensions/<file>`; a manifest `runtimeFiles` names
+  that the project does not list is now refused (`PXWASM-SCRIPT-009`).
 - The Preview (Preview Host, WASM Preview, Studio) says it loads no native
   library: a native extension's services are missing there and a request
   throws `PXJS7901` naming the Preview, where it reported a signature

@@ -208,6 +208,24 @@ seed(path.join(repository, "PrismatiXEngine", "Tests", "Fixtures", "PreviewHostS
 module.FS.mkdirTree("/project/Runtime");
 module.FS.writeFile("/project/Runtime/main.pxmap",
   readFileSync(path.join(repository, "Contracts", "fixtures", "story-debug.pxmap")));
+// Two more extensions, listed before the fixture's own and out of
+// alphabetical order, one where an installed package lives
+// (Content/Extensions/<owner>/<name>/): the Preview loads the project's
+// whole list in its order, as the Preview Host does, without the apply
+// naming them in runtimeFiles.
+const orderExtension = (folder, id) => {
+  module.FS.mkdirTree(`/project/${folder}`);
+  module.FS.writeFile(`/project/${folder}/${id}.js`, `Engine.log("extension-order", ${JSON.stringify(id)});\n`);
+  module.FS.writeFile(`/project/${folder}/${id}.pxextension`, JSON.stringify({format: "PrismatiXExtension",
+    schemaRevision: 1, language: "javascript", id, version: "1.0.0", requiredEngineVersion: ">=0.1.0 <0.2.0",
+    entry: `${id}.js`, capabilities: ["runtime"],
+    safety: {previewSafe: true, deterministic: true, seekSafe: true, rollbackSafe: true}, commands: [], actions: []}));
+  return `${folder}/${id}.pxextension`;
+};
+const projectDocument = JSON.parse(module.FS.readFile("/project/project.pxproject", {encoding: "utf8"}));
+projectDocument.extensions = [orderExtension("Content/Extensions/zeta", "zeta"),
+  orderExtension("Content/Extensions/acme/first", "first"), ...projectDocument.extensions];
+module.FS.writeFile("/project/project.pxproject", JSON.stringify(projectDocument));
 const debugIr = JSON.parse(readFileSync(path.join(repository, "Contracts", "fixtures", "story-debug.pxir"), "utf8"));
 const control = module.cwrap("px_preview_control", "number", ["number", "string"]);
 const story = createSession(JSON.stringify({surface: "memory", width: 320, height: 180,
@@ -242,6 +260,10 @@ assert.equal(applied.result, 1, JSON.stringify(applied.events));
 assert.deepEqual(errorsIn(applied.events), []);
 assert.ok(applied.events.some((event) => event.type === "state" && event.status === "running" &&
   event.appliedRevision === revision), JSON.stringify(applied.events));
+const loadOrder = applied.events.filter((event) => event.type === "output" && event.message?.includes("extension-order"))
+  .map((event) => event.message.includes("zeta") ? "zeta" : "first");
+assert.deepEqual(loadOrder, ["zeta", "first"],
+  `the project's extensions load in its order, the installed package too: ${JSON.stringify(applied.events)}`);
 
 // The Story debugger over the control channel (docs/studio-preview.md, "Story
 // debugger"): {"command": "debug", "request": ...} is answered by a debug
@@ -300,4 +322,4 @@ for (const state of ["input", "confirm", "auto", "skip", "hidden"]) {
 destroy(story);
 
 console.log("PrismatiX WASM Preview protocol, Unicode parity, memory surface, staged (JSON and binary) Runtime IR, " +
-  "the Story debugger control and the HUD state screens passed");
+  "the project's extensions in its order, the Story debugger control and the HUD state screens passed");

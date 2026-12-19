@@ -125,6 +125,15 @@ Preview protocol (`Engine/Preview/PreviewProtocol.h`):
 4. `px_preview_drain_events` after each call: `state`, `runtimeFocus`,
    `diagnostics`, `output`, `debug`, `crashed`.
 
+The Preview loads the extensions `project.pxproject` lists, in its order,
+as the native Preview Host and the Player do: the project's own and the
+installed packages (`Content/Extensions/<owner>/<name>/`) alike. The
+apply's `runtimeFiles` need not name them; a manifest it names that the
+project does not list is refused (`PXWASM-SCRIPT-009`), and a changed list
+or manifest needs a new Preview session (`PXWASM-SCRIPT-002`). Native
+libraries are never loaded here: their services are missing and a request
+says the Preview does not load them.
+
 An extension's screens play as in the Player, in this Preview and in the
 native Preview Host: their buttons run the extension's Actions (TIPS, the
 map), and under a story overlay (`ctx.ui.defineOverlay`, the phone) the Story

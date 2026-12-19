@@ -1,6 +1,7 @@
 // WasmPreview: applying and patching a compiled project (px_preview_apply,
 // px_preview_patch).
 #include "Applications/PreviewWasm/WasmPreview.h"
+#include "Engine/IO/VFS.h"
 #include "Engine/Text/LanguageTag.h"
 
 namespace px::preview_wasm {
@@ -117,7 +118,7 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
     m_session->VM().SetGameCatalog(catalog);
     const ProjectPresentation presentation =
         LoadProjectPresentation(*projectManifest, request.documentId);
-    if (!InstallRuntimeFiles(request.runtimeFilesJson)) return 0;
+    if (!InstallRuntimeFiles(request.runtimeFilesJson, *projectManifest)) return 0;
     std::optional<px::preview::LocalizationPreviewTable>
         localizationTable;
     if (!request.localizationJson.empty()) {
@@ -456,23 +457,47 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
     return 1;
 }
 
-bool WasmPreview::InstallRuntimeFiles(const std::string& filesJson) {
+bool WasmPreview::InstallRuntimeFiles(const std::string& filesJson, const std::string& projectManifest) {
     if (!m_core.Scripts()) return false;
-    if (m_runtimeFilesInstalled) {
-        if (filesJson == m_runtimeFilesJson) return true;
-        EmitControlDiagnostic(
-            "PXWASM-SCRIPT-002",
-            "The active script extension graph changed. Restart Preview before applying this revision.");
+    // The project's extensions, in the order it lists them: installed
+    // packages (Content/Extensions/<owner>/<name>/) and its own alike, as
+    // the Preview Host and the Player load them.
+    const Json project = Json::parse(projectManifest, nullptr, false);
+    const auto listed = project.is_object() ? project.find("extensions") : project.end();
+    if (project.is_object() && listed != project.end() && (!listed->is_array() || listed->size() > 1024)) {
+        EmitControlDiagnostic("PXWASM-SCRIPT-008", "The project's extension list is malformed.");
         return false;
     }
-    const Json files = Json::parse(filesJson, nullptr, false);
+    std::vector<std::string> manifests;
+    std::string identity;
+    for (const auto& entry : project.is_object() && listed != project.end() ? *listed : Json::array()) {
+        const std::string path = entry.is_string() ? entry.get<std::string>() : std::string{};
+        const auto normalized = px::io::VFS::NormalizeVirtualPath(path);
+        if (!normalized || *normalized != path || !path.ends_with(".pxextension") ||
+            std::ranges::find(manifests, path) != manifests.end()) {
+            EmitControlDiagnostic("PXWASM-SCRIPT-008",
+                                  "Project extension paths must be unique canonical .pxextension paths.");
+            return false;
+        }
+        const auto text = m_runtime.VFS().ReadText(path);
+        if (!text) {
+            EmitControlDiagnostic("PXWASM-SCRIPT-005",
+                                  "A declared Preview extension manifest is missing from MEMFS: " + path);
+            return false;
+        }
+        identity.append(std::to_string(path.size())).append(":").append(path);
+        identity.append(std::to_string(text->size())).append(":").append(*text);
+        manifests.push_back(path);
+    }
+    // The manifests the editor names (runtimeFiles) are checked against it.
+    const Json files = Json::parse(filesJson.empty() ? std::string("[]") : filesJson, nullptr, false);
     if (files.is_discarded() || !files.is_array()) {
         EmitControlDiagnostic(
             "PXWASM-SCRIPT-003",
             "The active script extension file contract is malformed.");
         return false;
     }
-    std::vector<std::string> manifests;
+    std::vector<std::string> named;
     for (const auto& file : files) {
         if (!file.is_object() ||
             file.value("kind", std::string{}) != "extensionManifest")
@@ -487,21 +512,32 @@ bool WasmPreview::InstallRuntimeFiles(const std::string& filesJson) {
             return false;
         }
         path.erase(0, projectPrefix.size());
-        if (!path.starts_with("Content/Extensions/") ||
-            path.find("..") != std::string::npos ||
-            !m_runtime.VFS().Exists(path)) {
+        if (path.find("..") != std::string::npos || !m_runtime.VFS().Exists(path)) {
             EmitControlDiagnostic(
                 "PXWASM-SCRIPT-005",
                 "A declared Preview extension manifest is missing from MEMFS.");
             return false;
         }
-        manifests.push_back(std::move(path));
+        if (std::ranges::find(named, path) != named.end()) {
+            EmitControlDiagnostic(
+                "PXWASM-SCRIPT-006",
+                "The active Preview extension graph contains duplicate manifests.");
+            return false;
+        }
+        if (std::ranges::find(manifests, path) == manifests.end()) {
+            EmitControlDiagnostic(
+                "PXWASM-SCRIPT-009",
+                "A Preview extension manifest is not in the project's extensions, so the game would not load it: " +
+                    path);
+            return false;
+        }
+        named.push_back(std::move(path));
     }
-    std::ranges::sort(manifests);
-    if (std::ranges::adjacent_find(manifests) != manifests.end()) {
+    if (m_runtimeFilesInstalled) {
+        if (identity == m_runtimeFilesJson) return true;
         EmitControlDiagnostic(
-            "PXWASM-SCRIPT-006",
-            "The active Preview extension graph contains duplicate manifests.");
+            "PXWASM-SCRIPT-002",
+            "The active script extension graph changed. Restart Preview before applying this revision.");
         return false;
     }
     for (const auto& manifest : manifests) {
@@ -514,7 +550,7 @@ bool WasmPreview::InstallRuntimeFiles(const std::string& filesJson) {
         }
     }
     m_core.Scripts()->Emit("engine.ready");
-    m_runtimeFilesJson = filesJson;
+    m_runtimeFilesJson = std::move(identity);
     m_runtimeFilesInstalled = true;
     return true;
 }
