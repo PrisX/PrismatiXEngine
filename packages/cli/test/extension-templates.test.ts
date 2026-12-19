@@ -70,11 +70,13 @@ test("every purpose template is created, registered, validated and packed", asyn
     assert.equal(nativeTemplateLibrary("my-native", "win32-x64"), "native/win32-x64/my_native.dll");
     assert.equal(nativeTemplateLibrary("my-native", "linux-arm64"), "native/linux-arm64/libmy_native.so");
 
-    // validate: the screen's prompt is experimental (PXCLIEXT2005); nothing else.
+    // validate: the screen's prompt is experimental (PXCLIEXT2005); nothing
+    // else, but that screens were not checked against a Player where no
+    // built Runtime is found (PXCLI1042, as on CI).
     const validated = run(["validate", root]);
     assert.equal(validated.status, 0, validated.stderr);
-    const warnings = [...validated.stderr.matchAll(/^warning (\S+)/gmu)].map((match) => match[1]);
-    assert.deepEqual(warnings.filter((code) => code !== "PXCLIEXT2005"), [], validated.stderr);
+    const warnings = [...validated.stderr.matchAll(/^warning (PX[A-Z]+\d+)/gmu)].map((match) => match[1]);
+    assert.deepEqual(warnings.filter((code) => code !== "PXCLIEXT2005" && code !== "PXCLI1042"), [], validated.stderr);
 
     const packs = join(root, "packs");
     for (const template of EXTENSION_TEMPLATES.filter((name) => name !== "native")) {

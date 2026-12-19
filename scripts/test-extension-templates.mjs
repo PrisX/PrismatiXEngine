@@ -218,10 +218,12 @@ try {
   await rm(join(project, "Story", "main.pxstory.pxids.json"), {force: true});
   prismatix(["ids", project, "--write"]);
   const validated = prismatix(["validate", project]);
-  // Only notes that a call is experimental (the screen's prompt) and that
-  // the Starter's unused placeholder pictures are unused.
-  const warnings = [...`${validated.stdout}\n${validated.stderr}`.matchAll(/^warning (\S+)/gmu)].map((match) => match[1]);
-  assert.deepEqual(warnings.filter((code) => code !== "PXCLIEXT2005" && code !== "PXBUILD1140"), [],
+  // Only notes that a call is experimental (the screen's prompt), that the
+  // Starter's unused placeholder pictures are unused and, where no built
+  // Runtime is found next to the CLI (CI), that screens were not checked
+  // against one (PXCLI1042).
+  const warnings = [...`${validated.stdout}\n${validated.stderr}`.matchAll(/^warning (PX[A-Z]+\d+)/gmu)].map((match) => match[1]);
+  assert.deepEqual(warnings.filter((code) => !["PXCLIEXT2005", "PXBUILD1140", "PXCLI1042"].includes(code)), [],
     `validate warns only about experimental calls and unused pictures:\n${validated.stderr}`);
 
   // Each extension packs; the native one with a key of its own.
