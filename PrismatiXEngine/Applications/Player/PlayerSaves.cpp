@@ -227,7 +227,8 @@ bool PlayerApp::LoadSlot(int slot) {
     state.runtimeProgram = runtimeProgram;
     state.loadedFromSave = true;
     if (!RelocalizeRuntimeState(state, runtimeProgram, candidateScript,
-                                m_langTable, m_session->Variables(), m_settings.language)) {
+                                m_langTable, m_session->Variables(), m_settings.language, nullptr,
+                                m_session->VM().GetLineFilter())) {
         diag::Emit(diag::Diagnostic{
             .severity = diag::Severity::Error,
             .code = "PXSAVE6114",
@@ -295,7 +296,7 @@ bool PlayerApp::LoadSlot(int slot) {
     nvlState.backlog = snap->nvlLines;
     if (RelocalizeRuntimeState(nvlState, runtimeProgram, candidateScript,
                                m_langTable, m_session->Variables(), m_settings.language,
-                               &state.backlog))
+                               &state.backlog, m_session->VM().GetLineFilter()))
         m_nvlLines = std::move(nvlState.backlog);
     else
         m_nvlLines = snap->nvlLines;
@@ -647,11 +648,13 @@ progress::RollbackHistory::Rewrite PlayerApp::PlaceRollbackStep(
     for (const auto& entry : backlog)
         if (entry.sequence <= meta.backlogSequence) history.push_back(entry);
     const Rewrite unplaced = relocate ? Rewrite::Drop : Rewrite::Fail;
-    if (!RelocalizeRuntimeState(state, program, script, langTable, m_session->Variables(), locale, &history))
+    if (!RelocalizeRuntimeState(state, program, script, langTable, m_session->Variables(), locale, &history,
+                                m_session->VM().GetLineFilter()))
         return unplaced;
     auto nvl = state;
     nvl.backlog = step.nvlLines;
-    if (!RelocalizeRuntimeState(nvl, program, script, langTable, m_session->Variables(), locale, &history))
+    if (!RelocalizeRuntimeState(nvl, program, script, langTable, m_session->Variables(), locale, &history,
+                                m_session->VM().GetLineFilter()))
         return unplaced;
     step.vm = state.vm;
     step.dialogue = state.dialogue;

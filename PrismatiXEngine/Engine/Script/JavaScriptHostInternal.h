@@ -356,6 +356,12 @@ public:
     static JSValue RegisterAction(JSContext* context, JSValueConst, const int count,
                                   JSValueConst* values);
 
+    static JSValue FilterLines(JSContext* context, JSValueConst, const int count,
+                               JSValueConst* values);
+
+    // This realm's line filter applied to `text` (unchanged without one).
+    [[nodiscard]] std::string ApplyLineFilter(std::string text, const vn::LineFilterInput& line);
+
     static JSValue RegisterStateProvider(JSContext* context, JSValueConst,
                                          const int count,
                                          JSValueConst* values);
@@ -709,6 +715,10 @@ public:
     JSRuntime* runtime = nullptr;
     JSContext* context = nullptr;
     std::unordered_map<std::string, JSValue> commands;
+    // Engine.FilterLines: this realm's line filter, and whether it has failed
+    // (reported once).
+    JSValue lineFilter = JS_UNDEFINED;
+    bool lineFilterReported = false;
     std::unordered_map<std::string, JSValue> actions;
     std::unordered_map<std::string, std::vector<EventListener>> events;
     std::unordered_map<std::uint64_t, std::string> listenerEvents;

@@ -60,7 +60,7 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
                             const std::string& candidatePath,
                             const std::unordered_map<std::string, std::string>& translations,
                             const vn::VariableStore& currentVariables, const std::string_view locale,
-                            const std::vector<vn::BacklogEntry>* history) {
+                            const std::vector<vn::BacklogEntry>* history, const vn::LineFilter& filter) {
     if (!state.runtimeProgram || !candidate || !LocaleProgramsAlign(*state.runtimeProgram, *candidate))
         return false;
 
@@ -95,6 +95,8 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
         std::string text = vn::ShowStoryText(SourceText(command, field, translations), command, variables,
                                              &functions, {}, {}, &missing);
         if (missing) return std::nullopt;
+        if (filter && command.type == "say" && field == "value")
+            text = filter({text, command.Get("char", command.Get("character")), command.Get("textId"), locale});
         return text;
     };
 

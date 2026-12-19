@@ -121,6 +121,10 @@ defineAction("inv.choose", ({id}) => { ctx.ui.resolve(id); }); // a button on th
   skip passes several lines in one frame (`observeDialogue` sees only the
   last one of a frame). A load, rollback or new game starts from the
   restored backlog without repeating its lines.
+- `ctx.session.filterLines((line) => text)` rewrites every Story line before
+  the message shows it and the backlog keeps it (`@experimental`; see
+  [docs/extensions.md](../docs/extensions.md#rewriting-lines)). Needs
+  `runtime`.
 
 ### Random numbers, binary resources and text
 

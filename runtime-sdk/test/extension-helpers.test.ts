@@ -207,3 +207,13 @@ await test("net.fetch hands the request to the engine and parses the answer on r
   equal(asked, [["https://api.example.com/top", {method: "POST", body: "{}"}]], "the request");
   equal([answer.status, answer.ok, answer.json()], [200, true, {top: ["Aoi"]}], "the answer");
 });
+
+await test("session.filterLines hands the filter to the engine and the returned function removes it", async () => {
+  const set: unknown[] = [];
+  const engine = {FilterLines: (filter: unknown) => { set.push(filter); }} as unknown as PrismatiXEngine;
+  const ctx = createPrismatiXContext(engine);
+  const filter = (line: {readonly text: string}) => line.text.toUpperCase();
+  const remove = ctx.session.filterLines(filter);
+  remove();
+  equal(set, [filter, null], "set, then removed");
+});

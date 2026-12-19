@@ -176,7 +176,8 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
     if (replacingRunningProgram) {
         auto state = m_session->CaptureState();
         if (!RelocalizeRuntimeState(state, runtimeProgram, runtimePath,
-                                    candidate, m_session->Variables(), locale)) {
+                                    candidate, m_session->Variables(), locale, nullptr,
+                                    m_session->VM().GetLineFilter())) {
             diag::Emit(diag::Diagnostic{
                 .severity = diag::Severity::Error,
                 .code = "PXPLAYER5018",
@@ -188,7 +189,8 @@ bool PlayerApp::LoadLocale(std::string locale, const bool refreshPresentation) {
         auto nvlState = state;
         nvlState.backlog = m_nvlLines;
         if (!RelocalizeRuntimeState(nvlState, runtimeProgram, runtimePath,
-                                    candidate, m_session->Variables(), locale))
+                                    candidate, m_session->Variables(), locale, nullptr,
+                                    m_session->VM().GetLineFilter()))
             return false;
         localizedNvl = std::move(nvlState.backlog);
         const auto& liveBacklog = m_session->Backlog().Entries();

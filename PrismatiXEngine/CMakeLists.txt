@@ -1666,6 +1666,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID ScriptNet SOURCE Tests/Integration/ScriptNetTests.cpp
         NAME PrismatiX.Integration.Runtime.ScriptNet LABELS "integration;runtime;script;extensions")
+    # Engine.FilterLines: extensions' line filters in load order.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID ScriptLineFilter SOURCE Tests/Integration/ScriptLineFilterTests.cpp
+        NAME PrismatiX.Integration.Runtime.ScriptLineFilter LABELS "integration;runtime;script;extensions")
     # A native extension library (layer 2) the test signs and loads.
     add_library(PrismatiXTestNativePlugin SHARED
         Tests/Fixtures/NativePlugin/TestNativePlugin.c)

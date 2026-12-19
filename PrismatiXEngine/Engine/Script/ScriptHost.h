@@ -4,6 +4,7 @@
 #include "Engine/Script/ScriptState.h"
 #include "Engine/Script/ScriptRenderTree.h"
 #include "Engine/UI/Actions/ActionDispatcher.h"
+#include "Engine/VN/Runtime/LineFilter.h"
 
 #include <cstdint>
 #include <functional>
@@ -240,6 +241,12 @@ public:
     Status Emit(const std::string& event,
                 const EventPayload& payload = {});
     bool InvokeCommand(const vn::Command& command);
+    // The line through every line filter (Engine.FilterLines), this realm's
+    // then each extension's in load order. A filter that throws, returns
+    // something other than a string or takes too long leaves the line as it
+    // was and is reported once. Filters may not call the engine.
+    [[nodiscard]] std::string FilterLine(const vn::LineFilterInput& line);
+    [[nodiscard]] bool HasLineFilter() const;
     [[nodiscard]] std::shared_ptr<ui::IActionProvider> CreateActionProvider();
     void Update(float deltaSeconds);
     bool AdvanceDialogueWait(vn::Dialogue& dialogue);

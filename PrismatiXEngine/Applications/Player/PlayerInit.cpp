@@ -819,6 +819,10 @@ bool PlayerApp::StartScriptHost() {
         return m_scriptHost && m_scriptHost->AdvanceDialogueWait(dialogue);
     });
     script::BindTimelineMarkerEvents(m_session->Timeline(), [this] { return m_scriptHost.get(); });
+    // Extensions' line filters, before the message and the backlog.
+    m_session->VM().SetLineFilter([this](const vn::LineFilterInput& line) {
+        return m_scriptHost ? m_scriptHost->FilterLine(line) : std::string(line.text);
+    });
     PX_LOG_DEBUG("Player boot: script host constructed backend={}", m_scriptHost->BackendId());
     (void)m_ui.Actions().RegisterProvider(m_scriptHost->CreateActionProvider());
     PX_LOG_DEBUG("Player boot: script Action provider registered");

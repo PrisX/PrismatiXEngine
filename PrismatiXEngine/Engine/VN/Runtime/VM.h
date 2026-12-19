@@ -4,6 +4,7 @@
 #include "Engine/Core/Result.h"
 #include "Engine/VN/Commands/CommandRegistry.h"
 #include "Engine/VN/GameCatalog.h"
+#include "Engine/VN/Runtime/LineFilter.h"
 #include "Engine/VN/Runtime/Program.h"
 
 #include <cstdint>
@@ -257,6 +258,10 @@ public:
     void SetSeenHook(std::function<bool(const std::string& key)> hook) {
         m_seenHook = std::move(hook);
     }
+    // Rewrites each Story line before the message shows it and the backlog
+    // keeps it (extensions' line filters); empty for none.
+    void SetLineFilter(LineFilter filter) { m_lineFilter = std::move(filter); }
+    [[nodiscard]] const LineFilter& GetLineFilter() const noexcept { return m_lineFilter; }
     void SetChoiceSeenHook(std::function<void(const std::string& key)> hook) {
         m_choiceSeenHook = std::move(hook);
     }
@@ -605,6 +610,7 @@ private:
     std::function<void(const std::string&, const std::string&)> m_unlockHook;
     std::function<std::string(const std::string&, const std::string&)> m_textFilter;
     std::function<bool(const std::string&)> m_seenHook;
+    LineFilter m_lineFilter;
     std::function<void(const std::string&)> m_choiceSeenHook;
     std::function<void(const std::string&, bool)> m_videoHook;
     bool m_currentLineSeen = true;

@@ -337,6 +337,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- Line filters: `ctx.session.filterLines((line) => text)` (raw
+  `Engine.FilterLines`) rewrites every Story line before the message shows
+  it and the backlog keeps it, with its text tags kept (the backlog shows
+  them still). It runs at once without engine access; saves and rollback
+  keep what it gave, and a language switch filters the new language's line
+  again. Filters chain in load order; one that fails leaves lines as they
+  were (`PXJS7120`).
 - An extension's own transition effect and its `ctx.audio.playBytes` are
   checked in a running game (`PrismatiX.Player.ExtensionEffectAudio`): the
   Packager compiles the effect from the extension's `effects`, the Player

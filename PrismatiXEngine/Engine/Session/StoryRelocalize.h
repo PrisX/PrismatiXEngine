@@ -38,12 +38,13 @@ void RelocalizeChoice(vn::Choice& choice, const vn::Command& command,
 // not line up. `history` is the backlog to read an [extend]ed message's
 // earlier parts from when `state` carries none (a rollback checkpoint).
 // A {=N} that draws a random number draws from a copy of the saved
-// generator, which stays as it was.
+// generator, which stays as it was. A line goes through `filter` (the
+// extensions' line filters) as the VM shows it.
 [[nodiscard]] bool RelocalizeRuntimeState(
     RuntimeSession::GameState& state, std::shared_ptr<const vn::Program> candidate,
     const std::string& candidatePath,
     const std::unordered_map<std::string, std::string>& translations,
     const vn::VariableStore& currentVariables, std::string_view locale,
-    const std::vector<vn::BacklogEntry>* history = nullptr);
+    const std::vector<vn::BacklogEntry>* history = nullptr, const vn::LineFilter& filter = {});
 
 }  // namespace px

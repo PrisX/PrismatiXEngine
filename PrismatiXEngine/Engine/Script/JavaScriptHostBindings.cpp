@@ -23,6 +23,8 @@ void ScriptHost::Impl::BindEngine() {
                       JS_NewCFunction(context, &Log, "log", 1));
     JS_SetPropertyStr(context, engine, "RegisterCommand",
                       JS_NewCFunction(context, &RegisterCommand, "RegisterCommand", 2));
+    JS_SetPropertyStr(context, engine, "FilterLines",
+                      JS_NewCFunction(context, &FilterLines, "FilterLines", 1));
     JS_SetPropertyStr(context, engine, "RegisterAction",
                       JS_NewCFunction(context, &RegisterAction, "RegisterAction", 2));
     JS_SetPropertyStr(

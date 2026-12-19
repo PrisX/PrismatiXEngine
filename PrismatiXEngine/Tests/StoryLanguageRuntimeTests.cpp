@@ -1064,6 +1064,52 @@ int main() {
         std::filesystem::remove_all(root, ignored);
     }
 
+    // A line filter (extensions' Engine.FilterLines) rewrites each line once,
+    // before the message and the backlog; a rollback or load restores what it
+    // gave, and a language switch filters the new language's line once.
+    {
+        const auto program = [&](const bool japanese) {
+            return std::make_shared<const px::vn::Program>(Compile({
+                Operation("hello", "dialogue", {{"text", japanese ? "[wave]やあ[/wave]、{who}" : "[wave]Hi[/wave], {who}"},
+                    {"speaker", "Mika"}, {"character", "mika"}}),
+                Operation("bye", "narration", {{"text", japanese ? "またね" : "Bye"}}),
+            }));
+        };
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        session.VM().SetDefaultTextSpeed(0);
+        session.Variables().SetValue("who", px::vn::Value(std::string("Aoi")));
+        std::vector<std::string> seen;
+        session.VM().SetCharacterLocale("en-US");
+        session.VM().SetLineFilter([&seen](const px::vn::LineFilterInput& input) {
+            seen.push_back(std::string(input.character) + "|" + std::string(input.textId) + "|" +
+                           std::string(input.locale) + "|" + std::string(input.text));
+            return std::string(input.text) + " ~";
+        });
+        assert(session.StartPreparedRuntimeIr(program(false), path, false));
+        session.Update(100, 0.016f);
+        // The filter sees the line filled in, its text tag kept; the message
+        // and the backlog have its answer, the tag kept for the backlog.
+        assert(seen.size() == 1 && seen[0] == "mika|hello|en-US|[wave]Hi[/wave], Aoi");
+        assert(session.Dialogue().State().fullText == "[wave]Hi[/wave], Aoi ~");
+        assert(session.Backlog().Entries().back().text == "[wave]Hi[/wave], Aoi ~");
+        const auto atHello = session.CaptureState();
+        session.Advance();
+        session.Update(100, 0.016f);
+        assert(seen.size() == 2 && seen[1] == "|bye|en-US|Bye" && session.Dialogue().State().fullText == "Bye ~");
+        // Back to the first line (a rollback or a load): shown as it was,
+        // not filtered again.
+        assert(session.RestoreState(atHello, 200));
+        assert(seen.size() == 2 && session.Dialogue().State().fullText == "[wave]Hi[/wave], Aoi ~");
+        // A language switch rebuilds the line from the Japanese source, through
+        // the filter once.
+        auto state = session.CaptureState();
+        assert(px::RelocalizeRuntimeState(state, program(true), path, {}, session.Variables(), "ja-JP", nullptr,
+                                          session.VM().GetLineFilter()));
+        assert(seen.size() >= 3 && seen.back() == "mika|hello|ja-JP|[wave]やあ[/wave]、Aoi");
+        assert(state.dialogue.state.fullText == "[wave]やあ[/wave]、Aoi ~");
+        assert(state.backlog.front().text == "[wave]やあ[/wave]、Aoi ~");
+    }
+
     std::cout << "Story language runtime tests passed\n";
     return 0;
 }

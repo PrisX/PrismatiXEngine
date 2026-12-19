@@ -90,6 +90,7 @@ ScriptHost::Impl::~Impl() {
         DiscardCreatedPromiseWait();
         JS_FreeValue(context, debugLocals);
         for (auto& [_, callback] : commands) JS_FreeValue(context, callback);
+        JS_FreeValue(context, lineFilter);
         for (auto& [_, callback] : actions) JS_FreeValue(context, callback);
         for (auto& [_, listeners] : events)
             for (auto& listener : listeners)

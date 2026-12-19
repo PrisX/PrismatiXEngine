@@ -741,9 +741,26 @@ export interface DisplayModeTable {
 
 export type DisplayMode = DisplayModeTable[keyof DisplayModeTable];
 
+/** A Story line as a line filter sees it (`ctx.session.filterLines`). @experimental */
+export interface LineFilterInput {
+  /** As it will be shown: translated, `{…}` filled in, inline markup and text tags kept. */
+  readonly text: string;
+  /** The speaking character's id; empty for narration. */
+  readonly character: string;
+  /** The line's stable ID (its translation key); may be empty. */
+  readonly textId: string;
+  /** The language the line is shown in. */
+  readonly locale: string;
+}
+
+/** Returns the text to show, or `undefined` to leave the line as it is. @experimental */
+export type LineFilter = (line: LineFilterInput) => string | undefined;
+
 export interface PrismatiXEngine {
   log(...values: unknown[]): void;
   RegisterCommand<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>, TResult = unknown>(id: string, handler: ScriptCommandHandler<TArgs, TResult>): void;
+  /** This realm's line filter (`null` removes it); needs `runtime`. @experimental */
+  FilterLines(filter: LineFilter | null): void;
   RegisterAction<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>>(id: string, handler: ScriptActionHandler<TArgs>): void;
   /** Subscribes; the result is the listener id that `off` takes. */
   on<K extends EngineEventName>(event: K, handler: EngineEventHandler<K>): number;
@@ -977,6 +994,7 @@ export interface PrismatiXEngine {
 export const ENGINE_HOST_BINDINGS = [
   "log",
   "RegisterCommand",
+  "FilterLines",
   "RegisterAction",
   "on",
   "off",
@@ -1380,6 +1398,19 @@ export interface PrismatiXContext {
      * @experimental
      */
     onLine(handler: (line: BacklogEntryModel) => void): Unsubscribe;
+    /**
+     * Rewrites every Story line before the message shows it and the backlog
+     * keeps it (a translation or a censor filter). Runs at once, with no
+     * engine access: it may read its own state but not change the game, and
+     * must give the same text for the same line and state, since a load, a
+     * rollback or a language switch shows the line through it again. Return
+     * `undefined` to leave a line as it is; keep the line's text tags, which
+     * the message animates and the backlog shows still. A filter that
+     * throws or takes too long leaves lines unfiltered (`PXJS7120`). One per
+     * extension; the returned function removes it.
+     * @experimental
+     */
+    filterLines(filter: LineFilter): Unsubscribe;
   };
   readonly backlog: {
     entries(): readonly BacklogEntryModel[];
@@ -1891,6 +1922,10 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       call: (label) => engine.CallStory(label),
       onLine: (handler) => subscription(engine, "dialogue.line",
         (payload) => handler(payload as unknown as BacklogEntryModel), false),
+      filterLines: (filter) => {
+        engine.FilterLines(filter);
+        return () => engine.FilterLines(null);
+      },
     },
     backlog: {
       entries: () => engine.GetBacklog(),

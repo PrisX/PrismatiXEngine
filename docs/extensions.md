@@ -24,6 +24,7 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | Send the Story to a label from a command | `ctx.session.jump(label)` / `call` | a calendar event that plays its scene |
 | Wait for one key press or click | `ctx.input.waitFor("advance")` | a "press to continue" minigame |
 | Hear every line as it is shown | `ctx.session.onLine` | a voice or translation bridge |
+| Rewrite every line before it is shown and kept in the backlog | `ctx.session.filterLines` ([below](#rewriting-lines)) | a fan translation, a glossary, a censor |
 | Bring a screen of my own | the manifest's `ui.routes`, `ctx.ui.showModal`, `ctx.ui.setData` | a map of places to visit ([UI reference](ui-reference.md)) |
 | Show something over the game at all times | `ctx.renderer.upsert` (retained render nodes), `ctx.ui.defineOverlay` | a stats panel on the HUD |
 | Lay out boxes without computing rectangles | `layoutRow`, `layoutColumn`, `layoutGrid`, `placeRect` | a grid of item icons |
@@ -77,6 +78,37 @@ it is signed and asks before it installs ([security](security.md)).
 - The manifest keeps `schemaRevision` 1 within a line; `requiredEngineVersion`
   (`">=0.1.0 <0.2.0"`) refuses an engine the extension was not made for.
 
+## Rewriting lines
+
+`ctx.session.filterLines(filter)` (`@experimental`, needs `runtime`) puts
+every Story line through `filter` before the message shows it and the
+backlog keeps it:
+
+```ts
+const ctx = createPrismatiXContext();
+ctx.session.filterLines((line) =>
+  line.locale === "en-US" ? line.text.replaceAll("Aoi", "Aoi Kirishima") : undefined);
+```
+
+- `line.text` is the line as it would be shown: translated, `{…}` filled in,
+  inline markup and text tags kept. `line.character` is the speaker's id
+  (empty for narration), `line.textId` its stable ID and `line.locale` the
+  language. Return the text to show, or `undefined` to leave it.
+- Keep the line's tags: the message animates `[wave]` and an extension's
+  `textTags`, and the backlog keeps the markup and shows it still, styles
+  included.
+- The filter runs at once and cannot call the engine (it throws). It may
+  read its own `ctx.state`. It must give the same text for the same line
+  and state: saves and rollback keep what it gave, and a language switch
+  puts the new language's line through it again.
+- Extensions' filters run in load order, each on what the one before gave.
+  One that throws, answers with something other than a string, takes over
+  250 ms or gives more than 16 KiB leaves lines as they were and is
+  reported once (`PXJS7120`). The returned function removes the filter; the
+  raw form is `Engine.FilterLines(filter | null)`.
+
+Choice options and captions are not filtered yet.
+
 ## The network
 
 Off unless the manifest asks for it, by capability and by place:
@@ -126,8 +158,8 @@ else ctx.log.warn(answer.error || `HTTP ${answer.status}`);
 The built-in commands still do these through engine code the public API
 does not reach; each is planned to get a public equivalent:
 
-- replace a line's text before it is shown and kept in the backlog (a
-  translation filter);
+- rewrite choice options and captions as [`filterLines`](#rewriting-lines)
+  rewrites lines;
 - reach the network on macOS, Linux, Android and iOS (Windows and the Web
   have [`ctx.net.fetch`](#the-network));
 - draw meshes inside the Stage, where `[camera]` and `[shake]` move them,
