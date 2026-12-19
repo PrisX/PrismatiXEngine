@@ -161,3 +161,16 @@ test("extension type declarations follow the manifest", () => {
   assert.equal(extensionUsesTypeScript({entry: "main.js", modules: ["a.ts"]}), true);
   assert.equal(extensionUsesTypeScript({entry: "main.js"}), false);
 });
+
+test("the network is declared by capability and by place, both or neither", () => {
+  const check = (extra: Partial<ExtensionManifest>) =>
+    validateDocument<ExtensionManifest>("extension", manifest(extra), "Extensions/net.pxextension");
+  const valid = check({capabilities: ["runtime", "net"], net: {origins: ["https://api.example.com", "http://127.0.0.1:8080"]}});
+  assert.equal(valid.valid, true, JSON.stringify(valid.diagnostics));
+  const codes = (extra: Partial<ExtensionManifest>) => check(extra).diagnostics.map((item) => item.code);
+  assert.ok(codes({capabilities: ["runtime", "net"]}).includes("PXSDKSEM1144"));
+  assert.ok(codes({net: {origins: ["https://api.example.com"]}}).includes("PXSDKSEM1144"));
+  // Whole https origins only; plain http only for this computer.
+  for (const origin of ["https://api.example.com/v1", "http://example.com", "ftp://example.com", "https://API.example.com"])
+    assert.equal(check({capabilities: ["runtime", "net"], net: {origins: [origin]}}).valid, false, origin);
+});

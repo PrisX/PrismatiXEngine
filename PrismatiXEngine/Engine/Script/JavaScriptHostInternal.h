@@ -326,6 +326,12 @@ public:
         return static_cast<Impl*>(JS_GetContextOpaque(context));
     }
 
+    // A ctx.net.fetch wait: sends its request (wait.key) the first time,
+    // then resolves with the answer, {status, ok, text, contentType, error}.
+    // A failure to reach the server is an answer too (ok false, error), so
+    // it is journaled and replayed like any other.
+    bool PollNet(WaitToken& wait, EngineOperationJournal& journal);
+
     [[nodiscard]] bool HasCapability(const std::string_view capability) const {
         return !isExtensionRealm || capabilities.contains(std::string(capability));
     }
@@ -726,6 +732,8 @@ public:
     std::string moduleRoot;
     std::unordered_map<std::string, std::string> moduleSources;
     std::unordered_set<std::string> capabilities;
+    // The manifest's net.origins: where ctx.net.fetch may go ("net").
+    std::vector<std::string> netOrigins;
     bool isExtensionRealm = false;
     bool ownsRegistrations = true;
     ScriptHost* eventRoot = nullptr;

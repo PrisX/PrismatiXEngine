@@ -1,4 +1,7 @@
 #include "Engine/Script/JavaScriptHostInternal.h"
+#include "Engine/Script/ScriptNet.h"
+
+#include <nlohmann/json.hpp>
 
 // The engine operations scripts call (ctx.*) and their journal.
 
@@ -21,6 +24,7 @@ std::string_view CapabilityForOperation(const std::string_view operation) {
         operation == "wait.prompt" || operation == "await.prompt")
         return "ui";
     if (operation == "wait.input" || operation == "await.input") return "input";
+    if (operation == "wait.net") return "net";
     if (operation.starts_with("audio.") || operation == "await.audio" ||
         operation == "wait.audio")
         return "audio";
@@ -242,6 +246,67 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         JS_SetPropertyStr(context, token, "route",
                           JS_NewStringLen(context, first.data(), first.size()));
         return token;
+    }
+    if (operation == "wait.net") {
+        // ctx.net.fetch(url, {method, headers, body}): checked here, sent by
+        // Update (ScriptHost::Update starts it on the next frame). Its answer
+        // is journaled, so a replay (load, rollback) resumes with the same
+        // answer instead of asking again.
+        if (!StringArgument(count, values, 0, first) || first.size() > 2048)
+            return JS_ThrowTypeError(context, "ctx.net.fetch needs a URL of at most 2048 characters");
+        const auto origin = NetOrigin(first);
+        if (!origin)
+            return JS_ThrowTypeError(context, "ctx.net.fetch takes an https:// URL: %s", first.c_str());
+        if (std::ranges::find(netOrigins, *origin) == netOrigins.end())
+            return JS_ThrowTypeError(context,
+                                     "%s is not among the origins this extension's manifest declares (net.origins)",
+                                     origin->c_str());
+        nlohmann::json request{{"url", first}, {"method", "GET"}, {"headers", nlohmann::json::object()}, {"body", ""}};
+        if (count >= 2 && !JS_IsUndefined(values[1]) && !JS_IsNull(values[1])) {
+            const auto options = FromJavaScript(values[1]);
+            const auto* fields = options ? options->AsObject() : nullptr;
+            if (!fields) return JS_ThrowTypeError(context, "ctx.net.fetch options must be an object");
+            for (const auto& [name, value] : *fields) {
+                if (name == "method") {
+                    const auto* method = value.TryGet<std::string>();
+                    if (!method || (*method != "GET" && *method != "POST" && *method != "PUT" &&
+                                    *method != "PATCH" && *method != "DELETE" && *method != "HEAD"))
+                        return JS_ThrowTypeError(context, "ctx.net.fetch method is GET, POST, PUT, PATCH, DELETE or HEAD");
+                    request["method"] = *method;
+                } else if (name == "body") {
+                    const auto* body = value.TryGet<std::string>();
+                    if (!body || body->size() > 1024U * 1024U)
+                        return JS_ThrowTypeError(context, "ctx.net.fetch body is a string of at most 1 MiB");
+                    request["body"] = *body;
+                } else if (name == "headers") {
+                    const auto* headers = value.AsObject();
+                    if (!headers || headers->size() > 32)
+                        return JS_ThrowTypeError(context, "ctx.net.fetch headers are at most 32 names and texts");
+                    for (const auto& [header, text] : *headers) {
+                        const auto* string = text.TryGet<std::string>();
+                        std::string lowered;
+                        for (const char character : header)
+                            lowered.push_back(character >= 'A' && character <= 'Z'
+                                                  ? static_cast<char>(character - 'A' + 'a') : character);
+                        const bool token = !header.empty() && header.size() <= 64 &&
+                            std::ranges::all_of(header, [](const char character) {
+                                return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+                                       (character >= '0' && character <= '9') || character == '-' || character == '_';
+                            });
+                        // The engine sets these; a script cannot send cookies or credentials.
+                        if (!token || !string || string->size() > 4096 ||
+                            string->find_first_of("\r\n") != std::string::npos || lowered == "host" ||
+                            lowered == "cookie" || lowered == "content-length" ||
+                            lowered == "connection" || lowered == "transfer-encoding" || lowered.starts_with("proxy-"))
+                            return JS_ThrowTypeError(context, "ctx.net.fetch header %s cannot be sent", header.c_str());
+                        request["headers"][header] = *string;
+                    }
+                } else {
+                    return JS_ThrowTypeError(context, "ctx.net.fetch has no option %s", name.c_str());
+                }
+            }
+        }
+        return CreatePromiseWait({.kind = "net", .key = request.dump()});
     }
     if (operation == "wait.input" || operation == "await.input") {
         // ctx.input.waitFor(names): the next press of one of them, seen on

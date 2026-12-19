@@ -1,4 +1,7 @@
 #include "Engine/Script/JavaScriptHostInternal.h"
+#include "Engine/Platform/HttpClient.h"
+
+#include <nlohmann/json.hpp>
 
 // Suspended commands and Actions: generators, promises, waits, the frame
 // update that resumes them, their capture and restore, and cancellation.
@@ -78,6 +81,34 @@ void ScriptHost::Impl::ResolveWait(WaitToken& wait, EngineOperationJournal& jour
     journal.push_back({.operation = "wait.result", .arguments = {},
                        .result = value.Clone(), .resultUndefined = false});
     wait.result = std::move(value);
+}
+
+bool ScriptHost::Impl::PollNet(WaitToken& wait, EngineOperationJournal& journal) {
+    const auto answer = [&wait, &journal](const platform::HttpResponse& response) {
+        const bool ok = response.error.empty() && response.status >= 200 && response.status < 300;
+        ResolveWait(wait, journal, Variant(VariantObject{
+            {"status", Variant(static_cast<std::int64_t>(response.status))}, {"ok", Variant(ok)},
+            {"text", Variant(response.body)}, {"contentType", Variant(response.contentType)},
+            {"error", Variant(response.error)}}));
+        return true;
+    };
+    auto* http = services.http;
+    if (!http) return answer({.error = "ctx.net.fetch is not available here (previews do not reach the network)"});
+    if (wait.handle == 0) {
+        const auto request = nlohmann::json::parse(wait.key, nullptr, false);
+        if (request.is_discarded()) return answer({.error = "the request was lost"});
+        platform::HttpRequest sent{.url = request.value("url", std::string{}),
+                                   .method = request.value("method", std::string("GET")),
+                                   .body = request.value("body", std::string{})};
+        const auto headers = request.value("headers", nlohmann::json::object());
+        for (const auto& [name, value] : headers.items())
+            if (value.is_string()) sent.headers.emplace_back(name, value.get<std::string>());
+        wait.handle = http->Start(std::move(sent));
+        if (wait.handle == 0) return answer({.error = http->Unavailable()});
+        return false;
+    }
+    const auto response = http->Poll(wait.handle);
+    return response ? answer(*response) : false;
 }
 
 std::optional<Variant> ScriptHost::Impl::TakeReplayedResult() {
@@ -403,6 +434,7 @@ void ScriptHost::Update(const float deltaSeconds) {
             wait.remainingSeconds -= std::max(0.0f, deltaSeconds);
             return wait.remainingSeconds <= 0.0f;
         }
+        if (wait.kind == "net") return m_impl->PollNet(wait, journal);
         return true;
     };
 
@@ -690,7 +722,8 @@ Status ScriptHost::RestorePendingInCurrentRealm(
             (saved.waitKind != "timer" && saved.waitKind != "animation" &&
              saved.waitKind != "screen-effect" && saved.waitKind != "video" &&
              saved.waitKind != "audio" && saved.waitKind != "dialogue" &&
-             saved.waitKind != "prompt" && saved.waitKind != "input")) {
+             saved.waitKind != "prompt" && saved.waitKind != "input" &&
+             saved.waitKind != "net")) {
             return fail("PXJS7501", "Saved JavaScript await checkpoint is invalid",
                         saved.command.type);
         }
@@ -734,7 +767,7 @@ Status ScriptHost::RestorePendingInCurrentRealm(
         pending.command = saved.command;
         pending.yieldIndex = saved.yieldIndex;
         pending.wait = {.kind = saved.waitKind,
-                        .handle = saved.waitKind == "video"
+                        .handle = saved.waitKind == "video" || saved.waitKind == "net"
                                       ? replayed->wait.handle
                                       : saved.handle,
                         .remainingSeconds = saved.remainingSeconds,
@@ -812,7 +845,7 @@ Status ScriptHost::RestorePendingActionsInCurrentRealm(
             (saved.waitKind != "timer" && saved.waitKind != "animation" &&
              saved.waitKind != "screen-effect" && saved.waitKind != "video" &&
              saved.waitKind != "audio" && saved.waitKind != "prompt" &&
-             saved.waitKind != "input")) {
+             saved.waitKind != "input" && saved.waitKind != "net")) {
             return fail("PXJS7510", "Saved JavaScript Action checkpoint is invalid",
                         saved.invocation.action);
         }
@@ -856,7 +889,7 @@ Status ScriptHost::RestorePendingActionsInCurrentRealm(
         pending.invocation = saved.invocation;
         pending.yieldIndex = saved.yieldIndex;
         pending.wait = {.kind = saved.waitKind,
-                        .handle = saved.waitKind == "video"
+                        .handle = saved.waitKind == "video" || saved.waitKind == "net"
                                       ? replayed->wait.handle
                                       : saved.handle,
                         .remainingSeconds = saved.remainingSeconds,

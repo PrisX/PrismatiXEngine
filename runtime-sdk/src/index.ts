@@ -783,6 +783,12 @@ export interface PrismatiXEngine {
   ResolvePrompt(value?: RuntimeValue, route?: string): boolean;
   /** The next press of one of `actions` (input action names). */
   WaitInput(actions: string | readonly string[]): Promise<string>;
+  /**
+   * ctx.net.fetch without the json() helper. Needs "net" and the URL's
+   * origin in the manifest's net.origins.
+   * @experimental
+   */
+  Fetch(url: string, options?: NetFetchOptions): Promise<NetResponseData>;
   AwaitInput(actions: string | readonly string[]): InputAwaitToken;
   /** The project folder of this extension's manifest ("" at the project root). */
   ExtensionFolder(): string;
@@ -994,6 +1000,7 @@ export const ENGINE_HOST_BINDINGS = [
   "AwaitPrompt",
   "ResolvePrompt",
   "WaitInput",
+  "Fetch",
   "AwaitInput",
   "ExtensionFolder",
   "HasExtension",
@@ -1202,6 +1209,33 @@ function createRandom(engine: PrismatiXEngine): PrismatiXRandom {
       return copy;
     },
   });
+}
+
+/** ctx.net.fetch options. Cookie, Host, Content-Length, Connection and Proxy-* headers cannot be set. */
+export interface NetFetchOptions {
+  readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD";
+  /** At most 32. */
+  readonly headers?: Readonly<Record<string, string>>;
+  /** At most 1 MiB; send JSON as JSON.stringify(value) with a Content-Type header. */
+  readonly body?: string;
+}
+
+/** What ctx.net.fetch's request got back. */
+export interface NetResponseData {
+  /** The HTTP status; 0 when no answer came. */
+  readonly status: number;
+  /** A 2xx status. */
+  readonly ok: boolean;
+  /** The answer's body as UTF-8 text. */
+  readonly text: string;
+  readonly contentType: string;
+  /** Why no answer came; "" when one did. */
+  readonly error: string;
+}
+
+export interface NetResponse extends NetResponseData {
+  /** The body parsed as JSON (throws SyntaxError when it is not). */
+  json(): unknown;
 }
 
 export interface PrismatiXContext {
@@ -1482,6 +1516,27 @@ export interface PrismatiXContext {
   };
   /** The platform the game runs on: `os` is "windows", "macos", "linux", "android" or "ios". */
   readonly platform: PlatformInfo;
+  /**
+   * The network, for extensions that declare the "net" capability and list
+   * where they may go in the manifest (`"net": {"origins": ["https://api.example.com"]}`;
+   * the player sees the list at install). Works in an async command or Action.
+   * @experimental
+   */
+  readonly net: {
+    /**
+     * Sends one request to an https:// URL on a declared origin (http:// only
+     * for localhost and 127.0.0.1). Resolves with the answer; a server that
+     * cannot be reached is an answer too (`ok` false, `status` 0, `error`
+     * says why), so the promise rejects only for a request the engine will
+     * not send. No cookies or system credentials are sent; answers are at
+     * most 4 MiB, and 30 s without one is an error. The answer is kept with
+     * the game: a load or rollback into the middle of the command resumes
+     * with the same answer instead of asking again. Windows and the Web Player
+     * (where the server's CORS rules apply) have it; elsewhere, and in
+     * previews, `error` says it is not available.
+     */
+    fetch(url: string, options?: NetFetchOptions): Promise<NetResponse>;
+  };
   readonly input: {
     mouseX(): number;
     mouseY(): number;
@@ -1968,6 +2023,12 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       error: (...values) => (sandboxConsole().error ?? engine.log)(...values),
     },
     get platform() { return engine.GetPlatform(); },
+    net: {
+      fetch: async (url, options) => {
+        const data = await engine.Fetch(url, options);
+        return Object.freeze({...data, json: () => JSON.parse(data.text) as unknown});
+      },
+    },
     input: {
       mouseX: () => engine.GetMouseX(),
       mouseY: () => engine.GetMouseY(),

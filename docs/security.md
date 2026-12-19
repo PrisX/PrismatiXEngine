@@ -100,8 +100,18 @@ so a project you trust builds with the Studio's engine.
 ## In the game
 
 - **Runtime extensions** run in the Player's QuickJS sandbox. There is no
-  file system, process or network, and only the capabilities their manifest
+  file system or process, and only the capabilities their manifest
   declares.
+- **The network** is off for an extension unless its manifest declares the
+  `net` capability and lists the origins it may reach (`net.origins`, at
+  most 16, `https://` only but for `localhost` and `127.0.0.1`). Installing
+  shows the list, and an update that adds one asks again. `ctx.net.fetch`
+  refuses every other origin before anything is sent, sends no cookies or
+  system credentials, and cannot set Cookie, Host or Proxy-* headers;
+  answers are capped at 4 MiB and 30 s. What an extension sends there (a
+  score, a player name it was given) is up to the extension and its server;
+  the list tells the player where it goes
+  ([extensions.md](extensions.md#the-network)).
 - **Native libraries** run in the game process with the player's full
   permissions. Installing an extension that has them needs `--allow-native`.
   Each library is pinned by SHA-256 and signed, and the Player refuses one

@@ -18,7 +18,7 @@ import {
   writeExtensionPackage,
 } from "@prisx/prismatix-authoring-sdk";
 
-import {parseExtensionSource} from "../src/extension-install.js";
+import {describeSummary, parseExtensionSource} from "../src/extension-install.js";
 import {MockRegistry} from "./mock-registry.js";
 
 const cli = resolve("dist/src/cli.js");
@@ -370,4 +370,12 @@ test("a static index built by scripts/extension-index.mjs serves search, resolve
     await rm(consumer, {recursive: true, force: true});
     await rm(index, {recursive: true, force: true});
   }
+});
+
+test("installing shows where an extension may reach the network", () => {
+  const text = describeSummary({id: "@acme/scores", version: "1.0.0", sha256: "0".repeat(64), size: 10, source: "registry",
+    requiredEngineVersion: "^0.1.0", engineVersion: "0.1.0", compatible: true, capabilities: ["runtime", "net"],
+    commands: ["scores.send"], actions: [], sides: ["game"], conflicts: [], warnings: [], notes: [],
+    netOrigins: ["https://api.example.com"]});
+  assert.match(text, /- net: send requests over the network to the places listed below[^\n]*\n {8}https:\/\/api\.example\.com\n/u);
 });

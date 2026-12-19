@@ -24,6 +24,9 @@ namespace px::graphics {
 class Renderer2D;
 struct ScreenTransitionSpec;
 }
+namespace px::platform {
+class HttpClient;
+}
 namespace px::io {
 class VFS;
 }
@@ -175,6 +178,9 @@ struct ScriptServices {
     std::function<bool(std::uint64_t handle)> skipVideo;
     std::function<std::string(std::uint64_t handle)> videoStatus;
     std::function<std::string(std::uint64_t handle)> videoError;
+    // ctx.net.fetch for extensions with the "net" capability, to the origins
+    // their manifest declares. Absent (previews): fetch says it cannot.
+    platform::HttpClient* http = nullptr;
     std::function<void(const ConsoleMessage&)> console;
     // Folders holding `<extension id>/<library>` for native extensions (the
     // distribution's Plugins folder). PRISMATIX_NATIVE_PLUGIN_PATH comes first.

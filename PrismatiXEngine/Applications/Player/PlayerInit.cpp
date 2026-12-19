@@ -799,6 +799,8 @@ void PlayerApp::ConfigureScriptVideoServices() {
         m_scriptVideoHandle = 0;
         return true;
     };
+    m_http = platform::CreatePlatformHttpClient();
+    m_scriptServices.http = m_http.get();
     m_scriptServices.videoStatus = [this](const std::uint64_t handle) {
         const auto found = m_scriptVideoStates.find(handle);
         return found == m_scriptVideoStates.end() ? std::string("unknown")

@@ -40,6 +40,7 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | Translate the extension's own words | the manifest's `strings`, `ctx.ui.text` | button labels ([localization](localization.md)) |
 | Work with another pack | `ctx.extensions.has(id)`, `ctx.events`, the manifest's `events` | a TIPS entry unlocked by a map pack |
 | Draw meshes and render targets | `@prisx/prismatix-runtime/raw` (layer 1) | a Live2D-style model ([native extensions](native-extensions.md#layer-1-raw-drawing)) |
+| Ask a web service (a leaderboard, a translation API) | the `net` capability, the manifest's `net.origins`, `ctx.net.fetch` | [the network](#the-network) |
 | Call native code | `@prisx/prismatix-runtime/native` and a signed C library (layer 2) | Steam achievements ([native extensions](native-extensions.md#layer-2-native-services)) |
 | Test it | `prismatix test` journeys; a fake `Engine` in unit tests | [runtime README](../runtime-sdk/README.md#testing-an-extension-without-the-player-and-debugging-it) |
 | Share it | `prismatix extension pack`, `add`, `publish` | [sharing extensions](extensions-sharing.md) |
@@ -55,8 +56,9 @@ Start with the first row; go down only for what it cannot do.
 | 1. Raw drawing | `@prisx/prismatix-runtime/raw` | every Player | none | experimental |
 | 2. Native services | `@prisx/prismatix-runtime/native` and a C library per platform | desktop (Windows, Linux, macOS) and Android; not the Web | each library signed; players install it with `--allow-native` | the C ABI is versioned (`PX_PLUGIN_ABI_VERSION`) |
 
-The facade and layer 1 run in the sandbox: no files, no network, no clock
-of their own, and saves, loads and rollback replay them deterministically.
+The facade and layer 1 run in the sandbox: no files, no clock of their
+own, no network except the places a manifest declares (below), and saves,
+loads and rollback replay them deterministically.
 Layer 2 runs in the game process with the player's permissions; that is why
 it is signed and asks before it installs ([security](security.md)).
 
@@ -75,6 +77,50 @@ it is signed and asks before it installs ([security](security.md)).
 - The manifest keeps `schemaRevision` 1 within a line; `requiredEngineVersion`
   (`">=0.1.0 <0.2.0"`) refuses an engine the extension was not made for.
 
+## The network
+
+Off unless the manifest asks for it, by capability and by place:
+
+```json
+"capabilities": ["runtime", "net"],
+"net": {"origins": ["https://api.example.com"]}
+```
+
+`prismatix extension add` and `extension inspect` (`netOrigins` in `--json`)
+show the list before anything installs, and an update that adds a place
+asks again. Each entry is a whole origin, `https://host` or
+`https://host:port`, at most 16; `http://` only for `localhost` and
+`127.0.0.1`, to test against a local server. Both or neither:
+the capability without origins, or origins without the capability, is
+PXSDKSEM1144 in `validate` and refused by the Player.
+
+```ts
+const answer = await ctx.net.fetch("https://api.example.com/scores?top=10");
+if (answer.ok) ctx.ui.setData("ext.scores.top", answer.json() as RuntimeValue);
+else ctx.log.warn(answer.error || `HTTP ${answer.status}`);
+```
+
+- Inside an async Story command or Action handler, like the other waits.
+  Options: `method` (GET, POST, PUT, PATCH, DELETE, HEAD), `headers` (at
+  most 32; not Cookie, Host, Content-Length, Connection or Proxy-*), `body`
+  (a string of at most 1 MiB).
+- The answer is `{status, ok, text, contentType, error}` and `json()`.
+  A server that cannot be reached is an answer too (`ok` false, `status` 0,
+  `error` says why: no network, refused, 30 s without an answer, over
+  4 MiB); the promise rejects only for a request the engine will not send
+  (another origin, a bad option).
+- No cookies, no Windows or browser credentials. On the Web Player the
+  server must allow the game's origin (CORS).
+- **Rollback, load and replay.** The answer is kept in the command's
+  journal, with the save. A load or rollback into the middle of the command
+  resumes with the same answer and asks nothing again; a request still
+  unanswered when the game was saved is sent again after the load. Give
+  such a command `"seekSafe": false` so a seek (the Preview jumping to a
+  line) does not run it.
+- Where: Windows (WinHTTP) and the Web Player (the browser's `fetch`).
+  On macOS, Linux, Android and iOS, and in previews, `error` says it is not
+  available yet.
+
 ## What an extension cannot do yet
 
 The built-in commands still do these through engine code the public API
@@ -83,6 +129,7 @@ does not reach; each is planned to get a public equivalent:
 - replace a line's text before it is shown and kept in the backlog (a
   translation filter);
 - hand audio from native code (layer 2) to a mixer bus, or reach the
-  network;
+  network on macOS, Linux, Android and iOS (Windows and the Web have
+  [`ctx.net.fetch`](#the-network));
 - draw meshes inside the Stage, where `[camera]` and `[shake]` move them,
   and add controls to the stock HUD.

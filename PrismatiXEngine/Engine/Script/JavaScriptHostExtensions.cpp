@@ -1,4 +1,5 @@
 #include "Engine/Script/JavaScriptHostInternal.h"
+#include "Engine/Script/ScriptNet.h"
 #include "Engine/Text/GlyphEffects.h"
 
 // Extension manifests and indexes, the commands, Actions and state providers
@@ -94,7 +95,7 @@ bool SupportedCapability(const std::string_view capability) {
            capability == "video" || capability == "persistence" ||
            capability == "input" || capability == "render" ||
            capability == "raw.mesh" || capability == "raw.texture" ||
-           capability == "raw.target" || capability == "native";
+           capability == "raw.target" || capability == "native" || capability == "net";
 }
 
 // Directories that may hold `<extension id>/<library>`: PRISMATIX_NATIVE_PLUGIN_PATH
@@ -630,6 +631,24 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
                 throw std::invalid_argument("unsupported or duplicate capability: " + name);
         }
         m_impl->capabilities = capabilities;
+        // ctx.net.fetch goes only to the origins the manifest lists, and
+        // only with the "net" capability; one without the other is an error.
+        const auto net = json.find("net");
+        if (capabilities.contains("net") != (net != json.end()))
+            throw std::invalid_argument("the net capability and net.origins go together");
+        if (net != json.end()) {
+            const auto origins = net->is_object() ? net->find("origins") : net->end();
+            if (origins == net->end() || !origins->is_array() || origins->empty() || origins->size() > 16)
+                throw std::invalid_argument("net.origins must list 1 to 16 origins");
+            for (const auto& origin : *origins) {
+                const auto written = origin.is_string() ? origin.get<std::string>() : std::string{};
+                const auto normalized = script::NetOrigin(written);
+                // A whole origin: no path, query or fragment.
+                if (!normalized || written.find_first_of("/?#", written.find("://") + 3) != std::string::npos)
+                    throw std::invalid_argument("net.origins holds an invalid origin: " + written);
+                m_impl->netOrigins.push_back(*normalized);
+            }
+        }
         // Only an extension that declares "native" may load its library; it
         // is verified and initialized before the entry script runs.
         if (capabilities.contains("native")) m_impl->LoadNative(json);

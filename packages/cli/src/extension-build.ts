@@ -301,6 +301,7 @@ function sandboxFindings(program: TS.Program, root: string, files: readonly TS.S
 // listed need "runtime".
 const contextCapabilities: Readonly<Record<string, string>> = {
   ui: "ui", audio: "audio", video: "video", animation: "animation", saves: "persistence", state: "persistence",
+  net: "net",
 };
 const contextMemberCapabilities: Readonly<Record<string, string>> = {
   "renderer.upsert": "render", "renderer.remove": "render", "renderer.clear": "render",
@@ -334,6 +335,7 @@ export function engineCapability(name: string): string {
   if (/^(?:Save|Load|Autosave|DeleteSave|QuerySave|ListSaves|RegisterStateProvider|GetProfileData|SetProfileData)$/u.test(name)) return "persistence";
   if (/^(?:UpsertRenderNode|RemoveRenderNode|ClearRenderNodes)$/u.test(name)) return "render";
   if (/^(?:IsInputAction(?:Pressed|Down)|WaitInput|AwaitInput)$/u.test(name)) return "input";
+  if (name === "Fetch") return "net";
   return "runtime";
 }
 

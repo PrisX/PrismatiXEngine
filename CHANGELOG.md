@@ -331,6 +331,17 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- The network, off unless declared (experimental): the `net` capability
+  with the manifest's `net.origins` (whole `https://` origins, at most 16)
+  lets an async command or Action call `ctx.net.fetch(url, {method, headers,
+  body})`, answered with `{status, ok, text, contentType, error}` and
+  `json()`. `extension add` and `inspect` show the origins (`netOrigins` in
+  `--json`) and an update that adds one asks again; other origins, cookies,
+  credentials and Cookie/Host/Proxy-* headers are refused. The answer is
+  journaled, so a load or rollback resumes with it instead of asking again.
+  Windows (WinHTTP) and the Web Player (`fetch`, CORS applies); elsewhere and
+  in previews the answer's `error` says it is not available yet.
+
 - Runtime extensions in JavaScript or TypeScript (`prismatix extension
   create`) run in a QuickJS sandbox: Story commands, Actions, events, saved
   state, logging, a seeded `ctx.random`, resource bytes, cancellation through

@@ -2329,6 +2329,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "events": false,
             "modules": false,
             "native": false,
+            "net": false,
             "platforms": false,
             "safety": false,
             "studio": {},
@@ -2437,7 +2438,8 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "raw.mesh",
             "raw.texture",
             "raw.target",
-            "native"
+            "native",
+            "net"
           ]
         },
         "maxItems": 64,
@@ -2736,6 +2738,27 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       },
       "native": {
         "$ref": "#/$defs/native"
+      },
+      "net": {
+        "additionalProperties": false,
+        "description": "Where ctx.net.fetch may go, with the net capability: whole origins (https://host[:port], no path). http:// only for localhost and 127.0.0.1. Shown at install.",
+        "properties": {
+          "origins": {
+            "items": {
+              "maxLength": 256,
+              "pattern": "^(?:https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|http://(?:localhost|127\\.0\\.0\\.1))(?::[0-9]{1,5})?$",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "origins"
+        ],
+        "type": "object"
       },
       "platforms": {
         "items": {

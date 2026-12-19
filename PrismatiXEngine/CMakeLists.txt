@@ -415,7 +415,7 @@ if(NOT EMSCRIPTEN)
     )
     if(WIN32)
         target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
-            uiautomationcore oleaut32 ole32)
+            uiautomationcore oleaut32 ole32 winhttp)
     elseif(IOS)
         target_link_libraries(PrismatiXRuntimePlatformNative PUBLIC
             "-framework UIKit" "-framework Foundation")
@@ -1141,6 +1141,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_add_test_suite(PrismatiXSdkContractTests LINK PrismatiXSDK)
     prismatix_add_test_suite(PrismatiXPreviewContractTests LINK PrismatiXRuntimeCore)
     prismatix_add_test_suite(PrismatiXIntegrationTests LINK PrismatiXRuntime)
+    if(WIN32)
+        # ScriptNet's local HTTP server.
+        target_link_libraries(PrismatiXIntegrationTests PRIVATE ws2_32)
+    endif()
     prismatix_add_test_suite(PrismatiXPackagerTests
         LINK PrismatiXRuntime PrismatiXPackagerSDK)
     if(WIN32)
@@ -1648,6 +1652,10 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID ScriptGlobalData SOURCE Tests/Integration/ScriptGlobalDataTests.cpp
         NAME PrismatiX.Integration.Runtime.ScriptGlobalData LABELS "integration;runtime;script;persistence")
+    # ctx.net.fetch: declared origins, journaled answers, the platform client.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID ScriptNet SOURCE Tests/Integration/ScriptNetTests.cpp
+        NAME PrismatiX.Integration.Runtime.ScriptNet LABELS "integration;runtime;script;extensions")
     # A native extension library (layer 2) the test signs and loads.
     add_library(PrismatiXTestNativePlugin SHARED
         Tests/Fixtures/NativePlugin/TestNativePlugin.c)

@@ -20,6 +20,7 @@
 #include "Engine/Video/VideoPlayer.h"
 #include "Engine/Accessibility/SpeechService.h"
 #include "Engine/Accessibility/PlatformSemanticAdapter.h"
+#include "Engine/Platform/HttpClient.h"
 #include "Engine/Platform/ProcessWatch.h"
 
 #include <atomic>
@@ -508,6 +509,8 @@ private:
     std::unique_ptr<RuntimeSession> m_session;
     std::unique_ptr<script::ScriptHost> m_scriptHost;
     script::ScriptServices m_scriptServices;
+    // ctx.net.fetch's requests (extensions with the "net" capability).
+    std::unique_ptr<platform::HttpClient> m_http;
     // The extensions' saved state as their entries left it (after
     // engine.ready): a new game starts from it, not from the last game's.
     std::optional<script::ExtensionStates> m_initialExtensionState;

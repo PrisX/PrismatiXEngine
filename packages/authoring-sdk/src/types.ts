@@ -320,6 +320,12 @@ export interface ExtensionManifest {
   readonly platforms?: readonly ExtensionPlatform[];
   /** Signed C ABI libraries (layer 2); see docs/native-extensions.md. */
   readonly native?: ExtensionNative;
+  /**
+   * Where ctx.net.fetch may go, with the "net" capability: whole origins
+   * (https://host[:port]; http:// only for localhost and 127.0.0.1). Shown at install.
+   * @experimental
+   */
+  readonly net?: {readonly origins: readonly string[]};
   readonly safety?: ExtensionSafety;
   readonly commands?: readonly ExtensionCommand[];
   readonly actions?: readonly ExtensionAction[];
@@ -432,7 +438,7 @@ export interface ExtensionStudioParameterOptions {
 }
 
 export type ExtensionCapability = "runtime" | "animation" | "ui" | "audio" | "video" | "persistence" | "input" | "render" |
-  "raw.mesh" | "raw.texture" | "raw.target" | "native";
+  "raw.mesh" | "raw.texture" | "raw.target" | "native" | "net";
 
 export type ExtensionPlatform = "win32-x64" | "win32-arm64" | "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64" | "android-arm64" | "web";
 /** The platforms a native library can be built for. */

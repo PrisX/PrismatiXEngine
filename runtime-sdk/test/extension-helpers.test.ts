@@ -193,3 +193,17 @@ await test("tweenValue moves a number over frames and stops at its end", async (
   for (const delta of ["0.25", "0.25", "0.75", "0.5"]) await fire("frame.update", {delta});
   equal([values, done, ctx.events.listenerCount("frame.update")], [[2.5, 5, 10], true, 0], "tween");
 });
+
+await test("net.fetch hands the request to the engine and parses the answer on request", async () => {
+  const asked: unknown[] = [];
+  const engine = {
+    Fetch: async (url: string, options?: unknown) => {
+      asked.push([url, options]);
+      return {status: 200, ok: true, text: "{\"top\":[\"Aoi\"]}", contentType: "application/json", error: ""};
+    },
+  } as unknown as PrismatiXEngine;
+  const ctx = createPrismatiXContext(engine);
+  const answer = await ctx.net.fetch("https://api.example.com/top", {method: "POST", body: "{}"});
+  equal(asked, [["https://api.example.com/top", {method: "POST", body: "{}"}]], "the request");
+  equal([answer.status, answer.ok, answer.json()], [200, true, {top: ["Aoi"]}], "the answer");
+});

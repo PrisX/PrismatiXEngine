@@ -76,6 +76,7 @@ void ScriptHost::Impl::BindEngine() {
                 AwaitPrompt: { value: bindRuntime("await.prompt") },
                 ResolvePrompt: { value: bindRuntime("route.resolve") },
                 WaitInput: { value: bindRuntime("wait.input") },
+                Fetch: { value: bindRuntime("wait.net") },
                 AwaitInput: { value: bindRuntime("await.input") },
                 ExtensionFolder: { value: bindRuntime("extension.folder") },
                 PlayAudioBytes: { value: bindRuntime("audio.playBytes") },

@@ -909,6 +909,11 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
       for (const [pointer, message] of textTagProblems(objects(root.textTags) as unknown as readonly ExtensionTextTag[]))
         diagnostics.push(issue("PXSDKSEM1143", `Extension text tag: ${message}`, path, pointer));
       const capabilities = new Set(Array.isArray(root.capabilities) ? root.capabilities : []);
+      // The network: the capability and where it may go, both or neither.
+      if (capabilities.has("net") !== (object(root.net) !== undefined))
+        diagnostics.push(issue("PXSDKSEM1144", capabilities.has("net")
+          ? "Extension declares the net capability without net.origins"
+          : "Extension lists net.origins without the net capability", path, "net"));
       for (const action of actions) {
         for (const capability of Array.isArray(action.capabilities) ? action.capabilities : []) {
           if (!capabilities.has(capability))

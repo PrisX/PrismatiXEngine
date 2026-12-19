@@ -996,7 +996,7 @@ ValidationResult Validate(const PackageRequest& request,
                         for (const auto& capability : *capabilities) {
                             if (!capability.is_string() ||
                                 !std::set<std::string>{"runtime", "animation", "ui", "audio", "raw.mesh", "raw.texture", "raw.target", "native",
-                                                       "video", "persistence", "input", "render"}
+                                                       "video", "persistence", "input", "render", "net"}
                                      .contains(capability.get<std::string>()) ||
                                 !declaredCapabilities.insert(
                                     capability.get<std::string>()).second) {

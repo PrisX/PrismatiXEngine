@@ -433,6 +433,7 @@ export const capabilityDescriptions: Readonly<Record<string, string>> = {
   "raw.texture": "create textures and write their pixels; experimental",
   "raw.target": "draw into offscreen render targets; experimental",
   native: "call its native libraries' services",
+  net: "send requests over the network to the places listed below; experimental",
 };
 
 export const studioPermissionDescriptions: Readonly<Record<string, string>> = {
@@ -513,6 +514,8 @@ export interface PackageSummary {
   readonly platforms?: readonly string[];
   /** Set when it loads native libraries: installing needs --allow-native. */
   readonly native?: NativeSummary;
+  /** Where it may send requests ("net" capability): the manifest's net.origins. */
+  readonly netOrigins?: readonly string[];
 }
 
 function installFolder(id: string): string {
@@ -546,6 +549,7 @@ export async function summarizePackage(root: string, fetched: FetchedPackage, en
     requiredEngineVersion: manifest.requiredEngineVersion, engineVersion,
     compatible: engineSatisfiesRange(engineVersion, manifest.requiredEngineVersion) === true,
     capabilities: manifest.capabilities ?? [], commands: (manifest.commands ?? []).map((item) => item.id),
+    ...(manifest.net === undefined ? {} : {netOrigins: manifest.net.origins}),
     actions: (manifest.actions ?? []).map((item) => item.id),
     sides: extensionSides(manifest), ...(studio === undefined ? {} : {studio}),
     ...(fetched.yanked === undefined ? {} : {yanked: fetched.yanked}),
@@ -566,6 +570,7 @@ export function describeSummary(summary: PackageSummary): string {
       : [
         "  In the game it may:",
         ...summary.capabilities.map((capability) => `    - ${capability}: ${capabilityDescriptions[capability] ?? capability}`),
+        ...(summary.netOrigins ?? []).map((origin) => `        ${origin}`),
         `  It adds ${summary.commands.length} Story command(s)${summary.commands.length ? `: ${summary.commands.join(", ")}` : ""}`,
         `  and ${summary.actions.length} UI Action(s)${summary.actions.length ? `: ${summary.actions.join(", ")}` : ""}.`,
       ]),
@@ -838,7 +843,9 @@ export async function updateExtensions(root: string, id: string | undefined,
       .then((text) => JSON.parse(text) as ExtensionManifest).catch(() => undefined);
     const incoming = fetched.contents.manifest!;
     const added = [...(incoming.capabilities ?? []).filter((item) => !(installed?.capabilities ?? []).includes(item)),
-      ...(incoming.studio?.permissions ?? []).filter((item) => !(installed?.studio?.permissions ?? []).includes(item))];
+      ...(incoming.studio?.permissions ?? []).filter((item) => !(installed?.studio?.permissions ?? []).includes(item)),
+      // and a place on the network it did not reach before
+      ...(incoming.net?.origins ?? []).filter((item) => !(installed?.net?.origins ?? []).includes(item))];
     // So does native code signed by a different key.
     const key = fetched.contents.manifest!.native?.publicKey;
     const rekeyed = key !== undefined && entry.nativeKey !== await nativeKeyFingerprint(key);
