@@ -8,10 +8,10 @@ import {encodePng, PsdError, psdToPortraits, readPsd, validateDocument, type Psd
 
 // Both files were written by psd-tools (MIT; a Python PSD library, used only
 // to make them), not by this reader's own code: a small test document
-// (RLE layers, a clipping mask, a Unicode set) and the official PSD sample
+// (RLE layers, a clipping mask, a Unicode set) and the PSD import sample
 // (ZIP and ZIP-with-prediction layers, nested sets, blink and mouth frames).
 const fixture = new Uint8Array(readFileSync(new URL("../../test/fixtures/psd/fixture.psd", import.meta.url)));
-const sample = new Uint8Array(readFileSync(new URL("../../../../extensions/official/psd-sprites/sample/Art/yuki.psd", import.meta.url)));
+const sample = new Uint8Array(readFileSync(new URL("../../../../extensions/samples/psd-sprites/sample/Art/yuki.psd", import.meta.url)));
 
 test("readPsd reads layers, groups, Unicode names, visibility, opacity and clipping", () => {
   const psd = readPsd(fixture);

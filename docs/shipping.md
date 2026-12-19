@@ -1473,7 +1473,10 @@ play-through.
 `prismatix test` plays a packaged game with scripts and fails when one
 throws, so a build can be checked screen by screen without clicking through
 it. Pack with the QA Player, which answers the test interface (the shipped
-Player has none of it):
+Player has none of it). Each GitHub Release of the engine has it for every
+platform as `prismatix-qa-player-<version>-<platform>.tar.gz`; unpack it into
+the runtime folder of the same version (it adds `bin/PrismatiXPlayerQA`
+beside `bin/PrismatiXPlayer`):
 
 <!-- doc-test: skip — <runtime> stands for the runtime folder, and prismatix test plays the journeys in the QA Player's window -->
 ```bash

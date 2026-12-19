@@ -16,20 +16,29 @@
 //     prismatix-native-runtime-<version>-<platform>-<arch>.tar.gz (tar keeps
 //     executable bits, which workflow artifacts would drop).
 //
+//   node scripts/assemble-release.mjs archive-qa-player --build <CMake build dir> --out <dir> [--platform <id>]
+//     Installs the PrismatiXQA component of a Release build (PrismatiXPlayerQA:
+//     the Player with the test interface `prismatix test` drives, never part
+//     of a game) and writes prismatix-qa-player-<version>-<platform>-<arch>.tar.gz
+//     holding bin/PrismatiXPlayerQA, stripped on Linux and macOS like the
+//     runtime. Unpacked into a runtime folder of the same version and platform
+//     it sits beside PrismatiXPlayer and loads the same libraries, which is
+//     where `prismatix test` looks for it; extension and game authors play
+//     their journeys with it without building the engine.
+//
 //   node scripts/assemble-release.mjs assemble --runtimes <dir of runtime archives> --out <dir>
-//       [--web-player <Web Player package>] [--official <dir>] [--allow-partial]
+//       [--web-player <Web Player package>] [--allow-partial]
 //     Unpacks every platform's runtime archive and packs the npm packages in
 //     publish order: @prisx/prismatix-native-<platform>-<arch> for each runtime,
 //     @prisx/prismatix-web-player, then @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime
 //     and @prisx/prismatix-cli (whose optionalDependencies name every native
 //     package). Checks what each tarball contains, reports each tarball's
-//     size, and writes SHA256SUMS over the npm tarballs, the runtime archives
-//     and their debug-symbol archives. --official is the output of
-//     scripts/official-extensions.mjs: its packed official extension packs
-//     (prisx-<name>-<version>.pxext) go to official/ beside them, in
-//     SHA256SUMS and release.json, for installers that bundle them. Without
-//     --allow-partial all release platforms, the Web Player and the official
-//     packs are required.
+//     size, and writes SHA256SUMS over the npm tarballs, the runtime archives,
+//     their debug-symbol archives and the QA Player archives (from
+//     archive-qa-player, in the same folder as the runtime archives). Without
+//     --allow-partial all release platforms, their QA Players and the Web
+//     Player are required. The official extension packs are not part of an
+//     engine release: PrisX/prismatix-extensions builds them against it.
 
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -43,6 +52,7 @@ import {checkPackedContents, checkRuntimeBundle, checkWebPlayer, packPublicPacka
 const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
 const runtimeArchive = (version, platformId) => `prismatix-native-runtime-${version}-${platformId}.tar.gz`;
 const symbolsArchive = (version, platformId) => `prismatix-native-runtime-${version}-${platformId}-debug-symbols.tar.gz`;
+const qaPlayerArchive = (version, platformId) => `prismatix-qa-player-${version}-${platformId}.tar.gz`;
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 
 function option(args, name) {
@@ -226,13 +236,39 @@ async function archiveRuntime(args) {
   process.stdout.write(`${archive} (${manifest.target})\n`);
 }
 
+async function archiveQaPlayer(args) {
+  const build = resolve(option(args, "build") ?? assert.fail("--build <CMake build dir> is required"));
+  const out = resolve(option(args, "out") ?? assert.fail("--out <dir> is required"));
+  const platformId = option(args, "platform") ?? `${process.platform}-${process.arch}`;
+  const version = await releaseVersion();
+  const scratch = await mkdtemp(join(tmpdir(), "prismatix-qa-player-"));
+  try {
+    await runProcess("cmake", ["--install", build, "--prefix", scratch, "--component", "PrismatiXQA"]);
+    const player = join(scratch, "bin", platformId.startsWith("win32-") ? "PrismatiXPlayerQA.exe" : "PrismatiXPlayerQA");
+    assert.ok(await exists(player), `the PrismatiXQA component of ${build} holds no ${basename(player)}`);
+    for (const path of await regularFiles(scratch)) {
+      const kind = await binaryKind(path);
+      if (kind === "elf") await runProcess("objcopy", ["--strip-debug", "--strip-unneeded", path]);
+      else if (kind !== undefined) {
+        await runProcess("strip", kind === "macho-executable" ? [path] : ["-x", path]);
+        // Stripping invalidates the linker's ad-hoc signature, which arm64 macOS requires.
+        await runProcess("codesign", ["--force", "--sign", "-", path]);
+      }
+    }
+    await mkdir(out, {recursive: true});
+    const archive = join(out, qaPlayerArchive(version, platformId));
+    await runProcess(tar, ["-czf", archive, "-C", scratch, "."]);
+    process.stdout.write(`${archive} (${megabytes((await stat(archive)).size)})\n`);
+  } finally {
+    await rm(scratch, {recursive: true, force: true});
+  }
+}
+
 async function assemble(args) {
   const runtimes = resolve(option(args, "runtimes") ?? assert.fail("--runtimes <dir> is required"));
   const out = resolve(option(args, "out") ?? assert.fail("--out <dir> is required"));
   const allowPartial = args.includes("--allow-partial");
   const webPlayer = option(args, "web-player") === undefined ? undefined : resolve(option(args, "web-player"));
-  const official = option(args, "official") === undefined ? undefined : resolve(option(args, "official"));
-  assert.ok(official !== undefined || allowPartial, "--official <dir> is required (a release carries the official packs)");
   const version = await releaseVersion();
   assert.ok(webPlayer !== undefined || allowPartial, "--web-player <dir> is required (a release publishes @prisx/prismatix-web-player)");
   if (webPlayer !== undefined) await checkWebPlayer(webPlayer, version);
@@ -265,23 +301,15 @@ async function assemble(args) {
     await mkdir(runtimeDirectory, {recursive: true});
     const archives = [];
     for (const id of Object.keys(included))
-      for (const filename of [runtimeArchive(version, id), symbolsArchive(version, id)]) {
-        if (!(await exists(join(runtimes, filename)))) continue;
+      for (const filename of [runtimeArchive(version, id), symbolsArchive(version, id), qaPlayerArchive(version, id)]) {
+        if (!(await exists(join(runtimes, filename)))) {
+          assert.ok(filename !== qaPlayerArchive(version, id) || allowPartial, `missing ${filename} in ${runtimes}`);
+          continue;
+        }
         await copyFile(join(runtimes, filename), join(runtimeDirectory, filename));
         archives.push(join(runtimeDirectory, filename));
       }
-    // The official extension packs, packed from extensions/official.
-    const packs = [];
-    if (official !== undefined) {
-      const officialDirectory = join(out, "official");
-      await mkdir(officialDirectory, {recursive: true});
-      for (const file of (await readdir(official)).filter((name) => /^prisx-.+\.pxext$/u.test(name)).sort()) {
-        await copyFile(join(official, file), join(officialDirectory, file));
-        packs.push(join(officialDirectory, file));
-      }
-      assert.ok(packs.length > 0 || allowPartial, `no packed official packs (prisx-*.pxext) in ${official}`);
-    }
-    const assets = [...packed.map(({tarball}) => tarball), ...archives, ...packs];
+    const assets = [...packed.map(({tarball}) => tarball), ...archives];
     const sums = [];
     for (const asset of assets) sums.push(`${await sha256(asset)}  ${basename(asset)}`);
     await writeFile(join(out, "SHA256SUMS"), `${sums.join("\n")}\n`);
@@ -290,7 +318,6 @@ async function assemble(args) {
       // Publish order: each package only depends on the ones before it.
       npm: packed.map(({name, tarball, size, unpackedSize}) => ({name, tarball: `npm/${basename(tarball)}`, size, unpackedSize})),
       runtime: archives.map((path) => `runtime/${basename(path)}`),
-      official: packs.map((path) => `official/${basename(path)}`),
     }, null, 2)}\n`);
     process.stdout.write(`${sums.join("\n")}\n`);
   } finally {
@@ -301,10 +328,11 @@ async function assemble(args) {
 const [command, ...rest] = process.argv.slice(2);
 if (command === "strip-runtime") await stripRuntime(rest);
 else if (command === "archive-runtime") await archiveRuntime(rest);
+else if (command === "archive-qa-player") await archiveQaPlayer(rest);
 else if (command === "assemble") await assemble(rest);
 else {
   process.stderr.write("usage: assemble-release.mjs strip-runtime --runtime <prefix> --symbols <dir> | " +
-    "archive-runtime --runtime <prefix> --out <dir> | " +
-    "assemble --runtimes <dir> --out <dir> [--web-player <dir>] [--official <dir>] [--allow-partial]\n");
+    "archive-runtime --runtime <prefix> --out <dir> | archive-qa-player --build <dir> --out <dir> | " +
+    "assemble --runtimes <dir> --out <dir> [--web-player <dir>] [--allow-partial]\n");
   process.exit(2);
 }

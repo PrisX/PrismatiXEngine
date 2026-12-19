@@ -208,6 +208,12 @@ jobs:
           notary-key-p8-base64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
           notary-key-id: ${{ vars.APPLE_NOTARY_KEY_ID }}
           notary-issuer-id: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
+      # The QA Player (PrismatiXPlayerQA) of this build, to unpack beside the
+      # runtime's Player: extension and game authors play their journeys
+      # with it (`prismatix test`) without building the engine.
+      - name: Archive the QA Player
+        shell: bash
+        run: node scripts/assemble-release.mjs archive-qa-player --build out/release/build --out out/release/runtime-archive --platform ${{ matrix.platform }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: runtime-${{ matrix.platform }}
@@ -267,13 +273,8 @@ jobs:
         with:
           name: web-player
           path: out/web-player
-      # The official extension packs (extensions/official), packed and
-      # validated with this checkout's CLI, ship beside the engine so an
-      # installer (the Studio's bundle-engine.mjs --official) can bundle them.
-      - name: Pack the official extension packs
-        run: node scripts/official-extensions.mjs --output out/official
       - name: Pack the native packages, @prisx/prismatix-web-player, @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime and @prisx/prismatix-cli
-        run: node scripts/assemble-release.mjs assemble --runtimes out/runtime-archives --web-player out/web-player --official out/official --out out/release
+        run: node scripts/assemble-release.mjs assemble --runtimes out/runtime-archives --web-player out/web-player --out out/release
       - name: List the published tarball contents
         run: |
           for tarball in out/release/npm/*.tgz; do
@@ -389,11 +390,11 @@ jobs:
           if [[ "$PRERELEASE" == "true" ]]; then kind=(--prerelease --latest=false); fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber \
-              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/official/*.pxext out/release/SHA256SUMS
+              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/SHA256SUMS
           else
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${kind[@]}" \
               --title "PrismatiX $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
-              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/official/*.pxext out/release/SHA256SUMS
+              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/SHA256SUMS
           fi
       # A pre-release goes no further: the npm-publish job does not run for it.
       - name: Publish the pre-release on GitHub (nothing goes to npm)

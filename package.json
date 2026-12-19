@@ -7,7 +7,7 @@
     "contracts:generate": "node scripts/generate-contract-bundle.mjs",
     "contracts:check": "node scripts/generate-contract-bundle.mjs --check && node scripts/generate-stock-text.mjs --check",
     "samples:check": "node scripts/check-sample-provenance.mjs && node scripts/generate-splash-light.mjs --check",
-    "official:check": "node scripts/official-extensions.mjs",
+    "extensions:samples": "node scripts/sample-extensions.mjs",
     "runtime:build": "pnpm --dir runtime-sdk run build",
     "runtime:test": "pnpm --dir runtime-sdk run test",
     "cli:build": "pnpm --filter @prisx/prismatix-cli run build",
@@ -23,7 +23,7 @@
     "build:wasm-preview": "node scripts/build-wasm-preview.mjs",
     "test:phase1:mock": "pnpm run build && pnpm run phase1:acceptance:mock",
     "test:phase1": "pnpm run build && pnpm run phase1:acceptance",
-    "test": "pnpm run build && pnpm --filter @prisx/prismatix-authoring-sdk run test && pnpm run vscode:test && pnpm run runtime:test && pnpm run cli:test && pnpm run test:package && pnpm run phase1:acceptance:mock && pnpm run docs:test && pnpm run samples:check && pnpm run official:check && node scripts/verify-release-version.mjs",
+    "test": "pnpm run build && pnpm --filter @prisx/prismatix-authoring-sdk run test && pnpm run vscode:test && pnpm run runtime:test && pnpm run cli:test && pnpm run test:package && pnpm run phase1:acceptance:mock && pnpm run docs:test && pnpm run samples:check && pnpm run extensions:samples && node scripts/verify-release-version.mjs",
     "test:package": "node -e \"Promise.all([import('@prisx/prismatix-authoring-sdk'), import('@prisx/prismatix-authoring-sdk/jsx-runtime')]).then(([sdk, jsx]) => { if (typeof sdk.compileStory !== 'function' || typeof sdk.loadStorySourceFiles !== 'function' || typeof sdk.validateDocument !== 'function' || typeof sdk.compileJsxUi !== 'function' || typeof jsx.jsx !== 'function') process.exit(1); })\"",
     "check": "pnpm run test"
   },

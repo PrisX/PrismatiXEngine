@@ -348,7 +348,7 @@ psd: a layered character PSD becomes layered portraits: groups named *name are s
 shows at a time), the *face set holds the expressions, every outfit x face combination is a
 .pxportrait in Assets/Characters/<alias> (or --folder) with its layers as PNG, and the character
 file lists them (the PSD's visible options are the default). #name layers are left out. Running
-it again after the PSD changes rewrites what it wrote. See docs/official/psd-sprites.md.
+it again after the PSD changes rewrites what it wrote. See docs/psd-sprites.md.
 ```
 
 | Subcommand | What it does |

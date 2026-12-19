@@ -40,7 +40,13 @@ script but loads no native library: its services are missing there
 (`native.has()` is false, a request throws `PXJS7901` saying so) and
 `prismatix dev` warns `PXCLI1617`. `prismatix run` and a built game load it.
 ctest `PrismatiX.Player.ExtensionTemplates` creates all six in one game,
-validates and packs each and plays them in the QA Player.
+validates and packs each and plays them in the QA Player. A finished
+example is `extensions/samples/note/` of this repository: a command, a
+screen and a word in four languages, which `pnpm run extensions:samples`
+packs, installs into a new game, validates and (with `--player`) plays. The
+official packs (map select, TIPS, phone messages, Live2D) are ordinary
+extensions too, built against the released packages in
+[PrisX/prismatix-extensions](https://github.com/PrisX/prismatix-extensions).
 
 The engine's own commands and screens use the same calls an extension does:
 what the built-in Story commands can do, an extension can do through the

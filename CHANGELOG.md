@@ -517,21 +517,23 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   extension's Actions (TIPS), and under a story overlay (the phone) the Story
   runs on and a click no control takes advances it. The native Preview Host
   takes clicks as the request `pointerClick`.
-- Official extension packs (`prisx/<name>`, sources in
-  `extensions/official/`): Map select, a choice shown as places on a
-  picture map; TIPS and character profiles, a glossary and profile pages
-  the Story unlocks for the player, with notices, categories and unread
-  marks; Phone messages, a chat app whose messages are the Story's own
-  lines, with a typing indicator, timestamps and replies that set a
-  variable. All three (1.1.0) use the public API alone: their words are
-  manifest `strings` translated with `prismatix l10n`, they declare their
-  screen data (`uiData`) and `apiVersion`, TIPS adds its button to the
-  HUD's quick menu through a slot and counts with text templates, and the
-  phone's typing dots pulse by its own text tag. `scripts/official-extensions.mjs`
-  refuses a pack that imports anything but the public packages' entry
-  points or names a path outside itself, then packs, installs, validates
-  and plays each one copied out of the tree; Windows CI plays their
-  journeys in the QA Player on every push.
+- Official extension packs (`prisx/<name>`): Map select, a choice shown
+  as places on a picture map; TIPS and character profiles, a glossary and
+  profile pages the Story unlocks for the player; Phone messages, a chat app
+  whose messages are the Story's own lines; Live2D (Cubism). They are
+  ordinary extensions built against the released packages alone, in their
+  own repository, [PrisX/prismatix-extensions](https://github.com/PrisX/prismatix-extensions),
+  which packs them with an index for installers. This repository keeps a
+  small sample extension (`extensions/samples/note/`) and the PSD import
+  sample: `scripts/sample-extensions.mjs` refuses a sample that imports
+  anything but the public packages' entry points or names a path outside
+  itself, then packs, installs, validates and plays each one copied out of
+  the tree; Windows CI plays their journeys in the QA Player on every push.
+- The QA Player (`PrismatiXPlayerQA`, the Player with the test interface
+  `prismatix test` drives) ships with each release as
+  `prismatix-qa-player-<version>-<platform>.tar.gz`, to unpack beside the
+  runtime's Player, so an extension or game author can play journeys
+  without building the engine.
 - `prismatix import psd <file.psd> --character <alias>`: an artist's
   layered PSD becomes the character's layered portraits (sets named
   `*name`, the `*face` set as expressions with blink and mouth frames,

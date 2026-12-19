@@ -1,0 +1,6 @@
+; Note sample: [note.show] puts a note over the game; the player closes it.
+*開始
+桌上留著一張便條。
+[note.show text="放學後在屋頂等你。"]
+是誰寫的呢？
+[end]

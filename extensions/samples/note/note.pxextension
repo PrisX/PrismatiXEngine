@@ -1,0 +1,48 @@
+{
+  "format": "PrismatiXExtension",
+  "schemaRevision": 1,
+  "language": "typescript",
+  "id": "note",
+  "version": "1.0.0",
+  "requiredEngineVersion": ">=0.1.0 <0.2.0",
+  "apiVersion": "0.1",
+  "entry": "main.ts",
+  "capabilities": ["runtime", "ui"],
+  "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
+  "commands": [
+    {
+      "id": "note.show",
+      "displayName": "Show a note",
+      "description": "Shows a note over the game until the player closes it.",
+      "labels": {"zh-TW": "顯示便條", "zh-CN": "显示便条", "ja": "メモを表示", "en": "Show a note"},
+      "descriptions": {
+        "zh-TW": "在遊戲畫面上顯示一張便條，玩家關閉後消失。",
+        "zh-CN": "在游戏画面上显示一张便条，玩家关闭后消失。",
+        "ja": "プレイヤーが閉じるまで、ゲーム画面にメモを表示します。",
+        "en": "Shows a note over the game until the player closes it."
+      },
+      "category": "Note",
+      "await": false,
+      "rollback": "transient",
+      "preview": "run",
+      "capabilities": ["runtime", "ui"],
+      "parameters": [
+        {
+          "name": "text", "type": "string", "required": true,
+          "displayName": "Text", "description": "What the note says.",
+          "labels": {"zh-TW": "內容", "zh-CN": "内容", "ja": "内容", "en": "Text"},
+          "descriptions": {"zh-TW": "便條上的文字。", "zh-CN": "便条上的文字。", "ja": "メモの文字。", "en": "What the note says."}
+        }
+      ]
+    }
+  ],
+  "actions": [],
+  "ui": {"routes": {"note": "ui/Note.tsx"}},
+  "strings": {
+    "ext.note.close": {"zh-TW": "關閉", "zh-CN": "关闭", "ja": "閉じる", "en": "Close"}
+  },
+  "uiData": {
+    "ext.note.text": {"type": "string", "description": "The note's text"},
+    "ext.note.closeText": {"type": "string", "description": "The close button's word in the player's language"}
+  }
+}

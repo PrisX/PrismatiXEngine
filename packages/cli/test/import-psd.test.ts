@@ -8,7 +8,7 @@ import test from "node:test";
 import {validateDocument} from "@prisx/prismatix-authoring-sdk";
 
 const cli = resolve("dist/src/cli.js");
-const sample = resolve("../../extensions/official/psd-sprites/sample/Art/yuki.psd");
+const sample = resolve("../../extensions/samples/psd-sprites/sample/Art/yuki.psd");
 
 function run(args: readonly string[], cwd: string) {
   return spawnSync(process.execPath, [cli, ...args], {cwd, encoding: "utf8"});
