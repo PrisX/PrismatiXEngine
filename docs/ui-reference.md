@@ -1435,7 +1435,12 @@ cbuffer PrismatiXEffectContext : register(b0, space3) {
 };
 Texture2D stageTexture : register(t0, space2);
 SamplerState stageSampler : register(s0, space2);
+struct Input { float4 color : COLOR0; float2 uv : TEXCOORD0; };
+float4 main(Input input) : SV_Target { /* ... */ }
 ```
+
+`input.uv` is the position on the source (0 to 1) and `input.color` the
+draw's tint; a shader may ignore either. The entry point is `main`.
 
 Stage and node effects bind their source at `t0`/`s0`. Transition effects bind
 the immutable outgoing frame at `t0`/`s0` and incoming frame at `t1`/`s1`.

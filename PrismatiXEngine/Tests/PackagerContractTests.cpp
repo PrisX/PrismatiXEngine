@@ -64,6 +64,7 @@
 #include "Tests/TestSupport/PackageNoticesChecks.h"
 #include "Tests/TestSupport/CanonicalUiFixture.h"
 #include "Tests/TestSupport/SyntheticImage.h"
+#include "Tests/TestSupport/DxilSignature.h"
 
 namespace {
 
@@ -2923,7 +2924,7 @@ int main() {
                                     progress + parameters[0].x, input.uv.x);
             float4 outgoing = outgoingTexture.Sample(outgoingSampler, input.uv);
             float4 incoming = incomingTexture.Sample(incomingSampler, input.uv);
-            return lerp(incoming, outgoing, edge) * input.color;
+            return lerp(incoming, outgoing, edge);
           }
         )");
         auto effectRequest = FixtureRequest(effectRoot, effectOutput);
@@ -2935,11 +2936,8 @@ int main() {
             Input(effectRoot, "Effects/dream-tone.pxeffect"));
         effectRequest.inputs.push_back(
             Input(effectRoot, "Effects/dream-tone.frag.hlsl"));
-        for (const auto& path : {
-                 "Effects/node-tone.pxeffect",
-                 "Effects/node-tone.frag.hlsl",
-                 "Effects/screen-dream.pxeffect",
-                 "Effects/screen-dream.frag.hlsl"})
+        for (const auto& path : {"Effects/node-tone.pxeffect", "Effects/node-tone.frag.hlsl",
+                                 "Effects/screen-dream.pxeffect", "Effects/screen-dream.frag.hlsl"})
             effectRequest.inputs.push_back(Input(effectRoot, path));
 
         const auto result = px::sdk::RunPackager(effectRequest);
@@ -3012,6 +3010,9 @@ int main() {
                          "all release shader formats are packaged on DXC-capable hosts");
         suite.Expect(!archive.Contains("Effects/dream-tone.frag.hlsl"),
                      "Player package does not contain injectable shader source");
+        if (expectDxil)  // Direct3D 12 links inputs by register: uv-only shaders keep the colour.
+            suite.Expect(px::test::DxilInputCount(archive.Read("Shaders/screen-dream/fragment.dxil")) == 2,
+                         "a transition that ignores the vertex colour keeps it in its DXIL inputs");
 #ifdef _WIN32
         // Effects are compiled here; the Player only loads the artifacts.
         suite.Expect(!std::filesystem::exists(effectOutput / "SDL3_shadercross.dll") &&

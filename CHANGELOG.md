@@ -84,6 +84,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Stage, transitions and motion
 
+- A custom effect that reads `input.uv` but not `input.color` drew one
+  colour over the whole screen on Direct3D 12 (Windows): the Packager
+  dropped the unused colour input, so the texture coordinate arrived in the
+  colour's place. The colour input now always keeps its place in DXIL;
+  Vulkan, Metal and the Web were not affected. Found by playing an
+  extension's transition in a real run.
 - Transitions on `[transition]`, `[bg]`, `[show]`, `[hide]` and `[face]`:
   `dissolve`, `fade` through a colour, `slide-*`, `push-*`, `wipe-*`, `wipe`
   through a rule image (seven CC0 rules included), `pixellate`, `none`, and

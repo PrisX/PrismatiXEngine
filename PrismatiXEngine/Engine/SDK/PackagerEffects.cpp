@@ -91,6 +91,35 @@ std::optional<std::filesystem::path> ExternalDxc(const bool search) {
     return std::nullopt;
 }
 
+// SDL's renderer hands a fragment shader the vertex colour at TEXCOORD0 and
+// the texture coordinate at TEXCOORD1. A shader that reads the coordinate
+// but not the colour loses the colour input on its way through SPIR-V, and
+// Direct3D 12 then links the coordinate to the colour's register: the effect
+// sees one texel everywhere (Vulkan and Metal match by location and are
+// unaffected). Declaring the colour again keeps the registers in step.
+std::string KeepVertexColorInput(std::string hlsl) {
+    const auto start = hlsl.find("struct SPIRV_Cross_Input");
+    if (start == std::string::npos) return hlsl;
+    const auto open = hlsl.find('{', start);
+    const auto close = open == std::string::npos ? open : hlsl.find("};", open);
+    if (close == std::string::npos) return hlsl;
+    if (std::string_view(hlsl).substr(open, close - open).find(": TEXCOORD0;") != std::string_view::npos) return hlsl;
+    hlsl.insert(open + 1, "\n    float4 prismatix_vertex_color : TEXCOORD0;");
+    return hlsl;
+}
+
+// SPIR-V to HLSL (SPIRV-Cross) with the vertex colour input kept.
+std::optional<std::string> DxilReadyHlsl(const SDL_ShaderCross_SPIRV_Info& spirvInfo, std::string& failure) {
+    void* translated = SDL_ShaderCross_TranspileHLSLFromSPIRV(&spirvInfo);
+    if (!translated) {
+        failure = std::string("SPIR-V to HLSL failed: ") + SDL_GetError();
+        return std::nullopt;
+    }
+    std::string hlsl(static_cast<const char*>(translated));
+    SDL_free(translated);
+    return KeepVertexColorInput(std::move(hlsl));
+}
+
 // Compiles a fragment shader's SPIR-V to DXIL the way SDL_shadercross does
 // with its linked DXC (HLSL shader model 6.0 from SPIRV-Cross, then
 // `dxc -T ps_6_0 -E main`), with an external dxc. Rejects unsigned DXIL:
@@ -98,13 +127,9 @@ std::optional<std::filesystem::path> ExternalDxc(const bool search) {
 std::optional<Bytes> CompileDxilWithExternalDxc(const std::filesystem::path& dxc,
                                                 const SDL_ShaderCross_SPIRV_Info& spirvInfo,
                                                 std::string& failure) {
-    void* translated = SDL_ShaderCross_TranspileHLSLFromSPIRV(&spirvInfo);
-    if (!translated) {
-        failure = std::string("SPIR-V to HLSL failed: ") + SDL_GetError();
-        return std::nullopt;
-    }
-    const std::string hlsl(static_cast<const char*>(translated));
-    SDL_free(translated);
+    const auto ready = DxilReadyHlsl(spirvInfo, failure);
+    if (!ready) return std::nullopt;
+    const std::string& hlsl = *ready;
     static std::atomic<unsigned> sequence{0};
     std::error_code error;
     const auto scratch = std::filesystem::temp_directory_path(error) /
@@ -448,12 +473,26 @@ CompiledEffects CompileCustomEffects(const std::vector<ArchiveEntry>& entries,
             appendArtifact("dxil", "dxil", dxil->data(), dxil->size());
         } else if (compileDxil) {
 #if PRISMATIX_PACKAGER_LINKED_DXC
+            // SPIR-V to HLSL here, then HLSL to DXIL without a second
+            // round trip, which would drop the colour input again.
             std::size_t dxilSize = 0;
-            void* dxil = SDL_ShaderCross_CompileDXILFromSPIRV(&spirvInfo, &dxilSize);
+            std::string failure;
+            void* dxil = nullptr;
+            if (const auto ready = DxilReadyHlsl(spirvInfo, failure)) {
+                SDL_ShaderCross_HLSL_Info dxilInfo{};
+                dxilInfo.source = ready->c_str();
+                dxilInfo.entrypoint = "main";
+                dxilInfo.shader_stage = SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT;
+                dxilInfo.props = SDL_CreateProperties();
+                SDL_SetBooleanProperty(dxilInfo.props, SDL_SHADERCROSS_PROP_HLSL_SKIP_SPIRV_ROUNDTRIP_BOOLEAN, true);
+                dxil = SDL_ShaderCross_CompileDXILFromHLSL(&dxilInfo, &dxilSize);
+                SDL_DestroyProperties(dxilInfo.props);
+                if (!dxil) failure = SDL_GetError();
+            }
             if (!dxil || dxilSize == 0 || dxilSize > 4 * 1024 * 1024) {
                 AddDiagnostic(result.diagnostics, "PXPKG1510",
                               "Custom effect did not compile to the release DXIL format: " +
-                                  shaderPath + " (" + SDL_GetError() + ")");
+                                  shaderPath + " (" + failure + ")");
                 if (dxil) SDL_free(dxil);
                 SDL_free(msl);
                 SDL_free(spirv);
