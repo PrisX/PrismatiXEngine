@@ -2,6 +2,7 @@
 #include "Engine/Graphics/Renderer2D.h"
 #include "Engine/Graphics/SurfaceTexture.h"
 #include "Engine/IO/VFS.h"
+#include "Engine/Script/ScriptRenderTree.h"
 #include "Engine/VN/Runtime/Stage.h"
 #include "Engine/UI/Theme.h"
 #include "Engine/UI/Widgets.h"
@@ -87,6 +88,36 @@ void ExpectSameParticles(px::test::Suite& suite,
 
 int main() {
     px::test::Suite suite("StageGraphParticleIntegration");
+
+    suite.Run("ScriptDrawingInsideTheStageFollowsTheCamera", [&] {
+        // Extensions' "stage-back" and "stage-front" drawing: over the
+        // background, then over the characters, in Stage coordinates moved by
+        // the camera; afterwards the screen's coordinates again.
+        Fixture fixture;
+        fixture.renderer.SetLogicalSize(1280, 720);
+        std::vector<std::pair<bool, px::Vec2>> drawn;
+        fixture.stage.SetScriptDraw([&](const bool front) {
+            drawn.push_back({front, fixture.renderer.TransformPoint({0.0f, 0.0f})});
+        });
+        fixture.stage.Render();
+        suite.Expect(drawn.size() == 2 && !drawn[0].first && drawn[1].first &&
+                         drawn[1].second.x == 0.0f && drawn[1].second.y == 0.0f,
+                     "back then front, at rest where the screen is", std::to_string(drawn.size()));
+        drawn.clear();
+        suite.Require(fixture.stage.SetCamera(0.0f, 0.0f, 2.0f), "the camera zooms");
+        fixture.stage.Render();
+        suite.Expect(drawn.size() == 2 && drawn[0].second.x == -640.0f && drawn[0].second.y == -360.0f &&
+                         drawn[1].second.x == -640.0f && drawn[1].second.y == -360.0f,
+                     "zoomed twice about the centre, both",
+                     drawn.empty() ? std::string{} : std::to_string(drawn[0].second.x));
+        const auto after = fixture.renderer.TransformPoint({0.0f, 0.0f});
+        suite.Expect(after.x == 0.0f && after.y == 0.0f, "the screen's coordinates after the Stage", "");
+        for (const auto* name : {"stage-back", "stage-front"}) {
+            const auto phase = px::script::ParseRenderPhase(name);
+            suite.Expect(phase && px::script::RenderPhaseName(*phase) == name, "a render node or mesh names the phase",
+                         name);
+        }
+    });
 
     suite.Run("ClearCharactersPreservesOtherStageContent", [&] {
         Fixture fixture;

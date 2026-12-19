@@ -21,6 +21,10 @@ enum class RenderPhase : std::uint8_t {
     AfterStage,
     BeforeUI,
     AfterUI,
+    // Inside the Stage, in its coordinates, moved by [camera] and [shake]
+    // and under its effects: over the background, or over the characters.
+    StageBack,
+    StageFront,
 };
 
 [[nodiscard]] std::optional<RenderPhase> ParseRenderPhase(

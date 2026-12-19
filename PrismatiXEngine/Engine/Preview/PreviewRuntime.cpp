@@ -181,6 +181,15 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
         return m_scripts && m_scripts->AdvanceDialogueWait(dialogue);
     });
     script::BindTimelineMarkerEvents(session.Timeline(), [this] { return m_scripts.get(); });
+    // Extensions' line filters, as in the Player.
+    session.VM().SetLineFilter([this](const vn::LineFilterInput& line) {
+        return m_scripts ? m_scripts->FilterLine(line) : std::string(line.text);
+    });
+    // Extensions' drawing inside the Stage, as in the Player.
+    session.Stage().SetScriptDraw([this](const bool front) {
+        if (m_scripts)
+            m_scripts->RenderRetained(front ? script::RenderPhase::StageFront : script::RenderPhase::StageBack);
+    });
     if (Status registered = m_options.actions->RegisterProvider(m_scripts->CreateActionProvider());
         !registered) {
         m_scripts.reset();
@@ -225,6 +234,10 @@ void PreviewRuntime::Stop() {
     if (m_scripts && m_options.screenActions && m_options.screenActions != m_options.actions)
         (void)m_options.screenActions->UnregisterProvider("script");
     m_storyOverlays.clear();
+    if (m_session) {
+        m_session->Stage().SetScriptDraw({});
+        m_session->VM().SetLineFilter({});
+    }
     m_scripts.reset();
     m_preview.reset();
     m_session = nullptr;

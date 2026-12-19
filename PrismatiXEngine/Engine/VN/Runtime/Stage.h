@@ -425,6 +425,10 @@ public:
     // while a paused Preview does not tick the Stage.
     void SettleTransitions();
     void Render();
+    // Drawn inside Render, under the camera, [shake] and the Stage's
+    // effects: with false over the background, with true over the
+    // characters (extensions' "stage-back" and "stage-front" drawing).
+    void SetScriptDraw(std::function<void(bool front)> draw) { m_scriptDraw = std::move(draw); }
 
     struct SavedActor {
         std::string name;
@@ -880,6 +884,7 @@ private:
     bool m_bgInstant = false;
     bool m_fastForward = false;
 
+    std::function<void(bool front)> m_scriptDraw;
     std::string m_bgPath;
     std::string m_prevBgPath;
     float m_bgFade = 1.0f;

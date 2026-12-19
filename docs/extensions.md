@@ -27,6 +27,7 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | Rewrite every line before it is shown and kept in the backlog | `ctx.session.filterLines` ([below](#rewriting-lines)) | a fan translation, a glossary, a censor |
 | Bring a screen of my own | the manifest's `ui.routes`, `ctx.ui.showModal`, `ctx.ui.setData` | a map of places to visit ([UI reference](ui-reference.md)) |
 | Show something over the game at all times | `ctx.renderer.upsert` (retained render nodes), `ctx.ui.defineOverlay` | a stats panel on the HUD |
+| Draw inside the Stage, moved by `[camera]` and `[shake]` | `phase: "stage-back"` (over the background) or `"stage-front"` (over the characters) on a render node or raw mesh | falling petals between the background and the characters |
 | Lay out boxes without computing rectangles | `layoutRow`, `layoutColumn`, `layoutGrid`, `placeRect` | a grid of item icons |
 | Keep data in saves, rolled back with the game | `ctx.state.define` | places visited this route |
 | Read a data file the author fills in, and let tools create it | `ctx.assets.readText` and the manifest's `data` (schema and default) | the phone's contacts |
@@ -162,5 +163,4 @@ does not reach; each is planned to get a public equivalent:
   rewrites lines;
 - reach the network on macOS, Linux, Android and iOS (Windows and the Web
   have [`ctx.net.fetch`](#the-network));
-- draw meshes inside the Stage, where `[camera]` and `[shake]` move them,
-  and add controls to the stock HUD.
+- add controls to the stock HUD.

@@ -337,6 +337,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- Drawing inside the Stage: render nodes and raw meshes with `phase:
+  "stage-back"` (over the background) or `"stage-front"` (over the
+  characters) are drawn in Stage coordinates, moved by `[camera]` and
+  `[shake]` and under the Stage's effects, in the Player and the previews.
 - Line filters: `ctx.session.filterLines((line) => text)` (raw
   `Engine.FilterLines`) rewrites every Story line before the message shows
   it and the backlog keeps it, with its text tags kept (the backlog shows

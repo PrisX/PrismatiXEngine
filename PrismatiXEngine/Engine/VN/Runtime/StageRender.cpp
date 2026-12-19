@@ -39,6 +39,7 @@ void Stage::Render() {
                             m_bgAction.Active() ? &m_bgAction.pose : nullptr);
         if (settling) m_renderer.PopTransform();
     }
+    if (m_scriptDraw) m_scriptDraw(false);
 
     enum class DrawableKind : std::uint8_t { Layer, Actor, Particle };
     struct Drawable {
@@ -486,6 +487,7 @@ void Stage::Render() {
             {0.0f, 0.0f, static_cast<float>(logicalW),
              static_cast<float>(logicalH)});
     }
+    if (m_scriptDraw) m_scriptDraw(true);
     m_renderer.PopTransform();
     // Camera and shake belong to the Stage layer. Dialogue/UI is rendered by
     // the host after this call and must remain stable.

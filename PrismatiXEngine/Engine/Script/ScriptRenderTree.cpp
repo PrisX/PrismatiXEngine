@@ -106,6 +106,8 @@ std::optional<RenderPhase> ParseRenderPhase(const std::string_view value) {
     if (value == "after-stage") return RenderPhase::AfterStage;
     if (value == "before-ui") return RenderPhase::BeforeUI;
     if (value == "after-ui") return RenderPhase::AfterUI;
+    if (value == "stage-back") return RenderPhase::StageBack;
+    if (value == "stage-front") return RenderPhase::StageFront;
     return std::nullopt;
 }
 
@@ -115,6 +117,8 @@ std::string_view RenderPhaseName(const RenderPhase value) {
         case RenderPhase::AfterStage: return "after-stage";
         case RenderPhase::BeforeUI: return "before-ui";
         case RenderPhase::AfterUI: return "after-ui";
+        case RenderPhase::StageBack: return "stage-back";
+        case RenderPhase::StageFront: return "stage-front";
     }
     return "after-stage";
 }

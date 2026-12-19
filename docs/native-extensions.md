@@ -73,7 +73,7 @@ toward the 16 MiB. Options:
 
 | Option | |
 |---|---|
-| `phase` | `before-stage`, `after-stage` (default), `before-ui`, `after-ui` |
+| `phase` | `before-stage`, `after-stage` (default), `before-ui`, `after-ui`; inside the Stage `stage-back` (over the background) and `stage-front` (over the characters), moved by `[camera]` and `[shake]` and under the Stage's effects (`@experimental`) |
 | `order` | lower draws first in its phase or target |
 | `visible`, `route` | as retained render nodes |
 | `texture` | `{kind: "asset", path}`, `{kind: "texture", id}`, `{kind: "target", id}`; null: vertex colors only |

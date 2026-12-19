@@ -819,6 +819,11 @@ bool PlayerApp::StartScriptHost() {
         return m_scriptHost && m_scriptHost->AdvanceDialogueWait(dialogue);
     });
     script::BindTimelineMarkerEvents(m_session->Timeline(), [this] { return m_scriptHost.get(); });
+    // Extensions' drawing inside the Stage ("stage-back", "stage-front").
+    m_session->Stage().SetScriptDraw([this](const bool front) {
+        if (m_scriptHost)
+            m_scriptHost->RenderRetained(front ? script::RenderPhase::StageFront : script::RenderPhase::StageBack);
+    });
     // Extensions' line filters, before the message and the backlog.
     m_session->VM().SetLineFilter([this](const vn::LineFilterInput& line) {
         return m_scriptHost ? m_scriptHost->FilterLine(line) : std::string(line.text);

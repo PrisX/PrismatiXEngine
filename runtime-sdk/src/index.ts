@@ -578,8 +578,14 @@ export interface InputEvent {
   readonly action: string;
 }
 
+/**
+ * When a node or mesh is drawn. `stage-back` (over the background) and
+ * `stage-front` (over the characters) are inside the Stage: in its
+ * coordinates, moved by `[camera]` and `[shake]`, under its effects
+ * (`@experimental`). The others are outside it, in screen coordinates.
+ */
 export type RenderPhase =
-  | "before-stage" | "after-stage" | "before-ui" | "after-ui";
+  | "before-stage" | "after-stage" | "before-ui" | "after-ui" | "stage-back" | "stage-front";
 
 export interface RenderTransform {
   readonly translateX?: number;
