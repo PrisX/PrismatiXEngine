@@ -4,6 +4,8 @@ import type {AuthoringDiagnostic, ExtensionAction, ExtensionManifest,
 import {nativeUiValueType} from "./ui-value.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
 import {validateSemantics} from "./semantic.js";
+import {playerActionNamespaces, playerActions} from "./player-actions.js";
+import {closestName} from "./player-ui-contract.js";
 
 type ObjectValue = Record<string, unknown>;
 
@@ -57,9 +59,16 @@ export function validateHostActionContract(value: HostActionContract,
     capabilities: []}, path);
 }
 
+/** The UI runtime's own Actions besides the Player's (Engine/UI/Actions/BuiltInActionProvider.cpp). */
+const uiRuntimeActions: readonly string[] = ["animation.trigger", "animation.bool", "animation.number",
+  "animation.travel", "visualState.set"];
+
 /** Checks declared Action invocations before a costly artifact or Player build.
- * Unknown IDs remain legal because Player/host code can register additional
- * project-specific Actions. */
+ * An Action is the Player's, the UI runtime's, one an extension declares
+ * (an extension can define no other) or one the project declares for its
+ * host (settings authoring.actionContract); any other name does nothing
+ * when pressed and is PXBUILD1079 with the nearest known name. A name in a
+ * Player namespace is PXSDKUI1026 instead. */
 export function validateUiActionUsage(document: unknown,
   extensions: readonly ExtensionManifest[], path: string,
   source?: string, hostActions: readonly ExtensionAction[] = []): readonly AuthoringDiagnostic[] {
@@ -95,12 +104,28 @@ export function validateUiActionUsage(document: unknown,
     return false;
   };
 
+  const known = [...Object.keys(playerActions), ...uiRuntimeActions, ...declarations.keys()];
   const check = (id: unknown, authored: unknown, location: string,
     pointer: string, idPointer: string,
-    dynamic = new Set<string>(), itemTemplate = false): void => {
+    dynamic = new Set<string>(), itemTemplate = false, element?: string): void => {
     if (typeof id !== "string") return;
     const action = declarations.get(id);
-    if (action === undefined) return;
+    if (action === undefined) {
+      const namespace = id.slice(0, Math.max(0, id.indexOf(".")));
+      if (id === "" || id in playerActions || uiRuntimeActions.includes(id) ||
+          playerActionNamespaces.has(namespace) || /[{}$]/u.test(id)) return;
+      const nearest = closestName(id, known, Math.max(3, Math.floor(id.length / 2)));
+      const own = [...declarations.keys()];
+      report("PXBUILD1079", `${element === undefined ? "A control" : `"${element}"`} runs the action ${id}, ` +
+        "which neither the Player nor an extension nor the project has" +
+        (nearest === undefined ? "" : `; did you mean ${nearest}?`),
+      `${location}: ${id}`, idPointer, pointer);
+      const last = diagnostics.at(-1)!;
+      diagnostics[diagnostics.length - 1] = {...last, hint: nearest !== undefined ? `Use ${nearest}` :
+        own.length > 0 ? `Actions the extensions and the project declare: ${own.slice(0, 12).join(", ")}` :
+          "Use a Player action (docs/ui-reference.md) or declare it in an extension's manifest"};
+      return;
+    }
     const arguments_ = object(authored) ?? {};
     const parameters = new Map(action.parameters.map((parameter) => [parameter.name, parameter]));
     for (const name of dynamic) if (!parameters.has(name))
@@ -154,7 +179,7 @@ export function validateUiActionUsage(document: unknown,
     if (onClick !== undefined)
       check(onClick.id, onClick.arguments, `nodes[${index}].onClick`,
         `/nodes/${index}/onClick`, `/nodes/${index}/onClick/id`,
-        new Set<string>(), inItemTemplate(node));
+        new Set<string>(), inItemTemplate(node), typeof node.name === "string" && node.name !== "" ? node.name : undefined);
     const signals = object(object(node.componentInstance)?.publicSignals) ?? {};
     for (const [signal, value] of Object.entries(signals)) {
       const binding = object(value);

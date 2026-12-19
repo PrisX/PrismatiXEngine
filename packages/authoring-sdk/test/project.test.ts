@@ -24,6 +24,13 @@ const project = {
   uiEntryPoints: {title: "Content/UI/Title.pxui"},
   assets: [],
 };
+// A project whose host declares these Actions (settings
+// authoring.actionContract), each taking a string `argument` and `label`:
+// a screen may run only an Action someone declares (PXBUILD1079).
+const withHostActions = (...ids: string[]) => ({...project, settings: {"authoring.actionContract": {
+  format: "PrismatiXActionContract", schemaRevision: 1, actions: ids.map((id) => ({id,
+    safety: {previewSafe: true, deterministic: true, seekSafe: true, rollbackSafe: true},
+    parameters: [{name: "argument", type: "string"}, {name: "label", type: "string"}]}))}}});
 const storyIndex = {
   format: "PrismatiXStoryIndex",
   schemaRevision: 1,
@@ -553,7 +560,7 @@ test("compileProject collects UI runtime texture dependencies", () => {
     }],
   };
   const result = compileProject({
-    project,
+    project: withHostActions("jukebox.play"),
     documents: {
       "Story/story.pxindex": storyIndex,
       "Content/game.pxgame": game,
@@ -621,7 +628,7 @@ test("missing UI dependencies point to their authored values only for matching s
       argument: "Assets/Audio/missing.ogg"}},
   }]};
   const source = JSON.stringify(authored, null, 2);
-  const compile = (text: string) => compileProject({project,
+  const compile = (text: string) => compileProject({project: withHostActions("jukebox.play"),
     documents: {"Story/story.pxindex": storyIndex,
       "Content/game.pxgame": game, "Content/UI/Title.pxui": authored},
     documentSources: {"Content/UI/Title.pxui": text},
@@ -1010,7 +1017,7 @@ test("compileProject validates portraits referenced outside Story and collects e
     onClick: {id: "show.portrait", arguments: {argument: descriptorPath}}}]};
   const compile = (text: string | undefined,
     resourceExists?: (path: string) => boolean) => compileProject({
-    project,
+    project: withHostActions("show.portrait"),
     documents: {"Story/story.pxindex": storyIndex,
       "Content/game.pxgame": game, "Content/UI/Title.pxui": withPortraitUi},
     sourceFiles: {"Story/zh-TW/scene01.pxstory": "Opening.\n[end]\n"},

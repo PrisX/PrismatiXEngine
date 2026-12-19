@@ -25,7 +25,7 @@ import {
 } from "./common.js";
 import {
   canonicalUiPath, collapseRepeatedWarnings, evaluateJsxUiJobs, finishJsxUiDocument, isJsxUiPath,
-  JsxAuthoringFailure, type JsxUiDocument, type JsxUiJob, prepareJsxUiDocument, withJsxNodeSpans, withUiNodeNames,
+  JsxAuthoringFailure, type JsxUiDocument, type JsxUiJob, prepareJsxUiDocument, withJsxNodeSpans, withUiElements, withUiNodeNames,
 } from "./jsx.js";
 import {scaleUiDocument} from "./scale-ui.js";
 
@@ -748,7 +748,7 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
   const ownStrings = extensionStrings(loaded.project, loaded.documents);
   const baked = compiled.artifact === undefined ? compiled
     : {...compiled, artifact: withExtensionStrings(compiled.artifact, ownStrings)};
-  const named = withUiNodeNames(authored, loaded.documents, loaded.uiNodeSpans);
+  const named = withUiElements(withUiNodeNames(authored, loaded.documents, loaded.uiNodeSpans), loaded.documents);
   const result = {...baked, diagnostics: collapseRepeatedWarnings(
     loaded.uiNodeSpans.size === 0 ? named : withJsxNodeSpans(named,
       loaded.uiNodeSpans, loaded.root, loaded.textSnapshots))};

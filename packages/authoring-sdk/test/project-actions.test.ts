@@ -26,11 +26,23 @@ test("extension Action validation accepts typed UI arguments and dynamic signal 
       ...action({mode: "once"}), argumentBindings: {media: "resource"},
     }}}},
     {onClick: action({media: {type: "resource", value: "22222222-2222-4222-8222-222222222222"}})},
-    {onClick: {id: "player.dynamic", arguments: {anything: true}}},
+    // A Player action's arguments are the Player's to check (PXSDKUI1025).
+    {onClick: {id: "screen.open", arguments: {anything: true}}},
   ], behaviorGraph: {nodes: [{id: "graph-action", kind: "action",
     properties: {action: "jukebox.play"}, arguments: {mode: "loop"}}],
     links: [{toNodeId: "graph-action", toPin: "arg:media"}]}};
   assert.deepEqual(validateUiActionUsage(document, [extension], "Content/UI/Title.pxui"), []);
+});
+
+test("an action nothing declares is PXBUILD1079 with the nearest known name", () => {
+  const document = {nodes: [{name: "Play", onClick: {id: "jukebox.pley"}}, {onClick: {id: "nosuch.act"}},
+    {onClick: {id: "set.bgm.vaule"}}, {onClick: {id: "animation.trigger", arguments: {trigger: "go"}}}]};
+  const found = validateUiActionUsage(document, [extension], "Content/UI/Title.pxui");
+  assert.deepEqual(found.map((item) => [item.code, item.details]), [
+    ["PXBUILD1079", "nodes[0].onClick: jukebox.pley"], ["PXBUILD1079", "nodes[1].onClick: nosuch.act"]],
+    "a Player-namespace typo is PXSDKUI1026's; the UI runtime's own actions are known");
+  assert.match(found[0]!.message, /"Play" runs the action jukebox\.pley.*did you mean jukebox\.play\?/u);
+  assert.equal(found[0]!.hint, "Use jukebox.play");
 });
 
 test("extension Action validation reports every invalid static argument before Player", () => {

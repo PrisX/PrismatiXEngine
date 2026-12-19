@@ -254,6 +254,29 @@ export function withUiNodeNames(diagnostics: readonly AuthoringDiagnostic[],
   });
 }
 
+/**
+ * The element a UI problem is about, as `element: {id, name?}`: a node its
+ * details name by index (`nodes[3]`, `/nodes/3`) or by id, on a screen or
+ * component document, whether written in TSX or made in the Studio.
+ */
+export function withUiElements(diagnostics: readonly AuthoringDiagnostic[],
+  documents: Readonly<Record<string, unknown>>): AuthoringDiagnostic[] {
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
+  return diagnostics.map((item) => {
+    if (item.element !== undefined || item.path === undefined || !/\.pxui(?:component)?$/u.test(item.path)) return item;
+    const nodes = (documents[item.path] as {nodes?: unknown} | undefined)?.nodes;
+    if (!Array.isArray(nodes)) return item;
+    const origin = [item.details, item.hint].find((value) => value !== undefined && /nodes\[\d+\]|\/nodes\/\d+/u.test(value));
+    const index = /nodes\[(\d+)\]|\/nodes\/(\d+)/u.exec(origin ?? "");
+    const id = uuid.exec(item.details ?? "")?.[0];
+    const node = (index !== null ? nodes[Number(index[1] ?? index[2])]
+      : id !== undefined ? nodes.find((candidate) => (candidate as {id?: unknown} | null)?.id === id) : undefined) as
+      {id?: unknown; name?: unknown} | undefined;
+    if (typeof node?.id !== "string") return item;
+    return {...item, element: {id: node.id, ...(typeof node.name === "string" && node.name !== "" ? {name: node.name} : {})}};
+  });
+}
+
 export function isJsxUiPath(path: string): boolean {
   return /\.(?:jsx|tsx)$/iu.test(path);
 }

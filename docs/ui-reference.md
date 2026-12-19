@@ -37,8 +37,15 @@ import {actions} from "@prisx/prismatix-authoring-sdk";
 
 `validate` rejects an id in a Player namespace that the Player does not have
 (`PXSDKUI1026`, e.g. `set.bgm.vaule`) and an argument with the wrong name or
-type (`PXSDKUI1025` says what the action takes). `screen.open` opens any route
-declared in `uiEntryPoints`.
+type (`PXSDKUI1025` says what the action takes). An action no one has (not
+the Player's, not the UI runtime's `animation.*` and `visualState.set`, not
+one an extension's manifest or the project's `authoring.actionContract`
+declares), such as `nosuch.act`, is `PXBUILD1079`: the message names the
+element, a TSX screen's problem points at its line, and the nearest known
+name is suggested. A problem about a screen's element, whether the screen
+is TSX or a `.pxui` made in the Studio, carries `element: {id, name}` (the
+node id, and its name when it has one) in `validate --json`.
+`screen.open` opens any route declared in `uiEntryPoints`.
 
 Extension-declared Actions use the parameter names and types in their `.pxextension` manifest; give them their own namespace, because the Player's namespaces (`game.`, `set.`, `music.`, ...) are reserved. For a `resource` parameter, wrap a path so it reaches the Runtime as a ResourceRef, not an ordinary string:
 

@@ -305,6 +305,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1073: "Write wheelThreshold as a number from 0 to 100",
   PXBUILD1074: "Split the save migration into smaller steps",
   PXBUILD1075: "Rename the host action so it differs from the extension's",
+  PXBUILD1079: "Use an action the Player, an extension (its manifest's actions) or the project (authoring.actionContract) has",
   PXBUILD1080: "Point itemSource at a list in player.uiData",
   PXBUILD1081: "Give each item a key of its own",
   PXBUILD1082: "Give each item a placement with x, y, width and height",

@@ -149,6 +149,15 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- `validate` refuses a control whose action nothing has (`nosuch.act`):
+  `PXBUILD1079` names the element, points at its TSX line and suggests the
+  nearest known action (the Player's, the UI runtime's, the extensions' and
+  the project's `authoring.actionContract`). It was accepted and did nothing
+  when pressed.
+- A diagnostic about a screen's element carries `element: {id, name?}` (a
+  new optional field of `AuthoringDiagnostic` and of `validate --json`
+  lines), for TSX screens and screens made in the Studio alike.
+
 - `validate` checks where `story.start` and `replay.launch` buttons start the
   Story: a scene of the story index, `scene:label` for a label in it, or a
   label as written, on `onClick` and in behavior graphs. A target nothing has
