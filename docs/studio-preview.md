@@ -178,8 +178,11 @@ project's `Content/Localization/<locale>.json` strings when it has them (as
 `strings.<key>` UI data, the Story's text and `ui.<key>` replacing stock
 words), the engine's stock words in that language, and the locale's font
 chain. `strings` and `fonts` given in the field win. Without project strings
-for the tag, `PXWASM-LOCALE-002` (info) says so. The project's default locale
-is applied the same way when no `uiLocale` is sent.
+for the tag, `PXWASM-LOCALE-002` (info) says so. A UI string the language
+lacks or leaves empty shows in the project's source language
+(`defaultLocale`), as in the Player, never as an empty label;
+`PXWASM-LOCALE-003` (info) counts them. The project's default locale is
+applied the same way when no `uiLocale` is sent.
 
 **Sample data** (`Engine/Preview/UiSampleData.h`). Every section or field left
 out is a built-in sample in the UI language (English, Traditional or

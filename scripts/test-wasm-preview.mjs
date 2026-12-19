@@ -319,7 +319,30 @@ for (const state of ["input", "confirm", "auto", "skip", "hidden"]) {
   assert.equal(tick(story, 16), 1);
   assert.ok(module.HEAPU32[frame(story) >>> 2] > before, `${state} draws a frame`);
 }
+
+// A UI language that lacks some of the source language's strings: those
+// show in the source language (en), as in the Player, and the Preview says
+// how many; an empty translation is none, a Story line's key is left to the
+// line's own fallback.
+module.FS.writeFile("/project/Content/Localization/en.json", JSON.stringify({format: "PrismatiXLocale",
+  schemaRevision: 1, locale: "en", strings: {"menu.start": "Start", "menu.quit": "Quit", "menu.extra": "Extras",
+    "story-0001": "A line."}}));
+module.FS.writeFile("/project/Content/Localization/ja.json", JSON.stringify({format: "PrismatiXLocale",
+  schemaRevision: 1, locale: "ja", strings: {"menu.start": "はじめる", "menu.quit": ""}}));
+revision += 1;
+const japanese = run(() => applyStory(revision, {uiLocale: "ja"}));
+assert.equal(japanese.result, 1, JSON.stringify(japanese.events));
+assert.deepEqual(errorsIn(japanese.events), []);
+const fallback = japanese.events.flatMap((event) => event.diagnostics ?? [])
+  .find((diagnostic) => diagnostic.code === "PXWASM-LOCALE-003");
+assert.match(fallback?.message ?? "", /^2 UI string\(s\) have no ja text and show in en$/u,
+  `ja lacks menu.quit (empty) and menu.extra: ${JSON.stringify(japanese.events)}`);
+revision += 1;
+const english = run(() => applyStory(revision, {uiLocale: "en"}));
+assert.ok(!english.events.some((event) => event.diagnostics?.some((diagnostic) =>
+  diagnostic.code === "PXWASM-LOCALE-003")), "the source language falls back to nothing");
 destroy(story);
 
 console.log("PrismatiX WASM Preview protocol, Unicode parity, memory surface, staged (JSON and binary) Runtime IR, " +
-  "the project's extensions in its order, the Story debugger control and the HUD state screens passed");
+  "the project's extensions in its order, the Story debugger control, the HUD state screens and UI strings " +
+  "falling back to the source language passed");

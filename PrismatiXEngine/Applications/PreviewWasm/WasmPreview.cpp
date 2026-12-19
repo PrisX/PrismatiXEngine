@@ -442,6 +442,7 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
         }
     }
     const std::string locale = project.value("defaultLocale", std::string{});
+    m_sourceLocale = locale;
     if (!locale.empty()) {
         if (auto read = ReadProjectLocale(locale)) {
             presentation = std::move(*read);
@@ -514,10 +515,12 @@ void WasmPreview::ApplyRequestedUiLocale(const std::string& uiLocaleJson, const 
     const std::string locale = request.is_object() ? request.value("locale", std::string{}) : std::string{};
     if (locale.empty()) return;
     // Without a Story localization document: the project's own locale file
-    // for the tag when there is one, else the engine's stock text alone.
+    // for the tag when there is one; the source language fills the strings
+    // it lacks, the engine's stock text the rest.
     ProjectPresentation presentation;
-    if (auto project = ReadProjectLocale(locale)) {
-        presentation = std::move(*project);
+    const auto own = ReadProjectLocale(locale);
+    if (own) {
+        presentation = *own;
     } else if (!request.contains("strings")) {
         m_protocol.Emit(
             "diagnostics",
@@ -526,7 +529,7 @@ void WasmPreview::ApplyRequestedUiLocale(const std::string& uiLocaleJson, const 
                                 {"code", "PXWASM-LOCALE-002"},
                                 {"category", "Preview.Project"},
                                 {"message", "The project has no " + locale +
-                                                " strings: screens show the engine's own words in that language."},
+                                                " strings: screens show the source language's and the engine's own words in that language."},
                                 {"quickFix", "Add Content/Localization/" + locale +
                                                  ".json (prismatix locale add " + locale + ") to translate the game."},
                                 {"source", {{"documentId", documentId},
@@ -537,6 +540,29 @@ void WasmPreview::ApplyRequestedUiLocale(const std::string& uiLocaleJson, const 
     if (const auto strings = request.find("strings"); strings != request.end() && strings->is_object())
         for (auto item = strings->begin(); item != strings->end(); ++item)
             if (item.value().is_string()) presentation.strings[item.key()] = item.value().get<std::string>();
+    // As the Player: an empty translation is none, and a UI string the
+    // language lacks shows in the source language, never as an empty label
+    // (Story lines fall back per line in the VM).
+    std::erase_if(presentation.strings, [](const auto& entry) { return entry.second.empty(); });
+    std::size_t fallbacks = 0;
+    if (!m_sourceLocale.empty() && m_sourceLocale != locale)
+        if (const auto source = ReadProjectLocale(m_sourceLocale))
+            for (const auto& [key, text] : source->strings)
+                if (!text.empty() && !key.starts_with("story-") && presentation.strings.emplace(key, text).second)
+                    ++fallbacks;
+    if (fallbacks > 0)
+        m_protocol.Emit(
+            "diagnostics",
+            Json{{"diagnostics",
+                  Json::array({{{"severity", "info"},
+                                {"code", "PXWASM-LOCALE-003"},
+                                {"category", "Preview.Project"},
+                                {"message", std::to_string(fallbacks) + " UI string(s) have no " + locale +
+                                                " text and show in " + m_sourceLocale},
+                                {"quickFix", "Translate them in Content/Localization/" + locale + ".json."},
+                                {"source", {{"documentId", documentId},
+                                            {"path", "Content/Localization/" + locale + ".json"}}}}})}}
+                .dump());
     if (const auto fonts = request.find("fonts"); fonts != request.end() && fonts->is_array()) {
         presentation.fonts.clear();
         for (const auto& font : *fonts)

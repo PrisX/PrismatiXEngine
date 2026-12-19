@@ -101,7 +101,8 @@ private:
     // font chain and the characters' names.
     void ApplyUiLocale(const ProjectPresentation& presentation);
     // uiLocale of an apply: a tag, or {locale, strings?, fonts?}; strings and
-    // fonts left out come from the project's locale of that tag.
+    // fonts left out come from the project's locale of that tag, and a UI
+    // string that locale lacks (or leaves empty) from the source language.
     void ApplyRequestedUiLocale(const std::string& uiLocaleJson, const std::string& documentId);
     // One screen with sample data (uiScreen): title, hud, dialogue, choice,
     // nvl, the HUD states input, confirm, auto, skip and hidden, save, load,
@@ -256,6 +257,9 @@ private:
     // The UI strings published as strings.<key> (so a new locale empties
     // the keys it lacks).
     std::set<std::string> m_uiStringPaths;
+    // The project's source language (defaultLocale): UI strings another
+    // language lacks show in it, as in the Player.
+    std::string m_sourceLocale;
     // A one-screen preview's screen and sample data (uiScreen).
     std::string m_uiScreen;
     std::optional<px::preview::UiSampleData> m_sample;

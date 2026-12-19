@@ -657,6 +657,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   after the edit. ctest `PrismatiX.Preview.ScreenValuesWhilePlaying` plays
   lines, then previews a screen with the line's values, the sample's over
   them and conditions comparing both.
+- The WASM Preview's `uiLocale` shows a UI string the language lacks (or
+  leaves empty) in the project's source language, as the Player does, where
+  it showed an empty label; `PXWASM-LOCALE-003` (info) counts them.
 - QA journeys: `px.controls()` says which control has keyboard and gamepad
   focus (`focused`); the TIPS journey moves focus onto its quick-menu button
   with Tab and the d-pad and opens it with accept.
