@@ -337,6 +337,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- An extension's own transition effect and its `ctx.audio.playBytes` are
+  checked in a running game (`PrismatiX.Player.ExtensionEffectAudio`): the
+  Packager compiles the effect from the extension's `effects`, the Player
+  draws it where the screenshot expects it, and the generated WAV plays on
+  the voice bus.
 - Native code hands sound to the engine (ABI 1.2): `play_audio(host, bus,
   data, size, channels, sample_rate)` plays 16-bit PCM or a whole WAV, Ogg
   or FLAC file on the voice or sound-effect bus from the next frame, at

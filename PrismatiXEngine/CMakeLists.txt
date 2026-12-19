@@ -1326,6 +1326,16 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.SaveThumbnails PROPERTIES
             LABELS "native;e2e;player" TIMEOUT 300 PROCESSORS 2)
+        # An extension's transition effect drawn and its playBytes heard in
+        # a running game (scripts/test-extension-effect-audio.mjs).
+        add_test(NAME PrismatiX.Player.ExtensionEffectAudio
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-extension-effect-audio.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
+        set_tests_properties(PrismatiX.Player.ExtensionEffectAudio PROPERTIES
+            LABELS "native;e2e;player;gpu;extensions" TIMEOUT 300 PROCESSORS 2)
         # packages/cli's overlay tests with this build's Packager and Player:
         # a signed overlay built straight from an artifact against a packed
         # distribution in the platform's default layout, then a chained one.

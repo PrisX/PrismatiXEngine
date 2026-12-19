@@ -3139,10 +3139,17 @@ int main() {
         SDL_Surface* transitionPixels = SDL_RenderReadPixels(
             runtime.Renderer().Handle(), nullptr);
         const auto transitionHash = SurfaceHash(transitionPixels);
+        // Halfway the left is the incoming blue frame, the right the red.
+        std::array<Uint8, 4> left{}, right{}, ignored{};
+        const bool read = transitionPixels &&
+            SDL_ReadSurfacePixel(transitionPixels, 4, 90, &left[0], &left[1], &left[2], &ignored[0]) &&
+            SDL_ReadSurfacePixel(transitionPixels, 315, 90, &right[0], &right[1], &right[2], &ignored[0]);
         SDL_DestroySurface(transitionPixels);
-        suite.Expect(transitionHash != 0 &&
-                         runtime.Renderer().ScreenEffectPlaying(transitionHandle),
-                     "custom transition renders both controlled textures at runtime");
+        suite.Expect(transitionHash != 0 && runtime.Renderer().ScreenEffectPlaying(transitionHandle) && read &&
+                         left[2] > left[0] + 100 && right[0] > right[2] + 100,
+                     "custom transition renders both controlled textures at runtime, by position",
+                     std::to_string(left[0]) + "," + std::to_string(left[2]) + " / " + std::to_string(right[0]) +
+                         "," + std::to_string(right[2]));
         suite.Require(runtime.Renderer().LoadCustomEffects({}, runtime.VFS()) &&
                           !runtime.Renderer().HasCustomEffect("dream-tone") &&
                           !runtime.Renderer().HasScreenEffect("screen-dream"),
