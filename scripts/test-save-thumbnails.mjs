@@ -80,8 +80,21 @@ export default async function saveThumbnails(px) {
     await px.waitFor({frames: 2});
     if (await px.uiData("dialog.visible").catch(() => false) === true) await px.action("dialog.accept");
   };
-  const slot = async (number) => (await px.uiData("saveLoad.slots"))
-    .find((item) => item.argument === String(number));
+  // A save is written over the next frames, more of them on a slow software
+  // renderer: wait for what is checked, up to 15 s, instead of a frame count.
+  const eventually = async (describe, probe) => {
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const seen = await probe();
+      if (seen.ok) return seen.value;
+      if (Date.now() >= deadline) throw new Error(describe + " (last seen: " + JSON.stringify(seen.value) + ")");
+      await px.sleep(32);
+    }
+  };
+  const slot = (number, describe) => eventually(describe, async () => {
+    const value = (await px.uiData("saveLoad.slots")).find((item) => item.argument === String(number));
+    return {ok: value?.occupied === true && Boolean(value.image), value};
+  });
   const saveScreen = () => px.waitUntil((state) => !state.busy.pendingSaveScreen && state.ui.screen === "save",
     {timeoutMs: 10_000});
 
@@ -90,10 +103,12 @@ export default async function saveThumbnails(px) {
   const shots = process.env.PRISMATIX_SAVE_THUMBNAILS_SHOTS;
   const shot = async (name) => { if (shots) await px.screenshot(shots + "/" + name + ".png"); };
   const notice = async (expected) => {
-    await px.waitFor({frames: 5});
+    await eventually("the quick save or load did not say " + JSON.stringify(expected), async () => {
+      const text = await px.uiData("notice.text");
+      return {ok: text === expected, value: text};
+    });
+    await px.waitFor({frames: 2});
     await shot("notice-" + expected);
-    const text = await px.uiData("notice.text");
-    if (text !== expected) throw new Error("the quick save or load said " + JSON.stringify(text) + ", not " + JSON.stringify(expected));
     await px.setUiData("notice.text", "");
   };
   if (!(await px.controls("SaveNotice")).some((control) => control.name === "SaveNotice"))
@@ -113,9 +128,7 @@ export default async function saveThumbnails(px) {
   await saveScreen();
   await px.action("save.slot", 3);
   await confirm();
-  await px.waitFor({frames: 3});
-  const third = await slot(3);
-  if (!third?.occupied || !third.image) throw new Error("a save from the Save screen opened by screen.open has no picture: " + JSON.stringify(third));
+  await slot(3, "a save from the Save screen opened by screen.open has no picture");
   await px.action("overlay.close");
   await px.waitFor({frames: 3});
 
@@ -126,9 +139,7 @@ export default async function saveThumbnails(px) {
   await saveScreen();
   await px.action("save.slot", 4);
   await confirm();
-  await px.waitFor({frames: 3});
-  const fourth = await slot(4);
-  if (!fourth?.occupied || !fourth.image) throw new Error("a save from the Save screen opened from the Load screen has no picture: " + JSON.stringify(fourth));
+  await slot(4, "a save from the Save screen opened from the Load screen has no picture");
   await px.action("overlay.close");
   await px.waitFor({frames: 3});
 
@@ -142,7 +153,7 @@ export default async function saveThumbnails(px) {
   await saveScreen();
   await px.action("save.slot", 5);
   await confirm();
-  await px.waitFor({frames: 3});
+  await slot(5, "a save from the Save screen on the background has no picture");
   await px.action("overlay.close");
   await px.waitFor({frames: 3});
   await px.action("load.open");
