@@ -490,10 +490,14 @@ Arguments are written `name=number` (`[wave amp=6 speed=2]`); an unknown
 parameter or a word that is not one is `PXSTORY1214`, and a value outside a
 parameter's range is clamped. The backlog shows the line still, and under
 the player's reduced motion the tags draw the text plain. A line may open
-with `[wave]` and still be prose; a line opening with `[shake]` is the
-screen-shake command, and one opening with an extension's tag is read as a
-command too, so start such a line with its text. They do not work in a
-choice option's text (`PXSTORY1197`).
+with any of these tags when the line also closes it: `[shake]Earthquake![/shake]`
+and an extension's `[bounce]hop![/bounce] she said.` are text. `[wave]` may
+also stay open to the end of the line. Without the closing tag a line
+opening with `[shake]` is the screen-shake command, and text after its `]`
+is an error that says to close the tag (`PXSTORY1012`/`PXSTORY1013`). An
+extension's tag may not share a name with a Story command
+(`PXSDKSEM1143`). The tags do not work in a choice option's text
+(`PXSTORY1197`).
 
 An extension declares a tag as numbers computed per glyph, the way the
 engine's own `[wave]` is declared:

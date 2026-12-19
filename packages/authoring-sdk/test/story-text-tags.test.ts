@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {builtinTextTags, checkTextTagExpression, compileStory, parseStory, textTagDeclarations, textTagProblems,
+import {builtinTextTags, checkTextTagExpression, compileStory, parseStory, storyCommandTextTagNames, textTagDeclarations,
+  textTagProblems,
   validateDocument} from "../src/index.js";
 import type {ExtensionManifest} from "../src/index.js";
 
@@ -26,6 +27,21 @@ test("the engine's own text tags are declared the way an extension declares one"
   assert.deepEqual(builtinTextTags.map((tag) => tag.name), ["wave", "shake"]);
   for (const tag of builtinTextTags) assert.deepEqual(textTagProblems([{...tag, name: `my-${tag.name}`}]), []);
   assert.deepEqual(textTagDeclarations([fx]).map((tag) => tag.name), ["wave", "shake", "bounce"]);
+});
+
+test("a line may open with any text tag closed on it; [shake]text says how to write that", () => {
+  const kindsOf = (source: string) => parseStory(source, "Story/main.pxstory").nodes.map((node) => node.kind);
+  assert.deepEqual(kindsOf("[shake]Earthquake![/shake]\n"), kindsOf("Earthquake!\n"), "the engine's [shake] tag");
+  assert.deepEqual(kindsOf("[bounce amp=3]hop![/bounce] she said.\n"), kindsOf("hop!\n"), "an extension's tag");
+  assert.deepEqual(kindsOf("[shake]\n"), kindsOf("[shake 300ms]\n"), "[shake] alone is the command");
+  const compiled = compile("[shake]Earthquake![/shake] Run!\n");
+  assert.deepEqual(compiled.diagnostics.filter((item) => item.severity === "error"), []);
+  const opened = parseStory("[shake]Earthquake!\n", "Story/main.pxstory").diagnostics.map((item) => item.message).join(" ");
+  assert.match(opened, /close it on the same line \(\[shake\]\.\.\.\[\/shake\]\)/u);
+  assert.ok(storyCommandTextTagNames.every((name) => builtinTextTags.some((tag) => tag.name === name)));
+  const clash = validateDocument("extension", {...fx, textTags: [{name: "bg", y: "1"}]});
+  assert.ok(clash.diagnostics.some((item) => item.code === "PXSDKSEM1143" && item.message.includes("[bg] is also a Story command")),
+    JSON.stringify(clash.diagnostics));
 });
 
 test("a manifest's text tags validate, and a bad one is reported where it is", () => {

@@ -218,6 +218,9 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     /^[^\S\n]+/mu.test(source) ||
     // Options without a target and [set]/[add] lines under an option.
     /^\s*-(?!.*->).*\S/mu.test(source) || /^\s*\[(?:set|add)\s/mu.test(source) ||
+    // Any tag closed on its own line is text; `[shake]text` says how to write it.
+    /^\s*\[([a-z][a-z0-9-]*)(?:\s[^\]\n]*)?\].*\[\/\1\]/mu.test(source) ||
+    /^\s*\[shake(?:\s[^\]\n]*)?\][^[\s]/mu.test(source) ||
     // A line opening with [[, [u], [s], [link=...] or an inline [if]...[/if] is text.
     /^\s*\[(?:\[|\/?[us]\]|\/?link|if\s[^\]]*\].*\[\/if\])/mu.test(source) ||
     // `*name x=1` is a subroutine label with parameters; [return value].

@@ -320,18 +320,21 @@ export function storyLineContinues(trimmed: string): boolean {
   return count % 2 === 1;
 }
 
+/** The built-in text tags (text-tags.ts) that are also commands' names. */
+export const storyCommandTextTagNames: readonly string[] = ["shake"];
+
 /** Inline dialogue text tags; no command or macro may take these names. */
 export const storyInlineTextTagNames = ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link",
   "w", "speed", "nowait", "nw", "extend", "wave"] as const;
 
 // Inline text tags no command shares a name with: a line opening with one is
 // prose (`[b]Loud[/b] she said.`, `[extend]and then...`), not a command.
-// The [shake] text tag shares its name with the screen-shake command, so a
-// line opening with [shake] is that command; so is one opening with an
-// extension's text tag (the parser does not know extensions).
-// `[[` is a bracket shown as text, and `[if x]...[/if]` on one line is text
-// shown only while x is true (an [if] command line never holds `[/if]`).
-const leadingTextTag = /^(?:\[\[|\[(?:\/?[bisu]|br|\/(?:font|size|color|ruby|link)|(?:font|size|color|ruby|link)=[^\]]*|w|w [^\]]*|speed [^\]]*|\/speed|\/?nowait|nw|extend|wave(?: [^\]]*)?|\/wave)\]|\[if\s[^\]]*\].*\[\/if\])/u;
+// `[[` is a bracket shown as text. Any tag closed on the same line is text
+// too: `[shake]Earthquake![/shake]` (the [shake] text tag shares its name
+// with the screen-shake command), an extension's `[bounce]hop![/bounce]`,
+// and `[if x]...[/if]`, text shown only while x is true. A command line
+// never holds its own closing `[/name]`, so this is never a command.
+const leadingTextTag = /^(?:\[\[|\[(?:\/?[bisu]|br|\/(?:font|size|color|ruby|link)|(?:font|size|color|ruby|link)=[^\]]*|w|w [^\]]*|speed [^\]]*|\/speed|\/?nowait|nw|extend|wave(?: [^\]]*)?|\/wave)\]|\[([a-z][a-z0-9-]*)(?:\s[^\]]*)?\].*\[\/\1\])/u;
 
 /** A trimmed line that is not a comment, label or command (a speaker line counts). */
 export function isStoryProseLine(trimmed: string): boolean {
@@ -480,6 +483,15 @@ export function readStoryCommandHead(trimmed: string): StoryCommandHead {
   const error = !closed ? {code: "PXSTORY1012", message: "Command is missing a closing bracket"}
     : tokenized.error !== undefined || tokenized.tokens.length === 0
       ? {code: "PXSTORY1013", message: tokenized.error ?? "Command name is required"} : undefined;
+  // `[shake]Earthquake!`: a built-in text tag that is also a command, opening
+  // a line with text after it, says how to write the text tag there.
+  const opened = /^\[([a-z][a-z0-9-]*)[\s\]]/u.exec(trimmed)?.[1];
+  const shut = storyBracketLength(trimmed, 0);
+  if (error !== undefined && opened !== undefined && storyCommandTextTagNames.includes(opened) &&
+      shut !== undefined && shut < trimmed.length && trimmed[shut] !== "[")
+    return {name, tokens: tokenized.tokens, textStart: 1 + leading, error: {code: error.code, message:
+      `A line starting with [${opened}] is the ${opened} command, which holds nothing after its ]. ` +
+      `To start the line with the [${opened}] text tag, close it on the same line ([${opened}]...[/${opened}])`}};
   return {name, tokens: tokenized.tokens, textStart: 1 + leading, error};
 }
 

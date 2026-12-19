@@ -7,6 +7,7 @@ import {isVersionRange} from "./version-range.js";
 import {nativeJsonValueValid, nativeUiValueType} from "./ui-value.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
 import {textTagProblems} from "./text-tags.js";
+import {storyCommandSchema} from "./story-command-schema.js";
 
 type ObjectValue = Record<string, unknown>;
 
@@ -911,6 +912,12 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
       // Text tags: checked the way the Player compiles them (PXTEXT1301 there).
       for (const [pointer, message] of textTagProblems(objects(root.textTags) as unknown as readonly ExtensionTextTag[]))
         diagnostics.push(issue("PXSDKSEM1143", `Extension text tag: ${message}`, path, pointer));
+      // A tag named like a Story command: a line opening with it would be read as the command.
+      const commandNames = new Set(storyCommandSchema().map((command) => command.name));
+      for (const [index, tag] of objects(root.textTags).entries())
+        if (typeof tag.name === "string" && commandNames.has(tag.name))
+          diagnostics.push(issue("PXSDKSEM1143", `Extension text tag: [${tag.name}] is also a Story command's name; ` +
+            "name the tag differently", path, `/textTags/${index}/name`));
       const capabilities = new Set(Array.isArray(root.capabilities) ? root.capabilities : []);
       // The network: the capability and where it may go, both or neither.
       if (capabilities.has("net") !== (object(root.net) !== undefined))

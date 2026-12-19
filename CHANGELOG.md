@@ -210,6 +210,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   while a screen also binds its `.text` or `.percent`; it used to keep its
   first value there, so meters, `format`, `{name:spec}` templates and
   conditions on it stood still (`PrismatiX.Unit.UI.StoryVariableData`).
+- A Story line may open with any text tag it also closes:
+  `[shake]Earthquake![/shake]` and an extension's `[bounce]hop![/bounce]`
+  are text, where they were read as commands. `[shake]text` without the
+  closing tag says how to write it; an extension text tag named like a
+  Story command is refused (`PXSDKSEM1143`).
 - A screen previewed with sample values (the WASM Preview and the Preview
   Host) keeps showing them after the Story has played lines; the Story's
   values fill the variables the sample does not name. They used to be
