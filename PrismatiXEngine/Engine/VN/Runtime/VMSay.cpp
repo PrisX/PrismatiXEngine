@@ -46,7 +46,7 @@ void VM::HandleSay(const Command& cmd, const Operands& ops, const bool recordPla
     // translated line is filled in like the source one.
     std::string text = ShowText(FilterText(ops.Text({K::value, K::text}), ops.Text(K::textId)), cmd);
     // Then the extensions' line filters: what they return is shown and kept.
-    if (m_lineFilter) text = m_lineFilter({text, character, ops.Text(K::textId), m_characterLocale});
+    if (m_lineFilter) text = m_lineFilter({text, character, ops.Text(K::textId), m_characterLocale, "line"});
     std::string voice = ops.Text(K::voice);
     if (voice.empty()) {
         voice = m_pendingVoice;  // from the preceding [text voice=...] header

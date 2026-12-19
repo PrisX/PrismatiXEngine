@@ -18,6 +18,9 @@
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(__linux__) && !defined(__ANDROID__)
+#define PX_HTTP_CURL 1
+#include <dlfcn.h>
 #endif
 
 namespace px::platform {
@@ -218,11 +221,165 @@ HttpResponse Perform(const HttpRequest& request) {
     return response;
 }
 
+#endif
+
+#if defined(PX_HTTP_CURL)
+
+// libcurl, loaded when the first request starts: nearly every Linux desktop
+// has libcurl.so.4, and a game does not need it to start. Only the stable
+// easy interface; option and info numbers are libcurl's ABI.
+struct Curl {
+    using Easy = void;
+    using List = void;
+    void* library = nullptr;
+    int (*globalInit)(long) = nullptr;
+    Easy* (*init)() = nullptr;
+    int (*setopt)(Easy*, int, ...) = nullptr;
+    int (*perform)(Easy*) = nullptr;
+    int (*getinfo)(Easy*, int, ...) = nullptr;
+    void (*cleanup)(Easy*) = nullptr;
+    const char* (*strerror)(int) = nullptr;
+    List* (*append)(List*, const char*) = nullptr;
+    void (*freeAll)(List*) = nullptr;
+    std::string missing;
+
+    static const Curl& Get() {
+        static const Curl curl = Load();
+        return curl;
+    }
+
+private:
+    template <typename Function>
+    static bool Bind(void* library, const char* name, Function& function) {
+        function = reinterpret_cast<Function>(dlsym(library, name));
+        return function != nullptr;
+    }
+    static Curl Load() {
+        Curl curl;
+        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"})
+            if ((curl.library = dlopen(name, RTLD_NOW | RTLD_LOCAL)) != nullptr) break;
+        if (!curl.library ||
+            !(Bind(curl.library, "curl_global_init", curl.globalInit) && Bind(curl.library, "curl_easy_init", curl.init) &&
+              Bind(curl.library, "curl_easy_setopt", curl.setopt) &&
+              Bind(curl.library, "curl_easy_perform", curl.perform) &&
+              Bind(curl.library, "curl_easy_getinfo", curl.getinfo) &&
+              Bind(curl.library, "curl_easy_cleanup", curl.cleanup) &&
+              Bind(curl.library, "curl_easy_strerror", curl.strerror) &&
+              Bind(curl.library, "curl_slist_append", curl.append) &&
+              Bind(curl.library, "curl_slist_free_all", curl.freeAll))) {
+            curl.missing = "ctx.net.fetch needs libcurl (libcurl.so.4), which is not installed on this computer";
+            return curl;
+        }
+        curl.globalInit(3);  // CURL_GLOBAL_DEFAULT, once, before any thread uses it
+        return curl;
+    }
+};
+
+// libcurl's option and info numbers (curl/curl.h).
+constexpr int kCurlWriteData = 10001, kCurlUrl = 10002, kCurlPostFields = 10015, kCurlUserAgent = 10018,
+              kCurlHttpHeader = 10023, kCurlCustomRequest = 10036, kCurlWriteFunction = 20011, kCurlTimeout = 13,
+              kCurlNoBody = 44, kCurlFollowLocation = 52, kCurlPostFieldSize = 60, kCurlMaxRedirs = 68,
+              kCurlConnectTimeout = 78, kCurlNoSignal = 99, kCurlProtocols = 181, kCurlRedirProtocols = 182;
+constexpr int kCurlInfoResponseCode = 0x200000 + 2, kCurlInfoContentType = 0x100000 + 18;
+constexpr int kCurlTimedOut = 28;
+
+struct CurlBody {
+    std::string* body;
+    bool tooLarge = false;
+};
+
+std::size_t CurlWrite(char* data, std::size_t size, std::size_t count, void* user) {
+    auto* sink = static_cast<CurlBody*>(user);
+    const std::size_t bytes = size * count;
+    if (sink->body->size() + bytes > HttpClient::kMaxBody) {
+        sink->tooLarge = true;
+        return 0;
+    }
+    sink->body->append(data, bytes);
+    return bytes;
+}
+
+HttpResponse Perform(const HttpRequest& request) {
+    HttpResponse response;
+    const Curl& curl = Curl::Get();
+    void* easy = curl.init();
+    if (!easy) {
+        response.error = "starting the request failed (libcurl)";
+        return response;
+    }
+    void* headers = nullptr;
+    bool hasType = false;
+    for (const auto& [name, value] : request.headers) {
+        headers = curl.append(headers, (name + ": " + value).c_str());
+        std::string lowered = name;
+        for (char& character : lowered)
+            if (character >= 'A' && character <= 'Z') character = static_cast<char>(character - 'A' + 'a');
+        hasType = hasType || lowered == "content-type";
+    }
+    // No form type of libcurl's own, and no 100-continue round trip.
+    if (!request.body.empty() && !hasType) headers = curl.append(headers, "Content-Type:");
+    headers = curl.append(headers, "Expect:");
+    CurlBody sink{&response.body};
+    const long http = 1L | 2L;  // CURLPROTO_HTTP | CURLPROTO_HTTPS
+    curl.setopt(easy, kCurlUrl, request.url.c_str());
+    curl.setopt(easy, kCurlProtocols, http);
+    curl.setopt(easy, kCurlRedirProtocols, 2L);  // a redirect only to https://
+    curl.setopt(easy, kCurlFollowLocation, 1L);
+    curl.setopt(easy, kCurlMaxRedirs, 5L);
+    curl.setopt(easy, kCurlNoSignal, 1L);
+    curl.setopt(easy, kCurlTimeout, static_cast<long>(HttpClient::kTimeoutSeconds));
+    curl.setopt(easy, kCurlConnectTimeout, static_cast<long>(HttpClient::kTimeoutSeconds));
+    curl.setopt(easy, kCurlUserAgent, "PrismatiX");
+    curl.setopt(easy, kCurlHttpHeader, headers);
+    curl.setopt(easy, kCurlWriteFunction, &CurlWrite);
+    curl.setopt(easy, kCurlWriteData, &sink);
+    if (request.method == "HEAD") curl.setopt(easy, kCurlNoBody, 1L);
+    if (!request.body.empty() || request.method == "POST") {
+        curl.setopt(easy, kCurlPostFieldSize, static_cast<long>(request.body.size()));
+        curl.setopt(easy, kCurlPostFields, request.body.c_str());
+    }
+    if (request.method != "GET" && request.method != "HEAD" && request.method != "POST")
+        curl.setopt(easy, kCurlCustomRequest, request.method.c_str());
+    else if (request.method == "GET" && !request.body.empty())
+        curl.setopt(easy, kCurlCustomRequest, "GET");
+    const int code = curl.perform(easy);
+    if (code != 0) {
+        response.body.clear();
+        response.error = sink.tooLarge ? "the answer is larger than " + std::to_string(HttpClient::kMaxBody) + " bytes"
+                         : code == kCurlTimedOut
+                             ? "no answer within " + std::to_string(HttpClient::kTimeoutSeconds) + " s"
+                             : std::string(curl.strerror(code));
+    } else {
+        long status = 0;
+        curl.getinfo(easy, kCurlInfoResponseCode, &status);
+        const char* type = nullptr;
+        curl.getinfo(easy, kCurlInfoContentType, &type);
+        response.status = static_cast<int>(status);
+        if (type) response.contentType = type;
+    }
+    curl.freeAll(headers);
+    curl.cleanup(easy);
+    return response;
+}
+
+#elif defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+
+}  // namespace
+// NSURLSession, in HttpClientApple.mm.
+HttpResponse PerformAppleRequest(const HttpRequest& request);
+namespace {
+HttpResponse Perform(const HttpRequest& request) { return PerformAppleRequest(request); }
+
+#endif
+
+#if defined(_WIN32) || defined(PX_HTTP_CURL) || (defined(__APPLE__) && !defined(__EMSCRIPTEN__))
+
 // Each request on a thread of its own; the results outlive the client, so a
 // game that quits mid-request does not wait for it.
-class WinHttpClient final : public HttpClient {
+class ThreadedHttpClient final : public HttpClient {
 public:
     std::uint64_t Start(HttpRequest request) override {
+        if (!Unavailable().empty()) return 0;
         const std::uint64_t handle = ++m_next;
         {
             std::lock_guard lock(m_shared->mutex);
@@ -248,6 +405,10 @@ public:
         return response;
     }
 
+#if defined(PX_HTTP_CURL)
+    [[nodiscard]] std::string Unavailable() const override { return Curl::Get().missing; }
+#endif
+
 private:
     struct Shared {
         std::mutex mutex;
@@ -257,7 +418,7 @@ private:
     std::uint64_t m_next = 0;
 };
 
-#else
+#elif !defined(__EMSCRIPTEN__)
 
 class UnavailableHttpClient final : public HttpClient {
 public:
@@ -266,7 +427,8 @@ public:
         return HttpResponse{.error = Unavailable()};
     }
     [[nodiscard]] std::string Unavailable() const override {
-        return "ctx.net.fetch is not available on this platform yet (Windows and the Web Player have it)";
+        return "ctx.net.fetch is not available on this platform yet (Windows, macOS, iOS, Linux and the Web "
+               "Player have it)";
     }
 };
 
@@ -277,8 +439,8 @@ public:
 std::unique_ptr<HttpClient> CreatePlatformHttpClient() {
 #if defined(__EMSCRIPTEN__)
     return std::make_unique<WebHttpClient>();
-#elif defined(_WIN32)
-    return std::make_unique<WinHttpClient>();
+#elif defined(_WIN32) || defined(PX_HTTP_CURL) || defined(__APPLE__)
+    return std::make_unique<ThreadedHttpClient>();
 #else
     return std::make_unique<UnavailableHttpClient>();
 #endif

@@ -28,6 +28,11 @@ import {resolvePath as resolve} from "./cli/io.js";
 
 export type DesktopPlatform = typeof nativePlatforms[number];
 export const desktopPlatforms: readonly DesktopPlatform[] = nativePlatforms;
+
+/** Where ctx.net.fetch has a client (Engine/Platform/HttpClient.cpp); elsewhere it answers with an error. */
+export const netPlatforms: readonly string[] = ["windows", "macos", "linux", "ios", "web"];
+export const netPlatformsNote = "ctx.net.fetch works on Windows, macOS, Linux (with libcurl), iOS and the Web " +
+  "Player; on Android its answer's error says it is not available";
 export const hostPlatform = `${process.platform}-${process.arch}`;
 
 export const platformLabels: Readonly<Record<DesktopPlatform, string>> = {

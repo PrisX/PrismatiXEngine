@@ -50,7 +50,7 @@ import {
 } from "@prisx/prismatix-authoring-sdk";
 
 import {extractTarGz} from "./archive.js";
-import {hostPlatform, integrityMatches, registryUrl} from "./platform-runtime.js";
+import {hostPlatform, integrityMatches, netPlatforms, netPlatformsNote, registryUrl} from "./platform-runtime.js";
 import {checkedUrl, RegistryClient, requireRegistry, type Located} from "./extension-registry.js";
 import {projectExtensions, projectManifest, registerText, type LocatedExtension} from "./extension-scaffold.js";
 import type {RegistryVersion} from "@prisx/prismatix-authoring-sdk";
@@ -516,6 +516,8 @@ export interface PackageSummary {
   readonly native?: NativeSummary;
   /** Where it may send requests ("net" capability): the manifest's net.origins. */
   readonly netOrigins?: readonly string[];
+  /** Where ctx.net.fetch has a client; elsewhere it answers with an error. */
+  readonly netPlatforms?: readonly string[];
   /** The UI data it publishes for screens to bind (the manifest's uiData), by path. */
   readonly uiData?: Readonly<Record<string, {readonly type: string; readonly fields?: readonly string[];
     readonly description?: string}>>;
@@ -552,7 +554,7 @@ export async function summarizePackage(root: string, fetched: FetchedPackage, en
     requiredEngineVersion: manifest.requiredEngineVersion, engineVersion,
     compatible: engineSatisfiesRange(engineVersion, manifest.requiredEngineVersion) === true,
     capabilities: manifest.capabilities ?? [], commands: (manifest.commands ?? []).map((item) => item.id),
-    ...(manifest.net === undefined ? {} : {netOrigins: manifest.net.origins}),
+    ...(manifest.net === undefined ? {} : {netOrigins: manifest.net.origins, netPlatforms}),
     ...(manifest.uiData === undefined ? {} : {uiData: manifest.uiData}),
     actions: (manifest.actions ?? []).map((item) => item.id),
     sides: extensionSides(manifest), ...(studio === undefined ? {} : {studio}),
@@ -575,6 +577,7 @@ export function describeSummary(summary: PackageSummary): string {
         "  In the game it may:",
         ...summary.capabilities.map((capability) => `    - ${capability}: ${capabilityDescriptions[capability] ?? capability}`),
         ...(summary.netOrigins ?? []).map((origin) => `        ${origin}`),
+        ...(summary.netOrigins === undefined ? [] : [`        (${netPlatformsNote})`]),
         `  It adds ${summary.commands.length} Story command(s)${summary.commands.length ? `: ${summary.commands.join(", ")}` : ""}`,
         `  and ${summary.actions.length} UI Action(s)${summary.actions.length ? `: ${summary.actions.join(", ")}` : ""}.`,
         ...(summary.uiData === undefined ? [] : [`  Screens may bind: ${Object.keys(summary.uiData).join(", ")}`]),

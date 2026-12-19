@@ -94,7 +94,9 @@ it is signed and asks before it installs ([security](security.md)).
 
 `ctx.session.filterLines(filter)` (`@experimental`, needs `runtime`) puts
 every Story line through `filter` before the message shows it and the
-backlog keeps it:
+backlog keeps it, and every choice option, greyed-out option's reason,
+caption and `[notice]` before it is shown (`line.kind` says which:
+`line`, `choice`, `reason`, `caption`, `notice`):
 
 ```ts
 const ctx = createPrismatiXContext();
@@ -187,17 +189,18 @@ else ctx.log.warn(answer.error || `HTTP ${answer.status}`);
   unanswered when the game was saved is sent again after the load. Give
   such a command `"seekSafe": false` so a seek (the Preview jumping to a
   line) does not run it.
-- Where: Windows (WinHTTP) and the Web Player (the browser's `fetch`).
-  On macOS, Linux, Android and iOS, and in previews, `error` says it is not
-  available yet.
+- Where: Windows (WinHTTP), macOS and iOS (`NSURLSession`), Linux (the
+  system's libcurl, `libcurl.so.4`, loaded when the first request starts)
+  and the Web Player (the browser's `fetch`). On Android, on a Linux
+  computer without libcurl, and in previews, `error` says it is not
+  available. `extension inspect` says so (`netPlatforms` in `--json`), and
+  `validate`'s note on `ctx.net.fetch` too.
 
 ## What an extension cannot do yet
 
 The built-in commands still do these through engine code the public API
 does not reach; each is planned to get a public equivalent:
 
-- rewrite choice options and captions as [`filterLines`](#rewriting-lines)
-  rewrites lines;
-- reach the network on macOS, Linux, Android and iOS (Windows and the Web
-  have [`ctx.net.fetch`](#the-network));
+- reach the network on Android ([`ctx.net.fetch`](#the-network) works
+  everywhere else);
 - add controls to the stock HUD.

@@ -66,7 +66,7 @@ int main() {
         return made;
     };
     const auto line = [](const std::string& text, const std::string& character = {}) {
-        return px::vn::LineFilterInput{text, character, "line-1", "en-US"};
+        return px::vn::LineFilterInput{text, character, "line-1", "en-US", "line"};
     };
 
     suite.Run("the filters run in load order, each on what the one before gave", [&] {

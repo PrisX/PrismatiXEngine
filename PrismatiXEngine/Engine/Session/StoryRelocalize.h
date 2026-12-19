@@ -25,11 +25,13 @@ namespace px {
     const vn::VariableStore& variables, const vn::ExpressionFunctions* functions = nullptr);
 
 // An offered option shown from `command` (the same option in the locale's
-// program): its text, and a greyed-out option's reason.
+// program): its text, and a greyed-out option's reason, through `filter`
+// (the extensions' line filters) as the VM shows them.
 void RelocalizeChoice(vn::Choice& choice, const vn::Command& command,
                       const std::unordered_map<std::string, std::string>& translations,
                       const vn::VariableStore& variables,
-                      const vn::ExpressionFunctions* functions = nullptr);
+                      const vn::ExpressionFunctions* functions = nullptr, const vn::LineFilter& filter = {},
+                      std::string_view locale = {});
 
 // Re-points a saved or running game state at the same Story in another
 // locale's compiled program (`candidate`, shown in `locale`): the backlog,

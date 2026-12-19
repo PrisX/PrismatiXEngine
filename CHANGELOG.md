@@ -356,7 +356,16 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   them still). It runs at once without engine access; saves and rollback
   keep what it gave, and a language switch filters the new language's line
   again. Filters chain in load order; one that fails leaves lines as they
-  were (`PXJS7120`).
+  were (`PXJS7120`). Choice options, a greyed-out option's reason,
+  captions and `[notice]` texts pass through the same filter, named by
+  `line.kind` (`line`, `choice`, `reason`, `caption`, `notice`), kept by
+  saves and filtered again on a language switch.
+- A running game proves the facade end to end
+  (`PrismatiX.Player.ExtensionRuntimeJourney`): an extension's
+  `ctx.net.fetch` reaches a local HTTP server, its `stage-back` and
+  `stage-front` drawing sits behind and in front of a character and
+  doubles with `[camera zoom=2]`, and its filtered line shows in the
+  message and on the backlog screen with the text tag drawn, not printed.
 - An extension's own transition effect and its `ctx.audio.playBytes` are
   checked in a running game (`PrismatiX.Player.ExtensionEffectAudio`): the
   Packager compiles the effect from the extension's `effects`, the Player
@@ -376,8 +385,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `--json`) and an update that adds one asks again; other origins, cookies,
   credentials and Cookie/Host/Proxy-* headers are refused. The answer is
   journaled, so a load or rollback resumes with it instead of asking again.
-  Windows (WinHTTP) and the Web Player (`fetch`, CORS applies); elsewhere and
-  in previews the answer's `error` says it is not available yet.
+  Windows (WinHTTP), macOS and iOS (`NSURLSession`), Linux (the system's
+  libcurl, loaded on first use) and the Web Player (`fetch`, CORS applies);
+  on Android, on Linux without libcurl and in previews the answer's `error`
+  says it is not available. `inspect` lists where it works (`netPlatforms`
+  in `--json`).
 
 - Runtime extensions in JavaScript or TypeScript (`prismatix extension
   create`) run in a QuickJS sandbox: Story commands, Actions, events, saved

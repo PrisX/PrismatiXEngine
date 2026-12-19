@@ -51,9 +51,15 @@ std::string LocalizedCommandText(const vn::Command& command, const std::string_v
 
 void RelocalizeChoice(vn::Choice& choice, const vn::Command& command,
                       const std::unordered_map<std::string, std::string>& translations,
-                      const vn::VariableStore& variables, const vn::ExpressionFunctions* functions) {
-    choice.text = LocalizedCommandText(command, "text", translations, variables, functions);
-    if (choice.disabled) choice.reason = variables.Substitute(command.Get("reason"));
+                      const vn::VariableStore& variables, const vn::ExpressionFunctions* functions,
+                      const vn::LineFilter& filter, const std::string_view locale) {
+    // Through the extensions' line filters as the VM shows them.
+    const auto filtered = [&](std::string text, const std::string_view kind, const std::string_view textId) {
+        return filter && !text.empty() ? filter({text, {}, textId, locale, kind}) : text;
+    };
+    choice.text = filtered(LocalizedCommandText(command, "text", translations, variables, functions), "choice",
+                           command.Get("textId"));
+    if (choice.disabled) choice.reason = filtered(variables.Substitute(command.Get("reason")), "reason", {});
 }
 
 bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<const vn::Program> candidate,
@@ -96,7 +102,9 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
                                              &functions, {}, {}, &missing);
         if (missing) return std::nullopt;
         if (filter && command.type == "say" && field == "value")
-            text = filter({text, command.Get("char", command.Get("character")), command.Get("textId"), locale});
+            text = filter({text, command.Get("char", command.Get("character")), command.Get("textId"), locale, "line"});
+        else if (filter && command.type == "caption" && !text.empty())
+            text = filter({text, {}, command.Get("textId"), locale, "caption"});
         return text;
     };
 
@@ -145,7 +153,7 @@ bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<co
         const vn::Command* command = FindOperation(*candidate, choice.operationId);
         if (!command || command->type != "choice") continue;
         // The text, and a greyed-out option's reason, in the new language.
-        RelocalizeChoice(choice, *command, translations, variables, &functions);
+        RelocalizeChoice(choice, *command, translations, variables, &functions, filter, locale);
         if (state.vm.choiceTimeout && state.vm.choiceTimeout->choice == static_cast<int>(index))
             timedChoice = static_cast<int>(kept.size());
         kept.push_back(std::move(choice));

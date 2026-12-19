@@ -1,8 +1,8 @@
 // ctx.net.fetch (the "net" capability): only to the origins the manifest
 // lists, answered through the host's HttpClient, journaled so a restored
 // checkpoint resumes with the same answer without asking again, and a
-// failure to reach the server is an answer, not a rejection. On Windows the
-// real client also fetches from a local server.
+// failure to reach the server is an answer, not a rejection. On Windows,
+// macOS and Linux the real client also fetches from a local server.
 #include "Engine/IO/VFS.h"
 #include "Engine/Platform/HttpClient.h"
 #include "Engine/Script/ScriptHost.h"
@@ -26,7 +26,13 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
+#include <cstdlib>
 
 namespace {
 
@@ -88,29 +94,42 @@ px::vn::Command Ask(const std::string& id, const std::string& url, const std::st
     return command;
 }
 
-#if defined(_WIN32)
 // One HTTP/1.1 answer on 127.0.0.1 at a free port, then it closes.
+#if defined(_WIN32)
+using Socket = SOCKET;
+using AddressSize = int;
+constexpr Socket kNoSocket = INVALID_SOCKET;
+void CloseSocket(Socket socket) { closesocket(socket); }
+#else
+using Socket = int;
+using AddressSize = socklen_t;
+constexpr Socket kNoSocket = -1;
+void CloseSocket(Socket socket) { close(socket); }
+#endif
+
 class LocalServer {
 public:
     LocalServer() {
+#if defined(_WIN32)
         WSADATA data{};
         WSAStartup(MAKEWORD(2, 2), &data);
+#endif
         m_listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         bind(m_listener, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-        int size = sizeof(address);
+        AddressSize size = sizeof(address);
         getsockname(m_listener, reinterpret_cast<sockaddr*>(&address), &size);
         port = ntohs(address.sin_port);
         listen(m_listener, 1);
         m_thread = std::thread([this] {
-            const SOCKET client = accept(m_listener, nullptr, nullptr);
-            if (client == INVALID_SOCKET) return;
+            const Socket client = accept(m_listener, nullptr, nullptr);
+            if (client == kNoSocket) return;
             char buffer[4096];
             std::string request;
             while (request.find("\r\n\r\n") == std::string::npos) {
-                const int read = recv(client, buffer, sizeof(buffer), 0);
+                const auto read = recv(client, buffer, sizeof(buffer), 0);
                 if (read <= 0) break;
                 request.append(buffer, static_cast<std::size_t>(read));
             }
@@ -119,23 +138,31 @@ public:
             const std::string answer = "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: " +
                                        std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
             send(client, answer.data(), static_cast<int>(answer.size()), 0);
+#if defined(_WIN32)
             shutdown(client, SD_SEND);
-            closesocket(client);
+#else
+            shutdown(client, SHUT_WR);
+#endif
+            CloseSocket(client);
         });
     }
     ~LocalServer() {
-        closesocket(m_listener);
+#if !defined(_WIN32)
+        shutdown(m_listener, SHUT_RDWR);
+#endif
+        CloseSocket(m_listener);
         if (m_thread.joinable()) m_thread.join();
+#if defined(_WIN32)
         WSACleanup();
+#endif
     }
     int port = 0;
     std::string received;
 
 private:
-    SOCKET m_listener = INVALID_SOCKET;
+    Socket m_listener = kNoSocket;
     std::thread m_thread;
 };
-#endif
 
 }  // namespace
 
@@ -314,10 +341,20 @@ int main() {
                      "not available here", Text(previewVariables, "scores.error"));
     });
 
-#if defined(_WIN32)
-    suite.Run("on Windows the platform client fetches from a local server", [&] {
-        LocalServer server;
+    suite.Run("the platform client fetches from a local server", [&] {
         auto client = px::platform::CreatePlatformHttpClient();
+#if defined(__linux__)
+        if (!client->Unavailable().empty()) {
+            // Linux without libcurl: the answer says what is missing. CI
+            // runners have it, so there the client must work.
+            suite.Expect(client->Unavailable().find("libcurl") != std::string::npos && !std::getenv("CI"),
+                         "only a computer without libcurl has no client, and it says so", client->Unavailable());
+            return;
+        }
+#else
+        suite.Require(client->Unavailable().empty(), "this platform has a client");
+#endif
+        LocalServer server;
         const auto handle = client->Start({.url = "http://127.0.0.1:" + std::to_string(server.port) + "/score",
                                            .method = "POST", .headers = {{"X-Game", "test"}}, .body = "{\"n\":1}"});
         suite.Require(handle != 0, "the request starts");
@@ -330,17 +367,13 @@ int main() {
         suite.Expect(answer->status == 201 && answer->body == "{\"echo\":\"ok\"}" &&
                          answer->contentType == "application/json" && answer->error.empty(),
                      "status, body and type", answer->error + " " + std::to_string(answer->status));
+        std::string lowered = server.received;
+        for (char& character : lowered)
+            if (character >= 'A' && character <= 'Z') character = static_cast<char>(character - 'A' + 'a');
         suite.Expect(server.received.starts_with("POST /score HTTP/1.1") &&
-                         server.received.find("X-Game: test") != std::string::npos &&
-                         server.received.find("Cookie") == std::string::npos,
+                         lowered.find("x-game: test") != std::string::npos &&
+                         lowered.find("cookie") == std::string::npos,
                      "the request as sent, without cookies", server.received);
     });
-#else
-    suite.Run("elsewhere the platform client says it is not available yet", [&] {
-        auto client = px::platform::CreatePlatformHttpClient();
-        suite.Expect(client->Start({.url = "https://api.example.com/"}) == 0 && !client->Unavailable().empty(),
-                     "Start returns 0 and Unavailable says why", "");
-    });
-#endif
     return suite.Finish();
 }

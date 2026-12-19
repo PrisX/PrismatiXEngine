@@ -552,6 +552,17 @@ private:
     // Story text as shown (StoryText.h, ShowStoryText): `text` is already in
     // the player's language; inline [if=N] and {name}/{=N} are filled in.
     [[nodiscard]] std::string ShowText(std::string_view text, const Command& cmd) const;
+    // Shown text other than a line (a choice option, a reason, a caption, a
+    // notice) through the extensions' line filters, named by kind.
+    [[nodiscard]] std::string FilterShown(std::string text, std::string_view textId, std::string_view kind) const {
+        return m_lineFilter && !text.empty() ? m_lineFilter({text, {}, textId, m_characterLocale, kind}) : text;
+    }
+    // Written text shown as a line is: its translation, inline [if]s, {…},
+    // then the line filters as `kind`. Empty stays empty.
+    [[nodiscard]] std::string ShownText(const std::string& written, const std::string& textId, const Command& cmd,
+                                        std::string_view kind) const {
+        return written.empty() ? written : FilterShown(ShowText(FilterText(written, textId), cmd), textId, kind);
+    }
     Step ExecuteShake(const Command& cmd, const Operands& ops);
     Step ExecuteActorAction(const Command& cmd, const Operands& ops);
     Step ExecuteCredits(const Operands& ops);

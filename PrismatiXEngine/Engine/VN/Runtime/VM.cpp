@@ -831,11 +831,9 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
         }
         case CommandOpcode::Caption: {
             // A place card stays 4 s by default; a subtitle until the next.
-            const std::string& style = ops.Text(K::style);
             // Filled in as a line is: its translation, inline [if]s, {name}.
-            const std::string& written = ops.Text(K::text);
-            m_stage.ShowCaption(written.empty() ? written : ShowText(FilterText(written, ops.Text(K::textId)), cmd),
-                                style, ops.Text(K::at),
+            const std::string& style = ops.Text(K::style);
+            m_stage.ShowCaption(ShownText(ops.Text(K::text), ops.Text(K::textId), cmd, "caption"), style, ops.Text(K::at),
                                 ops.Int(K::hold, style == "subtitle" ? 0 : 4000), cmd.operationId);
             return Step::Next;
         }
@@ -844,7 +842,7 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             // it, a load or rollback restores state without running it.
             if (m_seeking || ops.Text(K::text).empty()) return Step::Next;
             Command shown = cmd;
-            const std::string text = ShowText(FilterText(ops.Text(K::text), ops.Text(K::textId)), cmd);
+            const std::string text = ShownText(ops.Text(K::text), ops.Text(K::textId), cmd, "notice");
             for (auto& argument : shown.args)
                 if (argument.key == "text") argument.value = text;
             return Delegate(shown);

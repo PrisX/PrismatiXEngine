@@ -1110,6 +1110,51 @@ int main() {
         assert(state.backlog.front().text == "[wave]やあ[/wave]、Aoi ~");
     }
 
+    // The same filter sees choice options, a greyed-out option's reason,
+    // captions and notices, each named by kind, and again on a language
+    // switch.
+    {
+        const auto program = [&](const bool japanese) {
+            return std::make_shared<const px::vn::Program>(Compile({
+                Operation("cap", "timeline", {{"mode", "caption"}, {"text", japanese ? "三年前" : "Years ago"}}),
+                Operation("note", "ui", {{"operation", "notice"}, {"text", "Got it"}}),
+                Operation("pick", "choiceOption", {{"text", japanese ? "行く" : "Go"}, {"target", "end"}}),
+                Operation("shut", "choiceOption", {{"text", "Shut"}, {"target", "end"},
+                    {"condition", R"({"kind":"literal","value":false})"}, {"else", "disabled"},
+                    {"reason", "Not yet"}}),
+                Operation("end", "label", {{"target", "end"}}),
+                Operation("bye", "endStory"),
+            }));
+        };
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        session.VM().SetDefaultTextSpeed(0);
+        session.VM().SetCharacterLocale("en-US");
+        std::vector<std::string> kinds;
+        std::string notice;
+        session.SetExtensionCommandHandler([&notice](const px::vn::Command& command) {
+            if (command.type == "notice") notice = command.Get("text");
+            return command.type == "notice";
+        });
+        session.VM().SetLineFilter([&kinds](const px::vn::LineFilterInput& input) {
+            kinds.push_back(std::string(input.kind));
+            return "<" + std::string(input.text) + ">";
+        });
+        assert(session.StartPreparedRuntimeIr(program(false), path, false));
+        session.Update(100, 0.016f);
+        assert(session.VM().State() == px::vn::VMState::WaitingChoice);
+        assert(session.Stage().Dressing().caption == "<Years ago>" && notice == "<Got it>");
+        const auto& choices = session.VM().Choices();
+        assert(choices.size() == 2 && choices[0].text == "<Go>" && choices[1].text == "<Shut>" &&
+               choices[1].disabled && choices[1].reason == "<Not yet>");
+        assert(std::ranges::count(kinds, "caption") == 1 && std::ranges::count(kinds, "notice") == 1 &&
+               std::ranges::count(kinds, "choice") == 2 && std::ranges::count(kinds, "reason") == 1);
+        auto state = session.CaptureState();
+        assert(px::RelocalizeRuntimeState(state, program(true), path, {}, session.Variables(), "ja-JP", nullptr,
+                                          session.VM().GetLineFilter()));
+        assert(state.vm.choices[0].text == "<行く>" && state.vm.choices[1].reason == "<Not yet>" &&
+               state.stage.dressing.caption == "<三年前>");
+    }
+
     std::cout << "Story language runtime tests passed\n";
     return 0;
 }

@@ -47,6 +47,7 @@ std::string ScriptHost::Impl::ApplyLineFilter(std::string text, const vn::LineFi
     JS_SetPropertyStr(context, argument, "character", string(line.character));
     JS_SetPropertyStr(context, argument, "textId", string(line.textId));
     JS_SetPropertyStr(context, argument, "locale", string(line.locale));
+    JS_SetPropertyStr(context, argument, "kind", string(line.kind.empty() ? std::string_view("line") : line.kind));
     JSValue result = JS_UNDEFINED;
     {
         EntryScope entry(*this);

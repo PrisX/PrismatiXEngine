@@ -70,11 +70,14 @@ void VM::CollectChoices() {
             const bool greyed = !offered && ops.Text(K::otherwise) == "disabled";
             if (offered || greyed) {
                 // The translation, then inline [if]s, then {…}, as for a line.
-                Choice choice{ShowText(FilterText(ops.Text({K::text, K::value}), ops.Text(K::textId)), code[index]),
+                // Then the extensions' line filters, as for a line.
+                Choice choice{FilterShown(ShowText(FilterText(ops.Text({K::text, K::value}), ops.Text(K::textId)),
+                                                   code[index]),
+                                          ops.Text(K::textId), "choice"),
                               ops.Text(K::target), code[index].sourceId, code[index].operationId};
                 if (greyed) {
                     choice.disabled = true;
-                    choice.reason = m_vars.Substitute(ops.Text(K::reason));
+                    choice.reason = FilterShown(m_vars.Substitute(ops.Text(K::reason)), {}, "reason");
                 }
                 if (timeout && written == timeoutOption && !greyed)
                     timeout->choice = static_cast<int>(m_choices.size());

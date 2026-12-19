@@ -15,6 +15,7 @@ import {builtinModules} from "node:module";
 import {dirname, extname, isAbsolute, join, relative, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {CodePathRefusal, readBundledCode} from "./project/common.js";
+import {netPlatformsNote} from "./platform-runtime.js";
 
 import type {Message, Plugin} from "esbuild";
 import type * as TS from "typescript-compiler";
@@ -429,7 +430,8 @@ function stabilityFindings(program: TS.Program, root: string, files: readonly TS
           findings.push({severity: "warning", code: "PXCLIEXT2005",
             message: `${what} is experimental: it may change in any release line`, path,
             span: span(source.text, path, name.getStart(source), name.getWidth(source)),
-            hint: "See Stability in docs/extensions.md; the CHANGELOG says how to move when it changes."} as AuthoringDiagnostic);
+            hint: "See Stability in docs/extensions.md; the CHANGELOG says how to move when it changes." +
+              (what.endsWith("net.fetch") ? ` ${netPlatformsNote}` : "")} as AuthoringDiagnostic);
         }
       }
       ts.forEachChild(node, visit);

@@ -893,6 +893,12 @@ export interface LineFilterInput {
   readonly textId: string;
   /** The language the line is shown in. */
   readonly locale: string;
+  /**
+   * What the text is: a Story `line`, a `choice` option, a greyed-out
+   * option's `reason`, a `caption` or a `notice`. Every kind is kept by
+   * saves and rollback and filtered again on a language switch.
+   */
+  readonly kind: "line" | "choice" | "reason" | "caption" | "notice";
 }
 
 /**

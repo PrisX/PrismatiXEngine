@@ -379,6 +379,13 @@ if(NOT EMSCRIPTEN)
         Engine/Progression/SnapshotSections.cpp
         Engine/Progression/RollbackHistory.cpp
     )
+    # ctx.net.fetch through NSURLSession on macOS and iOS.
+    if(APPLE)
+        list(APPEND PRISMATIX_NATIVE_PLATFORM_SOURCES
+            Engine/Platform/HttpClientApple.mm)
+        set_source_files_properties(Engine/Platform/HttpClientApple.mm PROPERTIES
+            COMPILE_FLAGS "-fobjc-arc" SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON)
+    endif()
     if(APPLE AND NOT IOS)
         list(APPEND PRISMATIX_NATIVE_PLATFORM_SOURCES
             Engine/Accessibility/PlatformSemanticAdapterMac.mm)
@@ -391,11 +398,12 @@ if(NOT EMSCRIPTEN)
     add_library(PrismatiX::RuntimePlatformNative ALIAS
         PrismatiXRuntimePlatformNative)
     prismatix_configure_target(PrismatiXRuntimePlatformNative)
-    # On macOS this library also compiles the Objective-C++ accessibility
-    # adapter, and the shared precompiled header is C++ only: CMake cannot
-    # reuse it for an Objective-C++ target ("Unable to resolve full path of
-    # PCH-header ... cmake_pch.objcxx.hxx"), so there it builds without one.
-    if(NOT (APPLE AND NOT IOS))
+    # On Apple systems this library also compiles Objective-C++ (the
+    # accessibility adapter, NSURLSession), and the shared precompiled header
+    # is C++ only: CMake cannot reuse it for an Objective-C++ target ("Unable
+    # to resolve full path of PCH-header ... cmake_pch.objcxx.hxx"), so there
+    # it builds without one.
+    if(NOT APPLE)
         prismatix_use_pch(PrismatiXRuntimePlatformNative PrismatiXPch)
     endif()
     prismatix_unity_build(PrismatiXRuntimePlatformNative)
@@ -1336,6 +1344,18 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.ExtensionEffectAudio PROPERTIES
             LABELS "native;e2e;player;gpu;extensions" TIMEOUT 300 PROCESSORS 2)
+        # An extension on the public facade in a running game: ctx.net.fetch
+        # to a local HTTP server, stage-back and stage-front drawing among the
+        # characters and moved by [camera], and a line filter's line in the
+        # message and the backlog (scripts/test-extension-runtime-journey.mjs).
+        add_test(NAME PrismatiX.Player.ExtensionRuntimeJourney
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-extension-runtime-journey.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
+        set_tests_properties(PrismatiX.Player.ExtensionRuntimeJourney PROPERTIES
+            LABELS "native;e2e;player;extensions" TIMEOUT 300 PROCESSORS 2)
         # packages/cli's overlay tests with this build's Packager and Player:
         # a signed overlay built straight from an artifact against a packed
         # distribution in the platform's default layout, then a chained one.
