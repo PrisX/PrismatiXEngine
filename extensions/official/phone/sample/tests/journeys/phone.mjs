@@ -19,8 +19,11 @@ export default async function phone(px) {
     }
     return kinds();
   };
+  // To a line, once it is shown in full: a contact's line is a message only
+  // then (before, the typing indicator), however slowly the runner draws.
   const advanceTo = async (condition) => {
     await px.advanceUntil(condition, {timeoutMs: 30_000, maxLines: 12});
+    await px.waitUntil((state) => state.dialogue.finished || !state.dialogue.active, {timeoutMs: 20_000});
     await px.waitFor({frames: 6});
   };
 
@@ -86,7 +89,11 @@ export default async function phone(px) {
   await shot("reply-focus");
   await px.input("accept");
   await px.waitFor({textContains: "坡道下等你", }, {timeoutMs: 20_000});
-  await px.waitFor({frames: 10});
+  // Her answer types out behind the typing indicator first (slowly on a
+  // software-rendered CI runner): it is a message once the line is shown.
+  await px.waitUntil((state) => state.dialogue.finished, {timeoutMs: 20_000});
+  expect(await settled("in,in,out,in,out,in") === "in,in,out,in,out,in", "her answer arrives after the reply",
+    await messages());
   expect(await px.variable("回覆") === 1, "the reply's number is in the variable", await px.variable("回覆"));
   const afterReply = await messages();
   expect(afterReply.at(-2)?.outgoing && afterReply.at(-2)?.text === "好啊，現在就出門" && afterReply.at(-1)?.incoming,
