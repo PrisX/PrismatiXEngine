@@ -38,6 +38,8 @@ interface JourneyResult {
   /** The Player's PXPLAYER5031 report when the game could not start, extension lines remapped to .ts. */
   readonly bootFailure?: string;
   readonly logTail?: string;
+  /** The end of what the Player wrote to stderr (a crash or sanitizer report), when the journey failed and it wrote any. */
+  readonly stderrTail?: string;
   readonly dataRoot: string;
   readonly outputDirectory: string;
 }
@@ -262,14 +264,19 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
   let client: PlayerTestClient | undefined;
   let failure: unknown;
   let connected = false;
+  let stderr = "";
   const notes: string[] = [];
   let journey: LoadedJourney | undefined;
   try {
     journey = await loadJourney(file, scratch);
     const timeoutMs = timeoutOverride ?? journey.timeoutMs ?? defaultJourneyTimeoutMs;
-    child = spawn(player, [], {cwd: workingDirectory, stdio: "ignore", windowsHide: false,
+    child = spawn(player, [], {cwd: workingDirectory, stdio: ["ignore", "ignore", "pipe"], windowsHide: false,
       env: {...process.env, PRISMATIX_PLAYER_DATA_ROOT: dataRoot,
         PRISMATIX_QA_IPC: "127.0.0.1:0", PRISMATIX_QA_IPC_PORT_FILE: portFile}});
+    // The last 16 KiB the Player writes to stderr: what a crash, an abort or
+    // a sanitizer says, which its own log cannot.
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-16_384); });
     const exited = new Promise<void>((accept) => {
       child!.once("exit", (code) => { exitCode = code; accept(); });
       child!.once("error", (error) => { failure ??= error; exitCode = null; accept(); });
@@ -318,7 +325,8 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
     ...(passed ? {} : {error: startFailure === undefined ? errorText(failure)
       : `The game could not start (Player exit code ${exitCode}): ${startFailure}`}),
     ...(startFailure === undefined ? {} : {bootFailure: startFailure}),
-    ...(log === undefined ? {} : {logTail: await remapLog(logTail(log), projectRoot)})};
+    ...(log === undefined ? {} : {logTail: await remapLog(logTail(log), projectRoot)}),
+    ...(passed || stderr.trim() === "" ? {} : {stderrTail: stderr.trim()})};
   const keep = !passed || options.flags.has("keep-data") || sharedRoot !== undefined;
   if (!keep) await rm(scratch, {recursive: true, force: true}).catch(() => {});
   else if (sharedRoot !== undefined) await rm(portFile, {force: true}).catch(() => {});
@@ -347,6 +355,7 @@ export async function testCommand(options: TestCommandOptions): Promise<number> 
       if (!result.passed) {
         writeStdout(`${result.error}\n`);
         if (result.logTail !== undefined) writeStdout(`--- Player log tail: ${result.logTail}\n---\n`);
+        if (result.stderrTail !== undefined) writeStdout(`--- Player stderr: ${result.stderrTail}\n---\n`);
         writeStdout(`User data kept in ${result.dataRoot}\n`);
       }
     }

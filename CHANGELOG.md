@@ -675,6 +675,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - The WASM Preview's `uiLocale` shows a UI string the language lacks (or
   leaves empty) in the project's source language, as the Player does, where
   it showed an empty label; `PXWASM-LOCALE-003` (info) counts them.
+- `prismatix test`: a failed journey's result carries the end of what the
+  Player wrote to stderr (`stderrTail`, also printed), so a crash or a
+  sanitizer report is seen where the Player's own log stops.
 - QA journeys: `px.controls()` says which control has keyboard and gamepad
   focus (`focused`); the TIPS journey moves focus onto its quick-menu button
   with Tab and the d-pad and opens it with accept.
