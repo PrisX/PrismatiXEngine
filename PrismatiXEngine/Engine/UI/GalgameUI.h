@@ -400,6 +400,8 @@ public:
                                      const UIRuntimeState& state);
     [[nodiscard]] Control* Root() { return m_context.Root(); }
     [[nodiscard]] const Control* Root() const { return m_context.Root(); }
+    // Held while a host presses a control outside Update (see UIContext::RetiredHold).
+    [[nodiscard]] UIContext::RetiredHold HoldReplacedScreens() { return UIContext::RetiredHold(m_context); }
 
 private:
     class ItemSource;

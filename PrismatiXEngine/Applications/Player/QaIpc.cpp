@@ -563,6 +563,8 @@ struct QaOps {
                                  std::string(app.m_ui.CurrentRoute()) + "'");
         if (!control->IsVisibleInTree()) Fail("PXQA1003", "control '" + name + "' is not visible");
         if (!control->Enabled()) Fail("PXQA1003", "control '" + name + "' is disabled");
+        // The click may replace the screen it walks; that screen stays alive until the walk ends.
+        const auto hold = app.m_ui.HoldReplacedScreens();
         ui::UIEvent event{.type = ui::UIEventType::Activate};
         for (ui::Control* node = control; node; node = dynamic_cast<ui::Control*>(node->Parent())) {
             node->HandleEvent(event);

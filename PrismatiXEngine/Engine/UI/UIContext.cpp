@@ -803,6 +803,7 @@ void UIContext::SetAccessibilityAdapter(
                     m_input->SetFocus(control);
                     return true;
                 }
+                const RetiredHold hold(*this);
                 return control->PerformAccessibilityAction(action, value);
             });
         if (m_root)
