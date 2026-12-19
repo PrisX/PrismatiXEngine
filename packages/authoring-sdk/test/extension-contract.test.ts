@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {ENGINE_VERSION, extensionApiAcceptance, extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, stockUiSlots, uiSlotPattern,
+import {dataFieldOptions, dataOptionsProblems, ENGINE_VERSION, extensionApiAcceptance, extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, stockUiSlots, uiSlotPattern,
   validateDocument} from "../src/index.js";
 import type {ExtensionManifest} from "../src/index.js";
 
@@ -219,4 +219,39 @@ test("extensionApiAcceptance says whether this engine runs an API line", () => {
   assert.equal(extensionApiAcceptance(undefined).status, "unspecified");
   assert.equal(extensionApiAcceptance("0.2", "0.2.5").status, "accepted");
   assert.equal(extensionApiAcceptance("0.3", "0.2.5").newest, "0.2");
+});
+
+test("a data field chosen from another file's records is declared with optionsFrom and checked", () => {
+  const contacts = {path: "Content/Phone/contacts.json", default: {contacts: [{id: "aoi", name: {en: "Aoi", ja: "葵"}}, {id: "ren", name: "Ren"}]},
+    schema: {type: "object", properties: {contacts: {type: "array", items: {type: "object", properties: {id: {type: "string"},
+      name: {}}}}, byId: {type: "object", additionalProperties: {type: "object", properties: {title: {type: "string"}}}}}}};
+  const field = (optionsFrom: unknown, type = "string") => ({path: "Content/Phone/groups.json", default: {groups: []},
+    schema: {type: "object", properties: {groups: {type: "array", items: {type: "object", properties: {
+      members: {type: "array", items: {type, optionsFrom}}}}}}}});
+  const check = (optionsFrom: unknown, type?: string) => dataOptionsProblems([contacts, field(optionsFrom, type)] as never)
+    .map(([pointer, message]) => `${pointer.replace("/data/1/schema/properties/groups/items/properties/members/items", "~")} ${message}`);
+  assert.deepEqual(check({data: contacts.path, pointer: "/contacts", key: "id", label: "name"}), []);
+  assert.deepEqual(check({data: contacts.path, pointer: "/byId", label: "title"}), [], "records in an object: the key is the name");
+  assert.deepEqual(check({data: contacts.path, pointer: "/contacts"}),
+    ["~/optionsFrom optionsFrom needs key: the records at /contacts are a list (which property is stored?)"]);
+  assert.deepEqual(check({data: contacts.path, pointer: "/contacts", key: "ID"}),
+    ["~/optionsFrom/key The records at /contacts in Content/Phone/contacts.json have no ID (they have id, name)"]);
+  assert.deepEqual(check({data: "Content/Other.json", pointer: "/contacts", key: "id"}),
+    ["~/optionsFrom/data optionsFrom.data names Content/Other.json, which this extension's data does not declare"]);
+  assert.deepEqual(check({data: contacts.path, pointer: "/people", key: "id"}),
+    ["~/optionsFrom/pointer optionsFrom.pointer /people finds nothing in Content/Phone/contacts.json (its schema or default)"]);
+  assert.deepEqual(check({data: contacts.path, pointer: "contacts", key: "id"}),
+    ["~/optionsFrom/pointer optionsFrom.pointer must be a JSON pointer such as /contacts (\"\" is the whole file)"]);
+  assert.deepEqual(check({data: contacts.path, pointer: "/contacts", key: "id"}, "object"),
+    ["~/optionsFrom optionsFrom goes on a string or number field (on an array's items for several choices)"]);
+  assert.deepEqual(check({data: contacts.path, pointer: "/contacts", key: "id", from: 1}),
+    ["~/optionsFrom optionsFrom has no from: it takes data, pointer, key and label"]);
+  // validate reports them (PXSDKSEM1148); the options an editor shows.
+  const declared = manifest({data: [contacts, field({pointer: "/groups", key: "nope"})]} as never);
+  assert.deepEqual(validateDocument("extension", declared).diagnostics.map((item) => item.code), ["PXSDKSEM1148"]);
+  assert.deepEqual(dataFieldOptions({pointer: "/contacts", key: "id", label: "name"}, contacts.default),
+    [{value: "aoi", label: {en: "Aoi", ja: "葵"}}, {value: "ren", label: "Ren"}]);
+  assert.deepEqual(dataFieldOptions({pointer: "/byId", label: "title"}, {byId: {a: {title: "A"}, b: {}}}),
+    [{value: "a", label: "A"}, {value: "b", label: "b"}]);
+  assert.deepEqual(dataFieldOptions({pointer: "/missing", key: "id"}, {}), []);
 });

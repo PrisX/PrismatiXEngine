@@ -11,6 +11,7 @@ export * from "./ui-slots.js";
 export * from "./contracts.js";
 export * from "./extension-typescript.js";
 export * from "./extension-api.js";
+export * from "./extension-data-options.js";
 export * from "./extension-package.js";
 export * from "./input-keys.js";
 export * from "./import-resources.js";

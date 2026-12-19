@@ -131,8 +131,6 @@ ctx.session.filterLines((line) =>
   reported once (`PXJS7120`). The returned function removes the filter; the
   raw form is `Engine.FilterLines(filter | null)`.
 
-Choice options and captions are not filtered yet.
-
 ## Data for screens
 
 What an extension publishes with `ctx.ui.setData` is bound by screens like
@@ -158,6 +156,32 @@ the Player's own data (`{ext.phone.unread}`). Declare it in the manifest and
   the Studio can offer them in its binding pickers.
 - `fields` on a path that is not a list, or a path declared inside an
   object or list path, is `PXSDKSEM1145`. Experimental.
+
+## Data files
+
+A JSON file the author fills in (the phone's contacts) is declared in the
+manifest's `data`: its `path`, a JSON Schema (`schema`) and the `default`
+that `prismatix extension data --init` writes. A field whose value is the
+key of a record, in this file or another declared one, says where the
+records are with `optionsFrom`, and an editor offers them as a list:
+
+```json
+"members": {"type": "array", "items": {"type": "string",
+  "optionsFrom": {"data": "Content/Phone/phone.json", "pointer": "/contacts", "key": "id", "label": "name"}}}
+```
+
+- `pointer` (RFC 6901) finds the records: a list of objects, or an object
+  of objects. `key` is the record property stored (for an object of
+  records it may be left out: the record's own name is stored); `label` is
+  the one shown, text or text per language (else the key). `data` is a
+  `data` path of the same extension; left out, this file.
+- It goes on a string or number field, or on an array's `items` for
+  several choices. `validate` reports a pointer that finds nothing in the
+  file's schema or default, an undeclared `data`, a list without `key`,
+  and a `key` or `label` the records' schema does not have (`PXSDKSEM1148`).
+- `dataFieldOptions(optionsFrom, document)` from the authoring SDK gives
+  the choices (`{value, label}`) a file offers. The Player never checks the
+  values. Experimental.
 
 ## The network
 

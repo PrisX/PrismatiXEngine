@@ -1,4 +1,4 @@
-import type {AuthoringDiagnostic, ExtensionTextTag} from "./types.js";
+import type {AuthoringDiagnostic, ExtensionDataFile, ExtensionTextTag} from "./types.js";
 import {playerActionNamespaces, playerActions} from "./player-actions.js";
 import {isSafeResourcePath} from "./resources.js";
 import {isTypeScriptExtensionSource} from "./extension-typescript.js";
@@ -8,6 +8,7 @@ import {nativeJsonValueValid, nativeUiValueType} from "./ui-value.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
 import {textTagProblems} from "./text-tags.js";
 import {storyCommandSchema} from "./story-command-schema.js";
+import {dataOptionsProblems} from "./extension-data-options.js";
 
 type ObjectValue = Record<string, unknown>;
 
@@ -912,6 +913,9 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
       // Text tags: checked the way the Player compiles them (PXTEXT1301 there).
       for (const [pointer, message] of textTagProblems(objects(root.textTags) as unknown as readonly ExtensionTextTag[]))
         diagnostics.push(issue("PXSDKSEM1143", `Extension text tag: ${message}`, path, pointer));
+      // Fields chosen from another file's records (optionsFrom in a data schema).
+      for (const [pointer, message] of dataOptionsProblems(objects(root.data) as unknown as readonly ExtensionDataFile[]))
+        diagnostics.push(issue("PXSDKSEM1148", `Extension data: ${message}`, path, pointer));
       // A tag named like a Story command: a line opening with it would be read as the command.
       const commandNames = new Set(storyCommandSchema().map((command) => command.name));
       for (const [index, tag] of objects(root.textTags).entries())

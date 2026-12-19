@@ -215,6 +215,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   are text, where they were read as commands. `[shake]text` without the
   closing tag says how to write it; an extension text tag named like a
   Story command is refused (`PXSDKSEM1143`).
+- A field of an extension's data file can be chosen from another file's
+  records: `optionsFrom: {data, pointer, key, label}` on the field in the
+  `data` entry's schema, checked by `validate` (`PXSDKSEM1148`);
+  `dataFieldOptions` gives the choices. The phone pack's group members are
+  chosen from its contacts.
 - `extension inspect --json` says whether this engine runs the
   extension's API line (`api.status`: `accepted`, `tooNew`, `tooOld`,
   `invalid`, `unspecified`, with `oldest`/`newest`) and which experimental
