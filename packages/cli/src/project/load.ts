@@ -214,17 +214,47 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     // splices into <route> (Engine/UI/UiSlots.h).
     const slotEntries: {readonly slot: unknown; readonly screen: unknown; readonly folder: string;
       readonly owner: string; readonly scaled: boolean}[] = [];
+    // `{slot, extension, off: true}` in uiSlots: the project leaves out what
+    // that extension (its manifest id) puts in the slot.
+    const authoredSlots = Array.isArray(authoredRaw.uiSlots) ? authoredRaw.uiSlots : [];
+    const switchedOff = new Map<string, string>();
+    for (const [index, entry] of authoredSlots.entries())
+      if (object(entry)?.off === true)
+        switchedOff.set(`${String(object(entry)?.extension)}\u0000${String(object(entry)?.slot)}`, `uiSlots[${index}]`);
+    const extensionSlots = new Map<string, string[]>();
     for (const extensionPath of Array.isArray(raw.extensions) ? raw.extensions : []) {
       if (typeof extensionPath !== "string") continue;
       const folder = extensionPath.includes("/") ? extensionPath.slice(0, extensionPath.lastIndexOf("/") + 1) : "";
+      const id = object(documents[extensionPath])?.id;
       const slots = object(documents[extensionPath])?.slots;
-      for (const [index, entry] of (Array.isArray(slots) ? slots : []).entries())
-        slotEntries.push({slot: object(entry)?.slot, screen: object(entry)?.screen, folder,
+      const declared: string[] = [];
+      if (typeof id === "string") extensionSlots.set(id, declared);
+      for (const [index, entry] of (Array.isArray(slots) ? slots : []).entries()) {
+        const slot = object(entry)?.slot;
+        if (typeof slot === "string") declared.push(slot);
+        if (typeof id === "string" && switchedOff.has(`${id}\u0000${String(slot)}`)) continue;
+        slotEntries.push({slot, screen: object(entry)?.screen, folder,
           owner: `${extensionPath} slots[${index}]`, scaled: true});
+      }
     }
-    for (const [index, entry] of (Array.isArray(authoredRaw.uiSlots) ? authoredRaw.uiSlots : []).entries())
-      slotEntries.push({slot: object(entry)?.slot, screen: object(entry)?.screen, folder: "",
-        owner: `uiSlots[${index}]`, scaled: false});
+    for (const [key, owner] of switchedOff) {
+      const [extension, slot] = key.split("\u0000") as [string, string];
+      const declared = extensionSlots.get(extension);
+      if (declared === undefined)
+        throw new JsxAuthoringFailure([{severity: "error", code: "PXBUILD1147", path: "prismatix.json",
+          message: `${owner} switches off a slot of "${extension}", which is not one of the project's extensions`,
+          hint: extensionSlots.size > 0 ? `The project's extensions: ${[...extensionSlots.keys()].join(", ")}`
+            : "The project lists no extensions"}]);
+      if (!declared.includes(slot))
+        throw new JsxAuthoringFailure([{severity: "error", code: "PXBUILD1147", path: "prismatix.json",
+          message: `${owner} switches off "${slot}", but ${extension} puts nothing in that slot`,
+          hint: declared.length > 0 ? `${extension}'s slots: ${[...new Set(declared)].join(", ")}`
+            : `${extension} puts nothing in any slot`}]);
+    }
+    for (const [index, entry] of authoredSlots.entries())
+      if (object(entry)?.off !== true)
+        slotEntries.push({slot: object(entry)?.slot, screen: object(entry)?.screen, folder: "",
+          owner: `uiSlots[${index}]`, scaled: false});
     for (const [index, entry] of slotEntries.entries()) {
       if (typeof entry.slot !== "string" || !uiSlotPattern.test(entry.slot) || typeof entry.screen !== "string")
         throw new JsxAuthoringFailure([{severity: "error", code: "PXBUILD1146",

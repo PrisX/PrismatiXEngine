@@ -1342,6 +1342,11 @@ after the extensions' in the same place:
 "uiSlots": [{"slot": "hud.corner", "screen": "Content/UI/Gold.tsx"}]
 ```
 
+- The project switches off what an extension puts in a slot with an entry
+  `{"slot": "hud.quick-menu", "extension": "tips", "off": true}`
+  (`extension` is the manifest's `id`); its own entries stay. An extension
+  the project does not list, or a slot that extension does not fill, is
+  `PXBUILD1147`.
 - A screen of the project's own (one it ejected, one the Studio made from a
   preset, one written by hand) has the places it names: a node named
   `slot:<place>`, usually an `HBox` or `VBox`. `prismatix eject ui` keeps

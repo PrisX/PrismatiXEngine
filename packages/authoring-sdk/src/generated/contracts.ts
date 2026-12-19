@@ -5176,32 +5176,60 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "type": "object"
       },
       "uiSlots": {
-        "description": "Controls the project adds to screens' slots, after its extensions' (docs/ui-reference.md, UI slots): each a screen whose root's controls go into the place, such as hud.corner. Experimental.",
+        "description": "Controls the project adds to screens' slots, after its extensions' (docs/ui-reference.md, UI slots): each a screen whose root's controls go into the place, such as hud.corner; or {slot, extension, off: true}, which leaves out what that extension (its manifest id) puts in the slot. Experimental.",
         "items": {
-          "additionalProperties": false,
-          "properties": {
-            "screen": {
-              "allOf": [
-                {
-                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "screen": {
+                  "allOf": [
+                    {
+                      "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                    },
+                    {
+                      "pattern": "\\.(?:tsx|pxui)$",
+                      "type": "string"
+                    }
+                  ]
                 },
-                {
-                  "pattern": "\\.(?:tsx|pxui)$",
+                "slot": {
+                  "maxLength": 96,
+                  "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                   "type": "string"
                 }
-              ]
+              },
+              "required": [
+                "slot",
+                "screen"
+              ],
+              "type": "object"
             },
-            "slot": {
-              "maxLength": 96,
-              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-              "type": "string"
+            {
+              "additionalProperties": false,
+              "properties": {
+                "extension": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "off": {
+                  "const": true
+                },
+                "slot": {
+                  "maxLength": 96,
+                  "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "slot",
+                "extension",
+                "off"
+              ],
+              "type": "object"
             }
-          },
-          "required": [
-            "slot",
-            "screen"
-          ],
-          "type": "object"
+          ]
         },
         "maxItems": 64,
         "type": "array"

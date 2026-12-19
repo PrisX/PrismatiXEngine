@@ -376,6 +376,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- A project switches off what an extension puts in a slot: a `uiSlots`
+  entry `{"slot": "hud.quick-menu", "extension": "<manifest id>", "off": true}`
+  in `prismatix.json` (`Contracts/project.schema.json`); `validate` refuses an
+  extension the project does not list or a slot it does not fill
+  (`PXBUILD1147`). Experimental.
+
 - `prismatix extension create <id> --template command|screen|hud|effect|text-tag|native`
   (`--native` for the last) starts a TypeScript extension made for one
   job, which plays as created: a Story command with a result, a screen
