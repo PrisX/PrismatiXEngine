@@ -78,6 +78,17 @@ public:
         m_imagePreloadSink = std::move(sink);
     }
     [[nodiscard]] Control* Root() const { return m_root.get(); }
+    // Held while a host presses a control outside Update: a screen the control's action replaces stays alive until
+    // the hold ends and a later Update runs.
+    class RetiredHold {
+    public:
+        explicit RetiredHold(UIContext& context) : m_context(context) { ++m_context.m_retiredHolds; }
+        ~RetiredHold() { --m_context.m_retiredHolds; }
+        RetiredHold(const RetiredHold&) = delete;
+        RetiredHold& operator=(const RetiredHold&) = delete;
+    private:
+        UIContext& m_context;
+    };
     [[nodiscard]] InputRouter* InputRouting() const { return m_input.get(); }
     [[nodiscard]] Theme& ActiveTheme() { return m_theme; }
     void SetTheme(Theme theme){m_theme=std::move(theme);if(m_root)m_root->InvalidateLayout();}
@@ -186,6 +197,16 @@ private:
     std::unordered_map<std::string, TextEffectBase> m_textEffectBase;
     std::shared_ptr<accessibility::SemanticAdapter> m_accessibilityAdapter;
     std::uint64_t m_accessibilityRevision = 0;
+    // A document replaced while one of its controls is still running (a button whose action opens a screen) is kept
+    // until the next Update, so the caller's stack never touches a destroyed control or input router.
+    struct RetiredDocument {
+        std::unique_ptr<Control> root;
+        std::unique_ptr<InputRouter> input;
+        std::unique_ptr<UIAnimationController> animations;
+        std::unique_ptr<VisualStateController> visualStates;
+    };
+    std::vector<RetiredDocument> m_retired;
+    int m_retiredHolds = 0;
 };
 
 }  // namespace px::ui

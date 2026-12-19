@@ -773,8 +773,16 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
                 }
                 invocation.arguments.emplace(name, std::move(*value));
             }
+            // The action may replace this document (screen.open, a route change) and with it the control that owns
+            // this sink and the action it passed; keep what is needed afterwards on the stack.
+            if (!observer) {
+                (void)context->Actions().Dispatch(std::move(invocation), { .previewSafeMode = previewSafeMode });
+                return;
+            }
+            const auto keptObserver = observer;
+            const sdk::UiAction keptAction = action;
             const Status status = context->Actions().Dispatch(std::move(invocation), { .previewSafeMode = previewSafeMode });
-            if (observer) observer(action, status);
+            keptObserver(keptAction, status);
         };
     auto runtimeTree = BuildUiRuntimeTree(staticDocument, options.resolveAsset, actionSink);
 

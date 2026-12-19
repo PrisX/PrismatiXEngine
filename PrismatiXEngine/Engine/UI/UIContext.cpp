@@ -36,6 +36,12 @@ Status AnimationPropertyFailure(std::string code, std::string message) {
     return Status::Fail(std::move(diagnostic));
 }
 
+// A replaced screen is unmounted now even though it is destroyed later: its key and wheel captures end here.
+void ReleaseInputCaptures(scene::Node& node) {
+    if (auto* button = dynamic_cast<Button*>(&node)) button->SetInputBindingService(nullptr);
+    for (const auto& child : node.Children()) ReleaseInputCaptures(*child);
+}
+
 }  // namespace
 
 UIContext::UIContext() {
@@ -269,6 +275,10 @@ Status UIContext::InstallDocument(UIDocumentInstallation installation) {
     m_actions.CancelSource(m_triggerSourceScene);
     m_bindings.clear();
     if (m_root) DisconnectTriggers(*m_root, m_triggerConnections);
+    if (m_root) ReleaseInputCaptures(*m_root);
+    if (m_root || m_input || m_animationController || m_visualStateController)
+        m_retired.push_back({std::move(m_root), std::move(m_input), std::move(m_animationController),
+                             std::move(m_visualStateController)});
     m_root = std::move(installation.root);
     m_input = std::move(candidateInput);
     m_animationController = std::move(candidateAnimations);
@@ -714,6 +724,10 @@ Status UIContext::ConfigureTriggers(std::vector<TriggerBinding> triggers,
 }
 
 bool UIContext::Update(const Input& input, int viewportWidth, int viewportHeight, float deltaSeconds) {
+    // Only an Update no control is running inside (not the one a route change makes to lay out a new screen)
+    // releases screens replaced since the last frame.
+    if (m_retiredHolds == 0) m_retired.clear();
+    const RetiredHold hold(*this);
     if (!m_root) return false;
     m_root->Update(deltaSeconds);
     if (m_width != viewportWidth || m_height != viewportHeight || m_root->LayoutDirty()) {

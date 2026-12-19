@@ -994,6 +994,7 @@ Status GalgameUI::ActivateUiControl(const std::string_view nodeId) {
         return galgame::GalgameFailure(
             "PXUI2813",
             "UI document activation target is not a Button-compatible control");
+    const UIContext::RetiredHold hold(m_context);
     button->Activate();
     return Status::Ok();
 }
@@ -1064,6 +1065,7 @@ Status GalgameUI::ActivateChoice(const std::size_t index) {
     if (!button)
         return galgame::GalgameFailure("PXUI2816",
                               "Generated HUD choice is not Button-compatible");
+    const UIContext::RetiredHold hold(m_context);
     button->Activate();
     return Status::Ok();
 }

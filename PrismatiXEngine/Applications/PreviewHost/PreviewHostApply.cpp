@@ -477,7 +477,10 @@ void PreviewHost::ActivateUiControl(const Json& request) {
         return;
     }
     const std::uint64_t actionCountBefore = m_uiActionCount;
-    button->Activate();
+    {
+        const px::ui::UIContext::RetiredHold hold(m_uiPreview);
+        button->Activate();
+    }
     if (m_uiActionCount == actionCountBefore) {
         Write(Error(request, "ui-control-action-not-dispatched", "The selected control is disabled, unbound, or its Action was rejected"));
         return;

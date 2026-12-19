@@ -6,11 +6,14 @@
 #include <string_view>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <string>
 
 #include "Engine/SDK/Ui.h"
 #include "Engine/SDK/UiJson.h"
+#include "Engine/Platform/Input.h"
 #include "Engine/UI/GalgameUI.h"
+#include "Engine/UI/UIContext.h"
 #include "Engine/UI/Widgets.h"
 
 namespace {
@@ -193,12 +196,49 @@ void TestFocusedCaptionTakesHoverColour() {
     Check(button.CaptionColor(themeText, themeDisabled).r == 60, "hovered: the hover caption colour");
 }
 
+// A button whose action replaces the screen it is on (an extension command
+// opening a screen) still runs after the signal; the replaced screen lives
+// until the next frame instead of being destroyed under it.
+void TestScreenReplacedByItsOwnButton() {
+    struct Probe final : px::ui::Control {
+        explicit Probe(bool& destroyed) : Control("Old"), m_destroyed(destroyed) {}
+        ~Probe() override { m_destroyed = true; }
+        bool& m_destroyed;
+    };
+    bool destroyed = false;
+    bool replaced = false;
+    px::ui::UIContext context;
+    auto root = std::make_unique<Probe>(destroyed);
+    auto button = std::make_unique<px::ui::Button>("Open", "Open");
+    auto* pressed = button.get();
+    (void)pressed->ConnectSignal("activated", [&](const auto&) {
+        replaced = context.SetRoot(std::make_unique<px::ui::Control>("New")).IsOk();
+        Check(!destroyed, "the screen whose button is running is not destroyed while it runs");
+        // Opening the backlog lays the new screen out at once.
+        px::Input layout;
+        (void)context.Update(layout, 320, 240, 0.0f);
+        Check(!destroyed, "an Update made inside the action keeps the replaced screen");
+    });
+    Check(root->AddChild(std::move(button)).IsOk(), "the button attaches");
+    Check(context.SetRoot(std::move(root)).IsOk(), "the first screen installs");
+    {
+        const px::ui::UIContext::RetiredHold hold(context);  // as a QA press or the Preview Host does
+        pressed->Activate();
+    }
+    Check(replaced && context.Root() && context.Root()->Name() == "New", "the button's action installs the new screen");
+    Check(!destroyed && pressed->Name() == "Open", "the replaced screen stays readable until the next frame");
+    px::Input input;
+    (void)context.Update(input, 320, 240, 0.0f);
+    Check(destroyed, "the next frame releases the replaced screen");
+}
+
 }  // namespace
 
 int main() {
     TestButtonStatesAndUnknownWords();
     TestDisabledCaptionRule();
     TestFocusedCaptionTakesHoverColour();
+    TestScreenReplacedByItsOwnButton();
     std::cout << "Button states and unknown engine words passed\n";
     return 0;
 }

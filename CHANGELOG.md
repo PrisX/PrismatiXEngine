@@ -149,6 +149,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- A button whose action replaces its own screen (an extension's command
+  opening a screen, a route change) no longer touches the destroyed button
+  afterwards: a replaced screen is kept until the next frame. Seen as a
+  heap-use-after-free under AddressSanitizer and an occasional crash on
+  Linux.
 - `validate` refuses a control whose action nothing has (`nosuch.act`):
   `PXBUILD1079` names the element, points at its TSX line and suggests the
   nearest known action (the Player's, the UI runtime's, the extensions' and
@@ -677,7 +682,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   it showed an empty label; `PXWASM-LOCALE-003` (info) counts them.
 - `prismatix test`: a failed journey's result carries the end of what the
   Player wrote to stderr (`stderrTail`, also printed), so a crash or a
-  sanitizer report is seen where the Player's own log stops.
+  sanitizer report is seen where the Player's own log stops (its last
+  64 KiB).
 - QA journeys: `px.controls()` says which control has keyboard and gamepad
   focus (`focused`); the TIPS journey moves focus onto its quick-menu button
   with Tab and the d-pad and opens it with accept.

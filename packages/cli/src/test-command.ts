@@ -273,10 +273,10 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
     child = spawn(player, [], {cwd: workingDirectory, stdio: ["ignore", "ignore", "pipe"], windowsHide: false,
       env: {...process.env, PRISMATIX_PLAYER_DATA_ROOT: dataRoot,
         PRISMATIX_QA_IPC: "127.0.0.1:0", PRISMATIX_QA_IPC_PORT_FILE: portFile}});
-    // The last 16 KiB the Player writes to stderr: what a crash, an abort or
+    // The last 64 KiB the Player writes to stderr: what a crash, an abort or
     // a sanitizer says, which its own log cannot.
     child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-16_384); });
+    child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-65_536); });
     const exited = new Promise<void>((accept) => {
       child!.once("exit", (code) => { exitCode = code; accept(); });
       child!.once("error", (error) => { failure ??= error; exitCode = null; accept(); });
