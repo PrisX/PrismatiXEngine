@@ -337,6 +337,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- Data for screens: a manifest's `uiData` declares the `ext.<name>.*` paths
+  an extension publishes (type, a list's item fields); `validate` checks
+  screens' bindings under a declared name (`PXBUILD1100`, `PXBUILD1102`) and
+  `extension inspect` shows them (`uiData` in `--json`).
 - Drawing inside the Stage: render nodes and raw meshes with `phase:
   "stage-back"` (over the background) or `"stage-front"` (over the
   characters) are drawn in Stage coordinates, moved by `[camera]` and

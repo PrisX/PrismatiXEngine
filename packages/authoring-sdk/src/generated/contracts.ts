@@ -2334,7 +2334,8 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "safety": false,
             "studio": {},
             "textTags": false,
-            "ui": false
+            "ui": false,
+            "uiData": false
           },
           "required": [
             "studio"
@@ -2909,6 +2910,48 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "required": [
           "routes"
         ],
+        "type": "object"
+      },
+      "uiData": {
+        "additionalProperties": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 512,
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "type": {
+              "enum": [
+                "string",
+                "number",
+                "integer",
+                "boolean",
+                "list",
+                "object"
+              ]
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        "description": "The UI data the extension publishes with ctx.ui.setData, by path (ext.<name>.<key>) and type; a list names its items' fields. validate checks screens' bindings under a name an extension declares against it.",
+        "maxProperties": 256,
+        "propertyNames": {
+          "maxLength": 256,
+          "pattern": "^ext\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+$"
+        },
         "type": "object"
       },
       "version": {

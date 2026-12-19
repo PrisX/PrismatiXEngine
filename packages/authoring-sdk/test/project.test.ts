@@ -1946,3 +1946,25 @@ test("a Story variable read but never set is a warning", () => {
   assert.ok(compile("[var 持ち物=[]]\n[for 一つ in 持ち物]\n{一つ}\n[endfor]\n[end]\n").diagnostics
     .some((item) => item.code === "PXBUILD1141" && /持ち物/u.test(item.message)));
 });
+
+test("compileProject checks a screen's ext. bindings against the extensions' declared uiData", () => {
+  const extensionPath = "Content/Extensions/phone.pxextension";
+  const phone = {format: "PrismatiXExtension", schemaRevision: 1, language: "javascript", id: "phone",
+    version: "1.0.0", requiredEngineVersion: "^0.1.0", entry: "phone.js", capabilities: ["ui"],
+    commands: [], actions: [], uiData: {"ext.phone.unread": {type: "integer", description: "Unread messages"}}};
+  const bound = (path: string) => ({...ui, nodes: [{...ui.nodes[0], bindings: {visible: {path}}}]});
+  const compile = (path: string, manifest: unknown = phone) => compileProject({
+    project: {...project, extensions: [extensionPath]},
+    documents: {"Story/story.pxindex": storyIndex, "Content/game.pxgame": game,
+      "Content/UI/Title.pxui": bound(path), [extensionPath]: manifest},
+    sourceFiles: {"Story/zh-TW/scene01.pxstory": "Opening.\n[end]\n"},
+    locales: {"zh-TW": {format: "PrismatiXLocale", schemaRevision: 1, locale: "zh-TW", strings: {}}},
+  });
+  const valid = compile("ext.phone.unread");
+  assert.equal(valid.valid, true, JSON.stringify(valid.diagnostics));
+  assert.deepEqual(compile("ext.phone.unraed").diagnostics.filter((item) => item.code === "PXBUILD1100")
+    .map((item) => item.message), ["No extension declares UI data at ext.phone.unraed (its manifest's uiData); did you mean ext.phone.unread?"]);
+  // Without uiData the extension's data is its own business, as before.
+  const {uiData: _uiData, ...undeclared} = phone;
+  assert.equal(compile("ext.phone.unraed", undeclared).valid, true);
+});

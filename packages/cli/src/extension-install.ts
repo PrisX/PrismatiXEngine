@@ -516,6 +516,9 @@ export interface PackageSummary {
   readonly native?: NativeSummary;
   /** Where it may send requests ("net" capability): the manifest's net.origins. */
   readonly netOrigins?: readonly string[];
+  /** The UI data it publishes for screens to bind (the manifest's uiData), by path. */
+  readonly uiData?: Readonly<Record<string, {readonly type: string; readonly fields?: readonly string[];
+    readonly description?: string}>>;
 }
 
 function installFolder(id: string): string {
@@ -550,6 +553,7 @@ export async function summarizePackage(root: string, fetched: FetchedPackage, en
     compatible: engineSatisfiesRange(engineVersion, manifest.requiredEngineVersion) === true,
     capabilities: manifest.capabilities ?? [], commands: (manifest.commands ?? []).map((item) => item.id),
     ...(manifest.net === undefined ? {} : {netOrigins: manifest.net.origins}),
+    ...(manifest.uiData === undefined ? {} : {uiData: manifest.uiData}),
     actions: (manifest.actions ?? []).map((item) => item.id),
     sides: extensionSides(manifest), ...(studio === undefined ? {} : {studio}),
     ...(fetched.yanked === undefined ? {} : {yanked: fetched.yanked}),
@@ -573,6 +577,7 @@ export function describeSummary(summary: PackageSummary): string {
         ...(summary.netOrigins ?? []).map((origin) => `        ${origin}`),
         `  It adds ${summary.commands.length} Story command(s)${summary.commands.length ? `: ${summary.commands.join(", ")}` : ""}`,
         `  and ${summary.actions.length} UI Action(s)${summary.actions.length ? `: ${summary.actions.join(", ")}` : ""}.`,
+        ...(summary.uiData === undefined ? [] : [`  Screens may bind: ${Object.keys(summary.uiData).join(", ")}`]),
       ]),
     ...(summary.studio === undefined ? [] : describeStudio(summary.studio)),
     ...(summary.platforms === undefined ? [] : [`  Runs on: ${summary.platforms.join(", ")}`]),

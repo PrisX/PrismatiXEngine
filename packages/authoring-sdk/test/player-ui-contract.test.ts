@@ -263,3 +263,34 @@ test("a HUD may bind greyed-out options, the choice countdown and the timed-choi
   assert.deepEqual(validatePlayerUiContract({uiEntryPoints: {hud: "Content/UI/HUD.tsx"}},
     new Map([["Content/UI/HUD.pxui", hud as never]])).filter(({code}) => code !== "PXBUILD1108"), []);
 });
+
+test("bindings under an extension's ext.<name> follow its manifest's uiData", () => {
+  const phone = document([
+    jsx(Text, {name: "Unread", text: "", position: [0, 0], size: [100, 20], bind: {text: "ext.phone.unread"}}),
+    jsx(Text, {name: "Typo", text: "", position: [0, 30], size: [100, 20], bind: {text: "ext.phone.unred"}}),
+    jsx(Text, {name: "Deep", text: "", position: [0, 60], size: [100, 20], bind: {text: "ext.phone.owner.name"}}),
+    jsx(Text, {name: "Count", text: "", position: [0, 90], size: [100, 20], bind: {visible: "ext.phone.messages.empty"}}),
+    jsx(Text, {name: "Other", text: "", position: [0, 120], size: [100, 20], bind: {text: "ext.weather.today"}}),
+    jsx(ItemsGrid, {name: "Inbox", position: [0, 150], size: [400, 200],
+      items: {path: "ext.phone.messages", key: "id"}, columns: 1, itemExtent: [400, 40],
+      children: jsx(Group, {name: "Row", size: [400, 40], children: [
+        jsx(Text, {name: "From", text: "", position: [0, 0], size: [100, 20], bind: {text: "item.sender"}}),
+        jsx(Text, {name: "Body", text: "", position: [0, 20], size: [100, 20], bind: {text: "item.bdy"}}),
+      ]})}),
+    jsx(ItemsGrid, {name: "NotAList", position: [0, 360], size: [400, 40],
+      items: {path: "ext.phone.unread", key: "id"}, columns: 1, itemExtent: [400, 40],
+      children: jsx(Group, {name: "Cell", size: [400, 40], children: []})}),
+  ]);
+  const diagnostics = validatePlayerUiContract({uiEntryPoints: {phone: "Content/UI/Phone.tsx"},
+    extensionUiData: {
+      "ext.phone.unread": {type: "integer"},
+      "ext.phone.owner": {type: "object"},
+      "ext.phone.messages": {type: "list", fields: ["id", "sender", "body"]},
+    }}, new Map([["Content/UI/Phone.pxui", phone as never]]));
+  // ext.weather declares nothing, so it is the extension's own business.
+  assert.deepEqual(diagnostics.map(({code, message}) => [code, message]), [
+    ["PXBUILD1100", "No extension declares UI data at ext.phone.unred (its manifest's uiData); did you mean ext.phone.unread?"],
+    ["PXBUILD1102", "ext.phone.messages items have no field bdy; did you mean body?"],
+    ["PXBUILD1100", "No extension declares a UI list at ext.phone.unread (its manifest's uiData, type list)"],
+  ]);
+});

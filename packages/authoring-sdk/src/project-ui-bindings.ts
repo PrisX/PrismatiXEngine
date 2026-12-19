@@ -1,5 +1,5 @@
 import type {UiTypeRegistryMetadata} from "./semantic.js";
-import type {AuthoringDiagnostic, JsonValue, SourceSpan} from "./types.js";
+import type {AuthoringDiagnostic, ExtensionUiDataEntry, JsonValue, SourceSpan} from "./types.js";
 import type {ProjectDocument} from "./project.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
 import {validatePlayerUiContract} from "./player-ui-contract.js";
@@ -174,7 +174,8 @@ export function validatePlayerUiBindings(project: ProjectDocument,
   profileVariables?: readonly string[],
   localeStrings?: readonly string[],
   storyVariables?: readonly {readonly name: string; readonly type: string;
-    readonly minimum?: number; readonly maximum?: number}[]): readonly AuthoringDiagnostic[] {
+    readonly minimum?: number; readonly maximum?: number}[],
+  extensionUiData?: Readonly<Record<string, ExtensionUiDataEntry>>): readonly AuthoringDiagnostic[] {
   const data = object(project.settings?.["player.uiData"]);
   const contractValue = project.settings?.["authoring.uiContract"];
   // A declared authoring.uiContract describes a non-Player host.
@@ -182,7 +183,8 @@ export function validatePlayerUiBindings(project: ProjectDocument,
     ...(project.settings === undefined ? {} : {settings: project.settings}),
     ...(profileVariables === undefined ? {} : {profileVariables}),
     ...(localeStrings === undefined ? {} : {localeStrings}),
-    ...(storyVariables === undefined ? {} : {storyVariables})}, uiDocuments);
+    ...(storyVariables === undefined ? {} : {storyVariables}),
+    ...(extensionUiData === undefined ? {} : {extensionUiData})}, uiDocuments);
   const source = projectSource ?? (documentSources?.["project.pxproject"] === undefined
     ? undefined : {path: "project.pxproject", text: documentSources["project.pxproject"]});
   let contractSpans: ReadonlyMap<string, SourceSpan> | undefined;

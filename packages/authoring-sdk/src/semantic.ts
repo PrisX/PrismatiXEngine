@@ -914,6 +914,19 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
         diagnostics.push(issue("PXSDKSEM1144", capabilities.has("net")
           ? "Extension declares the net capability without net.origins"
           : "Extension lists net.origins without the net capability", path, "net"));
+      // Declared UI data: only a list has item fields, and one path is not
+      // declared again inside another (ext.a.b inside an object ext.a).
+      const uiData = object(root.uiData) ?? {};
+      for (const [dataPath, entry] of Object.entries(uiData)) {
+        if (object(entry)?.fields !== undefined && object(entry)?.type !== "list")
+          diagnostics.push(issue("PXSDKSEM1145", "Extension uiData lists fields for a path that is not a list",
+            path, `uiData.${dataPath}`));
+        const outer = Object.keys(uiData).find((other) => other !== dataPath && dataPath.startsWith(`${other}.`) &&
+          ["object", "list"].includes(String(object(uiData[other])?.type)));
+        if (outer !== undefined)
+          diagnostics.push(issue("PXSDKSEM1145", `Extension uiData declares ${dataPath} inside ${outer}`,
+            path, `uiData.${dataPath}`));
+      }
       for (const action of actions) {
         for (const capability of Array.isArray(action.capabilities) ? action.capabilities : []) {
           if (!capabilities.has(capability))

@@ -1,4 +1,4 @@
-import type {AuthoringDiagnostic, JsonValue} from "./types.js";
+import type {AuthoringDiagnostic, ExtensionUiDataEntry, JsonValue} from "./types.js";
 import {textTemplatePlaceholders} from "./ui-text-template.js";
 
 /**
@@ -132,6 +132,27 @@ export interface PlayerUiContractInput {
   /** The game's Story variables, published under `vars.` (storyVariableUiPaths). */
   readonly storyVariables?: readonly {readonly name: string; readonly type: string;
     readonly minimum?: number; readonly maximum?: number}[];
+  /** The UI data the game's extensions declare (their manifests' `uiData`), by path. */
+  readonly extensionUiData?: Readonly<Record<string, ExtensionUiDataEntry>>;
+}
+
+/**
+ * Whether an extension declares `path` (a binding under `ext.`): undefined
+ * when no extension declares anything under its `ext.<name>`, so it is not
+ * checked; else the declared paths it could have meant when it is not one.
+ */
+export function extensionUiDataPath(path: string, declared: Readonly<Record<string, ExtensionUiDataEntry>>):
+  {readonly known: boolean; readonly candidates: readonly string[]} | undefined {
+  const namespace = path.split(".").slice(0, 2).join(".");
+  const keys = Object.keys(declared).filter((key) => key.split(".").slice(0, 2).join(".") === namespace);
+  if (keys.length === 0) return undefined;
+  const known = keys.some((key) => {
+    const type = declared[key]!.type;
+    return path === key || (type === "object" && (path.startsWith(`${key}.`) || path.startsWith(`${key}[`))) ||
+      (type === "list" && (path === `${key}.count` || path === `${key}.empty` || path.startsWith(`${key}[`)));
+  });
+  return {known, candidates: keys.flatMap((key) =>
+    declared[key]!.type === "list" ? [key, `${key}.count`, `${key}.empty`] : [key])};
 }
 
 /** A Story variable's UI data: the path and the type a control gets. */
@@ -286,6 +307,12 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
   uiDocuments: ReadonlyMap<string, JsonValue>): readonly AuthoringDiagnostic[] {
   const diagnostics: AuthoringDiagnostic[] = [];
   const known = playerUiDataPaths(input);
+  const extensionData = input.extensionUiData ?? {};
+  // A list an extension declares with fields is checked like the Player's own.
+  const listFields: Readonly<Record<string, readonly string[]>> = {...itemFields,
+    ...Object.fromEntries(Object.entries(extensionData)
+      .filter(([, entry]) => entry.type === "list" && entry.fields !== undefined)
+      .map(([path, entry]) => [path, entry.fields!]))};
   const asksAnything = playerDialogKinds(input.settings ?? {}).length > 0;
   const authored = Object.keys(object(input.settings?.["player.uiData"]) ?? {});
   const isAuthored = (path: string) => authored.some((root) =>
@@ -371,14 +398,25 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
       for (const [property, bound] of [...Object.entries(bindings)
         .map(([key, binding]) => [key, object(binding)?.path] as const), ...templated]) {
         if (typeof bound !== "string") continue;
-        if (bound.startsWith("item.") && itemSource !== undefined && itemFields[itemSource]) {
+        if (bound.startsWith("item.") && itemSource !== undefined && listFields[itemSource]) {
           const field = bound.slice(5).split(/[.[]/u)[0]!;
-          if (!itemFields[itemSource]!.includes(field))
+          if (!listFields[itemSource]!.includes(field))
             diagnostics.push({severity: "error", code: "PXBUILD1102",
               message: `${itemSource} items have no field ${field}` +
-                (closestName(field, itemFields[itemSource]!) === undefined ? ""
-                  : `; did you mean ${closestName(field, itemFields[itemSource]!)}?`),
+                (closestName(field, listFields[itemSource]!) === undefined ? ""
+                  : `; did you mean ${closestName(field, listFields[itemSource]!)}?`),
               path, details: `nodes[${index}].bindings.${property}:${bound}`});
+          continue;
+        }
+        const extension = bound.startsWith("ext.") ? extensionUiDataPath(bound, extensionData) : undefined;
+        if (extension !== undefined) {
+          if (!extension.known) {
+            const suggestion = closestName(bound, extension.candidates);
+            diagnostics.push({severity: "error", code: "PXBUILD1100",
+              message: `No extension declares UI data at ${bound} (its manifest's uiData)` +
+                (suggestion === undefined ? "" : `; did you mean ${suggestion}?`),
+              path, details: `nodes[${index}].bindings.${property}:${bound}`});
+          }
           continue;
         }
         const root = bound.split(/[.[]/u)[0]!;
@@ -391,6 +429,13 @@ export function validatePlayerUiContract(input: PlayerUiContractInput,
           path, details: `nodes[${index}].bindings.${property}:${bound}`});
       }
       const itemPath = object(node.itemSource)?.path;
+      const extensionList = typeof itemPath === "string" && itemPath.startsWith("ext.")
+        ? extensionUiDataPath(itemPath, extensionData) : undefined;
+      if (typeof itemPath === "string" && extensionList !== undefined &&
+          (!extensionList.known || extensionData[itemPath]?.type !== "list"))
+        diagnostics.push({severity: "error", code: "PXBUILD1100",
+          message: `No extension declares a UI list at ${itemPath} (its manifest's uiData, type list)`,
+          path, details: `nodes[${index}].itemSource.path:${itemPath}`});
       if (typeof itemPath === "string" && (reservedRoots.has(itemPath.split(".")[0]!) ||
           (itemPath.startsWith("vars.") && input.storyVariables !== undefined)) &&
           !known.has(itemPath) && !isAuthored(itemPath))

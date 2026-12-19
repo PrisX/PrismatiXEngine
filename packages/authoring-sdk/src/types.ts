@@ -296,6 +296,14 @@ export interface ExtensionAction {
  * Without `entry` (a Studio-only extension) `language`, `capabilities`,
  * `commands` and `actions` are absent or empty; `hasGameSide` tells them apart.
  */
+/** One path of an extension's published UI data (`uiData`). @experimental */
+export interface ExtensionUiDataEntry {
+  readonly type: "string" | "number" | "integer" | "boolean" | "list" | "object";
+  /** A list's item fields, bound as `item.<field>`. */
+  readonly fields?: readonly string[];
+  readonly description?: string;
+}
+
 export interface ExtensionManifest {
   readonly format: "PrismatiXExtension";
   readonly schemaRevision: 1 | 2;
@@ -340,6 +348,14 @@ export interface ExtensionManifest {
    * language, else in the project's source language. See docs/localization.md.
    */
   readonly strings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * The UI data it publishes with `ctx.ui.setData`, by path
+   * (`ext.<name>.<key>`) and type; a list names its items' fields. validate
+   * checks screens' bindings under a name an extension declares (PXBUILD1100,
+   * PXBUILD1102).
+   * @experimental
+   */
+  readonly uiData?: Readonly<Record<string, ExtensionUiDataEntry>>;
   /** Text tags that move or fade glyphs (`[bounce]...[/bounce]`); see text-tags.ts. */
   readonly textTags?: readonly ExtensionTextTag[];
   /**

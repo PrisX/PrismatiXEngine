@@ -174,3 +174,15 @@ test("the network is declared by capability and by place, both or neither", () =
   for (const origin of ["https://api.example.com/v1", "http://example.com", "ftp://example.com", "https://API.example.com"])
     assert.equal(check({capabilities: ["runtime", "net"], net: {origins: [origin]}}).valid, false, origin);
 });
+
+test("uiData declares the paths screens bind; only a list has item fields", () => {
+  const check = (uiData: unknown) =>
+    validateDocument<ExtensionManifest>("extension", manifest({uiData} as Partial<ExtensionManifest>), "Extensions/phone.pxextension");
+  const valid = check({"ext.phone.unread": {type: "integer"}, "ext.phone.messages": {type: "list", fields: ["id", "body"]}});
+  assert.equal(valid.valid, true, JSON.stringify(valid.diagnostics));
+  const codes = (uiData: unknown) => check(uiData).diagnostics.map((item) => item.code);
+  assert.ok(codes({"ext.phone.unread": {type: "integer", fields: ["x"]}}).includes("PXSDKSEM1145"));
+  assert.ok(codes({"ext.phone.owner": {type: "object"}, "ext.phone.owner.name": {type: "string"}}).includes("PXSDKSEM1145"));
+  assert.equal(check({"phone.unread": {type: "integer"}}).valid, false, "outside ext.");
+  assert.equal(check({"ext.phone.unread": {type: "date"}}).valid, false, "unknown type");
+});

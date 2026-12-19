@@ -26,6 +26,7 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | Hear every line as it is shown | `ctx.session.onLine` | a voice or translation bridge |
 | Rewrite every line before it is shown and kept in the backlog | `ctx.session.filterLines` ([below](#rewriting-lines)) | a fan translation, a glossary, a censor |
 | Bring a screen of my own | the manifest's `ui.routes`, `ctx.ui.showModal`, `ctx.ui.setData` | a map of places to visit ([UI reference](ui-reference.md)) |
+| Let screens bind my data, checked by `validate` | the manifest's `uiData` ([below](#data-for-screens)) | `ext.phone.unread` on the HUD |
 | Show something over the game at all times | `ctx.renderer.upsert` (retained render nodes), `ctx.ui.defineOverlay` | a stats panel on the HUD |
 | Draw inside the Stage, moved by `[camera]` and `[shake]` | `phase: "stage-back"` (over the background) or `"stage-front"` (over the characters) on a render node or raw mesh | falling petals between the background and the characters |
 | Lay out boxes without computing rectangles | `layoutRow`, `layoutColumn`, `layoutGrid`, `placeRect` | a grid of item icons |
@@ -109,6 +110,32 @@ ctx.session.filterLines((line) =>
   raw form is `Engine.FilterLines(filter | null)`.
 
 Choice options and captions are not filtered yet.
+
+## Data for screens
+
+What an extension publishes with `ctx.ui.setData` is bound by screens like
+the Player's own data (`{ext.phone.unread}`). Declare it in the manifest and
+`validate` checks every screen's bindings under that name:
+
+```json
+"uiData": {
+  "ext.phone.unread": {"type": "integer", "description": "Unread messages"},
+  "ext.phone.owner": {"type": "object"},
+  "ext.phone.messages": {"type": "list", "fields": ["id", "sender", "body"]}
+}
+```
+
+- `type` is `string`, `number`, `integer`, `boolean`, `object` (anything
+  under it may be bound) or `list` (a collection for `ItemsGrid` and the
+  like, with `.count` and `.empty`; `fields` are its items' `item.<field>`).
+- Once an extension declares a path under `ext.<name>`, a binding there that
+  it does not declare is an error (`PXBUILD1100`, with the closest path), as
+  is an item field a list does not list (`PXBUILD1102`). Names nobody
+  declares are not checked.
+- `prismatix extension inspect` shows the paths (`uiData` in `--json`), so
+  the Studio can offer them in its binding pickers.
+- `fields` on a path that is not a list, or a path declared inside an
+  object or list path, is `PXSDKSEM1145`. Experimental.
 
 ## The network
 
