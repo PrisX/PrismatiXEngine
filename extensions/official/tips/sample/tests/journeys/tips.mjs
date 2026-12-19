@@ -1,5 +1,6 @@
 // TIPS sample: entries unlock with a notice, profiles grow, the TIPS screen
-// lists both in zh-TW, ja and en with unread marks and keyboard focus, a
+// lists both in zh-TW, ja and en with unread marks and keyboard focus, the
+// quick menu's TIPS button is reached with the keyboard and d-pad, a
 // [link=tips:…] opens its entry, and the unlocks belong to the player:
 // rollback, loading an older save and a new game keep them.
 export const timeoutMs = 240_000;
@@ -90,7 +91,27 @@ export default async function tips(px) {
   // Loading the save from before: the secret stays revealed.
   await px.load(2);
   await px.waitFor({textContains: "今晚是"}, {timeoutMs: 20_000});
-  await px.action("tips.browse");
+  // Keyboard and gamepad reach the TIPS button the slot put in the HUD's
+  // quick menu: Tab moves focus along the HUD onto it, the d-pad's
+  // navigate-right leaves it for the quick menu's next word and
+  // navigate-left comes back, and accept opens the screen.
+  const focused = async () => (await px.controls()).find((control) => control.focused)?.name;
+  const visited = [];
+  for (let presses = 0; presses < 40 && visited.at(-1) !== "TipsOpen"; presses++) {
+    await px.key("Tab");
+    await px.waitFor({frames: 3});
+    visited.push(await focused());
+  }
+  expect(visited.at(-1) === "TipsOpen", "Tab reaches the TIPS button in the quick menu", visited);
+  await px.input("navigate-right");
+  await px.waitFor({frames: 3});
+  const beside = await focused();
+  expect(beside !== undefined && beside !== "TipsOpen", "navigate-right moves on to the next quick-menu word", beside);
+  await px.input("navigate-left");
+  await px.waitFor({frames: 3});
+  expect(await focused() === "TipsOpen", "navigate-left comes back to TIPS", await focused());
+  await shot("quick-menu-focus");
+  await px.input("accept");
   await px.waitFor({modal: "tips"}, {timeoutMs: 10_000});
   await px.waitFor({frames: 20});
   await tap("Category", "人物");

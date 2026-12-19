@@ -123,6 +123,8 @@ export interface FrameCapture {
 export interface ControlInfo {
   readonly name: string; readonly visible: boolean; readonly enabled: boolean;
   readonly button: boolean; readonly text?: string;
+  /** Whether keyboard and gamepad focus is on it; older Players leave it out. */
+  readonly focused?: boolean;
   /** Where it is laid out, in logical game pixels (a `tap` at its centre clicks it); older Players leave it out. */
   readonly rect?: {readonly x: number; readonly y: number; readonly width: number; readonly height: number};
 }

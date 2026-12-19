@@ -215,7 +215,14 @@ default for the rest. Extension data the loaded extensions published shows
 as they set it; `data` (paths under `ext.`) fills the paths none has. The
 native Preview Host does the same for `applyUiScene`: an optional
 `sampleData` field (this format) and, in the `uiApplied` response,
-`sampleDiagnostics` for samples it could not use.
+`sampleDiagnostics` for samples it could not use. There the sample's
+variables also stand over the Story's once it has run, for the names the
+sample gives; the rest are the line's values. Conditions on numbers compare
+those values. The `uiRuntime` debug event lists the previewed screen's
+controls as they show (`uiControls`: name, type, visible, enabled, text; the
+first 64, `uiControlsTruncated` when there are more), as the runtime state
+does for the HUD. An edit that only changes properties (a patch) leaves a
+bound property showing its binding's value.
 
 `date` is shown as the Player shows a save (`04/03 21:14`; `subtitle`
 replaces it); volumes are percent. Pictures must be in the build. Without a

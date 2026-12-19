@@ -361,11 +361,14 @@ struct QaOps {
         return FindUiControlNamed<ui::Control>(app.m_ui.Root(), name);
     }
 
-    static void ListControls(ui::Control& control, const std::string& prefix, Json& out) {
+    static void ListControls(ui::Control& control, const std::string& prefix, Json& out,
+                             const ui::Control* focused) {
         if (!control.Name().empty() && control.Name().starts_with(prefix)) {
             Json entry{{"name", control.Name()}, {"visible", control.IsVisibleInTree()},
                        {"enabled", control.Enabled()},
-                       {"button", dynamic_cast<ui::Button*>(&control) != nullptr}};
+                       {"button", dynamic_cast<ui::Button*>(&control) != nullptr},
+                       // Whether keyboard and gamepad focus is on it.
+                       {"focused", &control == focused}};
             // Where it is, in logical game pixels: a `tap` at its centre clicks it.
             const Rect rect = control.LayoutRect();
             entry["rect"] = Json{{"x", rect.x}, {"y", rect.y}, {"width", rect.w}, {"height", rect.h}};
@@ -374,7 +377,7 @@ struct QaOps {
             out.push_back(std::move(entry));
         }
         for (const auto& child : control.Children())
-            if (auto* inner = dynamic_cast<ui::Control*>(child.get())) ListControls(*inner, prefix, out);
+            if (auto* inner = dynamic_cast<ui::Control*>(child.get())) ListControls(*inner, prefix, out, focused);
     }
 
     // Each field of the condition must hold. Strings compare exactly unless
@@ -694,7 +697,7 @@ struct QaOps {
         if (op == "controls") {
             Json out = Json::array();
             if (app.m_ui.Root())
-                ListControls(*app.m_ui.Root(), request.value("prefix", std::string{}), out);
+                ListControls(*app.m_ui.Root(), request.value("prefix", std::string{}), out, app.m_ui.FocusedControl());
             return out;
         }
         if (op == "click") {

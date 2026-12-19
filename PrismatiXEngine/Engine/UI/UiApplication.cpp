@@ -1100,6 +1100,13 @@ Result<UiApplicationSummary> UiApplication::PatchDocumentProperties(const sdk::U
                                    installed->StyleToken(), source->StyleToken()});
         for (const auto* property : TypeRegistry::Global().PropertiesForType(std::string(source->TypeName()))) {
             if (!property || !property->get || !property->set) continue;
+            // A bound property shows its binding's value (a Story variable,
+            // extension data), not the authored one: the patch leaves it,
+            // and `visibility` with a bound `visible` (the same state).
+            const bool visibility = property->name == "visible" || property->name == "visibility";
+            if (node.bindings.contains(property->name) ||
+                (visibility && (node.bindings.contains("visible") || node.bindings.contains("visibility"))))
+                continue;
             const Variant value = property->get(*source);
             if (property->get(*installed) == value) continue;
             if (property->type != VariantType::Null && value.Type() != property->type) {

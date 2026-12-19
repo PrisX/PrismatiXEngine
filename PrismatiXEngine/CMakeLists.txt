@@ -1305,6 +1305,16 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --preview-host $<TARGET_FILE:PrismatiXPreviewHost>)
         set_tests_properties(PrismatiX.Preview.ExtensionScreens PROPERTIES
             LABELS "preview;extension;contract" TIMEOUT 180)
+        # A screen previewed while the Story plays: the line's values, the
+        # sample's over them and conditions on numbers comparing both
+        # (scripts/test-preview-screen-values.mjs).
+        add_test(NAME PrismatiX.Preview.ScreenValuesWhilePlaying
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-preview-screen-values.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --preview-host $<TARGET_FILE:PrismatiXPreviewHost>)
+        set_tests_properties(PrismatiX.Preview.ScreenValuesWhilePlaying PROPERTIES
+            LABELS "preview;contract" TIMEOUT 180)
         add_test(NAME PrismatiX.Player.StoryDebugger
             COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-story-debugger.mjs"

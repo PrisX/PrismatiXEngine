@@ -276,6 +276,41 @@ void PreviewHost::QueueExited(const std::string_view reason, const bool expected
     m_events->Push("exited", Json{ { "scope", "host" }, { "exitCode", 0 }, { "expected", expected }, { "reason", reason } });
 }
 
+namespace {
+
+// The first 64 controls under `root` (name, type, enabled, visible, text),
+// a bounded diagnostic snapshot; true when there were more.
+bool ControlsSnapshot(const px::scene::Node* root, Json& controls) {
+    const auto boundedText = [](const std::string& text) {
+        auto length = std::min<std::size_t>(text.size(), 512);
+        while (length < text.size() && length > 0 &&
+               (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80) --length;
+        return text.substr(0, length);
+    };
+    std::vector<const px::scene::Node*> pending;
+    bool truncated = false;
+    if (root) pending.push_back(root);
+    while (!pending.empty() && controls.size() < 64) {
+        const auto* node = pending.back();
+        pending.pop_back();
+        if (const auto* control = dynamic_cast<const px::ui::Control*>(node)) {
+            Json item{{"nodeId", control->Id().ToString()}, {"name", control->Name()},
+                {"type", std::string(control->TypeName())}, {"enabled", control->Enabled()},
+                {"visible", control->IsVisibleInTree()}};
+            if (const auto* button = dynamic_cast<const px::ui::Button*>(control)) item["text"] = boundedText(button->Text());
+            else if (const auto* label = dynamic_cast<const px::ui::Label*>(control)) item["text"] = boundedText(label->Text());
+            controls.push_back(std::move(item));
+        }
+        for (const auto& child : node->Children()) {
+            if (pending.size() >= 64) { truncated = true; break; }
+            pending.push_back(child.get());
+        }
+    }
+    return truncated || !pending.empty();
+}
+
+}  // namespace
+
 [[nodiscard]] Json PreviewHost::RuntimeStatePayload() const {
     Json state;
     if (!m_session) {
@@ -293,32 +328,7 @@ void PreviewHost::QueueExited(const std::string_view reason, const bool expected
     state["uiRoute"] = std::string(m_hud.CurrentRoute());
     // Bounded diagnostic snapshot, not a serialized UI document or restore contract.
     state["uiControls"] = Json::array();
-    const auto boundedText = [](const std::string& text) {
-        auto length = std::min<std::size_t>(text.size(), 512);
-        while (length < text.size() && length > 0 &&
-               (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80) --length;
-        return text.substr(0, length);
-    };
-    std::vector<const px::scene::Node*> pending;
-    bool controlsTruncated = false;
-    if (m_hud.Root()) pending.push_back(m_hud.Root());
-    while (!pending.empty() && state["uiControls"].size() < 64) {
-        const auto* node = pending.back();
-        pending.pop_back();
-        if (const auto* control = dynamic_cast<const px::ui::Control*>(node)) {
-            Json item{{"nodeId", control->Id().ToString()}, {"name", control->Name()},
-                {"type", std::string(control->TypeName())}, {"enabled", control->Enabled()},
-                {"visible", control->IsVisibleInTree()}};
-            if (const auto* button = dynamic_cast<const px::ui::Button*>(control)) item["text"] = boundedText(button->Text());
-            else if (const auto* label = dynamic_cast<const px::ui::Label*>(control)) item["text"] = boundedText(label->Text());
-            state["uiControls"].push_back(std::move(item));
-        }
-        for (const auto& child : node->Children()) {
-            if (pending.size() >= 64) { controlsTruncated = true; break; }
-            pending.push_back(child.get());
-        }
-    }
-    state["uiControlsTruncated"] = controlsTruncated || !pending.empty();
+    state["uiControlsTruncated"] = ControlsSnapshot(m_hud.Root(), state["uiControls"]);
     state["state"] = px::preview::VMStateName(m_session->VM().State());
     state["programCounter"] = m_session->VM().ProgramCounter();
     state["sourceLine"] = m_session->VM().CurrentSourceLine();
@@ -376,7 +386,13 @@ void PreviewHost::QueueExited(const std::string_view reason, const bool expected
         }
     }
     const auto animation = m_uiPreview.CaptureAnimationState();
+    // The previewed screen's controls as they show now (bound values,
+    // conditions), bounded like the runtime state's.
+    Json controls = Json::array();
+    const bool truncated = ControlsSnapshot(m_uiPreview.Root(), controls);
     return Json{{"scope", "uiRuntime"},
+                {"uiControls", std::move(controls)},
+                {"uiControlsTruncated", truncated},
                 {"sceneId", m_activeUiSceneId},
                 {"appliedRevision", m_activeUiRevision},
                 {"behavior", {{"activeNodeIds", std::move(activeNodeIds)}}},

@@ -649,6 +649,17 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Editor support (PrismatiX Studio, VS Code)
 
+- The native Preview Host's `uiRuntime` debug event lists the previewed
+  screen's controls as they show (`uiControls`, `uiControlsTruncated`), and a
+  property-only edit (a patch) no longer resets a bound property to its
+  authored value: a bound text went blank and a condition on a number
+  (`visibleWhen="vars.coins >= vars.price"`) showed its authored visibility
+  after the edit. ctest `PrismatiX.Preview.ScreenValuesWhilePlaying` plays
+  lines, then previews a screen with the line's values, the sample's over
+  them and conditions comparing both.
+- QA journeys: `px.controls()` says which control has keyboard and gamepad
+  focus (`focused`); the TIPS journey moves focus onto its quick-menu button
+  with Tab and the d-pad and opens it with accept.
 - `@prisx/prismatix-authoring-sdk/story-syntax`: a lossless Story syntax tree that
   prints back byte for byte, re-parses only the edited lines and edits one
   block or argument keeping the author's spelling.

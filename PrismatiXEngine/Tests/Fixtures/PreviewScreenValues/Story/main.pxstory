@@ -1,0 +1,12 @@
+; A screen previewed while the Story plays, in the Preview Host
+; (scripts/test-preview-screen-values.mjs): the values it shows come from
+; the line the Preview stands on, the sample's values for what the sample
+; names, and its conditions compare those numbers.
+[var coins=0]
+[var price=9]
+*start
+[set coins=3]
+Three coins.
+[set coins=12]
+Twelve coins.
+[end]
