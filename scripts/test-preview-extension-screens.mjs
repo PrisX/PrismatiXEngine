@@ -7,7 +7,11 @@
 //     control takes advances it;
 //   - a screen of buttons (like TIPS): its button runs the extension's own
 //     Action, a click elsewhere does not advance the Story behind it, and
-//     its Close button closes it.
+//     its Close button closes it;
+//   - UI slots on the stock HUD: the extension's button in the quick menu's
+//     row (manifest `slots`, hud.quick-menu) runs its Action, and the
+//     project's own label in the top right corner (`uiSlots`, hud.corner)
+//     shows the extension's data.
 //
 //   node scripts/test-preview-extension-screens.mjs --cli <packages/cli/dist/src/cli.js> --preview-host <PrismatiXPreviewHost>
 //
@@ -140,6 +144,20 @@ try {
   assert.equal(applied.type, "runtimeIrApplied", JSON.stringify(applied));
   await lines.wait((message) => runtimeState(message) && message.sourceLine === lineOf("Opening line."), "the opening line");
 
+  // The slots: the extension's button beside the quick menu, the project's
+  // label in the corner, both on the stock HUD and wired as written.
+  await frames();
+  const opening = latest();
+  assert.equal(opening.uiRoute, "hud");
+  const slotBump = control(opening, "SlotBump");
+  assert.ok(slotBump?.visible && control(opening, "CornerCount")?.text === "0",
+    `the slots' controls are on the HUD: ${JSON.stringify(opening.uiControls?.map((item) => item.name))}`);
+  const bumped = await answer(send("activateUiControl", {nodeId: slotBump.nodeId}), "activate the slot's button");
+  assert.equal(bumped.type, "uiControlActivated", JSON.stringify(bumped));
+  await frames();
+  assert.equal(control(latest(), "CornerCount")?.text, "1", "the slot's button ran the Action; the corner shows it");
+  assert.equal(latest().sourceLine, lineOf("Opening line."), "a slot's button does not advance the Story");
+
   // The HUD: a click advances, as before; the Story opens the overlay.
   await clickUntil(640, 360, (state) => state.uiRoute === "demooverlay" &&
     state.sourceLine === lineOf("Under the overlay, line one."), "overlay over its first line");
@@ -154,19 +172,19 @@ try {
     control(state, "Bump") !== undefined, "panel with its buttons");
   const panelLine = panel.sourceLine;
   assert.equal(panelLine, lineOf("After the panel."), "the Story ran on to the line under the panel");
-  assert.equal(control(panel, "Count")?.text, "0", JSON.stringify(panel.uiControls));
+  assert.equal(control(panel, "Count")?.text, "1", JSON.stringify(panel.uiControls));
 
   // The panel's button runs the extension's Action.
   const activated = await answer(send("activateUiControl", {nodeId: control(panel, "Bump").nodeId}), "activateUiControl");
   assert.equal(activated.type, "uiControlActivated", JSON.stringify(activated));
   await frames();
-  assert.equal(control(latest(), "Count")?.text, "1", `the Action set the count: ${JSON.stringify(latest().uiControls)}`);
+  assert.equal(control(latest(), "Count")?.text, "2", `the Action set the count: ${JSON.stringify(latest().uiControls)}`);
 
   // Clicks beside the buttons do not advance the Story behind the panel.
   for (let attempt = 0; attempt < 3; ++attempt) await click(1100, 600);
   assert.equal(latest().uiRoute, "demopanel");
   assert.equal(latest().sourceLine, panelLine, "the Story waits behind the panel");
-  assert.equal(control(latest(), "Count")?.text, "1");
+  assert.equal(control(latest(), "Count")?.text, "2");
 
   // Its Close button closes it: the HUD is back.
   const closed = await answer(send("activateUiControl", {nodeId: control(latest(), "Close").nodeId}), "close");
@@ -179,7 +197,7 @@ try {
   assert.deepEqual(failures, [], "no action or script failures");
   await answer(send("shutdown", {documentId: "", revision: 0}), "shutdown");
   process.stdout.write(`${JSON.stringify({ok: true, checks: ["overlay advances", "extension Action runs",
-    "screen pauses the Story", "Close closes"]})}\n`);
+    "screen pauses the Story", "Close closes", "slots on the HUD"]})}\n`);
 } finally {
   if (host && host.exitCode === null) host.kill();
   await rm(scratch, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});

@@ -83,6 +83,17 @@ public:
         return m_nodes.back();
     }
 
+    // A UI slot (UiSlots.h): an empty row or column named "slot:<place>"
+    // that the controls extensions and the project add for it go into.
+    sdk::UiNode& Slot(const std::string& parent, const std::string& place, const sdk::UiLayout& layout,
+                      const bool row, const bool alignEnd) {
+        auto& node = Node(parent, sdk::UiNodeKind::Group, row ? "HBoxContainer" : "VBoxContainer",
+                          "slot:" + place, layout, "group", {});
+        node.runtimeProperties.emplace("separation", row ? 2.0 : 8.0);
+        if (alignEnd) node.runtimeProperties.emplace("contentAlignment", std::string("End"));
+        return node;
+    }
+
     // A flat fill: a scrim, a band or a hairline.
     sdk::UiNode& Box(std::optional<std::string> parent, std::string name,
                      const sdk::UiLayout& layout, const char* color) {
@@ -221,6 +232,8 @@ sdk::UiDocument Title() {
     Screen::Localized(screen.TextButton(offer, "CrashDismiss", Layout(224, 86, 140, 32), "Not now",
                                         "logs.dismiss", 15, true),
                       "crash.dismiss");
+    // Last, so the nodes above keep their ids: the title.menu slot, under Quit.
+    screen.Slot(id, "menu", Layout(88, 600, 220, 72), false, false);
     return screen.Finish();
 }
 
@@ -456,6 +469,12 @@ sdk::UiDocument Hud() {
     tail.appearance.gradientColor = "#00000000";
     tail.appearance.gradientHorizontal = true;
     screen.Box(pillId, "NoticeEdge", Layout(0, 6, 3, 28), "#FFFFFFD9");
+    // Last, so the nodes above keep their ids: the slots. hud.quick-menu is
+    // the quick menu's row, growing to the left of its first word up to the
+    // name plate (which ends at x 488): room for one quick-menu word;
+    // hud.corner the top right of the screen, for a control that stays.
+    screen.Slot(adv, "quick-menu", Layout(1280.0f - 24.0f - 9.0f * 72.0f - 118.0f, 72, 116, 32), true, true);
+    screen.Slot(root, "corner", Layout(896, 16, 360, 40), true, true);
     return screen.Finish();
 }
 
@@ -676,6 +695,9 @@ sdk::UiDocument Settings() {
     saved.bindings.emplace("visible", sdk::UiPropertyBinding{"logs.exported", {}});
     Screen::Localized(screen.TextButton(root, "Close", Layout(1136, 662, 80, 34), "Done", "overlay.close", 16),
                       "settings.done");
+    // Last, so the nodes above keep their ids: the settings.extra slot,
+    // under the sliders.
+    screen.Slot(root, "extra", Layout(64, 432, 584, 176), false, false);
     return screen.Finish();
 }
 

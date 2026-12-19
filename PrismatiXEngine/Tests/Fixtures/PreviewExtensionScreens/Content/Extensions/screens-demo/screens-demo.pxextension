@@ -14,5 +14,6 @@
     {"id": "demo.panel", "rollback": "reversible", "capabilities": ["ui"], "parameters": []}
   ],
   "actions": [{"id": "demo.bump", "capabilities": ["ui"], "parameters": []}],
-  "ui": {"routes": {"demooverlay": "ui/Overlay.tsx", "demopanel": "ui/Panel.tsx"}}
+  "ui": {"routes": {"demooverlay": "ui/Overlay.tsx", "demopanel": "ui/Panel.tsx"}},
+  "slots": [{"slot": "hud.quick-menu", "screen": "ui/QuickSlot.tsx"}]
 }

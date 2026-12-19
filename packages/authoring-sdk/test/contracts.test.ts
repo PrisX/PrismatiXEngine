@@ -208,6 +208,25 @@ test("UI contract models simultaneous Visual State Groups through shared propert
     item.details === `${button}.bindingDevice` && item.message.includes("keyboard, wheel")));
 });
 
+test("an HBox or VBox without a runtimeType takes its box's properties", () => {
+  const root = "11111111-1111-4111-8111-111111111111";
+  const box = "22222222-2222-4222-8222-222222222222";
+  const layout = {mode:"free",x:0,y:0,width:220,height:80,anchorX:0,anchorY:0,anchorRight:0,anchorBottom:0,pivotX:0,pivotY:0,margin:0,alignment:"start",sizeRule:"fixed"};
+  const ui = (runtimeProperties: JsonValue) => ({
+    format:"PrismatiXUIScene",schemaRevision:1,id:"33333333-3333-4333-8333-333333333333",revision:1,name:"Menu",width:1280,height:720,rootId:root,
+    nodes:[
+      {id:root,parentId:null,order:0,kind:"control",runtimeType:"Control",name:"Root",visible:true,locked:false,layout,runtimeProperties:{},bindings:{}},
+      {id:box,parentId:root,order:0,kind:"vbox",name:"slot:menu",visible:true,locked:false,layout,runtimeProperties,bindings:{}},
+    ],
+    theme:[],behaviorGraph:{nodes:[],links:[],groups:[]},behaviorTriggers:[],visualStateGroups:[],
+  });
+  const registry = {controls:[{runtimeType:"Control",properties:[]},
+    {runtimeType:"VBoxContainer",properties:[{id:"separation",writable:true,bindable:false,animatable:false,valueType:"number"}]}]};
+  const valid = validateUiDocument(ui({separation: 8}), registry);
+  assert.equal(valid.valid, true, JSON.stringify(valid.diagnostics));
+  assert.ok(validateUiDocument(ui({gap: 8}), registry).diagnostics.some((item) => item.code === "PXSDKSEM1320"));
+});
+
 test("UI component contract rejects scene-only fields", () => {
   const root = "11111111-1111-4111-8111-111111111111";
   const layout = {mode:"free",x:0,y:0,width:320,height:180,anchorX:0,anchorY:0,anchorRight:0,anchorBottom:0,pivotX:0,pivotY:0,margin:0,alignment:"start",sizeRule:"fixed"};

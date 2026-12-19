@@ -18,6 +18,7 @@
 #include "Engine/Platform/PlatformInfo.h"
 #include "Engine/UI/Layout.h"
 #include "Engine/UI/UiApplication.h"
+#include "Engine/UI/UiSlots.h"
 #include "Engine/UI/VirtualizedView.h"
 #include "Engine/UI/Widgets.h"
 
@@ -735,9 +736,22 @@ Status GalgameUI::InstallRouteTemplate(const std::string_view route) {
     ResetUiTimelineOverrides();
     if (it->second.document) {
         m_bindings.clear();
+        // The controls extensions and the project put in this screen's slots.
+        const sdk::UiDocument* document = &*it->second.document;
+        std::vector<UiSlotFragment> fragments;
+        for (const auto& [id, value] : m_templates)
+            if (const auto slot = ParseUiSlotRoute(id); slot && slot->route == route && value.document)
+                fragments.push_back({*slot, &*value.document});
+        std::optional<sdk::UiDocument> spliced;
+        if (!fragments.empty()) {
+            std::vector<diag::Diagnostic> problems;
+            spliced = SpliceUiSlots(*document, std::move(fragments), &problems);
+            for (const auto& problem : problems) diag::Emit(problem);
+            document = &*spliced;
+        }
         UiApplication application(m_context);
         auto applied =
-            application.ApplyDocument(*it->second.document, {.sourcePath = it->second.sourcePath,
+            application.ApplyDocument(*document, {.sourcePath = it->second.sourcePath,
                                                              .resolveAsset = m_studioAssetResolver,
                                                              .loadComponent = m_studioComponentLoader,
                                                              .loadMotion = m_studioMotionLoader,

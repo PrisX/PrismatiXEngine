@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, validateDocument} from "../src/index.js";
+import {extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, stockUiSlots, uiSlotPattern,
+  validateDocument} from "../src/index.js";
 import type {ExtensionManifest} from "../src/index.js";
 
 const safety = {
@@ -173,6 +174,27 @@ test("the network is declared by capability and by place, both or neither", () =
   // Whole https origins only; plain http only for this computer.
   for (const origin of ["https://api.example.com/v1", "http://example.com", "ftp://example.com", "https://API.example.com"])
     assert.equal(check({capabilities: ["runtime", "net"], net: {origins: [origin]}}).valid, false, origin);
+});
+
+test("slots name a screen's place; the stock screens' places are known", () => {
+  const check = (extra: Partial<ExtensionManifest>) =>
+    validateDocument<ExtensionManifest>("extension", manifest(extra), "Extensions/phone.pxextension");
+  const valid = check({capabilities: ["runtime", "ui"], slots: [{slot: "hud.quick-menu", screen: "ui/Phone.tsx"},
+    {slot: "journal.sidebar", screen: "ui/Side.pxui"}]});
+  assert.equal(valid.valid, true, JSON.stringify(valid.diagnostics));
+  assert.deepEqual(valid.diagnostics, [], "a place on a screen of the project's own is not checked");
+  const codes = (extra: Partial<ExtensionManifest>) => check(extra).diagnostics.map((item) => item.code);
+  assert.ok(codes({capabilities: ["runtime"], slots: [{slot: "hud.corner", screen: "ui/A.tsx"}]}).includes("PXSDKSEM1146"));
+  for (const slot of [{slot: "hud", screen: "ui/A.tsx"}, {slot: "hud.Corner", screen: "ui/A.tsx"},
+    {slot: "hud.corner", screen: "ui/A.js"}])
+    assert.equal(check({capabilities: ["runtime", "ui"], slots: [slot]}).valid, false, JSON.stringify(slot));
+  assert.ok(check({capabilities: ["runtime", "ui"], ui: {routes: {"slot.hud.corner.0": "ui/A.tsx"}}}).diagnostics
+    .some((item) => item.code === "PXSDKSEM1142"), "routes starting slot. belong to slots");
+  for (const stock of stockUiSlots) {
+    assert.match(stock.id, uiSlotPattern);
+    assert.deepEqual(Object.keys(stock.labels).sort(), ["en", "ja", "zh-CN", "zh-TW"]);
+    assert.deepEqual(Object.keys(stock.descriptions).sort(), ["en", "ja", "zh-CN", "zh-TW"]);
+  }
 });
 
 test("uiData declares the paths screens bind; only a list has item fields", () => {

@@ -7,6 +7,7 @@ export {assertLocalBuildFresh, localSourceFingerprint, writeLocalBuildStamp} fro
 export * from "./bounded-utf8.js";
 export * from "./canonical-json.js";
 export * from "./stock-text.js";
+export * from "./ui-slots.js";
 export * from "./contracts.js";
 export * from "./extension-typescript.js";
 export * from "./extension-package.js";

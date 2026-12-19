@@ -223,23 +223,36 @@ export async function packExtension(root: string, reference: string | undefined,
   // Screens (ui.routes): a TSX screen is compiled, as a build compiles the
   // project's own, into a .pxui under ui/ (data, never code: installing and
   // building a game run nothing from the package); a .pxui is copied.
+  // Controls for UI slots (`slots`) are compiled the same way, as
+  // ui/slot-<n>.pxui.
+  const compileScreen = async (source: string, target: string): Promise<void> => {
+    const path = within(directory, source);
+    if (!existsSync(absolute(root, path))) throw new Error(`${manifestPath} names the screen ${source}, which does not exist`);
+    let document: unknown;
+    if (isJsxUiPath(path)) {
+      const compiled = await loadJsxUiDocument(root, path, "scene", {typeCheck: true});
+      const errors = compiled.warnings.filter((item) => item.severity === "error");
+      if (errors.length > 0) throw new ExtensionPackFailure(errors);
+      warnings.push(...compiled.warnings);
+      document = compiled.value;
+    } else document = JSON.parse(await readFile(absolute(root, path), "utf8")) as unknown;
+    const checkedScreen = validateDocument("ui", document, target);
+    if (!checkedScreen.valid) throw new ExtensionPackFailure(checkedScreen.diagnostics);
+    files.push({path: target, data: text(`${JSON.stringify(document, null, 2)}\n`)});
+  };
+  if (manifest.slots !== undefined) {
+    const slots = [];
+    for (const [index, entry] of manifest.slots.entries()) {
+      await compileScreen(entry.screen, `ui/slot-${index}.pxui`);
+      slots.push({slot: entry.slot, screen: `ui/slot-${index}.pxui`});
+    }
+    packaged = {...packaged, slots};
+  }
   if (manifest.ui !== undefined) {
     const routes: Record<string, string> = {};
     for (const [route, source] of Object.entries(manifest.ui.routes)) {
-      const path = within(directory, source);
-      if (!existsSync(absolute(root, path))) throw new Error(`${manifestPath} names the screen ${source}, which does not exist`);
       const target = `ui/${route}.pxui`;
-      let document: unknown;
-      if (isJsxUiPath(path)) {
-        const compiled = await loadJsxUiDocument(root, path, "scene", {typeCheck: true});
-        const errors = compiled.warnings.filter((item) => item.severity === "error");
-        if (errors.length > 0) throw new ExtensionPackFailure(errors);
-        warnings.push(...compiled.warnings);
-        document = compiled.value;
-      } else document = JSON.parse(await readFile(absolute(root, path), "utf8")) as unknown;
-      const checkedScreen = validateDocument("ui", document, target);
-      if (!checkedScreen.valid) throw new ExtensionPackFailure(checkedScreen.diagnostics);
-      files.push({path: target, data: text(`${JSON.stringify(document, null, 2)}\n`)});
+      await compileScreen(source, target);
       routes[route] = target;
     }
     packaged = {...packaged, ui: {routes}};

@@ -663,6 +663,13 @@ export function readExtensionPackage(bytes: Uint8Array): ExtensionPackageContent
         diagnostics.push(error("PXEXTPKG1010", `A packaged screen is ui/<route>.pxui; the route ${route} names ${screen}`, manifestPath, screen));
       else if (!files.has(screen)) diagnostics.push(error("PXEXTPKG1010", `The package has no ${screen}`, manifestPath, screen));
     }
+    // Controls for UI slots: compiled UI documents in ui/ too.
+    for (const entry of manifest.slots ?? []) {
+      referenced.add(entry.screen);
+      if (!/^ui\/slot-[0-9]+\.pxui$/u.test(entry.screen))
+        diagnostics.push(error("PXEXTPKG1010", `A packaged slot's screen is ui/slot-<n>.pxui, not ${entry.screen}`, manifestPath, entry.screen));
+      else if (!files.has(entry.screen)) diagnostics.push(error("PXEXTPKG1010", `The package has no ${entry.screen}`, manifestPath, entry.screen));
+    }
   }
 
   let distBytes = 0;

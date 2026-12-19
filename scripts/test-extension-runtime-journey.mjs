@@ -15,6 +15,9 @@
 //   3. A line filter (ctx.session.filterLines) rewrites a line with a text
 //      tag; the message and the backlog on screen show the filtered text,
 //      and the backlog keeps the tag.
+//   4. UI slots: the extension's button joins the stock title menu under
+//      Quit (title.menu) and the quick menu's row left of its first word
+//      (hud.quick-menu); clicking the HUD one runs the extension's Action.
 //
 // The project is a Starter with the built-in placeholder art, created by
 // this script with this checkout's tools.
@@ -73,6 +76,7 @@ function runCli(cliArguments) {
 
 const story = `*start
 [var score=""]
+[var rang=0]
 [direction off]
 [bg sky transition=none]
 [show mannequin_a neutral center transition=none]
@@ -88,16 +92,33 @@ const story = `*start
 const manifestFor = (origin) => ({
   format: "PrismatiXExtension", schemaRevision: 1, language: "typescript", id: "journey", version: "1.0.0",
   apiVersion: "0.1", requiredEngineVersion: ">=0.1.0-0", entry: "main.ts",
-  capabilities: ["runtime", "render", "net"], net: {origins: [origin]},
+  capabilities: ["runtime", "render", "ui", "net"], net: {origins: [origin]},
   safety: {previewSafe: true, deterministic: true, seekSafe: true, rollbackSafe: true},
   commands: [
     {id: "draw.boxes", displayName: "Boxes", await: false, rollback: "transient", parameters: []},
     {id: "net.score", displayName: "Score", await: true, rollback: "boundary", parameters: []},
   ],
-  actions: [],
+  actions: [{id: "journey.ring", displayName: "Ring", parameters: []}],
+  slots: [{slot: "title.menu", screen: "ui/TitleSlot.tsx"}, {slot: "hud.quick-menu", screen: "ui/QuickSlot.tsx"}],
 });
 
-const script = `import {createPrismatiXContext, defineCommand} from "@prisx/prismatix-runtime";
+const titleSlot = `import {Button, Scene} from "@prisx/prismatix-authoring-sdk";
+export default (
+  <Scene name="TitleSlot" width={1280} height={720}>
+    <Button name="TitleExtra" size={[220, 36]} fontSize={18} text="Phone" action={{id: "journey.ring"}} />
+  </Scene>
+);
+`;
+const quickSlot = `import {Button, Scene} from "@prisx/prismatix-authoring-sdk";
+export default (
+  <Scene name="QuickSlot" width={1280} height={720}>
+    <Button name="PhoneSlot" size={[70, 32]} fontSize={14} text="Phone" action={{id: "journey.ring"}}
+      accessibilityLabel="Open the phone" />
+  </Scene>
+);
+`;
+
+const script = `import {createPrismatiXContext, defineAction, defineCommand} from "@prisx/prismatix-runtime";
 
 const ctx = createPrismatiXContext();
 declare const SERVER: string;
@@ -112,6 +133,10 @@ defineCommand("draw.boxes", () => {
     color: {r: 0, g: 0, b: 255, a: 255}});
 });
 
+defineAction("journey.ring", () => {
+  ctx.variables.set("rang", Number(ctx.variables.get("rang") ?? 0) + 1);
+});
+
 defineCommand("net.score", async () => {
   const answer = await ctx.net.fetch(SERVER + "/score?player=aoi", {method: "POST", body: "{\\"n\\":1}",
     headers: {"Content-Type": "application/json", "X-Game": "journey"}});
@@ -124,6 +149,13 @@ const journey = `
 export default async function extensionRuntime(px) {
   const shots = JSON.parse(process.env.PRISMATIX_JOURNEY_SHOTS);
   await px.waitFor({appState: "title", scriptIdle: true}, {timeoutMs: 60_000});
+  const titleControls = await px.controls();
+  const quit = titleControls.find((control) => control.name === "Quit");
+  const titleExtra = titleControls.find((control) => control.name === "TitleExtra");
+  await px.log("journey: title slot " + JSON.stringify(titleExtra) + " under " + JSON.stringify(quit));
+  if (!titleExtra?.visible || !quit?.rect || !(titleExtra.rect.y >= quit.rect.y + quit.rect.height))
+    throw new Error("the title.menu slot's button is not under Quit: " + JSON.stringify(titleExtra));
+  await px.screenshot(shots.title);
   await px.action("game.start");
   const filtered = await px.advanceUntil({textContains: "我養了一隻"}, {timeoutMs: 60_000});
   await px.waitFor({idle: true}, {timeoutMs: 20_000}).catch(() => undefined);
@@ -131,6 +163,16 @@ export default async function extensionRuntime(px) {
   if (!filtered.dialogue.text.includes("狗") || filtered.dialogue.text.includes("貓"))
     throw new Error("the line filter did not rewrite the message: " + filtered.dialogue.text);
   await px.screenshot(shots.rest);
+  const hudControls = await px.controls();
+  const phone = hudControls.find((control) => control.name === "PhoneSlot");
+  const first = hudControls.find((control) => control.name === "Quick0");
+  await px.log("journey: quick-menu slot " + JSON.stringify(phone) + " before " + JSON.stringify(first));
+  if (!phone?.visible || !phone.button || !first?.rect || Math.abs(phone.rect.y - first.rect.y) > 1 ||
+      !(phone.rect.x + phone.rect.width <= first.rect.x && phone.rect.x + phone.rect.width >= first.rect.x - 8))
+    throw new Error("the hud.quick-menu slot's button is not just left of the quick menu: " + JSON.stringify(phone));
+  await px.click("PhoneSlot");
+  const rang = await px.variable("rang");
+  if (Number(rang) !== 1) throw new Error("the slot's button did not run the Action: " + JSON.stringify(rang));
   const scored = await px.advanceUntil({textContains: "分數是"}, {timeoutMs: 60_000});
   await px.log("journey: score line " + JSON.stringify(scored.dialogue.text));
   const score = await px.variable("score");
@@ -224,6 +266,9 @@ try {
   const extension = join(project, "Extensions", "journey");
   await mkdir(extension, {recursive: true});
   await writeFile(join(extension, "journey.pxextension"), JSON.stringify(manifestFor(origin), null, 2));
+  await mkdir(join(extension, "ui"), {recursive: true});
+  await writeFile(join(extension, "ui", "TitleSlot.tsx"), titleSlot);
+  await writeFile(join(extension, "ui", "QuickSlot.tsx"), quickSlot);
   await writeFile(join(extension, "main.ts"), script.replace("declare const SERVER: string;",
     `const SERVER = ${JSON.stringify(origin)};`));
   const projectFile = join(project, "prismatix.json");
@@ -238,7 +283,7 @@ try {
   const output = join(scratch, "qa");
   await runCli(["build", project, "--packager", args.get("packager"), "--player", args.get("player-qa"),
     "--output", output, "--no-transcode"]);
-  const shots = {rest: join(scratch, "rest.png"), backlog: join(scratch, "backlog.png"),
+  const shots = {title: join(scratch, "title.png"), rest: join(scratch, "rest.png"), backlog: join(scratch, "backlog.png"),
     zoomed: join(scratch, "zoomed.png")};
   environment.PRISMATIX_JOURNEY_SHOTS = JSON.stringify(shots);
   const test = await runCli(["test", "--project", project, "--package", output, "--json",
@@ -281,7 +326,8 @@ try {
     "message and the backlog\n");
 } finally {
   server.close();
-  if (failed) process.stderr.write(`Kept ${scratch}\n`);
+  // PRISMATIX_KEEP_SCRATCH=1 keeps the project and screenshots to look at.
+  if (failed || process.env.PRISMATIX_KEEP_SCRATCH === "1") process.stderr.write(`Kept ${scratch}\n`);
   else {
     // The links to this checkout's packages go first, on their own: a
     // recursive removal must never reach through them.

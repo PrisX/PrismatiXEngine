@@ -3,5 +3,6 @@
   "id": "preview-extension-screens",
   "defaultLocale": "en",
   "resolution": {"width": 1280, "height": 720},
-  "extensions": ["Content/Extensions/screens-demo/screens-demo.pxextension"]
+  "extensions": ["Content/Extensions/screens-demo/screens-demo.pxextension"],
+  "uiSlots": [{"slot": "hud.corner", "screen": "Content/UI/Corner.tsx"}]
 }

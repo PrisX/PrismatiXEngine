@@ -26,6 +26,7 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | Hear every line as it is shown | `ctx.session.onLine` | a voice or translation bridge |
 | Rewrite every line before it is shown and kept in the backlog | `ctx.session.filterLines` ([below](#rewriting-lines)) | a fan translation, a glossary, a censor |
 | Bring a screen of my own | the manifest's `ui.routes`, `ctx.ui.showModal`, `ctx.ui.setData` | a map of places to visit ([UI reference](ui-reference.md)) |
+| Add a button to the quick menu, the title menu, the settings or a corner of the HUD | the manifest's `slots` | a phone button beside the quick menu ([UI slots](ui-reference.md#ui-slots)) |
 | Let screens bind my data, checked by `validate` | the manifest's `uiData` ([below](#data-for-screens)) | `ext.phone.unread` on the HUD |
 | Show something over the game at all times | `ctx.renderer.upsert` (retained render nodes), `ctx.ui.defineOverlay` | a stats panel on the HUD |
 | Draw inside the Stage, moved by `[camera]` and `[shake]` | `phase: "stage-back"` (over the background) or `"stage-front"` (over the characters) on a render node or raw mesh | falling petals between the background and the characters |
@@ -202,5 +203,4 @@ The built-in commands still do these through engine code the public API
 does not reach; each is planned to get a public equivalent:
 
 - reach the network on Android ([`ctx.net.fetch`](#the-network) works
-  everywhere else);
-- add controls to the stock HUD.
+  everywhere else).

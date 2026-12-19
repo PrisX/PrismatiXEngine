@@ -92,7 +92,7 @@ void BoxContainer::ArrangeOverride(Rect area) {
         else fixed += horizontal ? child->DesiredSize().x : child->DesiredSize().y;
     }
     const float remaining = std::max(0.0f, total - fixed);
-    float cursor = horizontal ? area.x : area.y;
+    float cursor = (horizontal ? area.x : area.y) + (ratio > 0.0f ? 0.0f : remaining * m_contentAlignment);
     for (auto* child : children) {
         const SizeFlag mainFlags = horizontal ? child->HorizontalSizeFlags() : child->VerticalSizeFlags();
         const bool expand = HasFlag(mainFlags, SizeFlag::Expand);

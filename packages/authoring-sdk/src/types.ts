@@ -365,6 +365,13 @@ export interface ExtensionManifest {
   /** Text tags that move or fade glyphs (`[bounce]...[/bounce]`); see text-tags.ts. */
   readonly textTags?: readonly ExtensionTextTag[];
   /**
+   * Controls it adds to screens' slots (`hud.quick-menu`, `hud.corner`,
+   * `title.menu`, `settings.extra`, or a place a project's screen names):
+   * each a screen whose root's controls go into the place; see ui-slots.ts.
+   * @experimental
+   */
+  readonly slots?: readonly ExtensionUiSlot[];
+  /**
    * Events it emits for other extensions (`provides`, with a JSON Schema of
    * the payload) and hears from them (`consumes`); validate warns when a
    * consumed event has no provider in the project (PXBUILD1144).
@@ -383,6 +390,14 @@ export interface ExtensionManifest {
  * compiled `.pxui` (in a package), relative to the manifest. A project's own
  * `uiEntryPoints` entry for the same route wins.
  */
+/** One entry of a manifest's `slots`. @experimental */
+export interface ExtensionUiSlot {
+  /** "<route>.<place>", such as "hud.quick-menu" (stockUiSlots lists the stock screens' places). */
+  readonly slot: string;
+  /** A TSX screen in a project, its compiled .pxui in a package, relative to the manifest. */
+  readonly screen: string;
+}
+
 export interface ExtensionUi {
   readonly routes: Readonly<Record<string, string>>;
 }

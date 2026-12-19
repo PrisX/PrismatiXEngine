@@ -155,6 +155,20 @@ void RegisterLayoutTypes(const AddType& add) {
             As<BoxContainer>(o)->SetSeparation(static_cast<float>(v));
             return Status::Ok();
         }));
+    auto contentAlignment = StringProperty(
+        "contentAlignment", "Layout",
+        [](const Object& o) {
+            const float value = As<BoxContainer>(o)->ContentAlignment();
+            return std::string(value >= 1.0f ? "End" : value > 0.0f ? "Center" : "Start");
+        },
+        [](Object& o, std::string v) {
+            if (v != "Start" && v != "Center" && v != "End") return TypeError("contentAlignment is Start, Center or End");
+            As<BoxContainer>(o)->SetContentAlignment(v == "End" ? 1.0f : v == "Center" ? 0.5f : 0.0f);
+            return Status::Ok();
+        });
+    contentAlignment.editor.displayName = "Content alignment";
+    contentAlignment.editor.enumChoices = {"Start", "Center", "End"};
+    box.properties.push_back(std::move(contentAlignment));
     add(std::move(box));
     add({"HBoxContainer", "BoxContainer", "UI/Layout", [] { return std::make_unique<HBoxContainer>(); }});
     add({"VBoxContainer", "BoxContainer", "UI/Layout", [] { return std::make_unique<VBoxContainer>(); }});

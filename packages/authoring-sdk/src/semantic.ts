@@ -262,9 +262,12 @@ export function extensionShapeDiagnostics(value: unknown, path?: string): Author
 // stock screens: a project replaces those itself (uiEntryPoints).
 function extensionScreenDiagnostics(root: ObjectValue, path?: string): AuthoringDiagnostic[] {
   const routes = object(object(root.ui)?.routes);
-  return Object.keys(routes ?? {}).filter((route) => playerScreenRoutes.has(route)).map((route) =>
-    issue("PXSDKSEM1142", `An extension screen cannot take the Player's route "${route}"`, path,
-      `Give it a route of its own (for example "${String(root.id ?? "extension")}.${route}")`));
+  return Object.keys(routes ?? {}).filter((route) => playerScreenRoutes.has(route) || route.startsWith("slot."))
+    .map((route) => issue("PXSDKSEM1142", route.startsWith("slot.")
+      ? `An extension screen cannot take the route "${route}": routes starting "slot." are UI slots' controls`
+      : `An extension screen cannot take the Player's route "${route}"`, path,
+    route.startsWith("slot.") ? `Put controls for a screen's slot in "slots" instead`
+      : `Give it a route of its own (for example "${String(root.id ?? "extension")}.${route}")`));
 }
 
 /** Routes the Player's own screens use; an extension's screens take others. */
@@ -914,6 +917,11 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
         diagnostics.push(issue("PXSDKSEM1144", capabilities.has("net")
           ? "Extension declares the net capability without net.origins"
           : "Extension lists net.origins without the net capability", path, "net"));
+      // UI slots: controls on screens need "ui" (the build warns about a
+      // place the screen does not have, PXBUILD2146).
+      if (objects(root.slots).length > 0 && !capabilities.has("ui"))
+        diagnostics.push(issue("PXSDKSEM1146", "Extension adds controls to UI slots without the ui capability",
+          path, "slots"));
       // Declared UI data: only a list has item fields, and one path is not
       // declared again inside another (ext.a.b inside an object ext.a).
       const uiData = object(root.uiData) ?? {};
@@ -1013,7 +1021,10 @@ export function validateUiPropertyUsage(value: unknown, registry: UiTypeRegistry
   const escapePointer = (part: string) => part.replaceAll("~", "~0").replaceAll("/", "~1");
   const metadata = new Map(registry.controls.map((control) => [control.runtimeType, new Map(control.properties.map((property) => [property.id, property]))]));
   const nodes = objects(root.nodes);
-  const runtimeTypeByNode = new Map(nodes.map((node) => [node.id, node.runtimeType]));
+  // An HBox or VBox without a runtimeType is the Player's box of that name.
+  const boxTypes: Readonly<Record<string, string>> = {hbox: "HBoxContainer", vbox: "VBoxContainer"};
+  const runtimeTypeByNode = new Map(nodes.map((node) =>
+    [node.id, node.runtimeType ?? (typeof node.kind === "string" ? boxTypes[node.kind] : undefined)]));
   const check = (nodeId: unknown, propertyId: unknown, capability: keyof Pick<UiPropertyMetadata, "writable" | "bindable" | "animatable">,
     code: string, pointer: string, authoredValue?: unknown,
     valuePointer = pointer): void => {

@@ -1280,6 +1280,65 @@ diagnostic. As with the regular repeaters, one structural child is the item
 template, nested item sources are not supported, and item bindings must use
 `item.<field>`.
 
+## UI slots
+
+A slot is a named place on a screen where an extension or the project adds
+controls without replacing the screen. The stock screens have four:
+
+| Slot | Where | Lays out |
+| --- | --- | --- |
+| `hud.quick-menu` | the message window's quick menu row, left of its first word; room for one word | a row, growing to the left |
+| `hud.corner` | the top right of the screen while playing | a row, growing to the left |
+| `title.menu` | the title menu, under Quit | a column |
+| `settings.extra` | the settings screen, under the sliders on the left | a column |
+
+Controls for a slot are an ordinary screen: its root's children go into the
+place, with their own actions, bindings, `visibleWhen`, focus order and
+accessibility labels; the place's layout positions them, so they need only
+a size.
+
+```tsx
+// Content/UI/PhoneButton.tsx
+import {Button, Scene} from "@prisx/prismatix-authoring-sdk";
+
+export default <Scene name="PhoneButton" width={1280} height={720}>
+  <Button name="Phone" size={[70, 32]} fontSize={14} text="Phone"
+    bind={{text: "strings.ui.phone"}} action={{id: "phone.open"}}
+    accessibilityLabel="Open the phone" />
+</Scene>;
+```
+
+An extension lists them in its manifest's `slots` (it needs the `ui`
+capability); the project lists its own in `prismatix.json`, and they come
+after the extensions' in the same place:
+
+```json
+"slots": [{"slot": "hud.quick-menu", "screen": "ui/PhoneButton.tsx"}]
+"uiSlots": [{"slot": "hud.corner", "screen": "Content/UI/Gold.tsx"}]
+```
+
+- A screen of the project's own (one it ejected, one the Studio made from a
+  preset, one written by hand) has the places it names: a node named
+  `slot:<place>`, usually an `HBox` or `VBox`. `prismatix eject ui` keeps
+  the stock screens' slots, and the template title screen has `slot:menu`.
+  A screen without the place puts the controls on its root, at the
+  positions they were written with.
+- Keyboard and gamepad focus reaches the controls after the place's
+  neighbours (after the quick menu on the HUD, after Quit on the title).
+- A box's `contentAlignment` (`Start`, `Center`, `End`) places children that
+  do not fill it; the stock rows use `End`, so they grow towards the start.
+- A slot is `<route>.<place>` (`PXBUILD1146` otherwise). A place the stock
+  screen does not have is a warning (`PXBUILD2146`); the controls go on its
+  root. An extension needs the `ui` capability for `slots` (`PXSDKSEM1146`). An extension
+  route starting `slot.` is refused (`PXSDKSEM1142`); the build compiles the
+  slots' screens into those routes. A control whose node id the screen
+  already has is left out (`PXUI2830`), and a slot screen's behaviour graph
+  is not run (`PXUI2831`, a warning).
+- `stockUiSlots` in `@prisx/prismatix-authoring-sdk` lists the stock slots
+  with labels and descriptions in zh-TW, zh-CN, ja and en, for editors.
+  `extension inspect --json` lists an extension's slots (`slots`), and
+  `extension add` shows them. Experimental.
+
 ## Modal dialogs
 
 `<Modal>` creates a full-screen backdrop and a blocking panel while native UI

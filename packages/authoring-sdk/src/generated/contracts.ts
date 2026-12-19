@@ -2332,6 +2332,7 @@ export const contractSchemas: Readonly<Record<string, object>> = {
             "net": false,
             "platforms": false,
             "safety": false,
+            "slots": false,
             "studio": {},
             "textTags": false,
             "ui": false,
@@ -2788,6 +2789,37 @@ export const contractSchemas: Readonly<Record<string, object>> = {
           1,
           2
         ]
+      },
+      "slots": {
+        "description": "Controls the extension adds to screens' slots: each a screen (TSX in a project, its compiled .pxui in a package, relative to the manifest) whose root's controls go into the place, such as hud.quick-menu. Experimental.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "screen": {
+              "allOf": [
+                {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                },
+                {
+                  "pattern": "\\.(?:tsx|pxui)$",
+                  "type": "string"
+                }
+              ]
+            },
+            "slot": {
+              "maxLength": 96,
+              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "slot",
+            "screen"
+          ],
+          "type": "object"
+        },
+        "maxItems": 16,
+        "type": "array"
       },
       "strings": {
         "additionalProperties": {
@@ -5113,6 +5145,37 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         },
         "maxProperties": 256,
         "type": "object"
+      },
+      "uiSlots": {
+        "description": "Controls the project adds to screens' slots, after its extensions' (docs/ui-reference.md, UI slots): each a screen whose root's controls go into the place, such as hud.corner. Experimental.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "screen": {
+              "allOf": [
+                {
+                  "$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"
+                },
+                {
+                  "pattern": "\\.(?:tsx|pxui)$",
+                  "type": "string"
+                }
+              ]
+            },
+            "slot": {
+              "maxLength": 96,
+              "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "slot",
+            "screen"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "type": "array"
       },
       "version": {
         "maxLength": 64,

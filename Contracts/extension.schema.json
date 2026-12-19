@@ -143,7 +143,7 @@
     {"if":{"properties":{"entry":{}},"required":["entry"]},
       "then":{"properties":{"language":{},"capabilities":{},"commands":{},"actions":{}},
         "required":["language","capabilities","commands","actions"]},
-      "else":{"properties":{"studio":{},"modules":false,"native":false,"net":false,"platforms":false,"safety":false,"ui":false,"uiData":false,"textTags":false,"events":false,"data":false,"effects":false,
+      "else":{"properties":{"studio":{},"modules":false,"native":false,"net":false,"platforms":false,"safety":false,"ui":false,"uiData":false,"textTags":false,"slots":false,"events":false,"data":false,"effects":false,
         "capabilities":{"type":"array","maxItems":0},"commands":{"type":"array","maxItems":0},"actions":{"type":"array","maxItems":0}},
         "required":["studio"]}}
   ],
@@ -157,6 +157,11 @@
       "properties":{"routes":{"type":"object","minProperties":1,"maxProperties":32,
         "propertyNames":{"pattern":"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$","maxLength":64},
         "additionalProperties":{"allOf":[{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"},{"type":"string","pattern":"\\.(?:tsx|pxui)$"}]}}}},
+    "slots":{"type":"array","maxItems":16,
+      "description":"Controls the extension adds to screens' slots: each a screen (TSX in a project, its compiled .pxui in a package, relative to the manifest) whose root's controls go into the place, such as hud.quick-menu. Experimental.",
+      "items":{"type":"object","additionalProperties":false,"required":["slot","screen"],"properties":{
+        "slot":{"type":"string","pattern":"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$","maxLength":96},
+        "screen":{"allOf":[{"$ref":"https://prismatix.dev/contracts/common.schema.json#/$defs/safePath"},{"type":"string","pattern":"\\.(?:tsx|pxui)$"}]}}}},
     "capabilities":{"type":"array","uniqueItems":true,"maxItems":64,"items":{"enum":["runtime","animation","ui","audio","video","persistence","input","render","raw.mesh","raw.texture","raw.target","native","net"]}},
     "net":{"type":"object","additionalProperties":false,"required":["origins"],
       "description":"Where ctx.net.fetch may go, with the net capability: whole origins (https://host[:port], no path). http:// only for localhost and 127.0.0.1. Shown at install.",

@@ -449,6 +449,8 @@ await writeFile(join(process.cwd(), "phase1-artifact-launched.json"),
         ...showTransition, ...animated]},
       {runtimeType: "ColorRect", properties: [property("color", "color"),
         property("mouseFilter", "string"), ...animated]},
+      // The title menu's UI slot (slot:menu), a VBox.
+      {runtimeType: "VBoxContainer", properties: [property("separation", "number"), ...animated]},
     ],
   }, null, 2)}\n`, "utf8");
   return root;

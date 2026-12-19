@@ -381,7 +381,8 @@ async function emptyStarter(root: string, locale: string): Promise<void> {
   await writeFile(manifestPath, manifest, "utf8");
   const titlePath = join(root, "Content", "UI", "Title.tsx");
   const title = (await readFile(titlePath, "utf8"))
-    .replace("import {Button, ColorRect, Group, Image, Scene, Text, actions}", "import {Button, ColorRect, Group, Scene, Text, actions}")
+    .replace("import {Button, ColorRect, Group, Image, Scene, Text, VBox, actions}",
+      "import {Button, ColorRect, Group, Scene, Text, VBox, actions}")
     .replace(/<Image name="Backdrop"[^>]*\/>/u, "<ColorRect name=\"Backdrop\" fill color=\"#101014\" />");
   await writeFile(titlePath, title, "utf8");
   const language = locale.toLowerCase().split("-")[0]!;

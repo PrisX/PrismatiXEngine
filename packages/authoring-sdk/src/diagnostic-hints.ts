@@ -343,6 +343,8 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1142: "List warning codes such as PXBUILD1140 in ignoreWarnings",
   PXBUILD1143: "Name your own screen for the route in uiEntryPoints, or remove one of the extensions",
   PXBUILD1145: "Run prismatix extension data --init to write the file's default, then fill it in",
+  PXBUILD1146: "Name the slot as <screen>.<place> (such as hud.quick-menu) and give a .tsx or .pxui screen",
+  PXBUILD2146: "Use one of the screen's slots, or put a node named slot:<place> in a screen of the project's own",
   PXBUILD1144: "Install the extension that emits the event, or mark it \"optional\": true in events.consumes",
 };
 

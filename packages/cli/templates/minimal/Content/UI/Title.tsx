@@ -1,4 +1,4 @@
-import {Button, ColorRect, Group, Image, Scene, Text, actions} from "@prisx/prismatix-authoring-sdk";
+import {Button, ColorRect, Group, Image, Scene, Text, VBox, actions} from "@prisx/prismatix-authoring-sdk";
 
 // The title screen. Positions are fractions of the game resolution and sizes
 // scale with it, so the layout holds at 1280x720, 1920x1080 or anything else.
@@ -38,6 +38,9 @@ export default (
           style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
             color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}}
           accessibilityFocusOrder={index + 1} />)}
+      {/* The title.menu slot: buttons extensions and the project add, under the menu. */}
+      <VBox name="slot:menu" position={[x(0.075) - px(8), y(0.33) + px(100 + menu.length * 44)]}
+        size={[px(220), px(80)]} runtimeProperties={{separation: px(8)}} />
       <Text name="Credit" text="Made with PrismatiX"
         position={[x(0.075), height - px(44)]} size={[px(400), px(20)]}
         fontSize={px(12)} appearance={{textColor: "#FFFFFF66"}} />

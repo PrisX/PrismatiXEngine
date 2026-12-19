@@ -60,6 +60,10 @@ public:
     }
     void SetSeparation(float value) { m_separation = value; InvalidateLayout(); }
     [[nodiscard]] float Separation() const { return m_separation; }
+    // Where children that do not fill the box sit along it: 0 at its start,
+    // 0.5 centred, 1 at its end (a row of buttons that grows to the left).
+    void SetContentAlignment(float value) { m_contentAlignment = value; InvalidateLayout(); }
+    [[nodiscard]] float ContentAlignment() const { return m_contentAlignment; }
 
 protected:
     Vec2 MeasureOverride(Vec2 available) override;
@@ -68,6 +72,7 @@ protected:
 private:
     Orientation m_orientation;
     float m_separation = 8.0f;
+    float m_contentAlignment = 0.0f;
 };
 
 class HBoxContainer final : public BoxContainer {

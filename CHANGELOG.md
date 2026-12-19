@@ -369,7 +369,23 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `ctx.net.fetch` reaches a local HTTP server, its `stage-back` and
   `stage-front` drawing sits behind and in front of a character and
   doubles with `[camera zoom=2]`, and its filtered line shows in the
-  message and on the backlog screen with the text tag drawn, not printed.
+  message and on the backlog screen with the text tag drawn, not printed;
+  its buttons in the `title.menu` and `hud.quick-menu` slots sit under Quit
+  and left of the quick menu, and the HUD one runs its Action.
+- UI slots (experimental): named places on a screen where an extension
+  (manifest `slots`) or the project (`uiSlots` in `prismatix.json`) adds
+  controls without replacing the screen. The stock screens have
+  `hud.quick-menu`, `hud.corner`, `title.menu` and `settings.extra`; a
+  screen of the project's own has the places it names (`slot:<place>`
+  nodes, kept by `eject ui` and in the template title screen). The controls
+  keep their actions, bindings, focus order and accessibility, and follow
+  their neighbours in focus order. `stockUiSlots` in the authoring SDK
+  labels the stock slots in four languages; `extension inspect --json` and
+  `extension add` list an extension's slots; `pack` compiles them to
+  `ui/slot-<n>.pxui`. Boxes gain `contentAlignment` (`Start`, `Center`,
+  `End`), and `validate` checks an `HBox` or `VBox`'s `runtimeProperties`
+  against its box's (it refused them all before, `PXSDKSEM1320`). Checked in the Preview Host (`scripts/test-preview-extension-screens.mjs`)
+  and in a running game.
 - An extension's own transition effect and its `ctx.audio.playBytes` are
   checked in a running game (`PrismatiX.Player.ExtensionEffectAudio`): the
   Packager compiles the effect from the extension's `effects`, the Player

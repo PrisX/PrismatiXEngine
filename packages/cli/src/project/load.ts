@@ -6,7 +6,8 @@ import {tmpdir} from "node:os";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
 import {
   type AuthoringDiagnostic, compileProject, type CompileProjectInput, type ExtensionManifest, ignoredWarningCodes,
-  type InputKeyRegistryMetadata, type SourceSpan, StoryProjectCompilationCache, type UiTypeRegistryMetadata,
+  type InputKeyRegistryMetadata, type SourceSpan, StoryProjectCompilationCache, stockUiSlots, type UiTypeRegistryMetadata,
+  uiSlotPattern,
 } from "@prisx/prismatix-authoring-sdk";
 import {invocation, resolvePath as resolve} from "../cli/io.js";
 import {regularFile, resolveProjectPath} from "../cli/project-path.js";
@@ -207,7 +208,49 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
         extensionScreens.push(runtimeEntryPoints[route] as string);
       }
     }
-    if (extensionRoutes.size > 0) raw.uiEntryPoints = runtimeEntryPoints;
+    // UI slots: the controls extensions (manifest `slots`) and then the
+    // project (`uiSlots`) add to a screen's named place, each a screen of its
+    // own published as the route "slot.<route>.<place>.<n>" the Player
+    // splices into <route> (Engine/UI/UiSlots.h).
+    const slotEntries: {readonly slot: unknown; readonly screen: unknown; readonly folder: string;
+      readonly owner: string; readonly scaled: boolean}[] = [];
+    for (const extensionPath of Array.isArray(raw.extensions) ? raw.extensions : []) {
+      if (typeof extensionPath !== "string") continue;
+      const folder = extensionPath.includes("/") ? extensionPath.slice(0, extensionPath.lastIndexOf("/") + 1) : "";
+      const slots = object(documents[extensionPath])?.slots;
+      for (const [index, entry] of (Array.isArray(slots) ? slots : []).entries())
+        slotEntries.push({slot: object(entry)?.slot, screen: object(entry)?.screen, folder,
+          owner: `${extensionPath} slots[${index}]`, scaled: true});
+    }
+    for (const [index, entry] of (Array.isArray(authoredRaw.uiSlots) ? authoredRaw.uiSlots : []).entries())
+      slotEntries.push({slot: object(entry)?.slot, screen: object(entry)?.screen, folder: "",
+        owner: `uiSlots[${index}]`, scaled: false});
+    for (const [index, entry] of slotEntries.entries()) {
+      if (typeof entry.slot !== "string" || !uiSlotPattern.test(entry.slot) || typeof entry.screen !== "string")
+        throw new JsxAuthoringFailure([{severity: "error", code: "PXBUILD1146",
+          message: `${entry.owner} needs a slot ("<screen>.<place>", such as "hud.quick-menu") and a screen`,
+          path: entry.owner.split(" ")[0]!, hint: `The stock slots: ${stockUiSlots.map((item) => item.id).join(", ")}`}]);
+      // A stock screen's place it does not have: the controls go on its
+      // root, at the positions they were written with.
+      const host = entry.slot.slice(0, entry.slot.lastIndexOf("."));
+      if (runtimeEntryPoints[host] === undefined && stockUiSlots.some((stock) => stock.route === host) &&
+          !stockUiSlots.some((stock) => stock.id === entry.slot))
+        uiWarnings.push({severity: "warning", code: "PXBUILD2146", path: entry.owner.split(" ")[0]!,
+          message: `The stock ${host} screen has no slot "${entry.slot}"; ${entry.owner}'s controls go on its root`,
+          hint: `Its slots: ${stockUiSlots.filter((stock) => stock.route === host).map((stock) => stock.id).join(", ")}`});
+      const screenPath = `${entry.folder}${entry.screen}`;
+      const route = `slot.${entry.slot}.${index}`;
+      if (isJsxUiPath(screenPath)) {
+        projectCodeFile(root, screenPath, entry.owner);
+        runtimeEntryPoints[route] = await loadJsxDocument(screenPath, "scene");
+      } else {
+        await loadDocument(screenPath);
+        runtimeEntryPoints[route] = screenPath;
+      }
+      if (entry.scaled) extensionScreens.push(runtimeEntryPoints[route] as string);
+    }
+    if (extensionRoutes.size > 0 || slotEntries.length > 0) raw.uiEntryPoints = runtimeEntryPoints;
+    delete raw.uiSlots;
     // Startup settings may refer to the same TSX source the author put in
     // uiEntryPoints. Publish its compiled route, never a build-time .tsx path.
     const runtimeSplashes = object(raw.settings)?.["player.splashes"];
