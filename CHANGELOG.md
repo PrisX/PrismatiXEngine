@@ -143,6 +143,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- `[notice 獲得了鑰匙]` (顯示提示 / 显示提示 / 通知を表示 / Show notice): a
+  short HUD notice from the Story on the `notice.text` channel, `duration=`
+  2.5s by default, filled in and translated as a line; a seek, load or
+  rollback does not show it again. Player, Preview Host and WASM Preview.
 - Catalogues: a project's items (places, people) in the game catalog's
   `catalogs` (id, name and description per language, picture, free fields);
   `[var 背包=[] catalog=items]` makes each of `vars.背包.items` carry its

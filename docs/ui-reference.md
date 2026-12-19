@@ -462,6 +462,11 @@ to its text, one string or one per language, with `{value}`, `{old}`,
 It shows in `notice.text` (and the HUD's `NoticePanel`) for 2.5 seconds;
 a load, a rollback, a new game or a language switch shows none.
 
+The Story can show one itself where it happens: `[notice 獲得了鑰匙]`
+(`[notice "Found the key" duration=4s]`) writes the same `notice.text`
+channel, filled in as a line is (`{name}`, inline `[if]`, its translation).
+A seek, a load or a rollback does not show it again.
+
 The Stage's dressing is UI data too: `stage.letterbox` (each letterbox bar's
 height, a share of the screen, 0 to 0.4, as it slides in), `stage.letterboxOn`
 and `stage.caption` (the `[caption]` on screen; bind a `status` label's text to

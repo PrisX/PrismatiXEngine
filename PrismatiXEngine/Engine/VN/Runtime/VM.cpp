@@ -839,6 +839,19 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
                                 ops.Int(K::hold, style == "subtitle" ? 0 : 4000), cmd.operationId);
             return Step::Next;
         }
+        case CommandOpcode::Notice: {
+            // A short HUD notice, filled in as a line is (translation, [if]s,
+            // {name}). Not shown again by a seek; a load or rollback restores
+            // state without running it.
+            if (m_seeking) return Step::Next;
+            const std::string& written = ops.Text(K::text);
+            if (written.empty()) return Step::Next;
+            Command shown = cmd;
+            const std::string text = ShowText(FilterText(written, ops.Text(K::textId)), cmd);
+            for (auto& argument : shown.args)
+                if (argument.key == "text") argument.value = text;
+            return Delegate(shown);
+        }
         case CommandOpcode::StopBgm:
             m_currentBgm.clear();
             m_audio.StopBGM(ops.Int(K::fade, 0));

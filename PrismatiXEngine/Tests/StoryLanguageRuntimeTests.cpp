@@ -16,6 +16,7 @@
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/Session/StoryRelocalize.h"
 #include "Engine/Text/Typography.h"
+#include "Engine/UI/GalgameUI.h"
 #include "Engine/VN/Expression/Expression.h"
 #include "Engine/VN/Runtime/Backlog.h"
 #include "Engine/VN/Runtime/Dialogue.h"
@@ -664,6 +665,44 @@ int main() {
         // language shows it in that language too.
         const auto read = px::progress::save_json::StageFromJson(px::progress::save_json::StageToJson(state.stage));
         assert(read.dressing.captionOperationId == "cap" && read.dressing.caption == "三年前・Tokyo");
+    }
+
+    // [notice]: filled in as a line is ({name}, its translation by text id)
+    // and handed to the host; a seek past it does not show it.
+    {
+        const auto program = std::make_shared<const px::vn::Program>(Compile({
+            Operation("note", "ui", {{"operation", "notice"}, {"text", "Got {item}"}, {"duration", "3s"}}),
+            Operation("line", "narration", {{"text", "Rain."}}),
+        }));
+        px::RuntimeSession session({vfs, audio, renderer, assets});
+        session.VM().SetDefaultTextSpeed(0);
+        session.Variables().SetValue("item", px::vn::Value(std::string("the key")));
+        std::vector<std::pair<std::string, std::string>> shown;
+        session.SetExtensionCommandHandler([&](const px::vn::Command& command) {
+            if (command.type != "notice") return false;
+            shown.emplace_back(command.Get("text"), command.Get("duration"));
+            return true;
+        });
+        assert(session.StartPreparedRuntimeIr(program, path, false));
+        session.Update(100, 0.016f);
+        assert(shown.size() == 1 && shown[0].first == "Got the key" && shown[0].second == "3000");
+        assert(px::ui::GalgameUI::StoryNoticeSeconds(shown[0].second) == 3.0f &&
+               px::ui::GalgameUI::StoryNoticeSeconds("") == 2.5f &&
+               px::ui::GalgameUI::StoryNoticeSeconds("90000") == 60.0f &&
+               px::ui::GalgameUI::StoryNoticeSeconds("x") == 2.5f);
+        // Translated by its text id, as a line is.
+        session.VM().SetTextFilter([](const std::string& id, const std::string& text) {
+            return id == "note" ? std::string("{item}を手に入れた") : text;
+        });
+        assert(session.StartPreparedRuntimeIr(program, path, false));
+        session.Update(100, 0.016f);
+        assert(shown.size() == 2 && shown[1].first == "the keyを手に入れた");
+        // A seek to the line after it runs it without showing it.
+        session.VM().SetTextFilter({});
+        const std::size_t before = shown.size();
+        assert(session.VM().LoadCompiledProgramAt(*program, path, indexOf(*program, "line")) ==
+               px::vn::ProgramSeekStatus::Applied);
+        assert(shown.size() == before);
     }
 
     // A [for] over 10,000 items runs to the end without copying the list on

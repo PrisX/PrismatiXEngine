@@ -165,6 +165,11 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
         return true;
     };
     m_services.console = m_options.console;
+    if (m_options.screens)
+        m_services.showNotice = [screens = m_options.screens](const std::string& text, const float seconds) {
+            screens->ShowNotice(text, seconds);
+            return true;
+        };
     m_storyOverlays.clear();
     m_services.defineStoryOverlay = [this](const std::string& route) {
         m_storyOverlays.insert(route);
@@ -232,6 +237,13 @@ bool PreviewRuntime::HandleExtensionCommand(const vn::Command& command) {
         m_session->Variables().SetValue(command.Get("variable"), Variant(command.Get("default")),
             command.Get("scope") == "profile" ? vn::VariableScope::Profile
                                               : vn::VariableScope::Session);
+        return true;
+    }
+    // Story [notice]: on the game's screens, as in the Player.
+    if (command.type == "notice") {
+        if (m_options.screens)
+            m_options.screens->ShowNotice(command.Get("text"),
+                                          ui::GalgameUI::StoryNoticeSeconds(command.Get("duration")));
         return true;
     }
     if (!m_scripts) return false;

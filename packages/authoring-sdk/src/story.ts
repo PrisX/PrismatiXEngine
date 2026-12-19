@@ -101,6 +101,7 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   motion: ["asset", "await", "speed"], "motion.stop": [],
   ui: ["route", "operation"],
   hud: ["visible", "duration"],
+  notice: ["text", "duration"],
   nvl: [], adv: [], "nvl.clear": [],
   auto: ["mode", "speed", "wait", "lock"], "skip.stop": [], "skip.disable": [], "skip.enable": [],
   unlock: ["kind", "id"],
@@ -4105,6 +4106,24 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         }
         break;
       }
+      case "notice": {
+        // [notice 獲得了鑰匙]: a short HUD notice on notice.text, filled in
+        // as a line is ([if], {name}, its translation).
+        const words: string[] = [];
+        for (let index = 0; positional(index) !== undefined; index += 1) words.push(positional(index)!);
+        const text = named("text") ?? (words.length > 0 ? words.join(" ") : undefined);
+        const duration = named("duration");
+        if (text === undefined || text.length === 0)
+          diagnostics.push(withHint(error("PXSTORY1443", "[notice] needs its words", node.span),
+            "[notice 獲得了鑰匙]"));
+        else if (dressingDuration(node, duration)) {
+          const shown = shownText(node, text);
+          if (shown !== undefined)
+            emit(node, "ui", {operation: "notice", text: shown.text, ...shown.args,
+              ...(duration === undefined ? {} : {duration})});
+        }
+        break;
+      }
       case "flash": {
         // A coloured screen flash (Artemis `flash`), lowered to the effect operation.
         const color = named("color") ?? "ffffff";
@@ -4296,6 +4315,6 @@ function playerDecodesAudio(reference: string): boolean {
   return dot <= reference.lastIndexOf("/") || playerAudioExtensions.includes(reference.slice(dot).toLowerCase());
 }
 
-const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone", "particles", "mask", "letterbox", "curtain", "caption", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
+const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "notice", "hud", "unlock", "effect", "flash", "tone", "particles", "mask", "letterbox", "curtain", "caption", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
   "list.add", "list.remove", "list.clear", "table.set", "table.add", "table.remove", "table.clear", "for", "endfor",
   "local"];

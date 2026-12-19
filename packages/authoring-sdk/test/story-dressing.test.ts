@@ -124,3 +124,17 @@ test("the schema offers every dressing command, its values and their Traditional
     "PXSTORY1440", "PXSTORY1441"])
     assert.ok(diagnosticHints[code] !== undefined, `${code} has a fallback hint`);
 });
+
+test("[notice] shows a short HUD notice, filled in as a line, in four languages", () => {
+  assert.deepEqual(operations("[notice 獲得了鑰匙]\n[notice \"Found it\" duration=4s]\n").map(({kind, args}) => ({kind, args})), [
+    {kind: "ui", args: {operation: "notice", text: "獲得了鑰匙"}},
+    {kind: "ui", args: {operation: "notice", text: "Found it", duration: "4s"}},
+  ]);
+  const filled = operations("[var gold=3]\n[notice \"Gold {gold * 2}\"]\n").at(-1)!.args;
+  assert.equal(filled.text, "Gold {=0}");
+  assert.ok(String(filled.interpolations).includes("gold"), String(filled.interpolations));
+  assert.deepEqual(problems("[notice]\n"), [{code: "PXSTORY1443", hint: "[notice 獲得了鑰匙]"}]);
+  assert.equal(problems("[notice hi duration=2min]\n")[0]?.code, "PXSTORY1440");
+  const notice = storyCommandSchema().find((command) => command.name === "notice")!;
+  assert.deepEqual(notice.labels, {"zh-TW": "顯示提示", "zh-CN": "显示提示", ja: "通知を表示", en: "Show notice"});
+});

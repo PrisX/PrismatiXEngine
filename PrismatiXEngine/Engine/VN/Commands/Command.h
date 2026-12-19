@@ -46,6 +46,8 @@ enum class CommandOpcode : std::uint8_t {
     Direction,
     // Stage dressing: [particles], [letterbox], [curtain], [mask], [caption]
     Particles, Letterbox, Curtain, Mask, Caption,
+    // UI: [notice] (a short HUD notice)
+    Notice,
     Count,
 };
 

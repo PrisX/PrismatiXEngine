@@ -1569,6 +1569,17 @@ authoring errors instead of silently changing playback. A missing reference is a
 `[ui route=save operation=push]` opens a Player route from the Story;
 buttons use [Player actions](ui-reference.md#player-actions) instead.
 
+`[notice 獲得了鑰匙]` (顯示提示) shows a short notice on the HUD for 2.5
+seconds (`duration=` up to 60s): the `notice.text` channel any screen can
+bind, the same one variable notices use. Its words are filled in as a line's
+are (`[notice 得到了 {道具}]`) and translated with the Story. A seek to a
+later line, a load or a rollback does not show it again.
+
+```pxstory
+[notice 獲得了鑰匙]
+[notice "Found {item}" duration=4s]
+```
+
 A registered `.pxtimeline` plays with its resource reference, and
 `[timeline Content/Motion/intro.pxtimeline await=true speed=1.25]` waits for
 it and sets its playback rate:

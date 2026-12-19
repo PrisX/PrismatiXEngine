@@ -656,6 +656,10 @@ const unlabelledBuiltinSchema: readonly StoryCommandSchema[] = [
     p("default", text),
     p("max", integer(1, 256), {default: "32"}),
   ]),
+  command("notice", "system", "Shows a short notice on the HUD ([notice 獲得了鑰匙]): the notice.text channel any screen can show. {name} fills in values; a load or rollback does not show it again.", [
+    p("text", text, {positional: 0, rest: true, required: true}),
+    p("duration", duration(60_000), {default: "2.5s", description: "How long the HUD's notice panel shows it."}),
+  ]),
   command("hud", "system", "Shows or hides the message window and HUD.", [
     p("visible", boolean, {positional: 0, required: true}),
     p("duration", duration(10_000), {positional: 1, default: "200ms"}),

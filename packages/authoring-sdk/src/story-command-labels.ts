@@ -67,6 +67,7 @@ export const storyCommandLabels: Readonly<Record<string, StoryLabels>> = {
   "motion.stop": {"zh-TW": "停止演出", "zh-CN": "停止演出", ja: "演出を停止", en: "Stop motion"},
   "move": {"zh-TW": "移動角色", "zh-CN": "移动立绘", ja: "立ち絵を移動", en: "Move character"},
   "narrate": {"zh-TW": "旁白", "zh-CN": "旁白", ja: "地の文", en: "Narrate"},
+  "notice": {"zh-TW": "顯示提示", "zh-CN": "显示提示", ja: "通知を表示", en: "Show notice"},
   "nvl": {"zh-TW": "全螢幕文字", "zh-CN": "全屏文字", ja: "全画面テキスト", en: "Full-screen text"},
   "nvl.clear": {"zh-TW": "換頁", "zh-CN": "换页", ja: "改ページ", en: "New page"},
   "particles": {"zh-TW": "粒子", "zh-CN": "粒子", ja: "パーティクル", en: "Particles"},

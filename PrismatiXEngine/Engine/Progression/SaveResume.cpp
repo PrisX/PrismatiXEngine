@@ -62,7 +62,7 @@ bool PassesStraightOn(const CommandOpcode opcode) {
         case CommandOpcode::StopBgm: case CommandOpcode::StopAmbience:
         case CommandOpcode::StopSe: case CommandOpcode::StopVoice: case CommandOpcode::Unlock:
         case CommandOpcode::AutoMode: case CommandOpcode::SkipControl:
-        case CommandOpcode::HudVisibility:
+        case CommandOpcode::HudVisibility: case CommandOpcode::Notice:
             return true;
         default:
             return false;

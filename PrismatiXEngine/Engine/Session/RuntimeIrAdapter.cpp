@@ -1043,6 +1043,18 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
             command.type = "text_input";
             for (const char* name : {"variable", "prompt", "default", "maxLength", "scope"})
                 AddArgument(command, name, Take(operation, name));
+        } else if (operation.kind == "ui" && Argument(operation, "operation") == "notice") {
+            // Story [notice]: a short HUD notice, shown as a line is (its
+            // translation by textId, inline [if]s and {=N} values).
+            command.type = "notice";
+            AddArgument(command, "text", Take(operation, "text"));
+            AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+            AddArgument(command, "textId", std::string(operation.sourceId));
+            if (!TextExpressions(operation, command)) {
+                adapterErrors.push_back("invalid text conditions or interpolations at Runtime IR operation " +
+                                        std::to_string(index));
+                continue;
+            }
         } else if (operation.kind == "ui") {
             command.type = "route";
             AddArgument(command, "route", Take(operation, "route"));

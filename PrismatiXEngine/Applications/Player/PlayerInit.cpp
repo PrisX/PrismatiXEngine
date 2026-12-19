@@ -859,6 +859,11 @@ bool PlayerApp::StartScriptHost() {
 bool PlayerApp::HandleHostCommand(const vn::Command& cmd) {
     // NVL/ADV mode switches are app-level state, handled before extensions.
     const std::string& t = cmd.type;
+    if (t == "notice") {
+        // Story [notice]: the VM filled the text in; notice.text and the HUD.
+        m_ui.ShowNotice(cmd.Get("text"), ui::GalgameUI::StoryNoticeSeconds(cmd.Get("duration")));
+        return true;
+    }
     if (t == "hud_visibility") {
         m_storyHudVisible = cmd.Get("visible") == "true";
         m_hudFadeSeconds = cmd.Has("time")

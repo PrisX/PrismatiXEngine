@@ -8,6 +8,8 @@
 #include "Engine/UI/UiApplication.h"
 #include "Engine/Animation/Timeline.h"
 
+#include <algorithm>
+#include <charconv>
 #include <functional>
 #include <cstddef>
 #include <memory>
@@ -15,6 +17,7 @@
 #include <set>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -360,6 +363,14 @@ public:
     // Shows a short Player message: publishes notice.text and, on a HUD with
     // a NoticePanel, reveals it in the ChapterNotice label for a few seconds.
     void ShowNotice(const std::string& text, float seconds = 6.0f);
+    // How long a Story [notice] shows: its `duration` in milliseconds,
+    // 0.5 s to 60 s, 2.5 s when left out or unreadable.
+    [[nodiscard]] static float StoryNoticeSeconds(std::string_view milliseconds) {
+        int value = 0;
+        const auto* end = milliseconds.data() + milliseconds.size();
+        if (milliseconds.empty() || std::from_chars(milliseconds.data(), end, value).ptr != end) return 2.5f;
+        return std::clamp(static_cast<float>(value) / 1000.0f, 0.5f, 60.0f);
+    }
     // What a quick save or load says once done ("Quick saved"): publishes
     // notice.text and, on a HUD with a SaveNotice, shows it in SaveNoticeText
     // for a moment; on a HUD with only a NoticePanel, shows it there briefly.

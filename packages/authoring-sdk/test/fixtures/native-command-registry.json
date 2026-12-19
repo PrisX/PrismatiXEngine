@@ -1718,6 +1718,26 @@
     {
       "allowAdditionalParameters": true,
       "host": "player",
+      "id": "notice",
+      "parameters": [
+        {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": true
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "player",
       "id": "hud_visibility",
       "parameters": [
         {
@@ -3508,6 +3528,24 @@
       "kind": "ui",
       "when": {
         "operation": "input"
+      }
+    },
+    {
+      "arguments": {
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "operation": null,
+        "text": {
+          "conversion": "copy",
+          "native": "text"
+        }
+      },
+      "command": "notice",
+      "kind": "ui",
+      "when": {
+        "operation": "notice"
       }
     },
     {

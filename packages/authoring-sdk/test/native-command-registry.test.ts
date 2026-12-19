@@ -129,6 +129,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   add: ["[var x=1]\n[add x 2 {}]"],
   input: ["[var name=Aoi]\n[input name {}]"],
   hud: ["[hud true {}]"],
+  notice: ["[notice Found the key {}]"],
   ui: ["[ui save {}]"],
   auto: ["[auto on {}]"],
   "skip.stop": ["[skip.stop {}]"],
@@ -172,7 +173,7 @@ const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
   "table.remove": ["name", "key"], "table.clear": ["name"], for: ["loop"], local: ["type"],
   return: ["value"],
   // Written by place: the kind, the words, the look.
-  particles: ["kind"], mask: ["kind", "image"], caption: ["text"], tone: ["mode", "color"],
+  particles: ["kind"], mask: ["kind", "image"], caption: ["text"], notice: ["text"], tone: ["mode", "color"],
   letterbox: ["mode"], curtain: ["mode"],
 };
 

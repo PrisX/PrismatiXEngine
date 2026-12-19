@@ -533,6 +533,11 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                          Param("default", VariantType::String), Param("maxLength", VariantType::Integer)},
                         W::Input, R::Boundary),
              {Sample({{"variable", "name"}, {"maxLength", "16"}})}));
+    // [notice text]: a short HUD notice on notice.text, `duration` in
+    // milliseconds. The VM fills the text in as a line; the host shows it.
+    add(With(Descriptor("notice", Notice, H::Player, "UI",
+                        {Param("text", VariantType::String, true), Param("duration", VariantType::Integer)}),
+             {Sample({{"text", "Found the key"}, {"duration", "2500"}})}));
     add(With(Descriptor("hud_visibility", HudVisibility, H::Player, "UI",
                         {Param("visible", VariantType::Bool, true), Param("time", VariantType::Integer)}),
              {Sample({{"visible", "false"}, {"time", "200"}})}));
