@@ -326,6 +326,21 @@ test("ItemsPlaced choiceLayout lowers to the choice properties the Player reads"
     placement: "rect"}, choiceLayout: {area: [0, 0, 100, 10], rows: {2: [0]}}}), /row 2 needs 2/u);
 });
 
+test("a list item's text templates fill in its fields; a bare textKey there is still refused", async () => {
+  const {ItemsPlaced, Group, Text} = await import("../src/index.js");
+  const screen = (child: ReturnType<typeof jsx>) => compileJsxUi(jsx(Scene, {name: "Tabs", width: 1920, height: 1080,
+    children: jsx(ItemsPlaced, {name: "Tabs", size: [400, 600], items: {path: "ext.tips.categories", key: "key",
+      placement: "rect"}, children: jsx(Group, {name: "Tab", size: [400, 60], children: child})})}), {kind: "scene"});
+  const counted = screen(jsx(Text, {name: "Count", size: [100, 60], template: "{item.open} / {item.total}"}));
+  assert.equal(counted.valid, true, JSON.stringify(counted.diagnostics));
+  const localised = screen(jsx(Text, {name: "New", size: [100, 60], template: "NEW", textKey: "ext.tips.new"}));
+  assert.equal(localised.valid, true, JSON.stringify(localised.diagnostics));
+  assert.deepEqual(localised.value!.nodes.find((node) => node.name === "New")!.bindings.text,
+    {template: "NEW", path: "strings.ext.tips.new"});
+  const bare = screen(jsx(Text, {name: "Bare", size: [100, 60], text: "NEW", textKey: "ext.tips.new"}));
+  assert.ok(bare.diagnostics.some((item) => item.code === "PXSDKUI1193"), JSON.stringify(bare.diagnostics));
+});
+
 test("a prop no lowering uses is reported instead of silently ignored", () => {
   const result = compileJsxUi(jsx(Scene, {name: "Unused", width: 640, height: 360,
     children: jsx(Group, {name: "Root", fill: true, fontt: "x"} as never)}));

@@ -67,24 +67,8 @@ function resolvePicture(path: string): string {
 interface Words {
   readonly heading: string; readonly newEntry: string; readonly newProfile: string; readonly profileUpdated: string;
   readonly locked: string; readonly unknown: string; readonly close: string;
-  readonly empty: string; readonly emptyCategory: string; readonly page: string;
+  readonly empty: string; readonly emptyCategory: string; readonly separator: string;
 }
-
-/** The words the screen and notices show, in the player's language. */
-const words: Readonly<Record<string, Words>> = {
-  "zh-TW": {heading: "TIPS", newEntry: "TIPS 解鎖：", newProfile: "新的人物檔案：", profileUpdated: "人物檔案更新：",
-    locked: "？？？", unknown: "尚未得知", close: "返回", empty: "選擇左側的項目來閱讀。",
-    emptyCategory: "這個分類還沒有解鎖的項目。", page: "頁"},
-  "zh-CN": {heading: "TIPS", newEntry: "TIPS 解锁：", newProfile: "新的人物档案：", profileUpdated: "人物档案更新：",
-    locked: "？？？", unknown: "尚未得知", close: "返回", empty: "选择左侧的项目来阅读。",
-    emptyCategory: "这个分类还没有解锁的项目。", page: "页"},
-  ja: {heading: "TIPS", newEntry: "TIPS 解放：", newProfile: "人物紹介 追加：", profileUpdated: "人物紹介 更新：",
-    locked: "？？？", unknown: "まだ分からない", close: "戻る", empty: "左の項目を選ぶと読めます。",
-    emptyCategory: "この分類で解放された項目はまだありません。", page: "ページ"},
-  en: {heading: "TIPS", newEntry: "New TIPS: ", newProfile: "New profile: ", profileUpdated: "Profile updated: ",
-    locked: "???", unknown: "Not known yet", close: "Back", empty: "Pick an entry on the left to read it.",
-    emptyCategory: "Nothing in this category is unlocked yet.", page: "page"},
-};
 
 // Player-global: every save and new game shares them, like gallery unlocks.
 const unlocked = ctx.state.defineGlobal<string[]>("unlocked", {initial: []});
@@ -103,10 +87,16 @@ let page = 0;
 
 const pageSize = 11;
 
+/**
+ * The words the screen and notices show (the manifest's `strings`), in the
+ * player's language, or as the project translated them (prismatix l10n).
+ * A notice's words keep `{names}` where the names go.
+ */
 function wordsFor(): Words {
-  if (words[language]) return words[language]!;
-  if (language.startsWith("zh")) return /hans|cn|sg/iu.test(language) ? words["zh-CN"]! : words["zh-TW"]!;
-  return words[language.split("-")[0] ?? ""] ?? words["en"]!;
+  const text = (key: string) => ctx.ui.text(`ext.tips.${key}`);
+  return {heading: text("heading"), newEntry: text("notice.entry"), newProfile: text("notice.profile"),
+    profileUpdated: text("notice.profileUpdated"), locked: text("locked"), unknown: text("unknown"),
+    close: text("close"), empty: text("empty"), emptyCategory: text("emptyCategory"), separator: text("separator")};
 }
 
 function pick(value: Localized | undefined, fallback = ""): string {
@@ -207,8 +197,8 @@ function publish(): void {
   ctx.ui.setData("ext.tips.categories", document.categories.map((item, index) => {
     const items = itemsOf(item.id);
     const open = items.filter(isOpen).length;
-    return {key: item.id, text: pick(item.name, item.id), count: `${open} / ${items.length}`,
-      unread: items.some(isUnread), selected: item.id === category,
+    return {key: item.id, text: pick(item.name, item.id), count: `${open} / ${items.length}`, open,
+      total: items.length, unread: items.some(isUnread), selected: item.id === category,
       rect: rect(0, index * 76, 330, 64)};
   }));
 
@@ -224,6 +214,10 @@ function publish(): void {
   }));
   ctx.ui.setData("ext.tips.hasPages", pages > 1);
   ctx.ui.setData("ext.tips.pageText", `${page + 1} / ${pages}`);
+  ctx.ui.setData("ext.tips.page", page + 1);
+  ctx.ui.setData("ext.tips.pages", pages);
+  // The quick menu's TIPS button shows once something is there to read.
+  ctx.ui.setData("ext.tips.unlockedCount", unlocked.get().length + Object.keys(profiles.get()).length);
   ctx.ui.setData("ext.tips.emptyCategory", items.some(isOpen) ? "" : text.emptyCategory);
 
   // The selected entry or profile.
@@ -299,17 +293,17 @@ function open(entry?: string): void {
 
 // Unlocks in a row (three [tips.unlock] before the next line) share one
 // notice, sent once the Story has gone on: "TIPS 解鎖：蒼月、星見坂".
-const pendingNotices: {prefix: string; names: string[]}[] = [];
-function announce(prefix: string, name: string): void {
+const pendingNotices: {words: string; names: string[]}[] = [];
+function announce(words: string, name: string): void {
   const last = pendingNotices.at(-1);
-  if (last?.prefix === prefix) {
+  if (last?.words === words) {
     if (!last.names.includes(name)) last.names.push(name);
-  } else pendingNotices.push({prefix, names: [name]});
+  } else pendingNotices.push({words, names: [name]});
 }
 ctx.frame.onUpdate(() => {
   if (pendingNotices.length === 0) return;
-  const separator = language.startsWith("zh") || language.startsWith("ja") ? "、" : ", ";
-  ctx.ui.notify(pendingNotices.map((notice) => `${notice.prefix}${notice.names.join(separator)}`).join("　"),
+  const separator = wordsFor().separator;
+  ctx.ui.notify(pendingNotices.map((notice) => notice.words.replace("{names}", notice.names.join(separator))).join("　"),
     {seconds: 3.5});
   pendingNotices.length = 0;
 });

@@ -3,8 +3,9 @@
   "schemaRevision": 1,
   "language": "typescript",
   "id": "map-select",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "requiredEngineVersion": ">=0.1.0 <0.2.0",
+  "apiVersion": "0.1",
   "entry": "main.ts",
   "capabilities": ["runtime", "ui", "persistence"],
   "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
@@ -62,5 +63,21 @@
     }
   ],
   "actions": [],
-  "ui": {"routes": {"map": "ui/Map.tsx"}}
+  "ui": {"routes": {"map": "ui/Map.tsx"}},
+  "strings": {
+    "ext.map.hint": {"zh-TW": "選擇要去的地方", "zh-CN": "选择要去的地方", "ja": "行き先を選んでください", "en": "Choose where to go"},
+    "ext.map.locked": {"zh-TW": "尚未開放", "zh-CN": "尚未开放", "ja": "まだ行けない", "en": "Not yet"},
+    "ext.map.other": {"zh-TW": "其他", "zh-CN": "其他", "ja": "その他", "en": "Elsewhere"}
+  },
+  "uiData": {
+    "ext.map.picture": {"type": "string", "description": "The map's picture, a project path"},
+    "ext.map.title": {"type": "string", "description": "The map's title in the player's language"},
+    "ext.map.hint": {"type": "string", "description": "What to do, in the player's language"},
+    "ext.map.otherTitle": {"type": "string", "description": "The heading of the options no place names"},
+    "ext.map.spots": {"type": "list", "fields": ["key", "text", "enabled", "disabled", "reason", "rect"],
+      "description": "The places: an option each, key its index in the choice, rect where it is on the screen"},
+    "ext.map.others": {"type": "list", "fields": ["key", "text", "enabled", "disabled", "reason", "rect"],
+      "description": "The options no place names, in a row along the bottom"},
+    "ext.map.hasOthers": {"type": "boolean", "description": "Some option has no place on the map"}
+  }
 }

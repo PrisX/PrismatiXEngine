@@ -161,7 +161,9 @@ the Player's own data (`{ext.phone.unread}`). Declare it in the manifest and
 
 A JSON file the author fills in (the phone's contacts) is declared in the
 manifest's `data`: its `path`, a JSON Schema (`schema`) and the `default`
-that `prismatix extension data --init` writes. A field whose value is the
+that `prismatix extension data --init` writes. The build ships it with the
+game, and with it the folder `include` names (pictures beside it), with
+no `resourceIncludes` entry. A field whose value is the
 key of a record, in this file or another declared one, says where the
 records are with `optionsFrom`, and an editor offers them as a list:
 

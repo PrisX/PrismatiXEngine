@@ -34,14 +34,6 @@ interface MapDocument {
   readonly spots: readonly MapSpot[];
 }
 
-/** The words the map screen shows, in the player's language. */
-const words: Readonly<Record<string, {readonly hint: string; readonly locked: string; readonly other: string}>> = {
-  "zh-TW": {hint: "選擇要去的地方", locked: "尚未開放", other: "其他"},
-  "zh-CN": {hint: "选择要去的地方", locked: "尚未开放", other: "其他"},
-  ja: {hint: "行き先を選んでください", locked: "まだ行けない", other: "その他"},
-  en: {hint: "Choose where to go", locked: "Not yet", other: "Elsewhere"},
-};
-
 const armed = ctx.state.define<{readonly map: string} | null>("map.armed", {initial: null, version: 1});
 let shown = false;
 let language = ctx.settings.get().language;
@@ -53,10 +45,13 @@ function pick(value: Localized | undefined, fallback: string): string {
   return value[language] ?? value[base] ?? value["en"] ?? Object.values(value)[0] ?? fallback;
 }
 
+/**
+ * The words the map screen shows (the manifest's `strings`), in the
+ * player's language, or as the project translated them (prismatix l10n).
+ */
 function wordsFor(): {readonly hint: string; readonly locked: string; readonly other: string} {
-  if (words[language]) return words[language]!;
-  if (language.startsWith("zh")) return /hans|cn|sg/iu.test(language) ? words["zh-CN"]! : words["zh-TW"]!;
-  return words[language.split("-")[0] ?? ""] ?? words["en"]!;
+  return {hint: ctx.ui.text("ext.map.hint"), locked: ctx.ui.text("ext.map.locked"),
+    other: ctx.ui.text("ext.map.other")};
 }
 
 function folderOf(path: string): string {

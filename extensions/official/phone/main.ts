@@ -69,12 +69,6 @@ interface Words {
   readonly read: string; readonly composer: string; readonly reply: string; readonly online: string;
   readonly members: (count: number) => string;
 }
-const words: Readonly<Record<string, Words>> = {
-  "zh-TW": {read: "已讀", composer: "輸入訊息", reply: "選擇回覆", online: "線上", members: (n) => `${n} 位成員`},
-  "zh-CN": {read: "已读", composer: "输入消息", reply: "选择回复", online: "在线", members: (n) => `${n} 位成员`},
-  ja: {read: "既読", composer: "メッセージを入力", reply: "返信を選ぶ", online: "オンライン", members: (n) => `メンバー ${n} 人`},
-  en: {read: "Read", composer: "Message", reply: "Choose a reply", online: "Online", members: (n) => `${n} members`},
-};
 
 const state = ctx.state.define<PhoneState>("phone", {
   initial: {open: null, clock: "", last: 0, threads: {}, replyVar: null},
@@ -86,15 +80,17 @@ let dialogue: DialogueModel = ctx.session.dialogue();
 let choices: readonly ChoiceModel[] = ctx.session.choices();
 let latestSequence = 0;
 let shownTyping = false;
-let dots = 0;
-let dotSeconds = 0;
 
 ctx.ui.defineOverlay("phone");
 
+/**
+ * The words the phone shows (the manifest's `strings`), in the player's
+ * language, or as the project translated them (prismatix l10n).
+ */
 function wordsFor(): Words {
-  if (words[language]) return words[language]!;
-  if (language.startsWith("zh")) return /hans|cn|sg/iu.test(language) ? words["zh-CN"]! : words["zh-TW"]!;
-  return words[language.split("-")[0] ?? ""] ?? words["en"]!;
+  const text = (key: string) => ctx.ui.text(`ext.phone.${key}`);
+  return {read: text("read"), composer: text("composer"), reply: text("reply"), online: text("online"),
+    members: (count) => text("members").replace("{count}", String(count))};
 }
 
 function pick(value: Localized | undefined, fallback = ""): string {
@@ -296,9 +292,12 @@ function publish(): void {
     return item;
   });
   ctx.ui.setData("ext.phone.messages", items.filter((item) => item.typing !== true));
-  typingItem = items.find((item) => item.typing === true) ?? null;
+  const typingItem = items.find((item) => item.typing === true);
+  // The dots pulse by themselves: the manifest's text tag [phone-typing],
+  // drawn by the Player (plain under reduced motion).
+  ctx.ui.setData("ext.phone.typing", typingItem === undefined ? [] :
+    [{...typingItem, key: "typing", dots: "[phone-typing]●  ●  ●[/phone-typing]"}]);
   publishCaption();
-  publishDots();
 }
 
 /** A contact's line still appearing: its bubble is the typing indicator until it is complete. */
@@ -318,13 +317,6 @@ function publishCaption(): void {
   ctx.ui.setData("ext.phone.captionName", caption ? dialogue.speaker : "");
   ctx.ui.setData("ext.phone.hasCaptionName", caption && dialogue.speaker !== "");
   ctx.ui.setData("ext.phone.captionOnly", caption && dialogue.speaker === "");
-}
-
-let typingItem: Record<string, unknown> | null = null;
-
-function publishDots(): void {
-  ctx.ui.setData("ext.phone.typing", typingItem === null ? [] :
-    [{...typingItem, key: "typing", dots: ["●  ·  ·", "·  ●  ·", "·  ·  ●"][dots % 3]!}]);
 }
 
 // ---- Following the Story --------------------------------------------------
@@ -374,16 +366,6 @@ ctx.session.observeDialogue((model) => {
 ctx.session.observeChoices((models) => {
   choices = models;
   if (state.get().open !== null) publish();
-});
-
-// The typing indicator's dots.
-ctx.frame.onUpdate((delta) => {
-  if (!shownTyping) return;
-  dotSeconds += delta;
-  if (dotSeconds < 0.3) return;
-  dotSeconds = 0;
-  dots += 1;
-  publishDots();
 });
 
 defineCommand("phone.open", ({thread, time}) => {

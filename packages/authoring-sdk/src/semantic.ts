@@ -700,6 +700,11 @@ function uiSemantics(root: ObjectValue, path?: string): AuthoringDiagnostic[] {
     if (inItemTemplate(node.id)) {
       for (const binding of Object.values(object(node.bindings) ?? {})) {
         const bindingPath = object(binding)?.path;
+        // A template ({item.open} / {item.total}) fills in the item's fields,
+        // its localised text at strings.<textKey>, as the Player shows it.
+        if (typeof object(binding)?.template === "string" &&
+            (bindingPath === undefined || (typeof bindingPath === "string" && bindingPath.startsWith("strings."))))
+          continue;
         if (typeof bindingPath !== "string" || !bindingPath.startsWith("item."))
           diagnostics.push(issue("PXSDKUI1193", "UI item template bindings must use item.<field>", path, node.id));
       }

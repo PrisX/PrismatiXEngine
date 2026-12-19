@@ -437,6 +437,17 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
       includeRoots = [...includeRoots, assets];
       raw.resourceIncludes = includeRoots;
     }
+    // A data file the extension declares (`data`) ships with the folder it
+    // names (`include`), or alone, so the extension finds it in the game.
+    const declared = object(documents[extensionPath])?.data;
+    for (const file of Array.isArray(declared) ? declared : []) {
+      const entry = object(file);
+      const shipped = typeof entry?.include === "string" ? entry.include : entry?.path;
+      if (typeof shipped !== "string" || !safeVirtualPath(shipped) || includeRoots.includes(shipped) ||
+          !existsSync(projectFile(root, shipped))) continue;
+      includeRoots = [...includeRoots, shipped];
+      raw.resourceIncludes = includeRoots;
+    }
   }
   const canonicalRoot = await realpath(root);
   let includedCount = 0;

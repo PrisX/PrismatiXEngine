@@ -11,11 +11,19 @@
 //
 // The .pxext files go to <output>/ (default out/official-extensions), and
 // with them entries/<name>.json for an index built by scripts/extension-index.mjs.
+//
+// The packs move to a repository of their own and build there against the
+// published packages only. So before anything runs, every source of a pack
+// (scripts, screens, journeys) is checked to import nothing but the entry
+// points the public packages export (`exports` in their package.json) and
+// files inside the pack, and no path it names may leave the pack. The pack is
+// then copied out of this tree and built where only those packages are
+// installed (linked), whose `exports` the bundler and TypeScript enforce.
 import {spawnSync} from "node:child_process";
 import {cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {basename, dirname, join, resolve} from "node:path";
+import {basename, dirname, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,8 +39,10 @@ const option = (name) => {
   return value;
 };
 const output = resolve(option("output") ?? join(repository, "out", "official-extensions"));
-const player = option("player");
-const packager = option("packager");
+// Absolute: the CLI runs them from inside the game's folder.
+const absolute = (value) => value === undefined ? undefined : resolve(value);
+const player = absolute(option("player"));
+const packager = absolute(option("packager"));
 const keep = args.includes("--keep") ? (args.splice(args.indexOf("--keep"), 1), true) : false;
 const names = args.length > 0 ? args : (await readdir(official, {withFileTypes: true}))
   .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
@@ -67,7 +77,66 @@ async function removeProject(folder) {
   await rm(folder, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
 }
 
+/** The import specifiers a pack may use: each public package's exported entry points. */
+async function publicEntryPoints() {
+  const allowed = new Set();
+  for (const folder of ["runtime-sdk", "packages/authoring-sdk", "packages/cli"]) {
+    const manifest = JSON.parse(await readFile(join(repository, folder, "package.json"), "utf8"));
+    for (const key of Object.keys(manifest.exports ?? {}))
+      if (key !== "./package.json") allowed.add(key === "." ? manifest.name : `${manifest.name}/${key.slice(2)}`);
+  }
+  return allowed;
+}
+
+/**
+ * What would stop the pack building outside this repository: an import of
+ * anything but a public entry point or a file of the pack, or a relative
+ * path (in a source or a manifest) that leaves the pack.
+ */
+async function isolationProblems(source, allowed) {
+  const problems = [];
+  const inside = (from, path) => {
+    const target = resolve(dirname(from), path);
+    return target === source || target.startsWith(`${source}${sep}`);
+  };
+  const visit = async (folder) => {
+    for (const entry of await readdir(folder, {withFileTypes: true})) {
+      const path = join(folder, entry.name);
+      const shown = relative(source, path).split(sep).join("/");
+      if (entry.isDirectory()) { if (entry.name !== "node_modules") await visit(path); continue; }
+      if (!/\.(?:[cm]?[jt]sx?|json|pxextension)$/u.test(entry.name)) continue;
+      const text = await readFile(path, "utf8");
+      if (/\.(?:[cm]?[jt]sx?)$/u.test(entry.name)) {
+        for (const match of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["']([^"']+)["']/gu)) {
+          const specifier = match[1];
+          if (specifier.startsWith(".")) {
+            if (!inside(path, specifier)) problems.push(`${shown}: imports ${specifier}, outside the pack`);
+          } else if (!allowed.has(specifier) && !specifier.startsWith("node:"))
+            problems.push(`${shown}: imports ${specifier}, not an entry point of a public package`);
+          else if (specifier.startsWith("node:") && !shown.startsWith("sample/tests/"))
+            problems.push(`${shown}: imports ${specifier}; the game side runs in the sandbox`);
+        }
+      }
+      // A path into the engine's tree (../../packages, ../../runtime-sdk) or
+      // an absolute one, in a source or a manifest.
+      for (const match of text.matchAll(/["'`]((?:\.\.\/)+[^"'`\s]*|[A-Za-z]:[\\/][^"'`\s]*|\/(?:Users|home|tmp)\/[^"'`\s]*)["'`]/gu))
+        if (/^[A-Za-z]:|^\//u.test(match[1]) || !inside(path, match[1]))
+          problems.push(`${shown}: names ${match[1]}, outside the pack`);
+    }
+  };
+  await visit(source);
+  return problems;
+}
+
 await mkdir(join(output, "entries"), {recursive: true});
+const allowedImports = await publicEntryPoints();
+const blocked = [];
+for (const name of names) {
+  const problems = await isolationProblems(join(official, name), allowedImports);
+  blocked.push(...problems.map((problem) => `${name}/${problem}`));
+}
+if (blocked.length > 0)
+  throw new Error(`official packs that would not build outside this repository:\n  ${blocked.join("\n  ")}`);
 const results = [];
 for (const name of names) {
   const source = join(official, name);

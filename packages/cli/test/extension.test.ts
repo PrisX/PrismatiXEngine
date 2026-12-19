@@ -138,6 +138,38 @@ export default <Scene name="Shared" width={1280} height={720}><Group name="Root"
   }
 });
 
+test("a screen binds an extension's own strings by textKey, in a list item through a template", async () => {
+  const root = await project();
+  try {
+    await write(join(root, "Content/Extensions/talk/main.js"), "true;\n");
+    await write(join(root, "Content/Extensions/talk/ui/Talk.tsx"), `import {Group, ItemsPlaced, Scene, Text} from "@prisx/prismatix-authoring-sdk";
+export default <Scene name="Talk" width={1280} height={720}>
+  <Text name="Hello" size={[300, 40]} text="Hello" textKey="ext.talk.hello" />
+  <ItemsPlaced name="Rows" size={[300, 400]} items={{path: "ext.talk.rows", key: "key", placement: "rect"}}>
+    <Group name="Row" size={[300, 40]}>
+      <Text name="New" size={[80, 40]} template="NEW" textKey="ext.talk.new" />
+      <Text name="Count" size={[80, 40]} template="{item.read} / {item.total}" />
+    </Group>
+  </ItemsPlaced>
+</Scene>;
+`);
+    await write(join(root, "Content/Extensions/talk/talk.pxextension"), JSON.stringify({
+      format: "PrismatiXExtension", schemaRevision: 1, language: "javascript", id: "talk", version: "1.0.0",
+      requiredEngineVersion: ">=0.1.0 <0.2.0", entry: "main.js", capabilities: ["runtime", "ui"],
+      safety: {previewSafe: true, deterministic: true, seekSafe: true, rollbackSafe: true},
+      commands: [], actions: [], ui: {routes: {talk: "ui/Talk.tsx"}},
+      strings: {"ext.talk.hello": {en: "Hello", ja: "こんにちは"}, "ext.talk.new": {en: "NEW"}},
+      uiData: {"ext.talk.rows": {type: "list", fields: ["key", "read", "total", "rect"]}}}, null, 2));
+    const manifestPath = join(root, "prismatix.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+    manifest.extensions = ["Content/Extensions/talk/talk.pxextension"];
+    await write(manifestPath, JSON.stringify(manifest, null, 2));
+    const validated = run(["validate", root]);
+    assert.equal(validated.status, 0, validated.stdout + validated.stderr);
+    assert.doesNotMatch(validated.stderr, /PXBUILD1100|PXSDKUI1193/u, validated.stderr);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
 test("extension create --lang js writes an Engine-global script and can skip registration", async () => {
   const root = await project();
   try {
@@ -327,13 +359,19 @@ test("a declared data file is reported missing, and extension data --init writes
     const listed = records(run(["extension", "data", "--project", root]).stdout)[0] as
       {files: {path: string; exists: boolean; included: boolean; schema: boolean}[]};
     assert.deepEqual(listed.files.map((file) => [file.path, file.exists, file.included, file.schema]),
-      [["Content/Talk/talk.json", false, false, true]]);
+      [["Content/Talk/talk.json", false, true, true]]);
     const init = records(run(["extension", "data", "--init", "--project", root]).stdout)[0] as
       {created: string[]; updated: string[]};
-    assert.deepEqual([init.created, init.updated], [["Content/Talk/talk.json"], ["prismatix.json"]]);
+    assert.deepEqual([init.created, init.updated], [["Content/Talk/talk.json"], []]);
     assert.deepEqual(JSON.parse(await readFile(join(root, "Content/Talk/talk.json"), "utf8")), {format: "Talk", people: []});
-    assert.deepEqual((JSON.parse(await readFile(join(root, "prismatix.json"), "utf8")) as {resourceIncludes: string[]})
-      .resourceIncludes, ["Content/Talk"]);
+    // The build ships the declared folder without a resourceIncludes entry.
+    assert.equal((JSON.parse(await readFile(join(root, "prismatix.json"), "utf8")) as {resourceIncludes?: string[]})
+      .resourceIncludes, undefined);
+    await write(join(root, "Content/Talk/aoi.png"), "png");
+    const artifact = join(root, "out-artifact");
+    assert.equal(run(["build", root, "--artifact-only", "--output", artifact]).status, 0);
+    for (const file of ["Content/Talk/talk.json", "Content/Talk/aoi.png"])
+      assert.ok(existsSync(join(artifact, ...file.split("/"))), `${file} ships with the game`);
     await writeFile(join(root, "Content/Talk/talk.json"), "{\"format\": \"Talk\", \"people\": [\"Aoi\"]}\n");
     const again = records(run(["extension", "data", "--init", "--project", root]).stdout)[0] as {created: string[]};
     assert.deepEqual(again.created, [], "an existing file is never overwritten");

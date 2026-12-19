@@ -3,8 +3,9 @@
   "schemaRevision": 1,
   "language": "typescript",
   "id": "phone",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "requiredEngineVersion": ">=0.1.0 <0.2.0",
+  "apiVersion": "0.1",
   "entry": "main.ts",
   "capabilities": ["runtime", "ui", "persistence"],
   "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
@@ -112,6 +113,42 @@
     }
   ],
   "ui": {"routes": {"phone": "ui/Phone.tsx"}},
+  "textTags": [
+    {"name": "phone-typing", "description": "The typing indicator's dots, pulsing one after another",
+      "parameters": [{"name": "speed", "default": 1.4, "range": {"minimum": 0, "maximum": 10}}],
+      "y": "-3 * max(0, sin(2 * pi * speed * t - i * 0.7))",
+      "alpha": "0.35 + 0.65 * max(0, sin(2 * pi * speed * t - i * 0.7))"}
+  ],
+  "strings": {
+    "ext.phone.read": {"zh-TW": "已讀", "zh-CN": "已读", "ja": "既読", "en": "Read"},
+    "ext.phone.composer": {"zh-TW": "輸入訊息", "zh-CN": "输入消息", "ja": "メッセージを入力", "en": "Message"},
+    "ext.phone.reply": {"zh-TW": "選擇回覆", "zh-CN": "选择回复", "ja": "返信を選ぶ", "en": "Choose a reply"},
+    "ext.phone.online": {"zh-TW": "線上", "zh-CN": "在线", "ja": "オンライン", "en": "Online"},
+    "ext.phone.members": {"zh-TW": "{count} 位成員", "zh-CN": "{count} 位成员", "ja": "メンバー {count} 人", "en": "{count} members"}
+  },
+  "uiData": {
+    "ext.phone.composer": {"type": "string", "description": "The composer's placeholder"},
+    "ext.phone.name": {"type": "string", "description": "The open thread's contact or group"},
+    "ext.phone.initial": {"type": "string", "description": "Its first character, for the avatar"},
+    "ext.phone.status": {"type": "string", "description": "The contact's status, or the group's member count"},
+    "ext.phone.clock": {"type": "string"},
+    "ext.phone.replies": {"type": "list", "fields": ["key", "text", "enabled", "reason", "rect"],
+      "description": "The choice's options as replies; key is the option's index"},
+    "ext.phone.hasReplies": {"type": "boolean"},
+    "ext.phone.noReplies": {"type": "boolean"},
+    "ext.phone.replyHeadingItems": {"type": "list", "fields": ["key", "text", "rect"]},
+    "ext.phone.messages": {"type": "list",
+      "fields": ["key", "incoming", "outgoing", "typing", "text", "time", "readMark", "sender", "showSender", "rect"],
+      "description": "The thread's newest messages that fit, laid out"},
+    "ext.phone.typing": {"type": "list",
+      "fields": ["key", "incoming", "outgoing", "typing", "text", "time", "readMark", "sender", "showSender", "rect", "dots"],
+      "description": "The typing indicator while a contact's line appears (at most one)"},
+    "ext.phone.hasCaption": {"type": "boolean"},
+    "ext.phone.caption": {"type": "string", "description": "A line that is no message, shown beside the phone"},
+    "ext.phone.captionName": {"type": "string"},
+    "ext.phone.hasCaptionName": {"type": "boolean"},
+    "ext.phone.captionOnly": {"type": "boolean"}
+  },
   "data": [
     {"path": "Content/Phone/phone.json", "include": "Content/Phone", "displayName": "Phone contacts and groups", "labels": {"zh-TW": "手機聯絡人與群組", "zh-CN": "手机联系人与群组", "ja": "スマホの連絡先とグループ", "en": "Phone contacts and groups"}, "description": "Who the player is (the speakers whose lines are sent), the contacts and the groups the phone shows.", "schema": {"type": "object", "required": ["format", "me", "contacts"], "properties": {"format": {"const": "PrismatiXPhone"}, "me": {"type": "object", "required": ["speakers"], "properties": {"speakers": {"type": "array", "items": {"type": "string"}, "description": "Speaker names whose lines the player sends"}}}, "contacts": {"type": "array", "items": {"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"$ref": "#/$defs/localized"}, "speakers": {"type": "array", "items": {"type": "string"}}, "status": {"$ref": "#/$defs/localized"}}}}, "groups": {"type": "array", "items": {"type": "object", "required": ["id", "name", "members"], "properties": {"id": {"type": "string"}, "name": {"$ref": "#/$defs/localized"}, "members": {"type": "array", "items": {"type": "string", "optionsFrom": {"pointer": "/contacts", "key": "id", "label": "name"}}}}}}}, "$defs": {"localized": {"oneOf": [{"type": "string"}, {"type": "object", "additionalProperties": {"type": "string"}}]}}}, "default": {"format": "PrismatiXPhone", "me": {"speakers": []}, "contacts": [], "groups": []}}
   ]

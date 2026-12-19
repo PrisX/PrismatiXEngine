@@ -1165,10 +1165,11 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     input.documentSources, input.projectSource,
     game?.variables.filter((variable) => variable.scope === "profile")
       .map((variable) => variable.name),
-    [...new Set(Object.values(locales).flatMap((locale) => {
+    // The locales' strings and the extensions' own (the build writes them in).
+    [...new Set([...Object.values(locales).flatMap((locale) => {
       const strings = (locale as {strings?: unknown} | null)?.strings;
       return strings !== null && typeof strings === "object" ? Object.keys(strings) : [];
-    }))], game?.variables,
+    }), ...extensions.flatMap((extension) => Object.keys(extension.strings ?? {}))])], game?.variables,
     Object.assign({}, ...extensions.map((extension) => extension.uiData ?? {})) as
       Record<string, ExtensionUiDataEntry>));
   if (storyIndex !== undefined && storyIndex.entryScene !== project.entry.story) {

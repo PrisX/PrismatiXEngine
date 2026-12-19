@@ -16,12 +16,9 @@ PrismatiX Studio installs it from Extensions > Explore (TIPS 與人物檔案).
 
 ## How it works
 
-The glossary is one file, `Content/Tips/tips.json`. Tell the build to ship
-its folder (the Story names entries, not the file) in `prismatix.json`:
-
-```json
-"resourceIncludes": ["Content/Tips"]
-```
+The glossary is one file, `Content/Tips/tips.json`
+(`prismatix extension data --init` writes an empty one). The build ships
+its folder with the game: pictures beside it go too.
 
 - `[tips.unlock entry=蒼月]` unlocks an entry. The first time, the HUD
   says so where it shows chapter titles (TIPS 解鎖：蒼月); unlocks in a
@@ -41,6 +38,10 @@ Unlocks are kept in the player's profile (`ctx.state.defineGlobal`), so
 they are not in any save, are not rolled back, and survive a new game. An
 entry is NEW until the player opens it; a profile is NEW again when it has
 gained a fact the player has not seen.
+
+Once something is unlocked, a TIPS button joins the HUD's quick menu (the
+slot `hud.quick-menu`, left of Auto). A game with a HUD of its own gets it
+where that screen names `slot:quick-menu`.
 
 On the screen the arrow keys, a gamepad's stick or D-pad and Tab move
 between the categories, the entries and the page buttons; Enter or A opens
@@ -121,15 +122,20 @@ under `ext.tips`:
 
 | Path | |
 |---|---|
-| `ext.tips.categories` | the tabs: `key`, `text`, `count` (`2 / 3`), `unread`, `selected`, `rect`; a button runs `{id: "tips.category", arguments: {id: "$key"}}` |
+| `ext.tips.categories` | the tabs: `key`, `text`, `open` and `total` (a label's `template="{item.open} / {item.total}"`; `count` is the same as text), `unread`, `selected`, `rect`; a button runs `{id: "tips.category", arguments: {id: "$key"}}` |
 | `ext.tips.entries` | the category's entries, a page at a time: `key`, `text` (？？？ while locked), `enabled`, `unread`, `selected`, `rect`; `{id: "tips.select", arguments: {id: "$key"}}` |
-| `ext.tips.hasPages`, `ext.tips.pageText` | the page buttons (`{id: "tips.page", arguments: {delta: 1}}`) and `1 / 2` |
+| `ext.tips.hasPages`, `ext.tips.page`, `ext.tips.pages` | the page buttons (`{id: "tips.page", arguments: {delta: 1}}`) and the page of all (`template="{ext.tips.page} / {ext.tips.pages}"`; `ext.tips.pageText` is the same as text) |
+| `ext.tips.unlockedCount` | entries and profiles unlocked (the quick menu button shows when it is `> 0`) |
 | `ext.tips.hasSelection`, `ext.tips.isEntry`, `ext.tips.isProfile` | what the detail shows |
 | `ext.tips.title`, `ext.tips.categoryName`, `ext.tips.body`, `ext.tips.picture`, `ext.tips.hasPicture`, `ext.tips.noPicture` | an entry |
 | `ext.tips.caption`, `ext.tips.portrait`, `ext.tips.hasPortrait`, `ext.tips.facts` | a profile; each fact has `label`, `text`, `known`, `unknown`, `rect` |
 | `ext.tips.heading`, `ext.tips.closeText`, `ext.tips.emptyText`, `ext.tips.emptyCategory` | the screen's words in the player's language |
 
-`rect`s are in the game's pixels for a screen designed at 1920 × 1080.
+`rect`s are in the game's pixels for a screen designed at 1920 × 1080. The
+manifest declares every path (`uiData`), so `validate` checks a screen's
+bindings against them. The words are the manifest's `strings`
+(`ext.tips.*`): `prismatix l10n export` lists them for translators, and a
+translation in the game's locale documents wins.
 
 ## Commands and Actions
 

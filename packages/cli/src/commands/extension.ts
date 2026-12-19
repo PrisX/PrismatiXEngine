@@ -6,6 +6,7 @@ import {resolveProjectPath} from "../cli/project-path.js";
 import {installedStatus} from "../extension-install.js";
 import {extensionCommand} from "../extension-scaffold.js";
 import {extensionSharingCommand, projectlessSubcommands, sharingSubcommands} from "../extension-sharing.js";
+import {JsxAuthoringFailure} from "../project/jsx.js";
 
 export async function extensionCliCommand(options: Options): Promise<number> {
   const subcommand = options.positional[0] ?? "";
@@ -26,8 +27,10 @@ export async function extensionCliCommand(options: Options): Promise<number> {
     writeStdout(await extensionCommand(location.root, options, machineOutput(), installed));
     return 0;
   } catch (error) {
-    printDiagnostics([diagnostic("PXCLI1245", "extension failed", options.values.get("project"),
-      error instanceof Error ? error.message : String(error))]);
+    // A screen or script that does not compile: its own diagnostics, with file and line.
+    printDiagnostics(error instanceof JsxAuthoringFailure ? error.diagnostics :
+      [diagnostic("PXCLI1245", "extension failed", options.values.get("project"),
+        error instanceof Error ? error.message : String(error))]);
     return 1;
   }
 }

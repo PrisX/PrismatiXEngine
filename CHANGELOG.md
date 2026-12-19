@@ -303,6 +303,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - Keys: named input actions in `Content/game.pxgame` (`inputActions`) set
   default keys and wheel gestures, open a screen by route or run a UI
   command; players rebind them in settings.
+- `validate` accepts what the Player shows: a text template in a list
+  item (`template="{item.open} / {item.total}"`, or a fixed word with
+  `textKey`) was refused (`PXSDKUI1193`), and a screen binding an
+  extension's own `strings` (`textKey="ext.tips.button"`) was reported as
+  data nothing publishes (`PXBUILD1100`).
 
 ### Saves, rollback and updates
 
@@ -475,7 +480,15 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   the Story unlocks for the player, with notices, categories and unread
   marks; Phone messages, a chat app whose messages are the Story's own
   lines, with a typing indicator, timestamps and replies that set a
-  variable.
+  variable. All three (1.1.0) use the public API alone: their words are
+  manifest `strings` translated with `prismatix l10n`, they declare their
+  screen data (`uiData`) and `apiVersion`, TIPS adds its button to the
+  HUD's quick menu through a slot and counts with text templates, and the
+  phone's typing dots pulse by its own text tag. `scripts/official-extensions.mjs`
+  refuses a pack that imports anything but the public packages' entry
+  points or names a path outside itself, then packs, installs, validates
+  and plays each one copied out of the tree; Windows CI plays their
+  journeys in the QA Player on every push.
 - `prismatix import psd <file.psd> --character <alias>`: an artist's
   layered PSD becomes the character's layered portraits (sets named
   `*name`, the `*face` set as expressions with blink and mouth frames,
@@ -514,7 +527,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   Schema, default document, folder to ship); `validate` warns when one is
   missing (`PXBUILD1145`), `prismatix extension data [--init]` lists them
   and writes missing ones from their default, and the phone and TIPS packs
-  declare theirs.
+  declare theirs. The build ships a declared file with the folder it names
+  (`include`), or alone, so `resourceIncludes` needs no entry for it:
+  `extension data` reports it `included` and `--init` no longer edits
+  `prismatix.json` (`updated` is empty).
 - An extension command declares what a Preview does at it (`preview`:
   `"run"`, `"skip"`, or `{mode, effect, result}` with the effect it does
   not show and a stand-in for `-> name`). Without it the Preview passes a
@@ -592,6 +608,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   `docs/cli.md` generated from the CLI's own specification.
 - `@prisx/prismatix-cli/api` runs CLI commands inside a long-lived process; a
   project's pinned CLI takes over from the global one.
+- `prismatix extension pack` (and the other `extension` commands) name a
+  screen's or script's own error with its file and line, where they said
+  only that the type check failed.
 - QA: `prismatix test` drives a QA Player with journey scripts (`click`,
   `jump`, `choose`, `screenshot`, `setting`, `rollbackStats`).
 - Profiling: `--profile-trace` writes Chrome trace-event JSON;

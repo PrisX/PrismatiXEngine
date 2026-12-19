@@ -307,8 +307,9 @@ export interface ExtensionDataStatus {
 
 /**
  * The data files the project's extensions declare (`data`): whether each
- * exists, and with `init` writes the missing ones from their defaults and
- * adds the folders they need to resourceIncludes. Never overwrites a file.
+ * exists, and with `init` writes the missing ones from their defaults.
+ * Never overwrites a file. The build ships each with the folder it names
+ * (`include`), so `updated` stays empty: nothing else needs editing.
  */
 export async function extensionData(root: string, reference: string | undefined, init: boolean):
   Promise<{files: ExtensionDataStatus[]; created: string[]; updated: string[]}> {
@@ -318,7 +319,6 @@ export async function extensionData(root: string, reference: string | undefined,
   const includes = Array.isArray(project.resourceIncludes) ? [...project.resourceIncludes as string[]] : [];
   const files: ExtensionDataStatus[] = [];
   const created: string[] = [];
-  let includesChanged = false;
   for (const {manifestPath, manifest} of extensions)
     for (const file of manifest.data ?? []) {
       if (!safeFolder(file.path)) throw new Error(`${manifestPath}: data path ${file.path} is not a project path`);
@@ -330,22 +330,15 @@ export async function extensionData(root: string, reference: string | undefined,
         created.push(file.path);
         exists = true;
       }
-      let included = file.include === undefined || includes.includes(file.include);
-      if (init && !included && file.include !== undefined && safeFolder(file.include)) {
-        includes.push(file.include);
-        includesChanged = included = true;
-      }
+      // The build ships a declared file with the folder it names (or alone);
+      // resourceIncludes no longer needs an entry for it.
+      const included = file.include === undefined || safeFolder(file.include) || includes.includes(file.include);
       files.push({extension: manifest.id, manifest: manifestPath, path: file.path, exists,
         ...(file.displayName === undefined ? {} : {displayName: file.displayName}),
         ...(file.description === undefined ? {} : {description: file.description}),
         ...(file.include === undefined ? {} : {include: file.include}), included, schema: file.schema !== undefined});
     }
-  const updated: string[] = [];
-  if (includesChanged) {
-    await writeFile(join(root, manifestName), `${JSON.stringify({...project, resourceIncludes: includes}, null, 2)}\n`, "utf8");
-    updated.push(manifestName);
-  }
-  return {files, created, updated};
+  return {files, created, updated: []};
 }
 
 export async function findExtension(root: string, reference: string): Promise<LocatedExtension> {

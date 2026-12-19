@@ -92,8 +92,9 @@ export default (
         <ItemsPlaced name="Typing" position={[0, 0]} size={[492, 1004]} mouseFilter="Ignore"
           items={{path: "ext.phone.typing", key: "key", placement: "rect"}}>
           <Group name="TypingTemplate" size={[100, 56]} mouseFilter="Ignore" style={{background: "#262E39FF", radius: 22}}>
-            <Text name="Dots" fill fontSize={18} horizontalAlignment="Center" verticalAlignment="Center"
-              bind={{text: "item.dots"}} style={{color: "#FFFFFFB3"}} mouseFilter="Ignore" />
+            {/* Markup, so the pack's [phone-typing] tag pulses the dots. */}
+            <RichTextLabel name="Dots" fill fontSize={18} horizontalAlignment="Center" verticalAlignment="Center"
+              wrap={false} bind={{markup: "item.dots"}} style={{color: "#FFFFFFB3"}} mouseFilter="Ignore" />
           </Group>
         </ItemsPlaced>
 

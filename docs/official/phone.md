@@ -16,12 +16,9 @@ PrismatiX Studio installs it from Extensions > Explore (手機訊息).
 
 ## How it works
 
-The contacts are one file, `Content/Phone/phone.json`. Tell the build to
-ship it in `prismatix.json`:
-
-```json
-"resourceIncludes": ["Content/Phone"]
-```
+The contacts are one file, `Content/Phone/phone.json`
+(`prismatix extension data --init` writes an empty one). The build ships
+its folder with the game.
 
 - `[phone.open thread=shirone time=21:40]` takes the phone out at a
   thread (a contact or a group) and sets its clock. Until `[phone.close]`:

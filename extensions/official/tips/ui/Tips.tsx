@@ -34,7 +34,7 @@ export default (
               pressedBackground: "#FFFFFF1F", border: [1, "#FFFFFF00"], hoverBorderColor: "#FFFFFF33",
               focus: "#FFFFFFCC"}} />
           <Text name="CategoryCount" position={[190, 0]} size={[104, 64]} fontSize={22} horizontalAlignment="Right"
-            verticalAlignment="Center" bind={{text: "item.count"}} style={{color: dim}} mouseFilter="Ignore" />
+            verticalAlignment="Center" template="{item.open} / {item.total}" style={{color: dim}} mouseFilter="Ignore" />
           <Group name="CategoryUnread" position={[306, 27]} size={[10, 10]} bind={{visible: "item.unread"}}
             mouseFilter="Ignore" style={{background: accent, radius: 5}} />
         </Group>
@@ -57,7 +57,7 @@ export default (
               border: [1, "#FFFFFF00"], hoverBorderColor: "#FFFFFF33", focus: "#FFFFFFCC"}} />
           <Text name="EntryNew" position={[330, 0]} size={[74, 58]} fontSize={19} letterSpacing={2} bold
             horizontalAlignment="Right" verticalAlignment="Center" bind={{visible: "item.unread"}}
-            text="NEW" style={{color: accent}} mouseFilter="Ignore" />
+            template="NEW" textKey="ext.tips.new" style={{color: accent}} mouseFilter="Ignore" />
         </Group>
       </ItemsPlaced>
       <Group name="Pager" position={[488, 900]} size={[420, 48]} bind={{visible: "ext.tips.hasPages"}}>
@@ -66,7 +66,7 @@ export default (
           style={{background: "#00000000", color: dim, hoverBackground: "#FFFFFF14", hoverTextColor: text,
             radius: 3, border: [1, "#FFFFFF00"], focus: "#FFFFFFCC"}} />
         <Text name="PageText" position={[64, 0]} size={[292, 48]} fontSize={22} horizontalAlignment="Center"
-          verticalAlignment="Center" bind={{text: "ext.tips.pageText"}} style={{color: dim}} />
+          verticalAlignment="Center" template="{ext.tips.page} / {ext.tips.pages}" style={{color: dim}} />
         <Button name="PageNext" position={[356, 0]} size={[64, 48]} text="▶" fontSize={22} focusMode="All"
           action={{id: "tips.page", arguments: {delta: 1}}}
           style={{background: "#00000000", color: dim, hoverBackground: "#FFFFFF14", hoverTextColor: text,

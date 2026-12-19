@@ -223,6 +223,25 @@ jobs:
         run: |
           node scripts/preview-ui-regression.mjs out/ci/runtime-windows/bin/PrismatiXPreviewHost.exe
           if ($LASTEXITCODE -ne 0) { throw 'Native Preview UI gate failed' }
+      # The official packs (extensions/official) only through the public
+      # packages' entry points, copied out of the tree: packed, installed into
+      # a new game, validated, built with the QA Player and played by their
+      # journeys (on WARP, like the native tests).
+      - name: Official extension packs build, validate, pack and pass their journeys
+        shell: pwsh
+        run: |
+          node scripts/official-extensions.mjs --output out/ci/official `
+            --player out/ci/sdk-msvc/PrismatiXEngine/PrismatiXPlayerQA.exe `
+            --packager out/ci/sdk-msvc/PrismatiXEngine/PrismatiXPackager.exe
+          if ($LASTEXITCODE -ne 0) { throw 'An official pack failed' }
+      - name: Publish the official packs' journey screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PrismatiX-Official-Packs-${{ github.run_id }}
+          path: out/ci/official/frames
+          if-no-files-found: ignore
+          retention-days: 14
 
   macos-apple-clang-sdk:
     strategy:
