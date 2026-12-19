@@ -43,6 +43,11 @@
     "repository":{"$ref":"#/$defs/url"},
     "keywords":{"type":"array","uniqueItems":true,"maxItems":16,"items":{"type":"string","minLength":1,"maxLength":32,"pattern":"^[a-z0-9][a-z0-9-]*$"}},
     "icon":{"$ref":"#/$defs/packagePath"},
-    "screenshots":{"type":"array","uniqueItems":true,"maxItems":8,"items":{"$ref":"#/$defs/packagePath"}}
+    "screenshots":{"type":"array","uniqueItems":true,"maxItems":8,"items":{"$ref":"#/$defs/packagePath"}},
+    "experimental":{"type":"array","maxItems":256,
+      "description":"Written by pack for a TypeScript extension: each experimental member of @prisx/prismatix-runtime it uses (PXCLIEXT2005), where in its source. Absent: not checked (a JavaScript extension, or a package made before pack wrote it).",
+      "items":{"type":"object","additionalProperties":false,"required":["member","path"],
+        "properties":{"member":{"type":"string","minLength":1,"maxLength":256},"path":{"type":"string","minLength":1,"maxLength":512},
+          "line":{"type":"integer","minimum":1}}}}
   }
 }

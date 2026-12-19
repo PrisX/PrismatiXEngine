@@ -215,6 +215,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   are text, where they were read as commands. `[shake]text` without the
   closing tag says how to write it; an extension text tag named like a
   Story command is refused (`PXSDKSEM1143`).
+- `extension inspect --json` says whether this engine runs the
+  extension's API line (`api.status`: `accepted`, `tooNew`, `tooOld`,
+  `invalid`, `unspecified`, with `oldest`/`newest`) and which experimental
+  members it uses (`experimental`: `{member, path, line}`), which `pack` now
+  records in the package's `pxext.json`; `displayNames` and `descriptions`
+  are top-level too. An `apiVersion` before `0.1` is refused by the Player
+  and `validate` (`PXBUILD1015`).
 - A screen previewed with sample values (the WASM Preview and the Preview
   Host) keeps showing them after the Story has played lines; the Story's
   values fill the variables the sample does not name. They used to be

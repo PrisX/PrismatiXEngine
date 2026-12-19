@@ -86,10 +86,19 @@ it is signed and asks before it installs ([security](security.md)).
   build when an export has none.
 - `apiVersion` in the manifest (`"0.1"`, written by `extension create`) is
   the line the extension is written for. A Player of an earlier line
-  refuses it, and `validate` reports it (`PXBUILD1015`).
+  refuses it, so does any Player for a line before `0.1`, and `validate`
+  reports both (`PXBUILD1015`).
 - `validate` and `pack` warn where a TypeScript extension uses an
   experimental member, once per member and file, and once for an import of
   `/raw` (`PXCLIEXT2005`), so an author knows what may move before shipping.
+  `pack` records them in the package.
+- `extension inspect --json` reports both: `api` is `{status, apiVersion,
+  oldest, newest, engineVersion}`, where `status` is `accepted`, `tooNew`,
+  `tooOld`, `invalid` or `unspecified` and `oldest`/`newest` are the lines
+  this engine runs; `experimental` lists `{member, path, line}` for each
+  experimental use, and is absent when the package does not say (a
+  JavaScript extension, or one packed before this). `displayNames` and
+  `descriptions` come from the package too.
 
 ## Rewriting lines
 

@@ -470,6 +470,30 @@ test("validate warns once per member when code uses an experimental part of the 
       .map((item) => String(item.message).split(" is experimental")[0]);
     // line.text: a member of LineFilterInput, which is experimental too.
     assert.deepEqual(findings.sort(), ["@prisx/prismatix-runtime/raw", "ctx.session.filterLines", "line.text"], validated.stderr);
+    // pack records them in the package; inspect --json says so, and which API lines this engine runs.
+    const output = join(root, "packed");
+    const packed = run(["extension", "pack", "fx-kit", "--owner", "owen", "--output", output, "--project", root]);
+    assert.equal(packed.status, 0, packed.stderr);
+    const file = (JSON.parse(packed.stdout) as {file: string}).file;
+    const inspect = (args: readonly string[] = []) => {
+      const result = run(["extension", "inspect", file, ...args]);
+      assert.equal(result.status, 0, result.stderr);
+      return JSON.parse(result.stdout) as {api: {status: string; apiVersion?: string; oldest: string; newest: string};
+        experimental?: {member: string; path: string; line?: number}[]};
+    };
+    for (const inspected of [inspect(), inspect(["--project", root])]) {
+      assert.equal(inspected.api.status, "accepted");
+      assert.equal(inspected.api.apiVersion, "0.1");
+      assert.equal(inspected.api.oldest, "0.1");
+      assert.deepEqual(inspected.experimental?.map((use) => `${use.member}@${use.path}:${use.line}`).sort(),
+        ["@prisx/prismatix-runtime/raw@main.ts:2", "ctx.session.filterLines@main.ts:5", "line.text@main.ts:5"]);
+    }
+    await writeFile(manifestPath, JSON.stringify({...manifest, apiVersion: "9.0"}), "utf8");
+    const later = run(["extension", "pack", "fx-kit", "--owner", "owen", "--output", join(root, "later"), "--project", root]);
+    assert.equal(later.status, 0, later.stderr);
+    const tooNew = JSON.parse(run(["extension", "inspect", (JSON.parse(later.stdout) as {file: string}).file]).stdout) as
+      {api: {status: string}};
+    assert.equal(tooNew.api.status, "tooNew");
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 

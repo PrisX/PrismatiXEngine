@@ -374,7 +374,8 @@ test("a static index built by scripts/extension-index.mjs serves search, resolve
 
 test("installing shows where an extension may reach the network", () => {
   const text = describeSummary({id: "@acme/scores", version: "1.0.0", sha256: "0".repeat(64), size: 10, source: "registry",
-    requiredEngineVersion: "^0.1.0", engineVersion: "0.1.0", compatible: true, capabilities: ["runtime", "net"],
+    requiredEngineVersion: "^0.1.0", engineVersion: "0.1.0", compatible: true,
+    api: {status: "accepted", apiVersion: "0.1", oldest: "0.1", newest: "0.1", engineVersion: "0.1.0"}, capabilities: ["runtime", "net"],
     commands: ["scores.send"], actions: [], sides: ["game"], conflicts: [], warnings: [], notes: [],
     netOrigins: ["https://api.example.com"]});
   assert.match(text, /- net: send requests over the network to the places listed below[^\n]*\n {8}https:\/\/api\.example\.com\n/u);

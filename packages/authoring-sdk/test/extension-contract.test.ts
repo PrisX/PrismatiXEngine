@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, stockUiSlots, uiSlotPattern,
+import {ENGINE_VERSION, extensionApiAcceptance, extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, stockUiSlots, uiSlotPattern,
   validateDocument} from "../src/index.js";
 import type {ExtensionManifest} from "../src/index.js";
 
@@ -207,4 +207,16 @@ test("uiData declares the paths screens bind; only a list has item fields", () =
   assert.ok(codes({"ext.phone.owner": {type: "object"}, "ext.phone.owner.name": {type: "string"}}).includes("PXSDKSEM1145"));
   assert.equal(check({"phone.unread": {type: "integer"}}).valid, false, "outside ext.");
   assert.equal(check({"ext.phone.unread": {type: "date"}}).valid, false, "unknown type");
+});
+
+test("extensionApiAcceptance says whether this engine runs an API line", () => {
+  const newest = ENGINE_VERSION.split(".").slice(0, 2).map(Number).join(".");
+  assert.deepEqual(extensionApiAcceptance("0.1"), {apiVersion: "0.1", status: "accepted", oldest: "0.1", newest,
+    engineVersion: ENGINE_VERSION});
+  assert.equal(extensionApiAcceptance("9.0").status, "tooNew");
+  assert.equal(extensionApiAcceptance("0.0").status, "tooOld");
+  assert.equal(extensionApiAcceptance("0.1.0").status, "invalid");
+  assert.equal(extensionApiAcceptance(undefined).status, "unspecified");
+  assert.equal(extensionApiAcceptance("0.2", "0.2.5").status, "accepted");
+  assert.equal(extensionApiAcceptance("0.3", "0.2.5").newest, "0.2");
 });

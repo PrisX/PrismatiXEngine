@@ -215,6 +215,7 @@ int main() {
     // apiVersion: a later release line than this Player's, or not a line, is refused.
     WriteExtension(extensions, "future", R"(["runtime"])", R"(,"apiVersion":"0.99")", scriptFor("future"));
     WriteExtension(extensions, "badapi", R"(["runtime"])", R"(,"apiVersion":"0.1.0")", scriptFor("badapi"));
+    WriteExtension(extensions, "oldapi", R"(["runtime"])", R"(,"apiVersion":"0.0")", scriptFor("oldapi"));
     WriteExtension(extensions, "nonet", R"(["runtime"])", "", scriptFor("nonet"));
     WriteExtension(extensions, "halfnet", R"(["runtime","net"])", "", scriptFor("halfnet"));
     px::io::VFS vfs;
@@ -237,7 +238,8 @@ int main() {
         suite.Require(host.LoadExtensionManifest("Content/Extensions/scores.pxextension"), "scores loads");
         suite.Require(host.LoadExtensionManifest("Content/Extensions/nonet.pxextension"), "nonet loads");
         suite.Expect(!host.LoadExtensionManifest("Content/Extensions/future.pxextension") &&
-                         !host.LoadExtensionManifest("Content/Extensions/badapi.pxextension"),
+                         !host.LoadExtensionManifest("Content/Extensions/badapi.pxextension") &&
+                         !host.LoadExtensionManifest("Content/Extensions/oldapi.pxextension"),
                      "an API line newer than the Player's, or not a line, does not load", "");
     });
 

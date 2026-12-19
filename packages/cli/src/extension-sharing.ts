@@ -10,6 +10,7 @@ import {dirname, join} from "node:path";
 import {
   ENGINE_VERSION,
   EXTENSION_PACKAGE_SUFFIX,
+  extensionApiAcceptance,
   extensionSides,
   manifestPlatforms,
   nativeExtensionPlatforms,
@@ -145,6 +146,10 @@ export async function extensionSharingCommand(root: string | undefined, options:
     const value = summary ?? {id: fetched.contents.metadata!.id, version: fetched.contents.metadata!.version,
       sha256: fetched.sha256, size: fetched.bytes.length, source: fetched.source, capabilities: manifest.capabilities ?? [],
       requiredEngineVersion: manifest.requiredEngineVersion, sides: extensionSides(manifest),
+      api: extensionApiAcceptance(manifest.apiVersion),
+      ...(fetched.contents.metadata!.experimental === undefined ? {} : {experimental: fetched.contents.metadata!.experimental}),
+      ...(fetched.contents.metadata!.displayNames === undefined ? {} : {displayNames: fetched.contents.metadata!.displayNames}),
+      ...(fetched.contents.metadata!.descriptions === undefined ? {} : {descriptions: fetched.contents.metadata!.descriptions}),
       ...(studio === undefined ? {} : {studio}),
       ...(manifest.native === undefined ? {} : {native: manifest.native, platforms: manifestPlatforms(manifest)})};
     return {status: 0, text: machine ? json({...value, metadata: fetched.contents.metadata, files: [...fetched.contents.files.keys()]})

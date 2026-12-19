@@ -1102,6 +1102,35 @@ export const contractSchemas: Readonly<Record<string, object>> = {
       "displayNames": {
         "$ref": "#/$defs/localizedName"
       },
+      "experimental": {
+        "description": "Written by pack for a TypeScript extension: each experimental member of @prisx/prismatix-runtime it uses (PXCLIEXT2005), where in its source. Absent: not checked (a JavaScript extension, or a package made before pack wrote it).",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "line": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "member": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "member",
+            "path"
+          ],
+          "type": "object"
+        },
+        "maxItems": 256,
+        "type": "array"
+      },
       "format": {
         "const": "PrismatiXExtensionPackage"
       },

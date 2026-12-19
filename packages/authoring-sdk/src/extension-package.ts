@@ -75,6 +75,21 @@ export interface ExtensionPackageMetadata {
   readonly icon?: string;
   /** `screenshots/<file>` in a package: PNG, JPEG or WebP, at most 8. */
   readonly screenshots?: readonly string[];
+  /**
+   * Written by pack for a TypeScript extension: each experimental runtime
+   * member it uses (PXCLIEXT2005); absent when not checked.
+   * @experimental
+   */
+  readonly experimental?: readonly ExtensionExperimentalUse[];
+}
+
+/** One experimental member an extension uses, where in its source. @experimental */
+export interface ExtensionExperimentalUse {
+  /** `ctx.net.fetch`, or `@prisx/prismatix-runtime/raw` for an import of it. */
+  readonly member: string;
+  /** The source file, relative to the extension's folder. */
+  readonly path: string;
+  readonly line?: number;
 }
 
 /** Words in the editor languages (at least one of them). */

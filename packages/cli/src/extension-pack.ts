@@ -29,6 +29,7 @@ import {
   validateExtensionPackage,
   writeExtensionPackage,
   type AuthoringDiagnostic,
+  type ExtensionExperimentalUse,
   type ExtensionManifest,
   type ExtensionPackageFile,
   type ExtensionPackageMetadata,
@@ -199,11 +200,13 @@ export async function packExtension(root: string, reference: string | undefined,
   // dist/: the bundle of a TypeScript extension, or the JavaScript entry and
   // modules; a Studio-only extension has neither.
   let packaged: ExtensionManifest = manifest;
+  let experimental: ExtensionExperimentalUse[] | undefined;
   if (hasGameSide(manifest) && extensionUsesTypeScript(manifest)) {
     const build = await buildTypeScriptExtensions(root, {[manifestPath]: manifest}, {cache: false});
     const errors = build.diagnostics.filter((item) => item.severity === "error");
     if (errors.length > 0) throw new ExtensionPackFailure(errors);
     warnings.push(...build.diagnostics);
+    experimental = experimentalUses(build.diagnostics, directory);
     const bundle = build.builds[manifestPath];
     if (bundle === undefined) throw new Error(`${manifestPath}: the TypeScript entry ${manifest.entry} was not bundled`);
     files.push({path: `dist/${bundle.entry}`, data: text(bundle.code)});
@@ -329,6 +332,9 @@ export async function packExtension(root: string, reference: string | undefined,
   for (const [key, value] of Object.entries(metadata))
     if (!(key in packagedMetadata) && key !== "icon" && key !== "screenshots" && !(key === "description" && value === ""))
       packagedMetadata[key] = value;
+  // Only pack says which experimental members it uses.
+  delete packagedMetadata.experimental;
+  if (experimental !== undefined) packagedMetadata.experimental = experimental;
   if (metadata.icon !== undefined) {
     if (!/\.png$/iu.test(metadata.icon)) throw new Error(`${EXTENSION_PACKAGE_FILE} icon must be a .png file: ${metadata.icon}`);
     const path = absolute(root, within(directory, metadata.icon));
@@ -390,4 +396,14 @@ export async function packExtension(root: string, reference: string | undefined,
 export function displayPath(root: string, file: string): string {
   const path = relative(root, file);
   return path.startsWith("..") || isAbsolute(path) ? file : path.split(sep).join("/");
+}
+
+/** The experimental members PXCLIEXT2005 found, paths relative to the extension's folder. */
+export function experimentalUses(diagnostics: readonly AuthoringDiagnostic[], directory: string): ExtensionExperimentalUse[] {
+  return diagnostics.filter((item) => item.code === "PXCLIEXT2005").map((item) => {
+    const path = item.span?.path ?? item.path ?? "";
+    const local = directory !== "" && path.startsWith(`${directory}/`) ? path.slice(directory.length + 1) : path;
+    const member = /^(.+?) is experimental:/u.exec(item.message)?.[1] ?? item.message;
+    return {member, path: local || "?", ...(item.span === undefined ? {} : {line: item.span.start.line})};
+  });
 }

@@ -23,6 +23,7 @@ import {
   compareSemVer,
   ENGINE_VERSION,
   engineSatisfiesRange,
+  extensionApiAcceptance,
   EXTENSION_INSTALL_FOLDER,
   EXTENSION_LOCK_FILE,
   extensionFilesDigest,
@@ -45,6 +46,8 @@ import {
   type ExtensionNativePack,
   type ExtensionSide,
   type ExtensionPackageContents,
+  type ExtensionApiAcceptance,
+  type ExtensionExperimentalUse,
   type ExtensionPackageMetadata,
   type NativeExtensionPlatform,
 } from "@prisx/prismatix-authoring-sdk";
@@ -498,6 +501,12 @@ export interface PackageSummary {
   readonly requiredEngineVersion: string;
   readonly engineVersion: string;
   readonly compatible: boolean;
+  /** Whether this engine runs the API line it is written for (its apiVersion). */
+  readonly api: ExtensionApiAcceptance;
+  /** The experimental runtime members it uses (PXCLIEXT2005); absent when its package does not say. */
+  readonly experimental?: readonly ExtensionExperimentalUse[];
+  readonly displayNames?: ExtensionPackageMetadata["displayNames"];
+  readonly descriptions?: ExtensionPackageMetadata["descriptions"];
   readonly capabilities: readonly string[];
   readonly commands: readonly string[];
   readonly actions: readonly string[];
@@ -551,6 +560,10 @@ export async function summarizePackage(root: string, fetched: FetchedPackage, en
     ...(native === undefined ? {} : {native}),
     ...(metadata.displayName === undefined ? {} : {displayName: metadata.displayName}),
     ...(metadata.description === undefined || metadata.description === "" ? {} : {description: metadata.description}),
+    ...(metadata.displayNames === undefined ? {} : {displayNames: metadata.displayNames}),
+    ...(metadata.descriptions === undefined ? {} : {descriptions: metadata.descriptions}),
+    api: extensionApiAcceptance(manifest.apiVersion, engineVersion),
+    ...(metadata.experimental === undefined ? {} : {experimental: metadata.experimental}),
     ...(metadata.license === undefined ? {} : {license: metadata.license}),
     ...(metadata.author === undefined ? {} : {author: metadata.author.name}),
     requiredEngineVersion: manifest.requiredEngineVersion, engineVersion,
@@ -574,6 +587,11 @@ export function describeSummary(summary: PackageSummary): string {
     `  from ${summary.source}, ${summary.size} bytes, SHA-256 ${summary.sha256}`,
     ...(summary.license ? [`  license ${summary.license}`] : []),
     `  requires engine ${summary.requiredEngineVersion} (this project: ${summary.engineVersion})`,
+    ...(summary.api.status === "tooNew" || summary.api.status === "tooOld"
+      ? [`  written for extension API ${summary.api.apiVersion}; this engine runs ${summary.api.oldest} to ${summary.api.newest}`] : []),
+    ...(summary.experimental !== undefined && summary.experimental.length > 0
+      ? [`  uses experimental API (may change in any release line): ${[...new Set(summary.experimental.map((use) => use.member))].join(", ")}`]
+      : []),
     ...(!summary.sides.includes("game")
       ? ["  It adds nothing to the game: it has only a Studio side."]
       : [

@@ -31,6 +31,7 @@ import {
 import {compileStoryProject, type StoryIndexDocument, type StoryProjectCompilationCache,
   type StoryProjectProgress, mappedSpan, storyStartResolves} from "./story-project.js";
 import {ENGINE_VERSION} from "./version.js";
+import {extensionApiAcceptance} from "./extension-api.js";
 import {encodeRuntimeIr, encodeSourceMap} from "./runtime-binary.js";
 import {bundledExtensionManifest, extensionUsesTypeScript} from "./extension-typescript.js";
 import {gameExtensionManifest, hasGameSide} from "./extension-sides.js";
@@ -943,13 +944,12 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
           extension.requiredEngineVersion));
       else extensions.push(extension);
       // apiVersion: the API line it is written for; a later line than this engine's cannot run.
-      const engineLine = parseVersion(ENGINE_VERSION);
-      const apiLine = parseVersion(`${extension.apiVersion ?? ""}.0`);
-      if (extension.apiVersion !== undefined && engineLine !== undefined && apiLine !== undefined &&
-          compareVersion(apiLine, [engineLine[0], engineLine[1], 0]) > 0)
-        diagnostics.push(locatedIssue("PXBUILD1015",
-          `Extension is written for API ${extension.apiVersion}; this engine is ${ENGINE_VERSION}`,
-          path, "/apiVersion", extension.apiVersion, extension.apiVersion));
+      const api = extensionApiAcceptance(extension.apiVersion);
+      if (api.status === "tooNew" || api.status === "tooOld")
+        diagnostics.push(locatedIssue("PXBUILD1015", api.status === "tooNew"
+          ? `Extension is written for API ${extension.apiVersion}; this engine is ${ENGINE_VERSION}`
+          : `Extension is written for API ${extension.apiVersion}; this engine runs API ${api.oldest} to ${api.newest}`,
+        path, "/apiVersion", extension.apiVersion, extension.apiVersion));
       if (extensionUsesTypeScript(extension)) {
         const build = input.extensionBuilds?.[path];
         if (build === undefined)

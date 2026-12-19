@@ -1974,4 +1974,7 @@ test("compileProject checks a screen's ext. bindings against the extensions' dec
     .filter((item) => item.code === "PXBUILD1015").map((item) => item.message),
   [`Extension is written for API 9.0; this engine is ${ENGINE_VERSION}`]);
   assert.equal(compile("ext.phone.unread", {...phone, apiVersion: "0.1.0"}).valid, false, "a line, not a version");
+  assert.deepEqual(compile("ext.phone.unread", {...phone, apiVersion: "0.0"}).diagnostics
+    .filter((item) => item.code === "PXBUILD1015").map((item) => item.message),
+  [`Extension is written for API 0.0; this engine runs API 0.1 to ${line}`]);
 });

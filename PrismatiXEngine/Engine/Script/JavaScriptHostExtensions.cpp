@@ -586,12 +586,15 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
                 "' but this Player is " +
                 std::string(::px::sdk::kEngineVersion));
         // apiVersion: the release line of the API it was written for
-        // ("0.1"); a newer line than this Player's is refused.
+        // ("0.1"); a newer line than this Player's, or one before 0.1, is refused.
         if (const auto api = json.find("apiVersion"); api != json.end()) {
             const auto parsed = api->is_string() && std::ranges::count(api->get<std::string>(), '.') == 1
                                     ? semver::Parse(api->get<std::string>() + ".0")
                                     : std::nullopt;
             if (!parsed) throw std::invalid_argument("apiVersion must be a release line such as \"0.1\"");
+            if (*parsed < semver::Version{0, 1, 0})
+                throw std::invalid_argument("extension is written for API " + api->get<std::string>() +
+                                            ", before the first line (0.1)");
             if (*parsed > semver::Version{::px::sdk::kEngineVersionMajor, ::px::sdk::kEngineVersionMinor, 0})
                 throw std::invalid_argument("extension is written for API " + api->get<std::string>() +
                                             " but this Player is " + std::string(::px::sdk::kEngineVersion));
