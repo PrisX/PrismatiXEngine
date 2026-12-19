@@ -107,6 +107,8 @@ struct NativePluginHost::State {
     std::mutex messagesMutex;
     bool open = true;
     std::map<std::string, std::deque<std::vector<std::uint8_t>>, std::less<>> messages;
+    bool audio = false;
+    std::deque<NativePluginHost::Sound> sounds;
 };
 
 namespace {
@@ -171,6 +173,28 @@ PxStatus PostServiceMessage(void* host, const char* service, const std::uint8_t*
     auto& queue = state->messages[std::string(service)];
     if (queue.size() >= kMaxQueuedMessages) return PX_ERROR_TOO_LARGE;
     queue.emplace_back(data, data + size);
+    return PX_OK;
+}
+
+PxStatus PlayAudio(void* host, const char* bus, const std::uint8_t* data, const std::size_t size,
+                   const std::uint32_t channels, const std::uint32_t sampleRate) {
+    auto* state = StateOf(host);
+    if (!state || !bus || !data || size == 0) return PX_ERROR_INVALID_ARGUMENT;
+    const std::string_view busName(bus);
+    if (busName != "voice" && busName != "sound-effect") return PX_ERROR_INVALID_ARGUMENT;
+    const bool file = channels == 0 && sampleRate == 0;
+    if (!file && (channels < 1 || channels > 2 || sampleRate < 8000 || sampleRate > 192000 ||
+                  size % (2U * channels) != 0))
+        return PX_ERROR_INVALID_ARGUMENT;
+    if (!state->audio) return PX_ERROR_NOT_DECLARED;
+    if (size > PX_PLUGIN_MAX_AUDIO) return PX_ERROR_TOO_LARGE;
+    NativePluginHost::Sound sound{.voice = busName == "voice",
+                                  .bytes = file ? std::vector<std::uint8_t>(data, data + size)
+                                                : PcmWav(data, size, channels, sampleRate)};
+    const std::lock_guard lock(state->messagesMutex);
+    if (!state->open) return PX_ERROR_STATE;
+    if (state->sounds.size() >= 16) return PX_ERROR_TOO_LARGE;
+    state->sounds.push_back(std::move(sound));
     return PX_OK;
 }
 
@@ -628,6 +652,7 @@ std::unique_ptr<NativePluginHost> NativePluginHost::Load(
             state.pluginDirectory.pop_back();
     }
     state.declared = spec.services;
+    state.audio = spec.audio;
     state.log = std::move(log);
     std::string error;
     state.library = OpenLibrary(*folder / Utf8Path(FileName(spec.files.front().path)), error);
@@ -660,6 +685,7 @@ std::unique_ptr<NativePluginHost> NativePluginHost::Load(
     state.api.log = &LogMessage;
     state.api.respond_error = &RespondError;
     state.api.plugin_directory = state.pluginDirectory.c_str();
+    state.api.play_audio = &PlayAudio;
     state.initializing = true;
     const PxStatus status = init(&state.api);
     state.initializing = false;
@@ -710,6 +736,40 @@ std::optional<std::vector<std::uint8_t>> NativePluginHost::Request(
         return std::nullopt;
     }
     return std::move(response.data);
+}
+
+std::vector<NativePluginHost::Sound> NativePluginHost::TakeSounds() {
+    const std::lock_guard lock(m_state->messagesMutex);
+    std::vector<Sound> sounds(std::make_move_iterator(m_state->sounds.begin()),
+                              std::make_move_iterator(m_state->sounds.end()));
+    m_state->sounds.clear();
+    return sounds;
+}
+
+std::vector<std::uint8_t> PcmWav(const std::uint8_t* pcm, const std::size_t size, const std::uint32_t channels,
+                                 const std::uint32_t sampleRate) {
+    std::vector<std::uint8_t> wav;
+    wav.reserve(44 + size);
+    const auto text = [&wav](const char* four) { wav.insert(wav.end(), four, four + 4); };
+    const auto little = [&wav](const std::uint32_t value, const int bytes) {
+        for (int index = 0; index < bytes; ++index) wav.push_back(static_cast<std::uint8_t>(value >> (8 * index)));
+    };
+    const auto data = static_cast<std::uint32_t>(size);
+    text("RIFF");
+    little(36 + data, 4);
+    text("WAVE");
+    text("fmt ");
+    little(16, 4);
+    little(1, 2);  // PCM
+    little(channels, 2);
+    little(sampleRate, 4);
+    little(sampleRate * channels * 2, 4);  // bytes a second
+    little(channels * 2, 2);              // bytes a frame
+    little(16, 2);
+    text("data");
+    little(data, 4);
+    wav.insert(wav.end(), pcm, pcm + size);
+    return wav;
 }
 
 std::vector<std::vector<std::uint8_t>> NativePluginHost::TakeMessages(const std::string_view service) {

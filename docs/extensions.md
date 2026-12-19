@@ -128,8 +128,7 @@ does not reach; each is planned to get a public equivalent:
 
 - replace a line's text before it is shown and kept in the backlog (a
   translation filter);
-- hand audio from native code (layer 2) to a mixer bus, or reach the
-  network on macOS, Linux, Android and iOS (Windows and the Web have
-  [`ctx.net.fetch`](#the-network));
+- reach the network on macOS, Linux, Android and iOS (Windows and the Web
+  have [`ctx.net.fetch`](#the-network));
 - draw meshes inside the Stage, where `[camera]` and `[shake]` move them,
   and add controls to the stock HUD.

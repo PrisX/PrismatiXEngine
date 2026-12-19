@@ -331,6 +331,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- Native code hands sound to the engine (ABI 1.2): `play_audio(host, bus,
+  data, size, channels, sample_rate)` plays 16-bit PCM or a whole WAV, Ogg
+  or FLAC file on the voice or sound-effect bus from the next frame, at
+  that bus's volume, as `ctx.audio.playBytes` does. Thread-safe, needs
+  the `audio` capability, never saved. Libraries built for ABI 1.0 and 1.1
+  load unchanged.
 - The network, off unless declared (experimental): the `net` capability
   with the manifest's `net.origins` (whole `https://` origins, at most 16)
   lets an async command or Action call `ctx.net.fetch(url, {method, headers,

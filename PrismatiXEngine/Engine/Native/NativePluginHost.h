@@ -31,10 +31,16 @@ struct NativeLibrarySpec {
     std::string signature;
     // The library first, then the files it loads from its folder.
     std::vector<File> files;
+    // The extension declares "audio": play_audio may hand sounds to a bus.
+    bool audio = false;
     // Names of the files the game's maker supplies (`userFiles`): neither
     // pinned nor signed, so Load does not check them; only copied on Android.
     std::vector<std::string> userFiles;
 };
+
+// 16-bit signed interleaved PCM as a WAV file (play_audio).
+[[nodiscard]] std::vector<std::uint8_t> PcmWav(const std::uint8_t* pcm, std::size_t size,
+                                               std::uint32_t channels, std::uint32_t sampleRate);
 
 // The platform this Player loads native libraries for, or empty (the Web
 // Player and the WASM Preview load none).
@@ -91,6 +97,13 @@ public:
         NativeFailure& failure);
     // The messages the library posted for `service`, oldest first.
     std::vector<std::vector<std::uint8_t>> TakeMessages(std::string_view service);
+    // The sounds the library handed over with play_audio, oldest first: a
+    // whole file (PCM already wrapped as WAV) and its bus.
+    struct Sound {
+        bool voice = false;
+        std::vector<std::uint8_t> bytes;
+    };
+    std::vector<Sound> TakeSounds();
 
     struct Service {
         void* handler = nullptr;

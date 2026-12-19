@@ -440,6 +440,7 @@ void ScriptHost::Impl::LoadNative(const nlohmann::json& manifest) {
     spec.platform = std::string(platform);
     spec.abi = found->value("abi", 0U);
     spec.services = nativeServices;
+    spec.audio = capabilities.contains("audio");
     spec.publicKey = found->value("publicKey", std::string{});
     spec.signature = library.value("signature", std::string{});
     spec.files.push_back({library.value("path", std::string{}), library.value("sha256", std::string{})});

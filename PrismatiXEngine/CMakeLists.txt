@@ -1666,6 +1666,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     add_dependencies(PrismatiXIntegrationTests PrismatiXTestNativePlugin)
     set_property(SOURCE Tests/Integration/JavaScriptHostIntegrationTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         PRISMATIX_TEST_NATIVE_PLUGIN="$<TARGET_FILE:PrismatiXTestNativePlugin>")
+    # Layer 2 hands sound to a bus (ABI 1.2 play_audio).
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID NativeAudio SOURCE Tests/Integration/NativeAudioTests.cpp
+        NAME PrismatiX.Integration.Runtime.NativeAudio LABELS "integration;runtime;native;audio;extensions")
+    set_property(SOURCE Tests/Integration/NativeAudioTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+        PRISMATIX_TEST_NATIVE_PLUGIN="$<TARGET_FILE:PrismatiXTestNativePlugin>")
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID Animation SOURCE Tests/Integration/AnimationIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.Animation LABELS "integration;runtime;animation")

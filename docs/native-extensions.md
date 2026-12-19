@@ -299,11 +299,24 @@ PX_PLUGIN_EXPORT void px_plugin_shutdown(void) {}
   manifest) from there at run time. Libraries the loader resolves on its own
   also come from there on Windows (`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`); on
   Linux, Android and macOS link with an `$ORIGIN` / `@loader_path` run path.
-- ABI 1.1 only appended `respond_error` and `plugin_directory`: a library
-  built against 1.0 loads unchanged, and one built against 1.1 needs a 1.1
-  Player (the minor-version check above).
-- `post_message` is the only thread-safe function: it queues up to 256
-  messages per service, delivered on the game thread from the next frame.
+- `play_audio(host, bus, data, size, channels, sample_rate)` (ABI 1.2)
+  hands a sound the library made to the engine, played from the next frame
+  on `bus`, `"voice"` or `"sound-effect"`, at that bus's volume, as
+  `ctx.audio.playBytes` plays it. `data` is 16-bit signed PCM,
+  interleaved, 1 or 2 channels at 8000 to 192000 Hz; with `channels` and
+  `sample_rate` 0 it is a whole WAV, Ogg or FLAC file. It is copied, at most
+  64 MiB (`PX_PLUGIN_MAX_AUDIO`) with 16 sounds waiting
+  (`PX_ERROR_TOO_LARGE`). The extension must declare `"audio"` in
+  `capabilities` (`PX_ERROR_NOT_DECLARED`). Never saved: a load or rollback
+  does not play it again. A speech engine or a synthesizer in the library
+  plays its output this way without passing it through the script.
+- ABI 1.1 appended `respond_error` and `plugin_directory`, and 1.2
+  `play_audio`: a library built against an older minor version loads
+  unchanged, and one built against 1.2 needs a 1.2 Player (the
+  minor-version check above).
+- `post_message` and `play_audio` are the thread-safe functions:
+  `post_message` queues up to 256 messages per service, delivered on the
+  game thread from the next frame.
 - `log` writes to the Player log; `px_plugin_shutdown` runs before the library
   is unloaded at shutdown or reload.
 

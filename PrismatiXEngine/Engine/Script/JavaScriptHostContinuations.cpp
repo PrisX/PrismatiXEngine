@@ -368,6 +368,15 @@ void ScriptHost::Update(const float deltaSeconds) {
 
     for (const auto& realm : m_impl->extensionRealms)
         realm->Update(deltaSeconds);
+    // Sounds a native library handed over (play_audio), on their bus.
+    if (m_impl->nativeHost)
+        for (auto& sound : m_impl->nativeHost->TakeSounds()) {
+            if (!m_impl->services.audio) continue;
+            const std::string name = m_impl->services.audio->AddMemoryAudio(io::Bytes(std::move(sound.bytes)));
+            (void)m_impl->services.audio->Play(
+                {.bus = sound.voice ? audio::AudioEngine::Bus::Voice : audio::AudioEngine::Bus::SoundEffect,
+                 .path = name});
+        }
 
     const auto ready = [this, deltaSeconds](Impl::WaitToken& wait,
                                             EngineOperationJournal& journal) {

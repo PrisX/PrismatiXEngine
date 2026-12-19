@@ -32,7 +32,7 @@ extern "C" {
 #endif
 
 #define PX_PLUGIN_ABI_MAJOR 1u
-#define PX_PLUGIN_ABI_MINOR 1u
+#define PX_PLUGIN_ABI_MINOR 2u
 #define PX_PLUGIN_ABI_VERSION ((PX_PLUGIN_ABI_MAJOR << 16) | PX_PLUGIN_ABI_MINOR)
 
 #if defined(_WIN32)
@@ -61,6 +61,8 @@ typedef int32_t PxStatus;
 
 /* The largest request, response or message. */
 #define PX_PLUGIN_MAX_BUFFER (16u * 1024u * 1024u)
+/* The largest sound play_audio takes. */
+#define PX_PLUGIN_MAX_AUDIO (64u * 1024u * 1024u)
 /* respond_error keeps at most this many bytes of its message. */
 #define PX_PLUGIN_MAX_ERROR_MESSAGE 4096u
 
@@ -120,6 +122,22 @@ typedef struct PxHostApi {
      * ships beside itself, such as another library to load at run time.
      */
     const char* plugin_directory;
+
+    /* ABI 1.2 (struct_size covers the fields below). */
+
+    /*
+     * Plays a sound the library made on an engine bus, from the next frame,
+     * at that bus's volume, like the script's ctx.audio.playBytes: `bus` is
+     * "voice" or "sound-effect". `data` is 16-bit signed PCM,
+     * interleaved, with `channels` 1 or 2 and `sample_rate` 8000 to 192000;
+     * or, with both 0, a whole WAV, Ogg or FLAC file. The data is copied.
+     * Thread-safe. Never saved: a load does not play it again. Needs the
+     * extension's "audio" capability (PX_ERROR_NOT_DECLARED without it); at
+     * most PX_PLUGIN_MAX_AUDIO bytes and 16 sounds waiting
+     * (PX_ERROR_TOO_LARGE).
+     */
+    PxStatus (*play_audio)(void* host, const char* bus, const uint8_t* data, size_t size,
+                           uint32_t channels, uint32_t sample_rate);
 } PxHostApi;
 
 typedef uint32_t (*PxPluginAbiVersionFn)(void);
