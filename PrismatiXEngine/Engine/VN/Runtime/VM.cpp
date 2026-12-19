@@ -840,14 +840,11 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             return Step::Next;
         }
         case CommandOpcode::Notice: {
-            // A short HUD notice, filled in as a line is (translation, [if]s,
-            // {name}). Not shown again by a seek; a load or rollback restores
-            // state without running it.
-            if (m_seeking) return Step::Next;
-            const std::string& written = ops.Text(K::text);
-            if (written.empty()) return Step::Next;
+            // A short HUD notice, filled in as a line is; a seek does not show
+            // it, a load or rollback restores state without running it.
+            if (m_seeking || ops.Text(K::text).empty()) return Step::Next;
             Command shown = cmd;
-            const std::string text = ShowText(FilterText(written, ops.Text(K::textId)), cmd);
+            const std::string text = ShowText(FilterText(ops.Text(K::text), ops.Text(K::textId)), cmd);
             for (auto& argument : shown.args)
                 if (argument.key == "text") argument.value = text;
             return Delegate(shown);
