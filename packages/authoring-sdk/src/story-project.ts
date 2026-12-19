@@ -539,6 +539,19 @@ function sceneLabelTarget(sceneId: string, label: string): string {
   return `pxscene.label.${stableId(`scene-label:${sceneId}:${label}`)}`;
 }
 
+/**
+ * Whether a `story.start` or `replay.launch` target (a scene id, `scene:label`,
+ * or a label as written) starts somewhere among a compiled program's labels,
+ * found as the Player finds it (Engine/VN/Runtime/StoryLabels.h).
+ */
+export function storyStartResolves(target: string, labels: ReadonlySet<string>): boolean {
+  const candidates = [target, `${target}:top`];
+  const colon = target.lastIndexOf(":");
+  if (colon >= 0) candidates.push(sceneLabelTarget(target.slice(0, colon), target.slice(colon + 1)));
+  else candidates.push(sceneEntryTarget(target), sceneLabelTarget(target, "top"));
+  return candidates.some((name) => labels.has(name) || labels.has(`@${name}`));
+}
+
 function argumentText(argument: StoryArgument | undefined): string | undefined {
   if (argument === undefined || argument.value === null || typeof argument.value === "object") return undefined;
   return String(argument.value);

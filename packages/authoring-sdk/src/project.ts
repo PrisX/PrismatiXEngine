@@ -29,7 +29,7 @@ import {
   type ProjectDependencyReference,
 } from "./resources.js";
 import {compileStoryProject, type StoryIndexDocument, type StoryProjectCompilationCache,
-  type StoryProjectProgress, mappedSpan} from "./story-project.js";
+  type StoryProjectProgress, mappedSpan, storyStartResolves} from "./story-project.js";
 import {ENGINE_VERSION} from "./version.js";
 import {encodeRuntimeIr, encodeSourceMap} from "./runtime-binary.js";
 import {bundledExtensionManifest, extensionUsesTypeScript} from "./extension-typescript.js";
@@ -524,6 +524,56 @@ function comparableCustomValue(value: string | undefined,
  * textures and motions beside its .model3.json). Source and canonical
  * documents in such a folder are left out, as they never ship as media.
  */
+/**
+ * Buttons that start the Story somewhere (`story.start`, `replay.launch`)
+ * name a scene, `scene:label` or a label the compiled program has; one that
+ * names none would do nothing in the Player (PXBUILD1078). An argument filled
+ * in per item ($key, item.*) is checked where the Player runs it.
+ */
+function validateStoryStartTargets(uiDocuments: ReadonlyMap<string, JsonValue>,
+  runtimeIr: RuntimeIrDocument, storyIndex: StoryIndexDocument): AuthoringDiagnostic[] {
+  const labels = new Set(runtimeIr.operations.filter((operation) => operation.kind === "label")
+    .map((operation) => String(operation.arguments.target ?? "")));
+  const scenes = storyIndex.scenes.map((scene) => scene.id);
+  const diagnostics: AuthoringDiagnostic[] = [];
+  const check = (action: string, argument: JsonValue | undefined, path: string, where: string): void => {
+    if (action !== "story.start" && action !== "replay.launch") return;
+    if (typeof argument !== "string" || argument === "" || argument.startsWith("$") ||
+        argument.startsWith("item.") || argument.includes("{")) return;
+    if (storyStartResolves(argument, labels)) return;
+    const colon = argument.lastIndexOf(":");
+    const scene = colon >= 0 ? argument.slice(0, colon) : argument;
+    const knownScene = scenes.includes(scene);
+    const suggestion = knownScene ? undefined : closestName(scene, scenes);
+    diagnostics.push({severity: "error", code: "PXBUILD1078",
+      message: knownScene && colon >= 0
+        ? `${action} ${argument}: scene ${scene} has no label ${argument.slice(colon + 1)}`
+        : `${action} ${argument} names no scene or label of the Story` +
+          (suggestion === undefined ? "" : `; did you mean ${suggestion}${colon >= 0 ? argument.slice(colon) : ""}?`),
+      path, details: `${where}:${argument}`});
+  };
+  const record = (value: JsonValue | undefined): Record<string, JsonValue> | undefined =>
+    value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+  for (const [path, document] of uiDocuments) {
+    const root = record(document);
+    const nodes = Array.isArray(root?.nodes) ? root.nodes : [];
+    nodes.forEach((value, index) => {
+      const onClick = record(record(value)?.onClick);
+      if (typeof onClick?.id === "string")
+        check(onClick.id, record(onClick.arguments)?.argument, path, `nodes[${index}].onClick.arguments.argument`);
+    });
+    const graph = record(root?.behaviorGraph);
+    const graphNodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+    graphNodes.forEach((value, index) => {
+      const node = record(value);
+      const action = record(node?.properties)?.action;
+      if (node?.kind === "action" && typeof action === "string")
+        check(action, record(node.arguments)?.argument, path, `behaviorGraph.nodes[${index}].arguments.argument`);
+    });
+  }
+  return diagnostics;
+}
+
 function bundledResources(
   extensions: readonly GameExtensionManifest[],
   programs: readonly RuntimeIrDocument[],
@@ -1261,6 +1311,8 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
     project.graphicsTier ?? "basic", sourceFiles,
     new Map([...effectDocuments.values()].map((effect) => [effect.id, effect])),
   ));
+  diagnostics.push(...validateStoryStartTargets(new Map([...uiDocuments, ...uiComponentDocuments]),
+    compiled.runtimeIr, storyIndex));
   if (diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
     return {diagnostics, valid: false};
   }

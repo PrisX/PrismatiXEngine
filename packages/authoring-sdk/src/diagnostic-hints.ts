@@ -318,6 +318,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1094: "Declare the field in authoring.uiContract",
   PXBUILD1095: "Make player.uiData agree with authoring.uiContract",
   PXBUILD1076: "Add the catalogue to the game catalog's catalogs, or name one it has",
+  PXBUILD1078: "Name a scene of the story index, or scene:label for a label in it (story.start chapter2, chapter2:night)",
   PXBUILD1077: "Give each record of a catalogue its own id",
   PXBUILD1100: "Bind a value the Player publishes; the UI reference lists them",
   PXBUILD1101: "Rename the node, or make it the type the Player looks for",

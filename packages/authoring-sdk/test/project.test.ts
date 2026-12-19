@@ -102,6 +102,34 @@ test("project host Action contract checks authored UI before publication", () =>
   assert.ok(unsupported.diagnostics.some((item) => item.code === "PXSDKJSON1004"));
 });
 
+test("story.start and replay.launch buttons name a scene, scene:label or nothing the build reports", () => {
+  const twoScenes = {...storyIndex, chapters: [{id: "chapter01", title: "Chapter 1", scenes: ["scene01", "chapter2"]}],
+    scenes: [...storyIndex.scenes, {id: "chapter2", sources: {"zh-TW": "Story/zh-TW/chapter2.pxstory"}}]};
+  const compile = (action: string, argument: string, behavior = false) => compileProject({project,
+    documents: {"Story/story.pxindex": twoScenes, "Content/game.pxgame": game,
+      "Content/UI/Title.pxui": behavior
+        ? {...ui, behaviorGraph: {nodes: [{id: "33333333-3333-4333-8333-333333333333", kind: "action",
+          position: {x: 0, y: 0}, properties: {action}, arguments: {argument}}], links: [], groups: []}}
+        : {...ui, nodes: [{...ui.nodes[0], onClick: {id: action, arguments: {argument}}}]}},
+    sourceFiles: {"Story/zh-TW/scene01.pxstory": "Opening.\n[end]\n",
+      "Story/zh-TW/chapter2.pxstory": "Chapter two.\n*night\nNight.\n[end]\n"},
+    locales: {"zh-TW": {format: "PrismatiXLocale", schemaRevision: 1, locale: "zh-TW", strings: {}}},
+  });
+  for (const [action, argument] of [["story.start", "chapter2"], ["story.start", "chapter2:night"],
+    ["replay.launch", "scene01"]]) {
+    const result = compile(action!, argument!);
+    assert.equal(result.valid, true, `${action} ${argument}: ${JSON.stringify(result.diagnostics)}`);
+  }
+  const problem = (action: string, argument: string, behavior = false) =>
+    compile(action, argument, behavior).diagnostics.find((item) => item.code === "PXBUILD1078");
+  assert.match(problem("story.start", "chapter3")?.message ?? "", /names no scene or label.*did you mean chapter2\?/u);
+  assert.match(problem("story.start", "chapter2:noon")?.message ?? "", /scene chapter2 has no label noon/u);
+  assert.match(problem("replay.launch", "chaptr2:night")?.message ?? "", /did you mean chapter2:night\?/u);
+  assert.equal(problem("story.start", "nowhere", true)?.details, "behaviorGraph.nodes[0].arguments.argument:nowhere");
+  // Filled in per item: checked where the Player runs it.
+  assert.equal(problem("replay.launch", "$key"), undefined);
+});
+
 test("project compilation checks authored input action routes", () => {
   const compile = (route: string) => compileProject({project,
     documents: {"Story/story.pxindex": storyIndex,

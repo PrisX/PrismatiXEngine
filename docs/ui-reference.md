@@ -909,7 +909,9 @@ How the stock Player moves between screens, and what decides each step:
 3. **Buttons**: `game.start` starts the Story at its entry scene (the story
    index's `entryScene`); `story.start` (`actions.story.start("chapter2")`,
    or `"chapter2:night"` for a label in it) starts it at any scene or label
-   of a multi-scene project, as `replay.launch` does for replay screens;
+   of a multi-scene project, as `replay.launch` does for replay screens
+   (`validate` reports a written target no scene or label has, PXBUILD1078;
+   one filled in per item, such as `$key`, is checked when the button runs);
    `game.continue` loads the newest save, or opens `load` when there is none;
    `<route>.open` and `screen.open` open a screen over the current one;
    `overlay.close` returns to the screen underneath; `title.open` returns to

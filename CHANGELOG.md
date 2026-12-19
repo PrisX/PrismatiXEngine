@@ -143,6 +143,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- `validate` checks where `story.start` and `replay.launch` buttons start the
+  Story: a scene of the story index, `scene:label` for a label in it, or a
+  label as written, on `onClick` and in behavior graphs. A target nothing has
+  is PXBUILD1078, naming the closest scene (`story.start chapter3`: did you
+  mean chapter2?) or the missing label; an argument filled in per item is
+  checked when the button runs.
 - Screen previews show values, not `{…}`: Story variables at the Story's
   current values once the Preview has run it to a line, before that the
   sample data's new `variables` (else the declared defaults); extension data
