@@ -337,6 +337,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- API stability you can see: every runtime export says `@since` its API
+  line; a manifest's `apiVersion` ("0.1", written by `extension create`) is
+  refused by an earlier Player and reported by `validate` (`PXBUILD1015`);
+  `validate` and `pack` warn where an extension uses an experimental member
+  (`PXCLIEXT2005`).
 - Data for screens: a manifest's `uiData` declares the `ext.<name>.*` paths
   an extension publishes (type, a list's item fields); `validate` checks
   screens' bindings under a declared name (`PXBUILD1100`, `PXBUILD1102`) and

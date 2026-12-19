@@ -79,6 +79,16 @@ it is signed and asks before it installs ([security](security.md)).
   replaces it.
 - The manifest keeps `schemaRevision` 1 within a line; `requiredEngineVersion`
   (`">=0.1.0 <0.2.0"`) refuses an engine the extension was not made for.
+- Every export of `@prisx/prismatix-runtime` (and `/raw`, `/native`,
+  `/text`) says `@since` the API line it arrived in (`0.1`); a member
+  without its own `@since` arrived with its interface. A test fails the
+  build when an export has none.
+- `apiVersion` in the manifest (`"0.1"`, written by `extension create`) is
+  the line the extension is written for. A Player of an earlier line
+  refuses it, and `validate` reports it (`PXBUILD1015`).
+- `validate` and `pack` warn once per member where a TypeScript
+  extension uses an experimental one (`PXCLIEXT2005`), so an author knows
+  what may move before shipping.
 
 ## Rewriting lines
 

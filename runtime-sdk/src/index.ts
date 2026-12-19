@@ -1,15 +1,22 @@
+/** @since 0.1 */
 export type RuntimePrimitive = null | boolean | number | string;
+/** @since 0.1 */
 export type RuntimeValue = RuntimePrimitive | RuntimeValue[] | {[key: string]: RuntimeValue};
 
+/** @since 0.1 */
 export interface ResourceRef {
   readonly id?: string;
   readonly uuid?: string;
   readonly path: string;
 }
 
+/** @since 0.1 */
 export type VariableScope = "session" | "profile";
 
-/** Why a running handler was cancelled (`AbortError.kind`). */
+/**
+ * Why a running handler was cancelled (`AbortError.kind`).
+ * @since 0.1
+ */
 export type CancellationKind =
   /** The engine cancelled the Action without a narrower reason. */
   | "cancelled"
@@ -30,13 +37,17 @@ export type CancellationKind =
   /** The game is shutting down. */
   | "shutdown";
 
-/** What a cancelled handler's signal is aborted with, and what its pending engine wait rejects with. */
+/**
+ * What a cancelled handler's signal is aborted with, and what its pending engine wait rejects with.
+ * @since 0.1
+ */
 export interface AbortError extends Error {
   readonly name: "AbortError";
   readonly code: "PXJS7301";
   readonly kind: CancellationKind;
 }
 
+/** @since 0.1 */
 export interface CancellationEvent {
   readonly type: "abort";
   readonly target: CancellationSignal;
@@ -50,6 +61,7 @@ export interface CancellationEvent {
  * thrown at its `yield`), and any engine wait it starts afterwards throws
  * `reason` too, so `catch`/`finally` blocks run before the Player moves on.
  * A handler that finishes on its own never sees its signal abort.
+ * @since 0.1
  */
 export interface CancellationSignal {
   readonly aborted: boolean;
@@ -65,19 +77,28 @@ export interface CancellationSignal {
   throwIfAborted(): void;
 }
 
-/** True for the AbortError a cancelled handler sees (rethrow it, or let `finally` run). */
+/**
+ * True for the AbortError a cancelled handler sees (rethrow it, or let `finally` run).
+ * @since 0.1
+ */
 export function isAbortError(value: unknown): value is AbortError {
   return typeof value === "object" && value !== null &&
     (value as {name?: unknown}).name === "AbortError";
 }
 
-/** What the Player passes as the second argument of every command handler. */
+/**
+ * What the Player passes as the second argument of every command handler.
+ * @since 0.1
+ */
 export interface ScriptCommandContext {
   /** Aborts when the Story command is cancelled (skip, rollback, load, reset, reload, shutdown). */
   readonly abortSignal: CancellationSignal;
 }
 
-/** What the Player passes as the second argument of every Action handler. */
+/**
+ * What the Player passes as the second argument of every Action handler.
+ * @since 0.1
+ */
 export interface ScriptActionContext {
   /** True while Studio/Preview runs the Action; avoid irreversible work then. */
   readonly preview: boolean;
@@ -105,6 +126,7 @@ export interface ScriptActionContext {
  * prompt or input token's `yield` evaluates to what it resolved with
  * (`const item = yield ctx.ui.promptToken("inventory")`); a command's
  * `return` value goes to the Story's `-> name`.
+ * @since 0.1
  */
 export type EngineWaitGenerator<TReturn = void> = Generator<EngineAwaitToken, TReturn, unknown>;
 
@@ -112,20 +134,28 @@ export type EngineWaitGenerator<TReturn = void> = Generator<EngineAwaitToken, TR
  * What a command handler returns (or its Promise fulfils with, or its
  * generator returns) is the command's result: written `[cmd ... -> name]`,
  * the Story stores it in `name`, checked against the variable's type.
+ * @since 0.1
  */
 export type ScriptCommandHandler<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>, TResult = unknown> =
   (args: TArgs, context: ScriptCommandContext) => TResult | Promise<TResult> | EngineWaitGenerator<TResult>;
 
+/** @since 0.1 */
 export type ScriptActionHandler<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>> =
   (args: TArgs, context: ScriptActionContext) => void | Promise<void> | EngineWaitGenerator;
 
-/** A `resource` parameter as the Player passes it: catalog identity and path. */
+/**
+ * A `resource` parameter as the Player passes it: catalog identity and path.
+ * @since 0.1
+ */
 export interface ResourceValue {
   readonly id: string;
   readonly path: string;
 }
 
-/** A `vec2` parameter. */
+/**
+ * A `vec2` parameter.
+ * @since 0.1
+ */
 export interface Vec2Value {
   readonly x: number;
   readonly y: number;
@@ -145,13 +175,20 @@ export interface Vec2Value {
  *   }
  * }
  * ```
+ * @since 0.1
  */
 export interface ExtensionCommandDeclarations {}
+/** @since 0.1 */
 export interface ExtensionActionDeclarations {}
-/** Set by the generated declarations: `{readonly id: "..."; readonly declared: true}`. */
+/**
+ * Set by the generated declarations: `{readonly id: "..."; readonly declared: true}`.
+ * @since 0.1
+ */
 export interface ExtensionManifestTypes {}
 
+/** @since 0.1 */
 export type DeclaredCommandId = keyof ExtensionCommandDeclarations & string;
+/** @since 0.1 */
 export type DeclaredActionId = keyof ExtensionActionDeclarations & string;
 
 type ManifestTypesLoaded = ExtensionManifestTypes extends {readonly declared: true} ? true : false;
@@ -159,32 +196,43 @@ type ManifestTypesLoaded = ExtensionManifestTypes extends {readonly declared: tr
 /**
  * With generated manifest types, an id that the manifest does not declare is
  * a type error (the Player would reject its registration at load time).
+ * @since 0.1
  */
 export type CommandIdForExplicitArgs = ManifestTypesLoaded extends true
   ? DeclaredCommandId | "(this command id is not declared in the extension manifest)" : string;
+/** @since 0.1 */
 export type ActionIdForExplicitArgs = ManifestTypesLoaded extends true
   ? DeclaredActionId | "(this Action id is not declared in the extension manifest)" : string;
 
+/** @since 0.1 */
 export type DeclaredCommandArgs<K extends DeclaredCommandId> =
   ExtensionCommandDeclarations[K] extends {readonly args: infer A} ? A : Record<string, RuntimeValue>;
+/** @since 0.1 */
 export type DeclaredActionArgs<K extends DeclaredActionId> =
   ExtensionActionDeclarations[K] extends {readonly args: infer A} ? A : Record<string, RuntimeValue>;
 
-/** The manifest's `result` type of a declared command (unknown without one). */
+/**
+ * The manifest's `result` type of a declared command (unknown without one).
+ * @since 0.1
+ */
 export type DeclaredCommandResult<K extends DeclaredCommandId> =
   ExtensionCommandDeclarations[K] extends {readonly result: infer R} ? R : unknown;
 
+/** @since 0.1 */
 export type DeclaredCommandHandler<K extends DeclaredCommandId, TResult = DeclaredCommandResult<K>> =
   (args: DeclaredCommandArgs<K>, context: ScriptCommandContext) =>
     TResult | void | Promise<TResult | void> | EngineWaitGenerator<TResult | void>;
+/** @since 0.1 */
 export type DeclaredActionHandler<K extends DeclaredActionId> =
   (args: DeclaredActionArgs<K>, context: ScriptActionContext) => void | Promise<void> | EngineWaitGenerator;
 
+/** @since 0.1 */
 export interface LogicalSize {
   readonly w: number;
   readonly h: number;
 }
 
+/** @since 0.1 */
 export interface Rect {
   readonly x: number;
   readonly y: number;
@@ -192,6 +240,7 @@ export interface Rect {
   readonly h: number;
 }
 
+/** @since 0.1 */
 export interface Color {
   readonly r: number;
   readonly g: number;
@@ -199,6 +248,7 @@ export interface Color {
   readonly a: number;
 }
 
+/** @since 0.1 */
 export interface StageTweenSpec {
   readonly x?: number;
   readonly y?: number;
@@ -214,6 +264,7 @@ export interface StageTweenSpec {
   readonly yoyo?: boolean;
 }
 
+/** @since 0.1 */
 export interface RouteTransitionOptions {
   readonly preset?: string;
   /** Seconds. A zero duration settles on the incoming screen immediately. */
@@ -221,7 +272,9 @@ export interface RouteTransitionOptions {
 }
 
 /** The Story's `[bg path transition=wipe rule=r]`: the background changes at
- * once and a whole-screen rule wipe reveals it. */
+ * once and a whole-screen rule wipe reveals it. 
+ * @since 0.1
+ */
 export interface BackgroundWipeOptions {
   /** Seconds, 0 or more. Default 0.5. */
   readonly durationSeconds?: number;
@@ -231,6 +284,7 @@ export interface BackgroundWipeOptions {
   readonly reverse?: boolean;
 }
 
+/** @since 0.1 */
 export interface LayerTransformOptions {
   readonly x?: number;
   readonly y?: number;
@@ -241,6 +295,7 @@ export interface LayerTransformOptions {
   readonly z?: number;
 }
 
+/** @since 0.1 */
 export interface StageNodeTransform {
   readonly x?: number;
   readonly y?: number;
@@ -252,21 +307,27 @@ export interface StageNodeTransform {
   readonly opacity?: number;
 }
 
+/** @since 0.1 */
 export type ParticlePreset = "rain" | "snow" | "sakura" | "dust" | "light" | "motes";
+/** @since 0.1 */
 export type ParticleRange = number | readonly [minimum: number, maximum: number];
+/** @since 0.1 */
 export interface ParticleCurvePoint {
   readonly time: number;
   readonly value: number;
 }
+/** @since 0.1 */
 export interface ParticleColorCurvePoint {
   readonly time: number;
   readonly value: readonly [r: number, g: number, b: number, a: number];
 }
+/** @since 0.1 */
 export interface ParticleVectorRanges {
   readonly x?: ParticleRange;
   readonly y?: ParticleRange;
 }
 
+/** @since 0.1 */
 export interface ParticleEmitterOptions {
   /** Reproducible stream id; all random sampling remains engine-owned. */
   readonly seed?: number;
@@ -306,32 +367,43 @@ export interface ParticleEmitterOptions {
   readonly duration?: number;
 }
 
+/** @since 0.1 */
 export type StageScreenEffect = "flash" | "fade" | "blur" | "vignette" | "color-grade";
+/** @since 0.1 */
 export type CustomEffectParameterValue =
   number | readonly [number, number] |
   readonly [number, number, number, number];
+/** @since 0.1 */
 export type CustomEffectNamedParameters =
   Readonly<Record<string, CustomEffectParameterValue>>;
-/** Positional slots remain supported for compatibility with pre-schema scripts. */
+/**
+ * Positional slots remain supported for compatibility with pre-schema scripts.
+ * @since 0.1
+ */
 export type CustomEffectParameters = CustomEffectNamedParameters |
   readonly (readonly number[])[];
+/** @since 0.1 */
 export type ScreenEffectStatus = "unknown" | "playing" | "completed" | "stopped" | "cancelled";
 
+/** @since 0.1 */
 export interface ScreenTextureReference {
   readonly kind: "screen-texture";
   readonly slot: "outgoing" | "incoming";
 }
 
+/** @since 0.1 */
 export interface EffectProgressReference {
   readonly kind: "effect-parameter";
   readonly name: "progress";
 }
 
+/** @since 0.1 */
 export interface EffectViewportReference {
   readonly kind: "effect-parameter";
   readonly name: "viewport";
 }
 
+/** @since 0.1 */
 export interface ScreenEffectContext {
   readonly outgoing: ScreenTextureReference;
   readonly incoming: ScreenTextureReference;
@@ -339,9 +411,11 @@ export interface ScreenEffectContext {
   readonly viewport: EffectViewportReference;
 }
 
+/** @since 0.1 */
 export type ScreenEffectOperator =
   | "none" | "fade" | "crossfade" | "slide-left" | "slide-right" | "tiles";
 
+/** @since 0.1 */
 export interface ScreenEffectPlan {
   readonly operator: ScreenEffectOperator;
   /** Native tile compositor parameters; ignored by non-tile operators. */
@@ -356,38 +430,48 @@ export interface ScreenEffectPlan {
   readonly viewport?: EffectViewportReference;
 }
 
+/** @since 0.1 */
 export type ScreenEffectFactory = (context: ScreenEffectContext) => ScreenEffectPlan;
 
+/** @since 0.1 */
 export interface TimerAwaitToken {
   readonly kind: "timer";
   readonly seconds: number;
 }
 
+/** @since 0.1 */
 export interface AnimationAwaitToken {
   readonly kind: "animation";
   readonly handle: number;
 }
 
+/** @since 0.1 */
 export interface ScreenEffectAwaitToken {
   readonly kind: "screen-effect";
   readonly handle: number;
 }
 
+/** @since 0.1 */
 export interface VideoAwaitToken {
   readonly kind: "video";
   readonly handle: number;
 }
 
+/** @since 0.1 */
 export interface AudioAwaitToken {
   readonly kind: "audio";
   readonly handle: number;
 }
 
+/** @since 0.1 */
 export type AudioBus = "music" | "sound-effect" | "voice" | "ambience";
+/** @since 0.1 */
 export type AudioStatus =
   | "invalid" | "playing" | "paused" | "completed" | "stopped" | "failed";
+/** @since 0.1 */
 export type AudioPhase = "single" | "intro" | "loop";
 
+/** @since 0.1 */
 export interface AudioPlayOptions {
   readonly bus?: AudioBus;
   readonly loop?: boolean;
@@ -396,6 +480,7 @@ export interface AudioPlayOptions {
   readonly loopPath?: string;
 }
 
+/** @since 0.1 */
 export interface AudioPlaybackModel {
   readonly id: number;
   readonly bus: AudioBus;
@@ -408,7 +493,10 @@ export interface AudioPlaybackModel {
   readonly loop: boolean;
 }
 
-/** Awaiting this object suspends only at the native audio wait boundary. */
+/**
+ * Awaiting this object suspends only at the native audio wait boundary.
+ * @since 0.1
+ */
 export interface AudioHandle extends PromiseLike<void> {
   readonly id: number;
   pause(): boolean;
@@ -421,14 +509,19 @@ export interface AudioHandle extends PromiseLike<void> {
   token(): AudioAwaitToken;
 }
 
+/** @since 0.1 */
 export type VideoStatus = "unknown" | "playing" | "paused" | "completed" | "stopped" | "failed" | "unavailable";
 
+/** @since 0.1 */
 export interface VideoPlayOptions {
   readonly volume?: number;
   readonly skippable?: boolean;
 }
 
-/** Awaiting this object suspends only at the native video wait boundary. */
+/**
+ * Awaiting this object suspends only at the native video wait boundary.
+ * @since 0.1
+ */
 export interface VideoHandle extends PromiseLike<void> {
   readonly id: number;
   pause(): boolean;
@@ -441,6 +534,7 @@ export interface VideoHandle extends PromiseLike<void> {
   token(): VideoAwaitToken;
 }
 
+/** @since 0.1 */
 export interface SaveSlotInfo {
   readonly slot: number;
   readonly exists: boolean;
@@ -449,7 +543,10 @@ export interface SaveSlotInfo {
   readonly hasThumbnail: boolean;
 }
 
-/** Read-only dialogue state for authored HUDs and non-standard presentations. */
+/**
+ * Read-only dialogue state for authored HUDs and non-standard presentations.
+ * @since 0.1
+ */
 export interface DialogueModel {
   readonly active: boolean;
   readonly speaker: string;
@@ -467,6 +564,7 @@ export interface DialogueModel {
   readonly effectProgress: number;
 }
 
+/** @since 0.1 */
 export interface SayOptions {
   readonly speaker?: string;
   readonly character?: string;
@@ -474,6 +572,7 @@ export interface SayOptions {
   readonly textId?: string;
 }
 
+/** @since 0.1 */
 export interface ChoiceModel {
   readonly index: number;
   readonly text: string;
@@ -493,6 +592,7 @@ export interface ChoiceModel {
   readonly timeTotalMs: number;
 }
 
+/** @since 0.1 */
 export interface BacklogEntryModel {
   /** Stable append identity; unlike an array index it survives front eviction. */
   readonly sequence: number;
@@ -504,7 +604,10 @@ export interface BacklogEntryModel {
   readonly operationId: string;
 }
 
-/** Built-in settings remain defaults; unknown keys may be supplied by a host. */
+/**
+ * Built-in settings remain defaults; unknown keys may be supplied by a host.
+ * @since 0.1
+ */
 export interface SettingsModel {
   readonly bgmVolume: number;
   readonly seVolume: number;
@@ -526,9 +629,12 @@ export interface SettingsModel {
   readonly custom?: Readonly<Record<string, RuntimeValue>>;
 }
 
+/** @since 0.1 */
 export type ModelSubscriber<T> = (snapshot: T) => void;
+/** @since 0.1 */
 export type Unsubscribe = () => void;
 
+/** @since 0.1 */
 export type JsonValue =
   | null
   | boolean
@@ -537,33 +643,41 @@ export type JsonValue =
   | JsonValue[]
   | { readonly [key: string]: JsonValue };
 
+/** @since 0.1 */
 export interface ExtensionStateProvider<T extends JsonValue = JsonValue> {
   capture(): T;
   restore(state: T): void;
   migrate?(state: JsonValue, fromVersion: number, toVersion: number): T;
 }
 
+/** @since 0.1 */
 export type LogicalInputAction =
   | "navigate-up" | "navigate-down" | "navigate-left" | "navigate-right"
   | "accept" | "cancel" | "focus-next" | "focus-previous"
   | "advance" | "menu" | "backlog" | "toggle-auto" | "toggle-skip"
   | "toggle-ui" | "quick-save" | "quick-load" | "rollback" | "pause";
 
+/** @since 0.1 */
 export type InputActionId = LogicalInputAction | (string & {});
+/** @since 0.1 */
 export interface KeyRebindResult {
   readonly status: "applied" | "unknown-action" | "invalid-scancode" | "missing-binding" | "conflict" | "limit-reached";
   readonly conflicts: readonly string[];
 }
+/** @since 0.1 */
 export type InputEventType =
   | "pointer-down" | "pointer-up" | "pointer-move" | "pointer-wheel"
   | "text" | "action";
+/** @since 0.1 */
 export type PointerButton = "none" | "primary" | "secondary" | "middle";
+/** @since 0.1 */
 export interface PlatformInfo {
   readonly os: "windows" | "macos" | "linux" | "android" | "ios" | "web";
   /** True on phones and tablets, where the game always fills the screen. */
   readonly mobile: boolean;
 }
 
+/** @since 0.1 */
 export interface InputEvent {
   readonly id: number;
   readonly frame: number;
@@ -583,10 +697,12 @@ export interface InputEvent {
  * `stage-front` (over the characters) are inside the Stage: in its
  * coordinates, moved by `[camera]` and `[shake]`, under its effects
  * (`@experimental`). The others are outside it, in screen coordinates.
+ * @since 0.1
  */
 export type RenderPhase =
   | "before-stage" | "after-stage" | "before-ui" | "after-ui" | "stage-back" | "stage-front";
 
+/** @since 0.1 */
 export interface RenderTransform {
   readonly translateX?: number;
   readonly translateY?: number;
@@ -597,6 +713,7 @@ export interface RenderTransform {
   readonly pivotY?: number;
 }
 
+/** @since 0.1 */
 export interface RenderNodeBase extends RenderTransform {
   readonly phase?: RenderPhase;
   readonly order?: number;
@@ -608,6 +725,7 @@ export interface RenderNodeBase extends RenderTransform {
   readonly color?: Color;
 }
 
+/** @since 0.1 */
 export type RenderNode =
   | (RenderNodeBase & {
       readonly kind: "image";
@@ -628,6 +746,7 @@ export type RenderNode =
  * `ctx.ui.promptToken(route)`: shows `route` and waits until an Action
  * resolves it; the `yield` gives the value (null when it closed otherwise).
  * @experimental
+ * @since 0.1
  */
 export interface PromptAwaitToken {
   readonly kind: "prompt";
@@ -638,18 +757,22 @@ export interface PromptAwaitToken {
  * `ctx.input.waitToken(actions)`: the next press of one of the actions
  * (comma-separated); the `yield` gives the action pressed.
  * @experimental
+ * @since 0.1
  */
 export interface InputAwaitToken {
   readonly kind: "input";
   readonly actions: string;
 }
 
+/** @since 0.1 */
 export type EngineAwaitToken = TimerAwaitToken | AnimationAwaitToken | ScreenEffectAwaitToken | VideoAwaitToken |
   AudioAwaitToken | PromptAwaitToken | InputAwaitToken;
 
+/** @since 0.1 */
 export type AnimationStatus =
   | "unknown" | "playing" | "paused" | "completed" | "cancelled" | "failed";
 
+/** @since 0.1 */
 export interface TimelineMarkerEvent {
   readonly handle: number;
   readonly playbackClip: string;
@@ -666,6 +789,7 @@ export interface TimelineMarkerEvent {
  * Events the Player emits to every extension. Payload values that came from
  * native code are strings (`slot`, `delta`); scripts may emit any other name
  * with any JSON payload through `emit`.
+ * @since 0.1
  */
 export interface EngineEventMap {
   /** Once, after the extensions have loaded and the game starts. */
@@ -704,10 +828,13 @@ export interface EngineEventMap {
   "dialogue.line": BacklogEntryModel;
 }
 
+/** @since 0.1 */
 export type EngineEventName = keyof EngineEventMap;
+/** @since 0.1 */
 export type EngineEventHandler<K extends EngineEventName> =
   (payload: EngineEventMap[K]) => void | Promise<void>;
 
+/** @since 0.1 */
 export interface StateOptions<T extends JsonValue> {
   /** Raise when the saved shape changes and supply `migrate`. Default 1. */
   readonly version?: number;
@@ -715,6 +842,7 @@ export interface StateOptions<T extends JsonValue> {
   migrate?(state: JsonValue, fromVersion: number, toVersion: number): T;
 }
 
+/** @since 0.1 */
 export interface StateStore<T extends JsonValue> {
   get(): T;
   set(value: T): void;
@@ -723,13 +851,17 @@ export interface StateStore<T extends JsonValue> {
   reset(): void;
 }
 
-/** The sandbox `console`: these three methods write to the Player log. */
+/**
+ * The sandbox `console`: these three methods write to the Player log.
+ * @since 0.1
+ */
 export interface SandboxConsole {
   log(...values: unknown[]): void;
   warn(...values: unknown[]): void;
   error(...values: unknown[]): void;
 }
 
+/** @since 0.1 */
 export interface DisplayModeTable {
   readonly TopLeft: 0;
   readonly TopRight: 1;
@@ -745,9 +877,13 @@ export interface DisplayModeTable {
   readonly Fill: 11;
 }
 
+/** @since 0.1 */
 export type DisplayMode = DisplayModeTable[keyof DisplayModeTable];
 
-/** A Story line as a line filter sees it (`ctx.session.filterLines`). @experimental */
+/**
+ * A Story line as a line filter sees it (`ctx.session.filterLines`). @experimental
+ * @since 0.1
+ */
 export interface LineFilterInput {
   /** As it will be shown: translated, `{…}` filled in, inline markup and text tags kept. */
   readonly text: string;
@@ -759,9 +895,13 @@ export interface LineFilterInput {
   readonly locale: string;
 }
 
-/** Returns the text to show, or `undefined` to leave the line as it is. @experimental */
+/**
+ * Returns the text to show, or `undefined` to leave the line as it is. @experimental
+ * @since 0.1
+ */
 export type LineFilter = (line: LineFilterInput) => string | undefined;
 
+/** @since 0.1 */
 export interface PrismatiXEngine {
   log(...values: unknown[]): void;
   RegisterCommand<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>, TResult = unknown>(id: string, handler: ScriptCommandHandler<TArgs, TResult>): void;
@@ -997,6 +1137,7 @@ export interface PrismatiXEngine {
   MeasureText(text: string, font: string, size: number): LogicalSize;
 }
 
+/** @since 0.1 */
 export const ENGINE_HOST_BINDINGS = [
   "log",
   "RegisterCommand",
@@ -1196,6 +1337,7 @@ declare global {
   var DisplayMode: DisplayModeTable;
 }
 
+/** @since 0.1 */
 export interface PrismatiXRandom {
   /** A number in [0, 1). */
   next(): number;
@@ -1235,7 +1377,10 @@ function createRandom(engine: PrismatiXEngine): PrismatiXRandom {
   });
 }
 
-/** ctx.net.fetch options. Cookie, Host, Content-Length, Connection and Proxy-* headers cannot be set. */
+/**
+ * ctx.net.fetch options. Cookie, Host, Content-Length, Connection and Proxy-* headers cannot be set.
+ * @since 0.1
+ */
 export interface NetFetchOptions {
   readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD";
   /** At most 32. */
@@ -1244,7 +1389,10 @@ export interface NetFetchOptions {
   readonly body?: string;
 }
 
-/** What ctx.net.fetch's request got back. */
+/**
+ * What ctx.net.fetch's request got back.
+ * @since 0.1
+ */
 export interface NetResponseData {
   /** The HTTP status; 0 when no answer came. */
   readonly status: number;
@@ -1257,11 +1405,13 @@ export interface NetResponseData {
   readonly error: string;
 }
 
+/** @since 0.1 */
 export interface NetResponse extends NetResponseData {
   /** The body parsed as JSON (throws SyntaxError when it is not). */
   json(): unknown;
 }
 
+/** @since 0.1 */
 export interface PrismatiXContext {
   readonly raw: PrismatiXEngine;
   readonly displayMode: DisplayModeTable;
@@ -1861,6 +2011,7 @@ function defineGlobalStore<T extends JsonValue>(
   };
 }
 
+/** @since 0.1 */
 export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engine): PrismatiXContext {
   return {
     raw: engine,
@@ -2142,17 +2293,20 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
  * only Engine waits (`ctx.time`, `ctx.animation`, `ctx.effects`, video and
  * audio handles, `ctx.session.say`): they are saved with the game, while any
  * other pending Promise is rejected by the Player.
+ * @since 0.1
  */
 export function defineCommand<K extends DeclaredCommandId, TResult = DeclaredCommandResult<K>>(
   id: K,
   handler: DeclaredCommandHandler<K, TResult>,
   engine?: PrismatiXEngine,
 ): void;
+/** @since 0.1 */
 export function defineCommand<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>, TResult = unknown>(
   id: CommandIdForExplicitArgs,
   handler: ScriptCommandHandler<TArgs, TResult>,
   engine?: PrismatiXEngine,
 ): void;
+/** @since 0.1 */
 export function defineCommand(
   id: string,
   handler: ScriptCommandHandler<Record<string, RuntimeValue>, unknown>,
@@ -2165,17 +2319,20 @@ export function defineCommand(
  * Registers the handler of a UI Action the manifest declares. Its `reentry`
  * decides what another press does while it runs (allow, ignoreWhileRunning,
  * restart). Same id/argument typing and wait rules as `defineCommand`.
+ * @since 0.1
  */
 export function defineAction<K extends DeclaredActionId>(
   id: K,
   handler: DeclaredActionHandler<K>,
   engine?: PrismatiXEngine,
 ): void;
+/** @since 0.1 */
 export function defineAction<TArgs extends Record<string, RuntimeValue> = Record<string, RuntimeValue>>(
   id: ActionIdForExplicitArgs,
   handler: ScriptActionHandler<TArgs>,
   engine?: PrismatiXEngine,
 ): void;
+/** @since 0.1 */
 export function defineAction(
   id: string,
   handler: ScriptActionHandler<Record<string, RuntimeValue>>,
@@ -2189,6 +2346,7 @@ export function defineAction(
  * receives symbolic outgoing/incoming textures plus progress and viewport
  * parameters. Native Renderer2D resolves those symbols and performs every
  * per-frame tile/blend/slide operation without JavaScript draw calls.
+ * @since 0.1
  */
 export function defineScreenEffect(
   id: string,
@@ -2198,7 +2356,10 @@ export function defineScreenEffect(
   return engine.RegisterScreenEffect(id, resolveScreenEffectPlan(effect));
 }
 
-/** Alias that makes route-transition intent explicit. */
+/**
+ * Alias that makes route-transition intent explicit.
+ * @since 0.1
+ */
 export const defineScreenTransition = defineScreenEffect;
 
 // Layout and motion helpers ------------------------------------------------
@@ -2206,17 +2367,24 @@ export const defineScreenTransition = defineScreenEffect;
 // computing rectangles by hand, and a small presentation tween. They call
 // nothing in the Player but `ctx.frame.onUpdate`.
 
-/** `area` shrunk by `inset` on every side, or by `[left, top, right, bottom]`. */
+/**
+ * `area` shrunk by `inset` on every side, or by `[left, top, right, bottom]`.
+ * @since 0.1
+ */
 export function insetRect(area: Rect, inset: number | readonly [number, number, number, number]): Rect {
   const [left, top, right, bottom] = typeof inset === "number" ? [inset, inset, inset, inset] : inset;
   return {x: area.x + left, y: area.y + top, w: Math.max(0, area.w - left - right), h: Math.max(0, area.h - top - bottom)};
 }
 
-/** A `w` x `h` box placed in `area` (centred by default; 0 is the left/top edge, 1 the right/bottom). */
+/**
+ * A `w` x `h` box placed in `area` (centred by default; 0 is the left/top edge, 1 the right/bottom).
+ * @since 0.1
+ */
 export function placeRect(area: Rect, w: number, h: number, align: readonly [x: number, y: number] = [0.5, 0.5]): Rect {
   return {x: area.x + (area.w - w) * align[0], y: area.y + (area.h - h) * align[1], w, h};
 }
 
+/** @since 0.1 */
 export interface StackOptions {
   /** Space between the items, in pixels (default 0). */
   readonly gap?: number;
@@ -2224,21 +2392,30 @@ export interface StackOptions {
   readonly size?: number;
 }
 
-/** `count` boxes side by side across `area`, left to right. */
+/**
+ * `count` boxes side by side across `area`, left to right.
+ * @since 0.1
+ */
 export function layoutRow(area: Rect, count: number, options: StackOptions = {}): Rect[] {
   const gap = options.gap ?? 0;
   const size = options.size ?? (count > 0 ? (area.w - gap * (count - 1)) / count : 0);
   return Array.from({length: Math.max(0, count)}, (_, index) => ({x: area.x + index * (size + gap), y: area.y, w: size, h: area.h}));
 }
 
-/** `count` boxes stacked down `area`, top to bottom. */
+/**
+ * `count` boxes stacked down `area`, top to bottom.
+ * @since 0.1
+ */
 export function layoutColumn(area: Rect, count: number, options: StackOptions = {}): Rect[] {
   const gap = options.gap ?? 0;
   const size = options.size ?? (count > 0 ? (area.h - gap * (count - 1)) / count : 0);
   return Array.from({length: Math.max(0, count)}, (_, index) => ({x: area.x, y: area.y + index * (size + gap), w: area.w, h: size}));
 }
 
-/** `count` cells filling `area` in `columns` columns, row by row (rows: enough for `count`). */
+/**
+ * `count` cells filling `area` in `columns` columns, row by row (rows: enough for `count`).
+ * @since 0.1
+ */
 export function layoutGrid(area: Rect, count: number, options: {readonly columns: number; readonly rows?: number; readonly gap?: number}): Rect[] {
   const columns = Math.max(1, Math.floor(options.columns));
   const rows = Math.max(1, options.rows ?? Math.ceil(count / columns));
@@ -2249,9 +2426,13 @@ export function layoutGrid(area: Rect, count: number, options: {readonly columns
     x: area.x + (index % columns) * (w + gap), y: area.y + Math.floor(index / columns) * (h + gap), w, h}));
 }
 
+/** @since 0.1 */
 export type EaseName = "linear" | "easeIn" | "easeOut" | "easeInOut" | "backOut";
 
-/** The easing curves the UI animation API names, as functions of 0..1. */
+/**
+ * The easing curves the UI animation API names, as functions of 0..1.
+ * @since 0.1
+ */
 export const easing: Readonly<Record<EaseName, (t: number) => number>> = Object.freeze({
   linear: (t: number) => t,
   easeIn: (t: number) => t * t,
@@ -2260,6 +2441,7 @@ export const easing: Readonly<Record<EaseName, (t: number) => number>> = Object.
   backOut: (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
 });
 
+/** @since 0.1 */
 export interface TweenOptions {
   readonly from: number;
   readonly to: number;
@@ -2275,6 +2457,7 @@ export interface TweenOptions {
  * (`ctx.frame.onUpdate`): presentation only, never saved; the result stops
  * it early. Publish screen data or move a render node from `onUpdate`.
  * @experimental
+ * @since 0.1
  */
 export function tweenValue(context: Pick<PrismatiXContext, "frame">, options: TweenOptions): Unsubscribe {
   const curve = easing[options.ease ?? "easeOut"];

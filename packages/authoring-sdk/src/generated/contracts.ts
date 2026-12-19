@@ -2425,6 +2425,11 @@ export const contractSchemas: Readonly<Record<string, object>> = {
         "maxItems": 10000,
         "type": "array"
       },
+      "apiVersion": {
+        "description": "The release line of the extension API it is written for (\"0.1\"). A Player of an earlier line refuses it; validate reports it (PXBUILD1015).",
+        "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$",
+        "type": "string"
+      },
       "capabilities": {
         "items": {
           "enum": [

@@ -39,7 +39,10 @@
 
 import type {Color, CustomEffectNamedParameters, Rect, RenderPhase, Unsubscribe} from "./index.js";
 
-/** Floats per vertex in `uploadVertices`: x, y, u, v, r, g, b, a. */
+/**
+ * Floats per vertex in `uploadVertices`: x, y, u, v, r, g, b, a.
+ * @since 0.1
+ */
 export const RAW_VERTEX_STRIDE = 8;
 
 /**
@@ -48,17 +51,25 @@ export const RAW_VERTEX_STRIDE = 8;
  * - additive: adds the source, scaled by its alpha.
  * - multiply: multiplies the destination by the source color.
  * - replace: writes the source, alpha included, without blending.
+ * @since 0.1
  */
 export type RawBlendMode = "normal" | "premultiplied" | "additive" | "multiply" | "replace";
+/** @since 0.1 */
 export type RawFilter = "linear" | "nearest";
 
-/** Where a mesh samples its texture coordinates. */
+/**
+ * Where a mesh samples its texture coordinates.
+ * @since 0.1
+ */
 export type RawTextureSource =
   | {readonly kind: "asset"; readonly path: string}
   | {readonly kind: "texture"; readonly id: string}
   | {readonly kind: "target"; readonly id: string};
 
-/** A 2x3 affine transform: points map to (a*x + c*y + tx, b*x + d*y + ty). */
+/**
+ * A 2x3 affine transform: points map to (a*x + c*y + tx, b*x + d*y + ty).
+ * @since 0.1
+ */
 export interface RawTransform {
   readonly a: number;
   readonly b: number;
@@ -82,6 +93,7 @@ export interface RawTransform {
  * - `viewport` in the shader is the mesh's on-screen bounds (logical pixels).
  * - With `mask`, the effect applies to the mesh, then the mask cuts the result.
  *   A mask mesh's own effect does not change its coverage.
+ * @since 0.1
  */
 export interface RawMeshEffect {
   /** The effect's id; unknown ids or non-node effects throw TypeError PXJS7803. */
@@ -94,6 +106,7 @@ export interface RawMeshEffect {
   readonly seed?: number;
 }
 
+/** @since 0.1 */
 export interface RawMeshOptions {
   /** When a screen mesh draws (default "after-stage"). Ignored with `target`. */
   readonly phase?: RenderPhase;
@@ -126,10 +139,12 @@ export interface RawMeshOptions {
   readonly effect?: RawMeshEffect | null;
 }
 
+/** @since 0.1 */
 export interface RawTextureOptions {
   readonly filter?: RawFilter;
 }
 
+/** @since 0.1 */
 export interface RawTargetOptions {
   /** Cleared to this color (channels 0-255) every frame before its meshes draw; null keeps the contents. */
   readonly clear?: Color | null;
@@ -138,7 +153,10 @@ export interface RawTargetOptions {
   readonly filter?: RawFilter;
 }
 
-/** Pixel rectangle of a texture upload. */
+/**
+ * Pixel rectangle of a texture upload.
+ * @since 0.1
+ */
 export interface RawRegion {
   readonly x: number;
   readonly y: number;
@@ -146,6 +164,7 @@ export interface RawRegion {
   readonly h: number;
 }
 
+/** @since 0.1 */
 export interface RawLimits {
   readonly maxVerticesPerFrame: number;
   readonly maxIndicesPerFrame: number;
@@ -163,7 +182,10 @@ export interface RawLimits {
   readonly backend: string;
 }
 
-/** This extension's counters for the frame in progress. */
+/**
+ * This extension's counters for the frame in progress.
+ * @since 0.1
+ */
 export interface RawFrameStats {
   readonly frame: number;
   readonly vertices: number;
@@ -181,7 +203,10 @@ export interface RawFrameStats {
   readonly targets: number;
 }
 
-/** One mesh's part of an `upload` batch: vertices, indices or both. */
+/**
+ * One mesh's part of an `upload` batch: vertices, indices or both.
+ * @since 0.1
+ */
 export interface RawUploadPart {
   readonly mesh: string;
   /** Replaces the vertices, or with `firstVertex` overwrites that range. */
@@ -191,7 +216,10 @@ export interface RawUploadPart {
   readonly indices?: Uint16Array | Uint32Array;
 }
 
-/** The `EngineRaw` host object the Player installs (what `createPrismatiXRaw` wraps). */
+/**
+ * The `EngineRaw` host object the Player installs (what `createPrismatiXRaw` wraps).
+ * @since 0.1
+ */
 export interface PrismatiXRawHost {
   Limits(): RawLimits;
   Stats(): RawFrameStats;
@@ -217,6 +245,7 @@ export interface PrismatiXRawHost {
   Clear(): void;
 }
 
+/** @since 0.1 */
 export interface RawMesh {
   readonly id: string;
   update(options: RawMeshOptions): boolean;
@@ -227,6 +256,7 @@ export interface RawMesh {
   destroy(): boolean;
 }
 
+/** @since 0.1 */
 export interface RawTexture {
   readonly id: string;
   readonly width: number;
@@ -237,6 +267,7 @@ export interface RawTexture {
   destroy(): boolean;
 }
 
+/** @since 0.1 */
 export interface RawTarget {
   readonly id: string;
   readonly width: number;
@@ -247,7 +278,10 @@ export interface RawTarget {
   destroy(): boolean;
 }
 
-/** @experimental The layer-1 drawing API; see the module comment. */
+/**
+ * @experimental The layer-1 drawing API; see the module comment.
+ * @since 0.1
+ */
 export interface PrismatiXRaw {
   readonly host: PrismatiXRawHost;
   limits(): RawLimits;
@@ -287,7 +321,10 @@ function meshHandle(host: PrismatiXRawHost, id: string): RawMesh {
   });
 }
 
-/** @experimental Wraps the Player's `EngineRaw` (layer 1). */
+/**
+ * @experimental Wraps the Player's `EngineRaw` (layer 1).
+ * @since 0.1
+ */
 export function createPrismatiXRaw(host: PrismatiXRawHost = globalThis.EngineRaw): PrismatiXRaw {
   return {
     host,
@@ -337,6 +374,7 @@ export function createPrismatiXRaw(host: PrismatiXRawHost = globalThis.EngineRaw
 /**
  * Interleaved vertices of an axis-aligned quad (4 vertices, use with
  * `QUAD_INDICES`). `uv` defaults to the whole texture, `color` (0-1) to white.
+ * @since 0.1
  */
 export function quadVertices(bounds: Rect, uv: Rect = {x: 0, y: 0, w: 1, h: 1},
   color: readonly [number, number, number, number] = [1, 1, 1, 1]): Float32Array {
@@ -351,5 +389,8 @@ export function quadVertices(bounds: Rect, uv: Rect = {x: 0, y: 0, w: 1, h: 1},
   ]);
 }
 
-/** Two triangles over the four `quadVertices`. */
+/**
+ * Two triangles over the four `quadVertices`.
+ * @since 0.1
+ */
 export const QUAD_INDICES: Uint16Array = new Uint16Array([0, 1, 2, 0, 2, 3]);

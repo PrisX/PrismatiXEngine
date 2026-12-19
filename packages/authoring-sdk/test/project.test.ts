@@ -1967,4 +1967,11 @@ test("compileProject checks a screen's ext. bindings against the extensions' dec
   // Without uiData the extension's data is its own business, as before.
   const {uiData: _uiData, ...undeclared} = phone;
   assert.equal(compile("ext.phone.unraed", undeclared).valid, true);
+  // apiVersion: this engine's line or an earlier one; a later line cannot run.
+  const line = ENGINE_VERSION.split(".").slice(0, 2).join(".");
+  assert.equal(compile("ext.phone.unread", {...phone, apiVersion: line}).valid, true);
+  assert.deepEqual(compile("ext.phone.unread", {...phone, apiVersion: "9.0"}).diagnostics
+    .filter((item) => item.code === "PXBUILD1015").map((item) => item.message),
+  [`Extension is written for API 9.0; this engine is ${ENGINE_VERSION}`]);
+  assert.equal(compile("ext.phone.unread", {...phone, apiVersion: "0.1.0"}).valid, false, "a line, not a version");
 });

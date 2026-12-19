@@ -15,7 +15,10 @@
 import type {Unsubscribe} from "./index.js";
 import {decodeUtf8, encodeUtf8} from "./text.js";
 
-/** The `EngineNative` host object the Player installs (what `createPrismatiXNative` wraps). */
+/**
+ * The `EngineNative` host object the Player installs (what `createPrismatiXNative` wraps).
+ * @since 0.1
+ */
 export interface PrismatiXNativeHost {
   /** The services this extension's manifest declares that a loaded library registered. */
   Services(): readonly string[];
@@ -31,9 +34,13 @@ export interface PrismatiXNativeHost {
   TakeMessages(service: string): readonly Uint8Array[];
 }
 
-/** Bytes, or text sent as UTF-8. */
+/**
+ * Bytes, or text sent as UTF-8.
+ * @since 0.1
+ */
 export type NativePayload = Uint8Array | string;
 
+/** @since 0.1 */
 export interface PrismatiXNative {
   readonly host: PrismatiXNativeHost;
   services(): readonly string[];
@@ -58,7 +65,10 @@ function bytesOf(payload: NativePayload | undefined): Uint8Array {
   return payload === undefined ? new Uint8Array(0) : typeof payload === "string" ? encodeUtf8(payload) : payload;
 }
 
-/** Wraps the Player's `EngineNative` (layer 2). */
+/**
+ * Wraps the Player's `EngineNative` (layer 2).
+ * @since 0.1
+ */
 export function createPrismatiXNative(host: PrismatiXNativeHost = globalThis.EngineNative): PrismatiXNative {
   const request = (service: string, payload?: NativePayload) => host.Request(service, bytesOf(payload));
   return {

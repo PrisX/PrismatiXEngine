@@ -349,6 +349,12 @@ export interface ExtensionManifest {
    */
   readonly strings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /**
+   * The release line of the extension API it is written for ("0.1"): a
+   * Player of an earlier line refuses it (validate: PXBUILD1015). Members
+   * documented `@since` a later line are not in it.
+   */
+  readonly apiVersion?: string;
+  /**
    * The UI data it publishes with `ctx.ui.setData`, by path
    * (`ext.<name>.<key>`) and type; a list names its items' fields. validate
    * checks screens' bindings under a name an extension declares (PXBUILD1100,

@@ -4,7 +4,10 @@
 // binary resources (`ctx.assets.readBytes`) or talk to native services in
 // bytes use these. They are plain functions: no capability, no host object.
 
-/** UTF-8 encoding; lone surrogates become U+FFFD. */
+/**
+ * UTF-8 encoding; lone surrogates become U+FFFD.
+ * @since 0.1
+ */
 export function encodeUtf8(text: string): Uint8Array {
   const bytes: number[] = [];
   for (const character of text) {
@@ -18,7 +21,10 @@ export function encodeUtf8(text: string): Uint8Array {
   return new Uint8Array(bytes);
 }
 
-/** UTF-8 decoding; malformed sequences become U+FFFD. A leading byte order mark is kept. */
+/**
+ * UTF-8 decoding; malformed sequences become U+FFFD. A leading byte order mark is kept.
+ * @since 0.1
+ */
 export function decodeUtf8(bytes: Uint8Array): string {
   const parts: string[] = [];
   for (let index = 0; index < bytes.length;) {
@@ -44,7 +50,10 @@ const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
 const BASE64_VALUES = new Map<string, number>([...BASE64].map((character, value) => [character, value]));
 BASE64_VALUES.set("-", 62).set("_", 63);
 
-/** Standard base64 with padding (RFC 4648 section 4); `url` uses - and _ without padding. */
+/**
+ * Standard base64 with padding (RFC 4648 section 4); `url` uses - and _ without padding.
+ * @since 0.1
+ */
 export function toBase64(bytes: Uint8Array, url = false): string {
   const parts: string[] = [];
   for (let index = 0; index < bytes.length; index += 3) {
@@ -57,7 +66,10 @@ export function toBase64(bytes: Uint8Array, url = false): string {
   return url ? text.replace(/=+$/u, "").replaceAll("+", "-").replaceAll("/", "_") : text;
 }
 
-/** Decodes standard or URL-safe base64; whitespace is ignored and padding optional. Throws TypeError on anything else. */
+/**
+ * Decodes standard or URL-safe base64; whitespace is ignored and padding optional. Throws TypeError on anything else.
+ * @since 0.1
+ */
 export function fromBase64(text: string): Uint8Array {
   const clean = text.replace(/\s+/gu, "").replace(/={1,2}$/u, "");
   if (clean.length % 4 === 1) throw new TypeError("base64 text has a stray character at the end");
@@ -76,14 +88,20 @@ export function fromBase64(text: string): Uint8Array {
   return bytes;
 }
 
-/** Lowercase hexadecimal, two digits per byte. */
+/**
+ * Lowercase hexadecimal, two digits per byte.
+ * @since 0.1
+ */
 export function toHex(bytes: Uint8Array): string {
   const parts: string[] = [];
   for (const byte of bytes) parts.push(byte.toString(16).padStart(2, "0"));
   return parts.join("");
 }
 
-/** Decodes hexadecimal (either case). Throws TypeError on an odd length or a non-hex digit. */
+/**
+ * Decodes hexadecimal (either case). Throws TypeError on an odd length or a non-hex digit.
+ * @since 0.1
+ */
 export function fromHex(text: string): Uint8Array {
   if (text.length % 2 !== 0 || !/^[0-9a-fA-F]*$/u.test(text)) throw new TypeError("hex text needs pairs of hex digits");
   const bytes = new Uint8Array(text.length / 2);

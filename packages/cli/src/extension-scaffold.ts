@@ -413,7 +413,8 @@ export async function createExtension(root: string, id: string, options: {
   const studio: ExtensionStudio | undefined = side === "game" ? undefined : {
     entry: typescript ? "dist/studio.js" : "studio.js", requiredStudioVersion: ">=0.1.0", permissions: ["project.read"],
     contributes: {inspectors: [{assetType: "text", displayName: `${id} preview`}]}};
-  const gameSide = {language: typescript ? "typescript" as const : "javascript" as const, entry,
+  const gameSide = {apiVersion: ENGINE_VERSION.split(".").slice(0, 2).join("."),
+    language: typescript ? "typescript" as const : "javascript" as const, entry,
     capabilities: actions.length > 0 ? ["runtime" as const, "ui" as const] : ["runtime" as const],
     safety: {...safety}, commands, actions};
   const manifest: ExtensionManifest = {

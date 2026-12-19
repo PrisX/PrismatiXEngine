@@ -1,6 +1,7 @@
 #include "Engine/Script/JavaScriptHostInternal.h"
 #include "Engine/Script/ScriptNet.h"
 #include "Engine/Text/GlyphEffects.h"
+#include <algorithm>
 
 // Extension manifests and indexes, the commands, Actions and state providers
 // they register, and their native libraries.
@@ -584,6 +585,17 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
                 "extension requires engine '" + requiredEngineVersion +
                 "' but this Player is " +
                 std::string(::px::sdk::kEngineVersion));
+        // apiVersion: the release line of the API it was written for
+        // ("0.1"); a newer line than this Player's is refused.
+        if (const auto api = json.find("apiVersion"); api != json.end()) {
+            const auto parsed = api->is_string() && std::ranges::count(api->get<std::string>(), '.') == 1
+                                    ? semver::Parse(api->get<std::string>() + ".0")
+                                    : std::nullopt;
+            if (!parsed) throw std::invalid_argument("apiVersion must be a release line such as \"0.1\"");
+            if (*parsed > semver::Version{::px::sdk::kEngineVersionMajor, ::px::sdk::kEngineVersionMinor, 0})
+                throw std::invalid_argument("extension is written for API " + api->get<std::string>() +
+                                            " but this Player is " + std::string(::px::sdk::kEngineVersion));
+        }
         stagedExtensionId = id;
         m_impl->extensionId = id;
 

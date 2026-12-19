@@ -446,3 +446,50 @@ test("validate warns when code uses a host capability the manifest does not decl
       validated.stderr);
   } finally { await rm(root, {recursive: true, force: true}); }
 });
+
+test("validate warns once per member when code uses an experimental part of the runtime API", async () => {
+  const root = await project();
+  try {
+    await createExtension(root, "fx-kit", {commands: ["greet"]});
+    const manifestPath = join(root, "Content/Extensions/fx-kit/fx-kit.pxextension");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {apiVersion?: string};
+    assert.equal(manifest.apiVersion, "0.1", "extension create writes the API line");
+    await write(join(root, "Content/Extensions/fx-kit/main.ts"), [
+      "import {createPrismatiXContext, defineCommand} from \"@prisx/prismatix-runtime\";",
+      "import {createPrismatiXRaw} from \"@prisx/prismatix-runtime/raw\";",
+      "const ctx = createPrismatiXContext();",
+      "defineCommand(\"fxKit.greet\", () => {",
+      "  ctx.session.filterLines((line) => line.text);",
+      "  ctx.session.filterLines((line) => line.text.trim());",
+      "  ctx.ui.setData(\"ext.fx.ready\", true);",
+      "  void createPrismatiXRaw;",
+      "});",
+      ""].join("\n"));
+    const validated = run(["validate", root]);
+    const findings = records(validated.stderr).filter((item) => item.code === "PXCLIEXT2005")
+      .map((item) => String(item.message).split(" is experimental")[0]);
+    // line.text: a member of LineFilterInput, which is experimental too.
+    assert.deepEqual(findings.sort(), ["createPrismatiXRaw", "ctx.session.filterLines", "line.text"], validated.stderr);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
+test("every export of @prisx/prismatix-runtime says @since which API line it is in", async () => {
+  const {ts} = await import("../src/typescript.js");
+  const folder = dirname(fileURLToPath(import.meta.resolve("@prisx/prismatix-runtime")));
+  const missing: string[] = [];
+  for (const name of ["index", "raw", "native", "text"]) {
+    const file = join(folder, `${name}.d.ts`);
+    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+    for (const statement of source.statements) {
+      if ((ts.getCombinedModifierFlags(statement as never) & ts.ModifierFlags.Export) === 0) continue;
+      const declared = ts.isVariableStatement(statement) ? statement.declarationList.declarations[0]?.name.getText(source)
+        : (statement as {name?: {getText(source: unknown): string}}).name?.getText(source);
+      if (declared === undefined) continue;
+      if (!ts.getJSDocTags(statement).some((tag) => tag.tagName.text === "since") &&
+          !(ts.isVariableStatement(statement) && ts.getJSDocTags(statement.declarationList.declarations[0]!)
+            .some((tag) => tag.tagName.text === "since")))
+        missing.push(`${name}: ${declared}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});

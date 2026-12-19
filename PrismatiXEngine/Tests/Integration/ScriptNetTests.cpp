@@ -184,7 +184,10 @@ int main() {
         return text;
     };
     WriteExtension(extensions, "scores", R"(["runtime","net"])",
-                   R"(,"net":{"origins":["https://api.example.com"]})", scriptFor("scores"));
+                   R"(,"apiVersion":"0.1","net":{"origins":["https://api.example.com"]})", scriptFor("scores"));
+    // apiVersion: a later release line than this Player's, or not a line, is refused.
+    WriteExtension(extensions, "future", R"(["runtime"])", R"(,"apiVersion":"0.99")", scriptFor("future"));
+    WriteExtension(extensions, "badapi", R"(["runtime"])", R"(,"apiVersion":"0.1.0")", scriptFor("badapi"));
     WriteExtension(extensions, "nonet", R"(["runtime"])", "", scriptFor("nonet"));
     WriteExtension(extensions, "halfnet", R"(["runtime","net"])", "", scriptFor("halfnet"));
     px::io::VFS vfs;
@@ -206,6 +209,9 @@ int main() {
                      "net without net.origins does not load", "");
         suite.Require(host.LoadExtensionManifest("Content/Extensions/scores.pxextension"), "scores loads");
         suite.Require(host.LoadExtensionManifest("Content/Extensions/nonet.pxextension"), "nonet loads");
+        suite.Expect(!host.LoadExtensionManifest("Content/Extensions/future.pxextension") &&
+                         !host.LoadExtensionManifest("Content/Extensions/badapi.pxextension"),
+                     "an API line newer than the Player's, or not a line, does not load", "");
     });
 
     suite.Run("a declared origin is asked once, and a restored checkpoint resumes with the answer", [&] {

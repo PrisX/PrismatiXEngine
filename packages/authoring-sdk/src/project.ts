@@ -942,6 +942,14 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
           path, "/requiredEngineVersion", extension.requiredEngineVersion,
           extension.requiredEngineVersion));
       else extensions.push(extension);
+      // apiVersion: the API line it is written for; a later line than this engine's cannot run.
+      const engineLine = parseVersion(ENGINE_VERSION);
+      const apiLine = parseVersion(`${extension.apiVersion ?? ""}.0`);
+      if (extension.apiVersion !== undefined && engineLine !== undefined && apiLine !== undefined &&
+          compareVersion(apiLine, [engineLine[0], engineLine[1], 0]) > 0)
+        diagnostics.push(locatedIssue("PXBUILD1015",
+          `Extension is written for API ${extension.apiVersion}; this engine is ${ENGINE_VERSION}`,
+          path, "/apiVersion", extension.apiVersion, extension.apiVersion));
       if (extensionUsesTypeScript(extension)) {
         const build = input.extensionBuilds?.[path];
         if (build === undefined)

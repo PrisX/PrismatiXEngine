@@ -259,6 +259,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1011: "Write the extension's version as three numbers: 1.0.0",
   PXBUILD1012: "Write requiredEngineVersion as a range such as ^0.1.0",
   PXBUILD1013: "Update the extension, or remove it from the project",
+  PXBUILD1015: "Update the engine, or use a version of the extension written for this API line",
   PXBUILD1014: "Create the component file, or fix its path in uiComponents",
   PXBUILD1017: "Make the component's id match its entry in uiComponents",
   PXBUILD1018: "Give each UI component its own id",

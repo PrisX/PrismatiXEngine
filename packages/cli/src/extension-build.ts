@@ -389,6 +389,49 @@ function capabilityFindings(program: TS.Program, root: string, files: readonly T
   return findings;
 }
 
+/**
+ * Uses of the runtime API's experimental members (documented `@experimental`,
+ * themselves or their interface, and all of `@prisx/prismatix-runtime/raw`):
+ * they may change in any release line. One warning per member and file.
+ */
+function stabilityFindings(program: TS.Program, root: string, files: readonly TS.SourceFile[]): AuthoringDiagnostic[] {
+  const checker = program.getTypeChecker();
+  const runtimeFolder = resolve(dirname(runtime().declarations));
+  const rawDeclarations = resolve(runtime().modules.get("@prisx/prismatix-runtime/raw")?.declarations ?? "");
+  const experimental = (declaration: TS.Node): boolean => {
+    for (let node: TS.Node | undefined = declaration; node !== undefined && !ts.isSourceFile(node); node = node.parent)
+      if (ts.getJSDocTags(node).some((tag) => tag.tagName.text === "experimental")) return true;
+    return false;
+  };
+  const findings: AuthoringDiagnostic[] = [];
+  for (const source of files) {
+    const path = within(root, resolve(source.fileName)) ?? source.fileName;
+    const seen = new Set<TS.Symbol>();
+    const visit = (node: TS.Node): void => {
+      const name = ts.isPropertyAccessExpression(node) ? node.name
+        : ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node.parent) ? node : undefined;
+      if (name !== undefined) {
+        let symbol = checker.getSymbolAtLocation(name);
+        if (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0) symbol = checker.getAliasedSymbol(symbol);
+        const declaration = symbol?.declarations?.[0];
+        const file = declaration === undefined ? undefined : resolve(declaration.getSourceFile().fileName);
+        if (declaration !== undefined && file !== undefined && dirname(file) === runtimeFolder &&
+            (file === rawDeclarations || experimental(declaration)) && !seen.has(symbol!)) {
+          seen.add(symbol!);
+          const what = ts.isPropertyAccessExpression(node) ? node.getText(source) : name.text;
+          findings.push({severity: "warning", code: "PXCLIEXT2005",
+            message: `${what} is experimental: it may change in any release line`, path,
+            span: span(source.text, path, name.getStart(source), name.getWidth(source)),
+            hint: "See Stability in docs/extensions.md; the CHANGELOG says how to move when it changes."} as AuthoringDiagnostic);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return findings;
+}
+
 function typeCheck(root: string, entryPath: string, declarationsPath: string,
   declarations: string, capabilities: ReadonlySet<string>, manifestName: string): AuthoringDiagnostic[] {
   const options: TS.CompilerOptions = {
@@ -443,7 +486,8 @@ function typeCheck(root: string, entryPath: string, declarationsPath: string,
       details: `TS${value.code}: ${message}`} as AuthoringDiagnostic);
   }
   diagnostics.push(...sandboxFindings(program, root, authored),
-    ...capabilityFindings(program, root, authored, capabilities, manifestName));
+    ...capabilityFindings(program, root, authored, capabilities, manifestName),
+    ...stabilityFindings(program, root, authored));
   return diagnostics;
 }
 
