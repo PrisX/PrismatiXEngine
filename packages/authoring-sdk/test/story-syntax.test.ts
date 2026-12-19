@@ -232,6 +232,9 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     /[^\S\n](?:\n|$)/u.test(source) || source.startsWith("﻿") ||
     // Input-method slips are warned (PXSTORY1294): full-width brackets and dashes.
     /^\s*［|^\s*[－‐‑‒–—―−][\s　]/mu.test(source) ||
+    // `-- text` is the escape for text that starts with `- `, on a first or
+    // a continued line, shown with one hyphen fewer (isStoryOptionEscape).
+    /^\s*--/mu.test(source) ||
     // Words after an option's label are an error, not ignored.
     /^\s*-[^\n]*->[ \t]*[^\s=]+[ \t]+(?!if\b|scene=)\S/mu.test(source);
   // Labels became names in any language after the freeze (PXSTORY1010 now
