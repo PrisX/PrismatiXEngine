@@ -1,6 +1,10 @@
 // Story variables as screen data (Engine/UI/StoryVariableData.h): every
 // declared variable is bindable by path on any screen, and
-// player.variableNotices shows a notice when the Story changes one.
+// player.variableNotices shows a notice when the Story changes one; controls
+// bound to a variable follow every change, a load and a rollback.
+#include "Engine/Platform/Input.h"
+#include "Engine/SDK/UiJson.h"
+#include "Engine/UI/BuiltinUiPackage.h"
 #include "Engine/UI/GalgameUI.h"
 #include "Engine/UI/StoryVariableData.h"
 #include "Engine/UI/Widgets.h"
@@ -10,7 +14,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -26,6 +32,53 @@ std::string Text(px::ui::GalgameUI& ui, const std::string& path) {
     const auto value = ui.ReadUiData(path);
     const auto* text = value ? value.Value().TryGet<std::string>() : nullptr;
     return text ? *text : std::string("<missing>");
+}
+
+px::ui::Control* Named(px::ui::Control* root, const std::string_view name) {
+    if (!root) return nullptr;
+    if (root->Name() == name) return root;
+    for (const auto& child : root->Children())
+        if (auto* control = dynamic_cast<px::ui::Control*>(child.get()))
+            if (auto* found = Named(control, name)) return found;
+    return nullptr;
+}
+
+// A screen binding one number and one flag every way a screen can: the
+// value, its text, a meter, a formatted number, a template and a condition.
+std::string BoundScreen() {
+    px::sdk::UiDocument document;
+    for (auto& entry : px::ui::CreateBuiltinUiPackage())
+        if (entry.route == "title") document = std::move(entry.document);
+    const auto root = *std::ranges::find_if(document.nodes, [&](const auto& node) { return node.id == document.rootId; });
+    const auto label = *std::ranges::find_if(document.nodes, [](const auto& node) {
+        return node.kind == px::sdk::UiNodeKind::Label && node.runtimeType == "Label";
+    });
+    document.nodes = {root};
+    int serial = 0;
+    const auto add = [&](std::string name, std::string property, px::sdk::UiPropertyBinding binding) -> px::sdk::UiNode& {
+        auto node = label;
+        node.id = "51000000-0000-4000-8000-00000000000" + std::to_string(++serial);
+        node.parentId = document.rootId;
+        node.order = static_cast<std::uint32_t>(serial);
+        node.name = std::move(name);
+        node.text.clear();
+        node.bindings.clear();
+        node.bindings.emplace(std::move(property), std::move(binding));
+        return document.nodes.emplace_back(std::move(node));
+    };
+    add("Value", "text", {.path = "vars.學力.text"});
+    add("Formatted", "text", {.path = "vars.學力", .format = px::sdk::UiNumberFormat{.decimals = 1, .suffix = " pt"}});
+    add("Template", "text", {.templateText = "學力 {學力:.0} ({vars.學力.percent:.0%})"});
+    add("Met", "visible", {.path = "vars.met"});
+    auto& meter = add("Meter", "value", {.path = "vars.學力"});
+    meter.runtimeType = "ProgressBar";
+    meter.kind = px::sdk::UiNodeKind::Control;
+    meter.runtimeProperties.clear();
+    auto& share = add("Share", "value", {.path = "vars.學力.percent"});
+    share.runtimeType = "ProgressBar";
+    share.kind = px::sdk::UiNodeKind::Control;
+    share.runtimeProperties.clear();
+    return px::sdk::WriteUiSceneJson(document).value_or("");
 }
 
 }  // namespace
@@ -67,6 +120,58 @@ int main() {
         data.Publish(ui, variables, &store, "en", false, false);
         suite.Expect(Text(ui, "vars.gold.text") == "12" && Text(ui, "vars.bag.text") == "key, map",
                      "a change reaches the screen", Text(ui, "vars.bag.text"));
+    });
+
+    suite.Run("controls bound to a variable follow a change, a load and a rollback", [&] {
+        auto study = Declared("學力", px::Variant(std::int64_t{3}));
+        study.minimum = 0.0;
+        study.maximum = 10.0;
+        const std::vector<px::vn::CatalogVariable> declared{study, Declared("met", px::Variant(false))};
+        px::ui::GalgameUI ui;
+        px::ui::StoryVariableData data;
+        px::vn::VariableStore store;
+        data.Publish(ui, declared, &store, "en", true, true);
+        const std::string screen = BoundScreen();
+        suite.Require(!screen.empty() && ui.RegisterRouteTemplate("bound", screen, "bound.pxui").IsOk() &&
+                          ui.ShowRoute("bound").IsOk(),
+                      "a screen bound to the variables shows", "");
+        px::Input input;
+        const auto read = [&] {
+            (void)ui.Update(input, 1280, 720);
+            const auto text = [&](const char* name) {
+                const auto* label = dynamic_cast<px::ui::Label*>(Named(ui.Root(), name));
+                return label ? label->Text() : std::string("<missing>");
+            };
+            const auto bar = [&](const char* name) {
+                const auto* meter = dynamic_cast<px::ui::ProgressBar*>(Named(ui.Root(), name));
+                return meter ? meter->Value() : -1.0;
+            };
+            const auto* met = Named(ui.Root(), "Met");
+            return text("Value") + "|" + text("Formatted") + "|" + text("Template") + "|" +
+                   std::to_string(static_cast<int>(bar("Meter"))) + "|" +
+                   std::to_string(static_cast<int>(bar("Share") * 100.0 + 0.5)) + "|" +
+                   (met && met->GetVisibility() == px::ui::Visibility::Visible ? "met" : "not met");
+        };
+        suite.Expect(read() == "3|3.0 pt|學力 3 (30%)|3|30|not met", "the first values", read());
+        // The Story changes them mid-run: every control follows, not only .text.
+        store.SetValue("學力", px::Variant(std::int64_t{8}));
+        store.SetValue("met", px::Variant(true));
+        data.Publish(ui, declared, &store, "en", false, false);
+        suite.Expect(read() == "8|8.0 pt|學力 8 (80%)|8|80|met", "a change reaches every bound control", read());
+        px::vn::VariableStore at8;  // what a rollback point holds
+        at8.SetValue("學力", px::Variant(std::int64_t{8}));
+        at8.SetValue("met", px::Variant(true));
+        store.SetValue("學力", px::Variant(std::int64_t{9}));
+        data.Publish(ui, declared, &store, "en", false, false);
+        suite.Expect(read() == "9|9.0 pt|學力 9 (90%)|9|90|met", "and the next one", read());
+        // A load brings other values (published quietly).
+        px::vn::VariableStore loaded;
+        loaded.SetValue("學力", px::Variant(std::int64_t{1}));
+        data.Publish(ui, declared, &loaded, "en", false, true);
+        suite.Expect(read() == "1|1.0 pt|學力 1 (10%)|1|10|not met", "a load", read());
+        // A rollback returns to earlier ones.
+        data.Publish(ui, declared, &at8, "en", false, true);
+        suite.Expect(read() == "8|8.0 pt|學力 8 (80%)|8|80|met", "a rollback", read());
     });
 
     suite.Run("player.variableNotices shows a notice for a change the Story made", [&] {

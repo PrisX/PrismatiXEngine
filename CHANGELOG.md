@@ -205,7 +205,11 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   checks `vars.` bindings. `player.variableNotices` shows a HUD notice when
   the Story changes a variable (text per language, `{value}`, `{old}`,
   `{change}`, `when` change/increase/decrease), never after a load or
-  rollback. The SDK exports `storyVariableUiPaths` for editors.
+  rollback. The SDK exports `storyVariableUiPaths` for editors. A
+  variable's value (`vars.<name>`) follows every change, load and rollback
+  while a screen also binds its `.text` or `.percent`; it used to keep its
+  first value there, so meters, `format`, `{name:spec}` templates and
+  conditions on it stood still (`PrismatiX.Unit.UI.StoryVariableData`).
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.

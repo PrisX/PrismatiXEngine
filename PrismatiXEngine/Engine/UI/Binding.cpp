@@ -145,6 +145,9 @@ Status ObservableViewModel::Write(std::string_view path, const Variant& value) {
         const auto rootSegments = ParseIndexedPropertyPath(path);
         for (const auto& subscription : m_subscriptions) {
             if (!IsDescendantPath(subscription.path, path)) continue;
+            // A path defined on its own under this one (vars.gold.text under
+            // vars.gold) keeps its own value whatever this one becomes.
+            if (const auto own = ResolvePath(subscription.path); own && own->rootPath != resolved->rootPath) continue;
             const auto segments = ParseIndexedPropertyPath(subscription.path);
             const auto* replacement = rootSegments && segments
                 ? NestedValue(&value, *segments, rootSegments->size()) : nullptr;
