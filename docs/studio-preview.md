@@ -191,16 +191,32 @@ Simplified Chinese, Japanese), with the project's pictures:
  "settings": {"master": 100, "bgm": 80, "se": 90, "voice": 100, "textSpeed": 30, "textScale": 1,
               "skipReadOnly": true, "fullscreen": false, "highContrast": false, "reducedMotion": false,
               "selfVoicing": false, "timedChoices": true, "language": "ja", "languages": ["ja", "en"]},
- "gallery": [{"title": "…", "image": "…", "locked": false}]}
+ "gallery": [{"title": "…", "image": "…", "locked": false}],
+ "variables": {"日期": "4月1日", "體力": 72, "背包": ["key", "potion"]},
+ "data": {"ext.tips.unread": 3}}
 ```
+
+**Values on screens.** A screen shows Story variables (`vars.<name>`,
+`.text`, `.percent`, `.items`, ...) and extension data (`ext.*`) as the game
+would, never a `{…}` placeholder: the Story's current values once the
+Preview has run it to a line (its backlog has one, for example after a seek
+or a patch of a running Story); before that the sample's `variables` (by the
+name the Story declares, a value of the same kind), and each declared
+default for the rest. Extension data the loaded extensions published shows
+as they set it; `data` (paths under `ext.`) fills the paths none has. The
+native Preview Host does the same for `applyUiScene`: an optional
+`sampleData` field (this format) and, in the `uiApplied` response,
+`sampleDiagnostics` for samples it could not use.
 
 `date` is shown as the Player shows a save (`04/03 21:14`; `subtitle`
 replaces it); volumes are percent. Pictures must be in the build. Without a
 Studio `gallery` the project's gallery is shown, its later half locked.
 Problems never stop the screen: `PXPREVIEW-SAMPLE-001` (not sample data,
 error), `-002` (a newer `version`: known fields read), `-003` (a field of
-the wrong type, named in `source.property`), `-004` (a picture not in the
-project); the built-in sample is shown there.
+the wrong type, named in `source.property`; also a variable's sample of
+another kind and a `data` path outside `ext.`), `-004` (a picture not in the
+project), `-005` (a sample for a variable the game does not declare); the
+built-in sample, or the declared default, is shown there.
 
 <a id="hud-states"></a>**HUD states.** Each is the HUD with the sample line, as the
 Player shows it in that state:

@@ -24,6 +24,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -36,6 +37,7 @@ class VariableStore;
 namespace px::ui {
 
 class GalgameUI;
+class ObservableViewModel;
 
 class StoryVariableData {
 public:
@@ -51,8 +53,17 @@ public:
     // a store (no game running yet) every variable has its default.
     void Publish(GalgameUI& ui, const std::vector<vn::CatalogVariable>& variables,
                  const vn::VariableStore* store, const std::string& locale, bool define, bool quiet);
+    // The same paths in a view model of their own (the native Preview Host's
+    // one-screen preview); no notices.
+    void Publish(ObservableViewModel& model, const std::vector<vn::CatalogVariable>& variables,
+                 const vn::VariableStore* store, const std::string& locale, bool define);
 
 private:
+    using Put = std::function<void(const std::string& path, const Variant& value)>;
+    void PublishTo(const Put& put, const std::function<void(const std::string& text)>& notify,
+                   const std::vector<vn::CatalogVariable>& variables, const vn::VariableStore* store,
+                   const std::string& locale, bool define, bool quiet);
+
     struct Notice {
         std::unordered_map<std::string, std::string> text;  // locale ("" = any) -> text
         enum class When { Change, Increase, Decrease } when = When::Change;

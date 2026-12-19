@@ -2,6 +2,8 @@
 // they run.
 #include "Applications/PreviewWasm/WasmPreview.h"
 
+#include "Engine/VN/Runtime/Backlog.h"
+
 namespace px::preview_wasm {
 
 px::Status WasmPreview::EnsurePreviewRoute(const std::string_view route) {
@@ -17,6 +19,13 @@ px::Status WasmPreview::EnsurePreviewRoute(const std::string_view route) {
         });
     if (registered) m_registeredRoutes.insert(id);
     return registered;
+}
+
+void WasmPreview::PublishStoryData(const std::vector<px::vn::CatalogVariable>& variables, const bool define) {
+    const bool sample = m_sample.has_value() && m_session->Backlog().Size() == 0;
+    m_variableData.Publish(m_hud, variables, sample ? &m_sampleVariables : &m_session->Variables(),
+                           m_session->Variables().TextLocale(), define, m_sample.has_value());
+    if (m_sample) px::preview::PublishSampleExtensionData(*m_sample, m_hud, m_sampleExtensionData);
 }
 
 px::Status WasmPreview::PresentSampleScreen(const std::string& screen) {

@@ -53,6 +53,7 @@
 #include "Engine/UI/UIContext.h"
 #include "Engine/UI/Widgets.h"
 #include "Engine/VN/GameCatalog.h"
+#include "Engine/VN/Runtime/VariableStore.h"
 #include "Engine/Platform/ProcessWatch.h"
 
 namespace px::preview_host {
@@ -266,6 +267,10 @@ private:
     std::unordered_map<int, std::uint64_t> m_previewSaves;
     std::optional<std::uint64_t> m_pendingPreviewSave;
     px::ui::ObservableViewModel m_uiPreviewViewModel;
+    // Story variables in the one-screen preview's view model, and the
+    // sample's values shown before the Story has run to a line.
+    px::ui::StoryVariableData m_uiPreviewVariableData;
+    px::vn::VariableStore m_uiSampleVariables;
     px::ui::UIContext m_uiPreview;
     // After m_session and m_uiPreview: stopped before the session it runs on
     // and the Action dispatcher its provider is registered with.

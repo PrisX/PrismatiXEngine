@@ -250,6 +250,8 @@ public:
      * (the Previews), so screens with page tabs bind.
      */
     Status PublishSavePages(int pages, int current);
+    /** Paths the host (and extensions, through it) defined with DefineUiData. */
+    [[nodiscard]] const std::vector<std::string>& HostDataPaths() const { return m_hostData; }
     /** True when `path` names defined UI data (quietly, unlike ReadUiData). */
     [[nodiscard]] bool HasUiData(std::string_view path) const {
         return m_viewModel.Describe(path).has_value();

@@ -1574,6 +1574,14 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/PreviewHostSavePages.cmake)
     set_tests_properties(PrismatiX.SDK.PreviewHostSavePages
                          PROPERTIES LABELS "sdk;contract;preview")
+    add_test(NAME PrismatiX.SDK.PreviewHostScreenValues
+        COMMAND ${CMAKE_COMMAND}
+            -DPREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>
+            -DFIXTURE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/Tests/Fixtures/PreviewHostScript
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/PreviewHostScreenValues
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/PreviewHostScreenValues.cmake)
+    set_tests_properties(PrismatiX.SDK.PreviewHostScreenValues
+                         PROPERTIES LABELS "sdk;contract;preview")
     add_test(NAME PrismatiX.SDK.PreviewHostStorySeek
         COMMAND ${CMAKE_COMMAND}
             -DPREVIEW_HOST=$<TARGET_FILE:PrismatiXPreviewHost>

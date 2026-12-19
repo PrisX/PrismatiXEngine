@@ -3,6 +3,7 @@
 #include "Applications/PreviewWasm/WasmPreview.h"
 #include "Engine/UI/Binding.h"
 #include "Engine/Text/LanguageTag.h"
+#include "Engine/VN/Runtime/Backlog.h"
 #include "Engine/VN/Runtime/DirectionSettings.h"
 
 #if defined(__EMSCRIPTEN__)
@@ -357,8 +358,7 @@ int WasmPreview::Tick(const double) {
     }
     m_choices = px::preview::CurrentChoices(*m_session);
     // Story variables as screen data, as in the Player (vars.<name>, ...).
-    m_variableData.Publish(m_hud, m_catalog.Variables(), &m_session->Variables(),
-                           m_session->Variables().TextLocale(), false, false);
+    PublishStoryData(m_catalog.Variables(), false);
     if (!m_uiPreviewActive &&
         m_hud.CurrentScreen() == px::ui::GalgameUI::Screen::HUD)
         (void)m_hud.RefreshHUD(CurrentDialogueView());

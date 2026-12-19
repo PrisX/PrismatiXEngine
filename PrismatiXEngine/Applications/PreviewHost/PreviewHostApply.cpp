@@ -1,6 +1,11 @@
 // PreviewHost: applying a story or a UI scene and activating UI controls.
 #include "Applications/PreviewHost/PreviewHost.h"
 
+#include "Engine/Preview/UiSampleData.h"
+#include "Engine/UI/TextTemplate.h"
+#include "Engine/VN/Runtime/Backlog.h"
+#include "Engine/VN/Runtime/VariableStore.h"
+
 namespace px::preview_host {
 
 void PreviewHost::Apply(const Json& request, const bool incremental) {
@@ -329,6 +334,40 @@ void PreviewHost::ApplyUiScene(const Json& request) {
     else if (!m_activeUiSceneId.empty()) {
         updatePlan.reason = "activeSceneChanged";
     }
+    // Story variables and extension data as the screen shows them in the
+    // game: the Story's current values once the Preview has run it to a
+    // line, before that the request's sampleData (PrismatiXUiSampleData:
+    // variables, data), else each variable's declared default; extension
+    // data the running extensions published, else the sample's.
+    Json sampleProblems = Json::array();
+    {
+        std::optional<px::preview::UiSampleData> sample;
+        const std::string locale = m_session ? m_session->Variables().TextLocale() : std::string{};
+        if (const auto found = request.find("sampleData"); found != request.end() && !found->is_null()) {
+            px::preview::UiSampleContext context;
+            context.locale = locale.empty() ? std::string("en") : locale;
+            sample = px::preview::ReadUiSampleData(found->dump(), context);
+        }
+        std::vector<px::diag::Diagnostic> problems;
+        if (sample) problems = sample->diagnostics;
+        const bool storyRan = m_session && m_session->Backlog().Size() > 0;
+        if (!storyRan && sample)
+            px::preview::FillSampleVariables(*sample, m_gameCatalog.Variables(), m_uiSampleVariables, &problems);
+        const px::vn::VariableStore* store = storyRan ? &m_session->Variables()
+                                             : sample ? &m_uiSampleVariables
+                                                      : nullptr;
+        m_uiPreviewVariableData.Publish(m_uiPreviewViewModel, m_gameCatalog.Variables(), store, locale, true);
+        const px::Variant uiLocale(locale.empty() ? std::string("en") : locale);
+        if (m_uiPreviewViewModel.Describe(px::ui::kUiLocalePath))
+            (void)m_uiPreviewViewModel.Write(px::ui::kUiLocalePath, uiLocale);
+        else
+            (void)m_uiPreviewViewModel.Define(std::string(px::ui::kUiLocalePath), uiLocale.Clone(), true);
+        px::preview::CopyExtensionData(m_hud, m_uiPreviewViewModel, sample ? &*sample : nullptr);
+        for (const auto& problem : problems)
+            sampleProblems.push_back(UiDiagnostic(px::diag::ToString(problem.severity), problem.code,
+                                                  problem.category, problem.message, problem.quickFix, *sceneId,
+                                                  *uiPath, {}, problem.source.property));
+    }
     px::ui::UiApplication application(m_uiPreview);
     auto applied = updatePlan.patch ? application.PatchDocumentProperties(parsed.document, applicationOptions())
                                     : application.ApplyDocument(parsed.document, applicationOptions());
@@ -386,6 +425,9 @@ void PreviewHost::ApplyUiScene(const Json& request) {
     response["changedNodeCount"] = updatePlan.changedNodeCount;
     response["reloadReason"] = updatePlan.patch ? "" : updatePlan.reason;
     response["patchFallback"] = patchFallback;
+    // Sample data that could not be used (PXPREVIEW-SAMPLE-*): the screen
+    // shows the rest.
+    response["sampleDiagnostics"] = std::move(sampleProblems);
     Write(response);
     m_events->Push("state", Json{{"scope", "uiPreview"},
                                  {"state", updatePlan.patch ? "patched" : "reloaded"},

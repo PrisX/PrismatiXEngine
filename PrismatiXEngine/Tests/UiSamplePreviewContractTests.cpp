@@ -7,7 +7,15 @@
 #include "Engine/Preview/PreviewCompatibility.h"
 #include "Engine/Preview/UiSampleData.h"
 #include "Engine/SDK/UiJson.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/UI/StoryVariableData.h"
 #include "Engine/UI/Widgets.h"
+#include "Engine/VN/GameCatalog.h"
+#include "Engine/VN/Runtime/VariableStore.h"
+
+#include <cmath>
+#include <unordered_map>
+#include <vector>
 
 #include <filesystem>
 #include <fstream>
@@ -418,7 +426,78 @@ void MistypedConditionKeepsRunning() {
     Check(ui.ShowRoute("notes").IsOk(), "a mistyped condition outside an item template does not stop the screen");
 }
 
+// A screen previewed before the Story has run shows the sample's Story
+// variables (over the declared defaults) and extension data where no
+// extension published it; an extension's own value wins.
+void SampleVariablesAndExtensionData() {
+    using namespace px::preview;
+    const auto data = ReadUiSampleData(R"({"version":1,"variables":{"日期":"4月1日","hp":72.6,"背包":["key"],
+        "ghost":1,"name":3},"data":{"ext.tips.unread":3,"ext.tips.title":"TIPS","vars.hp":1,"ext.bad":null}})",
+                                       Context("zh-TW"));
+    Check(data.variables.size() == 5 && data.data.size() == 2, "variables and ext. data are read");
+    Check(HasCode(data, "PXPREVIEW-SAMPLE-003"), "a data path outside ext. and an empty value are reported");
+    std::vector<px::vn::CatalogVariable> declared(4);
+    declared[0].name = "日期"; declared[0].typedDefault = px::Variant(std::string("1月1日"));
+    declared[1].name = "hp"; declared[1].typedDefault = px::Variant(std::int64_t{100});
+    declared[1].minimum = 0.0; declared[1].maximum = 100.0;
+    declared[2].name = "背包"; declared[2].typedDefault = px::Variant(px::VariantArray{});
+    declared[3].name = "name"; declared[3].typedDefault = px::Variant(std::string("Aoi"));
+    px::vn::VariableStore store;
+    std::vector<px::diag::Diagnostic> problems;
+    FillSampleVariables(data, declared, store, &problems);
+    const auto has = [&problems](const std::string& code, const std::string& property) {
+        for (const auto& problem : problems)
+            if (problem.code == code && problem.source.property == property) return true;
+        return false;
+    };
+    Check(has("PXPREVIEW-SAMPLE-005", "variables.ghost"), "a variable the game does not declare is named");
+    Check(has("PXPREVIEW-SAMPLE-003", "variables.name"), "a number for a text variable is named");
+    const auto* hp = store.GetValue("hp");
+    Check(hp && hp->TryGet<std::int64_t>() && *hp->TryGet<std::int64_t>() == 73,
+          "a whole-number variable takes the sample rounded");
+    px::ui::GalgameUI ui;
+    px::ui::StoryVariableData published;
+    published.Publish(ui, declared, &store, "zh-TW", true, true);
+    const auto text = [&ui](const char* path) {
+        const auto value = ui.ReadUiData(path);
+        const auto* string = value ? value.Value().TryGet<std::string>() : nullptr;
+        return string ? *string : std::string("<none>");
+    };
+    const auto number = [&ui](const char* path) {
+        const auto value = ui.ReadUiData(path);
+        const auto* real = value ? value.Value().TryGet<double>() : nullptr;
+        return real ? *real : -1.0;
+    };
+    Check(text("vars.日期.text") == "4月1日" && number("vars.hp") == 73.0 &&
+              std::abs(number("vars.hp.percent") - 0.73) < 1e-9 && text("vars.name.text") == "Aoi",
+          "the screen shows the sample's values, a declared default for the rest");
+    // An extension already published ext.tips.title: its value stays.
+    Check(ui.DefineUiData("ext.tips.title", px::Variant(std::string("Glossary"))).IsOk(), "an extension's data");
+    std::unordered_map<std::string, px::Variant> owned;
+    PublishSampleExtensionData(data, ui, owned);
+    const auto unread = ui.ReadUiData("ext.tips.unread");
+    Check(unread && unread.Value().TryGet<std::int64_t>() && *unread.Value().TryGet<std::int64_t>() == 3 &&
+              text("ext.tips.title") == "Glossary" && owned.size() == 1,
+          "sample extension data fills only what no extension published");
+    Check(ui.UpdateUiData("ext.tips.unread", px::Variant(std::int64_t{9})).IsOk(), "the extension writes it later");
+    PublishSampleExtensionData(data, ui, owned);
+    const auto written = ui.ReadUiData("ext.tips.unread");
+    Check(written && *written.Value().TryGet<std::int64_t>() == 9 && owned.empty(),
+          "a path an extension wrote since is left to it");
+    // The native one-screen preview's own view model gets the same.
+    px::ui::ObservableViewModel model;
+    px::ui::StoryVariableData own;
+    own.Publish(model, declared, &store, "zh-TW", true);
+    CopyExtensionData(ui, model, &data);
+    const auto read = [&model](const char* path) { return model.Read(path); };
+    Check(read("vars.日期.text") && read("vars.hp.percent") && read("vars.背包.items"), "Story variables in a view model");
+    const auto copied = read("ext.tips.title");
+    const auto* title = copied ? copied.Value().TryGet<std::string>() : nullptr;
+    Check(title && *title == "Glossary" && read("ext.tips.unread"), "extension data, published or sampled, in a view model");
+}
+
 int main() {
+    SampleVariablesAndExtensionData();
     MistypedItemConditionKeepsRunning();
     MistypedConditionKeepsRunning();
     SlotFieldsAndPages();

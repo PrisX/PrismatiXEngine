@@ -22,6 +22,7 @@
 #include "Engine/UI/GalgameUI.h"
 #include "Engine/UI/StoryVariableData.h"
 #include "Engine/VN/GameCatalog.h"
+#include "Engine/VN/Runtime/VariableStore.h"
 
 #include <cstdint>
 #include <algorithm>
@@ -106,6 +107,10 @@ private:
     // nvl, the HUD states input, confirm, auto, skip and hidden, save, load,
     // backlog, gallery, settings, licenses or an authored route.
     px::Status PresentSampleScreen(const std::string& screen);
+    // Story variables (vars.<name>, ...) and the sample's extension data on
+    // the screens: in a one-screen preview the sample's values until the
+    // Story has run to a line, otherwise the Story's own.
+    void PublishStoryData(const std::vector<px::vn::CatalogVariable>& variables, bool define);
     // Project pictures the built-in samples may show (backgrounds, CGs).
     std::vector<std::string> ProjectPictures(const std::string& projectManifest,
                                              const px::vn::GameCatalog& catalog);
@@ -251,6 +256,9 @@ private:
     // A one-screen preview's screen and sample data (uiScreen).
     std::string m_uiScreen;
     std::optional<px::preview::UiSampleData> m_sample;
+    // The sample's Story variables, and the extension data paths it holds.
+    px::vn::VariableStore m_sampleVariables;
+    std::unordered_map<std::string, px::Variant> m_sampleExtensionData;
     // The project's player.confirmations (operation to dialog kind).
     px::preview::ConfirmKinds m_confirmKinds;
     // uiScreen hidden: the Stage is drawn without the HUD, as the Player

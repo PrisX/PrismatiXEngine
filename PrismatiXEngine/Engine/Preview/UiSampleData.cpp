@@ -1,6 +1,9 @@
 #include "Engine/Preview/UiSampleData.h"
 
 #include "Engine/Text/LanguageTag.h"
+#include "Engine/UI/Binding.h"
+#include "Engine/VN/GameCatalog.h"
+#include "Engine/VN/Runtime/VariableStore.h"
 
 #include <algorithm>
 #include <array>
@@ -8,6 +11,7 @@
 #include <cstdio>
 #include <nlohmann/json.hpp>
 #include <regex>
+#include <set>
 
 namespace px::preview {
 namespace {
@@ -372,7 +376,74 @@ public:
         m_data.galleryGiven = true;
     }
 
+    // Story variables by name, and extension data by its ext. path.
+    void Values(const Json& root) {
+        if (const auto variables = root.find("variables"); variables != root.end() && !variables->is_null()) {
+            if (!variables->is_object()) {
+                Warn("variables", "variables must map Story variable names to values.");
+            } else {
+                for (auto item = variables->begin(); item != variables->end(); ++item) {
+                    const std::string field = "variables." + item.key();
+                    auto value = JsonValue(item.value());
+                    if (!value || value->Type() == VariantType::Null) {
+                        Warn(field, field + " must be a number, text, true or false, a list or a table.");
+                        continue;
+                    }
+                    m_data.variables.emplace_back(item.key(), std::move(*value));
+                }
+            }
+        }
+        if (const auto data = root.find("data"); data != root.end() && !data->is_null()) {
+            if (!data->is_object()) {
+                Warn("data", "data must map extension data paths (ext.<extension>.<name>) to values.");
+                return;
+            }
+            for (auto item = data->begin(); item != data->end(); ++item) {
+                const std::string field = "data." + item.key();
+                if (!item.key().starts_with("ext.") || !ui::IsValidPropertyPath(item.key())) {
+                    Warn(field, "data takes extension data paths (ext.<extension>.<name>), not " + item.key() + ".");
+                    continue;
+                }
+                auto value = JsonValue(item.value());
+                if (!value || value->Type() == VariantType::Null) {
+                    Warn(field, field + " must be a number, text, true or false, a list or an object.");
+                    continue;
+                }
+                m_data.data.emplace_back(item.key(), std::move(*value));
+            }
+        }
+    }
+
 private:
+    static std::optional<Variant> JsonValue(const Json& value, const int depth = 0) {
+        if (depth > 32) return std::nullopt;
+        if (value.is_null()) return Variant{};
+        if (value.is_boolean()) return Variant(value.get<bool>());
+        if (value.is_number_integer()) return Variant(value.get<std::int64_t>());
+        if (value.is_number()) return std::isfinite(value.get<double>()) ? std::optional<Variant>(Variant(value.get<double>()))
+                                                                       : std::nullopt;
+        if (value.is_string()) return Variant(value.get<std::string>());
+        if (value.is_array()) {
+            VariantArray items;
+            for (const auto& item : value) {
+                auto converted = JsonValue(item, depth + 1);
+                if (!converted) return std::nullopt;
+                items.push_back(std::move(*converted));
+            }
+            return Variant(std::move(items));
+        }
+        if (value.is_object()) {
+            VariantObject fields;
+            for (auto item = value.begin(); item != value.end(); ++item) {
+                auto converted = JsonValue(item.value(), depth + 1);
+                if (!converted) return std::nullopt;
+                fields.emplace(item.key(), std::move(*converted));
+            }
+            return Variant(std::move(fields));
+        }
+        return std::nullopt;
+    }
+
     UiSampleData& m_data;
     const UiSampleContext& m_context;
 };
@@ -490,7 +561,77 @@ UiSampleData ReadUiSampleData(const std::string_view json, const UiSampleContext
     reader.Confirm(root);
     reader.Settings(root);
     reader.Gallery(root);
+    reader.Values(root);
     return data;
+}
+
+void FillSampleVariables(const UiSampleData& data, const std::vector<vn::CatalogVariable>& variables,
+                         vn::VariableStore& store, std::vector<diag::Diagnostic>* problems) {
+    store.Reset(false);
+    store.SetTextLocale(data.locale);
+    const auto numeric = [](const VariantType type) {
+        return type == VariantType::Integer || type == VariantType::Number;
+    };
+    for (const auto& [name, value] : data.variables) {
+        const std::string field = "variables." + name;
+        const auto declared = std::ranges::find(variables, name, &vn::CatalogVariable::name);
+        if (declared == variables.end()) {
+            if (problems)
+                problems->push_back(Problem(diag::Severity::Warning, "PXPREVIEW-SAMPLE-005",
+                                            "The game declares no Story variable named " + name, field,
+                                            "Declare it ([var " + name + "=...]) or remove the sample."));
+            continue;
+        }
+        const VariantType want = declared->typedDefault.Type();
+        const VariantType have = value.Type();
+        if (want != have && !(numeric(want) && numeric(have))) {
+            if (problems)
+                problems->push_back(Problem(diag::Severity::Warning, "PXPREVIEW-SAMPLE-003",
+                                            field + " is not the kind of value " + name + " holds", field,
+                                            "Give " + name + " a value like its declared one."));
+            continue;
+        }
+        // A whole-number variable keeps whole numbers, as the Story does.
+        if (want == VariantType::Integer && have == VariantType::Number)
+            store.SetValue(name, Variant(static_cast<std::int64_t>(std::llround(*value.TryGet<double>()))));
+        else
+            store.SetValue(name, value.Clone());
+    }
+}
+
+void PublishSampleExtensionData(const UiSampleData& data, ui::GalgameUI& ui,
+                                std::unordered_map<std::string, Variant>& owned) {
+    for (const auto& [path, value] : data.data) {
+        if (const auto held = owned.find(path); held != owned.end()) {
+            // An extension wrote it since: its value, not the sample's.
+            const auto current = ui.ReadUiData(path);
+            if (!current || !(current.Value() == held->second)) {
+                owned.erase(held);
+                continue;
+            }
+            if (ui.UpdateUiData(path, value)) held->second = value.Clone();
+        } else if (!ui.HasUiData(path)) {
+            if (ui.DefineUiData(path, value.Clone())) owned.emplace(path, value.Clone());
+        }
+    }
+}
+
+void CopyExtensionData(const ui::GalgameUI& from, ui::ObservableViewModel& to, const UiSampleData* sample) {
+    const auto put = [&to](const std::string& path, const Variant& value) {
+        if (to.Describe(path)) (void)to.Write(path, value);
+        else (void)to.Define(path, value.Clone(), true);
+    };
+    std::set<std::string, std::less<>> published;
+    for (const auto& path : from.HostDataPaths()) {
+        if (!path.starts_with("ext.")) continue;
+        const auto value = from.ReadUiData(path);
+        if (!value) continue;
+        put(path, value.Value());
+        published.insert(path);
+    }
+    if (!sample) return;
+    for (const auto& [path, value] : sample->data)
+        if (!published.contains(path)) put(path, value);
 }
 
 std::vector<ui::GalgameItem> SampleSaveItems(const UiSampleData& data, const bool saveMode) {

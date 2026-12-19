@@ -15,7 +15,18 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
+
+namespace px::vn {
+struct CatalogVariable;
+class VariableStore;
+}  // namespace px::vn
+
+namespace px::ui {
+class ObservableViewModel;
+}  // namespace px::ui
 
 namespace px::preview {
 
@@ -91,6 +102,12 @@ struct UiSampleData {
     std::vector<SampleGalleryEntry> gallery;
     // The editor sent the gallery (else a project's own may be shown).
     bool galleryGiven = false;
+    // Story variables by name, shown before the Story has run to a line (a
+    // number, text, flag, list or table, like the variable).
+    std::vector<std::pair<std::string, Variant>> variables;
+    // Extension data by path (ext.<extension>.<name>), shown where no loaded
+    // extension has published that path.
+    std::vector<std::pair<std::string, Variant>> data;
     // Warnings (and the error of a document that is not sample data at all),
     // each naming the field it is about; the built-in samples are used there.
     std::vector<diag::Diagnostic> diagnostics;
@@ -111,6 +128,24 @@ struct UiSampleContext {
 // The editor's sample data over the built-in ones. An empty `json` is "no
 // sample data": the built-in samples, without diagnostics.
 [[nodiscard]] UiSampleData ReadUiSampleData(std::string_view json, const UiSampleContext& context);
+
+// The sample's Story variables in `store` (empty otherwise; the rest keep
+// their declared defaults when published). A sample for a variable the game
+// does not declare, or of another kind (text for a number), is left out
+// with a warning (PXPREVIEW-SAMPLE-005, -003), each named in source.property.
+void FillSampleVariables(const UiSampleData& data, const std::vector<vn::CatalogVariable>& variables,
+                         vn::VariableStore& store, std::vector<diag::Diagnostic>* problems);
+
+// The sample's extension data on `ui` where no extension has published the
+// path: defined once, then kept up to date (`owned` remembers the paths the
+// sample holds; one an extension has since written is left to it).
+void PublishSampleExtensionData(const UiSampleData& data, ui::GalgameUI& ui,
+                                std::unordered_map<std::string, Variant>& owned);
+
+// For a screen previewed in a view model of its own (the native Preview
+// Host): every ext. path the running extensions published on `from`, then
+// the sample's extension data for paths still missing (`sample` may be null).
+void CopyExtensionData(const ui::GalgameUI& from, ui::ObservableViewModel& to, const UiSampleData* sample);
 
 // The samples as the Player hands them to its screens.
 [[nodiscard]] std::vector<ui::GalgameItem> SampleSaveItems(const UiSampleData& data, bool saveMode);

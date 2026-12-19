@@ -294,6 +294,8 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
         m_sample = px::preview::ReadUiSampleData(request.uiSampleDataJson, context);
         if (m_sample->background.empty() && !context.pictures.empty())
             m_sample->background = context.pictures.front();
+        px::preview::FillSampleVariables(*m_sample, catalog.Variables(), m_sampleVariables,
+                                         &m_sample->diagnostics);
         if (!m_sample->diagnostics.empty()) {
             Json diagnostics = Json::array();
             for (const auto& diagnostic : m_sample->diagnostics)
@@ -307,6 +309,9 @@ int WasmPreview::Apply(const char* envelopeUtf8, const bool patch) {
             m_protocol.Emit("diagnostics", Json{{"diagnostics", std::move(diagnostics)}}.dump());
         }
     }
+    // The screen binds Story variables and extension data from its first
+    // frame: the sample's values until the Story has run to a line.
+    if (screenPreview) PublishStoryData(catalog.Variables(), true);
     if (uiPreviewRequested) {
         std::unordered_map<std::string, std::string> uiAssets;
         const Json manifest = Json::parse(*projectManifest, nullptr, false);

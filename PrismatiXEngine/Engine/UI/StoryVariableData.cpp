@@ -141,7 +141,7 @@ Variant ScalarData(const Variant& value) {
     return value.Clone();
 }
 
-void Put(GalgameUI& ui, const std::string& path, const Variant& value) {
+void PutData(GalgameUI& ui, const std::string& path, const Variant& value) {
     if (!ui.HasUiData(path)) (void)ui.DefineUiData(path, value.Clone());
     else (void)ui.UpdateUiData(path, value);
 }
@@ -204,6 +204,25 @@ bool StoryVariableData::ConfigureNotices(const nlohmann::json& settings, std::st
 void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVariable>& variables,
                                 const vn::VariableStore* running, const std::string& locale,
                                 const bool define, const bool quiet) {
+    PublishTo([&ui](const std::string& path, const Variant& value) { PutData(ui, path, value); },
+              [&ui](const std::string& text) { ui.ShowNotice(text, 2.5f); }, variables, running, locale, define,
+              quiet);
+}
+
+void StoryVariableData::Publish(ObservableViewModel& model, const std::vector<vn::CatalogVariable>& variables,
+                                const vn::VariableStore* running, const std::string& locale, const bool define) {
+    PublishTo(
+        [&model](const std::string& path, const Variant& value) {
+            if (model.Describe(path)) (void)model.Write(path, value);
+            else (void)model.Define(path, value.Clone(), true);
+        },
+        [](const std::string&) {}, variables, running, locale, define, true);
+}
+
+void StoryVariableData::PublishTo(const Put& put, const std::function<void(const std::string& text)>& notify,
+                                  const std::vector<vn::CatalogVariable>& variables,
+                                  const vn::VariableStore* running, const std::string& locale,
+                                  const bool define, const bool quiet) {
     static const vn::VariableStore defaults;
     const vn::VariableStore& store = running ? *running : defaults;
     // A new language names catalogued items anew.
@@ -219,26 +238,26 @@ void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVari
         if (!IsValidPropertyPath(root)) continue;
         if (IsCollection(value)) {
             const std::size_t count = value.AsArray() ? value.AsArray()->size() : value.AsObject()->size();
-            Put(ui, root + ".items", CollectionItems(value, variable.catalog.get(), locale));
-            Put(ui, root + ".count", Variant(static_cast<std::int64_t>(count)));
-            Put(ui, root + ".empty", Variant(count == 0));
+            put(root + ".items", CollectionItems(value, variable.catalog.get(), locale));
+            put(root + ".count", Variant(static_cast<std::int64_t>(count)));
+            put(root + ".empty", Variant(count == 0));
         } else if (value.Type() != VariantType::Null) {
-            Put(ui, root, ScalarData(value));
+            put(root, ScalarData(value));
             // A declared range: its ends, and where the value sits in it
             // (0 at the minimum, 1 at the maximum, kept inside) for a meter.
             if (variable.minimum && variable.maximum) {
-                Put(ui, root + ".minimum", Variant(*variable.minimum));
-                Put(ui, root + ".maximum", Variant(*variable.maximum));
+                put(root + ".minimum", Variant(*variable.minimum));
+                put(root + ".maximum", Variant(*variable.maximum));
                 const double span = *variable.maximum - *variable.minimum;
                 const auto number = Number(value);
                 const double share =
                     span > 0.0 && number ? std::clamp((*number - *variable.minimum) / span, 0.0, 1.0) : 0.0;
-                Put(ui, root + ".percent", Variant(share));
+                put(root + ".percent", Variant(share));
             }
             // Text that says nothing yet: visibleWhen="!vars.<name>.empty".
-            if (const auto* text = value.TryGet<std::string>()) Put(ui, root + ".empty", Variant(text->empty()));
+            if (const auto* text = value.TryGet<std::string>()) put(root + ".empty", Variant(text->empty()));
         }
-        Put(ui, root + ".text", Variant(variable.catalog && IsCollection(value)
+        put(root + ".text", Variant(variable.catalog && IsCollection(value)
                                             ? CatalogText(value, *variable.catalog, locale, store)
                                             : store.ValueText(value)));
 
@@ -266,7 +285,7 @@ void StoryVariableData::Publish(GalgameUI& ui, const std::vector<vn::CatalogVari
                     ReplaceAll(text, "{value}", store.ValueText(value));
                     ReplaceAll(text, "{old}", store.ValueText(previous->second));
                     ReplaceAll(text, "{change}", ChangeText(previous->second, value));
-                    ui.ShowNotice(store.Substitute(text), 2.5f);
+                    notify(store.Substitute(text));
                 }
             }
         }

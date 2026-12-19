@@ -143,6 +143,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- Screen previews show values, not `{…}`: Story variables at the Story's
+  current values once the Preview has run it to a line, before that the
+  sample data's new `variables` (else the declared defaults); extension data
+  as the loaded extensions publish it, else the sample's `data` (`ext.*`).
+  WASM Preview (`uiSampleData`) and the native Preview Host (`applyUiScene`
+  `sampleData`, `sampleDiagnostics`), whose one-screen preview now binds
+  `vars.*`, `ext.*` and `ui.locale` at all.
 - `[notice 獲得了鑰匙]` (顯示提示 / 显示提示 / 通知を表示 / Show notice): a
   short HUD notice from the Story on the `notice.text` channel, `duration=`
   2.5s by default, filled in and translated as a line; a seek, load or
