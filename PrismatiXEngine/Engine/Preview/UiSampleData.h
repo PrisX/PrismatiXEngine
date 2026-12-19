@@ -129,12 +129,15 @@ struct UiSampleContext {
 // sample data": the built-in samples, without diagnostics.
 [[nodiscard]] UiSampleData ReadUiSampleData(std::string_view json, const UiSampleContext& context);
 
-// The sample's Story variables in `store` (empty otherwise; the rest keep
-// their declared defaults when published). A sample for a variable the game
-// does not declare, or of another kind (text for a number), is left out
-// with a warning (PXPREVIEW-SAMPLE-005, -003), each named in source.property.
+// The sample's Story variables in `store`, over the running Story's values
+// when `story` is given (the Preview has played lines: the sample still
+// wins for the variables it names), else over nothing (the rest keep their
+// declared defaults when published). A sample for a variable the game does
+// not declare, or of another kind (text for a number), is left out with a
+// warning (PXPREVIEW-SAMPLE-005, -003), each named in source.property.
 void FillSampleVariables(const UiSampleData& data, const std::vector<vn::CatalogVariable>& variables,
-                         vn::VariableStore& store, std::vector<diag::Diagnostic>* problems);
+                         vn::VariableStore& store, std::vector<diag::Diagnostic>* problems,
+                         const vn::VariableStore* story = nullptr);
 
 // The sample's extension data on `ui` where no extension has published the
 // path: defined once, then kept up to date (`owned` remembers the paths the

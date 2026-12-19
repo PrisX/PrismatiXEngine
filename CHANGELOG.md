@@ -210,6 +210,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   while a screen also binds its `.text` or `.percent`; it used to keep its
   first value there, so meters, `format`, `{name:spec}` templates and
   conditions on it stood still (`PrismatiX.Unit.UI.StoryVariableData`).
+- A screen previewed with sample values (the WASM Preview and the Preview
+  Host) keeps showing them after the Story has played lines; the Story's
+  values fill the variables the sample does not name. They used to be
+  dropped once the first line was shown.
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.

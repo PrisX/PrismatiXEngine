@@ -471,6 +471,18 @@ void SampleVariablesAndExtensionData() {
     Check(text("vars.日期.text") == "4月1日" && number("vars.hp") == 73.0 &&
               std::abs(number("vars.hp.percent") - 0.73) < 1e-9 && text("vars.name.text") == "Aoi",
           "the screen shows the sample's values, a declared default for the rest");
+    // After the Story has played lines: the sample still wins for what it
+    // names, the Story's values fill the rest.
+    px::vn::VariableStore story;
+    story.SetValue("hp", px::Variant(std::int64_t{20}));
+    story.SetValue("name", px::Variant(std::string("Hina")));
+    px::vn::VariableStore merged;
+    FillSampleVariables(data, declared, merged, nullptr, &story);
+    const auto* mergedHp = merged.GetValue("hp");
+    const auto* mergedName = merged.GetValue("name");
+    Check(mergedHp && *mergedHp->TryGet<std::int64_t>() == 73 && mergedName &&
+              *mergedName->TryGet<std::string>() == "Hina",
+          "once lines have played, the sample's values still show and the Story's fill the rest");
     // An extension already published ext.tips.title: its value stays.
     Check(ui.DefineUiData("ext.tips.title", px::Variant(std::string("Glossary"))).IsOk(), "an extension's data");
     std::unordered_map<std::string, px::Variant> owned;

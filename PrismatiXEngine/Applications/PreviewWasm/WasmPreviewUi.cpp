@@ -22,8 +22,10 @@ px::Status WasmPreview::EnsurePreviewRoute(const std::string_view route) {
 }
 
 void WasmPreview::PublishStoryData(const std::vector<px::vn::CatalogVariable>& variables, const bool define) {
-    const bool sample = m_sample.has_value() && m_session->Backlog().Size() == 0;
-    m_variableData.Publish(m_hud, variables, sample ? &m_sampleVariables : &m_session->Variables(),
+    // A screen's sample values win for the variables they name, also once
+    // the Story has played lines; the rest are the Story's.
+    if (m_sample) px::preview::FillSampleVariables(*m_sample, variables, m_sampleVariables, nullptr, &m_session->Variables());
+    m_variableData.Publish(m_hud, variables, m_sample ? &m_sampleVariables : &m_session->Variables(),
                            m_session->Variables().TextLocale(), define, m_sample.has_value());
     if (m_sample) px::preview::PublishSampleExtensionData(*m_sample, m_hud, m_sampleExtensionData);
 }

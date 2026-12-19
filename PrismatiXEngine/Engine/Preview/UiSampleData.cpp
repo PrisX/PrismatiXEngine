@@ -566,9 +566,13 @@ UiSampleData ReadUiSampleData(const std::string_view json, const UiSampleContext
 }
 
 void FillSampleVariables(const UiSampleData& data, const std::vector<vn::CatalogVariable>& variables,
-                         vn::VariableStore& store, std::vector<diag::Diagnostic>* problems) {
+                         vn::VariableStore& store, std::vector<diag::Diagnostic>* problems,
+                         const vn::VariableStore* story) {
     store.Reset(false);
     store.SetTextLocale(data.locale);
+    if (story)
+        for (const auto& variable : variables)
+            if (const auto* value = story->GetValue(variable.name)) store.SetValue(variable.name, value->Clone());
     const auto numeric = [](const VariantType type) {
         return type == VariantType::Integer || type == VariantType::Number;
     };

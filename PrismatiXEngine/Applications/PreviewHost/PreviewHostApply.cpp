@@ -335,9 +335,10 @@ void PreviewHost::ApplyUiScene(const Json& request) {
         updatePlan.reason = "activeSceneChanged";
     }
     // Story variables and extension data as the screen shows them in the
-    // game: the Story's current values once the Preview has run it to a
-    // line, before that the request's sampleData (PrismatiXUiSampleData:
-    // variables, data), else each variable's declared default; extension
+    // game: the request's sampleData (PrismatiXUiSampleData: variables,
+    // data) for the variables it names, the Story's current values for the
+    // rest once the Preview has run it to a line, else each variable's
+    // declared default; extension
     // data the running extensions published, else the sample's.
     Json sampleProblems = Json::array();
     {
@@ -351,11 +352,12 @@ void PreviewHost::ApplyUiScene(const Json& request) {
         std::vector<px::diag::Diagnostic> problems;
         if (sample) problems = sample->diagnostics;
         const bool storyRan = m_session && m_session->Backlog().Size() > 0;
-        if (!storyRan && sample)
-            px::preview::FillSampleVariables(*sample, m_gameCatalog.Variables(), m_uiSampleVariables, &problems);
-        const px::vn::VariableStore* store = storyRan ? &m_session->Variables()
-                                             : sample ? &m_uiSampleVariables
-                                                      : nullptr;
+        if (sample)
+            px::preview::FillSampleVariables(*sample, m_gameCatalog.Variables(), m_uiSampleVariables, &problems,
+                                             storyRan ? &m_session->Variables() : nullptr);
+        const px::vn::VariableStore* store = sample ? &m_uiSampleVariables
+                                             : storyRan ? &m_session->Variables()
+                                                        : nullptr;
         m_uiPreviewVariableData.Publish(m_uiPreviewViewModel, m_gameCatalog.Variables(), store, locale, true);
         const px::Variant uiLocale(locale.empty() ? std::string("en") : locale);
         if (m_uiPreviewViewModel.Describe(px::ui::kUiLocalePath))
