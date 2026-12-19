@@ -188,6 +188,11 @@ need none.
 
 ## Layer 2: native services
 
+`prismatix extension create my-lib --native` starts one: a service in C,
+`PxPluginAbi.h`, a `CMakeLists.txt` that builds the library into
+`native/<platform>/` and a Story command that calls it
+([templates](extensions.md#start-from-a-template)).
+
 A native extension adds a signed C library per platform. The library
 registers **named services**; the script sends a service bytes and gets bytes
 back, and can receive messages the library posts. No function pointer ever
@@ -242,6 +247,9 @@ native.onMessage("steam.achievements", (bytes) => ctx.log.info(`steam: ${bytes.l
   (a model's vertices each frame) belong in `frame.update` listeners
   (`raw.onFrame`, `ctx.frame.onUpdate`), which are not journaled; keep
   journaled requests to the small ones that change game state.
+- The Preview (Preview Host, WASM Preview, Studio) loads no native library:
+  `has()` is false and `request()` throws `PXJS7901` saying the Preview
+  does not load them. Play the game (`prismatix run`) to use them.
 - The Player loads the library when the manifest is loaded, before the entry
   runs. A missing, unsigned or altered library, or one built for another
   ABI, is never loaded: its services are unavailable (`has()` is false,

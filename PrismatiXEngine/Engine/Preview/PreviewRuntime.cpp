@@ -65,6 +65,7 @@ Status PreviewRuntime::Start(Runtime& runtime, RuntimeSession& session,
     m_options = std::move(options);
     m_services = {};
     m_services.vfs = &runtime.VFS();
+    m_services.loadNativeLibraries = false;
     m_services.renderer = &runtime.Renderer();
     m_services.audio = &runtime.Audio();
     m_services.input = &runtime.GetInput();

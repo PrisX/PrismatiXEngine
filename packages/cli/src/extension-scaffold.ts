@@ -25,6 +25,7 @@ import {
 } from "@prisx/prismatix-authoring-sdk";
 
 import {bundleStudioEntry, studioEntrySource} from "./extension-build.js";
+import {EXTENSION_TEMPLATES, extensionTemplate, type ExtensionTemplate} from "./extension-templates.js";
 import {resolvePath as resolve} from "./cli/io.js";
 
 export {extensionHelp} from "./cli/spec.js";
@@ -381,6 +382,8 @@ export async function createExtension(root: string, id: string, options: {
   readonly directory?: string; readonly register?: boolean;
   /** "game" (the default), "studio" (a Studio-only extension) or "both". */
   readonly side?: string;
+  /** A purpose template (extension-templates.ts): command, screen, hud, effect, text-tag or native. */
+  readonly template?: string;
 } = {}): Promise<ExtensionScaffoldResult> {
   if (!identifier.test(id) || id.length > 256)
     throw new Error(`Extension id must start with a letter or digit and use only letters, digits, ".", "_" and "-": ${id}`);
@@ -396,11 +399,20 @@ export async function createExtension(root: string, id: string, options: {
   const directory = (options.directory ?? `Content/Extensions/${id}`).replace(/\\/gu, "/").replace(/\/+$/u, "");
   if (!safeFolder(directory)) throw new Error(`--dir must be a folder inside the project: ${options.directory}`);
   const namespace = extensionNamespace(id);
+  const template = options.template === undefined ? undefined : options.template.toLowerCase();
+  if (template !== undefined && !(EXTENSION_TEMPLATES as readonly string[]).includes(template))
+    throw new Error(`--template must be one of ${EXTENSION_TEMPLATES.join(", ")}, not ${options.template}`);
+  if (template !== undefined && (!typescript || side !== "game" || (options.commands ?? []).length > 0 ||
+      (options.actions ?? []).length > 0))
+    throw new Error("--template makes a TypeScript game extension with its own commands: leave out --lang js, --side, " +
+      "--command and --action (add-command adds more afterwards)");
+  const parts = template === undefined ? undefined : await extensionTemplate(template as ExtensionTemplate, id, namespace);
   const commandIds = (options.commands ?? []).map((name) => qualified(namespace, name));
   const actionIds = (options.actions ?? []).map((name) => qualified(namespace, name));
   const explicit = commandIds.length > 0 || actionIds.length > 0;
-  const commands = explicit ? commandIds.map((value) => plainCommand(value)) : [exampleCommand(namespace)];
-  const actions = explicit ? actionIds.map(plainAction) : [exampleAction(namespace)];
+  const commands = parts?.manifest.commands ??
+    (explicit ? commandIds.map((value) => plainCommand(value)) : [exampleCommand(namespace)]);
+  const actions = parts?.manifest.actions ?? (explicit ? actionIds.map(plainAction) : [exampleAction(namespace)]);
   const entry = typescript ? "main.ts" : "main.js";
   // A TypeScript Studio side is built into dist/; a JavaScript one is loaded as written.
   const studio: ExtensionStudio | undefined = side === "game" ? undefined : {
@@ -409,7 +421,7 @@ export async function createExtension(root: string, id: string, options: {
   const gameSide = {apiVersion: ENGINE_VERSION.split(".").slice(0, 2).join("."),
     language: typescript ? "typescript" as const : "javascript" as const, entry,
     capabilities: actions.length > 0 ? ["runtime" as const, "ui" as const] : ["runtime" as const],
-    safety: {...safety}, commands, actions};
+    safety: {...safety}, ...parts?.manifest, commands, actions};
   const manifest: ExtensionManifest = {
     format: "PrismatiXExtension", schemaRevision: studio === undefined ? 1 : 2,
     id, version: "1.0.0", requiredEngineVersion: engineRange(ENGINE_VERSION),
@@ -436,7 +448,8 @@ export async function createExtension(root: string, id: string, options: {
   const files: [string, string][] = [
     [manifestPath, `${JSON.stringify(manifest, null, 2)}\n`],
     ...(hasGameSide(manifest) ? [
-      [within(directory, entry), entryTemplate(manifest, manifestFile, typescript)],
+      [within(directory, entry), parts?.entry ?? entryTemplate(manifest, manifestFile, typescript)],
+      ...(parts?.files ?? []).map(([path, text]) => [within(directory, path), text]),
       ...(typescript ? [
         // The game's tsconfig types the sandbox; studio.ts runs in a browser frame instead.
         [within(directory, "tsconfig.json"), studio === undefined ? tsconfig
@@ -452,9 +465,12 @@ export async function createExtension(root: string, id: string, options: {
   for (const [path] of files)
     if (existsSync(join(root, ...path.split("/")))) throw new Error(`${path} already exists; nothing was written`);
   await mkdir(join(root, ...directory.split("/")), {recursive: true});
-  for (const [path, text] of files) await writeFile(join(root, ...path.split("/")), text, {encoding: "utf8", flag: "wx"});
+  for (const [path, text] of files) {
+    await mkdir(join(root, ...path.split("/").slice(0, -1)), {recursive: true});
+    await writeFile(join(root, ...path.split("/")), text, {encoding: "utf8", flag: "wx"});
+  }
   const updated: string[] = [];
-  const notes: string[] = [];
+  const notes: string[] = [...parts?.notes ?? []];
   if (options.register !== false && !registered.includes(manifestPath)) {
     const text = await readFile(join(root, projectFile), "utf8");
     await writeFile(join(root, projectFile), registerText(text, manifestPath), "utf8");
@@ -589,12 +605,15 @@ export async function extensionCommand(root: string, options: CommandOptions, js
       commands: list(options.values.get("command")), actions: list(options.values.get("action")),
       ...(options.values.has("dir") ? {directory: options.values.get("dir")!} : {}),
       ...(options.values.has("side") ? {side: options.values.get("side")!} : {}),
+      ...(options.values.has("template") || options.flags.has("native")
+        ? {template: options.flags.has("native") ? "native" : options.values.get("template")!} : {}),
       register: !options.flags.has("no-register")});
+    const templated = options.values.has("template") || options.flags.has("native");
     const commands = result.extension.commands ?? [];
-    const actions = result.extension.actions ?? [];
+    const actions = templated ? [] : result.extension.actions ?? [];
     return json ? `${JSON.stringify(result)}\n` : [...result.created.map((path) => `Created ${path}`),
       ...result.updated.map((path) => `Updated ${path}`), ...result.notes, "",
-      ...(!hasGameSide(result.extension) ? [] : [`Use a command in Story: [${commands[0]?.id ?? "<command>"}${commands[0]?.parameters
+      ...(!hasGameSide(result.extension) || templated ? [] : [`Use a command in Story: [${commands[0]?.id ?? "<command>"}${commands[0]?.parameters
         .filter((parameter) => parameter.required).map((parameter) => ` ${parameter.name}="..."`).join("") ?? ""}]`]),
       ...(actions[0] === undefined ? [] :
         [`Give a button the Action: {"id":"${actions[0].id}","arguments":{${actions[0].parameters

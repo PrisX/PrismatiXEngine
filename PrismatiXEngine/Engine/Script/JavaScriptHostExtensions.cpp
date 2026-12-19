@@ -425,6 +425,11 @@ void ScriptHost::Impl::LoadNative(const nlohmann::json& manifest) {
     if (found == manifest.end() || !found->is_object()) return;
     for (const auto& service : found->value("services", nlohmann::json::array()))
         if (service.is_string()) nativeServices.push_back(service.get<std::string>());
+    if (!services.loadNativeLibraries) {
+        nativeUnavailable = "the Preview does not load native libraries; play the game (prismatix run) to use them";
+        Console(ConsoleLevel::Warning, "Extension '" + extensionId + "': " + nativeUnavailable, {});
+        return;
+    }
     const auto platform = native::CurrentPlatform();
     const auto libraries = found->find("libraries");
     if (platform.empty() || libraries == found->end() || !libraries->is_object() ||

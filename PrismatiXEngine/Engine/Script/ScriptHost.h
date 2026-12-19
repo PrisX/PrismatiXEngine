@@ -191,6 +191,10 @@ struct ScriptServices {
     // nativePluginDirectories before the library is loaded from there
     // (native::CopyBundledFiles). Empty: nothing is copied.
     std::string nativePluginAssets;
+    // False in the Preview (Preview Host, WASM Preview): native
+    // libraries are never loaded there, and an extension that has one is told
+    // so (its services are missing) instead of failing a signature check.
+    bool loadNativeLibraries = true;
     // Seeds every extension's `ctx.random` (mixed with its id); unset, each
     // new session draws a seed from the system. QA and tests set it.
     std::optional<std::uint64_t> randomSeed;

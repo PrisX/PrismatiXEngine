@@ -1171,6 +1171,11 @@ after a hand edit of the manifest. --json prints {created, updated, manifest, en
 --side studio creates a Studio-only extension and --side both adds a Studio side (a module PrismatiX Studio
 loads in a sandboxed frame; docs/studio-extensions.md). build bundles each Studio side's TypeScript source
 into its studio.entry; games never include it.
+--template starts from a TypeScript extension made for one purpose, which plays as created: command (a Story
+command whose value the Story stores), screen (a screen of its own that asks the player), hud (an always-on HUD
+element in the hud.corner slot), effect (a Stage effect: .pxeffect and HLSL), text-tag (a tag that moves each
+glyph) or native (a C library behind a named service, with PxPluginAbi.h and a CMakeLists.txt that builds it
+into native/<platform>/; --native is short for it). Its labels and words come in zh-TW, zh-CN, ja and en.
 
 Sharing (docs/extensions-sharing.md):
 
@@ -1215,6 +1220,8 @@ by default; or win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwi
 | `--side <side>` | create: game, studio or both (game\|studio\|both) |
 | `--command <id,...>` | create: Story commands to declare |
 | `--action <id,...>` | create: UI Actions to declare |
+| `--template <purpose>` | create: start from a template made for one purpose (command\|screen\|hud\|effect\|text-tag\|native) |
+| `--native` | create: same as --template native (a C library, layer 2) |
 | `--dir <folder>` | create: folder (default Content/Extensions/<id>) |
 | `--no-register` | create: do not add it to the project's extensions |
 | `--await` | add-command: the command waits for its handler |
@@ -1238,6 +1245,7 @@ by default; or win32-x64, win32-arm64, linux-x64, linux-arm64, darwin-x64, darwi
 <!-- doc-test: skip "prismatix extension add owner/name" — owner/name stands for a published package -->
 ```bash
 prismatix extension create my-fx --command greet
+prismatix extension create my-hud --template hud   # a HUD element in the hud.corner slot
 prismatix extension add owner/name   # install a shared extension
 prismatix extension pack my-fx --owner me
 ```

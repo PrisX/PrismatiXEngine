@@ -52,7 +52,9 @@ repository:
 - `psd-sprites` is not a pack but the CLI's `import psd`: its sample PSD is
   read by `packages/authoring-sdk/test/psd.test.ts` and
   `packages/cli/test/import-psd.test.ts` and stays with the engine.
-- The engine keeps its own small examples: the `extension create`
-  templates (each built, packed and played by the CLI's tests) and the
-  test fixtures under `PrismatiXEngine/Tests/Fixtures`.
+- The engine keeps its own small examples: the six `extension create
+  --template` kinds (command, screen, HUD slot, effect, text tag, native;
+  each validated, packed and played in the QA Player by ctest
+  `PrismatiX.Player.ExtensionTemplates`) and the test fixtures under
+  `PrismatiXEngine/Tests/Fixtures`.
 

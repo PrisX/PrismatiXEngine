@@ -8,7 +8,39 @@ platform the game ships to, the Web included.
 
 ```sh
 prismatix extension create my-fx --command greet --action open
+prismatix extension create my-hud --template hud      # or start from one made for a purpose
 ```
+
+## Start from a template
+
+`--template` writes a TypeScript extension made for one job, which plays
+as soon as it is created (the native one once its library is built). Its
+command labels and on-screen words come in zh-TW, zh-CN, ja and en; create
+prints a Story line to try it with.
+
+| `--template` | What it is | Try it in a Story |
+| --- | --- | --- |
+| `command` | a Story command that gives the Story a value back (`result`) | `[var rolled=0]` `[myFx.roll sides=6 -> rolled]` |
+| `screen` | a screen of its own (`ui/Ask.tsx`) that asks the player; `ctx.ui.prompt` waits, a button's Action answers | `[var way=""]` `[myFx.ask -> way]` |
+| `hud` | an always-on HUD element in the `hud.corner` slot, fed by UI data it declares (`uiData`) and keeps in saves (`ctx.state`) | `[myFx.add amount=1]` |
+| `effect` | a Stage effect: `effects/<name>.pxeffect` and its HLSL shader (needs `"graphicsTier": "gpu-effects"`; not on the Web) | `[effect my-fx-sepia 1s amount=0.8]` |
+| `text-tag` | a text tag whose glyphs hop in turn, declared in the manifest (no code) | `[my-fx-hop]hop![/my-fx-hop]` |
+| `native` (or `--native`) | a C library (layer 2) behind a named service: `src/<name>.c`, `PxPluginAbi.h` and a `CMakeLists.txt` that builds it into `native/<platform>/` | `[var greeting=""]` `[myFx.hello name="Aoi" -> greeting]` |
+
+The native template builds with CMake on Windows (MSVC), Linux (GCC or
+Clang) and macOS (Apple Clang), for the computer it runs on:
+
+```sh
+cmake -S Content/Extensions/my-fx -B Content/Extensions/my-fx/.build -DCMAKE_BUILD_TYPE=Release
+cmake --build Content/Extensions/my-fx/.build --config Release
+```
+
+The Preview (`prismatix dev`, Studio's preview) runs a native extension's
+script but loads no native library: its services are missing there
+(`native.has()` is false, a request throws `PXJS7901` saying so) and
+`prismatix dev` warns `PXCLI1617`. `prismatix run` and a built game load it.
+ctest `PrismatiX.Player.ExtensionTemplates` creates all six in one game,
+validates and packs each and plays them in the QA Player.
 
 The engine's own commands and screens use the same calls an extension does:
 what the built-in Story commands can do, an extension can do through the

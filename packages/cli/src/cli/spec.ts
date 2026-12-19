@@ -227,7 +227,7 @@ export const projectlessSubcommands = new Set(["search", "info", "publish", "yan
 export const extensionHelp = [
   "Create and maintain runtime extensions: Story commands and UI Actions written in TypeScript or JavaScript.",
   "prismatix extension create <id> [--lang ts|js] [--side game|studio|both] [--command <id,...>] [--action <id,...>]",
-  "    [--dir <folder>] [--project <dir>] [--no-register]",
+  "    [--template command|screen|hud|effect|text-tag|native] [--native] [--dir <folder>] [--project <dir>] [--no-register]",
   "prismatix extension add-command <extension> <id> [--await] [--project <dir>]",
   "prismatix extension add-action <extension> <id> [--project <dir>]",
   "prismatix extension types [extension] [--project <dir>]",
@@ -247,6 +247,11 @@ export const extensionHelp = [
   "--side studio creates a Studio-only extension and --side both adds a Studio side (a module PrismatiX Studio",
   "loads in a sandboxed frame; docs/studio-extensions.md). build bundles each Studio side's TypeScript source",
   "into its studio.entry; games never include it.",
+  "--template starts from a TypeScript extension made for one purpose, which plays as created: command (a Story",
+  "command whose value the Story stores), screen (a screen of its own that asks the player), hud (an always-on HUD",
+  "element in the hud.corner slot), effect (a Stage effect: .pxeffect and HLSL), text-tag (a tag that moves each",
+  "glyph) or native (a C library behind a named service, with PxPluginAbi.h and a CMakeLists.txt that builds it",
+  "into native/<platform>/; --native is short for it). Its labels and words come in zh-TW, zh-CN, ja and en.",
 ];
 
 export const sharingHelp = [
@@ -1069,6 +1074,7 @@ export const commands: readonly CommandSpec[] = [
     description: [...extensionHelp.slice(9), ...sharingHelp.filter((line) => !line.startsWith("prismatix") && !line.startsWith("    ["))],
     examples: [
       ["prismatix extension create my-fx --command greet", ""],
+      ["prismatix extension create my-hud --template hud", "a HUD element in the hud.corner slot"],
       ["prismatix extension add owner/name", "install a shared extension", "skip: owner/name stands for a published package"],
       ["prismatix extension pack my-fx --owner me", ""],
     ],
@@ -1104,6 +1110,9 @@ export const commands: readonly CommandSpec[] = [
       {name: "side", kind: "string", placeholder: "<side>", choices: ["game", "studio", "both"], description: "create: game, studio or both"},
       {name: "command", kind: "string", placeholder: "<id,...>", description: "create: Story commands to declare"},
       {name: "action", kind: "string", placeholder: "<id,...>", description: "create: UI Actions to declare"},
+      {name: "template", kind: "string", placeholder: "<purpose>", choices: ["command", "screen", "hud", "effect", "text-tag", "native"],
+        description: "create: start from a template made for one purpose"},
+      {name: "native", kind: "flag", description: "create: same as --template native (a C library, layer 2)"},
       {name: "dir", kind: "path", placeholder: "<folder>", description: "create: folder (default Content/Extensions/<id>)"},
       {name: "no-register", kind: "flag", description: "create: do not add it to the project's extensions"},
       {name: "await", kind: "flag", description: "add-command: the command waits for its handler"},

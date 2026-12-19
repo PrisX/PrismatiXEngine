@@ -376,6 +376,23 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Extensions
 
+- `prismatix extension create <id> --template command|screen|hud|effect|text-tag|native`
+  (`--native` for the last) starts a TypeScript extension made for one
+  job, which plays as created: a Story command with a result, a screen
+  that asks the player through `ctx.ui.prompt`, an always-on element in
+  the `hud.corner` slot, a Stage effect (`.pxeffect` and HLSL), a text tag,
+  or a C library behind a named service with `PxPluginAbi.h` and a
+  `CMakeLists.txt` that builds it into `native/<platform>/` on Windows,
+  Linux and macOS. Labels and words in zh-TW, zh-CN, ja and en. ctest
+  `PrismatiX.Player.ExtensionTemplates` creates all six, builds the
+  library with CMake, validates, packs and plays them in the QA Player,
+  and checks that `[wave]`, `[shake]` and the template's tag move their
+  glyphs between captured frames while a plain line does not.
+- The Preview (Preview Host, WASM Preview, Studio) says it loads no native
+  library: a native extension's services are missing there and a request
+  throws `PXJS7901` naming the Preview, where it reported a signature
+  failure; `prismatix dev` warns once per set of native extensions
+  (`PXCLI1617`).
 - API stability you can see: every runtime export says `@since` its API
   line; a manifest's `apiVersion` ("0.1", written by `extension create`) is
   refused by an earlier Player and reported by `validate` (`PXBUILD1015`);

@@ -285,6 +285,19 @@ export async function previewAt(client: PreviewClient, build: BuildResult, at: s
     branchPath: outcome.branchPath});
 }
 
+/** The ids of the extensions in a build that bring a native library (layer 2). */
+export function nativeExtensions(artifact: BuildResult["artifact"]): string[] {
+  const found: string[] = [];
+  for (const [path, text] of Object.entries(artifact.files)) {
+    if (!path.endsWith(".pxextension")) continue;
+    try {
+      const manifest = JSON.parse(text) as {id?: unknown; native?: unknown};
+      if (manifest.native !== undefined && typeof manifest.id === "string") found.push(manifest.id);
+    } catch { /* validate reports a broken manifest */ }
+  }
+  return found.sort();
+}
+
 export async function devCommand(options: Options): Promise<number> {
   let client: PreviewClient | undefined;
   let watcher: ReturnType<typeof watch> | undefined;
@@ -332,6 +345,7 @@ export async function devCommand(options: Options): Promise<number> {
     const revisionRoot = join(location.root, ".prismatix", "dev", randomUUID());
     const storyCompilationCache = await loadStoryCompilationCache(location.root);
     let revision = 0;
+    let nativeNoted = "";
     let attempted = 0;
     let built: BuildResult | undefined;
     // The build the running Preview was started from (patches leave it be),
@@ -378,6 +392,15 @@ export async function devCommand(options: Options): Promise<number> {
         if (rebuild) lifecycle({event: "dev.rebuild", phase: "done", code: "PXCLI1612", revision,
           valid: true, durationMs: Date.now() - buildStarted, output: updated.output,
           message: `Revision ${revision} built`});
+        // Once per set of native extensions: the Preview runs their scripts
+        // but loads no library (layer 2), so their services are missing here.
+        const native = nativeExtensions(updated.artifact).join(", ");
+        if (native !== nativeNoted) {
+          nativeNoted = native;
+          if (native !== "") printDiagnostics([{severity: "warning", code: "PXCLI1617",
+            message: `The Preview does not load native libraries: ${native} run without their native services here`,
+            path: location.root, hint: "prismatix run (or Studio's Play) plays the game with them"}]);
+        }
         // Only Story text changed: the running Preview takes it where the
         // story stands, keeping what was played (not for --route's screen).
         const patchable = rebuild && client?.alive === true && built !== undefined &&

@@ -132,5 +132,27 @@ int main() {
         host.Update(0.016f);
         suite.Expect(audio.Status({1}) == px::audio::AudioEngine::PlaybackStatus::Invalid, "and nothing plays", "");
     });
+
+    suite.Run("the Preview loads no native library, even a signed one, and says so", [&] {
+        std::ofstream(extensions / "speaker.js", std::ios::trunc) << R"js(
+            Engine.SetVariable("preview.has", String(EngineNative.Has("test.speak")), "session");
+            try { EngineNative.Request("test.speak", new Uint8Array(1)); Engine.SetVariable("preview.request", "ok", "session"); }
+            catch (error) { Engine.SetVariable("preview.request", error.code + " " + error.message, "session"); }
+        )js";
+        px::audio::AudioEngine audio(vfs);
+        px::vn::VariableStore variables;
+        px::script::ScriptServices services;
+        services.vfs = &vfs;
+        services.audio = &audio;
+        services.variables = &variables;
+        services.nativePluginDirectories = {(temp.path / "Plugins").string()};
+        services.loadNativeLibraries = false;
+        px::script::ScriptHost host(services);
+        suite.Require(host.LoadExtensionManifest("Content/Extensions/speaker.pxextension"), "the script loads");
+        const auto request = Text(variables, "preview.request");
+        suite.Expect(Text(variables, "preview.has") == "false" && request.starts_with("PXJS7901 ") &&
+                         request.find("the Preview does not load native libraries") != std::string::npos,
+                     "the service is missing and a request throws PXJS7901 naming the Preview", request);
+    });
     return suite.Finish();
 }

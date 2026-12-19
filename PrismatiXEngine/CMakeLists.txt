@@ -1344,6 +1344,19 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.ExtensionEffectAudio PROPERTIES
             LABELS "native;e2e;player;gpu;extensions" TIMEOUT 300 PROCESSORS 2)
+        # Every `extension create --template` validates, packs and plays as
+        # created; the native one's library built by CMake from its own
+        # CMakeLists.txt; [wave], [shake] and an extension's text tag move
+        # their glyphs between frames (scripts/test-extension-templates.mjs).
+        add_test(NAME PrismatiX.Player.ExtensionTemplates
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-extension-templates.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player-qa $<TARGET_FILE:PrismatiXPlayerQA>
+                    --cmake "${CMAKE_COMMAND}")
+        set_tests_properties(PrismatiX.Player.ExtensionTemplates PROPERTIES
+            LABELS "native;e2e;player;gpu;extensions" TIMEOUT 600 PROCESSORS 2)
         # An extension on the public facade in a running game: ctx.net.fetch
         # to a local HTTP server, stage-back and stage-front drawing among the
         # characters and moved by [camera], and a line filter's line in the

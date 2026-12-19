@@ -85,6 +85,7 @@ export const cliDiagnosticHints: Readonly<Record<string, string>> = {
   // Also the dev.at progress record (where the preview starts), which needs no hint.
   PXCLI1610: "Nothing to fix: the build copies the files instead of reusing the previous artifact",
   PXCLI1614: "Start the preview again; prismatix doctor checks the Player",
+  PXCLI1617: "Play the game with prismatix run (or Studio's Play) to use the native services",
   PXCLI1700: "Fix the screen file at the place the message names",
   PXCLI1701: "Run prismatix ids <project> --sync to review the Story's identities",
   PXCLI1702: "If the lines were written anew, run prismatix ids --sync --write --accept-removals",
