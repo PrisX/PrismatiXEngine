@@ -529,6 +529,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### Command line and authoring loop
 
+- A UI check about one element names it: `validate`, `build` and `dev`
+  add the element's name to the message and point at its line in a TSX
+  screen (a screen made in the Studio: its name), where they gave only the
+  node's id; the id stays in `details`. Property checks name the property
+  (`UI property bogus is not writable`). A binding the Player cannot make
+  says which screen, element and property.
 - `build --pseudo-localize` pseudo-localises the Player's stock screen
   words too (title, settings, save and load, HUD buttons); the SDK exports
   them (`stockTexts`, `stockText(key, locale)`), generated from the

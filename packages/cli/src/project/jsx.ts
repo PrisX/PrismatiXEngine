@@ -229,6 +229,31 @@ export function withJsxNodeSpans(diagnostics: readonly AuthoringDiagnostic[],
   });
 }
 
+/**
+ * A UI check that names a node by its id (`<uuid>.text`, a parentId) says
+ * which element it is: the message gains the node's name (what the Studio
+ * shows), and a screen written in TSX points at the element's line.
+ * `details` keeps the id for tools.
+ */
+export function withUiNodeNames(diagnostics: readonly AuthoringDiagnostic[],
+  documents: Readonly<Record<string, unknown>>,
+  sources: ReadonlyMap<string, ReadonlyMap<number, SourceSpan>>): AuthoringDiagnostic[] {
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
+  return diagnostics.map((item) => {
+    const id = uuid.exec(item.details ?? "")?.[0];
+    if (id === undefined || item.path === undefined || !/\.pxui(?:component)?$/u.test(item.path)) return item;
+    const nodes = (documents[item.path] as {nodes?: unknown} | undefined)?.nodes;
+    if (!Array.isArray(nodes)) return item;
+    const index = nodes.findIndex((node) => (node as {id?: unknown} | null)?.id === id);
+    if (index < 0) return item;
+    const name = (nodes[index] as {name?: unknown}).name;
+    const span = item.span ?? sources.get(item.path)?.get(index);
+    return {...item, ...(typeof name === "string" && name !== "" && !item.message.includes(`"${name}"`)
+      ? {message: `${item.message} ("${name}")`} : {}),
+    ...(span === undefined ? {} : {span})};
+  });
+}
+
 export function isJsxUiPath(path: string): boolean {
   return /\.(?:jsx|tsx)$/iu.test(path);
 }

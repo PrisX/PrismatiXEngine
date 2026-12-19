@@ -859,7 +859,13 @@ Result<UiApplicationSummary> UiApplication::ApplyDocument(const sdk::UiDocument&
                     diag::Emit(warning);
                     continue;
                 }
-                return Result<UiApplicationSummary>::Failure(binding.Diagnostics());
+                // Which screen and element, by the name the author gave it.
+                std::vector<diag::Diagnostic> named;
+                for (const auto& problem : binding.Diagnostics())
+                    named.push_back(ApplicationError(problem.code,
+                        problem.message + " (" + descriptor.path + ", " + node.name + "." + targetName + ")",
+                        sourcePath, node.id, "bindings." + targetName));
+                return Result<UiApplicationSummary>::Failure(std::move(named));
             }
             propertyBindings.push_back(std::move(binding.Value()));
         }

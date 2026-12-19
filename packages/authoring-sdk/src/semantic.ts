@@ -1032,7 +1032,7 @@ export function validateUiPropertyUsage(value: unknown, registry: UiTypeRegistry
     const property = typeof runtimeType === "string" && typeof propertyId === "string" ? metadata.get(runtimeType)?.get(propertyId) : undefined;
     const location = `${String(nodeId)}.${String(propertyId)}`;
     if (property === undefined || !property[capability]) report(code,
-      `UI property is not ${capability}`, location, pointer);
+      `UI property ${String(propertyId)} is not ${capability}`, location, pointer);
     else if (capability === "writable") {
       if (!uiValueMatches(authoredValue, property))
         report("PXSDKSEM1324", `UI property expects ${property.valueType} but received ${nativeUiValueType(authoredValue)}`, location, valuePointer);
