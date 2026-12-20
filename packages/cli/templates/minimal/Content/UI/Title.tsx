@@ -29,12 +29,13 @@ export default (
       <ColorRect name="Scrim" fill color="#000000B3"
         style={{gradient: ["#000000B3", "#00000000", "horizontal"]}} />
       <Text name="Title" text={title} position={[x(0.075), y(0.33)]}
-        size={[x(0.8), px(70)]} fontSize={px(48)} font="|b"
+        size={[x(0.8), px(70)]} fontSize={px(48)} font="|b" minFontSize={px(28)} textOverflow="ellipsis" maxLines={1}
         appearance={{textColor: "#FFFFFFF2"}} accessibilityRole="heading" />
       {menu.map((entry, index) =>
         <Button name={entry.name} text={entry.label} bind={{text: `stockText.${entry.key}`}} action={entry.action}
           position={[x(0.075) - px(8), y(0.33) + px(100 + index * 44)]}
           size={[px(220), px(36)]} fontSize={px(18)} font="|b" horizontalAlignment="Left"
+          minFontSize={px(13)} textOverflow="ellipsis" maxLines={1}
           style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
             color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}}
           accessibilityFocusOrder={index + 1} />)}
@@ -48,7 +49,7 @@ export default (
       <Button name="Licenses" text="{{TITLE_LICENSES}}" bind={{text: "stockText.licenses.title"}}
         action={actions.screen.licenses}
         position={[width - px(224), height - px(52)]} size={[px(200), px(32)]} fontSize={px(15)}
-        horizontalAlignment="Right"
+        horizontalAlignment="Right" minFontSize={px(11)} textOverflow="ellipsis" maxLines={1}
         style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
           color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}}
         accessibilityFocusOrder={menu.length + 1} />
@@ -58,13 +59,16 @@ export default (
         style={{background: "#000000B3", radius: px(4)}}>
         <Text name="CrashMessage" text="The game closed unexpectedly last time." bind={{text: "stockText.crash.message"}}
           position={[px(20), px(16)]} size={[px(440), px(56)]} fontSize={px(15)} wrap
+          minFontSize={px(11)} textOverflow="ellipsis"
           appearance={{textColor: "#FFFFFFEB"}} />
         <Button name="CrashSave" text="Save report" bind={{text: "stockText.crash.save"}} action={actions.logs.export}
           position={[px(12), px(86)]} size={[px(200), px(32)]} fontSize={px(15)} font="|b" horizontalAlignment="Left"
+          minFontSize={px(11)} textOverflow="ellipsis" maxLines={1}
           style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
             color: "#FFFFFFEB", hoverTextColor: "#FFFFFFFF"}} />
         <Button name="CrashDismiss" text="Not now" bind={{text: "stockText.crash.dismiss"}} action={actions.logs.dismiss}
           position={[px(224), px(86)]} size={[px(140), px(32)]} fontSize={px(15)} font="|b" horizontalAlignment="Left"
+          minFontSize={px(11)} textOverflow="ellipsis" maxLines={1}
           style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
             color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}} />
       </Group>

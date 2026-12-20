@@ -25,12 +25,13 @@ export default (
       <ColorRect name="Scrim" fill color="#000000B3"
         style={{gradient: ["#000000B3", "#00000000", "horizontal"]}} />
       <Text name="Title" text={title} position={[x(0.075), y(0.33)]}
-        size={[x(0.8), px(70)]} fontSize={px(48)}
+        size={[x(0.8), px(70)]} fontSize={px(48)} minFontSize={px(28)} textOverflow="ellipsis" maxLines={1}
         appearance={{textColor: "#FFFFFFF2"}} accessibilityRole="heading" />
       {menu.map((entry, index) =>
         <Button name={entry.name} text={entry.label} action={entry.action}
           position={[x(0.075) - px(8), y(0.33) + px(100 + index * 44)]}
           size={[px(220), px(36)]} fontSize={px(18)} horizontalAlignment="Left"
+          minFontSize={px(13)} textOverflow="ellipsis" maxLines={1}
           style={{background: "#00000000", hoverBackground: "#FFFFFF14", radius: px(3),
             color: "#FFFFFFA6", hoverTextColor: "#FFFFFFFF"}}
           accessibilityFocusOrder={index + 1} />)}

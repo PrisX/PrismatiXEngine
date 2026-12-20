@@ -372,8 +372,22 @@ struct QaOps {
             // Where it is, in logical game pixels: a `tap` at its centre clicks it.
             const Rect rect = control.LayoutRect();
             entry["rect"] = Json{{"x", rect.x}, {"y", rect.y}, {"width", rect.w}, {"height", rect.h}};
-            if (const auto* label = dynamic_cast<ui::Label*>(&control)) entry["text"] = label->Text();
-            else if (const auto* button = dynamic_cast<ui::Button*>(&control)) entry["text"] = button->Text();
+            // With an overflow policy, how the text fitted when last drawn.
+            const auto fitted = [&entry](const std::string& text, const ui::TextFitPolicy& policy,
+                                         const ui::FittedText& fit) {
+                entry["text"] = text;
+                if (!policy.Active()) return;
+                // A styled caption is cut in its text without the tags.
+                std::string plain = text;
+                if (text.find('[') != std::string::npos)
+                    if (auto parsed = text::ParseRubyMarkup(text); !parsed.runs.empty()) plain = std::move(parsed.plain);
+                entry["fit"] = Json{{"fontSize", fit.size}, {"cut", fit.Cut()},
+                                    {"shownText", ui::WithEllipsis(plain, fit)}};
+            };
+            if (const auto* label = dynamic_cast<ui::Label*>(&control))
+                fitted(label->Text(), label->TextFit(), label->LastFit());
+            else if (const auto* button = dynamic_cast<ui::Button*>(&control))
+                fitted(button->Text(), button->TextFit(), button->LastFit());
             out.push_back(std::move(entry));
         }
         for (const auto& child : control.Children())

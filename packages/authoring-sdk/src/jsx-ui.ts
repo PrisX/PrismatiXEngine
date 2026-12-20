@@ -402,7 +402,45 @@ export interface ModalProps extends Omit<UiNodeProps, "children"> {
   readonly backdropLabel?: string;
 }
 
-export interface TextProps extends Omit<UiNodeProps, "children"> {
+/**
+ * Text too long for its box. It first shrinks, a pixel size at a time, down
+ * to `minFontSize`; if it still does not fit it is cut at the box's edge
+ * (`textOverflow: "clip"`, the default) or ends in an ellipsis on its last
+ * line (`"ellipsis"`). `maxLines` caps the lines it takes (0 or absent: as
+ * many as the box holds). Decided on the whole text with the font it is
+ * drawn in, the same in the Player and both Previews.
+ */
+export interface TextFitProps {
+  /** The smallest size the text shrinks to, 1..512; absent or 0: it never shrinks. */
+  readonly minFontSize?: number;
+  readonly textOverflow?: "clip" | "ellipsis";
+  /** The most lines the text takes, 1..64. A Button with a fit policy wraps its caption unless this is 1. */
+  readonly maxLines?: number;
+}
+
+/** `minFontSize`, `textOverflow` and `maxLines` as runtime properties, checked. */
+function textFitProperties(component: string, props: TextFitProps): Record<string, JsonValue> {
+  const result: Record<string, JsonValue> = {};
+  const {minFontSize, textOverflow, maxLines} = props;
+  if (minFontSize !== undefined) {
+    if (typeof minFontSize !== "number" || !Number.isInteger(minFontSize) || minFontSize < 0 || minFontSize > 512)
+      throw new TypeError(`${component} minFontSize must be a whole number of pixels from 0 to 512`);
+    result.minFontSize = minFontSize;
+  }
+  if (textOverflow !== undefined) {
+    if (textOverflow !== "clip" && textOverflow !== "ellipsis")
+      throw new TypeError(`${component} textOverflow must be "clip" or "ellipsis"`);
+    result.textOverflow = textOverflow;
+  }
+  if (maxLines !== undefined) {
+    if (typeof maxLines !== "number" || !Number.isInteger(maxLines) || maxLines < 0 || maxLines > 64)
+      throw new TypeError(`${component} maxLines must be a whole number from 0 to 64`);
+    result.maxLines = maxLines;
+  }
+  return result;
+}
+
+export interface TextProps extends Omit<UiNodeProps, "children">, TextFitProps {
   readonly text?: string;
   readonly fontSize?: number;
   /** Project font file for this label; the theme font is used otherwise. */
@@ -507,7 +545,7 @@ export interface SpriteTextProps extends Omit<UiNodeProps, "children"> {
 /** Caption inset in layout pixels: one number for every side, or `[left, top, right, bottom]`. */
 export type UiPadding = number | readonly [left: number, top: number, right: number, bottom: number];
 
-export interface ButtonProps extends Omit<UiNodeProps, "children"> {
+export interface ButtonProps extends Omit<UiNodeProps, "children">, TextFitProps {
   readonly text?: string;
   readonly fontSize?: number;
   /** Project font file for the caption; the theme font is used otherwise. */
@@ -1114,9 +1152,11 @@ export function Text(props: TextProps): UiElement {
   const text = props.text ?? textualChildren(props.children);
   const {children: _children, fontSize, font, letterSpacing, keepColor, wrap, outlineSize: _outlineSize, outlineColor,
     textShadow: _textShadow, textGradient: _textGradient, bold: _bold, italic: _italic,
+    minFontSize: _minFontSize, textOverflow: _textOverflow, maxLines: _maxLines,
     horizontalAlignment, verticalAlignment, ...rest} = props;
   return node("label", "Label", {...rest, ...(text === undefined ? {} : {text}),
     runtimeProperties: {...props.runtimeProperties,
+      ...textFitProperties(`Text ${props.name ?? ""}`.trimEnd(), props),
       ...(fontSize === undefined ? {} : {fontSize}),
       ...(font === undefined ? {} : {fontPath: font}),
       ...(letterSpacing === undefined ? {} : {letterSpacing}),
@@ -1218,10 +1258,12 @@ function contentPaddingProperty(owner: string, padding: UiPadding | undefined): 
 
 function buttonNode(runtimeType: "Button" | "TextureButton", props: ButtonProps): UiElement {
   const text = props.text ?? textualChildren(props.children);
-  const {children: _children, fontSize, font, horizontalAlignment, verticalAlignment, contentPadding, ...rest} = props;
+  const {children: _children, fontSize, font, horizontalAlignment, verticalAlignment, contentPadding,
+    minFontSize: _minFontSize, textOverflow: _textOverflow, maxLines: _maxLines, ...rest} = props;
   const padding = contentPaddingProperty(`${runtimeType} ${props.name ?? ""}`.trimEnd(), contentPadding);
   return node("button", runtimeType, {...rest, ...(text === undefined ? {} : {text}),
     runtimeProperties: {...props.runtimeProperties,
+      ...textFitProperties(`${runtimeType} ${props.name ?? ""}`.trimEnd(), props),
       ...(fontSize === undefined ? {} : {fontSize}),
       ...(font === undefined ? {} : {fontPath: font}),
       ...(horizontalAlignment === undefined ? {} : {horizontalAlignment}),
@@ -1369,12 +1411,14 @@ export function RichTextLabel(props: RichTextLabelProps): UiElement {
   const {children: _children, markup: _markup, vertical, verticalRows, lineHeight,
     fontSize, font, letterSpacing, keepColor, wrap, outlineSize: _outlineSize, outlineColor, horizontalAlignment, verticalAlignment,
     textShadow: _textShadow, textGradient: _textGradient, bold: _bold, italic: _italic,
+    minFontSize: _minFontSize, textOverflow: _textOverflow, maxLines: _maxLines,
     ...rest} = props;
   return node("label", "RichTextLabel", {
     ...rest,
     ...(text === undefined ? {} : {text}),
     runtimeProperties: {
       ...props.runtimeProperties,
+      ...textFitProperties(`RichTextLabel ${props.name ?? ""}`.trimEnd(), props),
       ...(fontSize === undefined ? {} : {fontSize}),
       ...(font === undefined ? {} : {fontPath: font}),
       ...(letterSpacing === undefined ? {} : {letterSpacing}),

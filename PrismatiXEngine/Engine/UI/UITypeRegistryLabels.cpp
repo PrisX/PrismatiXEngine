@@ -19,6 +19,61 @@
 
 namespace px::ui::builtin_types {
 
+namespace {
+
+// minFontSize, textOverflow and maxLines (TextFit.h) on a Label or a Button.
+template <typename T>
+void AddTextFitProperties(TypeInfo& type) {
+    auto minimum = NumberProperty(
+        "minFontSize", "Content",
+        [](const Object& o) { return static_cast<double>(As<T>(o)->TextFit().minFontSize); },
+        [](Object& o, const double v) {
+            if (!std::isfinite(v) || v < 0.0 || v > 512.0)
+                return TypeError("minFontSize expects a size from 0 (never shrinks) to 512");
+            As<T>(o)->SetMinFontSize(static_cast<int>(std::lround(v)));
+            return Status::Ok();
+        });
+    minimum.defaultValue = Variant(0.0);
+    minimum.editor.displayName = "Shrink to fit down to";
+    minimum.editor.description = "Text too long for the box shrinks down to this size; 0 never shrinks";
+    minimum.editor.hasRange = true;
+    minimum.editor.minimum = 0;
+    minimum.editor.maximum = 512;
+    minimum.editor.step = 1;
+    type.properties.push_back(std::move(minimum));
+    auto overflow = StringProperty(
+        "textOverflow", "Content", [](const Object& o) { return TextOverflowName(As<T>(o)->TextFit().overflow); },
+        [](Object& o, std::string v) {
+            const auto value = ParseTextOverflow(v);
+            if (!value) return TypeError("textOverflow expects clip or ellipsis");
+            As<T>(o)->SetTextOverflow(*value);
+            return Status::Ok();
+        });
+    overflow.defaultValue = Variant(std::string("clip"));
+    overflow.editor.displayName = "Text that does not fit";
+    overflow.editor.description = "clip cuts it at the box's edge; ellipsis ends it with ... where it is cut";
+    overflow.editor.enumChoices = {"clip", "ellipsis"};
+    type.properties.push_back(std::move(overflow));
+    auto lines = NumberProperty(
+        "maxLines", "Content", [](const Object& o) { return static_cast<double>(As<T>(o)->TextFit().maxLines); },
+        [](Object& o, const double v) {
+            if (!std::isfinite(v) || v < 0.0 || v > kMaxTextFitLines)
+                return TypeError("maxLines expects 0 (as many as the box holds) to 64");
+            As<T>(o)->SetMaxLines(static_cast<int>(std::lround(v)));
+            return Status::Ok();
+        });
+    lines.defaultValue = Variant(0.0);
+    lines.editor.displayName = "Most lines";
+    lines.editor.description = "The most lines the text takes; 0 as many as the box holds";
+    lines.editor.hasRange = true;
+    lines.editor.minimum = 0;
+    lines.editor.maximum = kMaxTextFitLines;
+    lines.editor.step = 1;
+    type.properties.push_back(std::move(lines));
+}
+
+}  // namespace
+
 void RegisterLabelAndButtonTypes(const AddType& add) {
     TypeInfo label{"Label", "Control", "UI/Display", [] { return std::make_unique<Label>(); }};
     label.properties.push_back(StringProperty(
@@ -205,6 +260,7 @@ void RegisterLabelAndButtonTypes(const AddType& add) {
     labelV.editor.displayName = "Vertical alignment";
     labelV.editor.enumChoices = {"Top", "Center", "Bottom"};
     label.properties.push_back(std::move(labelV));
+    AddTextFitProperties<Label>(label);
     add(std::move(label));
 
     TypeInfo button{"Button", "Control", "UI/Input", [] { return std::make_unique<Button>(); }};
@@ -440,6 +496,7 @@ void RegisterLabelAndButtonTypes(const AddType& add) {
         button.properties.push_back(std::move(padding));
     }
     button.signals.push_back({"activated", "啟用", "Button was activated by pointer or keyboard.", {}});
+    AddTextFitProperties<Button>(button);
     add(std::move(button));
     add({"IconButton", "Button", "UI/Input", [] { return std::make_unique<IconButton>(); }});
     TypeInfo textureButton{"TextureButton", "Button", "UI/Input",

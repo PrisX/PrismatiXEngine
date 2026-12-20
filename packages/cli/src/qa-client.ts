@@ -127,6 +127,12 @@ export interface ControlInfo {
   readonly focused?: boolean;
   /** Where it is laid out, in logical game pixels (a `tap` at its centre clicks it); older Players leave it out. */
   readonly rect?: {readonly x: number; readonly y: number; readonly width: number; readonly height: number};
+  /**
+   * For a label or button with an overflow policy (minFontSize, textOverflow,
+   * maxLines): the size its text was drawn at, whether it was cut and what
+   * was shown, as of the last frame; older Players leave it out.
+   */
+  readonly fit?: {readonly fontSize: number; readonly cut: boolean; readonly shownText: string};
 }
 
 export interface PlayerRequest {readonly op: string; readonly [field: string]: unknown}

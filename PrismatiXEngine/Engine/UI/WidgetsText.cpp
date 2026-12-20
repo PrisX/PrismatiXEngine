@@ -11,6 +11,7 @@
 #include "Engine/UI/Theme.h"
 
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <iomanip>
@@ -423,11 +424,65 @@ void RichTextLabel::SetLayoutReferenceMarkup(const std::string_view markup) {
     SetLayoutReference(std::move(parsed.plain));
 }
 
+FittedText RichTextLabel::FitRich(graphics::Renderer2D& renderer, const std::string& font, const int size,
+                                  const bool runLayout) {
+    const Rect area = LayoutRect();
+    const Vec2 box{area.w, area.h};
+    if (runLayout) {
+        // While a typewriter reveals the line, the fit is the whole line's.
+        const std::string& reference = LayoutReference();
+        const bool prefix = reference.size() > Text().size() && reference.compare(0, Text().size(), Text()) == 0;
+        const std::string& laid = prefix ? reference : Text();
+        const auto runs = widgets::RunsOver(prefix && !m_referenceRuns.empty() ? m_referenceRuns : m_runs, laid.size());
+        const float rubyExtent = m_ruby.empty() ? 0.0f : static_cast<float>(std::max(8, size / 2));
+        const std::uint64_t variant = 4u | (Wrap() ? 1u : 0u) |
+                                      (static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(m_lineHeight)) << 8);
+        return m_fitCache.Get(laid, font, size, box, m_fit, variant, [&] {
+            return FitRunText(renderer, laid, runs,
+                              [&](const std::vector<text::TextRun>& at, const int fontSize) {
+                                  return widgets::FontRuns(at, font, fontSize, m_lineHeight);
+                              },
+                              size, box, m_fit, Wrap(), rubyExtent);
+        });
+    }
+    // Vertical text: columns from right to left, each as tall as the box; a
+    // column is a line.
+    const int column = std::max(1, static_cast<int>(std::floor(area.h)));
+    return m_fitCache.Get(Text(), font, size, box, m_fit, 8u + m_verticalRows, [&] {
+        return FitText(Text(), size, box, m_fit, [&](const std::size_t end, const bool ellipsis, const int at) {
+            std::string candidate = Text().substr(0, end);
+            if (ellipsis) candidate += kTextEllipsis;
+            const auto layout = renderer.LayoutText(candidate, font, at, column, text::TextOrientation::Vertical,
+                                                    m_verticalRows);
+            auto block = BlockOf(layout);
+            block.height = 0.0f;
+            return block;
+        });
+    });
+}
+
 void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
                              const Theme& theme) {
     const auto& style = theme.Resolve(*this);
-    const int baseSize = FontSize() > 0 ? FontSize() : style.fontSize;
+    int baseSize = FontSize() > 0 ? FontSize() : style.fontSize;
     const std::string font = widgets::ControlFont(FontPath(), style.font);
+    const std::string& reference = LayoutReference();
+    const bool typingStyled = !m_vertical && !m_referenceRuns.empty() &&
+                              reference.size() > Text().size() &&
+                              reference.compare(0, Text().size(), Text()) == 0;
+    const bool runLayout = UsesRunLayout() || typingStyled;
+    m_lastFit = FittedText{baseSize};
+    if (m_fit.Active() && !Text().empty()) {
+        if (runLayout || m_vertical) {
+            m_lastFit = FitRich(renderer, font, baseSize, runLayout);
+        } else {
+            // Plain text fits as a Label's (Label::DrawSelf asks the same, cached).
+            const bool typing = reference.size() > Text().size() && reference.compare(0, Text().size(), Text()) == 0;
+            m_lastFit = FitWhole(renderer, typing ? reference : Text(), font, baseSize,
+                                 {LayoutRect().w - 2.0f * static_cast<float>(OutlineSize()), LayoutRect().h});
+        }
+        baseSize = m_lastFit.size;
+    }
     // A typewriter still in the plain start of a styled line lays it out as
     // the styled line it becomes, so nothing moves when the styles begin.
     // The end of the shown text (its last glyph's box), measured again only
@@ -455,20 +510,17 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
                 }
         }
     }
-    const std::string& reference = LayoutReference();
-    const bool typingStyled = !m_vertical && !m_referenceRuns.empty() &&
-                              reference.size() > Text().size() &&
-                              reference.compare(0, Text().size(), Text()) == 0;
-    if (UsesRunLayout() || typingStyled) {
-        DrawStyled(renderer, theme, baseSize);
+    if (runLayout) {
+        DrawStyled(renderer, theme, baseSize, m_lastFit);
         return;
     }
     if (!m_vertical) {
         Label::DrawSelf(renderer, theme);
         return;
     }
+    const std::string shown = WithEllipsis(Text(), m_lastFit);
     const auto layout = renderer.LayoutText(
-        Text(), font, baseSize,
+        shown, font, baseSize,
         std::max(1, static_cast<int>(std::floor(LayoutRect().h))),
         text::TextOrientation::Vertical, m_verticalRows);
     // The column sits centred across the label; down it, where the label's
@@ -486,6 +538,7 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
     renderer.PushClip(LayoutRect());
     renderer.DrawTextLayout(layout, origin, font, baseSize, color);
     for (const auto& ruby : m_ruby) {
+        if (m_lastFit.Cut() && ruby.prefix.size() + ruby.base.size() > m_lastFit.cut) continue;
         const Rect base = layout.BoundsForRange(ruby.prefix.size(),
                                                 ruby.base.size());
         const int rubySize = std::max(8, baseSize / 2);
@@ -506,18 +559,30 @@ void RichTextLabel::DrawSelf(graphics::Renderer2D& renderer,
 // line is laid out and only the visible part drawn, so nothing moves to
 // another line as it appears.
 void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& theme,
-                               const int baseSize) {
+                               const int baseSize, const FittedText& fit) {
     m_linkAreas.clear();
     const auto& style = theme.Resolve(*this);
     const std::string baseFont = widgets::ControlFont(FontPath(), style.font);
     const Color baseColor = HasColor() ? GetColor() : (Enabled() ? style.text : style.textDisabled);
-    const std::string& visible = Text();
+    const std::string& text = Text();
     const std::string& reference = LayoutReference();
-    const bool prefix = reference.size() > visible.size() &&
-                        reference.compare(0, visible.size(), visible) == 0;
-    const std::string& laid = prefix ? reference : visible;
-    const auto styleRuns = widgets::RunsOver(prefix && !m_referenceRuns.empty() ? m_referenceRuns : m_runs,
-                                    laid.size());
+    const bool prefix = reference.size() > text.size() &&
+                        reference.compare(0, text.size(), text) == 0;
+    const std::string* laidText = prefix ? &reference : &text;
+    const std::string* visibleText = &text;
+    auto styleRuns = widgets::RunsOver(prefix && !m_referenceRuns.empty() ? m_referenceRuns : m_runs,
+                                       laidText->size());
+    // Cut for the ellipsis: the line up to the cut and the ellipsis in the
+    // style before it; a typewriter past the cut shows all of it.
+    std::string cutText;
+    if (fit.Cut()) {
+        styleRuns = RunsBefore(styleRuns, fit.cut, fit.ShownBytes());
+        cutText = WithEllipsis(*laidText, fit);
+        laidText = &cutText;
+        if (!prefix || text.size() >= fit.cut) visibleText = &cutText;
+    }
+    const std::string& laid = *laidText;
+    const std::string& visible = *visibleText;
     const auto runs = widgets::FontRuns(styleRuns, baseFont, baseSize, m_lineHeight);
     const Rect area = LayoutRect();
     const int wrap = Wrap() ? std::max(1, static_cast<int>(std::floor(area.w))) : 0;
@@ -672,6 +737,7 @@ void RichTextLabel::DrawStyled(graphics::Renderer2D& renderer, const Theme& them
         // A typewriter reveal shows a prefix of the text; a reading is drawn
         // only once its whole base is visible.
         if (ruby.prefix.size() + ruby.base.size() > visible.size()) continue;
+        if (fit.Cut() && ruby.prefix.size() + ruby.base.size() > fit.cut) continue;
         const Rect base = layout.BoundsForRange(ruby.prefix.size(), ruby.base.size());
         if (base.w <= 0.0f) continue;
         const std::size_t run = RunAt(styleRuns, ruby.prefix.size());

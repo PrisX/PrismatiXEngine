@@ -836,7 +836,8 @@ function defaultUi(projectId: string, name: string, width: number, height: numbe
       layout: layout(Math.round(width * 0.1), Math.round(height * 0.16),
         Math.round(width * 0.8), 96),
       text: name,
-      runtimeProperties: {fontSize: 52},
+      // A long game title shrinks, then ends in an ellipsis, on one line.
+      runtimeProperties: {fontSize: 52, minFontSize: 28, textOverflow: "ellipsis", maxLines: 1},
       bindings: {},
     }, {
       id: startId,
@@ -852,7 +853,7 @@ function defaultUi(projectId: string, name: string, width: number, height: numbe
       onClick: {id: "game.start", arguments: {}},
       accessibilityLabel: "Start game",
       accessibilityRole: "button",
-      runtimeProperties: {},
+      runtimeProperties: {minFontSize: 14, textOverflow: "ellipsis", maxLines: 1},
       bindings: {},
     }],
     theme: [],

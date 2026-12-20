@@ -173,6 +173,21 @@ export function builtinScreenTsx(route: string, document: Json, width: number, h
           out.push(`${key}={${literal(runtime[key])}}`);
           delete runtime[key];
         }
+    // The overflow policy (minFontSize scales like the font size).
+    if (["Text", "RichTextLabel", "Button"].includes(component)) {
+      if (typeof runtime.minFontSize === "number") {
+        out.push(`minFontSize={sf(${runtime.minFontSize})}`);
+        delete runtime.minFontSize;
+      }
+      if (typeof runtime.textOverflow === "string") {
+        out.push(`textOverflow=${literal(runtime.textOverflow)}`);
+        delete runtime.textOverflow;
+      }
+      if (typeof runtime.maxLines === "number") {
+        out.push(`maxLines={${runtime.maxLines}}`);
+        delete runtime.maxLines;
+      }
+    }
     if (component === "RichTextLabel" && typeof runtime.wrap === "boolean") {
       if (runtime.wrap) out.push("wrap"); else out.push("wrap={false}");
       delete runtime.wrap;

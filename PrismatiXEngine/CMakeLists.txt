@@ -1796,6 +1796,12 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
         NAME PrismatiX.Integration.Text.GlyphAtlas LABELS "integration;runtime;text;atlas")
     set_property(SOURCE Tests/Integration/GlyphAtlasTextTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
         PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
+    # Text that fits its box (minFontSize, textOverflow, maxLines), headless.
+    prismatix_suite_add_test(PrismatiXIntegrationTests
+        ID TextFit SOURCE Tests/Integration/TextFitTests.cpp
+        NAME PrismatiX.Integration.Text.Fit LABELS "integration;runtime;text;ui")
+    set_property(SOURCE Tests/Integration/TextFitTests.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+        PRISMATIX_RESOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../Resources")
     prismatix_suite_add_test(PrismatiXIntegrationTests
         ID AssetPreload SOURCE Tests/Integration/AssetPreloadIntegrationTests.cpp
         NAME PrismatiX.Integration.Runtime.AssetPreload LABELS "integration;runtime;graphics;asset;native")

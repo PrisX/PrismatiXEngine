@@ -146,6 +146,16 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   and headings Bold.
 - The click-wait mark sits after the last glyph (`"player.clickWaitMark":
   "corner"` keeps it where the HUD puts it).
+- Text that fits its box: `Text`, `RichTextLabel`, `Button` and
+  `TextureButton` take `minFontSize` (shrink to the largest size that fits,
+  down to this), `textOverflow` (`"clip"`, the default, or `"ellipsis"`) and
+  `maxLines`. Wrapped text, ruby, inline styles, text tags and vertical text
+  fit as drawn; a cut never splits a grapheme; a typewriter never changes the
+  size. The stock title, HUD (name plate, chapter notice, quick menu,
+  choices), Save and Load, Settings and Backlog, the default title and the
+  templates' title screens use it, so long English and Japanese strings no
+  longer spill. The QA Player's `controls` reports each fitted control's
+  `fit` (`fontSize`, `cut`, `shownText`).
 
 ### UI and screens
 

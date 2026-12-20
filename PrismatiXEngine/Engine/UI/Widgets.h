@@ -2,6 +2,7 @@
 #include "Engine/UI/Actions/ActionDescriptor.h"
 
 #include "Engine/UI/Control.h"
+#include "Engine/UI/TextFit.h"
 #include "Engine/Graphics/TextEffects.h"
 #include "Engine/Graphics/Texture.h"
 #include "Engine/SDK/Motion.h"
@@ -112,8 +113,24 @@ public:
     void SetLayoutReference(std::string value) {
         if (m_layoutReference != value) m_layoutReference = std::move(value);
     }
+    // Text too long for the box (TextFit.h): shrinks to minFontSize (0:
+    // never), then is clipped or ends in an ellipsis; maxLines (0: as many
+    // as the box holds) caps a wrapped label's lines.
+    void SetMinFontSize(const int value) { m_fit.minFontSize = std::clamp(value, 0, 512); }
+    void SetTextOverflow(const TextOverflow value) { m_fit.overflow = value; }
+    void SetMaxLines(const int value) { m_fit.maxLines = std::clamp(value, 0, kMaxTextFitLines); }
+    [[nodiscard]] const TextFitPolicy& TextFit() const { return m_fit; }
+    // What the label showed when last drawn: its size and where its text was cut.
+    [[nodiscard]] const FittedText& LastFit() const { return m_lastFit; }
 
 protected:
+    // The fit of `whole` drawn in `font` at `size` in this label's box.
+    [[nodiscard]] const FittedText& FitWhole(graphics::Renderer2D& renderer, const std::string& whole,
+                                             const std::string& font, int size, Vec2 box) const;
+    TextFitPolicy m_fit;
+    mutable TextFitCache m_fitCache;
+    mutable FittedText m_lastFit;
+
     [[nodiscard]] const std::string& LayoutReference() const { return m_layoutReference; }
     Vec2 MeasureOverride(Vec2 available) override;
     void DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) override;
@@ -259,6 +276,16 @@ public:
     // The rectangle the caption is laid out in: the layout box minus
     // contentPadding, then a small side inset on narrow buttons.
     [[nodiscard]] Rect CaptionArea() const;
+    // A caption too long for the caption area (TextFit.h): shrinks to
+    // minFontSize (0: never), then is clipped or ends in an ellipsis. With
+    // a policy the caption may wrap: maxLines 0 takes as many lines as the
+    // area holds, 1 keeps it on one line.
+    void SetMinFontSize(const int value) { m_fit.minFontSize = std::clamp(value, 0, 512); }
+    void SetTextOverflow(const TextOverflow value) { m_fit.overflow = value; }
+    void SetMaxLines(const int value) { m_fit.maxLines = std::clamp(value, 0, kMaxTextFitLines); }
+    [[nodiscard]] const TextFitPolicy& TextFit() const { return m_fit; }
+    // What the caption showed when last drawn: its size and where it was cut.
+    [[nodiscard]] const FittedText& LastFit() const { return m_lastFit; }
     void Activate();
     void HandleEvent(UIEvent& event) override;
     void Update(float deltaSeconds) override;
@@ -271,6 +298,10 @@ protected:
     // rendering here avoids painting the default button chrome twice.
     void DrawTextContent(graphics::Renderer2D& renderer,
                          const Theme& theme) const;
+    // The caption in `color` and the given alignment, fitted by the policy:
+    // for a subclass that picks its own caption colour.
+    void DrawCaption(graphics::Renderer2D& renderer, const Theme& theme, Color color,
+                     HorizontalTextAlignment horizontal, VerticalTextAlignment vertical) const;
 
 private:
     struct PendingSharedBinding {
@@ -319,6 +350,9 @@ private:
     HorizontalTextAlignment m_horizontalAlignment = HorizontalTextAlignment::Center;
     VerticalTextAlignment m_verticalAlignment = VerticalTextAlignment::Center;
     Rect m_contentPadding{0, 0, 0, 0};
+    TextFitPolicy m_fit;
+    mutable TextFitCache m_fitCache;
+    mutable FittedText m_lastFit;
 };
 
 // A compact button that keeps the normal button interaction and actions but
@@ -730,7 +764,10 @@ private:
     std::string m_textEndKey;
     std::vector<std::pair<Rect, std::string>> m_linkAreas;
     std::string m_hoveredLink;
-    void DrawStyled(graphics::Renderer2D& renderer, const Theme& theme, int baseSize);
+    void DrawStyled(graphics::Renderer2D& renderer, const Theme& theme, int baseSize, const FittedText& fit);
+    // The fit of styled or vertical text (plain horizontal text fits in Label).
+    [[nodiscard]] FittedText FitRich(graphics::Renderer2D& renderer, const std::string& font, int size,
+                                     bool runLayout);
     std::string m_markup;
     // The plain text m_markup parsed to, and the reference markup last set
     // with what it parsed to: the HUD sets both every frame, and parsing

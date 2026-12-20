@@ -79,6 +79,8 @@ export default (
           accessibilityRole="heading"
           accessibilityFocusOrder={5}
           fontSize={sf(21)}
+          minFontSize={sf(15)}
+          textOverflow="ellipsis"
           runtimeProperties={{fontPath: "|b", verticalAlignment: "Center"}} />
         <RichTextLabel name="Dialogue"
           position={[sx(164), sy(114)]}
@@ -111,6 +113,9 @@ export default (
           accessibilityFocusOrder={8}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.auto"}} />
         <Group name="AutoOn"
@@ -131,6 +136,9 @@ export default (
           accessibilityFocusOrder={10}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.skip"}} />
         <Group name="SkipOn"
@@ -151,6 +159,9 @@ export default (
           accessibilityFocusOrder={12}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.log"}} />
         <Button name="Quick3"
@@ -163,6 +174,9 @@ export default (
           accessibilityFocusOrder={13}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.quickSave"}} />
         <Button name="Quick4"
@@ -175,6 +189,9 @@ export default (
           accessibilityFocusOrder={14}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.quickLoad"}} />
         <Button name="Quick5"
@@ -187,6 +204,9 @@ export default (
           accessibilityFocusOrder={15}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.save"}} />
         <Button name="Quick6"
@@ -199,6 +219,9 @@ export default (
           accessibilityFocusOrder={16}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.load"}} />
         <Button name="Quick7"
@@ -211,6 +234,9 @@ export default (
           accessibilityFocusOrder={17}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.config"}} />
         <Button name="Quick8"
@@ -223,6 +249,9 @@ export default (
           accessibilityFocusOrder={18}
           focusMode="All"
           fontSize={sf(14)}
+          minFontSize={sf(10)}
+          textOverflow="ellipsis"
+          maxLines={1}
           runtimeProperties={{fontPath: "|b"}}
           bind={{"text": "stockText.hud.hide"}} />
       </Group>
@@ -304,6 +333,8 @@ export default (
             accessibilityRole="status"
             accessibilityFocusOrder={27}
             fontSize={sf(15)}
+            minFontSize={sf(11)}
+            textOverflow="ellipsis"
             runtimeProperties={{horizontalAlignment: "Center"}} />
           <Text name="MusicNotice"
             position={[sx(16), sy(7)]}
@@ -312,6 +343,8 @@ export default (
             accessibilityRole="status"
             accessibilityFocusOrder={28}
             fontSize={sf(15)}
+            minFontSize={sf(11)}
+            textOverflow="ellipsis"
             runtimeProperties={{horizontalAlignment: "Center"}} />
         </Group>
       </Control>

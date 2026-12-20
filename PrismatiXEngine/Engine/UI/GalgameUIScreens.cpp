@@ -337,6 +337,11 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
                     box.pressedText = Color{255, 255, 255, 222};
                     button->SetBoxDecoration(box);
                     button->SetCustomMinimumSize({0.0f, 48.0f});
+                    // A long option (or one greyed out with its reason) takes
+                    // two lines, smaller, and is cut with an ellipsis after.
+                    button->SetMinFontSize(15);
+                    button->SetMaxLines(2);
+                    button->SetTextOverflow(TextOverflow::Ellipsis);
                 }
             } else {
                 button->SetText(p.choices[i]);
@@ -459,6 +464,10 @@ Status GalgameUI::ShowBacklog(std::vector<BacklogEntryPresentation> entries,
                 // A log reads from the left like the message it repeats.
                 auto line = std::make_unique<Button>();
                 line->SetHorizontalAlignment(HorizontalTextAlignment::Left);
+                // A long line takes a second line, then shrinks, then ends in an ellipsis.
+                line->SetMaxLines(2);
+                line->SetMinFontSize(14);
+                line->SetTextOverflow(TextOverflow::Ellipsis);
                 return line;
             });
             !bound)
@@ -618,20 +627,6 @@ bool EastAsian(const std::string_view text) {
     return false;
 }
 
-std::size_t CodepointCount(const std::string_view text) {
-    std::size_t count = 0;
-    for (const char c : text)
-        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++count;
-    return count;
-}
-
-std::string FirstCodepoints(const std::string_view text, const std::size_t count) {
-    std::size_t seen = 0;
-    for (std::size_t at = 0; at < text.size(); ++at)
-        if ((static_cast<unsigned char>(text[at]) & 0xC0) != 0x80 && seen++ == count)
-            return std::string(text.substr(0, at));
-    return std::string(text);
-}
 }  // namespace
 
 void SlotCard::SetSlot(const GalgameItem& item) {
@@ -664,15 +659,12 @@ const std::string& SlotCard::Fit(graphics::Renderer2D& renderer, const std::size
         return measured.y <= allowed && (lines > 1 || measured.x <= width + 0.5f);
     };
     if (line <= 0.0f || fits(text)) return fitted.result;
-    std::size_t low = 0, high = CodepointCount(text);
-    while (low + 1 < high) {
-        const std::size_t middle = (low + high) / 2;
-        if (fits(FirstCodepoints(text, middle) + "…")) low = middle;
-        else high = middle;
-    }
-    std::string cut = FirstCodepoints(text, low);
-    while (!cut.empty() && cut.back() == ' ') cut.pop_back();
-    fitted.result = cut + "…";
+    // Cut between grapheme clusters, so an emoji or an accented letter is
+    // never split.
+    const std::size_t cut = EllipsisCut(text, [&](const std::size_t end) {
+        return fits(text.substr(0, end) + std::string(kTextEllipsis));
+    });
+    fitted.result = text.substr(0, cut) + std::string(kTextEllipsis);
     return fitted.result;
 }
 

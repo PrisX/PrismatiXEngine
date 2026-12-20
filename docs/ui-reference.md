@@ -190,6 +190,51 @@ alpha. A value out of range stops the build at the `Text` that has it, and
 `validate` points `runtimeProperties.fauxBold` and the rest at the typed prop
 (`PXSDKJSX1100`).
 
+### Text that fits
+
+A title, a name plate or a button caption that is long in one language and
+short in another fits its box with an overflow policy on `Text`,
+`RichTextLabel`, `Button` and `TextureButton`:
+
+```tsx
+<Text name="ChapterTitle" bind={{text: "chapter.title"}} fontSize={36}
+  minFontSize={22} textOverflow="ellipsis" maxLines={1}
+  position={[80, 60]} size={[720, 52]} />
+<Button name="Start" text="はじめから" fontSize={20} minFontSize={14} textOverflow="ellipsis" maxLines={1}
+  position={[80, 400]} size={[220, 40]} action="game.start" />
+```
+
+- Too long for the box, the text first shrinks, a pixel size at a time, down
+  to `minFontSize` (absent or 0: it never shrinks), using the largest size
+  that fits.
+- Still too long at that size, `textOverflow="ellipsis"` ends it with `…`
+  where it is cut, on its last line; `"clip"` (the default) cuts it at the
+  box's edge, as before. A cut never splits a character made of several code
+  points (an emoji, a letter and its accent).
+- `maxLines` caps the lines the text takes (1 to 64; absent or 0: as many as
+  the box is tall enough for). One line always counts as fitting the
+  height, so a box drawn tight around its text keeps its size. With
+  `"clip"`, `maxLines` keeps the first lines and ends on a whole word.
+- A `Button` with a policy wraps its caption to the button's width unless
+  `maxLines={1}`; without one it stays on one line as before.
+- Wrapped text (`wrap`), ruby, inline styles (`[b]`, `[size]`, `[color]`,
+  links) and text tags (`[wave]`, an extension's `textTags`) fit as they are
+  drawn; a reading whose base is cut off is not drawn. Vertical
+  `RichTextLabel` text fits across its columns (a column counts as a line).
+- It is decided on the whole text, so a typewriter revealing a line never
+  changes its size, and in the font the control draws with. The Player, the
+  Preview Host and the WASM Preview share these controls and show the same.
+- Screen readers and `controls` in a test journey still get the whole text;
+  a journey sees what was drawn in `fit`: `{fontSize, cut, shownText}`.
+
+The Player's stock screens use it: every label and text button shrinks to
+70% of its size (never under 10 px) and then ends in an ellipsis, the game
+title on the title screen to 28 px, Story choices take up to two lines down
+to 15 px, and save slots cut the chapter and the line with an ellipsis. The
+templates' title screens do the same. In `.pxui` and `runtimeProperties`
+the properties are `minFontSize` (number), `textOverflow` (`"clip"` or
+`"ellipsis"`) and `maxLines` (number).
+
 A caption is laid out in the whole button and centred on its letters, so on
 art whose face is not the middle of the image (a drop shadow or glow below it)
 the text looks low. `contentPadding` insets the caption's area in layout

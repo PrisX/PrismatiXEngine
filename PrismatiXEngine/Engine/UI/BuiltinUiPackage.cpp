@@ -111,7 +111,26 @@ public:
         node.text = std::move(text);
         node.appearance.textColor = color;
         node.runtimeProperties.emplace("fontSize", fontSize);
+        // Every stock label fits its box in any language; the dialogue and
+        // the NVL page (rich text) are fitted by the HUD itself.
+        const std::string& named = node.name;
+        if (node.runtimeType == "Label" && named != "WaitGlyph" && named != "CaptionAnnouncer")
+            Fit(node, ShrunkSize(fontSize));
         return node;
+    }
+
+    // Text too long for its box shrinks to `minimum`, then ends in an
+    // ellipsis; `lines` caps its lines (0: as many as the box holds).
+    static sdk::UiNode& Fit(sdk::UiNode& node, const std::int64_t minimum, const std::int64_t lines = 0) {
+        node.runtimeProperties.insert_or_assign("minFontSize", minimum);
+        node.runtimeProperties.insert_or_assign("textOverflow", std::string("ellipsis"));
+        if (lines > 0) node.runtimeProperties.insert_or_assign("maxLines", lines);
+        return node;
+    }
+
+    // How far stock text shrinks before it is cut: to 70%, never under 10 px.
+    static std::int64_t ShrunkSize(const std::int64_t size) {
+        return std::max<std::int64_t>(10, (size * 7 + 5) / 10);
     }
 
     // A text-only button: muted at rest, white on a faint wash when hovered.
@@ -136,6 +155,8 @@ public:
         // Buttons, names and headings in the font's bold; reading text in its regular.
         node.runtimeProperties.emplace("fontPath", std::string("|b"));
         if (alignLeft) node.runtimeProperties.emplace("horizontalAlignment", std::string("Left"));
+        // A caption too long in a language shrinks, on one line, then is cut.
+        Fit(node, ShrunkSize(fontSize), 1);
         return node;
     }
 
@@ -195,8 +216,10 @@ sdk::UiDocument Title() {
     root.accessibilityRole = "window";
     root.accessibilityLabel = "Game title";
     const std::string id = root.id;
-    screen.Label(id, "Label", "GameTitle", Layout(96, 236, 1000, 70), "PrismatiX", 48, kText,
-                 "heading").runtimeProperties.emplace("fontPath", std::string("|b"));
+    auto& gameTitle = screen.Label(id, "Label", "GameTitle", Layout(96, 236, 1000, 70), "PrismatiX", 48, kText,
+                                   "heading");
+    gameTitle.runtimeProperties.emplace("fontPath", std::string("|b"));
+    Screen::Fit(gameTitle, 28, 1);
     const std::pair<const char*, const char*> entries[]{
         {"title.start", "game.start"}, {"title.continue", "game.continue"},
         {"title.load", "load.open"}, {"title.gallery", "gallery.open"},
@@ -596,6 +619,7 @@ sdk::UiDocument SaveLoad(const bool save, const int pages) {
         auto& question = Screen::Localized(
             screen.Label(cardId, "RichTextLabel", control, Layout(32, 28, 416, 60), words, 19, kText, "text"), key);
         question.runtimeProperties.emplace("wrap", true);
+        Screen::Fit(question, 14);
         question.visible = false;
         question.bindings.emplace("visible", sdk::UiPropertyBinding{when, {}});
     }

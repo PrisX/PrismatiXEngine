@@ -83,6 +83,12 @@ const hud = {
       layout: layout(0, 500, 1280, 220), appearance,
       runtimeProperties: {clipContent: true, mouseFilter: "Pass", hideTransitionSeconds: 0.15,
         hideTransitionEase: "cubic", linearTransition: false}, bindings: {}},
+    {id: "s", parentId: "p", order: 0, kind: "label", runtimeType: "Label", name: "Speaker", visible: true,
+      locked: false, layout: layout(164, 44, 420, 36), text: "", appearance,
+      runtimeProperties: {fontSize: 21, minFontSize: 15, textOverflow: "ellipsis"}, bindings: {}},
+    {id: "q", parentId: "p", order: 1, kind: "button", runtimeType: "Button", name: "Quick0", visible: true,
+      locked: false, layout: layout(608, 46, 70, 32), text: "Auto", appearance, onClick: {id: "mode.auto", arguments: {}},
+      runtimeProperties: {fontSize: 14, minFontSize: 10, textOverflow: "ellipsis", maxLines: 1}, bindings: {}},
   ],
 };
 
@@ -112,5 +118,11 @@ test("ejected screens use typed props, so they validate without PXSDKJSX1100 war
     // and only the authored axis is set, as in the built-in screen.
     assert.deepEqual(glyph.runtimeProperties, {fontSize: 15, showTransitionSeconds: 0.3,
       showOffsetY: -6});
+    // The overflow policy is typed props too, its sizes scaled like fontSize.
+    const speaker = compiled.value!.nodes.find((item) => item.name === "Speaker")!;
+    assert.deepEqual([speaker.runtimeProperties.minFontSize, speaker.runtimeProperties.textOverflow], [23, "ellipsis"]);
+    const quick = compiled.value!.nodes.find((item) => item.name === "Quick0")!;
+    assert.deepEqual([quick.runtimeProperties.minFontSize, quick.runtimeProperties.textOverflow,
+      quick.runtimeProperties.maxLines], [15, "ellipsis", 1]);
   } finally { await rm(directory, {recursive: true, force: true}); }
 });

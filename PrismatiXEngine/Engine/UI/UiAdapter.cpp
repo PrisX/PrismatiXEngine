@@ -620,6 +620,11 @@ protected:
                                 : pressed  ? m_pressedText
                                 : Hovered() ? m_hoverText
                                             : m_text;
+        // A caption with an overflow policy fits as every button's does.
+        if (TextFit().Active()) {
+            DrawCaption(renderer, theme, textColor, HorizontalTextAlignment::Center, VerticalTextAlignment::Center);
+            return;
+        }
         renderer.DrawTextInRect(Text(), textArea, widgets::ControlFont(FontPath(), style.font),
                                 FontSize() > 0 ? FontSize() : style.fontSize,
                                 textColor,

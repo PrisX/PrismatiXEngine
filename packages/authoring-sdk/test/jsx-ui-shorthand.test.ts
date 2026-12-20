@@ -64,6 +64,29 @@ test("Text font and letterSpacing lower to Label runtime properties", () => {
   assert.equal("font" in label, false);
 });
 
+test("minFontSize, textOverflow and maxLines lower to runtime properties of text and buttons, checked", () => {
+  const node = compiled([
+    jsx(Text, {name: "Chapter", position: [0, 0], size: [280, 42], fontSize: 32, minFontSize: 20,
+      textOverflow: "ellipsis", maxLines: 1}),
+    jsx(RichTextLabel, {name: "Rich", position: [0, 50], size: [280, 42], minFontSize: 14, textOverflow: "clip"}),
+    jsx(Button, {name: "Start", text: "はじめから", position: [0, 100], size: [200, 40], minFontSize: 12,
+      textOverflow: "ellipsis", maxLines: 1, action: "game.start"}),
+    jsx(TextureButton, {name: "Skin", text: "Load", skin: "Assets/UI/load", position: [0, 150], size: [200, 40],
+      maxLines: 2, action: "load.open"}),
+    jsx(Text, {name: "Plain", position: [0, 200], size: [280, 42]}),
+  ]);
+  assert.deepEqual([node("Chapter").runtimeProperties.minFontSize, node("Chapter").runtimeProperties.textOverflow,
+    node("Chapter").runtimeProperties.maxLines], [20, "ellipsis", 1]);
+  assert.equal(node("Rich").runtimeProperties.textOverflow, "clip");
+  assert.equal(node("Start").runtimeProperties.minFontSize, 12);
+  assert.equal(node("Skin").runtimeProperties.maxLines, 2);
+  for (const key of ["minFontSize", "textOverflow", "maxLines"])
+    assert.equal(key in node("Plain").runtimeProperties, false);
+  assert.throws(() => jsx(Text, {name: "Bad", textOverflow: "fade" as "clip"}), /textOverflow must be "clip" or "ellipsis"/);
+  assert.throws(() => jsx(Button, {name: "Bad", minFontSize: 12.5}), /minFontSize must be a whole number/);
+  assert.throws(() => jsx(Text, {name: "Bad", maxLines: 65}), /maxLines must be a whole number from 0 to 64/);
+});
+
 test("keepColor lowers to a Label and RichTextLabel runtime property, and only when given", () => {
   const node = compiled([
     jsx(Text, {name: "Speaker", position: [0, 0], size: [280, 42], keepColor: true}),

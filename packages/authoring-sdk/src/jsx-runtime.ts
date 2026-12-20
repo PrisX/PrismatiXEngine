@@ -133,6 +133,9 @@ const typedRuntimeProperties: Readonly<Record<string, string>> = {
   textGradientDirection: "textGradient={[from, to, direction]}",
   fauxBold: "bold=",
   fauxItalic: "italic=",
+  minFontSize: "minFontSize=",
+  textOverflow: "textOverflow=",
+  maxLines: "maxLines=",
 };
 
 const statePaths = ["normalPath", "hoverPath", "pressedPath", "disabledPath"] as const;
@@ -141,7 +144,7 @@ const statePaths = ["normalPath", "hoverPath", "pressedPath", "disabledPath"] as
 const textComponents = new Set(["Text", "RichTextLabel", "Button", "TextureButton"]);
 const textProperties = new Set(["fontSize", "wrap", "font", "letterSpacing", "keepColor", "outlineSize", "outlineColor",
   "textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textShadowBlur", "textGradientFrom",
-  "textGradientTo", "textGradientDirection", "fauxBold", "fauxItalic"]);
+  "textGradientTo", "textGradientDirection", "fauxBold", "fauxItalic", "minFontSize", "textOverflow", "maxLines"]);
 
 function runtimePropertyLints(props: Readonly<Record<string, unknown>>, component: string): UiLint[] {
   const lints: UiLint[] = [];

@@ -11,6 +11,7 @@
 #include "Engine/UI/Theme.h"
 
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <iomanip>
@@ -141,26 +142,82 @@ graphics::TextEffects Label::TextEffects(const int fontSize) const {
     return effects;
 }
 
+namespace {
+
+// A tracked line's width: each character's advance and the gap between them.
+float TrackedWidth(graphics::Renderer2D& renderer, const std::string_view line, const std::string& font,
+                   const int size, const float spacing) {
+    float width = 0.0f;
+    bool first = true;
+    for (std::size_t index = 0; index < line.size();) {
+        const auto lead = static_cast<unsigned char>(line[index]);
+        const std::size_t length = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+        const std::string character(line.substr(index, length));
+        index += length;
+        if (text::MakeDrawable(character).empty()) continue;
+        width += renderer.MeasureText(character, font, size).x + (first ? 0.0f : spacing);
+        first = false;
+    }
+    return width;
+}
+
+}  // namespace
+
+const FittedText& Label::FitWhole(graphics::Renderer2D& renderer, const std::string& whole, const std::string& font,
+                                  const int size, const Vec2 box) const {
+    const bool tracked = !(m_letterSpacing == 0.0f || m_wrap || whole.find_first_of("\r\n") != std::string::npos);
+    const std::uint64_t variant = (m_wrap ? 1u : 0u) | (tracked ? 2u : 0u) |
+                                  (static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(m_letterSpacing)) << 8);
+    return m_fitCache.Get(whole, font, size, box, m_fit, variant, [&] {
+        std::function<float(std::string_view, int)> measureLine;
+        if (tracked)
+            measureLine = [&](const std::string_view line, const int at) {
+                return TrackedWidth(renderer, line, font, at, m_letterSpacing);
+            };
+        return FitPlainText(renderer, whole, font, size, box, m_fit, m_wrap, measureLine);
+    });
+}
+
 void Label::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     const auto& style = theme.Resolve(*this);
-    const int size = m_fontSize > 0 ? m_fontSize : style.fontSize;
+    int size = m_fontSize > 0 ? m_fontSize : style.fontSize;
     const std::string font = widgets::ControlFont(m_fontPath, style.font);
     const Color color = m_hasColor ? m_color : (Enabled() ? style.text : style.textDisabled);
+    // While a typewriter shows the start of the layout reference, the
+    // whole reference is drawn and only the shown part revealed: the
+    // line is rasterized once and never moves as it grows.
+    bool typing = m_layoutReference.size() > m_text.size() &&
+                  m_layoutReference.compare(0, m_text.size(), m_text) == 0;
+    const std::string& reference = typing ? m_layoutReference : m_text;
+    // The fit is decided on the whole text, so the size never changes as a
+    // typewriter reveals it.
+    const float width = LayoutRect().w - 2.0f * static_cast<float>(m_outlineSize);
+    m_lastFit = FittedText{size};
+    if (m_fit.Active()) {
+        m_lastFit = FitWhole(renderer, reference, font, size, {width, LayoutRect().h});
+        size = m_lastFit.size;
+    }
+    std::string cutText;
+    const std::string* whole = &reference;
+    const std::string* visible = &m_text;
+    if (m_lastFit.Cut()) {
+        cutText = WithEllipsis(reference, m_lastFit);
+        whole = &cutText;
+        // A typewriter still before the cut shows its part of the line;
+        // past it, the whole cut line shows.
+        if (!typing || m_text.size() >= m_lastFit.cut) {
+            typing = false;
+            visible = &cutText;
+        }
+    }
     auto effects = TextEffects(size);
-    if (m_letterSpacing == 0.0f || m_wrap || m_text.find_first_of("\r\n") != std::string::npos) {
+    if (m_letterSpacing == 0.0f || m_wrap || whole->find_first_of("\r\n") != std::string::npos) {
         // Reflowed text carries its own line breaks; SDL_ttf must not wrap it
         // again with its slightly different measurements.
         const bool reflow = m_wrap;
-        const float width = LayoutRect().w - 2.0f * static_cast<float>(m_outlineSize);
-        // While a typewriter shows the start of the layout reference, the
-        // whole reference is drawn and only the shown part revealed: the
-        // line is rasterized once and never moves as it grows.
-        const bool typing = m_layoutReference.size() > m_text.size() &&
-                            m_layoutReference.compare(0, m_text.size(), m_text) == 0;
-        const std::string& whole = typing ? m_layoutReference : m_text;
-        const std::string& shown = reflow ? WholeReflowedText(renderer, font, size, width, whole) : whole;
+        const std::string& shown = reflow ? WholeReflowedText(renderer, font, size, width, *whole) : *whole;
         const std::size_t reveal = !typing ? std::string::npos
-            : reflow ? ReflowedText(renderer, font, size, width, m_text).size() : m_text.size();
+            : reflow ? ReflowedText(renderer, font, size, width, *visible).size() : visible->size();
         renderer.DrawTextInRect(shown, LayoutRect(), font, size, color, widgets::Horizontal(m_horizontalAlignment),
                                 widgets::Vertical(m_verticalAlignment), m_wrap, 255, m_outlineSize, m_outlineColor,
                                 reflow, {}, effects, reveal);
@@ -168,32 +225,33 @@ void Label::DrawSelf(graphics::Renderer2D& renderer, const Theme& theme) {
     }
     // Tracked text: lay each UTF-8 character out on its own so the gap between
     // characters can grow. Kerning pairs are not applied across the gap.
+    const std::string& tracked = *visible;
     std::vector<std::pair<std::string, float>> characters;
-    float width = 0.0f;
-    for (std::size_t index = 0; index < m_text.size();) {
-        const auto lead = static_cast<unsigned char>(m_text[index]);
+    float trackedWidth = 0.0f;
+    for (std::size_t index = 0; index < tracked.size();) {
+        const auto lead = static_cast<unsigned char>(tracked[index]);
         const std::size_t length = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
-        std::string character = m_text.substr(index, length);
+        std::string character = tracked.substr(index, length);
         index += length;
         // A control character takes no cell and no gap.
         if (text::MakeDrawable(character).empty()) continue;
         const float advance = renderer.MeasureText(character, font, size).x;
-        width += advance + (characters.empty() ? 0.0f : m_letterSpacing);
+        trackedWidth += advance + (characters.empty() ? 0.0f : m_letterSpacing);
         characters.emplace_back(std::move(character), advance);
     }
     const Rect area = LayoutRect();
     float x = area.x;
-    if (m_horizontalAlignment == HorizontalTextAlignment::Center) x += (area.w - width) / 2.0f;
-    else if (m_horizontalAlignment == HorizontalTextAlignment::Right) x += area.w - width;
+    if (m_horizontalAlignment == HorizontalTextAlignment::Center) x += (area.w - trackedWidth) / 2.0f;
+    else if (m_horizontalAlignment == HorizontalTextAlignment::Right) x += area.w - trackedWidth;
     // A horizontal gradient runs across the whole caption, not each letter.
     effects.gradientLeft = x;
-    effects.gradientRight = x + width;
+    effects.gradientRight = x + trackedWidth;
     // Every character centres on the whole caption's reference letter, so a
     // mixed caption ("第1章") keeps one baseline.
     for (const auto& [character, advance] : characters) {
         renderer.DrawTextInRect(character, {x, area.y, advance + 1.0f, area.h}, font, size, color,
                                 graphics::HorizontalAlignment::Left, widgets::Vertical(m_verticalAlignment),
-                                false, 255, m_outlineSize, m_outlineColor, false, m_text, effects);
+                                false, 255, m_outlineSize, m_outlineColor, false, tracked, effects);
         x += advance + m_letterSpacing;
     }
 }
@@ -577,24 +635,63 @@ Color Button::CaptionColor(const Color themeText, const Color themeDisabled) con
 
 void Button::DrawTextContent(graphics::Renderer2D& renderer,
                              const Theme& theme) const {
+    const auto& style = theme.Resolve(*this);
+    DrawCaption(renderer, theme, CaptionColor(style.text, style.textDisabled), m_horizontalAlignment,
+                m_verticalAlignment);
+}
+
+void Button::DrawCaption(graphics::Renderer2D& renderer, const Theme& theme, const Color color,
+                         const HorizontalTextAlignment horizontal, const VerticalTextAlignment vertical) const {
+    m_lastFit = {};
     if (m_text.empty()) return;
     const auto& style = theme.Resolve(*this);
-    const int fontSize = m_fontSize > 0 ? m_fontSize : style.fontSize;
+    int fontSize = m_fontSize > 0 ? m_fontSize : style.fontSize;
     const Rect textArea = CaptionArea();
-    const Color color = CaptionColor(style.text, style.textDisabled);
     const std::string font = widgets::ControlFont(m_fontPath, style.font);
+    m_lastFit.size = fontSize;
     // A caption with inline styles (a Story choice option's [b], [i], [u],
     // [s], [color], [size]) is drawn styled, never with its tags showing.
     if (m_text.find('[') != std::string::npos) {
-        const auto parsed = text::ParseRubyMarkup(m_text);
+        auto parsed = text::ParseRubyMarkup(m_text);
         if (!parsed.runs.empty()) {
-            widgets::DrawStyledCaption(renderer, parsed, textArea, font, fontSize, color,
-                                       m_horizontalAlignment);
+            if (m_fit.Active()) {
+                const auto runs = widgets::RunsOver(parsed.runs, parsed.plain.size());
+                m_lastFit = m_fitCache.Get(parsed.plain, font, fontSize, {textArea.w, textArea.h}, m_fit, 1, [&] {
+                    return FitRunText(renderer, parsed.plain, runs,
+                                      [&](const std::vector<text::TextRun>& at, const int size) {
+                                          return widgets::FontRuns(at, font, size);
+                                      },
+                                      fontSize, {textArea.w, textArea.h}, m_fit, true);
+                });
+                fontSize = m_lastFit.size;
+                if (m_lastFit.Cut()) {
+                    parsed.runs = RunsBefore(runs, m_lastFit.cut, m_lastFit.ShownBytes());
+                    parsed.plain = WithEllipsis(parsed.plain, m_lastFit);
+                }
+            }
+            widgets::DrawStyledCaption(renderer, parsed, textArea, font, fontSize, color, horizontal);
             return;
         }
     }
-    renderer.DrawTextInRect(m_text, textArea, font, fontSize, color,
-                            widgets::Horizontal(m_horizontalAlignment), widgets::Vertical(m_verticalAlignment), false);
+    if (!m_fit.Active()) {
+        renderer.DrawTextInRect(m_text, textArea, font, fontSize, color, widgets::Horizontal(horizontal),
+                                widgets::Vertical(vertical), false);
+        return;
+    }
+    // A caption with a policy wraps unless it is held to one line, broken
+    // where the fit measured it.
+    const bool wrap = m_fit.maxLines != 1;
+    m_lastFit = m_fitCache.Get(m_text, font, fontSize, {textArea.w, textArea.h}, m_fit, wrap ? 2 : 0, [&] {
+        return FitPlainText(renderer, m_text, font, fontSize, {textArea.w, textArea.h}, m_fit, wrap);
+    });
+    fontSize = m_lastFit.size;
+    const std::string& shown = m_fitCache.Shown([&] {
+        const std::string cut = WithEllipsis(m_text, m_lastFit);
+        return wrap ? ReflowLines(renderer, cut, font, fontSize, textArea.w) : cut;
+    });
+    renderer.DrawTextInRect(shown, textArea, font,
+                            fontSize, color, widgets::Horizontal(horizontal),
+                            widgets::Vertical(vertical), false, 255, 0, {0, 0, 0, 255}, wrap);
 }
 
 Vec2 IconButton::MeasureOverride(Vec2) {
