@@ -9,6 +9,7 @@
 // one command words it differently; a value, or <command>.<argument>.<value>.
 
 import type {StoryLabels} from "./story-command-schema.js";
+import {stockStoryPerformances} from "./story-performances.js";
 
 /** Command labels, by command name. */
 export const storyCommandLabels: Readonly<Record<string, StoryLabels>> = {
@@ -31,6 +32,7 @@ export const storyCommandLabels: Readonly<Record<string, StoryLabels>> = {
   "call": {"zh-TW": "呼叫", "zh-CN": "调用", ja: "呼び出し", en: "Call"},
   "camera": {"zh-TW": "鏡頭", "zh-CN": "镜头", ja: "カメラ", en: "Camera"},
   "depth": {"zh-TW": "景深位置", "zh-CN": "景深位置", ja: "奥行き", en: "Depth"},
+  "perform": {"zh-TW": "演出", "zh-CN": "演出", ja: "演出", en: "Performance"},
   "caption": {"zh-TW": "字幕", "zh-CN": "字幕", ja: "テロップ", en: "Caption"},
   "chapter": {"zh-TW": "章節", "zh-CN": "章节", ja: "章", en: "Chapter"},
   "choice": {"zh-TW": "選項", "zh-CN": "选项", ja: "選択肢", en: "Choice"},
@@ -122,6 +124,8 @@ export const storyParameterLabels: Readonly<Record<string, StoryLabels>> = {
   "depth.image": {"zh-TW": "圖層", "zh-CN": "图层", ja: "レイヤー", en: "Layer"},
   "depth.target": {"zh-TW": "對象", "zh-CN": "对象", ja: "対象", en: "Subject"},
   "depth.value": {"zh-TW": "遠近", "zh-CN": "远近", ja: "距離", en: "Distance"},
+  "perform.name": {"zh-TW": "演出", "zh-CN": "演出", ja: "演出", en: "Performance"},
+  "perform.who": {"zh-TW": "對象", "zh-CN": "对象", ja: "対象", en: "Who"},
   "caption.style": {"zh-TW": "樣式", "zh-CN": "样式", ja: "スタイル", en: "Style"},
   "channel": {"zh-TW": "聲道", "zh-CN": "通道", ja: "チャンネル", en: "Channel"},
   "character": {"zh-TW": "角色", "zh-CN": "角色", ja: "キャラクター", en: "Character"},
@@ -216,6 +220,8 @@ export const storyParameterLabels: Readonly<Record<string, StoryLabels>> = {
  * act.preset.<action>, which a line's act= option shares.
  */
 export const storyValueLabels: Readonly<Record<string, StoryLabels>> = {
+  // [perform name]: the stock performances' own names.
+  ...Object.fromEntries(stockStoryPerformances.map((performance) => [`perform.name.${performance.name}`, performance.labels])),
   "camera.move.pan-down": {"zh-TW": "向下搖", "zh-CN": "向下摇", ja: "下へパン", en: "Pan down"},
   "camera.move.pan-left": {"zh-TW": "向左搖", "zh-CN": "向左摇", ja: "左へパン", en: "Pan left"},
   "camera.move.pan-right": {"zh-TW": "向右搖", "zh-CN": "向右摇", ja: "右へパン", en: "Pan right"},

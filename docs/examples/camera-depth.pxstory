@@ -30,4 +30,6 @@
 [depth koharu near 800ms]
 [camera pull-back]
 [camera reset]
+; A performance: a shake, a white flash and a jolt in on Koharu, as one line.
+[perform impact koharu]
 @小春 嗯。

@@ -49,6 +49,7 @@ const table: readonly Row[] = [
   {"command": "act", "parameters": ["character", "preset", "size", "duration", "loop", "ease", "image"], "kind": "partial", "members": ["ctx.stage.animate"], "gap": "the act presets (preset)"},
   {"command": "camera", "parameters": ["move", "target", "amount", "x", "y", "zoom", "rotate", "focus", "blur", "sway", "image", "duration", "ease", "wait", "value"], "kind": "partial", "members": ["ctx.stage.cameraTo", "ctx.stage.cameraMove", "ctx.time.wait"], "gap": "a camera preset by name (value)"},
   {"command": "depth", "parameters": ["target", "value", "duration", "ease", "wait", "image"], "kind": "facade", "members": ["ctx.stage.depth", "ctx.time.wait"]},
+  {"command": "perform", "parameters": ["name", "who", "wait"], "kind": "partial", "members": ["ctx.stage.cameraMove", "ctx.stage.cameraTo", "ctx.stage.shake", "ctx.stage.screenEffect", "ctx.time.wait"], "gap": "the steps' own gaps (a looping flash, the stock mask kinds and letterbox bars by name)"},
   {"command": "bgm", "parameters": ["asset", "fade", "loop", "loop-start", "loop-end", "volume"], "kind": "partial", "members": ["ctx.audio.playBGM", "ctx.audio.play"], "gap": "loop points (loop-start, loop-end) and a volume per track"},
   {"command": "bgm.queue", "parameters": ["asset", "loop", "loop-start", "loop-end"], "kind": "gap", "members": [], "gap": "the music queue"},
   {"command": "bgm.queue.clear", "parameters": [], "kind": "gap", "members": [], "gap": "the music queue"},

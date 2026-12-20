@@ -5,6 +5,7 @@ import {storyCommandLabels, storyParameterLabels, storyValueLabels} from "./stor
 import {storyExpressionFunctions} from "./story-expression.js";
 import {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from "./story-staging.js";
 import type {StoryMacroDefinition} from "./story-macros.js";
+import {stockStoryPerformances} from "./story-performances.js";
 import type {StoryMacroParameterType} from "./story-macro-types.js";
 
 const storyTransitionStyleNames: readonly string[] = storyTransitionStyles;
@@ -415,6 +416,14 @@ const unlabelledBuiltinSchema: readonly StoryCommandSchema[] = [
     p("wait", boolean, {default: "true"}),
     p("image", {type: "imageLayer"}, {advanced: true, conflicts: ["target"]}),
   ], {positionals: "shift", requiresAnyOf: ["target", "image"]}),
+  command("perform", "stage", "Plays a performance: a named timeline of camera, shake, flash, tone and other stage " +
+    "steps. A project adds its own with storyPerformances; storyPerformanceList() lists them for a picker.", [
+    p("name", enumeration(...stockStoryPerformances.map((performance) => performance.name)), {positional: 0,
+      required: true, description: "Which performance; a project's own are listed by storyPerformanceList()."}),
+    p("who", {type: "character", allowTargets: true, targets: ["bg"]}, {positional: 1,
+      description: "Who the performance is about, for those that take someone."}),
+    p("wait", boolean, {default: "true", description: "false: the Story goes on once the last step has started."}),
+  ]),
 
   // Audio ----------------------------------------------------------------------
   command("bgm", "audio", "Plays music: [bgm opening then theme] plays opening once, then loops theme. A playing track cross-fades into it over fade=.", [

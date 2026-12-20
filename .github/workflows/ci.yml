@@ -826,7 +826,7 @@ jobs:
           node scripts/test-web-player-browser.mjs out/ci/web-starter/dist/web-dressing "$(command -v google-chrome)"
       - name: Camera and depth example in the WebGL2 Web Player
         # docs/examples/camera-depth.pxstory: depths, a push-in, depth of
-        # field, a rack focus, sway, a pan and a pull-back play, save and load
+        # field, a rack focus, sway, a pan, a pull-back and [perform impact] play, save and load
         # on the web, and depth of field draws (no fallback to sharp).
         env:
           PRISMATIX_WEB_TEST_STORY: "1"

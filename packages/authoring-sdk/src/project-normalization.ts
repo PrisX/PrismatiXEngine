@@ -1,5 +1,6 @@
 import {storyAssetRootsError, type StoryAssetRoots} from "./story-assets.js";
 import {storyMacroFilesError} from "./story-macros.js";
+import {storyPerformanceFilesError} from "./story-performances.js";
 import {validateDocument} from "./contracts.js";
 import {fnv1a64 as hash64} from "./fnv1a64.js";
 import {isSafeResourcePath} from "./resources.js";
@@ -58,6 +59,8 @@ export interface NormalizedProjectInput {
   readonly storyAssets?: StoryAssetRoots;
   /** Author-only macro files every Story may call; never serialized into project.pxproject. */
   readonly storyMacros?: readonly string[];
+  /** `.pxperform` files whose performances every Story can [perform]. */
+  readonly storyPerformances?: readonly string[];
   /** Packaging branding; never serialized into project.pxproject. */
   readonly distribution?: ProjectDistribution;
   /** Author-only warning codes the author turned off; never serialized into project.pxproject. */
@@ -897,6 +900,11 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
   if (storyMacrosError !== undefined)
     return {diagnostics: [issue("PXBUILD1120", storyMacrosError, projectPath)], valid: false};
   const storyMacros = raw.storyMacros as readonly string[] | undefined;
+  const storyPerformancesError = raw.storyPerformances === undefined ? undefined
+    : storyPerformanceFilesError(raw.storyPerformances);
+  if (storyPerformancesError !== undefined)
+    return {diagnostics: [issue("PXBUILD1122", storyPerformancesError, projectPath)], valid: false};
+  const storyPerformances = raw.storyPerformances as readonly string[] | undefined;
   const distributionError = raw.distribution === undefined ? undefined
     : projectDistributionError(raw.distribution);
   if (distributionError !== undefined)
@@ -916,6 +924,7 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
   delete runtimeSource.resourceIncludes;
   delete runtimeSource.storyAssets;
   delete runtimeSource.storyMacros;
+  delete runtimeSource.storyPerformances;
   delete runtimeSource.distribution;
   delete runtimeSource.ignoreWarnings;
   // Translation settings (character limits) are read by prismatix l10n, not the Player.
@@ -1041,6 +1050,7 @@ export function normalizeProject(input: NormalizeProjectInput = {}): Result<Norm
       resourceIncludes: resourceIncludes ?? [],
       ...(storyAssets === undefined ? {} : {storyAssets}),
       ...(storyMacros === undefined ? {} : {storyMacros}),
+      ...(storyPerformances === undefined ? {} : {storyPerformances}),
       ...(distribution === undefined ? {} : {distribution}),
       ...(ignoreWarnings === undefined ? {} : {ignoreWarnings}),
     },

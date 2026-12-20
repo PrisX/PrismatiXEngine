@@ -48,6 +48,7 @@ export * from "./story-external-identity.js";
 export * from "./story-import.js";
 export * from "./story-import-project.js";
 export * from "./story-macros.js";
+export * from "./story-performances.js";
 export * from "./story-macro-types.js";
 export * from "./story-command-extract.js";
 export * from "./story-debug-protocol.js";

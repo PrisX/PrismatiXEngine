@@ -688,6 +688,8 @@ export interface StoryCompileContext {
   readonly storyAssets?: StoryAssetIndex;
   /** Project-wide macros from the `storyMacros` files; see createStoryMacroLibrary. */
   readonly storyMacros?: StoryMacroLibrary;
+  /** Stock performances and the project's `storyPerformances` files; see createStoryPerformanceLibrary. */
+  readonly performances?: import("./story-performances.js").StoryPerformanceLibrary;
   /** Layered portrait descriptors for `[face]`; see createStoryPortraitIndex. */
   readonly portraits?: StoryPortraitIndex;
   /**

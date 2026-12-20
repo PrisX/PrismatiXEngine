@@ -130,6 +130,16 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   skipping, still under reduced motion. Extensions have
   `ctx.stage.cameraTo`, `cameraMove`, `depth` and `cameraView`; journeys
   read `state.stage.camera`, `depths` and `depthOfField`.
+- Performances (演出): `[perform impact koharu]` plays a named timeline of
+  stage commands, each at its own time, as one Story command that waits for
+  the end (`wait=false`: once the last step has started). Stock:
+  `impact`, `heartbeat`, `reveal`, `flashback-in`, `flashback-out` and
+  `tension`; a project adds its own in `.pxperform` files
+  (`storyPerformances`), whose steps are `[camera]`, `[shake]`, `[flash]`,
+  `[tone]` and other stage commands with `%parameters`. A performance is
+  its steps written out, so saves, rollback, skipping, auto mode and reduced
+  motion treat it as those commands. `storyPerformanceList()` gives editors
+  the names, descriptions and parameters in four languages.
 - GPU stage with effects, camera motion, layered portraits and timelines
   (`.pxtimeline`; `.pxanim` files also play).
 - Saves and rollback keep moves in progress; a save made during a

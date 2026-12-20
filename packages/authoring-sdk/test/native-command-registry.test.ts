@@ -75,6 +75,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   act: ["[act kei nod {}]", "[image cg Assets/bg/a.png]\n[act image=cg float {}]"],
   camera: ["[camera x=1 {}]", "[camera pan {}]", "[camera push-in {}]"],
   depth: ["[depth bg far {}]", "[depth image=cg 2 {}]"],
+  perform: ["[perform impact {}]", "[perform reveal bg {}]"],
   bgm: ["[bgm Assets/bgm/a.ogg {}]", "[bgm Assets/bgm/a.ogg then Assets/bgm/b.ogg loop-start=12.5s loop-end=40s {}]"],
   "bgm.queue": ["[bgm.queue Assets/bgm/a.ogg then Assets/bgm/b.ogg loop-start=1s {}]"],
   "bgm.queue.clear": ["[bgm.queue.clear {}]"], "bgm.next": ["[bgm.next {}]"],
@@ -153,6 +154,7 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
 // duplicate argument), and ones a line cannot exercise without project
 // context.
 const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
+  perform: ["name", "who"],
   // A scene target needs the project's story index.
   choice: ["scene", "text", "goto", "duration", "default"], jump: ["scene"], call: ["scene", "target", "goto"],
   // Written as the block, expression or assignment itself.

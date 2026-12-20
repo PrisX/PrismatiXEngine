@@ -2,6 +2,7 @@ import {canonicalJson} from "./canonical-json.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
 import {closestName} from "./player-ui-contract.js";
 import {assetIdFromToken, canonicalResourceReference} from "./resources.js";
+import {expandStoryPerformances} from "./story-performances.js";
 import {buildStoryMacroLibrary, expandStoryMacros, storyMacroDefinitions, type StoryMacroDefinition,
   type StoryMacroLibrary} from "./story-macros.js";
 import type {StoryMacroArgumentChecker} from "./story-macro-types.js";
@@ -1161,6 +1162,10 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
     checker: macroArgumentChecker(context),
   });
   diagnostics.push(...expansion.diagnostics);
+  // [perform name …]: a performance's steps, each at its time (story-performances.ts).
+  const performed = expandStoryPerformances(expansion.nodes, {parse: parseStory,
+    ...(context.performances === undefined ? {} : {library: context.performances})});
+  diagnostics.push(...performed.diagnostics);
   // Author-defined commands, for "did you mean" on a misspelt call.
   const macroNames = collectStoryMacros(document, {
     ...(context.extensions === undefined ? {} : {extensions: context.extensions}),
@@ -1168,7 +1173,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
   }).map((macro) => macro.name);
   // Option bodies run after their choice's options: laid out so, with the
   // hidden labels and jumps they compile to as marker nodes.
-  const choiceLayout = layoutChoiceBodies(expansion.nodes);
+  const choiceLayout = layoutChoiceBodies(performed.nodes);
   const nodes = choiceLayout.nodes;
   // Expanded lines report at the call; name the macro definition as well.
   const macroOrigins = new Map<SourceSpan, string>();
@@ -4490,6 +4495,6 @@ function playerDecodesAudio(reference: string): boolean {
   return dot <= reference.lastIndexOf("/") || playerAudioExtensions.includes(reference.slice(dot).toLowerCase());
 }
 
-const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "notice", "hud", "unlock", "effect", "flash", "tone", "particles", "mask", "letterbox", "curtain", "caption", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "depth", "endwhile", "break", "continue",
+const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "notice", "hud", "unlock", "effect", "flash", "tone", "particles", "mask", "letterbox", "curtain", "caption", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "depth", "perform", "endwhile", "break", "continue",
   "list.add", "list.remove", "list.clear", "table.set", "table.add", "table.remove", "table.clear", "for", "endfor",
   "local"];

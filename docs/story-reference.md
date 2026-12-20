@@ -2430,6 +2430,69 @@ the Starter's art is
   renderer draws depth of field (`state.stage.depthOfField`); `busy.camera`
   is set while a move runs.
 
+### Performances
+
+`[perform]` 演出 plays a performance: a named timeline of stage commands,
+each starting at its own time, as one Story command. The Story goes on when
+the performance is over (`wait=false`: once its last step has started).
+
+```pxstory
+[perform impact koharu]
+[perform heartbeat]
+[perform reveal shirone]
+[perform flashback-in]
+[perform flashback-out]
+[perform tension koharu]
+```
+
+| Performance | 中文 | What it does | Takes |
+| --- | --- | --- | --- |
+| `impact` | 衝擊 | a shake and a white flash; the camera jolts in and settles back (0.95 s) | who (optional) |
+| `heartbeat` | 心跳 | the picture pulses twice, a dark red wash with each beat (0.9 s) | |
+| `reveal` | 揭示 | from a blur the focus finds who it names while the camera eases in; then all is sharp (2.4 s) | who |
+| `flashback-in` | 進入回憶 | a white flash, then the memory tone and edges (0.6 s) | |
+| `flashback-out` | 結束回憶 | a white flash, back to the present (0.6 s) | |
+| `tension` | 緊張推近 | a slow push-in with a handheld sway; it stays close until `[camera reset]` (4 s) | who (optional) |
+
+A project adds its own, or replaces a stock one, with `.pxperform` files
+listed in prismatix.json (`"storyPerformances": ["Story/door-slam.pxperform"]`):
+
+```json
+{
+  "format": "PrismatiXPerformance",
+  "schemaRevision": 1,
+  "name": "door-slam",
+  "labels": {"zh-TW": "甩門", "zh-CN": "甩门", "ja": "ドアを閉める", "en": "Door slam"},
+  "parameters": [{"name": "who", "kind": "who", "default": "",
+    "labels": {"zh-TW": "對象", "zh-CN": "对象", "ja": "対象", "en": "Who"}}],
+  "length": "1.2s",
+  "steps": [
+    {"at": "0ms", "do": "[se door-slam]"},
+    {"at": "0ms", "do": "[shake 250ms 6]"},
+    {"at": "300ms", "do": "[camera push-in %who amount=0.4 duration=500ms]"},
+    {"at": "900ms", "do": "[camera pull-back 300ms]"}
+  ]
+}
+```
+
+- A step is one stage command: `[camera]`, `[depth]`, `[shake]`, `[flash]`,
+  `[act]`, `[move]`, `[tone]`, `[mask]`, `[letterbox]`, `[particles]` or
+  `[se]`, with its own `duration=` and `ease=`. Steps never wait (`wait=` in
+  a step is `PXSTORY1454`); the times keep the rhythm. `%name` is a
+  parameter, as in a macro; a parameter without `default` is required.
+- `length` is how long the performance lasts, up to 60 s; each step starts
+  within it.
+- A performance is its steps written out: saved and loaded mid-way, rolled
+  back, landed at its end while skipping, played in auto mode and with the
+  camera still under reduced motion exactly as those commands are, on every
+  renderer and on the web.
+- Mistakes say what to write: an unknown name is `PXSTORY1451`, a missing or
+  unknown value `PXSTORY1453`, a broken file `PXSTORY1450`.
+- Editors: `storyPerformanceList(library)` lists the stock and project
+  performances with their names, descriptions and parameters in Traditional
+  and Simplified Chinese, Japanese and English, for a picker and a preview;
+  `createStoryPerformanceLibrary(files)` reads the project's files.
+
 `.pxmotion` is a UTF-8 JSON resource, not a TypeScript program. It contains a
 logical canvas, image layers, and keyed tracks. TypeScript authors can use
 `defineMotion` or `serializeMotion` from `@prisx/prismatix-authoring-sdk` to create and

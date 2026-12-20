@@ -1,5 +1,6 @@
 import {createStoryAssetIndex} from "./story-assets.js";
 import {collectStoryVariableDeclarations, createStoryMacroLibrary} from "./story.js";
+import {createStoryPerformanceLibrary, type StoryPerformanceLibrary} from "./story-performances.js";
 import {mergeStoryVariables} from "./story-variables.js";
 import type {StoryMacroLibrary} from "./story-macros.js";
 import {canonicalJson} from "./canonical-json.js";
@@ -1253,6 +1254,23 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       return {diagnostics, valid: false};
     storyMacros = built.library;
   }
+  // Performances: the stock ones and the project's files, read once.
+  let performances: StoryPerformanceLibrary | undefined;
+  if (normalized.value.storyPerformances !== undefined) {
+    const files: {path: string; source: string}[] = [];
+    for (const [index, path] of normalized.value.storyPerformances.entries()) {
+      const source = sourceFiles[path];
+      if (source === undefined)
+        diagnostics.push(locatedIssue("PXBUILD1123", "storyPerformances file is missing",
+          projectPath, `/storyPerformances/${index}`, path, path));
+      else files.push({path, source});
+    }
+    const built = createStoryPerformanceLibrary(files);
+    diagnostics.push(...built.diagnostics);
+    if (diagnostics.some((diagnostic) => diagnostic.severity === "error"))
+      return {diagnostics, valid: false};
+    performances = built.library;
+  }
   // [face] reads the layered portraits of character expressions. Load them
   // only when some Story (or shared macro file) uses the command.
   let portraits: StoryPortraitIndex | undefined;
@@ -1320,6 +1338,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
       resourceAssets,
       ...(storyAssets === undefined ? {} : {storyAssets}),
       ...(storyMacros === undefined ? {} : {storyMacros}),
+      ...(performances === undefined ? {} : {performances}),
       ...(portraits === undefined ? {} : {portraits}),
       ...(input.unsyncedStoryIds === undefined ? {} : {unsyncedStoryIds: input.unsyncedStoryIds}),
       ...(input.missingImages === undefined ? {} : {missingImages: input.missingImages}),

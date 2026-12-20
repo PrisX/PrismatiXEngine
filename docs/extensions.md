@@ -339,6 +339,7 @@ back (ctest `PrismatiX.Player.FacadeBuiltinsJourney`).
 | `[act]` | partial | `ctx.stage.animate` | the act presets (preset) |
 | `[camera]` | partial | `ctx.stage.cameraTo`, `ctx.stage.cameraMove`, `ctx.time.wait` | a camera preset by name (value) |
 | `[depth]` | facade | `ctx.stage.depth`, `ctx.time.wait` |  |
+| `[perform]` | partial | `ctx.stage.cameraMove`, `ctx.stage.cameraTo`, `ctx.stage.shake`, `ctx.stage.screenEffect`, `ctx.time.wait` | the steps' own gaps (a looping flash, the stock mask kinds and letterbox bars by name) |
 | `[bgm]` | partial | `ctx.audio.playBGM`, `ctx.audio.play` | loop points (loop-start, loop-end) and a volume per track |
 | `[bgm.queue]` | gap | — | the music queue |
 | `[bgm.queue.clear]` | gap | — | the music queue |

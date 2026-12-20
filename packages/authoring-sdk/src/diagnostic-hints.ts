@@ -250,6 +250,13 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1447: "Write rotate= in degrees (-360 to 360) and blur= and sway= from 0 to 1: [camera blur=0.6]",
   PXSTORY1448: "Name who to place: a character, bg, particles or image=<name>: [depth bg far]",
   PXSTORY1449: "Write far, back, stage, near, or a number from -0.9 to 50: [depth bg far]",
+  PXSTORY1450: "Fix the performance file as the message says; docs/story-reference.md has a complete one",
+  PXSTORY1451: "Write a performance's name: [perform impact], [perform heartbeat], [perform reveal koharu]",
+  PXSTORY1452: "Write wait=true (the default) or wait=false",
+  PXSTORY1453: "Give each value the performance needs, by name: [perform reveal who=koharu]",
+  PXSTORY1454: "Make each step one stage command without wait=: {\"at\": \"0ms\", \"do\": \"[shake 300ms 8]\"}",
+  PXBUILD1122: "List .pxperform files inside the project: \"storyPerformances\": [\"Story/impact.pxperform\"]",
+  PXBUILD1123: "Create the performance file, or remove it from storyPerformances in prismatix.json",
 
   // The project build.
   PXBUILD1001: "Create the file, or fix its path in prismatix.json",

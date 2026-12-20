@@ -372,9 +372,11 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
       rememberText(absolute, sourceFiles[mapPath]!);
     } else absentTextInputs.add(resolve(absolute));
   }
-  // Shared Story macro files (author-only `storyMacros`). The SDK validates
+  // Shared Story macro and performance files (author-only `storyMacros`,
+  // `storyPerformances`). The SDK validates
   // the list and reports a missing file; never read an unsafe path.
-  for (const value of Array.isArray(authoredRaw.storyMacros) ? authoredRaw.storyMacros : []) {
+  for (const value of [...Array.isArray(authoredRaw.storyMacros) ? authoredRaw.storyMacros : [],
+    ...Array.isArray(authoredRaw.storyPerformances) ? authoredRaw.storyPerformances : []]) {
     if (typeof value !== "string" || !safeVirtualPath(value) || sourceFiles[value] !== undefined) continue;
     const path = projectFile(root, value);
     if (await regularFile(path)) {

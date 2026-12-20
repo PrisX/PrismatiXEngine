@@ -11,8 +11,9 @@
 //      a contact sheet's frames (PRISMATIX_KEEP_SCRATCH=1).
 //   3. Save and load land in the saved camera; a rollback puts back the
 //      camera of the line before; a save during a move resumes the move.
-//   4. Reduced motion lands a move at once; auto mode goes on past a waited
-//      move; skipping lands every move and depth at its end.
+//   4. Reduced motion lands a move (and a [perform]) at once; auto mode goes
+//      on past a waited move and a [perform]; skipping lands every move,
+//      depth and [perform] at its end.
 //
 //   node scripts/test-camera-depth-journey.mjs --cli packages/cli/dist/src/cli.js
 //     --packager <PrismatiXPackager> --player-qa <PrismatiXPlayerQA> [--variant basic|gpu-effects|4x3]
@@ -150,12 +151,15 @@ ${states.map(([name, plain, dof]) => `[camera reset duration=0]\n${plain}\n${nam
 [camera push-in shirone duration=4s wait=false]
 動態中。
 [camera pull-back duration=3s wait=false]
+[perform impact koharu]
 減少動態。
 [camera push-in koharu duration=1s]
 自動。
+[perform flashback-in]
 自動之後。
 [camera pan-right duration=2s]
 [depth koharu near duration=2s]
+[perform tension koharu]
 [camera sway]
 略過中。
 [choice]
@@ -326,13 +330,14 @@ try {
   assert.ok(report.resumed.zoom < report.moved.zoom, `a load during the move resumes it: ${JSON.stringify(report.resumed)}`);
   assert.deepEqual(report.resumedEnd, report.moved, "the resumed move lands where it would have");
   // 4. Reduced motion, auto mode and skipping.
-  near(report.reduced.zoom, 1, "under reduced motion pull-back lands at once");
+  near(report.reduced.zoom, 1, "under reduced motion pull-back and [perform impact] land at once");
   assert.equal(report.reduced.moving, false, "nothing moves under reduced motion");
   near(report.auto.zoom, 1.25, "auto mode goes on after the waited push-in");
   assert.ok(Object.values(report.skipped.depths).some((depth) => Math.abs(depth + 0.3) < 1e-3),
     `skipping lands koharu's depth: ${JSON.stringify(report.skipped.depths)}`);
   assert.equal(report.skipped.moving, false, "skipping lands every move");
   near(report.skipped.sway, 0.5, "skipping lands the sway");
+  near(report.skipped.zoom, 1.15, "skipping lands [perform tension] at its end");
   failed = false;
   process.stdout.write(`${basename(process.argv[1])} (${variant}): depth at rest changes nothing; five camera states ` +
     `${report.depthOfField ? "with depth of field drawn" : "drawn sharp (no depth of field here)"}; ` +
