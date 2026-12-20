@@ -541,6 +541,65 @@ JSValue ScriptHost::Impl::StageOperation(
                 context, "SetCamera requires finite x/y and positive zoom");
         return JS_UNDEFINED;
     }
+    if (operation == "stage.cameraTo") {
+        // The 2.5D camera by values: each channel eases on its own.
+        if (count < 1 || !JS_IsObject(values[0]))
+            return JS_ThrowTypeError(context, "camera options must be an object");
+        const int durationMs = static_cast<int>(NumberProperty(values[0], "duration").value_or(0.0));
+        const std::string ease = StringProperty(values[0], "ease").value_or("inOutCubic");
+        using Channel = vn::Stage::CameraChannel;
+        for (const auto& [name, channel] : {std::pair{"x", Channel::X}, std::pair{"y", Channel::Y},
+                                            std::pair{"zoom", Channel::Zoom}, std::pair{"rotate", Channel::Rotate},
+                                            std::pair{"focus", Channel::Focus}, std::pair{"blur", Channel::Blur},
+                                            std::pair{"sway", Channel::Sway}}) {
+            const auto value = NumberProperty(values[0], name);
+            if (value && !services.stage->MoveCamera(channel, static_cast<float>(*value), durationMs, ease))
+                return JS_ThrowRangeError(context, "camera %s is out of range", name);
+        }
+        return JS_UNDEFINED;
+    }
+    if (operation == "stage.cameraMove") {
+        if (!StringArgument(count, values, 0, first))
+            return JS_ThrowTypeError(context, "cameraMove requires a move name");
+        const bool options = count >= 2 && JS_IsObject(values[1]);
+        const auto duration = options ? NumberProperty(values[1], "duration") : std::nullopt;
+        const int durationMs = duration ? std::max(0, static_cast<int>(*duration))
+                                        : vn::Stage::CameraMoveDefaultMs(first);
+        const std::string target = options ? StringProperty(values[1], "target").value_or("") : "";
+        const float amount = static_cast<float>(options ? NumberProperty(values[1], "amount").value_or(1.0) : 1.0);
+        const std::string ease = options ? StringProperty(values[1], "ease").value_or("") : "";
+        if (!services.stage->PlayCameraMove(first, target, amount, durationMs, ease))
+            return JS_ThrowRangeError(context, "unknown camera move or amount out of 0..4");
+        // The seconds to wait for it (0 when it lands at once).
+        const bool still = services.stage->ReducedMotion() && first != "rack-focus";
+        return JS_NewFloat64(context, still ? 0.0 : durationMs / 1000.0);
+    }
+    if (operation == "stage.depth") {
+        double depth = 0.0;
+        if (!StringArgument(count, values, 0, first) || !NumberArgument(count, values, 1, depth))
+            return JS_ThrowTypeError(context, "depth requires a target and a number");
+        const bool options = count >= 3 && JS_IsObject(values[2]);
+        const int durationMs = options ? static_cast<int>(NumberProperty(values[2], "duration").value_or(0.0)) : 0;
+        const std::string ease = options ? StringProperty(values[2], "ease").value_or("") : "";
+        if (!services.stage->SetDepth(first, static_cast<float>(depth), std::max(0, durationMs), ease))
+            return JS_ThrowRangeError(context, "depth must be from -0.9 to 50 and name a target");
+        return JS_UNDEFINED;
+    }
+    if (operation == "stage.cameraView") {
+        const auto camera = services.stage->Camera();
+        JSValue view = JS_NewObject(context);
+        for (const auto& [name, value] : {std::pair{"x", camera.x}, std::pair{"y", camera.y},
+                                          std::pair{"zoom", camera.zoom}, std::pair{"rotate", camera.rotation},
+                                          std::pair{"focus", camera.focus}, std::pair{"blur", camera.blur},
+                                          std::pair{"sway", camera.sway}})
+            JS_SetPropertyStr(context, view, name, JS_NewFloat64(context, value));
+        JS_SetPropertyStr(context, view, "moving", JS_NewBool(context, camera.moving));
+        JSValue depths = JS_NewObject(context);
+        for (const auto& [target, depth] : services.stage->Depths())
+            JS_SetPropertyStr(context, depths, target.c_str(), JS_NewFloat64(context, depth));
+        JS_SetPropertyStr(context, view, "depths", depths);
+        return view;
+    }
     if (operation == "stage.screenEffect") {
         double amount = 0.0;
         if (!StringArgument(count, values, 0, first) ||

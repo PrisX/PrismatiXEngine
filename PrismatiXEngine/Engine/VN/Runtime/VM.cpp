@@ -624,6 +624,10 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
             return StartTimer(static_cast<std::uint64_t>(ops.Int(K::ms, 800)));
         case CommandOpcode::Camera:
             return ExecuteCamera(cmd, ops);
+        case CommandOpcode::CameraMove:
+            return ExecuteCameraMove(cmd, ops);
+        case CommandOpcode::Depth:
+            return ExecuteDepth(cmd, ops);
         case CommandOpcode::CharMove:
         case CommandOpcode::Move:
             return ExecuteMove(cmd, ops);
@@ -955,26 +959,6 @@ VM::Step VM::ExecuteCredits(const Operands& ops) {
     m_timerUnskippable = ops.TextIs(K::skippable, operand::kFalse);
     m_state = VMState::WaitingTimer;
     return Step::Await;
-}
-
-VM::Step VM::ExecuteCamera(const Command& cmd, const Operands& ops) {
-    Stage::TweenSpec spec;
-    if (ops.Has(K::x)) { spec.hasX = true; spec.x = ops.Float(K::x, 0.0f); }
-    if (ops.Has(K::y)) { spec.hasY = true; spec.y = ops.Float(K::y, 0.0f); }
-    if (ops.Has(K::zoom)) {
-        spec.hasScale = true;
-        spec.scale = ops.Float(K::zoom, 1.0f);
-    }
-    spec.durationMs = ops.Int(K::duration, 600);
-    static const std::string kOutCubic = "outCubic";
-    const Operand* ease = ops.Arg(K::ease);
-    spec.ease = ease ? ops.Text(ease) : kOutCubic;
-    if (!m_stage.Animate("$camera", spec))
-        PX_LOG_WARN("VM: [camera] invalid camera target (line {})", cmd.line);
-    ++m_pc;
-    if (WaitFlag(ops.Arg(K::wait), true) && spec.durationMs > 0)
-        return StartTimer(static_cast<std::uint64_t>(spec.durationMs));
-    return Step::Continue;
 }
 
 VM::Step VM::ExecuteMove(const Command& cmd, const Operands& ops) {

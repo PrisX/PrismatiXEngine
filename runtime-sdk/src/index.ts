@@ -264,6 +264,50 @@ export interface StageTweenSpec {
   readonly yoyo?: boolean;
 }
 
+/**
+ * The 2.5D camera ([camera] in Story). Each value eases on its own over
+ * `duration` milliseconds (0: at once); under reduced motion the camera lands
+ * at once (focus and blur still ease).
+ * @since 0.1
+ */
+export interface StageCameraOptions {
+  readonly x?: number;
+  readonly y?: number;
+  readonly zoom?: number;
+  /** Degrees, clockwise, from -360 to 360. */
+  readonly rotate?: number;
+  /** The depth that is sharp, from -0.9 to 50 (0 is the characters' plane). */
+  readonly focus?: number;
+  /** Depth of field, 0 (off) to 1. */
+  readonly blur?: number;
+  /** Handheld sway, 0 (still) to 1. */
+  readonly sway?: number;
+  readonly duration?: number;
+  readonly ease?: string;
+}
+
+/** The named camera moves of `[camera]`. @since 0.1 */
+export type StageCameraMove = "push-in" | "pull-back" | "pan-left" | "pan-right" | "pan-up" | "pan-down" |
+  "rack-focus" | "sway" | "still" | "reset";
+
+/**
+ * The camera now, and every depth set: `$bg` is the background, a character
+ * by name, an image layer by name, `$particles.front` / `$particles.back` the
+ * weather.
+ * @since 0.1
+ */
+export interface StageCameraView {
+  readonly x: number;
+  readonly y: number;
+  readonly zoom: number;
+  readonly rotate: number;
+  readonly focus: number;
+  readonly blur: number;
+  readonly sway: number;
+  readonly moving: boolean;
+  readonly depths: Readonly<Record<string, number>>;
+}
+
 /** @since 0.1 */
 export interface RouteTransitionOptions {
   readonly preset?: string;
@@ -1060,6 +1104,12 @@ export interface PrismatiXEngine {
   ClearParticleEmitter(name: string): void;
   Shake(milliseconds?: number, amplitude?: number): void;
   SetCamera(x: number, y: number, zoom: number): void;
+  MoveCamera(options: StageCameraOptions): void;
+  /** The seconds the move takes (0 when it lands at once). */
+  PlayCameraMove(move: StageCameraMove, options?: {readonly target?: string; readonly amount?: number;
+    readonly duration?: number; readonly ease?: string}): number;
+  SetDepth(target: string, depth: number, options?: {readonly duration?: number; readonly ease?: string}): void;
+  GetCamera(): StageCameraView;
   SetScreenEffect(effect: StageScreenEffect, amount: number): void;
   ClearScreenEffect(effect: StageScreenEffect): void;
   SetCustomEffect(effect: string, progress: number, parameters?: CustomEffectParameters): void;
@@ -1256,6 +1306,10 @@ export const ENGINE_HOST_BINDINGS = [
   "ClearParticleEmitter",
   "Shake",
   "SetCamera",
+  "MoveCamera",
+  "PlayCameraMove",
+  "SetDepth",
+  "GetCamera",
   "SetScreenEffect",
   "ClearScreenEffect",
   "SetCustomEffect",
@@ -1647,6 +1701,21 @@ export interface PrismatiXContext {
     clearParticles(name: string): void;
     shake(options?: {readonly milliseconds?: number; readonly amplitude?: number}): void;
     camera(options: {readonly x?: number; readonly y?: number; readonly zoom?: number}): void;
+    /** Eases the 2.5D camera: pan, zoom, roll, focus, depth of field and sway. */
+    cameraTo(options: StageCameraOptions): void;
+    /**
+     * Plays a named move; `target` is who push-in moves towards and rack-focus
+     * focuses on. Returns the seconds it takes: `await ctx.time.wait(seconds)`.
+     */
+    cameraMove(move: StageCameraMove, options?: {readonly target?: string; readonly amount?: number;
+      readonly duration?: number; readonly ease?: string}): number;
+    /**
+     * How far from the camera a target stands ([depth]): 0 the characters'
+     * plane, positive farther (it moves less when the camera moves), negative
+     * nearer; -0.9 to 50.
+     */
+    depth(target: string, depth: number, options?: {readonly duration?: number; readonly ease?: string}): void;
+    cameraView(): StageCameraView;
     screenEffect(effect: StageScreenEffect, amount: number): void;
     clearScreenEffect(effect: StageScreenEffect): void;
     customEffect(effect: string, progress: number, parameters?: CustomEffectParameters): void;
@@ -2166,6 +2235,10 @@ export function createPrismatiXContext(engine: PrismatiXEngine = globalThis.Engi
       clearParticles: (name) => engine.ClearParticleEmitter(name),
       shake: (options) => engine.Shake(options?.milliseconds, options?.amplitude),
       camera: (options) => engine.SetCamera(options.x ?? 0, options.y ?? 0, options.zoom ?? 1),
+      cameraTo: (options) => engine.MoveCamera(options),
+      cameraMove: (move, options) => engine.PlayCameraMove(move, options),
+      depth: (target, depth, options) => engine.SetDepth(target, depth, options),
+      cameraView: () => engine.GetCamera(),
       screenEffect: (effect, amount) => engine.SetScreenEffect(effect, amount),
       clearScreenEffect: (effect) => engine.ClearScreenEffect(effect),
       customEffect: (effect, progress, parameters) => engine.SetCustomEffect(effect, progress, parameters),

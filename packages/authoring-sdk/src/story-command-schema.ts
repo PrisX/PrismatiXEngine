@@ -1,6 +1,6 @@
 import type {JsonValue, ExtensionCommand, ExtensionLocalizedText, ExtensionOptionsFrom, ExtensionParameter} from "./types.js";
 import type {StoryAssetCategory} from "./story-assets.js";
-import {storyActorActions} from "./story.js";
+import {storyActorActions, storyCameraMoves, storyDepthNames, storyDepthRange} from "./story.js";
 import {storyCommandLabels, storyParameterLabels, storyValueLabels} from "./story-command-labels.js";
 import {storyExpressionFunctions} from "./story-expression.js";
 import {storyBuiltinRules, storyCharacterPositions, storyTransitionStyles} from "./story-staging.js";
@@ -379,16 +379,42 @@ const unlabelledBuiltinSchema: readonly StoryCommandSchema[] = [
     p("ease", {type: "ease", values: [...storyActorEaseAliases, ...storyEaseNames]}),
     p("image", {type: "imageLayer"}, {advanced: true, conflicts: ["character"]}),
   ], {positionals: "shift", requiresAnyOf: ["character", "image"]}),
-  command("camera", "stage", "Pans and zooms the whole stage, or plays a camera preset.", [
+  command("camera", "stage", "Moves the camera: a named move (push in, pull back, pan, rack focus, handheld sway), " +
+    "or pan, zoom, roll and focus by values. Targets at a depth move less the farther they are.", [
+    p("move", enumeration(...storyCameraMoves), {positional: 0,
+      conflicts: ["value", "x", "y", "zoom", "rotate", "focus", "blur", "sway"],
+      description: "A named move; each takes its own stock time when duration= is left out."}),
+    p("target", {type: "character", allowTargets: true, targets: ["bg", "particles"]}, {positional: 1, requires: ["move"],
+      conflicts: ["image"], description: "push-in: who the camera moves towards; rack-focus: who comes into focus."}),
+    p("amount", number({min: 0, max: 4}), {default: "1", requires: ["move"],
+      description: "How big the move is; 1 is the stock size."}),
     p("x", number({unit: "px"})),
     p("y", number({unit: "px"})),
     p("zoom", number({min: 0, exclusiveMin: true}), {default: "1"}),
+    p("rotate", number({min: -360, max: 360, unit: "°"}), {default: "0", description: "Rolls the picture, clockwise."}),
+    p("focus", text, {description: "The depth that is sharp (far, back, stage, near or a number), or who to focus on."}),
+    p("blur", number({min: 0, max: 1}), {default: "0",
+      description: "Depth of field: how much what is off the focus depth blurs, 0 (off) to 1."}),
+    p("sway", number({min: 0, max: 1}), {default: "0", description: "Handheld sway, 0 (still) to 1."}),
+    p("image", {type: "imageLayer"}, {advanced: true, conflicts: ["target"],
+      description: "An [image] layer to move towards or focus on."}),
     p("duration", duration(), {default: "600ms"}),
     p("ease", ease, {default: "outCubic"}),
     p("wait", boolean, {default: "true"}),
-    p("value", text, {positional: 0, advanced: true, conflicts: ["x", "y", "zoom"],
+    p("value", text, {advanced: true, conflicts: ["move", "x", "y", "zoom"],
       description: "A camera preset name."}),
-  ], {requiresAnyOf: ["value", "x", "y", "zoom"]}),
+  ], {requiresAnyOf: ["move", "value", "x", "y", "zoom", "rotate", "focus", "blur", "sway", "image"]}),
+  command("depth", "stage", "Places a character, the background, an image or the weather nearer or farther: " +
+    "the farther it is, the less it moves when the camera moves.", [
+    p("target", {type: "character", allowTargets: true, targets: ["bg", "particles", "particles-front", "particles-back"]},
+      {positional: 0, conflicts: ["image"]}),
+    p("value", {type: "enum", values: Object.keys(storyDepthNames)}, {positional: 1, required: true,
+      description: `far, back, stage (the characters' plane), near, or a number from ${storyDepthRange.min} to ${storyDepthRange.max}.`}),
+    p("duration", duration(), {positional: 2, default: "0", description: "How long the move to the new depth takes."}),
+    p("ease", ease, {default: "inOutCubic"}),
+    p("wait", boolean, {default: "true"}),
+    p("image", {type: "imageLayer"}, {advanced: true, conflicts: ["target"]}),
+  ], {positionals: "shift", requiresAnyOf: ["target", "image"]}),
 
   // Audio ----------------------------------------------------------------------
   command("bgm", "audio", "Plays music: [bgm opening then theme] plays opening once, then loops theme. A playing track cross-fades into it over fade=.", [

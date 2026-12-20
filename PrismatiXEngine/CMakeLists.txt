@@ -1379,6 +1379,21 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.ExtensionRuntimeJourney PROPERTIES
             LABELS "native;e2e;player;extensions" TIMEOUT 300 PROCESSORS 2)
+        # [depth] and [camera]: depth at rest changes nothing, five camera
+        # states with depth of field, save, load, rollback, a move saved
+        # halfway, reduced motion, auto and skip; 16:9 and 4:3
+        # (scripts/test-camera-depth-journey.mjs).
+        foreach(variant basic 4x3)
+            add_test(NAME PrismatiX.Player.CameraDepthJourney.${variant}
+                COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-camera-depth-journey.mjs"
+                        --variant ${variant}
+                        --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                        --packager $<TARGET_FILE:PrismatiXPackager>
+                        --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
+            set_tests_properties(PrismatiX.Player.CameraDepthJourney.${variant} PROPERTIES
+                LABELS "native;e2e;player;stage" TIMEOUT 600 PROCESSORS 2)
+        endforeach()
         # A chapter card the Story pushes shows its [chapter] (as the first
         # command too) and closes with Dismiss and Escape
         # (scripts/test-chapter-card-journey.mjs).
@@ -1913,6 +1928,9 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     prismatix_suite_add_test(PrismatiXUnitTests
         ID StageDressing SOURCE Tests/Unit/Runtime/StageDressingTests.cpp
         NAME PrismatiX.Unit.Runtime.StageDressing LABELS "unit;runtime;stage;particles;save;rollback")
+    prismatix_suite_add_test(PrismatiXUnitTests
+        ID StageCamera SOURCE Tests/Unit/Runtime/StageCameraTests.cpp
+        NAME PrismatiX.Unit.Runtime.StageCamera LABELS "unit;runtime;stage;camera;save;rollback")
     prismatix_suite_add_test(PrismatiXUnitTests
         ID MusicLoop SOURCE Tests/Unit/Audio/MusicLoopTests.cpp
         NAME PrismatiX.Unit.Audio.MusicLoop LABELS "unit;audio;save")

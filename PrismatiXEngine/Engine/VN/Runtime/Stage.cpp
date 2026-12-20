@@ -50,6 +50,9 @@ void Stage::ClearAll() {
     m_flash = {};
     m_cameraX = m_cameraY = 0.0f;
     m_cameraZoom = 1.0f;
+    m_cameraRotation = m_cameraFocus = m_cameraBlur = m_cameraSway = m_cameraSwayTime = 0.0f;
+    m_depths.clear();
+    m_cameraMoves.clear();
     m_screenEffects.clear();
     m_customEffect.clear();
     m_customEffectProgress = 0.0f;
@@ -178,6 +181,7 @@ void Stage::Update(float dt, float realDt) {
 
     // Tweens run last so an animated property wins over the slot position.
     UpdateTweens(dt);
+    UpdateCameraMoves(dt);
     m_particles.Update(dt);
     UpdateMotion(dt);
 }

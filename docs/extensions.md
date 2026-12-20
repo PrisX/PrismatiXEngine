@@ -337,7 +337,8 @@ back (ctest `PrismatiX.Player.FacadeBuiltinsJourney`).
 | `[move]` | partial | `ctx.stage.moveCharacter`, `ctx.stage.animate` | a position by name and waiting for the move |
 | `[face]` | partial | `ctx.stage.character` | changing a character's expression by name, with a transition |
 | `[act]` | partial | `ctx.stage.animate` | the act presets (preset) |
-| `[camera]` | partial | `ctx.stage.camera` | a timed camera move (duration, ease, wait) |
+| `[camera]` | partial | `ctx.stage.cameraTo`, `ctx.stage.cameraMove`, `ctx.time.wait` | a camera preset by name (value) |
+| `[depth]` | facade | `ctx.stage.depth`, `ctx.time.wait` |  |
 | `[bgm]` | partial | `ctx.audio.playBGM`, `ctx.audio.play` | loop points (loop-start, loop-end) and a volume per track |
 | `[bgm.queue]` | gap | — | the music queue |
 | `[bgm.queue.clear]` | gap | — | the music queue |

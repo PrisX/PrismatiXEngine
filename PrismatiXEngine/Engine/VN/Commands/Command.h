@@ -48,6 +48,8 @@ enum class CommandOpcode : std::uint8_t {
     Particles, Letterbox, Curtain, Mask, Caption,
     // UI: [notice] (a short HUD notice)
     Notice,
+    // Stage: [camera push-in] and the other named camera moves; [depth]
+    CameraMove, Depth,
     Count,
 };
 

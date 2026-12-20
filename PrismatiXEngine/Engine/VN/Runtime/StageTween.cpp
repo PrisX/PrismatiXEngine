@@ -23,6 +23,8 @@ bool Stage::Animate(const std::string& target, const TweenSpec& spec) {
     Tween tween;
     tween.name = target;
     tween.spec = spec;
+    // Reduced motion: the camera lands where it was going, without moving.
+    if (target == "$camera" && m_reducedMotion) tween.spec.durationMs = 0;
     tween.duration = std::max(0.001f, static_cast<float>(spec.durationMs) / 1000.0f);
 
     if (target == "$camera") {
@@ -30,7 +32,7 @@ bool Stage::Animate(const std::string& target, const TweenSpec& spec) {
         tween.fromX = m_cameraX;
         tween.fromY = m_cameraY;
         tween.fromScale = m_cameraZoom;
-        if (spec.durationMs <= 0) {
+        if (tween.spec.durationMs <= 0) {
             if (spec.hasX) m_cameraX = spec.x;
             if (spec.hasY) m_cameraY = spec.y;
             if (spec.hasScale) m_cameraZoom = spec.scale;

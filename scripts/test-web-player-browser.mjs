@@ -212,6 +212,10 @@ try {
       }
       await writeFile(join(qaRoot, "advance.json"), JSON.stringify(steps, null, 1));
       assert.ok(!messages.some(text => /PXPLAYER600[12]|PXPERSIST600[167]|Unhandled|Aborted/u.test(text)), "the Player reported a failure while advancing");
+      // PRISMATIX_WEB_TEST_FORBID: a pattern no console line may match (a
+      // feature that reports it fell back, for one).
+      const forbid = process.env.PRISMATIX_WEB_TEST_FORBID;
+      if (forbid) assert.ok(!messages.some(text => new RegExp(forbid, "u").test(text)), `the Player logged ${forbid}`);
       console.log(`Web: advanced ${advances} lines; worst frame ${Math.max(...steps.map(s => s.worstMs))} ms`);
     }
   }

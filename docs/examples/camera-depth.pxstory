@@ -1,0 +1,33 @@
+; Depth and the camera, on the Starter's characters and background
+; (Samples/Starter). [depth] puts the street far behind and Shirone a step
+; back; nothing moves until the camera does. Each [camera] below is one shot.
+*start
+[bg street]
+[show shirone normal left]
+[show koharu normal right]
+[depth bg far]
+[depth shirone back]
+@白音 這條街，你還記得嗎？
+
+; Push in on Koharu: the street, far away, moves least.
+[camera push-in koharu]
+@小春 ……記得。
+
+; Depth of field: focus on Koharu; the street goes soft.
+[camera blur=0.6 focus=koharu]
+@小春 那天也是這樣的天氣。
+
+; Hand the focus to Shirone, behind her.
+[camera rack-focus shirone 1s]
+@白音 那就好。
+
+; A held camera's drift while they stand there; then a slow pan.
+[camera sway]
+[camera pan-left 2s]
+@白音 走吧。
+
+; Koharu steps towards the camera; the camera pulls back to rest.
+[depth koharu near 800ms]
+[camera pull-back]
+[camera reset]
+@小春 嗯。

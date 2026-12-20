@@ -153,6 +153,7 @@ Renderer2D::Renderer2D(SDL_Renderer* renderer, AssetCache& assets,
 
 Renderer2D::~Renderer2D() {
     DestroyMaskTargets();
+    DestroyBlurTargets();
     while (!m_compositionStack.empty()) {
         const CompositionState composition = m_compositionStack.back();
         m_compositionStack.pop_back();
@@ -166,6 +167,7 @@ Renderer2D::~Renderer2D() {
 
 void Renderer2D::SetLogicalSize(int width, int height, bool updateTextDensity) {
     DestroyMaskTargets();
+    DestroyBlurTargets();
     m_logicalW = width;
     m_logicalH = height;
     SDL_SetRenderLogicalPresentation(m_renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -403,6 +405,7 @@ void Renderer2D::DestroyFrameTargets() {
 void Renderer2D::ResetRenderTargets() {
     if (m_frameRecording) return;
     DestroyMaskTargets();
+    DestroyBlurTargets();
     DestroyFrameTargets();
     // A device reset loses texture contents too; the atlas pages refill as
     // text is drawn (its layouts see the epoch change).

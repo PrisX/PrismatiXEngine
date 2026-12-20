@@ -73,7 +73,8 @@ const baseLines: Readonly<Record<string, readonly string[]>> = {
   move: ["[show kei]\n[move kei x=1 {}]", "[show kei]\n[move kei right {}]"],
   face: ["[show aix z1e0000_e0022]\n[face aix e0023 {}]"],
   act: ["[act kei nod {}]", "[image cg Assets/bg/a.png]\n[act image=cg float {}]"],
-  camera: ["[camera x=1 {}]", "[camera pan {}]"],
+  camera: ["[camera x=1 {}]", "[camera pan {}]", "[camera push-in {}]"],
+  depth: ["[depth bg far {}]", "[depth image=cg 2 {}]"],
   bgm: ["[bgm Assets/bgm/a.ogg {}]", "[bgm Assets/bgm/a.ogg then Assets/bgm/b.ogg loop-start=12.5s loop-end=40s {}]"],
   "bgm.queue": ["[bgm.queue Assets/bgm/a.ogg then Assets/bgm/b.ogg loop-start=1s {}]"],
   "bgm.queue.clear": ["[bgm.queue.clear {}]"], "bgm.next": ["[bgm.next {}]"],
@@ -166,7 +167,7 @@ const notCompiledAlone: Readonly<Record<string, readonly string[]>> = {
   bg: ["color", "hold", "rule", "softness", "reverse"], show: ["color", "hold", "rule", "softness", "reverse"],
   transition: ["color", "hold", "rule", "softness", "reverse", "style"], "transition.default": ["style", "color", "hold", "rule", "softness", "reverse"],
   "bgm.queue": ["asset"], bgm: ["asset"],
-  act: ["character", "preset", "image"], camera: ["x", "value"], se: ["channel"],
+  act: ["character", "preset", "image"], camera: ["x", "value", "move"], depth: ["target", "value", "image"], se: ["channel"],
   shake: ["dir"], input: ["var"],
   "list.add": ["name", "value"], "list.remove": ["name", "value"], "list.clear": ["name"],
   "table.set": ["name", "key", "value"], "table.add": ["name", "key", "amount"],
@@ -259,6 +260,8 @@ function accepts(command: StoryCommandSchema, parameter: StoryCommandParameter, 
     return false;
   if (conflicts.some((name) => own.includes(`${name}=`))) return false;
   if (command.name === "camera" && parameter.name === "value") return !own.includes("x=");
+  // target= and amount= go with a named move.
+  if (command.name === "camera" && parameter.requires?.includes("move") === true) return own.includes("push-in");
   return true;
 }
 

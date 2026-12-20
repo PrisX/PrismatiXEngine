@@ -173,6 +173,7 @@ struct QaOps {
             }));
             mark("direction", app.m_session->Stage().DirectionMoving());
             mark("dressing", app.m_session->Stage().DressingMoving());
+            mark("camera", app.m_session->Stage().Camera().moving);
         }
         return busy;
     }
@@ -327,6 +328,17 @@ struct QaOps {
                               {"image", session.Stage().CharacterImage(actor.name).value_or(std::string{})}});
         state["stage"] = {{"actors", std::move(actors)}, {"arrange", session.Stage().AutoArrange()},
                           {"background", session.Stage().BackgroundPath()}};
+        // The camera and every depth set ("$bg" the background, a character,
+        // an image layer, "$particles.front" / "$particles.back").
+        const auto camera = session.Stage().Camera();
+        Json depths = Json::object();
+        for (const auto& [target, depth] : session.Stage().Depths()) depths[target] = depth;
+        state["stage"]["camera"] = {{"x", camera.x}, {"y", camera.y}, {"zoom", camera.zoom},
+                                    {"rotation", camera.rotation}, {"focus", camera.focus}, {"blur", camera.blur},
+                                    {"sway", camera.sway}, {"moving", camera.moving}};
+        state["stage"]["depths"] = std::move(depths);
+        // Whether this renderer draws depth of field (it draws sharp where not).
+        state["stage"]["depthOfField"] = app.m_runtime.Renderer().LayerBlurAvailable();
         if (const auto effect = app.m_runtime.Renderer().ActiveScreenEffect())
             state["stage"]["transition"] = {{"effect", effect->effect}, {"elapsed", effect->elapsedSeconds},
                                             {"duration", effect->durationSeconds}};

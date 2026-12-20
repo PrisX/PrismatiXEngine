@@ -107,6 +107,9 @@ bool NumericKey(const OperandKey key) {
         case OperandKey::amp: case OperandKey::power: case OperandKey::count:
         case OperandKey::size: case OperandKey::speed: case OperandKey::duration:
         case OperandKey::timeout: case OperandKey::timeoutOption:
+        // Stage dressing and the camera.
+        case OperandKey::amount: case OperandKey::wind: case OperandKey::hold:
+        case OperandKey::blur: case OperandKey::sway: case OperandKey::focus:
             return true;
         default:
             return false;
@@ -208,11 +211,11 @@ void LinkCommandOperands(const Command& command, const Program* program,
                 }
                 break;
             default:
-                // [speed value=] is the only numeric `value`; a say's text
-                // is not worth parsing.
+                // [speed value=] and [depth value=] are the numeric `value`s;
+                // a say's text is not worth parsing.
                 if (!NumericKey(*key) ||
                     (*key == OperandKey::value && command.opcode != CommandOpcode::Speed &&
-                     command.opcode != CommandOpcode::None))
+                     command.opcode != CommandOpcode::Depth && command.opcode != CommandOpcode::None))
                     break;
                 if (ParseIntPrefix(text, operand.integer)) operand.flags |= operand::kInt;
                 if (ParseFloatLikeStof(text, operand.number)) operand.flags |= operand::kFloat;

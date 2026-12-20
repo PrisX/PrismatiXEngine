@@ -70,6 +70,20 @@ export interface PlayerState {
   readonly window?: {readonly width: number; readonly height: number; readonly fullscreen: boolean;
     readonly logicalWidth: number; readonly logicalHeight: number};
   readonly saveDirectory?: string;
+  /** The Stage: who stands where, the 2.5D camera and every depth set. */
+  readonly stage?: {
+    readonly background: string; readonly arrange: boolean;
+    readonly actors: readonly {readonly name: string; readonly slot: number; readonly x: number;
+      readonly targetX: number; readonly alpha: number; readonly z: number; readonly flip: boolean;
+      readonly moving: boolean; readonly image: string}[];
+    /** Rotation in degrees; focus the sharp depth; blur and sway 0..1. */
+    readonly camera?: {readonly x: number; readonly y: number; readonly zoom: number; readonly rotation: number;
+      readonly focus: number; readonly blur: number; readonly sway: number; readonly moving: boolean};
+    /** By Stage name: `$bg` the background, a character, an image, `$particles.front` / `.back`. */
+    readonly depths?: Readonly<Record<string, number>>;
+    /** Whether this renderer draws depth of field; it draws sharp where not. */
+    readonly depthOfField?: boolean;
+  };
 }
 
 /** Every field given must hold in the same frame. */

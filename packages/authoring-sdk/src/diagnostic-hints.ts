@@ -244,6 +244,12 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1441: "Write a colour as #RRGGBB: color=#000000",
   PXSTORY1442: "Select whole lines and whole blocks (an [if] with its [endif]) to save as a command",
   PXSTORY1443: "Write the notice's words: [notice 獲得了鑰匙]",
+  PXSTORY1444: "Use a camera move: push-in, pull-back, pan-left, pan-right, pan-up, pan-down, rack-focus, sway, still or reset",
+  PXSTORY1445: "Write amount= as a number from 0 to 4; 1 is the stock size: [camera push-in amount=0.5]",
+  PXSTORY1446: "Name who the camera is about once: a character, bg, or image=<name>: [camera rack-focus bg]",
+  PXSTORY1447: "Write rotate= in degrees (-360 to 360) and blur= and sway= from 0 to 1: [camera blur=0.6]",
+  PXSTORY1448: "Name who to place: a character, bg, particles or image=<name>: [depth bg far]",
+  PXSTORY1449: "Write far, back, stage, near, or a number from -0.9 to 50: [depth bg far]",
 
   // The project build.
   PXBUILD1001: "Create the file, or fix its path in prismatix.json",

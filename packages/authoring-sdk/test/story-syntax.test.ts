@@ -236,7 +236,9 @@ test("parseStory equals the parser it replaced over the corpus, its variants and
     // a continued line, shown with one hyphen fewer (isStoryOptionEscape).
     /^\s*--/mu.test(source) ||
     // Words after an option's label are an error, not ignored.
-    /^\s*-[^\n]*->[ \t]*[^\s=]+[ \t]+(?!if\b|scene=)\S/mu.test(source);
+    /^\s*-[^\n]*->[ \t]*[^\s=]+[ \t]+(?!if\b|scene=)\S/mu.test(source) ||
+    // A quoted argument holds `=` as text ([caption "1 = 2"]), not a name.
+    /^\s*\[[^\]\n]*\s"[^"\n]*=/mu.test(source);
   // Labels became names in any language after the freeze (PXSTORY1010 now
   // reports what isStoryName refuses, with a hint): compared on their own.
   // Every diagnostic carries a hint now (diagnostic-hints.ts): compared without them.

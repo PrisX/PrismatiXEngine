@@ -117,6 +117,19 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   message window and of the HUD's notices (a caption that would stand on the
   stock top-left notice plate, or the Starter's top band, sits just below it)
   and are read by screen readers and self-voicing.
+- Depth and a 2.5D camera: `[depth bg far]` places the background,
+  characters, image layers and particles at a distance (nothing changes at
+  rest); `[camera push-in hero]`, `pull-back`, `pan-*`, `rack-focus`,
+  `sway`, `still` and `reset` are named moves, and `[camera rotate= focus=
+  blur= sway=]` sets roll, focus and depth of field by value, with
+  `duration=`, `ease=` and `wait=`. Far layers move and grow less, near ones
+  more and fade when the camera reaches them; the background keeps its edges
+  off screen. Depth of field draws on every graphics tier and in the Web
+  Player (sharp, with one log line, where a renderer has no render
+  targets). Saved with moves in progress, kept by rollback, landed by
+  skipping, still under reduced motion. Extensions have
+  `ctx.stage.cameraTo`, `cameraMove`, `depth` and `cameraView`; journeys
+  read `state.stage.camera`, `depths` and `depthOfField`.
 - GPU stage with effects, camera motion, layered portraits and timelines
   (`.pxtimeline`; `.pxanim` files also play).
 - Saves and rollback keep moves in progress; a save made during a

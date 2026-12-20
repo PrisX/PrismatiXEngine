@@ -944,6 +944,12 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                     AddArgument(command, name, Take(operation, name));
                 }
                 AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+            } else if (Argument(operation, "mode") == "depth") {
+                // [depth hero near]: how far from the camera a target stands.
+                command.type = "depth";
+                for (const char* name : {"target", "value", "ease", "wait"})
+                    AddArgument(command, name, Take(operation, name));
+                AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
             } else if (Argument(operation, "mode") == "arrange") {
                 // [arrange on|off]: whether characters without a position spread out.
                 command.type = "arrange";
@@ -1099,12 +1105,20 @@ vn::Program CompileRuntimeIrImpl(Document& document, const vn::CommandRegistry& 
                 }
             }
         } else if (operation.kind == "camera") {
-            if (!Argument(operation, "value").empty()) {
+            if (!Argument(operation, "move").empty()) {
+                // [camera push-in hero]: a named move; its stock time when
+                // duration= is left out.
+                command.type = "camera_move";
+                for (const char* name : {"move", "target", "amount", "ease", "wait"})
+                    AddArgument(command, name, Take(operation, name));
+                if (!Argument(operation, "duration").empty())
+                    AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
+            } else if (!Argument(operation, "value").empty()) {
                 command.type = "screen_effect";
                 AddArgument(command, "preset", Take(operation, "value"));
             } else {
                 command.type = "camera";
-                for (const char* name : {"x", "y", "zoom", "ease", "wait"})
+                for (const char* name : {"x", "y", "zoom", "ease", "wait", "rotate", "focus", "target", "blur", "sway"})
                     AddArgument(command, name, Take(operation, name));
                 AddArgument(command, "duration", DurationMilliseconds(Argument(operation, "duration")));
             }

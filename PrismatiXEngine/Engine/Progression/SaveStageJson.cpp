@@ -609,6 +609,27 @@ Json StageToJson(const vn::Stage::RuntimeState& state) {
             {"tweens", std::move(tweens)}, {"motion", motion}};
     // [arrange off]; absent while characters arrange themselves (the default).
     if (!state.autoArrange) stage["arrange"] = false;
+    // The 2.5D camera: each part only when it is not at rest, so a game that
+    // never uses it saves exactly what it saved before.
+    auto& camera = stage["camera"];
+    if (state.cameraRotation != 0.0f) camera["rotation"] = state.cameraRotation;
+    if (state.cameraFocus != 0.0f) camera["focus"] = state.cameraFocus;
+    if (state.cameraBlur != 0.0f) camera["blur"] = state.cameraBlur;
+    if (state.cameraSway != 0.0f) camera["sway"] = state.cameraSway;
+    if (state.cameraSwayTime != 0.0f) camera["swayTime"] = state.cameraSwayTime;
+    if (!state.cameraMoves.empty()) {
+        Json moves = Json::array();
+        for (const auto& move : state.cameraMoves)
+            moves.push_back({{"target", move.target}, {"property", move.property}, {"from", move.from},
+                             {"to", move.to}, {"elapsed", move.elapsed}, {"duration", move.duration},
+                             {"ease", move.ease}});
+        camera["moves"] = std::move(moves);
+    }
+    if (!state.depths.empty()) {
+        Json depths = Json::object();
+        for (const auto& [target, depth] : state.depths) depths[target] = depth;
+        stage["depths"] = std::move(depths);
+    }
     // [direction ...] when it is not the project's defaults, and the
     // character the focus is on; both absent otherwise.
     if (state.direction)
@@ -671,6 +692,26 @@ vn::Stage::RuntimeState StageFromJson(const Json& json) {
         throw std::invalid_argument("stage camera/shake must be objects");
     state.cameraX = camera.value("x", 0.0f); state.cameraY = camera.value("y", 0.0f);
     state.cameraZoom = camera.value("zoom", 1.0f);
+    state.cameraRotation = camera.value("rotation", 0.0f);
+    state.cameraFocus = camera.value("focus", 0.0f);
+    state.cameraBlur = camera.value("blur", 0.0f);
+    state.cameraSway = camera.value("sway", 0.0f);
+    state.cameraSwayTime = camera.value("swayTime", 0.0f);
+    if (const auto moves = camera.find("moves"); moves != camera.end()) {
+        if (!moves->is_array()) throw std::invalid_argument("stage camera moves must be an array");
+        for (const auto& move : *moves) {
+            if (!move.is_object()) throw std::invalid_argument("stage camera move must be an object");
+            state.cameraMoves.push_back({move.value("target", std::string{}), move.at("property").get<std::string>(),
+                                         move.at("from").get<float>(), move.at("to").get<float>(),
+                                         move.at("elapsed").get<float>(), move.at("duration").get<float>(),
+                                         move.value("ease", std::string{})});
+        }
+    }
+    if (const auto depths = json.find("depths"); depths != json.end()) {
+        if (!depths->is_object()) throw std::invalid_argument("stage depths must be an object");
+        for (const auto& [target, depth] : depths->items())
+            state.depths.emplace_back(target, depth.get<float>());
+    }
     state.shakeRemaining = shake.value("remaining", 0.0f);
     state.shakeDuration = shake.value("duration", 0.0f);
     state.shakeAmplitude = shake.value("amplitude", 0.0f);

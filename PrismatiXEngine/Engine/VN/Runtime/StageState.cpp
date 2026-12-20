@@ -295,6 +295,7 @@ Stage::RuntimeState Stage::CaptureState() const {
     state.customEffectSeed = m_customEffectSeed;
     state.customEffectSequence = m_customEffectSequence;
     state.customEffectParameters = m_customEffectParameters;
+    CaptureCamera(state);
     state.actors = Snapshot();
     // Exiting actors still affect the next frame and therefore must not be
     // discarded by the creator-oriented Snapshot() helper.
@@ -477,7 +478,7 @@ Status Stage::RestoreState(const RuntimeState& state) {
         m_motion->playing = saved.playing;
         m_motion->startMarkersPending = saved.startMarkersPending;
     }
-    return Status::Ok();
+    return RestoreCamera(state);
 }
 
 }  // namespace px::vn

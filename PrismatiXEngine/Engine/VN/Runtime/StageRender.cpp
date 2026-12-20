@@ -18,17 +18,47 @@ void Stage::Render() {
     int logicalW = 0, logicalH = 0;
     m_renderer.GetLogicalSize(logicalW, logicalH);
     // The authored camera, and on top of it the automatic lean (a little
-    // closer and towards a character), about the stage centre.
+    // closer and towards a character), about the stage centre. A target at a
+    // depth other than 0 draws under its own share of it (StageCamera.cpp).
     const auto autoCamera = AutoCamera();
     const float centreX = static_cast<float>(logicalW) * 0.5f;
     const float centreY = static_cast<float>(logicalH) * 0.5f;
-    const float zoom = m_cameraZoom * autoCamera.zoom;
-    m_renderer.PushAffineTransform(
-        {zoom, 0.0f, 0.0f, zoom, centreX - zoom * centreX + autoCamera.panX, centreY - zoom * centreY});
+    const float stageW = static_cast<float>(logicalW), stageH = static_cast<float>(logicalH);
+    const graphics::AffineTransform2D stageCamera = CameraTransform(0.0f, stageW, stageH);
+    const bool plainCamera = m_depths.empty() && m_cameraRotation == 0.0f &&
+                             (m_cameraSway <= 0.0f || m_reducedMotion) && m_cameraBlur <= 0.0f;
+    m_renderer.PushAffineTransform(stageCamera);
+    // Draws `draw` as a target at `depth`: under its camera, faded as the
+    // camera comes up to it, blurred off the focus plane.
+    // A blur is not drawn under a node effect's shader (it would shade the
+    // composite again); the target draws sharp there.
+    bool blurAllowed = true;
+    // The background keeps its edges off screen under a roll or at a depth.
+    const auto atDepth = [&](const std::string_view name, const auto& draw) {
+        const float depth = plainCamera ? 0.0f : DepthOf(name);
+        const float radius = plainCamera || !blurAllowed ? 0.0f : DepthBlurRadius(depth);
+        const bool blur = radius >= 0.75f;
+        const bool cover = !plainCamera && name == "$bg";
+        if (depth == 0.0f && !blur && !cover) {
+            draw();
+            return;
+        }
+        float opacity = 1.0f;
+        const auto camera = depth == 0.0f && !cover ? stageCamera
+                                                    : CameraTransform(depth, stageW, stageH, &opacity, cover);
+        if (opacity <= 0.0f) return;
+        m_renderer.PopTransform();
+        m_renderer.PushAffineTransform(camera, {255, 255, 255, static_cast<std::uint8_t>(opacity * 255.0f)});
+        const bool blurred = blur && m_renderer.BeginLayerBlur();
+        draw();
+        if (blurred) m_renderer.EndLayerBlur(radius);
+        m_renderer.PopTransform();
+        m_renderer.PushAffineTransform(stageCamera);
+    };
     if (!m_prevBgPath.empty() && m_bgFade < 1.0f) {
-        DrawBackgroundImage(m_prevBgPath, m_prevBgPlacement, 255);
+        atDepth("$bg", [&] { DrawBackgroundImage(m_prevBgPath, m_prevBgPlacement, 255); });
     }
-    if (!m_bgPath.empty()) {
+    if (!m_bgPath.empty()) atDepth("$bg", [&] {
         const auto alpha = static_cast<std::uint8_t>(std::clamp(m_bgFade, 0.0f, 1.0f) * 255.0f);
         // A new background settling in from slightly closer.
         const bool settling = autoCamera.backgroundZoom != 1.0f;
@@ -38,7 +68,7 @@ void Stage::Render() {
         DrawBackgroundImage(m_bgPath, m_bgPlacement, alpha,
                             m_bgAction.Active() ? &m_bgAction.pose : nullptr);
         if (settling) m_renderer.PopTransform();
-    }
+    });
     if (m_scriptDraw) m_scriptDraw(false);
 
     enum class DrawableKind : std::uint8_t { Layer, Actor, Particle };
@@ -373,112 +403,115 @@ void Stage::Render() {
 
     for (const Drawable& drawable : drawables) {
         alignEffects(drawable.effects);
-        if (drawable.kind == DrawableKind::Layer) {
-            m_renderer.PushAffineTransform(
-                {drawable.world.a, drawable.world.b, drawable.world.c,
-                 drawable.world.d, drawable.world.tx, drawable.world.ty});
-            m_renderer.DrawImage(
-                drawable.layer->imagePath, drawable.localBounds,
-                static_cast<std::uint8_t>(
-                    std::clamp(drawable.world.opacity, 0.0f, 1.0f) *
-                    255.0f));
-            m_renderer.PopTransform();
-        } else if (drawable.kind == DrawableKind::Actor) {
-            if (!drawable.actor->prevImagePath.empty()) {
-                const auto* previous = ResolveLayeredPortrait(
-                    drawable.actor->prevImagePath);
-                const auto* current = ResolveLayeredPortrait(
-                    drawable.actor->imagePath);
-                if (previous && current &&
-                    previous->width == current->width &&
-                    previous->height == current->height &&
-                    previous->layers.size() == current->layers.size()) {
-                    // Preserve every unchanged layer, including overlays
-                    // after a changed face layer. Only differing layers fade.
-                    for (std::size_t index = 0; index < current->layers.size(); ++index) {
-                        const auto& left = previous->layers[index];
-                        const auto& right = current->layers[index];
-                        const bool unchanged = left.path == right.path &&
-                            left.x == right.x && left.y == right.y &&
-                            left.width == right.width &&
-                            left.height == right.height &&
-                            left.opacity == right.opacity;
-                        if (unchanged) {
+        blurAllowed = std::ranges::none_of(activeEffects, [](const ActiveEffect& effect) { return effect.direct; });
+        atDepth(drawable.name, [&] {
+            if (drawable.kind == DrawableKind::Layer) {
+                m_renderer.PushAffineTransform(
+                    {drawable.world.a, drawable.world.b, drawable.world.c,
+                     drawable.world.d, drawable.world.tx, drawable.world.ty});
+                m_renderer.DrawImage(
+                    drawable.layer->imagePath, drawable.localBounds,
+                    static_cast<std::uint8_t>(
+                        std::clamp(drawable.world.opacity, 0.0f, 1.0f) *
+                        255.0f));
+                m_renderer.PopTransform();
+            } else if (drawable.kind == DrawableKind::Actor) {
+                if (!drawable.actor->prevImagePath.empty()) {
+                    const auto* previous = ResolveLayeredPortrait(
+                        drawable.actor->prevImagePath);
+                    const auto* current = ResolveLayeredPortrait(
+                        drawable.actor->imagePath);
+                    if (previous && current &&
+                        previous->width == current->width &&
+                        previous->height == current->height &&
+                        previous->layers.size() == current->layers.size()) {
+                        // Preserve every unchanged layer, including overlays
+                        // after a changed face layer. Only differing layers fade.
+                        for (std::size_t index = 0; index < current->layers.size(); ++index) {
+                            const auto& left = previous->layers[index];
+                            const auto& right = current->layers[index];
+                            const bool unchanged = left.path == right.path &&
+                                left.x == right.x && left.y == right.y &&
+                                left.width == right.width &&
+                                left.height == right.height &&
+                                left.opacity == right.opacity;
+                            if (unchanged) {
+                                drawActorImage(drawable.name, drawable.actor->imagePath,
+                                               *drawable.actor, drawable.actor->targetAlpha,
+                                               index, index + 1);
+                            } else {
+                                drawActorImage(drawable.name,
+                                               drawable.actor->prevImagePath,
+                                               *drawable.actor, underAlpha(*drawable.actor),
+                                               index, index + 1);
+                                drawActorImage(drawable.name, drawable.actor->imagePath,
+                                               *drawable.actor, drawable.actor->alpha,
+                                               index, index + 1);
+                            }
+                        }
+                    } else if (previous && current &&
+                               previous->width == current->width &&
+                               previous->height == current->height) {
+                        std::size_t sharedLayers = 0;
+                        const auto limit = std::min(previous->layers.size(),
+                                                    current->layers.size());
+                        while (sharedLayers < limit) {
+                            const auto& left = previous->layers[sharedLayers];
+                            const auto& right = current->layers[sharedLayers];
+                            if (left.path != right.path || left.x != right.x ||
+                                left.y != right.y || left.width != right.width ||
+                                left.height != right.height ||
+                                left.opacity != right.opacity) break;
+                            ++sharedLayers;
+                        }
+                        if (sharedLayers > 0) {
                             drawActorImage(drawable.name, drawable.actor->imagePath,
                                            *drawable.actor, drawable.actor->targetAlpha,
-                                           index, index + 1);
-                        } else {
-                            drawActorImage(drawable.name,
-                                           drawable.actor->prevImagePath,
-                                           *drawable.actor, underAlpha(*drawable.actor),
-                                           index, index + 1);
-                            drawActorImage(drawable.name, drawable.actor->imagePath,
-                                           *drawable.actor, drawable.actor->alpha,
-                                           index, index + 1);
+                                           0, sharedLayers);
                         }
-                    }
-                } else if (previous && current &&
-                           previous->width == current->width &&
-                           previous->height == current->height) {
-                    std::size_t sharedLayers = 0;
-                    const auto limit = std::min(previous->layers.size(),
-                                                current->layers.size());
-                    while (sharedLayers < limit) {
-                        const auto& left = previous->layers[sharedLayers];
-                        const auto& right = current->layers[sharedLayers];
-                        if (left.path != right.path || left.x != right.x ||
-                            left.y != right.y || left.width != right.width ||
-                            left.height != right.height ||
-                            left.opacity != right.opacity) break;
-                        ++sharedLayers;
-                    }
-                    if (sharedLayers > 0) {
+                        drawActorImage(drawable.name,
+                                       drawable.actor->prevImagePath,
+                                       *drawable.actor, underAlpha(*drawable.actor),
+                                       sharedLayers);
                         drawActorImage(drawable.name, drawable.actor->imagePath,
-                                       *drawable.actor, drawable.actor->targetAlpha,
-                                       0, sharedLayers);
+                                       *drawable.actor, drawable.actor->alpha,
+                                       sharedLayers);
+                    } else {
+                        drawActorImage(drawable.name,
+                                       drawable.actor->prevImagePath,
+                                       *drawable.actor,
+                                       underAlpha(*drawable.actor));
+                        drawActorImage(drawable.name, drawable.actor->imagePath,
+                                       *drawable.actor, drawable.actor->alpha);
                     }
-                    drawActorImage(drawable.name,
-                                   drawable.actor->prevImagePath,
-                                   *drawable.actor, underAlpha(*drawable.actor),
-                                   sharedLayers);
-                    drawActorImage(drawable.name, drawable.actor->imagePath,
-                                   *drawable.actor, drawable.actor->alpha,
-                                   sharedLayers);
                 } else {
-                    drawActorImage(drawable.name,
-                                   drawable.actor->prevImagePath,
-                                   *drawable.actor,
-                                   underAlpha(*drawable.actor));
                     drawActorImage(drawable.name, drawable.actor->imagePath,
                                    *drawable.actor, drawable.actor->alpha);
                 }
             } else {
-                drawActorImage(drawable.name, drawable.actor->imagePath,
-                               *drawable.actor, drawable.actor->alpha);
+                const auto particles = m_particles.Samples(
+                    drawable.name, logicalW, logicalH);
+                std::vector<graphics::SpriteBatchItem> batch;
+                batch.reserve(particles.size());
+                for (const auto& particle : particles) {
+                    graphics::SpriteBatchItem item;
+                    item.source = particle.source;
+                    item.destination = {particle.position.x, particle.position.y,
+                                        particle.extent.x, particle.extent.y};
+                    item.color = particle.color;
+                    item.rotation = particle.rotation;
+                    item.sourceNormalized = !particle.texture.empty();
+                    batch.push_back(item);
+                }
+                // A built-in preset draws the Player's own sprites; glows add light.
+                if (!particles.empty() && particles.front().builtinFrame >= 0)
+                    m_renderer.DrawSpriteBatch(m_renderer.BuiltinParticleAtlas(), batch,
+                                               particles.front().additive ? graphics::RawBlendMode::Additive
+                                                                          : graphics::RawBlendMode::Normal);
+                else
+                    m_renderer.DrawSpriteBatch(drawable.emitter->spec.texture, batch);
             }
-        } else {
-            const auto particles = m_particles.Samples(
-                drawable.name, logicalW, logicalH);
-            std::vector<graphics::SpriteBatchItem> batch;
-            batch.reserve(particles.size());
-            for (const auto& particle : particles) {
-                graphics::SpriteBatchItem item;
-                item.source = particle.source;
-                item.destination = {particle.position.x, particle.position.y,
-                                    particle.extent.x, particle.extent.y};
-                item.color = particle.color;
-                item.rotation = particle.rotation;
-                item.sourceNormalized = !particle.texture.empty();
-                batch.push_back(item);
-            }
-            // A built-in preset draws the Player's own sprites; glows add light.
-            if (!particles.empty() && particles.front().builtinFrame >= 0)
-                m_renderer.DrawSpriteBatch(m_renderer.BuiltinParticleAtlas(), batch,
-                                           particles.front().additive ? graphics::RawBlendMode::Additive
-                                                                      : graphics::RawBlendMode::Normal);
-            else
-                m_renderer.DrawSpriteBatch(drawable.emitter->spec.texture, batch);
-        }
+        });
     }
     while (!activeEffects.empty()) closeEffect();
     if (m_motion && m_motion->ready) {

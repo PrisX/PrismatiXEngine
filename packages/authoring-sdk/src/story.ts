@@ -113,7 +113,9 @@ const builtinNamedArguments: Readonly<Record<string, readonly string[]>> = {
   letterbox: ["mode", "size", "color", "duration"],
   curtain: ["mode", "color", "duration"],
   caption: ["text", "style", "at", "duration"],
-  camera: ["value", "x", "y", "zoom", "duration", "ease", "wait"],
+  camera: ["move", "target", "amount", "value", "x", "y", "zoom", "rotate", "focus", "blur", "sway", "image", "duration",
+    "ease", "wait"],
+  depth: ["target", "value", "image", "duration", "ease", "wait"],
   else: [], endif: [], endwhile: [], break: [], continue: [],
   // Lists and tables ([list.add 所持品 "薬草"], [table.add 回数 会話 1], [for x in list]).
   "list.add": ["name", "value"], "list.remove": ["name", "value"], "list.clear": ["name"],
@@ -926,6 +928,19 @@ export const storyActorActions = [
   "nudge-left", "bob", "waver", "stop",
 ] as const;
 
+/** The named camera moves of [camera]: `[camera push-in hero]`, `[camera rack-focus bg]`. */
+export const storyCameraMoves = [
+  "push-in", "pull-back", "pan-left", "pan-right", "pan-up", "pan-down", "rack-focus", "sway", "still", "reset",
+] as const;
+
+/**
+ * Depths by name ([depth bg far]): how many camera distances behind the
+ * characters' plane (0); negative is nearer. Any number in `storyDepthRange`
+ * is a depth too.
+ */
+export const storyDepthNames: Readonly<Record<string, number>> = {far: 3, back: 1, stage: 0, near: -0.3};
+export const storyDepthRange = {min: -0.9, max: 50} as const;
+
 /** The Runtime IR slot of a stage position (story-staging.ts), or undefined. */
 function characterPosition(value: string | undefined): string | undefined {
   return storyPositionCode(value);
@@ -1602,6 +1617,43 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
 
   // Shared by [act] and inline `@alias[act=nod]` dialogue. The target is a
   // character alias, or an image layer name ($bg for the background).
+  // Who a camera move or [depth] is about, as the Stage names it: bg the
+  // background, particles the weather (particles-front / particles-back one
+  // layer), a character by alias, or image=<name> an [image] layer.
+  // undefined when nothing is named; null when a diagnostic was reported.
+  const stageTarget = (node: StoryNode, raw: string | undefined, image: string | undefined): string | undefined | null => {
+    if (image !== undefined) {
+      if (raw !== undefined) {
+        diagnostics.push(withHint(error("PXSTORY1446", `[${node.name}] takes who it is about or image=, not both`, node.span),
+          `Keep one: [${node.name} ... image=${image}]`));
+        return null;
+      }
+      if (!identifierPattern.test(image)) {
+        diagnostics.push(withHint(error("PXSTORY1174", `${image} is not an [image] name`, node.span),
+          "Write the name the [image] line gave the picture: image=sign"));
+        return null;
+      }
+      return image;
+    }
+    if (raw === undefined) return undefined;
+    const named = {bg: "$bg", particles: "$particles", "particles-front": "$particles.front",
+      "particles-back": "$particles.back"} as Readonly<Record<string, string>>;
+    if (Object.hasOwn(named, raw)) return named[raw]!;
+    const character = characters.get(raw);
+    if (character !== undefined) return character.id;
+    if ((context.characters?.length ?? 0) > 0) {
+      diagnostics.push(withHint(error("PXSTORY1113", `Unknown character alias: ${raw}`, node.span),
+        `${characterHint(raw)}; for an [image] layer write image=${identifierPattern.test(raw) ? raw : "<name>"}`));
+      return null;
+    }
+    return raw;
+  };
+  const depthValue = (text: string): number | undefined => {
+    if (Object.hasOwn(storyDepthNames, text)) return storyDepthNames[text]!;
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(text)) return undefined;
+    const value = Number(text);
+    return value >= storyDepthRange.min && value <= storyDepthRange.max ? value : undefined;
+  };
   const actionArguments = (node: StoryNode,
     target: {readonly character: string} | {readonly image: string}, preset: string | undefined,
     options: {readonly size?: string; readonly time?: string; readonly loop?: string;
@@ -4165,34 +4217,157 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         break;
       }
       case "camera": {
-        const value = named("value") ?? positional(0);
+        // [camera push-in hero] plays a named move; [camera x=120 zoom=1.2
+        // focus=bg blur=0.6] moves by values; any other word is a preset.
+        const first = named("move") ?? named("value") ?? positional(0);
+        const move = named("move") ?? (first !== undefined &&
+          (storyCameraMoves as readonly string[]).includes(first) ? first : undefined);
+        const value = move === undefined ? first : undefined;
         const x = named("x");
         const y = named("y");
         const zoom = named("zoom");
-        const duration = named("duration");
+        const rotate = named("rotate");
+        const focus = named("focus");
+        const blur = named("blur");
+        const sway = named("sway");
+        // After a move's name: who it is about and how long, in either order
+        // ([camera rack-focus bg 1s], [camera pan-left 2s]).
+        const afterMove = move === undefined || named("move") !== undefined ? [] : [1, 2, 3]
+          .map((index) => positional(index)).filter((word): word is string => word !== undefined);
+        const isTime = (word: string) => /^\d|^\.\d/u.test(word) && validAudioDuration(word);
+        const movedFor = afterMove.filter(isTime);
+        const movedWho = afterMove.filter((word) => !isTime(word));
+        const duration = named("duration") ?? movedFor[0];
         const ease = named("ease");
         const wait = named("wait");
-        const hasCoordinates = x !== undefined || y !== undefined || zoom !== undefined;
-        if (value !== undefined && hasCoordinates)
+        const hasCoordinates = [x, y, zoom, rotate, focus, blur, sway].some((part) => part !== undefined);
+        const finite = (text: string) =>
+          /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(text) && Number.isFinite(Number(text));
+        const timing = (): Record<string, string> | undefined => {
+          if (duration !== undefined && !validAudioDuration(duration)) {
+            diagnostics.push(error("PXSTORY1222", "camera duration must be a non-negative number of ms or s", node.span));
+            return undefined;
+          }
+          if (wait !== undefined && wait !== "true" && wait !== "false") {
+            diagnostics.push(error("PXSTORY1223", "camera wait must be true or false", node.span));
+            return undefined;
+          }
+          return {...(duration === undefined ? {} : {duration}), ...(ease === undefined ? {} : {ease}),
+            ...(wait === undefined ? {} : {wait})};
+        };
+        if (named("move") !== undefined && !(storyCameraMoves as readonly string[]).includes(named("move")!)) {
+          diagnostics.push(withHint(error("PXSTORY1444", `${named("move")} is not a camera move`, node.span),
+            `Use one of ${storyCameraMoves.join(", ")}: [camera push-in hero]`));
+        } else if (move !== undefined) {
+          if (hasCoordinates || named("value") !== undefined) {
+            diagnostics.push(withHint(error("PXSTORY1220", `camera ${move} cannot be combined with x, y, zoom, rotate, focus, ` +
+              "blur or sway", node.span), `Write the move alone ([camera ${move}]), or the values alone in another [camera]`));
+            break;
+          }
+          const amount = named("amount");
+          if (amount !== undefined && (!finite(amount) || Number(amount) < 0 || Number(amount) > 4)) {
+            diagnostics.push(error("PXSTORY1445", "camera amount must be a number from 0 to 4 (1 is the stock size)", node.span));
+            break;
+          }
+          if (movedFor.length > 1 || movedWho.length > 1 || (movedFor.length > 0 && named("duration") !== undefined) ||
+            (movedWho.length > 0 && (named("target") !== undefined || named("image") !== undefined))) {
+            diagnostics.push(withHint(error("PXSTORY1446", `camera ${move} takes one who and one how long`, node.span),
+              `[camera ${move} hero 1s]`));
+            break;
+          }
+          const target = stageTarget(node, named("target") ?? movedWho[0], named("image"));
+          if (target === null) break;
+          if (move === "rack-focus" && target === undefined) {
+            diagnostics.push(withHint(error("PXSTORY1446", "rack-focus needs who to focus on", node.span),
+              "Name a character, bg or image=<name>: [camera rack-focus bg]"));
+            break;
+          }
+          const times = timing();
+          if (times === undefined) break;
+          emit(node, "camera", {move, ...(target === undefined ? {} : {target}),
+            ...(amount === undefined ? {} : {amount}), ...times});
+        } else if (named("target") !== undefined || named("amount") !== undefined) {
+          diagnostics.push(withHint(error("PXSTORY1446", `camera ${named("target") !== undefined ? "target" : "amount"}= ` +
+            "goes with a named move", node.span),
+          named("target") !== undefined ? `[camera push-in ${named("target")}], or focus=${named("target")} to focus on them`
+            : "[camera push-in amount=0.5]"));
+        } else if (value !== undefined && hasCoordinates)
           diagnostics.push(error("PXSTORY1220", "camera preset cannot be combined with x, y, or zoom", node.span));
         else if (value !== undefined && value.length > 0) emit(node, "camera", {value});
-        else if (!hasCoordinates)
-          diagnostics.push(error("PXSTORY1127", "camera requires a preset or x, y, or zoom", node.span));
-        else if ([x, y].some((coordinate) => coordinate !== undefined &&
-          (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(coordinate) || !Number.isFinite(Number(coordinate)))) ||
+        else if (!hasCoordinates && named("image") === undefined)
+          diagnostics.push(withHint(error("PXSTORY1127", "camera requires a move, a preset or x, y, zoom, rotate, focus, " +
+            "blur or sway", node.span), "[camera push-in], [camera zoom=1.2] or [camera focus=bg blur=0.6]"));
+        else if ([x, y].some((coordinate) => coordinate !== undefined && !finite(coordinate)) ||
           (zoom !== undefined && (!positiveNumberPattern.test(zoom) || Number(zoom) <= 0 || !Number.isFinite(Number(zoom)))))
           diagnostics.push(error("PXSTORY1221", "camera x and y must be finite numbers; zoom must be positive", node.span));
-        else if (duration !== undefined && !validAudioDuration(duration))
-          diagnostics.push(error("PXSTORY1222", "camera duration must be a non-negative number of ms or s", node.span));
-        else if (wait !== undefined && wait !== "true" && wait !== "false")
-          diagnostics.push(error("PXSTORY1223", "camera wait must be true or false", node.span));
-        else emit(node, "camera", {
-          ...(x === undefined ? {} : {x}), ...(y === undefined ? {} : {y}),
-          ...(zoom === undefined ? {} : {zoom}),
+        else if (rotate !== undefined && (!finite(rotate) || Math.abs(Number(rotate)) > 360))
+          diagnostics.push(error("PXSTORY1447", "camera rotate must be degrees from -360 to 360", node.span));
+        else if ([blur, sway].some((part) => part !== undefined && !unitNumber(part)))
+          diagnostics.push(withHint(error("PXSTORY1447", "camera blur and sway must be numbers from 0 to 1", node.span),
+            "0 is off, 1 the most: [camera blur=0.6]"));
+        else {
+          // focus= is a depth (a number or far, back, stage, near) or who
+          // to focus on (their depth when the camera moves).
+          // image=<name> focuses on an [image] layer.
+          const focusDepth = focus === undefined ? undefined : depthValue(focus);
+          if (focus !== undefined && focusDepth !== undefined && named("image") !== undefined) {
+            diagnostics.push(withHint(error("PXSTORY1446", "camera takes focus= or image=, not both", node.span),
+              "Keep one: [camera focus=bg blur=0.6] or [camera image=sign blur=0.6]"));
+            break;
+          }
+          const focusTarget = focusDepth !== undefined ? undefined
+            : stageTarget(node, focus, named("image"));
+          if (focusTarget === null) break;
+          const times = timing();
+          if (times === undefined) break;
+          emit(node, "camera", {
+            ...(x === undefined ? {} : {x}), ...(y === undefined ? {} : {y}),
+            ...(zoom === undefined ? {} : {zoom}), ...(rotate === undefined ? {} : {rotate}),
+            ...(focusDepth === undefined ? {} : {focus: String(focusDepth)}),
+            ...(focusTarget === undefined ? {} : {target: focusTarget}),
+            ...(blur === undefined ? {} : {blur}), ...(sway === undefined ? {} : {sway}),
+            ...times,
+          });
+        }
+        break;
+      }
+      case "depth": {
+        // [depth bg far], [depth hero near 600ms], [depth image=sign 2],
+        // [depth particles back]: how far from the camera a target stands.
+        const image = named("image");
+        const rawTarget = named("target") ?? (image === undefined ? positional(0) : undefined);
+        const rawValue = named("value") ?? positional(image === undefined && named("target") === undefined ? 1 : 0);
+        // [depth far]: the one word is how far, not who.
+        const onlyDistance = named("target") === undefined && image === undefined && rawTarget !== undefined &&
+          positional(1) === undefined && named("value") === undefined && depthValue(rawTarget) !== undefined;
+        const target = onlyDistance ? undefined : stageTarget(node, rawTarget, image);
+        if (target === null) break;
+        if (target === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1448", "depth needs who it places", node.span),
+            "Name a character, bg, particles or image=<name>: [depth bg far]"));
+          break;
+        }
+        const depth = rawValue === undefined ? undefined : depthValue(rawValue);
+        if (depth === undefined) {
+          diagnostics.push(withHint(error("PXSTORY1449", rawValue === undefined ? "depth needs how far"
+            : `${rawValue} is not a depth`, node.span),
+          `Write far, back, stage, near, or a number from ${storyDepthRange.min} to ${storyDepthRange.max}: [depth bg far]`));
+          break;
+        }
+        const duration = named("duration") ?? positional(image === undefined && named("target") === undefined ? 2 : 1);
+        const wait = named("wait");
+        if (duration !== undefined && !validAudioDuration(duration)) {
+          diagnostics.push(error("PXSTORY1222", "depth duration must be a non-negative number of ms or s", node.span));
+          break;
+        }
+        if (wait !== undefined && wait !== "true" && wait !== "false") {
+          diagnostics.push(error("PXSTORY1223", "depth wait must be true or false", node.span));
+          break;
+        }
+        emit(node, "timeline", {mode: "depth", target, value: String(depth),
           ...(duration === undefined ? {} : {duration}),
-          ...(ease === undefined ? {} : {ease}),
-          ...(wait === undefined ? {} : {wait}),
-        });
+          ...(named("ease") === undefined ? {} : {ease: named("ease")!}),
+          ...(wait === undefined ? {} : {wait})});
         break;
       }
       default: {
@@ -4315,6 +4490,6 @@ function playerDecodesAudio(reference: string): boolean {
   return dot <= reference.lastIndexOf("/") || playerAudioExtensions.includes(reference.slice(dot).toLowerCase());
 }
 
-const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "notice", "hud", "unlock", "effect", "flash", "tone", "particles", "mask", "letterbox", "curtain", "caption", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "endwhile", "break", "continue",
+const builtinStoryCommands = ["id", "chapter", "say", "narrate", "bg", "image", "image.hide", "transition", "transition.default", "arrange", "direction", "show", "move", "hide", "choice", "choice.wait", "jump", "call", "return", "end", "wait", "set", "add", "if", "elseif", "else", "endif", "voice", "bgm", "bgm.stop", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume", "se", "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "notice", "hud", "unlock", "effect", "flash", "tone", "particles", "mask", "letterbox", "curtain", "caption", "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable", "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input", "while", "depth", "endwhile", "break", "continue",
   "list.add", "list.remove", "list.clear", "table.set", "table.add", "table.remove", "table.clear", "for", "endfor",
   "local"];

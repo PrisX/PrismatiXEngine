@@ -28,6 +28,7 @@ struct SDL_Surface;
 namespace px::graphics {
 class Renderer2D;
 class AssetCache;
+struct AffineTransform2D;
 }
 
 namespace px::vn {
@@ -413,6 +414,62 @@ public:
                          const graphics::CustomEffectNamedParameters& parameters);
     void ClearCustomEffect();
 
+    // The 2.5D camera and depth (StageCamera.cpp). Any Stage target stands
+    // at a depth: 0, the default, is the plane the characters stand on and
+    // draws exactly as a Stage without depth; positive is farther away and
+    // negative nearer, in camera distances (depth 1 is twice as far as the
+    // characters). Moving the camera moves farther targets less (parallax);
+    // zoom moves the camera in, so nearer targets grow faster than far ones
+    // and a near one passes out of view; rotate rolls the picture. With depth
+    // of field on (blur > 0) a target blurs with its distance from the focus
+    // plane. Targets: "$bg" (the background), a character, an image layer,
+    // "$particles.front" and "$particles.back" (the [particles] layers).
+    enum class CameraChannel : std::uint8_t { X, Y, Zoom, Rotate, Focus, Blur, Sway };
+    struct CameraView {
+        float x = 0.0f;
+        float y = 0.0f;
+        float zoom = 1.0f;
+        float rotation = 0.0f;  // degrees, clockwise
+        float focus = 0.0f;     // the depth that is sharp
+        float blur = 0.0f;      // depth of field 0 (off) .. 1
+        float sway = 0.0f;      // handheld sway 0 (still) .. 1
+        bool moving = false;    // a camera channel or a depth is easing
+    };
+    [[nodiscard]] CameraView Camera() const;
+    static constexpr float kMinDepth = -0.9f;
+    static constexpr float kMaxDepth = 50.0f;
+    // Eases a channel to `value` over durationMs (0: at once). Other channels
+    // keep moving. While skipping, it lands at once; under reduced motion the
+    // channels that move the picture (all but focus and blur) land at once.
+    // False for a value out of range.
+    bool MoveCamera(CameraChannel channel, float value, int durationMs, const std::string& ease = "inOutCubic");
+    // A target's depth, eased the same way (it moves the picture).
+    bool SetDepth(const std::string& target, float depth, int durationMs, const std::string& ease = "inOutCubic");
+    [[nodiscard]] float DepthOf(std::string_view target) const;
+    // Every depth set, by target (QA and tests).
+    [[nodiscard]] std::vector<std::pair<std::string, float>> Depths() const;
+    // The named moves a Story [camera] plays: push-in (closer, towards
+    // `target` when given), pull-back (back to rest), pan-left/right/up/down,
+    // rack-focus (the focus onto `target`'s depth, depth of field on),
+    // sway / still (handheld sway on and off) and reset (everything to rest).
+    // `amount` scales the move (1: the stock size). Towards a target not on
+    // the Stage, push-in goes straight in. False for an unknown move.
+    bool PlayCameraMove(std::string_view move, const std::string& target, float amount, int durationMs,
+                        const std::string& ease);
+    // How long PlayCameraMove takes when durationMs < 0.
+    [[nodiscard]] static int CameraMoveDefaultMs(std::string_view move);
+    // The blur radius, in logical pixels, a target at `depth` draws with now.
+    [[nodiscard]] float DepthBlurRadius(float depth) const;
+    // How a target at `depth` draws under a camera zoom: its scale about the
+    // centre, how far it follows a camera pan (1 at depth 0), and its opacity
+    // (a target the camera has come up to fades out).
+    struct DepthProjection {
+        float scale = 1.0f;
+        float pan = 1.0f;
+        float opacity = 1.0f;
+    };
+    [[nodiscard]] static DepthProjection ProjectDepth(float depth, float zoom);
+
     // `dt` is the frame's animation step (Clock::DeltaSeconds, capped);
     // `realDt` its real elapsed time (Clock::RealDeltaSeconds), which the
     // background's own dissolve follows like a whole-screen transition does,
@@ -505,6 +562,18 @@ public:
         int passes = 0;  // completed passes of a looping tween
     };
 
+    // A camera channel ("x", "y", "zoom", "rotate", "focus", "blur",
+    // "sway") or a target's "depth" easing from `from` to `to`.
+    struct SavedCameraMove {
+        std::string target;  // empty for the camera
+        std::string property;
+        float from = 0.0f;
+        float to = 0.0f;
+        float elapsed = 0.0f;
+        float duration = 0.0f;
+        std::string ease;
+    };
+
     struct SavedMotion {
         std::string path;
         double position = 0.0;
@@ -528,6 +597,14 @@ public:
         float cameraX = 0.0f;
         float cameraY = 0.0f;
         float cameraZoom = 1.0f;
+        // The 2.5D camera; all at rest in a save made before it.
+        float cameraRotation = 0.0f;
+        float cameraFocus = 0.0f;
+        float cameraBlur = 0.0f;
+        float cameraSway = 0.0f;
+        float cameraSwayTime = 0.0f;
+        std::vector<std::pair<std::string, float>> depths;
+        std::vector<SavedCameraMove> cameraMoves;
         float shakeRemaining = 0.0f;
         float shakeDuration = 0.0f;
         float shakeAmplitude = 0.0f;
@@ -915,6 +992,37 @@ private:
     float m_cameraX = 0.0f;
     float m_cameraY = 0.0f;
     float m_cameraZoom = 1.0f;
+    // The 2.5D camera (StageCamera.cpp).
+    struct CameraMove {
+        std::string target;
+        std::string property;
+        float from = 0.0f;
+        float to = 0.0f;
+        float elapsed = 0.0f;
+        float duration = 0.0f;
+        std::string ease;
+    };
+    float m_cameraRotation = 0.0f;
+    float m_cameraFocus = 0.0f;
+    float m_cameraBlur = 0.0f;
+    float m_cameraSway = 0.0f;
+    float m_cameraSwayTime = 0.0f;
+    std::unordered_map<std::string, float> m_depths;
+    std::vector<CameraMove> m_cameraMoves;
+    [[nodiscard]] float* CameraValue(std::string_view property);
+    void StartCameraMove(std::string target, std::string property, float from, float to, int durationMs,
+                         const std::string& ease);
+    void UpdateCameraMoves(float dt);
+    // Where a target's middle stands on the Stage (before the camera).
+    [[nodiscard]] std::optional<Vec2> TargetCentre(const std::string& target) const;
+    // The camera's transform of a target at `depth` (with the automatic lean
+    // and the handheld sway); the renderer adds the pan and the shake.
+    // `cover` (the background): scaled up as far as it takes for its edges to
+    // stay off screen when the camera is not zoomed out.
+    [[nodiscard]] graphics::AffineTransform2D CameraTransform(float depth, float width, float height,
+                                                              float* opacity = nullptr, bool cover = false) const;
+    void CaptureCamera(RuntimeState& state) const;
+    [[nodiscard]] Status RestoreCamera(const RuntimeState& state);
     std::unordered_map<std::string,float> m_screenEffects;
     std::string m_customEffect;
     float m_customEffectProgress = 0.0f;

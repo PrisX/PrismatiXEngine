@@ -2375,6 +2375,61 @@ Story operation starts after the move. Use `duration=0` to snap immediately or
 `wait=false` to let the next operation run while the camera moves. A `.pxmotion`
 resource is useful for composed, multi-track motion.
 
+### Depth and camera moves
+
+`[depth]` 遠近 says how far from the camera something stands; `[camera]` then
+moves like a camera in a room: far things move and grow less, near things
+more, and depth of field softens what is off the focus. A worked example on
+the Starter's art is
+[docs/examples/camera-depth.pxstory](examples/camera-depth.pxstory).
+
+```pxstory
+[depth bg far]
+[depth shirone back]
+[camera push-in koharu]
+[camera blur=0.6 focus=koharu]
+[camera rack-focus shirone 1s]
+[camera sway]
+[camera pull-back]
+```
+
+| Write | 中文 | Takes |
+| --- | --- | --- |
+| `[depth who how-far]` | 遠近 | who: a character, `bg`, `particles` (`particles-front`, `particles-back`) or `image=` a layer; how far: `far` 遠景 (3), `back` 後方 (1), `stage` 舞台 (0), `near` 近前 (-0.3), or a number from -0.9 to 50; a time after it moves there (`[depth koharu near 800ms]`); `ease=`, `wait=` |
+| `[camera move who time]` | 運鏡 | moves: `push-in` 推近 (towards who, or straight in), `pull-back` 拉遠 (back to rest), `pan-left` / `pan-right` / `pan-up` / `pan-down` 搖鏡, `rack-focus` 轉焦 (who is required), `sway` 手持晃動, `still` 停止晃動, `reset` 復位; `amount=` 0…4 (1); who and the time in either order; `ease=`, `wait=` |
+| `[camera values]` | 運鏡 | `x=` `y=` `zoom=` as before; `rotate=` degrees; `focus=` a depth (`far`, a number) or who; `blur=` 0…1, how soft the off-focus layers get (0 is off); `sway=` 0…1; `duration=`, `ease=`, `wait=` |
+
+- **Nothing changes until the camera moves.** At rest every depth draws
+  exactly as without one, so `[depth]` can be added to a finished scene. A
+  game that never writes `[depth]`, `rotate=`, `blur=` or `sway` draws as it
+  always did.
+- Depth 0 is the characters' plane. A layer at depth 3 moves a quarter as
+  far as the characters when the camera pans and grows far less on a push-in;
+  a layer close to the camera (below 0) moves more, fades as the camera comes
+  right up to it and is gone if the camera passes it. The background keeps
+  its edges off screen whenever the camera is not zoomed out, rolled or not.
+- Default times: `push-in` 1.2 s, `pull-back` 1 s, pans 1.5 s, `rack-focus`
+  800 ms, the rest 600 ms; `[depth]` is instant unless given a time. The
+  next line waits for the move unless `wait=false`. A new `x`/`y`/`zoom`
+  move takes over one still running.
+- **Depth of field** blurs each layer by how far it is from `focus=`, more
+  for a larger `blur=`, on every graphics tier and in the Web Player. Where
+  a renderer cannot draw into textures the layers stay sharp (one line in
+  the log says so); nothing else changes. A layer with its own `effect=`
+  shader draws sharp.
+- **Saves, rollback, skipping.** The camera, the depths and any move still
+  running are saved; a load or a rolled-back line continues the move from
+  where it was. Skipping lands every move at once. With the player's
+  *reduced motion* setting the camera does not move: each move lands at once
+  and the handheld sway stays still; a rack focus still eases, as it moves
+  nothing.
+- Runtime extensions have the same camera: `ctx.stage.cameraTo`,
+  `ctx.stage.cameraMove`, `ctx.stage.depth` and `ctx.stage.cameraView`.
+  Journeys read `state.stage.camera` (`x`, `y`, `zoom`, `rotation`,
+  `focus`, `blur`, `sway`, `moving`), `state.stage.depths` and whether this
+  renderer draws depth of field (`state.stage.depthOfField`); `busy.camera`
+  is set while a move runs.
+
 `.pxmotion` is a UTF-8 JSON resource, not a TypeScript program. It contains a
 logical canvas, image layers, and keyed tracks. TypeScript authors can use
 `defineMotion` or `serializeMotion` from `@prisx/prismatix-authoring-sdk` to create and

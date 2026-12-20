@@ -570,7 +570,10 @@ private:
     Step ExecuteShake(const Command& cmd, const Operands& ops);
     Step ExecuteActorAction(const Command& cmd, const Operands& ops);
     Step ExecuteCredits(const Operands& ops);
+    // VMCamera.cpp: [camera] (its moves and depth of field) and [depth].
     Step ExecuteCamera(const Command& cmd, const Operands& ops);
+    Step ExecuteCameraMove(const Command& cmd, const Operands& ops);
+    Step ExecuteDepth(const Command& cmd, const Operands& ops);
     Step ExecuteMove(const Command& cmd, const Operands& ops);
     Step ExecuteAnimate(const Command& cmd, const Operands& ops);
     Step ExecuteVideo(const Command& cmd, const Operands& ops);

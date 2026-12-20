@@ -145,6 +145,10 @@ const engine = {
   ClearParticleEmitter: () => undefined,
   Shake: () => undefined,
   SetCamera: (x: number, y: number, zoom: number) => { calls.push(`camera:${x}:${y}:${zoom}`); },
+  MoveCamera: (options: {zoom?: number; blur?: number}) => { calls.push(`camera-to:${options.zoom}:${options.blur}`); },
+  PlayCameraMove: (move: string) => { calls.push(`camera-move:${move}`); return 1.2; },
+  SetDepth: (target: string, depth: number) => { calls.push(`depth:${target}:${depth}`); },
+  GetCamera: () => ({x: 0, y: 0, zoom: 1, rotate: 0, focus: 0, blur: 0, sway: 0, moving: false, depths: {}}),
   SetScreenEffect: (effect: string, amount: number) => { calls.push(`stage-effect:${effect}:${amount}`); },
   ClearScreenEffect: () => undefined,
   SetCustomEffect: (effect: string, progress: number, parameters?: unknown) => {
@@ -325,6 +329,10 @@ if (!ctx.stage.group("weather") || !ctx.stage.parent("mist", "weather") ||
     }))
   throw new Error("stage graph/particle facade is not wired");
 ctx.stage.camera({x: 4, y: -2, zoom: 1.1});
+ctx.stage.cameraTo({zoom: 1.3, blur: 0.5, duration: 400});
+if (ctx.stage.cameraMove("push-in", {target: "kei"}) !== 1.2) throw new Error("camera move facade is not wired");
+ctx.stage.depth("$bg", 3);
+if (ctx.stage.cameraView().zoom !== 1) throw new Error("camera view facade is not wired");
 ctx.stage.screenEffect("fade", 0.3);
 ctx.stage.customEffect("dream-tone", 0.65, {amount: 0.8, tint: [1, 0.5, 0, 1]});
 if (!ctx.stage.animate("yuki", {x: 100, duration: 250, ease: "outQuad"})) throw new Error("stage animation facade is not wired");
@@ -410,6 +418,9 @@ const expected = [
   "clearCharacters:false",
   "layer:1.2:0.8:12",
   "camera:4:-2:1.1",
+  "camera-to:1.3:0.5",
+  "camera-move:push-in",
+  "depth:$bg:3",
   "stage-effect:fade:0.3",
   'custom-effect:dream-tone:0.65:{"amount":0.8,"tint":[1,0.5,0,1]}',
   "register-effect:tile:tiles",

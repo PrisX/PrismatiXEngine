@@ -1184,6 +1184,118 @@
           "name": "wait",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "rotate",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "focus",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "target",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "blur",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "sway",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "camera_move",
+      "parameters": [
+        {
+          "name": "move",
+          "options": [
+            "push-in",
+            "pull-back",
+            "pan-left",
+            "pan-right",
+            "pan-up",
+            "pan-down",
+            "rack-focus",
+            "sway",
+            "still",
+            "reset"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "target",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "previewSafe": true,
+      "rollbackSafe": true,
+      "seekSafe": false
+    },
+    {
+      "allowAdditionalParameters": true,
+      "host": "vm",
+      "id": "depth",
+      "parameters": [
+        {
+          "name": "target",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "value",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "duration",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "ease",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "type": "boolean"
         }
       ],
       "previewSafe": true,
@@ -3062,6 +3174,36 @@
     },
     {
       "arguments": {
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "mode": null,
+        "target": {
+          "conversion": "copy",
+          "native": "target"
+        },
+        "value": {
+          "conversion": "copy",
+          "native": "value"
+        },
+        "wait": {
+          "conversion": "copy",
+          "native": "wait"
+        }
+      },
+      "command": "depth",
+      "kind": "timeline",
+      "when": {
+        "mode": "depth"
+      }
+    },
+    {
+      "arguments": {
         "mode": null,
         "value": {
           "conversion": "copy",
@@ -3592,6 +3734,39 @@
     },
     {
       "arguments": {
+        "amount": {
+          "conversion": "copy",
+          "native": "amount"
+        },
+        "duration": {
+          "conversion": "duration",
+          "native": "duration"
+        },
+        "ease": {
+          "conversion": "copy",
+          "native": "ease"
+        },
+        "move": {
+          "conversion": "copy",
+          "native": "move"
+        },
+        "target": {
+          "conversion": "copy",
+          "native": "target"
+        },
+        "wait": {
+          "conversion": "copy",
+          "native": "wait"
+        }
+      },
+      "command": "camera_move",
+      "kind": "camera",
+      "when": {
+        "move": "*"
+      }
+    },
+    {
+      "arguments": {
         "value": {
           "conversion": "copy",
           "native": "preset"
@@ -3605,6 +3780,10 @@
     },
     {
       "arguments": {
+        "blur": {
+          "conversion": "copy",
+          "native": "blur"
+        },
         "duration": {
           "conversion": "duration",
           "native": "duration"
@@ -3612,6 +3791,22 @@
         "ease": {
           "conversion": "copy",
           "native": "ease"
+        },
+        "focus": {
+          "conversion": "copy",
+          "native": "focus"
+        },
+        "rotate": {
+          "conversion": "copy",
+          "native": "rotate"
+        },
+        "sway": {
+          "conversion": "copy",
+          "native": "sway"
+        },
+        "target": {
+          "conversion": "copy",
+          "native": "target"
         },
         "wait": {
           "conversion": "copy",

@@ -459,6 +459,16 @@ public:
         const std::array<std::array<float, 4>, 8>& parameters,
         const Rect& viewport, bool premultiplied = false);
 
+    // Depth of field (Renderer2DBlur.cpp): what is drawn between
+    // BeginLayerBlur and EndLayerBlur is blurred `radius` logical pixels (a
+    // Gaussian of that reach) and composited where it would have gone. Works
+    // on every graphics tier and in the Web Player; false where the renderer
+    // has no render targets or custom blending (draw sharp then, without
+    // EndLayerBlur). Not nested.
+    [[nodiscard]] bool LayerBlurAvailable();
+    [[nodiscard]] bool BeginLayerBlur();
+    void EndLayerBlur(float radius);
+
     // Reuses two logical-size render targets for image-layer alpha masks.
     // The caller draws content, switches to coverage, draws the mask image,
     // then ends. Failed setup leaves state unchanged; failed coverage must be
@@ -629,6 +639,9 @@ private:
     void BlitUntransformed(SDL_Texture* texture);
     [[nodiscard]] bool ClearMaskTarget(SDL_Texture* texture);
     void DestroyMaskTargets();
+    [[nodiscard]] bool EnsureBlurTargets();
+    void DestroyBlurTargets();
+    void BlurPass(SDL_Texture* source, float targetWidth, float targetHeight, float stepX, float stepY);
     [[nodiscard]] bool EnsureFrameTargets();
     void DestroyFrameTargets();
     void PresentScreenFrame();
@@ -694,6 +707,16 @@ private:
         SDL_Texture* previousTarget = nullptr;
     };
     std::vector<CompositionState> m_compositionStack;
+    SDL_Texture* m_blurCapture = nullptr;
+    SDL_Texture* m_blurHalfA = nullptr;
+    SDL_Texture* m_blurHalfB = nullptr;
+    SDL_Texture* m_blurPrevious = nullptr;
+    std::array<int, 4> m_blurClip{};  // x, y, w, h of the clip BeginLayerBlur found
+    int m_blurTargetWidth = 0;
+    int m_blurTargetHeight = 0;
+    bool m_blurActive = false;
+    bool m_blurClipEnabled = false;
+    bool m_layerBlurDisabled = false;
     SDL_Texture* m_maskContentTarget = nullptr;
     SDL_Texture* m_maskCoverageTarget = nullptr;
     SDL_Texture* m_maskPreviousTarget = nullptr;
