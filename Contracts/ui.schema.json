@@ -160,7 +160,7 @@
         "id": {"$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/uuid"},
         "time": {"type": "number", "minimum": 0},
         "value": {"$ref": "https://prismatix.dev/contracts/common.schema.json#/$defs/jsonValue"},
-        "easing": {"enum": ["linear", "easeIn", "easeOut", "easeInOut", "step"]},
+        "easing": {"enum": ["linear", "easeIn", "easeOut", "easeInOut", "step", "easeOutCubic", "easeOutQuint", "easeOutExpo"]},
         "interpolation": {"enum": ["linear", "discrete"]}
       }
     }

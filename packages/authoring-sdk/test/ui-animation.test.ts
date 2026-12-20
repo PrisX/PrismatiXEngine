@@ -129,6 +129,21 @@ test("with a state machine, animate joins the state the scene opens in and exit 
   assert.deepEqual(clip(doc, "exit").tracks.map((track) => track.property), ["opacity"]);
 });
 
+test("tweens take the cubic, quintic and exponential ease-outs; a state transition does not", () => {
+  const doc = valid(scene({}, [jsx(Group, {name: "Logo", animate: [
+    tween({opacity: 0}, {opacity: 1}, {delay: 100, duration: 300, ease: "easeOutCubic"}),
+    tween({scale: 0.5}, {scale: 1}, {duration: 300, ease: "easeOutQuint"}),
+    tween({offset: [10, 0]}, {offset: [0, 0]}, {duration: 300, ease: "easeOutExpo"})]})]));
+  const tracks = doc.animations!.clips.flatMap((item) => item.tracks);
+  const easing = (property: string) => tracks.find((track) => track.property === property)!.keys.map((key) => key.easing);
+  assert.deepEqual(easing("opacity"), ["linear", "easeOutCubic", "easeOutCubic"]);
+  assert.deepEqual(easing("scale"), ["easeOutQuint", "easeOutQuint"]);
+  assert.deepEqual(easing("translation"), ["easeOutExpo", "easeOutExpo"]);
+  const state = codes(scene({}, [jsx(Button, {name: "B", text: "B", states: {hover: {scale: 1.1}},
+    transition: {duration: 120, ease: "easeOutExpo" as never}})]));
+  assert.match(find(state, "PXSDKUIANIM1002").hint ?? "", /backOut/u);
+});
+
 test("every preset lowers to keys inside its clip", () => {
   const doc = valid(scene({animations: stateMachine({initial: "a", states: {
     a: {play: {A: pop(), B: shake({times: 2}), C: tween({opacity: 0, tint: "#FF0000"}, {opacity: 1}),

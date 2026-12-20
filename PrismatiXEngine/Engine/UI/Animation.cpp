@@ -29,6 +29,9 @@ float EaseValue(float value, Ease ease) {
         case Ease::EaseOut: return support::EaseOutQuad(value);
         case Ease::EaseInOut: return support::EaseInOutQuad(value);
         case Ease::Step: return support::EaseStep(value);
+        case Ease::EaseOutCubic: return support::EaseOutCubic(value);
+        case Ease::EaseOutQuint: return support::EaseOutQuint(value);
+        case Ease::EaseOutExpo: return support::EaseOutExpo(value);
         default: return value;
     }
 }
@@ -264,6 +267,12 @@ const char* EaseName(const Ease ease) {
             return "EaseInOut";
         case Ease::Step:
             return "Step";
+        case Ease::EaseOutCubic:
+            return "EaseOutCubic";
+        case Ease::EaseOutQuint:
+            return "EaseOutQuint";
+        case Ease::EaseOutExpo:
+            return "EaseOutExpo";
         default:
             return "Linear";
     }
@@ -344,6 +353,12 @@ Result<AnimationClip> ParseClipObject(const VariantObject& object, const std::st
                         ease = Ease::EaseInOut;
                     else if (*text == "Step")
                         ease = Ease::Step;
+                    else if (*text == "EaseOutCubic")
+                        ease = Ease::EaseOutCubic;
+                    else if (*text == "EaseOutQuint")
+                        ease = Ease::EaseOutQuint;
+                    else if (*text == "EaseOutExpo")
+                        ease = Ease::EaseOutExpo;
                 }
             if (const auto found = key->find("interpolation"); found != key->end())
                 if (const auto* text = found->second.TryGet<std::string>())

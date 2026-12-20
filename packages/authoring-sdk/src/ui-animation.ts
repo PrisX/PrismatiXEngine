@@ -18,10 +18,14 @@ import type {AuthoringDiagnostic, JsonPrimitive, JsonValue} from "./types.js";
 
 // Authored values ---------------------------------------------------------------------------
 
-/** Animation curve. The Player's curves are quadratic; `step` jumps at the end. */
-export type UiEase = "linear" | "easeIn" | "easeOut" | "easeInOut" | "step";
-/** Visual state curves add `backOut`, which overshoots a little and settles. */
-export type UiStateEase = UiEase | "backOut";
+/**
+ * A tween's curve: `easeIn`, `easeOut` and `easeInOut` are quadratic;
+ * `easeOutCubic`, `easeOutQuint` and `easeOutExpo` start faster and settle
+ * longer, in that order; `step` jumps at the end.
+ */
+export type UiEase = "linear" | "easeIn" | "easeOut" | "easeInOut" | "step" | "easeOutCubic" | "easeOutQuint" | "easeOutExpo";
+/** Visual state curves: the quadratic ones, `linear`, `step` and `backOut`, which overshoots a little and settles. */
+export type UiStateEase = "linear" | "easeIn" | "easeOut" | "easeInOut" | "step" | "backOut";
 /** Milliseconds (`400`), or a string with a unit: `"400ms"`, `"1.5s"`. */
 export type UiDuration = number | `${number}ms` | `${number}s`;
 /** The way something travels: `slideIn("up")` rises into place. */
@@ -328,8 +332,10 @@ type JsonObject = {[key: string]: JsonValue};
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const colorPattern = /^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/u;
-const eases: readonly string[] = ["linear", "easeIn", "easeOut", "easeInOut", "step"];
-const stateEases: readonly string[] = [...eases, "backOut"];
+const eases: readonly string[] = ["linear", "easeIn", "easeOut", "easeInOut", "step", "easeOutCubic", "easeOutQuint",
+  "easeOutExpo"];
+// A state transition's curves (a different set: the Player's visual states).
+const stateEases: readonly string[] = ["linear", "easeIn", "easeOut", "easeInOut", "step", "backOut"];
 const signals: readonly string[] = ["clicked", "pointerEntered", "pointerExited", "pointerDown", "pointerUp",
   "focusEntered", "focusExited", "scrolled", "activated"];
 const interactionStates: readonly string[] = ["idle", "hover", "pressed", "focus"];

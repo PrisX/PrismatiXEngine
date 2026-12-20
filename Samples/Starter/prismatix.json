@@ -58,7 +58,7 @@
         "scene": "Content/UI/Splash.tsx",
         "audio": "Content/UI/PrismatiX/logo.wav",
         "audioDelay": 0.5,
-        "minimumDuration": 3.6,
+        "minimumDuration": 3.7,
         "skippable": true,
         "skipAllowedAfter": 0.4
       }

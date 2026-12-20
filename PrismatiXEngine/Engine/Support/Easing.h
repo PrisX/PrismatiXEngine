@@ -40,6 +40,11 @@ inline float EaseOutBack(float t) {
 
 inline float EaseInCubic(float t) { return t * t * t; }
 
+inline float EaseOutQuint(float t) {
+    const float f = 1.0f - t;
+    return 1.0f - f * f * f * f * f;
+}
+
 inline float EaseInQuart(float t) { return t * t * t * t; }
 inline float EaseOutQuart(float t) {
     const float f = t - 1.0f;

@@ -13,7 +13,8 @@
 
 namespace px::ui {
 
-enum class Ease { Linear, EaseIn, EaseOut, EaseInOut, Step };
+// EaseIn/EaseOut/EaseInOut are quadratic; the Out* ones are the named curves.
+enum class Ease { Linear, EaseIn, EaseOut, EaseInOut, Step, EaseOutCubic, EaseOutQuint, EaseOutExpo };
 enum class KeyInterpolation { Linear, Discrete };
 
 struct AnimationKey {

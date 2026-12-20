@@ -18,6 +18,9 @@ std::optional<UiAnimationEase> ParseAnimationEase(
     if (value == "easeOut") return UiAnimationEase::EaseOut;
     if (value == "easeInOut") return UiAnimationEase::EaseInOut;
     if (value == "step") return UiAnimationEase::Step;
+    if (value == "easeOutCubic") return UiAnimationEase::EaseOutCubic;
+    if (value == "easeOutQuint") return UiAnimationEase::EaseOutQuint;
+    if (value == "easeOutExpo") return UiAnimationEase::EaseOutExpo;
     return std::nullopt;
 }
 

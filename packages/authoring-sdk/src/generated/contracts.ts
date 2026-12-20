@@ -6243,7 +6243,10 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "easeIn",
               "easeOut",
               "easeInOut",
-              "step"
+              "step",
+              "easeOutCubic",
+              "easeOutQuint",
+              "easeOutExpo"
             ]
           },
           "id": {

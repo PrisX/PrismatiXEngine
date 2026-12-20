@@ -274,17 +274,21 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.
-- The startup screen new projects start with (and the Starter's) is a
-  prism of light timed to the startup chime it now plays: a white beam
-  splits at the crossing into the cyan and magenta beams that draw the X
-  stroke by stroke (masked, with a flare and dispersion on the chime's two
-  strikes), the letters resolve outward from it, a light passes, the star
-  ignites with sparks, the logo holds alive and disperses into its two
-  colours. Built only from the typed UI animation API, image regions, tint
-  and three generated light sprites (docs/ui-reference.md, "How the logo
-  splash is made"); the cue times are tested against the sound's measured
-  strikes, and the settled frame is the logo image pixel for pixel, as is
-  the reduced-motion frame.
+- The startup screen new projects start with (and the Starter's) is the
+  logo drawn in time with the startup chime it now plays, on pure black
+  with nothing but the logo's own parts: the X in two pen strokes on the
+  chime's two strikes (each quarter of the X clips a black cover sliding
+  down), the letters appearing nearest the X first and drifting out to
+  their places, the star turning into place, the logo still, then the
+  letters and the star fading before the X. It runs 3.7 seconds
+  (`minimumDuration`), built only from the typed UI animation API and image
+  regions (docs/ui-reference.md, "How the logo splash is made"); the cue
+  times are tested against the sound's measured strikes, and the settled
+  frame is the logo image pixel for pixel, as is the reduced-motion frame.
+- UI tweens take `easeOutCubic`, `easeOutQuint` and `easeOutExpo` besides
+  the quadratic `easeIn`, `easeOut` and `easeInOut`, `linear` and `step`
+  (`ui.schema.json`, the TSX `tween`/preset `ease`, the Player and both
+  Previews).
 - Screens in TSX: title, HUD, save/load, settings, backlog, gallery and
   custom routes, from typed components and typed Player actions (`validate`
   rejects a misspelled action). Nine-slice skins, transitions, hover scaling

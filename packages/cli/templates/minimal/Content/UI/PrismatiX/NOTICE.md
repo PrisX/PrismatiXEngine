@@ -3,8 +3,8 @@
 `PrismatiXEngine_Logo.png` (1024x320) is the PrismatiX Engine logo, copied
 from the engine's `Resources/Branding` for the startup screen
 `Content/UI/Splash.tsx`, where it is shown on a black background.
-`logo.wav` is the chime that screen plays and `light-*.png` the light it
-draws (CC0-1.0: free to use, change or leave out).
+`logo.wav` is the chime that screen plays (CC0-1.0: free to use, change or
+leave out).
 
 You may show it unmodified in a game made with PrismatiX. You may also
 replace the startup screen with your own logo, or remove it: delete the

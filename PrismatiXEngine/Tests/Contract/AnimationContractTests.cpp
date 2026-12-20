@@ -12,6 +12,42 @@ int main() {
     suite.Expect(static_cast<bool>(px::ui::RegisterBuiltinUITypes()),
                  "animation contracts register authoritative UI properties");
 
+    suite.Run("Eases_OutCubicQuintExpoSampleAndRoundTrip", [&] {
+        // A quarter of the way: 1 - 0.75^3, 1 - 0.75^5, 1 - 2^-2.5.
+        const std::pair<px::ui::Ease, double> eases[] = {{px::ui::Ease::EaseOutCubic, 0.578125},
+                                                          {px::ui::Ease::EaseOutQuint, 0.7626953125},
+                                                          {px::ui::Ease::EaseOutExpo, 0.8232233047}};
+        for (const auto& [ease, expected] : eases) {
+            px::ui::Control control("Eased");
+            const px::ui::AnimationTrack track{
+                .node = control.Id(), .property = "opacity",
+                .keys = {{0.0f, 0.0, ease, px::ui::KeyInterpolation::Linear},
+                         {1.0f, 1.0, ease, px::ui::KeyInterpolation::Linear}}};
+            px::ui::AnimationClip played;
+            played.id = px::Uuid::FromName("PrismatiX.Animation.EasedPlay");
+            played.name = "EasedPlay";
+            played.duration = 1.0f;
+            played.tracks.push_back(track);
+            px::ui::AnimationPlayer player(control);
+            suite.Expect(player.Play(played) && player.Seek(0.25f) &&
+                             std::abs(control.Opacity() - static_cast<float>(expected)) < 1e-3f,
+                         "an ease-out samples its curve");
+            px::ui::AnimationClip clip;
+            clip.id = px::Uuid::FromName("PrismatiX.Animation.EasedClip");
+            clip.name = "Eased";
+            clip.duration = 1.0f;
+            clip.tracks.push_back(track);
+            px::ui::UIAnimationLibrary library;
+            const auto state = px::Uuid::FromName("PrismatiX.Animation.EasedState");
+            library.clips.push_back(std::move(clip));
+            library.machine.entry = state;
+            library.machine.states.push_back({state, "Eased", px::Uuid::FromName("PrismatiX.Animation.EasedClip"), {0, 0}});
+            const auto parsed = px::ui::ParseUIAnimationLibrary(px::ui::WriteUIAnimationLibrary(library), "eased");
+            suite.Expect(parsed && parsed.Value().clips.front().tracks.front().keys.front().ease == ease,
+                         "an ease-out keeps its name through the library");
+        }
+    });
+
     suite.Run("LibraryRoundTrip_RejectsBrokenReferences", [&] {
         const auto target = px::Uuid::FromName("PrismatiX.Animation.Target");
         px::ui::AnimationClip clip;

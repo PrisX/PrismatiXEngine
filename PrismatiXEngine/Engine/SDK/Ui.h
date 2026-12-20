@@ -352,7 +352,7 @@ struct UiBehaviorTrigger {
     UiBehaviorReentry reentry = UiBehaviorReentry::Allow;
 };
 
-enum class UiAnimationEase { Linear, EaseIn, EaseOut, EaseInOut, Step };
+enum class UiAnimationEase { Linear, EaseIn, EaseOut, EaseInOut, Step, EaseOutCubic, EaseOutQuint, EaseOutExpo };
 enum class UiAnimationInterpolation { Linear, Discrete };
 
 struct UiAnimationKey {

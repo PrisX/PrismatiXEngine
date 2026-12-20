@@ -311,6 +311,9 @@ Ease RuntimeEase(const sdk::UiAnimationEase ease) {
     if (ease == Source::EaseOut) return Ease::EaseOut;
     if (ease == Source::EaseInOut) return Ease::EaseInOut;
     if (ease == Source::Step) return Ease::Step;
+    if (ease == Source::EaseOutCubic) return Ease::EaseOutCubic;
+    if (ease == Source::EaseOutQuint) return Ease::EaseOutQuint;
+    if (ease == Source::EaseOutExpo) return Ease::EaseOutExpo;
     return Ease::Linear;
 }
 

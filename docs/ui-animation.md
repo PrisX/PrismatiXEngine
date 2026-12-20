@@ -49,7 +49,9 @@ and a `goTo("exit")` step plays it anywhere else.
 
 Every preset takes `duration` and `delay` (milliseconds, or a string with a
 unit: `"400ms"`, `"1.5s"`), `ease` (`"linear"`, `"easeIn"`, `"easeOut"`,
-`"easeInOut"`, `"step"`) and `loop`. A *look* (used by `tween` and `states`)
+`"easeInOut"`, all quadratic; `"easeOutCubic"`, `"easeOutQuint"`,
+`"easeOutExpo"`, each faster off the mark and longer to settle than the one
+before; `"step"`) and `loop`. A *look* (used by `tween` and `states`)
 sets `opacity` (0 to 1), `scale` (a number or `[x, y]`), `offset` (`[x, y]`
 pixels), `rotation` (degrees) and `tint` (`#RRGGBB` or `#RRGGBBAA`).
 
@@ -69,8 +71,9 @@ that object instead compiles the same.
 node as you wrote it (give `idle` a look to change that). The node switches on
 its own signals: the pointer entering (`hover`) and leaving (`idle`), pressing
 (`pressed`) and releasing (`hover` again), keyboard focus (`focus`). Looks blend
-over `transition` (120ms easeOut by default; `ease` also takes `"backOut"`,
-which overshoots a little).
+over `transition` (120ms easeOut by default; `ease` takes `"linear"`,
+`"easeIn"`, `"easeOut"`, `"easeInOut"`, `"step"` and `"backOut"`, which
+overshoots a little).
 
 ## Do things when something happens
 

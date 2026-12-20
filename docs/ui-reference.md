@@ -932,31 +932,27 @@ at the title: showing the PrismatiX logo is never required.
 
 ### How the logo splash is made
 
-PrismatiX is a prism: light split into colour. The splash tells that in
-3.6 seconds, built only from what any game's screens use, so it doubles as a
+The splash is the logo drawn in time with its chime, on pure black, with
+nothing but the logo's own parts: no light, no colour passes. It runs 3.7
+seconds, built only from what any game's screens use, so it doubles as a
 worked example (`packages/cli/src/splash.ts` writes it for each resolution):
 
 | Time | What happens | How |
 | --- | --- | --- |
-| 0.12–0.5 s | Darkness; a thin beam of white light enters from the left | `light-beam.png` grown with `tween({scale: [0, 1]}, {scale: [1, 1]})` about a left pivot |
-| 0.5 s | First strike of the chime (`"audioDelay": 0.5`): at the crossing the beam splits; the cyan beam draws the first stroke of the X, a white flare flashes | the beam rotated to the stroke (`rotation: 55.2`, `tint`); the stroke is revealed by black masks over the X's quarters sliding out along their diagonals, so it is drawn from the crossing outward, not faded |
-| 0.62 s | Second strike, 120 ms in: the magenta beam draws the second stroke; the X in cyan and in magenta, apart, closes in (dispersion) | the same, with copies of the X region tinted and offset |
-| 0.86–1.4 s | The letters resolve outward from the X, nearest first, starting closer to it (tracking opens up), dim | each letter is a `region` of the logo image with its own delay and `offset` |
-| 1.25–1.7 s | A light passes over the letters, left to right | each letter's `tint` from grey to white, staggered |
-| 1.78 s | The star ignites with a glint and a few sparks | the star's region scales up; two crossed beams; motes flying out (`light-mote.png`) |
-| 2.05 s | The parts give way to the logo image itself | a one-frame `step` swap; the parts draw the same pixels |
-| 2.15–2.95 s | The logo holds, alive: the bloom breathes, motes of dust drift up once, a faint light passes | nested groups, each with one `tween`; nothing loops |
-| 2.95–3.0 s | The logo alone, exactly the image | everything else has reached zero |
-| 3.0–3.6 s | The ending: the logo disperses into its cyan and magenta while the light collapses to the crossing | `exit` tweens on tinted copies and a beam |
+| 0–0.5 s | Black | |
+| 0.5 s | First strike of the chime (`"audioDelay": 0.5`): the first stroke of the X, top left to bottom right, in one pen stroke over 150 ms | the X in four quarters split at the crossing, each a `clipContent` group; a black cover slides down the X's full height (`offset`, `easeOutCubic`), so the quarter above the crossing is uncovered first, then the one below |
+| 0.62 s | Second strike, 120 ms in: the second stroke, top right to bottom left | the same, on the other two quarters |
+| 0.78–1.9 s | The letters appear, nearest the X first, and drift out to their places from 7% closer to it | each letter is a `region` of the logo image: `offset` with `easeOutExpo` over 1100 ms, `opacity` with `easeOutCubic` over 520 ms, delayed 0.55 ms per pixel from the X |
+| 1.8–2.2 s | The star turns into place | its region's `opacity` over 160 ms; `rotation` −45° to 0 and `scale` 0.55 to 1 with `easeOutQuint` over 420 ms about its centre |
+| 2.25 s | The parts give way to the logo image itself | a one-frame `step` swap; the parts draw the same pixels |
+| 2.25–3.1 s | The logo, still, exactly the image | |
+| 3.1–3.7 s | The ending: the letters and the star fade (300 ms), then the X (460 ms, 140 ms later) | `exit` tweens with `easeIn`; the parts take over again for it |
 
 The strike times are measured from the WAV's envelope, not guessed: a test
 (`packages/cli/test/splash.test.ts`) finds the rises in its energy and fails
 when a cue drifts more than one frame (17 ms) from the sound. The animation
 and the sound share the screen's clock (`audioDelay` counts from the moment
-the screen appears, as `delay` does). The light is three small generated
-sprites (`light-glow.png`, `light-beam.png`, `light-mote.png`, CC0,
-`scripts/generate-splash-light.mjs`) coloured with `tint`; the only colours
-are the logo's cyan and magenta, its lavender and white.
+the screen appears, as `delay` does).
 
 What only animates is written unseen (`opacity={0}`), so under reduced
 motion the Player shows the screen as written: the logo alone, still, while
@@ -967,13 +963,9 @@ the sound, so the chime plays once and on time. `prismatix create` lays the
 screen out for the project's resolution, centred, at the logo's own
 proportions.
 
-The splash uses only the basic graphics tier on purpose: a `.pxeffect`
-shader would make every new project require the `gpu-effects` tier (and the
-WASM Preview, which has no custom-effect backend, could not show it), and
-raw particles need a script extension. A game that already uses those can
-add them to its own splash. To make your own, keep the structure and change
-the picture, the sound and the cue times; the same entries (`audio`,
-`audioDelay`, `minimumDuration`) time any startup screen.
+To make your own, keep the structure and change the picture, the sound and
+the cue times; the same entries (`audio`, `audioDelay`, `minimumDuration`)
+time any startup screen.
 
 ## Game flow
 

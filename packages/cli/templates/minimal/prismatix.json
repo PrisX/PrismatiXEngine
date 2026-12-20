@@ -16,6 +16,6 @@
     {"alias":"koharu","displayName":"小春","source":"Characters/koharu.pxcharacter"}
   ],
   "settings": {
-    "player.splashes": [{"scene": "Content/UI/Splash.tsx", "audio": "Content/UI/PrismatiX/logo.wav", "audioDelay": 0.5, "minimumDuration": 3.6, "skippable": true, "skipAllowedAfter": 0.4}]
+    "player.splashes": [{"scene": "Content/UI/Splash.tsx", "audio": "Content/UI/PrismatiX/logo.wav", "audioDelay": 0.5, "minimumDuration": 3.7, "skippable": true, "skipAllowedAfter": 0.4}]
   }
 }
