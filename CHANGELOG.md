@@ -159,6 +159,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 
 ### UI and screens
 
+- A screen the Story opens over the HUD (`[ui route=chapter operation=push]`,
+  a chapter card) shows `chapter.title` of the `[chapter]` just run; it was
+  set only when the next line showed, so the card opened empty. Its
+  `overlay.close` button, Escape and a right click go back to the HUD (they
+  did nothing, and the player was stuck), and as the Story's first command
+  it shows (starting the game replaced it with the HUD). In the Player, the
+  Preview Host and the WASM Preview.
 - A button whose action replaces its own screen (an extension's command
   opening a screen, a route change) no longer touches the destroyed button
   afterwards: a replaced screen is kept until the next frame. Seen as a

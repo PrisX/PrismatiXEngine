@@ -252,6 +252,8 @@ void PlayerApp::UpdateRouteVisualPreload() {
 void PlayerApp::PresentRoute(const std::string& route,
                              const std::string& /*operation*/) {
     std::string target=route;if(target=="saveload")target="load";
+    // A screen the Story opens right after [chapter] binds its title.
+    if (m_appState == AppState::Game) m_ui.PublishChapterTitle(m_session->VM().Chapter());
     BeginRouteVisualPreload(target);
     (void)m_ui.SetTitleConfirmation(false);
     m_pendingSystemPrompt = ui::GalgameUI::SystemPrompt::None;

@@ -200,6 +200,7 @@ Status GalgameUI::RefreshHUD(const DialoguePresentation& p) {
     (void)m_viewModel.Write("dialogue.speaker", Variant(p.speaker));
     (void)m_viewModel.Write("dialogue.text", Variant(p.text));
     (void)m_viewModel.Write("chapter.title", Variant(p.chapterTitle));
+    m_publishedChapterTitle = p.chapterTitle;
     (void)m_viewModel.Write("music.title", Variant(p.musicTitle));
     const bool chapterChanged = p.chapterTitle != m_lastChapterTitle;
     const bool musicChanged = p.musicTitle != m_lastMusicTitle;
@@ -437,6 +438,12 @@ GalgameUI::CaptionArea GalgameUI::CaptionSafeArea() const {
     if (window && window->IsVisibleInTree() && window->Opacity() > 0.0f && window->LayoutRect().h > 0.0f)
         area.bottom = std::min(area.bottom, window->LayoutRect().y);
     return area;
+}
+
+void GalgameUI::PublishChapterTitle(const std::string& title) {
+    if (m_publishedChapterTitle == title) return;
+    m_publishedChapterTitle = title;
+    (void)m_viewModel.Write("chapter.title", Variant(title));
 }
 
 Status GalgameUI::ShowBacklog(std::vector<BacklogEntryPresentation> entries,

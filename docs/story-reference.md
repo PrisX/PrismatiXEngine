@@ -1571,7 +1571,11 @@ authoring errors instead of silently changing playback. A missing reference is a
 ### Opening UI routes and timelines
 
 `[ui route=save operation=push]` opens a Player route from the Story;
-buttons use [Player actions](ui-reference.md#player-actions) instead.
+buttons use [Player actions](ui-reference.md#player-actions) instead. A
+screen of the project's pushed over the HUD this way, such as a chapter card
+right after `[chapter 第一章 天台]`, binds that title as `chapter.title`, and
+goes back to the HUD with a button running `overlay.close`, Escape or a
+right click. It may be the Story's first command.
 
 `[notice 獲得了鑰匙]` (顯示提示) shows a short notice on the HUD for 2.5
 seconds (`duration=` up to 60s): the `notice.text` channel any screen can

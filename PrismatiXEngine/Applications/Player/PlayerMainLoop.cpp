@@ -237,6 +237,8 @@ void PlayerApp::MainLoop() {
             continue;
         }
 
+        // chapter.title follows the Story on every screen, not only the HUD.
+        if (m_appState == AppState::Game) m_ui.PublishChapterTitle(m_session->VM().Chapter());
         // A story overlay (ctx.ui.defineOverlay) is not one: the game goes on.
         bool modalOpen = BlockingModalOpen();
         const std::string_view currentRoute =
@@ -278,6 +280,11 @@ void PlayerApp::MainLoop() {
         // owns presentation while the story domain remains paused. The shared
         // script scheduler above intentionally continues to run.
         if (m_appState == AppState::Game && !gameplayRoute) {
+            // A screen the Story pushed (a chapter card) closes as a menu
+            // does: Escape or a right click goes back to the HUD.
+            if (!handledUiShortcut && m_session->Routes().CaptureState().stack.size() > 1 &&
+                (input.RightClick() || input.KeyPressed(SDL_SCANCODE_ESCAPE)))
+                HandleUIAction({"overlay.close", {}});
             ScreensFrame(dt);
             m_runtime.EndFrame();
             continue;

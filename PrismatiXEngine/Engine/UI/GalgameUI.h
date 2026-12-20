@@ -362,6 +362,10 @@ public:
     Status ShowSettings(const SettingsPresentation& settings);
     Status ShowVideoOverlay(bool skippable);
     Status RefreshHUD(const DialoguePresentation& presentation);
+    // chapter.title as the Story's last [chapter] set it, for any screen
+    // that binds it: a chapter card pushed right after [chapter] shows it
+    // although no line (and no HUD refresh) has come since.
+    void PublishChapterTitle(const std::string& title);
     // Shows a short Player message: publishes notice.text and, on a HUD with
     // a NoticePanel, reveals it in the ChapterNotice label for a few seconds.
     void ShowNotice(const std::string& text, float seconds = 6.0f);
@@ -508,6 +512,7 @@ private:
     EdgeRevealContainer* m_saveNotice = nullptr;
     Label* m_saveNoticeText = nullptr;
     std::string m_lastChapterTitle;
+    std::optional<std::string> m_publishedChapterTitle;
     std::string m_lastMusicTitle;
     std::string m_activeDialogueEffect;
     bool m_dialogueEffectFinished = false;

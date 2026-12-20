@@ -1379,6 +1379,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.ExtensionRuntimeJourney PROPERTIES
             LABELS "native;e2e;player;extensions" TIMEOUT 300 PROCESSORS 2)
+        # A chapter card the Story pushes shows its [chapter] (as the first
+        # command too) and closes with Dismiss and Escape
+        # (scripts/test-chapter-card-journey.mjs).
+        add_test(NAME PrismatiX.Player.ChapterCardJourney
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-chapter-card-journey.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
+        set_tests_properties(PrismatiX.Player.ChapterCardJourney PROPERTIES
+            LABELS "native;e2e;player;ui" TIMEOUT 300 PROCESSORS 2)
         # packages/cli's overlay tests with this build's Packager and Player:
         # a signed overlay built straight from an artifact against a packed
         # distribution in the platform's default layout, then a chained one.

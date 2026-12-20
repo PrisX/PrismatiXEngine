@@ -471,6 +471,8 @@ void PreviewHost::PresentStoryRoute(const std::string_view route, const std::str
     // An authored screen (not the HUD) is drawn as the Player draws it; the
     // HUD comes back when it closes.
     if (!target.empty() && target != "hud" && target != "game" && m_authoredRoutes.contains(target)) {
+        // A chapter card pushed right after [chapter] binds its title.
+        m_hud.PublishChapterTitle(m_session->VM().Chapter());
         if (const auto shown = m_hud.ShowRoute(target); shown) return;
         else
             for (const auto& diagnostic : shown.Diagnostics()) px::diag::Emit(diagnostic);
@@ -486,8 +488,14 @@ void PreviewHost::Frame() {
             (void)m_core.Preview()->SelectChoice(std::atoi(action.argument.c_str()));
         else if (action.command == "game.start" || action.command == "overlay.close") {
             // A screen the Story opened closes like the Player's.
-            if (action.command == "overlay.close" && !m_session->Routes().CurrentModalRoute().empty())
-                (void)m_session->Routes().CloseModal();
+            if (action.command == "overlay.close") {
+                auto& routes = m_session->Routes();
+                if (!routes.CurrentModalRoute().empty()) (void)routes.CloseModal();
+                // A screen the Story pushed over the HUD (a chapter card).
+                else if (routes.CurrentRoute() != "hud" && routes.CurrentRoute() != "game" &&
+                         routes.CaptureState().stack.size() > 1)
+                    (void)routes.Back();
+            }
             (void)m_hud.ShowHUD(px::preview::DialogueView(*m_session, m_choices, &m_gameCatalog));
             (void)m_core.Preview()->Continue();
         } else if (action.command == "save.open" || action.command == "load.open") {

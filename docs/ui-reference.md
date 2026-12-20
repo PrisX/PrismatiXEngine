@@ -991,7 +991,8 @@ How the stock Player moves between screens, and what decides each step:
    one filled in per item, such as `$key`, is checked when the button runs);
    `game.continue` loads the newest save, or opens `load` when there is none;
    `<route>.open` and `screen.open` open a screen over the current one;
-   `overlay.close` returns to the screen underneath; `title.open` returns to
+   `overlay.close` returns to the screen underneath (from a screen the Story
+   pushed over the HUD, to the HUD); `title.open` returns to
    the title (asking first when `player.confirmations.returnToTitle` is set);
    `app.quit` quits (asking first when `player.confirmations.exit` is set).
 4. **In the game**: the `hud` route shows the Story. Keys open screens

@@ -199,6 +199,9 @@ bool PlayerApp::CommitStartGame() {
     m_nvlLines.clear();
     m_rollback.clear();
     m_lastBacklogSequence = m_session->Backlog().LastSequence();
+    // The routes before the Story runs: its first commands may open a screen
+    // ([ui route=chapter operation=push]), which goes over the HUD below.
+    const ui::RouteState routesBefore = m_session->Routes().CaptureState();
     m_playtimeBaseMs = 0;
     m_playtimeStartedAtMs = m_runtime.GetClock().NowMs();
     // A new game: the extensions' saved state starts over too, as their
@@ -269,12 +272,34 @@ bool PlayerApp::CommitStartGame() {
     }
     if (m_scriptHost) m_scriptHost->Emit("scenario.started", VariantObject{{"resource", m_script}});
     m_appState = AppState::Game;
+    // Screens the Story opened before the HUD was there: a replaced base
+    // and pushed routes go over the HUD, then its menus, so a chapter card
+    // that is the Story's first command shows (and closes back to the HUD).
+    const ui::RouteState routesAfter = m_session->Routes().CaptureState();
+    std::vector<std::string> storyRoutes;
+    if (!routesBefore.stack.empty() && routesAfter.stack.size() >= routesBefore.stack.size()) {
+        const std::size_t base = routesBefore.stack.size() - 1;
+        if (routesAfter.stack[base] != routesBefore.stack[base]) storyRoutes.push_back(routesAfter.stack[base]);
+        storyRoutes.insert(storyRoutes.end(), routesAfter.stack.begin() + static_cast<std::ptrdiff_t>(base + 1),
+                           routesAfter.stack.end());
+    }
+    std::vector<std::string> storyModals;
+    if (routesAfter.modals.size() > routesBefore.modals.size())
+        storyModals.assign(routesAfter.modals.begin() + static_cast<std::ptrdiff_t>(routesBefore.modals.size()),
+                           routesAfter.modals.end());
+    if (!storyRoutes.empty() || !storyModals.empty()) (void)m_session->Routes().RestoreState(routesBefore);
     if (const Status routed = m_session->Routes().Replace(
             "hud", {.preset = "none"}); !routed) {
         for (const auto& diagnostic : routed.Diagnostics()) diag::Emit(diagnostic);
         m_quitRequested = true;
         return false;
     }
+    for (const auto& route : storyRoutes)
+        if (const Status pushed = m_session->Routes().Push(route, {.preset = "none"}); !pushed)
+            for (const auto& diagnostic : pushed.Diagnostics()) diag::Emit(diagnostic);
+    for (const auto& route : storyModals)
+        if (const Status shown = m_session->Routes().ShowModal(route, {.preset = "none"}); !shown)
+            for (const auto& diagnostic : shown.Diagnostics()) diag::Emit(diagnostic);
     EmitStateRestored("start");
     PX_LOG_INFO("Player game started script={}", m_script);
     return true;

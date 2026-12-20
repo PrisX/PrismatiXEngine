@@ -135,7 +135,11 @@ px::Status WasmPreview::PresentPreviewScreen(const std::string_view requestedRou
     }
     // A screen of the project's own (an extension's map or TIPS), where the
     // Story or an extension opens it.
-    if (m_authoredRoutes.contains(route)) return m_hud.ShowRoute(route);
+    if (m_authoredRoutes.contains(route)) {
+        // A chapter card pushed right after [chapter] binds its title.
+        if (!m_uiPreviewActive) m_hud.PublishChapterTitle(m_session->VM().Chapter());
+        return m_hud.ShowRoute(route);
+    }
     return UiFailure(
         "PXWASM-UI-ROUTE-002",
         "The active WASM Preview bundle has no presentation for Runtime route: " +
@@ -606,6 +610,11 @@ px::Status WasmPreview::ExecuteUiAction(
         if (!routeState.modals.empty()) {
             const auto closed = m_session->Routes().CloseModal();
             if (!closed) return closed;
+        } else if (const std::string_view current = m_session->Routes().CurrentRoute();
+                   current != "hud" && current != "game" && routeState.stack.size() > 1 && !m_uiPreviewActive) {
+            // A screen the Story pushed over the HUD (a chapter card).
+            const auto back = m_session->Routes().Back();
+            if (!back) return back;
         }
         const std::string target =
             m_session->Routes().CurrentModalRoute().empty()

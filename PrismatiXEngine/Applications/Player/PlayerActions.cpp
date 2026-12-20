@@ -652,7 +652,23 @@ PlayerApp::ActionHandlers() {
             }
             const bool restoreTitleMusic = app.m_musicTrackSelected &&
                 (app.m_ui.CurrentRoute() == "music" || app.m_ui.CurrentRoute() == "extra");
-            if (!app.m_session->Routes().CloseModal()) return;
+            auto& routes = app.m_session->Routes();
+            if (routes.CurrentModalRoute().empty()) {
+                // No menu is open: a screen the Story pushed over the HUD
+                // (a chapter card's full-screen Dismiss) goes back to it.
+                const std::string_view current = routes.CurrentRoute();
+                if (app.m_appState == AppState::Game && current != "hud" && current != "game" &&
+                    routes.CaptureState().stack.size() > 1) {
+                    const std::string closed(current);
+                    if (const Status back = routes.Back(); !back) {
+                        for (const auto& diagnostic : back.Diagnostics()) diag::Emit(diagnostic);
+                        return;
+                    }
+                    PX_LOG_INFO("Player overlay closed route={} now={}", closed, routes.CurrentRoute());
+                }
+                return;
+            }
+            if (!routes.CloseModal()) return;
             if (restoreTitleMusic && !app.TitleBgmPath().empty()) {
                 app.m_runtime.Audio().PlayBGM(app.TitleBgmPath(), true, 300);
                 app.m_musicTrackSelected = false;
